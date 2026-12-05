@@ -29,7 +29,7 @@ case "$WHAT" in
   probe) python3 pack.py "$STAGE/run.py" probe_entry.sh rmprobe.c ;;
   turing) python3 pack.py "$STAGE/run.py" turing_entry.sh tprobe.c smoke.ptx ids.ptx ;;
   qwen3) NET=true; WAIT_MIN=60
-         python3 pack.py "$STAGE/run.py" qwen3_entry.sh nvt.h ../pascal/qwen3_pascal.c ../pascal/detok.py qwen3_kernels_sm75.cubin test_kernels_sm75.cubin ;;
+         python3 pack.py "$STAGE/run.py" qwen3_entry.sh nvt.h ../pascal/gguf_min.h ../pascal/qwen3_pascal.c ../pascal/detok.py ../pascal/ref_generate.py ../pascal/check_ref.py ../bonsai/compare_ids.py qwen3_kernels_sm75.cubin test_kernels_sm75.cubin ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 cat > "$STAGE/kernel-metadata.json" <<J

@@ -209,6 +209,7 @@ static void *nvp_vram_mapped(u64 size) { u64 va = gpu_alloc(size, 0, 1, 1, 1, NU
 // VRAM buffer, GPU only
 static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB", (unsigned long long)(size >> 20)); return va; }
 
+static u32 g_uvm_mm_status;   // UVM_MM_INITIALIZE result (0 = ok), informational
 static void nvp_init(int gpu_index) {
     fd_ctl = open("/dev/nvidiactl", O_RDWR | O_CLOEXEC);
     fd_uvm = open("/dev/nvidia-uvm", O_RDWR | O_CLOEXEC);
@@ -230,7 +231,9 @@ static void nvp_init(int gpu_index) {
     UVM_INIT ui = {0};
     if (uvm(UVM_INITIALIZE, &ui, &ui.rmStatus)) DIE("UVM_INITIALIZE");
     UVM_MMINIT mi = { .uvmFd = fd_uvm };
-    if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) DIE("UVM_MM_INITIALIZE (status 0x%x)", mi.rmStatus);
+    // UVM_MM_INITIALIZE is optional here: on 550.163.01 it returns status 0x10006 and every engine
+    // works regardless (we never use UVM-managed memory). Record the status, don't fail on it.
+    if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) g_uvm_mm_status = mi.rmStatus ? mi.rmStatus : 0xffffffffu;
     static card_info_t ci[64];
     if (ioctl(fd_ctl, ESC_CARD_INFO, ci) < 0) DIE("CARD_INFO");
     int found = 0, idx = 0; u32 gpu_id = 0;
@@ -282,7 +285,7 @@ static void nvp_init(int gpu_index) {
     if (rm_control(hChan, NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN, &g_token, sizeof g_token)) DIE("GET_WORK_SUBMIT_TOKEN");
     UVM_REGCH rc = { .rmCtrlFd = fd_ctl, .hClient = hRoot, .hChannel = hChan, .base = bump(&low_va, 0x4000000, 0x1000), .length = 0x4000000 };
     memcpy(rc.uuid, uuid, 16);
-    uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus);
+    { int r = uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus); if (r) STEP("warning: UVM_REGISTER_CHANNEL returned %d (rmStatus 0x%x)", r, rc.rmStatus); }   // reported, not fatal (as nvp.h)
     u8 sched[3] = {1, 0, 0};   // 580: bEnable, bSkipSubmit, bSkipEnable
     if (rm_control(hChGrp, 0xa06c0101, sched, sizeof sched)) DIE("GPFIFO_SCHEDULE");
     g_userd = (volatile u32 *)(uintptr_t)(gpfifo + 0x80000); g_ring = (u64 *)(uintptr_t)gpfifo; g_put = 0;
@@ -331,7 +334,7 @@ typedef struct {
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
 } kern_t;
-typedef struct { kern_t k[64]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];
@@ -344,36 +347,54 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
     for (u64 i = 0; i + 4 <= n;) {
         u8 fmt = p[i], attr = p[i + 1];
         if (fmt == 0x04) {
-            uint16_t sz = *(const uint16_t *)(p + i + 2);
-            if (attr == 0x0a && sz >= 8) { k->param_off = *(const uint16_t *)(p + i + 8); k->param_size = *(const uint16_t *)(p + i + 10); }
-            if (attr == 0x1e && sz >= 4) k->crs = *(const u32 *)(p + i + 4);              // EIATTR_CRS_STACK_SIZE
+            uint16_t sz; memcpy(&sz, p + i + 2, 2);
+            if (i + 4 + sz > n) DIE("%s: .nv.info attribute 0x%x overruns its section", k->name, attr);
+            if (attr == 0x0a && sz >= 8) { uint16_t o, z; memcpy(&o, p + i + 8, 2); memcpy(&z, p + i + 10, 2); k->param_off = o; k->param_size = z; }
+            if (attr == 0x1e && sz >= 4) memcpy(&k->crs, p + i + 4, 4);                   // EIATTR_CRS_STACK_SIZE
             if ((attr == 0x11 || attr == 0x12 || attr == 0x23) && sz >= 8) {             // FRAME / MIN_STACK / MAX_STACK
-                u32 v = *(const u32 *)(p + i + 8); if (v > k->local) k->local = v; }
+                u32 v; memcpy(&v, p + i + 8, 4); if (v > k->local) k->local = v; }
             i += 4 + sz;
         } else if (fmt == 0x03) i += 4;      // EIFMT_HVAL
         else if (fmt == 0x02) i += 4;        // EIFMT_BVAL (padded)
         else if (fmt == 0x01) i += 4;        // EIFMT_NVAL
         else break;
     }
+    if (k->param_off < 0x20 || k->param_off + k->param_size > 512 - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
 }
-
-// load every kernel of a cubin; code goes into one program region (BAR1-mapped VRAM)
+#define NVP_CODE_BYTES (1u << 20)
+#define NVP_CB2_BYTES (64u << 10)
+// load an sm_75 cubin: every section header, offset and size is checked against the file before use
 static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) {
     FILE *f = fopen(path, "rb"); if (!f) DIE("open %s", path);
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    u8 *buf = malloc(n); if (fread(buf, 1, n, f) != (size_t)n) DIE("read %s", path); fclose(f);
-    Elf64_Ehdr *eh = (Elf64_Ehdr *)buf; Elf64_Shdr *sh = (Elf64_Shdr *)(buf + eh->e_shoff);
+    if (n < (long)sizeof(Elf64_Ehdr) || n > (64l << 20)) DIE("%s: size %ld is not a cubin", path, n);
+    u8 *buf = malloc(n); if (!buf || fread(buf, 1, n, f) != (size_t)n) DIE("read %s", path); fclose(f);
+    Elf64_Ehdr *eh = (Elf64_Ehdr *)buf;
+    if (memcmp(eh->e_ident, ELFMAG, SELFMAG) || eh->e_ident[EI_CLASS] != ELFCLASS64 || eh->e_machine != 190 /* EM_CUDA */)
+        DIE("%s: not a 64-bit CUDA ELF", path);
+    if (eh->e_shentsize != sizeof(Elf64_Shdr) || eh->e_shnum == 0 || eh->e_shoff > (u64)n ||
+        (u64)eh->e_shnum * sizeof(Elf64_Shdr) > (u64)n - eh->e_shoff || eh->e_shstrndx >= eh->e_shnum)
+        DIE("%s: bad section header table", path);
+    Elf64_Shdr *sh = (Elf64_Shdr *)(buf + eh->e_shoff);
+    for (int i = 0; i < eh->e_shnum; i++)
+        if (sh[i].sh_type != SHT_NOBITS && (sh[i].sh_offset > (u64)n || sh[i].sh_size > (u64)n - sh[i].sh_offset))
+            DIE("%s: section %d overruns the file", path, i);
     const char *str = (const char *)buf + sh[eh->e_shstrndx].sh_offset;
+    u64 strsz = sh[eh->e_shstrndx].sh_size;
+    if (strsz == 0 || str[strsz - 1] != 0) DIE("%s: section name table is not terminated", path);
+    for (int i = 0; i < eh->e_shnum; i++) if (sh[i].sh_name >= strsz) DIE("%s: section %d name out of range", path, i);
     memset(m, 0, sizeof *m);
-    m->code = alloc_mapped(1u << 20); m->code_va = (u64)(uintptr_t)m->code;
-    u8 *cb2 = alloc_mapped(64u << 10); u32 cb2_used = 0;
+    m->code = alloc_mapped(NVP_CODE_BYTES); m->code_va = (u64)(uintptr_t)m->code;
+    u8 *cb2 = alloc_mapped(NVP_CB2_BYTES); u32 cb2_used = 0;
     for (int i = 0; i < eh->e_shnum; i++) {
         const char *sn = str + sh[i].sh_name;
         if (strncmp(sn, ".text.", 6)) continue;
+        if (m->n >= (int)(sizeof m->k / sizeof m->k[0])) DIE("%s: more than %d kernels", path, (int)(sizeof m->k / sizeof m->k[0]));
         kern_t *k = &m->k[m->n++];
         snprintf(k->name, sizeof k->name, "%s", sn + 6);
         k->regs = sh[i].sh_info >> 24;
         m->code_used = (m->code_used + 255) & ~255u;
+        if ((u64)m->code_used + sh[i].sh_size + 4096 > NVP_CODE_BYTES) DIE("%s: code does not fit the %u-byte code buffer", path, NVP_CODE_BYTES);
         k->code_off = m->code_used;
         memcpy(m->code + m->code_used, buf + sh[i].sh_offset, sh[i].sh_size);
         m->code_used += sh[i].sh_size;
@@ -387,11 +408,14 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
             snprintf(want, sizeof want, ".nv.constant2.%s", k->name);
             if (!strcmp(s2, want)) {
                 cb2_used = (cb2_used + 255) & ~255u;
+                if ((u64)cb2_used + sh[j].sh_size > NVP_CB2_BYTES) DIE("%s: constant bank 2 data does not fit", path);
                 memcpy(cb2 + cb2_used, buf + sh[j].sh_offset, sh[j].sh_size);
                 k->cb2_va = (u64)(uintptr_t)cb2 + cb2_used; k->cb2_size = sh[j].sh_size; cb2_used += sh[j].sh_size;
             }
         }
+        if (k->shmem > 48u * 1024) DIE("%s: %u bytes of shared memory", k->name, k->shmem);
     }
+    if (m->n == 0) DIE("%s: no kernels", path);
     memset(m->code + m->code_used, 0, 4096);   // the instruction prefetcher reads past the end
     wmb();
     free(buf);
@@ -455,6 +479,9 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qmd[20] = 1 | (k->cb2_size ? 4 : 0) | (regs << 8) | (smem_cfg << 17);
     u32 low = (k->local + 15) & ~15u;
     if (low > NVP_LOCAL_PER_THREAD) DIE("%s: local %u too big", k->name, k->local);
+    // as nvp.h: per-thread local frames faulted on Pascal (Xid 13) and are untested on Turing; the Qwen3 kernels use none
+    if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, untested on this driver path "
+                                              "(NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
     if (g_qmd_resume) { qmd[6] = gx; qmd[7] = gy | (1u << 16); }
     if (g_qmd_seq) qmd[11] |= 1u << 18;

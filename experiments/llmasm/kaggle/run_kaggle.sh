@@ -9,6 +9,11 @@ WHAT=${1:-probe}
 ACC=${ACC:-NvidiaTeslaT4}
 # Kaggle username: env, kaggle.json (either location) or what the CLI reports (token logins)
 USER_=${KAGGLE_USERNAME:-}
+# newer token logins: token in ~/.kaggle/access_token, username kept in ~/band/kaggle/user
+if [ -z "${KAGGLE_API_TOKEN:-}" ] && [ -f ~/.kaggle/access_token ]; then
+  KAGGLE_API_TOKEN=$(tr -d ' \n' < ~/.kaggle/access_token); export KAGGLE_API_TOKEN
+fi
+[ -z "$USER_" ] && [ -f ~/band/kaggle/user ] && USER_=$(tr -d ' \n' < ~/band/kaggle/user)
 for f in ~/.kaggle/kaggle.json ~/.config/kaggle/kaggle.json; do
   [ -z "$USER_" ] && [ -f "$f" ] && USER_=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("username",""))' "$f")
 done

@@ -31,6 +31,7 @@ with a shift and a mask, and Hadamard + RMSNorm + quantize fused into one prep k
 | this engine, one token per pass | 58.4 | 2.12x |
 | **this engine + MTP, 1 draft per pass** (`run_mtp.sh`) | **79.7** | 2.90x |
 | **this engine + MTP, 2 drafts per pass** | **82.2** | 2.99x |
+| **this engine + MTP, 2 drafts, draft head limited to ids < 32768** (`BONSAI_DRAFT_VOCAB=32768`) | **92.6** | 3.37x |
 | PrismML fork llama.cpp, PQ2_0 + MTP (E7/E8, its best setting) | 61-72 | |
 
 - **MTP:** the trunk checks 1 + ND tokens per pass in one weight read (T-column kernels), the Q8_0
@@ -46,3 +47,11 @@ with a shift and a mask, and Hadamard + RMSNorm + quantize fused into one prep k
 - Two drafts gain little over one (82 vs 80): the second MTP step and the third verify column cost
   almost as much as the extra tokens they bring. Next: cheaper drafting (the MTP head reads the full
   248k-row output matrix, as big as the MTP layer itself), batched prefill, fused small kernels.
+
+- **Draft vocabulary limit** (later run): scoring only token ids < 32768 in the MTP head (Qwen's BPE ids
+  roughly follow frequency) cuts the head's weight read 7.6x. On this English prompt acceptance did not
+  change at all (92.6% / 90.4%), and decode went 79.7 -> 85.4 (1 draft) and 82.4 -> 92.6 (2 drafts);
+  65536 gave 84.5. Output is still identical, since the trunk verifies every draft. Text with rarer tokens
+  (code, other languages) may accept fewer drafts: worth checking before making it the default.
+- The pipeline thread's faster prep kernel (k_prep2, branch claude/project-thread-wboyaw) took the
+  one-token path to 61.3 and MTP to 81.1 / 81.5 before the vocab limit; combined numbers pending.

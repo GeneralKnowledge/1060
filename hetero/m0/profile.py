@@ -133,11 +133,11 @@ class Sampler(threading.Thread):
 
     def __init__(self, period=1.0, gpu=False):
         super().__init__(daemon=True)
-        self.period, self.gpu, self.samples, self._stop = period, gpu, [], threading.Event()
+        self.period, self.gpu, self.samples, self._halt = period, gpu, [], threading.Event()
 
     def run(self):
         last_e, last_t = rapl_uj(), time.time()
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             t = time.time()
             s = {"t": round(t, 2), "cpu_mhz": cpu_mhz(), "temps": temps()}
             e = rapl_uj()
@@ -147,10 +147,10 @@ class Sampler(threading.Thread):
             if self.gpu:
                 s["gpu"] = gpu_snapshot()
             self.samples.append(s)
-            self._stop.wait(self.period)
+            self._halt.wait(self.period)
 
     def stop(self):
-        self._stop.set()
+        self._halt.set()
         self.join(5)
         return self.samples
 

@@ -1,0 +1,119 @@
+{
+   "blockdevices": [
+      {
+         "name": "loop1",
+         "size": 414167040,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/mesa-2404/1165",
+         "fstype": "squashfs"
+      },{
+         "name": "loop2",
+         "size": 4342968320,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/cuda-uc/2",
+         "fstype": "squashfs"
+      },{
+         "name": "loop3",
+         "size": 52711424,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/snapd/27738",
+         "fstype": "squashfs"
+      },{
+         "name": "loop4",
+         "size": 70033408,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/core24/2124",
+         "fstype": "squashfs"
+      },{
+         "name": "loop5",
+         "size": 70086656,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/core24/2307",
+         "fstype": "squashfs"
+      },{
+         "name": "loop6",
+         "size": 421507072,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/mesa-2404/1839",
+         "fstype": "squashfs"
+      },{
+         "name": "loop7",
+         "size": 34091008,
+         "type": "loop",
+         "rota": true,
+         "model": null,
+         "tran": null,
+         "mountpoint": "/snap/snapd/28332",
+         "fstype": "squashfs"
+      },{
+         "name": "sda",
+         "size": 1000204886016,
+         "type": "disk",
+         "rota": true,
+         "model": "TOSHIBA MQ04ABF1",
+         "tran": "sata",
+         "mountpoint": null,
+         "fstype": null,
+         "children": [
+            {
+               "name": "sda1",
+               "size": 1127219200,
+               "type": "part",
+               "rota": true,
+               "model": null,
+               "tran": null,
+               "mountpoint": "/boot/efi",
+               "fstype": "vfat"
+            },{
+               "name": "sda2",
+               "size": 2147483648,
+               "type": "part",
+               "rota": true,
+               "model": null,
+               "tran": null,
+               "mountpoint": "/boot",
+               "fstype": "ext4"
+            },{
+               "name": "sda3",
+               "size": 996927340544,
+               "type": "part",
+               "rota": true,
+               "model": null,
+               "tran": null,
+               "mountpoint": null,
+               "fstype": "LVM2_member",
+               "children": [
+                  {
+                     "name": "ubuntu--vg-ubuntu--lv",
+                     "size": 996923146240,
+                     "type": "lvm",
+                     "rota": true,
+                     "model": null,
+                     "tran": null,
+                     "mountpoint": "/",
+                     "fstype": "ext4"
+                  }
+               ]
+            }
+         ]
+      }
+   ]
+}

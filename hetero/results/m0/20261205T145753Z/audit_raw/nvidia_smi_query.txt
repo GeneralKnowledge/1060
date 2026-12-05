@@ -1,0 +1,2 @@
+name, pci.device_id, pci.sub_device_id, compute_cap, vbios_version, driver_version, memory.total [MiB], power.limit [W], power.default_limit [W], power.min_limit [W], power.max_limit [W], clocks.max.sm [MHz], clocks.max.memory [MHz], temperature.gpu
+NVIDIA GeForce GTX 1060 with Max-Q Design, 0x1C2010DE, 0x8861028, 6.1, 86.06.6F.00.46, 550.163.01, 6144 MiB, [N/A], 70.00 W, 1.00 W, 70.00 W, 1670 MHz, 4004 MHz, 48

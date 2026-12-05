@@ -1,0 +1,8 @@
+variant|only after|exit|decode tok/s|ids|repeat check
+baseline|all|1|?||
+noconstinv|all|1|?||
+nodatainv|all|1|?||
+noconstinv,nodatainv|all|1|?||
+nowfi|all|1|?||
+nowfi,noconstinv|all|1|?||
+nowfi|k_prep|1|?||

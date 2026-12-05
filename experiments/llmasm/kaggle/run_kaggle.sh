@@ -1,6 +1,7 @@
 #!/bin/bash
 # Push a packed llm.asm experiment to Kaggle as a private GPU script, wait, fetch output.
 #   ./run_kaggle.sh probe            # step K1: can the container talk to RM directly?
+#   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
 # ACC overrides the accelerator (default NvidiaTeslaT4; P100 is retired on Kaggle).
 set -euo pipefail
@@ -24,6 +25,7 @@ SLUG="llmasm-$WHAT"
 STAGE=$(mktemp -d)
 case "$WHAT" in
   probe) python3 pack.py "$STAGE/run.py" probe_entry.sh rmprobe.c ;;
+  turing) python3 pack.py "$STAGE/run.py" turing_entry.sh tprobe.c smoke.ptx ids.ptx ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 cat > "$STAGE/kernel-metadata.json" <<J

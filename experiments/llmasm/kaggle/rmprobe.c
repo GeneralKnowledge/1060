@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     if (fd_uvm < 0 || fd_uvm2 < 0) BAD("open /dev/nvidia-uvm"); else OK("opened /dev/nvidia-uvm");
 
     char ver[64] = {0};
-    { FILE *pv = popen("sed -n 's/.*Kernel Module *\\(for [^ ]* \\)\\?\\([0-9][0-9.]*\\).*/\\2/p' /proc/driver/nvidia/version | head -1", "r");
+    { FILE *pv = popen("grep -o -m1 '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version", "r");
       if (pv) { if (fgets(ver, sizeof ver, pv)) ver[strcspn(ver, "\n")] = 0; pclose(pv); } }
     rm_api_version_t rv = { .cmd = 0 }; strncpy(rv.ver, ver, sizeof rv.ver - 1);
     int vr = ioctl(fd_ctl, ESC_CHECK_VERSION, &rv);
@@ -155,11 +155,11 @@ int main(int argc, char **argv) {
     else BAD("MC_GET_ARCH_INFO");
 
     // NV0080_CTRL_CMD_GPU_GET_CLASSLIST_V2 (0x800292)
-    static struct { u32 numClasses; u32 classList[160]; } cl;
+    static struct { u32 numClasses; u32 classList[200]; } cl;   // NV0080_CTRL_GPU_CLASSLIST_MAX_SIZE is 200 in 580 (160 in older drivers)
     if (!rm_control(hDevice, 0x800292, &cl, sizeof cl)) {
         printf("[rmprobe] ok   %u classes; known ones:", cl.numClasses);
-        for (u32 i = 0; i < cl.numClasses && i < 160; i++) { const char *n = cls_name(cl.classList[i]); if (n) printf(" %s(0x%x)", n, cl.classList[i]); }
-        printf("\n[rmprobe]      all:"); for (u32 i = 0; i < cl.numClasses && i < 160; i++) printf(" %x", cl.classList[i]); printf("\n");
+        for (u32 i = 0; i < cl.numClasses && i < 200; i++) { const char *n = cls_name(cl.classList[i]); if (n) printf(" %s(0x%x)", n, cl.classList[i]); }
+        printf("\n[rmprobe]      all:"); for (u32 i = 0; i < cl.numClasses && i < 200; i++) printf(" %x", cl.classList[i]); printf("\n");
     } else BAD("GET_CLASSLIST_V2");
 
     VASPACE vs = { .flags = 0x48, .vaSize = 0x0001fffffb000000ull, .vaBase = 0x1000 };

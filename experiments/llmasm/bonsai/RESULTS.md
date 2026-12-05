@@ -21,5 +21,28 @@ What made it fast is listed in `../pascal/PORTING_NOTES.md` (carry-forward table
 token, Q2_0 repacked to aligned rows, 4 rows per warp, activations permuted so 2-bit codes feed dp4a
 with a shift and a mask, and Hadamard + RMSNorm + quantize fused into one prep kernel per matmul input.
 
-Possible next steps: speculative decoding with the MTP head (the PQ2_0-MTP file has a Q8_0 nextn
-layer), batched prefill, fusing the small kernels (conv into DeltaNet, prep into the previous mat-vec).
+## Update 2026-12-05 evening: like-for-like bench and MTP speculative decoding
+
+128 generated tokens, same prompt ids, greedy, warm runs (medians):
+
+| | decode tok/s | vs llama.cpp |
+|---|---:|---:|
+| llama.cpp CUDA, `llama-server` (`bench_bonsai.sh`) | 27.5 | 1.00x |
+| this engine, one token per pass | 58.4 | 2.12x |
+| **this engine + MTP, 1 draft per pass** (`run_mtp.sh`) | **79.7** | 2.90x |
+| **this engine + MTP, 2 drafts per pass** | **82.2** | 2.99x |
+| PrismML fork llama.cpp, PQ2_0 + MTP (E7/E8, its best setting) | 61-72 | |
+
+- **MTP:** the trunk checks 1 + ND tokens per pass in one weight read (T-column kernels), the Q8_0
+  nextn layer of `Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf` (blk.32, 0.26 GB) drafts. Rejected columns
+  are discarded through ring slots for DeltaNet/conv state (no copies). Drafts accepted: 92.6% with
+  1 draft (1.93 tokens per pass), 90.4% with 2 (2.81 per pass, 6.4% of passes were cut short).
+- **Output unchanged by MTP:** 128/128 ids identical to the one-token engine for both settings.
+- **vs llama.cpp:** the first 102 of 128 ids are identical. At position 102 we pick llama.cpp's
+  runner-up (top-2 gap 0.37 nats in llama.cpp), and the texts diverge after that. 0.37 nats is more
+  than a plain rounding tie, so this is open: both engines quantize activations to int8 differently
+  (ours per 32 after the Hadamard transform). An fp32 reference at that position would settle which
+  one is closer.
+- Two drafts gain little over one (82 vs 80): the second MTP step and the third verify column cost
+  almost as much as the extra tokens they bring. Next: cheaper drafting (the MTP head reads the full
+  248k-row output matrix, as big as the MTP layer itself), batched prefill, fused small kernels.

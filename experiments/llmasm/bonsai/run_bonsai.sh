@@ -43,16 +43,10 @@ if [ -n "$SERVER" ]; then
   "$SERVER" -m "$MODEL" -ngl 99 -np 1 -c 1024 --port 8188 --host 127.0.0.1 >/tmp/run_bonsai_server.log 2>&1 & SPID=$!
   for i in $(seq 1 120); do curl -sf http://127.0.0.1:8188/health >/dev/null && break; sleep 1; done
   curl -s http://127.0.0.1:8188/completion -H 'Content-Type: application/json' \
-    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 1}" \
-    | python3 -c 'import json,sys; r=json.load(sys.stdin); print("ids:", ",".join(str(p["id"]) for p in r.get("completion_probabilities", []))); print("text:", repr(r.get("content")))' | tee "$HERE/llama_ids.log"
+    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/llama_run.json"
+  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("text:", repr(r.get("content")))' "$HERE/llama_run.json"
   kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-  python3 - "$IDS" "$(grep '^ids:' "$HERE/llama_ids.log" | sed 's/ids: //')" <<'PY'
-import sys
-a, b = [s.split(",") for s in sys.argv[1:3]]
-n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
-print(f"same greedy tokens as llama.cpp for the first {n} of {min(len(a), len(b))}")
-sys.exit(0 if a and len(a) == len(b) and n == len(a) else 1)
-PY
+  python3 "$HERE/compare_ids.py" "$IDS" "$HERE/llama_run.json"
   MRC=$?
 fi
 [ -n "$BENCH" ] && { echo "=== llama-bench tg128 (CUDA) ==="; "$BENCH" -m "$MODEL" -ngl 99 -p 0 -n 128 -r 2 2>/dev/null | grep -E 'model|tg128|---'; }

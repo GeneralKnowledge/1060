@@ -1,0 +1,49 @@
+#!/bin/bash
+# MTP speculative decoding in the no-CUDA engine: the trunk verifies 1 + ND tokens per pass (one weight
+# read), the Q8_0 MTP layer of the PQ2_0-MTP GGUF drafts the next ones. Checks: generated ids vs the
+# one-token engine and vs llama.cpp greedy (near-tie aware), tok/s, acceptance. ~6 min. No sudo, no downloads.
+#   ND="1 2" draft counts to try; NGEN tokens; RUNS timed runs after a warm-up; SKIP_LLAMA=1 skips llama.cpp
+set -o pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
+MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
+TOKS=${TOKS:-760,6511,314,9338,369}    # "The capital of France is"
+NGEN=${NGEN:-128}; RUNS=${RUNS:-3}; NDS=${ND:-"1 2"}; PORT=${PORT:-8190}
+tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
+[ -f "$MTP" ] || { echo "MTP GGUF not found: $MTP"; exit 1; }
+. "$HERE/gpu_wait.sh"; gpu_wait
+gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
+START=$(date +%s); FAIL=0
+run() { timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr '\r' '\n' > "$1"; }
+med() { python3 -c 'import statistics,sys; v=[float(x) for x in sys.argv[1:]]; print("%.2f" % statistics.median(v) if v else "n/a")' "$@"; }
+echo "=== one-token engine (reference) ==="
+BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_base.log" || { echo "one-token engine failed"; tail -5 "$HERE/mtp_base.log"; exit 1; }
+BASE_IDS=$(grep generated: "$HERE/mtp_base.log" | sed 's/.*generated: //')
+BASE_TPS=$(med $(grep -E 'run [0-9]+: decode' "$HERE/mtp_base.log" | tail -n +2 | sed 's/.*(\([0-9.]*\) tok\/s.*/\1/'))
+echo "one-token decode: median $BASE_TPS tok/s"
+if [ -z "$SKIP_LLAMA" ] && SERVER=$(tool llama-server) && [ -n "$SERVER" ]; then
+  "$SERVER" -m "$MODEL" -ngl 99 -np 1 -c 1024 --port $PORT --host 127.0.0.1 >/tmp/run_mtp_server.log 2>&1 & SPID=$!
+  for i in $(seq 1 180); do curl -sf http://127.0.0.1:$PORT/health >/dev/null && break; sleep 0.5; done
+  curl -s http://127.0.0.1:$PORT/completion -H 'Content-Type: application/json' \
+    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/mtp_llama.json"
+  kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+  echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama.json" | tail -1
+fi
+for nd in $NDS; do
+  echo "=== MTP, $nd draft(s) per pass ==="
+  BONSAI_MTP="$MTP" BONSAI_ND=$nd BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_nd$nd.log"
+  RC=$?
+  grep -E 'MTP layer|MTP pass|accepted|runs, token|FAIL|DIE|nvp\]' "$HERE/mtp_nd$nd.log" | grep -v 'run [2-9]' | head -12
+  [ $RC = 0 ] || { echo "MTP ND=$nd FAILED (exit $RC; 124 = timeout)"; tail -5 "$HERE/mtp_nd$nd.log"; FAIL=1; continue; }
+  IDS=$(grep generated: "$HERE/mtp_nd$nd.log" | sed 's/.*generated: //')
+  TPS=$(med $(grep -E 'run [0-9]+: MTP decode' "$HERE/mtp_nd$nd.log" | tail -n +2 | sed 's/.*= \([0-9.]*\) tok\/s.*/\1/'))
+  SAME=$(python3 -c 'import sys; a=sys.argv[1].split(","); b=sys.argv[2].split(","); n=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y), min(len(a),len(b))); print(n, len(b))' "$IDS" "$BASE_IDS")
+  echo "MTP ND=$nd: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
+  OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
+  if [ -f "$HERE/mtp_llama.json" ]; then
+    echo -n "MTP ND=$nd vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama.json" | tail -1 && OK=1
+  fi
+  [ $OK = 1 ] || { echo "MTP ND=$nd output differs from both the one-token engine and llama.cpp"; FAIL=1; }
+done
+journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true
+[ $FAIL = 0 ] && echo "MTP OK" || { echo "MTP FAILED"; exit 1; }

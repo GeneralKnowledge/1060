@@ -7,8 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 WHAT=${1:-probe}
 ACC=${ACC:-NvidiaTeslaT4}
-USER_=${KAGGLE_USERNAME:-$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.kaggle/kaggle.json")))["username"])' 2>/dev/null || true)}
-[ -n "$USER_" ] || USER_=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.config/kaggle/kaggle.json")))["username"])')
+# Kaggle username: env, kaggle.json (either location) or what the CLI reports (token logins)
+USER_=${KAGGLE_USERNAME:-}
+for f in ~/.kaggle/kaggle.json ~/.config/kaggle/kaggle.json; do
+  [ -z "$USER_" ] && [ -f "$f" ] && USER_=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("username",""))' "$f")
+done
+[ -n "$USER_" ] || USER_=$(kaggle config view 2>/dev/null | sed -n 's/^- username: *//p' | head -1)
+[ -n "$USER_" ] && [ "$USER_" != "None" ] || { echo "could not find your Kaggle username; rerun as KAGGLE_USERNAME=<name> $0 $*"; exit 1; }
+echo "kaggle user: $USER_"
 SLUG="llmasm-$WHAT"
 STAGE=$(mktemp -d)
 case "$WHAT" in

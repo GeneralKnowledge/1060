@@ -22,13 +22,16 @@ gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_pascal" "$HERE/qwen3_pascal.c
 if [ -n "$TOKENIZE" ]; then TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] '); fi
 if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no llama-tokenize: using the known ids of \"$PROMPT\")"; fi
 echo "prompt tokens: $TOKS"
-echo "=== no-CUDA Pascal engine (3 runs) ==="
-for i in 1 2 3; do
-  timeout 300 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" "$NGEN" 1024 | tee "$HERE/qwen3_run$i.log" | grep -E 'layers|uploaded|pushbuffer|prompt|decode|FAIL|nvp'
+START=$(date +%s)
+RUNS=${RUNS:-1}
+echo "=== no-CUDA Pascal engine ($RUNS run(s)) ==="
+for i in $(seq 1 "$RUNS"); do
+  timeout 300 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" "$NGEN" 1024 | tee "$HERE/qwen3_run$i.log" | grep -E 'layers|staging|uploaded|pushbuffer|prompt|decode|FAIL|nvp'
 done
 IDS=$(grep generated: "$HERE/qwen3_run1.log" | sed 's/.*generated: //')
 echo "=== our text ==="
 python3 "$HERE/detok.py" "$MODEL" "$IDS" | head -c 600; echo
+if [ -z "$SKIP_LLAMA" ]; then
 echo "=== llama.cpp greedy text (CUDA, same GGUF) ==="
 if [ -n "$SIMPLE" ]; then "$SIMPLE" -m "$MODEL" -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800
 elif [ -n "$COMPLETION" ]; then "$COMPLETION" -m "$MODEL" -n 64 -ngl 99 --temp 0 -no-cnv -p "$PROMPT" 2>/dev/null </dev/null | head -c 800
@@ -37,4 +40,6 @@ else echo "(no llama-simple/completion/cli binary found)"; fi
 echo "=== llama-bench tg$NGEN, CUDA, all layers on GPU ==="
 "$BENCH" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 2>/dev/null | grep -E 'model|tg|---'
 "$BENCH" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 -fa 1 2>/dev/null | grep -E 'tg'
-journalctl -k -n 10 --no-pager 2>/dev/null | grep -i xid || echo "no Xid in the last kernel log lines"
+fi
+journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -20 || true
+echo "(Xid lines above, if any, are from this run only)"

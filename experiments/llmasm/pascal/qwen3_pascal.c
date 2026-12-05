@@ -79,11 +79,11 @@ static void copy_to_gpu(u64 dst, const void *src, u64 n) {   // n multiple of 16
         memcpy(STG, (const u8 *)src + o, c); wmb();
         double t1 = now_s(); T_CPY += t1 - t0;
         params_t p = {0}; P_u64(&p, STG_VA); P_u64(&p, dst + o); P_u64(&p, (c + 15) / 16);
-        u32 qp_mark = QP.used;
+        // each copy gets its own QMD + cbuf0 (reusing one slot served stale params from the constant cache)
+        if (QP.used + 768 > QP.cap / 2) QP.used = 0;
         nvp_launch(&PB, &QP, &M, kc, 128, 1, 256, 0, p.b, p.n);
         run_now(0);
         T_GPU += now_s() - t1;
-        QP.used = qp_mark;
     }
 }
 // Q8_0 tensor rows -> qs (int8 [rows][K]) at qs_dst + row0*K and d (fp16 [rows][K/32]) at d_dst

@@ -414,7 +414,9 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     memcpy(cb0 + k->param_off, params, psize);
     u32 shmem = (k->shmem + dyn_shmem + 255) & ~255u;
     qmd[4] = 0x7f;                       // QMD_GROUP_ID 0x3f | SM_GLOBAL_CACHING_ENABLE
-    qmd[5] = 0x20000000;                 // INVALIDATE_SHADER_DATA_CACHE
+    // INVALIDATE_SHADER_DATA_CACHE | INVALIDATE_SHADER_CONSTANT_CACHE: a QMD slot (and its cbuf0)
+    // can be rewritten with new params at the same address, so stale constants must not survive
+    qmd[5] = 0x20000000u | 0x80000000u;
     qmd[8] = k->code_off;                // PROGRAM_OFFSET
     qmd[11] = 0x44030000;
     qmd[12] = gx; qmd[13] = gy; qmd[14] = 1;
@@ -429,7 +431,7 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
     qmd[30] = (((k->regs + 1) & ~1u) << 24);   // HIGH_SIZE 0 | REGISTER_COUNT
     qmd[31] = NVP_CRS_SIZE | (0x61u << 24);    // SHADER_LOCAL_MEMORY_CRS_SIZE | SASS_VERSION
-    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | ((512 >> 4) << 19);
+    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);   // | CONSTANT_BUFFER_INVALIDATE(0)
     if (k->cb2_size) { u32 s = (k->cb2_size + 15) & ~15u;
         qmd[36] = (u32)k->cb2_va; qmd[37] = (u32)(k->cb2_va >> 32) | ((s >> 4) << 19); }
     (void)m;

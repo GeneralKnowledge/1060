@@ -10,7 +10,7 @@ ENG="$REPO/experiments/llmasm/bonsai"
 M=$HOME/1060/models
 MODELS=${MODELS:-"$M/Ternary-Bonsai-2-4B-Q2_0.gguf $M/Ternary-Bonsai-2-9B-Q2_0.gguf"}
 OUT="$REPO/hetero/results/stage1/$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$OUT"
-if { [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] || pgrep -f "bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench|llama-server|llama-bench|llama-cli|llama-perplexity" >/dev/null; } && [ -z "${FORCE:-}" ]; then
+if { [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] || pgrep -f '(^|/)(bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench[0-9]*|tprobe|test-backend-ops|llama-server|llama-bench|llama-cli|llama-perplexity|llama-completion)( |$)' >/dev/null; } && [ -z "${FORCE:-}" ]; then
   nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
   echo "GPU busy (see above); rerun with FORCE=1 if that is fine"; exit 1; fi
 gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_pascal" "$ENG/bonsai_pascal.c" -lm || exit 1

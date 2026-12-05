@@ -14,8 +14,8 @@ MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 NAME=$(basename "$MODEL" .gguf)
 OUT="$REPO/hetero/results/stage1/$(date -u +%Y%m%dT%H%M%SZ)-audit"; mkdir -p "$OUT"
 # nvidia-smi misses the no-libcuda engines (they open /dev/nvidia0 directly), so also pgrep them
-busy() { [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] || pgrep -f 'bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench|llama-server|llama-bench|llama-cli|llama-perplexity' >/dev/null; }
-n=0; while busy && [ -z "${FORCE:-}" ]; do [ $n -ge 20 ] && { echo "GPU still busy after 20 min"; exit 1; }; echo "GPU busy, waiting 60 s"; pgrep -af "bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench|llama-" | head -3; sleep 60; n=$((n+1)); done
+busy() { [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] || pgrep -f '(^|/)(bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench[0-9]*|tprobe|test-backend-ops|llama-server|llama-bench|llama-cli|llama-perplexity|llama-completion)( |$)' >/dev/null; }
+n=0; while busy && [ -z "${FORCE:-}" ]; do [ $n -ge 45 ] && { echo "GPU still busy after 45 min"; exit 1; }; echo "GPU busy, waiting 60 s"; pgrep -af '(^|/)(bonsai_pascal|q2_bench|qwen3_pascal|ptq1_bench[0-9]*|tprobe|test-backend-ops|llama-[a-z]+)( |$)' | head -3; sleep 60; n=$((n+1)); done
 gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_pascal" "$ENG/bonsai_pascal.c" -lm || exit 1
 TOKS="760,6511,314,9338,369"
 START=$(date +%s)

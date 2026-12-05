@@ -245,10 +245,23 @@ int main(int argc, char **argv) {
              (unsigned long long)(ci[i].fb_size >> 20)); break; } }
     if (!found) DIE("no GPU %d", gpu_index);
 
+    // Proprietary RM only lets a client allocate the device after /dev/nvidia<minor>
+    // has been opened and registered with the control fd (libcuda does the same).
+    int fd_dev = open_dev_registered();
+    if (fd_dev < 0) DIE("open /dev/nvidia%d + REGISTER_FD", gpu_minor);
+    STEP("opened /dev/nvidia%d and registered it with the control fd", gpu_minor);
+
     IDINFO_V2 id = { .gpuId = gpu_id };
     if (rm_control(hRoot, 0x205, &id, sizeof id)) DIE("GET_ID_INFO_V2");
+    STEP("deviceInstance %u subDeviceInstance %u", id.deviceInstance, id.subDeviceInstance);
     NV0080_ALLOC dp = { .deviceId = id.deviceInstance, .hClientShare = hRoot };
-    if (!(hDevice = rm_alloc(hRoot, NV01_DEVICE_0, &dp, sizeof dp))) DIE("NV01_DEVICE_0");
+    if (!(hDevice = rm_alloc(hRoot, NV01_DEVICE_0, &dp, sizeof dp))) {
+        // NV0000_CTRL_CMD_GPU_ATTACH_IDS (0x215): attach the GPU to this client, then retry
+        u32 ids[33]; memset(ids, 0xff, sizeof ids); ids[0] = gpu_id; ids[32] = 0;
+        u32 st = rm_control(hRoot, 0x215, ids, sizeof ids);
+        STEP("NV01_DEVICE_0 refused (0x1b?), GPU_ATTACH_IDS -> 0x%x, retrying", st);
+        if (!(hDevice = rm_alloc(hRoot, NV01_DEVICE_0, &dp, sizeof dp))) DIE("NV01_DEVICE_0");
+    }
     u32 sd = 0;
     if (!(hSubdev = rm_alloc(hDevice, NV20_SUBDEVICE_0, &sd, sizeof sd))) DIE("NV20_SUBDEVICE_0");
     MEMVIRT mv = { .limit = 0x0001ffffffffffffull };

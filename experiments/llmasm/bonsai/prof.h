@@ -143,3 +143,43 @@ static int prof_run(const char *out_path, pb_t *pb, const u32 *lb, int launches,
     #undef TOKEN_DONE
     return 0;
 }
+
+// ---------------------------------------------------------------------------
+// BONSAI_PB_VARIANT: patch the built token pushbuffer / QMDs to measure what the per-launch
+// synchronisation costs (audit of nvp_launch). Comma list of:
+//   nowfi        replace each launch's compute WAIT_FOR_IDLE with NO_OPERATION (same size, so the
+//                segment offsets stay valid); the token-end semaphore release still waits for idle
+//   noconstinv   clear INVALIDATE_SHADER_CONSTANT_CACHE (qmd[5] bit 31) on every token QMD
+//   nodatainv    clear INVALIDATE_SHADER_DATA_CACHE (qmd[5] bit 29) on every token QMD
+// The QMDs and their cbuf0 are written once and never change while tokens run, which is why the
+// constant-cache invalidate may be redundant in steady state; the data-cache one guards L1 reads
+// of data the previous kernel wrote. Correctness is checked by comparing generated token ids with
+// an unpatched run (hetero/stage1/run_audit.sh). Fine-grained: BONSAI_PB_NOWFI_KERNELS=k_prep,...
+// drops the wait only after launches of those kernels.
+#define PROF_C1C0_NO_OPERATION 0x100
+static void prof_patch_variant(pb_t *pb, const u32 *lb, int launches, qpool_t *qp) {
+    const char *v = getenv("BONSAI_PB_VARIANT"); if (!v || !*v) return;
+    const char *only = getenv("BONSAI_PB_NOWFI_KERNELS");
+    int nowfi = strstr(v, "nowfi") != NULL, nci = strstr(v, "noconstinv") != NULL, ndi = strstr(v, "nodatainv") != NULL;
+    int n_wfi = 0, n_qmd = 0;
+    const u32 wfi = HDR(1, C1C0_WAIT_FOR_IDLE, 1), pcas = HDR(1, C1C0_SEND_PCAS_A, 1);
+    for (int j = 0; j < launches; j++) {
+        for (u32 d = lb[j]; d + 1 < lb[j + 1]; d++) {
+            if (nowfi && pb->p[d] == wfi && pb->p[d + 1] == 0) {
+                int skip = 0;
+                if (only) { const char *nm = prof_name[j] ? prof_name[j] : ""; skip = !strstr(only, nm); }
+                if (!skip) { pb->p[d] = HDR(1, PROF_C1C0_NO_OPERATION, 1); n_wfi++; }
+                d++;
+            } else if ((nci || ndi) && pb->p[d] == pcas) {
+                u64 qva = (u64)pb->p[d + 1] << 8;
+                if (qva < qp->va || qva >= qp->va + qp->cap) DIE("variant: QMD va outside the pool");
+                u32 *qmd = (u32 *)(qp->mem + (qva - qp->va));
+                if (nci) qmd[5] &= ~0x80000000u;
+                if (ndi) qmd[5] &= ~0x20000000u;
+                n_qmd++; d++;
+            }
+        }
+    }
+    wmb();
+    printf("[bonsai] pushbuffer variant '%s'%s%s: %d waits removed, %d QMDs patched\n", v, only ? " only after " : "", only ? only : "", n_wfi, n_qmd);
+}

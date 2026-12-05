@@ -336,6 +336,7 @@ int main(int argc, char **argv) {
     for (u32 i = 1; i <= np + n_gen; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
     u32 sem_len = (PB.n - sem_start) / (np + n_gen);
     wmb();
+    prof_patch_variant(&PB, lb, launches, &QP);   // BONSAI_PB_VARIANT (prof.h), off by default
     printf("[bonsai] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
 
     const char *prof = getenv("BONSAI_PROFILE");

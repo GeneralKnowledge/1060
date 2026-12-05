@@ -101,3 +101,57 @@ That is about 82% of the roofline.
   the engine (the low-bit thread's standalone ones reach 117-131 GB/s), packed allocation, the
   embedding in RAM, and fp16 KV. At ~125 GB/s for 5.66 GB (layers + head) that is ~45 ms of mat-vec plus ~5 ms of
   small kernels: **about 20 tok/s, against 8.3 today**.
+
+## Follow-up, same day: first fixes measured (results/stage1/20261205T190*)
+
+64 greedy tokens x 3 repeats, decode tok/s, token ids compared with the unmodified engine:
+
+| Config | tok/s | vs base | Same ids |
+|---|---:|---:|---|
+| Base | 58.51 | | yes |
+| `k_prep2`, G = 4 / 8 / 16 CTAs per chunk | 60.37 / **60.53** / 59.79 | +3.2 / **+3.5** / +2.2% | yes |
+| `k_q2_add_r2` / `_r1` (fewer rows per warp) | 55.17 / 50.92 | -5.7 / -13.0% | yes |
+| No constant-cache invalidate | 58.89 | +0.6% | yes |
+| **`k_prep2` G=8 + no constant invalidate** | **61.42** | **+5.0%** | yes |
+
+- The per-layer fp32 check passes with the combination (worst layer 0.83%, tolerance 1%).
+- Both are now the defaults. `BONSAI_PREP2=0` and `BONSAI_PB_VARIANT=` (set, empty) restore the originals.
+- Prep fell from 2.06 to 1.36 ms per token (10.6 us per launch). That is less than estimated, and it
+  is still 8% of the token. The rest is per-launch latency (global loads, two syncs, quantize), so
+  the next step is folding it into the mat-vec or the previous kernel.
+- Fewer rows per warp made `k_q2_add` slower, so tail effects were not the cause. Its 143 GB/s
+  stays an open item (likely the short K = 4096 rows of the attention/DeltaNet output projection).
+
+Batched prefill on llm.asm's T-column path (256-token prompt, argmax identical to T = 1 at all 256
+positions):
+
+| T (tokens per pass) | ms per pass | tok/s | 256-token TTFT |
+|---|---:|---:|---:|
+| 1 | 18.4 | 54.3 | 4.71 s |
+| 2 | 20.6 | 97.1 | 2.64 s |
+| 4 | 36.1 | 110.9 | 2.31 s |
+| llama.cpp CUDA pp256 | | 163.7 | 1.56 s |
+
+From T = 2 to T = 4 the pass time almost doubles. So at T = 4 the per-column work (DeltaNet, prep,
+attention, 4-column mat-vec compute) dominates, not the weight read. Beating llama.cpp needs a
+real tiled dp4a GEMM for prefill, plus column-parallel DeltaNet/prep kernels (`k_prep_cols` has the
+same 1-CTA problem that `k_prep2` fixed).
+
+## Host memory and storage (results/m0/20261205T191232Z)
+
+- RAM read bandwidth: 32.2 GB/s with 4 threads, 22.7 with 1. That is above anything one
+  DDR4-2666 channel can deliver (21.3 theoretical), so **the RAM is already dual channel**. A
+  2 x 16 GB upgrade adds capacity, not bandwidth.
+- AVX2 int8 throughput: 1090 GOPS on all threads, 4.8x what RAM can feed with Q2_0 weights. It drops
+  6.9% over 60 s of sustained load (package up to 88 C).
+- llama.cpp's CPU layers of the 27B run at about 10 GB/s effective, a third of the RAM bandwidth.
+
+### Upgrade recommendation (evidence above)
+
+1. **An NVMe SSD in the M.2 slot first.** The models live on a 5400 rpm HDD (86 MB/s): a cold 27B
+   load takes about 2 minutes, and anything that pages model data stalls. On the GPU-first path, disk
+   is the only tier that is badly slow. Even a PCIe 3.0 x4 drive is 20-40x faster.
+2. **2 x 16 GB RAM: not needed for the current plan.** The bandwidth is already dual channel, and
+   the 27B can be fully GPU-resident on this engine. It becomes worth buying if you want MoE models
+   (Strata, Maya and the expert-cache systems all assume 24-32 GB or more), several models kept warm
+   in page cache at once, or long contexts with KV in host RAM.

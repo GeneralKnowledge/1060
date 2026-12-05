@@ -158,7 +158,8 @@ static int prof_run(const char *out_path, pb_t *pb, const u32 *lb, int launches,
 // drops the wait only after launches of those kernels.
 #define PROF_C1C0_NO_OPERATION 0x100
 static void prof_patch_variant(pb_t *pb, const u32 *lb, int launches, qpool_t *qp) {
-    const char *v = getenv("BONSAI_PB_VARIANT"); if (!v || !*v) return;
+    // unset = noconstinv (validated 2026-12-05: +0.6%, same ids, layers OK); set but empty = no patch
+    const char *v = getenv("BONSAI_PB_VARIANT"); if (!v) v = "noconstinv"; if (!*v) return;
     const char *only = getenv("BONSAI_PB_NOWFI_KERNELS");
     int nowfi = strstr(v, "nowfi") != NULL, nci = strstr(v, "noconstinv") != NULL, ndi = strstr(v, "nodatainv") != NULL;
     int n_wfi = 0, n_qmd = 0;

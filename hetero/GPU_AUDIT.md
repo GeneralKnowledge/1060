@@ -6,6 +6,19 @@ downclock. Raw data: `results/stage1/20261205T1506*` (profiles, variants, prefil
 `results/m0/20261205T150731Z` (PCIe). Tools: `experiments/llmasm/bonsai/prof.h` (BONSAI_PROFILE,
 BONSAI_PB_VARIANT) and `stage1/run_audit.sh`.
 
+**How to read the numbers (corrections after review, 2026-12-05 evening):**
+
+- The A/B tables below report the **best of in-process runs 2-3** of a single process per config,
+  measured one config after another. That is an optimistic pick, not a median. They are being
+  re-measured with `stage1/run_ab.sh` (configs interleaved over 5 rounds, medians and paired
+  differences); until then treat the percentages as indicative.
+- Per-kernel times come from an instrumented token: every launch is followed by a 16-byte semaphore
+  release with a GPU timestamp. That raises the per-launch floor from 1.38 to 1.95 us (+0.57 us x 324
+  launches = ~0.18 ms, about 1% of a token), and this overhead sits inside the kernel times shown.
+  Totals are checked against an uninstrumented token (17.57 ms plain vs 17.32 ms summed kernels).
+- 27B statements below are **projections** from tensor sizes (`vram_budget.py`) and kernel bandwidth,
+  not a run on the card.
+
 ## Where one decode token goes (Bonsai-2-9B Q2_0, 17.57 ms = 56.9 tok/s)
 
 | Bucket | ms/token | Share | Notes |
@@ -97,14 +110,18 @@ That is about 82% of the roofline.
   token, ~10 KB), it fits at 1024 context (+249 MiB free) and 2048 context (+121 MiB) with fp32 KV.
   With fp16 KV, 4096 context should fit too. The idle GPU shows 2 MiB used of 6144, but the 200 MiB
   driver reserve in the estimate is still a guess.
-- So the 27B can be **fully GPU-resident with no CPU layers**. Needed: PTQ1_0 mat-vec kernels for
+- So the 27B **should** be able to be fully GPU-resident with no CPU layers (projected; the real
+  allocation has not been tried on the card yet). Needed: PTQ1_0 mat-vec kernels for
   the engine (the low-bit thread's standalone ones reach 117-131 GB/s), packed allocation, the
   embedding in RAM, and fp16 KV. At ~125 GB/s for 5.66 GB (layers + head) that is ~45 ms of mat-vec plus ~5 ms of
-  small kernels: **about 20 tok/s, against 8.3 today**.
+  small kernels: **a projected ~20 tok/s, against 8.3 today** (an estimate from kernel bandwidth, not a measurement).
+- Status: the engine's PTQ1_0 mat-vec (`bonsai/ptq1_kernels.cuh`) is written and passes its unit
+  test on all 27B tensor shapes at 90-105 GB/s (k_ptq1_r4; output head 105 GB/s). The full 27B run is
+  parked until the prefill GEMM, `k_q2_add` and fused-prep work are done.
 
 ## Follow-up, same day: first fixes measured (results/stage1/20261205T190*)
 
-64 greedy tokens x 3 repeats, decode tok/s, token ids compared with the unmodified engine:
+64 greedy tokens x 3 in-process repeats, decode tok/s = best of runs 2-3 of one process per config (optimistic; interleaved medians from `run_ab.sh` replace these when they are in), token ids compared with the unmodified engine:
 
 | Config | tok/s | vs base | Same ids |
 |---|---:|---:|---|
@@ -114,7 +131,10 @@ That is about 82% of the roofline.
 | No constant-cache invalidate | 58.89 | +0.6% | yes |
 | **`k_prep2` G=8 + no constant invalidate** | **61.42** | **+5.0%** | yes |
 
-- The per-layer fp32 check passes with the combination (worst layer 0.83%, tolerance 1%).
+- The per-layer fp32 check passes with the combination (worst layer 0.83%, tolerance 1%). That is
+  close to the limit, so `run_ab.sh CHECK=1` now prints the per-layer error of the baseline and the
+  new defaults side by side against the same fp32 reference, to show whether the 0.83% comes from
+  the change or from int8 activation rounding that the baseline has too.
 - Both are now the defaults. `BONSAI_PREP2=0` and `BONSAI_PB_VARIANT=` (set, empty) restore the originals.
 - Prep fell from 2.06 to 1.36 ms per token (10.6 us per launch). That is less than estimated, and it
   is still 8% of the token. The rest is per-launch latency (global loads, two syncs, quantize), so
@@ -143,7 +163,13 @@ same 1-CTA problem that `k_prep2` fixed).
   DDR4-2666 channel can deliver (21.3 theoretical), so **the RAM is already dual channel**. A
   2 x 16 GB upgrade adds capacity, not bandwidth.
 - AVX2 int8 throughput: 1090 GOPS on all threads, 4.8x what RAM can feed with Q2_0 weights. It drops
-  6.9% over 60 s of sustained load (package up to 88 C).
+  6.9% over 60 s of sustained all-core load. **The CPU package reached 99 °C** (97 °C at the end;
+  cores 93-99 °C) and the average clock fell from 2435 to 2051 MHz (-16%): it is thermally
+  throttling at its 100 °C limit. (An earlier version of this file said 88 °C; that was a
+  transcription error, the committed `hardware_profile.json` of the same run says 99.) The GPU was
+  idle in that run. So sustained CPU-heavy model work is out on this laptop until the cooling is
+  looked at; CPU work in the pipeline stays light (staging, sampling, scheduling), and CPU-heavy
+  checks (the NumPy reference) run capped at 2 threads.
 - llama.cpp's CPU layers of the 27B run at about 10 GB/s effective, a third of the RAM bandwidth.
 
 ### Upgrade recommendation (evidence above)

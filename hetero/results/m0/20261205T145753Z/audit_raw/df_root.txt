@@ -1,2 +1,0 @@
-Filesystem                        Type    1B-blocks         Used       Avail Mounted on
-/dev/mapper/ubuntu--vg-ubuntu--lv ext4 980666998784 858468823040 81210138624 /

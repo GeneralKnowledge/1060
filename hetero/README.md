@@ -19,11 +19,11 @@ Success = higher sustained GPU decode tok/s, lower time to first token, and a fa
 
 | Stage | Work | Deliverable | Status |
 |---|---|---|---|
-| 0 | Hardware profile: RAM bandwidth and channels, PCIe pinned/pageable, NVMe, clocks, power, thermals | `m0/profile.py` -> `hardware_profile.json` | PCIe + disk done 2026-12-05; CPU/RAM part pending |
-| 1 | GPU profiling: where the 1060 waits, per kernel, per token | `stage1/run_profile.sh` (BONSAI_PROFILE in the PR 21 engine) | scripts ready |
+| 0 | Hardware profile: RAM bandwidth and channels, PCIe pinned/pageable, NVMe, clocks, power, thermals | `m0/profile.py` -> `hardware_profile.json` | done 2026-12-05: PCIe 3.0 x8 6.5 GB/s, HDD 86 MB/s (no NVMe), RAM dual channel 32 GB/s, AVX2 int8 1090 GOPS; CPU package hits 99 °C in 60 s all-core load (see GPU_AUDIT.md) |
+| 1 | GPU profiling: where the 1060 waits, per kernel, per token | `stage1/run_profile.sh`, `run_ab.sh` (interleaved A/B, medians) | audit done ([GPU_AUDIT.md](GPU_AUDIT.md)); k_prep2 + no constant invalidate are the defaults, interleaved re-measurement pending |
 | 2 | Async CPU/GPU pipeline: overlap preparation, transfers and execution; no host round trips in the token loop | | |
 | 3 | Weight residency and prefetch: what lives in VRAM / RAM / NVMe, double-buffered staging | | |
-| 4 | Pascal kernel work: fused low-bit decode + GEMV, fewer launches, persistent kernels where they pay | (with the llm.asm and low-bit threads) | |
+| 4 | Pascal kernel work, in this order (review 2026-12-05): prefill dp4a GEMM, `k_q2_add`, fused prep + GEMV, then the 27B GPU-resident path | (with the llm.asm and low-bit threads) | 27B PTQ1_0 mat-vec written and unit-tested (90-105 GB/s), parked behind the first three |
 | 5 | Adaptive scheduling: choose the strategy per workload (decode, prefill, verify) from measurements | | |
 | 6 | KV cache and attention for long contexts | | |
 | 7 | Speculative decoding / MTP (llm.asm thread is adding MTP to the engine) | | |
@@ -52,7 +52,7 @@ Today (llama.cpp PrismML fork, PTQ1_0 5.95 GB): 62 of 65 layers on the GPU, 3 on
 tok/s; about 88 ms GPU + 27 ms CPU per token. Better PTQ1_0 kernels (low-bit thread) cut the GPU part
 to about 60 ms, which makes the CPU layers a third of the token. Options, in order:
 
-1. **Fit all 65 layers on the GPU.** The no-CUDA engine has no CUDA context, cuBLAS workspace or
+1. **Fit all 65 layers on the GPU** (projected by `stage1/vram_budget.py`, not yet allocated on the card). The no-CUDA engine has no CUDA context, cuBLAS workspace or
    compute-graph buffers. If the token embedding table (only one row is read per token) stays in host
    RAM and the CPU sends that row, the freed VRAM may be enough for everything else. To check: the
    27B's tensor sizes (`experiments/llmasm/bonsai/inspect_gguf.py`), DeltaNet state and KV size at the
@@ -81,6 +81,7 @@ double-buffered prefill streaming, and AirLLM's layer prefetch.
 ## Running
 
 ```bash
+hetero/stage1/run_ab.sh                      # interleaved A/B of engine configs, medians (~8 min; CHECK=1 adds the per-layer check)
 python3 hetero/m0/profile.py                 # stage 0, ~4 min, needs a quiet machine
 hetero/stage1/run_profile.sh                 # stage 1, ~1 min per model, needs the GPU free
 # optional, user only (sudo): DIMM layout for the profile

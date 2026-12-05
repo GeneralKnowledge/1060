@@ -213,6 +213,12 @@ def section_static(outdir, dmidecode_file):
     sh([sys.executable, str(audit), "--out", str(out), "--raw-dir", str(outdir / "audit_raw"),
         "--idle-seconds", "3"], timeout=300)
     static = json.loads(out.read_text()) if out.exists() else {"error": "hardware_audit failed"}
+    raw = outdir / "audit_raw"   # system inventory dumps: one archive, not dozens of files in the diff
+    if raw.is_dir():
+        import tarfile
+        with tarfile.open(outdir / "audit_raw.tar.xz", "w:xz") as tf:
+            tf.add(raw, arcname="audit_raw")
+        shutil.rmtree(raw)
     if dmidecode_file:
         sys.path.insert(0, str(REPO))
         try:

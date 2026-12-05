@@ -157,6 +157,16 @@ static void *map_cpu(u32 hMem, u64 size, u64 va, int sysmem, int wc) {
     close(mfd);
     return p == MAP_FAILED ? NULL : p;
 }
+// map an RM object (e.g. a channel's USERD) at a kernel-chosen address
+static void *map_obj(u32 hObj, u64 rm_len, u64 mmap_len) {
+    int mfd = open_dev_registered();
+    if (mfd < 0) return NULL;
+    NVOS33FD m = { .hClient = hRoot, .hDevice = hDevice, .hMemory = hObj, .length = rm_len, .fd = (u32)mfd };
+    if (ioctl(fd_ctl, ESC_RM_MAP_MEMORY, &m) < 0 || m.status) { last_status = m.status; close(mfd); return NULL; }
+    void *p = mmap(NULL, mmap_len, PROT_READ | PROT_WRITE, MAP_SHARED, mfd, 0);
+    close(mfd);
+    return p == MAP_FAILED ? NULL : p;
+}
 static u64 bump(u64 *cur, u64 size, u64 align) { u64 v = (*cur + align - 1) & ~(align - 1); *cur = v + size; return v; }
 
 // allocate memory, map it into the GPU VA space at `va` (and the CPU at the same address if cpu)
@@ -302,7 +312,10 @@ int main(int argc, char **argv) {
     CHANALLOC ch; memset(&ch, 0, sizeof ch);
     ch.hObjectError = hNotifier; ch.hObjectBuffer = hGpfifoMem; ch.gpFifoOffset = gpfifo; ch.gpFifoEntries = 0x10000;
     ch.hContextShare = hCtxShare; ch.hVASpace = hCtxShare ? 0 : hVASpace;
-    ch.hUserdMemory[0] = hGpfifoMem; ch.userdOffset[0] = 0x80000; ch.engineType = 1;
+    // Pascal: let RM place USERD (client USERD in VRAM is never polled: GPGet stayed 0)
+    int client_userd = getenv("PROBE_CLIENT_USERD") != NULL;
+    if (client_userd) { ch.hUserdMemory[0] = hGpfifoMem; ch.userdOffset[0] = 0x80000; }
+    ch.engineType = 1;
     if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) {
         STEP("channel with hVASpace=%u refused (0x%x), retrying with 0", ch.hVASpace, last_status);
         ch.hVASpace = 0;
@@ -336,7 +349,14 @@ int main(int argc, char **argv) {
     memset(out, 0xee, 1024);
     STEP("buffers: lmem 0x%llx sys 0x%llx", (unsigned long long)lmem, (unsigned long long)sys);
 
-    u32 *userd = (u32 *)(uintptr_t)(gpfifo + 0x80000);
+    volatile u32 *userd = (u32 *)(uintptr_t)(gpfifo + 0x80000);
+    if (!client_userd) {
+        void *u = map_obj(hChan, 0x200, 0x1000);
+        if (!u) { STEP("map USERD (0x200) failed 0x%x, trying 0x1000", last_status); u = map_obj(hChan, 0x1000, 0x1000); }
+        if (!u) DIE("map channel USERD");
+        userd = u;
+        STEP("RM-owned USERD mapped at %p (GPGet=%u GPPut=%u)", u, userd[0x88 / 4], userd[0x8c / 4]);
+    }
     u64 *ring = (u64 *)(uintptr_t)gpfifo;
     u32 put = 0, seq = 0, pbo = 0;
 

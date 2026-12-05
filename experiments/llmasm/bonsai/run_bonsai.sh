@@ -22,12 +22,14 @@ echo "prompt: \"$PROMPT\" -> $TOKS"
 START=$(date +%s)
 xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
 if [ -n "$CHECK" ]; then
-  BONSAI_DUMP="$HERE/bonsai_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "${TOKS%%,*}" 1 | tee "$HERE/bonsai_check.log" | grep -v '\r'
+  rm -f "$HERE/bonsai_dump.bin"
+  BONSAI_DUMP="$HERE/bonsai_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "${TOKS%%,*}" 1 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_check.log"
+  [ -f "$HERE/bonsai_dump.bin" ] || { echo "engine stopped before dumping (see above)"; xid; exit 1; }
   GA=$(grep -o 'token 0 argmax [0-9]*' "$HERE/bonsai_check.log" | awk '{print $4}')
   ( cd "$HERE" && python3 check_layers.py "$MODEL" "$HERE/bonsai_dump.bin" "${TOKS%%,*}" "$GA" )
   xid; exit 0
 fi
-timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 | tee "$HERE/bonsai_run.log" | grep -E 'layers|hadamard|uploaded in|pushbuffer|prompt|decode|generated|FAIL|nvp|DIE|error'
+timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_run.log" | grep -E 'layers|hadamard|uploaded in|pushbuffer|prompt|decode|generated|FAIL|nvp|DIE|error'
 xid
 IDS=$(grep generated: "$HERE/bonsai_run.log" | sed 's/.*generated: //')
 [ -n "$IDS" ] && { echo "=== our text ==="; python3 "$HERE/../pascal/detok.py" "$MODEL" "$IDS" | head -c 800; echo; }

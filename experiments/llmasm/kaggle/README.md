@@ -48,3 +48,11 @@ marker pattern, so the output shows where sm_75 reads `%ntid` and `%nctaid`
 from. A 4-CTA launch then uses those offsets and checks every value. The entry
 script tries the async-subcontext + client-USERD setup first, then falls
 back to no subcontext and to RM-owned USERD.
+
+K2 result (2026-12-05 14:27 UK): **PASS on the first try** with the default
+setup (async subcontext, client USERD). The smoke kernel was 256/256 correct in
+23 us round trip, and the ids kernel was correct over 4 CTAs x 64 threads. sm_75
+reads `%ntid` from c[0][0x0] and `%nctaid` from c[0][0xc], with params at
+c[0][0x160] (Pascal: 0x8 / 0x14 / 0x140). The host semaphore round trip was
+3 us; the first SET_OBJECT took 1 ms. CUDA 13 cubins carry e_flags 0x6004b04
+(new ELF ABI), CUDA 12.9 cubins 0x4b054b, so don't parse the SM from e_flags.

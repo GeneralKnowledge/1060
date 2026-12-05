@@ -32,7 +32,7 @@ def mm_rows(r, name, X):
     return (X @ W.T).astype(np.float32)
 
 
-def forward_seq(r, toks):
+def forward_seq(r, toks, trace=None):   # trace: list to receive x[-1] after the embedding and each layer
     T, L = len(toks), r.L
     E = np.stack([r.m.get("token_embd.weight", rows=(t, t + 1))[0] for t in toks])
     if "token_embd.weight" in r.inverse:
@@ -40,6 +40,8 @@ def forward_seq(r, toks):
         if E.shape[1] in r.signs:
             E = E * r.signs[E.shape[1]]
     x = E.astype(np.float32)
+    if trace is not None:
+        trace.append(x[-1].copy())
     hk, nk, nv = r.d_state, r.n_kh, r.n_vh
     hv = r.d_inner // nv
     kd = hk * nk
@@ -91,7 +93,9 @@ def forward_seq(r, toks):
         h = rmsnorm(x, r.w(l, "post_attention_norm.weight"), r.eps)
         x = x + mm_rows(r, f"blk.{l}.ffn_down.weight",
                         silu(mm_rows(r, f"blk.{l}.ffn_gate.weight", h)) * mm_rows(r, f"blk.{l}.ffn_up.weight", h))
-        print(f"  layer {l + 1}/{L}", end="\r", file=sys.stderr, flush=True)
+        if trace is not None:
+            trace.append(x[-1].copy())
+        print(f"  layer {l + 1}/{L}", end="\n" if l + 1 == L else "\r", file=sys.stderr, flush=True)
     hl = rmsnorm(x[-1], r.m.get("output_norm.weight"), r.eps)
     if r.out_name in r.folded:
         if hl.size in r.signs:
@@ -105,6 +109,20 @@ def forward_seq(r, toks):
 
 
 def main():
+    if sys.argv[1] == "--layers":   # --layers MODEL TOKS DUMP: GPU x per layer at the last position vs fp32
+        r = Qwen35(sys.argv[2])
+        toks = [int(t) for t in sys.argv[3].split(",")]
+        raw = np.fromfile(sys.argv[4], np.uint32)
+        assert raw[0] == 0x42534e44, "not a bonsai dump"
+        D = int(raw[1]); xs = raw[4:].view(np.float32).reshape(-1, D)
+        tr = []
+        logits = forward_seq(r, toks, tr)
+        print(f"per-layer x at position {len(toks) - 1}, GPU vs fp32 (relative L2 error):")
+        for i, ref in enumerate(tr):
+            kind = "embedding" if i == 0 else ("attention" if not r.recurrent[i - 1] else "deltanet ") + f" layer {i - 1:2d}"
+            g = xs[i] if i < len(xs) else np.full(D, np.nan, np.float32)
+            print(f"  {kind:22s} {np.linalg.norm(g - ref) / (np.linalg.norm(ref) + 1e-30):.4%}")
+        return
     if sys.argv[1] == "--selftest":
         r = Qwen35(sys.argv[2])
         toks = [int(t) for t in sys.argv[3].split(",")]

@@ -19,7 +19,7 @@ Success = higher sustained GPU decode tok/s, lower time to first token, and a fa
 
 | Stage | Work | Deliverable | Status |
 |---|---|---|---|
-| 0 | Hardware profile: RAM bandwidth and channels, PCIe pinned/pageable, NVMe, clocks, power, thermals | `m0/profile.py` -> `hardware_profile.json` | scripts ready |
+| 0 | Hardware profile: RAM bandwidth and channels, PCIe pinned/pageable, NVMe, clocks, power, thermals | `m0/profile.py` -> `hardware_profile.json` | PCIe + disk done 2026-12-05; CPU/RAM part pending |
 | 1 | GPU profiling: where the 1060 waits, per kernel, per token | `stage1/run_profile.sh` (BONSAI_PROFILE in the PR 21 engine) | scripts ready |
 | 2 | Async CPU/GPU pipeline: overlap preparation, transfers and execution; no host round trips in the token loop | | |
 | 3 | Weight residency and prefetch: what lives in VRAM / RAM / NVMe, double-buffered staging | | |

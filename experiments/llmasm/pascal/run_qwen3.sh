@@ -18,11 +18,16 @@ if [ ! -f "$MODEL" ]; then
 fi
 nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu,clocks.sm,clocks.mem,power.draw --format=csv
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
-gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_pascal" "$HERE/qwen3_pascal.c"
+gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_pascal" "$HERE/qwen3_pascal.c" -lm
 if [ -n "$TOKENIZE" ]; then TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] '); fi
 if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no llama-tokenize: using the known ids of \"$PROMPT\")"; fi
 echo "prompt tokens: $TOKS"
 START=$(date +%s)
+if [ -n "$UNIT" ]; then   # seconds: quantize kernels on a known vector, with and without L1 global caching
+  for l1 in 1 0; do echo "=== UNIT, NVP_L1=$l1 ==="; NVP_L1=$l1 QWEN3_UNIT=1 timeout 60 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" 1 | grep -vE '^\[qwen3\] [0-9]+ layers'; done
+  journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -20 || true
+  exit 0
+fi
 if [ -n "$CHECK" ]; then   # kernel-by-kernel check of the first token against NumPy
   echo "=== CHECK: dump every buffer after each launch of token 0, compare with NumPy ==="
   QWEN3_DUMP="$HERE/qwen3_dump.bin" timeout 600 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" 4 1024 | grep -E 'staging|uploaded|dumped|FAIL|nvp'

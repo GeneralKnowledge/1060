@@ -418,7 +418,8 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     *(u32 *)(cb0 + 0xc) = gx; *(u32 *)(cb0 + 0x10) = gy; *(u32 *)(cb0 + 0x14) = 1;
     memcpy(cb0 + k->param_off, params, psize);
     u32 shmem = (k->shmem + dyn_shmem + 255) & ~255u;
-    qmd[4] = 0x7f;                       // QMD_GROUP_ID 0x3f | SM_GLOBAL_CACHING_ENABLE
+    static int l1 = -1; if (l1 < 0) { const char *e = getenv("NVP_L1"); l1 = e ? atoi(e) : 1; }
+    qmd[4] = 0x3f | (l1 ? 0x40 : 0);     // QMD_GROUP_ID 0x3f | SM_GLOBAL_CACHING_ENABLE (NVP_L1=0 turns it off)
     // INVALIDATE_SHADER_DATA_CACHE | INVALIDATE_SHADER_CONSTANT_CACHE: a QMD slot (and its cbuf0)
     // can be rewritten with new params at the same address, so stale constants must not survive
     qmd[5] = 0x20000000u | 0x80000000u;

@@ -9,6 +9,7 @@
 // Prints generated token ids, prefill and decode tok/s.
 #include "nvp.h"
 #include <sys/mman.h>
+#include <math.h>
 
 // ---------------- GGUF ----------------
 typedef struct { char name[96]; u32 type; u64 ne[4]; u32 nd; u64 off; } gt_t;
@@ -123,6 +124,62 @@ static mat_t alloc_mat(u32 rows, u32 K) {
 
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best; u32 prompt[4096]; u32 out[4096]; };
 
+
+// ---- QWEN3_UNIT=1: run k_quant / k_swiglu_q / k_rmsnorm_q on a known vector and compare on the CPU ----
+static u64 UBUF_IN, UBUF_Q, UBUF_D;
+static void gpu_read(void *dst, u64 src, u64 n) {
+    u64 n16 = (n + 15) & ~15ull;
+    params_t cp = {0}; P_u64(&cp, src); P_u64(&cp, STG_VA); P_u64(&cp, n16 / 16);
+    PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&M, "k_copy"), 1, 1, 256, 0, cp.b, cp.n); run_now(0);
+    memcpy(dst, STG, n);
+}
+static int unit_check(const char *what, const float *v, int n) {
+    int8_t *q = malloc(n); float *d = malloc(n / 32 * 4);
+    gpu_read(q, UBUF_Q, n); gpu_read(d, UBUF_D, n / 32 * 4);
+    int bad = 0, shown = 0, badblocks = 0;
+    for (int b = 0; b < n / 32; b++) {
+        float amax = 0; for (int j = 0; j < 32; j++) { float a = fabsf(v[b * 32 + j]); if (a > amax) amax = a; }
+        float dq = amax / 127.f, inv = dq > 0 ? 1.f / dq : 0.f;
+        int bb = fabsf(d[b] - dq) > 1e-6f * (dq + 1e-30f) * 10;
+        for (int j = 0; j < 32; j++) { int rq = (int)lrintf(v[b * 32 + j] * inv); if (abs(rq - q[b * 32 + j]) > 1) { bad++; bb = 1; } }
+        if (bb) { badblocks++;
+            if (shown++ < 1) {
+                printf("  %s block %d: gpu d %.6g ref d %.6g\n   i     v          gpu_q ref_q\n", what, b, d[b], dq);
+                for (int j = 0; j < 32; j++) printf("   %-5d %-10.5g %5d %5d%s\n", b * 32 + j, v[b * 32 + j], q[b * 32 + j],
+                                                    (int)lrintf(v[b * 32 + j] * inv), abs((int)lrintf(v[b * 32 + j] * inv) - q[b * 32 + j]) > 1 ? "  <--" : "");
+            } }
+    }
+    printf("[unit] %-28s %4d bad elements, %3d bad blocks of %d\n", what, bad, badblocks, n / 32);
+    free(q); free(d); return bad;
+}
+static void unit_tests(void) {
+    int n = 3072; float *v = malloc(2 * n * 4), *ref = malloc(n * 4);
+    for (int i = 0; i < 2 * n; i++) v[i] = sinf(i * 0.37f) * (1.f + (i % 97) / 10.f) * ((i % 7 == 0) ? 3.f : 1.f);
+    UBUF_IN = nvp_vram(1 << 20); UBUF_Q = nvp_vram(1 << 20); UBUF_D = nvp_vram(1 << 20);
+    copy_to_gpu(UBUF_IN, v, 2 * n * 4);
+    kern_t *kq = mod_get(&M, "k_quant"), *ks = mod_get(&M, "k_swiglu_q"), *kr = mod_get(&M, "k_rmsnorm_q");
+    printf("[unit] regs: k_quant %u, k_swiglu_q %u, k_rmsnorm_q %u; crs %u/%u/%u\n", kq->regs, ks->regs, kr->regs, kq->crs, ks->crs, kr->crs);
+    int sizes[] = {256, 2048};
+    for (int t = 0; t < 2; t++) {
+        int m = sizes[t]; char name[64];
+        params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, m);
+        PB.n = 0; nvp_launch(&PB, &QP, &M, kq, (m + 255) / 256, 1, 256, 0, p.b, p.n); run_now(0);
+        snprintf(name, sizeof name, "k_quant n=%d (%d CTAs)", m, (m + 255) / 256); unit_check(name, v, m);
+    }
+    for (int i = 0; i < n; i++) { float g = v[i], u = v[n + i]; ref[i] = g / (1.f + expf(-g)) * u; }
+    { params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, n);
+      PB.n = 0; nvp_launch(&PB, &QP, &M, ks, n / 256, 1, 256, 0, p.b, p.n); run_now(0);
+      unit_check("k_swiglu_q n=3072 (12 CTAs)", ref, n); }
+    { u64 w = nvp_vram(1 << 20); float *ones = malloc(1024 * 4); for (int i = 0; i < 1024; i++) ones[i] = 1.f;
+      copy_to_gpu(w, ones, 4096);
+      params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, w); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, 1024); P_f32(&p, 1e-6f);
+      PB.n = 0; nvp_launch(&PB, &QP, &M, kr, 1, 1, 1024, 0, p.b, p.n); run_now(0);
+      double ss = 0; for (int i = 0; i < 1024; i++) ss += (double)v[i] * v[i];
+      float sc = 1.f / sqrtf((float)(ss / 1024) + 1e-6f);
+      for (int i = 0; i < 1024; i++) ref[i] = v[i] * sc;
+      unit_check("k_rmsnorm_q n=1024 (1 CTA)", ref, 1024); }
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model.gguf kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 1024;
@@ -144,6 +201,7 @@ int main(int argc, char **argv) {
       printf("[qwen3] staging: %s\n", bar1 ? "BAR1 VRAM (write-combined)" : "system memory"); }
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0);
+    if (getenv("QWEN3_UNIT")) { unit_tests(); return 0; }
 
     // ---- weights ----
     double t0 = now_s();

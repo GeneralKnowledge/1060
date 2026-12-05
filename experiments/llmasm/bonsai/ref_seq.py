@@ -17,6 +17,9 @@ import numpy as np
 from ref_qwen35 import Qwen35, rmsnorm, l2norm, silu, softplus, rope_neox_partial
 
 
+QUANT = False   # emulate the GPU engine's int8 activations (per 32-block, after the transform) on folded matmuls
+
+
 def mm_rows(r, name, X):
     """X [T, n] -> X @ W.T with the Hadamard input transform per row (Qwen35.mm, batched)"""
     W = r.m.get(name)
@@ -29,6 +32,10 @@ def mm_rows(r, name, X):
         if n in r.signs:
             X = X * r.signs[n]
         X = r.fwht(X.reshape(-1)).reshape(T, n)
+        if QUANT:
+            B = X.reshape(T, n // 32, 32)
+            d = np.abs(B).max(-1, keepdims=True) / 127.0
+            X = (np.rint(B / np.where(d > 0, d, 1)) * d).reshape(T, n).astype(np.float32)
     return (X @ W.T).astype(np.float32)
 
 
@@ -41,7 +48,7 @@ def forward_seq(r, toks, trace=None):   # trace: list to receive x[-1] after the
             E = E * r.signs[E.shape[1]]
     x = E.astype(np.float32)
     if trace is not None:
-        trace.append(x[-1].copy())
+        trace.append(x.copy())
     hk, nk, nv = r.d_state, r.n_kh, r.n_vh
     hv = r.d_inner // nv
     kd = hk * nk
@@ -94,7 +101,7 @@ def forward_seq(r, toks, trace=None):   # trace: list to receive x[-1] after the
         x = x + mm_rows(r, f"blk.{l}.ffn_down.weight",
                         silu(mm_rows(r, f"blk.{l}.ffn_gate.weight", h)) * mm_rows(r, f"blk.{l}.ffn_up.weight", h))
         if trace is not None:
-            trace.append(x[-1].copy())
+            trace.append(x.copy())
         print(f"  layer {l + 1}/{L}", end="\n" if l + 1 == L else "\r", file=sys.stderr, flush=True)
     hl = rmsnorm(x[-1], r.m.get("output_norm.weight"), r.eps)
     if r.out_name in r.folded:
@@ -119,13 +126,40 @@ def main():
         logits = forward_seq(r, toks, tr)
         print(f"per-layer x at position {len(toks) - 1}, GPU vs fp32: relative L2 error | same without the 16 largest "
               f"|x| dims | largest dim: fp32 value, GPU value")
-        for i, ref in enumerate(tr):
+        for i, ref in enumerate(t[-1] for t in tr):
             kind = "embedding" if i == 0 else ("attention" if not r.recurrent[i - 1] else "deltanet ") + f" layer {i - 1:2d}"
             g = xs[i] if i < len(xs) else np.full(D, np.nan, np.float32)
             big = np.argsort(-np.abs(ref))[:16]; rest = np.ones(D, bool); rest[big] = False
             e = np.linalg.norm(g - ref) / (np.linalg.norm(ref) + 1e-30)
             e2 = np.linalg.norm((g - ref)[rest]) / (np.linalg.norm(ref[rest]) + 1e-30)
             print(f"  {kind:22s} {e:8.4%} | {e2:8.4%} | dim {big[0]:4d}: {ref[big[0]]:10.3f} {g[big[0]]:10.3f}")
+        return
+    if sys.argv[1] == "--multi":   # --multi MODEL TOKS DUMP:POS ...: GPU dumps at several positions vs one batched pass
+        global QUANT
+        r = Qwen35(sys.argv[2])
+        toks = [int(t) for t in sys.argv[3].split(",")]
+        dumps = []
+        for a in sys.argv[4:]:
+            f, pos = a.rsplit(":", 1)
+            raw = np.fromfile(f, np.uint32); D = int(raw[1])
+            dumps.append((int(pos), raw[4:].view(np.float32).reshape(-1, D)))
+        last = max(p for p, _ in dumps)
+        show = [0, 3, 4, 5, 6, 7, 8, 11, 15, 19, 23, 27, 31]
+        for q in (False, True):
+            QUANT = q
+            tr = []
+            forward_seq(r, toks[:last + 1], tr)
+            print(f"GPU vs fp32 reference{' with int8-emulated activations' if q else ''}: relative L2 error of x after layer")
+            print("   pos " + "".join(f"{l:>7d}" for l in show))
+            for pos, xs in dumps:
+                errs = [np.linalg.norm(xs[l + 1] - tr[l + 1][pos]) / np.linalg.norm(tr[l + 1][pos]) for l in show]
+                print(f"  {pos:4d} " + "".join(f"{e:7.2%}" for e in errs))
+            if q:
+                print("fp32 vs int8-emulated reference (how much int8 activations alone move x):")
+                print("   pos " + "".join(f"{l:>7d}" for l in show))
+                for pos, _ in dumps:
+                    print(f"  {pos:4d} " + "".join(f"{np.linalg.norm(tr[l + 1][pos] - tr32[l + 1][pos]) / np.linalg.norm(tr32[l + 1][pos]):7.2%}" for l in show))
+            tr32 = tr
         return
     if sys.argv[1] == "--selftest-layers":   # --selftest-layers MODEL TOKS: batched vs token-by-token, x per layer
         r = Qwen35(sys.argv[2])
@@ -137,7 +171,7 @@ def main():
             r.step(t, want_logits=False)
         r.trace = []
         r.step(toks[-1], want_logits=False)
-        worst = max(np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip(tr, r.trace))
+        worst = max(np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip((t[-1] for t in tr), r.trace))
         print(f"selftest-layers ({len(toks)} tokens): batched vs token-by-token reference, worst layer rel err {worst:.2e}")
         sys.exit(0 if worst < 1e-3 else 1)
     if sys.argv[1] == "--selftest":

@@ -305,6 +305,7 @@ typedef struct {
     u32 code_off;         // offset from the program region base
     u32 regs, shmem, param_off, param_size;
     u64 cb2_va; u32 cb2_size;
+    u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
 } kern_t;
 typedef struct { kern_t k[64]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
@@ -321,6 +322,9 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
         if (fmt == 0x04) {
             uint16_t sz = *(const uint16_t *)(p + i + 2);
             if (attr == 0x0a && sz >= 8) { k->param_off = *(const uint16_t *)(p + i + 8); k->param_size = *(const uint16_t *)(p + i + 10); }
+            if (attr == 0x1e && sz >= 4) k->crs = *(const u32 *)(p + i + 4);              // EIATTR_CRS_STACK_SIZE
+            if ((attr == 0x11 || attr == 0x12 || attr == 0x23) && sz >= 8) {             // FRAME / MIN_STACK / MAX_STACK
+                u32 v = *(const u32 *)(p + i + 8); if (v > k->local) k->local = v; }
             i += 4 + sz;
         } else if (fmt == 0x03) i += 4;      // EIFMT_HVAL
         else if (fmt == 0x02) i += 4;        // EIFMT_BVAL (padded)
@@ -369,8 +373,15 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
     free(buf);
 }
 
-// compute engine init on subchannel 1
-static void nvp_compute_init(pb_t *b, u64 lmem, u64 lsz, u64 code_va) {
+// local memory: per warp NVP_CRS_SIZE of CRS stack + 32 threads x NVP_LOCAL_PER_THREAD, 64 warps
+// per SM, 2 SMs per TPC -> 2 MiB per TPC; a 16 MiB buffer covers up to 8 TPCs (the 1060 has 5)
+#define NVP_CRS_SIZE 0x800u
+#define NVP_LOCAL_PER_THREAD 448u
+#define NVP_LMEM_PER_TPC (2ull * 64 * (NVP_CRS_SIZE + 32 * NVP_LOCAL_PER_THREAD))
+// compute engine init on subchannel 1. lmem_total = size of the buffer at lmem
+static void nvp_compute_init(pb_t *b, u64 lmem, u64 lmem_total, u64 code_va) {
+    if (lmem_total < 8 * NVP_LMEM_PER_TPC) DIE("local memory buffer too small");
+    u64 lsz = NVP_LMEM_PER_TPC;
     pb_mthd(b, 1, C1C0_SET_OBJECT, 1); pb_push(b, g_cls);
     pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2); pb_push(b, (u32)(lmem >> 32)); pb_push(b, (u32)lmem);
     pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3); pb_push(b, (u32)(lsz >> 32)); pb_push(b, (u32)lsz); pb_push(b, 0xff);
@@ -407,9 +418,13 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qmd[18] = 0x21 | (bx << 16);
     qmd[19] = 1 | (1u << 16);
     qmd[20] = 1 | (k->cb2_size ? 4 : 0); // CONSTANT_BUFFER_VALID(0), (2)
-    qmd[29] = (1u << 27);
-    qmd[30] = ((k->regs + 1) & ~1u) << 24;
-    qmd[31] = 0x61u << 24;
+    // Pascal keeps the SSY/SYNC reconvergence (CRS) stack in local memory once the on-chip part
+    // fills up: with CRS_SIZE 0 any kernel with divergent branches dies with "Stack Overflow".
+    u32 low = (k->local + 15) & ~15u;
+    if (k->crs > NVP_CRS_SIZE || low > NVP_LOCAL_PER_THREAD) DIE("%s: crs %u / local %u too big", k->name, k->crs, k->local);
+    qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
+    qmd[30] = (((k->regs + 1) & ~1u) << 24);   // HIGH_SIZE 0 | REGISTER_COUNT
+    qmd[31] = NVP_CRS_SIZE | (0x61u << 24);    // SHADER_LOCAL_MEMORY_CRS_SIZE | SASS_VERSION
     qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | ((512 >> 4) << 19);
     if (k->cb2_size) { u32 s = (k->cb2_size + 15) & ~15u;
         qmd[36] = (u32)k->cb2_va; qmd[37] = (u32)(k->cb2_va >> 32) | ((s >> 4) << 19); }

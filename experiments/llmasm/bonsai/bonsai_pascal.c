@@ -7,84 +7,9 @@
 // BONSAI_DUMP=file: run the prompt's last token launch by launch (earlier tokens normally) and dump x after the embedding and each layer
 // (check_layers.py compares them with ref_qwen35.py).
 #include "../pascal/nvp.h"
-#include <sys/mman.h>
 #include <math.h>
 
-// ---------------- GGUF ----------------
-typedef struct { char name[96]; u32 type; u64 ne[4]; u32 nd; u64 off; } gt_t;
-static u8 *G; static u64 G_size, G_data; static gt_t GT[2048]; static int GN;
-static u64 rd_u64(u64 *p) { u64 v; memcpy(&v, G + *p, 8); *p += 8; return v; }
-static u32 rd_u32(u64 *p) { u32 v; memcpy(&v, G + *p, 4); *p += 4; return v; }
-static const int TSZ[] = {1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8};
-static void skip_val(u64 *p, u32 t) {
-    if (t == 8) { u64 n = rd_u64(p); *p += n; }
-    else if (t == 9) { u32 et = rd_u32(p); u64 n = rd_u64(p); if (et != 8 && et != 9) *p += n * TSZ[et]; else for (u64 i = 0; i < n; i++) skip_val(p, et); }
-    else *p += TSZ[t];
-}
-typedef struct { char key[128]; u32 type; u64 at; } kv_t;   // at = offset of the value
-static kv_t KV_[512]; static int KVN;
-static kv_t *kv(const char *k) { for (int i = 0; i < KVN; i++) if (!strcmp(KV_[i].key, k)) return &KV_[i]; return NULL; }
-static double kv_num(const char *k, double def) {
-    kv_t *e = kv(k); if (!e) return def;
-    u64 p = e->at; u8 b[8]; memcpy(b, G + p, 8);
-    switch (e->type) {
-        case 0: return *(u8 *)b; case 1: return *(int8_t *)b; case 2: return *(uint16_t *)b; case 3: return *(int16_t *)b;
-        case 4: return *(u32 *)b; case 5: return *(int32_t *)b; case 6: return *(float *)b; case 7: return b[0];
-        case 10: return (double)*(u64 *)b; case 11: return (double)*(int64_t *)b; case 12: return *(double *)b;
-    }
-    DIE("%s: not a number", k);
-}
-static int kv_str_eq(const char *k, const char *s) {
-    kv_t *e = kv(k); if (!e || e->type != 8) return 0;
-    u64 p = e->at; u64 n = rd_u64(&p); return n == strlen(s) && !memcmp(G + p, s, n);
-}
-// numeric array -> doubles (caller frees); returns count
-static u64 kv_arr(const char *k, double **out) {
-    kv_t *e = kv(k); *out = NULL; if (!e) return 0;
-    if (e->type != 9) DIE("%s: not an array", k);
-    u64 p = e->at; u32 et = rd_u32(&p); u64 n = rd_u64(&p);
-    if (et == 8 || et == 9) DIE("%s: not numeric", k);
-    double *v = malloc(n * sizeof(double) + 8);
-    for (u64 i = 0; i < n; i++, p += TSZ[et]) {
-        u8 b[8] = {0}; memcpy(b, G + p, TSZ[et]);
-        switch (et) { case 0: v[i] = *(u8 *)b; break; case 1: v[i] = *(int8_t *)b; break; case 2: v[i] = *(uint16_t *)b; break;
-            case 3: v[i] = *(int16_t *)b; break; case 4: v[i] = *(u32 *)b; break; case 5: v[i] = *(int32_t *)b; break;
-            case 6: v[i] = *(float *)b; break; case 7: v[i] = b[0]; break; case 10: v[i] = (double)*(u64 *)b; break;
-            case 11: v[i] = (double)*(int64_t *)b; break; case 12: v[i] = *(double *)b; break; }
-    }
-    *out = v; return n;
-}
-static int kv_str_in(const char *k, const char *s) {   // is s in string array k?
-    kv_t *e = kv(k); if (!e) return 0;
-    u64 p = e->at; u32 et = rd_u32(&p); u64 n = rd_u64(&p); if (et != 8) return 0;
-    for (u64 i = 0; i < n; i++) { u64 l = rd_u64(&p); if (l == strlen(s) && !memcmp(G + p, s, l)) return 1; p += l; }
-    return 0;
-}
-static void gguf_open(const char *path) {
-    int fd = open(path, O_RDONLY); if (fd < 0) DIE("open %s", path);
-    struct stat st; fstat(fd, &st); G_size = st.st_size;
-    G = mmap(NULL, G_size, PROT_READ, MAP_PRIVATE, fd, 0); if (G == MAP_FAILED) DIE("mmap gguf");
-    u64 p = 4; rd_u32(&p); u64 nt = rd_u64(&p), nkv = rd_u64(&p);
-    for (u64 i = 0; i < nkv; i++) {
-        u64 kl = rd_u64(&p); kv_t *e = &KV_[KVN < 511 ? KVN++ : 511];
-        memset(e->key, 0, sizeof e->key); memcpy(e->key, G + p, kl < 127 ? kl : 127); p += kl;
-        e->type = rd_u32(&p); e->at = p;
-        skip_val(&p, e->type);
-    }
-    for (u64 i = 0; i < nt; i++) {
-        gt_t *t = &GT[GN++];
-        u64 nl = rd_u64(&p); memcpy(t->name, G + p, nl < 95 ? nl : 95); p += nl;
-        t->nd = rd_u32(&p); for (u32 d = 0; d < t->nd; d++) t->ne[d] = rd_u64(&p);
-        t->type = rd_u32(&p); t->off = rd_u64(&p);
-    }
-    u32 align = (u32)kv_num("general.alignment", 32);
-    G_data = (p + align - 1) / align * align;
-}
-static gt_t *gt(const char *fmt, int l) {
-    char n[96]; snprintf(n, sizeof n, fmt, l);
-    for (int i = 0; i < GN; i++) if (!strcmp(GT[i].name, n)) return &GT[i];
-    return NULL;
-}
+#include "../pascal/gguf_min.h"
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
 // ---------------- upload ----------------

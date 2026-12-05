@@ -6,39 +6,10 @@
 // the CPU), run each kernel variant, check y against an exact CPU integer reference, then time
 // REPS back-to-back launches and report weight GB/s (the 1060's peak is ~192 GB/s).
 #include "../pascal/nvp.h"
-#include <sys/mman.h>
 #include <math.h>
 
-typedef struct { char name[96]; u32 type; u64 ne[4]; u32 nd; u64 off; } gt_t;
-static u8 *G; static u64 G_size, G_data; static gt_t GT[2048]; static int GN;
-static u64 rd_u64(u64 *p) { u64 v; memcpy(&v, G + *p, 8); *p += 8; return v; }
-static u32 rd_u32(u64 *p) { u32 v; memcpy(&v, G + *p, 4); *p += 4; return v; }
-static void skip_val(u64 *p, u32 t) {
-    static const int sz[] = {1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8};
-    if (t == 8) { u64 n = rd_u64(p); *p += n; }
-    else if (t == 9) { u32 et = rd_u32(p); u64 n = rd_u64(p); for (u64 i = 0; i < n; i++) skip_val(p, et); }
-    else *p += sz[t];
-}
-static void gguf_open(const char *path) {
-    int fd = open(path, O_RDONLY); if (fd < 0) DIE("open %s", path);
-    struct stat st; fstat(fd, &st); G_size = st.st_size;
-    G = mmap(NULL, G_size, PROT_READ, MAP_PRIVATE, fd, 0); if (G == MAP_FAILED) DIE("mmap gguf");
-    u64 p = 4; rd_u32(&p); u64 nt = rd_u64(&p), nkv = rd_u64(&p); u32 align = 32;
-    for (u64 i = 0; i < nkv; i++) {
-        u64 kl = rd_u64(&p); char key[128] = {0}; memcpy(key, G + p, kl < 127 ? kl : 127); p += kl;
-        u32 t = rd_u32(&p);
-        if (!strcmp(key, "general.alignment")) { u32 v; memcpy(&v, G + p, 4); align = v; }
-        skip_val(&p, t);
-    }
-    for (u64 i = 0; i < nt; i++) {
-        gt_t *t = &GT[GN++];
-        u64 nl = rd_u64(&p); memcpy(t->name, G + p, nl < 95 ? nl : 95); p += nl;
-        t->nd = rd_u32(&p); for (u32 d = 0; d < t->nd; d++) t->ne[d] = rd_u64(&p);
-        t->type = rd_u32(&p); t->off = rd_u64(&p);
-    }
-    G_data = (p + align - 1) / align * align;
-}
-static gt_t *gt(const char *n) { for (int i = 0; i < GN; i++) if (!strcmp(GT[i].name, n)) return &GT[i]; return NULL; }
+#include "../pascal/gguf_min.h"
+static gt_t *gtn(const char *n) { for (int i = 0; i < GN; i++) if (!strcmp(GT[i].name, n)) return &GT[i]; return NULL; }
 
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
@@ -101,7 +72,7 @@ int main(int argc, char **argv) {
     int all_ok = 1; u64 maxK = 0;
     srand(1234);
     for (int ti = 0; ti < nn; ti++) {
-        gt_t *t = gt(names[ti]);
+        gt_t *t = gtn(names[ti]);
         if (!t) { printf("%-24s not in this model, skipped\n", names[ti]); continue; }
         if (t->type != 42) { printf("%-24s type %u, not Q2_0, skipped\n", names[ti], t->type); continue; }
         u64 K = t->ne[0], rows = t->ne[1], nb = K / 64;

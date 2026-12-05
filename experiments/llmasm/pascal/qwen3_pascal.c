@@ -8,57 +8,20 @@
 // Usage: qwen3_pascal MODEL.gguf KERNELS.cubin "tok,tok,..." [n_gen=128] [max_ctx=1024]
 // Prints generated token ids, prefill and decode tok/s.
 #include "nvp.h"
-#include <sys/mman.h>
 #include <math.h>
 
 // ---------------- GGUF ----------------
-typedef struct { char name[96]; u32 type; u64 ne[4]; u32 nd; u64 off; } gt_t;
-static u8 *G; static u64 G_size, G_data; static gt_t GT[1024]; static int GN;
+#include "gguf_min.h"
 static struct { u32 n_layer, dim, ffn, n_head, n_kv, head_dim, vocab; float eps, theta; } C;
-
-static u64 rd_u64(u64 *p) { u64 v; memcpy(&v, G + *p, 8); *p += 8; return v; }
-static u32 rd_u32(u64 *p) { u32 v; memcpy(&v, G + *p, 4); *p += 4; return v; }
-static void skip_val(u64 *p, u32 t) {
-    static const int sz[] = {1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8};
-    if (t == 8) { u64 n = rd_u64(p); *p += n; }
-    else if (t == 9) { u32 et = rd_u32(p); u64 n = rd_u64(p); for (u64 i = 0; i < n; i++) skip_val(p, et); }
-    else *p += sz[t];
-}
-static void gguf_open(const char *path) {
-    int fd = open(path, O_RDONLY); if (fd < 0) DIE("open %s", path);
-    struct stat st; fstat(fd, &st); G_size = st.st_size;
-    G = mmap(NULL, G_size, PROT_READ, MAP_PRIVATE, fd, 0); if (G == MAP_FAILED) DIE("mmap gguf");
-    u64 p = 4; u32 ver = rd_u32(&p); u64 nt = rd_u64(&p), nkv = rd_u64(&p); (void)ver;
-    u32 align = 32;
-    for (u64 i = 0; i < nkv; i++) {
-        u64 kl = rd_u64(&p); char key[128] = {0}; memcpy(key, G + p, kl < 127 ? kl : 127); p += kl;
-        u32 t = rd_u32(&p); u64 vp = p;
-        #define KEY(s) (!strcmp(key, s))
-        if (t == 4 || t == 5) { u32 v; memcpy(&v, G + vp, 4);
-            if (KEY("qwen3.block_count")) C.n_layer = v; else if (KEY("qwen3.embedding_length")) C.dim = v;
-            else if (KEY("qwen3.feed_forward_length")) C.ffn = v; else if (KEY("qwen3.attention.head_count")) C.n_head = v;
-            else if (KEY("qwen3.attention.head_count_kv")) C.n_kv = v; else if (KEY("qwen3.attention.key_length")) C.head_dim = v;
-            else if (KEY("general.alignment")) align = v; }
-        if (t == 6) { float v; memcpy(&v, G + vp, 4);
-            if (KEY("qwen3.rope.freq_base")) C.theta = v; else if (KEY("qwen3.attention.layer_norm_rms_epsilon")) C.eps = v; }
-        if (KEY("general.architecture")) { u64 q = vp; u64 n = rd_u64(&q); if (n != 5 || memcmp(G + q, "qwen3", 5)) DIE("not a qwen3 GGUF"); }
-        skip_val(&p, t);
-    }
-    for (u64 i = 0; i < nt; i++) {
-        gt_t *t = &GT[GN++];
-        u64 nl = rd_u64(&p); memcpy(t->name, G + p, nl < 95 ? nl : 95); p += nl;
-        t->nd = rd_u32(&p); for (u32 d = 0; d < t->nd; d++) t->ne[d] = rd_u64(&p);
-        t->type = rd_u32(&p); t->off = rd_u64(&p);
-    }
-    G_data = (p + align - 1) / align * align;
+static void qwen3_open(const char *path) {
+    gguf_open(path);
+    if (!kv_str_eq("general.architecture", "qwen3")) DIE("not a qwen3 GGUF");
+    C.n_layer = kv_num("qwen3.block_count", 0); C.dim = kv_num("qwen3.embedding_length", 0); C.ffn = kv_num("qwen3.feed_forward_length", 0);
+    C.n_head = kv_num("qwen3.attention.head_count", 0); C.n_kv = kv_num("qwen3.attention.head_count_kv", 0);
+    C.head_dim = kv_num("qwen3.attention.key_length", 0); C.theta = kv_num("qwen3.rope.freq_base", 1e6);
+    C.eps = kv_num("qwen3.attention.layer_norm_rms_epsilon", 1e-6);
+    if (!C.n_layer || !C.dim || !C.ffn || !C.n_head || !C.n_kv || C.n_head % C.n_kv) DIE("qwen3 GGUF: missing or bad hyperparameters");
     if (!C.head_dim) C.head_dim = C.dim / C.n_head;
-    if (!C.theta) C.theta = 1e6f;
-    if (!C.eps) C.eps = 1e-6f;
-}
-static gt_t *gt(const char *fmt, int l) {
-    char n[96]; snprintf(n, sizeof n, fmt, l);
-    for (int i = 0; i < GN; i++) if (!strcmp(GT[i].name, n)) return &GT[i];
-    return NULL;
 }
 
 // ---------------- upload through a BAR1-mapped staging buffer + copy kernel ----------------
@@ -89,6 +52,7 @@ static void copy_to_gpu(u64 dst, const void *src, u64 n) {   // n multiple of 16
 }
 // Q8_0 tensor rows -> qs (int8 [rows][K]) at qs_dst + row0*K and d (fp16 [rows][K/32]) at d_dst
 static void upload_q8(gt_t *t, u64 qs_dst, u64 d_dst, u64 row0) {
+    if (!t) DIE("missing tensor");
     if (t->type != 8) DIE("%s: type %u, only Q8_0 is supported", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 32;
     const u8 *src = G + G_data + t->off;
@@ -108,6 +72,7 @@ static void upload_q8(gt_t *t, u64 qs_dst, u64 d_dst, u64 row0) {
     free(qs); free(d);
 }
 static u64 upload_f32(gt_t *t) {
+    if (!t) DIE("missing tensor");
     if (t->type != 0) DIE("%s: expected F32", t->name);
     u64 n = t->ne[0] * 4, dst = nvp_vram((n + 4095) & ~4095ull);
     u8 *tmp = calloc(1, (n + 15) & ~15ull); memcpy(tmp, G + G_data + t->off, n);
@@ -237,10 +202,10 @@ static void unit_tests(const char *main_cubin) {
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model.gguf kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 1024;
-    gguf_open(argv[1]);
+    qwen3_open(argv[1]);
     printf("[qwen3] %u layers, dim %u, ffn %u, heads %u/%u x %u, theta %.0f, eps %g\n", C.n_layer, C.dim, C.ffn, C.n_head, C.n_kv, C.head_dim, C.theta, C.eps);
     if (C.head_dim != 128) DIE("head_dim %u: kernels assume 128", C.head_dim);
-    gt_t *emb = gt("token_embd.weight", 0); C.vocab = emb->ne[1];
+    gt_t *emb = gt("token_embd.weight", 0); if (!emb) DIE("missing token_embd.weight"); C.vocab = emb->ne[1];
 
     nvp_init(0);
     mod_load(&M, argv[2], nvp_vram_mapped);

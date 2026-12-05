@@ -30,3 +30,31 @@ GB/s = weight bytes (m*k*bits/8) / time. Activation bytes ignored (<1%). Card pe
 - ffn_down (k = 17408) is the worst PTQ1_0 shape at 50 GB/s.
 - Target: a Pascal PTQ1_0 mat-vec at PQ2_0's ~120 GB/s would cut the 27B's PTQ1_0 mat-vec time by about 1.7-2.4x. Estimate for the 27B: from about 114 to about 75 ms per token, so 8.3 to roughly 12-13 tok/s, if mat-vec is most of the GPU time (not yet measured).
 - The decode is the base-3 recurrence (5 trits per byte, multiply by 3 and shift per trit). First thing to try: a 256-entry shared-memory table from byte to 5 int8 trits, so each byte costs one lookup instead of five multiplies.
+
+## Fork patch result (2026-12-05 14:34-14:56 UTC, laptop)
+
+Patch: `fork-patch/` on fork d7b2896, separate build `prism-d7b289683-k1` (the stock build is untouched). `GGML_CUDA_PTQ1_PASCAL=0` switches back to the stock kernel in the same binary, so every A/B below uses one binary.
+
+Correctness: `test-backend-ops -o MUL_MAT` for ptq1_0 passes 185/185 with the new path on and with it off. The 27B greedy text (ngl 58, 48 tokens) is identical with the path on and off.
+
+Mat-vec at the 27B shapes (test-backend-ops perf, n=1). GB/s = weight bytes / time.
+
+| m x k (27B role) | off us | on us | speed-up | off GB/s | on GB/s |
+|---|---|---|---|---|---|
+| 17408 x 5120 (ffn_up/gate) | 274 | 173 | 1.58x | 71 | 113 |
+| 5120 x 17408 (ffn_down) | 394 | 180 | 2.19x | 50 | 109 |
+| 10240 x 5120 (attn_qkv) | 163 | 105 | 1.56x | 70 | 109 |
+| 12288 x 5120 (attn_q) | 195 | 124 | 1.57x | 71 | 111 |
+| 6144 x 5120 (attn_gate) | 101 | 66 | 1.51x | 68 | 104 |
+| 5120 x 6144 (ssm_out) | 88 | 64 | 1.37x | 78 | 107 |
+| 248320 x 5120 (output head) | 3841 | 2404 | 1.60x | 72 | 116 |
+| 1024 x 5120 | 18.1 | 16.1 | 1.12x | - | - |
+
+27B end to end:
+
+| run | off | on | gain |
+|---|---|---|---|
+| llama-completion, ngl 58, 47 tokens | 7.24 tok/s (138 ms) | 8.54 tok/s (117 ms) | +18% |
+| llama-bench tg64, E6 setting (ngl 62), interleaved | 8.99, 8.79 | 10.59, 10.34 | +18% (8.89 → 10.47) |
+
+Reading: the mat-vecs are now at 104-116 GB/s (54-60% of peak), near the PQ2_0/Q4_0 kernels. The whole-token gain (about 112 → 96 ms at ngl 62) is smaller than the 12-14 tok/s estimate. The remaining time is outside these mat-vecs: the 3 CPU layers (about 27 ms), attention/DeltaNet/norm kernels, and launch overhead. Next levers: fit all 65 layers on the GPU (removes the CPU layers), then profile the non-mat-vec kernels.

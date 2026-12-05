@@ -23,9 +23,9 @@ START=$(date +%s); FAIL=0
 run() { timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr '\r' '\n' > "$1"; }
 med() { python3 -c 'import statistics,sys; v=[float(x) for x in sys.argv[1:]]; print("%.2f" % statistics.median(v) if v else "n/a")' "$@"; }
 echo "=== one-token engine (reference) ==="
-BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_base.log" || { echo "one-token engine failed"; tail -5 "$HERE/mtp_base.log"; exit 1; }
-BASE_IDS=$(grep generated: "$HERE/mtp_base.log" | sed 's/.*generated: //')
-BASE_TPS=$(med $(grep -E 'run [0-9]+: decode' "$HERE/mtp_base.log" | tail -n +2 | sed 's/.*(\([0-9.]*\) tok\/s.*/\1/'))
+BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_base$LOGTAG.log" || { echo "one-token engine failed"; tail -5 "$HERE/mtp_base$LOGTAG.log"; exit 1; }
+BASE_IDS=$(grep generated: "$HERE/mtp_base$LOGTAG.log" | sed 's/.*generated: //')
+BASE_TPS=$(med $(grep -E 'run [0-9]+: decode' "$HERE/mtp_base$LOGTAG.log" | tail -n +2 | sed 's/.*(\([0-9.]*\) tok\/s.*/\1/'))
 echo "one-token decode: median $BASE_TPS tok/s"
 if [ -z "$SKIP_LLAMA" ] && SERVER=$(tool llama-server) && [ -n "$SERVER" ]; then
   "$SERVER" -m "$MODEL" -ngl 99 -np 1 -c 1024 --port $PORT --host 127.0.0.1 >/tmp/run_mtp_server.log 2>&1 & SPID=$!
@@ -38,14 +38,14 @@ fi
 for cfg in $CONFIGS; do
   nd=${cfg%%:*}; dv=${cfg#*:}
   echo "=== MTP, $nd draft(s) per pass, draft vocab ${dv/#0/full} ==="
-  BONSAI_MTP="$MTP" BONSAI_ND=$nd BONSAI_DRAFT_VOCAB=$dv BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_nd${nd}_dv$dv.log"
+  BONSAI_MTP="$MTP" BONSAI_ND=$nd BONSAI_DRAFT_VOCAB=$dv BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log"
   RC=$?
-  grep -E 'MTP layer|MTP pass|accepted|runs, token|FAIL|DIE|nvp\]' "$HERE/mtp_nd${nd}_dv$dv.log" | grep -v 'run [2-9]' | head -12
-  [ $RC = 0 ] || { echo "MTP ND=$nd FAILED (exit $RC; 124 = timeout)"; tail -5 "$HERE/mtp_nd${nd}_dv$dv.log"; FAIL=1; continue; }
-  IDS=$(grep generated: "$HERE/mtp_nd${nd}_dv$dv.log" | sed 's/.*generated: //')
-  TPS=$(med $(grep -E 'run [0-9]+: MTP decode' "$HERE/mtp_nd${nd}_dv$dv.log" | tail -n +2 | sed 's/.*= \([0-9.]*\) tok\/s.*/\1/'))
+  grep -E 'MTP layer|MTP pass|accepted|runs, token|FAIL|DIE|nvp\]' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | grep -v 'run [2-9]' | head -12
+  [ $RC = 0 ] || { echo "MTP ND=$nd FAILED (exit $RC; 124 = timeout)"; tail -5 "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log"; FAIL=1; continue; }
+  IDS=$(grep generated: "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | sed 's/.*generated: //')
+  TPS=$(med $(grep -E 'run [0-9]+: MTP decode' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | tail -n +2 | sed 's/.*= \([0-9.]*\) tok\/s.*/\1/'))
   SAME=$(python3 -c 'import sys; a=sys.argv[1].split(","); b=sys.argv[2].split(","); n=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y), min(len(a),len(b))); print(n, len(b))' "$IDS" "$BASE_IDS")
-  echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv.log" | sed 's/.*mean/mean/')"
+  echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | sed 's/.*mean/mean/')"
   echo "MTP ND=$nd DV=$dv: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
   OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
   if [ -f "$HERE/mtp_llama.json" ]; then

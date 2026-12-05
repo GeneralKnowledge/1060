@@ -74,8 +74,19 @@ def main():
                     help="driver/RM reserve + channel/GPFIFO/BAR1 staging; measure with nvidia-smi on an idle GPU")
     ap.add_argument("--kv-bytes", type=int, default=4)
     ap.add_argument("--json")
+    ap.add_argument("--list", action="store_true", help="print metadata and the tensors of layers 0-3 + non-layer tensors, then exit")
     a = ap.parse_args()
     meta, ts = read_header(a.gguf)
+    if a.list:
+        for k, v in sorted(meta.items()):
+            if k.startswith("tokenizer.ggml.") and isinstance(v, (list, str)) and len(str(v)) > 80:
+                v = str(v)[:80] + "..."
+            print(f"  {k} = {v}")
+        for t in sorted(ts, key=lambda t: t["name"]):
+            m = __import__("re").match(r"blk\.(\d+)\.", t["name"])
+            if not m or int(m.group(1)) < 4 or int(m.group(1)) >= meta.get(meta.get("general.architecture", "") + ".block_count", 999):
+                print(f"  {t['name']:40s} type {t['type']:3d} ne {t['ne']} bytes {t['bytes']}")
+        return 0
     arch = meta.get("general.architecture", "?")
 
     def h(k, d=0):

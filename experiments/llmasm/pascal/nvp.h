@@ -328,7 +328,7 @@ typedef struct {
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
 } kern_t;
-typedef struct { kern_t k[64]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];

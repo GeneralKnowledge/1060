@@ -56,3 +56,23 @@ reads `%ntid` from c[0][0x0] and `%nctaid` from c[0][0xc], with params at
 c[0][0x160] (Pascal: 0x8 / 0x14 / 0x140). The host semaphore round trip was
 3 us; the first SET_OBJECT took 1 ms. CUDA 13 cubins carry e_flags 0x6004b04
 (new ELF ABI), CUDA 12.9 cubins 0x4b054b, so don't parse the SM from e_flags.
+
+## K3: Qwen3-0.6B on the T4
+
+    ./run_kaggle.sh qwen3      # internet on: downloads the GGUF, builds llama.cpp for sm_75
+
+`nvt.h` is the Turing twin of `../pascal/nvp.h` (same API). `../pascal/qwen3_pascal.c` runs
+unchanged on top of it, with only `#include "nvt.h"` swapped in. The kernels are the 1060's
+`qwen3_kernels.cu`, rebuilt for sm_75 by `build_sm75.sh`.
+
+Result, 2026-12-05 16:30 UK (Kaggle T4, driver 580.178.04, Qwen3-0.6B Q8_0, prompt "Hello, world!"):
+
+- Unit tests: all clean. That covers k_quant under 9 QMD variants, the t_ids/t_wmax/t_quant probes at
+  1x256, 8x256 and 64x32, plus k_swiglu_q and k_rmsnorm_q.
+- Decode: **278.7 tok/s** (3.59 ms/token, 284 launches/token) on warm runs 2 and 3; 202 tok/s on the
+  first, cold run. Weights upload in 0.3 s.
+- Output is coherent English. It wasn't compared with llama.cpp's greedy text yet: the llama.cpp
+  build failed because CMake found no `CUDA::cuda_driver` in Kaggle's CUDA 13. The entry script now
+  links against the driver's libcuda.
+- Kaggle allows 2 batch GPU sessions at once. A push over the limit is refused, and `run_kaggle.sh`
+  now stops when that happens.

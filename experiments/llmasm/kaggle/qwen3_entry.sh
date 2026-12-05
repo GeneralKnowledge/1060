@@ -13,9 +13,17 @@ echo "== download model"
 t=$(date +%s); curl -sL --fail -o $MODEL https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf || { echo "download failed (is internet on for this notebook?)"; exit 1; }
 ls -la $MODEL; echo "took $(( $(date +%s) - t )) s"
 echo "== build llama.cpp $LLAMA_TAG for sm_75 in the background"
-( cd $W && { git clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp || git clone -q --depth 1 https://github.com/ggml-org/llama.cpp; } \
+# Kaggle's CUDA 13 toolkit has no libcuda link stub where CMake looks, so CUDA::cuda_driver was not
+# found (run 1). Give CMake a directory with a libcuda.so: the toolkit stub if there is one, else the driver's.
+CUDALIB=$W/cudalib; mkdir -p $CUDALIB
+for f in /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so \
+         $(ldconfig -p | awk '/libcuda\.so(\.1)? /{print $NF}') /usr/local/nvidia/lib64/libcuda.so.1 /usr/lib/x86_64-linux-gnu/libcuda.so.1; do
+  [ -e "$f" ] && { ln -sf "$f" $CUDALIB/libcuda.so; echo "libcuda for linking: $f"; break; }
+done
+[ -e $CUDALIB/libcuda.so ] || { echo "no libcuda found; candidates:"; find / -name 'libcuda.so*' -not -path '/proc/*' 2>/dev/null | head; }
+( cd $W && { git -c advice.detachedHead=false clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp || git clone -q --depth 1 https://github.com/ggml-org/llama.cpp; } \
   && cd llama.cpp && git log -1 --format='llama.cpp %h %cd' \
-  && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null \
+  && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB >/dev/null \
   && cmake --build build -j"$(nproc)" --target llama-bench llama-tokenize llama-simple >/dev/null && echo LLAMA_BUILD_OK ) > $W/llama_build.log 2>&1 &
 BUILD_PID=$!
 echo "== build our engine"

@@ -1,10 +1,10 @@
 {
  "schema": "hetero.hardware_profile/1",
- "created_utc": "20261205T145753Z",
+ "created_utc": "20261205T150731Z",
  "host": "create",
- "git_commit": "ab98cb7",
+ "git_commit": "7e09941",
  "args": {
-  "skip": "cpu,sustained",
+  "skip": "static,cpu,storage,sustained",
   "models_dir": "~/1060/models",
   "membw_mib": 512,
   "reps": 5,
@@ -15,1821 +15,17 @@
   "out_root": "/home/red/1060-hetero/hetero/results/m0"
  },
  "state_before": {
-  "loadavg": "3.28 3.95 2.94 2/583 3063074",
-  "uptime_s": 1741923.38,
+  "loadavg": "1.69 1.47 2.04 1/604 3064273",
+  "uptime_s": 1742500.77,
   "top_cpu": [
    "PID %CPU %MEM   RSS COMMAND",
-   "3063076 25.0  0.0  4536 ps",
-   "3063073 13.0  0.2 16424 python3",
-   "3057427  1.2  2.0 161724 2.1.323",
-   "3059281  1.1  1.8 149540 2.1.323",
-   "3047925  0.7  1.1 89084 2.1.323",
-   "1313031  0.7  0.0  2652 2.1.323",
-   "  67564  0.7  0.0  2600 2.1.323"
-  ],
-  "tmux_sessions": [
-   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
-   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
-   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
-   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
-   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
-   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
-  ],
-  "gpu_compute_apps": [],
-  "meminfo_mib": {
-   "MemTotal": 7782,
-   "MemAvailable": 6449,
-   "Cached": 6025,
-   "SwapTotal": 20479,
-   "SwapFree": 19808,
-   "Dirty": 0
-  },
-  "power_supply": {
-   "ucsi-source-psy-USBC000:001": {
-    "type": "USB",
-    "online": "0"
-   },
-   "BAT0": {
-    "type": "Battery",
-    "status": "Full",
-    "capacity": "100"
-   },
-   "AC": {
-    "type": "Mains",
-    "online": "1"
-   }
-  },
-  "governor": [
-   "powersave"
-  ],
-  "epp": [
-   "balance_performance"
-  ],
-  "no_turbo": "0",
-  "cpu_max_khz": "4100000",
-  "gpu": {
-   "clocks.sm": 1657.0,
-   "clocks.mem": 4006.0,
-   "clocks.max.sm": 1670.0,
-   "clocks.max.mem": 4004.0,
-   "power.draw": 27.66,
-   "power.limit": "[N/A]",
-   "enforced.power.limit": 70.0,
-   "temperature.gpu": 49.0,
-   "pstate": "P0",
-   "pcie.link.gen.current": 3.0,
-   "pcie.link.gen.max": 3.0,
-   "pcie.link.width.current": 8.0,
-   "pcie.link.width.max": 16.0,
-   "utilization.gpu": 0.0,
-   "memory.used": 2.0,
-   "memory.total": 6144.0,
-   "clocks_event_reasons.active": "0x0000000000000001"
-  },
-  "contended": true
- },
- "static": {
-  "schema_version": "m0.1",
-  "audit": {
-   "timestamp_utc": "2026-12-05T14:57:57+00:00",
-   "hostname": "create",
-   "auditor": "lab/hardware_audit.py",
-   "read_only": true,
-   "sudo_used": false,
-   "raw_evidence_dir": "/home/red/1060-hetero/hetero/results/m0/20261205T145753Z/audit_raw"
-  },
-  "machine": {
-   "dmi": {
-    "value": {
-     "sys_vendor": "Dell Inc.",
-     "product_name": "G3 3779",
-     "product_family": "GSeries",
-     "board_name": "04R93M",
-     "bios_vendor": "Dell Inc.",
-     "bios_version": "1.25.0",
-     "bios_date": "04/12/2023"
-    },
-    "status": "verified",
-    "source": "/sys/class/dmi/id"
-   }
-  },
-  "os": {
-   "distribution": {
-    "value": "Ubuntu 24.04.3 LTS",
-    "status": "verified",
-    "source": "/etc/os-release"
-   },
-   "kernel": {
-    "value": "6.8.0-149-generic",
-    "status": "verified",
-    "source": "uname -r"
-   },
-   "kernel_cmdline": {
-    "value": "BOOT_IMAGE=/vmlinuz-6.8.0-149-generic root=/dev/mapper/ubuntu--vg-ubuntu--lv ro quiet splash video=eDP-1:d vt.handoff=7",
-    "status": "verified",
-    "source": "/proc/cmdline"
-   },
-   "headless_hint": {
-    "value": true,
-    "status": "verified",
-    "source": "DISPLAY/WAYLAND_DISPLAY env of audit process"
-   }
-  },
-  "gpu": {
-   "pci_devices_sysfs": {
-    "value": [
-     {
-      "slot": "0000:01:00.0",
-      "device": "0x1c20",
-      "subsystem_vendor": "0x1028",
-      "subsystem_device": "0x0886",
-      "class": "0x030200",
-      "current_link_speed": "8.0 GT/s PCIe",
-      "current_link_width": "8",
-      "max_link_speed": "8.0 GT/s PCIe",
-      "max_link_width": "16",
-      "power_runtime_status": "active",
-      "power_state": "D0",
-      "driver": "nvidia"
-     }
-    ],
-    "status": "verified",
-    "source": "/sys/bus/pci/devices/*"
-   },
-   "lspci": {
-    "value": "01:00.0 3D controller [0302]: NVIDIA Corporation GP106M [GeForce GTX 1060 Mobile] [10de:1c20] (rev a1)\n01:00.1 Audio device [0403]: NVIDIA Corporation GP106 High Definition Audio Controller [10de:10f1] (rev a1)",
-    "status": "verified",
-    "source": "lspci -nn -d 10de:"
-   },
-   "all_display_controllers": {
-    "value": "00:02.0 VGA compatible controller [0300]: Intel Corporation CoffeeLake-H GT2 [UHD Graphics 630] [8086:3e9b]\n\n01:00.0 3D controller [0302]: NVIDIA Corporation GP106M [GeForce GTX 1060 Mobile] [10de:1c20] (rev a1)",
-    "status": "verified",
-    "source": "lspci -nn -d ::0300/::0302 (hybrid graphics check)"
-   },
-   "name": {
-    "value": "NVIDIA GeForce GTX 1060 with Max-Q Design",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "pci_device_id": {
-    "value": "1C2010DE",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "pci_subsystem_id": {
-    "value": "08861028",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "architecture": {
-    "value": "Pascal",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "vbios_version": {
-    "value": "86.06.6F.00.46",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "pcie_link": {
-    "value": {
-     "max_gen": "3",
-     "current_gen": "3",
-     "max_width": "16x",
-     "current_width": "8x"
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "compute_capability": {
-    "value": "6.1",
-    "status": "verified",
-    "source": "CUDA driver API cuDeviceGetAttribute"
-   },
-   "cuda_device_attributes": {
-    "value": {
-     "index": 0,
-     "name": "NVIDIA GeForce GTX 1060 with Max-Q Design",
-     "total_mem_bytes": 6360203264,
-     "max_threads_per_block": 1024,
-     "max_shared_memory_per_block": 49152,
-     "warp_size": 32,
-     "clock_rate_khz": 1480000,
-     "multiprocessor_count": 10,
-     "compute_capability_major": 6,
-     "compute_capability_minor": 1,
-     "memory_clock_rate_khz": 4004000,
-     "global_memory_bus_width_bits": 192,
-     "l2_cache_size": 1572864,
-     "max_threads_per_multiprocessor": 2048,
-     "max_shared_memory_per_multiprocessor": 98304,
-     "max_registers_per_multiprocessor": 65536,
-     "managed_memory": 1,
-     "concurrent_managed_access": 1,
-     "single_to_double_precision_perf_ratio": 32,
-     "compute_capability": "6.1",
-     "theoretical_bandwidth_gbs": 192.2
-    },
-    "status": "verified",
-    "source": "CUDA driver API (libcuda.so.1)"
-   },
-   "vram_total_mib": {
-    "value": 6144.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "vram_used_at_idle_mib": {
-    "value": 2.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "persistence_mode": {
-    "value": "Disabled",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "compute_mode": {
-    "value": "Default",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "runtime_power_state": {
-    "value": [
-     {
-      "slot": "0000:01:00.0",
-      "runtime_status": "active",
-      "power_state": "D0"
-     }
-    ],
-    "status": "verified",
-    "source": "sysfs power/runtime_status"
-   }
-  },
-  "driver": {
-   "nvidia_driver_version": {
-    "value": "550.163.01",
-    "status": "verified",
-    "source": "nvidia-smi / modinfo"
-   },
-   "proc_driver_version": {
-    "value": "NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.163.01  Tue Apr  8 12:41:17 UTC 2025\nGCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.1)",
-    "status": "verified",
-    "source": "/proc/driver/nvidia/version"
-   },
-   "kernel_modules_loaded": {
-    "value": [
-     "drm_buddy",
-     "drm_display_helper",
-     "i915",
-     "nvidia",
-     "nvidia_drm",
-     "nvidia_modeset",
-     "nvidia_uvm"
-    ],
-    "status": "verified",
-    "source": "lsmod"
-   },
-   "nvidia_module_loaded": {
-    "value": true,
-    "status": "verified",
-    "source": "lsmod"
-   },
-   "nouveau_module_loaded": {
-    "value": false,
-    "status": "verified",
-    "source": "lsmod"
-   },
-   "prime_profile": {
-    "value": "on-demand",
-    "status": "verified",
-    "source": "prime-select query"
-   }
-  },
-  "cuda": {
-   "max_cuda_supported_by_driver": {
-    "value": "12.4",
-    "status": "verified",
-    "source": "nvidia-smi / cuDriverGetVersion"
-   },
-   "nvcc": {
-    "value": "12.0",
-    "status": "verified",
-    "source": "nvcc --version"
-   },
-   "toolkit_dirs": {
-    "value": [
-     "/usr/local/cuda",
-     "/usr/local/cuda-13",
-     "/usr/local/cuda-13.2"
-    ],
-    "status": "verified",
-    "source": "/usr/local/cuda*"
-   },
-   "libraries": {
-    "value": {
-     "libcuda.so": [
-      "/lib/x86_64-linux-gnu/libcuda.so",
-      "/lib/x86_64-linux-gnu/libcuda.so.1"
-     ],
-     "libnvidia-ml.so": [
-      "/lib/x86_64-linux-gnu/libnvidia-ml.so",
-      "/lib/x86_64-linux-gnu/libnvidia-ml.so.1"
-     ],
-     "libcudart.so": [
-      "/lib/x86_64-linux-gnu/libcudart.so",
-      "/lib/x86_64-linux-gnu/libcudart.so.12",
-      "/usr/local/cuda/targets/x86_64-linux/lib/libcudart.so",
-      "/usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.13"
-     ],
-     "libcublas.so": [
-      "/lib/x86_64-linux-gnu/libcublas.so",
-      "/lib/x86_64-linux-gnu/libcublas.so.12",
-      "/usr/local/cuda/targets/x86_64-linux/lib/libcublas.so",
-      "/usr/local/cuda/targets/x86_64-linux/lib/libcublas.so.13"
-     ],
-     "libvulkan.so": [
-      "/lib/x86_64-linux-gnu/libvulkan.so.1"
-     ],
-     "libnvidia-glvkspirv.so": [
-      "/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.550.163.01"
-     ]
-    },
-    "status": "verified",
-    "source": "ldconfig -p"
-   },
-   "toolkit_note": {
-    "value": "CUDA 13.x cannot compile for sm_61; Pascal needs a 12.x toolkit.",
-    "status": "derived",
-    "source": "docs/assessment.md (developer-reported, NVIDIA release notes)"
-   }
-  },
-  "vulkan": {
-   "summary": {
-    "value": null,
-    "status": "unavailable",
-    "source": "vulkaninfo --summary"
-   },
-   "icd_files": {
-    "value": [
-     "/usr/share/vulkan/icd.d/asahi_icd.json",
-     "/usr/share/vulkan/icd.d/gfxstream_vk_icd.json",
-     "/usr/share/vulkan/icd.d/intel_hasvk_icd.json",
-     "/usr/share/vulkan/icd.d/intel_icd.json",
-     "/usr/share/vulkan/icd.d/lvp_icd.json",
-     "/usr/share/vulkan/icd.d/nouveau_icd.json",
-     "/usr/share/vulkan/icd.d/nvidia_icd.json",
-     "/usr/share/vulkan/icd.d/radeon_icd.json",
-     "/usr/share/vulkan/icd.d/virtio_icd.json"
-    ],
-    "status": "verified",
-    "source": "vulkan icd.d"
-   }
-  },
-  "clocks": {
-   "current_mhz": {
-    "value": {
-     "graphics": 1657.0,
-     "sm": 1657.0,
-     "mem": 4006.0
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "max_mhz": {
-    "value": {
-     "graphics": 1670.0,
-     "sm": 1670.0,
-     "mem": 4004.0
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "default_application_clocks_mhz": {
-    "value": {
-     "graphics": null,
-     "mem": null
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "supported_clocks": {
-    "value": [
-     {
-      "mem_mhz": 4004.0,
-      "graphics_mhz": [
-       1670.0,
-       1657.0,
-       1645.0,
-       1632.0,
-       1620.0,
-       1607.0,
-       1594.0,
-       1582.0,
-       1569.0,
-       1556.0,
-       1544.0,
-       1531.0,
-       1518.0,
-       1506.0,
-       1493.0,
-       1480.0,
-       1468.0,
-       1455.0,
-       1442.0,
-       1430.0,
-       1417.0,
-       1404.0,
-       1392.0,
-       1379.0,
-       1366.0,
-       1354.0,
-       1341.0,
-       1328.0,
-       1316.0,
-       1303.0,
-       1290.0,
-       1278.0,
-       1265.0,
-       1252.0,
-       1240.0,
-       1227.0,
-       1215.0,
-       1202.0,
-       1189.0,
-       1177.0,
-       1164.0,
-       1151.0,
-       1139.0,
-       1126.0,
-       1113.0,
-       1101.0,
-       1088.0,
-       1075.0,
-       1063.0,
-       1050.0,
-       1037.0,
-       1025.0,
-       1012.0,
-       999.0,
-       987.0,
-       974.0,
-       961.0,
-       949.0,
-       936.0,
-       923.0,
-       911.0,
-       898.0,
-       885.0,
-       873.0,
-       860.0,
-       847.0,
-       835.0,
-       822.0,
-       810.0,
-       797.0,
-       784.0,
-       772.0,
-       759.0,
-       746.0,
-       734.0,
-       721.0,
-       708.0,
-       696.0,
-       683.0,
-       670.0,
-       658.0,
-       645.0,
-       632.0,
-       620.0,
-       607.0,
-       594.0,
-       582.0,
-       569.0,
-       556.0,
-       544.0,
-       531.0,
-       518.0,
-       506.0,
-       493.0,
-       480.0,
-       468.0,
-       455.0,
-       442.0,
-       430.0,
-       417.0,
-       405.0,
-       392.0,
-       379.0,
-       367.0,
-       354.0,
-       341.0,
-       329.0,
-       316.0,
-       303.0,
-       291.0,
-       278.0,
-       265.0,
-       253.0,
-       240.0,
-       227.0,
-       215.0,
-       202.0,
-       189.0,
-       177.0,
-       164.0,
-       151.0,
-       139.0
-      ]
-     },
-     {
-      "mem_mhz": 3802.0,
-      "graphics_mhz": [
-       1670.0,
-       1657.0,
-       1645.0,
-       1632.0,
-       1620.0,
-       1607.0,
-       1594.0,
-       1582.0,
-       1569.0,
-       1556.0,
-       1544.0,
-       1531.0,
-       1518.0,
-       1506.0,
-       1493.0,
-       1480.0,
-       1468.0,
-       1455.0,
-       1442.0,
-       1430.0,
-       1417.0,
-       1404.0,
-       1392.0,
-       1379.0,
-       1366.0,
-       1354.0,
-       1341.0,
-       1328.0,
-       1316.0,
-       1303.0,
-       1290.0,
-       1278.0,
-       1265.0,
-       1252.0,
-       1240.0,
-       1227.0,
-       1215.0,
-       1202.0,
-       1189.0,
-       1177.0,
-       1164.0,
-       1151.0,
-       1139.0,
-       1126.0,
-       1113.0,
-       1101.0,
-       1088.0,
-       1075.0,
-       1063.0,
-       1050.0,
-       1037.0,
-       1025.0,
-       1012.0,
-       999.0,
-       987.0,
-       974.0,
-       961.0,
-       949.0,
-       936.0,
-       923.0,
-       911.0,
-       898.0,
-       885.0,
-       873.0,
-       860.0,
-       847.0,
-       835.0,
-       822.0,
-       810.0,
-       797.0,
-       784.0,
-       772.0,
-       759.0,
-       746.0,
-       734.0,
-       721.0,
-       708.0,
-       696.0,
-       683.0,
-       670.0,
-       658.0,
-       645.0,
-       632.0,
-       620.0,
-       607.0,
-       594.0,
-       582.0,
-       569.0,
-       556.0,
-       544.0,
-       531.0,
-       518.0,
-       506.0,
-       493.0,
-       480.0,
-       468.0,
-       455.0,
-       442.0,
-       430.0,
-       417.0,
-       405.0,
-       392.0,
-       379.0,
-       367.0,
-       354.0,
-       341.0,
-       329.0,
-       316.0,
-       303.0,
-       291.0,
-       278.0,
-       265.0,
-       253.0,
-       240.0,
-       227.0,
-       215.0,
-       202.0,
-       189.0,
-       177.0,
-       164.0,
-       151.0,
-       139.0
-      ]
-     },
-     {
-      "mem_mhz": 3003.0,
-      "graphics_mhz": [
-       1670.0,
-       1657.0,
-       1645.0,
-       1632.0,
-       1620.0,
-       1607.0,
-       1594.0,
-       1582.0,
-       1569.0,
-       1556.0,
-       1544.0,
-       1531.0,
-       1518.0,
-       1506.0,
-       1493.0,
-       1480.0,
-       1468.0,
-       1455.0,
-       1442.0,
-       1430.0,
-       1417.0,
-       1404.0,
-       1392.0,
-       1379.0,
-       1366.0,
-       1354.0,
-       1341.0,
-       1328.0,
-       1316.0,
-       1303.0,
-       1290.0,
-       1278.0,
-       1265.0,
-       1252.0,
-       1240.0,
-       1227.0,
-       1215.0,
-       1202.0,
-       1189.0,
-       1177.0,
-       1164.0,
-       1151.0,
-       1139.0,
-       1126.0,
-       1113.0,
-       1101.0,
-       1088.0,
-       1075.0,
-       1063.0,
-       1050.0,
-       1037.0,
-       1025.0,
-       1012.0,
-       999.0,
-       987.0,
-       974.0,
-       961.0,
-       949.0,
-       936.0,
-       923.0,
-       911.0,
-       898.0,
-       885.0,
-       873.0,
-       860.0,
-       847.0,
-       835.0,
-       822.0,
-       810.0,
-       797.0,
-       784.0,
-       772.0,
-       759.0,
-       746.0,
-       734.0,
-       721.0,
-       708.0,
-       696.0,
-       683.0,
-       670.0,
-       658.0,
-       645.0,
-       632.0,
-       620.0,
-       607.0,
-       594.0,
-       582.0,
-       569.0,
-       556.0,
-       544.0,
-       531.0,
-       518.0,
-       506.0,
-       493.0,
-       480.0,
-       468.0,
-       455.0,
-       442.0,
-       430.0,
-       417.0,
-       405.0,
-       392.0,
-       379.0,
-       367.0,
-       354.0,
-       341.0,
-       329.0,
-       316.0,
-       303.0,
-       291.0,
-       278.0,
-       265.0,
-       253.0,
-       240.0,
-       227.0,
-       215.0,
-       202.0,
-       189.0,
-       177.0,
-       164.0,
-       151.0,
-       139.0
-      ]
-     },
-     {
-      "mem_mhz": 810.0,
-      "graphics_mhz": [
-       1670.0,
-       1657.0,
-       1645.0,
-       1632.0,
-       1620.0,
-       1607.0,
-       1594.0,
-       1582.0,
-       1569.0,
-       1556.0,
-       1544.0,
-       1531.0,
-       1518.0,
-       1506.0,
-       1493.0,
-       1480.0,
-       1468.0,
-       1455.0,
-       1442.0,
-       1430.0,
-       1417.0,
-       1404.0,
-       1392.0,
-       1379.0,
-       1366.0,
-       1354.0,
-       1341.0,
-       1328.0,
-       1316.0,
-       1303.0,
-       1290.0,
-       1278.0,
-       1265.0,
-       1252.0,
-       1240.0,
-       1227.0,
-       1215.0,
-       1202.0,
-       1189.0,
-       1177.0,
-       1164.0,
-       1151.0,
-       1139.0,
-       1126.0,
-       1113.0,
-       1101.0,
-       1088.0,
-       1075.0,
-       1063.0,
-       1050.0,
-       1037.0,
-       1025.0,
-       1012.0,
-       999.0,
-       987.0,
-       974.0,
-       961.0,
-       949.0,
-       936.0,
-       923.0,
-       911.0,
-       898.0,
-       885.0,
-       873.0,
-       860.0,
-       847.0,
-       835.0,
-       822.0,
-       810.0,
-       797.0,
-       784.0,
-       772.0,
-       759.0,
-       746.0,
-       734.0,
-       721.0,
-       708.0,
-       696.0,
-       683.0,
-       670.0,
-       658.0,
-       645.0,
-       632.0,
-       620.0,
-       607.0,
-       594.0,
-       582.0,
-       569.0,
-       556.0,
-       544.0,
-       531.0,
-       518.0,
-       506.0,
-       493.0,
-       480.0,
-       468.0,
-       455.0,
-       442.0,
-       430.0,
-       417.0,
-       405.0,
-       392.0,
-       379.0,
-       367.0,
-       354.0,
-       341.0,
-       329.0,
-       316.0,
-       303.0,
-       291.0,
-       278.0,
-       265.0,
-       253.0,
-       240.0,
-       227.0,
-       215.0,
-       202.0,
-       189.0,
-       177.0,
-       164.0,
-       151.0,
-       139.0
-      ]
-     },
-     {
-      "mem_mhz": 405.0,
-      "graphics_mhz": [
-       607.0,
-       594.0,
-       582.0,
-       569.0,
-       556.0,
-       544.0,
-       531.0,
-       518.0,
-       506.0,
-       493.0,
-       480.0,
-       468.0,
-       455.0,
-       442.0,
-       430.0,
-       417.0,
-       405.0,
-       392.0,
-       379.0,
-       367.0,
-       354.0,
-       341.0,
-       329.0,
-       316.0,
-       303.0,
-       291.0,
-       278.0,
-       265.0,
-       253.0,
-       240.0,
-       227.0,
-       215.0,
-       202.0,
-       189.0,
-       177.0,
-       164.0,
-       151.0,
-       139.0
-      ]
-     }
-    ],
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "performance_state_at_audit": {
-    "value": "P0",
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "clock_event_reasons_at_audit": {
-    "value": {
-     "clocks_event_reason_gpu_idle": "Active",
-     "clocks_event_reason_applications_clocks_setting": "Not Active",
-     "clocks_event_reason_sw_power_cap": "Not Active",
-     "clocks_event_reason_hw_slowdown": "Not Active",
-     "clocks_event_reason_hw_thermal_slowdown": "Not Active",
-     "clocks_event_reason_hw_power_brake_slowdown": "Not Active",
-     "clocks_event_reason_sync_boost": "Not Active",
-     "clocks_event_reason_sw_thermal_slowdown": "Not Active",
-     "clocks_event_reason_display_clocks_setting": "Not Active"
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "behaviour_under_load": {
-    "value": null,
-    "status": "unavailable",
-    "source": "M1 load test"
-   }
-  },
-  "power": {
-   "readings_and_limits": {
-    "value": {
-     "management": null,
-     "draw_w": 27.66,
-     "limit_w": 70.0,
-     "default_limit_w": 70.0,
-     "enforced_limit_w": null,
-     "min_limit_w": 1.0,
-     "max_limit_w": 70.0
-    },
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "query_csv": {
-    "value": "name, pci.device_id, pci.sub_device_id, compute_cap, vbios_version, driver_version, memory.total [MiB], power.limit [W], power.default_limit [W], power.min_limit [W], power.max_limit [W], clocks.max.sm [MHz], clocks.max.memory [MHz], temperature.gpu\nNVIDIA GeForce GTX 1060 with Max-Q Design, 0x1C2010DE, 0x8861028, 6.1, 86.06.6F.00.46, 550.163.01, 6144 MiB, [N/A], 70.00 W, 1.00 W, 70.00 W, 1670 MHz, 4004 MHz, 48",
-    "status": "verified",
-    "source": "nvidia-smi --query-gpu"
-   }
-  },
-  "thermal": {
-   "gpu_temperature_c": {
-    "value": 48.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "gpu_slowdown_threshold_c": {
-    "value": 99.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "gpu_shutdown_threshold_c": {
-    "value": 104.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "gpu_max_operating_c": {
-    "value": null,
-    "status": "not_detected",
-    "source": "nvidia-smi -q -x"
-   },
-   "gpu_target_temp_c": {
-    "value": 96.0,
-    "status": "verified",
-    "source": "nvidia-smi -q -x"
-   },
-   "thermal_zones": {
-    "value": [
-     {
-      "zone": "thermal_zone0",
-      "type": "acpitz",
-      "temp_c": 25.0
-     },
-     {
-      "zone": "thermal_zone1",
-      "type": "pch_cannonlake",
-      "temp_c": 54.0
-     },
-     {
-      "zone": "thermal_zone2",
-      "type": "INT3400 Thermal",
-      "temp_c": 20.0
-     },
-     {
-      "zone": "thermal_zone3",
-      "type": "TMEM",
-      "temp_c": 50.05
-     },
-     {
-      "zone": "thermal_zone4",
-      "type": "TSKN",
-      "temp_c": 50.05
-     },
-     {
-      "zone": "thermal_zone5",
-      "type": "TVGA",
-      "temp_c": 76.85
-     },
-     {
-      "zone": "thermal_zone6",
-      "type": "x86_pkg_temp",
-      "temp_c": 83.0
-     },
-     {
-      "zone": "thermal_zone7",
-      "type": "iwlwifi_1",
-      "temp_c": 51.0
-     }
-    ],
-    "status": "verified",
-    "source": "/sys/class/thermal"
-   },
-   "idle_telemetry": {
-    "value": {
-     "samples": 5,
-     "fields": [
-      "timestamp",
-      "temperature.gpu",
-      "power.draw",
-      "clocks.sm",
-      "clocks.mem",
-      "pstate",
-      "utilization.gpu",
-      "fan.speed"
-     ],
-     "temperature_c": {
-      "min": 47.0,
-      "max": 48.0,
-      "mean": 47.2
-     },
-     "power_w": {
-      "min": 27.54,
-      "max": 27.67,
-      "mean": 27.64
-     },
-     "sm_mhz": {
-      "min": 1657.0,
-      "max": 1657.0,
-      "mean": 1657.0
-     },
-     "mem_mhz": {
-      "min": 4006.0,
-      "max": 4006.0,
-      "mean": 4006.0
-     },
-     "pstates_seen": [
-      "P0"
-     ]
-    },
-    "status": "verified",
-    "source": "nvidia-smi -l 1 for 3s (passive)"
-   },
-   "sustained_load_behaviour": {
-    "value": null,
-    "status": "unavailable",
-    "source": "M1 load test"
-   }
-  },
-  "cooling": {
-   "gpu_fan_reading": {
-    "value": null,
-    "status": "not_detected",
-    "source": "nvidia-smi -q -x"
-   },
-   "hwmon": {
-    "value": [
-     {
-      "hwmon": "hwmon0",
-      "name": "AC",
-      "temps_c": {},
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon1",
-      "name": "acpitz",
-      "temps_c": {
-       "temp1_input": 25.0
-      },
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon2",
-      "name": "BAT0",
-      "temps_c": {},
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon3",
-      "name": "ucsi_source_psy_USBC000:001",
-      "temps_c": {},
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon4",
-      "name": "pch_cannonlake",
-      "temps_c": {
-       "temp1_input": 53.0
-      },
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon5",
-      "name": "coretemp",
-      "temps_c": {
-       "temp1_input": 54.0,
-       "temp2_input": 53.0,
-       "temp3_input": 51.0,
-       "temp4_input": 52.0,
-       "temp5_input": 51.0,
-       "temp6_input": 51.0,
-       "temp7_input": 54.0
-      },
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     },
-     {
-      "hwmon": "hwmon6",
-      "name": "iwlwifi_1",
-      "temps_c": {
-       "temp1_input": 51.0
-      },
-      "fan_inputs": [],
-      "pwm_controls": [],
-      "pwm_writable_by_current_user": false
-     }
-    ],
-    "status": "verified",
-    "source": "/sys/class/hwmon"
-   },
-   "dell_smm_present": {
-    "value": false,
-    "status": "verified",
-    "source": "/sys/class/hwmon"
-   },
-   "sensors_json_available": {
-    "value": false,
-    "status": "verified",
-    "source": "sensors -j"
-   }
-  },
-  "cpu": {
-   "model": {
-    "value": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
-    "status": "verified",
-    "source": "lscpu -J"
-   },
-   "lscpu": {
-    "value": {
-     "Architecture": "x86_64",
-     "CPU op-mode(s)": "32-bit, 64-bit",
-     "Address sizes": "39 bits physical, 48 bits virtual",
-     "Byte Order": "Little Endian",
-     "CPU(s)": "12",
-     "On-line CPU(s) list": "0-11",
-     "Vendor ID": "GenuineIntel",
-     "Model name": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
-     "CPU family": "6",
-     "Model": "158",
-     "Thread(s) per core": "2",
-     "Core(s) per socket": "6",
-     "Socket(s)": "1",
-     "Stepping": "10",
-     "CPU(s) scaling MHz": "28%",
-     "CPU max MHz": "4100.0000",
-     "CPU min MHz": "800.0000",
-     "BogoMIPS": "4399.99",
-     "Flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb pti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid mpx rdseed adx smap clflushopt intel_pt xsaveopt xsavec xgetbv1 xsaves dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp vnmi md_clear flush_l1d arch_capabilities ibpb_exit_to_user",
-     "Virtualization": "VT-x",
-     "L1d cache": "192 KiB (6 instances)",
-     "L1i cache": "192 KiB (6 instances)",
-     "L2 cache": "1.5 MiB (6 instances)",
-     "L3 cache": "9 MiB (1 instance)",
-     "NUMA node(s)": "1",
-     "NUMA node0 CPU(s)": "0-11",
-     "Vulnerability Gather data sampling": "Mitigation; Microcode",
-     "Vulnerability Indirect target selection": "Not affected",
-     "Vulnerability Itlb multihit": "KVM: Mitigation: VMX disabled",
-     "Vulnerability L1tf": "Mitigation; PTE Inversion; VMX conditional cache flushes, SMT vulnerable",
-     "Vulnerability Mds": "Mitigation; Clear CPU buffers; SMT vulnerable",
-     "Vulnerability Meltdown": "Mitigation; PTI",
-     "Vulnerability Mmio stale data": "Mitigation; Clear CPU buffers; SMT vulnerable",
-     "Vulnerability Reg file data sampling": "Not affected",
-     "Vulnerability Retbleed": "Mitigation; IBRS",
-     "Vulnerability Spec rstack overflow": "Not affected",
-     "Vulnerability Spec store bypass": "Mitigation; Speculative Store Bypass disabled via prctl",
-     "Vulnerability Spectre v1": "Mitigation; usercopy/swapgs barriers and __user pointer sanitization",
-     "Vulnerability Spectre v2": "Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected",
-     "Vulnerability Srbds": "Mitigation; Microcode",
-     "Vulnerability Tsa": "Not affected",
-     "Vulnerability Tsx async abort": "Not affected",
-     "Vulnerability Vmscape": "Mitigation; IBPB before exit to userspace"
-    },
-    "status": "verified",
-    "source": "lscpu -J"
-   },
-   "simd_flags": {
-    "value": [
-     "avx",
-     "avx2",
-     "f16c",
-     "fma",
-     "sse4_2"
-    ],
-    "status": "verified",
-    "source": "/proc/cpuinfo flags"
-   }
-  },
-  "memory": {
-   "total_bytes": {
-    "value": 8160276480,
-    "status": "verified",
-    "source": "/proc/meminfo"
-   },
-   "available_bytes_at_audit": {
-    "value": 6730932224,
-    "status": "verified",
-    "source": "/proc/meminfo"
-   },
-   "swap_total_bytes": {
-    "value": 21474828288,
-    "status": "verified",
-    "source": "/proc/meminfo"
-   },
-   "swap_devices": {
-    "value": "/swap.img file  4294963200 704266240   -2\n/swapfile file 17179865088     28672   -3",
-    "status": "verified",
-    "source": "swapon --show"
-   },
-   "dimms": {
-    "value": null,
-    "status": "unavailable",
-    "source": "sudo -n dmidecode -t memory (skipped: rerun with --sudo)"
-   },
-   "channel_config": {
-    "value": null,
-    "status": "unavailable",
-    "source": "dmidecode"
-   }
-  },
-  "storage": {
-   "block_devices": {
-    "value": [
-     {
-      "name": "loop1",
-      "size": 414167040,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/mesa-2404/1165",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop2",
-      "size": 4342968320,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/cuda-uc/2",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop3",
-      "size": 52711424,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/snapd/27738",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop4",
-      "size": 70033408,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/core24/2124",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop5",
-      "size": 70086656,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/core24/2307",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop6",
-      "size": 421507072,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/mesa-2404/1839",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "loop7",
-      "size": 34091008,
-      "type": "loop",
-      "rota": true,
-      "model": null,
-      "tran": null,
-      "mountpoint": "/snap/snapd/28332",
-      "fstype": "squashfs"
-     },
-     {
-      "name": "sda",
-      "size": 1000204886016,
-      "type": "disk",
-      "rota": true,
-      "model": "TOSHIBA MQ04ABF1",
-      "tran": "sata",
-      "mountpoint": null,
-      "fstype": null,
-      "children": [
-       {
-        "name": "sda1",
-        "size": 1127219200,
-        "type": "part",
-        "rota": true,
-        "model": null,
-        "tran": null,
-        "mountpoint": "/boot/efi",
-        "fstype": "vfat"
-       },
-       {
-        "name": "sda2",
-        "size": 2147483648,
-        "type": "part",
-        "rota": true,
-        "model": null,
-        "tran": null,
-        "mountpoint": "/boot",
-        "fstype": "ext4"
-       },
-       {
-        "name": "sda3",
-        "size": 996927340544,
-        "type": "part",
-        "rota": true,
-        "model": null,
-        "tran": null,
-        "mountpoint": null,
-        "fstype": "LVM2_member",
-        "children": [
-         {
-          "name": "ubuntu--vg-ubuntu--lv",
-          "size": 996923146240,
-          "type": "lvm",
-          "rota": true,
-          "model": null,
-          "tran": null,
-          "mountpoint": "/",
-          "fstype": "ext4"
-         }
-        ]
-       }
-      ]
-     }
-    ],
-    "status": "verified",
-    "source": "lsblk -J"
-   },
-   "root_fs": {
-    "value": "Filesystem                        Type    1B-blocks         Used       Avail Mounted on\n/dev/mapper/ubuntu--vg-ubuntu--lv ext4 980666998784 858468823040 81210138624 /",
-    "status": "verified",
-    "source": "df /"
-   }
-  },
-  "software": {
-   "tools_present": {
-    "value": {
-     "nvidia-smi": "/usr/bin/nvidia-smi",
-     "nvidia-settings": "/usr/bin/nvidia-settings",
-     "nvtop": null,
-     "nvidia-persistenced": "/usr/bin/nvidia-persistenced",
-     "dcgmi": null,
-     "nvcc": "/usr/bin/nvcc",
-     "vulkaninfo": null,
-     "glslc": null,
-     "sensors": null,
-     "lspci": "/usr/bin/lspci",
-     "dmidecode": "/usr/sbin/dmidecode",
-     "cmake": "/usr/bin/cmake",
-     "gcc": "/usr/bin/gcc",
-     "g++": "/usr/bin/g++",
-     "git": "/usr/bin/git",
-     "llama-cli": null,
-     "llama-bench": null,
-     "llama-server": null
-    },
-    "status": "verified",
-    "source": "PATH lookup"
-   },
-   "python": {
-    "value": "3.12.3",
-    "status": "verified",
-    "source": "sys.version"
-   }
-  },
-  "monitoring_interfaces": {
-   "value": {
-    "nvml": true,
-    "nvidia_smi": true,
-    "cuda_driver_api": true,
-    "hwmon_sensors": [
-     "AC",
-     "acpitz",
-     "BAT0",
-     "ucsi_source_psy_USBC000:001",
-     "pch_cannonlake",
-     "coretemp",
-     "iwlwifi_1"
-    ],
-    "thermal_zones": 8,
-    "lm_sensors": false,
-    "nvtop": false,
-    "dcgm": false
-   },
-   "status": "verified",
-   "source": "derived from probes above"
-  },
-  "spec_claims_check": {
-   "machine": {
-    "claim": "Dell G3 17",
-    "observed": "G3 3779",
-    "result": "confirmed"
-   },
-   "gpu_model": {
-    "claim": "GeForce GTX 1060",
-    "observed": "NVIDIA GeForce GTX 1060 with Max-Q Design",
-    "result": "confirmed"
-   },
-   "architecture": {
-    "claim": "Pascal",
-    "observed": "Pascal",
-    "result": "confirmed"
-   },
-   "compute_capability": {
-    "claim": "6.1",
-    "observed": "6.1",
-    "result": "confirmed"
-   },
-   "system_ram": {
-    "claim": "8 GB",
-    "observed": 7.6,
-    "result": "confirmed"
-   },
-   "os": {
-    "claim": "Ubuntu",
-    "observed": "Ubuntu 24.04.3 LTS",
-    "result": "confirmed"
-   },
-   "vram": {
-    "claim": "to be discovered",
-    "observed": 6144.0,
-    "result": "confirmed"
-   }
-  },
-  "unknowns": [
-   "vulkan.summary",
-   "clocks.behaviour_under_load",
-   "thermal.gpu_max_operating_c",
-   "thermal.sustained_load_behaviour",
-   "cooling.gpu_fan_reading",
-   "memory.dimms",
-   "memory.channel_config"
-  ],
-  "probe_log": [
-   {
-    "probe": "os_release",
-    "result": "ok"
-   },
-   {
-    "probe": "proc_meminfo",
-    "result": "ok"
-   },
-   {
-    "probe": "proc_cpuinfo",
-    "result": "ok"
-   },
-   {
-    "probe": "proc_cmdline",
-    "result": "ok"
-   },
-   {
-    "probe": "nvidia_proc_version",
-    "result": "ok"
-   },
-   {
-    "probe": "lscpu_json",
-    "result": "ok"
-   },
-   {
-    "probe": "nvidia_smi_xml",
-    "result": "ok"
-   },
-   {
-    "probe": "nvidia_smi_query",
-    "result": "ok"
-   },
-   {
-    "probe": "nvidia_smi_supported_clocks",
-    "result": "ok"
-   },
-   {
-    "probe": "lspci_nvidia",
-    "result": "ok"
-   },
-   {
-    "probe": "lspci_vga",
-    "result": "ok"
-   },
-   {
-    "probe": "lspci_3d",
-    "result": "ok"
-   },
-   {
-    "probe": "lsmod",
-    "result": "ok"
-   },
-   {
-    "probe": "modinfo_nvidia",
-    "result": "ok"
-   },
-   {
-    "probe": "nvcc_version",
-    "result": "ok"
-   },
-   {
-    "probe": "ldconfig",
-    "result": "ok"
-   },
-   {
-    "probe": "vulkaninfo_summary",
-    "result": "vulkaninfo not installed"
-   },
-   {
-    "probe": "sensors",
-    "result": "sensors not installed"
-   },
-   {
-    "probe": "prime_select",
-    "result": "ok"
-   },
-   {
-    "probe": "dmidecode_memory",
-    "result": "skipped (needs --sudo)"
-   },
-   {
-    "probe": "lsblk_json",
-    "result": "ok"
-   },
-   {
-    "probe": "df_root",
-    "result": "ok"
-   },
-   {
-    "probe": "swapon",
-    "result": "ok"
-   }
-  ],
-  "dmi_sysfs": {
-   "sys_vendor": "Dell Inc.",
-   "product_name": "G3 3779",
-   "board_name": "04R93M",
-   "bios_version": "1.25.0"
-  },
-  "cpu_model": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
-  "cpu_caches": {
-   "index2/Unified": "256K",
-   "index0/Data": "32K",
-   "index3/Unified": "9216K",
-   "index1/Instruction": "32K"
-  },
-  "smt_siblings_cpu0": "0,6"
- },
- "section_seconds": {
-  "static": 8.0,
-  "storage": 71.3,
-  "pcie": 10.4
- },
- "storage": {
-  "nvme": [],
-  "lsblk": {
-   "blockdevices": [
-    {
-     "name": "loop1",
-     "model": null,
-     "size": "395M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop2",
-     "model": null,
-     "size": "4G",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop3",
-     "model": null,
-     "size": "50.3M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop4",
-     "model": null,
-     "size": "66.8M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop5",
-     "model": null,
-     "size": "66.8M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop6",
-     "model": null,
-     "size": "402M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "loop7",
-     "model": null,
-     "size": "32.5M",
-     "rota": true,
-     "tran": null,
-     "type": "loop"
-    },
-    {
-     "name": "sda",
-     "model": "TOSHIBA MQ04ABF1",
-     "size": "931.5G",
-     "rota": true,
-     "tran": "sata",
-     "type": "disk"
-    }
-   ]
-  },
-  "test_file": {
-   "path": "/home/red/1060/models/Ternary-Bonsai-2-27B-Q2_0.gguf",
-   "bytes": 7626008928
-  },
-  "read_tests": [
-   {
-    "block": 4194304,
-    "qd": 1,
-    "random": false,
-    "bytes": 2147483648,
-    "seconds": 25.02,
-    "gbs": 0.086,
-    "iops": 20
-   },
-   {
-    "block": 4194304,
-    "qd": 4,
-    "random": false,
-    "bytes": 2147483648,
-    "seconds": 25.76,
-    "gbs": 0.083,
-    "iops": 20
-   },
-   {
-    "block": 1048576,
-    "qd": 1,
-    "random": true,
-    "bytes": 164626432,
-    "seconds": 4.02,
-    "gbs": 0.041,
-    "iops": 39
-   },
-   {
-    "block": 1048576,
-    "qd": 8,
-    "random": true,
-    "bytes": 224395264,
-    "seconds": 4.17,
-    "gbs": 0.054,
-    "iops": 51
-   },
-   {
-    "block": 65536,
-    "qd": 1,
-    "random": true,
-    "bytes": 20185088,
-    "seconds": 4.01,
-    "gbs": 0.005,
-    "iops": 77
-   },
-   {
-    "block": 65536,
-    "qd": 8,
-    "random": true,
-    "bytes": 28901376,
-    "seconds": 4.08,
-    "gbs": 0.007,
-    "iops": 108
-   },
-   {
-    "block": 4096,
-    "qd": 32,
-    "random": true,
-    "bytes": 2809856,
-    "seconds": 4.23,
-    "gbs": 0.001,
-    "iops": 162
-   }
-  ]
- },
- "pcie": {
-  "error": "TypeError: 'Event' object is not callable"
- },
- "state_after": {
-  "loadavg": "3.49 3.79 2.98 1/587 3063325",
-  "uptime_s": 1742013.55,
-  "top_cpu": [
-   "PID %CPU %MEM   RSS COMMAND",
-   "3063073  2.1  0.2 17300 python3",
-   "3057427  1.1  2.0 159504 2.1.323",
-   "3059281  1.0  1.8 147620 2.1.323",
-   "3047925  0.7  1.1 90460 2.1.323",
+   "3064272 60.0  0.2 16480 python3",
+   "3063858  7.6  2.0 161724 mpe",
+   "3059281  1.3  2.3 191064 2.1.323",
+   "3057427  0.9  1.9 152448 2.1.323",
    "1313031  0.7  0.0  2652 2.1.323",
    "  67564  0.7  0.0  2600 2.1.323",
-   "2975851  0.5  0.0  5972 thermald"
+   "3047925  0.7  1.1 93496 2.1.323"
   ],
   "tmux_sessions": [
    "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
@@ -1842,10 +38,10 @@
   "gpu_compute_apps": [],
   "meminfo_mib": {
    "MemTotal": 7782,
-   "MemAvailable": 6516,
-   "Cached": 5688,
+   "MemAvailable": 6401,
+   "Cached": 6136,
    "SwapTotal": 20479,
-   "SwapFree": 19810,
+   "SwapFree": 19817,
    "Dirty": 0
   },
   "power_supply": {
@@ -1876,16 +72,381 @@
    "clocks.mem": 4006.0,
    "clocks.max.sm": 1670.0,
    "clocks.max.mem": 4004.0,
-   "power.draw": 27.52,
+   "power.draw": 27.66,
    "power.limit": "[N/A]",
    "enforced.power.limit": 70.0,
-   "temperature.gpu": 41.0,
+   "temperature.gpu": 47.0,
    "pstate": "P0",
    "pcie.link.gen.current": 3.0,
    "pcie.link.gen.max": 3.0,
    "pcie.link.width.current": 8.0,
    "pcie.link.width.max": 16.0,
-   "utilization.gpu": 79.0,
+   "utilization.gpu": 0.0,
+   "memory.used": 2.0,
+   "memory.total": 6144.0,
+   "clocks_event_reasons.active": "0x0000000000000000"
+  },
+  "contended": true
+ },
+ "pcie": {
+  "device": {
+   "bench": "device",
+   "name": "NVIDIA GeForce GTX 1060 with Max-Q Design",
+   "sm": "6.1",
+   "vram_mib": 6065,
+   "async_engines": 2
+  },
+  "cases": {
+   "h2d_pageable": {
+    "65536": {
+     "gbs": 3.06,
+     "ms": 0.0214
+    },
+    "262144": {
+     "gbs": 4.92,
+     "ms": 0.0533
+    },
+    "1048576": {
+     "gbs": 5.24,
+     "ms": 0.2002
+    },
+    "4194304": {
+     "gbs": 5.77,
+     "ms": 0.7268
+    },
+    "16777216": {
+     "gbs": 6.23,
+     "ms": 2.6946
+    },
+    "67108864": {
+     "gbs": 6.35,
+     "ms": 10.57
+    },
+    "268435456": {
+     "gbs": 6.4,
+     "ms": 41.9711
+    }
+   },
+   "h2d_pinned": {
+    "65536": {
+     "gbs": 4.47,
+     "ms": 0.0147
+    },
+    "262144": {
+     "gbs": 5.83,
+     "ms": 0.045
+    },
+    "1048576": {
+     "gbs": 6.32,
+     "ms": 0.1658
+    },
+    "4194304": {
+     "gbs": 6.44,
+     "ms": 0.6508
+    },
+    "16777216": {
+     "gbs": 6.49,
+     "ms": 2.5855
+    },
+    "67108864": {
+     "gbs": 6.2,
+     "ms": 10.8223
+    },
+    "268435456": {
+     "gbs": 6.47,
+     "ms": 41.4858
+    }
+   },
+   "h2d_pinned_2stream": {
+    "65536": {
+     "gbs": 4.05,
+     "ms": 0.0162
+    },
+    "262144": {
+     "gbs": 5.67,
+     "ms": 0.0463
+    },
+    "1048576": {
+     "gbs": 6.26,
+     "ms": 0.1675
+    },
+    "4194304": {
+     "gbs": 6.43,
+     "ms": 0.6527
+    },
+    "16777216": {
+     "gbs": 6.46,
+     "ms": 2.5963
+    },
+    "67108864": {
+     "gbs": 6.47,
+     "ms": 10.3686
+    },
+    "268435456": {
+     "gbs": 6.46,
+     "ms": 41.5268
+    }
+   },
+   "d2h_pageable": {
+    "65536": {
+     "gbs": 3.47,
+     "ms": 0.0189
+    },
+    "262144": {
+     "gbs": 4.13,
+     "ms": 0.0634
+    },
+    "1048576": {
+     "gbs": 4.41,
+     "ms": 0.2377
+    },
+    "4194304": {
+     "gbs": 5.95,
+     "ms": 0.7046
+    },
+    "16777216": {
+     "gbs": 6.51,
+     "ms": 2.5782
+    },
+    "67108864": {
+     "gbs": 6.67,
+     "ms": 10.0666
+    },
+    "268435456": {
+     "gbs": 6.67,
+     "ms": 40.2593
+    }
+   },
+   "d2h_pinned": {
+    "65536": {
+     "gbs": 4.75,
+     "ms": 0.0138
+    },
+    "262144": {
+     "gbs": 6.09,
+     "ms": 0.043
+    },
+    "1048576": {
+     "gbs": 6.58,
+     "ms": 0.1595
+    },
+    "4194304": {
+     "gbs": 6.7,
+     "ms": 0.626
+    },
+    "16777216": {
+     "gbs": 6.74,
+     "ms": 2.4876
+    },
+    "67108864": {
+     "gbs": 6.75,
+     "ms": 9.9422
+    },
+    "268435456": {
+     "gbs": 6.69,
+     "ms": 40.1518
+    }
+   },
+   "d2d": {
+    "65536": {
+     "gbs": 36.25,
+     "ms": 0.0036
+    },
+    "262144": {
+     "gbs": 128.0,
+     "ms": 0.0041
+    },
+    "1048576": {
+     "gbs": 123.65,
+     "ms": 0.017
+    },
+    "4194304": {
+     "gbs": 138.85,
+     "ms": 0.0604
+    },
+    "16777216": {
+     "gbs": 145.68,
+     "ms": 0.2303
+    },
+    "67108864": {
+     "gbs": 147.35,
+     "ms": 0.9109
+    },
+    "268435456": {
+     "gbs": 147.74,
+     "ms": 3.634
+    }
+   },
+   "duplex_total": {
+    "939524096": {
+     "gbs": 11.57,
+     "ms": 81.2227
+    }
+   }
+  },
+  "telemetry": {
+   "n": 6,
+   "cpu_mhz_avg": {
+    "first": 2100,
+    "last": 2930,
+    "min": 1884,
+    "max": 2959
+   },
+   "temps": {
+    "coretemp/Core 4": {
+     "max": 66.0,
+     "last": 65.0
+    },
+    "coretemp/Core 0": {
+     "max": 68.0,
+     "last": 67.0
+    },
+    "coretemp/Package id 0": {
+     "max": 84.0,
+     "last": 84.0
+    },
+    "zone/iwlwifi_1": {
+     "max": 44.0,
+     "last": 44.0
+    },
+    "zone/TMEM": {
+     "max": 47.05,
+     "last": 47.05
+    },
+    "zone/acpitz": {
+     "max": 25.0,
+     "last": 25.0
+    },
+    "acpitz/temp1_input": {
+     "max": 25.0,
+     "last": 25.0
+    },
+    "zone/TSKN": {
+     "max": 47.05,
+     "last": 47.05
+    },
+    "coretemp/Core 5": {
+     "max": 69.0,
+     "last": 64.0
+    },
+    "zone/INT3400 Thermal": {
+     "max": 20.0,
+     "last": 20.0
+    },
+    "coretemp/Core 3": {
+     "max": 64.0,
+     "last": 64.0
+    },
+    "coretemp/Core 1": {
+     "max": 58.0,
+     "last": 58.0
+    },
+    "zone/TVGA": {
+     "max": 76.85,
+     "last": 76.85
+    },
+    "iwlwifi_1/temp1_input": {
+     "max": 44.0,
+     "last": 44.0
+    },
+    "zone/pch_cannonlake": {
+     "max": 51.0,
+     "last": 51.0
+    },
+    "zone/x86_pkg_temp": {
+     "max": 88.0,
+     "last": 66.0
+    },
+    "pch_cannonlake/temp1_input": {
+     "max": 51.0,
+     "last": 50.0
+    },
+    "coretemp/Core 2": {
+     "max": 84.0,
+     "last": 84.0
+    }
+   },
+   "gpu": {
+    "clocks.sm": 1670.0,
+    "clocks.mem": 4006.0,
+    "power.draw": 27.82,
+    "temperature.gpu": 49.0,
+    "pcie.link.gen.current": 3.0,
+    "pcie.link.width.current": 8.0
+   }
+  }
+ },
+ "section_seconds": {
+  "pcie": 4.1
+ },
+ "state_after": {
+  "loadavg": "1.79 1.50 2.04 1/603 3064334",
+  "uptime_s": 1742504.92,
+  "top_cpu": [
+   "PID %CPU %MEM   RSS COMMAND",
+   "3063858  7.4  2.0 161724 mpe",
+   "3064272  2.1  0.2 16820 python3",
+   "3059281  1.3  2.3 190756 2.1.323",
+   "3057427  0.9  1.9 152448 2.1.323",
+   "1313031  0.7  0.0  2652 2.1.323",
+   "  67564  0.7  0.0  2600 2.1.323",
+   "3047925  0.7  1.1 93488 2.1.323"
+  ],
+  "tmux_sessions": [
+   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
+   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
+   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
+   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
+   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
+   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
+  ],
+  "gpu_compute_apps": [],
+  "meminfo_mib": {
+   "MemTotal": 7782,
+   "MemAvailable": 6335,
+   "Cached": 5510,
+   "SwapTotal": 20479,
+   "SwapFree": 19817,
+   "Dirty": 1
+  },
+  "power_supply": {
+   "ucsi-source-psy-USBC000:001": {
+    "type": "USB",
+    "online": "0"
+   },
+   "BAT0": {
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100"
+   },
+   "AC": {
+    "type": "Mains",
+    "online": "1"
+   }
+  },
+  "governor": [
+   "powersave"
+  ],
+  "epp": [
+   "balance_performance"
+  ],
+  "no_turbo": "0",
+  "cpu_max_khz": "4100000",
+  "gpu": {
+   "clocks.sm": 1670.0,
+   "clocks.mem": 4006.0,
+   "clocks.max.sm": 1670.0,
+   "clocks.max.mem": 4004.0,
+   "power.draw": 27.94,
+   "power.limit": "[N/A]",
+   "enforced.power.limit": 70.0,
+   "temperature.gpu": 49.0,
+   "pstate": "P0",
+   "pcie.link.gen.current": 3.0,
+   "pcie.link.gen.max": 3.0,
+   "pcie.link.width.current": 8.0,
+   "pcie.link.width.max": 16.0,
+   "utilization.gpu": 86.0,
    "memory.used": 2.0,
    "memory.total": 6144.0,
    "clocks_event_reasons.active": "0x0000000000000000"
@@ -1893,6 +454,15 @@
   "contended": true
  },
  "derived": {
-  "nvme_seq_gbs": 0.086
+  "pcie_gbs": {
+   "h2d_pageable": 6.4,
+   "h2d_pinned": 6.47,
+   "h2d_pinned_2stream": 6.46,
+   "d2h_pageable": 6.67,
+   "d2h_pinned": 6.69,
+   "d2d": 147.74,
+   "duplex_total": 11.57
+  },
+  "vram_copy_gbs": 147.74
  }
 }

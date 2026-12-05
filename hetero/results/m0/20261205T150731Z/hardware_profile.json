@@ -1,0 +1,468 @@
+{
+ "schema": "hetero.hardware_profile/1",
+ "created_utc": "20261205T150731Z",
+ "host": "create",
+ "git_commit": "7e09941",
+ "args": {
+  "skip": "static,cpu,storage,sustained",
+  "models_dir": "~/1060/models",
+  "membw_mib": 512,
+  "reps": 5,
+  "seq_gib": 2.0,
+  "sustained_seconds": 60,
+  "sudo_dmidecode": null,
+  "force": true,
+  "out_root": "/home/red/1060-hetero/hetero/results/m0"
+ },
+ "state_before": {
+  "loadavg": "1.69 1.47 2.04 1/604 3064273",
+  "uptime_s": 1742500.77,
+  "top_cpu": [
+   "PID %CPU %MEM   RSS COMMAND",
+   "3064272 60.0  0.2 16480 python3",
+   "3063858  7.6  2.0 161724 mpe",
+   "3059281  1.3  2.3 191064 2.1.323",
+   "3057427  0.9  1.9 152448 2.1.323",
+   "1313031  0.7  0.0  2652 2.1.323",
+   "  67564  0.7  0.0  2600 2.1.323",
+   "3047925  0.7  1.1 93496 2.1.323"
+  ],
+  "tmux_sessions": [
+   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
+   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
+   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
+   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
+   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
+   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
+  ],
+  "gpu_compute_apps": [],
+  "meminfo_mib": {
+   "MemTotal": 7782,
+   "MemAvailable": 6401,
+   "Cached": 6136,
+   "SwapTotal": 20479,
+   "SwapFree": 19817,
+   "Dirty": 0
+  },
+  "power_supply": {
+   "ucsi-source-psy-USBC000:001": {
+    "type": "USB",
+    "online": "0"
+   },
+   "BAT0": {
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100"
+   },
+   "AC": {
+    "type": "Mains",
+    "online": "1"
+   }
+  },
+  "governor": [
+   "powersave"
+  ],
+  "epp": [
+   "balance_performance"
+  ],
+  "no_turbo": "0",
+  "cpu_max_khz": "4100000",
+  "gpu": {
+   "clocks.sm": 1670.0,
+   "clocks.mem": 4006.0,
+   "clocks.max.sm": 1670.0,
+   "clocks.max.mem": 4004.0,
+   "power.draw": 27.66,
+   "power.limit": "[N/A]",
+   "enforced.power.limit": 70.0,
+   "temperature.gpu": 47.0,
+   "pstate": "P0",
+   "pcie.link.gen.current": 3.0,
+   "pcie.link.gen.max": 3.0,
+   "pcie.link.width.current": 8.0,
+   "pcie.link.width.max": 16.0,
+   "utilization.gpu": 0.0,
+   "memory.used": 2.0,
+   "memory.total": 6144.0,
+   "clocks_event_reasons.active": "0x0000000000000000"
+  },
+  "contended": true
+ },
+ "pcie": {
+  "device": {
+   "bench": "device",
+   "name": "NVIDIA GeForce GTX 1060 with Max-Q Design",
+   "sm": "6.1",
+   "vram_mib": 6065,
+   "async_engines": 2
+  },
+  "cases": {
+   "h2d_pageable": {
+    "65536": {
+     "gbs": 3.06,
+     "ms": 0.0214
+    },
+    "262144": {
+     "gbs": 4.92,
+     "ms": 0.0533
+    },
+    "1048576": {
+     "gbs": 5.24,
+     "ms": 0.2002
+    },
+    "4194304": {
+     "gbs": 5.77,
+     "ms": 0.7268
+    },
+    "16777216": {
+     "gbs": 6.23,
+     "ms": 2.6946
+    },
+    "67108864": {
+     "gbs": 6.35,
+     "ms": 10.57
+    },
+    "268435456": {
+     "gbs": 6.4,
+     "ms": 41.9711
+    }
+   },
+   "h2d_pinned": {
+    "65536": {
+     "gbs": 4.47,
+     "ms": 0.0147
+    },
+    "262144": {
+     "gbs": 5.83,
+     "ms": 0.045
+    },
+    "1048576": {
+     "gbs": 6.32,
+     "ms": 0.1658
+    },
+    "4194304": {
+     "gbs": 6.44,
+     "ms": 0.6508
+    },
+    "16777216": {
+     "gbs": 6.49,
+     "ms": 2.5855
+    },
+    "67108864": {
+     "gbs": 6.2,
+     "ms": 10.8223
+    },
+    "268435456": {
+     "gbs": 6.47,
+     "ms": 41.4858
+    }
+   },
+   "h2d_pinned_2stream": {
+    "65536": {
+     "gbs": 4.05,
+     "ms": 0.0162
+    },
+    "262144": {
+     "gbs": 5.67,
+     "ms": 0.0463
+    },
+    "1048576": {
+     "gbs": 6.26,
+     "ms": 0.1675
+    },
+    "4194304": {
+     "gbs": 6.43,
+     "ms": 0.6527
+    },
+    "16777216": {
+     "gbs": 6.46,
+     "ms": 2.5963
+    },
+    "67108864": {
+     "gbs": 6.47,
+     "ms": 10.3686
+    },
+    "268435456": {
+     "gbs": 6.46,
+     "ms": 41.5268
+    }
+   },
+   "d2h_pageable": {
+    "65536": {
+     "gbs": 3.47,
+     "ms": 0.0189
+    },
+    "262144": {
+     "gbs": 4.13,
+     "ms": 0.0634
+    },
+    "1048576": {
+     "gbs": 4.41,
+     "ms": 0.2377
+    },
+    "4194304": {
+     "gbs": 5.95,
+     "ms": 0.7046
+    },
+    "16777216": {
+     "gbs": 6.51,
+     "ms": 2.5782
+    },
+    "67108864": {
+     "gbs": 6.67,
+     "ms": 10.0666
+    },
+    "268435456": {
+     "gbs": 6.67,
+     "ms": 40.2593
+    }
+   },
+   "d2h_pinned": {
+    "65536": {
+     "gbs": 4.75,
+     "ms": 0.0138
+    },
+    "262144": {
+     "gbs": 6.09,
+     "ms": 0.043
+    },
+    "1048576": {
+     "gbs": 6.58,
+     "ms": 0.1595
+    },
+    "4194304": {
+     "gbs": 6.7,
+     "ms": 0.626
+    },
+    "16777216": {
+     "gbs": 6.74,
+     "ms": 2.4876
+    },
+    "67108864": {
+     "gbs": 6.75,
+     "ms": 9.9422
+    },
+    "268435456": {
+     "gbs": 6.69,
+     "ms": 40.1518
+    }
+   },
+   "d2d": {
+    "65536": {
+     "gbs": 36.25,
+     "ms": 0.0036
+    },
+    "262144": {
+     "gbs": 128.0,
+     "ms": 0.0041
+    },
+    "1048576": {
+     "gbs": 123.65,
+     "ms": 0.017
+    },
+    "4194304": {
+     "gbs": 138.85,
+     "ms": 0.0604
+    },
+    "16777216": {
+     "gbs": 145.68,
+     "ms": 0.2303
+    },
+    "67108864": {
+     "gbs": 147.35,
+     "ms": 0.9109
+    },
+    "268435456": {
+     "gbs": 147.74,
+     "ms": 3.634
+    }
+   },
+   "duplex_total": {
+    "939524096": {
+     "gbs": 11.57,
+     "ms": 81.2227
+    }
+   }
+  },
+  "telemetry": {
+   "n": 6,
+   "cpu_mhz_avg": {
+    "first": 2100,
+    "last": 2930,
+    "min": 1884,
+    "max": 2959
+   },
+   "temps": {
+    "coretemp/Core 4": {
+     "max": 66.0,
+     "last": 65.0
+    },
+    "coretemp/Core 0": {
+     "max": 68.0,
+     "last": 67.0
+    },
+    "coretemp/Package id 0": {
+     "max": 84.0,
+     "last": 84.0
+    },
+    "zone/iwlwifi_1": {
+     "max": 44.0,
+     "last": 44.0
+    },
+    "zone/TMEM": {
+     "max": 47.05,
+     "last": 47.05
+    },
+    "zone/acpitz": {
+     "max": 25.0,
+     "last": 25.0
+    },
+    "acpitz/temp1_input": {
+     "max": 25.0,
+     "last": 25.0
+    },
+    "zone/TSKN": {
+     "max": 47.05,
+     "last": 47.05
+    },
+    "coretemp/Core 5": {
+     "max": 69.0,
+     "last": 64.0
+    },
+    "zone/INT3400 Thermal": {
+     "max": 20.0,
+     "last": 20.0
+    },
+    "coretemp/Core 3": {
+     "max": 64.0,
+     "last": 64.0
+    },
+    "coretemp/Core 1": {
+     "max": 58.0,
+     "last": 58.0
+    },
+    "zone/TVGA": {
+     "max": 76.85,
+     "last": 76.85
+    },
+    "iwlwifi_1/temp1_input": {
+     "max": 44.0,
+     "last": 44.0
+    },
+    "zone/pch_cannonlake": {
+     "max": 51.0,
+     "last": 51.0
+    },
+    "zone/x86_pkg_temp": {
+     "max": 88.0,
+     "last": 66.0
+    },
+    "pch_cannonlake/temp1_input": {
+     "max": 51.0,
+     "last": 50.0
+    },
+    "coretemp/Core 2": {
+     "max": 84.0,
+     "last": 84.0
+    }
+   },
+   "gpu": {
+    "clocks.sm": 1670.0,
+    "clocks.mem": 4006.0,
+    "power.draw": 27.82,
+    "temperature.gpu": 49.0,
+    "pcie.link.gen.current": 3.0,
+    "pcie.link.width.current": 8.0
+   }
+  }
+ },
+ "section_seconds": {
+  "pcie": 4.1
+ },
+ "state_after": {
+  "loadavg": "1.79 1.50 2.04 1/603 3064334",
+  "uptime_s": 1742504.92,
+  "top_cpu": [
+   "PID %CPU %MEM   RSS COMMAND",
+   "3063858  7.4  2.0 161724 mpe",
+   "3064272  2.1  0.2 16820 python3",
+   "3059281  1.3  2.3 190756 2.1.323",
+   "3057427  0.9  1.9 152448 2.1.323",
+   "1313031  0.7  0.0  2652 2.1.323",
+   "  67564  0.7  0.0  2600 2.1.323",
+   "3047925  0.7  1.1 93488 2.1.323"
+  ],
+  "tmux_sessions": [
+   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
+   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
+   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
+   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
+   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
+   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
+  ],
+  "gpu_compute_apps": [],
+  "meminfo_mib": {
+   "MemTotal": 7782,
+   "MemAvailable": 6335,
+   "Cached": 5510,
+   "SwapTotal": 20479,
+   "SwapFree": 19817,
+   "Dirty": 1
+  },
+  "power_supply": {
+   "ucsi-source-psy-USBC000:001": {
+    "type": "USB",
+    "online": "0"
+   },
+   "BAT0": {
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100"
+   },
+   "AC": {
+    "type": "Mains",
+    "online": "1"
+   }
+  },
+  "governor": [
+   "powersave"
+  ],
+  "epp": [
+   "balance_performance"
+  ],
+  "no_turbo": "0",
+  "cpu_max_khz": "4100000",
+  "gpu": {
+   "clocks.sm": 1670.0,
+   "clocks.mem": 4006.0,
+   "clocks.max.sm": 1670.0,
+   "clocks.max.mem": 4004.0,
+   "power.draw": 27.94,
+   "power.limit": "[N/A]",
+   "enforced.power.limit": 70.0,
+   "temperature.gpu": 49.0,
+   "pstate": "P0",
+   "pcie.link.gen.current": 3.0,
+   "pcie.link.gen.max": 3.0,
+   "pcie.link.width.current": 8.0,
+   "pcie.link.width.max": 16.0,
+   "utilization.gpu": 86.0,
+   "memory.used": 2.0,
+   "memory.total": 6144.0,
+   "clocks_event_reasons.active": "0x0000000000000000"
+  },
+  "contended": true
+ },
+ "derived": {
+  "pcie_gbs": {
+   "h2d_pageable": 6.4,
+   "h2d_pinned": 6.47,
+   "h2d_pinned_2stream": 6.46,
+   "d2h_pageable": 6.67,
+   "d2h_pinned": 6.69,
+   "d2d": 147.74,
+   "duplex_total": 11.57
+  },
+  "vram_copy_gbs": 147.74
+ }
+}

@@ -119,6 +119,7 @@ static u32 hRoot, hDevice, hSubdev, hVirtMem, hVASpace, hChGrp, hCtxShare, hChan
 static u8 uuid[16];
 static u64 low_va = 0x1000000000ull, high_va = 0x2000000000ull;
 static u32 last_status;
+static int SC = 1;   // subchannel for the compute object (PROBE_SUBCH)
 
 #define STEP(...) do { printf("[probe] " __VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
 #define DIE(...) do { printf("[probe] FAIL: " __VA_ARGS__); printf(" (status 0x%x, errno %d)\n", last_status, errno); exit(1); } while (0)
@@ -299,8 +300,11 @@ int main(int argc, char **argv) {
         cg.hVASpace = 0;
         if (!(hChGrp = rm_alloc(hDevice, KEPLER_CHANNEL_GROUP_A, &cg, sizeof cg))) DIE("KEPLER_CHANNEL_GROUP_A");
     }
-    CTXSHARE cs = { .hVASpace = hVASpace, .flags = 1 };
-    hCtxShare = rm_alloc(hChGrp, FERMI_CONTEXT_SHARE_A, &cs, sizeof cs);
+    const char *cmode = getenv("PROBE_CTXSHARE");   // async (default) | sync | none
+    if (getenv("PROBE_SUBCH")) SC = atoi(getenv("PROBE_SUBCH"));
+    STEP("variant: compute subchannel %d, context share %s", SC, cmode ? cmode : "async");
+    CTXSHARE cs = { .hVASpace = hVASpace, .flags = (cmode && !strcmp(cmode, "sync")) ? 0 : 1 };
+    if (!(cmode && !strcmp(cmode, "none"))) hCtxShare = rm_alloc(hChGrp, FERMI_CONTEXT_SHARE_A, &cs, sizeof cs);
     STEP("channel group 0x%x, context share 0x%x%s", hChGrp, hCtxShare, hCtxShare ? "" : " (not supported, using channel group VA)");
 
     u32 hGpfifoMem = 0, hNotifier = 0;
@@ -393,15 +397,15 @@ int main(int argc, char **argv) {
     const char *skip = getenv("PROBE_SKIP");   // e.g. PROBE_SKIP=spa,lmem
 #define INIT_STEP(name, body) do { if (skip && strstr(skip, name)) { STEP("skip %s", name); break; } \
         st = pbo; body; SEM_RELEASE(++seq); submit_and_wait(st, seq, "init " name); } while (0)
-    INIT_STEP("object", { PUSH(HDR(1, C1C0_SET_OBJECT, 1)); PUSH(cls); });
-    INIT_STEP("lmem", { PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2)); PUSH((u32)(lmem >> 32)); PUSH((u32)lmem); });
+    INIT_STEP("object", { PUSH(HDR(SC, C1C0_SET_OBJECT, 1)); PUSH(cls); });
+    INIT_STEP("lmem", { PUSH(HDR(SC, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2)); PUSH((u32)(lmem >> 32)); PUSH((u32)lmem); });
     INIT_STEP("lmemsize", {
-        PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff);
-        PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff); });
-    INIT_STEP("windows", { PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW, 1)); PUSH(0xff000000);
-        PUSH(HDR(1, C1C0_SET_SHADER_SHARED_MEMORY_WINDOW, 1)); PUSH(0xfe000000); });
-    INIT_STEP("spa", { PUSH(HDR(1, C1C0_SET_SPA_VERSION, 1)); PUSH(0x0601); });
-    INIT_STEP("program", { PUSH(HDR(1, C1C0_SET_PROGRAM_REGION_A, 2)); PUSH((u32)(code_va >> 32)); PUSH((u32)code_va); });
+        PUSH(HDR(SC, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff);
+        PUSH(HDR(SC, C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff); });
+    INIT_STEP("windows", { PUSH(HDR(SC, C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW, 1)); PUSH(0xff000000);
+        PUSH(HDR(SC, C1C0_SET_SHADER_SHARED_MEMORY_WINDOW, 1)); PUSH(0xfe000000); });
+    INIT_STEP("spa", { PUSH(HDR(SC, C1C0_SET_SPA_VERSION, 1)); PUSH(0x0601); });
+    INIT_STEP("program", { PUSH(HDR(SC, C1C0_SET_PROGRAM_REGION_A, 2)); PUSH((u32)(code_va >> 32)); PUSH((u32)code_va); });
 
     // 3) launch smoke kernel: 1 x 256 threads, out[tid] = tid*3 + base
     u32 base = 1000;
@@ -425,9 +429,9 @@ int main(int argc, char **argv) {
     qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | ((0x200 >> 4) << 19);
     wmb();
     st = pbo;
-    PUSH(HDR(1, C1C0_INVALIDATE_SHADER_CACHES_NO_WFI, 1)); PUSH(0x1011);
-    PUSH(HDR(1, C1C0_SEND_PCAS_A, 1)); PUSH((u32)(qmd_va >> 8));
-    PUSH(HDR(1, C1C0_SEND_SIGNALING_PCAS_B, 1)); PUSH(3);
+    PUSH(HDR(SC, C1C0_INVALIDATE_SHADER_CACHES_NO_WFI, 1)); PUSH(0x1011);
+    PUSH(HDR(SC, C1C0_SEND_PCAS_A, 1)); PUSH((u32)(qmd_va >> 8));
+    PUSH(HDR(SC, C1C0_SEND_SIGNALING_PCAS_B, 1)); PUSH(3);
     SEM_RELEASE(++seq);
     submit_and_wait(st, seq, "smoke kernel");
 

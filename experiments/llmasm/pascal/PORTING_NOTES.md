@@ -42,3 +42,34 @@ param bank offset, CRS/local memory rules, PTE kind, ctxshare yes/no, USERD owne
 whatever the cubin can supply (EIATTRs: param bank, CRS size, frame size, register count) instead
 of hard-coding it. Then run the probe kernels (`t_ids`, `t_wmax`) as a self-test before trusting
 any new GPU.
+
+## Optimisations: do they carry forward to newer cards?
+
+The user's idea (2026-12-05): a win found on the 1060 should feed the newer, faster cards too.
+Each optimisation is tagged **carries** (applies to all newer generations), **partly** (the idea
+carries but the numbers need re-tuning), or **Pascal-only**. Newer cards have more bandwidth and
+compute, so anything that saves bytes or CPU-side overhead usually helps them *more*.
+
+| Optimisation (where) | Gain on the 1060 | Carries forward? |
+|---|---|---|
+| Whole token in one static pushbuffer, dynamic values (token, pos) in a VRAM `State` (qwen3_pascal.c) | No CPU sync between the 284 launches; a large part of 183 vs 112 tok/s at 0.6B | **carries**: the faster the card, the bigger launch overhead is as a share of a token |
+| Repack weights into aligned per-row arrays: `[K int8]` + separate `[K/32 fp16]` scales (gguf blocks are 34 B, misaligned) | Two 16-byte `__ldg` loads per 32-weight block | **carries**: every generation prefers 16-byte aligned loads; also the plan for Q2_0 (64 weights = one 16-byte load) and fork PQ2_0/PTQ1_0 |
+| One warp per row, 4 rows per 128-thread CTA, lanes stride over blocks, shuffle reduction | ~60-64% of bandwidth for the whole token | **partly**: the shape carries; rows per CTA and unroll depth need re-tuning per SM count and bandwidth |
+| int8 activations per 32-block + `dp4a` (sm_61+) | 4 MACs per instruction, int path | **partly**: dp4a exists on all later cards; Turing+ could use int8 tensor cores (mma) for prefill, not for one-token decode |
+| BAR1 staging for weight upload | Load 0.8 s instead of 22 s (and 251 s before the driver-constant fix) | **carries**: BAR1 is bigger on newer cards (resizable BAR), so even better |
+| Fold argmax into the LM-head kernel (`k_lmhead_argmax`, 64-bit atomicMax key) | No logits round trip to the CPU | **carries** |
+| Base-3 PTQ1_0 decode costs more than its bytes save (low-bit thread, ggml 26-37% vs 60-64% for PQ2_0) | Prefer formats that decode with masks on Pascal | **partly**: newer cards have more ALU per byte, so the decode cost shrinks; re-measure |
+
+New entries are added here as the Bonsai kernels (Q2_0 mat-vec, DeltaNet, Hadamard transform),
+the Kaggle T4 port and the low-bit 27B kernel work report results.
+
+## Model-format pain points (Bonsai / Qwen3.5)
+
+- PrismML's `prism.hadamard` folds a Walsh-Hadamard rotation into every weight: the engine must
+  apply `x -> H(s * x)` before each folded matmul, and `e = s * (H z)` after the embedding lookup.
+  The GPU engine needs an FWHT kernel (block 4096).
+- Two versions exist. The 9B file is v1 (separate folded `output.weight`). The 4B file is v2
+  (`tied_output`: no `output.weight`, the latent `token_embd` doubles as the folded output head).
+  Read `prism.hadamard.version` and `tied_output`; don't assume one.
+- `ssm_out` with `gdn_v_grouped` expects its input regrouped from tiled `[rep, nk, hd]` to
+  grouped `[nk, rep, hd]` before the transform.

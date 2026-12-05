@@ -164,7 +164,12 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
     u64 page = (!sysmem && size >= (8u << 20)) ? (2u << 20) : 0x1000;
     size = (size + page - 1) & ~(page - 1);
     u64 va = (cpu) ? bump(&low_va, size, page) : bump(&high_va, size, page);
-    MEMALLOC m = { .owner = hRoot, .format = 6, .size = size, .alignment = page, .limit = size - 1 };
+    // format = PTE kind. llm.asm/tinygrad use 6, which is GENERIC_MEMORY on Turing+ but a Z16 depth
+    // kind on Pascal: byte stores from several SMs (k_quant, k_swiglu_q writing int8) came back wrong.
+    // Pascal's plain linear kind is PITCH (0). NVP_KIND overrides it for experiments.
+    static int kind = -1;
+    if (kind < 0) { const char *e = getenv("NVP_KIND"); kind = e ? (int)strtol(e, NULL, 0) : 0; }
+    MEMALLOC m = { .owner = hRoot, .format = (u32)kind, .size = size, .alignment = page, .limit = size - 1 };
     if (sysmem) { m.type = 13; m.flags = 0xc101; m.attr = 0x1a000000; m.attr2 = 0x9; }
     else { m.type = 0; m.flags = 0x1c101; m.attr = page == 0x1000 ? (contig ? 0x10000000 : 0x18000000) : 0x19800000;
            m.attr2 = page == 0x1000 ? 0x5 : 0x00100005; }

@@ -152,7 +152,51 @@ static int unit_check(const char *what, const float *v, int n) {
     printf("[unit] %-28s %4d bad elements, %3d bad blocks of %d\n", what, bad, badblocks, n / 32);
     free(q); free(d); return bad;
 }
-static void unit_tests(void) {
+
+// probes from test_kernels.cubin (next to the main cubin)
+static void probe_tests(const char *main_cubin) {
+    char path[1024]; snprintf(path, sizeof path, "%s", main_cubin);
+    char *sl = strrchr(path, '/'); snprintf(sl ? sl + 1 : path, sizeof path - (sl ? (sl + 1 - path) : 0), "test_kernels.cubin");
+    static module_t MT; mod_load(&MT, path, nvp_vram_mapped);
+    if (MT.code_va < M.code_va || MT.code_va - M.code_va > 0xffff0000ull) DIE("test module outside the program region");
+    for (int i = 0; i < MT.n; i++) MT.k[i].code_off += (u32)(MT.code_va - M.code_va);
+    int n = 2048; float *v = malloc(n * 4);
+    for (int i = 0; i < n; i++) v[i] = sinf(i * 0.37f) * (1.f + (i % 97) / 10.f) * ((i % 7 == 0) ? 3.f : 1.f);
+    copy_to_gpu(UBUF_IN, v, n * 4);
+    u64 OUT = nvp_vram(1 << 20); u32 *o = malloc(1 << 20);
+    int cfg[][2] = {{1, 256}, {8, 256}, {64, 32}};
+    for (int c = 0; c < 3; c++) {
+        int gx = cfg[c][0], bx = cfg[c][1], m = gx * bx;
+        // ids
+        { params_t p = {0}; P_u64(&p, OUT); PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&MT, "t_ids"), gx, 1, bx, 0, p.b, p.n); run_now(0);
+          gpu_read(o, OUT, m * 16); int bad = 0, shown = 0;
+          for (int i = 0; i < m; i++) { int ok = o[4*i] == (u32)(i / bx) && o[4*i+1] == (u32)(i % bx) && o[4*i+2] == (u32)(i % bx % 32);
+            if (!ok) { bad++; if (shown++ < 4) printf("   t_ids [%d] cta %u tid %u lane %u warp %u\n", i, o[4*i], o[4*i+1], o[4*i+2], o[4*i+3]); } }
+          printf("[probe] %2d CTAs x %3d  t_ids        %4d bad of %d\n", gx, bx, bad, m); }
+        // warp max as float
+        { params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, OUT); PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&MT, "t_wmax"), gx, 1, bx, 0, p.b, p.n); run_now(0);
+          float *f = (float *)o; gpu_read(f, OUT, m * 4); int bad = 0, shown = 0;
+          for (int i = 0; i < m; i++) { float a = 0; for (int j = 0; j < 32; j++) a = fmaxf(a, fabsf(v[(i & ~31) + j]));
+            if (f[i] != a) { bad++; if (shown++ < 4) printf("   t_wmax [%d] got %g want %g\n", i, f[i], a); } }
+          printf("[probe] %2d CTAs x %3d  t_wmax       %4d bad of %d\n", gx, bx, bad, m); }
+        // quant without shuffles
+        { static int8_t z[4096]; memset(z, 0x55, sizeof z); copy_to_gpu(UBUF_Q, z, 4096); copy_to_gpu(UBUF_D, z, 4096);
+          params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, m);
+          PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&MT, "t_quant_mem"), gx, 1, bx, 0, p.b, p.n); run_now(0);
+          char name[64]; snprintf(name, sizeof name, "probe t_quant_mem %d x %d", gx, bx); unit_check(name, v, m); }
+        // k_quant with the shuffle result stored as float
+        { static int8_t z[4096]; memset(z, 0x55, sizeof z); copy_to_gpu(UBUF_Q, z, 4096); copy_to_gpu(UBUF_D, z, 4096);
+          params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u64(&p, OUT); P_u32(&p, m);
+          PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&MT, "t_quant_dbg"), gx, 1, bx, 0, p.b, p.n); run_now(0);
+          float *f = (float *)o; gpu_read(f, OUT, m * 4); int bad = 0;
+          for (int i = 0; i < m; i++) { float a = 0; for (int j = 0; j < 32; j++) a = fmaxf(a, fabsf(v[(i & ~31) + j])); if (f[i] != a) bad++; }
+          char name[64]; snprintf(name, sizeof name, "probe t_quant_dbg %d x %d", gx, bx);
+          printf("[probe] %2d CTAs x %3d  t_quant_dbg amax %4d bad lanes\n", gx, bx, bad);
+          unit_check(name, v, m); }
+    }
+}
+
+static void unit_tests(const char *main_cubin) {
     int n = 3072; float *v = malloc(2 * n * 4), *ref = malloc(n * 4);
     for (int i = 0; i < 2 * n; i++) v[i] = sinf(i * 0.37f) * (1.f + (i % 97) / 10.f) * ((i % 7 == 0) ? 3.f : 1.f);
     UBUF_IN = nvp_vram(1 << 20); UBUF_Q = nvp_vram(1 << 20); UBUF_D = nvp_vram(1 << 20);
@@ -175,6 +219,7 @@ static void unit_tests(void) {
         unit_check(name, v, m);
     }
     g_qmd_resume = 0; g_qmd_regs_min = 16; g_qmd_seq = 0;
+    probe_tests(main_cubin);
     for (int i = 0; i < n; i++) { float g = v[i], u = v[n + i]; ref[i] = g / (1.f + expf(-g)) * u; }
     { params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, n);
       PB.n = 0; nvp_launch(&PB, &QP, &M, ks, n / 256, 1, 256, 0, p.b, p.n); run_now(0);
@@ -210,7 +255,7 @@ int main(int argc, char **argv) {
       printf("[qwen3] staging: %s\n", bar1 ? "BAR1 VRAM (write-combined)" : "system memory"); }
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0);
-    if (getenv("QWEN3_UNIT")) { unit_tests(); return 0; }
+    if (getenv("QWEN3_UNIT")) { unit_tests(argv[2]); return 0; }
 
     // ---- weights ----
     double t0 = now_s();

@@ -79,7 +79,7 @@ def main():
     meta, ts = read_header(a.gguf)
     if a.list:
         for k, v in sorted(meta.items()):
-            if k.startswith("tokenizer.ggml.") and isinstance(v, (list, str)) and len(str(v)) > 80:
+            if isinstance(v, (list, str)) and len(str(v)) > 80:
                 v = str(v)[:80] + "..."
             print(f"  {k} = {v}")
         for t in sorted(ts, key=lambda t: t["name"]):

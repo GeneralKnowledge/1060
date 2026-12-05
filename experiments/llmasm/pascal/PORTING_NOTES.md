@@ -22,6 +22,7 @@ Each row is something a universal port has to look up per GPU generation rather 
 | 11 | Constant cache | - | a reused QMD/cbuf0 slot needs CONSTANT_BUFFER_INVALIDATE (or a fresh slot) | **silent**: later copies used the first copy's params, so weights never arrived and every token came out as id 0 |
 | 12 | PTE kind | `format = 6` = GENERIC_MEMORY on Turing+ | 6 is a Z16 depth kind on Pascal; plain linear is 0 (PITCH) | no visible symptom yet; changed defensively |
 | 13 | Struct sizes (550 driver) | - | NVOS46 56 B, VASPACE 48 B, CHANNEL_ALLOC 360 B, GPFIFO_SCHEDULE 2 B, card_info 72 B (1-byte NvBool) | ioctl errors or garbage fields |
+| 14 | Per-thread local frames | - | a kernel with a local array (bonsai `k_accept`, 16 B frame, `SHADER_LOCAL_MEMORY_LOW_SIZE` 16) faults even though the CRS part of local memory works; layout not understood yet. Workaround: keep kernels local-free (`nvp_launch` refuses them, `NVP_ALLOW_LOCAL=1` overrides) | Xid 13 "Out Of Range Address" on GPC 0 TPC 0, semaphore timeout; cost two runs because it looked like a semaphore bug |
 
 ## What made debugging work
 

@@ -715,18 +715,19 @@ extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, c
 // vtok[0] for the next pass (the next prompt token while inside the prompt).
 extern "C" __global__ void k_accept(State *st, uint32_t *host_out, int T, int mode) {
     if (threadIdx.x != 0) return;
-    uint32_t a[4];
-    for (int c = 0; c < T; c++) { a[c] = 0xffffffffu - (uint32_t)(st->bestc[c] & 0xffffffffu); st->bestc[c] = 0; }
+    // no local array here: a per-thread local frame faults (Xid 13 Out Of Range Address) with the
+    // driver path's local-memory setup, so the argmaxes go through State.amax
+    for (int c = 0; c < T; c++) { st->amax[c] = 0xffffffffu - (uint32_t)(st->bestc[c] & 0xffffffffu); st->bestc[c] = 0; }
     int k = T;
-    if (mode == 1) { k = 1; while (k < T && st->vtok[k] == a[k - 1]) k++; }
+    if (mode == 1) { k = 1; while (k < T && st->vtok[k] == st->amax[k - 1]) k++; }
     uint32_t pos = st->pos;
-    for (int c = 0; c < k; c++) { st->out[pos + c] = a[c]; host_out[pos + c] = a[c]; }
+    for (int c = 0; c < k; c++) { st->out[pos + c] = st->amax[c]; host_out[pos + c] = st->amax[c]; }
     pos += k;
     st->pos = pos; st->nacc = k;
     st->ring = (st->ring + k) % NRING;
     for (int c = 0; c < 4; c++) {
         uint32_t p = pos + c;
-        st->vtok[c] = p < st->n_prompt ? st->prompt[p] : (c == 0 ? a[k - 1] : 0);
+        st->vtok[c] = p < st->n_prompt ? st->prompt[p] : (c == 0 ? st->amax[k - 1] : 0);
     }
     st->token = st->vtok[0];
 }

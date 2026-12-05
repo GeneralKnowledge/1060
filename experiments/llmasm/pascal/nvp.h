@@ -476,6 +476,10 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     // fills up: with CRS_SIZE 0 any kernel with divergent branches dies with "Stack Overflow".
     u32 low = (k->local + 15) & ~15u;
     if (k->crs > NVP_CRS_SIZE || low > NVP_LOCAL_PER_THREAD) DIE("%s: crs %u / local %u too big", k->name, k->crs, k->local);
+    // per-thread local frames (local arrays, spills) are not working yet: the one kernel that had one
+    // (bonsai k_accept, 16 bytes) died with Xid 13 "Out Of Range Address". The CRS stack part works.
+    if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, which faults on this driver path; "
+                                              "rewrite it without local arrays/spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
     // REGISTER_COUNT: the cubin's count rounded up, never below 16 (tinygrad's NV backend uses the
     // same floor). k_quant and k_swiglu_q (10 registers) gave wrong results with exactly 10.

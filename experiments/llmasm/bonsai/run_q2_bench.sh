@@ -10,4 +10,7 @@ gcc -O2 -Wall -Wno-unused-function -o "$HERE/q2_bench" "$HERE/q2_bench.c" -lm ||
 START=$(date +%s)
 echo "model: $MODEL"
 timeout 300 "$HERE/q2_bench" "$MODEL" "$HERE/bonsai_kernels.cubin" "$@"
+RC=$?
 journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true
+[ $RC = 0 ] || echo "q2_bench failed (exit $RC; 124 = timeout)"
+exit $RC

@@ -4,6 +4,7 @@
 #             layer vs the fp32 NumPy reference; fails on NaN, >1% error or a different argmax (~2-5 min CPU)
 #   default   generate NGEN tokens, print text, tok/s; then llama.cpp greedy ids + llama-bench tg128
 #   SKIP_LLAMA=1 skips llama.cpp. MODEL=... picks the GGUF (default 9B Q2_0). No sudo, no downloads.
+set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 PROMPT=${PROMPT:-"The capital of France is"}
@@ -25,13 +26,17 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
 if [ -n "$CHECK" ]; then
   rm -f "$HERE/bonsai_dump.bin"
   BONSAI_DUMP="$HERE/bonsai_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" 1 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_check.log"
+  ERC=$?; [ $ERC = 0 ] || { echo "engine failed (exit $ERC; 124 = timeout)"; xid; exit 1; }
   [ -f "$HERE/bonsai_dump.bin" ] || { echo "engine stopped before dumping (see above)"; xid; exit 1; }
   GA=$(grep -o 'argmax [0-9]*; dumped' "$HERE/bonsai_check.log" | awk '{print $2}' | tr -d ';')
   ( cd "$HERE" && python3 check_layers.py "$MODEL" "$HERE/bonsai_dump.bin" "$TOKS" "$GA" ); RC=$?
   xid; exit $RC
 fi
-timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_run.log" | grep -E 'layers|hadamard|uploaded in|pushbuffer|prompt|decode|generated|FAIL|nvp|DIE|error'
+timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr "\r" "\n" > "$HERE/bonsai_run.log"
+ERC=$?
+grep -E 'layers|hadamard|uploaded in|pushbuffer|prompt|decode|generated|FAIL|nvp|DIE|error' "$HERE/bonsai_run.log"
 xid
+[ $ERC = 0 ] || { echo "engine failed (exit $ERC; 124 = timeout)"; exit 1; }
 IDS=$(grep generated: "$HERE/bonsai_run.log" | sed 's/.*generated: //')
 [ -n "$IDS" ] && { echo "=== our text ==="; python3 "$HERE/../pascal/detok.py" "$MODEL" "$IDS" | head -c 800; echo; }
 [ -n "$SKIP_LLAMA" ] && exit 0
@@ -48,6 +53,9 @@ import sys
 a, b = [s.split(",") for s in sys.argv[1:3]]
 n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
 print(f"same greedy tokens as llama.cpp for the first {n} of {min(len(a), len(b))}")
+sys.exit(0 if a and len(a) == len(b) and n == len(a) else 1)
 PY
+  MRC=$?
 fi
 [ -n "$BENCH" ] && { echo "=== llama-bench tg128 (CUDA) ==="; "$BENCH" -m "$MODEL" -ngl 99 -p 0 -n 128 -r 2 2>/dev/null | grep -E 'model|tg128|---'; }
+[ "${MRC:-0}" = 0 ] || { echo "MISMATCH with llama.cpp"; exit 1; }

@@ -401,6 +401,8 @@ static void nvp_compute_init(pb_t *b, u64 lmem, u64 lmem_total, u64 code_va) {
     pb_mthd(b, 1, C1C0_SET_PROGRAM_REGION_A, 2); pb_push(b, (u32)(code_va >> 32)); pb_push(b, (u32)code_va);
 }
 
+// QMD experiment knobs (unit tests sweep them)
+static int g_qmd_resume = 0, g_qmd_regs_min = 16, g_qmd_seq = 0;
 // launch descriptors live in a BAR1-mapped pool: 256 B QMD + 512 B cbuf0 each
 typedef struct { u8 *mem; u64 va; u32 used, cap; } qpool_t;
 #define C1C0_WAIT_FOR_IDLE 0x110
@@ -437,7 +439,9 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
     // REGISTER_COUNT: the cubin's count rounded up, never below 16 (tinygrad's NV backend uses the
     // same floor). k_quant and k_swiglu_q (10 registers) gave wrong results with exactly 10.
-    u32 regs = (k->regs + 1) & ~1u; if (regs < 16) regs = 16;
+    u32 regs = (k->regs + 1) & ~1u; if (regs < (u32)g_qmd_regs_min) regs = g_qmd_regs_min;
+    if (g_qmd_resume) { qmd[6] = gx; qmd[7] = gy | (1u << 16); }   // CTA_RASTER_{WIDTH,HEIGHT,DEPTH}_RESUME
+    if (g_qmd_seq) qmd[11] |= 1u << 18;                             // SEQUENTIALLY_RUN_CTAS
     qmd[30] = regs << 24;                // HIGH_SIZE 0 | REGISTER_COUNT
     qmd[31] = NVP_CRS_SIZE | (0x61u << 24);    // SHADER_LOCAL_MEMORY_CRS_SIZE | SASS_VERSION
     qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);   // | CONSTANT_BUFFER_INVALIDATE(0)

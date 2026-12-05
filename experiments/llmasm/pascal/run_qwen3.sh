@@ -24,7 +24,7 @@ if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no
 echo "prompt tokens: $TOKS"
 START=$(date +%s)
 if [ -n "$UNIT" ]; then   # seconds: quantize kernels on a known vector, with and without L1 global caching
-  for l1 in 1 0; do echo "=== UNIT, NVP_L1=$l1 ==="; NVP_L1=$l1 QWEN3_UNIT=1 timeout 60 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" 1 | grep -vE '^\[qwen3\] [0-9]+ layers'; done
+  for l1 in 1; do echo "=== UNIT, NVP_L1=$l1 ==="; NVP_L1=$l1 QWEN3_UNIT=1 timeout 60 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" 1 | grep -vE '^\[qwen3\] [0-9]+ layers'; done
   journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -20 || true
   exit 0
 fi

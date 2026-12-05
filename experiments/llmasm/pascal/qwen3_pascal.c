@@ -143,7 +143,7 @@ static int unit_check(const char *what, const float *v, int n) {
         int bb = fabsf(d[b] - dq) > 1e-6f * (dq + 1e-30f) * 10;
         for (int j = 0; j < 32; j++) { int rq = (int)lrintf(v[b * 32 + j] * inv); if (abs(rq - q[b * 32 + j]) > 1) { bad++; bb = 1; } }
         if (bb) { badblocks++;
-            if (shown++ < 1) {
+            if (shown++ < 1 && getenv("UNIT_VERBOSE")) {
                 printf("  %s block %d: gpu d %.6g ref d %.6g\n   i     v          gpu_q ref_q\n", what, b, d[b], dq);
                 for (int j = 0; j < 32; j++) printf("   %-5d %-10.5g %5d %5d%s\n", b * 32 + j, v[b * 32 + j], q[b * 32 + j],
                                                     (int)lrintf(v[b * 32 + j] * inv), abs((int)lrintf(v[b * 32 + j] * inv) - q[b * 32 + j]) > 1 ? "  <--" : "");
@@ -159,13 +159,22 @@ static void unit_tests(void) {
     copy_to_gpu(UBUF_IN, v, 2 * n * 4);
     kern_t *kq = mod_get(&M, "k_quant"), *ks = mod_get(&M, "k_swiglu_q"), *kr = mod_get(&M, "k_rmsnorm_q");
     printf("[unit] regs: k_quant %u, k_swiglu_q %u, k_rmsnorm_q %u; crs %u/%u/%u\n", kq->regs, ks->regs, kr->regs, kq->crs, ks->crs, kr->crs);
-    int sizes[] = {256, 2048};
-    for (int t = 0; t < 2; t++) {
-        int m = sizes[t]; char name[64];
+    // k_quant on n=2048 under QMD variants and block sizes (the kernel indexes with blockDim)
+    struct { const char *name; int resume, regs, seq, bx; } var[] = {
+        {"baseline bx256", 0, 16, 0, 256}, {"bx128", 0, 16, 0, 128}, {"bx64", 0, 16, 0, 64}, {"bx32", 0, 16, 0, 32},
+        {"resume", 1, 16, 0, 256}, {"regs32", 0, 32, 0, 256}, {"regs64", 0, 64, 0, 256}, {"sequential", 0, 16, 1, 256},
+        {"resume+regs32+seq", 1, 32, 1, 256} };
+    for (u32 t = 0; t < sizeof var / sizeof var[0]; t++) {
+        int m = 2048; char name[96];
+        g_qmd_resume = var[t].resume; g_qmd_regs_min = var[t].regs; g_qmd_seq = var[t].seq;
+        // poison the outputs first so stale values cannot pass
+        { static int8_t z[4096]; memset(z, 0x55, sizeof z); copy_to_gpu(UBUF_Q, z, 4096); copy_to_gpu(UBUF_D, z, 4096); }
         params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, m);
-        PB.n = 0; nvp_launch(&PB, &QP, &M, kq, (m + 255) / 256, 1, 256, 0, p.b, p.n); run_now(0);
-        snprintf(name, sizeof name, "k_quant n=%d (%d CTAs)", m, (m + 255) / 256); unit_check(name, v, m);
+        PB.n = 0; nvp_launch(&PB, &QP, &M, kq, m / var[t].bx, 1, var[t].bx, 0, p.b, p.n); run_now(0);
+        snprintf(name, sizeof name, "k_quant n=2048 %s (%d CTAs)", var[t].name, m / var[t].bx);
+        unit_check(name, v, m);
     }
+    g_qmd_resume = 0; g_qmd_regs_min = 16; g_qmd_seq = 0;
     for (int i = 0; i < n; i++) { float g = v[i], u = v[n + i]; ref[i] = g / (1.f + expf(-g)) * u; }
     { params_t p = {0}; P_u64(&p, UBUF_IN); P_u64(&p, UBUF_Q); P_u64(&p, UBUF_D); P_u32(&p, n);
       PB.n = 0; nvp_launch(&PB, &QP, &M, ks, n / 256, 1, 256, 0, p.b, p.n); run_now(0);

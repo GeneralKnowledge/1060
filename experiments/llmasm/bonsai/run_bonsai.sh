@@ -14,9 +14,7 @@ TOKENIZE=$(tool llama-tokenize); BENCH=$(tool llama-bench); SERVER=$(tool llama-
 GGUF_PY=${GGUF_PY:-$(ls -d $HOME/1060/backends/*/gguf-py $HOME/1060/backends/*/*/gguf-py 2>/dev/null | head -1)}; export GGUF_PY
 echo "model: $MODEL"
 nvidia-smi --query-gpu=name,memory.used,clocks.sm,clocks.mem,power.draw --format=csv,noheader
-if [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] && [ -z "$FORCE" ]; then
-  nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
-  echo "GPU busy (see above); rerun with FORCE=1 if that is fine"; exit 1; fi
+. "$HERE/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
 [ -n "$TOKENIZE" ] && TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
 [ -z "$TOKS" ] && { PROMPT="The capital of France is"; TOKS="760,6511,314,9338,369"; }

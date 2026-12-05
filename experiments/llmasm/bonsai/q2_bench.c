@@ -95,8 +95,8 @@ int main(int argc, char **argv) {
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0, 5.0);
 
-    u64 Y = nvp_vram(1 << 20), X = nvp_vram(1 << 16), XQ = nvp_vram(1 << 16), XF = nvp_vram(1 << 16);
-    float *y = malloc(1 << 20);
+    u64 Y = nvp_vram(4 << 20), X = nvp_vram(1 << 16), XQ = nvp_vram(1 << 18), XF = nvp_vram(1 << 16);
+    float *y = malloc(4 << 20);
     const char *variants[] = {"k_q2_r1", "k_q2_r2", "k_q2_r4"}; const int vr[] = {1, 2, 4};
     int all_ok = 1; u64 maxK = 0;
     srand(1234);
@@ -181,6 +181,52 @@ int main(int argc, char **argv) {
             int ok = worst < 1e-4; if (!ok) all_ok = 0;
             printf("    %-8s %s (worst rel err %.1e at row %llu: gpu %.6f ref %.6f)  %7.1f us  %6.1f GB/s\n", variants[v], ok ? "ok " : "BAD",
                    worst, (unsigned long long)wr, y[wr], ref[wr], dt * 1e6, gb / dt);
+        }
+        // ---- multi-column (speculative verify) variants: NC activations, one weight read ----
+        if (!getenv("NO_COLS")) {
+            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c3_r2", "k_q2c4_r2"}; const int cn[] = {1, 2, 3, 3, 4}, crr[] = {4, 4, 4, 2, 2};
+            int8_t *cq = malloc(4 * K); float *cf = malloc(4 * (K / 32) * 8); float *cx = malloc(K * 4);
+            for (int c = 0; c < 4; c++) {   // column c: a different random activation, quantized on the GPU
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; cx[i] = a; }
+                copy_to_gpu(X, cx, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQ + c * K); P_u64(&p, XF + c * (K / 32) * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)(K / 256 + (K % 256 != 0)), 256, &p); run_now(0, 5.0);
+            }
+            gpu_read(cq, XQ, 4 * K); gpu_read(cf, XF, 4 * (K / 32) * 8);
+            int cstep = rows > 65536 ? 97 : 13;
+            double t1 = 0;
+            for (int v = 0; v < 5; v++) {
+                int NC = cn[v];
+                u32 gx = (u32)((rows + 4 * crr[v] - 1) / (4 * crr[v]));
+                params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                launch(cv[v], gx, 128, &p); run_now(0, 5.0);
+                gpu_read(y, Y, (u64)NC * rows * 4);
+                double worst = 0;
+                for (int c = 0; c < NC; c++) for (u64 r = 0; r < rows; r += cstep) {
+                    double acc = 0;
+                    for (u64 b = 0; b < nb; b++) {
+                        const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
+                        for (int h = 0; h < 2; h++) {
+                            long sacc = 0;
+                            for (int i = 0; i < 32; i++) {
+                                u64 e = b * 64 + h * 32 + i, j = h * 32 + i;
+                                int cc = (blk[2 + j / 4] >> (2 * (j % 4))) & 3;
+                                sacc += (long)cc * cq[c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
+                            }
+                            const float *ff = cf + (c * (K / 32) + b * 2 + h) * 2;
+                            acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                        }
+                    }
+                    double e = fabs(y[(u64)c * rows + r] - acc) / (1e-3 + fabs(acc)); if (e > worst) worst = e;
+                }
+                QP.used = 0;
+                for (int i = 0; i < reps; i++) launch(cv[v], gx, 128, &p);
+                double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
+                if (v == 0) t1 = dt;
+                int ok = worst < 1e-4; if (!ok) all_ok = 0;
+                printf("    %-10s %d col %s (worst %.1e)  %7.1f us  = %.2fx one column, %.2f us per column-token\n", cv[v], NC, ok ? "ok " : "BAD", worst, dt * 1e6, dt / t1, dt * 1e6 / NC);
+            }
+            free(cq); free(cf); free(cx);
         }
         free(qs); free(dall); free(x); free(xq); free(xf); free(ref);
     }

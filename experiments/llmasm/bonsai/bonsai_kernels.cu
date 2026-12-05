@@ -115,6 +115,59 @@ GEMV_Q2(k_q2_r4, 4, 0)
 GEMV_Q2(k_q2_add, 4, 1)
 GEMV_Q2(k_q2_argmax, 4, 2)
 
+// NC-column version for speculative verify: y[c][r] (+)= W[r,:] . x_c for c < NC, one weight read.
+// Column c's activation is at xq + c*K bytes / xf + c*K/32 float2; its output at y + c*rows.
+template <int R, int NC, int MODE>
+__device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
+                                             float *y, int rows, int K) {
+    int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
+    int lane = threadIdx.x & 31;
+    if (row0 >= rows) return;
+    int nb = K / 64;
+    float acc[NC][R];
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) acc[c][r] = 0.f;
+    for (int b = lane; b < nb; b += 32) {
+        uint4 w[R]; float dw[R];
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            int row = min(row0 + r, rows - 1);
+            w[r] = __ldg(qs + (size_t)row * nb + b);
+            dw[r] = __half2float(__ldg(d + (size_t)row * nb + b));
+        }
+        #pragma unroll
+        for (int c = 0; c < NC; c++) {
+            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K);
+            const float2 *f = xf + (size_t)c * (K / 32);
+            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3];
+            float2 f0 = f[b * 2], f1 = f[b * 2 + 1];
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0));
+                int s1 = dot16(w[r].w, x3, dot16(w[r].z, x2, 0));
+                acc[c][r] += dw[r] * (f0.x * (float)s0 - f0.y + f1.x * (float)s1 - f1.y);
+            }
+        }
+    }
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            float a = warp_sum(acc[c][r]);
+            if (lane == 0 && row0 + r < rows) { if (MODE == 1) y[(size_t)c * rows + row0 + r] += a; else y[(size_t)c * rows + row0 + r] = a; }
+        }
+}
+#define GEMV_Q2C(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_q2_cols<R, NC, MODE>(qs, d, xq, xf, y, rows, K); }
+GEMV_Q2C(k_q2c1_r4, 4, 1, 0)
+GEMV_Q2C(k_q2c2_r4, 4, 2, 0)
+GEMV_Q2C(k_q2c3_r4, 4, 3, 0)
+GEMV_Q2C(k_q2c3_r2, 2, 3, 0)
+GEMV_Q2C(k_q2c4_r2, 2, 4, 0)
+
 // bulk copy (staging -> final weights), 16 bytes per thread
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
     unsigned long long i = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x;

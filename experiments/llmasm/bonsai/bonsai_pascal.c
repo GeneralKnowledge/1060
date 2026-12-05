@@ -466,6 +466,11 @@ int main(int argc, char **argv) {
             p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0);
             GEMVC(garg[T], OUT, st_va);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); L2_("k_spec_amax", 1, 1, 32, 0);
+            // BONSAI_DRAFT_VOCAB=N: the MTP head scores only token ids < N (Qwen's BPE ids roughly follow
+            // frequency), cutting the head's weight read by V/N. Only drafts change; the trunk verifies.
+            mat_t OUTD = OUT;
+            if (getenv("BONSAI_DRAFT_VOCAB")) { u32 dv = atoi(getenv("BONSAI_DRAFT_VOCAB")); if (dv && dv < OUT.rows) OUTD.rows = dv & ~15u; }
+            if (OUTD.rows != OUT.rows) printf("[bonsai] MTP draft head limited to the first %u of %u tokens\n", OUTD.rows, OUT.rows);
             static const char *q8set[] = {0, "k_q8c1_set", "k_q8c2_set", "k_q8c3_set"}, *q8add[] = {0, "k_q8c1_add", "k_q8c2_add", "k_q8c3_add"},
                               *gargm[] = {0, "k_q2c1_argm", "k_q2c2_argm", "k_q2c3_argm"};
             #define Q8PREP(src, stride, w, n, swiglu) do { if ((n) % 1024) DIE("Q8 prep width %u", (u32)(n)); \
@@ -500,7 +505,7 @@ int main(int argc, char **argv) {
                 GEMV8(q8add[Tc], MT.down, xm);
                 PREPC(xm, D, MT.shn, D, 0);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
                 if (!sg && ND == 2) { p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hmT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0); }
-                GEMVC(gargm[Tc], OUT, st_va);
+                GEMVC(gargm[Tc], OUTD, st_va);   // drafts may use only the first rows of the head (BONSAI_DRAFT_VOCAB)
                 if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); L2_("k_spec_accept", 1, 1, 32, 0); }
                 else { p = (params_t){0}; P_u64(&p, st_va); L2_("k_spec_draft2", 1, 1, 32, 0); }
             }

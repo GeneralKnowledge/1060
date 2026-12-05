@@ -132,3 +132,71 @@ GEMV_PTQ1(k_ptq1_r1, 1, 0)
 GEMV_PTQ1(k_ptq1_add, 4, 1)
 GEMV_PTQ1(k_ptq1_add_r2, 2, 1)
 GEMV_PTQ1(k_ptq1_argmax, 4, 2)
+
+// k_prep_n: k_prep for an RMSNorm prep whose width n is larger than one CTA's chunk (27B: D = 5120).
+// Each CTA recomputes the sum of squares over all n (n floats from L2: cheap), then does its chunk
+// exactly like k_prep. grid = n / chunk, block 1024, chunk <= 4096.
+extern "C" __global__ void __launch_bounds__(1024) k_prep_n(const float *x, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    int c0 = blockIdx.x * chunk, t = threadIdx.x;
+    for (int i = t; i < chunk; i += blockDim.x) {
+        float v;
+        if (swiglu) { float g = x[c0 + i], u = x[n + c0 + i]; v = g / (1.f + __expf(-g)) * u; }
+        else v = x[c0 + i];
+        s[i] = v;
+    }
+    if (w) {
+        float ss = 0.f;
+        for (int i = t; i < n; i += blockDim.x) {
+            float v;
+            if (swiglu) { float g = x[i], u = x[n + i]; v = g / (1.f + __expf(-g)) * u; }
+            else v = x[i];
+            ss += v * v;
+        }
+        float r = rsqrtf(block_sum(ss, red) / n + eps);   // syncs
+        for (int i = t; i < chunk; i += blockDim.x) {
+            float v = s[i] * r * w[c0 + i];
+            s[i] = v;
+            if (hn) hn[c0 + i] = v;
+        }
+    }
+    float scale = 1.f;
+    if (B) {
+        if (signs) for (int i = t; i < chunk; i += blockDim.x) s[i] *= signs[c0 + i];
+        __syncthreads();
+        fwht_shared(s, chunk, B);
+        scale = rsqrtf((float)B);
+    }
+    __syncthreads();
+    int wi = t >> 5, lane = t & 31;
+    for (int blk = wi; blk < chunk / 32; blk += blockDim.x >> 5)
+        quant_store(s[blk * 32 + lane] * scale, c0 + blk * 32 + lane, xq, xf);
+}
+
+// x = embedding row of st->token from a PTQ1_0 table in NATURAL element order (not repacked; it may
+// live in host memory, read over PCIe: one row is n/128 * 28 bytes), then for a Hadamard-latent table
+// x = signs * H(x) per B-block. grid 1, block 1024, n <= 8192.
+extern "C" __global__ void __launch_bounds__(1024) k_embed_ptq1(const State *st, const uint8_t *w, const float *signs,
+        float *x, int n, int B) {
+    __shared__ float s[8192];
+    const int nb = n >> 7;
+    const uint8_t *row = w + (size_t)st->token * nb * 28;
+    for (int i = threadIdx.x; i < nb * 26; i += blockDim.x) {   // one (block, code byte) per thread
+        int b = i / 26, k = i % 26;
+        const uint8_t *blk = row + b * 28;
+        float d = __half2float(__ushort_as_half((unsigned short)(blk[26] | (blk[27] << 8))));
+        uint32_t v = blk[k];
+        int nt = k < 24 ? 5 : 4;
+        for (int t = 0; t < nt; t++) {
+            v *= 3; int q = (int)(v >> 8); v &= 0xffu;
+            int e = k < 16 ? t * 16 + k : (k < 24 ? 80 + t * 8 + (k - 16) : 120 + 2 * t + (k - 24));
+            s[b * 128 + e] = (float)(q - 1) * d;
+        }
+    }
+    __syncthreads();
+    float scale = 1.f;
+    if (B) { fwht_shared(s, n, B); scale = rsqrtf((float)B); }
+    for (int e = threadIdx.x; e < n; e += blockDim.x) x[e] = s[e] * scale * (B && signs ? signs[e] : 1.f);
+}

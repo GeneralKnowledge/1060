@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include "prof.h"          // BONSAI_PROFILE: per-kernel GPU timeline (hetero stage 1)
 #include "hetero_opts.h"   // BONSAI_PREP2 / BONSAI_ADD_R kernel choices (hetero GPU audit)
+#include "ptq1_repack.h"   // PTQ1_0 (27B) weights: host repack for k_ptq1_*
 
 #include "../pascal/gguf_min.h"
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
@@ -56,16 +57,55 @@ static float h2f(uint16_t h) {
     float v; memcpy(&v, &f, 4); return v;
 }
 // Q2_0 matrix with rows from several tensors stacked: qs [rows][K/4], d [rows][K/64] fp16
-typedef struct { u64 qs, d; u32 rows, K; } mat_t;
+// PTQ1_0 matrix (type 143, 27B): repacked 28-byte blocks [rows][K/128] at qs (d unused), placed
+// first-fit in VRAM arenas instead of one 2 MiB-rounded allocation per matrix (hetero vram_budget.py).
+typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;
 static u64 BYTES;
+static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
+#define ARENA_MAX 64
+static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
+static u64 arena_alloc(u64 n) {
+    n = (n + 255) & ~255ull;
+    for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
+    if (NARENA == ARENA_MAX) DIE("arena: too many chunks");
+    u64 mb = getenv("BONSAI_ARENA_MB") ? strtoull(getenv("BONSAI_ARENA_MB"), NULL, 10) : 512, size = mb << 20;
+    if (size < n) size = (n + 0x1fffff) & ~0x1fffffull;
+    u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL);
+    if (!va && size > n) { size = (n + 0x1fffff) & ~0x1fffffull; va = gpu_alloc(size, 0, 0, 0, 0, NULL); }   // the last free VRAM
+    if (!va) DIE("vram arena alloc of %llu MiB failed (%d arenas, %llu MiB so far)", (unsigned long long)(size >> 20), NARENA,
+                 (unsigned long long)(({ u64 t = 0; for (int i = 0; i < NARENA; i++) t += ARENA[i].size; t; }) >> 20));
+    ARENA[NARENA].va = va; ARENA[NARENA].size = size; ARENA[NARENA].used = n; NARENA++;
+    return va;
+}
 static mat_t alloc_mat(u32 rows, u32 K) {
-    mat_t m = { .rows = rows, .K = K };
+    mat_t m = { .rows = rows, .K = K, .type = WT };
+    if (WT == PTQ1_TYPE) {
+        if (K % 512 || K > 20480) DIE("PTQ1_0 matrix K %u: need a multiple of 512, <= 20480", K);
+        m.qs = arena_alloc((u64)rows * (K / 128) * PTQ1_BLOCK_BYTES); m.d = 0;
+        BYTES += (u64)rows * (K / 128) * PTQ1_BLOCK_BYTES;
+        return m;
+    }
     m.qs = nvp_vram(((u64)rows * K / 4 + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 64) * 2 + 0x10000 + 0xfff) & ~0xfffull);
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
 }
+static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
+    if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
+    u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
+    if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
+    const u8 *src = G + G_data + t->off;
+    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
+    u8 *buf = malloc(chunk * rb);
+    for (u64 r = 0; r < rows; r += chunk) {   // rb is a multiple of 16 (K % 512 == 0)
+        u64 n = rows - r < chunk ? rows - r : chunk;
+        for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
+        copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
+    }
+    free(buf);
+}
 static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
+    if (m->type == PTQ1_TYPE) { upload_ptq1(t, m, row0); return; }
     if (t->type != 42) DIE("%s: type %u, only Q2_0 matmuls are supported", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 64;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
@@ -91,7 +131,8 @@ static float *host_f32(gt_t *t, u64 *n_out) {
     float *v = malloc(n * 4 + 16); const u8 *src = G + G_data + t->off;
     if (t->type == 0) memcpy(v, src, n * 4);
     else if (t->type == 1) for (u64 i = 0; i < n; i++) v[i] = h2f(((const uint16_t *)src)[i]);
-    else DIE("%s: type %u, expected F32/F16", t->name, t->type);
+    else if (t->type == 30) for (u64 i = 0; i < n; i++) { u32 b = (u32)((const uint16_t *)src)[i] << 16; memcpy(&v[i], &b, 4); }   // BF16
+    else DIE("%s: type %u, expected F32/F16/BF16", t->name, t->type);
     if (n_out) *n_out = n;
     return v;
 }
@@ -160,7 +201,12 @@ int main(int argc, char **argv) {
     u32 KD = DST * NKH, CC = 2 * KD + DIN;
     printf("[bonsai] %u layers, D %u, F %u, attn %u/%u x %u (rot %u), ssm conv %u inner %u state %u heads v%u/k%u, vocab %u\n",
            L, D, F, H, KV, HD, NROT, DCONV, DIN, DST, NVH, NKH, V);
-    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 4096 || D % 32 || F % 32) DIE("shape not supported by these kernels");
+    WT = need("blk.%d.ffn_down.weight", 0)->type;
+    if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
+    if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
+    if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
+    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > (WT == PTQ1_TYPE ? 8192u : 4096u) || D % 32 || F % 32)
+        DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----
     u32 HB = kv_num("prism.hadamard.block_size", 0), hver = kv_num("prism.hadamard.version", 0);
     int tied = kv_num("prism.hadamard.tied_output", 0) != 0, grouped = kv_num("prism.hadamard.gdn_v_grouped", 0) != 0;
@@ -199,9 +245,30 @@ int main(int argc, char **argv) {
         SIGN[i] = upload_floats(f, w); off += w; free(f); } }
     // ---- weights ----
     double t0 = now_s();
-    mat_t E = alloc_mat(V, D); upload_q2(emb, &E, 0);
-    mat_t OUT = E;
-    if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    mat_t E, OUT;
+    if (WT == PTQ1_TYPE) {
+        // token embedding: PTQ1_0 rows in natural order (k_embed_ptq1 decodes one row per token). Default in
+        // host memory: the GPU reads one 1-2 KB row per token over PCIe and the table costs no VRAM.
+        if (emb->type != PTQ1_TYPE) DIE("token_embd.weight: type %u, expected PTQ1_0", emb->type);
+        u64 eb = (emb->bytes + 15) & ~15ull;
+        E = (mat_t){ .rows = V, .K = D, .type = PTQ1_TYPE };
+        if (getenv("BONSAI_EMB_VRAM")) {
+            E.qs = arena_alloc(eb);
+            for (u64 o = 0; o < emb->bytes; o += STG_SIZE) {
+                u64 c = emb->bytes - o < STG_SIZE ? emb->bytes - o : STG_SIZE; u8 *tmp = calloc(1, (c + 15) & ~15ull);
+                memcpy(tmp, G + G_data + emb->off + o, c); copy_to_gpu(E.qs + o, tmp, (c + 15) & ~15ull); free(tmp);
+            }
+            BYTES += emb->bytes;
+        } else {
+            u8 *h = nvp_sys((eb + 0xfff) & ~0xfffull); memcpy(h, G + G_data + emb->off, emb->bytes);
+            E.qs = (u64)(uintptr_t)h;
+        }
+        OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);   // tied: a repacked VRAM copy for the head
+    } else {
+        E = alloc_mat(V, D); upload_q2(emb, &E, 0);
+        OUT = E;
+        if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    }
     u64 out_norm = upload_f32(need("output_norm.weight", 0));
     typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
     layer_t *Ly = calloc(L, sizeof(layer_t));
@@ -289,14 +356,20 @@ int main(int argc, char **argv) {
         for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
         if (!_c) DIE("no prep chunk for %u", _n); \
         if (HB && explicit_signs && !SIGNS_FOR(_n)) DIE("no Hadamard sign vector for width %u", _n); \
-        if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
         p = (params_t){0}; P_u64(&p, src); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, (w) ? hn : 0); \
         P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
-        u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } while (0)
-    #define GEMV(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        if ((w) && _c != _n) L_("k_prep_n", _n / _c, 1024, 0);   /* RMSNorm wider than one chunk (27B) */ \
+        else { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } } while (0)
+    // PTQ1_0: k_q2_r4 / k_q2_argmax / adds -> k_ptq1_r4 / k_ptq1_argmax / k_ptq1_add (8 warps x 4 rows per CTA)
+    #define GEMV_PTQ1(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 31) / 32, 256, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * ((m).K / 128) * PTQ1_BLOCK_BYTES; } while (0)
+    #define GEMV(k, m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(!strcmp(k, "k_q2_argmax") ? "k_ptq1_argmax" : "k_ptq1_r4", m, y); break; } \
+        p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
         P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); \
         prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
-    #define GEMV_ADD(m, y) do { u32 _rpc; const char *_k = opt_add_kernel(&_rpc); p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); \
+    #define GEMV_ADD(m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(getenv("BONSAI_PTQ1_ADD") ? getenv("BONSAI_PTQ1_ADD") : "k_ptq1_add", m, y); break; } \
+        u32 _rpc; const char *_k = opt_add_kernel(&_rpc); p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); \
         P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(_k, ((m).rows + _rpc - 1) / _rpc, 128, 0); \
         prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
@@ -304,6 +377,7 @@ int main(int argc, char **argv) {
     // ================= BONSAI_T=T: the T-column (multi-token) trunk path =================
     // Teacher-forced test of the verify / batched-prefill machinery: the prompt is processed T tokens
     // per pass (one weight read per pass), and the argmax per position must equal the one-token path's.
+    if ((getenv("BONSAI_T") || mtp_path) && WT == PTQ1_TYPE) DIE("BONSAI_T / BONSAI_MTP: not supported for PTQ1_0 models yet");
     if (getenv("BONSAI_T") || mtp_path) {
         u32 T = mtp_path ? 1 + ND : (u32)atoi(getenv("BONSAI_T"));
         if (T < 1 || T > 4 || (!mtp_path && np % T)) DIE("BONSAI_T=%u: need 1..4 dividing the prompt length %u", T, np);
@@ -502,8 +576,13 @@ int main(int argc, char **argv) {
         printf("\n");
         return 0;
     }
+    if (E.type == PTQ1_TYPE) {
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
+        P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_ptq1", 1, 1024, 0);
+    } else {
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
     P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_q2", 1, 1024, 0);
+    }
     int dump_emb = launches;
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {

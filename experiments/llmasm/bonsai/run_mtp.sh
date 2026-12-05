@@ -7,10 +7,16 @@ set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
-TOKS=${TOKS:-760,6511,314,9338,369}    # "The capital of France is"
+TOKS=${TOKS:-760,6511,314,9338,369}    # "The capital of France is"; PROMPT="text" tokenizes with llama-tokenize instead
 NGEN=${NGEN:-128}; RUNS=${RUNS:-3}; CONFIGS=${CONFIGS:-"1:0 2:0 1:65536 1:32768 2:32768"}; PORT=${PORT:-8190}
 tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
 [ -f "$MTP" ] || { echo "MTP GGUF not found: $MTP"; exit 1; }
+if [ -n "$PROMPT" ]; then
+  TOKENIZE=$(tool llama-tokenize); [ -n "$TOKENIZE" ] || { echo "llama-tokenize not found"; exit 1; }
+  TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
+  [ -n "$TOKS" ] || { echo "tokenizing the prompt failed"; exit 1; }
+  echo "prompt ($(echo "$TOKS" | tr ',' '\n' | wc -l) tokens): ${PROMPT:0:60}"
+fi
 . "$HERE/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
 START=$(date +%s); FAIL=0

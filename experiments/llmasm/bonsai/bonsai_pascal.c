@@ -340,7 +340,7 @@ int main(int argc, char **argv) {
     // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
     u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 0;
     u64 pxT = 0, phn = 0, pxq = 0, pxf = 0, pbig = 0, pcv = 0, patt = 0, pq = 0, ptok = 0;
-    if (PF == 8 || PF == 16) {
+    if (PF >= 1 && PF <= 16) {
         u32 AW = DIN > H * HD ? DIN : H * HD;
         pxT = zeros((u64)PF * D * 4); phn = zeros((u64)PF * D * 4); pxq = zeros((u64)PF * BIG); pxf = zeros((u64)PF * (BIG / 32) * 8 + 16);
         pbig = zeros((u64)PF * BIG * 4); pcv = zeros((u64)PF * CC * 4); patt = zeros((u64)PF * AW * 4); pq = zeros((u64)PF * H * HD * 4); ptok = zeros(256);
@@ -640,7 +640,7 @@ int main(int argc, char **argv) {
     // segment 1 = the remainder pass (np - 1) % T.
     u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
     if (PF) {
-        if (WT != 42 || (PF != 8 && PF != 16)) DIE("BONSAI_PREFILL=%u: 8 or 16, Q2_0 models only", PF);
+        if (WT != 42 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models only", PF);
         u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
         u32 QR = H * 2 * HD + 2 * KV * HD;
         int pl = 0;   // prefill launches per pass
@@ -655,7 +655,7 @@ int main(int argc, char **argv) {
         #define PGEMM(m, yv, add) do { if ((m).K % 128) DIE("prefill GEMM: K %u not a multiple of 128", (m).K); \
             p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, pxq); P_u64(&p, pxf); P_u64(&p, yv); \
             P_u32(&p, (m).rows); P_u32(&p, (m).K); P_u32(&p, T); \
-            LP_(PF == 16 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
+            LP_(PF > 8 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
         for (int sg = 0; sg < 2; sg++) {
             if (!pf_cnt[sg]) continue;
             u32 T = pf_T[sg]; pl = 0;

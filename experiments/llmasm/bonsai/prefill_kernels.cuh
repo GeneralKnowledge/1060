@@ -11,14 +11,21 @@
 // Partials meet in shared memory (float atomics), then one write per output.
 // Needs K % 128 == 0. grid = ceil(rows / 64), block 256.
 #define GEMM_ROWS 64
+// v2 (after the first laptop run: v1 loaded activations straight from global memory, one uniform load
+// per column per 32 weights, and ran at 4-27 GB/s, i.e. no better per column than the GEMV: the warps
+// sat on load latency). Now the CTA stages a 1024-weight chunk of all columns' activations in shared
+// memory (TT=16: 16 KB + 4 KB of scales), the 8 warps take 128 weights each of that chunk, and every
+// column's operands are broadcast shared-memory reads. Weights of the next chunk are loaded before
+// computing the current one. The partials of the 8 warps reuse the same shared buffer for the sum.
 template <int TT, int MODE>   // MODE 0: y = Wx, 1: y += Wx
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
-    const int R = 2, NW = 8;   // block = 256 threads
-    __shared__ float red[NW][R * TT][32];   // per-warp partials, lane fastest: conflict-free (TT 16: 32 KB)
-    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, nw = NW;
-    int nb = K >> 6, np2 = nb >> 1;
-    int p0 = warp * np2 / nw, p1 = (warp + 1) * np2 / nw;
+    const int R = 2, NW = 8, CH = 1024;   // block = 256 threads; chunk = NW x 128 weights
+    __shared__ __align__(16) float smem[NW * R * TT * 32];   // TT 16: 32 KB; >= CH*TT bytes + CH/32*TT float2
+    int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
+    float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    int nb = K >> 6;
     int rbase = blockIdx.x * GEMM_ROWS + lane * R;
     int rowc[R];
     #pragma unroll
@@ -28,44 +35,63 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
     for (int r = 0; r < R; r++)
         #pragma unroll
         for (int c = 0; c < TT; c++) acc[r][c] = 0.f;
-    for (int pp = p0; pp < p1; pp++) {
+    uint4 wn[R][2]; __half2 dn[R];
+    int pp = warp;                                           // this warp's 128-weight pair in chunk 0
+    #define GEMM_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) * 2 < nb) { \
+        const uint4 *wp = qs + (size_t)rowc[r] * nb + 2 * (P); wn[r][0] = __ldg(wp); wn[r][1] = __ldg(wp + 1); \
+        dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
+    GEMM_LOADW(pp);
+    for (int k0 = 0; k0 < K; k0 += CH) {
+        int kc = min(CH, K - k0);
+        __syncthreads();                                     // previous chunk's readers are done
+        for (int i = threadIdx.x; i < TT * (CH / 16); i += blockDim.x) {
+            int c = i / (CH / 16), j = i % (CH / 16);
+            sx[i] = (c < nc && j * 16 < kc) ? __ldg((const int4 *)(xq + (size_t)c * K + k0) + j) : make_int4(0, 0, 0, 0);
+        }
+        for (int i = threadIdx.x; i < TT * (CH / 32); i += blockDim.x) {
+            int c = i / (CH / 32), j = i % (CH / 32);
+            sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
+        }
+        __syncthreads();
+        bool active = pp * 2 < nb;
         uint4 w[R][2]; float dw[R][2];
         #pragma unroll
-        for (int r = 0; r < R; r++) {
-            const uint4 *wp = qs + (size_t)rowc[r] * nb + 2 * pp;
-            w[r][0] = __ldg(wp); w[r][1] = __ldg(wp + 1);
-            __half2 dd = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * pp));
-            dw[r][0] = __low2float(dd); dw[r][1] = __high2float(dd);
-        }
-        #pragma unroll
-        for (int h = 0; h < 4; h++) {   // 32-weight quarter h of the 128: block h/2, half h%2
-            int m[R][8];
+        for (int r = 0; r < R; r++) { w[r][0] = wn[r][0]; w[r][1] = wn[r][1]; dw[r][0] = __low2float(dn[r]); dw[r][1] = __high2float(dn[r]); }
+        int pnext = pp + CH / 128;                           // same warp slot in the next chunk
+        GEMM_LOADW(pnext);
+        if (active) {
+            int kl = warp * 128;                             // offset inside the chunk
             #pragma unroll
-            for (int r = 0; r < R; r++) {
-                uint32_t a = (h & 1) ? w[r][h >> 1].z : w[r][h >> 1].x, b = (h & 1) ? w[r][h >> 1].w : w[r][h >> 1].y;
+            for (int h = 0; h < 4; h++) {
+                int m[R][8];
                 #pragma unroll
-                for (int s = 0; s < 4; s++) { m[r][s] = (int)((a >> (2 * s)) & 0x03030303u); m[r][4 + s] = (int)((b >> (2 * s)) & 0x03030303u); }
-            }
-            int kb = pp * 128 + h * 32;   // first weight of this quarter
-            #pragma unroll
-            for (int c = 0; c < TT; c++) {
-                if (c < nc) {
-                    const int4 *xp = (const int4 *)(xq + (size_t)c * K + kb);
-                    int4 x0 = __ldg(xp), x1 = __ldg(xp + 1);
-                    float2 f = __ldg(xf + (size_t)c * (K >> 5) + (kb >> 5));
+                for (int r = 0; r < R; r++) {
+                    uint32_t a = (h & 1) ? w[r][h >> 1].z : w[r][h >> 1].x, b = (h & 1) ? w[r][h >> 1].w : w[r][h >> 1].y;
                     #pragma unroll
-                    for (int r = 0; r < R; r++) {
-                        int s = __dp4a(m[r][0], x0.x, 0);
-                        s = __dp4a(m[r][1], x0.y, s); s = __dp4a(m[r][2], x0.z, s); s = __dp4a(m[r][3], x0.w, s);
-                        s = __dp4a(m[r][4], x1.x, s); s = __dp4a(m[r][5], x1.y, s); s = __dp4a(m[r][6], x1.z, s); s = __dp4a(m[r][7], x1.w, s);
-                        acc[r][c] += dw[r][h >> 1] * (f.x * (float)s - f.y);
+                    for (int s2 = 0; s2 < 4; s2++) { m[r][s2] = (int)((a >> (2 * s2)) & 0x03030303u); m[r][4 + s2] = (int)((b >> (2 * s2)) & 0x03030303u); }
+                }
+                int q16 = (kl + h * 32) >> 4, q32 = (kl + h * 32) >> 5;
+                #pragma unroll
+                for (int c = 0; c < TT; c++) {
+                    if (c < nc) {
+                        int4 x0 = sx[c * (CH / 16) + q16], x1 = sx[c * (CH / 16) + q16 + 1];
+                        float2 f = sf[c * (CH / 32) + q32];
+                        #pragma unroll
+                        for (int r = 0; r < R; r++) {
+                            int sm = __dp4a(m[r][0], x0.x, 0);
+                            sm = __dp4a(m[r][1], x0.y, sm); sm = __dp4a(m[r][2], x0.z, sm); sm = __dp4a(m[r][3], x0.w, sm);
+                            sm = __dp4a(m[r][4], x1.x, sm); sm = __dp4a(m[r][5], x1.y, sm); sm = __dp4a(m[r][6], x1.z, sm); sm = __dp4a(m[r][7], x1.w, sm);
+                            acc[r][c] += dw[r][h >> 1] * (f.x * (float)sm - f.y);
+                        }
                     }
                 }
             }
         }
+        pp = pnext;
     }
-    // (the first version added the partials with shared-memory float atomics, all 32 lanes on one
-    //  bank: correct but 10-20x slower than the GEMV)
+    #undef GEMM_LOADW
+    __syncthreads();                                         // staging buffer becomes the partial-sum buffer
+    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
     #pragma unroll
     for (int r = 0; r < R; r++)
         #pragma unroll
@@ -78,7 +104,7 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         if (row < rows && c < nc) {
             float v = 0.f;
             #pragma unroll
-            for (int w = 0; w < NW; w++) v += red[w][rc][ln];
+            for (int w2 = 0; w2 < NW; w2++) v += red[w2][rc][ln];
             if (MODE == 0) y[(size_t)c * rows + row] = v;
             else y[(size_t)c * rows + row] += v;
         }

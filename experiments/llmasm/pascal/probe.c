@@ -300,7 +300,8 @@ int main(int argc, char **argv) {
         cg.hVASpace = 0;
         if (!(hChGrp = rm_alloc(hDevice, KEPLER_CHANNEL_GROUP_A, &cg, sizeof cg))) DIE("KEPLER_CHANNEL_GROUP_A");
     }
-    const char *cmode = getenv("PROBE_CTXSHARE");   // async (default) | sync | none
+    const char *cmode = getenv("PROBE_CTXSHARE");   // none (default: works on Pascal) | sync | async (Xid 13)
+    if (!cmode) cmode = "none";
     if (getenv("PROBE_SUBCH")) SC = atoi(getenv("PROBE_SUBCH"));
     STEP("variant: compute subchannel %d, context share %s", SC, cmode ? cmode : "async");
     CTXSHARE cs = { .hVASpace = hVASpace, .flags = (cmode && !strcmp(cmode, "sync")) ? 0 : 1 };

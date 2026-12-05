@@ -113,9 +113,9 @@ int main(int argc, char **argv) {
         if (ioctl(fd_uvm, UVM_INITIALIZE, &ui) < 0 || ui.rmStatus) { last_status = ui.rmStatus; BAD("UVM_INITIALIZE"); }
         else {
             OK("UVM_INITIALIZE");
-            // libcuda/tinygrad/llm.asm treat MM_INITIALIZE as optional, so a failure here is reported but not fatal
+            // libcuda/tinygrad/llm.asm treat MM_INITIALIZE as optional: a failure is printed as a warning and not counted
             UVM_MMINIT mi = { .uvmFd = fd_uvm };
-            if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) { last_status = mi.rmStatus; BAD("UVM_MM_INITIALIZE"); }
+            if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) printf("[rmprobe] warn UVM_MM_INITIALIZE failed (status 0x%x, errno %d); optional, not counted\n", mi.rmStatus, errno);
             else OK("UVM_MM_INITIALIZE");
         }
     }

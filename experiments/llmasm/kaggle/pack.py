@@ -25,5 +25,6 @@ os.makedirs(SRC, exist_ok=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(BLOB)), mode="r:gz").extractall(SRC)
 r = subprocess.run(["bash", {os.path.basename(entry)!r}], cwd=SRC)
 print("entry exit code", r.returncode)
+raise SystemExit(r.returncode)   # a failed experiment must fail the Kaggle run too
 '''
 open(out, "w").write(code)

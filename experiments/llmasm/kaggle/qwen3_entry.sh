@@ -23,7 +23,9 @@ sed 's/#include "nvp.h"/#include "nvt.h"/' qwen3_pascal.c > qwen3_turing.c
 gcc -O2 -Wall -Wno-unused-function -o qwen3_turing qwen3_turing.c -lm || exit 1
 cp qwen3_kernels_sm75.cubin qwen3_kernels.cubin; cp test_kernels_sm75.cubin test_kernels.cubin
 echo "== our engine: unit tests (quant kernels under QMD variants, ids/warp probes)"
-QWEN3_UNIT=1 timeout 120 ./qwen3_turing $MODEL qwen3_kernels.cubin 1 | grep -vE '^\[qwen3\] [0-9]+ layers'
+FAIL=0
+set -o pipefail
+QWEN3_UNIT=1 timeout 120 ./qwen3_turing $MODEL qwen3_kernels.cubin 1 | grep -vE '^\[qwen3\] [0-9]+ layers' || { echo "unit tests: engine exited non-zero"; FAIL=1; }
 echo "== waiting for the llama.cpp build"
 wait $BUILD_PID; tail -3 $W/llama_build.log
 BIN=$W/llama.cpp/build/bin
@@ -34,7 +36,7 @@ if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no
 echo "prompt: $PROMPT"; echo "prompt tokens: $TOKS"
 echo "== our engine: $RUNS run(s), $NGEN tokens"
 for i in $(seq 1 $RUNS); do
-  timeout 300 ./qwen3_turing $MODEL qwen3_kernels.cubin "$TOKS" $NGEN 1024 > run$i.log 2>&1; echo "exit $?"
+  timeout 300 ./qwen3_turing $MODEL qwen3_kernels.cubin "$TOKS" $NGEN 1024 > run$i.log 2>&1; r=$?; echo "exit $r"; [ $r -eq 0 ] || FAIL=1
   grep -E 'layers|staging|uploaded|pushbuffer|prompt|decode|FAIL|nvt' run$i.log
 done
 IDS=$(grep generated: run1.log | sed 's/.*generated: //')
@@ -49,6 +51,8 @@ if [ -x $BIN/llama-bench ]; then
   echo "== our engine again (after llama.cpp, same clocks)"
   timeout 300 ./qwen3_turing $MODEL qwen3_kernels.cubin "$TOKS" $NGEN 1024 2>&1 | grep -E 'decode|FAIL'
 else
-  echo "llama.cpp build failed:"; tail -30 $W/llama_build.log
+  echo "llama.cpp build failed:"; tail -30 $W/llama_build.log; FAIL=1
 fi
 nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw --format=csv,noheader
+[ $FAIL -eq 0 ] || echo "K3: at least one step failed (see above)"
+exit $FAIL

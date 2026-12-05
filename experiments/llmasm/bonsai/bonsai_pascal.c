@@ -8,7 +8,8 @@
 // (check_layers.py compares them with ref_qwen35.py).
 #include "../pascal/nvp.h"
 #include <math.h>
-#include "prof.h"   // BONSAI_PROFILE: per-kernel GPU timeline (hetero stage 1)
+#include "prof.h"
+#include "hetero_opts.h"   // BONSAI_PREP2 / BONSAI_ADD_R kernel choices (hetero GPU audit)   // BONSAI_PROFILE: per-kernel GPU timeline (hetero stage 1)
 
 #include "../pascal/gguf_min.h"
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
@@ -214,9 +215,13 @@ int main(int argc, char **argv) {
         if (HB && explicit_signs && !SIGNS_FOR(_n)) DIE("no Hadamard sign vector for width %u", _n); \
         if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
         p = (params_t){0}; P_u64(&p, src); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, (w) ? hn : 0); \
-        P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); L_("k_prep", _n / _c, 1024, 0); } while (0)
+        P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
+        u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } while (0)
     #define GEMV(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
         P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
+    #define GEMV_ADD(m, y) do { u32 _rpc; const char *_k = opt_add_kernel(&_rpc); p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); \
+        P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(_k, ((m).rows + _rpc - 1) / _rpc, 128, 0); \
         prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
@@ -245,11 +250,11 @@ int main(int argc, char **argv) {
             PREP(att, 0, H * HD, 0);
             ai++;
         }
-        GEMV("k_q2_add", y->out, x);
+        GEMV_ADD(y->out, x);
         PREP(x, y->pn, D, 0);
         GEMV("k_q2_r4", y->gu, big);
         PREP(big, 0, F, 1);
-        GEMV("k_q2_add", y->down, x);
+        GEMV_ADD(y->down, x);
         layer_end[l] = launches;
     }
     prof_cur_layer = -1;

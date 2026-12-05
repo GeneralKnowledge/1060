@@ -388,19 +388,20 @@ int main(int argc, char **argv) {
     u32 st = pbo; SEM_RELEASE(++seq);
     submit_and_wait(st, seq, "host semaphore");
 
-    // 2) compute init
-    st = pbo;
-    PUSH(HDR(1, C1C0_SET_OBJECT, 1)); PUSH(cls);
-    PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2)); PUSH((u32)(lmem >> 32)); PUSH((u32)lmem);
+    // 2) compute init, one method group per submission so a hang names its method
     u64 lsz = 16u << 20;
-    PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff);
-    PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff);
-    PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW, 1)); PUSH(0xff000000);
-    PUSH(HDR(1, C1C0_SET_SHADER_SHARED_MEMORY_WINDOW, 1)); PUSH(0xfe000000);
-    PUSH(HDR(1, C1C0_SET_SPA_VERSION, 1)); PUSH(0x0601);
-    PUSH(HDR(1, C1C0_SET_PROGRAM_REGION_A, 2)); PUSH((u32)(code_va >> 32)); PUSH((u32)code_va);
-    SEM_RELEASE(++seq);
-    submit_and_wait(st, seq, "compute init");
+    const char *skip = getenv("PROBE_SKIP");   // e.g. PROBE_SKIP=spa,lmem
+#define INIT_STEP(name, body) do { if (skip && strstr(skip, name)) { STEP("skip %s", name); break; } \
+        st = pbo; body; SEM_RELEASE(++seq); submit_and_wait(st, seq, "init " name); } while (0)
+    INIT_STEP("object", { PUSH(HDR(1, C1C0_SET_OBJECT, 1)); PUSH(cls); });
+    INIT_STEP("lmem", { PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2)); PUSH((u32)(lmem >> 32)); PUSH((u32)lmem); });
+    INIT_STEP("lmemsize", {
+        PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff);
+        PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A, 3)); PUSH((u32)(lsz >> 32)); PUSH((u32)lsz); PUSH(0xff); });
+    INIT_STEP("windows", { PUSH(HDR(1, C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW, 1)); PUSH(0xff000000);
+        PUSH(HDR(1, C1C0_SET_SHADER_SHARED_MEMORY_WINDOW, 1)); PUSH(0xfe000000); });
+    INIT_STEP("spa", { PUSH(HDR(1, C1C0_SET_SPA_VERSION, 1)); PUSH(0x0601); });
+    INIT_STEP("program", { PUSH(HDR(1, C1C0_SET_PROGRAM_REGION_A, 2)); PUSH((u32)(code_va >> 32)); PUSH((u32)code_va); });
 
     // 3) launch smoke kernel: 1 x 256 threads, out[tid] = tid*3 + base
     u32 base = 1000;

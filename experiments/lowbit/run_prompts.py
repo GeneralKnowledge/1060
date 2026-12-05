@@ -9,6 +9,7 @@ with thinking off, and writes prompts.jsonl plus a side-by-side prompts.md. Stdl
 import argparse
 import json
 import subprocess
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -62,6 +63,9 @@ def main():
     ap.add_argument("--prompts", required=True)
     ap.add_argument("--models", nargs="+", required=True)
     a = ap.parse_args()
+    stems = [Path(m).stem for m in a.models]
+    if len(set(stems)) != len(stems):  # logs are named by stem; duplicates would overwrite each other
+        sys.exit(f"duplicate model file names: {stems}")
     prompts = [json.loads(l) for l in Path(a.prompts).read_text().splitlines() if l.strip()]
     out = Path(a.out)
     rows = []

@@ -9,6 +9,7 @@
 #include "../pascal/nvp.h"
 #include <sys/mman.h>
 #include <math.h>
+#include "prof.h"   // BONSAI_PROFILE: per-kernel GPU timeline (hetero stage 1)
 
 // ---------------- GGUF ----------------
 typedef struct { char name[96]; u32 type; u64 ne[4]; u32 nd; u64 off; } gt_t;
@@ -280,7 +281,7 @@ int main(int argc, char **argv) {
     // ---- the static per-token pushbuffer ----
     u32 tok_start = 4096; PB.n = tok_start;
     params_t p; int launches = 0; static u32 lb[2048]; static int layer_end[256];
-#define L_(k, gx, bx, sh) do { lb[launches] = PB.n; nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
+#define L_(k, gx, bx, sh) do { lb[launches] = PB.n; PROF_NOTE(launches, k); nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
     // prep(src, norm w or 0, n, swiglu): chunk = largest multiple of HB (or 32) dividing n, <= 4096
     #define PREP(src, w, n, swiglu) do { u32 _n = (n), _u = HB ? HB : 32, _c = 0; \
         for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
@@ -290,14 +291,15 @@ int main(int argc, char **argv) {
         p = (params_t){0}; P_u64(&p, src); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, (w) ? hn : 0); \
         P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); L_("k_prep", _n / _c, 1024, 0); } while (0)
     #define GEMV(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
-        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); } while (0)
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
     P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_q2", 1, 1024, 0);
     int dump_emb = launches;
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
-        layer_t *y = &Ly[l];
+        layer_t *y = &Ly[l]; prof_cur_layer = (int)l;
         PREP(x, y->an, D, 0);
         if (y->rec) {
             GEMV("k_q2_r4", y->in, big);   // big = [qkv (CC) | z (DIN)]
@@ -325,6 +327,7 @@ int main(int argc, char **argv) {
         GEMV("k_q2_add", y->down, x);
         layer_end[l] = launches;
     }
+    prof_cur_layer = -1;
     PREP(x, out_norm, D, 0);
     GEMV("k_q2_argmax", OUT, st_va);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_("k_finalize", 1, 32, 0);
@@ -335,6 +338,15 @@ int main(int argc, char **argv) {
     wmb();
     printf("[bonsai] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
 
+    const char *prof = getenv("BONSAI_PROFILE");
+    if (prof) {   // warm up on the prompt + up to 16 decode tokens, then profile (see prof.h)
+        u32 b0 = SEQ, warm = n_gen > 24 ? 16 : (u32)n_gen / 3;
+        for (u32 i = 0; i < np + warm; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        nvp_wait(SEM, b0 + np + warm, 120.0, "profile warm-up");
+        u32 done = b0 + np + warm;
+        u32 n_avail = np + n_gen - (np + warm) - 2;   // 2 slots for the two floor runs
+        return prof_run(prof, &PB, lb, launches, sem_start, sem_len, &done, np + warm, n_avail, (double)BYTES, SEM);
+    }
     const char *dump = getenv("BONSAI_DUMP");
     if (dump) {
         FILE *df = fopen(dump, "wb"); if (!df) DIE("open %s", dump);

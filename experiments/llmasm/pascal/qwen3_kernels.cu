@@ -117,11 +117,12 @@ extern "C" __global__ void __launch_bounds__(128) k_lmhead_argmax(const int8_t *
 }
 
 // pick the next token (forced from the prompt during prefill), advance pos, reset argmax
-extern "C" __global__ void k_finalize(State *st) {
+extern "C" __global__ void k_finalize(State *st, uint32_t *host_out) {
     if (threadIdx.x != 0) return;
     uint32_t pos = st->pos;
     uint32_t idx = 0xffffffffu - (uint32_t)(st->best & 0xffffffffu);
     st->out[pos] = idx;
+    host_out[pos] = idx;            // sysmem copy the CPU reads (State itself stays in VRAM)
     uint32_t next = (pos + 1 < st->n_prompt) ? st->prompt[pos + 1] : idx;
     st->token = next;
     st->pos = pos + 1;

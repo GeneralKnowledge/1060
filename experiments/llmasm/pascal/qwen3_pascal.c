@@ -170,15 +170,17 @@ int main(int argc, char **argv) {
     (void)MX;
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull), vc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull);
-    struct State *st = nvp_sys(sizeof(struct State) + 4096); u64 st_va = (u64)(uintptr_t)st;
-    memset(st, 0, sizeof *st);
+    // State lives in VRAM (argmax atomics must not cross PCIe); tokens are mirrored to sysmem
+    struct State *st = calloc(1, sizeof(struct State) + 16);
+    u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
+    u32 *host_out = nvp_sys(4u << 14); u64 host_out_va = (u64)(uintptr_t)host_out;
 
     // ---- prompt ----
     u32 np = 0;
     for (char *s = argv[3]; *s; ) { st->prompt[np++] = strtoul(s, &s, 10); if (*s == ',') s++; }
     if (np == 0 || np + n_gen > (u32)max_ctx || np + n_gen > 4096) DIE("bad prompt/ctx sizes");
     st->token = st->prompt[0]; st->pos = 0; st->n_prompt = np; st->best = 0;
-    wmb();
+    copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
 
     // ---- build the static per-token pushbuffer ----
     kern_t *k_embed = mod_get(&M, "k_embed"), *k_rms = mod_get(&M, "k_rmsnorm_q"), *k_gemv = mod_get(&M, "k_gemv"),
@@ -213,7 +215,7 @@ int main(int argc, char **argv) {
     p = (params_t){0}; P_u64(&p, x); P_u64(&p, out_norm); P_u64(&p, xq); P_u64(&p, xd); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
     p = (params_t){0}; P_u64(&p, OUT.qs); P_u64(&p, OUT.d); P_u64(&p, xq); P_u64(&p, xd); P_u64(&p, st_va); P_u32(&p, V); P_u32(&p, D);
     L_(k_lm, (V + 3) / 4, 128, 0);
-    p = (params_t){0}; P_u64(&p, st_va); L_(k_fin, 1, 32, 0);
+    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_(k_fin, 1, 32, 0);
     u32 tok_end = PB.n;
     // one semaphore pushbuffer per token
     u32 sem_start = PB.n;
@@ -235,7 +237,7 @@ int main(int argc, char **argv) {
     printf("[qwen3] prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
     printf("[qwen3] decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
     printf("[qwen3] generated:");
-    for (u32 i = np - 1; i < np - 1 + n_gen; i++) printf("%s%u", i == np - 1 ? " " : ",", st->out[i]);
+    for (u32 i = np - 1; i < np - 1 + n_gen; i++) printf("%s%u", i == np - 1 ? " " : ",", host_out[i]);
     printf("\n");
     return 0;
 }

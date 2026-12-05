@@ -1646,41 +1646,46 @@ $L__BB4_10:
 }
 	// .globl	k_finalize
 .visible .entry k_finalize(
-	.param .u64 k_finalize_param_0
+	.param .u64 k_finalize_param_0,
+	.param .u64 k_finalize_param_1
 )
 {
 	.reg .pred 	%p<3>;
 	.reg .b32 	%r<11>;
-	.reg .b64 	%rd<9>;
+	.reg .b64 	%rd<12>;
 
 
-	ld.param.u64 	%rd3, [k_finalize_param_0];
-	cvta.to.global.u64 	%rd1, %rd3;
+	ld.param.u64 	%rd4, [k_finalize_param_0];
+	ld.param.u64 	%rd3, [k_finalize_param_1];
+	cvta.to.global.u64 	%rd1, %rd4;
 	mov.u32 	%r5, %tid.x;
 	setp.ne.s32 	%p1, %r5, 0;
 	@%p1 bra 	$L__BB5_4;
 
+	cvta.to.global.u64 	%rd5, %rd3;
 	add.s64 	%rd2, %rd1, 4;
 	ld.global.u32 	%r6, [%rd1+16];
 	not.b32 	%r10, %r6;
 	ld.global.u32 	%r7, [%rd1+4];
-	mul.wide.u32 	%rd4, %r7, 4;
-	add.s64 	%rd5, %rd1, %rd4;
-	st.global.u32 	[%rd5+16408], %r10;
+	mul.wide.u32 	%rd6, %r7, 4;
+	add.s64 	%rd7, %rd1, %rd6;
+	st.global.u32 	[%rd7+16408], %r10;
+	add.s64 	%rd8, %rd5, %rd6;
+	st.global.u32 	[%rd8], %r10;
 	add.s32 	%r2, %r7, 1;
 	ld.global.u32 	%r8, [%rd1+8];
 	setp.ge.u32 	%p2, %r2, %r8;
 	@%p2 bra 	$L__BB5_3;
 
-	mul.wide.u32 	%rd6, %r2, 4;
-	add.s64 	%rd7, %rd1, %rd6;
-	ld.global.u32 	%r10, [%rd7+24];
+	mul.wide.u32 	%rd9, %r2, 4;
+	add.s64 	%rd10, %rd1, %rd9;
+	ld.global.u32 	%r10, [%rd10+24];
 
 $L__BB5_3:
-	mov.u64 	%rd8, 0;
+	mov.u64 	%rd11, 0;
 	add.s32 	%r9, %r7, 1;
 	st.global.v2.u32 	[%rd2+-4], {%r10, %r9};
-	st.global.u64 	[%rd2+12], %rd8;
+	st.global.u64 	[%rd2+12], %rd11;
 
 $L__BB5_4:
 	ret;

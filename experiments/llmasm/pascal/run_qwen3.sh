@@ -17,7 +17,7 @@ fi
 nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu,clocks.sm,clocks.mem,power.draw --format=csv
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_pascal" "$HERE/qwen3_pascal.c"
-TOKS=$("$BIN/llama-tokenize" -m "$MODEL" -p "$PROMPT" --ids --log-disable 2>/dev/null | tail -1 | tr -d '[] ')
+TOKS=$("$BIN/llama-tokenize" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
 echo "prompt tokens: $TOKS"
 echo "=== no-CUDA Pascal engine (3 runs) ==="
 for i in 1 2 3; do

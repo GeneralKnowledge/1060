@@ -23,6 +23,13 @@ if [ -n "$TOKENIZE" ]; then TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>
 if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no llama-tokenize: using the known ids of \"$PROMPT\")"; fi
 echo "prompt tokens: $TOKS"
 START=$(date +%s)
+if [ -n "$CHECK" ]; then   # kernel-by-kernel check of the first token against NumPy
+  echo "=== CHECK: dump every buffer after each launch of token 0, compare with NumPy ==="
+  QWEN3_DUMP="$HERE/qwen3_dump.bin" timeout 600 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" 4 1024 | grep -E 'staging|uploaded|dumped|FAIL|nvp'
+  python3 "$HERE/check_ref.py" "$MODEL" "$HERE/qwen3_dump.bin" "${TOKS%%,*}" 2>&1 | cut -c1-220
+  journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -20 || true
+  exit 0
+fi
 RUNS=${RUNS:-1}
 echo "=== no-CUDA Pascal engine ($RUNS run(s)) ==="
 for i in $(seq 1 "$RUNS"); do

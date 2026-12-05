@@ -199,7 +199,8 @@ int main(int argc, char **argv) {
     u32 tok_start = 4096;      // token pushbuffer lives after the scratch area
     PB.n = tok_start;
     params_t p; int launches = 0;
-#define L_(k, gx, bx, sh) do { nvp_launch(&PB, &QP, &M, k, gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
+    static u32 lb[2048];   // pushbuffer offset where launch i starts
+#define L_(k, gx, bx, sh) do { lb[launches] = PB.n; nvp_launch(&PB, &QP, &M, k, gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, x); P_u32(&p, D); L_(k_embed, 1, 256, 0);
     for (u32 l = 0; l < L; l++) {
         u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
@@ -225,12 +226,46 @@ int main(int argc, char **argv) {
     L_(k_lm, (V + 3) / 4, 128, 0);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_(k_fin, 1, 32, 0);
     u32 tok_end = PB.n;
+    lb[launches] = tok_end;
     // one semaphore pushbuffer per token
     u32 sem_start = PB.n;
     for (u32 i = 1; i <= np + n_gen; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
     u32 sem_len = (PB.n - sem_start) / (np + n_gen);
     wmb();
     printf("[qwen3] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
+
+    // ---- QWEN3_DUMP=file: run the first token one launch at a time and dump every buffer after
+    // each launch of layers 0-1 and the final norm + lm head, for check_ref.py to compare ----
+    const char *dump = getenv("QWEN3_DUMP");
+    if (dump) {
+        FILE *df = fopen(dump, "wb"); if (!df) DIE("open %s", dump);
+        u32 hdr[8] = {0x51334450, D, F, H, KV, HD, L, V}; fwrite(hdr, 4, 8, df);
+        u32 sem_tail = PB.n;  // keep the semaphore pushbuffers; scratch copies use PB[0..4096)
+        for (int i = 0; i < launches; i++) {
+            nvp_submit(&PB, lb[i], lb[i + 1]);
+            PB.n = 0; run_now(0);
+            int li = (i - 1) / 10;   // layer of this launch
+            int want = i < 21 || i >= launches - 3;
+            if (!want) continue;
+            if (li < 0) li = 0;
+            if (li >= (int)L) li = L - 1;
+            struct { const char *n; u64 va; u64 len; } bufs[] = {
+                {"x", x, D * 4}, {"xq", xq, F}, {"xd", xd, F / 32 * 4}, {"qkv", qkv, QKV * 4}, {"q", q, H * HD * 4},
+                {"att", att, H * HD * 4}, {"gu", gu, 2 * F * 4}, {"kc", kc + li * kvl, KV * HD * 4}, {"vc", vc + li * kvl, KV * HD * 4},
+                {"st", st_va, 32} };
+            for (u32 b = 0; b < sizeof bufs / sizeof bufs[0]; b++) {
+                u64 n16 = (bufs[b].len + 15) & ~15ull;
+                params_t cp = {0}; P_u64(&cp, bufs[b].va); P_u64(&cp, STG_VA); P_u64(&cp, n16 / 16);
+                PB.n = 0; nvp_launch(&PB, &QP, &M, mod_get(&M, "k_copy"), 1, 1, 256, 0, cp.b, cp.n); run_now(0);
+                char name[16] = {0}; snprintf(name, sizeof name, "%s", bufs[b].n);
+                u32 rec[2] = {(u32)i, (u32)bufs[b].len};
+                fwrite(name, 1, 16, df); fwrite(rec, 4, 2, df); fwrite(STG, 1, bufs[b].len, df);
+            }
+        }
+        fclose(df); (void)sem_tail;
+        printf("[qwen3] dumped %d launches of token 0 to %s\n", launches, dump);
+        return 0;
+    }
 
     // ---- prefill (token by token through the same pushbuffer), then decode ----
     u32 base = SEQ;

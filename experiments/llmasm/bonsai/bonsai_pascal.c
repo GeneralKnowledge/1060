@@ -99,7 +99,9 @@ static u64 upload_floats(const float *v, u64 n) {
 static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); return r; }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best; u32 prompt[4096]; u32 out[4096]; };
+struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best; u32 prompt[4096]; u32 out[4096];
+               unsigned long long bestc[4]; u32 ring, vtok[4], nacc; };   // must match bonsai_kernels.cu
+#define NRING 5
 
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
@@ -217,6 +219,89 @@ int main(int argc, char **argv) {
     #define GEMV(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
         P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); } while (0)
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
+
+    // ================= BONSAI_T=T: the T-column (multi-token) trunk path =================
+    // Teacher-forced test of the verify / batched-prefill machinery: the prompt is processed T tokens
+    // per pass (one weight read per pass), and the argmax per position must equal the one-token path's.
+    if (getenv("BONSAI_T")) {
+        u32 T = atoi(getenv("BONSAI_T"));
+        if (T < 1 || T > 4 || np % T) DIE("BONSAI_T=%u: need 1..4 dividing the prompt length %u", T, np);
+        u64 xT = zeros((u64)T * D * 4), hnT = zeros((u64)T * D * 4), xqT = zeros((u64)T * BIG), xfT = zeros((u64)T * (BIG / 32) * 8 + 16),
+            bigT = zeros((u64)T * BIG * 4), cvT = zeros((u64)T * CC * 4), attT = zeros((u64)T * (DIN > H * HD ? DIN : H * HD) * 4),
+            qT = zeros((u64)T * H * HD * 4);
+        u64 cslots = zeros((u64)NREC * NRING * 3 * CC * 4), sslots = zeros((u64)NREC * NRING * NVH * 128 * 128 * 4);
+        u32 QR = H * 2 * HD + 2 * KV * HD;
+        static const char *gset[] = {0, "k_q2c1_set", "k_q2c2_set", "k_q2c3_set", "k_q2c4_set"}, *gadd[] = {0, "k_q2c1_add", "k_q2c2_add", "k_q2c3_add", "k_q2c4_add"},
+                          *garg[] = {0, "k_q2c1_arg", "k_q2c2_arg", "k_q2c3_arg", "k_q2c4_arg"};
+        #define L2_(k, gx, gy, bx, sh) do { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p.b, p.n); launches++; } while (0)
+        #define PREPC(src, stride, w, n, swiglu) do { u32 _n = (n), _u = HB ? HB : 32, _c = 0; \
+            for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
+            if (!_c) DIE("no prep chunk for %u", _n); \
+            if (HB && explicit_signs && !SIGNS_FOR(_n)) DIE("no Hadamard sign vector for width %u", _n); \
+            if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
+            p = (params_t){0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xqT); P_u64(&p, xfT); \
+            P_u64(&p, (w) ? hnT : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
+            L2_("k_prep_cols", _n / _c, T, 1024, 0); } while (0)
+        #define GEMVC(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
+            P_u32(&p, (m).rows); P_u32(&p, (m).K); L2_(k, ((m).rows + 15) / 16, 1, 128, 0); } while (0)
+        u32 tstart = 4096; PB.n = tstart; QP.used = 0;
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, xT);
+        P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L2_("k_embed_cols", 1, T, 1024, 0);
+        u32 ri2 = 0, ai2 = 0;
+        for (u32 l = 0; l < L; l++) {
+            layer_t *y = &Ly[l];
+            PREPC(xT, D, y->an, D, 0);
+            if (y->rec) {
+                u32 R = CC + DIN;
+                GEMVC(gset[T], y->in, bigT);
+                p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri2 * NRING * 3 * CC * 4);
+                P_u64(&p, y->conv_w); P_u64(&p, cvT); P_u32(&p, CC); P_u32(&p, T); L2_("k_conv_cols", (CC + 255) / 256, 1, 256, 0);
+                p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, cvT); P_u32(&p, CC); P_u64(&p, hnT); P_u64(&p, y->wb); P_u64(&p, y->wa);
+                P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, sslots + (u64)ri2 * NRING * NVH * 128 * 128 * 4); P_u64(&p, bigT + (u64)CC * 4);
+                P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, attT); P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, T);
+                L2_("k_delta_cols", NVH, 1, 512, 0);
+                PREPC(attT, DIN, 0, DIN, 0);
+                ri2++;
+            } else {
+                u64 kcl = kc + ai2 * kvl, vcl = vc + ai2 * kvl;
+                GEMVC(gset[T], y->in, bigT);
+                p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, qT);
+                P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
+                L2_("k_qk_rope_cols", H + KV, T, 256, 0);
+                p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qT); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, attT);
+                P_u32(&p, H); P_u32(&p, KV); L2_("k_attn_cols", H, T, 256, max_ctx * 4);
+                PREPC(attT, H * HD, 0, H * HD, 0);
+                ai2++;
+            }
+            GEMVC(gadd[T], y->out, xT);
+            PREPC(xT, D, y->pn, D, 0);
+            GEMVC(gset[T], y->gu, bigT);
+            PREPC(bigT, 2 * F, 0, F, 1);
+            GEMVC(gadd[T], y->down, xT);
+        }
+        PREPC(xT, D, out_norm, D, 0);
+        GEMVC(garg[T], OUT, st_va);
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); P_u32(&p, 0); L2_("k_accept", 1, 1, 32, 0);
+        u32 tend = PB.n, npass = np / T;
+        u32 s0 = PB.n;
+        for (u32 i = 1; i <= npass; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
+        u32 slen = (PB.n - s0) / npass;
+        wmb();
+        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
+        st->ring = 0; st->pos = 0;
+        copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
+        printf("[bonsai] T=%u pass pushbuffer: %d launches, %u dwords; %u passes over %u prompt tokens\n", T, launches, tend - tstart, npass, np);
+        u32 b0 = SEQ; double ta = now_s();
+        for (u32 i = 0; i < npass; i++) { nvp_submit(&PB, tstart, tend); nvp_submit(&PB, s0 + i * slen, s0 + (i + 1) * slen); }
+        nvp_wait(SEM, b0 + npass, 120.0, "T-column passes");
+        double tb = now_s();
+        printf("[bonsai] T=%u: %u passes in %.2f ms = %.2f ms per pass, %.2f ms per token (%.1f tok/s)\n", T, npass, (tb - ta) * 1e3,
+               (tb - ta) * 1e3 / npass, (tb - ta) * 1e3 / np, np / (tb - ta));
+        printf("[bonsai] argmax per position:");
+        for (u32 i = 0; i < np; i++) printf("%s%u", i ? "," : " ", host_out[i]);
+        printf("\n");
+        return 0;
+    }
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
     P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_q2", 1, 1024, 0);
     int dump_emb = launches;

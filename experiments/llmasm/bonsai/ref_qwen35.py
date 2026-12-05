@@ -6,7 +6,10 @@ the recurrent state (conv window + delta-net state) and a KV cache for the atten
     python3 ref_qwen35.py MODEL.gguf 9707,11,1879,0 [n_gen=8]
 
 Used to validate our understanding of the model (and later our GPU kernels) before writing any
-kernel. Supports F32, F16, Q8_0, Q2_0 tensors. prism.hadamard-folded weights: not yet (exits).
+kernel. Supports F32, F16, Q8_0, Q2_0 tensors and prism.hadamard v1 folded weights:
+  folded W_f = W*D*H, so W @ x = W_f @ (H (s * P(x))): P = GDN value-head regroup (ssm_out only,
+  prism.hadamard.gdn_v_grouped), s = sign vector for the input width, H = normalized Walsh-Hadamard
+  per block_size block. The token embedding stores rotated rows: e = s * (H z).
 """
 import os
 import sys
@@ -93,8 +96,18 @@ class Qwen35:
         m = self.m = Model(path)
         g = m.meta.get
         arch = g("general.architecture")
-        if any(k.startswith("prism.hadamard") for k in m.meta):
-            raise SystemExit("prism.hadamard-folded weights: not supported by this reference yet")
+        self.hd_block = g("prism.hadamard.block_size", 0)
+        self.folded = set(g("prism.hadamard.weight_names", []) or [])
+        self.inverse = set(g("prism.hadamard.inverse_weight_names", []) or [])
+        self.gdn_v_grouped = bool(g("prism.hadamard.gdn_v_grouped", False))
+        self.signs = {}
+        if g("prism.hadamard.sign_mode") == "explicit":
+            vals, off = g("prism.hadamard.sign_values"), 0
+            for wdt in g("prism.hadamard.sign_widths"):
+                self.signs[wdt] = np.array(vals[off:off + wdt], np.float32)
+                off += wdt
+        if self.hd_block and g("prism.hadamard.version") != 1:
+            raise SystemExit("only prism.hadamard version 1 is implemented")
         p = arch + "."
         self.L = g(p + "block_count")
         self.D = g(p + "embedding_length")
@@ -127,22 +140,50 @@ class Qwen35:
     def w(self, l, n):
         return self.m.get(f"blk.{l}.{n}")
 
+    def fwht(self, x):
+        """normalized Walsh-Hadamard transform of each hd_block-sized block of x"""
+        n = self.hd_block
+        y = x.astype(np.float64).reshape(-1, n).copy()
+        h = 1
+        while h < n:
+            y = y.reshape(-1, n // (2 * h), 2, h)
+            a, b = y[:, :, 0, :].copy(), y[:, :, 1, :].copy()
+            y[:, :, 0, :], y[:, :, 1, :] = a + b, a - b
+            h *= 2
+        return (y.reshape(-1) / np.sqrt(n)).astype(np.float32)
+
+    def mm(self, name, x):
+        """W @ x for a (possibly Hadamard-folded) weight"""
+        W = self.m.get(name)
+        if name in self.folded:
+            if self.gdn_v_grouped and ".ssm_out." in name:
+                hd, nk = x.size // self.n_vh, self.n_kh
+                rep = self.n_vh // nk
+                x = x.reshape(rep, nk, hd).transpose(1, 0, 2).reshape(-1)   # tiled -> grouped head order
+            if x.size in self.signs:
+                x = x * self.signs[x.size]
+            x = self.fwht(x)
+        return W @ x
+
+    def mmw(self, l, n, x):
+        return self.mm(f"blk.{l}.{n}", x)
+
     def linear_attn(self, l, x):
         m = self.m
         hk, nk, nv = self.d_state, self.n_kh, self.n_vh
         hv = self.d_inner // nv
         kd = hk * nk
         if m.has(f"blk.{l}.attn_qkv.weight"):
-            qkv = self.w(l, "attn_qkv.weight") @ x
-            z = self.w(l, "attn_gate.weight") @ x
+            qkv = self.mmw(l, "attn_qkv.weight", x)
+            z = self.mmw(l, "attn_gate.weight", x)
         else:
-            qkvz = self.w(l, "attn_qkv_gate.weight") @ x
+            qkvz = self.mmw(l, "attn_qkv_gate.weight", x)
             qkv, z = qkvz[: 2 * kd + self.d_inner], qkvz[2 * kd + self.d_inner:]
         if m.has(f"blk.{l}.ssm_beta.weight"):
-            beta = self.w(l, "ssm_beta.weight") @ x
-            alpha = self.w(l, "ssm_alpha.weight") @ x
+            beta = self.mmw(l, "ssm_beta.weight", x)
+            alpha = self.mmw(l, "ssm_alpha.weight", x)
         else:
-            ba = self.w(l, "ssm_beta_alpha.weight") @ x
+            ba = self.mmw(l, "ssm_beta_alpha.weight", x)
             beta, alpha = ba[:nv], ba[nv:]
         beta = 1.0 / (1.0 + np.exp(-beta))
         gate = softplus(alpha + self.w(l, "ssm_dt.bias")) * self.m.get(f"blk.{l}.ssm_a")   # ssm_a = -exp(A_log)
@@ -164,14 +205,14 @@ class Qwen35:
             self.S[l][h] = S
             out[h] = (q[kh] @ S) * scale
         o = rmsnorm(out, self.w(l, "ssm_norm.weight"), self.eps) * silu(z.reshape(nv, hv))
-        return self.w(l, "ssm_out.weight") @ o.reshape(-1)
+        return self.mmw(l, "ssm_out.weight", o.reshape(-1))
 
     def full_attn(self, l, x):
         H, KV, HD = self.H, self.KV, self.HD
-        qg = (self.w(l, "attn_q.weight") @ x).reshape(H, 2 * HD)
+        qg = self.mmw(l, "attn_q.weight", x).reshape(H, 2 * HD)
         q, gate = qg[:, :HD], qg[:, HD:]
-        k = (self.w(l, "attn_k.weight") @ x).reshape(KV, HD)
-        v = (self.w(l, "attn_v.weight") @ x).reshape(KV, HD)
+        k = self.mmw(l, "attn_k.weight", x).reshape(KV, HD)
+        v = self.mmw(l, "attn_v.weight", x).reshape(KV, HD)
         q = rope_neox_partial(rmsnorm(q, self.w(l, "attn_q_norm.weight"), self.eps), self.pos, self.theta, self.n_rot)
         k = rope_neox_partial(rmsnorm(k, self.w(l, "attn_k_norm.weight"), self.eps), self.pos, self.theta, self.n_rot)
         self.kc[l].append(k)
@@ -184,19 +225,27 @@ class Qwen35:
             p = np.exp(s - s.max())
             out[h] = (p / p.sum()) @ Vs[:, kh]
         out = out * (1.0 / (1.0 + np.exp(-gate)))
-        return self.w(l, "attn_output.weight") @ out.reshape(-1)
+        return self.mmw(l, "attn_output.weight", out.reshape(-1))
 
     def step(self, tok, want_logits=True):
         x = self.m.get("token_embd.weight", rows=(tok, tok + 1))[0]
+        if "token_embd.weight" in self.inverse:   # latent row: e = s * (H z)
+            x = self.fwht(x)
+            if x.size in self.signs:
+                x = x * self.signs[x.size]
         for l in range(self.L):
             h = rmsnorm(x, self.w(l, "attn_norm.weight"), self.eps)
             x = x + (self.linear_attn(l, h) if self.recurrent[l] else self.full_attn(l, h))
             h = rmsnorm(x, self.w(l, "post_attention_norm.weight"), self.eps)
-            x = x + self.w(l, "ffn_down.weight") @ (silu(self.w(l, "ffn_gate.weight") @ h) * (self.w(l, "ffn_up.weight") @ h))
+            x = x + self.mmw(l, "ffn_down.weight", silu(self.mmw(l, "ffn_gate.weight", h)) * self.mmw(l, "ffn_up.weight", h))
         self.pos += 1
         if not want_logits:
             return x, None
         h = rmsnorm(x, self.m.get("output_norm.weight"), self.eps)
+        if self.out_name in self.folded:
+            if h.size in self.signs:
+                h = h * self.signs[h.size]
+            h = self.fwht(h)
         logits = np.zeros(self.vocab, np.float32)
         for r0 in range(0, self.vocab, 8192):
             r1 = min(self.vocab, r0 + 8192)

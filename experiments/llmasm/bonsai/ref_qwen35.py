@@ -238,11 +238,16 @@ class Qwen35:
             x = self.fwht(x)
             if x.size in self.signs:
                 x = x * self.signs[x.size]
+        trace = getattr(self, "trace", None)   # check_layers.py: x after the embedding and after every layer
+        if trace is not None:
+            trace.append(x.copy())
         for l in range(self.L):
             h = rmsnorm(x, self.w(l, "attn_norm.weight"), self.eps)
             x = x + (self.linear_attn(l, h) if self.recurrent[l] else self.full_attn(l, h))
             h = rmsnorm(x, self.w(l, "post_attention_norm.weight"), self.eps)
             x = x + self.mmw(l, "ffn_down.weight", silu(self.mmw(l, "ffn_gate.weight", h)) * self.mmw(l, "ffn_up.weight", h))
+            if trace is not None:
+                trace.append(x.copy())
         self.pos += 1
         if not want_logits:
             return x, None

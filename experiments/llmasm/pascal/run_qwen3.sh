@@ -43,6 +43,10 @@ done
 IDS=$(grep generated: "$HERE/qwen3_run1.log" | sed 's/.*generated: //')
 echo "=== our text ==="
 python3 "$HERE/detok.py" "$MODEL" "$IDS" | head -c 600; echo
+if [ -n "$REF" ]; then
+  echo "=== fp32 NumPy greedy reference, first ${REF_N:-16} tokens (slow: ~5-10 s per token) ==="
+  ( cd "$HERE" && python3 ref_generate.py "$MODEL" "$TOKS" "${REF_N:-16}" "$IDS" 2>&1 | tail -4 )
+fi
 if [ -z "$SKIP_LLAMA" ]; then
 echo "=== llama.cpp greedy text (CUDA, same GGUF) ==="
 if [ -n "$SIMPLE" ]; then "$SIMPLE" -m "$MODEL" -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800

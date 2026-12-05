@@ -248,9 +248,9 @@ int main(int argc, char **argv) {
     PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
     QP.mem = nvp_vram_mapped(4u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 4u << 20; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
-    // staging: cached system memory by default (the GPU reads it over PCIe); NVP_STAGING=bar1 uses
-    // write-combined VRAM through BAR1 instead
-    { const char *sm = getenv("NVP_STAGING"); int bar1 = sm && !strcmp(sm, "bar1");
+    // staging: write-combined VRAM through BAR1 by default; NVP_STAGING=sys uses system memory
+    // (the GPU reads it over PCIe; its CPU mapping measured only ~27 MB/s for writes)
+    { const char *sm = getenv("NVP_STAGING"); int bar1 = !(sm && !strcmp(sm, "sys"));
       STG = bar1 ? nvp_vram_mapped(STG_SIZE) : nvp_sys(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
       printf("[qwen3] staging: %s\n", bar1 ? "BAR1 VRAM (write-combined)" : "system memory"); }
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);

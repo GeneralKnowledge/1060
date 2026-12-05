@@ -2,6 +2,7 @@
 # Push a packed llm.asm experiment to Kaggle as a private GPU script, wait, fetch output.
 #   ./run_kaggle.sh probe            # step K1: can the container talk to RM directly?
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
+#   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
 # ACC overrides the accelerator (default NvidiaTeslaT4; P100 is retired on Kaggle).
 set -euo pipefail
@@ -22,15 +23,18 @@ done
 [ -n "$USER_" ] && [ "$USER_" != "None" ] || { echo "could not find your Kaggle username; rerun as KAGGLE_USERNAME=<name> $0 $*"; exit 1; }
 echo "kaggle user: $USER_"
 SLUG="llmasm-$WHAT"
+NET=false; WAIT_MIN=30
 STAGE=$(mktemp -d)
 case "$WHAT" in
   probe) python3 pack.py "$STAGE/run.py" probe_entry.sh rmprobe.c ;;
   turing) python3 pack.py "$STAGE/run.py" turing_entry.sh tprobe.c smoke.ptx ids.ptx ;;
+  qwen3) NET=true; WAIT_MIN=60
+         python3 pack.py "$STAGE/run.py" qwen3_entry.sh nvt.h ../pascal/qwen3_pascal.c ../pascal/detok.py qwen3_kernels_sm75.cubin test_kernels_sm75.cubin ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 cat > "$STAGE/kernel-metadata.json" <<J
 { "id": "$USER_/$SLUG", "title": "$SLUG", "code_file": "run.py", "language": "python",
-  "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": false,
+  "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": $NET,
   "machine_shape": "$ACC", "dataset_sources": [], "competition_sources": [], "kernel_sources": [] }
 J
 if kaggle kernels push --help 2>&1 | grep -q -- --accelerator; then
@@ -38,15 +42,15 @@ if kaggle kernels push --help 2>&1 | grep -q -- --accelerator; then
 else
   kaggle kernels push -p "$STAGE"
 fi
-echo "pushed $USER_/$SLUG on $ACC; waiting up to 30 min"
+echo "pushed $USER_/$SLUG on $ACC; waiting up to $WAIT_MIN min"
 done_=""
-for i in $(seq 1 90); do
+for i in $(seq 1 $((WAIT_MIN * 3))); do
   st=$(kaggle kernels status "$USER_/$SLUG" 2>&1 | tail -1); echo "  $st"
   case "$st" in *COMPLETE*|*complete*) done_=complete; break ;; *ERROR*|*CANCEL*|*error*|*cancel*) done_=failed; break ;; esac
   sleep 20
 done
 if [ -z "$done_" ]; then
-  echo "TIMEOUT: no final state after 30 min (still queued or running on Kaggle)."
+  echo "TIMEOUT: no final state after $WAIT_MIN min (still queued or running on Kaggle)."
   echo "Fetch later: kaggle kernels status $USER_/$SLUG && kaggle kernels output $USER_/$SLUG -p $PWD/out/$SLUG"
   exit 3
 fi

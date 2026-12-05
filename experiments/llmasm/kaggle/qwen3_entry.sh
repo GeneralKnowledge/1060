@@ -1,0 +1,54 @@
+#!/bin/bash
+# K3 on Kaggle (internet on): Qwen3-0.6B Q8_0 greedy decode on the T4 through raw RM ioctls
+# (nvt.h + the 1060's qwen3_pascal.c, unchanged apart from the header), against llama.cpp CUDA
+# on the same GPU and GGUF. Order: our engine's unit tests, our engine, then llama.cpp.
+LOG=/kaggle/working/qwen3.log; [ -d /kaggle/working ] || LOG=qwen3.log
+exec > >(tee "$LOG") 2>&1
+W=/tmp/k3; mkdir -p $W
+MODEL=$W/Qwen3-0.6B-Q8_0.gguf
+NGEN=${NGEN:-128}; RUNS=${RUNS:-3}
+LLAMA_TAG=${LLAMA_TAG:-b12021}
+nvidia-smi --query-gpu=index,name,driver_version,clocks.max.sm,clocks.max.mem,power.limit --format=csv,noheader
+echo "== download model"
+t=$(date +%s); curl -sL --fail -o $MODEL https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf || { echo "download failed (is internet on for this notebook?)"; exit 1; }
+ls -la $MODEL; echo "took $(( $(date +%s) - t )) s"
+echo "== build llama.cpp $LLAMA_TAG for sm_75 in the background"
+( cd $W && { git clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp || git clone -q --depth 1 https://github.com/ggml-org/llama.cpp; } \
+  && cd llama.cpp && git log -1 --format='llama.cpp %h %cd' \
+  && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null \
+  && cmake --build build -j"$(nproc)" --target llama-bench llama-tokenize llama-simple >/dev/null && echo LLAMA_BUILD_OK ) > $W/llama_build.log 2>&1 &
+BUILD_PID=$!
+echo "== build our engine"
+sed 's/#include "nvp.h"/#include "nvt.h"/' qwen3_pascal.c > qwen3_turing.c
+gcc -O2 -Wall -Wno-unused-function -o qwen3_turing qwen3_turing.c -lm || exit 1
+cp qwen3_kernels_sm75.cubin qwen3_kernels.cubin; cp test_kernels_sm75.cubin test_kernels.cubin
+echo "== our engine: unit tests (quant kernels under QMD variants, ids/warp probes)"
+QWEN3_UNIT=1 timeout 120 ./qwen3_turing $MODEL qwen3_kernels.cubin 1 | grep -vE '^\[qwen3\] [0-9]+ layers'
+echo "== waiting for the llama.cpp build"
+wait $BUILD_PID; tail -3 $W/llama_build.log
+BIN=$W/llama.cpp/build/bin
+PROMPT="Once upon a time, in a small village by the sea,"
+TOKS=""
+[ -x $BIN/llama-tokenize ] && TOKS=$($BIN/llama-tokenize -m $MODEL -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
+if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no llama-tokenize: using the known ids of \"$PROMPT\")"; fi
+echo "prompt: $PROMPT"; echo "prompt tokens: $TOKS"
+echo "== our engine: $RUNS run(s), $NGEN tokens"
+for i in $(seq 1 $RUNS); do
+  timeout 300 ./qwen3_turing $MODEL qwen3_kernels.cubin "$TOKS" $NGEN 1024 > run$i.log 2>&1; echo "exit $?"
+  grep -E 'layers|staging|uploaded|pushbuffer|prompt|decode|FAIL|nvt' run$i.log
+done
+IDS=$(grep generated: run1.log | sed 's/.*generated: //')
+echo "== our text"
+GGUF_PY=$W/llama.cpp/gguf-py python3 detok.py $MODEL "$IDS" 2>&1 | head -c 700; echo
+if [ -x $BIN/llama-bench ]; then
+  echo "== llama.cpp greedy text (CUDA, same GGUF)"
+  $BIN/llama-simple -m $MODEL -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800; echo
+  echo "== llama-bench tg$NGEN, CUDA, all layers on GPU"
+  $BIN/llama-bench -m $MODEL -ngl 99 -p 0 -n $NGEN -r 3 2>/dev/null | grep -E 'model|tg|---'
+  $BIN/llama-bench -m $MODEL -ngl 99 -p 0 -n $NGEN -r 3 -fa 1 2>/dev/null | grep -E 'tg'
+  echo "== our engine again (after llama.cpp, same clocks)"
+  timeout 300 ./qwen3_turing $MODEL qwen3_kernels.cubin "$TOKS" $NGEN 1024 2>&1 | grep -E 'decode|FAIL'
+else
+  echo "llama.cpp build failed:"; tail -30 $W/llama_build.log
+fi
+nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw --format=csv,noheader

@@ -38,9 +38,15 @@ cat > "$STAGE/kernel-metadata.json" <<J
   "machine_shape": "$ACC", "dataset_sources": [], "competition_sources": [], "kernel_sources": [] }
 J
 if kaggle kernels push --help 2>&1 | grep -q -- --accelerator; then
-  kaggle kernels push -p "$STAGE" --accelerator "$ACC"
+  PUSH_OUT=$(kaggle kernels push -p "$STAGE" --accelerator "$ACC" 2>&1)
 else
-  kaggle kernels push -p "$STAGE"
+  PUSH_OUT=$(kaggle kernels push -p "$STAGE" 2>&1)
+fi
+echo "$PUSH_OUT"
+# the CLI exits 0 even when Kaggle refuses the push (e.g. "Maximum batch GPU session count of 2 reached")
+if ! echo "$PUSH_OUT" | grep -q "successfully pushed"; then
+  echo "FAILED: Kaggle did not accept the push (see above). Free a GPU session first: kaggle.com > Your Work > running notebooks."
+  exit 2
 fi
 echo "pushed $USER_/$SLUG on $ACC; waiting up to $WAIT_MIN min"
 done_=""

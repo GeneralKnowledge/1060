@@ -3,6 +3,8 @@
 # tokens it prefers. Needs mtp_base.log and mtp_llama.json from run_mtp.sh. CPU only (no GPU), ~1.5 GB
 # RAM, ~5-10 min: a selftest of the batched reference on 3 tokens, then one batched pass.
 set -o pipefail
+# CPU-heavy NumPy: cap BLAS threads (laptop CPU reached 99 C under sustained load); THREADS=n to change
+export OMP_NUM_THREADS=${THREADS:-2} OPENBLAS_NUM_THREADS=${THREADS:-2} MKL_NUM_THREADS=${THREADS:-2}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 TOKS=${TOKS:-760,6511,314,9338,369}

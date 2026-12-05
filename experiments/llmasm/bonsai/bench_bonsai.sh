@@ -33,16 +33,16 @@ for r in $(seq 1 "$ROUNDS"); do
   echo "llama-server ready after $(echo "$(date +%s.%N) - $T0" | bc) s"
   for k in $(seq 0 "$RUNS"); do
     curl -sf http://127.0.0.1:$PORT/completion -H 'Content-Type: application/json' \
-      -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 1, \"ignore_eos\": true}" > /tmp/bench_llama.json
+      -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > /tmp/bench_llama.json
     V=$(python3 -c 'import json; r=json.load(open("/tmp/bench_llama.json")); t=r["timings"]; print("%.2f %d" % (t["predicted_per_second"], t["predicted_n"]))') || { echo "llama request $k failed"; FAIL=1; continue; }
     [ "${V#* }" = "$NGEN" ] || { echo "llama generated ${V#* } tokens, expected $NGEN"; FAIL=1; }
     echo "llama run $k: decode ${V#* } tokens: ${V%% *} tok/s$([ $k = 0 ] && echo ' (warm-up, not counted)')"
     [ "$k" != 0 ] && LLAMA+=("${V%% *}")
-    LLAMA_IDS=$(python3 -c 'import json; r=json.load(open("/tmp/bench_llama.json")); print(",".join(str(p["id"]) for p in r.get("completion_probabilities", [])))')
+    cp /tmp/bench_llama.json "$HERE/bench_llama_last.json"
   done
   kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 done
-python3 - "${OURS[*]}" "${LLAMA[*]}" "$OUR_IDS" "$LLAMA_IDS" <<'PY'
+python3 - "${OURS[*]}" "${LLAMA[*]}" <<'PY'
 import statistics, sys
 o = [float(x) for x in sys.argv[1].split()]; l = [float(x) for x in sys.argv[2].split()]
 def s(v): return f"median {statistics.median(v):.2f}, min {min(v):.2f}, max {max(v):.2f} (n={len(v)})" if v else "no data"
@@ -50,11 +50,8 @@ print("=== summary (steady-state decode tok/s, warm-ups excluded) ===")
 print("no-CUDA engine :", s(o))
 print("llama.cpp CUDA :", s(l))
 if o and l: print(f"speed-up (medians): {statistics.median(o) / statistics.median(l):.2f}x")
-a = [x for x in sys.argv[3].split(",") if x]; b = [x for x in sys.argv[4].split(",") if x]
-n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
-print(f"greedy tokens identical for the first {n} of {min(len(a), len(b))} (ours {len(a)}, llama.cpp {len(b)})")
-ok = bool(o) and bool(l) and len(a) == len(b) and n == len(a) and len(a) > 0
-sys.exit(0 if ok else 1)
+sys.exit(0 if o and l else 1)
 PY
-[ $? = 0 ] || { echo "token mismatch, incomplete output or missing timings"; FAIL=1; }
+[ $? = 0 ] || { echo "missing timings"; FAIL=1; }
+python3 "$HERE/compare_ids.py" "$OUR_IDS" "$HERE/bench_llama_last.json" || FAIL=1
 [ $FAIL = 0 ] && echo "BENCH OK" || { echo "BENCH FAILED"; exit 1; }

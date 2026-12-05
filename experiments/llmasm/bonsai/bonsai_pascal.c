@@ -231,6 +231,11 @@ int main(int argc, char **argv) {
             qT = zeros((u64)T * H * HD * 4);
         u64 cslots = zeros((u64)NREC * NRING * 3 * CC * 4), sslots = zeros((u64)NREC * NRING * NVH * 128 * 128 * 4);
         u32 QR = H * 2 * HD + 2 * KV * HD;
+        // State first: copies go through the scratch pushbuffer at PB[0..), and the pass semaphores
+        // below must be numbered after the copies' own semaphores
+        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
+        st->ring = 0; st->pos = 0;
+        PB.n = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
         static const char *gset[] = {0, "k_q2c1_set", "k_q2c2_set", "k_q2c3_set", "k_q2c4_set"}, *gadd[] = {0, "k_q2c1_add", "k_q2c2_add", "k_q2c3_add", "k_q2c4_add"},
                           *garg[] = {0, "k_q2c1_arg", "k_q2c2_arg", "k_q2c3_arg", "k_q2c4_arg"};
         #define L2_(k, gx, gy, bx, sh) do { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p.b, p.n); launches++; } while (0)
@@ -287,9 +292,6 @@ int main(int argc, char **argv) {
         for (u32 i = 1; i <= npass; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
         u32 slen = (PB.n - s0) / npass;
         wmb();
-        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
-        st->ring = 0; st->pos = 0;
-        copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
         printf("[bonsai] T=%u pass pushbuffer: %d launches, %u dwords; %u passes over %u prompt tokens\n", T, launches, tend - tstart, npass, np);
         u32 b0 = SEQ; double ta = now_s();
         for (u32 i = 0; i < npass; i++) { nvp_submit(&PB, tstart, tend); nvp_submit(&PB, s0 + i * slen, s0 + (i + 1) * slen); }

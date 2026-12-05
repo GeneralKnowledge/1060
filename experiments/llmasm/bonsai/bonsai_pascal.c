@@ -203,8 +203,7 @@ int main(int argc, char **argv) {
     int folded_needed = HB != 0;
     #define FOLDED(name) (HB && kv_str_in("prism.hadamard.weight_names", name))
     u64 SIGN[3] = {0, 0, 0}; u32 SIGNW[3] = {0, 0, 0};   // per input width
-    { u64 off = 0; for (u64 i = 0; i < nsw && i < 3; i++) { u32 w = (u32)sw[i]; float *f = malloc(w * 4); for (u32 j = 0; j < w; j++) f[j] = (float)sv[off + j];
-        SIGN[i] = upload_floats(f, w); SIGNW[i] = w; off += w; free(f); } }
+    for (u64 i = 0; i < nsw && i < 3; i++) SIGNW[i] = (u32)sw[i];   // uploaded after nvp_init
     #define SIGNS_FOR(w) ({ u64 _s = 0; for (int _i = 0; _i < 3; _i++) if (SIGNW[_i] == (w)) _s = SIGN[_i]; _s; })
     // which input width uses the transform: every Q2_0 matmul must agree with the metadata
     if (folded_needed) {
@@ -227,6 +226,8 @@ int main(int argc, char **argv) {
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0);
 
+    { u64 off = 0; for (u64 i = 0; i < nsw && i < 3; i++) { u32 w = SIGNW[i]; float *f = malloc(w * 4); for (u32 j = 0; j < w; j++) f[j] = (float)sv[off + j];
+        SIGN[i] = upload_floats(f, w); off += w; free(f); } }
     // ---- weights ----
     double t0 = now_s();
     mat_t E = alloc_mat(V, D); upload_q2(emb, &E, 0);

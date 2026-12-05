@@ -117,12 +117,29 @@ def main():
         D = int(raw[1]); xs = raw[4:].view(np.float32).reshape(-1, D)
         tr = []
         logits = forward_seq(r, toks, tr)
-        print(f"per-layer x at position {len(toks) - 1}, GPU vs fp32 (relative L2 error):")
+        print(f"per-layer x at position {len(toks) - 1}, GPU vs fp32: relative L2 error | same without the 16 largest "
+              f"|x| dims | largest dim: fp32 value, GPU value")
         for i, ref in enumerate(tr):
             kind = "embedding" if i == 0 else ("attention" if not r.recurrent[i - 1] else "deltanet ") + f" layer {i - 1:2d}"
             g = xs[i] if i < len(xs) else np.full(D, np.nan, np.float32)
-            print(f"  {kind:22s} {np.linalg.norm(g - ref) / (np.linalg.norm(ref) + 1e-30):.4%}")
+            big = np.argsort(-np.abs(ref))[:16]; rest = np.ones(D, bool); rest[big] = False
+            e = np.linalg.norm(g - ref) / (np.linalg.norm(ref) + 1e-30)
+            e2 = np.linalg.norm((g - ref)[rest]) / (np.linalg.norm(ref[rest]) + 1e-30)
+            print(f"  {kind:22s} {e:8.4%} | {e2:8.4%} | dim {big[0]:4d}: {ref[big[0]]:10.3f} {g[big[0]]:10.3f}")
         return
+    if sys.argv[1] == "--selftest-layers":   # --selftest-layers MODEL TOKS: batched vs token-by-token, x per layer
+        r = Qwen35(sys.argv[2])
+        toks = [int(t) for t in sys.argv[3].split(",")]
+        tr = []
+        forward_seq(r, toks, tr)
+        r.reset()
+        for t in toks[:-1]:
+            r.step(t, want_logits=False)
+        r.trace = []
+        r.step(toks[-1], want_logits=False)
+        worst = max(np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip(tr, r.trace))
+        print(f"selftest-layers ({len(toks)} tokens): batched vs token-by-token reference, worst layer rel err {worst:.2e}")
+        sys.exit(0 if worst < 1e-3 else 1)
     if sys.argv[1] == "--selftest":
         r = Qwen35(sys.argv[2])
         toks = [int(t) for t in sys.argv[3].split(",")]

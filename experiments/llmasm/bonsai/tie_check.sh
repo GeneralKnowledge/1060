@@ -20,14 +20,20 @@ PY
 [ "$PREFIX" = SAME ] && { echo "no divergence"; exit 0; }
 echo "first difference after $(( $(echo "$PREFIX" | tr ',' '\n' | wc -l) )) tokens: ours,llama = $CANDS"
 cd "$HERE" || exit 1
-if [ -z "$SKIP_SELFTEST" ]; then python3 ref_seq.py --selftest "$MODEL" "${TOKS%%,*},6511,314" 2>/dev/null || { echo "SELFTEST FAILED"; exit 1; }; fi
-python3 ref_seq.py "$MODEL" "$PREFIX" "$CANDS" 2>/dev/null || exit 1
+if [ -n "$SELFTEST_N" ]; then   # batched reference vs token-by-token, x per layer, on the first SELFTEST_N tokens
+  python3 ref_seq.py --selftest-layers "$MODEL" "$(echo "$PREFIX" | cut -d, -f1-$SELFTEST_N)" 2>/dev/null || { echo "SELFTEST FAILED"; exit 1; }
+fi
+[ -z "$SKIP_TIE" ] && { python3 ref_seq.py "$MODEL" "$PREFIX" "$CANDS" 2>/dev/null || exit 1; }
 # LAYERS=1: which layer drifts? GPU x after every layer at that position (BONSAI_DUMP) vs the fp32 reference
+# LAYERS_AT="16 48": also at those prefix lengths, to see how the error grows with position
 if [ -n "$LAYERS" ]; then
   . "$HERE/gpu_wait.sh"; gpu_wait
   gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
-  rm -f "$HERE/tie_dump.bin"
-  BONSAI_DUMP="$HERE/tie_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$PREFIX" 1 1024 2>&1 | tr '\r' '\n' | grep -E 'argmax|FAIL'
-  [ -f "$HERE/tie_dump.bin" ] || { echo "FAIL: no dump"; exit 1; }
-  python3 ref_seq.py --layers "$MODEL" "$PREFIX" "$HERE/tie_dump.bin" 2>/dev/null
+  for n in ${LAYERS_AT:-} full; do
+    P="$PREFIX"; [ "$n" != full ] && P=$(echo "$PREFIX" | cut -d, -f1-$n)
+    rm -f "$HERE/tie_dump.bin"
+    BONSAI_DUMP="$HERE/tie_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$P" 1 1024 2>&1 | tr '\r' '\n' | grep -E 'argmax|FAIL'
+    [ -f "$HERE/tie_dump.bin" ] || { echo "FAIL: no dump"; exit 1; }
+    python3 ref_seq.py --layers "$MODEL" "$P" "$HERE/tie_dump.bin" 2>/dev/null
+  done
 fi

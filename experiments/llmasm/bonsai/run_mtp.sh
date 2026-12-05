@@ -39,9 +39,9 @@ if [ -z "$SKIP_LLAMA" ] && SERVER=$(tool llama-server) && [ -n "$SERVER" ]; then
   "$SERVER" -m "$MODEL" -ngl 99 -np 1 -c 1024 --port $PORT --host 127.0.0.1 >/tmp/run_mtp_server.log 2>&1 & SPID=$!
   for i in $(seq 1 180); do curl -sf http://127.0.0.1:$PORT/health >/dev/null && break; sleep 0.5; done
   curl -s http://127.0.0.1:$PORT/completion -H 'Content-Type: application/json' \
-    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/mtp_llama.json"
+    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/mtp_llama$LOGTAG.json"
   kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-  echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama.json" | tail -1
+  echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama$LOGTAG.json" | tail -1
 fi
 for cfg in $CONFIGS; do
   nd=${cfg%%:*}; dv=${cfg#*:}
@@ -56,8 +56,8 @@ for cfg in $CONFIGS; do
   echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | sed 's/.*mean/mean/')"
   echo "MTP ND=$nd DV=$dv: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
   OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
-  if [ -f "$HERE/mtp_llama.json" ]; then
-    echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama.json" | tail -1 && OK=1
+  if [ -f "$HERE/mtp_llama$LOGTAG.json" ]; then
+    echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama$LOGTAG.json" | tail -1 && OK=1
   fi
   [ $OK = 1 ] || { echo "MTP ND=$nd output differs from both the one-token engine and llama.cpp"; FAIL=1; }
 done

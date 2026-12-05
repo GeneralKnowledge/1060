@@ -205,6 +205,7 @@ static void *nvp_vram_mapped(u64 size) { u64 va = gpu_alloc(size, 0, 1, 1, 1, NU
 // VRAM buffer, GPU only
 static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB", (unsigned long long)(size >> 20)); return va; }
 
+static u32 g_uvm_mm_status;   // UVM_MM_INITIALIZE result (0 = ok), informational
 static void nvp_init(int gpu_index) {
     fd_ctl = open("/dev/nvidiactl", O_RDWR | O_CLOEXEC);
     fd_uvm = open("/dev/nvidia-uvm", O_RDWR | O_CLOEXEC);
@@ -226,7 +227,9 @@ static void nvp_init(int gpu_index) {
     UVM_INIT ui = {0};
     if (uvm(UVM_INITIALIZE, &ui, &ui.rmStatus)) DIE("UVM_INITIALIZE");
     UVM_MMINIT mi = { .uvmFd = fd_uvm };
-    if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) DIE("UVM_MM_INITIALIZE (status 0x%x)", mi.rmStatus);
+    // UVM_MM_INITIALIZE is optional here: on 550.163.01 it returns status 0x10006 and every engine
+    // works regardless (we never use UVM-managed memory). Record the status, don't fail on it.
+    if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) g_uvm_mm_status = mi.rmStatus ? mi.rmStatus : 0xffffffffu;
     static card_info_t ci[64];
     if (ioctl(fd_ctl, ESC_CARD_INFO, ci) < 0) DIE("CARD_INFO");
     int found = 0, idx = 0; u32 gpu_id = 0;

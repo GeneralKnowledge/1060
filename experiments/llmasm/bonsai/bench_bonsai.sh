@@ -14,9 +14,7 @@ SERVER=$(tool llama-server)
 echo "model: $MODEL | prompt ids: $TOKS | gen $NGEN | $ROUNDS rounds x $RUNS timed runs (+1 warm-up) per engine"
 echo "llama-server: $SERVER"
 nvidia-smi --query-gpu=name,driver_version,clocks.sm,clocks.mem,power.draw,temperature.gpu --format=csv,noheader
-if [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] && [ -z "$FORCE" ]; then
-  nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
-  echo "GPU busy (see above); rerun with FORCE=1 if that is fine"; exit 1; fi
+. "$HERE/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
 OURS=(); LLAMA=(); OUR_IDS=""; LLAMA_IDS=""
 for r in $(seq 1 "$ROUNDS"); do

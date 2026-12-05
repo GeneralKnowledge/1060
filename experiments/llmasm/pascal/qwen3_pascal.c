@@ -391,6 +391,9 @@ int main(int argc, char **argv) {
 
     printf("[qwen3] prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
     printf("[qwen3] decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
+    printf("[qwen3] argmax per position:");
+    for (u32 i = 0; i < np - 1 + n_gen; i++) printf("%s%u", i ? "," : " ", host_out[i]);
+    printf("\n");
     printf("[qwen3] generated:");
     for (u32 i = np - 1; i < np - 1 + n_gen; i++) printf("%s%u", i == np - 1 ? " " : ",", host_out[i]);
     printf("\n");

@@ -3,6 +3,11 @@
 whether qwen3_pascal's output is right when it differs from llama.cpp's.
 
     python3 ref_generate.py MODEL.gguf 9707,11,1879,0 [n_gen=16] [our_ids]
+    python3 ref_generate.py --forced MODEL.gguf SEQ OUR_ARGMAX     # teacher-forced comparison
+
+--forced: run the reference over the fixed token sequence SEQ and compare its argmax at every
+position with OUR_ARGMAX (qwen3_pascal's "argmax per position" for the same SEQ as prompt).
+This avoids one near-tie sending the two runs down different texts.
 
 our_ids: comma-separated ids from qwen3_pascal ("generated:" line). The script prints the first
 position where they differ and the reference's top-2 logit gap there (a small gap = a near-tie,
@@ -16,10 +21,16 @@ from check_ref import Model, lm_logits, rmsnorm, rope_neox
 
 
 def main():
-    m = Model(sys.argv[1])
-    prompt = [int(t) for t in sys.argv[2].split(",")]
-    n_gen = int(sys.argv[3]) if len(sys.argv) > 3 else 16
-    ours = [int(t) for t in sys.argv[4].split(",")] if len(sys.argv) > 4 and sys.argv[4] else None
+    forced = sys.argv[1] == "--forced"
+    args = sys.argv[2:] if forced else sys.argv[1:]
+    m = Model(args[0])
+    prompt = [int(t) for t in args[1].split(",")]
+    if forced:
+        ours = [int(t) for t in args[2].split(",")]
+        n_gen = 1
+    else:
+        n_gen = int(args[2]) if len(args) > 2 else 16
+        ours = [int(t) for t in args[3].split(",")] if len(args) > 3 and args[3] else None
     g = m.meta.get
     L, D = g("qwen3.block_count"), g("qwen3.embedding_length")
     H, KV = g("qwen3.attention.head_count"), g("qwen3.attention.head_count_kv")
@@ -39,6 +50,7 @@ def main():
     Vc = [[] for _ in range(L)]
     seq = list(prompt)
     gen, gaps = [], []
+    all_top, all_gap = [], []
     for pos in range(len(prompt) - 1 + n_gen):
         x = m.row("token_embd.weight", seq[pos]).astype(np.float32)
         for l in range(L):
@@ -62,6 +74,15 @@ def main():
             h = rmsnorm(x, w(l, "ffn_norm.weight"), eps).astype(np.float32)
             gt, up = w(l, "ffn_gate.weight") @ h, w(l, "ffn_up.weight") @ h
             x = x + w(l, "ffn_down.weight") @ (gt / (1 + np.exp(-gt)) * up)
+        if forced:
+            logits = lm_logits(m, out_name, rmsnorm(x, m.get("output_norm.weight"), eps).astype(np.float32), V, D)
+            top = np.argsort(-logits)[:2]
+            all_top.append(int(top[0]))
+            all_gap.append(float(logits[top[0]] - logits[top[1]]))
+            o = ours[pos] if pos < len(ours) else -1
+            flag = "" if o == all_top[-1] else f"   <-- ours {o}"
+            print(f"  pos {pos}: ref {all_top[-1]} gap {all_gap[-1]:.3f}{flag}", flush=True)
+            continue
         if pos >= len(prompt) - 1:
             logits = lm_logits(m, out_name, rmsnorm(x, m.get("output_norm.weight"), eps).astype(np.float32), V, D)
             top = np.argsort(-logits)[:2]
@@ -70,6 +91,13 @@ def main():
             gaps.append(float(logits[top[0]] - logits[top[1]]))
             seq.append(nxt)
             print(f"  pos {pos}: {nxt} (gap to 2nd {gaps[-1]:.3f})", flush=True)
+    if forced:
+        n = min(len(ours), len(all_top))
+        bad = [i for i in range(n) if ours[i] != all_top[i]]
+        near = [i for i in bad if all_gap[i] < 0.5]
+        print(f"FORCED: {n - len(bad)}/{n} positions agree with fp32; {len(bad)} differ, {len(near)} of them near-ties (gap < 0.5): "
+              + ", ".join(f"pos {i} gap {all_gap[i]:.3f}" for i in bad))
+        return
     print("reference ids:", ",".join(map(str, gen)))
     if ours:
         n = min(len(ours), len(gen))

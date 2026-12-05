@@ -37,12 +37,25 @@ else
   kaggle kernels push -p "$STAGE"
 fi
 echo "pushed $USER_/$SLUG on $ACC; waiting up to 30 min"
+done_=""
 for i in $(seq 1 90); do
   st=$(kaggle kernels status "$USER_/$SLUG" 2>&1 | tail -1); echo "  $st"
-  case "$st" in *COMPLETE*|*ERROR*|*CANCEL*|*complete*|*error*|*cancel*) break ;; esac
+  case "$st" in *COMPLETE*|*complete*) done_=complete; break ;; *ERROR*|*CANCEL*|*error*|*cancel*) done_=failed; break ;; esac
   sleep 20
 done
+if [ -z "$done_" ]; then
+  echo "TIMEOUT: no final state after 30 min (still queued or running on Kaggle)."
+  echo "Fetch later: kaggle kernels status $USER_/$SLUG && kaggle kernels output $USER_/$SLUG -p $PWD/out/$SLUG"
+  exit 3
+fi
 OUT=out/$SLUG; rm -rf "$OUT"; mkdir -p "$OUT"
-kaggle kernels output "$USER_/$SLUG" -p "$OUT" >/dev/null 2>&1 || true
-echo "=== output in $PWD/$OUT"; ls "$OUT"
-cat "$OUT"/probe.log 2>/dev/null || cat "$OUT"/*.log 2>/dev/null | tail -120
+if ! kaggle kernels output "$USER_/$SLUG" -p "$OUT"; then echo "FAILED: could not download the run's output"; exit 4; fi
+echo "=== run $done_; output in $PWD/$OUT"; ls "$OUT"
+LOG="$OUT/$WHAT.log"
+if [ ! -s "$LOG" ]; then
+  echo "FAILED: $LOG missing or empty; Kaggle's own log follows if present"
+  { cat "$OUT"/*.log 2>/dev/null | tail -120; } || true
+  exit 5
+fi
+cat "$LOG"
+[ "$done_" = complete ] || { echo "Kaggle reports the run failed"; exit 6; }

@@ -111,7 +111,13 @@ int main(int argc, char **argv) {
     if (fd_uvm >= 0) {
         UVM_INIT ui = {0};
         if (ioctl(fd_uvm, UVM_INITIALIZE, &ui) < 0 || ui.rmStatus) { last_status = ui.rmStatus; BAD("UVM_INITIALIZE"); }
-        else { UVM_MMINIT mi = { .uvmFd = fd_uvm }; ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi); OK("UVM initialized (mm init 0x%x)", mi.rmStatus); }
+        else {
+            OK("UVM_INITIALIZE");
+            // libcuda/tinygrad/llm.asm treat MM_INITIALIZE as optional, so a failure here is reported but not fatal
+            UVM_MMINIT mi = { .uvmFd = fd_uvm };
+            if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) { last_status = mi.rmStatus; BAD("UVM_MM_INITIALIZE"); }
+            else OK("UVM_MM_INITIALIZE");
+        }
     }
 
     static card_info_t ci[64];

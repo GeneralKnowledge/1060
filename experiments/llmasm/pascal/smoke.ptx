@@ -1,0 +1,16 @@
+.version 7.0
+.target sm_61
+.address_size 64
+.visible .entry smoke(.param .u64 out, .param .u32 base)
+{
+  .reg .u32 %r<4>;
+  .reg .u64 %rd<4>;
+  ld.param.u64 %rd1, [out];
+  ld.param.u32 %r1, [base];
+  mov.u32 %r2, %tid.x;
+  mad.lo.u32 %r3, %r2, 3, %r1;
+  mul.wide.u32 %rd2, %r2, 4;
+  add.u64 %rd3, %rd1, %rd2;
+  st.global.u32 [%rd3], %r3;
+  ret;
+}

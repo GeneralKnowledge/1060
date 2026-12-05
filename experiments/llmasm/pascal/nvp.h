@@ -247,8 +247,12 @@ static void nvp_init(int gpu_index) {
     if (!gpu_alloc(4u << 20, 1, 0, 0, 0, &hNotifier)) DIE("error notifier");
     CHANALLOC ch; memset(&ch, 0, sizeof ch);
     ch.hObjectError = hNotifier; ch.hObjectBuffer = hGpfifoMem; ch.gpFifoOffset = gpfifo; ch.gpFifoEntries = 0x10000;
-    ch.hVASpace = hVASpace; ch.engineType = 1;     // USERD left to RM (client USERD is not polled on Pascal)
-    if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("PASCAL_CHANNEL_GPFIFO_A");
+    ch.engineType = 1;     // USERD left to RM (client USERD is not polled on Pascal)
+    // the channel takes its VA space from the channel group; passing hVASpace too is NV_ERR_INVALID_ARGUMENT
+    if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) {
+        ch.hVASpace = hVASpace;
+        if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("PASCAL_CHANNEL_GPFIFO_A");
+    }
     g_cls = PASCAL_COMPUTE_B;
     if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) { g_cls = PASCAL_COMPUTE_A; if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) DIE("compute class"); }
     UVM_REGCH rc = { .rmCtrlFd = fd_ctl, .hClient = hRoot, .hChannel = hChan, .base = bump(&low_va, 0x4000000, 0x1000), .length = 0x4000000 };

@@ -905,3 +905,6 @@ extern "C" __global__ void k_spec_draft2(State *st) {
     for (int c = 0; c < 4; c++) st->bestm[c] = 0;
     if (st->pos + 2 >= st->n_prompt) st->vtok[2] = d2;
 }
+
+// PTQ1_0 mat-vec (27B fully on the GPU, hetero thread)
+#include "ptq1_kernels.cuh"

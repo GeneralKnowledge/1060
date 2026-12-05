@@ -908,3 +908,4 @@ extern "C" __global__ void k_spec_draft2(State *st) {
 
 // PTQ1_0 mat-vec (27B fully on the GPU, hetero thread)
 #include "ptq1_kernels.cuh"
+#include "prefill_kernels.cuh"

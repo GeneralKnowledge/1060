@@ -337,6 +337,14 @@ int main(int argc, char **argv) {
     u64 convst = zeros((u64)NREC * 3 * CC * 4), Sst = zeros((u64)NREC * NVH * 128 * 128 * 4);
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
+    // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
+    u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 0;
+    u64 pxT = 0, phn = 0, pxq = 0, pxf = 0, pbig = 0, pcv = 0, patt = 0, pq = 0, ptok = 0;
+    if (PF == 8 || PF == 16) {
+        u32 AW = DIN > H * HD ? DIN : H * HD;
+        pxT = zeros((u64)PF * D * 4); phn = zeros((u64)PF * D * 4); pxq = zeros((u64)PF * BIG); pxf = zeros((u64)PF * (BIG / 32) * 8 + 16);
+        pbig = zeros((u64)PF * BIG * 4); pcv = zeros((u64)PF * CC * 4); patt = zeros((u64)PF * AW * 4); pq = zeros((u64)PF * H * HD * 4); ptok = zeros(256);
+    }
     struct State *st = calloc(1, sizeof(struct State) + 16);
     u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     u32 *host_out = nvp_sys(4u << 14); u64 host_out_va = (u64)(uintptr_t)host_out;
@@ -626,6 +634,75 @@ int main(int argc, char **argv) {
     prof_patch_variant(&PB, lb, launches, &QP);   // BONSAI_PB_VARIANT (prof.h), off by default
     printf("[bonsai] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
 
+    // ---- BONSAI_PREFILL=8|16: prompt tokens 0..np-2 in passes of T columns through a Q2_0 dp4a GEMM
+    // (prefill_kernels.cuh), writing the one-token path's conv/DeltaNet state and KV cache directly; the
+    // last prompt token and decode then run on the token pushbuffer as before. Segment 0 = a pass of T,
+    // segment 1 = the remainder pass (np - 1) % T.
+    u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
+    if (PF) {
+        if (WT != 42 || (PF != 8 && PF != 16)) DIE("BONSAI_PREFILL=%u: 8 or 16, Q2_0 models only", PF);
+        u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
+        u32 QR = H * 2 * HD + 2 * KV * HD;
+        int pl = 0;   // prefill launches per pass
+        #define LP_(k, gx, gy, bx, sh) do { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p.b, p.n); pl++; } while (0)
+        #define PFPREP(src, stride, w, n, swiglu) do { u32 _n = (n), _u = HB ? HB : 32, _c = 0; \
+            for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
+            if (!_c || ((w) && _c != _n)) DIE("prefill prep for width %u", _n); \
+            p = (params_t){0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, pxq); P_u64(&p, pxf); \
+            P_u64(&p, (w) ? phn : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
+            { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); LP_("k_prep_cols2", _n / _c * _g, T, 1024, 0); } \
+              else LP_("k_prep_cols", _n / _c, T, 1024, 0); } } while (0)
+        #define PGEMM(m, yv, add) do { if ((m).K % 128) DIE("prefill GEMM: K %u not a multiple of 128", (m).K); \
+            p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, pxq); P_u64(&p, pxf); P_u64(&p, yv); \
+            P_u32(&p, (m).rows); P_u32(&p, (m).K); P_u32(&p, T); \
+            LP_(PF == 16 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
+        for (int sg = 0; sg < 2; sg++) {
+            if (!pf_cnt[sg]) continue;
+            u32 T = pf_T[sg]; pl = 0;
+            pf_beg[sg] = PB.n;
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, ptok); P_u32(&p, T); LP_("k_pf_tokens", 1, 1, 64, 0);
+            p = (params_t){0}; P_u64(&p, ptok); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
+            P_u64(&p, pxT); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LP_("k_embed_cols", 1, T, 1024, 0);
+            u32 ri3 = 0, ai3 = 0;
+            for (u32 l = 0; l < L; l++) {
+                layer_t *y = &Ly[l];
+                PFPREP(pxT, D, y->an, D, 0);
+                PGEMM(y->in, pbig, 0);
+                if (y->rec) {
+                    u32 R = CC + DIN;
+                    p = (params_t){0}; P_u64(&p, pbig); P_u32(&p, R); P_u64(&p, convst + (u64)ri3 * 3 * CC * 4); P_u64(&p, y->conv_w); P_u64(&p, pcv);
+                    P_u32(&p, CC); P_u32(&p, T); LP_("k_conv_pf", (CC + 255) / 256, 1, 256, 0);
+                    p = (params_t){0}; P_u64(&p, pcv); P_u32(&p, CC); P_u64(&p, phn); P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
+                    P_u64(&p, Sst + (u64)ri3 * NVH * 128 * 128 * 4); P_u64(&p, pbig + (u64)CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, patt);
+                    P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, T); LP_("k_delta_pf", NVH, 1, 512, 0);
+                    PFPREP(patt, DIN, 0, DIN, 0);
+                    ri3++;
+                } else {
+                    u64 kcl = kc + ai3 * kvl, vcl = vc + ai3 * kvl;
+                    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pbig); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, pq);
+                    P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
+                    LP_("k_qk_rope_cols", H + KV, T, 256, 0);
+                    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pq); P_u64(&p, pbig); P_u32(&p, QR); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, patt);
+                    P_u32(&p, H); P_u32(&p, KV); LP_("k_attn_cols", H, T, 256, max_ctx * 4);
+                    PFPREP(patt, H * HD, 0, H * HD, 0);
+                    ai3++;
+                }
+                PGEMM(y->out, pxT, 1);
+                PFPREP(pxT, D, y->pn, D, 0);
+                PGEMM(y->gu, pbig, 0);
+                PFPREP(pbig, 2 * F, 0, F, 1);
+                PGEMM(y->down, pxT, 1);
+            }
+            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LP_("k_pf_advance", 1, 1, 32, 0);
+            pf_end[sg] = PB.n;
+            printf("[bonsai] prefill pass of %u tokens: %d launches, %u dwords; %u such pass%s\n", T, pl, pf_end[sg] - pf_beg[sg], pf_cnt[sg], pf_cnt[sg] > 1 ? "es" : "");
+        }
+        prof_patch_range(&PB, pf_beg[pf_cnt[0] ? 0 : 1], PB.n, &QP);   // same constant-invalidate default as the token pushbuffer
+        wmb();
+    }
+    #define PF_SUBMIT() do { for (u32 _i = 0; _i < pf_cnt[0]; _i++) nvp_submit(&PB, pf_beg[0], pf_end[0]); \
+                             if (pf_cnt[1]) nvp_submit(&PB, pf_beg[1], pf_end[1]); } while (0)
+
     const char *prof = getenv("BONSAI_PROFILE");
     if (prof) {   // warm up on the prompt + up to 16 decode tokens, then profile (see prof.h)
         u32 b0 = SEQ, warm = n_gen > 24 ? 16 : (u32)n_gen / 3;
@@ -644,9 +721,12 @@ int main(int argc, char **argv) {
         // cache build up), then dump the last prompt token launch by launch
         if (np > 1) {
             u32 b0 = SEQ;
+            if (PF) { PF_SUBMIT(); PB.n = 0; run_now(0); }   // prefix through the batched prefill
+            else {
             for (u32 i = 0; i + 1 < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
             nvp_wait(SEM, b0 + np - 1, 60.0, "prefix");
             SEQ = b0 + np - 1;
+            }
         }
         for (int i = 0; i < launches; i++) {
             nvp_submit(&PB, lb[i], lb[i + 1]);
@@ -678,13 +758,15 @@ int main(int argc, char **argv) {
             *SEM = 0; wmb();
         }
         double tp0 = now_s();
-        for (u32 i = 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        if (PF) PF_SUBMIT();
+        for (u32 i = PF ? np - 1 : 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np, 120.0, "prefill");
         double tp1 = now_s();
         for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np + n_gen, 600.0, "decode");
         double tp2 = now_s();
-        printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
+        if (PF) printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, batched prefill T=%u + last token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0), PF);
+        else printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
         printf("[bonsai] run %d: decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", rep + 1, n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
         if (rep == 0) memcpy(first, host_out, 4 * (np + n_gen)); else same &= !memcmp(first, host_out, 4 * (np - 1 + n_gen));
     }

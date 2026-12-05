@@ -213,13 +213,20 @@ static void nvp_init(int gpu_index) {
     char ver[64] = {0};
     { FILE *pv = popen("sed -n 's/.*Kernel Module *\\(for [^ ]* \\)\\?\\([0-9][0-9.]*\\).*/\\2/p' /proc/driver/nvidia/version | head -1", "r");
       if (pv) { if (fgets(ver, sizeof ver, pv)) ver[strcspn(ver, "\n")] = 0; pclose(pv); } }
+    // ABI guard: the RM/UVM structs above are hand-written for these drivers only. A raw-ioctl engine
+    // must not guess on an unknown ABI, so anything else stops here (NVP_ALLOW_UNTESTED_DRIVER=1 overrides).
+    { static const char *tested[] = {"550.163.01"};
+      int ok = 0; for (unsigned i = 0; i < sizeof tested / sizeof *tested; i++) ok |= !strcmp(ver, tested[i]);
+      if (!ok && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
+          DIE("driver '%s' is untested (nvp.h is checked against 550.163.01 only); set NVP_ALLOW_UNTESTED_DRIVER=1 to try anyway", ver); }
     rm_api_version_t rv = { .cmd = 0 }; memcpy(rv.ver, ver, sizeof rv.ver - 1);
-    ioctl(fd_ctl, ESC_CHECK_VERSION, &rv);
+    if (ioctl(fd_ctl, ESC_CHECK_VERSION, &rv) < 0 || rv.reply != 1)   // NV_RM_API_VERSION_REPLY_RECOGNIZED
+        DIE("RM API version check failed for '%s' (reply %u)", ver, rv.reply);
     if (!(hRoot = rm_alloc(0, NV01_ROOT_CLIENT, NULL, 0))) DIE("root client");
     UVM_INIT ui = {0};
     if (uvm(UVM_INITIALIZE, &ui, &ui.rmStatus)) DIE("UVM_INITIALIZE");
     UVM_MMINIT mi = { .uvmFd = fd_uvm };
-    ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi);
+    if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) DIE("UVM_MM_INITIALIZE (status 0x%x)", mi.rmStatus);
     static card_info_t ci[64];
     if (ioctl(fd_ctl, ESC_CARD_INFO, ci) < 0) DIE("CARD_INFO");
     int found = 0, idx = 0; u32 gpu_id = 0;
@@ -258,6 +265,10 @@ static void nvp_init(int gpu_index) {
         ch.hVASpace = hVASpace;
         if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("PASCAL_CHANNEL_GPFIFO_A");
     }
+    // GPU guard: Pascal only (NV2080_CTRL_CMD_MC_GET_ARCH_INFO architecture 0x130 = GP100 family).
+    { struct { u32 arch, impl, rev; u8 subrev, pad[3]; } ai = {0};
+      if (rm_control(hSubdev, 0x20801701, &ai, sizeof ai) == 0 && ai.arch != 0x130 && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
+          DIE("GPU architecture 0x%x is not Pascal (0x130); this runtime is Pascal-only", ai.arch); }
     g_cls = PASCAL_COMPUTE_B;
     if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) { g_cls = PASCAL_COMPUTE_A; if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) DIE("compute class"); }
     UVM_REGCH rc = { .rmCtrlFd = fd_ctl, .hClient = hRoot, .hChannel = hChan, .base = bump(&low_va, 0x4000000, 0x1000), .length = 0x4000000 };

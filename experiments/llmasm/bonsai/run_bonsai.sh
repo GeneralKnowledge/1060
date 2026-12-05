@@ -1,6 +1,7 @@
 #!/bin/bash
 # Step 3 on the laptop: Ternary-Bonsai (Qwen3.5, Q2_0) on the no-CUDA Pascal engine vs llama.cpp CUDA.
-#   CHECK=1   token 0 launch by launch, x after every layer vs the fp32 NumPy reference (~1-3 min CPU)
+#   CHECK=1   last prompt token launch by launch (earlier ones build DeltaNet/conv/KV state), x after every
+#             layer vs the fp32 NumPy reference; fails on NaN, >1% error or a different argmax (~2-5 min CPU)
 #   default   generate NGEN tokens, print text, tok/s; then llama.cpp greedy ids + llama-bench tg128
 #   SKIP_LLAMA=1 skips llama.cpp. MODEL=... picks the GGUF (default 9B Q2_0). No sudo, no downloads.
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -23,11 +24,11 @@ START=$(date +%s)
 xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
 if [ -n "$CHECK" ]; then
   rm -f "$HERE/bonsai_dump.bin"
-  BONSAI_DUMP="$HERE/bonsai_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "${TOKS%%,*}" 1 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_check.log"
+  BONSAI_DUMP="$HERE/bonsai_dump.bin" timeout 600 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" 1 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_check.log"
   [ -f "$HERE/bonsai_dump.bin" ] || { echo "engine stopped before dumping (see above)"; xid; exit 1; }
-  GA=$(grep -o 'token 0 argmax [0-9]*' "$HERE/bonsai_check.log" | awk '{print $4}')
-  ( cd "$HERE" && python3 check_layers.py "$MODEL" "$HERE/bonsai_dump.bin" "${TOKS%%,*}" "$GA" )
-  xid; exit 0
+  GA=$(grep -o 'argmax [0-9]*; dumped' "$HERE/bonsai_check.log" | awk '{print $2}' | tr -d ';')
+  ( cd "$HERE" && python3 check_layers.py "$MODEL" "$HERE/bonsai_dump.bin" "$TOKS" "$GA" ); RC=$?
+  xid; exit $RC
 fi
 timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 2>&1 | tr "\r" "\n" | tee "$HERE/bonsai_run.log" | grep -E 'layers|hadamard|uploaded in|pushbuffer|prompt|decode|generated|FAIL|nvp|DIE|error'
 xid

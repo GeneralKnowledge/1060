@@ -4,7 +4,7 @@
 // whose dynamic inputs (token, pos) live in VRAM, so N tokens are N GPFIFO entries.
 //
 // Usage: bonsai_pascal MODEL.gguf bonsai_kernels.cubin "tok,tok,..." [n_gen=128] [max_ctx=1024]
-// BONSAI_DUMP=file: run token 0 launch by launch and dump x after the embedding and each layer
+// BONSAI_DUMP=file: run the prompt's last token launch by launch (earlier tokens normally) and dump x after the embedding and each layer
 // (check_layers.py compares them with ref_qwen35.py).
 #include "../pascal/nvp.h"
 #include <sys/mman.h>
@@ -340,6 +340,14 @@ int main(int argc, char **argv) {
         FILE *df = fopen(dump, "wb"); if (!df) DIE("open %s", dump);
         u32 hdr[4] = {0x42534e44, D, L, 0}; fwrite(hdr, 4, 4, df);
         float *xb = malloc(D * 4); int li = 0;
+        // multi-token check: run the first np-1 tokens normally (recurrent state, conv state and KV
+        // cache build up), then dump the last prompt token launch by launch
+        if (np > 1) {
+            u32 b0 = SEQ;
+            for (u32 i = 0; i + 1 < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+            nvp_wait(SEM, b0 + np - 1, 60.0, "prefix");
+            SEQ = b0 + np - 1;
+        }
         for (int i = 0; i < launches; i++) {
             nvp_submit(&PB, lb[i], lb[i + 1]);
             PB.n = 0; run_now(0);
@@ -349,20 +357,38 @@ int main(int argc, char **argv) {
             }
         }
         fclose(df);
-        printf("[bonsai] token 0 argmax %u; dumped x after embedding + %d layers to %s\n", host_out[0], li, dump);
+        printf("[bonsai] position %u argmax %u; dumped x after embedding + %d layers to %s\n", np - 1, host_out[np - 1], li, dump);
         return 0;
     }
 
+    // BONSAI_REPEAT=n: run prompt + decode n times in this process (state reset in between), so the
+    // first run warms clocks and caches and the later ones are steady-state measurements
+    int repeat = getenv("BONSAI_REPEAT") ? atoi(getenv("BONSAI_REPEAT")) : 1; if (repeat < 1) repeat = 1;
     u32 base = SEQ;
-    double tp0 = now_s();
-    for (u32 i = 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
-    nvp_wait(SEM, base + np, 120.0, "prefill");
-    double tp1 = now_s();
-    for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
-    nvp_wait(SEM, base + np + n_gen, 600.0, "decode");
-    double tp2 = now_s();
-    printf("[bonsai] prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
-    printf("[bonsai] decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
+    u32 *first = malloc(4 * (np + n_gen)); int same = 1;
+    for (int rep = 0; rep < repeat; rep++) {
+        if (rep) {   // reset recurrent state, conv state and State (KV entries are overwritten by position)
+            SEQ = base + np + n_gen;
+            u64 sz[2] = {(u64)NREC * 3 * CC * 4, (u64)NREC * NVH * 128 * 128 * 4}; u64 va[2] = {convst, Sst};
+            for (int b = 0; b < 2; b++) { u64 chunk = 1 << 20; void *z = calloc(1, chunk);
+                for (u64 o = 0; o < sz[b]; o += chunk) { copy_to_gpu(va[b] + o, z, sz[b] - o < chunk ? ((sz[b] - o + 15) & ~15ull) : chunk); }
+                free(z); }
+            st->token = st->prompt[0]; st->pos = 0; st->best = 0;
+            copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
+            *SEM = 0; wmb();
+        }
+        double tp0 = now_s();
+        for (u32 i = 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        nvp_wait(SEM, base + np, 120.0, "prefill");
+        double tp1 = now_s();
+        for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        nvp_wait(SEM, base + np + n_gen, 600.0, "decode");
+        double tp2 = now_s();
+        printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
+        printf("[bonsai] run %d: decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", rep + 1, n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
+        if (rep == 0) memcpy(first, host_out, 4 * (np + n_gen)); else same &= !memcmp(first, host_out, 4 * (np - 1 + n_gen));
+    }
+    if (repeat > 1) printf("[bonsai] %d runs, token ids %s\n", repeat, same ? "identical in every run" : "DIFFER between runs");
     printf("[bonsai] argmax per position:");
     for (u32 i = 0; i < np - 1 + n_gen; i++) printf("%s%u", i ? "," : " ", host_out[i]);
     printf("\n[bonsai] generated:");

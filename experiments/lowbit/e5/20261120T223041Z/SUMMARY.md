@@ -14,8 +14,10 @@ The sweep folder written by `e4_run.sh offload` was moved here as `offload_sweep
 | Build time | **1,060 s (17.7 min)**, clean, 4 compiler warnings, no RAM pressure |
 | Version | `0.7.0-dev (build 12128, commit d7b289683)` |
 
-The PTQ1_0 CUDA path in the source has a generic `vec_dot_ptq1_0_q8_1` kernel, which uses dp4a and so works on Pascal. It also has a faster mmvq path that is gated
-to Turing or newer (`mmvq.cu:329`), which the 1060 does not get.
+The PTQ1_0 CUDA path in the source has a generic `vec_dot_ptq1_0_q8_1` kernel, which uses dp4a and so works on Pascal. (Correction, 2026-12-05: this note
+first said a faster mmvq path is gated to Turing or newer at `mmvq.cu:329`. That check only limits how many columns use mat-vec on Turing and newer cards. For one-token
+decode, Pascal runs the same PTQ1_0 mat-vec kernel and activation layout as Ada. From the ngl sweep below, the GPU part reads weights at about 64 GB/s, roughly a third of
+the card's bandwidth, so the kernel is still the bottleneck on Pascal.)
 
 ## Kernel tests (`test-backend-ops -b CUDA0`, fork binaries)
 
@@ -99,7 +101,7 @@ Median generation was **8.68 tok/s**, with 2 cap hits and no loops.
 | Target ≥ 8 tok/s | **Met only at ngl 62** (8.77 bench, 8.68 in the server eval), which is at the VRAM limit. At the robust setting (ngl 58) it is 7.1 tok/s, **below target**. |
 
 PTQ1_0 is the better 27B format on this card: it uses 22 % less disk and RAM, is up to 1.7× faster to generate, and its outputs match. The ≥ 8 tok/s target is
-only reached with no VRAM margin, so the remaining gap would have to come from a smaller context, a quantized KV cache or the Turing-only mmvq path, which this
+only reached with no VRAM margin, so the remaining gap would have to come from a smaller context, a quantized KV cache or a faster Pascal mat-vec kernel (see the correction above), which this
 GPU can't use. Prompt processing (41–50 tok/s) is slower than Q2_0's 59 because the generic Pascal PTQ1_0 kernel is more expensive per weight.
 
 ## Deviations

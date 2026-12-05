@@ -244,7 +244,7 @@ int main(int argc, char **argv) {
                     u64 i = (u64)c * rows + r;
                     if (c >= gv[v].nc) { if (y[i] != init[i]) untouched_bad++; continue; }
                     double want = gref[i] + (gv[v].add ? init[i] : 0);
-                    double e = fabs(y[i] - want) / (1e-3 + fabs(want)); if (e > worst) worst = e;
+                    double e = fabs(y[i] - want) / (1e-3 + fabs(gref[i]) + fabs(want)); if (e > worst) worst = e;   // add: the sum may cancel
                 }
                 QP.used = 0;
                 for (int i = 0; i < reps; i++) launch(gv[v].k, gx2, 256, &p);

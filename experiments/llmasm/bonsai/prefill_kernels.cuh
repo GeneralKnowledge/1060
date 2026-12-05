@@ -14,11 +14,9 @@
 template <int TT, int MODE>   // MODE 0: y = Wx, 1: y += Wx
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
-    __shared__ float red[GEMM_ROWS * TT];
-    const int R = 2;
-    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, nw = blockDim.x >> 5;
-    for (int i = threadIdx.x; i < GEMM_ROWS * TT; i += blockDim.x) red[i] = 0.f;
-    __syncthreads();
+    const int R = 2, NW = 8;   // block = 256 threads
+    __shared__ float red[NW][R * TT][32];   // per-warp partials, lane fastest: conflict-free (TT 16: 32 KB)
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, nw = NW;
     int nb = K >> 6, np2 = nb >> 1;
     int p0 = warp * np2 / nw, p1 = (warp + 1) * np2 / nw;
     int rbase = blockIdx.x * GEMM_ROWS + lane * R;
@@ -66,17 +64,23 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
             }
         }
     }
+    // (the first version added the partials with shared-memory float atomics, all 32 lanes on one
+    //  bank: correct but 10-20x slower than the GEMV)
     #pragma unroll
     for (int r = 0; r < R; r++)
         #pragma unroll
         for (int c = 0; c < TT; c++)
-            if (c < nc) atomicAdd(&red[(lane * R + r) * TT + c], acc[r][c]);
+            red[warp][r * TT + c][lane] = acc[r][c];
     __syncthreads();
-    for (int i = threadIdx.x; i < GEMM_ROWS * TT; i += blockDim.x) {
-        int lr = i / TT, c = i % TT, row = blockIdx.x * GEMM_ROWS + lr;
+    for (int i = threadIdx.x; i < R * TT * 32; i += blockDim.x) {
+        int ln = i & 31, rc = i >> 5, r = rc / TT, c = rc % TT;
+        int row = blockIdx.x * GEMM_ROWS + ln * R + r;
         if (row < rows && c < nc) {
-            if (MODE == 0) y[(size_t)c * rows + row] = red[i];
-            else y[(size_t)c * rows + row] += red[i];
+            float v = 0.f;
+            #pragma unroll
+            for (int w = 0; w < NW; w++) v += red[w][rc][ln];
+            if (MODE == 0) y[(size_t)c * rows + row] = v;
+            else y[(size_t)c * rows + row] += v;
         }
     }
 }

@@ -1,15 +1,17 @@
 #!/bin/bash
 # Step 2 on the laptop: Qwen3-0.6B Q8_0 on the no-CUDA Pascal path vs llama.cpp CUDA, same GGUF.
 # Downloads Qwen3-0.6B-Q8_0.gguf (~640 MB) once. No sudo; nothing persists on the GPU.
-set -e
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/qwen3-0.6b/Qwen3-0.6B-Q8_0.gguf}
-BIN=${LLAMA_BIN:-$(ls -d $HOME/1060/backends/builds/*/build/bin 2>/dev/null | while read d; do [ -x "$d/llama-bench" ] && [ -x "$d/llama-tokenize" ] && echo "$d"; done | head -1)}
+# find each llama.cpp tool in any of our builds (the pinned build only has some targets)
+tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
+BENCH=$(tool llama-bench); TOKENIZE=$(tool llama-tokenize); SIMPLE=$(tool llama-simple); COMPLETION=$(tool llama-completion); CLI=$(tool llama-cli)
 GGUF_PY=${GGUF_PY:-$(ls -d $HOME/1060/backends/*/gguf-py $HOME/1060/backends/*/*/gguf-py $HOME/1060/backends/src/*/gguf-py 2>/dev/null | head -1)}
 export GGUF_PY
 PROMPT=${PROMPT:-"Once upon a time, in a small village by the sea,"}
 NGEN=${NGEN:-128}
-echo "llama.cpp bin: $BIN"; echo "gguf-py: $GGUF_PY"
+echo "llama-bench: $BENCH | tokenize: $TOKENIZE | simple: $SIMPLE | completion: $COMPLETION | cli: $CLI"; echo "gguf-py: $GGUF_PY"
 if [ ! -f "$MODEL" ]; then
   mkdir -p "$(dirname "$MODEL")"
   curl -L --fail -o "$MODEL.part" https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf && mv "$MODEL.part" "$MODEL"
@@ -17,18 +19,22 @@ fi
 nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu,clocks.sm,clocks.mem,power.draw --format=csv
 nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_pascal" "$HERE/qwen3_pascal.c"
-TOKS=$("$BIN/llama-tokenize" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
+if [ -n "$TOKENIZE" ]; then TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] '); fi
+if [ -z "$TOKS" ]; then PROMPT="Hello, world!"; TOKS="9707,11,1879,0"; echo "(no llama-tokenize: using the known ids of \"$PROMPT\")"; fi
 echo "prompt tokens: $TOKS"
 echo "=== no-CUDA Pascal engine (3 runs) ==="
 for i in 1 2 3; do
-  timeout 300 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" "$NGEN" 1024 | tee "$HERE/qwen3_run$i.log" | grep -E 'layers|uploaded|pushbuffer|prompt|decode'
+  timeout 300 "$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$TOKS" "$NGEN" 1024 | tee "$HERE/qwen3_run$i.log" | grep -E 'layers|uploaded|pushbuffer|prompt|decode|FAIL|nvp'
 done
 IDS=$(grep generated: "$HERE/qwen3_run1.log" | sed 's/.*generated: //')
 echo "=== our text ==="
 python3 "$HERE/detok.py" "$MODEL" "$IDS" | head -c 600; echo
 echo "=== llama.cpp greedy text (CUDA, same GGUF) ==="
-"$BIN/llama-simple" -m "$MODEL" -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800; echo
+if [ -n "$SIMPLE" ]; then "$SIMPLE" -m "$MODEL" -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800
+elif [ -n "$COMPLETION" ]; then "$COMPLETION" -m "$MODEL" -n 64 -ngl 99 --temp 0 -no-cnv -p "$PROMPT" 2>/dev/null </dev/null | head -c 800
+elif [ -n "$CLI" ]; then "$CLI" -m "$MODEL" -n 64 -ngl 99 --temp 0 -no-cnv -p "$PROMPT" 2>/dev/null </dev/null | head -c 800
+else echo "(no llama-simple/completion/cli binary found)"; fi
 echo "=== llama-bench tg$NGEN, CUDA, all layers on GPU ==="
-"$BIN/llama-bench" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 2>/dev/null | grep -E 'model|tg|---'
-"$BIN/llama-bench" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 -fa 1 2>/dev/null | grep -E 'tg'
+"$BENCH" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 2>/dev/null | grep -E 'model|tg|---'
+"$BENCH" -m "$MODEL" -ngl 99 -p 0 -n "$NGEN" -r 3 -fa 1 2>/dev/null | grep -E 'tg'
 journalctl -k -n 10 --no-pager 2>/dev/null | grep -i xid || echo "no Xid in the last kernel log lines"

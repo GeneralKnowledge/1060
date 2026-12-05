@@ -43,6 +43,16 @@ done
 IDS=$(grep generated: "$HERE/qwen3_run1.log" | sed 's/.*generated: //')
 echo "=== our text ==="
 python3 "$HERE/detok.py" "$MODEL" "$IDS" | head -c 600; echo
+if [ -n "$REF" ]; then
+  echo "=== fp32 NumPy greedy reference, first ${REF_N:-16} tokens (slow: ~5-10 s per token) ==="
+  ( cd "$HERE" && python3 ref_generate.py "$MODEL" "$TOKS" "${REF_N:-16}" "$IDS" 2>&1 | tail -3 ) | tee "$HERE/ref_free.log"
+  # teacher-forced: our engine and the reference read the same sequence (prompt + reference tokens)
+  RIDS=$(grep 'reference ids:' "$HERE/ref_free.log" | sed 's/reference ids: //')
+  SEQ="$TOKS,$RIDS"
+  OURS=$("$HERE/qwen3_pascal" "$MODEL" "$HERE/qwen3_kernels.cubin" "$SEQ" 1 1024 | grep 'argmax per position' | sed 's/.*position: //')
+  echo "=== teacher-forced comparison over $(echo "$SEQ" | tr ',' '\n' | wc -l) positions ==="
+  ( cd "$HERE" && python3 ref_generate.py --forced "$MODEL" "$SEQ" "$OURS" 2>&1 | tail -25 )
+fi
 if [ -z "$SKIP_LLAMA" ]; then
 echo "=== llama.cpp greedy text (CUDA, same GGUF) ==="
 if [ -n "$SIMPLE" ]; then "$SIMPLE" -m "$MODEL" -n 64 -ngl 99 "$PROMPT" 2>/dev/null | head -c 800

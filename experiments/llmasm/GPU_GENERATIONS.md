@@ -8,6 +8,9 @@ Each cell is tagged with where it comes from:
 - **[H]**: checked in NVIDIA's open-gpu-doc class headers (`classes/compute`, `classes/host`) on
   2026-12-05.
 - **[M]**: measured on our GTX 1060 (Pascal sm_61, driver 550.163.01).
+- **[T]**: measured on Kaggle's Tesla T4 (Turing sm_75, open kernel module 580.178.04) by the Kaggle
+  thread (branch claude/project-thread-8mzqqd, `experiments/llmasm/kaggle/tprobe.c`); see the
+  section below.
 - **[K]**: general knowledge (CUDA docs, mesa/tinygrad behaviour) that has not been verified here.
   Check it on the card before relying on it.
 
@@ -45,6 +48,25 @@ Each cell is tagged with where it comes from:
 | Tensor cores (mma) | – | – | – | fp16 | fp16, int8, int4 | +bf16, tf32 | +fp8 | +fp8, wgmma | +fp4 |
 | Warp scheduling | lockstep | lockstep | **lockstep**: `__shfl_sync` assumes a converged warp [K] | independent threads | independent | independent | independent | independent | independent |
 | SASS encoding | 64-bit + control words | 64-bit, 1 control word per 3 instructions | same as Maxwell [K] | 128-bit, control bits inline [K] | same | same | same | changed [K] | changed [K] |
+
+## Turing, measured on a Kaggle T4 [T] (2026-12-05)
+
+Raw sm_75 kernels ran with no libcuda on the first try. Where this differs from Pascal:
+
+| | Turing T4, driver 580.178.04 (open module) | Pascal 1060, driver 550.163.01 |
+|---|---|---|
+| Context share | async `FERMI_CONTEXT_SHARE_A` works | must be omitted (Xid 13 CLASS_SUBCH_MISMATCH) |
+| USERD | client-owned, inside the GPFIFO memory at +0x80000 | RM-owned, mapped via the channel handle |
+| Doorbell | write GPPut to USERD, then the work-submit token (from 0xc36f0108) to `TURING_USERMODE_A` + 0x90 | GPPut in USERD only |
+| QMD | v02_03: program address absolute at dwords 48/49, REGISTER_COUNT_V at dword 20 bits 8..16, min/max/target SM shared-memory config as KB/4+1 | v02_01: PROGRAM_OFFSET from SET_PROGRAM_REGION |
+| Driver constants | %ntid at c[0][0x0], %nctaid at c[0][0xc] | c[0][0x8], c[0][0x14] |
+| Param bank offset | 0x160 | 0x140 |
+| RM struct sizes | NVOS46 64, VASPACE 56, CHANNEL_ALLOC 368, GPFIFO_SCHEDULE params 3 | 56, 48, 360, 2 |
+| Kernel round trip | 23 us | 24 us |
+
+CUDA 13 cubins carry new ELF e_flags (0x6004b04), so don't parse the SM version from them; take it
+from the per-generation table instead. The struct sizes change with the driver version, not only the
+GPU, which is why `nvp.h` now refuses untested drivers.
 
 ## Bring-up order for a new card
 

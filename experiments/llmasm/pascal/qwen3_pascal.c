@@ -129,12 +129,12 @@ int main(int argc, char **argv) {
 
     nvp_init(0);
     mod_load(&M, argv[2], nvp_vram_mapped);
-    u64 lmem = nvp_vram(16u << 20);
+    u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
     QP.mem = nvp_vram_mapped(4u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 4u << 20; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
-    nvp_compute_init(&PB, lmem, 16u << 20, M.code_va);
+    nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0);
 
     // ---- weights ----

@@ -374,14 +374,18 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
 }
 
 // local memory: per warp NVP_CRS_SIZE of CRS stack + 32 threads x NVP_LOCAL_PER_THREAD, 64 warps
-// per SM, 2 SMs per TPC -> 2 MiB per TPC; a 16 MiB buffer covers up to 8 TPCs (the 1060 has 5)
+// per SM. NVP_LMEM_UNIT covers a whole TPC (2 SMs) so it is safe whether the hardware reads the
+// SET_SHADER_LOCAL_MEMORY_*THROTTLED size as per SM or per TPC; the buffer must hold 32 units
+// (the 1060 has 10 SMs / 5 TPCs). Too small a buffer lets SMs with high ids spill their stacks
+// into whatever is mapped after it.
 #define NVP_CRS_SIZE 0x800u
-#define NVP_LOCAL_PER_THREAD 448u
-#define NVP_LMEM_PER_TPC (2ull * 64 * (NVP_CRS_SIZE + 32 * NVP_LOCAL_PER_THREAD))
+#define NVP_LOCAL_PER_THREAD 64u
+#define NVP_LMEM_UNIT (2ull * 64 * (NVP_CRS_SIZE + 32 * NVP_LOCAL_PER_THREAD))
+#define NVP_LMEM_BYTES (32 * NVP_LMEM_UNIT)
 // compute engine init on subchannel 1. lmem_total = size of the buffer at lmem
 static void nvp_compute_init(pb_t *b, u64 lmem, u64 lmem_total, u64 code_va) {
-    if (lmem_total < 8 * NVP_LMEM_PER_TPC) DIE("local memory buffer too small");
-    u64 lsz = NVP_LMEM_PER_TPC;
+    if (lmem_total < NVP_LMEM_BYTES) DIE("local memory buffer too small");
+    u64 lsz = NVP_LMEM_UNIT;
     pb_mthd(b, 1, C1C0_SET_OBJECT, 1); pb_push(b, g_cls);
     pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2); pb_push(b, (u32)(lmem >> 32)); pb_push(b, (u32)lmem);
     pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3); pb_push(b, (u32)(lsz >> 32)); pb_push(b, (u32)lsz); pb_push(b, 0xff);

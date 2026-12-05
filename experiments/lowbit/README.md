@@ -15,3 +15,11 @@ They call the pinned llama.cpp build directly and never touch `config/`, `winner
 `prompts-v0.jsonl` is the fixed cross-model prompt set (greedy, thinking off), run by `run_prompts.py`.
 Raw outputs go to `e1/<UTC timestamp>/` (env, kernel logs, smoke logs, llama-bench JSON, perplexity/KLD,
 GPU telemetry at 0.5 s, prompt transcripts).
+
+Raw logs (`*.log`, GPU telemetry `*.csv`) of each run are packed in that run's `raw-logs.tar.xz` to keep the PR reviewable
+(`tar -xJf raw-logs.tar.xz` restores them in place). Summaries, per-item results (`*.jsonl`, `*.json`) and the runner
+scripts stay as plain files.
+
+`eval_tasks.py`'s `run_code` runs model-written code with resource limits (address space, file size, process count)
+and a per-call pass marker. It is **not a security sandbox** (no filesystem or network isolation): only run it on a
+disposable machine with trusted prompts.

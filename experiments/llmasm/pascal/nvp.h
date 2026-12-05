@@ -276,7 +276,9 @@ static void nvp_init(int gpu_index) {
     if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) { g_cls = PASCAL_COMPUTE_A; if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) DIE("compute class"); }
     UVM_REGCH rc = { .rmCtrlFd = fd_ctl, .hClient = hRoot, .hChannel = hChan, .base = bump(&low_va, 0x4000000, 0x1000), .length = 0x4000000 };
     memcpy(rc.uuid, uuid, 16);
-    if (uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus)) DIE("UVM_REGISTER_CHANNEL");
+    // checked and reported, not fatal: until 2026-12-05 its result was ignored and every engine worked,
+    // so its status on 550.163.01 is unverified; a warning shows it without breaking known-good runs
+    { int r = uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus); if (r) STEP("warning: UVM_REGISTER_CHANNEL returned %d (rmStatus 0x%x)", r, rc.rmStatus); }
     u8 sched[2] = {1, 0};
     if (rm_control(hChGrp, 0xa06c0101, sched, 2)) DIE("GPFIFO_SCHEDULE");
     void *u = map_obj(hChan, 0x200, 0x1000);

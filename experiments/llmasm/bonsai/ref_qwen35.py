@@ -6,7 +6,7 @@ the recurrent state (conv window + delta-net state) and a KV cache for the atten
     python3 ref_qwen35.py MODEL.gguf 9707,11,1879,0 [n_gen=8]
 
 Used to validate our understanding of the model (and later our GPU kernels) before writing any
-kernel. Supports F32, F16, Q8_0, Q2_0 tensors and prism.hadamard v1 folded weights:
+kernel. Supports F32, F16, Q8_0, Q2_0 tensors and prism.hadamard v1/v2 folded weights:
   folded W_f = W*D*H, so W @ x = W_f @ (H (s * P(x))): P = GDN value-head regroup (ssm_out only,
   prism.hadamard.gdn_v_grouped), s = sign vector for the input width, H = normalized Walsh-Hadamard
   per block_size block. The token embedding stores rotated rows: e = s * (H z).
@@ -106,8 +106,13 @@ class Qwen35:
             for wdt in g("prism.hadamard.sign_widths"):
                 self.signs[wdt] = np.array(vals[off:off + wdt], np.float32)
                 off += wdt
-        if self.hd_block and g("prism.hadamard.version") != 1:
-            raise SystemExit("only prism.hadamard version 1 is implemented")
+        ver = g("prism.hadamard.version", 0)
+        if self.hd_block and ver not in (1, 2):
+            raise SystemExit(f"prism.hadamard version {ver} is not implemented")
+        # v2 = tied output: no output.weight, the latent token_embd rows serve as the folded output head
+        # (e = s*(H z) per row, so e.h = z.(H (s*h)): same input transform as any folded weight)
+        if g("prism.hadamard.tied_output", False):
+            self.folded.add("token_embd.weight")
         p = arch + "."
         self.L = g(p + "block_count")
         self.D = g(p + "embedding_length")

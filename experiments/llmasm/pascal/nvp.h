@@ -429,7 +429,10 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     u32 low = (k->local + 15) & ~15u;
     if (k->crs > NVP_CRS_SIZE || low > NVP_LOCAL_PER_THREAD) DIE("%s: crs %u / local %u too big", k->name, k->crs, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
-    qmd[30] = (((k->regs + 1) & ~1u) << 24);   // HIGH_SIZE 0 | REGISTER_COUNT
+    // REGISTER_COUNT: the cubin's count rounded up, never below 16 (tinygrad's NV backend uses the
+    // same floor). k_quant and k_swiglu_q (10 registers) gave wrong results with exactly 10.
+    u32 regs = (k->regs + 1) & ~1u; if (regs < 16) regs = 16;
+    qmd[30] = regs << 24;                // HIGH_SIZE 0 | REGISTER_COUNT
     qmd[31] = NVP_CRS_SIZE | (0x61u << 24);    // SHADER_LOCAL_MEMORY_CRS_SIZE | SASS_VERSION
     qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);   // | CONSTANT_BUFFER_INVALIDATE(0)
     if (k->cb2_size) { u32 s = (k->cb2_size + 15) & ~15u;

@@ -154,7 +154,11 @@ def err(got, ref):
     bad = ~np.isfinite(got)
     if bad.any():
         return float("inf"), f"{bad.sum()} non-finite values"
-    e = np.max(np.abs(got - ref)) / scale
+    diff = np.abs(got - ref)
+    e = np.max(diff) / scale
+    if e > 0.03:
+        w = int(np.argmax(diff))
+        return e, f"worst [{w}] got {got[w]:.5g} ref {ref[w]:.5g} (block {w // 32}); got[:3]"
     return e, f"got[:3]={np.round(got[:3], 4).tolist()} ref[:3]={np.round(ref[:3], 4).tolist()} max|ref|={scale:.4g}"
 
 

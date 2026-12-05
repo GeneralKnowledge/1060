@@ -416,8 +416,11 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qp->used += 768;
     memset(qmd, 0, 256); memset(cb0, 0, 512);
     if (k->param_size && psize > k->param_size) DIE("%s: %u param bytes, kernel takes %u", k->name, psize, k->param_size);
-    *(u32 *)(cb0 + 0x0) = bx; *(u32 *)(cb0 + 0x4) = 1; *(u32 *)(cb0 + 0x8) = 1;
-    *(u32 *)(cb0 + 0xc) = gx; *(u32 *)(cb0 + 0x10) = gy; *(u32 *)(cb0 + 0x14) = 1;
+    // driver constants for sm_3x..6x: %ntid at c[0][0x8..0x10], %nctaid at c[0][0x14..0x1c]
+    // (Ampere, which llm.asm targets, has them at 0x0 and 0xc). With the Ampere layout every
+    // kernel on the 1060 read blockDim.x = 1 and gridDim.x = 1.
+    *(u32 *)(cb0 + 0x8) = bx; *(u32 *)(cb0 + 0xc) = 1; *(u32 *)(cb0 + 0x10) = 1;
+    *(u32 *)(cb0 + 0x14) = gx; *(u32 *)(cb0 + 0x18) = gy; *(u32 *)(cb0 + 0x1c) = 1;
     memcpy(cb0 + k->param_off, params, psize);
     u32 shmem = (k->shmem + dyn_shmem + 255) & ~255u;
     static int l1 = -1; if (l1 < 0) { const char *e = getenv("NVP_L1"); l1 = e ? atoi(e) : 1; }

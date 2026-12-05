@@ -26,7 +26,17 @@ struct State {
     unsigned long long best; // argmax key: (orderable logit << 32) | (0xffffffff - idx)
     uint32_t prompt[4096];
     uint32_t out[4096];    // out[pos] = token chosen after position pos
+    // multi-token (T-column) path: verify / batched prefill
+    unsigned long long bestc[4]; // per-column argmax keys
+    uint32_t ring;         // current DeltaNet/conv state slot (of NRING)
+    uint32_t vtok[4];      // input tokens of the T columns
+    uint32_t nacc;         // tokens accepted by the last T-column pass
+    // MTP speculative decoding (BONSAI_MTP)
+    unsigned long long bestm[4]; // per-column argmax keys of the MTP head
+    uint32_t amax[4];      // trunk argmax per column of the current pass
+    uint32_t nxt[4];       // token after each column (prompt token inside the prompt, else amax)
 };
+#define NRING 5
 
 __device__ __forceinline__ float warp_sum(float v) {
     #pragma unroll
@@ -156,7 +166,16 @@ __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, c
         #pragma unroll
         for (int r = 0; r < R; r++) {
             float a = warp_sum(acc[c][r]);
-            if (lane == 0 && row0 + r < rows) { if (MODE == 1) y[(size_t)c * rows + row0 + r] += a; else y[(size_t)c * rows + row0 + r] = a; }
+            if (lane == 0 && row0 + r < rows) {
+                if (MODE == 0) y[(size_t)c * rows + row0 + r] = a;
+                else if (MODE == 1) y[(size_t)c * rows + row0 + r] += a;
+                else {
+                    uint32_t u = __float_as_uint(a);
+                    u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+                    unsigned long long *b = MODE == 2 ? ((State *)y)->bestc : ((State *)y)->bestm;   // 3: MTP head
+                    atomicMax(&b[c], ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + r)));
+                }
+            }
         }
 }
 #define GEMV_Q2C(NAME, R, NC, MODE) \
@@ -167,6 +186,68 @@ GEMV_Q2C(k_q2c2_r4, 4, 2, 0)
 GEMV_Q2C(k_q2c3_r4, 4, 3, 0)
 GEMV_Q2C(k_q2c3_r2, 2, 3, 0)
 GEMV_Q2C(k_q2c4_r2, 2, 4, 0)
+// engine T-column variants: k_q2c{T}_{set,add,arg}
+GEMV_Q2C(k_q2c2_set, 4, 2, 0) GEMV_Q2C(k_q2c2_add, 4, 2, 1) GEMV_Q2C(k_q2c2_arg, 4, 2, 2)
+GEMV_Q2C(k_q2c3_set, 4, 3, 0) GEMV_Q2C(k_q2c3_add, 4, 3, 1) GEMV_Q2C(k_q2c3_arg, 4, 3, 2)
+GEMV_Q2C(k_q2c4_set, 4, 4, 0) GEMV_Q2C(k_q2c4_add, 4, 4, 1) GEMV_Q2C(k_q2c4_arg, 4, 4, 2)
+GEMV_Q2C(k_q2c1_set, 4, 1, 0) GEMV_Q2C(k_q2c1_add, 4, 1, 1) GEMV_Q2C(k_q2c1_arg, 4, 1, 2)
+// MTP head argmax per column into State.bestm
+GEMV_Q2C(k_q2c1_argm, 4, 1, 3) GEMV_Q2C(k_q2c2_argm, 4, 2, 3) GEMV_Q2C(k_q2c3_argm, 4, 3, 3)
+
+// ---------------------------------------------------------------------------------------------
+// Q8_0 (MTP layer, not Hadamard-folded). Repacked per row: qs [rows][K] int8 (32 bytes = 2 x int4 per
+// 32-block), d [rows][K/32] fp16. Activations: plain (unpermuted) int8 per 32-block + float scale.
+template <int R, int NC, int MODE>   // MODE 0: y = Wx, 1: y += Wx; column c: xq + c*K, xs + c*K/32, y + c*rows
+__device__ __forceinline__ void gemv_q8_cols(const int4 *qs, const __half *d, const int8_t *xq8, const float *xs,
+                                             float *y, int rows, int K) {
+    int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
+    int lane = threadIdx.x & 31;
+    if (row0 >= rows) return;
+    int nb = K / 32;
+    float acc[NC][R];
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) acc[c][r] = 0.f;
+    for (int b = lane; b < nb; b += 32) {
+        int4 w0[R], w1[R]; float dw[R];
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            int row = min(row0 + r, rows - 1);
+            w0[r] = __ldg(qs + ((size_t)row * nb + b) * 2);
+            w1[r] = __ldg(qs + ((size_t)row * nb + b) * 2 + 1);
+            dw[r] = __half2float(__ldg(d + (size_t)row * nb + b));
+        }
+        #pragma unroll
+        for (int c = 0; c < NC; c++) {
+            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K);
+            int4 x0 = xq[b * 2], x1 = xq[b * 2 + 1];
+            float dx = xs[(size_t)c * nb + b];
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                int s = __dp4a(w0[r].x, x0.x, 0); s = __dp4a(w0[r].y, x0.y, s); s = __dp4a(w0[r].z, x0.z, s); s = __dp4a(w0[r].w, x0.w, s);
+                s = __dp4a(w1[r].x, x1.x, s); s = __dp4a(w1[r].y, x1.y, s); s = __dp4a(w1[r].z, x1.z, s); s = __dp4a(w1[r].w, x1.w, s);
+                acc[c][r] += dw[r] * dx * (float)s;
+            }
+        }
+    }
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            float a = warp_sum(acc[c][r]);
+            if (lane == 0 && row0 + r < rows) {
+                if (MODE == 0) y[(size_t)c * rows + row0 + r] = a;
+                else y[(size_t)c * rows + row0 + r] += a;
+            }
+        }
+}
+#define GEMV_Q8C(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __half *d, const int8_t *xq, const float *xs, float *y, int rows, int K) \
+{ gemv_q8_cols<R, NC, MODE>(qs, d, xq, xs, y, rows, K); }
+GEMV_Q8C(k_q8c1_set, 2, 1, 0) GEMV_Q8C(k_q8c1_add, 2, 1, 1)
+GEMV_Q8C(k_q8c2_set, 2, 2, 0) GEMV_Q8C(k_q8c2_add, 2, 2, 1)
+GEMV_Q8C(k_q8c3_set, 2, 3, 0) GEMV_Q8C(k_q8c3_add, 2, 3, 1)
 
 // bulk copy (staging -> final weights), 16 bytes per thread
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
@@ -416,4 +497,339 @@ extern "C" __global__ void k_finalize(State *st, uint32_t *host_out) {
     st->token = next;
     st->pos = pos + 1;
     st->best = 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// T-column (multi-token) path: column c = blockIdx.y works on token st->vtok[c] at position
+// st->pos + c. DeltaNet and conv state live in NRING slots: a pass reads slot st->ring and writes
+// the state after its column t into slot (ring + 1 + t) % NRING, so accepting k tokens is just
+// ring = (ring + k) % NRING (k_accept) with no copying, and rejected columns are never read.
+
+// toks: the column tokens (State.vtok for the trunk, State.nxt / vtok+1 for the MTP layer)
+extern "C" __global__ void __launch_bounds__(1024) k_embed_cols(const uint32_t *toks, const uint8_t *qs, const __half *d,
+        const float *signs, float *x, int n, int B) {
+    __shared__ float s[4096];
+    int c = blockIdx.y;
+    uint32_t tok = toks[c];
+    const uint8_t *row = qs + (size_t)tok * (n / 4);
+    const __half *rd = d + (size_t)tok * (n / 64);
+    for (int e = threadIdx.x; e < n; e += blockDim.x) {
+        int b = e / 64, j = e % 64;
+        int q = (row[b * 16 + j / 4] >> (2 * (j % 4))) & 3;
+        s[e] = (float)(q - 1) * __half2float(rd[b]);
+    }
+    __syncthreads();
+    float scale = 1.f;
+    if (B) { fwht_shared(s, n, B); scale = rsqrtf((float)B); }
+    for (int e = threadIdx.x; e < n; e += blockDim.x) x[(size_t)c * n + e] = s[e] * scale * (B && signs ? signs[e] : 1.f);
+}
+
+// k_prep for column blockIdx.y: input at x + c*in_stride (swiglu: gate there, up at +n),
+// outputs at xq + c*n, xf + c*n/32, hn + c*n
+extern "C" __global__ void __launch_bounds__(1024) k_prep_cols(const float *x, int in_stride, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    int c = blockIdx.y;
+    x += (size_t)c * in_stride; xq += (size_t)c * n; xf += (size_t)c * (n / 32); if (hn) hn += (size_t)c * n;
+    int c0 = blockIdx.x * chunk, t = threadIdx.x;
+    float ss = 0.f;
+    for (int i = t; i < chunk; i += blockDim.x) {
+        float v;
+        if (swiglu) { float g = x[c0 + i], u = x[n + c0 + i]; v = g / (1.f + __expf(-g)) * u; }
+        else v = x[c0 + i];
+        s[i] = v; ss += v * v;
+    }
+    if (w) {
+        float r = rsqrtf(block_sum(ss, red) / n + eps);
+        for (int i = t; i < chunk; i += blockDim.x) {
+            float v = s[i] * r * w[c0 + i];
+            s[i] = v;
+            if (hn) hn[c0 + i] = v;
+        }
+    }
+    float scale = 1.f;
+    if (B) {
+        if (signs) for (int i = t; i < chunk; i += blockDim.x) s[i] *= signs[c0 + i];
+        __syncthreads();
+        fwht_shared(s, chunk, B);
+        scale = rsqrtf((float)B);
+    }
+    __syncthreads();
+    int wi = t >> 5, lane = t & 31;
+    for (int blk = wi; blk < chunk / 32; blk += blockDim.x >> 5)
+        quant_store(s[blk * 32 + lane] * scale, c0 + blk * 32 + lane, xq, xf);
+}
+
+// conv over T tokens: in column t at in + t*in_stride; state slots [NRING][3][C]; out [T][C]
+extern "C" __global__ void __launch_bounds__(256) k_conv_cols(const State *st, const float *in, int in_stride, float *slots,
+        const float *cw, float *out, int C, int T) {
+    int ch = blockIdx.x * blockDim.x + threadIdx.x;
+    if (ch >= C) return;
+    uint32_t cur = st->ring;
+    const float *sp = slots + (size_t)cur * 3 * C;
+    float4 w = ((const float4 *)cw)[ch];
+    float s0 = sp[ch], s1 = sp[C + ch], s2 = sp[2 * C + ch];
+    for (int t = 0; t < T; t++) {
+        float v = in[(size_t)t * in_stride + ch];
+        float a = s0 * w.x + s1 * w.y + s2 * w.z + v * w.w;
+        out[(size_t)t * C + ch] = a / (1.f + __expf(-a));
+        s0 = s1; s1 = s2; s2 = v;
+        float *dp = slots + (size_t)((cur + 1 + t) % NRING) * 3 * C;
+        dp[ch] = s0; dp[C + ch] = s1; dp[2 * C + ch] = s2;
+    }
+}
+
+// Gated DeltaNet over T tokens for one value head per CTA (grid nvh, block 512). Column t inputs:
+// conv + t*CC, hn + t*D, z = zbase + t*z_stride; output out + t*DIN (grouped order if grouped).
+// S slots: [NRING][nvh][128][128]; the state after column t goes to slot (ring+1+t) % NRING.
+extern "C" __global__ void __launch_bounds__(512) k_delta_cols(const State *st, const float *conv, int CC, const float *hn,
+        const float *wb, const float *wa, const float *dt_bias, const float *ssm_a, float *Sslots, const float *zbase,
+        int z_stride, const float *nw, float *out, int D, int nk, int grouped, float eps, int T) {
+    __shared__ float sq[128], sk[128], red[4][128], r32[32], sb[2];
+    const int HK = 128;
+    int h = blockIdx.x, t = threadIdx.x, nvh = gridDim.x;
+    int kh = h % nk, j = t & 127, g = t >> 7;
+    int DIN = nvh * HK;
+    uint32_t cur = st->ring;
+    size_t slot_sz = (size_t)nvh * HK * HK;
+    const float *S0 = Sslots + cur * slot_sz + (size_t)h * HK * HK;
+    float sr[32];
+    #pragma unroll
+    for (int ii = 0; ii < 32; ii++) sr[ii] = S0[(g * 32 + ii) * HK + j];
+    for (int c = 0; c < T; c++) {
+        const float *cv = conv + (size_t)c * CC, *hc = hn + (size_t)c * D, *z = zbase + (size_t)c * z_stride;
+        float pb = 0.f, pa = 0.f;
+        for (int i = t; i < D; i += blockDim.x) { float v = hc[i]; pb += v * wb[(size_t)h * D + i]; pa += v * wa[(size_t)h * D + i]; }
+        pb = block_sum(pb, r32);
+        pa = block_sum(pa, r32);
+        if (t == 0) {
+            float a = pa + dt_bias[h];
+            float sp = a > 20.f ? a : log1pf(__expf(a));
+            sb[0] = 1.f / (1.f + __expf(-pb)); sb[1] = __expf(sp * ssm_a[h]);
+        }
+        float qv = 0.f, kv = 0.f;
+        if (t < HK) { qv = cv[kh * HK + t]; kv = cv[nk * HK + kh * HK + t]; }
+        float qs2 = block_sum(qv * qv, r32);
+        float ks2 = block_sum(kv * kv, r32);
+        if (t < HK) { sq[t] = qv * rsqrtf(qs2 + eps) * rsqrtf((float)HK); sk[t] = kv * rsqrtf(ks2 + eps); }
+        __syncthreads();
+        float beta = sb[0], eg = sb[1];
+        float part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { sr[ii] *= eg; part += sk[g * 32 + ii] * sr[ii]; }
+        red[g][j] = part;
+        __syncthreads();
+        float vj = cv[2 * nk * HK + h * HK + j];
+        float delta = (vj - (red[0][j] + red[1][j] + red[2][j] + red[3][j])) * beta;
+        __syncthreads();
+        float *Sd = Sslots + (size_t)((cur + 1 + c) % NRING) * slot_sz + (size_t)h * HK * HK;
+        part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { int i = g * 32 + ii; sr[ii] += sk[i] * delta; Sd[i * HK + j] = sr[ii]; part += sq[i] * sr[ii]; }
+        red[g][j] = part;
+        __syncthreads();
+        float o = (t < HK) ? red[0][j] + red[1][j] + red[2][j] + red[3][j] : 0.f;
+        float os2 = block_sum(o * o, r32);
+        if (t < HK) {
+            float zz = z[h * HK + j];
+            float r = o * rsqrtf(os2 / HK + eps) * nw[j] * (zz / (1.f + __expf(-zz)));
+            int dst = grouped ? kh * (nvh / nk) + h / nk : h;
+            out[(size_t)c * DIN + dst * HK + j] = r;
+        }
+        __syncthreads();   // sq/sk/red/sb are rewritten by the next column
+    }
+}
+
+// gated attention prep for column blockIdx.y at position st->pos + c; qkv column stride qkv_stride
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, float *kc, float *vc, int H, int KV, int n_rot, float eps, float theta) {
+    __shared__ float buf[256], r32[32];
+    const int HD = 256;
+    int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y;
+    uint32_t pos = st->pos + c;
+    qkv += (size_t)c * qkv_stride;
+    bool isq = h < H;
+    int kh = h - H;
+    const float *src = isq ? qkv + h * 2 * HD : qkv + H * 2 * HD + kh * HD;
+    float v = src[t];
+    float ss = block_sum(v * v, r32);
+    v = v * rsqrtf(ss / HD + eps) * (isq ? qn[t] : kn[t]);
+    buf[t] = v;
+    __syncthreads();
+    int half = n_rot / 2;
+    float o = v;
+    if (t < n_rot) {
+        int i = t % half;
+        float ang = (float)pos * powf(theta, -2.f * i / n_rot), cs, sn;
+        sincosf(ang, &sn, &cs);
+        o = t < half ? buf[t] * cs - buf[t + half] * sn : buf[t] * cs + buf[t - half] * sn;
+    }
+    if (isq) q[(size_t)c * H * HD + h * HD + t] = o;
+    else {
+        size_t base = ((size_t)pos * KV + kh) * HD;
+        kc[base + t] = o;
+        vc[base + t] = qkv[H * 2 * HD + KV * HD + kh * HD + t];
+    }
+}
+
+// attention for query head blockIdx.x of column blockIdx.y over positions 0..pos+c, times sigmoid(gate)
+extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, const float *q, const float *qkv, int qkv_stride,
+        const float *kc, const float *vc, float *out, int H, int KV) {
+    extern __shared__ float sc[];
+    __shared__ float r32[32];
+    const int HD = 256;
+    int h = blockIdx.x, c = blockIdx.y, t = threadIdx.x, w = t >> 5, lane = t & 31, nw = blockDim.x >> 5;
+    int kh = h / (H / KV);
+    int n = st->pos + c + 1;
+    const float4 *qh = (const float4 *)(q + (size_t)c * H * HD + h * HD);
+    float4 q0 = qh[lane], q1 = qh[lane + 32];
+    const float scale = rsqrtf((float)HD);
+    for (int j = w; j < n; j += nw) {
+        const float4 *kp = (const float4 *)(kc + ((size_t)j * KV + kh) * HD);
+        float4 k0 = kp[lane], k1 = kp[lane + 32];
+        float s = q0.x * k0.x + q0.y * k0.y + q0.z * k0.z + q0.w * k0.w + q1.x * k1.x + q1.y * k1.y + q1.z * k1.z + q1.w * k1.w;
+        s = warp_sum(s);
+        if (lane == 0) sc[j] = s * scale;
+    }
+    __syncthreads();
+    float m = -1e30f;
+    for (int j = t; j < n; j += blockDim.x) m = fmaxf(m, sc[j]);
+    m = warp_max(m);
+    if (lane == 0) r32[w] = m;
+    __syncthreads();
+    m = -1e30f;
+    for (int i = 0; i < nw; i++) m = fmaxf(m, r32[i]);
+    float sum = 0.f;
+    for (int j = t; j < n; j += blockDim.x) { float e = __expf(sc[j] - m); sc[j] = e; sum += e; }
+    sum = block_sum(sum, r32);
+    float acc = 0.f;
+    for (int j = 0; j < n; j++) acc += sc[j] * vc[((size_t)j * KV + kh) * HD + t];
+    float gt = qkv[(size_t)c * qkv_stride + h * 2 * HD + HD + t];
+    out[(size_t)c * H * HD + h * HD + t] = acc / sum / (1.f + __expf(-gt));
+}
+
+// After a T-column pass. mode 0 (prefill / teacher-forced): accept all T columns. mode 1 (verify):
+// column 0 is the last accepted token, columns 1..T-1 are drafts; accept while draft c == argmax of
+// column c-1. Writes the argmax of accepted columns to out/host_out, advances pos and ring, and sets
+// vtok[0] for the next pass (the next prompt token while inside the prompt).
+extern "C" __global__ void k_accept(State *st, uint32_t *host_out, int T, int mode) {
+    if (threadIdx.x != 0) return;
+    // no local array here: a per-thread local frame faults (Xid 13 Out Of Range Address) with the
+    // driver path's local-memory setup, so the argmaxes go through State.amax
+    for (int c = 0; c < T; c++) { st->amax[c] = 0xffffffffu - (uint32_t)(st->bestc[c] & 0xffffffffu); st->bestc[c] = 0; }
+    int k = T;
+    if (mode == 1) { k = 1; while (k < T && st->vtok[k] == st->amax[k - 1]) k++; }
+    uint32_t pos = st->pos;
+    for (int c = 0; c < k; c++) { st->out[pos + c] = st->amax[c]; host_out[pos + c] = st->amax[c]; }
+    pos += k;
+    st->pos = pos; st->nacc = k;
+    st->ring = (st->ring + k) % NRING;
+    for (int c = 0; c < 4; c++) {
+        uint32_t p = pos + c;
+        st->vtok[c] = p < st->n_prompt ? st->prompt[p] : (c == 0 ? st->amax[k - 1] : 0);
+    }
+    st->token = st->vtok[0];
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// MTP speculative decoding (BONSAI_MTP). Per pass: trunk over T = 1 + drafts columns -> k_spec_amax
+// -> MTP layer over the T columns (pairs (h_c, token after column c), its own KV cache at pos + c)
+// -> k_spec_accept (accept, advance, first draft from the MTP head of the last accepted column)
+// -> optionally a chained MTP step on (MTP hidden of that column, draft 1) -> k_spec_draft2.
+
+// Q8 activation prep, no Hadamard: v = x (or silu(x[i]) * x[n+i]), optionally rmsnorm(v) * w (then
+// gridDim.x must be 1), int8 per 32-block (not permuted) into xq + c*n, scale into xs + c*n/32.
+// grid (n/1024 or 1, T), block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_q8prep_cols(const float *x, int in_stride, const float *w,
+        int8_t *xq, float *xs, int n, float eps, int swiglu) {
+    __shared__ float red[32];
+    int c = blockIdx.y, t = threadIdx.x;
+    x += (size_t)c * in_stride; xq += (size_t)c * n; xs += (size_t)c * (n / 32);
+    float r = 1.f;
+    if (w) {
+        float ss = 0.f;
+        for (int i = t; i < n; i += blockDim.x) {
+            float v;
+            if (swiglu) { float g = x[i], u = x[n + i]; v = g / (1.f + __expf(-g)) * u; } else v = x[i];
+            ss += v * v;
+        }
+        r = rsqrtf(block_sum(ss, red) / n + eps);
+    }
+    int wi = t >> 5, lane = t & 31;
+    for (int blk = blockIdx.x * 32 + wi; blk < n / 32; blk += gridDim.x * 32) {
+        int e = blk * 32 + lane;
+        float v;
+        if (swiglu) { float g = x[e], u = x[n + e]; v = g / (1.f + __expf(-g)) * u; } else v = x[e];
+        v *= r * (w ? w[e] : 1.f);
+        float amax = warp_max(fabsf(v));
+        float dq = amax / 127.f;
+        float inv = dq > 0.f ? 1.f / dq : 0.f;
+        xq[e] = (int8_t)__float2int_rn(v * inv);
+        if (lane == 0) xs[blk] = dq;
+    }
+}
+
+// cat[c] = [rmsnorm(e[c]) * enorm, rmsnorm(h[c]) * hnorm] (2n floats). grid T, block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_mtp_cat(const float *e, const float *h, const float *enorm,
+        const float *hnorm, float *cat, int n, float eps) {
+    __shared__ float red[32];
+    int c = blockIdx.x, t = threadIdx.x;
+    e += (size_t)c * n; h += (size_t)c * n; cat += (size_t)c * 2 * n;
+    float se = 0.f, sh = 0.f;
+    for (int i = t; i < n; i += blockDim.x) { se += e[i] * e[i]; sh += h[i] * h[i]; }
+    float re = rsqrtf(block_sum(se, red) / n + eps);
+    float rh = rsqrtf(block_sum(sh, red) / n + eps);
+    for (int i = t; i < n; i += blockDim.x) { cat[i] = e[i] * re * enorm[i]; cat[n + i] = h[i] * rh * hnorm[i]; }
+}
+
+__device__ __forceinline__ uint32_t key_idx(unsigned long long k) { return 0xffffffffu - (uint32_t)(k & 0xffffffffu); }
+
+// trunk argmax per column -> amax; the token that follows each column -> nxt
+extern "C" __global__ void k_spec_amax(State *st, int T) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos;
+    for (int c = 0; c < T; c++) {
+        uint32_t a = key_idx(st->bestc[c]); st->bestc[c] = 0;
+        st->amax[c] = a;
+        st->nxt[c] = pos + c + 1 < st->n_prompt ? st->prompt[pos + c + 1] : a;
+    }
+}
+
+// Accept: column c >= 1 holds the right token if it is a prompt token or equals the argmax of column
+// c-1. Writes the accepted argmaxes, advances pos and ring, picks the next columns' tokens (prompt or
+// draft 1 = MTP head of the last accepted column). host_out[8192] = pos; host_out[8200 + k] counts
+// decode passes that accepted k tokens.
+extern "C" __global__ void k_spec_accept(State *st, uint32_t *host_out, int T) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos, np = st->n_prompt;
+    int k = 1;
+    while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
+    for (int c = 0; c < k; c++) { st->out[pos + c] = st->amax[c]; host_out[pos + c] = st->amax[c]; }
+    uint32_t d1 = key_idx(st->bestm[k - 1]);
+    for (int c = 0; c < 4; c++) st->bestm[c] = 0;
+    if (pos + 1 >= np) host_out[8200 + k]++;
+    pos += k;
+    st->pos = pos; st->nacc = k;
+    st->ring = (st->ring + k) % NRING;
+    for (int c = 0; c < 4; c++)
+        st->vtok[c] = pos + c < np ? st->prompt[pos + c] : (c == 0 ? st->amax[k - 1] : c == 1 ? d1 : 0);
+    st->token = st->vtok[0];
+    __threadfence_system();
+    host_out[8192] = pos;
+}
+
+// dst = row (nacc - 1) of src [T][n] (the MTP hidden of the last accepted column). grid 1, block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_pick(const State *st, const float *src, float *dst, int n) {
+    const float *row = src + (size_t)(st->nacc - 1) * n;
+    for (int i = threadIdx.x; i < n; i += blockDim.x) dst[i] = row[i];
+}
+
+// chained draft: vtok[2] = MTP head argmax of the chain step (unless inside the prompt)
+extern "C" __global__ void k_spec_draft2(State *st) {
+    if (threadIdx.x != 0) return;
+    uint32_t d2 = key_idx(st->bestm[0]);
+    for (int c = 0; c < 4; c++) st->bestm[c] = 0;
+    if (st->pos + 2 >= st->n_prompt) st->vtok[2] = d2;
 }

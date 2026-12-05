@@ -184,3 +184,25 @@ static void prof_patch_variant(pb_t *pb, const u32 *lb, int launches, qpool_t *q
     wmb();
     printf("[bonsai] pushbuffer variant '%s'%s%s: %d waits removed, %d QMDs patched\n", v, only ? " only after " : "", only ? only : "", n_wfi, n_qmd);
 }
+
+// Same constant-cache default for a pushbuffer range without launch offsets (the T-column / MTP pass):
+// walks the method headers (all incrementing, HDR()) and clears INVALIDATE_SHADER_CONSTANT_CACHE on each
+// QMD sent with SEND_PCAS_A. BONSAI_PB_VARIANT unset = on, set to anything without "noconstinv" = off.
+static void prof_patch_range(pb_t *pb, u32 start, u32 end, qpool_t *qp) {
+    const char *v = getenv("BONSAI_PB_VARIANT"); if (!v) v = "noconstinv";
+    if (!strstr(v, "noconstinv")) return;
+    int n_qmd = 0;
+    for (u32 d = start; d < end;) {
+        u32 h = pb->p[d], n = (h >> 16) & 0x1fff;
+        if ((h >> 29) != 1) DIE("patch_range: unexpected header 0x%08x at %u", h, d);
+        if (((h >> 13) & 7) == 1 && (h & 0x1fff) == (C1C0_SEND_PCAS_A >> 2) && n >= 1) {
+            u64 qva = (u64)pb->p[d + 1] << 8;
+            if (qva < qp->va || qva >= qp->va + qp->cap) DIE("patch_range: QMD va outside the pool");
+            ((u32 *)(qp->mem + (qva - qp->va)))[5] &= ~0x80000000u;
+            n_qmd++;
+        }
+        d += 1 + n;
+    }
+    wmb();
+    printf("[bonsai] pass pushbuffer: constant-cache invalidate dropped on %d QMDs\n", n_qmd);
+}

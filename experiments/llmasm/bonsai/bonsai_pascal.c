@@ -338,7 +338,8 @@ int main(int argc, char **argv) {
             if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
             p = (params_t){0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xqT); P_u64(&p, xfT); \
             P_u64(&p, (w) ? hnT : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
-            L2_("k_prep_cols", _n / _c, TG, 1024, 0); } while (0)
+            { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L2_("k_prep_cols2", _n / _c * _g, TG, 1024, 0); } \
+              else L2_("k_prep_cols", _n / _c, TG, 1024, 0); } } while (0)
         u32 TG = T;   // grid-y (column count) of PREPC
         #define GEMVC(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
             P_u32(&p, (m).rows); P_u32(&p, (m).K); L2_(k, ((m).rows + 15) / 16, 1, 128, 0); } while (0)
@@ -428,6 +429,7 @@ int main(int argc, char **argv) {
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); P_u32(&p, 0); L2_("k_accept", 1, 1, 32, 0);
         }
         u32 tend = PB.n, npass = np / T;
+        prof_patch_range(&PB, tstart, tend, &QP);   // constant-cache invalidate default (prof.h)
         if (mtp_path) {
             // passes until the generated count is reached: pass i releases semaphore SEQ+i; 2 passes in flight
             u32 maxp = np + n_gen + 8, s0m = PB.n;

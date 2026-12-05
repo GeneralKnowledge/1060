@@ -340,10 +340,8 @@ extern "C" __global__ void __launch_bounds__(1024) k_prep(const float *x, const 
 // Each CTA also recomputes the RMSNorm sum (n == chunk when w != 0) and writes its share of hn.
 // grid = (n / chunk) * G, block = 1024, needs R % G == 0. Sums are in a different order from k_prep,
 // so results agree to float rounding, not bit for bit.
-extern "C" __global__ void __launch_bounds__(1024) k_prep2(const float *x, const float *w, const float *signs,
-        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
-    __shared__ float s[4096];
-    __shared__ float red[32];
+__device__ __forceinline__ void prep2_body(const float *x, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G, float *s, float *red) {
     int ci = blockIdx.x / G, g = blockIdx.x % G;
     int c0 = ci * chunk, t = threadIdx.x;
     float ss = 0.f;
@@ -387,6 +385,21 @@ extern "C" __global__ void __launch_bounds__(1024) k_prep2(const float *x, const
         }
         quant_store(acc * scale, c0 + k1 * 64 + k0, xq, xf);
     }
+}
+extern "C" __global__ void __launch_bounds__(1024) k_prep2(const float *x, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    prep2_body(x, w, signs, xq, xf, hn, n, chunk, B, eps, swiglu, G, s, red);
+}
+// column version (drop-in for k_prep_cols plus G): grid = ((n / chunk) * G, columns), block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_prep_cols2(const float *x, int in_stride, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    int c = blockIdx.y;
+    x += (size_t)c * in_stride; xq += (size_t)c * n; xf += (size_t)c * (n / 32); if (hn) hn += (size_t)c * n;
+    prep2_body(x, w, signs, xq, xf, hn, n, chunk, B, eps, swiglu, G, s, red);
 }
 
 // x = embedding row of st->token (Q2_0 repacked), then for a Hadamard-latent table x = signs * H(x).

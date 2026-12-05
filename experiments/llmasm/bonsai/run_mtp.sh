@@ -2,13 +2,13 @@
 # MTP speculative decoding in the no-CUDA engine: the trunk verifies 1 + ND tokens per pass (one weight
 # read), the Q8_0 MTP layer of the PQ2_0-MTP GGUF drafts the next ones. Checks: generated ids vs the
 # one-token engine and vs llama.cpp greedy (near-tie aware), tok/s, acceptance. ~6 min. No sudo, no downloads.
-#   ND="1 2" draft counts to try; NGEN tokens; RUNS timed runs after a warm-up; SKIP_LLAMA=1 skips llama.cpp
+#   CONFIGS="ND:DRAFT_VOCAB ..." settings to try (DRAFT_VOCAB 0 = full head); NGEN tokens; RUNS timed runs after a warm-up; SKIP_LLAMA=1 skips llama.cpp
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
 TOKS=${TOKS:-760,6511,314,9338,369}    # "The capital of France is"
-NGEN=${NGEN:-128}; RUNS=${RUNS:-3}; NDS=${ND:-"1 2"}; PORT=${PORT:-8190}
+NGEN=${NGEN:-128}; RUNS=${RUNS:-3}; CONFIGS=${CONFIGS:-"1:0 2:0 1:65536 1:32768 2:32768"}; PORT=${PORT:-8190}
 tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
 [ -f "$MTP" ] || { echo "MTP GGUF not found: $MTP"; exit 1; }
 . "$HERE/gpu_wait.sh"; gpu_wait
@@ -29,19 +29,21 @@ if [ -z "$SKIP_LLAMA" ] && SERVER=$(tool llama-server) && [ -n "$SERVER" ]; then
   kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
   echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama.json" | tail -1
 fi
-for nd in $NDS; do
-  echo "=== MTP, $nd draft(s) per pass ==="
-  BONSAI_MTP="$MTP" BONSAI_ND=$nd BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_nd$nd.log"
+for cfg in $CONFIGS; do
+  nd=${cfg%%:*}; dv=${cfg#*:}
+  echo "=== MTP, $nd draft(s) per pass, draft vocab ${dv/#0/full} ==="
+  BONSAI_MTP="$MTP" BONSAI_ND=$nd BONSAI_DRAFT_VOCAB=$dv BONSAI_REPEAT=$((RUNS + 1)) run "$HERE/mtp_nd${nd}_dv$dv.log"
   RC=$?
-  grep -E 'MTP layer|MTP pass|accepted|runs, token|FAIL|DIE|nvp\]' "$HERE/mtp_nd$nd.log" | grep -v 'run [2-9]' | head -12
-  [ $RC = 0 ] || { echo "MTP ND=$nd FAILED (exit $RC; 124 = timeout)"; tail -5 "$HERE/mtp_nd$nd.log"; FAIL=1; continue; }
-  IDS=$(grep generated: "$HERE/mtp_nd$nd.log" | sed 's/.*generated: //')
-  TPS=$(med $(grep -E 'run [0-9]+: MTP decode' "$HERE/mtp_nd$nd.log" | tail -n +2 | sed 's/.*= \([0-9.]*\) tok\/s.*/\1/'))
+  grep -E 'MTP layer|MTP pass|accepted|runs, token|FAIL|DIE|nvp\]' "$HERE/mtp_nd${nd}_dv$dv.log" | grep -v 'run [2-9]' | head -12
+  [ $RC = 0 ] || { echo "MTP ND=$nd FAILED (exit $RC; 124 = timeout)"; tail -5 "$HERE/mtp_nd${nd}_dv$dv.log"; FAIL=1; continue; }
+  IDS=$(grep generated: "$HERE/mtp_nd${nd}_dv$dv.log" | sed 's/.*generated: //')
+  TPS=$(med $(grep -E 'run [0-9]+: MTP decode' "$HERE/mtp_nd${nd}_dv$dv.log" | tail -n +2 | sed 's/.*= \([0-9.]*\) tok\/s.*/\1/'))
   SAME=$(python3 -c 'import sys; a=sys.argv[1].split(","); b=sys.argv[2].split(","); n=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y), min(len(a),len(b))); print(n, len(b))' "$IDS" "$BASE_IDS")
-  echo "MTP ND=$nd: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
+  echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv.log" | sed 's/.*mean/mean/')"
+  echo "MTP ND=$nd DV=$dv: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
   OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
   if [ -f "$HERE/mtp_llama.json" ]; then
-    echo -n "MTP ND=$nd vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama.json" | tail -1 && OK=1
+    echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama.json" | tail -1 && OK=1
   fi
   [ $OK = 1 ] || { echo "MTP ND=$nd output differs from both the one-token engine and llama.cpp"; FAIL=1; }
 done

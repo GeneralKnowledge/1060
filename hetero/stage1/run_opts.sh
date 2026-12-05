@@ -62,5 +62,13 @@ if [ -z "${SKIP_CHECK:-}" ]; then
   echo "== per-layer fp32 check with: $BEST"
   env $BEST CHECK=1 MODEL="$MODEL" FORCE=1 "$ENG/run_bonsai.sh" 2>&1 | tail -12 | tee "$OUT/check.txt"
 fi
+echo "== batched prefill on llm.asm's T-column path: 256-token prompt, T = 1, 2, 4 tokens per pass"
+LONG=$(python3 -c "t='$TOKS'.split(','); print(','.join((t*60)[:256]))")
+for T in 1 2 4; do
+  BONSAI_T=$T timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$LONG" 8 1024 > "$OUT/prefill_T$T.log" 2>&1
+  grep -E "^\[bonsai\] T=$T:" "$OUT/prefill_T$T.log" | tee -a "$OUT/prefill.txt"
+  grep 'argmax per position' "$OUT/prefill_T$T.log" | sed 's/.*position: //' > "$OUT/prefill_T$T.ids"
+done
+for T in 2 4; do cmp -s "$OUT/prefill_T1.ids" "$OUT/prefill_T$T.ids" && echo "T=$T: argmax at all 256 positions identical to T=1" || echo "T=$T: argmax DIFFERS from T=1"; done | tee -a "$OUT/prefill.txt"
 xid
 echo "results in $OUT"

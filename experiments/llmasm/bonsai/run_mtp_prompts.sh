@@ -6,7 +6,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; FAIL=0
 export CONFIGS=${CONFIGS:-"2:0 2:32768"} RUNS=${RUNS:-2} SKIP_LLAMA=1
 while IFS='|' read -r name text; do
   echo "##### $name"
-  LOGTAG=_$name PROMPT="$(printf '%b' "$text")" "$HERE/run_mtp.sh" 2>&1 | grep -E 'prompt \(|one-token decode|MTP ND|FAILED|FAIL' || FAIL=1
+  LOGTAG=_$name PROMPT="$(printf '%b' "$text")" "$HERE/run_mtp.sh" > "$HERE/mtp_prompt_$name.out" 2>&1 || FAIL=1
+  grep -E 'prompt \(|one-token decode|MTP ND|FAIL' "$HERE/mtp_prompt_$name.out" || { echo "no results; last lines:"; tail -4 "$HERE/mtp_prompt_$name.out"; FAIL=1; }
 done <<'P'
 code|def merge_sort(items):\n    """Sort a list using merge sort."""\n
 french|Écris un court paragraphe sur l'histoire de la ville de Lyon.\n

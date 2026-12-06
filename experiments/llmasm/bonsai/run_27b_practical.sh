@@ -41,7 +41,8 @@ if [[ " $STAGES " == *" engine "* ]]; then
   echo; echo "===== [$(ts)] 2. engine: batched prefill + light upload (NEW) vs token by token + plain mmap (OLD) ====="
   gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
   PROMPT=${PROMPT:-"The history of the printing press is a story about how ideas spread. Before Gutenberg, books in Europe were copied by hand, mostly in monasteries, and a single Bible could take a scribe more than a year. Around 1440, Johannes Gutenberg combined several existing technologies: a screw press adapted from wine and olive presses, oil-based ink, and above all movable metal type cast from an alloy of lead, tin and antimony. The result was not only faster printing but also standardised text, which mattered for scholarship, law and religion. Within fifty years printing shops had appeared in more than two hundred European cities, and millions of books were in circulation. Historians still argue about how much the press caused the Reformation, the Scientific Revolution and the rise of literacy, and how much it merely accelerated changes that were already under way. Summarise the main argument of this passage in three sentences, then give one counter-argument."}
-  TOKS=$("$FORK/llama-tokenize" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
+  # serve.py's own GGUF tokenizer (the laptop's fork builds have no llama-tokenize)
+  TOKS=$(cd "$HERE" && python3 -c 'import sys, serve; t = serve.Tokenizer(serve.gguf_meta(sys.argv[1])); print(",".join(map(str, t.encode(sys.argv[2], add_bos=False))))' "$MODEL" "$PROMPT")
   [ -n "$TOKS" ] || { echo "tokenize failed"; exit 1; }
   echo "prompt: $(echo "$TOKS" | tr ',' '\n' | wc -l) tokens"
   NGEN=${NGEN:-48}

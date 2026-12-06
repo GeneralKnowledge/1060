@@ -550,7 +550,9 @@ static void cmd_seq(char *args) {
     // invalidate checkpoints past the common prefix with the live sequence
     for (int i = 0; i < NCK; i++) if (CK[i].used && CK[i].n > lcp) CK[i].used = 0;
     u32 reuse;
-    if (r == live_n) { reuse = live_n; how = "live"; }
+    // r == 0 must start from zero state: after RESET (live_n = 0) slot `ring` still holds the previous
+    // run's recurrent state, which the first laptop run used as if it were empty
+    if (r == live_n && r > 0) { reuse = live_n; how = "live"; }
     else {
         int bi = -1; for (int i = 0; i < NCK; i++) if (CK[i].used && CK[i].n <= r && (bi < 0 || CK[i].n > CK[bi].n)) bi = i;
         if (bi >= 0) { ring = 0; ck_xfer(CK[bi].va, 0, 0); reuse = CK[bi].n; CK[bi].used = ++ck_clock; how = "checkpoint"; }

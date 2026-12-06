@@ -418,6 +418,22 @@ static u32 parse_list(char **s, u32 *out, u32 max) {   // "a,b,c" or "-"
     *s = p; return n;
 }
 
+static int DBG = -1;   // BONSAI_SV_DEBUG=n: trace the first n passes of each GEN (State, logits argmax, candidates, picks)
+static void dbg_state(const char *tag) {
+    static struct State h; PB.n = 0; gpu_read(&h, st_va, offsetof(struct State, prompt));
+    printf("[dbg] %s: pos %u ring %u n_prompt %u vtok %u,%u,%u,%u amax %u,%u,%u nxt %u,%u,%u | host live %u ring %u hv %u,%u,%u\n", tag,
+           h.pos, h.ring, h.n_prompt, h.vtok[0], h.vtok[1], h.vtok[2], h.vtok[3], h.amax[0], h.amax[1], h.amax[2], h.nxt[0], h.nxt[1], h.nxt[2],
+           live_n, ring, hv[0], hv[1], hv[2]);
+}
+static void dbg_logits(float cs[][4096 * 2]) {
+    static float *lg; if (!lg) lg = malloc((u64)TMAX * V * 4 + 64);
+    PB.n = 0; gpu_read(lg, logits, ((u64)T * V * 4 + 15) & ~15ull);
+    for (u32 c = 0; c < T; c++) {
+        u32 bi = 0; for (u32 i = 1; i < V; i++) if (lg[(u64)c * V + i] > lg[(u64)c * V + bi]) bi = i;
+        u32 id; memcpy(&id, &cs[c][1], 4);
+        printf("[dbg]   col %u: logits argmax %u (%.4f), candidate top %u (%.4f), logits[cand] %.4f\n", c, bi, lg[(u64)c * V + bi], id, cs[c][0], lg[(u64)c * V + id]);
+    }
+}
 static u32 np_req;        // known tokens of the current request
 static int is_stop(u32 t, const u32 *stops, u32 ns) { for (u32 i = 0; i < ns; i++) if (stops[i] == t) return 1; return 0; }
 static int cand_cmp(const void *a, const void *b) { float x = ((const float *)a)[0], y = ((const float *)b)[0]; return x < y ? 1 : x > y ? -1 : 0; }
@@ -447,6 +463,8 @@ static void cmd_gen(char *args) {
     for (;;) {
         if (live_n + T + 1 > MAXCTX) { reason = "length"; break; }
         u32 pb = live_n, rb = ring;
+        int dbg_on = DBG > 0 && passes < (u32)DBG;
+        if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
         if (mode == 'G') {
             sub(S_TRUNK); sub(S_HEADG); sub(S_TAIL); sem_submit_wait("decode pass");
         } else {
@@ -456,6 +474,7 @@ static void cmd_gen(char *args) {
             static float cs[TMAX][4096 * 2];
             u32 nc = NB * TOPK;
             for (u32 c = 0; c < T; c++) { memcpy(cs[c], cand + (u64)c * nc * 2, nc * 8); qsort(cs[c], nc, 8, cand_cmp); }
+            if (dbg_on) dbg_logits(cs);
             for (;;) {
                 int o = snprintf(obuf, sizeof obuf, "S %u", T);
                 for (u32 c = 1; c < T; c++) o += snprintf(obuf + o, sizeof obuf - o, " %u", hv[c]);
@@ -486,6 +505,8 @@ static void cmd_gen(char *args) {
             if (info[1] != (u32)decided) DIE("sampled pass accepted %u of %d decided tokens", info[1], decided);
         }
         u32 k = info[1];
+        if (dbg_on) { printf("[dbg]   after: info pos %u k %u newpos %u ring %u amax %u,%u,%u next vtok %u,%u,%u\n", info[0], info[1], info[2], info[3],
+                             info[4], info[5], info[6], info[8], info[9], info[10]); dbg_state("after"); }
         if (info[0] != pb) DIE("pass at pos %u, expected %u", info[0], pb);
         live_n = info[2]; ring = (rb + k) % NRING; passes++;
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
@@ -685,6 +706,7 @@ int main(int argc, char **argv) {
     cand = nvp_sys(((u64)T * NB * TOPK * 8 + 4095) & ~4095ull); cand_va = (u64)(uintptr_t)cand;
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
+    DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

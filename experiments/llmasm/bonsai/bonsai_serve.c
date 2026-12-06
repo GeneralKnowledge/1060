@@ -13,7 +13,9 @@
 //                               "W" (all candidates) or "X" (stop now)
 //   RESET, QUIT
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=16384]; BONSAI_MTP=<PQ2_0-MTP gguf>,
-// BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B).
+// BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
+// BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
+// prompts, token-identical to bonsai_pascal; batched output differs only at near-ties, user decision 2026-12-06).
 // The model loader and upload helpers are copied from bonsai_pascal.c (kept unchanged there).
 #include "../pascal/nvp.h"
 #include <math.h>

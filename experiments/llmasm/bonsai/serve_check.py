@@ -101,8 +101,10 @@ def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
     (a1, a2), (b1, b2) = top2(ca), top2(cb)
     common = [i for i in sorted(ca, key=lambda i: -ca[i])[:16] if i in cb]
     dmax = max(abs(ca[i] - cb[i]) for i in common) if common else float("nan")
+    tie = (abs(a1[1] - a2[1]) < 0.1 and abs(b1[1] - b2[1]) < 0.1 and dmax < 0.1 and a1[0] in (b1[0], b2[0]) and b1[0] in (a1[0], a2[0]))
     print(f"INFO {name}: {la} picks {a1[0]} (gap {a1[1] - a2[1]:.3f} to {a2[0]}), {lb} picks {b1[0]} "
           f"(gap {b1[1] - b2[1]:.3f} to {b2[0]}); largest logit difference over {len(common)} shared top-16 candidates {dmax:.3f}", flush=True)
+    return tie
 
 
 def same(a, b):
@@ -143,9 +145,10 @@ def main():
     if a.ref_ids:
         ref = [int(x) for x in a.ref_ids.split(",") if x]
         n, _ = same(g, ref[:len(g)])
-        check("serve greedy ids = bonsai_pascal ids", n == min(len(g), len(ref)), f"first {n} of {min(len(g), len(ref))} identical")
-        if n < min(len(g), len(ref)):
-            div_a = P + g[:n]
+        if n == min(len(g), len(ref)):
+            check("serve greedy ids = bonsai_pascal ids", True, f"{n} of {n} identical")
+        else:   # decided after the near-tie probe below (user decision 2026-12-06: batched prefill on, near-ties accepted)
+            div_a = (P + g[:n], f"first {n} of {min(len(g), len(ref))} identical")
     # repeat: reuse of all but the last prompt token (checkpoint at n-1); same ids, faster prompt
     r2, how2 = e.seq(P)
     g2, tg2 = e.gen("G", a.ngen)
@@ -193,16 +196,20 @@ def main():
     gl0, tl0 = e.gen("G", 32)
     del os.environ["BONSAI_PREFILL"]
     n, eq = same(gl, gl0)
-    check("batched-prefill ids = 4-column prompt pass ids", eq, f"identical for {n}/{len(gl0)} after {len(LP)} prompt tokens")
+    if eq:
+        check("batched-prefill ids = 4-column prompt pass ids", True, f"identical for {n}/{len(gl0)} after {len(LP)} prompt tokens")
     # divergences: next-token logits of both paths at the common prefix (near-tie or real difference?)
-    pts = [("2K-prompt end (no divergence needed)", LP)] + ([("serve vs bonsai_pascal", div_a)] if div_a else []) + \
-          ([("2K-prompt + generated", LP + gl[:n])] if not eq else [])
-    c0 = [probe(e, t) for _, t in pts]
+    pts = [("2K-prompt end (no divergence needed)", LP, None)] + \
+          ([("serve vs bonsai_pascal", div_a[0], ("serve greedy ids = bonsai_pascal ids", div_a[1]))] if div_a else []) + \
+          ([("2K-prompt + generated", LP + gl[:n], ("batched-prefill ids = 4-column prompt pass ids", f"identical for {n}/{len(gl0)} after {len(LP)} prompt tokens"))] if not eq else [])
+    c0 = [probe(e, t) for _, t, _ in pts]
     e.tx("QUIT"); e.p.wait(timeout=60)
     e = Eng(a)
     if pts:
-        for (nm, t), cb in zip(pts, c0):
-            tie_report(nm, probe(e, t), cb)
+        for (nm, t, chk), cb in zip(pts, c0):
+            tie = tie_report(nm, probe(e, t), cb)
+            if chk:   # ids differ: PASS only at a near-tie (both top-2 gaps < 0.1 nats, logits within 0.1, picks are each other's top 2)
+                check(chk[0] + " (or a near-tie)", tie, chk[1] + ("; split at a near-tie" if tie else "; NOT a near-tie"))
     print(f"prompt {len(LP)} tokens cold: batched prefill {tl['prompt_ms']:.0f} ms ({len(LP) / tl['prompt_ms'] * 1e3:.0f} tok/s) vs "
           f"4-column passes {tl0['prompt_ms']:.0f} ms ({len(LP) / tl0['prompt_ms'] * 1e3:.0f} tok/s)", flush=True)
     e.tx("QUIT")

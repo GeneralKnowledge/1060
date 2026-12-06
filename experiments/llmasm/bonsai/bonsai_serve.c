@@ -192,10 +192,11 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
 //   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
+//   BONSAI_Q8_R 2|4|8 rows per warp of the MTP layer's Q8_0 mat-vecs (tune_kernels.cuh section 6; bit-identical); default 2
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
-static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1, Q8_R = 2;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
@@ -237,9 +238,9 @@ static void q8prep(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_q8prep_cols", w ? 1 : n / 1024, Tc, 1024, 0, &p);
 }
 static void gemv8(const char *kind, mat_t m, u64 y, u32 Tc) {
-    char k[32]; snprintf(k, sizeof k, "k_q8c%u_%s", Tc, kind);
+    char k[32]; snprintf(k, sizeof k, "k_q8c%u_%s%s", Tc, kind, Q8_R == 4 ? "_r4" : Q8_R == 8 ? "_r8" : "");
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xq8); P_u64(&p, xs8); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
-    LA(k, (m.rows + 7) / 8, 1, 128, 0, &p);
+    LA(k, (m.rows + 4 * Q8_R - 1) / (4 * Q8_R), 1, 128, 0, &p);   // 4 warps x Q8_R rows per CTA
 }
 static void kcopy(u64 src, u64 dst, u64 bytes) { params_t p = {0}; P_u64(&p, src); P_u64(&p, dst); P_u64(&p, bytes / 16); LA("k_copy", 128, 1, 256, 0, &p); }
 static void embed(u64 toks, u64 out, u32 Tc) {
@@ -867,12 +868,13 @@ int main(int argc, char **argv) {
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
-    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
+    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1); Q8_R = opt_env("BONSAI_Q8_R", 2);
+    if (Q8_R != 2 && Q8_R != 4 && Q8_R != 8) DIE("BONSAI_Q8_R must be 2, 4 or 8");
     { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s, MTP Q8 rows/warp %d%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", Q8_R, sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

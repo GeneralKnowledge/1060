@@ -145,7 +145,7 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1)")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP Q8 rows/warp 4/8 vs 2 speed")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--m-long", default="8000", help="phase M: prompt lengths besides 2048 (comma list, empty = 2K only)")
@@ -166,6 +166,8 @@ def main():
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
+        for r in ("4", "8"):   # bit-identical by construction (same per-row summation)
+            cfgs.append((f"MTP Q8 rows/warp {r} (on defaults)", dict(NEW, BONSAI_Q8_R=r), "new"))
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -265,6 +267,11 @@ def main():
             print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
             ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, mlens, mprompts, P, summary, label=f"MTP pick ND {nd}: ")
         a.nd = nd0
+
+    if "Q" in a.phases:   # MTP layer Q8_0 mat-vecs, rows per warp 4 / 8 vs 2 (defaults), ND 2; weight-bound, so 2K only
+        for r in ("4", "8"):
+            print(f"== Q. MTP Q8 rows/warp {r} vs 2, interleaved A/B: {a.rounds} rounds", flush=True)
+            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_Q8_R=r)}, [2048], {2048: LP}, P, summary, label=f"MTP Q8 R{r}: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

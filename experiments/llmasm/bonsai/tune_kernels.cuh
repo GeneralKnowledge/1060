@@ -345,3 +345,16 @@ extern "C" __global__ void __launch_bounds__(256) k_pick_q(const State *st, int8
     for (int i = threadIdx.x; i < n / 16; i += blockDim.x) ((int4 *)xq)[i] = ((const int4 *)(xq + (size_t)c * n))[i];
     for (int i = threadIdx.x; i < n / 32; i += blockDim.x) xf[i] = xf[(size_t)c * (n / 32) + i];
 }
+
+// ------------------------------------------------------------------------------------------------
+// 6. MTP layer (Q8_0) mat-vecs with more rows per warp (bonsai_serve BONSAI_Q8_R 4|8; 2 = k_q8c*, the default).
+// Same gemv_q8_cols: every row is still summed by one warp in the same order (lane b-loop, then
+// warp_sum), so y is bit-identical for any R. More rows per warp cut the activation re-reads: at R 2 and
+// 3 columns a warp loads 3 x 36 bytes of activations per 2 x 34 bytes of weights. Grid: rows / (4 R).
+#define GEMV_Q8R(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __half *d, const int8_t *xq, const float *xs, float *y, int rows, int K) \
+{ gemv_q8_cols<R, NC, MODE>(qs, d, xq, xs, y, rows, K); }
+GEMV_Q8R(k_q8c1_set_r4, 4, 1, 0) GEMV_Q8R(k_q8c1_add_r4, 4, 1, 1) GEMV_Q8R(k_q8c2_set_r4, 4, 2, 0) GEMV_Q8R(k_q8c2_add_r4, 4, 2, 1)
+GEMV_Q8R(k_q8c3_set_r4, 4, 3, 0) GEMV_Q8R(k_q8c3_add_r4, 4, 3, 1) GEMV_Q8R(k_q8c4_set_r4, 4, 4, 0)
+GEMV_Q8R(k_q8c1_set_r8, 8, 1, 0) GEMV_Q8R(k_q8c1_add_r8, 8, 1, 1) GEMV_Q8R(k_q8c2_set_r8, 8, 2, 0) GEMV_Q8R(k_q8c2_add_r8, 8, 2, 1)
+GEMV_Q8R(k_q8c3_set_r8, 8, 3, 0) GEMV_Q8R(k_q8c3_add_r8, 8, 3, 1) GEMV_Q8R(k_q8c4_set_r8, 8, 4, 0)

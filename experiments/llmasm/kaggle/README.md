@@ -90,3 +90,18 @@ That's **1.19x** llama.cpp's best setting on the same T4 (the 1060: 1.64x). Both
 "there was a young girl named Lila" and then differ ("who lived in a cottage" vs ". She was
 known"). That run predates the near-tie-aware id comparison and the fp32 teacher-forced check
 now in `qwen3_entry.sh`, so whether the split is a near-tie is not settled yet.
+
+## Bundled run (`./run_kaggle.sh bundle`)
+
+Kaggle's GPU queue can take hours, so from K3 on every run is one bundle, never a single small check.
+`bundle_entry.sh` runs, in one session and on GPU 0 only (`CUDA_VISIBLE_DEVICES=0`, so llama.cpp does
+not split layers over the two T4s):
+
+1. Qwen3-0.6B Q8_0 (`qwen3_entry.sh`): unit tests, speed vs llama.cpp b12021, greedy ids vs llama.cpp
+   (near-tie aware), teacher-forced check against the fp32 NumPy reference.
+2. Ternary-Bonsai-2-9B Q2_0: `../bonsai/bench_bonsai.sh` unchanged (2 rounds x 3 timed runs per engine),
+   the 1060's `bonsai_pascal.c` with `nvt.h` swapped in and `bonsai_kernels_sm75.cubin`.
+3. Bonsai-9B MTP speculative decoding: `../bonsai/run_mtp.sh` (ND 1, 2, and 2 with a 32k draft vocab),
+   if the PQ2_0-MTP GGUF is found on Hugging Face.
+
+The run fails if any part fails; the log ends with a summary block.

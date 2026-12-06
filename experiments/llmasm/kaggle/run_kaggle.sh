@@ -2,6 +2,7 @@
 # Push a packed llm.asm experiment to Kaggle as a private GPU script, wait, fetch output.
 #   ./run_kaggle.sh probe            # step K1: can the container talk to RM directly?
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
+#   ./run_kaggle.sh bundle           # Qwen3 checks + Bonsai-9B (and MTP) vs llama.cpp on the T4, one queued run (~1 h on the GPU)
 #   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
 # ACC overrides the accelerator (default NvidiaTeslaT4; P100 is retired on Kaggle).
@@ -30,6 +31,9 @@ case "$WHAT" in
   turing) python3 pack.py "$STAGE/run.py" turing_entry.sh tprobe.c smoke.ptx ids.ptx ;;
   qwen3) NET=true; WAIT_MIN=60
          python3 pack.py "$STAGE/run.py" qwen3_entry.sh nvt.h ../pascal/gguf_min.h ../pascal/qwen3_pascal.c ../pascal/detok.py ../pascal/ref_generate.py ../pascal/check_ref.py ../bonsai/compare_ids.py qwen3_kernels_sm75.cubin test_kernels_sm75.cubin ;;
+  bundle) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-240}
+         python3 pack.py "$STAGE/run.py" bundle_entry.sh qwen3_entry.sh nvt.h ../pascal/gguf_min.h ../pascal/qwen3_pascal.c ../pascal/detok.py ../pascal/ref_generate.py ../pascal/check_ref.py ../bonsai/compare_ids.py qwen3_kernels_sm75.cubin test_kernels_sm75.cubin \
+           ../bonsai/bonsai_pascal.c ../bonsai/bench_bonsai.sh ../bonsai/run_mtp.sh ../bonsai/gpu_wait.sh bonsai_kernels_sm75.cubin ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 cat > "$STAGE/kernel-metadata.json" <<J

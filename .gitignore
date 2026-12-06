@@ -11,3 +11,11 @@ experiments/.hashcache.json
 experiments/STOP
 mind/state/
 mind/STOP
+# NVRTC output next to each cubin (build_cubin.py): generated, not reviewed; the committed .cubin is what runs
+experiments/llmasm/bonsai/*_kernels.ptx
+experiments/llmasm/pascal/*_kernels.ptx
+experiments/llmasm/bonsai/serve_runs/
+experiments/llmasm/bonsai/bonsai_serve
+experiments/llmasm/bonsai/bonsai_pascal
+experiments/llmasm/bonsai/tune_runs/
+experiments/llmasm/bonsai/tune_test

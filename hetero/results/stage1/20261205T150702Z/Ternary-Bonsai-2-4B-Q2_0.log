@@ -1,0 +1,22 @@
+[bonsai] 32 layers, D 2560, F 9216, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 2, block 512, signs explicit (3 widths), tied_output 1, gdn_v_grouped 1
+[nvp] GPU ready: driver 550.163.01, compute class 0xc1c0, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 26.8 s (1.20 GB on the GPU)
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[profile] token 12527.8 us plain, 12204.8 us profiled, kernels sum 12197.4 us; floor 1.51 us/launch (2.08 with timestamps), 324 launches
+[profile] kernel            count   us/token   share      GB/s  us/each
+[profile] k_embed_q2            1       10.9    0.1%       0.0    10.90
+[profile] k_prep              129     1714.9   14.1%       0.0    13.29
+[profile] k_q2_r4              64     5472.1   44.9%     127.2    85.50
+[profile] k_conv               24      115.3    0.9%       0.0     4.80
+[profile] k_delta              24      888.0    7.3%       0.0    37.00
+[profile] k_q2_add             64     2535.1   20.8%     121.0    39.61
+[profile] k_qk_rope256          8       36.6    0.3%       0.0     4.57
+[profile] k_attn256             8       87.2    0.7%       0.0    10.90
+[profile] k_q2_argmax           1     1334.4   10.9%     134.0  1334.35
+[profile] k_finalize            1        3.0    0.0%       0.0     3.01
+[profile] floor x launches = 488 us (3.9% of the plain token); wrote /home/red/1060-hetero/hetero/results/stage1/20261205T150702Z/Ternary-Bonsai-2-4B-Q2_0.profile.json

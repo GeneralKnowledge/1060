@@ -1,0 +1,20 @@
+#!/bin/bash
+# Stand-in for llama-server so tools that launch it (experiments/agent/agent_bench.py --bin <this dir>) use
+# the no-CUDA engine's serve.py instead. Takes -c/--ctx-size, --host, --port; ignores the other llama.cpp
+# flags. The trunk model is BONSAI_MODEL (Q2_0 GGUF); the MTP drafter is BONSAI_MTP, or the -m model when
+# its name contains MTP. BONSAI_MTP=none turns MTP off.
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+CTX=32768; HOST=127.0.0.1; PORT=8080; M=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -c|--ctx-size) CTX="$2"; shift 2;;
+    --host) HOST="$2"; shift 2;;
+    --port) PORT="$2"; shift 2;;
+    -m|--model) M="$2"; shift 2;;
+    --version) echo "bonsai serve.py (llama-server stand-in)"; exit 0;;
+    *) shift;;
+  esac
+done
+MODEL="${BONSAI_MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"
+MTP="${BONSAI_MTP:-}"; [ -z "$MTP" ] && [[ "$M" == *MTP* ]] && MTP="$M"; [ "$MTP" = none ] && MTP=""
+exec python3 "$HERE/serve.py" ${BONSAI_SERVE_ARGS:-} --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --host "$HOST" --port "$PORT"

@@ -1,0 +1,10 @@
+[5-token prompt] [bonsai] uploaded 8/32 layers[bonsai] uploaded 16/32 layers[bonsai] uploaded 24/32 layers[bonsai] uploaded 32/32 layers[bonsai] weights uploaded in 1.6 s (2.55 GB on the GPU)
+[5-token prompt] [bonsai] run 1: prompt 5 tokens: 85.56 ms (58.4 tok/s, token by token)
+[256-token prompt] [bonsai] uploaded 8/32 layers[bonsai] uploaded 16/32 layers[bonsai] uploaded 24/32 layers[bonsai] uploaded 32/32 layers[bonsai] weights uploaded in 1.6 s (2.55 GB on the GPU)
+[256-token prompt] [bonsai] run 1: prompt 256 tokens: 4411.25 ms (58.0 tok/s, token by token)
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen35 9B Q2_0                 |   2.37 GiB |     8.95 B | CUDA       |  99 |             pp5 |         77.44 ± 0.07 |
+| qwen35 9B Q2_0                 |   2.37 GiB |     8.95 B | CUDA       |  99 |           pp256 |        163.72 ± 0.81 |
+
+build: 7bd180830 (12021)

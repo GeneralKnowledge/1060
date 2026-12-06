@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+# protocol emulator of bonsai_serve for testing serve.py: the "model" wants to write a fixed answer
+import os, random, select, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import serve
+meta = serve.gguf_meta(sys.argv[1]); tok = serve.Tokenizer(meta)
+T = 3; CTX = int(sys.argv[3]); V = len(tok.tokens)
+END = tok.special["<|im_end|>"]
+PLAIN = tok.encode("Hello, world! This is the test.") + [END]
+JSON = tok.encode('{"thought": "write it", "action": "write", "path": "a.py", "content": "print(1)\\n"}') + [END]
+THINK = tok.encode("Let me think.\nStep two.\n</think>\n\nThe answer is 4.") + [END]
+JUNK = tok.encode("\x01")[0]
+LONG = tok.encode(" ".join("word%d" % i for i in range(400))) + [END]   # "long test": slow passes, for disconnect tests
+out = sys.stdout
+def w(s): out.write(s + "\n"); out.flush()
+print("[fake] loading", flush=True)
+w(f"READY {V} {CTX} {T} 1")
+rng = random.Random(5)
+seqtoks = []; target = PLAIN; json_mode = False
+def rd():
+    l0 = None
+    l = sys.stdin.readline()
+    if not l: sys.exit(0)
+    return l.rstrip("\n")
+while True:
+    l = rd()
+    if l.startswith("SEQ"):
+        parts = l.split(" ")
+        seqtoks = [int(x) for x in parts[3].split(",")]
+        text = tok.decode(seqtoks)
+        json_mode = "json" in text
+        target = JSON if json_mode else THINK if "think test" in text else LONG if "long test" in text else PLAIN
+        w("OK 0 none")
+    elif l.startswith("GEN"):
+        _, mode, maxn, stops = l.split(" ")
+        maxn = int(maxn); stops = [] if stops == "-" else [int(x) for x in stops.split(",")]
+        g = 0; ngen = 0; passes = 0; drafted = 0; acc = 0; reason = "length"
+        while True:
+            if mode == "G":
+                k = rng.randint(1, T)
+                picks = target[g:g + k]
+            else:
+                drafts = [target[g + c - 1] if g + c - 1 < len(target) and rng.random() < 0.8 else JUNK for c in range(1, T)]
+                full = False
+                while True:
+                    w("S %d %s" % (T, " ".join(map(str, drafts))))
+                    for c in range(T):
+                        corr = target[g + c] if g + c < len(target) else END
+                        cands = ([(JUNK, 12.0)] if json_mode else []) + [(corr, 10.0)]
+                        others = [t for t in range(V) if t not in (JUNK, corr)]
+                        rng.shuffle(others)
+                        cands += [(t, 5.0 - i * 0.01) for i, t in enumerate(others if full else others[:62])]
+                        w("K %d " % c + " ".join("%d:%.3f" % x for x in cands))
+                    w("E")
+                    r = rd()
+                    if r == "W": full = True; continue
+                    break
+                if r == "X": reason = "stop"; break
+                f = r.split(); n = int(f[1]); picks = [int(x) for x in f[2:2 + n]]
+                # the host's picks: count consistency with drafts
+                for i in range(n - 1):
+                    assert picks[i] == drafts[i], (picks, drafts)
+                for i, p in enumerate(picks):  # a different pick replaces the target token
+                    if g + i < len(target): target = target[:g + i] + [p] + target[g + i + 1:]
+            if target is LONG or len(target) > 300: time.sleep(0.01)
+            passes += 1; drafted += T - 1; acc += len(picks) - 1
+            outp = []; stop = False
+            for p in picks:
+                if ngen < maxn and not stop:
+                    outp.append(p); ngen += 1
+                    if p in stops: stop = True
+            g += len(picks)
+            w("T " + " ".join(map(str, outp)))
+            if stop: reason = "stop"; break
+            if ngen >= maxn: reason = "length"; break
+            if mode == "G" and select.select([sys.stdin], [], [], 0)[0]:
+                if rd().startswith("STOP"): reason = "stop"; break
+        w(f"DONE {ngen} {reason} {len(seqtoks)} 12.5 30.0 {passes} {drafted} {acc} {len(seqtoks) + g}")
+    elif l.startswith("RESET"):
+        w("OK 0 reset")
+    elif l.startswith("QUIT"):
+        break

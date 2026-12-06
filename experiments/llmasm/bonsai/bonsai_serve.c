@@ -33,6 +33,9 @@ static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
 static void run_now(u32 start) {
+    // scratch launches live in PB[0, 16384) (SCR_END): past it they would overwrite the built segments
+    // (the Kaggle thread found the one-token engine replaying stale pushbuffer this way, b6f4f09)
+    if (PB.n + 16 > 16384) DIE("scratch pushbuffer overflow: PB.n %u (a copy after the segments were built without PB.n = 0?)", PB.n);
     pb_sem_release(&PB, SEM_VA, ++SEQ);
     nvp_submit(&PB, start, PB.n);
     nvp_wait(SEM, SEQ, 10.0, "run");

@@ -20,7 +20,11 @@ echo "== run_multi.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short 
 echo "== 0. CPU self-test"
 T=$(mktemp -d); python3 "$HERE/serve_selftest/make_gguf.py" "$T/tiny.gguf" >/dev/null
 python3 "$HERE/multi_bench.py" --model "$T/tiny.gguf" --engine "python3 $HERE/serve_selftest/fake_agents.py" --gen 64 | grep RESULT | sed 's/^/selftest: /'
-ST=$?; FAKE_SPLIT=1 python3 "$HERE/multi_bench.py" --model "$T/tiny.gguf" --engine "python3 $HERE/serve_selftest/fake_agents.py" --gen 64 --skip-stock | grep -q "RESULT: FAIL" || { echo "selftest: split not detected"; ST=1; }
+ST=$?
+# capture first, then grep: with pipefail, "bench | grep -q" took the bench's own exit status (1 on the expected
+# FAIL, or SIGPIPE once grep -q quit), so a correctly detected split looked like a failed self-test
+SPLIT_OUT=$(FAKE_SPLIT=1 python3 "$HERE/multi_bench.py" --model "$T/tiny.gguf" --engine "python3 $HERE/serve_selftest/fake_agents.py" --gen 64 --skip-stock 2>&1)
+echo "$SPLIT_OUT" | grep -q "RESULT: FAIL" && echo "selftest: deliberate split detected (RESULT: FAIL as expected)" || { echo "selftest: split not detected"; ST=1; }
 rm -rf "$T"; [ $ST = 0 ] || { echo "RESULT: FAIL (self-test)"; exit 1; }
 . "$HERE/gpu_wait.sh"; gpu_wait
 echo "== 1. build"

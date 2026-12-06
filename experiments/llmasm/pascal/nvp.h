@@ -336,8 +336,9 @@ typedef struct {
     u32 regs, shmem, param_off, param_size;
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
+    u32 spills;           // LDL / STL instructions in the code (register spills; see mod_load)
 } kern_t;
-typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[256]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];
@@ -364,7 +365,7 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
     }
     if (k->param_off < 0x20 || k->param_off + k->param_size > 512 - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
 }
-#define NVP_CODE_BYTES (1u << 20)
+#define NVP_CODE_BYTES (4u << 20)
 #define NVP_CB2_BYTES (64u << 10)
 // load an sm_61 cubin: every section header, offset and size is checked against the file before use
 static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) {
@@ -417,6 +418,17 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
             }
         }
         if (k->shmem > 48u * 1024) DIE("%s: %u bytes of shared memory", k->name, k->shmem);
+        // register spills: the frame size of a spilling kernel is not in its own .nv.info.<kernel> section (where
+        // parse_info looks), so k->local stays 0 for it, and the launch faulted (Xid 13 Out Of Range Address,
+        // MMU fault at 0x0: tune thread 2026-12-06, k_q2c3_r2 and the __launch_bounds__ mat-vecs). Count the
+        // local loads/stores in the sm_5x/6x code instead: 64-bit instructions, every 4th word a control word,
+        // opcode in the top 13 bits, LDL 0xef40, STL 0xef50.
+        for (u64 o = 0; o + 8 <= sh[i].sh_size; o += 8) {
+            if ((o / 8) % 4 == 0) continue;
+            u64 w; memcpy(&w, buf + sh[i].sh_offset + o, 8);
+            u32 op = (u32)(w >> 51) << 3;
+            if (op == 0xef40 || op == 0xef50) k->spills++;
+        }
     }
     if (m->n == 0) DIE("%s: no kernels", path);
     memset(m->code + m->code_used, 0, 4096);   // the instruction prefetcher reads past the end
@@ -487,6 +499,9 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     if (k->crs > NVP_CRS_SIZE || low > NVP_LOCAL_PER_THREAD) DIE("%s: crs %u / local %u too big", k->name, k->crs, k->local);
     // per-thread local frames (local arrays, spills) are not working yet: the one kernel that had one
     // (bonsai k_accept, 16 bytes) died with Xid 13 "Out Of Range Address". The CRS stack part works.
+    if (k->spills && !getenv("NVP_ALLOW_LOCAL"))
+        DIE("%s: spills registers to local memory (%u LDL/STL instructions), which faults on this driver path; "
+            "use a variant without spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->spills);
     if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, which faults on this driver path; "
                                               "rewrite it without local arrays/spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1

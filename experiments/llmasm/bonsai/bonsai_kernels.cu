@@ -140,9 +140,35 @@ GEMV_Q2(k_q2_add_r1, 1, 1)   // 1.6 waves of 256 CTAs; fewer rows per warp = mor
 
 // NC-column version for speculative verify: y[c][r] (+)= W[r,:] . x_c for c < NC, one weight read.
 // Column c's activation is at xq + c*K bytes / xf + c*K/32 float2; its output at y + c*rows.
-template <int R, int NC, int MODE, bool HM = false>
+// SC (tune thread, ternary scale dedup): the scales are stored nbd per row and block b uses scale b >> sbs
+// (sbs 31: one scale per row). Same arithmetic, same values: only fewer scale bytes are read.
+#define GQ2C_BODY \
+        uint4 w[R]; float dw[R]; \
+        _Pragma("unroll") \
+        for (int r = 0; r < R; r++) { \
+            int row = min(row0 + r, rows - 1); \
+            if (HM) row = head_row(row, split, tail0); \
+            w[r] = __ldg(qs + (size_t)row * nb + b); \
+            dw[r] = __half2float(__ldg(SC ? d + (size_t)row * nbd + (b >> sbs) : d + (size_t)row * nb + b)); \
+        } \
+        _Pragma("unroll") \
+        for (int c = 0; c < NC; c++) { \
+            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K); \
+            const float2 *f = xf + (size_t)c * (K / 32); \
+            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3]; \
+            float2 f0 = f[b * 2], f1 = f[b * 2 + 1]; \
+            _Pragma("unroll") \
+            for (int r = 0; r < R; r++) { \
+                int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0)); \
+                int s1 = dot16(w[r].w, x3, dot16(w[r].z, x2, 0)); \
+                acc[c][r] += dw[r] * (f0.x * (float)s0 - f0.y + f1.x * (float)s1 - f1.y); \
+            } \
+        }
+// UNR (tune thread, decode GEMV audit): 0 = the compiler's choice of unrolling for the block loop (the
+// default), 1 / 2 = #pragma unroll 1 / 2 there (measured statically: more registers, not fewer; unused).
+template <int R, int NC, int MODE, bool HM = false, bool SC = false, int UNR = 0>
 __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
-                                             float *y, int rows, int K, int split = 0, int tail0 = 0) {
+                                             float *y, int rows, int K, int split = 0, int tail0 = 0, int nbd = 0, int sbs = 0) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
     int lane = threadIdx.x & 31;
     if (row0 >= rows) return;
@@ -152,28 +178,14 @@ __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, c
     for (int c = 0; c < NC; c++)
         #pragma unroll
         for (int r = 0; r < R; r++) acc[c][r] = 0.f;
-    for (int b = lane; b < nb; b += 32) {
-        uint4 w[R]; float dw[R];
-        #pragma unroll
-        for (int r = 0; r < R; r++) {
-            int row = min(row0 + r, rows - 1);
-            if (HM) row = head_row(row, split, tail0);
-            w[r] = __ldg(qs + (size_t)row * nb + b);
-            dw[r] = __half2float(__ldg(d + (size_t)row * nb + b));
-        }
-        #pragma unroll
-        for (int c = 0; c < NC; c++) {
-            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K);
-            const float2 *f = xf + (size_t)c * (K / 32);
-            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3];
-            float2 f0 = f[b * 2], f1 = f[b * 2 + 1];
-            #pragma unroll
-            for (int r = 0; r < R; r++) {
-                int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0));
-                int s1 = dot16(w[r].w, x3, dot16(w[r].z, x2, 0));
-                acc[c][r] += dw[r] * (f0.x * (float)s0 - f0.y + f1.x * (float)s1 - f1.y);
-            }
-        }
+    if (UNR == 1) {
+        #pragma unroll 1
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
+    } else if (UNR == 2) {
+        #pragma unroll 2
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
+    } else {
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
     }
     #pragma unroll
     for (int c = 0; c < NC; c++)
@@ -214,6 +226,21 @@ extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __
 { gemv_q2_cols<R, NC, MODE, true>(qs, d, xq, xf, y, rows, K, split, tail0); }
 GEMV_Q2CH(k_q2c1_arg_h, 4, 1, 2) GEMV_Q2CH(k_q2c2_arg_h, 4, 2, 2) GEMV_Q2CH(k_q2c3_arg_h, 4, 3, 2) GEMV_Q2CH(k_q2c4_arg_h, 4, 4, 2)
 GEMV_Q2CH(k_q2c1_argm_h, 4, 1, 3) GEMV_Q2CH(k_q2c2_argm_h, 4, 2, 3) GEMV_Q2CH(k_q2c3_argm_h, 4, 3, 3)
+// scale-deduplicated twins (suffix _s): two more parameters at the end, nbd and sbs (see gemv_q2_cols)
+#define GEMV_Q2CS(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, \
+                                                      int nbd, int sbs) \
+{ gemv_q2_cols<R, NC, MODE, false, true>(qs, d, xq, xf, y, rows, K, 0, 0, nbd, sbs); }
+#define GEMV_Q2CHS(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, \
+                                                      int split, int tail0, int nbd, int sbs) \
+{ gemv_q2_cols<R, NC, MODE, true, true>(qs, d, xq, xf, y, rows, K, split, tail0, nbd, sbs); }
+GEMV_Q2CS(k_q2c1_set_s, 4, 1, 0) GEMV_Q2CS(k_q2c1_add_s, 4, 1, 1) GEMV_Q2CS(k_q2c1_arg_s, 4, 1, 2) GEMV_Q2CS(k_q2c1_argm_s, 4, 1, 3)
+GEMV_Q2CS(k_q2c2_set_s, 4, 2, 0) GEMV_Q2CS(k_q2c2_add_s, 4, 2, 1) GEMV_Q2CS(k_q2c2_arg_s, 4, 2, 2) GEMV_Q2CS(k_q2c2_argm_s, 4, 2, 3)
+GEMV_Q2CS(k_q2c3_set_s, 4, 3, 0) GEMV_Q2CS(k_q2c3_add_s, 4, 3, 1) GEMV_Q2CS(k_q2c3_arg_s, 4, 3, 2) GEMV_Q2CS(k_q2c3_argm_s, 4, 3, 3)
+GEMV_Q2CS(k_q2c4_set_s, 4, 4, 0) GEMV_Q2CS(k_q2c4_add_s, 4, 4, 1) GEMV_Q2CS(k_q2c4_arg_s, 4, 4, 2)
+GEMV_Q2CHS(k_q2c1_arg_h_s, 4, 1, 2) GEMV_Q2CHS(k_q2c2_arg_h_s, 4, 2, 2) GEMV_Q2CHS(k_q2c3_arg_h_s, 4, 3, 2) GEMV_Q2CHS(k_q2c4_arg_h_s, 4, 4, 2)
+GEMV_Q2CHS(k_q2c1_argm_h_s, 4, 1, 3) GEMV_Q2CHS(k_q2c2_argm_h_s, 4, 2, 3) GEMV_Q2CHS(k_q2c3_argm_h_s, 4, 3, 3)
 
 // ---------------------------------------------------------------------------------------------
 // Q8_0 (MTP layer, not Hadamard-folded). Repacked per row: qs [rows][K] int8 (32 bytes = 2 x int4 per
@@ -1140,3 +1167,6 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 // PTQ1_0 mat-vec (27B fully on the GPU, hetero thread)
 #include "ptq1_kernels.cuh"
 #include "prefill_kernels.cuh"
+// model-specific tuning (thread "Tune the engine for Bonsai's architecture"): fused conv + DeltaNet,
+// tiled long-context attention, scale-deduplicated GEMM twins
+#include "tune_kernels.cuh"

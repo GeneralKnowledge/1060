@@ -88,7 +88,7 @@ static void emit_att(void *unused) {
 }
 static int test_attention(int reps) {
     int ok = 1;
-    MAXCTX = 32768; NS = MAXCTX / ATT_S;
+    MAXCTX = 65536; NS = MAXCTX / ATT_S;   // the autotuned server runs at ctx 65280
     u64 nkv = (u64)MAXCTX * KVH * HD, QR = H * 2 * HD + 2 * KVH * HD;
     float *kv = malloc(nkv * 4); uint16_t *kvh = malloc(nkv * 2);
     fill(kv, nkv, 2.0f); for (u64 i = 0; i < nkv; i++) kvh[i] = f2h(kv[i]);
@@ -99,8 +99,8 @@ static int test_attention(int reps) {
     float *qkv = malloc(16 * QR * 4); fill(qkv, 16 * QR, 4.0f); A_qkv = upf(qkv, 16 * QR);
     A_pml = galloc((u64)16 * H * NS * 8); A_pacc = galloc((u64)16 * H * NS * HD * 4); A_out = galloc((u64)16 * H * HD * 4);
     float *o1 = malloc(16 * H * HD * 4), *o2 = malloc(16 * H * HD * 4);
-    struct { u32 T, pos; } cs[] = {{16, 0}, {16, 5}, {16, 250}, {16, 1000}, {16, 4000}, {16, 16000}, {16, 30000},
-                                   {3, 0}, {3, 300}, {3, 4000}, {3, 16000}, {3, 30000}};
+    struct { u32 T, pos; } cs[] = {{16, 0}, {16, 5}, {16, 250}, {16, 1000}, {16, 4000}, {16, 16000}, {16, 30000}, {16, 45000}, {16, 60000},
+                                   {3, 0}, {3, 300}, {3, 4000}, {3, 16000}, {3, 30000}, {3, 45000}, {3, 60000}};
     for (u32 kv16 = 0; kv16 < 2; kv16++)
         for (u32 i = 0; i < sizeof cs / sizeof *cs; i++) {
             A_T = cs[i].T; A_kv16 = kv16;

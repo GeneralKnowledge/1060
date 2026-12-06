@@ -110,8 +110,8 @@ def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
 
 
 def style_prompts(model):
-    """short chats in different styles, rendered with the built-in template (no thinking). No French chat: the user
-    does not use French (2026-12-06), so a split there should not fail the run"""
+    """short chats in different styles, rendered with the built-in template (no thinking). French and Chinese are
+    MONITORED only (user 2026-12-06): reported every run to watch the divergence, never a pass condition"""
     sys.path.insert(0, HERE)
     import serve
     tok = serve.Tokenizer(serve.gguf_meta(model))
@@ -119,12 +119,16 @@ def style_prompts(model):
         "code": "Review this function and fix the bug, then explain the fix.\n\n```python\ndef merge_intervals(xs):\n"
                 "    xs.sort()\n    out = [xs[0]]\n    for a, b in xs[1:]:\n        if a < out[-1][1]:\n            out[-1][1] = b\n"
                 "        else:\n            out.append([a, b])\n    return out\n```\n",
+        "French": "Écris un court paragraphe sur l'histoire du canal du Midi, puis donne trois conseils pour le visiter à vélo.",
         "Chinese": "请用三段话介绍长城的历史，并说明为什么它被列为世界文化遗产。",
         "tool JSON": "You are a coding agent. Reply with one JSON object {\"action\": ..., \"path\": ..., \"content\": ...}. "
                      "Task: create stats.py with mean(xs) and median(xs) and a test file.",
         "prose": "Summarise the plot of a heist story set in a lighthouse in four sentences.",
     }
     return [(k, tok.encode(serve.render_fallback([{"role": "user", "content": v}], enable_thinking=False))) for k, v in texts.items()]
+
+
+MONITOR = ("French", "Chinese")   # compared and reported separately; a real difference here does not fail the run
 
 
 def long_prompts(model):
@@ -277,27 +281,40 @@ def main():
         splits.append((label, exact, pts, cb))
     e = Eng(a)
     tot = [0, 0, 0]   # exact, near-tie, real over every comparison (reported separately, never as one pass rate)
+    mon = [0, 0, 0]   # the same for the monitored prompts (French, Chinese): information only
     dump = []
     for label, exact, pts, cb in splits:
-        ties, real = [], []
+        ties, real, mties, mreal = [], [], [], []
+        mexact = [nm for nm in exact if nm in MONITOR]
+        exact = [nm for nm in exact if nm not in MONITOR]
         for (nm, t, info), c_alt in zip(pts, cb):
             c_def = probe(e, t)
             tie = tie_report(f"defaults vs {label}, {nm}", c_def, c_alt, la="server defaults", lb=label)
             if info is not None:
-                (ties if tie else real).append(f"{nm} ({info})")
+                if nm in MONITOR:
+                    (mties if tie else mreal).append(f"{nm} ({info})")
+                else:
+                    (ties if tie else real).append(f"{nm} ({info})")
                 dump.append({"comparison": label, "name": nm, "info": info, "verdict": "near-tie" if tie else "real", "prefix": t,
                              "cands_default": {str(k): v for k, v in c_def.items()}, "cands_alt": {str(k): v for k, v in c_alt.items()}})
         tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
+        mon[0] += len(mexact); mon[1] += len(mties); mon[2] += len(mreal)
         if label.startswith("4-col + fp32"):
             check("serve greedy ids = bonsai_pascal ids (or a near-tie)", not real, div_a[1] + ("; split at a near-tie" if ties else "; NOT a near-tie"))
             continue
-        print(f"INFO defaults vs {label}: {len(exact)} of {len(suite)} prompts token-identical, {len(ties)} split at a near-tie"
+        ng = len(suite) - len([1 for nm, _ in suite if nm in MONITOR])
+        print(f"INFO defaults vs {label}: {len(exact)} of {ng} prompts token-identical, {len(ties)} split at a near-tie"
               + (": " + "; ".join(ties) if ties else "") + f", {len(real)} real differences", flush=True)
-        check(f"defaults vs {label}: no real differences over {len(suite)} prompts", not real, "; ".join(real))
+        print(f"INFO MONITOR defaults vs {label} (French, Chinese; not a pass condition): {len(mexact)} token-identical, "
+              f"{len(mties)} near-tie" + (": " + "; ".join(mties) if mties else "") + f", {len(mreal)} real"
+              + (": " + "; ".join(mreal) if mreal else ""), flush=True)
+        check(f"defaults vs {label}: no real differences over {ng} prompts", not real, "; ".join(real))
     if div_a is None and a.ref_ids:
         tot[0] += 1   # serve greedy = bonsai_pascal exactly (check A)
     print(f"INFO CORRECTNESS SUMMARY: {tot[0]} exact matches, {tot[1]} near-tie splits, {tot[2]} genuine disagreements "
           f"(server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)", flush=True)
+    print(f"INFO MONITOR SUMMARY (French, Chinese; not a pass condition): {mon[0]} exact matches, {mon[1]} near-tie splits, "
+          f"{mon[2]} genuine disagreements", flush=True)
     if a.splits_out:
         import json
         json.dump(dump, open(a.splits_out, "w"))

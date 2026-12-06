@@ -8,7 +8,7 @@ threads, ~1.5 GB RAM, ~5-10 min per split of a short prompt.
     python3 split_arbiter.py --model 9B-Q2_0.gguf --splits serve_runs/<ts>/splits.json [--max-prefix 600]
     python3 split_arbiter.py --model 9B-Q2_0.gguf --mtp 9B-MTP.gguf --regen code   # GPU: redo one suite prompt first
 
---regen NAME (a style prompt of serve_check: code, Chinese, tool JSON, prose): run the defaults and
+--regen NAME (a style prompt of serve_check: code, French, Chinese, tool JSON, prose): run the defaults and
 BONSAI_PREFILL=0 engines on it (greedy 32 tokens, ~2 min of GPU), find the split, write it to --splits, then arbitrate.
 """
 import argparse

@@ -8,6 +8,7 @@
 #     T = 8, 16, 8 with the 128-row GEMM; the same with the GEMMs skipped (BONSAI_PF_NOGEMM, timing
 #     only) to split a pass into GEMM and everything else; 64 generated ids vs token by token
 #  4. llama.cpp CUDA pp256 / pp512 on the same GGUF (llama-bench), if a build is found
+#  3c. per-kernel GPU time of one 16-token pass (BONSAI_PF_PROFILE)
 #  5. host overhead per token (decode, MTP): active time and CPU use, spin vs sleep-poll wait
 # About 8 min. GPU only (no NumPy reference). Waits for a free GPU.
 set -u -o pipefail
@@ -67,6 +68,9 @@ for PN in rep var; do
       "$( [ -n "$ttft" ] && python3 -c "print(f'{256000/$ttft:.1f}')" )" "${dec:-?}" "$same" | tee -a "$OUT/prefill.txt"
   done
 done
+say "== 3c. GPU time per kernel in one 16-token prefill pass (timestamps between launches)"
+BONSAI_PREFILL=16 BONSAI_PF_PROFILE=1 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$PREP256" 4 1024 > "$OUT/pf_profile.log" 2>&1 || FAIL=1
+grep 'PF profile' "$OUT/pf_profile.log" | sed 's/.*PF profile: /  /' | tee -a "$OUT/prefill.txt"
 say "== 5. host (CPU) side per token: time not spent waiting on the GPU, and CPU use; spin wait vs NVP_WAIT_US=50 sleep-poll"
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
 for W in 0 50; do

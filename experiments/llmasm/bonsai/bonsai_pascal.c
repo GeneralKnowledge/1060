@@ -655,6 +655,7 @@ int main(int argc, char **argv) {
     // (prefill_kernels.cuh), writing the one-token path's conv/DeltaNet state and KV cache directly; the
     // last prompt token and decode then run on the token pushbuffer as before. Segment 0 = a pass of T,
     // segment 1 = the remainder pass (np - 1) % T.
+    int pf_prof_n = 0;
     u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
     if (PF) {
         if (WT != 42 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models only", PF);
@@ -663,12 +664,53 @@ int main(int argc, char **argv) {
         for (int sg = 0; sg < 2; sg++) {
             if (!pf_cnt[sg]) continue;
             pf_beg[sg] = PB.n;
+            if (sg == 0 && getenv("BONSAI_PF_PROFILE")) pf_rec_n = 0;
             int pl = pf_emit_pass(&PC, pf_T[sg]) + pf_emit_advance(&PC, pf_T[sg]);
             pf_end[sg] = PB.n;
+            if (sg == 0 && pf_rec_n >= 0) {
+                if (pf_rec_n >= PF_REC_MAX) DIE("PF profile: too many launches");
+                pf_rec_lb[pf_rec_n] = PB.n; pf_prof_n = pf_rec_n; pf_rec_n = -1;
+            }
             printf("[bonsai] prefill pass of %u tokens: %d launches, %u dwords; %u such pass%s\n", pf_T[sg], pl, pf_end[sg] - pf_beg[sg], pf_cnt[sg], pf_cnt[sg] > 1 ? "es" : "");
         }
         prof_patch_range(&PB, pf_beg[pf_cnt[0] ? 0 : 1], PB.n, &QP);   // same constant-invalidate default as the token pushbuffer
         wmb();
+    }
+    // BONSAI_PF_PROFILE=1: GPU timestamps around every launch of the full-size prefill pass (3 passes),
+    // per-kernel table (sum over the pass, median of the passes), then exit. Needs np > 3 * T.
+    if (PF && pf_prof_n > 0) {
+        int n = pf_prof_n, REPS = 3;
+        if (pf_cnt[0] < (u32)REPS) DIE("BONSAI_PF_PROFILE: prompt too short (need %u tokens)", REPS * PF + 1);
+        volatile u64 *ts = nvp_sys(((u64)(n + 2) * 16 + 4095) & ~4095ull); u64 ts_va = (u64)(uintptr_t)ts;
+        u32 ts_start = PB.n;
+        for (int j = 0; j <= n; j++) prof_ts_release(&PB, ts_va + 16ull * j, 0x7000u + j);
+        u32 ts_len = (PB.n - ts_start) / (n + 1);
+        wmb();
+        double *dur = calloc((size_t)n * REPS, sizeof(double)), tot[8];
+        for (int r = 0; r < REPS; r++) {
+            for (int j = 0; j <= n; j++) ts[2 * j] = 0;
+            wmb();
+            nvp_submit(&PB, ts_start, ts_start + ts_len);
+            for (int j = 0; j < n; j++) { nvp_submit(&PB, pf_rec_lb[j], pf_rec_lb[j + 1]); nvp_submit(&PB, ts_start + (j + 1) * ts_len, ts_start + (j + 2) * ts_len); }
+            nvp_wait((volatile u32 *)&ts[2 * n], 0x7000u + n, 30.0, "PF profile");
+            for (int j = 0; j < n; j++) dur[(size_t)j * REPS + r] = (ts[2 * j + 3] - ts[2 * j + 1]) / 1e3;
+            tot[r] = (ts[2 * n + 1] - ts[1]) / 1e3;
+        }
+        // per kernel name: median over passes of the summed time
+        const char *nm[64]; double sum[64][8]; int cnt[64], nn = 0;
+        memset(sum, 0, sizeof sum);
+        for (int j = 0; j < n; j++) {
+            int k = 0; while (k < nn && strcmp(nm[k], pf_rec_name[j])) k++;
+            if (k == nn) { if (nn == 64) continue; nm[nn] = pf_rec_name[j]; cnt[nn] = 0; nn++; }
+            cnt[k]++; for (int r = 0; r < REPS; r++) sum[k][r] += dur[(size_t)j * REPS + r];
+        }
+        double tmed = prof_median(tot, REPS);
+        printf("[bonsai] PF profile: pass of %u tokens, %d launches, %.0f us on the GPU (median of %d passes; host-clock TTFT is the real total)\n", PF, n, tmed, REPS);
+        for (int k = 0; k < nn; k++) {
+            double m = prof_median(sum[k], REPS);
+            printf("[bonsai] PF profile: %-16s x%4d  %9.0f us  %5.1f%%  %7.1f us/launch\n", nm[k], cnt[k], m, 100 * m / tmed, m / cnt[k]);
+        }
+        return 0;
     }
     #define PF_SUBMIT() do { for (u32 _i = 0; _i < pf_cnt[0]; _i++) nvp_submit(&PB, pf_beg[0], pf_end[0]); \
                              if (pf_cnt[1]) nvp_submit(&PB, pf_beg[1], pf_end[1]); } while (0)

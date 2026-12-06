@@ -78,10 +78,14 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
                         float2 f = sf[c * (CH / 32) + q32];
                         #pragma unroll
                         for (int r = 0; r < R; r++) {
-                            int sm = __dp4a(m[r][0], x0.x, 0);
+                            // the dp4a chain starts at the bits of 1.5 * 2^23, so the int sum lands in the mantissa
+                            // (|sm| <= 32 * 3 * 128 < 2^22) and one exact FADD gives (float)sm: I2F is quarter rate on
+                            // Pascal and was ~1/4 of this loop's issue slots
+                            int sm = __dp4a(m[r][0], x0.x, 0x4B400000);
                             sm = __dp4a(m[r][1], x0.y, sm); sm = __dp4a(m[r][2], x0.z, sm); sm = __dp4a(m[r][3], x0.w, sm);
                             sm = __dp4a(m[r][4], x1.x, sm); sm = __dp4a(m[r][5], x1.y, sm); sm = __dp4a(m[r][6], x1.z, sm); sm = __dp4a(m[r][7], x1.w, sm);
-                            acc[r][c] += dw[r][h >> 1] * (f.x * (float)sm - f.y);
+                            float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
+                            acc[r][c] = fmaf(dw[r][h >> 1], fmaf(f.x, fs, -f.y), acc[r][c]);
                         }
                     }
                 }

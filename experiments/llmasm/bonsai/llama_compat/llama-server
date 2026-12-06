@@ -17,4 +17,4 @@ while [ $# -gt 0 ]; do
 done
 MODEL="${BONSAI_MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"
 MTP="${BONSAI_MTP:-}"; [ -z "$MTP" ] && [[ "$M" == *MTP* ]] && MTP="$M"; [ "$MTP" = none ] && MTP=""
-exec python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --host "$HOST" --port "$PORT"
+exec python3 "$HERE/serve.py" ${BONSAI_SERVE_ARGS:-} --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --host "$HOST" --port "$PORT"

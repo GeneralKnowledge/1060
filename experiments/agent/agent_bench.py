@@ -107,9 +107,11 @@ class ServerModel:
 class FakeModel:
     """Writes the task's reference solution, runs the tests, says done: checks the harness."""
 
-    def __init__(self, task, tests_first=False):
+    def __init__(self, task, tests_first=False, given=False):
         files = list(task["reference"].items())
-        if tests_first:
+        if given:
+            pass
+        elif tests_first:
             files.insert(0, ("test_own.py", task["hidden"]))
         else:
             files.append(("test_own.py", task["hidden"]))
@@ -188,8 +190,12 @@ def hidden_score(ws, task):
             "hidden_tail": tail(out, 600)}
 
 
+KEEP_RECENT = 8  # messages at the end of the conversation that stay in full
+
+
 def compact(history):
-    """Older full copies of a file the agent rewrote are replaced by a note, to save context."""
+    """Save context: older full copies of a file the agent rewrote become a note, and tool results
+    (test output, file reads) older than the last KEEP_RECENT messages are cut to their first lines."""
     last_write = {}
     for i, m in enumerate(history):
         if m["role"] == "assistant" and m.get("_action", {}).get("action") == "write":
@@ -200,6 +206,10 @@ def compact(history):
         if a and a.get("action") == "write" and last_write.get(a["path"]) != i:
             short = dict(a, content=f"<{len(a['content'].splitlines())} lines, since replaced>")
             out.append({"role": "assistant", "content": json.dumps(short)})
+        elif (m["role"] == "user" and i >= 2 and i < len(history) - KEEP_RECENT
+              and len(m["content"].splitlines()) > 4):
+            lines = m["content"].splitlines()
+            out.append({"role": "user", "content": "\n".join(lines[:3] + [f"<{len(lines) - 3} older lines dropped>"])})
         else:
             out.append({"role": m["role"], "content": m["content"]})
     return out
@@ -281,17 +291,24 @@ def agent_loop(model, ws, history, rec, steps, label, locked_tests=False, stop_a
     return "steps"
 
 
-def run_task(model, task, max_steps, log, tests_first=False, max_task_s=None):
+def run_task(model, task, max_steps, log, tests_first=False, max_task_s=None, given_tests=False):
     max_steps = task.get("max_steps", max_steps)
     ws = Path(tempfile.mkdtemp(prefix=f"agent-{task['id']}-"))
     rec = {"task": task["id"], "level": task["level"], "steps": 0, "invalid": 0, "finished": "steps",
-           "gen_tokens": 0, "max_prompt": 0, "actions": [], "mode": "tests_first" if tests_first else "single"}
+           "gen_tokens": 0, "max_prompt": 0, "actions": [], "mode": "given_tests" if given_tests else "tests_first" if tests_first else "single"}
     if task.get("max_s") or max_task_s:
         rec["deadline"] = time.time() + (task.get("max_s") or max_task_s)
     transcripts = []
     t0 = time.time()
     try:
-        if tests_first:
+        if given_tests:
+            # The acceptance tests are handed over up front (as a person would write or approve them), locked.
+            (ws / "test_acceptance.py").write_text(task["hidden"])
+            h = [{"role": "system", "content": CODE_SYSTEM},
+                 {"role": "user", "content": f"{task['spec']}\n\ntest_acceptance.py (locked):\n```python\n{task['hidden']}\n```"}]
+            rec["finished"] = agent_loop(model, ws, h, rec, max_steps, task["id"], locked_tests=True)
+            transcripts.append(h)
+        elif tests_first:
             # Step 1: tests from the task alone, in their own conversation (at most 3 tries).
             h1 = [{"role": "system", "content": TEST_SYSTEM}, {"role": "user", "content": task["spec"]}]
             end1 = agent_loop(model, ws, h1, rec, 3, f"{task['id']} tests", stop_after_test_write=True)
@@ -340,6 +357,8 @@ def main():
     ap.add_argument("--max-steps", type=int, default=14)
     ap.add_argument("--max-task-s", type=float, help="stop a task after this many seconds")
     ap.add_argument("--tag", help="name for this model run in the outputs")
+    ap.add_argument("--given-tests", action="store_true",
+                    help="hand the agent the acceptance tests (locked) instead of having it write its own")
     ap.add_argument("--max-tokens", type=int, default=3000, help="per reply")
     ap.add_argument("--ctx", type=int, default=16384)
     ap.add_argument("--think", action="store_true", help="thinking on (default off)")
@@ -354,7 +373,7 @@ def main():
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     runs = ["fake"] if a.fake else a.models
-    summary = {}
+    summary = json.loads((out / "summary.json").read_text()) if (out / "summary.json").exists() else {}
     with open(out / "runs.jsonl", "a") as fo, open(out / "transcripts.jsonl", "a") as log:
         for model_path in runs:
             tag = a.tag or (("fake" if a.fake else Path(model_path).stem + ("-think" if a.think else "")) +
@@ -370,9 +389,9 @@ def main():
             try:
                 load_s = wait_ready(proc) if proc else 0
                 for task in tasks:
-                    model = FakeModel(task, a.tests_first) if a.fake else ServerModel(a.think, a.max_tokens)
+                    model = FakeModel(task, a.tests_first and not a.given_tests, given=a.given_tests) if a.fake else ServerModel(a.think, a.max_tokens)
                     print(f"[{tag}] {task['id']}", flush=True)
-                    rec = run_task(model, task, a.max_steps, log, a.tests_first, a.max_task_s)
+                    rec = run_task(model, task, a.max_steps, log, a.tests_first, a.max_task_s, a.given_tests)
                     rec["model"] = tag
                     recs.append(rec)
                     fo.write(json.dumps(rec) + "\n")

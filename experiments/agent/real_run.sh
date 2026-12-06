@@ -4,6 +4,7 @@
 # the earlier plain-Q2_0 runs (up to 14 actions / 5 min each). Hidden tests decide. ~15-25 min, hard cap ~30.
 #   experiments/agent/real_run.sh            # waits up to 30 min for a free GPU
 # Paste back: the report.txt it prints at the end.
+#   RUN=2 experiments/agent/real_run.sh   # budget tool with given tests, then own tests (~30 min cap)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$HOME/1060/backends/builds/prism-d7b289683/bin}"
@@ -30,17 +31,19 @@ nvidia-smi --query-gpu=timestamp,temperature.gpu,power.draw,memory.used,utilizat
 SMI=$!
 trap 'kill $SMI 2>/dev/null || true' EXIT
 
-go() {  # tag "spec args"
+go() {  # tag "extra agent_bench args" (tasks from $TASKS)
   python3 "$ROOT/experiments/agent/agent_bench.py" --bin "$BIN" --out "$OUT" --models "$MODEL" --tag "$1" \
-    --tasks $TASKS --max-task-s 300 --max-tokens 3000 --ctx 16384 \
-    --server-args "-ngl 99 -fa 1 -ctk q8_0 -ctv q8_0 -b 2048 -ub 256 -np 1 $2" 2>&1 | tee -a "$OUT/log.txt"
+    --tasks $TASKS --max-task-s 300 --max-tokens 3000 --ctx "${CTX:-24576}" $2 \
+    --server-args "-ngl 99 -fa 1 -ctk q8_0 -ctv q8_0 -b 2048 -ub 256 -np 1 $SPEC" 2>&1 | tee -a "$OUT/log.txt"
 }
-go 9b-mtp "$SPEC"
-# If the server refused speculative decoding together with the JSON grammar, run once more without MTP.
-if [[ -n "$SPEC" ]] && head -1 "$OUT/runs.jsonl" 2>/dev/null | grep -q '"finished": "server error'; then
-  echo "server error with MTP + grammar: rerunning without MTP" | tee -a "$OUT/log.txt"
-  mv "$OUT/runs.jsonl" "$OUT/runs-mtp-error.jsonl"; mv "$OUT/summary.json" "$OUT/summary-mtp-error.json" 2>/dev/null
-  go 9b-nomtp ""
+if [[ "${RUN:-1}" == 2 ]]; then
+  # Run 2: the budget tool twice. First with the acceptance tests handed over (locked), the way the phone's
+  # "Tests First" flow works once a person has approved the tests; then writing its own tests again.
+  TASKS=budget_cli
+  go 9b-mtp-given-tests --given-tests
+  go 9b-mtp-own-tests ""
+else
+  go 9b-mtp ""
 fi
 python3 "$ROOT/experiments/agent/report.py" "$OUT" > "$OUT/report.txt"
 echo; echo "===== PASTE BACK FROM HERE ====="; cat "$OUT/report.txt"; tail -3 "$OUT/gpu.csv"

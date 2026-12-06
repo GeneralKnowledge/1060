@@ -9,7 +9,7 @@
 #   3  serve.py (MTP, ctx 16K): the same requests + streaming, JSON schema, seeded sampling, multi-turn reuse
 #   4  compare (PASS/FAIL lines + speed table)
 #   5  the coding-agent harness (roman numerals task, 5 min cap) pointed at serve.py   (AGENT=0 skips)
-# Env: MODEL, MTP, CTX (16384), NEEDLES ("4000 8000 15000"), AGENT (1), SKIP_LLAMA=1 (reuse the last llama json)
+# Env: ENGINE_ONLY=1 (steps 0-1 only), MODEL, MTP, CTX (16384), NEEDLES ("4000 8000 15000"), AGENT (1), SKIP_LLAMA=1 (reuse the last llama json)
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
@@ -50,7 +50,8 @@ REF=$(grep generated: "$OUT/ref_mtp.log" | sed 's/.*generated: //')
 timeout 1200 python3 "$HERE/serve_check.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --toks "$TOKS" ${REF:+--ref-ids "$REF"} 2>&1 | tee "$OUT/engine_check.log" | grep -vE '^  engine: \[nvp\]'
 ENGINE_RC=${PIPESTATUS[0]}; [ "$ENGINE_RC" = 0 ] || grep -q '^FAIL' "$OUT/engine_check.log" || echo "FAIL engine checks exited with $ENGINE_RC"
 
-if [ -z "$SKIP_LLAMA" ]; then
+if [ -n "$ENGINE_ONLY" ]; then echo "ENGINE_ONLY: steps 2-5 skipped"; AGENT=0
+elif [ -z "$SKIP_LLAMA" ]; then
   echo; echo "== 2. llama-server reference (same model)"
   SRV=$(tool llama-server)
   if [ -n "$SRV" ]; then
@@ -66,6 +67,7 @@ else
   last=$(ls -t "$HERE"/serve_runs/*/llama.json 2>/dev/null | head -1); [ -n "$last" ] && cp "$last" "$OUT/llama.json" && echo "reusing $last"
 fi
 
+if [ -z "$ENGINE_ONLY" ]; then
 echo; echo "== 3. serve.py (MTP, ctx $CTX)"
 gpu_wait
 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
@@ -81,6 +83,7 @@ echo; echo "== 4. compare"
 COMPARE_RC=1
 [ -f "$OUT/ours.json" ] && [ -f "$OUT/llama.json" ] && { (cd "$HERE" && python3 serve_compare.py compare "$OUT/llama.json" "$OUT/ours.json"); COMPARE_RC=$?; }
 [ -f "$OUT/ours.json" ] || echo "FAIL no serve.py results to compare"
+fi
 
 if [ "$AGENT" = 1 ]; then
   echo; echo "== 5. coding-agent harness against serve.py (roman, 5 min cap)"
@@ -95,8 +98,9 @@ if [ "$AGENT" = 1 ]; then
   else echo "FAIL could not fetch the agent harness (branch claude/project-thread-fzpnnk)"; fi
 fi
 
+NF=$(grep -c '^FAIL' "$OUT/run.log"); NP=$(grep -c '^PASS' "$OUT/run.log")   # count before the summary repeats the lines
 echo; echo "===== SUMMARY (paste back from here) ====="
-grep -hE '^(PASS|FAIL|INFO)|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
+grep -hE '^(PASS|FAIL|INFO)|^prompt [0-9]+ tokens cold|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
 python3 - "$OUT/run.log" <<'EOF'
 import re, sys
 s = open(sys.argv[1]).read()
@@ -104,6 +108,5 @@ i = s.find("speed (tok/s)")
 if i >= 0: print(s[i:s.find("SERVER COMPARE", i)].rstrip()[:2500])
 EOF
 grep -E 'hidden (PASS|FAIL)|gen_tok_s' "$OUT/run.log" | tail -2
-NF=$(grep -c '^FAIL' "$OUT/run.log"); NP=$(grep -c '^PASS' "$OUT/run.log")
 echo "RESULT: $([ "$NF" = 0 ] && echo PASS || echo FAIL) ($NP checks passed, $NF failed)   full log: $OUT/run.log"
 exit $([ "$NF" = 0 ] && echo 0 || echo 1)

@@ -9,7 +9,7 @@
 #      prefill GEMM tile / warp sweep (16 vs 32 columns, 4 vs 8 warps, 3 CTAs), correctness + us + GB/s + dp4a/s
 #   4  tune_check.py: prompt suite per toggle (exact / near-tie / genuine counted separately), speeds old vs new
 #      (decode, TTFT 2K / 16K / 30K), per-kernel GPU profiles
-# Env: A_ONLY (phase A config regex), MODEL, MTP, CTX (32768; 65280 for 60K prompts), LONG ("16000,30000"; "" = 2K only), PHASES ("ABC"; H = trunk mat-vec hb vs defaults; M = MTP picked column vs all columns; Q = MTP Q8 rows/warp 4/8 vs 2), SKIP_Q2=1 (bench: q8_bench only), M_LONG ("8000"; phase M lengths besides 2K), SKIP_BENCH=1, SKIP_TEST=1
+# Env: A_ONLY (phase A config regex), MODEL, MTP, CTX (32768; 65280 for 60K prompts), LONG ("16000,30000"; "" = 2K only), PHASES ("ABC"; H = trunk mat-vec hb vs defaults; M = MTP picked column vs all columns; Q = MTP layer Q4 vs Q8), SKIP_Q2=1 (bench: q8_bench only), M_LONG ("8000"; phase M lengths besides 2K), SKIP_BENCH=1, SKIP_TEST=1
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
@@ -53,7 +53,7 @@ if [ -z "$SKIP_BENCH" ]; then
   if [ -z "$SKIP_Q2" ]; then
     timeout 900 "$HERE/q2_bench" "$MODEL" "$HERE/bonsai_kernels.cubin" | tee "$OUT/q2_bench.txt"; rc_stage q2_bench $?
   fi
-  echo; echo "== 3b. q8_bench (MTP layer Q8_0 mat-vecs, rows per warp 2/4/8, 9B shapes, random data)"
+  echo; echo "== 3b. q8_bench (MTP layer mat-vecs, Q8_0 and Q4_0, 9B shapes, random data)"
   timeout 600 "$HERE/q8_bench" "$HERE/bonsai_kernels.cubin" | tee "$OUT/q8_bench.txt"; rc_stage q8_bench $?
 fi
 

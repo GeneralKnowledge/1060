@@ -13,6 +13,7 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 4 | 864b02e, q2_bench `NO_GEMM=1` | ALL OK | restructured decode mat-vec probe |
 | 5 | 640776d, `PHASES=AH A_ONLY=hb` | build, sass, tune_check PASS | hb toggle end to end |
 | 6 | 9237a59, `PHASES=AM A_ONLY=pick` | build, sass, tune_check PASS, no faults | MTP draft head on the picked column |
+| 7 | 7ccb409, `PHASES=AQM A_ONLY='Q8\|Q4' M_LONG=8000` | tune_check PASS, no faults; q8_bench FAIL (bench bug, see below) | MTP layer mat-vecs, pick at 8K |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -28,7 +29,7 @@ Two different claims are kept apart on this page:
   as it was. It says nothing new about whether the engine itself is right.
 - **Server against an independent reference (not on this page).** That is `serve_check.py` / `run_serve.sh`: server ids against
   `bonsai_pascal`, llama-server and the fp32 arbiter. The last full serving validation predates PR #24, so the tuned defaults
-  (tiled attention, cols3 prep, fused DeltaNet, picked-column draft head) have not yet been through it. It is due in the next
+  (tiled attention, cols3 prep, fused DeltaNet, picked-column draft head, Q4 MTP layer) have not yet been through it. It is due in the next
   bundled server run.
 
 ## Kernel checks (`tune_test`, run 1, random 9B-shaped data)
@@ -110,8 +111,8 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
 - **Correctness (path against path, not against a reference):** the picked-column path matched the all-columns path on 13/13 prompts
   (0 near-tie, 0 genuine), with drafts accepted 342/560 on both. This shows the change is neutral relative to the engine as it was; it
   does not re-validate the server against `bonsai_pascal`, llama.cpp or an fp32 reference (see "What these checks cover").
-- **Context length:** speed was measured at a short prompt and after 2K tokens only. Phase M now also runs an 8000-token prompt by
-  default (`M_LONG`, `--m-long`); that comparison is pending in a future tuning run.
+- **Context length (run 7):** after an 8000-token prompt the gain holds: ND 2 decode 55.72 -> 57.11 tok/s (1.025x), ND 1 62.52 -> 63.06
+  (1.007x); TTFT 8K 30.80 s, 1.000x. ND 2 short 1.032x and after 2K 1.028x again.
 - **Speed (5 interleaved rounds, paired medians):**
 
   | | all columns | picked column | speed-up |
@@ -124,6 +125,27 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
   | ND 1, time to first token 2048 | | | 1.001x |
 
 - **Default since this run:** `BONSAI_MTP_PICK=1` (identical output). `BONSAI_MTP_PICK=0` restores the all-columns head.
+
+## MTP layer mat-vecs (run 7)
+
+The MTP layer (Q8_0, ~258 MB at the 9B shapes) is read twice per decode step at ND 2; its mat-vecs ran at ~153-165 GB/s.
+
+- **Q8_0 with 4 / 8 rows per warp** (`k_q8c*_r4/_r8`, bit-identical): 13/13 exact each, acceptance identical. Kernel level (q8_bench):
+  1 column R4 0.983x, R8 0.902x; 3 columns R4 1.052x. End to end: R4 decode 1.002x short, 1.003x after 2K; R8 0.999x / 0.998x.
+  **No gain, removed** (kernels, `BONSAI_Q8_R`, bench variants).
+- **Q4_0 MTP layer** (`BONSAI_MTP_Q4`, load-time requantization of the Q8_0 weights, llama.cpp's Q4_0 rule):
+  - Output: 13/13 exact (path against path), as it must be: every draft is verified by the trunk.
+  - Acceptance: 344/554 vs Q8 342/560 overall. Per prompt (Q4 vs Q8, accepted/drafted): 2K 32/34 vs 32/32, story 22/50 vs 21/52, code
+    28/40 vs 27/42, French 24/46 vs 22/50, Chinese 16/62 vs 17/60, JSON 30/36 both, prose 21/52 vs 20/54, 4K mixed 27/42 vs 28/42,
+    8K 29/38 both. No language loses more than one accepted draft.
+  - Kernel level: MTP layer 1.91x faster at 1 column (819 vs 1563 us), 1.73x at 3 columns (961 vs 1657 us).
+  - End to end (ND 2, 5 rounds, paired medians): decode short 61.57 -> 66.33 tok/s (**1.077x**), TTFT 2K 1.017x, decode after 2K
+    74.11 -> 73.86 (0.997x; on that prompt Q4 needed one extra pass in 64 tokens).
+  - q8_bench marked every Q4 check BAD (relative error 0.33-0.66). Cause: the bench's own fp16 decoder dropped the sign, and Q4_0
+    scales are negative whenever a block's largest value is positive. The engine's decoder is signed (and acceptance shows the
+    drafts are right); the bench is fixed and re-run in run 8.
+  - **Default since run 7** (keep-only-gains rule): `BONSAI_MTP_Q4=1`; `BONSAI_MTP_Q4=0` restores Q8_0. Run 8 confirms with the fixed
+    unit check and an 8K A/B.
 
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 

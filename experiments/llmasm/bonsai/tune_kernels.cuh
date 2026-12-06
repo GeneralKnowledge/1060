@@ -347,20 +347,11 @@ extern "C" __global__ void __launch_bounds__(256) k_pick_q(const State *st, int8
 }
 
 // ------------------------------------------------------------------------------------------------
-// 6. MTP layer (Q8_0) mat-vecs with more rows per warp (bonsai_serve BONSAI_Q8_R 4|8; 2 = k_q8c*, the default).
-// Same gemv_q8_cols: every row is still summed by one warp in the same order (lane b-loop, then
-// warp_sum), so y is bit-identical for any R. More rows per warp cut the activation re-reads: at R 2 and
-// 3 columns a warp loads 3 x 36 bytes of activations per 2 x 34 bytes of weights. Grid: rows / (4 R).
-#define GEMV_Q8R(NAME, R, NC, MODE) \
-extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __half *d, const int8_t *xq, const float *xs, float *y, int rows, int K) \
-{ gemv_q8_cols<R, NC, MODE>(qs, d, xq, xs, y, rows, K); }
-GEMV_Q8R(k_q8c1_set_r4, 4, 1, 0) GEMV_Q8R(k_q8c1_add_r4, 4, 1, 1) GEMV_Q8R(k_q8c2_set_r4, 4, 2, 0) GEMV_Q8R(k_q8c2_add_r4, 4, 2, 1)
-GEMV_Q8R(k_q8c3_set_r4, 4, 3, 0) GEMV_Q8R(k_q8c3_add_r4, 4, 3, 1) GEMV_Q8R(k_q8c4_set_r4, 4, 4, 0)
-GEMV_Q8R(k_q8c1_set_r8, 8, 1, 0) GEMV_Q8R(k_q8c1_add_r8, 8, 1, 1) GEMV_Q8R(k_q8c2_set_r8, 8, 2, 0) GEMV_Q8R(k_q8c2_add_r8, 8, 2, 1)
-GEMV_Q8R(k_q8c3_set_r8, 8, 3, 0) GEMV_Q8R(k_q8c3_add_r8, 8, 3, 1) GEMV_Q8R(k_q8c4_set_r8, 8, 4, 0)
+// 6. (removed) Q8_0 MTP mat-vecs with 4 / 8 rows per warp: bit-identical but no end-to-end gain (run 7: 1.002x /
+// 0.999x decode; 1-column calls 2-10% slower, 3-column 3-7% faster), so dropped per the keep-only-gains rule.
 
 // ------------------------------------------------------------------------------------------------
-// 7. MTP layer at 4 bits (bonsai_serve BONSAI_MTP_Q4=1, off by default). The loader requantizes the Q8_0 MTP
+// 7. MTP layer at 4 bits (bonsai_serve BONSAI_MTP_Q4, default 1 since run 7; 0 = Q8_0). The loader requantizes the Q8_0 MTP
 // weights to Q4_0 (llama.cpp's rule: d = signed max / -8, q = round(w / d) + 8 in 0..15). The output is
 // unchanged by construction (the trunk verifies every draft greedily); only the drafts, and so the
 // acceptance rate, can change. Layout per 32-block: one int4 (16 bytes): byte 4k+j holds element 4k+j in its

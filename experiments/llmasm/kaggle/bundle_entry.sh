@@ -43,19 +43,29 @@ stamp "== waiting for the Bonsai downloads"
 wait $DL; cat $W/dl_q2.log $W/dl_mtp.log
 export LLAMA_BIN=$W/llama.cpp/build/bin
 P2=1; P3=skipped
+grep -m1 '^llama.cpp ' $W/llama_build.log
 if [ -s $Q2 ] && [ -x $LLAMA_BIN/llama-server ]; then
-  stamp "== PART 2: Bonsai-9B Q2_0, our engine vs llama.cpp $(cd $W/llama.cpp && git log -1 --format=%h)"
+  stamp "== PART 2: Bonsai-9B Q2_0, our engine vs llama.cpp"
   MODEL=$Q2 ROUNDS=2 RUNS=3 NGEN=128 bash bench_bonsai.sh; P2=$?
-  stamp "part 2 exit $P2"
-  if [ -s $MTPF ]; then
-    stamp "== PART 3: Bonsai-9B MTP speculative decoding"
-    MODEL=$Q2 MTP=$MTPF CONFIGS="1:0 2:0 2:32768" RUNS=3 bash run_mtp.sh; P3=$?
-    stamp "part 3 exit $P3"
-  fi
+elif [ -s $Q2 ]; then
+  # no llama.cpp: still measure our engine (speed, repeatability) so the run is not wasted
+  stamp "== PART 2 (no llama.cpp build): Bonsai-9B Q2_0, our engine only"
+  gcc -O2 -Wall -Wno-unused-function -o bonsai_pascal bonsai_pascal.c -lm && \
+  BONSAI_REPEAT=4 timeout 900 ./bonsai_pascal $Q2 bonsai_kernels.cubin 760,6511,314,9338,369 128 1024 2>&1 | tr '\r' '\n' > bonsai_only.log
+  P2=$?; grep -E 'uploaded in|decode|runs, token|FAIL|generated' bonsai_only.log
+  grep -q 'token ids identical in every run' bonsai_only.log || P2=1
+  [ $P2 = 0 ] && P2="ours-only"
 else
-  echo "part 2 skipped: model download or llama.cpp build missing"
+  echo "part 2 skipped: Bonsai download failed"
+fi
+stamp "part 2: $P2"
+if [ -s $Q2 ] && [ -s $MTPF ] && [ "$P2" != 1 ]; then
+  stamp "== PART 3: Bonsai-9B MTP speculative decoding"
+  [ -x $LLAMA_BIN/llama-server ] || export SKIP_LLAMA=1
+  MODEL=$Q2 MTP=$MTPF CONFIGS="1:0 2:0 2:32768" RUNS=3 bash run_mtp.sh; P3=$?
+  stamp "part 3 exit $P3"
 fi
 nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw --format=csv,noheader
 echo "== BUNDLE SUMMARY: part 1 (Qwen3) exit $P1, part 2 (Bonsai-9B vs llama.cpp) exit $P2, part 3 (MTP) $P3"
 grep -hE 'speed-up|no-CUDA engine :|llama.cpp CUDA :|K3 OK|K3:|BENCH|MTP ND=.*median|MTP OK|MTP FAILED|first difference|identical|near-tie' "$LOG" | grep -v '^\[' | tail -40
-[ $P1 = 0 ] && [ $P2 = 0 ] && { [ $P3 = skipped ] || [ $P3 = 0 ]; }
+[ $P1 = 0 ] && [ "$P2" = 0 ] && { [ $P3 = skipped ] || [ $P3 = 0 ]; }

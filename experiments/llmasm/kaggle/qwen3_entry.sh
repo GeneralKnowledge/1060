@@ -23,7 +23,9 @@ for f in /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/targets/x86_64-l
   [ -e "$f" ] && { ln -sf "$f" $CUDALIB/libcuda.so; echo "libcuda for linking: $f"; break; }
 done
 [ -e $CUDALIB/libcuda.so ] || { echo "no libcuda found; candidates:"; find / -name 'libcuda.so*' -not -path '/proc/*' 2>/dev/null | head; }
-( cd $W && { git -c advice.detachedHead=false clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp || git clone -q --depth 1 https://github.com/ggml-org/llama.cpp; } \
+# Pinned tag only, with retries: the old fallback to master pulled in a web-UI asset step that fails
+# to build here (bundle run 2026-12-06), which cost the whole llama.cpp comparison.
+( cd $W && for t in 1 2 3 4; do rm -rf llama.cpp; git -c advice.detachedHead=false clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp && break; echo "clone of $LLAMA_TAG failed (try $t)"; sleep $((t * 15)); done \
   && cd llama.cpp && git log -1 --format='llama.cpp %h %cd' \
   && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB >/dev/null \
   && cmake --build build -j"$(nproc)" --target llama-bench llama-tokenize llama-simple llama-server >/dev/null && echo LLAMA_BUILD_OK ) > $W/llama_build.log 2>&1 &

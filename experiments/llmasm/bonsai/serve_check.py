@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--ref-ids", default="")
     ap.add_argument("--ngen", type=int, default=64)
     ap.add_argument("--long", type=int, default=2048)   # prompt tokens of the batched-prefill A/B
+    ap.add_argument("--splits-out", default="")   # JSON of every non-exact split, for the fp32 arbiter (split_arbiter.py)
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",") if x]
     div_a = None
@@ -276,12 +277,16 @@ def main():
         splits.append((label, exact, pts, cb))
     e = Eng(a)
     tot = [0, 0, 0]   # exact, near-tie, real over every comparison (reported separately, never as one pass rate)
+    dump = []
     for label, exact, pts, cb in splits:
         ties, real = [], []
         for (nm, t, info), c_alt in zip(pts, cb):
-            tie = tie_report(f"defaults vs {label}, {nm}", probe(e, t), c_alt, la="server defaults", lb=label)
+            c_def = probe(e, t)
+            tie = tie_report(f"defaults vs {label}, {nm}", c_def, c_alt, la="server defaults", lb=label)
             if info is not None:
                 (ties if tie else real).append(f"{nm} ({info})")
+                dump.append({"comparison": label, "name": nm, "info": info, "verdict": "near-tie" if tie else "real", "prefix": t,
+                             "cands_default": {str(k): v for k, v in c_def.items()}, "cands_alt": {str(k): v for k, v in c_alt.items()}})
         tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
         if label.startswith("4-col + fp32"):
             check("serve greedy ids = bonsai_pascal ids (or a near-tie)", not real, div_a[1] + ("; split at a near-tie" if ties else "; NOT a near-tie"))
@@ -293,6 +298,9 @@ def main():
         tot[0] += 1   # serve greedy = bonsai_pascal exactly (check A)
     print(f"INFO CORRECTNESS SUMMARY: {tot[0]} exact matches, {tot[1]} near-tie splits, {tot[2]} genuine disagreements "
           f"(server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)", flush=True)
+    if a.splits_out:
+        import json
+        json.dump(dump, open(a.splits_out, "w"))
     e.tx("QUIT"); e.p.wait(timeout=60)
     print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {D['2K prompt'][1]['prompt_ms']:.0f} ms ("
           f"{len(LP) / D['2K prompt'][1]['prompt_ms'] * 1e3:.0f} tok/s); "

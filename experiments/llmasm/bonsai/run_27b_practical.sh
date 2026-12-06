@@ -11,7 +11,8 @@
 #   3. MTP   (~12 min)  fetch ONLY Qwen3.5-27B's mtp.* tensors (~0.9 GB, HTTP range reads; user OK 19:25Z),
 #                       graft them onto the Bonsai-27B GGUF (Q8_0), then the PrismML fork's llama-server with
 #                       --spec-type draft-mtp, n-max 1 and 2, 4 greedy prompts: draft acceptance. SKIP_MTP=1 skips.
-# STAGES="gemm engine mtp" picks stages.
+# 0. STATS (~2 min, CPU) trit_stats.py: share of -1/0/+1 and entropy bounds (user idea: entropy-coded weights).
+# STAGES="stats gemm engine mtp" picks stages.
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 STAGES=${STAGES:-"gemm engine mtp"}; [ -n "$SKIP_MTP" ] && STAGES=${STAGES/mtp/}
@@ -28,6 +29,11 @@ free -m | head -2
 . "$HERE/gpu_wait.sh"; gpu_wait
 START=$(date +%s)
 xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
+
+if [[ " $STAGES " == *" stats "* ]]; then
+  echo; echo "===== [$(ts)] 0. trit statistics: could entropy coding beat PTQ1_0's packing? (CPU, 2 threads) ====="
+  OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 nice -n 10 timeout 900 python3 "$HERE/trit_stats.py" "$MODEL"; echo "trit_stats exit $?"
+fi
 
 if [[ " $STAGES " == *" gemm "* ]]; then
   echo; echo "===== [$(ts)] 1. PTQ1_0 GEMM unit test + GB/s ====="

@@ -32,6 +32,7 @@ typedef struct {
                                                        // instead of k_attn_cols (shared memory max_ctx * 4 bytes)
     int kv16;                                          // K/V cache in fp16 (k_qk_rope_cols_h / k_attn_split_h; needs att_ns)
     const unsigned char *skip;                         // != 0: layers with skip[l] set are left out (BONSAI_SKIP_LAYERS)
+    int att_ver;                                       // 2: k_attn_fl64[_h] (tiled, K/V read once per pass); else k_attn_split[_h]
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -120,7 +121,12 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
                 u32 G = c->H / c->KV, cpg = 16 / G, ng = (T + cpg - 1) / cpg;
                 if (!cpg) DIE("prefill split attention: %u query heads per KV head", G);
                 p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->q); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, c->pml); P_u64(&p, c->pacc);
-                P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, T); P_u32(&p, c->att_ns); n += pf_launch(c->kv16 ? "k_attn_split_h" : "k_attn_split", c->KV, c->att_ns * ng, 256, 0, &p);
+                P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, T); P_u32(&p, c->att_ns);
+                if (c->att_ver == 2) {   // tiled (tune thread): 64 query rows (16 columns x 4 heads) per CTA
+                    u32 cpg2 = 64 / G, ng2 = (T + cpg2 - 1) / cpg2;
+                    if (!cpg2 || 64 % G) DIE("prefill tiled attention: %u query heads per KV head", G);
+                    n += pf_launch(c->kv16 ? "k_attn_fl64_h" : "k_attn_fl64", c->KV, c->att_ns * ng2, 256, 0, &p);
+                } else n += pf_launch(c->kv16 ? "k_attn_split_h" : "k_attn_split", c->KV, c->att_ns * ng, 256, 0, &p);
                 p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->pml); P_u64(&p, c->pacc); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, c->att);
                 P_u32(&p, c->H); P_u32(&p, c->att_ns); n += pf_launch("k_attn_combine", c->H, T, 256, 0, &p);
             } else {

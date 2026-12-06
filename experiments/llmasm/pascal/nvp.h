@@ -337,7 +337,7 @@ typedef struct {
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
 } kern_t;
-typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[256]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];
@@ -364,7 +364,7 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
     }
     if (k->param_off < 0x20 || k->param_off + k->param_size > 512 - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
 }
-#define NVP_CODE_BYTES (1u << 20)
+#define NVP_CODE_BYTES (4u << 20)
 #define NVP_CB2_BYTES (64u << 10)
 // load an sm_61 cubin: every section header, offset and size is checked against the file before use
 static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) {

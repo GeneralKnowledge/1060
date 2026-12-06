@@ -21,11 +21,14 @@
 // changed little, so the loop is not issue bound): WR row groups per CTA. The 8 warps are WR groups of
 // KW = 8 / WR K-warps; each group owns 32 R rows, so the staged activation chunk feeds 32 R WR rows
 // instead of 32 R (activation bytes staged per weight byte: 1/WR). WR = 1 is v2.
-template <int TT, int MODE, int R, int WR>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
+template <int TT, int MODE, int R, int WR, bool SC = false>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
-                                        float *y, int rows, int K, int nc) {
+                                        float *y, int rows, int K, int nc, int nbd = 0, int sbs = 0) {   // SC: see gemv_q2_cols
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
-    __shared__ __align__(16) float smem[NW * R * TT * 32];   // TT 16: 32 KB; >= CH*TT bytes + CH/32*TT float2
+    // RC: columns per round of the final cross-warp sum (TT 32, tune thread: the sum goes in two rounds so the
+    // buffer stays at 40 KB); smem = max(staging CH*TT bytes + CH/32*TT float2, partials of one round)
+    const int RC = TT > 16 ? 16 : TT, SM_STAGE = CH * TT / 4 + (CH / 32) * TT * 2, SM_RED = NW * R * RC * 32;
+    __shared__ __align__(16) float smem[SM_STAGE > SM_RED ? SM_STAGE : SM_RED];   // TT 16: 32 KB
     int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
     float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
     int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
@@ -44,7 +47,8 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
     int pp = kw;
     #define GEMM_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) * 2 < nb) { \
         const uint4 *wp = qs + (size_t)rowc[r] * nb + 2 * (P); wn[r][0] = __ldg(wp); wn[r][1] = __ldg(wp + 1); \
-        dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
+        if (SC) dn[r] = __halves2half2(__ldg(d + (size_t)rowc[r] * nbd + ((2 * (P)) >> sbs)), __ldg(d + (size_t)rowc[r] * nbd + ((2 * (P) + 1) >> sbs))); \
+        else dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
     GEMM_LOADW(pp);
     for (int k0 = 0; k0 < K; k0 += CH) {
         int kc = min(CH, K - k0);
@@ -101,16 +105,18 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         }
     }
     #undef GEMM_LOADW
-    __syncthreads();                                         // staging buffer becomes the partial-sum buffer
-    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    float (*red)[R * RC][32] = (float (*)[R * RC][32])smem;
+    #pragma unroll
+    for (int c0 = 0; c0 < TT; c0 += RC) {
+    __syncthreads();                                         // staging buffer (or the previous round) becomes the partial-sum buffer
     #pragma unroll
     for (int r = 0; r < R; r++)
         #pragma unroll
-        for (int c = 0; c < TT; c++)
-            red[warp][r * TT + c][lane] = acc[r][c];
+        for (int c = 0; c < RC; c++)
+            red[warp][r * RC + c][lane] = acc[r][c0 + c];
     __syncthreads();
-    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
-        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+    for (int i = threadIdx.x; i < WR * R * RC * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * RC), g = rest / (R * RC), r = rc / RC, c = c0 + rc % RC;
         int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
         if (row < rows && c < nc) {
             float v = 0.f;
@@ -119,6 +125,7 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
             if (MODE == 0) y[(size_t)c * rows + row] = v;
             else y[(size_t)c * rows + row] += v;
         }
+    }
     }
 }
 #define GEMM_Q2(NAME, TT, MODE, R, WR) \
@@ -131,6 +138,21 @@ GEMM_Q2(k_q2g8_set, 8, 0, 2, 1)   GEMM_Q2(k_q2g8_add, 8, 1, 2, 1)
 GEMM_Q2(k_q2g8r4_set, 8, 0, 4, 1) GEMM_Q2(k_q2g8r4_add, 8, 1, 4, 1)
 GEMM_Q2(k_q2g16w2_set, 16, 0, 2, 2) GEMM_Q2(k_q2g16w2_add, 16, 1, 2, 2)
 GEMM_Q2(k_q2g16w4_set, 16, 0, 2, 4) GEMM_Q2(k_q2g16w4_add, 16, 1, 2, 4)
+#define GEMM_Q2S(NAME, TT, MODE, R, WR) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc, \
+                                                      int nbd, int sbs) \
+{ gemm_q2<TT, MODE, R, WR, true>(qs, d, xq, xf, y, rows, K, nc, nbd, sbs); }
+GEMM_Q2S(k_q2g16w4_set_s, 16, 0, 2, 4) GEMM_Q2S(k_q2g16w4_add_s, 16, 1, 2, 4)
+GEMM_Q2S(k_q2g8_set_s, 8, 0, 2, 1) GEMM_Q2S(k_q2g8_add_s, 8, 1, 2, 1)
+// tune thread, prefill GEMM sweep (kernel-only in q2_bench first): occupancy (launch bounds), activation
+// reuse (R rows per lane), weight reuse (TT columns per weight read)
+#define GEMM_Q2V(NAME, TT, MODE, R, WR, MB) \
+extern "C" __global__ void __launch_bounds__(256, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_q2<TT, MODE, R, WR>(qs, d, xq, xf, y, rows, K, nc); }
+GEMM_Q2V(k_q2g16w4_set_lb3, 16, 0, 2, 4, 3)    // <= 85 registers: 3 CTAs per SM (smem 3 x 32 KB = the SM's 96 KB)
+GEMM_Q2V(k_q2g16w8r1_set, 16, 0, 1, 8, 1)      // R 1, no K split (256 rows per CTA)
+GEMM_Q2V(k_q2g32w4_set, 32, 0, 2, 4, 1)        // 32 columns per weight read (256 rows per CTA)
+GEMM_Q2V(k_q2g32w8r1_set, 32, 0, 1, 8, 1)      // 32 columns, R 1, no K split
 
 // ---- prompt plumbing -------------------------------------------------------------------------
 // toks[c] = prompt[pos + c] for c < T (feeds k_embed_cols)

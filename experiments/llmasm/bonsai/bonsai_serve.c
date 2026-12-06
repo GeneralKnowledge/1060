@@ -29,6 +29,7 @@
 #include "tweaks.h"   // BONSAI_SKIP_LAYERS, BONSAI_HEAD_VOCAB, BONSAI_DRAFT_VOCAB (greedy passes only)
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
+#include "light_upload.h"   // host-RAM-light upload (madvise read-ahead / drop)
 // ---------------- upload ----------------
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
@@ -90,12 +91,14 @@ static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * (K / 4)); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 18, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 18;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * (K / 4) + b * 16, blk + 2, 16);
         }
         copy_to_gpu(m->qs + (row0 + r) * (K / 4), qs, n * (K / 4));
+        gg_advise(src + r * nb * 18, n * nb * 18, MADV_DONTNEED);
     }
     // scales: K % 512 == 0, so every row's scales are a multiple of 16 bytes and need no read-modify-write
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
@@ -116,7 +119,7 @@ static u64 upload_floats(const float *v, u64 n) {
     BYTES += n * 4;
     return dst;
 }
-static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); return r; }
+static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); gg_advise(G + G_data + t->off, t->bytes, MADV_DONTNEED); return r; }
 // Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16
 static mat_t alloc_mat8(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K };
@@ -135,12 +138,14 @@ static void upload_q8(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * K); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 34, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 34;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * K + b * 32, blk + 2, 32);
         }
         copy_to_gpu(m->qs + (row0 + r) * K, qs, n * K);
+        gg_advise(src + r * nb * 34, n * nb * 34, MADV_DONTNEED);
     }
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
     free(qs); free(d);
@@ -617,7 +622,7 @@ int main(int argc, char **argv) {
     MAXCTX = argc > 3 ? atoi(argv[3]) : 32768;   // 32K default, up to 48K fits the 6 GB 1060 (fp16 KV, 2026-12-06)
     if (MAXCTX < 256 || MAXCTX > MAXSEQ - 16) DIE("max_ctx %u: 256 .. %u", MAXCTX, MAXSEQ - 16);
     MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
-    gguf_open(argv[1]);
+    gguf_open(argv[1]); light_init();
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
 #define H_(k, d) kv_num("qwen35." k, d)
     L = H_("block_count", 0); D = H_("embedding_length", 0); F = H_("feed_forward_length", 0); H = H_("attention.head_count", 0);
@@ -689,7 +694,7 @@ int main(int argc, char **argv) {
         y->gu = alloc_mat(2 * F, D); upload_q2(need("blk.%d.ffn_gate.weight", l), &y->gu, 0); upload_q2(need("blk.%d.ffn_up.weight", l), &y->gu, F);
         y->down = alloc_mat(D, F); upload_q2(need("blk.%d.ffn_down.weight", l), &y->down, 0);
     }
-    printf("[serve] weights uploaded in %.1f s (%.2f GB)\n", now_s() - t0, BYTES / 1e9);
+    printf("[serve] weights uploaded in %.1f s (%.2f GB); light upload %s, host RSS now %.2f GB\n", now_s() - t0, BYTES / 1e9, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
     const char *mtp_path = getenv("BONSAI_MTP");
     MTP = mtp_path && *mtp_path;
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : 2) : 0;

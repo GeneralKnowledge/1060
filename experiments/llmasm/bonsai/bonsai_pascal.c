@@ -110,29 +110,10 @@ static mat_t alloc_mat(u32 rows, u32 K) {
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
 }
-// Host-RAM-light upload (2026-12-06, 27B: host RSS was 6.1 GB of 8 because every GGUF page read through
-// the mmap stayed mapped): the next chunk of the tensor is asked for ahead (MADV_WILLNEED: big
-// sequential reads from the HDD while the CPU repacks the current one) and each chunk's pages are
-// dropped from the process once uploaded (MADV_DONTNEED: clean file pages, a later read refaults them).
-// BONSAI_LIGHT_UPLOAD=0 restores the plain mmap reads. UP_T_CPU / UP_T_GPU split the upload time.
-static int LIGHT = 1; static double UP_T_CPU, UP_T_GPU;
-static u64 PREFETCH = 64u << 20;   // BONSAI_PREFETCH_MB: read-ahead window (first run: 2 chunks ahead within a tensor, 149 s vs 124 s plain)
-static void gg_advise(const u8 *p, u64 n, int adv) {
-    if (!LIGHT || !n) return;
-    uintptr_t pg = 4096, a = (uintptr_t)p, b = a + n;
-    if (adv == MADV_DONTNEED) { a = (a + pg - 1) & ~(pg - 1); b &= ~(pg - 1); }   // only whole pages inside the range
-    else { a &= ~(pg - 1); b = (b + pg - 1) & ~(pg - 1); }
-    uintptr_t g0 = (uintptr_t)G, g1 = g0 + G_size; if (a < g0) a = g0; if (b > g1) b = g1;
-    if (b > a) madvise((void *)a, b - a, adv);
-}
+#include "light_upload.h"
 static double smi_used_mib(void) {   // nvidia-smi memory.used of GPU 0 (includes our no-libcuda process), -1 if unavailable
     FILE *f = popen("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 0 2>/dev/null", "r"); double v = -1;
     if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
-    return v;
-}
-static long rss_kb(void) {   // VmRSS of this process
-    FILE *f = fopen("/proc/self/status", "r"); char l[256]; long v = -1;
-    if (f) { while (fgets(l, sizeof l, f)) if (!strncmp(l, "VmRSS:", 6)) { v = atol(l + 6); break; } fclose(f); }
     return v;
 }
 static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
@@ -166,12 +147,14 @@ static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * (K / 4)); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 18, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 18;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * (K / 4) + b * 16, blk + 2, 16);
         }
         copy_to_gpu(m->qs + (row0 + r) * (K / 4), qs, n * (K / 4));
+        gg_advise(src + r * nb * 18, n * nb * 18, MADV_DONTNEED);
     }
     // scales: K % 512 == 0, so every row's scales are a multiple of 16 bytes and need no read-modify-write
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
@@ -212,12 +195,14 @@ static void upload_q8(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * K); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 34, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 34;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * K + b * 32, blk + 2, 32);
         }
         copy_to_gpu(m->qs + (row0 + r) * K, qs, n * K);
+        gg_advise(src + r * nb * 34, n * nb * 34, MADV_DONTNEED);
     }
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
     free(qs); free(d);
@@ -243,8 +228,7 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 1024;
     gguf_open(argv[1]);
-    if (getenv("BONSAI_LIGHT_UPLOAD")) LIGHT = atoi(getenv("BONSAI_LIGHT_UPLOAD")) != 0;
-    if (getenv("BONSAI_PREFETCH_MB")) PREFETCH = strtoull(getenv("BONSAI_PREFETCH_MB"), NULL, 10) << 20;
+    light_init();
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
 #define H_(k, d) kv_num("qwen35." k, d)
     u32 L = H_("block_count", 0), D = H_("embedding_length", 0), F = H_("feed_forward_length", 0), H = H_("attention.head_count", 0),
@@ -371,6 +355,7 @@ int main(int argc, char **argv) {
         if (l % 8 == 7) { printf("[bonsai] uploaded %u/%u layers\r", l + 1, L); fflush(stdout); }
     }
     printf("[bonsai] weights uploaded in %.1f s (%.2f GB on the GPU)\n", now_s() - t0, BYTES / 1e9);
+    printf("[bonsai] light upload %s, host RSS now %.2f GB\n", LIGHT ? "on" : "off", rss_kb() / 1048576.0);
     if (WT == PTQ1_TYPE) printf("[bonsai] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s; light upload %s; host RSS now %.2f GB\n",
                                 UP_T_CPU, UP_T_GPU, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
 

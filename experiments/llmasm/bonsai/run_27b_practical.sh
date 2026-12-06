@@ -12,7 +12,8 @@
 #                       graft them onto the Bonsai-27B GGUF (Q8_0), then the PrismML fork's llama-server with
 #                       --spec-type draft-mtp, n-max 1 and 2, 4 greedy prompts: draft acceptance. SKIP_MTP=1 skips.
 # 0. STATS (~2 min, CPU) trit_stats.py: share of -1/0/+1 and entropy bounds (user idea: entropy-coded weights).
-# STAGES="stats gemm engine mtp" picks stages.
+# 2b. NINE (~4 min) 9B light upload: bonsai_pascal ids + RSS light on/off, bonsai_serve(+MTP) RSS on/off.
+# STAGES="stats gemm engine nine mtp" picks stages.
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 STAGES=${STAGES:-"gemm engine mtp"}; [ -n "$SKIP_MTP" ] && STAGES=${STAGES/mtp/}
@@ -73,6 +74,26 @@ d = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
 print(f"IDS NEW vs OLD: {'IDENTICAL' if d is None and len(a) == len(b) else f'first difference at generated token {d}'} ({len(a)} / {len(b)} tokens)")
 PY
   [ -n "$A" ] && { echo "=== NEW text ==="; python3 "$HERE/../pascal/detok.py" "$MODEL" "$A" | head -c 600; echo; }
+  xid
+fi
+
+if [[ " $STAGES " == *" nine "* ]]; then
+  echo; echo "===== [$(ts)] 2b. 9B light upload (user OK 21:02Z): RSS and ids, light on vs off ====="
+  M9=${M9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}; MTP9=${MTP9:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
+  gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
+  gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || exit 1
+  T9=$(cd "$HERE" && python3 -c 'import sys, serve; t = serve.Tokenizer(serve.gguf_meta(sys.argv[1])); print(",".join(map(str, t.encode(sys.argv[2], add_bos=False))))' "$M9" "Write a short story about a lighthouse keeper who finds a message in a bottle. Keep it under two hundred words.")
+  for LU in 1 0; do
+    gpu_wait
+    BONSAI_LIGHT_UPLOAD=$LU /usr/bin/time -v timeout 600 "$HERE/bonsai_pascal" "$M9" "$HERE/bonsai_kernels.cubin" "$T9" 64 1024 > "$OUT/nine_$LU.log" 2> "$OUT/nine_time_$LU.txt"
+    echo "--- bonsai_pascal 9B light=$LU (exit $?): $(grep -E 'light upload|weights uploaded' "$OUT/nine_$LU.log" | tr '\n' ' ') $(grep 'Maximum resident' "$OUT/nine_time_$LU.txt" | sed 's/^\s*//')"
+    grep -E 'decode' "$OUT/nine_$LU.log" | tail -1
+    gpu_wait
+    echo QUIT | BONSAI_LIGHT_UPLOAD=$LU BONSAI_MTP="$MTP9" /usr/bin/time -v timeout 600 "$HERE/bonsai_serve" "$M9" "$HERE/bonsai_kernels.cubin" 32768 > "$OUT/nine_serve_$LU.log" 2> "$OUT/nine_serve_time_$LU.txt"
+    echo "--- bonsai_serve 9B+MTP light=$LU (exit $?): $(grep -E 'weights uploaded' "$OUT/nine_serve_$LU.log" "$OUT/nine_serve_time_$LU.txt" | head -1 | sed 's/.*\[serve\]//') $(grep 'Maximum resident' "$OUT/nine_serve_time_$LU.txt" | sed 's/^\s*//')"
+  done
+  A=$(grep generated: "$OUT/nine_1.log" | sed 's/.*generated: //'); B=$(grep generated: "$OUT/nine_0.log" | sed 's/.*generated: //')
+  [ -n "$A" ] && [ "$A" = "$B" ] && echo "9B IDS light on vs off: IDENTICAL (64 tokens)" || echo "9B IDS light on vs off: DIFFER or missing"
   xid
 fi
 

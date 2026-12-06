@@ -75,8 +75,9 @@ static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
 // ARENA_PLAN: bytes the arenas will hold in total (sum of the model's PTQ1_0 matrices, set before the upload).
 // A new arena is then no bigger than what is still to come (2026-12-06 laptop: fixed 512 MiB arenas left
 // 292 MiB unused at the end, which is what made batched prefill and the fork's MTP graft run out of VRAM).
-static u64 ARENA_PLAN, ARENA_REQ;
+static u64 ARENA_PLAN, ARENA_REQ, ARENA_ALIGN;   // ARENA_ALIGN: bytes lost to the 256-byte rounding of each matrix
 static u64 arena_alloc(u64 n) {
+    ARENA_ALIGN += ((n + 255) & ~255ull) - n;
     n = (n + 255) & ~255ull;
     ARENA_REQ += n;
     for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
@@ -447,7 +448,13 @@ int main(int argc, char **argv) {
     if (getenv("BONSAI_VRAM_REPORT") || WT == PTQ1_TYPE) {
         nvp_vram_report("bonsai");
         u64 asz = 0, aus = 0; for (int i = 0; i < NARENA; i++) { asz += ARENA[i].size; aus += ARENA[i].used; }
-        if (NARENA) printf("[bonsai] vram arenas: %d, %.1f MiB allocated, %.1f MiB used, %.1f MiB slack (part of weights above)\n", NARENA, asz / 1048576.0, aus / 1048576.0, (asz - aus) / 1048576.0);
+        if (NARENA) {
+            printf("[bonsai] vram arenas: %d, %.1f MiB allocated, %.1f MiB used, %.1f MiB slack (part of weights above); 256 B rounding %.2f MiB; plan %.1f MiB\n",
+                   NARENA, asz / 1048576.0, aus / 1048576.0, (asz - aus) / 1048576.0, ARENA_ALIGN / 1048576.0, ARENA_PLAN / 1048576.0);
+            printf("[bonsai] vram arena sizes / unused (MiB):");
+            for (int i = 0; i < NARENA; i++) printf(" %.0f/%.1f", ARENA[i].size / 1048576.0, (ARENA[i].size - ARENA[i].used) / 1048576.0);
+            printf("\n");
+        }
         printf("[bonsai] kv cache: ctx %d x %u attention layers x %u B/token (fp32) = %.1f MiB; deltanet state %.1f MiB\n", max_ctx, L - NREC,
                KV * HD * 4 * 2, (double)kvl * 2 * (L - NREC) / 1048576.0, (double)NREC * (NVH * 128 * 128 * 4 + 3 * CC * 4) / 1048576.0);
     }

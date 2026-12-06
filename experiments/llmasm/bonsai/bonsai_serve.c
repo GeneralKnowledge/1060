@@ -71,7 +71,7 @@ static float h2f(uint16_t h) {
     float v; memcpy(&v, &f, 4); return v;
 }
 // Q2_0 matrix with rows from several tensors stacked: qs [rows][K/4], d [rows][K/64] fp16
-typedef struct { u64 qs, d; u32 rows, K; } mat_t;
+typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;   // type: 0 = Q2_0 here (prefill_build.h checks PTQ1_0 = 143)
 static u64 BYTES;
 static mat_t alloc_mat(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K };

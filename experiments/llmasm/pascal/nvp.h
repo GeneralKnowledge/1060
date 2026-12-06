@@ -160,6 +160,22 @@ static void *map_obj(u32 hObj, u64 rm_len, u64 mmap_len) {
 static u64 bump(u64 *cur, u64 size, u64 align) { u64 v = (*cur + align - 1) & ~(align - 1); *cur = v + size; return v; }
 
 // allocate memory, map it into the GPU VA space at `va` (and the CPU at the same address if cpu)
+// VRAM ledger (27B VRAM audit, 2026-12-06): every successful VRAM allocation adds its rounded size to
+// the current tag (nvp_vram_tag("weights") etc.); nvp_vram_report() prints the table. Informational only.
+#define NVP_VTAGS 24
+static const char *nvp_vtag = "other"; static const char *nvp_vtag_name[NVP_VTAGS]; static u64 nvp_vtag_bytes[NVP_VTAGS], nvp_vtag_n[NVP_VTAGS]; static int nvp_vtags;
+static void nvp_vram_tag(const char *t) { nvp_vtag = t; }
+static void nvp_vram_add(u64 size) {
+    int i = 0; while (i < nvp_vtags && strcmp(nvp_vtag_name[i], nvp_vtag)) i++;
+    if (i == nvp_vtags) { if (nvp_vtags == NVP_VTAGS) i = NVP_VTAGS - 1; else nvp_vtag_name[nvp_vtags++] = nvp_vtag; }
+    nvp_vtag_bytes[i] += size; nvp_vtag_n[i]++;
+}
+static void nvp_vram_report(const char *who) {
+    u64 t = 0; for (int i = 0; i < nvp_vtags; i++) t += nvp_vtag_bytes[i];
+    for (int i = 0; i < nvp_vtags; i++)
+        printf("[%s] vram %-14s %8.1f MiB in %5llu allocations\n", who, nvp_vtag_name[i], nvp_vtag_bytes[i] / 1048576.0, (unsigned long long)nvp_vtag_n[i]);
+    printf("[%s] vram total allocated by this process: %.1f MiB (nvidia-smi adds the driver's context and page tables)\n", who, t / 1048576.0);
+}
 static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMemOut) {
     u64 page = (!sysmem && size >= (8u << 20)) ? (2u << 20) : 0x1000;
     size = (size + page - 1) & ~(page - 1);
@@ -186,6 +202,7 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
     me.gpuAttributesCount = 1; me.rmCtrlFd = fd_ctl; me.hClient = hRoot; me.hMemory = hMem;
     if (uvm(UVM_MAP_EXTERNAL_ALLOCATION, &me, &me.rmStatus)) { STEP("  UVM_MAP_EXTERNAL_ALLOCATION failed"); return 0; }
     if (hMemOut) *hMemOut = hMem;
+    if (!sysmem) nvp_vram_add(size);
     return va;
 }
 
@@ -337,7 +354,7 @@ typedef struct {
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
 } kern_t;
-typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[192]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];

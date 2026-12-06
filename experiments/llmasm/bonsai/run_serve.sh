@@ -30,6 +30,9 @@ echo "== run_serve.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short 
 python3 -c 'import jinja2; print("jinja2", jinja2.__version__)' 2>/dev/null || echo "jinja2 not installed: serve.py uses its built-in template"
 for f in "$MODEL" "$MTP"; do [ -f "$f" ] || { echo "FAIL missing $f"; echo "RESULT: FAIL (missing model file)"; exit 1; }; done
 
+# a tuned profile (autotune thread, ~/.local/share/bonsai/profiles) must not change these results: off when serve.py has it
+PROF_ARG=$(python3 "$HERE/serve.py" --help 2>/dev/null | grep -q -- '--profile' && echo "--profile off")
+echo "serve.py profile option: ${PROF_ARG:-none (serve.py has no --profile)}"
 echo; echo "== 0. CPU self-test of serve.py"
 bash "$HERE/serve_selftest/run.sh" | sed 's/^/selftest: /; s/^selftest: FAIL/FAIL selftest:/'
 rc_stage selftest "${PIPESTATUS[0]}"
@@ -81,7 +84,7 @@ fi
 if [ -z "$ENGINE_ONLY" ]; then
 echo; echo "== 3. serve.py (MTP, ctx $CTX)"
 gpu_wait
-python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
+python3 "$HERE/serve.py" $PROF_ARG --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
 if wait_http http://127.0.0.1:$PORT 600; then
   grep -E 'buffers|weights uploaded|engine ready|template' "$OUT/serve.log" | sed 's/^/serve: /'
   (cd "$HERE" && timeout 2400 python3 serve_compare.py collect --url http://127.0.0.1:$PORT --model "$MODEL" --out "$OUT/ours.json" --ours --needles $NEEDLES)
@@ -93,7 +96,7 @@ if [ "$SERVE_RC" = 0 ] && [ "$NERR" = 0 ]; then stage serve PASS; else stage ser
 if [ "$LONG_CTX" != 0 ]; then
   echo; echo "== 3b. serve.py at ctx $LONG_CTX: needles $LONG_NEEDLES"
   gpu_wait
-  python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$LONG_CTX" --port $PORT > "$OUT/serve_long.log" 2>&1 & SP=$!
+  python3 "$HERE/serve.py" $PROF_ARG --model "$MODEL" --mtp "$MTP" --ctx "$LONG_CTX" --port $PORT > "$OUT/serve_long.log" 2>&1 & SP=$!
   if wait_http http://127.0.0.1:$PORT 600; then
     grep -E 'buffers' "$OUT/serve_long.log" | sed 's/^/serve (long ctx): /'
     nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/INFO GPU memory used, total at ctx '"$LONG_CTX"': /'
@@ -117,7 +120,7 @@ if [ "$AGENT" = 1 ]; then
   TOP=$(git -C "$HERE" rev-parse --show-toplevel)
   if git -C "$TOP" fetch -q origin claude/project-thread-fzpnnk 2>/dev/null && git -C "$TOP" archive FETCH_HEAD experiments/agent | tar -x -C "$AG"; then
     gpu_wait
-    BONSAI_MODEL="$MODEL" BONSAI_MTP="$MTP" timeout 900 python3 "$AG/experiments/agent/agent_bench.py" --bin "$HERE/llama_compat" \
+    BONSAI_SERVE_ARGS="$PROF_ARG" BONSAI_MODEL="$MODEL" BONSAI_MTP="$MTP" timeout 900 python3 "$AG/experiments/agent/agent_bench.py" --bin "$HERE/llama_compat" \
       --out "$OUT/agent" --models "$MTP" --tag serve-9b-mtp --tasks roman --max-task-s 300 --max-tokens 3000 --ctx "$CTX" 2>&1 | tail -6
     # the stage checks that the harness ran against serve.py without server errors; whether the model solves
     # the task is reported (hidden tests) but is model quality, not a server failure

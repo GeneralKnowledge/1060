@@ -18,7 +18,10 @@
 // fit 2 agents with 1 draft. Greedy only (no host sampling yet).
 //
 // Protocol (stdin/stdout, lines starting with '[' are logs), agent a in 0..N-1:
-//   ASEQ a n t0,t1,...        new conversation for idle agent a (state cleared)       -> "OK a"
+//   ASEQ a n t0,t1,... [K k]  new conversation for idle agent a -> "OK a reused ms": starts from the longest
+//                             cached prefix of its tokens (reused = its length, 0 = cleared state); K k: save
+//                             a snapshot at position k (rounded down to a prefill boundary) for later agents
+//   PCLEAR                    drop the prefix cache
 //   AGEN a max_new stop,ids|- start it: its prompt prefill runs now, then it joins the lockstep passes
 //   ASTOP a                   finish agent a after the current pass
 //   per pass, per agent that produced a token: "A a T id"
@@ -37,6 +40,7 @@ typedef struct {
     int state;            // 0 idle, 1 has a prompt (ASEQ), 2 generating
     u32 np, pos, max_new, ngen, nstop, stops[64], passes;
     u32 *toks;
+    u32 save_at;          // ASEQ ... K k: snapshot the agent into the prefix cache when it reaches position k
     double t0, t_first;
     seg_t pf;             // its batched prefill pass
 } agent_t;
@@ -54,6 +58,51 @@ static u32 ma_cslots_n(void) { return MA_RING == 1 ? 2 : NRING; }
 static u32 ma_sslots_n(void) { return MA_RING == 1 ? 1 : NRING; }
 static u64 ma_conv_bytes(void) { return (u64)NREC * ma_cslots_n() * 3 * CC * 4; }
 static u64 ma_s_bytes(void) { return (u64)NREC * ma_sslots_n() * NVH * 128 * 128 * 4; }
+
+// ---- shared prompt-prefix cache (BONSAI_PREFIX_SLOTS, default 1; BONSAI_PREFIX_CTX, default 4096 tokens) ----
+// An entry is an immutable snapshot of one agent after exactly n prompt tokens: the K/V of positions [0, n)
+// of every attention layer and the recurrent state (DeltaNet slot + both conv parity slots) at n. Agents
+// never read an entry in place: ASEQ copies it into the agent's own KV and state, so nothing an agent does
+// afterwards can change it (the DeltaNet state is rewritten every token, so it could not be shared by
+// reference anyway). Identity: the engine key (model file size + hash of the GGUF metadata, which holds the
+// tokenizer, + every setting that changes the numbers: KV precision, prefill width and kernel versions,
+// state layout, rope) and the exact tokens. Only with the 1-slot state layout.
+typedef struct { u64 kc[64], vc[64], cs, ss; u32 n, *toks; u64 used; char key[192]; } pfx_t;
+static pfx_t *PX; static int NPX; static u32 PX_CTX; static u64 px_clock; static char MA_KEY[192];
+static void gpu_copy(u64 src, u64 dst, u64 n) {   // scratch launch (after the pushbuffer is built: PB.n = 0 first)
+    if (n % 16) DIE("gpu_copy: %llu bytes", (unsigned long long)n);
+    params_t p = {0}; P_u64(&p, src); P_u64(&p, dst); P_u64(&p, n / 16); scratch_launch("k_copy", 128, 256, &p);
+}
+static void px_xfer(pfx_t *e, agent_t *A, u32 n, int save) {   // positions [0, n) of K/V + the recurrent state
+    PB.n = 0;
+    u64 kvb = (u64)n * KV * HD * 2;
+    for (u32 i = 0; i < L - NREC; i++) {
+        if (save) { gpu_copy(A->kc[i], e->kc[i], kvb); gpu_copy(A->vc[i], e->vc[i], kvb); }
+        else { gpu_copy(e->kc[i], A->kc[i], kvb); gpu_copy(e->vc[i], A->vc[i], kvb); }
+    }
+    if (save) { gpu_copy(A->cslots, e->cs, ma_conv_bytes()); gpu_copy(A->sslots, e->ss, ma_s_bytes()); }
+    else { gpu_copy(e->cs, A->cslots, ma_conv_bytes()); gpu_copy(e->ss, A->sslots, ma_s_bytes()); }
+}
+// longest stored prefix of toks[0, n) that leaves at least one token to process
+static pfx_t *px_find(const u32 *toks, u32 n) {
+    pfx_t *b = NULL;
+    for (int i = 0; i < NPX; i++) {
+        pfx_t *e = &PX[i];
+        if (!e->used || e->n >= n || strcmp(e->key, MA_KEY) || memcmp(e->toks, toks, 4ull * e->n)) continue;
+        if (!b || e->n > b->n) b = e;
+    }
+    return b;
+}
+static void px_save(agent_t *A, u32 n) {
+    if (!NPX || n == 0 || n > PX_CTX) return;
+    for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].n == n && !strcmp(PX[i].key, MA_KEY) && !memcmp(PX[i].toks, A->toks, 4ull * n)) { PX[i].used = ++px_clock; return; }
+    int v = 0; for (int i = 1; i < NPX; i++) if (PX[i].used < PX[v].used) v = i;
+    pfx_t *e = &PX[v];
+    e->used = 0;   // invalid while it is rewritten
+    px_xfer(e, A, n, 1);
+    memcpy(e->toks, A->toks, 4ull * n); e->n = n; snprintf(e->key, sizeof e->key, "%s", MA_KEY); e->used = ++px_clock;
+    printf("[agents] prefix of %u tokens saved (slot %d)\n", n, v);
+}
 
 // one lockstep pass over the agents in `mask` (column j = j-th agent of the mask)
 static void ma_emit_pass(u32 mask) {
@@ -117,10 +166,10 @@ static void ma_emit_pass(u32 mask) {
     }
 }
 
-static void ma_write_state(agent_t *A) {   // header + whole prompt; pos 0, ring 0
+static void ma_write_state(agent_t *A) {   // header + whole prompt; pos A->pos, ring 0
     memset(hst, 0, offsetof(struct State, prompt));
-    hst->n_prompt = A->np; hst->pos = 0; hst->ring = 0; hst->token = A->toks[0];
-    for (u32 c = 0; c < 4; c++) hst->vtok[c] = c < A->np ? A->toks[c] : 0;
+    hst->n_prompt = A->np; hst->pos = A->pos; hst->ring = 0; hst->token = A->toks[A->pos];
+    for (u32 c = 0; c < 4; c++) hst->vtok[c] = A->pos + c < A->np ? A->toks[A->pos + c] : 0;
     PB.n = 0;
     copy_to_gpu(A->st, hst, offsetof(struct State, prompt));
     u32 b = (A->np + 3) & ~3u;
@@ -136,12 +185,23 @@ static void ma_seq(char *args) {
     if (n < 1 || n + 2 > A->ctx) { printf("ERR context: %u tokens, agent max %u\n", n, A->ctx - 2); fflush(stdout); return; }
     u32 got = parse_list(&s, A->toks, A->ctx);
     if (got != n) { printf("ERR got %u tokens, header says %u\n", got, n); fflush(stdout); return; }
+    while (*s == ' ') s++;
+    A->save_at = 0;
+    if (*s == 'K') {
+        // the snapshot point is rounded down to a prefill pass boundary (multiple of PF, so even): batched prefill
+        // then stops exactly there and goes on after it, and the conv parity slot at the snapshot is slot 0,
+        // where the in-place prefill passes expect it
+        A->save_at = strtoul(s + 1, &s, 10); if (A->save_at >= n) A->save_at = 0;
+        A->save_at = PF ? A->save_at / PF * PF : A->save_at & ~1u;
+    }
     A->np = n; A->pos = 0;
-    PB.n = 0;
-    zero_gpu(A->cslots, ma_conv_bytes()); zero_gpu(A->sslots, ma_s_bytes());
+    double t0 = now_s();
+    pfx_t *e = px_find(A->toks, n);
+    if (e) { px_xfer(e, A, e->n, 0); e->used = ++px_clock; A->pos = e->n; }
+    else { PB.n = 0; zero_gpu(A->cslots, ma_conv_bytes()); zero_gpu(A->sslots, ma_s_bytes()); }
     ma_write_state(A);
     A->state = 1;
-    printf("OK %d\n", a); fflush(stdout);
+    printf("OK %d %u %.1f\n", a, A->pos, (now_s() - t0) * 1e3); fflush(stdout);   // reused prefix tokens, ms
 }
 
 static void ma_finish(agent_t *A, int a, const char *reason) {
@@ -158,11 +218,12 @@ static void ma_gen(char *args) {
     A->max_new = strtoul(s, &s, 10); A->nstop = parse_list(&s, A->stops, 64); if (A->nstop > 64) A->nstop = 64;
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
     // batched prefill passes while at least PF + 1 prompt tokens are left (the last one is a lockstep column)
-    while (PF && A->pos + PF + 1 <= A->np) {
+    while (PF && A->pos + PF + 1 <= A->np && !(A->save_at > A->pos && A->save_at < A->pos + PF)) {
         u32 pb = A->pos;
         sub(A->pf); sem_submit_wait("agent prefill pass");
         if (A->info[0] != pb || A->info[2] != pb + PF) DIE("agent %d prefill: pos %u -> %u, expected %u -> %u", a, A->info[0], A->info[2], pb, pb + PF);
         A->pos = A->info[2];
+        if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);
     }
     A->state = 2;
     if (A->max_new == 0) ma_finish(A, a, "length");
@@ -181,6 +242,9 @@ static void ma_command(char *ln) {
         for (int w = 1; w <= NA; w++) printf(" %llu", (unsigned long long)ma_passes_w[w]);
         for (int w = 1; w <= NA; w++) printf(" %.1f", ma_ms_w[w]);
         printf("\n"); fflush(stdout);
+    } else if (!strncmp(ln, "PCLEAR", 6)) {
+        for (int i = 0; i < NPX; i++) PX[i].used = 0;
+        printf("OK prefix cache cleared\n"); fflush(stdout);
     } else if (!strncmp(ln, "QUIT", 4)) exit(0);
     else if (ln[0]) { printf("ERR unknown command in agent mode\n"); fflush(stdout); }
 }
@@ -243,6 +307,24 @@ static int ma_main(void) {
         A->toks = calloc(actx + 16, 4);
     }
     u64 per_agent = (vb - shared) / NA;
+    NPX = opt_env("BONSAI_PREFIX_SLOTS", 1); PX_CTX = opt_env("BONSAI_PREFIX_CTX", 4096);
+    if (MA_RING != 1) NPX = 0;   // snapshots use the 1-slot state layout
+    if (NPX < 0 || NPX > 8) DIE("BONSAI_PREFIX_SLOTS=%d: 0..8", NPX);
+    if (PX_CTX > actx) PX_CTX = actx;
+    PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
+    u64 vb0 = vb;
+    PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
+    for (int i = 0; i < NPX; i++) {
+        pfx_t *e = &PX[i];
+        for (u32 j = 0; j < L - NREC; j++) { e->kc[j] = MZ((u64)PX_CTX * KV * HD * 2); e->vc[j] = MZ((u64)PX_CTX * KV * HD * 2); }
+        e->cs = MZ(ma_conv_bytes()); e->ss = MZ(ma_s_bytes()); e->toks = calloc(PX_CTX + 16, 4);
+    }
+    {   // engine key: model identity (file size + FNV-1a of the GGUF metadata: architecture, tokenizer, ...) + numeric settings
+        u64 h = 1469598103934665603ull; for (u64 i = 0; i < G_data; i++) { h ^= G[i]; h *= 1099511628211ull; }
+        snprintf(MA_KEY, sizeof MA_KEY, "model %llu/%016llx kv16 1 ring %d pf %u wr %d g %d delta %d prep %d att %d svprep %d rope %g/%u hb %u",
+                 (unsigned long long)G_size, (unsigned long long)h, MA_RING, PF, PC.wr, PC.prep_g, PC.delta_ver, PC.prep_ver, PC.att_ver, SV_PREP, theta, NROT, HB);
+    }
+    printf("[agents] prefix cache: %d slot%s of up to %u tokens, %.3f GB; key %s\n", NPX, NPX == 1 ? "" : "s", PX_CTX, (vb - vb0) / 1e9, MA_KEY);
     printf("[agents] %d agents, context %u each; shared buffers %.2f GB; per agent %.3f GB (DeltaNet/conv state %.3f in %s, KV fp16 %.3f, State %.3f); "
            "total on the GPU %.2f GB (weights %.2f)\n", NA, actx, shared / 1e9, per_agent / 1e9, (ma_conv_bytes() + ma_s_bytes()) / 1e9, MA_RING == 1 ? "1 slot" : "a 5-slot ring",
            kvl * 2.0 * (L - NREC) / 1e9, sizeof(struct State) / 1e9, (vb + BYTES) / 1e9, BYTES / 1e9);
@@ -280,6 +362,7 @@ static int ma_main(void) {
             u32 pb = A->info[0], tok = A->info[4];
             if (pb != A->pos) DIE("agent %d: pass at pos %u, expected %u", a, pb, A->pos);
             A->pos = A->info[2];
+            if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);   // between passes: KV [0, pos) and state at pos
             if (pb + 1 < A->np) continue;   // still inside the prompt
             A->passes++;
             if (!A->t_first) A->t_first = now_s();

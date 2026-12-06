@@ -35,6 +35,33 @@ PROMPTS = [
 ]
 
 
+# a harness-style system prompt shared by every agent (shared-prefix test)
+TOOLS = ["read_file(path)", "write_file(path, text)", "run_tests(pattern)", "search(regex, glob)", "list_dir(path)",
+         "apply_patch(diff)", "run_shell(cmd, timeout)", "ask_planner(question)", "report(summary)", "spawn_helper(task)"]
+SYSTEM = ("You are one of several helper agents working in parallel on a software project. A planner splits the user's "
+          "request into small subtasks and hands each to a free agent. Work only on your subtask, keep changes small, and "
+          "report what you did.\n\nTools (call one per message as JSON {\"tool\": name, \"args\": {...}}):\n" +
+          "".join(f"{i + 1}. {t}: " + ["reads a UTF-8 file and returns its text with line numbers",
+                                      "replaces a file; create parent directories first with run_shell",
+                                      "runs pytest on matching tests and returns failures with tracebacks",
+                                      "searches the repository and returns matching lines with file names",
+                                      "lists files and folders with sizes", "applies a unified diff; fails on conflicts",
+                                      "runs a shell command in the project folder; no network",
+                                      "asks the planner a question when the subtask is unclear",
+                                      "ends your turn with a short summary for the planner",
+                                      "asks the planner to give part of your subtask to another agent"][i] + "\n"
+                  for i, t in enumerate(TOOLS)) +
+          "\nRules:\n" + "".join(f"- Rule {i + 1}: {r}\n" for i, r in enumerate([
+              "read the files you change before changing them", "run the tests after every change",
+              "never delete tests to make them pass", "prefer the standard library", "write type hints",
+              "keep functions under forty lines", "explain failures you cannot fix", "do not touch files owned by other agents",
+              "ask the planner before adding a dependency", "stop after three failed attempts and report"] * 4)))
+TASKS = ["Subtask: add a function parse_amount(text) to budget/money.py that accepts '12.50', '£12.50' and '-3' and returns cents.",
+         "Subtask: write tests in tests/test_report.py for monthly_totals() covering an empty file and two categories.",
+         "Subtask: the CLI command 'budget add' crashes on a missing --date; make it default to today and add a test.",
+         "Subtask: review budget/storage.py for bugs in how it appends rows to the CSV and list them with line numbers."]
+
+
 def gpu_mem():
     try:
         return subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
@@ -124,19 +151,24 @@ class Agents:
                 v = ln.split()[1:]; n = len(v) // 2
                 return [int(x) for x in v[:n]], [float(x) for x in v[n:]]
 
-    def run(self, jobs, label):
+    def clear(self):
+        self.e.send("PCLEAR")
+        while not self.e.rd().startswith("OK"): pass
+
+    def run(self, jobs, label, save=0):
         """jobs: list of (agent, prompt index, start_after) with start_after = None (now) or (agent, n tokens)."""
         a = self.a
         s0 = self.stat()
-        ids = {ag: [] for ag, _, _ in jobs}; done = {}; started = set(); t0 = time.time()
+        ids = {ag: [] for ag, _, _ in jobs}; done = {}; started = set(); t0 = time.time(); reused = {}
 
         def start(group):   # all ASEQs first, then the AGENs in one write: the engine reads every pending
             for ag, pi in group:   # command before its next pass, so the group starts in the same pass
                 t = TOKS[pi]
-                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}")
+                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}" + (f" K {save}" if save else ""))
                 while True:
                     ln = self.e.rd()
-                    if ln.startswith("OK"): break
+                    if ln.startswith("OK"):
+                        f = ln.split(); reused[ag] = (int(f[2]), float(f[3])) if len(f) > 3 else (0, 0.0); break
                     if ln.startswith("A "): handle(ln); continue
                     if not ln.startswith("["): raise SystemExit(f"ASEQ -> {ln}")
             self.e.send("\n".join(f"AGEN {ag} {a.gen} -" for ag, _ in group)); started.update(ag for ag, _ in group)
@@ -165,7 +197,9 @@ class Agents:
         print(f"  {label}: wall {wall:.1f} s, {tot} tokens = {tot / wall:.1f} tok/s incl. prompts; lockstep {'; '.join(widths)}", flush=True)
         for ag, pi, _ in jobs:
             d = done[ag]
-            print(f"    agent {ag} prompt {pi}: {d['n']} tok, TTFT {d['ttft']:.0f} ms, decode {d['tps']:.1f} tok/s", flush=True)
+            r = reused.get(ag, (0, 0.0))
+            print(f"    agent {ag} prompt {pi}: {d['n']} tok, TTFT {d['ttft']:.0f} ms, decode {d['tps']:.1f} tok/s"
+                  + (f", reused {r[0]} cached prompt tokens (copy {r[1]:.0f} ms)" if r[0] else ""), flush=True)
         return {pi: ids[ag] for ag, pi, _ in jobs}
 
 
@@ -229,6 +263,26 @@ def main():
             ("4 agents, other slots/prompts", [(3, 0, None), (2, 1, None), (1, 2, None), (0, 3, None)][:a.slots]),
             (f"staggered (2 start, 2 join after {a.gen // 5} / {2 * a.gen // 5} tokens)",
              [(0, 0, None), (1, 1, None), (2, 2, (0, a.gen // 5)), (3, 3, (1, 2 * a.gen // 5))][:a.slots])]
+    if not a.alone_only:   # shared system prompt: cold vs reused prefix, ids must be identical
+        msgs = [[{"role": "system", "content": SYSTEM}, {"role": "user", "content": t}] for t in TASKS]
+        P = [tok.encode(serve.render_fallback(m, enable_thinking=False)) for m in msgs]
+        k = min(len(x) for x in P)
+        for x in P[1:]: k = min(k, next((i for i, (p, q) in enumerate(zip(P[0], x)) if p != q), k))
+        TOKS.extend(P); idx = list(range(len(TOKS) - len(P), len(TOKS)))
+        print(f"== 3. shared system prompt: {len(P)} agents, prompts {', '.join(str(len(x)) for x in P)} tokens, common prefix {k}", flush=True)
+        cold = {}
+        for i in idx:
+            ag.clear()
+            cold.update(ag.run([(0, i, None)], f"cold (no cache), task {i - idx[0]}", save=k))
+        ag.clear()
+        ag.run([(0, idx[0], None)], "saver: task 0 alone, snapshot at the prefix", save=k)
+        warm = ag.run([(j, i, None) for j, i in enumerate(idx[1:])], f"{len(idx) - 1} agents reusing the prefix", save=k)
+        warm[idx[0]] = None
+        for i in idx[1:]:
+            s_ = first_split(warm[i], cold[i])
+            counts["exact" if s_ is None else "split"] += 1
+            print(f"  CHECK reused prefix vs cold, task {i - idx[0]}: {'exact' if s_ is None else f'SPLIT at token {s_}'}", flush=True)
+            if s_ is not None: bad += 1
     if a.alone_only: runs = []
     for label, jobs in runs:
         got = ag.run(jobs, label)

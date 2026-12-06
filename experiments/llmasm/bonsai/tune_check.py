@@ -23,11 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import serve_check as sc  # noqa: E402
 
-OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0"}
-NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "2", "BONSAI_MTP_PICK": "1"}
+OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
+NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "2", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
 TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
                 "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention",
-                "BONSAI_MTP_PICK": "MTP draft head on the picked column"}
+                "BONSAI_MTP_PICK": "MTP draft head on the picked column", "BONSAI_MTP_Q4": "MTP layer Q4"}
 
 
 FAULTS = []          # (where, error): an engine that died (GPU fault, timeout) is recorded and the run goes on
@@ -145,9 +145,10 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1)")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
+    ap.add_argument("--m-long", default="8000", help="phase M: prompt lengths besides 2048 (comma list, empty = 2K only)")
     ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",")]
@@ -165,6 +166,7 @@ def main():
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
+        cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -196,6 +198,10 @@ def main():
                 quit_(e)
                 tot_acc = lambda RR: (sum(v[1]["drafted"] for v in RR.values()), sum(v[1]["accepted"] for v in RR.values()))
                 ACC[label] = (tot_acc(R), tot_acc(base[bk]))   # draft acceptance (identical drafts -> identical counts)
+                if "MTP layer Q" in label:   # drafts change on purpose: acceptance per prompt (languages, code, JSON)
+                    for nm, _ in suite:
+                        a1, b1 = R[nm][1], base[bk][nm][1]
+                        print(f"INFO ACCEPT {label}: {nm}: {a1['accepted']}/{a1['drafted']} vs {bk} {b1['accepted']}/{b1['drafted']}", flush=True)
                 return [label, bk, exact, pts, cand] + ([([], [])] if not pts else [])   # nothing to classify
             r = guard(label, run_cfg)
             if r is not None:
@@ -254,11 +260,24 @@ def main():
 
     if "M" in a.phases:   # MTP draft head on the picked column vs defaults, at 2 and 1 drafts
         nd0 = a.nd
+        # 2K plus longer prompts (default 8000): the tail's draft-attention cost grows with context
+        mlens = [2048] + [int(x) for x in a.m_long.split(",") if x.strip()]
+        mprompts = {2048: LP}
+        for n in mlens[1:]:
+            mprompts[n] = notes_prompt(a.model, n)
         for nd in (2, 1):
             a.nd = nd
             print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
-            ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
+            ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, mlens, mprompts, P, summary, label=f"MTP pick ND {nd}: ")
         a.nd = nd0
+
+    if "Q" in a.phases:   # MTP layer Q4 (default) vs Q8, ND 2, 2K + M_LONG prompts
+        qlens = [2048] + [int(x) for x in a.m_long.split(",") if x.strip()]
+        qprompts = {2048: LP}
+        for n in qlens[1:]:
+            qprompts[n] = notes_prompt(a.model, n)
+        print(f"== Q. MTP layer Q4 vs Q8, interleaved A/B: {a.rounds} rounds", flush=True)
+        ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_Q4="0"), "new": NEW}, qlens, qprompts, P, summary, label="MTP Q4: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

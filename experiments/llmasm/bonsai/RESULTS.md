@@ -39,6 +39,14 @@ with a shift and a mask, and Hadamard + RMSNorm + quantize fused into one prep k
   are discarded through ring slots for DeltaNet/conv state (no copies). Drafts accepted: 92.6% with
   1 draft (1.93 tokens per pass), 90.4% with 2 (2.81 per pass, 6.4% of passes were cut short).
 - **Output unchanged by MTP:** 128/128 ids identical to the one-token engine for both settings.
+- **The position-102 divergence is int8 activation noise at a sensitive point, not a kernel bug**
+  (2026-12-06, `drift_check.sh`, `ref_seq.py`): an fp32 reference prefers llama.cpp's token there by
+  0.75 nats. Our x per layer stays within ~1-3.5% of fp32 at positions 24-95, but at position 106 it
+  drifts from layer 6 to 68-76% mid-network. A CPU reference that only adds our int8 activation
+  rounding (no GPU code) drifts the same way at 106 (79-85% vs fp32), and the GPU is much closer to that
+  reference (19-23%) than to fp32. So the model is numerically hypersensitive at that position and any
+  int8 scheme can flip the top-2; llama.cpp's q8_1 rounding happened to keep fp32's choice. The batched
+  reference was self-tested against the token-by-token one (2.6e-6 per layer).
 - **vs llama.cpp:** the first 102 of 128 ids are identical. At position 102 we pick llama.cpp's
   runner-up (top-2 gap 0.37 nats in llama.cpp), and the texts diverge after that. 0.37 nats is more
   than a plain rounding tie, so this is open: both engines quantize activations to int8 differently

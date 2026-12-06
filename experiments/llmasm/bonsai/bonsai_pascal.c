@@ -6,13 +6,20 @@
 // Usage: bonsai_pascal MODEL.gguf bonsai_kernels.cubin "tok,tok,..." [n_gen=128] [max_ctx=1024]
 // BONSAI_T=1..4: teacher-forced multi-token (T-column) check. BONSAI_MTP=MTP.gguf: speculative decoding
 // with the MTP (nextn) layer of that file as the drafter (BONSAI_ND=1|2 drafts per pass, default 1).
+// Speed toggles (all off by default): BONSAI_SKIP_LAYERS, BONSAI_HEAD_VOCAB, BONSAI_DRAFT_VOCAB, see tweaks.h.
+// BONSAI_IMPORTANCE=k: run the prompt launch by launch and print each layer's block influence
+// (1 - cos(x before, x after)) averaged over every k-th position, then exit (ranks layers for skipping).
 // BONSAI_DUMP=file: run the prompt's last token launch by launch (earlier tokens normally) and dump x after the embedding and each layer
 // (check_layers.py compares them with ref_qwen35.py).
 #include "../pascal/nvp.h"
 #include <math.h>
 #include <stddef.h>
+#include "prof.h"          // BONSAI_PROFILE: per-kernel GPU timeline (hetero stage 1)
+#include "hetero_opts.h"   // BONSAI_PREP2 / BONSAI_ADD_R kernel choices (hetero GPU audit)
+#include "ptq1_repack.h"   // PTQ1_0 (27B) weights: host repack for k_ptq1_*
 
 #include "../pascal/gguf_min.h"
+#include "tweaks.h"
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
 // ---------------- upload ----------------
@@ -54,16 +61,56 @@ static float h2f(uint16_t h) {
     float v; memcpy(&v, &f, 4); return v;
 }
 // Q2_0 matrix with rows from several tensors stacked: qs [rows][K/4], d [rows][K/64] fp16
-typedef struct { u64 qs, d; u32 rows, K; } mat_t;
+// PTQ1_0 matrix (type 143, 27B): repacked 28-byte blocks [rows][K/128] at qs (d unused), placed
+// first-fit in VRAM arenas instead of one 2 MiB-rounded allocation per matrix (hetero vram_budget.py).
+typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;
+#include "prefill_build.h"   // BONSAI_PREFILL pass builder (shared with the server front end)
 static u64 BYTES;
+static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
+#define ARENA_MAX 64
+static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
+static u64 arena_alloc(u64 n) {
+    n = (n + 255) & ~255ull;
+    for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
+    if (NARENA == ARENA_MAX) DIE("arena: too many chunks");
+    u64 mb = getenv("BONSAI_ARENA_MB") ? strtoull(getenv("BONSAI_ARENA_MB"), NULL, 10) : 512, size = mb << 20;
+    if (size < n) size = (n + 0x1fffff) & ~0x1fffffull;
+    u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL);
+    if (!va && size > n) { size = (n + 0x1fffff) & ~0x1fffffull; va = gpu_alloc(size, 0, 0, 0, 0, NULL); }   // the last free VRAM
+    if (!va) DIE("vram arena alloc of %llu MiB failed (%d arenas, %llu MiB so far)", (unsigned long long)(size >> 20), NARENA,
+                 (unsigned long long)(({ u64 t = 0; for (int i = 0; i < NARENA; i++) t += ARENA[i].size; t; }) >> 20));
+    ARENA[NARENA].va = va; ARENA[NARENA].size = size; ARENA[NARENA].used = n; NARENA++;
+    return va;
+}
 static mat_t alloc_mat(u32 rows, u32 K) {
-    mat_t m = { .rows = rows, .K = K };
+    mat_t m = { .rows = rows, .K = K, .type = WT };
+    if (WT == PTQ1_TYPE) {
+        if (K % 512 || K > 20480) DIE("PTQ1_0 matrix K %u: need a multiple of 512, <= 20480", K);
+        m.qs = arena_alloc((u64)rows * (K / 128) * PTQ1_BLOCK_BYTES); m.d = 0;
+        BYTES += (u64)rows * (K / 128) * PTQ1_BLOCK_BYTES;
+        return m;
+    }
     m.qs = nvp_vram(((u64)rows * K / 4 + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 64) * 2 + 0x10000 + 0xfff) & ~0xfffull);
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
 }
+static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
+    if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
+    u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
+    if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
+    const u8 *src = G + G_data + t->off;
+    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
+    u8 *buf = malloc(chunk * rb);
+    for (u64 r = 0; r < rows; r += chunk) {   // rb is a multiple of 16 (K % 512 == 0)
+        u64 n = rows - r < chunk ? rows - r : chunk;
+        for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
+        copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
+    }
+    free(buf);
+}
 static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
+    if (m->type == PTQ1_TYPE) { upload_ptq1(t, m, row0); return; }
     if (t->type != 42) DIE("%s: type %u, only Q2_0 matmuls are supported", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 64;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
@@ -89,7 +136,8 @@ static float *host_f32(gt_t *t, u64 *n_out) {
     float *v = malloc(n * 4 + 16); const u8 *src = G + G_data + t->off;
     if (t->type == 0) memcpy(v, src, n * 4);
     else if (t->type == 1) for (u64 i = 0; i < n; i++) v[i] = h2f(((const uint16_t *)src)[i]);
-    else DIE("%s: type %u, expected F32/F16", t->name, t->type);
+    else if (t->type == 30) for (u64 i = 0; i < n; i++) { u32 b = (u32)((const uint16_t *)src)[i] << 16; memcpy(&v[i], &b, 4); }   // BF16
+    else DIE("%s: type %u, expected F32/F16/BF16", t->name, t->type);
     if (n_out) *n_out = n;
     return v;
 }
@@ -138,9 +186,11 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best; u32 prompt[4096]; u32 out[4096];
+#define MAXSEQ 32768
+struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
-               unsigned long long bestm[4]; u32 amax[4], nxt[4]; };   // must match bonsai_kernels.cu
+               unsigned long long bestm[4]; u32 amax[4], nxt[4];
+               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };   // must match bonsai_kernels.cu
 #define NRING 5
 
 int main(int argc, char **argv) {
@@ -155,10 +205,16 @@ int main(int argc, char **argv) {
         NVH = H_("ssm.time_step_rank", 0), NKH = H_("ssm.group_count", 0), FAI = H_("full_attention_interval", 4);
     float eps = H_("attention.layer_norm_rms_epsilon", 1e-6), theta = H_("rope.freq_base", 1e7);
     gt_t *emb = need("token_embd.weight", 0); u32 V = emb->ne[1];
+    tweaks_init(L, V);
     u32 KD = DST * NKH, CC = 2 * KD + DIN;
     printf("[bonsai] %u layers, D %u, F %u, attn %u/%u x %u (rot %u), ssm conv %u inner %u state %u heads v%u/k%u, vocab %u\n",
            L, D, F, H, KV, HD, NROT, DCONV, DIN, DST, NVH, NKH, V);
-    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 4096 || D % 32 || F % 32) DIE("shape not supported by these kernels");
+    WT = need("blk.%d.ffn_down.weight", 0)->type;
+    if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
+    if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
+    if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
+    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > (WT == PTQ1_TYPE ? 8192u : 4096u) || D % 32 || F % 32)
+        DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----
     u32 HB = kv_num("prism.hadamard.block_size", 0), hver = kv_num("prism.hadamard.version", 0);
     int tied = kv_num("prism.hadamard.tied_output", 0) != 0, grouped = kv_num("prism.hadamard.gdn_v_grouped", 0) != 0;
@@ -197,11 +253,31 @@ int main(int argc, char **argv) {
         SIGN[i] = upload_floats(f, w); off += w; free(f); } }
     // ---- weights ----
     double t0 = now_s();
-    mat_t E = alloc_mat(V, D); upload_q2(emb, &E, 0);
-    mat_t OUT = E;
-    if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    mat_t E, OUT;
+    if (WT == PTQ1_TYPE) {
+        // token embedding: PTQ1_0 rows in natural order (k_embed_ptq1 decodes one row per token). Default in
+        // host memory: the GPU reads one 1-2 KB row per token over PCIe and the table costs no VRAM.
+        if (emb->type != PTQ1_TYPE) DIE("token_embd.weight: type %u, expected PTQ1_0", emb->type);
+        u64 eb = (emb->bytes + 15) & ~15ull;
+        E = (mat_t){ .rows = V, .K = D, .type = PTQ1_TYPE };
+        if (getenv("BONSAI_EMB_VRAM")) {
+            E.qs = arena_alloc(eb);
+            for (u64 o = 0; o < emb->bytes; o += STG_SIZE) {
+                u64 c = emb->bytes - o < STG_SIZE ? emb->bytes - o : STG_SIZE; u8 *tmp = calloc(1, (c + 15) & ~15ull);
+                memcpy(tmp, G + G_data + emb->off + o, c); copy_to_gpu(E.qs + o, tmp, (c + 15) & ~15ull); free(tmp);
+            }
+            BYTES += emb->bytes;
+        } else {
+            u8 *h = nvp_sys((eb + 0xfff) & ~0xfffull); memcpy(h, G + G_data + emb->off, emb->bytes);
+            E.qs = (u64)(uintptr_t)h;
+        }
+        OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);   // tied: a repacked VRAM copy for the head
+    } else {
+        E = alloc_mat(V, D); upload_q2(emb, &E, 0);
+        OUT = E;
+        if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    }
     u64 out_norm = upload_f32(need("output_norm.weight", 0));
-    typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
     layer_t *Ly = calloc(L, sizeof(layer_t));
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
@@ -268,6 +344,26 @@ int main(int argc, char **argv) {
     u64 convst = zeros((u64)NREC * 3 * CC * 4), Sst = zeros((u64)NREC * NVH * 128 * 128 * 4);
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
+    // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
+    // default 16 for Q2_0 models (2026-12-06 laptop: 256-token prompt 1.18 s vs 4.20 s token by token, same
+    // ids); token by token for PTQ1_0, the BONSAI_T / MTP paths, and BONSAI_DUMP layer checks (the per-layer
+    // references were made token by token). BONSAI_PREFILL=0 forces token by token.
+    u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL"))
+           : (WT == 42 && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP")) ? 16 : 0;
+    pf_ctx_t PC = {0};
+    if (PF >= 1 && PF <= 16) {
+        PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
+            .HB = HB, .grouped = grouped, .max_ctx = max_ctx, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
+            .conv0 = convst, .conv_layer_stride = 3ull * CC * 4, .S0 = Sst, .S_layer_stride = (u64)NVH * 128 * 128 * 4, .ring = 0,
+            .kc = kc, .vc = vc, .kv_layer_bytes = kvl, .out_norm = out_norm, .hout = 0, .skip = TW_NSKIP ? TW_SKIP : NULL,
+            .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .nogemm = getenv("BONSAI_PF_NOGEMM") != NULL,
+            .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3) };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
+        for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
+        u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
+        PC.xT = zeros(sz[0]); PC.hn = zeros(sz[1]); PC.xq = zeros(sz[2]); PC.xf = zeros(sz[3]); PC.big = zeros(sz[4]);
+        PC.cv = zeros(sz[5]); PC.att = zeros(sz[6]); PC.q = zeros(sz[7]); PC.tok = zeros(sz[8]);
+    }
     struct State *st = calloc(1, sizeof(struct State) + 16);
     u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     u32 *host_out = nvp_sys(4u << 14); u64 host_out_va = (u64)(uintptr_t)host_out;
@@ -281,22 +377,34 @@ int main(int argc, char **argv) {
     // ---- the static per-token pushbuffer ----
     u32 tok_start = 4096; PB.n = tok_start;
     params_t p; int launches = 0; static u32 lb[2048]; static int layer_end[256];
-#define L_(k, gx, bx, sh) do { lb[launches] = PB.n; nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
+#define L_(k, gx, bx, sh) do { lb[launches] = PB.n; PROF_NOTE(launches, k); nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
     // prep(src, norm w or 0, n, swiglu): chunk = largest multiple of HB (or 32) dividing n, <= 4096
     #define PREP(src, w, n, swiglu) do { u32 _n = (n), _u = HB ? HB : 32, _c = 0; \
         for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
         if (!_c) DIE("no prep chunk for %u", _n); \
         if (HB && explicit_signs && !SIGNS_FOR(_n)) DIE("no Hadamard sign vector for width %u", _n); \
-        if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
         p = (params_t){0}; P_u64(&p, src); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, (w) ? hn : 0); \
-        P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); L_("k_prep", _n / _c, 1024, 0); } while (0)
-    #define GEMV(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
-        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); } while (0)
+        P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
+        if ((w) && _c != _n) L_("k_prep_n", _n / _c, 1024, 0);   /* RMSNorm wider than one chunk (27B) */ \
+        else { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } } while (0)
+    // PTQ1_0: k_q2_r4 / k_q2_argmax / adds -> k_ptq1_r4 / k_ptq1_argmax / k_ptq1_add (8 warps x 4 rows per CTA)
+    #define GEMV_PTQ1(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 31) / 32, 256, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * ((m).K / 128) * PTQ1_BLOCK_BYTES; } while (0)
+    #define GEMV(k, m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(!strcmp(k, "k_q2_argmax") ? "k_ptq1_argmax" : "k_ptq1_r4", m, y); break; } \
+        p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 15) / 16, 128, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
+    #define GEMV_ADD(m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(getenv("BONSAI_PTQ1_ADD") ? getenv("BONSAI_PTQ1_ADD") : "k_ptq1_add", m, y); break; } \
+        u32 _rpc; const char *_k = opt_add_kernel(&_rpc); p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); \
+        P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(_k, ((m).rows + _rpc - 1) / _rpc, 128, 0); \
+        prof_bytes[launches - 1] = (u64)(m).rows * (m).K / 4 + (u64)(m).rows * ((m).K / 64) * 2; } while (0)
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
 
     // ================= BONSAI_T=T: the T-column (multi-token) trunk path =================
     // Teacher-forced test of the verify / batched-prefill machinery: the prompt is processed T tokens
     // per pass (one weight read per pass), and the argmax per position must equal the one-token path's.
+    if ((getenv("BONSAI_T") || mtp_path) && WT == PTQ1_TYPE) DIE("BONSAI_T / BONSAI_MTP: not supported for PTQ1_0 models yet");
     if (getenv("BONSAI_T") || mtp_path) {
         u32 T = mtp_path ? 1 + ND : (u32)atoi(getenv("BONSAI_T"));
         if (T < 1 || T > 4 || (!mtp_path && np % T)) DIE("BONSAI_T=%u: need 1..4 dividing the prompt length %u", T, np);
@@ -331,16 +439,23 @@ int main(int argc, char **argv) {
             if ((w) && _c != _n) DIE("rmsnorm prep needs n <= 4096"); \
             p = (params_t){0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, xqT); P_u64(&p, xfT); \
             P_u64(&p, (w) ? hnT : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
-            L2_("k_prep_cols", _n / _c, TG, 1024, 0); } while (0)
+            { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L2_("k_prep_cols2", _n / _c * _g, TG, 1024, 0); } \
+              else L2_("k_prep_cols", _n / _c, TG, 1024, 0); } } while (0)
         u32 TG = T;   // grid-y (column count) of PREPC
         #define GEMVC(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
             P_u32(&p, (m).rows); P_u32(&p, (m).K); L2_(k, ((m).rows + 15) / 16, 1, 128, 0); } while (0)
+        // argmax over the (possibly trimmed, tweaks.h) head: the *_h kernel variant when trimmed
+        #define GEMVCH(k, m, y, h) do { if ((h).rows == (m).rows) { GEMVC(k, m, y); break; } \
+            char _kn[64]; snprintf(_kn, sizeof _kn, "%s_h", k); \
+            p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
+            P_u32(&p, (h).rows); P_u32(&p, (m).K); P_u32(&p, (h).split); P_u32(&p, (h).tail0); L2_(_kn, ((h).rows + 15) / 16, 1, 128, 0); } while (0)
         u32 tstart = 4096; PB.n = tstart; QP.used = 0;
         p = (params_t){0}; P_u64(&p, st_va + offsetof(struct State, vtok)); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
         P_u64(&p, xT); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L2_("k_embed_cols", 1, T, 1024, 0);
         u32 ri2 = 0, ai2 = 0;
         for (u32 l = 0; l < L; l++) {
             layer_t *y = &Ly[l];
+            if (TW_SKIP[l]) { if (y->rec) ri2++; else ai2++; continue; }   // BONSAI_SKIP_LAYERS
             PREPC(xT, D, y->an, D, 0);
             if (y->rec) {
                 u32 R = CC + DIN;
@@ -374,13 +489,10 @@ int main(int argc, char **argv) {
         if (mtp_path) {
             // trunk h = output_norm(x) per column (in hnT) feeds the MTP layer
             p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0);
-            GEMVC(garg[T], OUT, st_va);
+            GEMVCH(garg[T], OUT, st_va, TW_HEAD);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); L2_("k_spec_amax", 1, 1, 32, 0);
             // BONSAI_DRAFT_VOCAB=N: the MTP head scores only token ids < N (Qwen's BPE ids roughly follow
-            // frequency), cutting the head's weight read by V/N. Only drafts change; the trunk verifies.
-            mat_t OUTD = OUT;
-            if (getenv("BONSAI_DRAFT_VOCAB")) { u32 dv = atoi(getenv("BONSAI_DRAFT_VOCAB")); if (dv && dv < OUT.rows) OUTD.rows = dv & ~15u; }
-            if (OUTD.rows != OUT.rows) printf("[bonsai] MTP draft head limited to the first %u of %u tokens\n", OUTD.rows, OUT.rows);
+            // frequency) plus the special tokens, cutting the head's weight read. Only drafts change; the trunk verifies.
             static const char *q8set[] = {0, "k_q8c1_set", "k_q8c2_set", "k_q8c3_set"}, *q8add[] = {0, "k_q8c1_add", "k_q8c2_add", "k_q8c3_add"},
                               *gargm[] = {0, "k_q2c1_argm", "k_q2c2_argm", "k_q2c3_argm"};
             #define Q8PREP(src, stride, w, n, swiglu) do { if ((n) % 1024) DIE("Q8 prep width %u", (u32)(n)); \
@@ -415,17 +527,18 @@ int main(int argc, char **argv) {
                 GEMV8(q8add[Tc], MT.down, xm);
                 PREPC(xm, D, MT.shn, D, 0);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
                 if (!sg && ND == 2) { p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hmT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0); }
-                GEMVC(gargm[Tc], OUTD, st_va);   // drafts may use only the first rows of the head (BONSAI_DRAFT_VOCAB)
+                GEMVCH(gargm[Tc], OUT, st_va, TW_DRAFT);   // drafts may use a trimmed head (BONSAI_DRAFT_VOCAB)
                 if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); L2_("k_spec_accept", 1, 1, 32, 0); }
                 else { p = (params_t){0}; P_u64(&p, st_va); L2_("k_spec_draft2", 1, 1, 32, 0); }
             }
             TG = T;
         }
         else {
-            GEMVC(garg[T], OUT, st_va);
+            GEMVCH(garg[T], OUT, st_va, TW_HEAD);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); P_u32(&p, 0); L2_("k_accept", 1, 1, 32, 0);
         }
         u32 tend = PB.n, npass = np / T;
+        prof_patch_range(&PB, tstart, tend, &QP);   // constant-cache invalidate default (prof.h)
         if (mtp_path) {
             // passes until the generated count is reached: pass i releases semaphore SEQ+i; 2 passes in flight
             u32 maxp = np + n_gen + 8, s0m = PB.n;
@@ -451,7 +564,7 @@ int main(int argc, char **argv) {
                 *SEM = 0; wmb();
             }
             u32 sub = 0, done = 0, pref_pos = 0, pref_pass = 0;
-            double ta = now_s(), tpre = 0;
+            double ta = now_s(), tpre = 0, ca = cpu_s(), wa = g_wait_s;
             for (;;) {
                 while (sub < done + 2 && sub < maxp) { nvp_submit(&PB, tstart, tend); nvp_submit(&PB, s0m + sub * slen, s0m + (sub + 1) * slen); sub++; }
                 nvp_wait(SEM, b0 + done + 1, 30.0, "MTP pass");
@@ -461,7 +574,9 @@ int main(int argc, char **argv) {
                 if (pnow >= target || done == maxp) break;
             }
             nvp_wait(SEM, b0 + sub, 30.0, "MTP drain");
-            double tb = now_s();
+            double tb = now_s(), cb = cpu_s(), wb = g_wait_s;
+            printf("[bonsai] MTP host: %.2f us active per pass (%.2f%% of wall), CPU %.0f%% of a core (NVP_WAIT_US=%d)\n",
+                   ((tb - ta) - (wb - wa)) * 1e6 / (sub ? sub : 1), 100 * (1 - (wb - wa) / (tb - ta)), 100 * (cb - ca) / (tb - ta), g_wait_us);
             u32 fin = *hpos;
             if (fin < target) DIE("MTP: only reached position %u of %u in %u passes", fin, target, done);
             u32 dec_pos = fin - pref_pos, dec_pass = sub - pref_pass, hist_n = 0, hist_t = 0;
@@ -498,12 +613,18 @@ int main(int argc, char **argv) {
         printf("\n");
         return 0;
     }
+    if (E.type == PTQ1_TYPE) {
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
+        P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_ptq1", 1, 1024, 0);
+    } else {
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x);
     P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L_("k_embed_q2", 1, 1024, 0);
+    }
     int dump_emb = launches;
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
-        layer_t *y = &Ly[l];
+        layer_t *y = &Ly[l]; prof_cur_layer = (int)l;
+        if (TW_SKIP[l]) { if (y->rec) ri++; else ai++; layer_end[l] = launches; continue; }   // BONSAI_SKIP_LAYERS
         PREP(x, y->an, D, 0);
         if (y->rec) {
             GEMV("k_q2_r4", y->in, big);   // big = [qkv (CC) | z (DIN)]
@@ -524,23 +645,132 @@ int main(int argc, char **argv) {
             PREP(att, 0, H * HD, 0);
             ai++;
         }
-        GEMV("k_q2_add", y->out, x);
+        GEMV_ADD(y->out, x);
         PREP(x, y->pn, D, 0);
         GEMV("k_q2_r4", y->gu, big);
         PREP(big, 0, F, 1);
-        GEMV("k_q2_add", y->down, x);
+        GEMV_ADD(y->down, x);
         layer_end[l] = launches;
     }
+    prof_cur_layer = -1;
     PREP(x, out_norm, D, 0);
-    GEMV("k_q2_argmax", OUT, st_va);
+    if (TW_HEAD.rows == OUT.rows) GEMV("k_q2_argmax", OUT, st_va);
+    else { p = (params_t){0}; P_u64(&p, OUT.qs); P_u64(&p, OUT.d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, st_va);
+           P_u32(&p, TW_HEAD.rows); P_u32(&p, OUT.K); P_u32(&p, TW_HEAD.split); P_u32(&p, TW_HEAD.tail0); L_("k_q2_argmax_h", (TW_HEAD.rows + 15) / 16, 128, 0); }
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_("k_finalize", 1, 32, 0);
     u32 tok_end = PB.n; lb[launches] = tok_end;
     u32 sem_start = PB.n;
     for (u32 i = 1; i <= np + n_gen; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
     u32 sem_len = (PB.n - sem_start) / (np + n_gen);
     wmb();
+    prof_patch_variant(&PB, lb, launches, &QP);   // BONSAI_PB_VARIANT (prof.h), off by default
     printf("[bonsai] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
 
+    // BONSAI_IMPORTANCE=k: block influence per layer (ShortGPT): 1 - cos(x before the layer, x after it),
+    // and the relative size of the layer's update, averaged over every k-th prompt position (and the last)
+    const char *imp = getenv("BONSAI_IMPORTANCE");
+    if (imp) {
+        int every = atoi(imp); if (every < 1) every = 1;
+        double *bi = calloc(L, sizeof(double)), *rel = calloc(L, sizeof(double)); u32 ns = 0;
+        float *xa = malloc(D * 4), *xb = malloc(D * 4);
+        double t0i = now_s();
+        for (u32 t = 0; t < np; t++) {
+            int sample = (t % every == (u32)every - 1) || t == np - 1;
+            if (!sample) { nvp_submit(&PB, tok_start, tok_end); PB.n = 0; run_now(0); continue; }
+            u32 li = 0; ns++;
+            for (int i = 0; i < launches; i++) {
+                nvp_submit(&PB, lb[i], lb[i + 1]); PB.n = 0; run_now(0);
+                if (i + 1 == dump_emb) gpu_read(xa, x, D * 4);
+                while (li < L && i + 1 == layer_end[li]) {
+                    gpu_read(xb, x, D * 4);
+                    double ab = 0, aa = 0, bb = 0, dd = 0;
+                    for (u32 j = 0; j < D; j++) { ab += (double)xa[j] * xb[j]; aa += (double)xa[j] * xa[j]; bb += (double)xb[j] * xb[j];
+                                                  dd += ((double)xb[j] - xa[j]) * ((double)xb[j] - xa[j]); }
+                    bi[li] += 1 - ab / (sqrt(aa * bb) + 1e-30); rel[li] += sqrt(dd / (aa + 1e-30));
+                    float *sw = xa; xa = xb; xb = sw; li++;
+                }
+            }
+        }
+        printf("[importance] %u prompt tokens, %u sampled positions, %.1f s\n", np, ns, now_s() - t0i);
+        for (u32 l = 0; l < L; l++)
+            printf("[importance] layer %2u %-5s bi %.5f rel %.4f%s\n", l, Ly[l].rec ? "delta" : "attn", bi[l] / ns, rel[l] / ns, TW_SKIP[l] ? " (skipped)" : "");
+        printf("[importance] last token argmax %u\n", host_out[np - 1]);
+        return 0;
+    }
+
+    // ---- BONSAI_PREFILL=8|16: prompt tokens 0..np-2 in passes of T columns through a Q2_0 dp4a GEMM
+    // (prefill_kernels.cuh), writing the one-token path's conv/DeltaNet state and KV cache directly; the
+    // last prompt token and decode then run on the token pushbuffer as before. Segment 0 = a pass of T,
+    // segment 1 = the remainder pass (np - 1) % T.
+    int pf_prof_n = 0;
+    u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
+    if (PF) {
+        if (WT != 42 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models only", PF);
+        u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
+        PC.st_va = st_va;
+        for (int sg = 0; sg < 2; sg++) {
+            if (!pf_cnt[sg]) continue;
+            pf_beg[sg] = PB.n;
+            if (sg == 0 && getenv("BONSAI_PF_PROFILE")) pf_rec_n = 0;
+            int pl = pf_emit_pass(&PC, pf_T[sg]) + pf_emit_advance(&PC, pf_T[sg]);
+            pf_end[sg] = PB.n;
+            if (sg == 0 && pf_rec_n >= 0) {
+                if (pf_rec_n >= PF_REC_MAX) DIE("PF profile: too many launches");
+                pf_rec_lb[pf_rec_n] = PB.n; pf_prof_n = pf_rec_n; pf_rec_n = -1;
+            }
+            printf("[bonsai] prefill pass of %u tokens: %d launches, %u dwords; %u such pass%s\n", pf_T[sg], pl, pf_end[sg] - pf_beg[sg], pf_cnt[sg], pf_cnt[sg] > 1 ? "es" : "");
+        }
+        prof_patch_range(&PB, pf_beg[pf_cnt[0] ? 0 : 1], PB.n, &QP);   // same constant-invalidate default as the token pushbuffer
+        wmb();
+    }
+    // BONSAI_PF_PROFILE=1: GPU timestamps around every launch of the full-size prefill pass (3 passes),
+    // per-kernel table (sum over the pass, median of the passes), then exit. Needs np > 3 * T.
+    if (PF && pf_prof_n > 0) {
+        int n = pf_prof_n, REPS = 3;
+        if (pf_cnt[0] < (u32)REPS) DIE("BONSAI_PF_PROFILE: prompt too short (need %u tokens)", REPS * PF + 1);
+        volatile u64 *ts = nvp_sys(((u64)(n + 2) * 16 + 4095) & ~4095ull); u64 ts_va = (u64)(uintptr_t)ts;
+        u32 ts_start = PB.n;
+        for (int j = 0; j <= n; j++) prof_ts_release(&PB, ts_va + 16ull * j, 0x7000u + j);
+        u32 ts_len = (PB.n - ts_start) / (n + 1);
+        wmb();
+        double *dur = calloc((size_t)n * REPS, sizeof(double)), tot[8];
+        for (int r = 0; r < REPS; r++) {
+            for (int j = 0; j <= n; j++) ts[2 * j] = 0;
+            wmb();
+            nvp_submit(&PB, ts_start, ts_start + ts_len);
+            for (int j = 0; j < n; j++) { nvp_submit(&PB, pf_rec_lb[j], pf_rec_lb[j + 1]); nvp_submit(&PB, ts_start + (j + 1) * ts_len, ts_start + (j + 2) * ts_len); }
+            nvp_wait((volatile u32 *)&ts[2 * n], 0x7000u + n, 30.0, "PF profile");
+            for (int j = 0; j < n; j++) dur[(size_t)j * REPS + r] = (ts[2 * j + 3] - ts[2 * j + 1]) / 1e3;
+            tot[r] = (ts[2 * n + 1] - ts[1]) / 1e3;
+        }
+        // per kernel name: median over passes of the summed time
+        const char *nm[64]; double sum[64][8]; int cnt[64], nn = 0;
+        memset(sum, 0, sizeof sum);
+        for (int j = 0; j < n; j++) {
+            int k = 0; while (k < nn && strcmp(nm[k], pf_rec_name[j])) k++;
+            if (k == nn) { if (nn == 64) continue; nm[nn] = pf_rec_name[j]; cnt[nn] = 0; nn++; }
+            cnt[k]++; for (int r = 0; r < REPS; r++) sum[k][r] += dur[(size_t)j * REPS + r];
+        }
+        double tmed = prof_median(tot, REPS);
+        printf("[bonsai] PF profile: pass of %u tokens, %d launches, %.0f us on the GPU (median of %d passes; host-clock TTFT is the real total)\n", PF, n, tmed, REPS);
+        for (int k = 0; k < nn; k++) {
+            double m = prof_median(sum[k], REPS);
+            printf("[bonsai] PF profile: %-16s x%4d  %9.0f us  %5.1f%%  %7.1f us/launch\n", nm[k], cnt[k], m, 100 * m / tmed, m / cnt[k]);
+        }
+        return 0;
+    }
+    #define PF_SUBMIT() do { for (u32 _i = 0; _i < pf_cnt[0]; _i++) nvp_submit(&PB, pf_beg[0], pf_end[0]); \
+                             if (pf_cnt[1]) nvp_submit(&PB, pf_beg[1], pf_end[1]); } while (0)
+
+    const char *prof = getenv("BONSAI_PROFILE");
+    if (prof) {   // warm up on the prompt + up to 16 decode tokens, then profile (see prof.h)
+        u32 b0 = SEQ, warm = n_gen > 24 ? 16 : (u32)n_gen / 3;
+        for (u32 i = 0; i < np + warm; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        nvp_wait(SEM, b0 + np + warm, 120.0, "profile warm-up");
+        u32 done = b0 + np + warm;
+        u32 n_avail = np + n_gen - (np + warm) - 2;   // 2 slots for the two floor runs
+        return prof_run(prof, &PB, lb, launches, sem_start, sem_len, &done, np + warm, n_avail, (double)BYTES, SEM);
+    }
     const char *dump = getenv("BONSAI_DUMP");
     if (dump) {
         FILE *df = fopen(dump, "wb"); if (!df) DIE("open %s", dump);
@@ -550,9 +780,12 @@ int main(int argc, char **argv) {
         // cache build up), then dump the last prompt token launch by launch
         if (np > 1) {
             u32 b0 = SEQ;
+            if (PF) { PF_SUBMIT(); PB.n = 0; run_now(0); }   // prefix through the batched prefill
+            else {
             for (u32 i = 0; i + 1 < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
             nvp_wait(SEM, b0 + np - 1, 60.0, "prefix");
             SEQ = b0 + np - 1;
+            }
         }
         for (int i = 0; i < launches; i++) {
             nvp_submit(&PB, lb[i], lb[i + 1]);
@@ -583,14 +816,21 @@ int main(int argc, char **argv) {
             copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
             *SEM = 0; wmb();
         }
-        double tp0 = now_s();
-        for (u32 i = 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        double tp0 = now_s(), cp0 = cpu_s(), wp0 = g_wait_s;
+        if (PF) PF_SUBMIT();
+        for (u32 i = PF ? np - 1 : 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np, 120.0, "prefill");
-        double tp1 = now_s();
+        double tp1 = now_s(), cp1 = cpu_s(), wp1 = g_wait_s;
         for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np + n_gen, 600.0, "decode");
-        double tp2 = now_s();
-        printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
+        double tp2 = now_s(), cp2 = cpu_s(), wp2 = g_wait_s;
+        // host overhead: wall time not spent waiting on the GPU (submit + bookkeeping), and CPU time
+        // (with the default spin wait the CPU is busy the whole time; NVP_WAIT_US>0 sleeps instead)
+        printf("[bonsai] run %d: host: prompt %.1f us active (%.2f%% of wall), CPU %.0f%% of a core; decode %.2f us/token active (%.2f%%), CPU %.0f%% of a core (NVP_WAIT_US=%d)\n",
+               rep + 1, ((tp1 - tp0) - (wp1 - wp0)) * 1e6, 100 * (1 - (wp1 - wp0) / (tp1 - tp0)), 100 * (cp1 - cp0) / (tp1 - tp0),
+               ((tp2 - tp1) - (wp2 - wp1)) * 1e6 / n_gen, 100 * (1 - (wp2 - wp1) / (tp2 - tp1)), 100 * (cp2 - cp1) / (tp2 - tp1), g_wait_us);
+        if (PF) printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, batched prefill T=%u + last token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0), PF);
+        else printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
         printf("[bonsai] run %d: decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", rep + 1, n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);
         if (rep == 0) memcpy(first, host_out, 4 * (np + n_gen)); else same &= !memcmp(first, host_out, 4 * (np - 1 + n_gen));
     }

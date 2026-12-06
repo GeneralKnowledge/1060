@@ -303,16 +303,25 @@ static void nvp_submit(const pb_t *b, u32 start, u32 end) {
     wmb();
 }
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+// NVP_WAIT_US=n: poll every n us with nanosleep (default 50; 0 = spin a core). 2026-12-06 laptop: 50 us
+// gave the same prefill / decode / MTP speed as spinning, at 9-11% of a core instead of 100%.
+// g_wait_s accumulates the wall time spent in here (host idle time, for the host-overhead report).
+static double g_wait_s; static int g_wait_us = -1;
 static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *what) {
+    if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 50; }
     double t0 = now_s();
+    struct timespec ts = {0, (long)g_wait_us * 1000};
     while ((int32_t)(*sem - val) < 0) {
+        if (g_wait_us > 0) nanosleep(&ts, NULL);
         if (now_s() - t0 > timeout_s) {
             printf("[nvp] FAIL: %s timed out: sem=%u want %u GPGet=%u GPPut=%u (check: journalctl -k | grep Xid)\n",
                    what, *sem, val, g_userd[0x88 / 4], g_userd[0x8c / 4]);
             exit(1);
         }
     }
+    g_wait_s += now_s() - t0;
 }
+static double cpu_s(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 // host semaphore release (4-byte payload, waits for idle before writing)
 static void pb_sem_release(pb_t *b, u64 sem_va, u32 val) {
     pb_mthd(b, 0, C06F_SEMAPHOREA, 4); pb_push(b, (u32)(sem_va >> 32)); pb_push(b, (u32)sem_va); pb_push(b, val); pb_push(b, 0x2u | (1u << 24));

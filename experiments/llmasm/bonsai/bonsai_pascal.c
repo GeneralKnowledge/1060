@@ -138,9 +138,11 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best; u32 prompt[4096]; u32 out[4096];
+#define MAXSEQ 32768
+struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
-               unsigned long long bestm[4]; u32 amax[4], nxt[4]; };   // must match bonsai_kernels.cu
+               unsigned long long bestm[4]; u32 amax[4], nxt[4];
+               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };   // must match bonsai_kernels.cu
 #define NRING 5
 
 int main(int argc, char **argv) {

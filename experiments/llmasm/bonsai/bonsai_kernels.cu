@@ -18,14 +18,13 @@ typedef unsigned int uint32_t; typedef signed char int8_t; typedef unsigned char
 #endif
 #include <cuda_fp16.h>
 
-struct State {
+#define MAXSEQ 32768
+struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identical
     uint32_t token;        // current input token
     uint32_t pos;          // its position
-    uint32_t n_prompt;     // prompt length
+    uint32_t n_prompt;     // prompt length (serve mode: number of known tokens in prompt[])
     uint32_t n_stop;
     unsigned long long best; // argmax key: (orderable logit << 32) | (0xffffffff - idx)
-    uint32_t prompt[4096];
-    uint32_t out[4096];    // out[pos] = token chosen after position pos
     // multi-token (T-column) path: verify / batched prefill
     unsigned long long bestc[4]; // per-column argmax keys
     uint32_t ring;         // current DeltaNet/conv state slot (of NRING)
@@ -35,6 +34,9 @@ struct State {
     unsigned long long bestm[4]; // per-column argmax keys of the MTP head
     uint32_t amax[4];      // trunk argmax per column of the current pass
     uint32_t nxt[4];       // token after each column (prompt token inside the prompt, else amax)
+    // big arrays last, so the small fields keep their offsets whatever MAXSEQ is
+    uint32_t prompt[MAXSEQ];
+    uint32_t out[MAXSEQ];  // out[pos] = token chosen after position pos
 };
 #define NRING 5
 
@@ -248,6 +250,7 @@ extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __h
 GEMV_Q8C(k_q8c1_set, 2, 1, 0) GEMV_Q8C(k_q8c1_add, 2, 1, 1)
 GEMV_Q8C(k_q8c2_set, 2, 2, 0) GEMV_Q8C(k_q8c2_add, 2, 2, 1)
 GEMV_Q8C(k_q8c3_set, 2, 3, 0) GEMV_Q8C(k_q8c3_add, 2, 3, 1)
+GEMV_Q8C(k_q8c4_set, 2, 4, 0)   // serve-mode prefill: MTP KV for 4 prompt columns
 
 // bulk copy (staging -> final weights), 16 bytes per thread
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
@@ -832,4 +835,171 @@ extern "C" __global__ void k_spec_draft2(State *st) {
     uint32_t d2 = key_idx(st->bestm[0]);
     for (int c = 0; c < 4; c++) st->bestm[c] = 0;
     if (st->pos + 2 >= st->n_prompt) st->vtok[2] = d2;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Serve mode (bonsai_serve.c): long contexts, host-side sampling, checkpoints.
+
+// Split ("flash-decoding") attention for long contexts. One CTA per (KV head, chunk of ATT_S positions)
+// handles all T columns and the H/KV query heads of that KV head, so K and V are read once per pass.
+// Column c attends to positions 0..pos+c. Partials: pml[(c*H + h)*NS + s] = {max, sum},
+// pacc[((c*H + h)*NS + s)*256 + d]. k_attn_combine merges them. grid (KV, NS), block 256.
+#define ATT_S 256
+#define ATT_MAXCG 16
+extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, const float *q, const float *kc,
+        const float *vc, float2 *pml, float *pacc, int H, int KV, int T, int NS) {
+    __shared__ float qs[ATT_MAXCG * 256];
+    __shared__ float sc[ATT_MAXCG * ATT_S];
+    const int HD = 256;
+    int kvh = blockIdx.x, s = blockIdx.y, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int G = H / KV, ncg = T * G;
+    int pos = st->pos, j0 = s * ATT_S;
+    int nmax = pos + T;                        // positions 0 .. pos+T-1 exist in the cache
+    if (j0 >= nmax) return;
+    int len = min(ATT_S, nmax - j0);
+    const float scale = rsqrtf((float)HD);
+    for (int i = t; i < ncg * HD; i += blockDim.x) {
+        int cg = i / HD, d = i % HD, c = cg / G, g = cg % G;
+        qs[i] = q[((size_t)c * H + kvh * G + g) * HD + d] * scale;
+    }
+    __syncthreads();
+    for (int jj = w; jj < len; jj += 8) {
+        int j = j0 + jj;
+        const float4 *kp = (const float4 *)(kc + ((size_t)j * KV + kvh) * HD);
+        float4 k0 = kp[lane], k1 = kp[lane + 32];
+        #pragma unroll
+        for (int cg = 0; cg < ATT_MAXCG; cg++) {
+            if (cg < ncg) {
+                const float4 *qh = (const float4 *)(qs + cg * HD);
+                float4 a = qh[lane], b = qh[lane + 32];
+                float v = a.x * k0.x + a.y * k0.y + a.z * k0.z + a.w * k0.w + b.x * k1.x + b.y * k1.y + b.z * k1.z + b.w * k1.w;
+                v = warp_sum(v);
+                if (lane == 0) sc[cg * ATT_S + jj] = (j <= pos + cg / G) ? v : -1e30f;
+            }
+        }
+    }
+    __syncthreads();
+    // per (column, head) softmax pieces over this chunk: one warp per cg
+    for (int cg = w; cg < ncg; cg += 8) {
+        float m = -1e30f;
+        for (int jj = lane; jj < len; jj += 32) m = fmaxf(m, sc[cg * ATT_S + jj]);
+        m = warp_max(m);
+        float l = 0.f;
+        for (int jj = lane; jj < len; jj += 32) { float e = sc[cg * ATT_S + jj] > -1e29f ? __expf(sc[cg * ATT_S + jj] - m) : 0.f; sc[cg * ATT_S + jj] = e; l += e; }
+        l = warp_sum(l);
+        if (lane == 0) { int c = cg / G, h = kvh * G + cg % G; pml[((size_t)c * H + h) * NS + s] = make_float2(m, l); }
+    }
+    __syncthreads();
+    float acc[ATT_MAXCG];
+    #pragma unroll
+    for (int cg = 0; cg < ATT_MAXCG; cg++) acc[cg] = 0.f;
+    for (int jj = 0; jj < len; jj++) {
+        float v = vc[((size_t)(j0 + jj) * KV + kvh) * HD + t];
+        #pragma unroll
+        for (int cg = 0; cg < ATT_MAXCG; cg++) if (cg < ncg) acc[cg] += sc[cg * ATT_S + jj] * v;
+    }
+    #pragma unroll
+    for (int cg = 0; cg < ATT_MAXCG; cg++)
+        if (cg < ncg) { int c = cg / G, h = kvh * G + cg % G; pacc[(((size_t)c * H + h) * NS + s) * HD + t] = acc[cg]; }
+}
+
+// merge the split partials of column blockIdx.y, head blockIdx.x; out = attention * sigmoid(gate). block 256
+extern "C" __global__ void __launch_bounds__(256) k_attn_combine(const State *st, const float2 *pml, const float *pacc,
+        const float *qkv, int qkv_stride, float *out, int H, int NS) {
+    const int HD = 256;
+    int h = blockIdx.x, c = blockIdx.y, t = threadIdx.x;
+    int n = st->pos + c + 1, ns = (n + ATT_S - 1) / ATT_S;
+    const float2 *ml = pml + ((size_t)c * H + h) * NS;
+    float M = -1e30f;
+    for (int s = 0; s < ns; s++) M = fmaxf(M, ml[s].x);
+    float L = 0.f, acc = 0.f;
+    for (int s = 0; s < ns; s++) {
+        float f = __expf(ml[s].x - M);
+        L += ml[s].y * f;
+        acc += pacc[(((size_t)c * H + h) * NS + s) * HD + t] * f;
+    }
+    float gt = qkv[(size_t)c * qkv_stride + h * 2 * HD + HD + t];
+    out[(size_t)c * H * HD + h * HD + t] = acc / L / (1.f + __expf(-gt));
+}
+
+// top-K candidates of each 4096-row chunk of the logits, for host-side sampling / constrained decoding.
+// logits [T][V]; cand[((c * NB) + b) * K + i] = {logit, idx as float bits}. grid (NB = ceil(V/4096), T), block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_topk_partial(const float *logits, int V, int K, float2 *cand) {
+    __shared__ float v[4096];
+    __shared__ float rv[32]; __shared__ int ri[32];
+    int b = blockIdx.x, c = blockIdx.y, t = threadIdx.x, NB = gridDim.x;
+    int r0 = b * 4096, n = min(4096, V - r0);
+    for (int i = t; i < 4096; i += blockDim.x) v[i] = i < n ? logits[(size_t)c * V + r0 + i] : -3e38f;
+    __syncthreads();
+    for (int k = 0; k < K; k++) {
+        float best = -3e38f; int bi = 0;
+        for (int i = t; i < 4096; i += blockDim.x) if (v[i] > best) { best = v[i]; bi = i; }
+        #pragma unroll
+        for (int o = 16; o > 0; o >>= 1) {
+            float ob = __shfl_xor_sync(0xffffffffu, best, o); int oi = __shfl_xor_sync(0xffffffffu, bi, o);
+            if (ob > best || (ob == best && oi < bi)) { best = ob; bi = oi; }
+        }
+        if ((t & 31) == 0) { rv[t >> 5] = best; ri[t >> 5] = bi; }
+        __syncthreads();
+        if (t < 32) {
+            best = rv[t]; bi = ri[t];
+            #pragma unroll
+            for (int o = 16; o > 0; o >>= 1) {
+                float ob = __shfl_xor_sync(0xffffffffu, best, o); int oi = __shfl_xor_sync(0xffffffffu, bi, o);
+                if (ob > best || (ob == best && oi < bi)) { best = ob; bi = oi; }
+            }
+            if (t == 0) {
+                cand[((size_t)c * NB + b) * K + k] = make_float2(best, __int_as_float(r0 + bi));
+                v[bi] = -3e38f;
+            }
+        }
+        __syncthreads();
+    }
+}
+
+// serve mode, host-sampled pass: the host's chosen token per column (hostin[c]) replaces the GPU argmax.
+// hostin[4] = number of columns the host decided on: columns from there on get an impossible input
+// token in vtok, so k_sv_accept rejects them even if the host's last pick equals the next draft.
+extern "C" __global__ void k_sv_take(State *st, const uint32_t *hostin, int T) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos, lim = hostin[4];
+    for (int c = 0; c < T; c++) {
+        uint32_t a = hostin[c]; st->bestc[c] = 0;
+        st->amax[c] = a;
+        st->nxt[c] = pos + c + 1 < st->n_prompt ? st->prompt[pos + c + 1] : a;
+        if (c > 0 && (uint32_t)c >= lim && pos + c >= st->n_prompt) st->vtok[c] = 0xfffffffeu;
+    }
+}
+
+// serve mode accept (k_spec_accept without host_out): info[0] = pos before, [1] = k accepted, [2] = new pos,
+// [3] = ring before, [4..4+T) = amax of the columns, [8..12) = vtok of the next pass, [12] = sequence number
+extern "C" __global__ void k_sv_accept(State *st, uint32_t *info, int T, int nd) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos, np = st->n_prompt;
+    int k = 1;
+    while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
+    uint32_t d1 = nd ? key_idx(st->bestm[k - 1]) : 0;
+    for (int c = 0; c < 4; c++) st->bestm[c] = 0;
+    info[0] = pos; info[1] = k; info[3] = st->ring;
+    for (int c = 0; c < T; c++) { info[4 + c] = st->amax[c]; st->out[pos + c] = st->amax[c]; }
+    pos += k;
+    st->pos = pos; st->nacc = k;
+    st->ring = (st->ring + k) % NRING;
+    for (int c = 0; c < 4; c++)
+        st->vtok[c] = pos + c < np ? st->prompt[pos + c] : (c == 0 ? st->amax[k - 1] : c == 1 ? d1 : 0);
+    st->token = st->vtok[0];
+    info[2] = pos;
+    for (int c = 0; c < 4; c++) info[8 + c] = st->vtok[c];
+    __threadfence_system();
+    info[12]++;
+}
+
+// serve mode chained draft (k_spec_draft2 that also updates info[10] = vtok[2] for the host)
+extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
+    if (threadIdx.x != 0) return;
+    uint32_t d2 = key_idx(st->bestm[0]);
+    for (int c = 0; c < 4; c++) st->bestm[c] = 0;
+    if (st->pos + 2 >= st->n_prompt) st->vtok[2] = d2;
+    info[10] = st->vtok[2];
+    __threadfence_system();
 }

@@ -440,8 +440,13 @@ int main(int argc, char **argv) {
         if ((w) && _c != _n) L_("k_prep_n", _n / _c, 1024, 0);   /* RMSNorm wider than one chunk (27B) */ \
         else { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } } while (0)
     // PTQ1_0: k_q2_r4 / k_q2_argmax / adds -> k_ptq1_r4 / k_ptq1_argmax / k_ptq1_add (8 warps x 4 rows per CTA)
-    #define GEMV_PTQ1(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
-        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 31) / 32, 256, 0); \
+    // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the trunk mat-vecs (the head keeps k_ptq1_argmax)
+    const int ptq1_r8 = getenv("BONSAI_PTQ1_R") && atoi(getenv("BONSAI_PTQ1_R")) == 8;
+    #define GEMV_PTQ1(k, m, y) do { const char *_k = (k); u32 _rpc = 32; \
+        if (ptq1_r8 && !strcmp(_k, "k_ptq1_r4")) { _k = "k_ptq1_r8"; _rpc = 64; } \
+        if (ptq1_r8 && !strcmp(_k, "k_ptq1_add")) { _k = "k_ptq1_add_r8"; _rpc = 64; } \
+        p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(_k, ((m).rows + _rpc - 1) / _rpc, 256, 0); \
         prof_bytes[launches - 1] = (u64)(m).rows * ((m).K / 128) * PTQ1_BLOCK_BYTES; } while (0)
     #define GEMV(k, m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(!strcmp(k, "k_q2_argmax") ? "k_ptq1_argmax" : "k_ptq1_r4", m, y); break; } \
         p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \

@@ -132,6 +132,10 @@ GEMV_PTQ1(k_ptq1_r1, 1, 0)
 GEMV_PTQ1(k_ptq1_add, 4, 1)
 GEMV_PTQ1(k_ptq1_add_r2, 2, 1)
 GEMV_PTQ1(k_ptq1_argmax, 4, 2)
+// R = 8 (64 rows per CTA: the activation column is staged once per 64 rows instead of 32; for K = 17408 that
+// is 21 KB of staging per 133 KB -> 266 KB of weights). Opt-in: BONSAI_PTQ1_R=8 (bonsai_pascal), ptq1_bench.
+GEMV_PTQ1(k_ptq1_r8, 8, 0)
+GEMV_PTQ1(k_ptq1_add_r8, 8, 1)
 
 // k_prep_n: k_prep for an RMSNorm prep whose width n is larger than one CTA's chunk (27B: D = 5120).
 // Each CTA recomputes the sum of squares over all n (n floats from L2: cheap), then does its chunk

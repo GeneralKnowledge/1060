@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
     const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4"}; const int grpc[] = {128, 256, 64, 256, 128};
     const char *gonly = getenv("GEMM_ONLY");   // run only this GEMM variant (plus the default)
     float *y = malloc(4 << 20);
-    const char *variants[] = {"k_ptq1_r1", "k_ptq1_r2", "k_ptq1_r4"}; const int vr[] = {1, 2, 4};
+    const char *variants[] = {"k_ptq1_r1", "k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8"}; const int vr[] = {1, 2, 4, 8};
     int all_ok = 1, tested = 0;
     srand(1234);
     for (int ti = 0; ti < nn; ti++) {
@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
         double gb = (double)bytes / 1e9;
         printf("%-26s %6llu x %-6llu %7.1f MB  repack+upload %.2f s  (int8 act vs fp32: %.2f%% rel err)\n", t->name,
                (unsigned long long)rows, (unsigned long long)K, gb * 1e3, tup, 100 * sqrt(fp_err / (fp_norm + 1e-30)));
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < 4; v++) {
             u32 gx = (u32)((rows + 8 * vr[v] - 1) / (8 * vr[v]));
             params_t p = {0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
             launch(variants[v], gx, 256, &p); run_now(0, 5.0);

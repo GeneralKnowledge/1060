@@ -27,6 +27,17 @@ extern "C" __global__ void k_mb_accept(State *st, State *bst, int col, uint32_t 
     info[12]++;
 }
 
+// host-picked agent (AGEN ... S: sampling / JSON schema): after k_mb_accept took the argmax, the host chose
+// token t instead. Replaces it as the token emitted at pos - 1 and as the input of the agent's next pass.
+extern "C" __global__ void k_mb_pick(State *st, uint32_t t, uint32_t *info) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos;
+    st->amax[0] = t; st->nxt[0] = t; st->out[pos - 1] = t;
+    st->vtok[0] = t; st->token = t;
+    info[4] = t; info[8] = t;
+    __threadfence_system();
+}
+
 // k_cdelta_cols with ONE DeltaNet state slot, updated in place (agent mode without MTP: nothing is ever
 // rolled back, so the 4 extra ring slots, ~200 MB per agent for 9B, are not needed). Every thread
 // reads its own S elements into registers before it writes them, and only CTA h touches head h, so

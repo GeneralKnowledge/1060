@@ -51,7 +51,7 @@ for PN in rep var; do
   [ $PN = rep ] && P=$PREP256 || P=$PVAR256
   say "== 3$([ $PN = rep ] && echo a || echo b). 256-token $([ $PN = rep ] && echo repetitive || echo varied) prompt; median of runs 2-3"
   for cfg in tok pf8 pf16 pf8r4 pf8_nogemm pf16_nogemm; do
-    case $cfg in tok) E="";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";; pf8r4) E="BONSAI_PREFILL=8 BONSAI_PF_R4=1";;
+    case $cfg in tok) E="BONSAI_PREFILL=0";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";; pf8r4) E="BONSAI_PREFILL=8 BONSAI_PF_R4=1";;
       pf8_nogemm) E="BONSAI_PREFILL=8 BONSAI_PF_NOGEMM=1";; pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
     [ $PN = var ] && [[ $cfg == *nogemm* ]] && continue
     log="$OUT/${PN}_$cfg.log"
@@ -60,6 +60,7 @@ for PN in rep var; do
     dec=$(grep -oP 'run [23]: decode .*?\(\K[0-9.]+(?= tok/s)' "$log" | sort -n | head -1)
     ids=$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')
     [ $cfg = tok ] && TOKIDS=$ids
+    [ $cfg = tok ] && [ $PN = rep ] && REPIDS=$ids
     same="-"; if [[ $cfg != tok && $cfg != *nogemm* ]]; then [ -n "$ids" ] && [ "$ids" = "$TOKIDS" ] && same="identical" || { same="DIFFER"; FAIL=1; }; fi
     [ $rc = 0 ] || FAIL=1
     printf '  %-12s exit %s  TTFT %8s ms  (%6s tok/s)  decode %6s tok/s  ids vs token-by-token: %s\n' "$cfg" "$rc" "${ttft:-?}" \
@@ -73,7 +74,7 @@ for W in 0 50; do
   NVP_WAIT_US=$W BONSAI_PREFILL=16 BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$PREP256" 64 1024 > "$log" 2>&1 || FAIL=1
   say "  pf16 wait=$W: $(grep 'run 3: host' "$log" | sed 's/.*host: //')"
   say "      $(grep -E 'run 3: (prompt|decode)' "$log" | sed 's/.*run 3: //' | tr '\n' ' ')"
-  [ "$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')" = "$TOKIDS" ] || { say "      ids DIFFER"; FAIL=1; }
+  [ "$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')" = "$REPIDS" ] || { say "      ids DIFFER"; FAIL=1; }
   if [ -f "$MTP" ]; then
     log="$OUT/host_mtp_w$W.log"
     NVP_WAIT_US=$W BONSAI_MTP="$MTP" BONSAI_ND=2 BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$PREP256" 64 1024 > "$log" 2>&1 || FAIL=1

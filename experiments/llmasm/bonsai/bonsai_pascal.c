@@ -338,7 +338,11 @@ int main(int argc, char **argv) {
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
     // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
-    u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 0;
+    // default 16 for Q2_0 models (2026-12-06 laptop: 256-token prompt 1.18 s vs 4.20 s token by token, same
+    // ids); token by token for PTQ1_0, the BONSAI_T / MTP paths, and BONSAI_DUMP layer checks (the per-layer
+    // references were made token by token). BONSAI_PREFILL=0 forces token by token.
+    u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL"))
+           : (WT == 42 && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP")) ? 16 : 0;
     pf_ctx_t PC = {0};
     if (PF >= 1 && PF <= 16) {
         PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,

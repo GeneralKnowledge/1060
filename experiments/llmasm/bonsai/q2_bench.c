@@ -241,12 +241,16 @@ int main(int argc, char **argv) {
                 params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)gv[v].nc);
                 launch(gv[v].k, gx2, 256, &p); run_now(0, 5.0);
                 gpu_read(y, Y, ((u64)NCG * rows * 4 + 15) & ~15ull);
-                double worst = 0; int untouched_bad = 0;
+                double worst = 0, rms = 0; int untouched_bad = 0; u64 nrm = 0;
+                // error floor 1% of the outputs' RMS: float summation order differs from the reference, and
+                // over K = 12288 that alone gives ~2e-4 relative error on outputs near zero
+                for (int c = 0; c < gv[v].nc; c++) for (u64 r = 0; r < rows; r += gstep) { double g = gref[(u64)c * rows + r]; rms += g * g; nrm++; }
+                rms = sqrt(rms / (nrm ? nrm : 1));
                 for (int c = 0; c < NCG; c++) for (u64 r = 0; r < rows; r += gstep) {
                     u64 i = (u64)c * rows + r;
                     if (c >= gv[v].nc) { if (y[i] != init[i]) untouched_bad++; continue; }
                     double want = gref[i] + (gv[v].add ? init[i] : 0);
-                    double e = fabs(y[i] - want) / (1e-3 + fabs(gref[i]) + fabs(want)); if (e > worst) worst = e;   // add: the sum may cancel
+                    double e = fabs(y[i] - want) / (1e-3 + 0.01 * rms + fabs(gref[i]) + fabs(want)); if (e > worst) worst = e;   // add: the sum may cancel
                 }
                 QP.used = 0;
                 for (int i = 0; i < reps; i++) launch(gv[v].k, gx2, 256, &p);

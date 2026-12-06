@@ -66,7 +66,9 @@ lane1() {
     [ -x $W/llama.cpp/build/bin/llama-server ] && export LLAMA_BIN=$W/llama.cpp/build/bin
     for i in $(seq 1 120); do [ -s $Q9 ] && [ -s $MTPF ] && break; sleep 15; done
     stamp "== PART 4 (GPU 1): server mode (run_serve.sh, no agent harness)"
-    MODEL=$Q9 MTP=$MTPF AGENT=0 PORT=8299 LPORT=8291 timeout 3600 bash bonsai/run_serve.sh; r4=$?
+    # BONSAI_SV_ATT=1: the default tiled decode attention k_attn_fl16[_h] spills registers when compiled for
+    # sm_75 (2 LDL/STL), which nvt.h refuses; the split-attention kernels do not
+    BONSAI_SV_ATT=1 MODEL=$Q9 MTP=$MTPF AGENT=0 PORT=8299 LPORT=8291 timeout 3600 bash bonsai/run_serve.sh; r4=$?
     cp -r bonsai/serve_runs $LOGDIR/ 2>/dev/null
     stamp "part 4 exit $r4"
   fi

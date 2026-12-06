@@ -187,7 +187,24 @@ static u32 *info; static u64 info_va; static float *cand; static u64 cand_va; st
 #define TOPK 32
 static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 
-static void LA(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p) { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p->b, p->n); }
+// model-specific tuning (thread "Tune the engine for Bonsai's architecture", 2026-12-06); each has its old path:
+//   BONSAI_SV_PREP=3 (default) decode prep as k_prep_cols3 (64 x 64 FWHT) where chunk = HB = 4096; 1 = k_prep_cols
+//   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
+//   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
+//   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
+//   (BONSAI_SV_GEMV=_lb|_lb8, register-capped mat-vecs, was removed: the compiler spilled and the launches faulted)
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2; static char SV_GEMV[8];
+// launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
+#define SV_REC_MAX 8192
+static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
+static const char *sv_intern(const char *k) {   // names outlive the callers' stack buffers
+    static char *tab[512]; static int n;
+    for (int i = 0; i < n; i++) if (!strcmp(tab[i], k)) return tab[i];
+    if (n == 512) return "?";
+    return tab[n++] = strdup(k);
+}
+static void sv_rec(const char *k) { if (sv_n >= 0 && sv_n < SV_REC_MAX) { sv_lb[sv_n] = PB.n; sv_nm[sv_n++] = sv_intern(k); } }
+static void LA(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p) { sv_rec(k); nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p->b, p->n); }
 static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     u32 u = HB ? HB : 32, c = 0;
     for (u32 x = u; x <= 4096 && x <= n; x += u) if (n % x == 0) c = x;
@@ -196,17 +213,18 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     if (w && c != n) DIE("rmsnorm prep needs n <= 4096");
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(n)); P_u64(&p, xqT); P_u64(&p, xfT);
     P_u64(&p, w ? hnT : 0); P_u32(&p, n); P_u32(&p, c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu);
+    if (SV_PREP == 3 && HB == 4096 && c == 4096) { P_u32(&p, 1); LA("k_prep_cols3", n / c, Tc, 1024, 0, &p); return; }
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
-    char k[32]; snprintf(k, sizeof k, "k_q2c%u_%s", Tc, kind);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_GEMV);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
 static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
     if (h.rows == m.rows) { gemvc(kind, m, y, Tc); return; }
-    char k[32]; snprintf(k, sizeof k, "k_q2c%u_%s_h", Tc, kind);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_h%s", Tc, kind, SV_GEMV);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, h.rows); P_u32(&p, m.K);
     P_u32(&p, h.split); P_u32(&p, h.tail0);
     LA(k, (h.rows + 15) / 16, 1, 128, 0, &p);
@@ -232,7 +250,9 @@ static void attention(u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
     P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
     LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qT); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, pml); P_u64(&p, pacc);
-    P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, NS); LA(KV16 ? "k_attn_split_h" : "k_attn_split", KV, NS, 256, 0, &p);
+    P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, NS); 
+    if (SV_ATT == 2) LA(KV16 ? "k_attn_fl16_h" : "k_attn_fl16", KV, NS, 256, 0, &p);   // Tc * H / KV <= 16 (checked at start-up)
+    else LA(KV16 ? "k_attn_split_h" : "k_attn_split", KV, NS, 256, 0, &p);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pml); P_u64(&p, pacc); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, attT);
     P_u32(&p, H); P_u32(&p, NS); LA("k_attn_combine", H, Tc, 256, 0, &p);
 }
@@ -246,7 +266,16 @@ static void emit_trunk(u32 Tc) {
         if (TW_SKIP[l]) { if (y->rec) ri++; else ai++; continue; }   // BONSAI_SKIP_LAYERS
         prepc(xT, D, y->an, D, 0, Tc);
         gemvc("set", y->in, bigT, Tc);
-        if (y->rec) {
+        if (y->rec && FUSE_DELTA) {
+            u32 R = CC + DIN;
+            params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri * NRING * 3 * CC * 4); P_u64(&p, y->conv_w);
+            P_u32(&p, CC); P_u64(&p, hnT); P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
+            P_u64(&p, sslots + (u64)ri * NRING * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, attT); P_u32(&p, D); P_u32(&p, NKH);
+            P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, Tc);
+            LA("k_cdelta_cols", NVH, 1, 512, 0, &p);
+            prepc(attT, DIN, 0, DIN, 0, Tc);
+            ri++;
+        } else if (y->rec) {
             u32 R = CC + DIN;
             params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri * NRING * 3 * CC * 4);
             P_u64(&p, y->conv_w); P_u64(&p, cvT); P_u32(&p, CC); P_u32(&p, Tc); LA("k_conv_cols", (CC + 255) / 256, 1, 256, 0, &p);
@@ -309,6 +338,10 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
 typedef struct { u32 a, b; } seg_t;
 static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
+// profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
+static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
+static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < 8) { pr_lbl[pr_n] = lbl; pr_s[pr_n] = s; pr_seg[pr_n][0] = r0; pr_seg[pr_n][1] = sv_n; pr_n++; } }
+static volatile u64 *pr_ts; static u64 pr_ts_va; static u32 pr_ts0, pr_tslen;
 static void seg_end(seg_t *s) { s->b = PB.n; }
 static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }
 static void sem_submit_wait(const char *what) {
@@ -326,6 +359,7 @@ static void sem_submit_wait(const char *what) {
 static void build_segments(void) {
     PB.n = SEMR + 64; QP.used = 0;
     params_t p;
+    int r0;
     for (u32 t = 1; t <= TMAX; t++) {   // prompt passes: trunk over t prompt columns (+ MTP KV), no head
         S_PF[t] = seg_begin();
         emit_trunk(t);
@@ -335,8 +369,15 @@ static void build_segments(void) {
         seg_end(&S_PF[t]);
     }
     if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+        int r0_pf = sv_n;
         S_PFB = seg_begin();
+        if (sv_n >= 0) pf_rec_n = 0;
         int nl = pf_emit_pass(&PC, PF);
+        if (pf_rec_n >= 0) {   // the pass builder records its own launches: merge them into the profile list
+            if (pf_rec_n >= PF_REC_MAX) DIE("profile: too many prefill launches");
+            for (int i = 0; i < pf_rec_n && sv_n < SV_REC_MAX; i++) { sv_lb[sv_n] = pf_rec_lb[i]; sv_nm[sv_n++] = pf_rec_name[i]; }
+            pf_rec_n = -1;
+        }
         if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
         else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
             u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
@@ -345,14 +386,14 @@ static void build_segments(void) {
             emit_mtp(0, tc, 1);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         }
-        seg_end(&S_PFB);
+        seg_end(&S_PFB); pr_mark("prefill pass", S_PFB, r0_pf);
         printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
     }
-    S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK);
-    S_HEADG = seg_begin();
+    r0 = sv_n; S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK); pr_mark("decode trunk", S_TRUNK, r0);
+    r0 = sv_n; S_HEADG = seg_begin();
     gemvch("arg", OUT, st_va, T, TW_HEAD);
     p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LA("k_spec_amax", 1, 1, 32, 0, &p);
-    seg_end(&S_HEADG);
+    seg_end(&S_HEADG); pr_mark("decode head (greedy)", S_HEADG, r0);
     S_HEADS = seg_begin();
     gemvc("set", OUT, logits, T);
     p = (params_t){0}; P_u64(&p, logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, cand_va); LA("k_topk_partial", NB, T, 1024, 0, &p);
@@ -360,13 +401,23 @@ static void build_segments(void) {
     S_TAKE = seg_begin();
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, T); LA("k_sv_take", 1, 1, 32, 0, &p);
     seg_end(&S_TAKE);
-    S_TAIL = seg_begin();
+    r0 = sv_n; S_TAIL = seg_begin();
     if (MTP) {
         kcopy(hnT, hT, (u64)T * D * 4);
         emit_mtp(0, T, 0);
         if (ND == 2) emit_mtp(1, 1, 0);
     } else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, T); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p); }
-    seg_end(&S_TAIL);
+    seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
+    if (sv_n >= 0) {   // timestamp releases for the profile: one per launch of the largest segment, + 1
+        int mx = 0; for (int i = 0; i < pr_n; i++) if (pr_seg[i][1] - pr_seg[i][0] > mx) mx = pr_seg[i][1] - pr_seg[i][0];
+        pr_ts = nvp_sys(((u64)(mx + 2) * 16 + 4095) & ~4095ull); pr_ts_va = (u64)(uintptr_t)pr_ts;
+        pr_ts0 = PB.n;
+        for (int j = 0; j <= mx; j++) {   // 16-byte release: payload + GPU ns timer, waits for idle (as prof.h)
+            u64 va = pr_ts_va + 16ull * j;
+            pb_mthd(&PB, 0, C06F_SEMAPHOREA, 4); pb_push(&PB, (u32)(va >> 32)); pb_push(&PB, (u32)va); pb_push(&PB, 0x7000u + j); pb_push(&PB, 0x2u);
+        }
+        pr_tslen = (PB.n - pr_ts0) / (mx + 1);
+    }
     wmb();
     printf("[serve] pushbuffer %u dwords, QMD pool %u KiB of %u\n", PB.n, QP.used >> 10, QP.cap >> 10);
     PB.n = 0;
@@ -411,6 +462,49 @@ static void write_state(u32 np, u32 pos, u32 from) {   // header + prompt[from..
     copy_to_gpu(st_va, hst, offsetof(struct State, prompt));
     u32 a = from & ~3u, b = (np + 3) & ~3u;
     if (b > a) { memcpy(hst->prompt + a, seq + a, 4 * (b - a)); copy_to_gpu(st_va + offsetof(struct State, prompt) + 4ull * a, hst->prompt + a, 4ull * (b - a)); }
+}
+
+// PROF: time every launch of the profiled segments with GPU timestamps (3 runs each, medians per kernel name).
+// Runs the decode segments, then the prefill pass, from the current State: that advances pos and leaves the
+// caches inconsistent, so the engine forgets them afterwards (as RESET).
+static int pr_cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+static double pr_med(double *v, int n) { qsort(v, n, sizeof(double), pr_cmp); return n & 1 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]); }
+static void cmd_prof(void) {
+    if (sv_n < 0) { printf("ERR profiling needs BONSAI_SV_PROFILE=1\n"); fflush(stdout); return; }
+    enum { REPS = 3 };
+    printf("[prof] context: pos %u of %u\n", live_n, MAXCTX);
+    for (int sg = 0; sg < pr_n; sg++) {
+        int j0 = pr_seg[sg][0], n = pr_seg[sg][1] - j0;
+        if (n <= 0) continue;
+        static double dur[SV_REC_MAX][REPS]; double tot[REPS];
+        for (int r = 0; r < REPS; r++) {
+            for (int j = 0; j <= n; j++) pr_ts[2 * j] = 0;
+            wmb();
+            nvp_submit(&PB, pr_ts0, pr_ts0 + pr_tslen);
+            for (int j = 0; j < n; j++) {
+                u32 a = sv_lb[j0 + j], b = j + 1 < n ? sv_lb[j0 + j + 1] : pr_s[sg].b;
+                nvp_submit(&PB, a, b); nvp_submit(&PB, pr_ts0 + (j + 1) * pr_tslen, pr_ts0 + (j + 2) * pr_tslen);
+            }
+            nvp_wait((volatile u32 *)&pr_ts[2 * n], 0x7000u + n, 60.0, "profile");
+            for (int j = 0; j < n; j++) dur[j][r] = (pr_ts[2 * j + 3] - pr_ts[2 * j + 1]) / 1e3;
+            tot[r] = (pr_ts[2 * n + 1] - pr_ts[1]) / 1e3;
+        }
+        const char *nm[128]; double sum[128][REPS]; int cnt[128], nn = 0;
+        memset(sum, 0, sizeof sum);
+        for (int j = 0; j < n; j++) {
+            int k = 0; while (k < nn && strcmp(nm[k], sv_nm[j0 + j])) k++;
+            if (k == nn) { if (nn == 128) continue; nm[nn] = sv_nm[j0 + j]; cnt[nn] = 0; nn++; }
+            cnt[k]++; for (int r = 0; r < REPS; r++) sum[k][r] += dur[j][r];
+        }
+        double tm = pr_med(tot, REPS);
+        printf("[prof] %s: %d launches, %.0f us on the GPU (median of %d runs, timestamp after every launch)\n", pr_lbl[sg], n, tm, REPS);
+        for (int k = 0; k < nn; k++) {
+            double m = pr_med(sum[k], REPS);
+            printf("[prof]   %-22s x%4d %9.0f us %5.1f%% %8.1f us/launch\n", nm[k], cnt[k], m, 100 * m / tm, m / cnt[k]);
+        }
+    }
+    live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0;
+    printf("OK prof\n"); fflush(stdout);
 }
 
 // ---- stdin line reader ----
@@ -743,7 +837,8 @@ int main(int argc, char **argv) {
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3) };   // the pipeline thread's measured defaults
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // the pipeline thread's measured defaults
+            .att_ver = opt_env("BONSAI_PF_ATT", 2) };   // tune thread: tiled prefill attention
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = Z(sz[0]); PC.hn = Z(sz[1]); PC.xq = Z(sz[2]); PC.xf = Z(sz[3]); PC.big = Z(sz[4]);
@@ -764,6 +859,12 @@ int main(int argc, char **argv) {
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
+    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2);
+    if (getenv("BONSAI_SV_GEMV") && *getenv("BONSAI_SV_GEMV")) DIE("BONSAI_SV_GEMV was removed (the register-capped mat-vecs spilled)");
+    if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, decode mat-vec %s%s\n",
+           SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
+           PF && PC.att_ver == 2 ? "tiled" : "split", SV_GEMV[0] ? SV_GEMV : "default", sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));
@@ -784,6 +885,7 @@ int main(int argc, char **argv) {
         else if (!strncmp(ln, "STOP", 4)) continue;   // late STOP after a finished generation
         else if (!strncmp(ln, "RESET", 5)) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("OK 0 reset\n"); fflush(stdout); }
         else if (!strncmp(ln, "QUIT", 4)) break;
+        else if (!strncmp(ln, "PROF", 4)) cmd_prof();
         else if (ln[0]) { printf("ERR unknown command\n"); fflush(stdout); }
     }
     return 0;

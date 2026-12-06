@@ -369,8 +369,9 @@ typedef struct {
     u32 regs, shmem, param_off, param_size;
     u64 cb2_va; u32 cb2_size;
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
+    u32 spills;           // LDL / STL instructions in the code (register spills; see mod_load)
 } kern_t;
-typedef struct { kern_t k[128]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[256]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];
@@ -397,7 +398,7 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
     }
     if (k->param_off < 0x20 || k->param_off + k->param_size > 512 - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
 }
-#define NVP_CODE_BYTES (1u << 20)
+#define NVP_CODE_BYTES (4u << 20)
 #define NVP_CB2_BYTES (64u << 10)
 // load an sm_75 cubin: every section header, offset and size is checked against the file before use
 static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) {
@@ -450,6 +451,14 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
             }
         }
         if (k->shmem > 48u * 1024) DIE("%s: %u bytes of shared memory", k->name, k->shmem);
+        // register spills (as ../pascal/nvp.h: a spilling kernel's frame size is not in its own .nv.info section, so
+        // k->local stays 0 and the launch faults). sm_7x code: 128-bit instructions, opcode in the low 12 bits of
+        // the first 64-bit word; LDL 0x983, STL 0x387.
+        for (u64 o = 0; o + 16 <= sh[i].sh_size; o += 16) {
+            u64 w; memcpy(&w, buf + sh[i].sh_offset + o, 8);
+            u32 op = (u32)(w & 0xfff);
+            if (op == 0x983 || op == 0x387) k->spills++;
+        }
     }
     if (m->n == 0) DIE("%s: no kernels", path);
     memset(m->code + m->code_used, 0, 4096);   // the instruction prefetcher reads past the end
@@ -516,6 +525,9 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     u32 low = (k->local + 15) & ~15u;
     if (low > NVP_LOCAL_PER_THREAD) DIE("%s: local %u too big", k->name, k->local);
     // as nvp.h: per-thread local frames faulted on Pascal (Xid 13) and are untested on Turing; the Qwen3 kernels use none
+    if (k->spills && !getenv("NVP_ALLOW_LOCAL"))
+        DIE("%s: spills registers to local memory (%u LDL/STL instructions), which faults on this driver path; "
+            "use a variant without spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->spills);
     if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, untested on this driver path "
                                               "(NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1

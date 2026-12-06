@@ -1137,6 +1137,11 @@ extern "C" __global__ void k_sv_pf_adv(State *st, uint32_t *info, int n, int rep
     info[12]++;
 }
 
+// serve mode, one-slot recurrent state (bonsai_serve BONSAI_SV_RING=1, the 27B without MTP): the conv state at
+// position p lives in slot p & 1 (k_cdelta_ip), so a batched prefill pass, which updates slot st->ring in
+// place, must start with ring = pos & 1 (passes are an even number of tokens, so it still holds after them)
+extern "C" __global__ void k_sv_ring_par(State *st) { if (threadIdx.x == 0) st->ring = st->pos & 1u; }
+
 // serve mode chained draft (k_spec_draft2 that also updates info[10] = vtok[2] for the host)
 extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
     if (threadIdx.x != 0) return;

@@ -86,7 +86,7 @@ __device__ __forceinline__ float ptq1_block(const uint32_t *wp, const uint32_t *
     return __half2float(__ushort_as_half((unsigned short)(w[6] >> 16))) * acc;
 }
 
-// MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best
+// MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best, 3: into ->bestc[0] (bonsai_serve decode head)
 template <int R, int MODE>
 __device__ __forceinline__ void gemv_ptq1(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
     __shared__ uint32_t sh[PTQ1_MAXG * PTQ1_GW];
@@ -118,7 +118,8 @@ __device__ __forceinline__ void gemv_ptq1(const uint32_t *W, const int8_t *xq, c
             else {
                 uint32_t u = __float_as_uint(a);
                 u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
-                atomicMax(&((State *)y)->best, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
+                unsigned long long *bp = MODE == 2 ? &((State *)y)->best : &((State *)y)->bestc[0];   // 3: the server's k_spec_amax input
+                atomicMax(bp, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
             }
         }
     }
@@ -132,6 +133,11 @@ GEMV_PTQ1(k_ptq1_r1, 1, 0)
 GEMV_PTQ1(k_ptq1_add, 4, 1)
 GEMV_PTQ1(k_ptq1_add_r2, 2, 1)
 GEMV_PTQ1(k_ptq1_argmax, 4, 2)
+GEMV_PTQ1(k_ptq1_argc, 4, 3)
+// R = 8 (64 rows per CTA: the activation column is staged once per 64 rows instead of 32; for K = 17408 that
+// is 21 KB of staging per 133 KB -> 266 KB of weights). Opt-in: BONSAI_PTQ1_R=8 (bonsai_pascal), ptq1_bench.
+GEMV_PTQ1(k_ptq1_r8, 8, 0)
+GEMV_PTQ1(k_ptq1_add_r8, 8, 1)
 
 // k_prep_n: k_prep for an RMSNorm prep whose width n is larger than one CTA's chunk (27B: D = 5120).
 // Each CTA recomputes the sum of squares over all n (n floats from L2: cheap), then does its chunk
@@ -199,4 +205,289 @@ extern "C" __global__ void __launch_bounds__(1024) k_embed_ptq1(const State *st,
     float scale = 1.f;
     if (B) { fwht_shared(s, n, B); scale = rsqrtf((float)B); }
     for (int e = threadIdx.x; e < n; e += blockDim.x) x[e] = s[e] * scale * (B && signs ? signs[e] : 1.f);
+}
+
+// ================= PTQ1_0 prefill / verify GEMM (27B batched prefill, "make the 27B practical") ============
+// y[c][row] (+)= W[row,:] . x_c for c < nc <= TT, on the same repacked weights as k_ptq1_* (28-byte blocks in
+// the engine's permuted slot order) and the column activations k_prep_cols* write (column c at xq + c*K,
+// xf + c*K/32). Structure of gemm_q2 (prefill_kernels.cuh v3): CTA 256 threads, a K chunk of 1024 weights
+// (8 blocks) of all columns staged in shared memory, 8 warps = WR row groups x KW = 8 / WR K-warps, lane
+// owns R consecutive rows of its group; each 128-block is decoded ONCE into 32 dp4a words (the fork decode
+// of ptq1_block) and reused for every column. Per 32-group the integer sum is formed exactly (magic-number
+// dp4a chain, as gemm_q2), then blk = sum_k (d_k * s_k - ds_k), acc += d_w * blk: the GEMV's arithmetic,
+// summed over blocks in another order, so results agree to float rounding (not bit for bit).
+// Partial sums of the K-warps meet in shared memory in a fixed order (deterministic). No local memory.
+// grid = ceil(rows / (32 R WR)), block 256.
+__device__ __forceinline__ void ptq1_decode32(const uint32_t w[7], int q[32]) {
+    #pragma unroll
+    for (int g = 0; g < 4; ++g) {
+        uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
+        #pragma unroll
+        for (int t = 0; t < 5; ++t) {
+            uint32_t a = lo * 3, b = hi * 3;
+            lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
+            q[4 * t + g] = (int)__byte_perm(a, b, 0x7531);          // position t*16 + 4g -> word 4t + g
+        }
+    }
+    #pragma unroll
+    for (int g = 0; g < 2; ++g) {
+        uint32_t lo = __byte_perm(w[4 + g], 0, 0x4140), hi = __byte_perm(w[4 + g], 0, 0x4342);
+        #pragma unroll
+        for (int t = 0; t < 5; ++t) {
+            uint32_t a = lo * 3, b = hi * 3;
+            lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
+            q[20 + 2 * t + g] = (int)__byte_perm(a, b, 0x7531);     // position 80 + t*8 + 4g -> word 20 + 2t + g
+        }
+    }
+    {
+        uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
+        #pragma unroll
+        for (int t = 0; t < 4; t += 2) {
+            uint32_t a = v * 3; v = a & 0x00ff00ffu;
+            uint32_t b = v * 3; v = b & 0x00ff00ffu;
+            q[30 + t / 2] = (int)__byte_perm(a, b, 0x7531);         // positions 120.. -> words 30, 31
+        }
+    }
+}
+
+template <int TT, int MODE, int R, int WR>
+__device__ __forceinline__ void gemm_ptq1(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) {
+    const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;
+    // staging: TT * 1024 B of codes + TT * 32 float2; reduction: NW * R * TT * 32 floats (the larger one)
+    __shared__ __align__(16) float smem[(NW * R * TT * 32) > (TT * 320) ? (NW * R * TT * 32) : (TT * 320)];
+    int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
+    float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
+    const int nb = K >> 7;
+    int rbase = blockIdx.x * GR + wr * 32 * R + lane * R;
+    int rowc[R];
+    #pragma unroll
+    for (int r = 0; r < R; r++) rowc[r] = min(rbase + r, rows - 1);   // clamped rows: results dropped
+    float acc[R][TT];
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++) acc[r][c] = 0.f;
+    uint32_t wn[R][7];
+    int pp = kw;                                             // this warp's current block index
+    #define PTQ1_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) < nb) { \
+        const uint32_t *wp = W + ((size_t)rowc[r] * nb + (P)) * 7; \
+        _Pragma("unroll") for (int j = 0; j < 7; j++) wn[r][j] = __ldg(wp + j); } } } while (0)
+    PTQ1_LOADW(pp);
+    for (int k0 = 0; k0 < K; k0 += CH) {
+        int kc = min(CH, K - k0);
+        __syncthreads();
+        for (int i = threadIdx.x; i < TT * (CH / 16); i += blockDim.x) {
+            int c = i / (CH / 16), j = i % (CH / 16);
+            sx[i] = (c < nc && j * 16 < kc) ? __ldg((const int4 *)(xq + (size_t)c * K + k0) + j) : make_int4(0, 0, 0, 0);
+        }
+        for (int i = threadIdx.x; i < TT * (CH / 32); i += blockDim.x) {
+            int c = i / (CH / 32), j = i % (CH / 32);
+            sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
+        }
+        __syncthreads();
+        #pragma unroll 1
+        for (int s = 0; s < WR; s++) {
+            bool active = pp < nb;
+            int q[R][32]; float dw[R];                       // decode this block before the next block's loads reuse wn
+            #pragma unroll
+            for (int r = 0; r < R; r++) { ptq1_decode32(wn[r], q[r]); dw[r] = __half2float(__ushort_as_half((unsigned short)(wn[r][6] >> 16))); }
+            int pnext = (s + 1 < WR) ? pp + KW : pp - KW * (WR - 1) + CH / 128;
+            int kl = pp * 128 - k0;
+            PTQ1_LOADW(pnext);
+            if (active) {
+                #pragma unroll
+                for (int r = 0; r < R; r++) {
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++) {
+                        if (c < nc) {
+                            const int4 *xp = sx + c * (CH / 16) + (kl >> 4);
+                            const float2 *fp = sf + c * (CH / 32) + (kl >> 5);
+                            float blk = 0.f;
+                            #pragma unroll
+                            for (int k = 0; k < 4; k++) {
+                                int4 x0 = xp[2 * k], x1 = xp[2 * k + 1];
+                                int sm = __dp4a(q[r][8 * k + 0], x0.x, 0x4B400000);
+                                sm = __dp4a(q[r][8 * k + 1], x0.y, sm); sm = __dp4a(q[r][8 * k + 2], x0.z, sm); sm = __dp4a(q[r][8 * k + 3], x0.w, sm);
+                                sm = __dp4a(q[r][8 * k + 4], x1.x, sm); sm = __dp4a(q[r][8 * k + 5], x1.y, sm); sm = __dp4a(q[r][8 * k + 6], x1.z, sm); sm = __dp4a(q[r][8 * k + 7], x1.w, sm);
+                                float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);   // exact: |sum| < 2^22
+                                float2 f = fp[k];
+                                blk += f.x * fs - f.y;
+                            }
+                            acc[r][c] = fmaf(dw[r], blk, acc[r][c]);
+                        }
+                    }
+                }
+            }
+            pp = pnext;
+        }
+    }
+    #undef PTQ1_LOADW
+    __syncthreads();
+    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++)
+            red[warp][r * TT + c][lane] = acc[r][c];
+    __syncthreads();
+    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+        int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
+        if (row < rows && c < nc) {
+            float v = 0.f;
+            #pragma unroll
+            for (int w2 = 0; w2 < KW; w2++) v += red[g * KW + w2][rc][ln];
+            if (MODE == 0) y[(size_t)c * rows + row] = v;
+            else y[(size_t)c * rows + row] += v;
+        }
+    }
+}
+#define GEMM_PTQ1(NAME, TT, MODE, R, WR) \
+extern "C" __global__ void __launch_bounds__(256, 3 - R) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_ptq1<TT, MODE, R, WR>(w, xq, xf, y, rows, K, nc); }
+// __launch_bounds__(256, 3 - R): lets ptxas use 128 / 255 registers (its default choice of 80 spilled = local memory).
+// grid = ceil(rows / (32 R WR)). Default k_ptq1g16w4 (R 1, WR 4: 128 rows per CTA, 2 K-warps per row group);
+// variants for the laptop A/B: w8 (256 rows, no K split), w2 (64 rows, 4 K-warps), r2w4 (R 2: 256 rows), g8 (T <= 8)
+GEMM_PTQ1(k_ptq1g16w4_set, 16, 0, 1, 4) GEMM_PTQ1(k_ptq1g16w4_add, 16, 1, 1, 4)
+GEMM_PTQ1(k_ptq1g16w8_set, 16, 0, 1, 8) GEMM_PTQ1(k_ptq1g16w8_add, 16, 1, 1, 8)
+GEMM_PTQ1(k_ptq1g16w2_set, 16, 0, 1, 2) GEMM_PTQ1(k_ptq1g16w2_add, 16, 1, 1, 2)
+GEMM_PTQ1(k_ptq1g16r2w4_set, 16, 0, 2, 4) GEMM_PTQ1(k_ptq1g16r2w4_add, 16, 1, 2, 4)
+GEMM_PTQ1(k_ptq1g8w4_set, 8, 0, 1, 4) GEMM_PTQ1(k_ptq1g8w4_add, 8, 1, 1, 4)
+
+// k_prep_cols_n: k_prep_n for column blockIdx.y (27B: RMSNorm over D = 5120 > one chunk). Same math as k_prep_n.
+// grid (n / chunk, T), block 1024; outputs at xq + c*n, xf + c*n/32, hn + c*n; input x + c*in_stride.
+extern "C" __global__ void __launch_bounds__(1024) k_prep_cols_n(const float *x, int in_stride, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    int col = blockIdx.y;
+    x += (size_t)col * in_stride; xq += (size_t)col * n; xf += (size_t)col * (n / 32); if (hn) hn += (size_t)col * n;
+    int c0 = blockIdx.x * chunk, t = threadIdx.x;
+    for (int i = t; i < chunk; i += blockDim.x) {
+        float v;
+        if (swiglu) { float g = x[c0 + i], u = x[n + c0 + i]; v = g / (1.f + __expf(-g)) * u; }
+        else v = x[c0 + i];
+        s[i] = v;
+    }
+    if (w) {
+        float ss = 0.f;
+        for (int i = t; i < n; i += blockDim.x) {
+            float v;
+            if (swiglu) { float g = x[i], u = x[n + i]; v = g / (1.f + __expf(-g)) * u; }
+            else v = x[i];
+            ss += v * v;
+        }
+        float r = rsqrtf(block_sum(ss, red) / n + eps);
+        for (int i = t; i < chunk; i += blockDim.x) {
+            float v = s[i] * r * w[c0 + i];
+            s[i] = v;
+            if (hn) hn[c0 + i] = v;
+        }
+    }
+    float scale = 1.f;
+    if (B) {
+        if (signs) for (int i = t; i < chunk; i += blockDim.x) s[i] *= signs[c0 + i];
+        __syncthreads();
+        fwht_shared(s, chunk, B);
+        scale = rsqrtf((float)B);
+    }
+    __syncthreads();
+    int wi = t >> 5, lane = t & 31;
+    for (int blk = wi; blk < chunk / 32; blk += blockDim.x >> 5)
+        quant_store(s[blk * 32 + lane] * scale, c0 + blk * 32 + lane, xq, xf);
+}
+
+// k_embed_ptq1 for column blockIdx.y: token toks[c], output x + c*n. Same decode as k_embed_ptq1.
+extern "C" __global__ void __launch_bounds__(1024) k_embed_ptq1_cols(const uint32_t *toks, const uint8_t *w, const float *signs,
+        float *x, int n, int B) {
+    __shared__ float s[8192];
+    const int nb = n >> 7, col = blockIdx.y;
+    const uint8_t *row = w + (size_t)toks[col] * nb * 28;
+    for (int i = threadIdx.x; i < nb * 26; i += blockDim.x) {
+        int b = i / 26, k = i % 26;
+        const uint8_t *blk = row + b * 28;
+        float d = __half2float(__ushort_as_half((unsigned short)(blk[26] | (blk[27] << 8))));
+        uint32_t v = blk[k];
+        int nt = k < 24 ? 5 : 4;
+        for (int t = 0; t < nt; t++) {
+            v *= 3; int q = (int)(v >> 8); v &= 0xffu;
+            int e = k < 16 ? t * 16 + k : (k < 24 ? 80 + t * 8 + (k - 16) : 120 + 2 * t + (k - 24));
+            s[b * 128 + e] = (float)(q - 1) * d;
+        }
+    }
+    __syncthreads();
+    float scale = 1.f;
+    if (B) { fwht_shared(s, n, B); scale = rsqrtf((float)B); }
+    for (int e = threadIdx.x; e < n; e += blockDim.x) x[(size_t)col * n + e] = s[e] * scale * (B && signs ? signs[e] : 1.f);
+}
+
+// ---- load-time experiments (load_bench.c, 2026-12-06): the host repack (ptq1_repack.h) on the GPU ----
+// k_ptq1_repack: GGUF PTQ1_0 blocks (src, e.g. pinned host memory read by the GPU over PCIe) -> the kernel
+// layout (dst, VRAM). One thread per block; the 128 trits go through shared memory element-major (no per-thread
+// local arrays: they fault on this driver path). tabs = PTQ1_ENC5[243] then PTQ1_ENC4[81] (ptq1_repack.h).
+// grid ceil(nblk / 256), block 256. Same bytes as ptq1_repack_block (checked by load_bench's hashes).
+extern "C" __global__ void __launch_bounds__(256) k_ptq1_repack(const uint32_t *src, uint32_t *dst, const uint8_t *tabs, unsigned long long nblk) {
+    __shared__ uint8_t tr[128 * 256];
+    __shared__ uint8_t enc[324];
+    const int t = threadIdx.x;
+    for (int i = t; i < 324; i += 256) enc[i] = tabs[i];
+    __syncthreads();
+    unsigned long long b = (unsigned long long)blockIdx.x * 256 + t;
+    if (b >= nblk) return;
+    uint32_t w[7];
+    #pragma unroll
+    for (int k = 0; k < 7; k++) w[k] = src[b * 7 + k];
+    #define TR(e) tr[(e) * 256 + t]
+    #pragma unroll
+    for (int j = 0; j < 26; j++) {
+        uint32_t v = (w[j >> 2] >> ((j & 3) * 8)) & 0xffu;
+        if (j < 16) {
+            #pragma unroll
+            for (int s = 0; s < 5; s++) { v *= 3; TR(s * 16 + j) = (uint8_t)(v >> 8); v &= 0xffu; }
+        } else if (j < 24) {
+            #pragma unroll
+            for (int s = 0; s < 5; s++) { v *= 3; TR(80 + s * 8 + (j - 16)) = (uint8_t)(v >> 8); v &= 0xffu; }
+        } else {
+            #pragma unroll
+            for (int s = 0; s < 4; s++) { v *= 3; TR(120 + 2 * s + (j - 24)) = (uint8_t)(v >> 8); v &= 0xffu; }
+        }
+    }
+    // permuted slot p holds element (p & ~15) + (p & 3) * 4 + ((p & 15) >> 2)
+    #define PT(p) TR(((p) & ~15) + ((p) & 3) * 4 + (((p) & 15) >> 2))
+    uint32_t o[7] = {0, 0, 0, 0, 0, 0, 0};
+    #pragma unroll
+    for (int j = 0; j < 26; j++) {
+        uint32_t byte;
+        if (j < 16) { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 5; s++) i = i * 3 + PT(s * 16 + j);
+            byte = enc[i];
+        } else if (j < 24) { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 5; s++) i = i * 3 + PT(80 + s * 8 + (j - 16));
+            byte = enc[i];
+        } else { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 4; s++) i = i * 3 + PT(120 + 2 * s + (j - 24));
+            byte = enc[243 + i];
+        }
+        o[j >> 2] |= byte << ((j & 3) * 8);
+    }
+    o[6] |= w[6] & 0xffff0000u;   // bytes 26, 27: fp16 d unchanged
+    #undef PT
+    #undef TR
+    #pragma unroll
+    for (int k = 0; k < 7; k++) dst[b * 7 + k] = o[k];
+}
+// order-independent 64-bit hash of n words at p (word i counts as index base + i), xor-ed into *out
+__device__ __forceinline__ unsigned long long lb_mix(unsigned long long x) {
+    x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33; return x;
+}
+extern "C" __global__ void __launch_bounds__(256) k_hash_words(const uint32_t *p, unsigned long long n, unsigned long long base, unsigned long long *out) {
+    unsigned long long h = 0;
+    for (unsigned long long i = (unsigned long long)blockIdx.x * 256 + threadIdx.x; i < n; i += (unsigned long long)gridDim.x * 256)
+        h ^= lb_mix(((unsigned long long)(base + i) << 32) ^ p[i]);
+    for (int o = 16; o; o >>= 1) h ^= __shfl_xor_sync(0xffffffffu, h, o);
+    if ((threadIdx.x & 31) == 0) atomicXor(out, h);
 }

@@ -97,6 +97,11 @@ NOT_TUNED = {
     "NVP_ALLOW_UNTESTED_DRIVER": "safety guard", "NVP_ALLOW_LOCAL": "safety guard", "NVP_KIND": "page kind (fault risk)",
     "NVP_GPU": "GPU index", "BONSAI_PTQ1_ADD": "bonsai_pascal only",
     "BONSAI_ADD_R": "bonsai_pascal decode only (bonsai_serve includes hetero_opts.h but its decode never reads it)",
+    "BONSAI_MTP_Q4": "validated default (tune run 7: 4-bit MTP layer, ids exact); 0 = Q8 A/B only",
+    "BONSAI_AGENT_CKPT": "throughput mode: turn-boundary checkpoints (memory for reuse)",
+    "BONSAI_AGENT_PICK_MS": "throughput mode: host-pick wait (sampled requests), not a greedy speed knob",
+    "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
+    "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
 }
 
 

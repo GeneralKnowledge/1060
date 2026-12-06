@@ -12,6 +12,9 @@
 // an MTP layer), else the pass ends after the last layer.
 #ifndef PREFILL_BUILD_H
 #define PREFILL_BUILD_H
+#ifndef PTQ1_TYPE
+#define PTQ1_TYPE 143   // PrismML PTQ1_0 (27B): mat_t.type; weights repacked by ptq1_repack.h, GEMM in ptq1_kernels.cuh
+#endif
 typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
 typedef struct {
     u32 L, D, F, H, KV, HD, NROT, CC, DIN, NVH, NKH, HB, grouped, max_ctx; float eps, theta;
@@ -32,6 +35,7 @@ typedef struct {
                                                        // instead of k_attn_cols (shared memory max_ctx * 4 bytes)
     int kv16;                                          // K/V cache in fp16 (k_qk_rope_cols_h / k_attn_split_h; needs att_ns)
     const unsigned char *skip;                         // != 0: layers with skip[l] set are left out (BONSAI_SKIP_LAYERS)
+    const char *ptq1_g;                                // PTQ1_0 GEMM for T > 8 (0 = "k_ptq1g16w4"; BONSAI_PF_PTQ1G); T <= 8 uses k_ptq1g8w4
     int att_ver;                                       // 2: k_attn_fl64[_h] (tiled, K/V read once per pass); else k_attn_split[_h]
 } pf_ctx_t;
 
@@ -59,9 +63,10 @@ static int pf_launch(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p)
 static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu) {
     u32 u = c->HB ? c->HB : 32, ch = 0;
     for (u32 k = u; k <= 4096 && k <= n; k += u) if (n % k == 0) ch = k;
-    if (!ch || (w && ch != n)) DIE("prefill prep for width %u", n);
+    if (!ch) DIE("prefill prep for width %u", n);
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, pf_sign(c, n)); P_u64(&p, c->xq); P_u64(&p, c->xf);
     P_u64(&p, w ? hn_out : 0); P_u32(&p, n); P_u32(&p, ch); P_u32(&p, c->HB); P_f32(&p, c->eps); P_u32(&p, swiglu);
+    if (w && ch != n) return pf_launch("k_prep_cols_n", n / ch, T, 1024, 0, &p);   // RMSNorm wider than one chunk (27B: D 5120)
     if (c->prep_ver != 2 && c->HB == 4096 && ch == 4096) {   // 64 x 64 FWHT version (prefill_kernels.cuh)
         P_u32(&p, 1); return pf_launch("k_prep_cols3", n / ch, T, 1024, 0, &p);
     }
@@ -74,6 +79,14 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (m->K % 128) DIE("prefill GEMM: K %u not a multiple of 128", m->K);
     if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
     if (c->nogemm) return 0;
+    if (m->type == PTQ1_TYPE) {   // ptq1_kernels.cuh gemm_ptq1: rows per CTA = 32 R WR of the variant
+        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : "k_ptq1g16w4") : "k_ptq1g8w4";
+        u32 rpc = strstr(g, "w8") ? 256 : strstr(g, "w2") ? 64 : strstr(g, "r2w4") ? 256 : 128;
+        char k[48]; snprintf(k, sizeof k, "%s_%s", g, add ? "add" : "set");
+        params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
+        P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
+        return pf_launch(k, (m->rows + rpc - 1) / rpc, 1, 256, 0, &p);
+    }
     params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, m->d); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
     P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
     if (c->r4) return pf_launch(add ? "k_q2g8r4_add" : "k_q2g8r4_set", (m->rows + 127) / 128, 1, 256, 0, &p);
@@ -87,8 +100,13 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
     int n = 0; params_t p;
     u32 QR = c->H * 2 * c->HD + 2 * c->KV * c->HD, R = c->CC + c->DIN;
     p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->tok); P_u32(&p, T); n += pf_launch("k_pf_tokens", 1, 1, 64, 0, &p);
+    if (c->E.type == PTQ1_TYPE) {   // natural-order PTQ1_0 rows (host or VRAM), as k_embed_ptq1
+        p = (params_t){0}; P_u64(&p, c->tok); P_u64(&p, c->E.qs); P_u64(&p, c->emb_inverse ? pf_sign(c, c->D) : 0);
+        P_u64(&p, c->xT); P_u32(&p, c->D); P_u32(&p, c->emb_inverse ? c->HB : 0); n += pf_launch("k_embed_ptq1_cols", 1, T, 1024, 0, &p);
+    } else {
     p = (params_t){0}; P_u64(&p, c->tok); P_u64(&p, c->E.qs); P_u64(&p, c->E.d); P_u64(&p, c->emb_inverse ? pf_sign(c, c->D) : 0);
     P_u64(&p, c->xT); P_u32(&p, c->D); P_u32(&p, c->emb_inverse ? c->HB : 0); n += pf_launch("k_embed_cols", 1, T, 1024, 0, &p);
+    }
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < c->L; l++) {
         const layer_t *y = &c->Ly[l];

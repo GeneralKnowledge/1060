@@ -70,8 +70,13 @@ int main(int argc, char **argv) {
     run_now(0, 5.0);
 
     u64 Y = nvp_vram(4 << 20), X = nvp_vram(1 << 17), XQ = nvp_vram(1 << 17), XF = nvp_vram(1 << 16);
+    // GEMM test (k_ptq1g*, prefill): GT columns quantized one by one into XQC + c*K / XFC + c*K/32 float2
+    const int GT_ = 16; u64 XQC = nvp_vram(1 << 19), XFC = nvp_vram(1 << 17), YC = nvp_vram(8 << 20);
+    float *yc = malloc(8 << 20);
+    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4"}; const int grpc[] = {128, 256, 64, 256, 128};
+    const char *gonly = getenv("GEMM_ONLY");   // run only this GEMM variant (plus the default)
     float *y = malloc(4 << 20);
-    const char *variants[] = {"k_ptq1_r1", "k_ptq1_r2", "k_ptq1_r4"}; const int vr[] = {1, 2, 4};
+    const char *variants[] = {"k_ptq1_r1", "k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8"}; const int vr[] = {1, 2, 4, 8};
     int all_ok = 1, tested = 0;
     srand(1234);
     for (int ti = 0; ti < nn; ti++) {
@@ -121,7 +126,7 @@ int main(int argc, char **argv) {
         double gb = (double)bytes / 1e9;
         printf("%-26s %6llu x %-6llu %7.1f MB  repack+upload %.2f s  (int8 act vs fp32: %.2f%% rel err)\n", t->name,
                (unsigned long long)rows, (unsigned long long)K, gb * 1e3, tup, 100 * sqrt(fp_err / (fp_norm + 1e-30)));
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < 4; v++) {
             u32 gx = (u32)((rows + 8 * vr[v] - 1) / (8 * vr[v]));
             params_t p = {0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
             launch(variants[v], gx, 256, &p); run_now(0, 5.0);
@@ -134,6 +139,63 @@ int main(int argc, char **argv) {
             int ok = worst < 5e-4; if (!ok) all_ok = 0;   // float sum order over K up to 17408: ~1e-4 seen
             printf("    %-10s %s (worst rel err %.1e at row %llu: gpu %.6f ref %.6f)  %7.1f us  %6.1f GB/s\n", variants[v], ok ? "ok " : "BAD",
                    worst, (unsigned long long)wr, y[wr], ref[wr], dt * 1e6, gb / dt);
+        }
+        // ---- GEMM: T = 16 and T = 5 columns (T = 5 also checks the partial-column path), every variant ----
+        if (rows <= 65536 && !getenv("NO_GEMM")) {
+            int8_t *cq = malloc((u64)GT_ * K); float *cf = malloc((u64)GT_ * K / 32 * 8);
+            for (int c = 0; c < GT_; c++) {
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; x[i] = a * (1 + 3 * ((i + 7 * c) % 89 == 0)); }
+                copy_to_gpu(X, x, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQC + (u64)c * K); P_u64(&p, XFC + (u64)c * K / 32 * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)((K + 255) / 256), 256, &p); run_now(0, 5.0);
+            }
+            gpu_read(cq, XQC, (u64)GT_ * K); gpu_read(cf, XFC, (u64)GT_ * K / 32 * 8);
+            int gstep = rows > 8192 ? 5 : 1;
+            double *gref = calloc(rows * GT_, 8);
+            for (u64 r = 0; r < rows; r += gstep) {
+                for (u64 b = 0; b < nb; b++) {
+                    const u8 *blk = src + r * rb + b * PTQ1_BLOCK_BYTES; double dw = h2f(*(const uint16_t *)(blk + 26));
+                    uint8_t tr[128]; ptq1_block_trits(blk, tr);
+                    for (int c = 0; c < GT_; c++) {
+                        const int8_t *q = cq + (u64)c * K; const float *f = cf + (u64)c * K / 32 * 2;
+                        for (int k = 0; k < 4; k++) {
+                            long sm = 0;
+                            for (int i = 0; i < 32; i++) { u64 e = b * 128 + k * 32 + i; sm += (long)tr[k * 32 + i] * q[SLOT(e)]; }
+                            gref[r * GT_ + c] += dw * f[(b * 4 + k) * 2] * (double)sm - dw * f[(b * 4 + k) * 2 + 1];
+                        }
+                    }
+                }
+            }
+            for (int v = 0; v < 5; v++) {
+                if (gonly && strcmp(gonly, gvar[v]) && v) continue;
+                for (int tc = 0; tc < 2; tc++) {
+                    int T = tc ? 5 : (v == 4 ? 8 : 16);
+                    char kn[48]; snprintf(kn, sizeof kn, "%s_set", gvar[v]);
+                    u32 gx = (u32)((rows + grpc[v] - 1) / grpc[v]);
+                    params_t p = {0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)T);
+                    launch(kn, gx, 256, &p); run_now(0, 5.0);
+                    gpu_read(yc, YC, ((u64)T * rows * 4 + 15) & ~15ull);
+                    double worst = 0; u64 wr = 0; int wc = 0;
+                    for (u64 r = 0; r < rows; r += gstep) for (int c = 0; c < T; c++) {
+                        double ref1 = gref[r * GT_ + c], e = fabs(yc[(u64)c * rows + r] - ref1) / (1e-3 + fabs(ref1));
+                        if (e > worst) { worst = e; wr = r; wc = c; }
+                    }
+                    // the _add variant on top of the _set result: y must double
+                    snprintf(kn, sizeof kn, "%s_add", gvar[v]); launch(kn, gx, 256, &p); run_now(0, 5.0);
+                    float *y2 = malloc((u64)T * rows * 4 + 16); gpu_read(y2, YC, ((u64)T * rows * 4 + 15) & ~15ull);
+                    double worst2 = 0; for (u64 i = 0; i < (u64)T * rows; i += 3) { double e = fabs(y2[i] - 2.0 * yc[i]) / (1e-3 + fabs(yc[i])); if (e > worst2) worst2 = e; }
+                    free(y2);
+                    snprintf(kn, sizeof kn, "%s_set", gvar[v]);
+                    QP.used = 0;
+                    int greps = reps / 3 + 1;
+                    for (int i = 0; i < greps; i++) launch(kn, gx, 256, &p);
+                    double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / greps;
+                    int ok = worst < 5e-4 && worst2 < 1e-5; if (!ok) all_ok = 0;
+                    printf("    %-16s T=%-2d %s (worst rel err %.1e at row %llu col %d; add %.1e)  %8.1f us  %6.1f GB/s  %7.0f tok/s-equiv\n", gvar[v], T, ok ? "ok " : "BAD",
+                           worst, (unsigned long long)wr, wc, worst2, dt * 1e6, gb / dt, T / dt);
+                }
+            }
+            free(cq); free(cf); free(gref);
         }
         free(buf); free(x); free(xq); free(xf); free(ref);
     }

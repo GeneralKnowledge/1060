@@ -50,6 +50,7 @@
 #define MA_MAX 4
 typedef struct {
     u64 st, cslots, sslots, kc[64], vc[64];
+    u64 pva, ova;         // its State.prompt / State.out device arrays (ctx + 16 entries each)
     u32 nc, nsl;          // conv / DeltaNet state slots per layer this agent was allocated with (see MA_RING)
     u32 *info; u64 info_va;
     u32 ctx, ns;
@@ -204,14 +205,15 @@ static void ma_emit_pass(u32 mask) {
 }
 
 static void ma_write_state(agent_t *A) {   // header + whole prompt; pos A->pos, ring 0
-    memset(hst, 0, offsetof(struct State, prompt));
+    memset(hst, 0, sizeof *hst); hst->prompt_va = A->pva; hst->out_va = A->ova;
     hst->n_prompt = A->np; hst->pos = A->pos; hst->ring = 0; hst->token = A->toks[A->pos];
     for (u32 c = 0; c < 4; c++) hst->vtok[c] = A->pos + c < A->np ? A->toks[A->pos + c] : 0;
     PB.n = 0;
-    copy_to_gpu(A->st, hst, offsetof(struct State, prompt));
+    copy_to_gpu(A->st, hst, (sizeof *hst + 15) & ~15ull);
     u32 b = (A->np + 3) & ~3u;
-    memcpy(hst->prompt, A->toks, 4ull * A->np); for (u32 i = A->np; i < b; i++) hst->prompt[i] = 0;
-    copy_to_gpu(A->st + offsetof(struct State, prompt), hst->prompt, 4ull * b);
+    static u32 *buf; if (!buf) buf = malloc(4ull * (A->ctx + 16));   // all agents have the same context
+    memcpy(buf, A->toks, 4ull * A->np); for (u32 i = A->np; i < b; i++) buf[i] = 0;
+    copy_to_gpu(A->pva, buf, 4ull * b);
 }
 
 static void ma_seq(char *args) {
@@ -220,7 +222,7 @@ static void ma_seq(char *args) {
     agent_t *A = &AG[a];
     if (A->state >= 2) { printf("ERR agent %d is generating\n", a); fflush(stdout); return; }
     if (n < 1 || n + 2 > A->ctx) { printf("ERR context: %u tokens, agent max %u\n", n, A->ctx - 2); fflush(stdout); return; }
-    static u32 *nt; if (!nt) nt = malloc(4ull * (MAXSEQ + 16));
+    static u32 *nt; if (!nt) nt = malloc(4ull * (A->ctx + 16));
     u32 got = parse_list(&s, nt, A->ctx);
     if (got != n) { printf("ERR got %u tokens, header says %u\n", got, n); fflush(stdout); return; }
     // the agent's own finished conversation: reusable if the new tokens extend everything it has processed
@@ -383,7 +385,7 @@ static int ma_main(void) {
     if (MA_RING != 1 && MA_RING != NRING) DIE("BONSAI_AGENT_RING=%d: 1 (in place, default) or %d (the server's ring)", MA_RING, NRING);
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
-    if (actx < 256 || actx > MAXSEQ - 16) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, MAXSEQ - 16);
+    if (actx < 256 || actx > 4095u * 256) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, 4095u * 256);
     actx = (actx + 255) & ~255u;
     MAXCTX = actx; NS = actx / ATT_S_HOST;
     BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (QR > BIG) BIG = QR;
@@ -428,7 +430,7 @@ static int ma_main(void) {
     for (int a = 0; a < NA; a++) {
         agent_t *A = &AG[a];
         A->ctx = actx; A->ns = NS;
-        A->st = MZ(sizeof(struct State));
+        A->st = MZ(sizeof(struct State)); A->pva = MZ(4ull * (actx + 16)); A->ova = MZ(4ull * (actx + 16));
         A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes()); A->nc = ma_cslots_n(); A->nsl = ma_sslots_n();
         for (u32 i = 0; i < L - NREC; i++) { A->kc[i] = MZ(kvl); A->vc[i] = MZ(kvl); }
         A->info = infos + 32 * a; A->info_va = (u64)(uintptr_t)A->info;

@@ -41,6 +41,8 @@ typedef struct {
     u32 np, pos, max_new, ngen, nstop, stops[64], passes;
     u32 *toks;
     u32 save_at;          // ASEQ ... K k: snapshot the agent into the prefix cache when it reaches position k
+    u32 live;             // after a finished turn: KV [0, live) and the state at `live` are valid for toks[0, live]
+                          // (toks holds the prompt + the generated tokens), so a next turn that extends it continues
     double t0, t_first;
     seg_t pf;             // its batched prefill pass
 } agent_t;
@@ -183,8 +185,13 @@ static void ma_seq(char *args) {
     agent_t *A = &AG[a];
     if (A->state == 2) { printf("ERR agent %d is generating\n", a); fflush(stdout); return; }
     if (n < 1 || n + 2 > A->ctx) { printf("ERR context: %u tokens, agent max %u\n", n, A->ctx - 2); fflush(stdout); return; }
-    u32 got = parse_list(&s, A->toks, A->ctx);
+    static u32 *nt; if (!nt) nt = malloc(4ull * (MAXSEQ + 16));
+    u32 got = parse_list(&s, nt, A->ctx);
     if (got != n) { printf("ERR got %u tokens, header says %u\n", got, n); fflush(stdout); return; }
+    // the agent's own finished conversation: reusable if the new tokens extend everything it has processed
+    u32 lcp = 0; while (lcp < A->live && lcp < n && A->toks[lcp] == nt[lcp]) lcp++;
+    u32 live_ok = A->live && lcp == A->live && n > A->live ? A->live : 0;
+    memcpy(A->toks, nt, 4ull * n);
     while (*s == ' ') s++;
     A->save_at = 0;
     if (*s == 'K') {
@@ -197,17 +204,23 @@ static void ma_seq(char *args) {
     A->np = n; A->pos = 0;
     double t0 = now_s();
     pfx_t *e = px_find(A->toks, n);
-    if (e) { px_xfer(e, A, e->n, 0); e->used = ++px_clock; A->pos = e->n; }
+    const char *how = "none";
+    if (live_ok && (!e || e->n <= live_ok)) { A->pos = live_ok; how = "live"; }   // nothing to copy: KV and state are in place
+    else if (e) { px_xfer(e, A, e->n, 0); e->used = ++px_clock; A->pos = e->n; how = "prefix"; }
     else { PB.n = 0; zero_gpu(A->cslots, ma_conv_bytes()); zero_gpu(A->sslots, ma_s_bytes()); }
+    A->live = 0;   // valid again when this turn finishes
     ma_write_state(A);
     A->state = 1;
-    printf("OK %d %u %.1f\n", a, A->pos, (now_s() - t0) * 1e3); fflush(stdout);   // reused prefix tokens, ms
+    printf("OK %d %u %.1f %s\n", a, A->pos, (now_s() - t0) * 1e3, how); fflush(stdout);   // reused tokens, ms, from where
 }
 
 static void ma_finish(agent_t *A, int a, const char *reason) {
     double t1 = now_s(); if (!A->t_first) A->t_first = t1;
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
     A->state = 0;
+    // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
+    // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
+    A->live = A->pos >= A->np ? A->pos : 0;
 }
 
 static void ma_gen(char *args) {
@@ -217,17 +230,37 @@ static void ma_gen(char *args) {
     if (A->state != 1) { printf("ERR agent %d: %s\n", a, A->state ? "already generating" : "no ASEQ yet"); fflush(stdout); return; }
     A->max_new = strtoul(s, &s, 10); A->nstop = parse_list(&s, A->stops, 64); if (A->nstop > 64) A->nstop = 64;
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
-    // batched prefill passes while at least PF + 1 prompt tokens are left (the last one is a lockstep column)
-    while (PF && A->pos + PF + 1 <= A->np && !(A->save_at > A->pos && A->save_at < A->pos + PF)) {
-        u32 pb = A->pos;
-        sub(A->pf); sem_submit_wait("agent prefill pass");
-        if (A->info[0] != pb || A->info[2] != pb + PF) DIE("agent %d prefill: pos %u -> %u, expected %u -> %u", a, A->info[0], A->info[2], pb, pb + PF);
-        A->pos = A->info[2];
-        if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);
-    }
-    A->state = 2;
+    A->state = 2;   // its prompt goes through the main loop: one batched prefill pass per iteration, between lockstep passes
     if (A->max_new == 0) ma_finish(A, a, "length");
     fflush(stdout);
+}
+
+// chunked prefill: an agent with at least PF + 1 prompt tokens left (and no snapshot point inside the next
+// PF) gets one batched pass per main-loop iteration and sits out the lockstep passes meanwhile, so agents
+// that are already generating keep going while a new prompt is processed
+static int ma_needs_pf(const agent_t *A) {
+    return PF && A->state == 2 && A->pos + PF + 1 <= A->np && !(A->save_at > A->pos && A->save_at < A->pos + PF);
+}
+// in-place state layout: prefill passes update conv slot 0, decode reads/writes the slot of the position's
+// parity. At an odd position (a continued conversation, or after lockstep prompt tokens) the conv state is in
+// slot 1: copy it to slot 0 for the pass and back afterwards (PF is even, so the parity stays odd).
+static void ma_conv_par(agent_t *A, int to0) {
+    u64 sb = 3ull * CC * 4;
+    PB.n = 0;
+    for (u32 r = 0; r < NREC; r++) {
+        u64 base = A->cslots + (u64)r * A->nc * sb;
+        if (to0) gpu_copy(base + sb, base, sb); else gpu_copy(base, base + sb, sb);
+    }
+}
+static void ma_pf_pass(agent_t *A, int a) {
+    u32 pb = A->pos;
+    int odd = MA_RING == 1 && (pb & 1);
+    if (odd) ma_conv_par(A, 1);
+    sub(A->pf); sem_submit_wait("agent prefill pass");
+    if (A->info[0] != pb || A->info[2] != pb + PF) DIE("agent %d prefill: pos %u -> %u, expected %u -> %u", a, A->info[0], A->info[2], pb, pb + PF);
+    A->pos = A->info[2];
+    if (odd) ma_conv_par(A, 0);
+    if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);
 }
 
 static void ma_command(char *ln) {
@@ -350,8 +383,9 @@ static int ma_main(void) {
         int any = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2) any = 1;
         char *ln = line_get(any ? 0 : -1);
         if (ln) { ma_command(ln); continue; }   // drain all pending commands before the next pass
+        for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a])) ma_pf_pass(&AG[a], a);
         u32 mask = 0; int w = 0;
-        for (int a = 0; a < NA; a++) if (AG[a].state == 2) { mask |= 1u << a; w++; }
+        for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) { mask |= 1u << a; w++; }
         if (!mask) continue;
         double tp = now_s();
         sub(S_MB[mask]); sem_submit_wait("lockstep pass");
@@ -365,6 +399,7 @@ static int ma_main(void) {
             if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);   // between passes: KV [0, pos) and state at pos
             if (pb + 1 < A->np) continue;   // still inside the prompt
             A->passes++;
+            A->toks[A->pos] = tok;   // the conversation so far, for a next turn (pos = pb + 1 < ctx)
             if (!A->t_first) A->t_first = now_s();
             A->ngen++;
             printf("A %d T %u\n", a, tok);

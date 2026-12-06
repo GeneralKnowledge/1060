@@ -155,9 +155,10 @@ class Agents:
         self.e.send("PCLEAR")
         while not self.e.rd().startswith("OK"): pass
 
-    def run(self, jobs, label, save=0):
+    def run(self, jobs, label, save=0, gen=None):
         """jobs: list of (agent, prompt index, start_after) with start_after = None (now) or (agent, n tokens)."""
         a = self.a
+        G = gen or a.gen
         s0 = self.stat()
         ids = {ag: [] for ag, _, _ in jobs}; done = {}; started = set(); t0 = time.time(); reused = {}
 
@@ -168,10 +169,10 @@ class Agents:
                 while True:
                     ln = self.e.rd()
                     if ln.startswith("OK"):
-                        f = ln.split(); reused[ag] = (int(f[2]), float(f[3])) if len(f) > 3 else (0, 0.0); break
+                        f = ln.split(); reused[ag] = (int(f[2]), float(f[3]), f[4] if len(f) > 4 else "") if len(f) > 3 else (0, 0.0, ""); break
                     if ln.startswith("A "): handle(ln); continue
                     if not ln.startswith("["): raise SystemExit(f"ASEQ -> {ln}")
-            self.e.send("\n".join(f"AGEN {ag} {a.gen} -" for ag, _ in group)); started.update(ag for ag, _ in group)
+            self.e.send("\n".join(f"AGEN {ag} {G} -" for ag, _ in group)); started.update(ag for ag, _ in group)
 
         def handle(ln):
             f = ln.split(); ag = int(f[1])
@@ -197,9 +198,10 @@ class Agents:
         print(f"  {label}: wall {wall:.1f} s, {tot} tokens = {tot / wall:.1f} tok/s incl. prompts; lockstep {'; '.join(widths)}", flush=True)
         for ag, pi, _ in jobs:
             d = done[ag]
-            r = reused.get(ag, (0, 0.0))
-            print(f"    agent {ag} prompt {pi}: {d['n']} tok, TTFT {d['ttft']:.0f} ms, decode {d['tps']:.1f} tok/s"
-                  + (f", reused {r[0]} cached prompt tokens (copy {r[1]:.0f} ms)" if r[0] else ""), flush=True)
+            r = reused.get(ag, (0, 0.0, ""))
+            print(f"    agent {ag} prompt {pi} ({len(TOKS[pi])} tok): {d['n']} tok, TTFT {d['ttft']:.0f} ms, decode {d['tps']:.1f} tok/s"
+                  + (f", reused {r[0]} tokens from {r[2] or 'cache'} ({r[1]:.0f} ms)" if r[0] else ""), flush=True)
+        self.last_reused = {pi: reused.get(ag, (0, 0.0, "")) for ag, pi, _ in jobs}
         return {pi: ids[ag] for ag, pi, _ in jobs}
 
 
@@ -283,6 +285,40 @@ def main():
             counts["exact" if s_ is None else "split"] += 1
             print(f"  CHECK reused prefix vs cold, task {i - idx[0]}: {'exact' if s_ is None else f'SPLIT at token {s_}'}", flush=True)
             if s_ is not None: bad += 1
+    if not a.alone_only:   # multi-turn: a second turn continues each agent's live state (only the new tokens)
+        print("== 4. two-turn conversations: turn 2 continues the agent's own state", flush=True)
+        G1 = min(64, a.gen)
+        suffix = tok.encode("<|im_end|>\n<|im_start|>user\nNow summarise that in two sentences.<|im_end|>\n"
+                            "<|im_start|>assistant\n<think>\n\n</think>\n\n")
+        ag.clear()
+        flows = {}
+        for agents in ((0, 1), (2, 3)):
+            if max(agents) >= a.slots: continue
+            t1 = ag.run([(agents[0], 0, None), (agents[1], 1, None)], f"turn 1 on agents {agents}", gen=G1)
+            idx2 = []
+            for pi in (0, 1):
+                TOKS.append(TOKS[pi] + t1[pi] + suffix); idx2.append(len(TOKS) - 1)
+            t2 = ag.run([(agents[0], idx2[0], None), (agents[1], idx2[1], None)], f"turn 2 on agents {agents}")
+            for k, pi in enumerate((0, 1)):
+                r = ag.last_reused[idx2[k]]
+                ok = r[2] == "live" and r[0] == len(TOKS[pi]) + G1 - 1
+                print(f"  CHECK turn 2, prompt {pi}, agents {agents}: reused {r[0]} tokens from {r[2] or 'nothing'} "
+                      f"(expected live {len(TOKS[pi]) + G1 - 1}): {'ok' if ok else 'FAIL'}", flush=True)
+                if not ok: bad += 1
+            flows[agents] = (t1, t2, idx2)
+        if (2, 3) in flows:   # the same two-turn flow on other agent slots: identical ids (isolation, determinism)
+            for k in (0, 1):
+                same = flows[(0, 1)][0][k] == flows[(2, 3)][0][k] and flows[(0, 1)][1][flows[(0, 1)][2][k]] == flows[(2, 3)][1][flows[(2, 3)][2][k]]
+                counts["exact" if same else "split"] += 1
+                print(f"  CHECK two-turn flow, prompt {k}: agents 0/1 vs 2/3 {'exact' if same else 'DIFFERENT'}", flush=True)
+                if not same: bad += 1
+        # cold reference for turn 2 (the whole sequence from scratch, batched prefill over all of it): splits here
+        # come from processing order (generated tokens one per pass vs 16 per prefill pass), so info only
+        t1, t2, idx2 = flows[(0, 1)]
+        cold = ag.run([(0, idx2[0], None), (1, idx2[1], None)], "turn 2 cold (no reuse), reference")
+        for k in (0, 1):
+            s_ = first_split(t2[idx2[k]], cold[idx2[k]])
+            print(f"  INFO turn 2 continued vs cold, prompt {k}: {'exact' if s_ is None else f'split at token {s_} (processing order; not classified)'}", flush=True)
     if a.alone_only: runs = []
     for label, jobs in runs:
         got = ag.run(jobs, label)

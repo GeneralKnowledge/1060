@@ -38,7 +38,9 @@ while True:
     if ln is not None:
         f = ln.split()
         if f[0] == "ASEQ":
-            a = int(f[1]); ag[a] = dict(state=1, seq=[int(x) for x in f[3].split(",")]); ag[a]["np"] = len(ag[a]["seq"]); out(f"OK {a} 0 0.0")
+            a = int(f[1]); new = [int(x) for x in f[3].split(",")]; old = ag[a].get("seq", []) if ag[a].get("live") else []
+            live = len(old) - 1 if old and len(new) > len(old) - 1 and new[:len(old) - 1] == old[:-1] and new[len(old) - 1] == old[-1] else 0
+            ag[a] = dict(state=1, seq=new, np=len(new)); out(f"OK {a} {live} 0.0 {'live' if live else 'none'}")
         elif f[0] == "AGEN":
             a = int(f[1]); ag[a].update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0)
         elif f[0] == "PCLEAR": out("OK prefix cache cleared")
@@ -53,4 +55,4 @@ while True:
         if not A["tf"]: A["tf"] = time.time()
         out(f"A {a} T {tok}")
         if A["n"] >= A["max"]:
-            out(f"A {a} DONE {A['n']} length {A['np']} {(A['tf'] - A['t0']) * 1e3:.3f} {(time.time() - A['tf']) * 1e3:.3f} {A['n']}"); A["state"] = 0
+            out(f"A {a} DONE {A['n']} length {A['np']} {(A['tf'] - A['t0']) * 1e3:.3f} {(time.time() - A['tf']) * 1e3:.3f} {A['n']}"); A["state"] = 0; A["live"] = 1

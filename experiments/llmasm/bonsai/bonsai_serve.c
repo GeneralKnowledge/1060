@@ -23,6 +23,7 @@
 #define ATT_S_HOST 256   // = ATT_S in bonsai_kernels.cu
 
 #include "../pascal/gguf_min.h"
+#include "tweaks.h"   // BONSAI_SKIP_LAYERS, BONSAI_HEAD_VOCAB, BONSAI_DRAFT_VOCAB (greedy passes only)
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
 // ---------------- upload ----------------
@@ -193,6 +194,14 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
+// argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
+static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
+    if (h.rows == m.rows) { gemvc(kind, m, y, Tc); return; }
+    char k[32]; snprintf(k, sizeof k, "k_q2c%u_%s_h", Tc, kind);
+    params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, h.rows); P_u32(&p, m.K);
+    P_u32(&p, h.split); P_u32(&p, h.tail0);
+    LA(k, (h.rows + 15) / 16, 1, 128, 0, &p);
+}
 static void q8prep(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     if (n % 1024) DIE("Q8 prep width %u", n);
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, xq8); P_u64(&p, xs8); P_u32(&p, n); P_f32(&p, eps); P_u32(&p, swiglu);
@@ -225,6 +234,7 @@ static void emit_trunk(u32 Tc) {
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
+        if (TW_SKIP[l]) { if (y->rec) ri++; else ai++; continue; }   // BONSAI_SKIP_LAYERS
         prepc(xT, D, y->an, D, 0, Tc);
         gemvc("set", y->in, bigT, Tc);
         if (y->rec) {
@@ -279,7 +289,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     gemv8("add", MT.down, xm, Tc);
     prepc(xm, D, MT.shn, D, 0, Tc);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
     if (!sg && ND == 2) kcopy(hnT, hmT, (u64)Tc * D * 4);
-    gemvc("argm", OUTD, st_va, Tc);
+    gemvch("argm", OUTD, st_va, Tc, TW_DRAFT);
     if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 1); LA("k_sv_accept", 1, 1, 32, 0, &p); }
     else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); LA("k_sv_draft2", 1, 1, 32, 0, &p); }
 }
@@ -310,7 +320,7 @@ static void build_segments(void) {
     }
     S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK);
     S_HEADG = seg_begin();
-    gemvc("arg", OUT, st_va, T);
+    gemvch("arg", OUT, st_va, T, TW_HEAD);
     p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LA("k_spec_amax", 1, 1, 32, 0, &p);
     seg_end(&S_HEADG);
     S_HEADS = seg_begin();
@@ -550,6 +560,7 @@ int main(int argc, char **argv) {
     DIN = H_("ssm.inner_size", 0); NVH = H_("ssm.time_step_rank", 0); NKH = H_("ssm.group_count", 0);
     eps = H_("attention.layer_norm_rms_epsilon", 1e-6); theta = H_("rope.freq_base", 1e7);
     gt_t *emb = need("token_embd.weight", 0); V = emb->ne[1];
+    tweaks_init(L, V);
     u32 KD = DST * NKH; CC = 2 * KD + DIN; QR = H * 2 * HD + 2 * KV * HD;
     if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 4096 || D % 32 || F % 32) DIE("shape not supported by these kernels");
     if ((H / KV) * TMAX > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");

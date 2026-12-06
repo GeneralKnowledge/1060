@@ -1,0 +1,30 @@
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 1.7 s (2.55 GB on the GPU)
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[bonsai] prefill pass of 4 tokens: 323 launches, 1938 dwords; 1 such pass
+[bonsai] run 1: host: prompt 3.3 us active (0.01% of wall), CPU 6% of a core; decode 0.90 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: prompt 5 tokens: 37.39 ms (133.7 tok/s, batched prefill T=16 + last token)
+[bonsai] run 1: decode 128 tokens: 1659.09 ms (77.15 tok/s, 12961.6 us/token)
+[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)
+rc 1
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 3.2 s (2.55 GB on the GPU)
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[bonsai] prefill pass of 4 tokens: 323 launches, 1938 dwords; 1 such pass
+[bonsai] run 1: host: prompt 3.3 us active (0.00% of wall), CPU 6% of a core; decode 1.13 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: prompt 5 tokens: 147.31 ms (33.9 tok/s, batched prefill T=16 + last token)
+[bonsai] run 1: decode 128 tokens: 1631.05 ms (78.48 tok/s, 12742.6 us/token)
+[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)
+rc 1

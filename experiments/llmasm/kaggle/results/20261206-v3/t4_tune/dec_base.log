@@ -1,0 +1,34 @@
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 1.7 s (2.55 GB on the GPU)
+[bonsai] pushbuffer variant 'noconstinv': 0 waits removed, 324 QMDs patched
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[bonsai] prefill pass of 4 tokens: 323 launches, 1938 dwords; 1 such pass
+[bonsai] pass pushbuffer: constant-cache invalidate dropped on 323 QMDs
+[bonsai] run 1: host: prompt 3.5 us active (0.00% of wall), CPU 6% of a core; decode 1.12 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: prompt 5 tokens: 165.85 ms (30.1 tok/s, batched prefill T=16 + last token)
+[bonsai] run 1: decode 128 tokens: 1698.54 ms (75.36 tok/s, 13269.9 us/token)
+[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)
+rc 1
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 1.7 s (2.55 GB on the GPU)
+[bonsai] pushbuffer variant 'noconstinv': 0 waits removed, 324 QMDs patched
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[bonsai] prefill pass of 4 tokens: 323 launches, 1938 dwords; 1 such pass
+[bonsai] pass pushbuffer: constant-cache invalidate dropped on 323 QMDs
+[bonsai] run 1: host: prompt 6.1 us active (0.02% of wall), CPU 8% of a core; decode 1.11 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: prompt 5 tokens: 37.30 ms (134.1 tok/s, batched prefill T=16 + last token)
+[bonsai] run 1: decode 128 tokens: 1657.78 ms (77.21 tok/s, 12951.4 us/token)
+[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)
+rc 1

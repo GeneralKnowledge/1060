@@ -1,0 +1,99 @@
+== run_serve.sh 2026-12-06T17:42:17Z git  out /tmp/llmasm-src/bonsai/serve_runs/20261206T1742Z
+jinja2 3.1.6
+
+== 0. CPU self-test of serve.py
+selftest: PASS tokenize/detokenize roundtrip x50 
+selftest: PASS greedy content 
+selftest: PASS finish stop 
+selftest: PASS timings 
+selftest: PASS stop string 
+selftest: PASS max_tokens 
+selftest: PASS stream 
+selftest: PASS stream + stop string 
+selftest: PASS json schema, temperature 0 
+selftest: PASS json schema, temperature 0.7 
+selftest: PASS json schema, temperature 1.5 
+selftest: PASS sampled 
+selftest: PASS thinking split 
+selftest: PASS thinking: reasoning_content / content 
+selftest: PASS thinking: stream keeps reasoning out of content 
+selftest: PASS template 
+selftest: ALL OK
+
+== 1. engine checks
+engine-check prompt: 164 tokens
+FAIL reference run (bonsai_pascal MTP):
+[bonsai] uploaded 8/32 layers[bonsai] uploaded 16/32 layers[bonsai] uploaded 24/32 layers[bonsai] uploaded 32/32 layers[bonsai] weights uploaded in 3.5 s (2.55 GB on the GPU)
+[bonsai] MTP layer blk.32 uploaded in 0.3 s (0.26 GB), 2 drafts per pass
+[nvt] FAIL: run timed out: sem=1134 want 1135 GPGet=1135 GPPut=1135 (check: journalctl -k | grep Xid)
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 3.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] buffers 1.71 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.51 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.9 s: READY 248320 16384 3 1
+greedy: 164 prompt tokens in 495 ms (331 tok/s incl. first pass), 64 tokens in 755 ms after the first = 83.4 tok/s, 35 passes, drafts accepted 30/68
+greedy ids: 760,324,55965,51624,14936,1024,494,279,17507,11,780,5888,77426,279,8981,10679,88663,2980,780,1111,80810,6316,279,12106,314,279,22353,290,10679,3559,13,1216,995,3481,264,16679,4464,11,264,85556,2624,4009,22690,13964,1472,279,8337,11,694,411,18085,6273,2599,1040,264,16679,321,777,1040,264,9403,13,561,3616
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.1 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 597 ms vs reused 162 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 672 ms vs live reuse 52 ms
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] buffers 1.69 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.49 GB
+  engine: [serve] pushbuffer 26828 dwords, QMD pool 1297 KiB of 8192
+engine ready in 2.0 s: READY 248320 16384 3 1
+FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens
+prompt 2048 tokens cold: batched prefill 5829 ms (351 tok/s) vs 4-column passes 10548 ms (194 tok/s)
+ENGINE CHECKS: SOME FAILED
+
+== 3. serve.py (MTP, ctx 16384)
+serve: 17:43:07 tokenizer: 248320 tokens, pre-tokenizer qwen35; chat template: GGUF chat template (jinja2)
+serve: 17:43:09 engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+serve: 17:43:09 engine: [serve] buffers 1.71 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.51 GB
+serve: 17:43:09 engine ready: vocab 248320, ctx 16384, 3 columns per pass, MTP on
+chat: The sky appears blue because sunlight is made up of all colors of the rainbow, a | {"prompt_n": 23, "prompt_ms": 385.619, "cache_n": 0, "predicted_n": 90, "predicted_ms": 914.393, "prompt_per_second": 59.644363996587295, "predicted_per_second": 97.33232865955885, "draft_n": 78, "dra
+chat: ```python def is_palindrome(s: str) -> bool:     """     Check if a given string | {"prompt_n": 30, "prompt_ms": 130.544, "cache_n": 0, "predicted_n": 128, "predicted_ms": 1015.783, "prompt_per_second": 229.80757445765408, "predicted_per_second": 125.02670353805881, "draft_n": 90, "
+chat: Here are five European capitals along with one interesting fact about each:  1.  | {"prompt_n": 22, "prompt_ms": 124.984, "cache_n": 0, "predicted_n": 128, "predicted_ms": 1203.169, "prompt_per_second": 176.02253088395315, "predicted_per_second": 105.55458127661201, "draft_n": 106, 
+needle 4000 7341-PELICAN 12.257880210876465
+needle 8000 7341-PELICAN 29.507812023162842
+needle 15000 7341-PELICAN 70.77127480506897
+json: True {   "thought": "I need to create a Python file called roman.py that contains a function to_roman(n)  {"prompt_n": 50, "prompt_ms": 233.33, "cache_n": 0, "predicted_n": 1081, "predicted_ms": 11251.699, "prompt_per_second": 214.28877555393646, "predicted_per_seco
+json: True {   "thought": "The previous action successfully created the roman.py file with the to_roman functio {"prompt_n": 1105, "prompt_ms": 3522.119, "cache_n": 43, "predicted_n": 85, "predicted_ms": 1047.314, "prompt_per_second": 313.73159169238744, "predicted_per_se
+json: True {   "thought": "The task has been completed successfully. The roman.py file was created with the to_ {"prompt_n": 109, "prompt_ms": 415.277, "cache_n": 1141, "predicted_n": 84, "predicted_ms": 900.27, "prompt_per_second": 262.47540798069724, "predicted_per_seco
+multi: {"conv": "A", "turn": 1, "cache_n": 0, "prompt_tokens": 180, "prompt_ms": 625.375, "cold_prompt_ms": 621.91, "same_as_cold": true}
+multi: {"conv": "B", "turn": 1, "cache_n": 148, "prompt_tokens": 174, "prompt_ms": 136.763, "cold_prompt_ms": 582.82, "same_as_cold": true}
+multi: {"conv": "A", "turn": 2, "cache_n": 148, "prompt_tokens": 280, "prompt_ms": 486.146, "cold_prompt_ms": 943.384, "same_as_cold": true}
+multi: {"conv": "B", "turn": 2, "cache_n": 148, "prompt_tokens": 275, "prompt_ms": 451.509, "cold_prompt_ms": 905.337, "same_as_cold": true}
+multi: {"conv": "B", "turn": 3, "cache_n": 268, "prompt_tokens": 375, "prompt_ms": 382.169, "cold_prompt_ms": 1225.042, "same_as_cold": true}
+
+== 4. compare
+
+===== SUMMARY (paste back from here) =====
+selftest: ALL OK
+FAIL reference run (bonsai_pascal MTP):
+greedy: 164 prompt tokens in 495 ms (331 tok/s incl. first pass), 64 tokens in 755 ms after the first = 83.4 tok/s, 35 passes, drafts accepted 30/68
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.1 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 597 ms vs reused 162 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 672 ms vs live reuse 52 ms
+FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens
+prompt 2048 tokens cold: batched prefill 5829 ms (351 tok/s) vs 4-column passes 10548 ms (194 tok/s)
+ENGINE CHECKS: SOME FAILED
+RESULT: FAIL (14 checks passed, 4 failed)   full log: /tmp/llmasm-src/bonsai/serve_runs/20261206T1742Z/run.log

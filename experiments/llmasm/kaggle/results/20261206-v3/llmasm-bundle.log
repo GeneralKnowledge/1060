@@ -1,0 +1,431 @@
+[{"stream_name":"stderr","time":0.828295187,"data":"/kaggle/src/script.py:7: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.\n"}
+,{"stream_name":"stderr","time":0.828348222,"data":"  tarfile.open(fileobj=io.BytesIO(base64.b64decode(BLOB)), mode=\"r:gz\").extractall(SRC)\n"}
+,{"stream_name":"stdout","time":0.945321182,"data":"0, Tesla T4, 580.178.04, 15360 MiB\n"}
+,{"stream_name":"stdout","time":0.945344029,"data":"1, Tesla T4, 580.178.04, 15360 MiB\n"}
+,{"stream_name":"stdout","time":0.986976791,"data":"overlay         8.0T  5.6T  2.5T  70% /\n"}
+,{"stream_name":"stdout","time":1.027319453,"data":"               total        used        free      shared  buff/cache   available\n"}
+,{"stream_name":"stdout","time":1.027345102,"data":"Mem:              31           1          25           0           4          30\n"}
+,{"stream_name":"stdout","time":1.042149968,"data":"4\n"}
+,{"stream_name":"stdout","time":4.670426003,"data":"[4 s] == PART 1: Qwen3-0.6B (+ llama.cpp build)\n"}
+,{"stream_name":"stdout","time":4.710384348,"data":"0, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W\n"}
+,{"stream_name":"stdout","time":4.715548283,"data":"1, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W\n"}
+,{"stream_name":"stdout","time":4.722571933,"data":"== download model\n"}
+,{"stream_name":"stdout","time":11.00565921,"data":"-rw-r--r-- 1 root root 639446688 Dec  6 17:14 /tmp/k3/Qwen3-0.6B-Q8_0.gguf\n"}
+,{"stream_name":"stdout","time":11.007373977,"data":"took 6 s\n"}
+,{"stream_name":"stdout","time":11.007394988,"data":"== build llama.cpp b12021 for sm_75 in the background\n"}
+,{"stream_name":"stdout","time":11.031261365,"data":"libcuda for linking: /usr/local/nvidia/lib64/libcuda.so.1\n"}
+,{"stream_name":"stdout","time":11.031862667,"data":"== build our engine\n"}
+,{"stream_name":"stdout","time":12.358457093,"data":"== our engine: unit tests (quant kernels under QMD variants, ids/warp probes)\n"}
+,{"stream_name":"stdout","time":14.23224545,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":14.232270694,"data":"[qwen3] staging: BAR1 VRAM (write-combined)\n"}
+,{"stream_name":"stdout","time":14.232280167,"data":"[unit] regs: k_quant 13, k_swiglu_q 16, k_rmsnorm_q 39; crs 0/0/0\n"}
+,{"stream_name":"stdout","time":14.232284844,"data":"[unit] k_quant n=2048 baseline bx256 (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232289565,"data":"[unit] k_quant n=2048 bx128 (16 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232293814,"data":"[unit] k_quant n=2048 bx64 (32 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232297982,"data":"[unit] k_quant n=2048 bx32 (64 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232302265,"data":"[unit] k_quant n=2048 resume (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232306974,"data":"[unit] k_quant n=2048 regs32 (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.23231207,"data":"[unit] k_quant n=2048 regs64 (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.23231662,"data":"[unit] k_quant n=2048 sequential (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232321087,"data":"[unit] k_quant n=2048 resume+regs32+seq (8 CTAs)    0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.23232566,"data":"[probe]  1 CTAs x 256  t_ids           0 bad of 256\n"}
+,{"stream_name":"stdout","time":14.232338877,"data":"[probe]  1 CTAs x 256  t_wmax          0 bad of 256\n"}
+,{"stream_name":"stdout","time":14.232342502,"data":"[unit] probe t_quant_mem 1 x 256       0 bad elements,   0 bad blocks of 8\n"}
+,{"stream_name":"stdout","time":14.2323459,"data":"[probe]  1 CTAs x 256  t_quant_dbg amax    0 bad lanes\n"}
+,{"stream_name":"stdout","time":14.232349267,"data":"[unit] probe t_quant_dbg 1 x 256       0 bad elements,   0 bad blocks of 8\n"}
+,{"stream_name":"stdout","time":14.232352611,"data":"[probe]  8 CTAs x 256  t_ids           0 bad of 2048\n"}
+,{"stream_name":"stdout","time":14.232355957,"data":"[probe]  8 CTAs x 256  t_wmax          0 bad of 2048\n"}
+,{"stream_name":"stdout","time":14.23235926,"data":"[unit] probe t_quant_mem 8 x 256       0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.23236264,"data":"[probe]  8 CTAs x 256  t_quant_dbg amax    0 bad lanes\n"}
+,{"stream_name":"stdout","time":14.232366024,"data":"[unit] probe t_quant_dbg 8 x 256       0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232369472,"data":"[probe] 64 CTAs x  32  t_ids           0 bad of 2048\n"}
+,{"stream_name":"stdout","time":14.232372896,"data":"[probe] 64 CTAs x  32  t_wmax          0 bad of 2048\n"}
+,{"stream_name":"stdout","time":14.232376346,"data":"[unit] probe t_quant_mem 64 x 32       0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232379715,"data":"[probe] 64 CTAs x  32  t_quant_dbg amax    0 bad lanes\n"}
+,{"stream_name":"stdout","time":14.232382948,"data":"[unit] probe t_quant_dbg 64 x 32       0 bad elements,   0 bad blocks of 64\n"}
+,{"stream_name":"stdout","time":14.232386329,"data":"[unit] k_swiglu_q n=3072 (12 CTAs)     0 bad elements,   0 bad blocks of 96\n"}
+,{"stream_name":"stdout","time":14.232389649,"data":"[unit] k_rmsnorm_q n=1024 (1 CTA)      0 bad elements,   0 bad blocks of 32\n"}
+,{"stream_name":"stdout","time":14.232536154,"data":"== waiting for the llama.cpp build\n"}
+,{"stream_name":"stdout","time":1638.16754892,"data":"gmake[2]: *** Waiting for unfinished jobs....\n"}
+,{"stream_name":"stdout","time":1638.167622702,"data":"gmake[1]: *** [CMakeFiles/Makefile2:3390: tools/server/CMakeFiles/llama-server.dir/rule] Error 2\n"}
+,{"stream_name":"stdout","time":1638.167632103,"data":"gmake: *** [Makefile:858: llama-server] Error 2\n"}
+,{"stream_name":"stdout","time":1641.907391155,"data":"prompt: Once upon a time, in a small village by the sea,\n"}
+,{"stream_name":"stdout","time":1641.907431761,"data":"prompt tokens: 12522,5193,264,882,11,304,264,2613,14126,553,279,9396,11\n"}
+,{"stream_name":"stdout","time":1641.907441958,"data":"== our engine: 3 run(s), 128 tokens\n"}
+,{"stream_name":"stdout","time":1644.87627891,"data":"exit 0\n"}
+,{"stream_name":"stdout","time":1644.878158647,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":1644.878173561,"data":"[qwen3] staging: BAR1 VRAM (write-combined)\n"}
+,{"stream_name":"stdout","time":1644.878180664,"data":"[qwen3] weights uploaded in 2.0 s (staging writes 0.2 s, copy kernel waits 0.1 s, rest 1.7 s)\n"}
+,{"stream_name":"stdout","time":1644.878187364,"data":"[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB\n"}
+,{"stream_name":"stdout","time":1644.878192571,"data":"[qwen3] prompt 13 tokens: 391.42 ms (33.2 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":1644.878197825,"data":"[qwen3] decode 128 tokens: 465.15 ms (275.18 tok/s, 3634.0 us/token)\n"}
+,{"stream_name":"stdout","time":1645.870293618,"data":"exit 0\n"}
+,{"stream_name":"stdout","time":1645.872103069,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":1645.872114385,"data":"[qwen3] staging: BAR1 VRAM (write-combined)\n"}
+,{"stream_name":"stdout","time":1645.872118159,"data":"[qwen3] weights uploaded in 0.4 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)\n"}
+,{"stream_name":"stdout","time":1645.872121835,"data":"[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB\n"}
+,{"stream_name":"stdout","time":1645.872125295,"data":"[qwen3] prompt 13 tokens: 42.71 ms (304.4 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":1645.872128726,"data":"[qwen3] decode 128 tokens: 459.22 ms (278.74 tok/s, 3587.6 us/token)\n"}
+,{"stream_name":"stdout","time":1646.860916767,"data":"exit 0\n"}
+,{"stream_name":"stdout","time":1646.862759543,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":1646.862773071,"data":"[qwen3] staging: BAR1 VRAM (write-combined)\n"}
+,{"stream_name":"stdout","time":1646.86277724,"data":"[qwen3] weights uploaded in 0.4 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)\n"}
+,{"stream_name":"stdout","time":1646.862782706,"data":"[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB\n"}
+,{"stream_name":"stdout","time":1646.862786819,"data":"[qwen3] prompt 13 tokens: 42.77 ms (304.0 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":1646.862792136,"data":"[qwen3] decode 128 tokens: 459.77 ms (278.40 tok/s, 3591.9 us/token)\n"}
+,{"stream_name":"stdout","time":1646.877747397,"data":"== our text\n"}
+,{"stream_name":"stdout","time":1656.926542078,"data":" there was a young girl named Lila who lived in a cottage with her mother and father. The village was known for its beautiful gardens and a friendly community. One day, a storm came and the village was flooded. The floodwaters rose quickly and the village was completely submerged. The floodwaters were so high that they could not be easily removed, and the villagers were in danger of drowning. The village had no water supply, and the only way to get water was to use the boats that were used to transport goods and people. The boats were old and had no water tanks, so they were unable to carry water. The villagers were\n"}
+,{"stream_name":"stdout","time":1656.926754336,"data":"\n"}
+,{"stream_name":"stdout","time":1656.927143567,"data":"llama.cpp build failed:\n"}
+,{"stream_name":"stdout","time":1656.92840723,"data":"      pwa-192x192.png\n"}
+,{"stream_name":"stdout","time":1656.928422072,"data":"      pwa-512x512.png\n"}
+,{"stream_name":"stdout","time":1656.928426606,"data":"      pwa-64x64.png\n"}
+,{"stream_name":"stdout","time":1656.92843047,"data":"      recommended-mcp/context7.png\n"}
+,{"stream_name":"stdout","time":1656.928434665,"data":"      recommended-mcp/exa-dark.svg\n"}
+,{"stream_name":"stdout","time":1656.928438709,"data":"      recommended-mcp/exa-light.svg\n"}
+,{"stream_name":"stdout","time":1656.928442642,"data":"      recommended-mcp/github-dark.png\n"}
+,{"stream_name":"stdout","time":1656.928446264,"data":"      recommended-mcp/github-light.png\n"}
+,{"stream_name":"stdout","time":1656.928450064,"data":"      recommended-mcp/huggingface.ico\n"}
+,{"stream_name":"stdout","time":1656.928453695,"data":"      service-worker.js\n"}
+,{"stream_name":"stdout","time":1656.928456934,"data":"      sw.js\n"}
+,{"stream_name":"stdout","time":1656.928460197,"data":"\n"}
+,{"stream_name":"stdout","time":1656.928463305,"data":"  UI: missing required asset(s):\n"}
+,{"stream_name":"stdout","time":1656.928466572,"data":"\n"}
+,{"stream_name":"stdout","time":1656.92846972,"data":"      bundle[hash].js\n"}
+,{"stream_name":"stdout","time":1656.928488442,"data":"      bundle[hash].css\n"}
+,{"stream_name":"stdout","time":1656.92849106,"data":"      workbox[hash].js\n"}
+,{"stream_name":"stdout","time":1656.928493215,"data":"\n"}
+,{"stream_name":"stdout","time":1656.928495778,"data":"  UI: hint: try cleaning your build directory:\n"}
+,{"stream_name":"stdout","time":1656.928498214,"data":"  /tmp/k3/llama.cpp/build/tools/ui/dist\n"}
+,{"stream_name":"stdout","time":1656.928500462,"data":"Call Stack (most recent call first):\n"}
+,{"stream_name":"stdout","time":1656.928502677,"data":"  /tmp/k3/llama.cpp/scripts/ui-assets.cmake:196 (ui_validate_assets)\n"}
+,{"stream_name":"stdout","time":1656.928505042,"data":"  /tmp/k3/llama.cpp/scripts/ui-assets.cmake:592 (emit_files)\n"}
+,{"stream_name":"stdout","time":1656.928507448,"data":"\n"}
+,{"stream_name":"stdout","time":1656.9285198,"data":"\n"}
+,{"stream_name":"stdout","time":1656.928523559,"data":"gmake[3]: *** [tools/ui/CMakeFiles/llama-ui-assets.dir/build.make:71: tools/ui/CMakeFiles/llama-ui-assets] Error 1\n"}
+,{"stream_name":"stdout","time":1656.928527677,"data":"gmake[2]: *** [CMakeFiles/Makefile2:3139: tools/ui/CMakeFiles/llama-ui-assets.dir/all] Error 2\n"}
+,{"stream_name":"stdout","time":1656.928531355,"data":"gmake[2]: *** Waiting for unfinished jobs....\n"}
+,{"stream_name":"stdout","time":1656.92853501,"data":"gmake[1]: *** [CMakeFiles/Makefile2:3390: tools/server/CMakeFiles/llama-server.dir/rule] Error 2\n"}
+,{"stream_name":"stdout","time":1656.928539029,"data":"gmake: *** [Makefile:858: llama-server] Error 2\n"}
+,{"stream_name":"stdout","time":1656.928770605,"data":"== fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)\n"}
+,{"stream_name":"stdout","time":1656.973467589,"data":"0, 300 MHz, 405 MHz, 40, 10.05 W\n"}
+,{"stream_name":"stdout","time":1656.986491244,"data":"1, 300 MHz, 405 MHz, 37, 10.06 W\n"}
+,{"stream_name":"stdout","time":1656.994397485,"data":"K3: at least one step failed (see above)\n"}
+,{"stream_name":"stdout","time":1656.997576828,"data":"[1656 s] part 1 exit 1\n"}
+,{"stream_name":"stdout","time":1656.999181442,"data":"llama.cpp 7bd1808 Sat Oct 31 18:55:33 2026 +0100\n"}
+,{"stream_name":"stdout","time":1656.999439571,"data":"llama.cpp missing: later parts run our engine only\n"}
+,{"stream_name":"stdout","time":1657.002320903,"data":"downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/main/Ternary-Bonsai-2-9B-Q2_0.gguf\n"}
+,{"stream_name":"stdout","time":1657.002341783,"data":"got /tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf: 2.56 GB in 28 s\n"}
+,{"stream_name":"stdout","time":1657.002346373,"data":"downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/main/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf\n"}
+,{"stream_name":"stdout","time":1657.002350747,"data":"got /tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf: 2.68 GB in 24 s\n"}
+,{"stream_name":"stdout","time":1657.002354725,"data":"downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/main/Ternary-Bonsai-2-27B-Q2_0.gguf\n"}
+,{"stream_name":"stdout","time":1657.002358643,"data":"got /tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf: 7.63 GB in 77 s\n"}
+,{"stream_name":"stdout","time":1657.004185654,"data":"[1656 s] == PART 2: Bonsai-9B Q2_0 vs llama.cpp\n"}
+,{"stream_name":"stdout","time":1674.565859856,"data":"[bonsai] weights uploaded in 5.2 s (2.55 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":1674.565901209,"data":"[bonsai] run 1: host: prompt 3.4 us active (0.00% of wall), CPU 6% of a core; decode 1.11 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)\n"}
+,{"stream_name":"stdout","time":1674.565907217,"data":"[bonsai] run 1: decode 128 tokens: 1552.00 ms (82.47 tok/s, 12125.0 us/token)\n"}
+,{"stream_name":"stdout","time":1674.565937318,"data":"[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)\n"}
+,{"stream_name":"stdout","time":1674.568105248,"data":"[1673 s] part 2 exit 0\n"}
+,{"stream_name":"stdout","time":1674.570113974,"data":"[1673 s] == PART 3: Bonsai-9B MTP\n"}
+,{"stream_name":"stdout","time":1677.295992319,"data":"=== one-token engine (reference) ===\n"}
+,{"stream_name":"stdout","time":1692.671692167,"data":"one-token engine failed\n"}
+,{"stream_name":"stdout","time":1692.673085027,"data":"[bonsai] pass pushbuffer: constant-cache invalidate dropped on 323 QMDs\n"}
+,{"stream_name":"stdout","time":1692.673099728,"data":"[bonsai] run 1: host: prompt 3.6 us active (0.00% of wall), CPU 7% of a core; decode 0.99 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)\n"}
+,{"stream_name":"stdout","time":1692.673105035,"data":"[bonsai] run 1: prompt 5 tokens: 248.81 ms (20.1 tok/s, batched prefill T=16 + last token)\n"}
+,{"stream_name":"stdout","time":1692.673108889,"data":"[bonsai] run 1: decode 128 tokens: 1552.58 ms (82.44 tok/s, 12129.6 us/token)\n"}
+,{"stream_name":"stdout","time":1692.673112747,"data":"[nvt] FAIL: run timed out: sem=1069 want 1203 GPGet=1329 GPPut=1329 (check: journalctl -k | grep Xid)\n"}
+,{"stream_name":"stdout","time":1692.675371295,"data":"[1692 s] part 3 exit 1\n"}
+,{"stream_name":"stdout","time":1692.677114294,"data":"[1692 s] == PART 4: server mode (run_serve.sh, no agent harness)\n"}
+,{"stream_name":"stdout","time":1692.692572335,"data":"== run_serve.sh 2026-12-06T17:42:17Z git  out /tmp/llmasm-src/bonsai/serve_runs/20261206T1742Z\n"}
+,{"stream_name":"stdout","time":1692.838363947,"data":"jinja2 3.1.6\n"}
+,{"stream_name":"stdout","time":1692.860438053,"data":"\n"}
+,{"stream_name":"stdout","time":1692.860460623,"data":"== 0. CPU self-test of serve.py\n"}
+,{"stream_name":"stdout","time":1693.916954729,"data":"selftest: PASS tokenize/detokenize roundtrip x50 \n"}
+,{"stream_name":"stdout","time":1693.916974661,"data":"selftest: PASS greedy content \n"}
+,{"stream_name":"stdout","time":1693.916978903,"data":"selftest: PASS finish stop \n"}
+,{"stream_name":"stdout","time":1693.916982596,"data":"selftest: PASS timings \n"}
+,{"stream_name":"stdout","time":1693.916986863,"data":"selftest: PASS stop string \n"}
+,{"stream_name":"stdout","time":1693.916990508,"data":"selftest: PASS max_tokens \n"}
+,{"stream_name":"stdout","time":1693.916994336,"data":"selftest: PASS stream \n"}
+,{"stream_name":"stdout","time":1693.916997968,"data":"selftest: PASS stream + stop string \n"}
+,{"stream_name":"stdout","time":1693.917001764,"data":"selftest: PASS json schema, temperature 0 \n"}
+,{"stream_name":"stdout","time":1693.917005386,"data":"selftest: PASS json schema, temperature 0.7 \n"}
+,{"stream_name":"stdout","time":1693.917009012,"data":"selftest: PASS json schema, temperature 1.5 \n"}
+,{"stream_name":"stdout","time":1693.917012454,"data":"selftest: PASS sampled \n"}
+,{"stream_name":"stdout","time":1693.917016242,"data":"selftest: PASS thinking split \n"}
+,{"stream_name":"stdout","time":1693.917020059,"data":"selftest: PASS thinking: reasoning_content / content \n"}
+,{"stream_name":"stdout","time":1693.917023338,"data":"selftest: PASS thinking: stream keeps reasoning out of content \n"}
+,{"stream_name":"stdout","time":1693.917027803,"data":"selftest: PASS template \n"}
+,{"stream_name":"stdout","time":1693.917034775,"data":"selftest: ALL OK\n"}
+,{"stream_name":"stdout","time":1698.23195074,"data":"\n"}
+,{"stream_name":"stdout","time":1698.231975528,"data":"== 1. engine checks\n"}
+,{"stream_name":"stdout","time":1699.048707506,"data":"engine-check prompt: 164 tokens\n"}
+,{"stream_name":"stdout","time":1713.27070722,"data":"FAIL reference run (bonsai_pascal MTP):\n"}
+,{"stream_name":"stdout","time":1713.271877146,"data":"[bonsai] uploaded 8/32 layers\r[bonsai] uploaded 16/32 layers\r[bonsai] uploaded 24/32 layers\r[bonsai] uploaded 32/32 layers\r[bonsai] weights uploaded in 3.5 s (2.55 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":1713.271897371,"data":"[bonsai] MTP layer blk.32 uploaded in 0.3 s (0.26 GB), 2 drafts per pass\n"}
+,{"stream_name":"stdout","time":1713.271903267,"data":"[nvt] FAIL: run timed out: sem=1134 want 1135 GPGet=1135 GPPut=1135 (check: journalctl -k | grep Xid)\n"}
+,{"stream_name":"stdout","time":1742.280874164,"data":"  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384\n"}
+,{"stream_name":"stdout","time":1742.280902773,"data":"  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":1742.280909937,"data":"  engine: [serve] weights uploaded in 3.1 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":1742.280915717,"data":"  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass\n"}
+,{"stream_name":"stdout","time":1742.280920687,"data":"  engine: [serve] buffers 1.71 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.51 GB\n"}
+,{"stream_name":"stdout","time":1742.280944241,"data":"  engine: [serve] prefill pass of 16 tokens: 331 trunk launches\n"}
+,{"stream_name":"stdout","time":1742.280951222,"data":"  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192\n"}
+,{"stream_name":"stdout","time":1742.280961742,"data":"engine ready in 3.9 s: READY 248320 16384 3 1\n"}
+,{"stream_name":"stdout","time":1742.280966007,"data":"greedy: 164 prompt tokens in 495 ms (331 tok/s incl. first pass), 64 tokens in 755 ms after the first = 83.4 tok/s, 35 passes, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":1742.280970356,"data":"greedy ids: 760,324,55965,51624,14936,1024,494,279,17507,11,780,5888,77426,279,8981,10679,88663,2980,780,1111,80810,6316,279,12106,314,279,22353,290,10679,3559,13,1216,995,3481,264,16679,4464,11,264,85556,2624,4009,22690,13964,1472,279,8337,11,694,411,18085,6273,2599,1040,264,16679,321,777,1040,264,9403,13,561,3616\n"}
+,{"stream_name":"stdout","time":1742.280976854,"data":"PASS repeat request reuses the prompt  reused 163 (checkpoint)\n"}
+,{"stream_name":"stdout","time":1742.28100037,"data":"PASS repeat request: same ids  first diff at 64\n"}
+,{"stream_name":"stdout","time":1742.281006989,"data":"PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64\n"}
+,{"stream_name":"stdout","time":1742.281012979,"data":"host-picked: 74.1 tok/s, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":1742.281018787,"data":"PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)\n"}
+,{"stream_name":"stdout","time":1742.281024503,"data":"PASS checkpoint-reuse ids = cold ids  identical for 32/32\n"}
+,{"stream_name":"stdout","time":1742.281029458,"data":"prompt 208 tokens: cold 597 ms vs reused 162 ms\n"}
+,{"stream_name":"stdout","time":1742.281034352,"data":"PASS live-cache reuse  reused 239 of 244 (live)\n"}
+,{"stream_name":"stdout","time":1742.281042199,"data":"PASS live-reuse ids = cold ids  identical for 24/24\n"}
+,{"stream_name":"stdout","time":1742.281047421,"data":"prompt 244 tokens: cold 672 ms vs live reuse 52 ms\n"}
+,{"stream_name":"stdout","time":1742.281058389,"data":"  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384\n"}
+,{"stream_name":"stdout","time":1742.281062269,"data":"  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":1742.281076349,"data":"  engine: [serve] weights uploaded in 1.7 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":1742.281079306,"data":"  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass\n"}
+,{"stream_name":"stdout","time":1742.281083301,"data":"  engine: [serve] buffers 1.69 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.49 GB\n"}
+,{"stream_name":"stdout","time":1742.281086688,"data":"  engine: [serve] pushbuffer 26828 dwords, QMD pool 1297 KiB of 8192\n"}
+,{"stream_name":"stdout","time":1742.281105805,"data":"engine ready in 2.0 s: READY 248320 16384 3 1\n"}
+,{"stream_name":"stdout","time":1742.281110782,"data":"FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens\n"}
+,{"stream_name":"stdout","time":1742.281115524,"data":"prompt 2048 tokens cold: batched prefill 5829 ms (351 tok/s) vs 4-column passes 10548 ms (194 tok/s)\n"}
+,{"stream_name":"stdout","time":1742.281120472,"data":"ENGINE CHECKS: SOME FAILED\n"}
+,{"stream_name":"stdout","time":1742.288497301,"data":"\n"}
+,{"stream_name":"stdout","time":1742.288519,"data":"== 3. serve.py (MTP, ctx 16384)\n"}
+,{"stream_name":"stdout","time":1745.362959234,"data":"serve: 17:43:07 tokenizer: 248320 tokens, pre-tokenizer qwen35; chat template: GGUF chat template (jinja2)\n"}
+,{"stream_name":"stdout","time":1745.363005659,"data":"serve: 17:43:09 engine: [serve] weights uploaded in 1.7 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":1745.363012405,"data":"serve: 17:43:09 engine: [serve] buffers 1.71 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.51 GB\n"}
+,{"stream_name":"stdout","time":1745.363018381,"data":"serve: 17:43:09 engine ready: vocab 248320, ctx 16384, 3 columns per pass, MTP on\n"}
+,{"stream_name":"stdout","time":1747.472949668,"data":"chat: The sky appears blue because sunlight is made up of all colors of the rainbow, a | {\"prompt_n\": 23, \"prompt_ms\": 385.619, \"cache_n\": 0, \"predicted_n\": 90, \"predicted_ms\": 914.393, \"prompt_per_second\": 59.644363996587295, \"predicted_per_second\": 97.33232865955885, \"draft_n\": 78, \"dra\n"}
+,{"stream_name":"stdout","time":1748.630472886,"data":"chat: ```python def is_palindrome(s: str) -\u003e bool:     \"\"\"     Check if a given string | {\"prompt_n\": 30, \"prompt_ms\": 130.544, \"cache_n\": 0, \"predicted_n\": 128, \"predicted_ms\": 1015.783, \"prompt_per_second\": 229.80757445765408, \"predicted_per_second\": 125.02670353805881, \"draft_n\": 90, \"\n"}
+,{"stream_name":"stdout","time":1749.968903252,"data":"chat: Here are five European capitals along with one interesting fact about each:  1.  | {\"prompt_n\": 22, \"prompt_ms\": 124.984, \"cache_n\": 0, \"predicted_n\": 128, \"predicted_ms\": 1203.169, \"prompt_per_second\": 176.02253088395315, \"predicted_per_second\": 105.55458127661201, \"draft_n\": 106, \n"}
+,{"stream_name":"stdout","time":1762.253469848,"data":"needle 4000 7341-PELICAN 12.257880210876465\n"}
+,{"stream_name":"stdout","time":1791.792798069,"data":"needle 8000 7341-PELICAN 29.507812023162842\n"}
+,{"stream_name":"stdout","time":1862.634852634,"data":"needle 15000 7341-PELICAN 70.77127480506897\n"}
+,{"stream_name":"stdout","time":1875.252743168,"data":"json: True {   \"thought\": \"I need to create a Python file called roman.py that contains a function to_roman(n)  {\"prompt_n\": 50, \"prompt_ms\": 233.33, \"cache_n\": 0, \"predicted_n\": 1081, \"predicted_ms\": 11251.699, \"prompt_per_second\": 214.28877555393646, \"predicted_per_seco\n"}
+,{"stream_name":"stdout","time":1879.83033176,"data":"json: True {   \"thought\": \"The previous action successfully created the roman.py file with the to_roman functio {\"prompt_n\": 1105, \"prompt_ms\": 3522.119, \"cache_n\": 43, \"predicted_n\": 85, \"predicted_ms\": 1047.314, \"prompt_per_second\": 313.73159169238744, \"predicted_per_se\n"}
+,{"stream_name":"stdout","time":1881.152570753,"data":"json: True {   \"thought\": \"The task has been completed successfully. The roman.py file was created with the to_ {\"prompt_n\": 109, \"prompt_ms\": 415.277, \"cache_n\": 1141, \"predicted_n\": 84, \"predicted_ms\": 900.27, \"prompt_per_second\": 262.47540798069724, \"predicted_per_seco\n"}
+,{"stream_name":"stdout","time":1884.260222379,"data":"multi: {\"conv\": \"A\", \"turn\": 1, \"cache_n\": 0, \"prompt_tokens\": 180, \"prompt_ms\": 625.375, \"cold_prompt_ms\": 621.91, \"same_as_cold\": true}\n"}
+,{"stream_name":"stdout","time":1886.878178598,"data":"multi: {\"conv\": \"B\", \"turn\": 1, \"cache_n\": 148, \"prompt_tokens\": 174, \"prompt_ms\": 136.763, \"cold_prompt_ms\": 582.82, \"same_as_cold\": true}\n"}
+,{"stream_name":"stdout","time":1890.116837567,"data":"multi: {\"conv\": \"A\", \"turn\": 2, \"cache_n\": 148, \"prompt_tokens\": 280, \"prompt_ms\": 486.146, \"cold_prompt_ms\": 943.384, \"same_as_cold\": true}\n"}
+,{"stream_name":"stdout","time":1893.447678711,"data":"multi: {\"conv\": \"B\", \"turn\": 2, \"cache_n\": 148, \"prompt_tokens\": 275, \"prompt_ms\": 451.509, \"cold_prompt_ms\": 905.337, \"same_as_cold\": true}\n"}
+,{"stream_name":"stdout","time":1895.75486527,"data":"multi: {\"conv\": \"B\", \"turn\": 3, \"cache_n\": 268, \"prompt_tokens\": 375, \"prompt_ms\": 382.169, \"cold_prompt_ms\": 1225.042, \"same_as_cold\": true}\n"}
+,{"stream_name":"stdout","time":1899.979481164,"data":"\n"}
+,{"stream_name":"stdout","time":1899.979508996,"data":"== 4. compare\n"}
+,{"stream_name":"stdout","time":1899.979734458,"data":"\n"}
+,{"stream_name":"stdout","time":1899.979747117,"data":"===== SUMMARY (paste back from here) =====\n"}
+,{"stream_name":"stdout","time":1899.981933002,"data":"selftest: ALL OK\n"}
+,{"stream_name":"stdout","time":1899.981954657,"data":"FAIL reference run (bonsai_pascal MTP):\n"}
+,{"stream_name":"stdout","time":1899.981960069,"data":"greedy: 164 prompt tokens in 495 ms (331 tok/s incl. first pass), 64 tokens in 755 ms after the first = 83.4 tok/s, 35 passes, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":1899.981965342,"data":"PASS repeat request reuses the prompt  reused 163 (checkpoint)\n"}
+,{"stream_name":"stdout","time":1899.981970437,"data":"PASS repeat request: same ids  first diff at 64\n"}
+,{"stream_name":"stdout","time":1899.981975051,"data":"PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64\n"}
+,{"stream_name":"stdout","time":1899.981979956,"data":"host-picked: 74.1 tok/s, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":1899.981984184,"data":"PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)\n"}
+,{"stream_name":"stdout","time":1899.981988382,"data":"PASS checkpoint-reuse ids = cold ids  identical for 32/32\n"}
+,{"stream_name":"stdout","time":1899.981992626,"data":"prompt 208 tokens: cold 597 ms vs reused 162 ms\n"}
+,{"stream_name":"stdout","time":1899.981996722,"data":"PASS live-cache reuse  reused 239 of 244 (live)\n"}
+,{"stream_name":"stdout","time":1899.982001409,"data":"PASS live-reuse ids = cold ids  identical for 24/24\n"}
+,{"stream_name":"stdout","time":1899.982006045,"data":"prompt 244 tokens: cold 672 ms vs live reuse 52 ms\n"}
+,{"stream_name":"stdout","time":1899.982010861,"data":"FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens\n"}
+,{"stream_name":"stdout","time":1899.982015795,"data":"prompt 2048 tokens cold: batched prefill 5829 ms (351 tok/s) vs 4-column passes 10548 ms (194 tok/s)\n"}
+,{"stream_name":"stdout","time":1899.982020666,"data":"ENGINE CHECKS: SOME FAILED\n"}
+,{"stream_name":"stdout","time":1900.106075685,"data":"RESULT: FAIL (14 checks passed, 4 failed)   full log: /tmp/llmasm-src/bonsai/serve_runs/20261206T1742Z/run.log\n"}
+,{"stream_name":"stdout","time":1900.112603481,"data":"[1899 s] part 4 exit 1\n"}
+,{"stream_name":"stdout","time":1900.114252688,"data":"[1899 s] == PART 5: T4 tuning sweep\n"}
+,{"stream_name":"stdout","time":1900.936200076,"data":"long prompt: 311 tokens\n"}
+,{"stream_name":"stdout","time":1900.939239386,"data":"== round 1\n"}
+,{"stream_name":"stdout","time":1914.860714648,"data":"  dec_base done\n"}
+,{"stream_name":"stdout","time":1928.677321337,"data":"  dec_add_r2 done\n"}
+,{"stream_name":"stdout","time":1942.650858178,"data":"  dec_add_r1 done\n"}
+,{"stream_name":"stdout","time":1958.152098384,"data":"  dec_prep2_0 done\n"}
+,{"stream_name":"stdout","time":1973.70954847,"data":"  dec_prep2_4 done\n"}
+,{"stream_name":"stdout","time":1987.540243034,"data":"  dec_prep2_16 done\n"}
+,{"stream_name":"stdout","time":2001.168485909,"data":"  dec_nowfi done\n"}
+,{"stream_name":"stdout","time":2015.001983889,"data":"  dec_constinv done\n"}
+,{"stream_name":"stdout","time":2028.708931171,"data":"  dec_spin done\n"}
+,{"stream_name":"stdout","time":2043.624683655,"data":"  pre_pf16 done\n"}
+,{"stream_name":"stdout","time":2061.698510845,"data":"  pre_pf0 done\n"}
+,{"stream_name":"stdout","time":2076.773557464,"data":"  pre_pf8 done\n"}
+,{"stream_name":"stdout","time":2091.681995288,"data":"  pre_pf16_wr1 done\n"}
+,{"stream_name":"stdout","time":2106.548056657,"data":"  pre_pf16_wr2 done\n"}
+,{"stream_name":"stdout","time":2121.523608068,"data":"  pre_pf16_g0 done\n"}
+,{"stream_name":"stdout","time":2134.948203585,"data":"  pre_pf16_r4 done\n"}
+,{"stream_name":"stdout","time":2134.948244214,"data":"== round 2\n"}
+,{"stream_name":"stdout","time":2148.797081549,"data":"  dec_base done\n"}
+,{"stream_name":"stdout","time":2162.758388499,"data":"  dec_add_r2 done\n"}
+,{"stream_name":"stdout","time":2178.453943563,"data":"  dec_add_r1 done\n"}
+,{"stream_name":"stdout","time":2194.104228347,"data":"  dec_prep2_0 done\n"}
+,{"stream_name":"stdout","time":2209.691353708,"data":"  dec_prep2_4 done\n"}
+,{"stream_name":"stdout","time":2223.595365335,"data":"  dec_prep2_16 done\n"}
+,{"stream_name":"stdout","time":2238.850411712,"data":"  dec_nowfi done\n"}
+,{"stream_name":"stdout","time":2254.281176799,"data":"  dec_constinv done\n"}
+,{"stream_name":"stdout","time":2267.964323184,"data":"  dec_spin done\n"}
+,{"stream_name":"stdout","time":2282.954691134,"data":"  pre_pf16 done\n"}
+,{"stream_name":"stdout","time":2299.273383328,"data":"  pre_pf0 done\n"}
+,{"stream_name":"stdout","time":2312.739714907,"data":"  pre_pf8 done\n"}
+,{"stream_name":"stdout","time":2327.5511349,"data":"  pre_pf16_wr1 done\n"}
+,{"stream_name":"stdout","time":2340.794309905,"data":"  pre_pf16_wr2 done\n"}
+,{"stream_name":"stdout","time":2354.226688361,"data":"  pre_pf16_g0 done\n"}
+,{"stream_name":"stdout","time":2367.656019553,"data":"  pre_pf16_r4 done\n"}
+,{"stream_name":"stdout","time":2367.760563972,"data":"== T4 tuning sweep (median over runs 2-3 of each launch, all rounds)\n"}
+,{"stream_name":"stdout","time":2367.76061744,"data":"dec_add_r1             nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.76062487,"data":"dec_add_r2             nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.76063513,"data":"dec_base               nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760638516,"data":"dec_constinv           nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760651774,"data":"dec_nowfi              nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760654506,"data":"dec_prep2_0            nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760656932,"data":"dec_prep2_16           nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760659546,"data":"dec_prep2_4            nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760662028,"data":"dec_spin               nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760664501,"data":"pre_pf0                nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760666901,"data":"pre_pf16               nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760669376,"data":"pre_pf16_g0            nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.76067176,"data":"pre_pf16_r4            nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760674232,"data":"pre_pf16_wr1           nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760676654,"data":"pre_pf16_wr2           nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.760679088,"data":"pre_pf8                nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":2367.778082282,"data":"[2367 s] part 5 exit 0\n"}
+,{"stream_name":"stdout","time":2367.779890965,"data":"[2367 s] == PART 6a: Bonsai-27B Q2_0, token 0 per layer vs the fp32 NumPy reference\n"}
+,{"stream_name":"stdout","time":2367.789646847,"data":"model: /tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf\n"}
+,{"stream_name":"stdout","time":2367.789665195,"data":"fork: not found\n"}
+,{"stream_name":"stdout","time":2367.834730364,"data":"Tesla T4, 0 MiB, 15360 MiB, 300 MHz, 405 MHz, 20.43 W\n"}
+,{"stream_name":"stdout","time":2367.846694031,"data":"Tesla T4, 0 MiB, 15360 MiB, 300 MHz, 405 MHz, 11.44 W\n"}
+,{"stream_name":"stdout","time":2370.505935136,"data":"prompt: \"The capital of France is\" -\u003e 760,6511,314,9338,369\n"}
+,{"stream_name":"stdout","time":2381.3096871,"data":"[bonsai] 64 layers, D 5120, F 17408, attn 24/4 x 256 (rot 64), ssm conv 4 inner 6144 state 128 heads v48/k16, vocab 248320\n"}
+,{"stream_name":"stdout","time":2381.309711909,"data":"[bonsai] prism.hadamard: version 1, block 1024, signs explicit (3 widths), tied_output 0, gdn_v_grouped 1\n"}
+,{"stream_name":"stdout","time":2381.309717083,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":2381.309721841,"data":"[bonsai] weights uploaded in 9.6 s (7.66 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":2381.309725701,"data":"[bonsai] pushbuffer variant 'noconstinv': 0 waits removed, 644 QMDs patched\n"}
+,{"stream_name":"stdout","time":2381.309729351,"data":"[bonsai] token pushbuffer: 644 launches, 3864 dwords; QMD pool 483 KiB\n"}
+,{"stream_name":"stdout","time":2381.309733452,"data":"[bonsai] position 4 argmax 11751; dumped x after embedding + 64 layers to /tmp/llmasm-src/bonsai/bonsai_dump.bin\n"}
+,{"stream_name":"stdout","time":3221.031762602,"data":"position 4 (after 4 earlier tokens): reference argmax 11751 (gap 4.122), GPU argmax 11751\n"}
+,{"stream_name":"stdout","time":3221.031821835,"data":"  embedding              rel err   0.0000  |x| gpu     0.900 ref     0.900\n"}
+,{"stream_name":"stdout","time":3221.031837584,"data":"  deltanet  layer  0     rel err   0.0011  |x| gpu     7.965 ref     7.967\n"}
+,{"stream_name":"stdout","time":3221.031841497,"data":"  deltanet  layer  1     rel err   0.0012  |x| gpu    10.757 ref    10.758\n"}
+,{"stream_name":"stdout","time":3221.031845023,"data":"  deltanet  layer  2     rel err   0.0021  |x| gpu    11.359 ref    11.361\n"}
+,{"stream_name":"stdout","time":3221.031848592,"data":"  attention layer  3     rel err   0.0018  |x| gpu    16.806 ref    16.812\n"}
+,{"stream_name":"stdout","time":3221.031852148,"data":"  deltanet  layer  4     rel err   0.0017  |x| gpu    19.101 ref    19.094\n"}
+,{"stream_name":"stdout","time":3221.031855689,"data":"  deltanet  layer  5     rel err   0.0020  |x| gpu    21.190 ref    21.186\n"}
+,{"stream_name":"stdout","time":3221.03185919,"data":"  deltanet  layer  6     rel err   0.0036  |x| gpu    22.615 ref    22.605\n"}
+,{"stream_name":"stdout","time":3221.031862795,"data":"  attention layer  7     rel err   0.0033  |x| gpu    28.301 ref    28.298\n"}
+,{"stream_name":"stdout","time":3221.031866287,"data":"  deltanet  layer  8     rel err   0.0032  |x| gpu    32.892 ref    32.890\n"}
+,{"stream_name":"stdout","time":3221.031869866,"data":"  deltanet  layer  9     rel err   0.0036  |x| gpu    36.240 ref    36.262\n"}
+,{"stream_name":"stdout","time":3221.031873352,"data":"  deltanet  layer 10     rel err   0.0040  |x| gpu    37.151 ref    37.157\n"}
+,{"stream_name":"stdout","time":3221.031876916,"data":"  attention layer 11     rel err   0.0040  |x| gpu    41.893 ref    41.879\n"}
+,{"stream_name":"stdout","time":3221.031880394,"data":"  deltanet  layer 12     rel err   0.0043  |x| gpu    44.525 ref    44.525\n"}
+,{"stream_name":"stdout","time":3221.031883916,"data":"  deltanet  layer 13     rel err   0.0046  |x| gpu    46.515 ref    46.508\n"}
+,{"stream_name":"stdout","time":3221.031887484,"data":"  deltanet  layer 14     rel err   0.0048  |x| gpu    49.109 ref    49.101\n"}
+,{"stream_name":"stdout","time":3221.031891054,"data":"  attention layer 15     rel err   0.0048  |x| gpu    53.175 ref    53.156\n"}
+,{"stream_name":"stdout","time":3221.031894532,"data":"  deltanet  layer 16     rel err   0.0050  |x| gpu    55.295 ref    55.269\n"}
+,{"stream_name":"stdout","time":3221.031898058,"data":"  deltanet  layer 17     rel err   0.0051  |x| gpu    57.128 ref    57.098\n"}
+,{"stream_name":"stdout","time":3221.031901567,"data":"  deltanet  layer 18     rel err   0.0054  |x| gpu    59.768 ref    59.739\n"}
+,{"stream_name":"stdout","time":3221.031905131,"data":"  attention layer 19     rel err   0.0060  |x| gpu    55.246 ref    55.256\n"}
+,{"stream_name":"stdout","time":3221.031908633,"data":"  deltanet  layer 20     rel err   0.0066  |x| gpu    53.207 ref    53.216\n"}
+,{"stream_name":"stdout","time":3221.031912132,"data":"  deltanet  layer 21     rel err   0.0066  |x| gpu    58.491 ref    58.507\n"}
+,{"stream_name":"stdout","time":3221.031915662,"data":"  deltanet  layer 22     rel err   0.0066  |x| gpu    59.622 ref    59.647\n"}
+,{"stream_name":"stdout","time":3221.031919173,"data":"  attention layer 23     rel err   0.0072  |x| gpu    57.858 ref    57.885\n"}
+,{"stream_name":"stdout","time":3221.031922712,"data":"  deltanet  layer 24     rel err   0.0072  |x| gpu    60.374 ref    60.437\n"}
+,{"stream_name":"stdout","time":3221.031927302,"data":"  deltanet  layer 25     rel err   0.0072  |x| gpu    64.358 ref    64.429\n"}
+,{"stream_name":"stdout","time":3221.031930873,"data":"  deltanet  layer 26     rel err   0.0070  |x| gpu    69.725 ref    69.797\n"}
+,{"stream_name":"stdout","time":3221.031934379,"data":"  attention layer 27     rel err   0.0076  |x| gpu    66.146 ref    66.203\n"}
+,{"stream_name":"stdout","time":3221.031941418,"data":"  deltanet  layer 28     rel err   0.0077  |x| gpu    67.140 ref    67.169\n"}
+,{"stream_name":"stdout","time":3221.031945011,"data":"  deltanet  layer 29     rel err   0.0078  |x| gpu    69.106 ref    69.132\n"}
+,{"stream_name":"stdout","time":3221.031948525,"data":"  deltanet  layer 30     rel err   0.0074  |x| gpu    75.609 ref    75.655\n"}
+,{"stream_name":"stdout","time":3221.031952008,"data":"  attention layer 31     rel err   0.0077  |x| gpu    74.913 ref    74.954\n"}
+,{"stream_name":"stdout","time":3221.031955516,"data":"  deltanet  layer 32     rel err   0.0077  |x| gpu    74.697 ref    74.715\n"}
+,{"stream_name":"stdout","time":3221.031959027,"data":"  deltanet  layer 33     rel err   0.0075  |x| gpu    74.780 ref    74.793\n"}
+,{"stream_name":"stdout","time":3221.031962537,"data":"  deltanet  layer 34     rel err   0.0073  |x| gpu    77.553 ref    77.598\n"}
+,{"stream_name":"stdout","time":3221.031969448,"data":"  attention layer 35     rel err   0.0074  |x| gpu    77.739 ref    77.779\n"}
+,{"stream_name":"stdout","time":3221.03197318,"data":"  deltanet  layer 36     rel err   0.0073  |x| gpu    78.635 ref    78.668\n"}
+,{"stream_name":"stdout","time":3221.031976756,"data":"  deltanet  layer 37     rel err   0.0070  |x| gpu    82.777 ref    82.784\n"}
+,{"stream_name":"stdout","time":3221.031980252,"data":"  deltanet  layer 38     rel err   0.0068  |x| gpu    84.062 ref    84.077\n"}
+,{"stream_name":"stdout","time":3221.031983768,"data":"  attention layer 39     rel err   0.0069  |x| gpu    82.323 ref    82.325\n"}
+,{"stream_name":"stdout","time":3221.031987274,"data":"  deltanet  layer 40     rel err   0.0067  |x| gpu    81.917 ref    81.897\n"}
+,{"stream_name":"stdout","time":3221.031990794,"data":"  deltanet  layer 41     rel err   0.0067  |x| gpu    82.268 ref    82.246\n"}
+,{"stream_name":"stdout","time":3221.031994293,"data":"  deltanet  layer 42     rel err   0.0067  |x| gpu    85.393 ref    85.364\n"}
+,{"stream_name":"stdout","time":3221.031997776,"data":"  attention layer 43     rel err   0.0070  |x| gpu    83.200 ref    83.175\n"}
+,{"stream_name":"stdout","time":3221.032001284,"data":"  deltanet  layer 44     rel err   0.0070  |x| gpu    83.640 ref    83.611\n"}
+,{"stream_name":"stdout","time":3221.032004782,"data":"  deltanet  layer 45     rel err   0.0070  |x| gpu    85.895 ref    85.858\n"}
+,{"stream_name":"stdout","time":3221.032008296,"data":"  deltanet  layer 46     rel err   0.0070  |x| gpu    88.561 ref    88.543\n"}
+,{"stream_name":"stdout","time":3221.03201179,"data":"  attention layer 47     rel err   0.0071  |x| gpu    90.360 ref    90.358\n"}
+,{"stream_name":"stdout","time":3221.032015291,"data":"  deltanet  layer 48     rel err   0.0072  |x| gpu    92.156 ref    92.173\n"}
+,{"stream_name":"stdout","time":3221.032018807,"data":"  deltanet  layer 49     rel err   0.0072  |x| gpu    94.692 ref    94.723\n"}
+,{"stream_name":"stdout","time":3221.03202232,"data":"  deltanet  layer 50     rel err   0.0071  |x| gpu   101.475 ref   101.526\n"}
+,{"stream_name":"stdout","time":3221.032025822,"data":"  attention layer 51     rel err   0.0071  |x| gpu   111.120 ref   111.213\n"}
+,{"stream_name":"stdout","time":3221.032029756,"data":"  deltanet  layer 52     rel err   0.0068  |x| gpu   120.051 ref   120.132\n"}
+,{"stream_name":"stdout","time":3221.032033295,"data":"  deltanet  layer 53     rel err   0.0068  |x| gpu   129.783 ref   129.884\n"}
+,{"stream_name":"stdout","time":3221.03203683,"data":"  deltanet  layer 54     rel err   0.0066  |x| gpu   142.156 ref   142.246\n"}
+,{"stream_name":"stdout","time":3221.032040355,"data":"  attention layer 55     rel err   0.0067  |x| gpu   155.172 ref   155.293\n"}
+,{"stream_name":"stdout","time":3221.032046344,"data":"  deltanet  layer 56     rel err   0.0068  |x| gpu   162.349 ref   162.472\n"}
+,{"stream_name":"stdout","time":3221.03204992,"data":"  deltanet  layer 57     rel err   0.0067  |x| gpu   179.109 ref   179.185\n"}
+,{"stream_name":"stdout","time":3221.0320535,"data":"  deltanet  layer 58     rel err   0.0063  |x| gpu   200.046 ref   200.048\n"}
+,{"stream_name":"stdout","time":3221.032057012,"data":"  attention layer 59     rel err   0.0067  |x| gpu   211.659 ref   211.691\n"}
+,{"stream_name":"stdout","time":3221.032060534,"data":"  deltanet  layer 60     rel err   0.0064  |x| gpu   234.123 ref   234.172\n"}
+,{"stream_name":"stdout","time":3221.032064069,"data":"  deltanet  layer 61     rel err   0.0063  |x| gpu   265.691 ref   265.802\n"}
+,{"stream_name":"stdout","time":3221.032067549,"data":"  deltanet  layer 62     rel err   0.0061  |x| gpu   309.372 ref   309.481\n"}
+,{"stream_name":"stdout","time":3221.032071127,"data":"  attention layer 63     rel err   0.0045  |x| gpu   518.891 ref   519.362\n"}
+,{"stream_name":"stdout","time":3221.03207465,"data":"worst layer rel err 0.0078 (tolerance 0.01)\n"}
+,{"stream_name":"stdout","time":3221.032078146,"data":"LAYERS OK\n"}
+,{"stream_name":"stdout","time":3221.212519999,"data":"[3220 s] part 6a exit 0\n"}
+,{"stream_name":"stdout","time":3221.214710978,"data":"[3220 s] == PART 6b: Bonsai-27B Q2_0 vs llama.cpp\n"}
+,{"stream_name":"stdout","time":3247.750390512,"data":"[bonsai] weights uploaded in 10.5 s (7.66 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":3247.750430557,"data":"[bonsai] run 1: host: prompt 5.4 us active (0.00% of wall), CPU 6% of a core; decode 1.03 us/token active (0.00%), CPU 6% of a core (NVP_WAIT_US=50)\n"}
+,{"stream_name":"stdout","time":3247.750436283,"data":"[bonsai] run 1: decode 128 tokens: 4738.69 ms (27.01 tok/s, 37021.0 us/token)\n"}
+,{"stream_name":"stdout","time":3247.750440499,"data":"[nvt] FAIL: run timed out: sem=2768 want 2902 GPGet=3035 GPPut=3035 (check: journalctl -k | grep Xid)\n"}
+,{"stream_name":"stdout","time":3247.752574864,"data":"[3247 s] part 6b exit 0\n"}
+,{"stream_name":"stdout","time":3247.816229689,"data":"0, 585 MHz, 405 MHz, 42, 18.36 W\n"}
+,{"stream_name":"stdout","time":3247.828801415,"data":"1, 300 MHz, 405 MHz, 37, 10.15 W\n"}
+,{"stream_name":"stdout","time":3247.838336192,"data":"\n"}
+,{"stream_name":"stdout","time":3247.838365091,"data":"== BUNDLE SUMMARY (exit codes; - = not run): qwen3 1 | 9B 0 | MTP 1 | server 1 | tuning 0 | 27B layers 0 | 27B bench 0\n"}
+,{"stream_name":"stdout","time":3247.841293727,"data":"== fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)\n"}
+,{"stream_name":"stdout","time":3247.841309762,"data":"K3: at least one step failed (see above)\n"}
+,{"stream_name":"stdout","time":3247.84131602,"data":"FAIL reference run (bonsai_pascal MTP):\n"}
+,{"stream_name":"stdout","time":3247.841319784,"data":"PASS repeat request reuses the prompt  reused 163 (checkpoint)\n"}
+,{"stream_name":"stdout","time":3247.841323301,"data":"PASS repeat request: same ids  first diff at 64\n"}
+,{"stream_name":"stdout","time":3247.841326693,"data":"PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64\n"}
+,{"stream_name":"stdout","time":3247.841330195,"data":"PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)\n"}
+,{"stream_name":"stdout","time":3247.841333629,"data":"PASS checkpoint-reuse ids = cold ids  identical for 32/32\n"}
+,{"stream_name":"stdout","time":3247.841336963,"data":"PASS live-cache reuse  reused 239 of 244 (live)\n"}
+,{"stream_name":"stdout","time":3247.841340159,"data":"PASS live-reuse ids = cold ids  identical for 24/24\n"}
+,{"stream_name":"stdout","time":3247.841358892,"data":"FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens\n"}
+,{"stream_name":"stdout","time":3247.841361694,"data":"FAIL reference run (bonsai_pascal MTP):\n"}
+,{"stream_name":"stdout","time":3247.841363902,"data":"PASS repeat request reuses the prompt  reused 163 (checkpoint)\n"}
+,{"stream_name":"stdout","time":3247.841366189,"data":"PASS repeat request: same ids  first diff at 64\n"}
+,{"stream_name":"stdout","time":3247.841368704,"data":"PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64\n"}
+,{"stream_name":"stdout","time":3247.84137102,"data":"PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)\n"}
+,{"stream_name":"stdout","time":3247.84137334,"data":"PASS checkpoint-reuse ids = cold ids  identical for 32/32\n"}
+,{"stream_name":"stdout","time":3247.841376344,"data":"PASS live-cache reuse  reused 239 of 244 (live)\n"}
+,{"stream_name":"stdout","time":3247.84137859,"data":"PASS live-reuse ids = cold ids  identical for 24/24\n"}
+,{"stream_name":"stdout","time":3247.841380844,"data":"FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens\n"}
+,{"stream_name":"stdout","time":3247.841383522,"data":"RESULT: FAIL (14 checks passed, 4 failed)   full log: /tmp/llmasm-src/bonsai/serve_runs/20261206T1742Z/run.log\n"}
+,{"stream_name":"stdout","time":3247.841385875,"data":"dec_add_r1             nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841388163,"data":"dec_add_r2             nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841390491,"data":"dec_base               nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841392734,"data":"dec_constinv           nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841394981,"data":"dec_nowfi              nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841397301,"data":"dec_prep2_0            nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841399552,"data":"dec_prep2_16           nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841401877,"data":"dec_prep2_4            nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841404731,"data":"dec_spin               nan tok/s decode      n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841407104,"data":"pre_pf0                nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841409354,"data":"pre_pf16               nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841411601,"data":"pre_pf16_g0            nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841413946,"data":"pre_pf16_r4            nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841416245,"data":"pre_pf16_wr1           nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841418502,"data":"pre_pf16_wr2           nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841420776,"data":"pre_pf8                nan ms prompt         n/a vs default  ids DIFFER  FAIL x4\n"}
+,{"stream_name":"stdout","time":3247.841423054,"data":"worst layer rel err 0.0078 (tolerance 0.01)\n"}
+,{"stream_name":"stdout","time":3247.841425294,"data":"LAYERS OK\n"}
+,{"stream_name":"stdout","time":3247.842237267,"data":"entry exit code 1\n"}
+,{"stream_name":"stderr","time":3250.000152065,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":3250.00017614,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":3250.254442782,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":3250.254465777,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":3251.798016892,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":3252.759303462,"data":"[NbConvertApp] Writing 909928 bytes to __results__.html\n"}
+]

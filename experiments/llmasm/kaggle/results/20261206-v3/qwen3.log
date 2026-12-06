@@ -1,0 +1,104 @@
+0, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W
+1, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W
+== download model
+-rw-r--r-- 1 root root 639446688 Dec  6 17:14 /tmp/k3/Qwen3-0.6B-Q8_0.gguf
+took 6 s
+== build llama.cpp b12021 for sm_75 in the background
+libcuda for linking: /usr/local/nvidia/lib64/libcuda.so.1
+== build our engine
+== our engine: unit tests (quant kernels under QMD variants, ids/warp probes)
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[unit] regs: k_quant 13, k_swiglu_q 16, k_rmsnorm_q 39; crs 0/0/0
+[unit] k_quant n=2048 baseline bx256 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx128 (16 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx64 (32 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx32 (64 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 resume (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 regs32 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 regs64 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 sequential (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 resume+regs32+seq (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[probe]  1 CTAs x 256  t_ids           0 bad of 256
+[probe]  1 CTAs x 256  t_wmax          0 bad of 256
+[unit] probe t_quant_mem 1 x 256       0 bad elements,   0 bad blocks of 8
+[probe]  1 CTAs x 256  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 1 x 256       0 bad elements,   0 bad blocks of 8
+[probe]  8 CTAs x 256  t_ids           0 bad of 2048
+[probe]  8 CTAs x 256  t_wmax          0 bad of 2048
+[unit] probe t_quant_mem 8 x 256       0 bad elements,   0 bad blocks of 64
+[probe]  8 CTAs x 256  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 8 x 256       0 bad elements,   0 bad blocks of 64
+[probe] 64 CTAs x  32  t_ids           0 bad of 2048
+[probe] 64 CTAs x  32  t_wmax          0 bad of 2048
+[unit] probe t_quant_mem 64 x 32       0 bad elements,   0 bad blocks of 64
+[probe] 64 CTAs x  32  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 64 x 32       0 bad elements,   0 bad blocks of 64
+[unit] k_swiglu_q n=3072 (12 CTAs)     0 bad elements,   0 bad blocks of 96
+[unit] k_rmsnorm_q n=1024 (1 CTA)      0 bad elements,   0 bad blocks of 32
+== waiting for the llama.cpp build
+gmake[2]: *** Waiting for unfinished jobs....
+gmake[1]: *** [CMakeFiles/Makefile2:3390: tools/server/CMakeFiles/llama-server.dir/rule] Error 2
+gmake: *** [Makefile:858: llama-server] Error 2
+prompt: Once upon a time, in a small village by the sea,
+prompt tokens: 12522,5193,264,882,11,304,264,2613,14126,553,279,9396,11
+== our engine: 3 run(s), 128 tokens
+exit 0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 2.0 s (staging writes 0.2 s, copy kernel waits 0.1 s, rest 1.7 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 391.42 ms (33.2 tok/s, token by token)
+[qwen3] decode 128 tokens: 465.15 ms (275.18 tok/s, 3634.0 us/token)
+exit 0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 0.4 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 42.71 ms (304.4 tok/s, token by token)
+[qwen3] decode 128 tokens: 459.22 ms (278.74 tok/s, 3587.6 us/token)
+exit 0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 0.4 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 42.77 ms (304.0 tok/s, token by token)
+[qwen3] decode 128 tokens: 459.77 ms (278.40 tok/s, 3591.9 us/token)
+== our text
+ there was a young girl named Lila who lived in a cottage with her mother and father. The village was known for its beautiful gardens and a friendly community. One day, a storm came and the village was flooded. The floodwaters rose quickly and the village was completely submerged. The floodwaters were so high that they could not be easily removed, and the villagers were in danger of drowning. The village had no water supply, and the only way to get water was to use the boats that were used to transport goods and people. The boats were old and had no water tanks, so they were unable to carry water. The villagers were
+
+llama.cpp build failed:
+      pwa-192x192.png
+      pwa-512x512.png
+      pwa-64x64.png
+      recommended-mcp/context7.png
+      recommended-mcp/exa-dark.svg
+      recommended-mcp/exa-light.svg
+      recommended-mcp/github-dark.png
+      recommended-mcp/github-light.png
+      recommended-mcp/huggingface.ico
+      service-worker.js
+      sw.js
+
+  UI: missing required asset(s):
+
+      bundle[hash].js
+      bundle[hash].css
+      workbox[hash].js
+
+  UI: hint: try cleaning your build directory:
+  /tmp/k3/llama.cpp/build/tools/ui/dist
+Call Stack (most recent call first):
+  /tmp/k3/llama.cpp/scripts/ui-assets.cmake:196 (ui_validate_assets)
+  /tmp/k3/llama.cpp/scripts/ui-assets.cmake:592 (emit_files)
+
+
+gmake[3]: *** [tools/ui/CMakeFiles/llama-ui-assets.dir/build.make:71: tools/ui/CMakeFiles/llama-ui-assets] Error 1
+gmake[2]: *** [CMakeFiles/Makefile2:3139: tools/ui/CMakeFiles/llama-ui-assets.dir/all] Error 2
+gmake[2]: *** Waiting for unfinished jobs....
+gmake[1]: *** [CMakeFiles/Makefile2:3390: tools/server/CMakeFiles/llama-server.dir/rule] Error 2
+gmake: *** [Makefile:858: llama-server] Error 2
+== fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)
+0, 300 MHz, 405 MHz, 40, 10.05 W
+1, 300 MHz, 405 MHz, 37, 10.06 W
+K3: at least one step failed (see above)

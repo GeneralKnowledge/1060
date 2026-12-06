@@ -1,0 +1,30 @@
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 3.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] buffers 1.71 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.51 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.9 s: READY 248320 16384 3 1
+greedy: 164 prompt tokens in 495 ms (331 tok/s incl. first pass), 64 tokens in 755 ms after the first = 83.4 tok/s, 35 passes, drafts accepted 30/68
+greedy ids: 760,324,55965,51624,14936,1024,494,279,17507,11,780,5888,77426,279,8981,10679,88663,2980,780,1111,80810,6316,279,12106,314,279,22353,290,10679,3559,13,1216,995,3481,264,16679,4464,11,264,85556,2624,4009,22690,13964,1472,279,8337,11,694,411,18085,6273,2599,1040,264,16679,321,777,1040,264,9403,13,561,3616
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.1 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 597 ms vs reused 162 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 672 ms vs live reuse 52 ms
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 16384
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] buffers 1.69 GB (KV 1.21 GB for 16384 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.49 GB
+  engine: [serve] pushbuffer 26828 dwords, QMD pool 1297 KiB of 8192
+engine ready in 2.0 s: READY 248320 16384 3 1
+FAIL batched-prefill ids = 4-column prompt pass ids  identical for 7/32 after 2048 prompt tokens
+prompt 2048 tokens cold: batched prefill 5829 ms (351 tok/s) vs 4-column passes 10548 ms (194 tok/s)
+ENGINE CHECKS: SOME FAILED

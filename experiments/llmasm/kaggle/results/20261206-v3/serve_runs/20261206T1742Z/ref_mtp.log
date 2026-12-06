@@ -1,0 +1,6 @@
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers[bonsai] uploaded 16/32 layers[bonsai] uploaded 24/32 layers[bonsai] uploaded 32/32 layers[bonsai] weights uploaded in 3.5 s (2.55 GB on the GPU)
+[bonsai] MTP layer blk.32 uploaded in 0.3 s (0.26 GB), 2 drafts per pass
+[nvt] FAIL: run timed out: sem=1134 want 1135 GPGet=1135 GPPut=1135 (check: journalctl -k | grep Xid)

@@ -71,11 +71,12 @@ static void ptq1_repack_par(const u8 *src, u8 *dst, u64 nblk) {
     }
     for (int t = 0; t < k; t++) pthread_join(th[t], NULL);
 }
-// BONSAI_GPU_REPACK=1: copy the GGUF's raw blocks into the staging buffer and let the GPU repack them
-// (k_ptq1_repack, same bytes; 13.4 GB/s on the laptop) instead of the CPU repack. Opt-in until measured end to end.
+// BONSAI_GPU_REPACK=1 (default since 2026-12-06): copy the GGUF's raw blocks into the staging buffer and let the GPU
+// repack them (k_ptq1_repack, 14.4 GB/s) instead of the CPU repack. Laptop: same bytes on every path (VRAM hash), server
+// ids 48/48 exact vs bonsai_pascal; warm 27B weight upload 23.2 s (4-thread CPU repack) -> 3.5 s. 0 = CPU repack.
 static int PTQ1_GPU_REPACK = -1; static u64 PTQ1_TABS_VA;
 static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
-    if (PTQ1_GPU_REPACK < 0) PTQ1_GPU_REPACK = getenv("BONSAI_GPU_REPACK") && atoi(getenv("BONSAI_GPU_REPACK"));
+    if (PTQ1_GPU_REPACK < 0) PTQ1_GPU_REPACK = getenv("BONSAI_GPU_REPACK") ? atoi(getenv("BONSAI_GPU_REPACK")) != 0 : 1;
     if (PTQ1_GPU_REPACK && !PTQ1_TABS_VA) {
         u8 tabs[336] = {0}; memcpy(tabs, PTQ1_ENC5, 243); memcpy(tabs + 243, PTQ1_ENC4, 81);
         PTQ1_TABS_VA = nvp_vram(4096); copy_to_gpu(PTQ1_TABS_VA, tabs, 336);

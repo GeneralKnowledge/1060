@@ -12,7 +12,7 @@
 #                     threads; GPU pulls repacked data from pinned RAM; GPU does the repack; transfer-only ceiling),
 #                     all checked to put the same bytes in VRAM; then again after reading the 9B GGUF (page-cache pressure)
 # STAGES="ref serve serve2 load" picks stages (default all).
-#   3. SERVE2 (~4 min) token-by-token prompts (BONSAI_PREFILL=0), weights repacked by the GPU (BONSAI_GPU_REPACK=1),
+#   3. SERVE2 (~4 min) token-by-token prompts (BONSAI_PREFILL=0), weights repacked by the CPU (BONSAI_GPU_REPACK=0, the old path),
 #                     ctx 1024, one checkpoint: A/B again + E checkpoint restore (state parity after a restore)
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -58,7 +58,7 @@ fi
 if [[ " $STAGES " == *" serve2 "* ]]; then
 echo; echo "===== [$(ts)] 3. SERVE2: token-by-token prompts, fp32 KV, ctx 2048, 1 checkpoint ====="
 gpu_wait; vmon serve2
-BONSAI_GPU_REPACK=1 BONSAI_PREFILL=0 BONSAI_NCK=1 timeout 900 python3 "$HERE/serve27_check.py" "$MODEL" "$HERE/bonsai_kernels.cubin" --ctx 1024 \
+BONSAI_GPU_REPACK=0 BONSAI_PREFILL=0 BONSAI_NCK=1 timeout 900 python3 "$HERE/serve27_check.py" "$MODEL" "$HERE/bonsai_kernels.cubin" --ctx 1024 \
     --ref "$REF" --ck --log "$OUT/serve2_engine.log" --json "$OUT/serve2.json"; echo "serve27_check exit $?"
 vpeak serve2
 grep -E 'DIE|error|refus|fault' "$OUT/serve2_engine.log" | head -5

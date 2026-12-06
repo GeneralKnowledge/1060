@@ -979,21 +979,43 @@ int main(int argc, char **argv) {
     PC.st_va = st_va;
     // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
     u64 kv_tok = (u64)(L - NREC + (MTP ? 1 : 0)) * 2 * KV * HD * (KV16 ? 2 : 4), att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;
+    u32 nkv = L - NREC + (MTP ? 1 : 0);
     if (!MAXCTX) {
+        // auto (2026-12-06 laptop: sizing from nvidia-smi alone left ~15 MiB too little and the 32 per-layer KV
+        // allocations failed part-way): estimate from nvidia-smi, then ONE allocation holding every
+        // context-sized buffer, retried 256 positions smaller until the driver grants it
         double used = smi_used_mib(), tot = smi_total_mib();
         u64 reserve = getenv("BONSAI_VRAM_RESERVE_MB") ? strtoull(getenv("BONSAI_VRAM_RESERVE_MB"), NULL, 10) : 64;
-        if (used < 0 || tot <= 0) { MAXCTX = 4096; printf("[serve] max_ctx auto: nvidia-smi unavailable, using %u\n", MAXCTX); }
-        else {
+        u64 c = 4096;
+        if (used >= 0 && tot > 0) {
             double avail = (tot - used - reserve) * 1048576.0;
-            u64 c = avail > 0 ? (u64)(avail / (kv_tok + att_tok)) : 0;
-            c &= ~255ull; if (c > 4095ull * 256) c = 4095ull * 256;
-            if (c < 256) DIE("max_ctx auto: only %.0f MiB of VRAM left (%.0f used of %.0f, %llu MiB reserve)", avail / 1048576.0, used, tot, (unsigned long long)reserve);
-            MAXCTX = (u32)c;
-            printf("[serve] max_ctx auto: %u positions (%.0f of %.0f MiB used before the KV cache, %llu MiB kept free, %.1f KiB per position)\n",
-                   MAXCTX, used, tot, (unsigned long long)reserve, (kv_tok + att_tok) / 1024.0);
+            c = avail > 0 ? (u64)(avail / (kv_tok + att_tok)) : 0;
+        } else printf("[serve] max_ctx auto: nvidia-smi unavailable, trying from 4096\n");
+        c &= ~255ull; if (c > 4095ull * 256) c = 4095ull * 256;
+        u64 A4 = 4096, va = 0, sz = 0, tried = 0;
+        #define AL(x) (((x) + A4 - 1) & ~(A4 - 1))
+        for (; c >= 256; c -= 256, tried++) {
+            u64 kl = c * KV * HD * (KV16 ? 2 : 4), ns = c / ATT_S_HOST;
+            sz = AL(kl) * 2 * nkv + AL((u64)TA * H * ns * 8) + AL((u64)TA * H * ns * HD * 4) + 2 * AL(4 * (c + 16));
+            nvp_vram_tag("KV cache");
+            va = gpu_alloc(sz, 0, 0, 0, 0, NULL);
+            if (va) break;
         }
-        NS = MAXCTX / ATT_S_HOST;
-    }
+        if (!va) DIE("max_ctx auto: no VRAM for even 256 positions (%.0f of %.0f MiB used)", used, tot);
+        MAXCTX = (u32)c; NS = MAXCTX / ATT_S_HOST; vb += sz;
+        printf("[serve] max_ctx auto: %u positions (%.0f of %.0f MiB used before the KV cache, %llu MiB kept free, %.1f KiB per position; %llu smaller tries)\n",
+               MAXCTX, used, tot, (unsigned long long)reserve, (kv_tok + att_tok) / 1024.0, (unsigned long long)tried);
+        PB.n = 0; zero_gpu(va, sz & ~15ull);
+        kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
+        u64 o = va;
+        for (u32 i = 0; i < L - NREC; i++) { KC[i] = o; o += AL(kvl); VC[i] = o; o += AL(kvl); }
+        if (MTP) { mkc = o; o += AL(kvl); mvc = o; o += AL(kvl); }
+        pml = o; o += AL((u64)TA * H * NS * 8); pacc = o; o += AL((u64)TA * H * NS * HD * 4);
+        hst->prompt_va = o; o += AL(4ull * (MAXCTX + 16)); hst->out_va = o; o += AL(4ull * (MAXCTX + 16));
+        #undef AL
+        nvp_vram_tag("other");
+        seq = calloc(MAXCTX + 16, 4);
+    } else {
     kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
     nvp_vram_tag("KV cache");
     for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
@@ -1001,9 +1023,10 @@ int main(int argc, char **argv) {
     nvp_vram_tag("attention partials");
     pml = Z((u64)TA * H * NS * 8); pacc = Z((u64)TA * H * NS * HD * 4);
     nvp_vram_tag("other");
-    PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
     seq = calloc(MAXCTX + 16, 4);
     hst->prompt_va = Z(4ull * (MAXCTX + 16)); hst->out_va = Z(4ull * (MAXCTX + 16));
+    }
+    PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
     printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB, recurrent state %s %.1f MB); total on the GPU %.2f GB\n",
            vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6,
            IP ? "1 slot in place" : "5-slot ring", NREC * (NCS * 3.0 * CC * 4 + NSS * (double)NVH * 128 * 128 * 4) / 1e6, (vb + BYTES) / 1e9);

@@ -11,11 +11,14 @@
 //            k_copy while the CPU repacks the next chunk ("async upload of already-repacked buffers")
 //   C        pread of the raw GGUF bytes into pinned buffers, the GPU repacks them (k_ptq1_repack) while
 //            reading over PCIe, CPU only copies
+//   G        engine path with BONSAI_GPU_REPACK=1: raw blocks memcpy'd into the 4 MB BAR1 staging buffer, the GPU
+//            repacks them into place (k_ptq1_repack), one chunk at a time; no CPU repack
+//   H        as G with 3 x 16 MB BAR1 staging buffers in flight (CPU copies the next chunk while the GPU repacks)
 //   T        transfer only (raw bytes, no repack; NOT a valid upload): the PCIe + page-cache ceiling
 // plus k_ptq1_repack VRAM -> VRAM throughput, page-cache residency of the GGUF (mincore) before each path, host
 // RSS / peak, pinned MB. PRESSURE_FILE=<another GGUF> (the 9B): after the warm runs, read that file through the
 // page cache (as a 9B session would), show the 27B's residency, and time A4 / B4 / C again.
-// Usage: load_bench MODEL.gguf bonsai_kernels.cubin [paths=A1,A4,B4,C,T]
+// Usage: load_bench MODEL.gguf bonsai_kernels.cubin [paths=A1,A4,G,H,B4,C,T]
 #include "../pascal/nvp.h"
 #include <math.h>
 #include <fcntl.h>
@@ -42,6 +45,7 @@ static void copy_to_gpu(u64 dst, const void *src, u64 n) {
         launch_at(0, "k_copy", 128, 256, &p); run_now(0);
     }
 }
+static void scratch_launch(const char *k, u32 gx, u32 bx, params_t *p) { launch_at(0, k, gx, bx, p); run_now(0); }
 #include "light_upload.h"
 #include "ptq1_upload.h"   // ptq1_repack_par (BONSAI_REPACK_THREADS)
 
@@ -78,7 +82,8 @@ static void hash_launch(u32 qoff, u64 dst, u64 bytes, u64 goff) {
 typedef struct { double total, cpu, wait; unsigned long long hash; } res_t;
 
 // A: the engine's path (upload_ptq1): repack a 4 MB chunk, BAR1 staging, k_copy, wait; + hash
-static res_t path_A(void) {
+static u64 TABS_VA;
+static res_t path_A(int gpu) {   // gpu: raw blocks to the staging buffer, k_ptq1_repack into place (BONSAI_GPU_REPACK=1)
     res_t r = {0}; *HASH = 0; wmb();
     double t0 = now_s();
     for (int i = 0; i < NP; i++) {
@@ -90,12 +95,14 @@ static res_t path_A(void) {
             u64 n = rows - rr < chunk ? rows - rr : chunk, goff = PC_[i].off - PC_[0].off + rr * rb;   // stream offset (file order)
             gg_advise(src + rr * rb, PREFETCH, MADV_WILLNEED);
             double c0 = now_s();
-            ptq1_repack_par(src + rr * rb, buf, n * rb / PTQ1_BLOCK_BYTES);
+            if (!gpu) ptq1_repack_par(src + rr * rb, buf, n * rb / PTQ1_BLOCK_BYTES);
             r.cpu += now_s() - c0;
             double w0 = now_s();
-            memcpy(STG, buf, n * rb); wmb();
-            params_t p = {0}; P_u64(&p, STG_VA); P_u64(&p, dst_for(goff)); P_u64(&p, n * rb / 16);
-            launch_at(0, "k_copy", 128, 256, &p);
+            memcpy(STG, gpu ? src + rr * rb : buf, n * rb); wmb();
+            params_t p = {0};
+            if (gpu) { P_u64(&p, STG_VA); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, n * rb / PTQ1_BLOCK_BYTES);
+                       launch_at(0, "k_ptq1_repack", (u32)((n * rb / PTQ1_BLOCK_BYTES + 255) / 256), 256, &p); }
+            else { P_u64(&p, STG_VA); P_u64(&p, dst_for(goff)); P_u64(&p, n * rb / 16); launch_at(0, "k_copy", 128, 256, &p); }
             hash_launch(768, dst_for(goff), n * rb, goff);
             run_now(0);
             r.wait += now_s() - w0;
@@ -107,7 +114,8 @@ static res_t path_A(void) {
 // B / C / T: pinned host buffers, NB in flight; mode 'B' CPU repack into them + k_copy, 'C' pread raw + k_ptq1_repack,
 // 'T' pread raw + k_copy (transfer only)
 #define NB 3
-static u8 *PIN[NB]; static u64 PIN_VA[NB], CH; static u64 TABS_VA;
+static u8 *PIN[NB]; static u64 PIN_VA[NB], CH;
+static u8 *BAR[NB]; static u64 BAR_VA[NB];   // mode 'H': BAR1-mapped VRAM staging (what the engine's STG is), 3 in flight
 static res_t path_pinned(char mode) {
     res_t r = {0}; *HASH = 0; wmb();
     u32 base_seq = SEQ; u64 ci = 0;   // chunk i releases SEM = base_seq + i + 1
@@ -115,13 +123,17 @@ static res_t path_pinned(char mode) {
     for (int i = 0; i < NP; i++) {
         const u8 *src = G + G_data + PC_[i].off; u64 rb = PC_[i].rb, rows = PC_[i].bytes / rb;
         u64 chunk = CH / rb; if (chunk > rows) chunk = rows;
-        if (mode == 'B') gg_advise(src, (2 * chunk < rows ? 2 * chunk : rows) * rb, MADV_WILLNEED);
+        if (mode == 'B' || mode == 'H') gg_advise(src, (2 * chunk < rows ? 2 * chunk : rows) * rb, MADV_WILLNEED);
         for (u64 rr = 0; rr < rows; rr += chunk, ci++) {
             u64 n = rows - rr < chunk ? rows - rr : chunk, bytes = n * rb, goff = PC_[i].off - PC_[0].off + rr * rb;
             int s = ci % NB;
             if (ci >= NB) { double w0 = now_s(); nvp_wait(SEM, base_seq + (u32)(ci - NB) + 1, 30.0, "pinned slot"); r.wait += now_s() - w0; }
             double c0 = now_s();
-            if (mode == 'B') {
+            if (mode == 'H') {
+                gg_advise(src + rr * rb, PREFETCH, MADV_WILLNEED);
+                memcpy(BAR[s], src + rr * rb, bytes);
+                gg_advise(src + rr * rb, bytes, MADV_DONTNEED);
+            } else if (mode == 'B') {
                 gg_advise(src + rr * rb, PREFETCH, MADV_WILLNEED);
                 ptq1_repack_par(src + rr * rb, PIN[s], bytes / PTQ1_BLOCK_BYTES);
                 gg_advise(src + rr * rb, bytes, MADV_DONTNEED);
@@ -132,7 +144,9 @@ static res_t path_pinned(char mode) {
             wmb();
             PB.n = 8192 + s * 512; u32 a = PB.n, q = 4096 * (u32)(s + 1);
             params_t p = {0};
-            if (mode == 'C') { P_u64(&p, PIN_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, bytes / PTQ1_BLOCK_BYTES);
+            if (mode == 'H') { P_u64(&p, BAR_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, bytes / PTQ1_BLOCK_BYTES);
+                launch_at(q, "k_ptq1_repack", (u32)((bytes / PTQ1_BLOCK_BYTES + 255) / 256), 256, &p); }
+            else if (mode == 'C') { P_u64(&p, PIN_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, bytes / PTQ1_BLOCK_BYTES);
                 launch_at(q, "k_ptq1_repack", (u32)((bytes / PTQ1_BLOCK_BYTES + 255) / 256), 256, &p); }
             else { P_u64(&p, PIN_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, bytes / 16); launch_at(q, "k_copy", 128, 256, &p); }
             hash_launch(q + 768, dst_for(goff), bytes, goff);
@@ -155,7 +169,8 @@ static void report(const char *name, res_t r, double res_before) {
 }
 static void run_path(const char *p) {
     double res = resident_pct(); res_t r;
-    if (p[0] == 'A') { PTQ1_NT = p[1] ? atoi(p + 1) : 4; r = path_A(); }
+    if (p[0] == 'A') { PTQ1_NT = p[1] ? atoi(p + 1) : 4; r = path_A(0); }
+    else if (p[0] == 'G') r = path_A(1);
     else if (p[0] == 'B') { PTQ1_NT = p[1] ? atoi(p + 1) : 4; r = path_pinned('B'); }
     else r = path_pinned(p[0]);
     if (!HREF_SET && p[0] != 'T') { HREF = r.hash; HREF_SET = 1; }
@@ -163,11 +178,11 @@ static void run_path(const char *p) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [A1,A4,B4,C,T]\n", argv[0]); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [A1,A4,G,H,B4,C,T]\n", argv[0]); return 2; }
     if (!ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
     gguf_open(argv[1]); light_init();
     FD = open(argv[1], O_RDONLY); if (FD < 0) DIE("open %s", argv[1]);
-    const char *paths = argc > 3 ? argv[3] : "A1,A4,B4,C,T";
+    const char *paths = argc > 3 ? argv[3] : "A1,A4,G,H,B4,C,T";
     u32 nl = kv_num("qwen35.block_count", 0) - kv_num("qwen35.nextn_predict_layers", 0);
     for (int i = 0; i < GN; i++) {   // the engine's arena plan: trunk matrices + the embedding (the tied head copy)
         gt_t *t = &GT[i];
@@ -193,7 +208,7 @@ int main(int argc, char **argv) {
     u64 RING = 512ull << 20; RING_VA = nvp_vram(RING); RING_MOD = RING - (64ull << 20);
     HASH = nvp_sys(4096); HASH_VA = (u64)(uintptr_t)HASH;
     CH = getenv("LB_CHUNK_MB") ? strtoull(getenv("LB_CHUNK_MB"), NULL, 10) << 20 : 16u << 20;
-    for (int s = 0; s < NB; s++) { PIN[s] = nvp_sys(CH); PIN_VA[s] = (u64)(uintptr_t)PIN[s]; }
+    for (int s = 0; s < NB; s++) { PIN[s] = nvp_sys(CH); PIN_VA[s] = (u64)(uintptr_t)PIN[s]; BAR[s] = nvp_vram_mapped(CH); BAR_VA[s] = (u64)(uintptr_t)BAR[s]; }
     { u8 tabs[336] = {0}; memcpy(tabs, PTQ1_ENC5, 243); memcpy(tabs + 243, PTQ1_ENC4, 81);
       TABS_VA = nvp_vram(4096); copy_to_gpu(TABS_VA, tabs, 336); }
     printf("[load] pinned host buffers %d x %llu MB = %llu MB; VRAM ring %llu MB\n", NB, (unsigned long long)(CH >> 20), (unsigned long long)(NB * CH >> 20), (unsigned long long)(RING >> 20));

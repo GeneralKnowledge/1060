@@ -71,7 +71,15 @@ static void ptq1_repack_par(const u8 *src, u8 *dst, u64 nblk) {
     }
     for (int t = 0; t < k; t++) pthread_join(th[t], NULL);
 }
+// BONSAI_GPU_REPACK=1: copy the GGUF's raw blocks into the staging buffer and let the GPU repack them
+// (k_ptq1_repack, same bytes; 13.4 GB/s on the laptop) instead of the CPU repack. Opt-in until measured end to end.
+static int PTQ1_GPU_REPACK = -1; static u64 PTQ1_TABS_VA;
 static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
+    if (PTQ1_GPU_REPACK < 0) PTQ1_GPU_REPACK = getenv("BONSAI_GPU_REPACK") && atoi(getenv("BONSAI_GPU_REPACK"));
+    if (PTQ1_GPU_REPACK && !PTQ1_TABS_VA) {
+        u8 tabs[336] = {0}; memcpy(tabs, PTQ1_ENC5, 243); memcpy(tabs + 243, PTQ1_ENC4, 81);
+        PTQ1_TABS_VA = nvp_vram(4096); copy_to_gpu(PTQ1_TABS_VA, tabs, 336);
+    }
     if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
@@ -83,6 +91,15 @@ static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
         u64 n = rows - r < chunk ? rows - r : chunk;
         gg_advise(src + r * rb, PREFETCH, MADV_WILLNEED);   // the next PREFETCH bytes of the FILE (runs into the following tensors)
         double t0 = now_s();
+        if (PTQ1_GPU_REPACK) {   // raw blocks -> staging -> k_ptq1_repack into place
+            memcpy(STG, src + r * rb, n * rb); wmb();
+            double t1 = now_s();
+            params_t p = {0}; P_u64(&p, STG_VA); P_u64(&p, m->qs + (row0 + r) * rb); P_u64(&p, PTQ1_TABS_VA); P_u64(&p, n * nb);
+            scratch_launch("k_ptq1_repack", (u32)((n * nb + 255) / 256), 256, &p);
+            UP_T_CPU += t1 - t0; UP_T_GPU += now_s() - t1;
+            gg_advise(src + r * rb, n * rb, MADV_DONTNEED);
+            continue;
+        }
         ptq1_repack_par(src + r * rb, buf, n * nb);
         double t1 = now_s();
         copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
@@ -119,7 +136,18 @@ static mat_t ptq1_embedding(gt_t *emb, u32 V, u32 D) {
         }
         BYTES += emb->bytes;
     } else {
-        u8 *h = nvp_sys((eb + 0xfff) & ~0xfffull);
+        // pinned host memory: the driver does not evict page cache for it, so with 8 GB RAM full of cached GGUF
+        // pages the allocation can fail (laptop 2026-12-06: status 0xffff with 0.55 GB free, 6.1 GB cached). Then
+        // make the kernel reclaim cache by touching that much ordinary memory, free it, and try again.
+        u64 esz = (eb + 0xfff) & ~0xfffull, eva = 0;
+        for (int tr = 0; tr < 4 && !eva; tr++) {
+            eva = gpu_alloc(esz, 1, 1, 0, 0, NULL);
+            if (!eva) { u64 z = esz * (tr + 1); u8 *q = malloc(z); if (q) { for (u64 i = 0; i < z; i += 4096) q[i] = 1; free(q); }
+                        printf("[ptq1] pinned embedding (%llu MiB): allocation failed, reclaimed %llu MiB of page cache, retrying\n",
+                               (unsigned long long)(esz >> 20), (unsigned long long)(z >> 20)); }
+        }
+        if (!eva) DIE("pinned host memory for the embedding (%llu MiB) unavailable", (unsigned long long)(esz >> 20));
+        u8 *h = (u8 *)(uintptr_t)eva;
         for (u64 o = 0; o < emb->bytes; o += 16u << 20) {   // in 16 MB steps, read ahead / dropped like the matrices
             u64 c = emb->bytes - o < (16u << 20) ? emb->bytes - o : (16u << 20);
             if (o + c < emb->bytes) gg_advise(G + G_data + emb->off + o + c, emb->bytes - o - c < (16u << 20) ? emb->bytes - o - c : (16u << 20), MADV_WILLNEED);

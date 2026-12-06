@@ -6,6 +6,9 @@
 // Usage: bonsai_pascal MODEL.gguf bonsai_kernels.cubin "tok,tok,..." [n_gen=128] [max_ctx=1024]
 // BONSAI_T=1..4: teacher-forced multi-token (T-column) check. BONSAI_MTP=MTP.gguf: speculative decoding
 // with the MTP (nextn) layer of that file as the drafter (BONSAI_ND=1|2 drafts per pass, default 1).
+// Speed toggles (all off by default): BONSAI_SKIP_LAYERS, BONSAI_HEAD_VOCAB, BONSAI_DRAFT_VOCAB, see tweaks.h.
+// BONSAI_IMPORTANCE=k: run the prompt launch by launch and print each layer's block influence
+// (1 - cos(x before, x after)) averaged over every k-th position, then exit (ranks layers for skipping).
 // BONSAI_DUMP=file: run the prompt's last token launch by launch (earlier tokens normally) and dump x after the embedding and each layer
 // (check_layers.py compares them with ref_qwen35.py).
 #include "../pascal/nvp.h"
@@ -13,6 +16,7 @@
 #include <stddef.h>
 
 #include "../pascal/gguf_min.h"
+#include "tweaks.h"
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
 // ---------------- upload ----------------
@@ -157,6 +161,7 @@ int main(int argc, char **argv) {
         NVH = H_("ssm.time_step_rank", 0), NKH = H_("ssm.group_count", 0), FAI = H_("full_attention_interval", 4);
     float eps = H_("attention.layer_norm_rms_epsilon", 1e-6), theta = H_("rope.freq_base", 1e7);
     gt_t *emb = need("token_embd.weight", 0); u32 V = emb->ne[1];
+    tweaks_init(L, V);
     u32 KD = DST * NKH, CC = 2 * KD + DIN;
     printf("[bonsai] %u layers, D %u, F %u, attn %u/%u x %u (rot %u), ssm conv %u inner %u state %u heads v%u/k%u, vocab %u\n",
            L, D, F, H, KV, HD, NROT, DCONV, DIN, DST, NVH, NKH, V);
@@ -337,12 +342,18 @@ int main(int argc, char **argv) {
         u32 TG = T;   // grid-y (column count) of PREPC
         #define GEMVC(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
             P_u32(&p, (m).rows); P_u32(&p, (m).K); L2_(k, ((m).rows + 15) / 16, 1, 128, 0); } while (0)
+        // argmax over the (possibly trimmed, tweaks.h) head: the *_h kernel variant when trimmed
+        #define GEMVCH(k, m, y, h) do { if ((h).rows == (m).rows) { GEMVC(k, m, y); break; } \
+            char _kn[64]; snprintf(_kn, sizeof _kn, "%s_h", k); \
+            p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); \
+            P_u32(&p, (h).rows); P_u32(&p, (m).K); P_u32(&p, (h).split); P_u32(&p, (h).tail0); L2_(_kn, ((h).rows + 15) / 16, 1, 128, 0); } while (0)
         u32 tstart = 4096; PB.n = tstart; QP.used = 0;
         p = (params_t){0}; P_u64(&p, st_va + offsetof(struct State, vtok)); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
         P_u64(&p, xT); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); L2_("k_embed_cols", 1, T, 1024, 0);
         u32 ri2 = 0, ai2 = 0;
         for (u32 l = 0; l < L; l++) {
             layer_t *y = &Ly[l];
+            if (TW_SKIP[l]) { if (y->rec) ri2++; else ai2++; continue; }   // BONSAI_SKIP_LAYERS
             PREPC(xT, D, y->an, D, 0);
             if (y->rec) {
                 u32 R = CC + DIN;
@@ -376,13 +387,10 @@ int main(int argc, char **argv) {
         if (mtp_path) {
             // trunk h = output_norm(x) per column (in hnT) feeds the MTP layer
             p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0);
-            GEMVC(garg[T], OUT, st_va);
+            GEMVCH(garg[T], OUT, st_va, TW_HEAD);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); L2_("k_spec_amax", 1, 1, 32, 0);
             // BONSAI_DRAFT_VOCAB=N: the MTP head scores only token ids < N (Qwen's BPE ids roughly follow
-            // frequency), cutting the head's weight read by V/N. Only drafts change; the trunk verifies.
-            mat_t OUTD = OUT;
-            if (getenv("BONSAI_DRAFT_VOCAB")) { u32 dv = atoi(getenv("BONSAI_DRAFT_VOCAB")); if (dv && dv < OUT.rows) OUTD.rows = dv & ~15u; }
-            if (OUTD.rows != OUT.rows) printf("[bonsai] MTP draft head limited to the first %u of %u tokens\n", OUTD.rows, OUT.rows);
+            // frequency) plus the special tokens, cutting the head's weight read. Only drafts change; the trunk verifies.
             static const char *q8set[] = {0, "k_q8c1_set", "k_q8c2_set", "k_q8c3_set"}, *q8add[] = {0, "k_q8c1_add", "k_q8c2_add", "k_q8c3_add"},
                               *gargm[] = {0, "k_q2c1_argm", "k_q2c2_argm", "k_q2c3_argm"};
             #define Q8PREP(src, stride, w, n, swiglu) do { if ((n) % 1024) DIE("Q8 prep width %u", (u32)(n)); \
@@ -417,14 +425,14 @@ int main(int argc, char **argv) {
                 GEMV8(q8add[Tc], MT.down, xm);
                 PREPC(xm, D, MT.shn, D, 0);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
                 if (!sg && ND == 2) { p = (params_t){0}; P_u64(&p, hnT); P_u64(&p, hmT); P_u64(&p, (u64)T * D * 4 / 16); L2_("k_copy", 32, 1, 256, 0); }
-                GEMVC(gargm[Tc], OUTD, st_va);   // drafts may use only the first rows of the head (BONSAI_DRAFT_VOCAB)
+                GEMVCH(gargm[Tc], OUT, st_va, TW_DRAFT);   // drafts may use a trimmed head (BONSAI_DRAFT_VOCAB)
                 if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); L2_("k_spec_accept", 1, 1, 32, 0); }
                 else { p = (params_t){0}; P_u64(&p, st_va); L2_("k_spec_draft2", 1, 1, 32, 0); }
             }
             TG = T;
         }
         else {
-            GEMVC(garg[T], OUT, st_va);
+            GEMVCH(garg[T], OUT, st_va, TW_HEAD);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); P_u32(&p, T); P_u32(&p, 0); L2_("k_accept", 1, 1, 32, 0);
         }
         u32 tend = PB.n, npass = np / T;
@@ -506,6 +514,7 @@ int main(int argc, char **argv) {
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
+        if (TW_SKIP[l]) { if (y->rec) ri++; else ai++; layer_end[l] = launches; continue; }   // BONSAI_SKIP_LAYERS
         PREP(x, y->an, D, 0);
         if (y->rec) {
             GEMV("k_q2_r4", y->in, big);   // big = [qkv (CC) | z (DIN)]
@@ -534,7 +543,9 @@ int main(int argc, char **argv) {
         layer_end[l] = launches;
     }
     PREP(x, out_norm, D, 0);
-    GEMV("k_q2_argmax", OUT, st_va);
+    if (TW_HEAD.rows == OUT.rows) GEMV("k_q2_argmax", OUT, st_va);
+    else { p = (params_t){0}; P_u64(&p, OUT.qs); P_u64(&p, OUT.d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, st_va);
+           P_u32(&p, TW_HEAD.rows); P_u32(&p, OUT.K); P_u32(&p, TW_HEAD.split); P_u32(&p, TW_HEAD.tail0); L_("k_q2_argmax_h", (TW_HEAD.rows + 15) / 16, 128, 0); }
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_("k_finalize", 1, 32, 0);
     u32 tok_end = PB.n; lb[launches] = tok_end;
     u32 sem_start = PB.n;
@@ -542,6 +553,38 @@ int main(int argc, char **argv) {
     u32 sem_len = (PB.n - sem_start) / (np + n_gen);
     wmb();
     printf("[bonsai] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
+
+    // BONSAI_IMPORTANCE=k: block influence per layer (ShortGPT): 1 - cos(x before the layer, x after it),
+    // and the relative size of the layer's update, averaged over every k-th prompt position (and the last)
+    const char *imp = getenv("BONSAI_IMPORTANCE");
+    if (imp) {
+        int every = atoi(imp); if (every < 1) every = 1;
+        double *bi = calloc(L, sizeof(double)), *rel = calloc(L, sizeof(double)); u32 ns = 0;
+        float *xa = malloc(D * 4), *xb = malloc(D * 4);
+        double t0i = now_s();
+        for (u32 t = 0; t < np; t++) {
+            int sample = (t % every == (u32)every - 1) || t == np - 1;
+            if (!sample) { nvp_submit(&PB, tok_start, tok_end); PB.n = 0; run_now(0); continue; }
+            u32 li = 0; ns++;
+            for (int i = 0; i < launches; i++) {
+                nvp_submit(&PB, lb[i], lb[i + 1]); PB.n = 0; run_now(0);
+                if (i + 1 == dump_emb) gpu_read(xa, x, D * 4);
+                while (li < L && i + 1 == layer_end[li]) {
+                    gpu_read(xb, x, D * 4);
+                    double ab = 0, aa = 0, bb = 0, dd = 0;
+                    for (u32 j = 0; j < D; j++) { ab += (double)xa[j] * xb[j]; aa += (double)xa[j] * xa[j]; bb += (double)xb[j] * xb[j];
+                                                  dd += ((double)xb[j] - xa[j]) * ((double)xb[j] - xa[j]); }
+                    bi[li] += 1 - ab / (sqrt(aa * bb) + 1e-30); rel[li] += sqrt(dd / (aa + 1e-30));
+                    float *sw = xa; xa = xb; xb = sw; li++;
+                }
+            }
+        }
+        printf("[importance] %u prompt tokens, %u sampled positions, %.1f s\n", np, ns, now_s() - t0i);
+        for (u32 l = 0; l < L; l++)
+            printf("[importance] layer %2u %-5s bi %.5f rel %.4f%s\n", l, Ly[l].rec ? "delta" : "attn", bi[l] / ns, rel[l] / ns, TW_SKIP[l] ? " (skipped)" : "");
+        printf("[importance] last token argmax %u\n", host_out[np - 1]);
+        return 0;
+    }
 
     const char *dump = getenv("BONSAI_DUMP");
     if (dump) {

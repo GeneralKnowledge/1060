@@ -79,10 +79,15 @@ __device__ __forceinline__ int dot16(uint32_t w, int4 x, int s) {
     return s;
 }
 
+// Trimmed output head (BONSAI_HEAD_VOCAB, the *_h argmax kernels): logical rows [0, split) are token ids
+// [0, split), rows from split on are ids tail0, tail0+1, ... (the special tokens at the end of the vocab).
+// Loads and the reported token id both use the mapped row. Default split = no mapping.
+__device__ __forceinline__ int head_row(int r, int split, int tail0) { return r < split ? r : tail0 + (r - split); }
+
 // y[r] (+)= W[r,:] . x for R rows per warp, 4 warps per CTA; lanes stride over 64-blocks
-template <int R, int MODE>   // MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best
+template <int R, int MODE, bool HM = false>   // MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best; HM: head_row map
 __device__ __forceinline__ void gemv_q2(const uint4 *qs, const __half *d, const int4 *xq, const float2 *xf,
-                                        float *y, int rows, int K) {
+                                        float *y, int rows, int K, int split = 0, int tail0 = 0) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
     int lane = threadIdx.x & 31;
     if (row0 >= rows) return;
@@ -97,6 +102,7 @@ __device__ __forceinline__ void gemv_q2(const uint4 *qs, const __half *d, const 
         for (int r = 0; r < R; r++) {
             int row = row0 + r;
             if (R > 1 && row >= rows) break;
+            if (HM) row = head_row(row, split, tail0);
             uint4 w = __ldg(qs + (size_t)row * nb + b);
             float dw = __half2float(__ldg(d + (size_t)row * nb + b));
             int s0 = dot16(w.y, x1, dot16(w.x, x0, 0));
@@ -113,7 +119,7 @@ __device__ __forceinline__ void gemv_q2(const uint4 *qs, const __half *d, const 
             else {
                 uint32_t u = __float_as_uint(a);
                 u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
-                atomicMax(&((State *)y)->best, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + r)));
+                atomicMax(&((State *)y)->best, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(HM ? head_row(row0 + r, split, tail0) : row0 + r)));
             }
         }
     }
@@ -126,12 +132,15 @@ GEMV_Q2(k_q2_r2, 2, 0)
 GEMV_Q2(k_q2_r4, 4, 0)
 GEMV_Q2(k_q2_add, 4, 1)
 GEMV_Q2(k_q2_argmax, 4, 2)
+extern "C" __global__ void __launch_bounds__(128) k_q2_argmax_h(const uint4 *qs, const __half *d, const int4 *xq, const float2 *xf, float *y, int rows, int K,
+                                                               int split, int tail0)
+{ gemv_q2<4, 2, true>(qs, d, xq, xf, y, rows, K, split, tail0); }
 
 // NC-column version for speculative verify: y[c][r] (+)= W[r,:] . x_c for c < NC, one weight read.
 // Column c's activation is at xq + c*K bytes / xf + c*K/32 float2; its output at y + c*rows.
-template <int R, int NC, int MODE>
+template <int R, int NC, int MODE, bool HM = false>
 __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
-                                             float *y, int rows, int K) {
+                                             float *y, int rows, int K, int split = 0, int tail0 = 0) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
     int lane = threadIdx.x & 31;
     if (row0 >= rows) return;
@@ -146,6 +155,7 @@ __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, c
         #pragma unroll
         for (int r = 0; r < R; r++) {
             int row = min(row0 + r, rows - 1);
+            if (HM) row = head_row(row, split, tail0);
             w[r] = __ldg(qs + (size_t)row * nb + b);
             dw[r] = __half2float(__ldg(d + (size_t)row * nb + b));
         }
@@ -175,7 +185,7 @@ __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, c
                     uint32_t u = __float_as_uint(a);
                     u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
                     unsigned long long *b = MODE == 2 ? ((State *)y)->bestc : ((State *)y)->bestm;   // 3: MTP head
-                    atomicMax(&b[c], ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + r)));
+                    atomicMax(&b[c], ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(HM ? head_row(row0 + r, split, tail0) : row0 + r)));
                 }
             }
         }
@@ -195,6 +205,13 @@ GEMV_Q2C(k_q2c4_set, 4, 4, 0) GEMV_Q2C(k_q2c4_add, 4, 4, 1) GEMV_Q2C(k_q2c4_arg,
 GEMV_Q2C(k_q2c1_set, 4, 1, 0) GEMV_Q2C(k_q2c1_add, 4, 1, 1) GEMV_Q2C(k_q2c1_arg, 4, 1, 2)
 // MTP head argmax per column into State.bestm
 GEMV_Q2C(k_q2c1_argm, 4, 1, 3) GEMV_Q2C(k_q2c2_argm, 4, 2, 3) GEMV_Q2C(k_q2c3_argm, 4, 3, 3)
+// the same argmaxes over a trimmed head (BONSAI_HEAD_VOCAB / BONSAI_DRAFT_VOCAB): two extra parameters, see head_row
+#define GEMV_Q2CH(NAME, R, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, \
+                                                      int split, int tail0) \
+{ gemv_q2_cols<R, NC, MODE, true>(qs, d, xq, xf, y, rows, K, split, tail0); }
+GEMV_Q2CH(k_q2c1_arg_h, 4, 1, 2) GEMV_Q2CH(k_q2c2_arg_h, 4, 2, 2) GEMV_Q2CH(k_q2c3_arg_h, 4, 3, 2) GEMV_Q2CH(k_q2c4_arg_h, 4, 4, 2)
+GEMV_Q2CH(k_q2c1_argm_h, 4, 1, 3) GEMV_Q2CH(k_q2c2_argm_h, 4, 2, 3) GEMV_Q2CH(k_q2c3_argm_h, 4, 3, 3)
 
 // ---------------------------------------------------------------------------------------------
 // Q8_0 (MTP layer, not Hadamard-folded). Repacked per row: qs [rows][K] int8 (32 bytes = 2 x int4 per

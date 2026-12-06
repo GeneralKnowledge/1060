@@ -192,10 +192,10 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
 //   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
-//   BONSAI_MTP_PICK=1 MTP draft head only for the column that will be accepted (1 column instead of T); off by default
+//   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
-static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 0;
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
@@ -867,7 +867,7 @@ int main(int argc, char **argv) {
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
-    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 0);
+    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
     { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
     printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s%s\n",

@@ -23,10 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import serve_check as sc  # noqa: E402
 
-OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1"}
-NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "2"}
+OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0"}
+NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "2", "BONSAI_MTP_PICK": "1"}
 TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
-                "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention"}
+                "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention",
+                "BONSAI_MTP_PICK": "MTP draft head on the picked column"}
 
 
 FAULTS = []          # (where, error): an engine that died (GPU fault, timeout) is recorded and the run goes on
@@ -163,7 +164,7 @@ def main():
             env = dict(OLD); env[k] = NEW[k]
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
-        cfgs.append(("MTP draft head on the picked column (on defaults)", dict(NEW, BONSAI_MTP_PICK="1"), "new"))
+        cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -256,7 +257,7 @@ def main():
         for nd in (2, 1):
             a.nd = nd
             print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
-            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
+            ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
         a.nd = nd0
 
     if "C" in a.phases:

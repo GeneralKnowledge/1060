@@ -372,7 +372,7 @@ def tokenize_prompts(model, long_tokens):
 def fit_context(T, a, P, out):
     """largest max_ctx that fits next to everything else on the GPU, with --reserve-mib to spare"""
     log("\n== 2. fit: largest context that fits")
-    cap = engine_cap(a.model, a.mtp) or 32512
+    cap = engine_cap(a.model, a.mtp) or 32768
     g = tune_key.gpu_info()
     res = {"engine_cap": cap}
     pts = []
@@ -394,8 +394,8 @@ def fit_context(T, a, P, out):
             pts.append((c, used))
         time.sleep(2)
     if len(pts) < 2 or not g:
-        log(f"  cannot measure VRAM (nvidia-smi or engine numbers missing); keeping ctx {a.ctx or 16384}")
-        res.update(ctx=a.ctx or 16384, measured=False)
+        log(f"  cannot measure VRAM (nvidia-smi or engine numbers missing); keeping ctx {a.ctx or 32768}")
+        res.update(ctx=a.ctx or 32768, measured=False)
         return res
     (c1, u1), (c2, u2) = pts
     slope = (u2 - u1) / (c2 - c1)           # MiB per token of context
@@ -446,7 +446,7 @@ def main():
     ap.add_argument("--ngen", type=int, default=None, help="greedy tokens per prompt (default 96, quick 64)")
     ap.add_argument("--long", type=int, default=None, help="tokens of the prefill prompt (default 2048, quick 1024)")
     ap.add_argument("--ctx", type=int, default=0, help="skip the fit and use this context size")
-    ap.add_argument("--no-fit", action="store_true", help="skip the fit (ctx = --ctx or 16384)")
+    ap.add_argument("--no-fit", action="store_true", help="skip the fit (ctx = --ctx or 32768)")
     ap.add_argument("--fill", type=int, default=None, help="prompt tokens of the fit check (default the whole context, quick 4096)")
     ap.add_argument("--reserve-mib", type=int, default=256, help="VRAM left free for the display and other programs")
     ap.add_argument("--min-gain", type=float, default=1.0, help="smallest median gain (%%) that counts")
@@ -500,7 +500,7 @@ def main():
     T = Tuner(a, P, out)
     t_start = time.time()
     # 2. fit
-    fit = {"ctx": a.ctx or 16384, "skipped": True} if (a.no_fit or a.ctx) else fit_context(T, a, P, out)
+    fit = {"ctx": a.ctx or 32768, "skipped": True} if (a.no_fit or a.ctx) else fit_context(T, a, P, out)
     T.ctx = fit["ctx"]
 
     # 3. baseline / reference ids

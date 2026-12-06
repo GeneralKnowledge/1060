@@ -15,7 +15,7 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
 
 1. **Machine**: GPU name, driver, VRAM (nvidia-smi) and a content id of the model and MTP files give the
    profile key (`tune_key.py`): `<gpu>_drv<driver>_<model>_<id>_mtp<id>`.
-2. **Fit**: the largest context that fits. The engine's own cap (32 512 tokens today, `MAXSEQ`), VRAM measured
+2. **Fit**: the largest context that fits. The engine's own cap (from its max_ctx check; MAXSEQ is 65536 today), VRAM measured
    with nvidia-smi at two context sizes (fixed cost + cost per token, so fp16 KV, checkpoints and MTP are all
    counted as the engine really allocates them), minus what other programs hold and `--reserve-mib` (256).
    Then a start at that size and a long-prompt fill (whole context; 4K in quick mode) must succeed.
@@ -41,7 +41,7 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
 
 | knob | default | tried | decides on |
 |---|---|---|---|
-| context (`max_ctx`) | 16384 | largest that fits | fit step |
+| context (`max_ctx`) | 32768 | largest that fits | fit step |
 | `NVP_WAIT_US` host wait | 50 | 0, 20, 100 | decode + prefill |
 | `BONSAI_ND` MTP drafts | 2 | 1, off | decode |
 | `BONSAI_PREFILL` tokens per prompt pass | 16 | 8, 0 | prefill |

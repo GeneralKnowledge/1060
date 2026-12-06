@@ -3,7 +3,7 @@
 (jinja2 is used for the GGUF's chat template when installed, else a built-in Qwen ChatML template).
 
     python3 serve.py --model Ternary-Bonsai-2-9B-Q2_0.gguf --mtp Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf \
-        --ctx 16384 --port 8099
+        --ctx 32768 --port 8099
 
 Endpoints: POST /v1/chat/completions (stream or not; temperature/top_p/top_k/min_p/seed, stop, max_tokens,
 response_format json_schema / json_object, chat_template_kwargs.enable_thinking), GET /v1/models, GET /health,
@@ -765,6 +765,7 @@ class Request:
 class Server:
     def __init__(self, args):
         self.args = args
+        self.max_body = int(getattr(args, "max_body_mb", 16) * 2 ** 20)
         meta = gguf_meta(args.model)
         self.tok = Tokenizer(meta)
         self.template = Template(meta, force_fallback=args.builtin_template)
@@ -810,8 +811,10 @@ class Server:
             text, emitted = "", [0, 0]   # chars of reasoning / content already streamed
             hold = max((len(s) for s in rq.stops), default=1) - 1
 
+            gone = [False]   # the streaming client went away: stop the engine cleanly, keep the protocol in step
+
             def flush(final):   # stream what is final: stop strings and unfinished tags held back
-                if not emit:
+                if not emit or gone[0]:
                     return
                 vis = text if final else text[:max(0, len(text) - hold)]
                 r, c = split_think(vis, rq.in_think, final)
@@ -819,7 +822,11 @@ class Server:
                     r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
                 for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
                     if len(v) > emitted[i]:
-                        emit(kind, v[emitted[i]:])
+                        try:
+                            emit(kind, v[emitted[i]:])
+                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+                            gone[0] = True
+                            return
                         emitted[i] = len(v)
             finished, reason, stop_sent = False, None, False
             in_think = rq.in_think
@@ -849,6 +856,8 @@ class Server:
                         finished, reason = True, "stop"
                         break
                 flush(finished)
+                if gone[0] and not finished:
+                    finished, reason = True, "abort"
                 if not finished and len(gen_ids) >= max_new:
                     finished, reason = True, "length"
                 return finished
@@ -861,7 +870,7 @@ class Server:
                         for t in ids:
                             if accept(t):
                                 break
-                        if finished and not stop_sent and reason == "stop" and gen_ids[-1] not in self.stop_ids:
+                        if finished and not stop_sent and (reason == "abort" or (reason == "stop" and gen_ids[-1] not in self.stop_ids)):
                             eng.send("STOP")
                             stop_sent = True
                     continue
@@ -919,6 +928,9 @@ class Server:
                     break
                 if ln.startswith("ERR"):
                     raise EngineError(ln)
+            if gone[0]:   # the engine is idle again (DONE read); the next request starts cleanly
+                log(f"client disconnected after {len(gen_ids)} tokens; generation stopped")
+                raise BrokenPipeError("client disconnected")
             if not finished:
                 reason = "length" if ereason == "length" else "stop"
             tail = dec.decode(b"", final=True)
@@ -937,6 +949,10 @@ class Server:
 
 
 # ------------------------------------------------------------------ HTTP
+class BodyTooLarge(Exception):
+    pass
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "bonsai-serve/0.1"
 
@@ -953,6 +969,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
+        if n < 0 or n > self.server.app.max_body:
+            raise BodyTooLarge(n)
         return json.loads(self.rfile.read(n) or b"{}")
 
     def do_GET(self):
@@ -970,6 +988,10 @@ class Handler(BaseHTTPRequestHandler):
         S = self.server.app
         try:
             body = self._body()
+        except BodyTooLarge as e:   # answer without reading the body, then drop the connection
+            self.close_connection = True
+            return self._json(413, {"error": {"message": f"request body of {e.args[0]} bytes; the limit is {S.max_body} (--max-body-mb)",
+                                              "type": "invalid_request_error"}})
         except Exception as e:   # noqa: BLE001
             return self._json(400, {"error": {"message": f"bad JSON: {e}"}})
         try:
@@ -1023,7 +1045,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             content, reasoning, reason, tm, pn, gn = S.generate(rq, emit=lambda kind, d: chunk({kind: d}))
             chunk({}, reason, {"usage": {"prompt_tokens": pn, "completion_tokens": gn, "total_tokens": pn + gn}, "timings": tm})
-        except BrokenPipeError:
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
             return
         except EngineError as e:
             chunk({}, "error", {"error": {"message": str(e)}})
@@ -1072,7 +1095,7 @@ def apply_profile(args):
     if args.nd is None:
         args.nd = 2
     if args.ctx is None:
-        args.ctx = 16384
+        args.ctx = 32768
 
 
 def main():
@@ -1080,9 +1103,10 @@ def main():
     ap.add_argument("--model", required=True, help="Bonsai Q2_0 GGUF (trunk)")
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
     ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2)")
-    ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 16384)")
+    ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 32768)")
     ap.add_argument("--profile", default="auto", help="autotune.py profile: auto (this GPU + driver + model), off, or a path")
-    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--host", default="127.0.0.1", help="listen address (loopback by default: there is no authentication)")
+    ap.add_argument("--max-body-mb", type=float, default=16, help="largest request body accepted (HTTP 413 above it)")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
     args = ap.parse_args()

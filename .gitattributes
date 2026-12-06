@@ -1,0 +1,6 @@
+# Generated files and raw run output: collapsed in GitHub diffs and left out of language stats.
+*.cubin binary linguist-generated=true
+experiments/llmasm/kaggle/*.ptx linguist-generated=true
+hetero/results/** linguist-generated=true
+hetero/hardware_profile.json linguist-generated=true
+experiments/lowbit/**/runs/** linguist-generated=true

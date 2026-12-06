@@ -64,9 +64,57 @@ KNOBS = [
          what="prefill prep kernel version"),
     dict(name="BONSAI_PF_DELTA", default="2", cands=["1", "3"], quick=[], workload="prefill", needs="pf",
          what="prefill DeltaNet kernel version"),
+    dict(name="BONSAI_MTP_PICK", default="1", cands=["0"], quick=[], workload="decode", needs="mtp",
+         what="MTP draft head on the accepted column only (0 = all columns)"),
+    dict(name="BONSAI_SV_PREP", default="3", cands=["1"], quick=[], workload="decode",
+         what="decode prep kernel (3 = 64x64 FWHT k_prep_cols3, 1 = k_prep_cols)"),
+    dict(name="BONSAI_FUSE_DELTA", default="1", cands=["0"], quick=[], workload="decode",
+         what="decode conv + DeltaNet fused (0 = two kernels)"),
+    dict(name="BONSAI_SV_ATT", default="2", cands=["1"], quick=[], workload="decode",
+         what="decode attention (2 = tiled k_attn_fl16, 1 = split)"),
+    dict(name="BONSAI_SV_GEMV", default="", cands=["hb"], quick=[], workload="decode",
+         what="trunk mat-vecs with half a block per lane (fewer registers)"),
+    dict(name="BONSAI_PF_ATT", default="2", cands=["1"], quick=[], workload="prefill", needs="pf",
+         what="prefill attention (2 = tiled, K/V read once per pass; 1 = split)"),
     dict(name="NVP_L1", default="1", cands=["0"], quick=[], workload="both",
          what="L1 caching of global loads in every QMD"),
 ]
+
+# Env variables the engine reads that are NOT speed knobs to search, with the reason. autotune.py scans the engine
+# sources at start; a variable in neither table is reported as a NEW KNOB (in the log and report.md), so a feature
+# added to the engine cannot be silently left out of tuning.
+NOT_TUNED = {
+    "BONSAI_MTP": "model file (the MTP GGUF), not a setting", "BONSAI_KV": "fp16 KV validated; 32 only doubles KV memory",
+    "BONSAI_NCK": "prompt-reuse checkpoints: memory for reuse, not speed (stays 4)",
+    "BONSAI_PF_R4": "only with BONSAI_PREFILL <= 8", "BONSAI_SV_DEBUG": "debug", "BONSAI_SV_PROFILE": "debug",
+    "BONSAI_SERVE_TRACE": "debug", "BONSAI_DUMP": "debug", "BONSAI_PROFILE": "debug", "BONSAI_PF_PROFILE": "debug",
+    "BONSAI_SKIP_LAYERS": "lossy (user rule)", "BONSAI_HEAD_VOCAB": "lossy (user rule)", "BONSAI_HEAD_TAIL0": "lossy (user rule)",
+    "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
+    "BONSAI_AGENTS": "throughput stage", "BONSAI_AGENT_CTX": "throughput stage", "BONSAI_AGENT_RING": "A/B only (5 = old ring)",
+    "BONSAI_PREFIX_SLOTS": "shared-prefix cache size (memory)", "BONSAI_PREFIX_CTX": "shared-prefix cache size (memory)",
+    "BONSAI_VRAM_RESERVE_MB": "fit step (--reserve-mib)", "BONSAI_REPACK_THREADS": "load time only", "BONSAI_GPU_REPACK": "load time only",
+    "BONSAI_SV_RING": "27B state layout", "BONSAI_EMB_VRAM": "27B embedding placement (memory)", "BONSAI_ARENA_MB": "27B arenas (memory)",
+    "NVP_ALLOW_UNTESTED_DRIVER": "safety guard", "NVP_ALLOW_LOCAL": "safety guard", "NVP_KIND": "page kind (fault risk)",
+    "NVP_GPU": "GPU index", "BONSAI_PTQ1_ADD": "bonsai_pascal only",
+    "BONSAI_ADD_R": "bonsai_pascal decode only (bonsai_serve includes hetero_opts.h but its decode never reads it)",
+}
+
+
+def engine_knobs():
+    """env names read by bonsai_serve.c and the headers it includes (recursively, this directory and ../pascal)"""
+    seen, names = set(), set()
+
+    def scan(path):
+        if path in seen or not os.path.exists(path):
+            return
+        seen.add(path)
+        src = open(path, errors="replace").read()
+        names.update(re.findall(r'"((?:BONSAI|NVP)_[A-Z0-9_]+)"', src))   # getenv / opt_env / tw_trim arguments
+        for inc in re.findall(r'#include "([^"]+)"', src):
+            scan(os.path.normpath(os.path.join(os.path.dirname(path), inc)))
+    scan(os.environ.get("AUTOTUNE_ENGINE_SRC") or os.path.join(HERE, "bonsai_serve.c"))
+    return names
+
 
 PROMPTS = {   # user messages; rendered with the model's ChatML template, thinking off
     "en": "Here is a short story opening. Continue it for a few paragraphs, keeping the tone.\n\nThe lighthouse keeper had "
@@ -404,10 +452,12 @@ def fit_context(T, a, P, out):
     free = g["total_mib"] - others - a.reserve_mib - fixed
     fit = int(free / slope) // 256 * 256 if slope > 0 else cap
     ctx = max(256, min(cap, fit))
+    res["cap_limited"] = fit > cap
     res.update(mib_per_1k_tokens=round(slope * 1024, 1), fixed_mib=round(fixed), gpu_total_mib=g["total_mib"],
                others_mib=others, reserve_mib=a.reserve_mib, fit_ctx=fit, measured=True)
     log(f"  VRAM model: {fixed:.0f} MiB fixed + {slope * 1024:.1f} MiB per 1K tokens; GPU {g['total_mib']} MiB, "
-        f"others {others} MiB, reserve {a.reserve_mib} MiB -> fits {fit} tokens; engine cap {cap} -> ctx {ctx}")
+        f"others {others} MiB, reserve {a.reserve_mib} MiB -> fits {fit} tokens; engine cap {cap} -> ctx {ctx}"
+        + (f"  [the ENGINE CAP is the limit: VRAM would hold {fit - cap} more tokens; raise MAXSEQ in bonsai_serve.c]" if fit > cap else ""))
     if a.ctx:
         log(f"  --ctx {a.ctx} given: using it (fit says {ctx})")
         ctx = a.ctx
@@ -436,6 +486,139 @@ def fit_context(T, a, P, out):
     return res
 
 
+def depth_curve(T, a, P, env):
+    """decode tok/s after d tokens of context (filler text, then the English chat prompt), d up to the full context.
+    One engine process; the fill also proves the attention at that depth runs."""
+    depths = [0, 8192, 32768] if a.quick else [0, 8192, 32768, T.ctx - 1024]
+    depths = sorted({d for d in depths if d + 1024 <= T.ctx})
+    log(f"\n== 6. decode speed at depth {depths} (tuned settings, ctx {T.ctx})")
+    pts = []
+    try:
+        e = T.start(env)
+        for d in depths:
+            fill = (P["long"] * (d // max(1, len(P["long"])) + 1))[:d]
+            e.tx("RESET"); e.rd()
+            e.seq(fill + P["chat"]["en"])
+            g, t = e.gen("G", a.ngen)
+            pt = {"depth": d, "decode_tok_s": round((t["n"] - 1) / max(t["decode_ms"], 1e-6) * 1e3, 1),
+                  "prompt_s": round(t["prompt_ms"] / 1e3, 1), "accepted": t["accepted"], "drafted": t["drafted"]}
+            pts.append(pt)
+            log(f"  depth {d:6d}: decode {pt['decode_tok_s']} tok/s (drafts {t['accepted']}/{t['drafted']}), prompt {pt['prompt_s']} s")
+        e.close()
+    except (EngineDied, SystemExit, AssertionError) as ex:
+        log(f"  depth curve stopped: {ex}")
+        pts.append({"error": str(ex)[:300]})
+    return pts
+
+
+def agents_run(e, P, n, ngen):
+    """n agents at once (prompt i % 4 each): ids per agent, aggregate and per-agent speed"""
+    langs = list(P["chat"])
+    for i in range(n):
+        toks = P["chat"][langs[i % len(langs)]]
+        e.tx(f"ASEQ {i} {len(toks)} {','.join(map(str, toks))}")
+        r = e.rd().split()
+        assert r[0] == "OK", r
+    t0 = time.time()
+    for i in range(n):
+        e.tx(f"AGEN {i} {ngen} -")
+    ids, done = {i: [] for i in range(n)}, {}
+    while len(done) < n:
+        f = e.rd().split()
+        if f[0] == "A" and f[2] == "T":
+            ids[int(f[1])].append(int(f[3]))
+        elif f[0] == "A" and f[2] == "DONE":
+            done[int(f[1])] = {"n": int(f[3]), "prompt_ms": float(f[6]), "decode_ms": float(f[7])}
+        elif f[0] not in ("STAT",):
+            raise EngineDied("unexpected line " + " ".join(f)[:80])
+    wall = time.time() - t0
+    gen = sum(d["n"] for d in done.values())
+    dec = max(d["decode_ms"] for d in done.values())
+    return {"ids": {i: ids[i] for i in ids}, "wall_tok_s": round(gen / wall, 1),
+            "decode_tok_s": round(sum(d["n"] - 1 for d in done.values()) / max(dec, 1e-6) * 1e3, 1),
+            "per_agent_tok_s": round(st.median([(d["n"] - 1) / max(d["decode_ms"], 1e-6) * 1e3 for d in done.values()]), 1)}
+
+
+def tune_agents(T, a, P, env):
+    """Throughput mode: how many agents, with how much context each, give the most tokens per second in total.
+    VRAM model from three starts (fixed + per agent + per agent-token), then every agent count at the context
+    that fits it, interleaved rounds. Each agent's ids must equal its prompt run alone (agents are exact by design)."""
+    log("\n== 7. throughput mode: several agents in lockstep (MTP off)")
+    base = {k: v for k, v in env.items() if not k.startswith(("BONSAI_ND", "BONSAI_MTP", "BONSAI_DRAFT"))}
+    g = tune_key.gpu_info()
+    pts = {}
+    for n, c in ((1, 2048), (4, 2048), (4, 8192)):
+        before = gpu_now().get("used_mib")
+        try:
+            e = T.start({**base, "BONSAI_AGENTS": str(n), "BONSAI_AGENT_CTX": str(c)})
+            time.sleep(1)
+            after = gpu_now().get("used_mib")
+            e.close()
+        except (EngineDied, SystemExit) as ex:
+            log(f"  {n} agents x {c}: engine did not start ({ex}); stage skipped")
+            return {"error": str(ex)[:300]}
+        if before is not None and after is not None:
+            pts[(n, c)] = after - before
+        time.sleep(2)
+    res = {"gpu_total_mib": g.get("total_mib")}
+    if len(pts) == 3 and g:
+        k = (pts[(4, 8192)] - pts[(4, 2048)]) / (4 * 6144)              # MiB per agent-token
+        s0 = (pts[(4, 2048)] - pts[(1, 2048)]) / 3 - 2048 * k           # MiB per agent besides its KV
+        F = pts[(1, 2048)] - s0 - 2048 * k
+        avail = g["total_mib"] - gpu_now().get("used_mib", 0) - a.reserve_mib
+        cap = (engine_cap(a.model, "") or 32768)
+        fit = {n: max(0, min(cap, int((avail - F - n * s0) / (n * k)) // 256 * 256)) for n in range(1, 5)}
+        res.update(fixed_mib=round(F), per_agent_mib=round(s0), mib_per_1k_agent_tokens=round(k * 1024, 1), ctx_fit=fit)
+        log(f"  VRAM: {F:.0f} MiB shared + {s0:.0f} MiB per agent + {k * 1024:.1f} MiB per 1K tokens of an agent's context")
+        log("  context per agent that fits: " + ", ".join(f"{n} agents {fit[n]}" for n in fit))
+    else:
+        fit = {n: 8192 for n in range(1, 5)}
+        log("  VRAM not measurable here; 8192 per agent")
+        res["ctx_fit"] = fit
+    ns = [n for n in range(1, 5) if fit[n] >= 1024]
+    runs = {n: [] for n in ns}
+    alone = None
+    for r in range(1, a.rounds + 1):
+        for n in (ns if r % 2 else ns[::-1]):
+            env_n = {**base, "BONSAI_AGENTS": str(n), "BONSAI_AGENT_CTX": str(fit[n])}
+            try:
+                e = T.start(env_n)
+                if n == 1:   # reference: each prompt alone
+                    ref = {}
+                    for i, l in enumerate(P["chat"]):
+                        one = {l: P["chat"][l]}
+                        ref[l] = agents_run(e, {"chat": one}, 1, a.ngen)["ids"][0]
+                    alone = alone or ref
+                    m = agents_run(e, P, 1, a.ngen)
+                else:
+                    m = agents_run(e, P, n, a.ngen)
+                e.close()
+            except (EngineDied, SystemExit, AssertionError) as ex:
+                m = {"error": str(ex)[:300]}
+            runs[n].append(m)
+            log(f"    r{r} {n} agent(s) x {fit[n]}: " + (f"total {m['decode_tok_s']} tok/s decode, {m['wall_tok_s']} incl. prompts, "
+                                                       f"{m['per_agent_tok_s']} per agent" if "error" not in m else "FAILED " + m["error"][:80]))
+    langs = list(P["chat"])
+    table = []
+    for n in ns:
+        ok = [m for m in runs[n] if "error" not in m]
+        exact = bool(ok) and alone is not None and all(m["ids"][i] == alone[langs[i % len(langs)]] for m in ok for i in m["ids"])
+        row = {"agents": n, "ctx_per_agent": fit[n], "runs_ok": len(ok), "exact": exact}
+        if ok:
+            row.update({k: round(st.median([m[k] for m in ok]), 1) for k in ("decode_tok_s", "wall_tok_s", "per_agent_tok_s")})
+        table.append(row)
+    res["table"] = table
+    good = [r for r in table if r.get("exact") and r["ctx_per_agent"] >= a.min_agent_ctx and r.get("decode_tok_s")]
+    best = max(good, key=lambda r: r["decode_tok_s"]) if good else None
+    res["recommended"] = best
+    for r in table:
+        log(f"  {r['agents']} agents x {r['ctx_per_agent']}: total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
+            f"ids {'exact' if r['exact'] else 'NOT exact vs alone'}")
+    log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens, {best['decode_tok_s']} tok/s in total"
+        if best else f"  -> no agent count passed (exact ids and >= {a.min_agent_ctx} tokens each)")
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
@@ -453,6 +636,9 @@ def main():
     ap.add_argument("--max-temp", type=int, default=87, help="wait before a run while the GPU is this hot (C)")
     ap.add_argument("--knobs", default="", help="comma list: tune only these")
     ap.add_argument("--no-confirm", action="store_true")
+    ap.add_argument("--no-depth", action="store_true", help="skip the decode-speed-at-depth curve")
+    ap.add_argument("--no-agents", action="store_true", help="skip the multi-agent (throughput) stage")
+    ap.add_argument("--min-agent-ctx", type=int, default=8192, help="smallest context per agent worth recommending")
     ap.add_argument("--out", default="")
     ap.add_argument("--dry", action="store_true", help="print the plan and exit")
     a = ap.parse_args()
@@ -472,16 +658,25 @@ def main():
         def flush(self): so.flush(); tee.flush()
     sys.stdout = Tee()
 
+    eng = engine_knobs()
+    absent = [k["name"] for k in KNOBS if eng and k["name"] not in eng]
+    new_knobs = sorted(eng - {k["name"] for k in KNOBS} - set(NOT_TUNED))
     knobs = [k for k in KNOBS if ((k["name"] in a.knobs.split(",")) if a.knobs else not k.get("optin"))
-             and (k.get("needs") != "mtp" or a.mtp)]
+             and (k.get("needs") != "mtp" or a.mtp) and k["name"] not in absent]
     plan = [(k["name"], k["quick"] if q else k["cands"]) for k in knobs]
     plan = [(n, c) for n, c in plan if c]
     log(f"== autotune {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}  out {out}")
     log(f"mode {'quick' if q else 'full'}: {a.rounds} rounds, {a.repeat} measured pass(es) per process, {a.ngen} tokens per prompt, "
         f"prefill prompt {a.long} tokens; min gain {a.min_gain}%")
     log("knobs: " + "; ".join(f"{n} {c}" for n, c in plan))
+    if absent:
+        log(f"not in this engine (skipped): {', '.join(absent)}")
+    if new_knobs:
+        log(f"NEW KNOB(S) the tuner does not cover yet: {', '.join(new_knobs)}  (add to KNOBS or NOT_TUNED in autotune.py)")
+    agents_ok = "BONSAI_AGENTS" in eng and not a.no_agents
     nproc = sum(a.rounds * (1 + len(c)) for _, c in plan)
-    log(f"about {nproc} engine starts for tuning (+ 3-4 for the fit, + {2 * a.rounds} to confirm)")
+    log(f"about {nproc} engine starts for tuning (+ 3-4 for the fit, + {2 * a.rounds} to confirm, + 1 for the depth curve"
+        + (f", + {3 + a.rounds * 4} for the multi-agent stage)" if agents_ok else "; no multi-agent stage: engine has no BONSAI_AGENTS)"))
     if a.dry:
         return 0
 
@@ -575,12 +770,18 @@ def main():
         log(f"  tuned:    decode {confirm['tuned']['decode']:.1f} tok/s, prefill {confirm['tuned']['prefill']:.0f} tok/s "
             f"({confirm.get('decode_gain', 0):+.1f}% / {confirm.get('prefill_gain', 0):+.1f}%), ids {'identical' if not confirm['diffs'] else confirm['diffs']}")
 
-    # 6. profile
+    # 6. decode speed at depth (what a long conversation costs), with the tuned settings
+    depth = None if a.no_depth else depth_curve(T, a, P, changed)
+    # 7. throughput mode: several agents in lockstep (multi_agent.h), when the engine has it
+    agents = tune_agents(T, a, P, changed) if agents_ok else None
+
+    # 8. profile
     prof = {"schema": "bonsai.autotune/1", "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "key": machine["key"], "machine": machine, "mode": "quick" if q else "full", "rounds": a.rounds,
             "ctx": T.ctx, "fit": fit, "env": changed, "tuned_all": tuned,
             "baseline": {"decode": base["decode"], "prefill": base["prefill"], "accept": base.get("accept")},
-            "confirm": confirm, "decisions": decisions, "minutes": round((time.time() - t_start) / 60, 1),
+            "confirm": confirm, "decisions": decisions, "depth": depth, "throughput": agents,
+            "new_knobs": new_knobs, "absent_knobs": absent, "minutes": round((time.time() - t_start) / 60, 1),
             "note": "serve.py applies env (unless already set in the environment) and ctx (unless --ctx is given)"}
     pdir = tune_key.PROFILE_DIR
     os.makedirs(pdir, exist_ok=True)
@@ -628,6 +829,23 @@ def write_report(out, p, a):
             L.append("")
     else:
         L += ["No setting beat the defaults by the margin: the profile keeps them (and the fitted context).", ""]
+    if p.get("depth"):
+        L += ["## Speed at depth (tuned settings)", "", "| context already used | decode tok/s | drafts accepted | prompt s |", "|---:|---:|---|---:|"]
+        L += [f"| {d['depth']} | {d['decode_tok_s']} | {d['accepted']}/{d['drafted']} | {d['prompt_s']} |" for d in p["depth"] if "depth" in d]
+        L.append("")
+    t = p.get("throughput")
+    if t and t.get("table"):
+        L += ["## Throughput mode (several agents, MTP off)", ""]
+        if "fixed_mib" in t:
+            L += [f"VRAM: {t['fixed_mib']} MiB shared + {t['per_agent_mib']} MiB per agent + {t['mib_per_1k_agent_tokens']} MiB per 1K tokens per agent.", ""]
+        L += ["| agents | context each | total decode tok/s | incl. prompts | per agent | ids = alone |", "|---:|---:|---:|---:|---:|---|"]
+        L += [f"| {r['agents']} | {r['ctx_per_agent']} | {r.get('decode_tok_s', '-')} | {r.get('wall_tok_s', '-')} | {r.get('per_agent_tok_s', '-')} | {'yes' if r['exact'] else 'NO'} |" for r in t["table"]]
+        b = t.get("recommended")
+        L += ["", f"Recommended: **{b['agents']} agents x {b['ctx_per_agent']} tokens**" if b else "No agent count passed.", ""]
+    if p.get("new_knobs"):
+        L += [f"**New engine knobs not covered by the tuner:** {', '.join(p['new_knobs'])}", ""]
+    if f.get("cap_limited"):
+        L += [f"**Context is limited by the engine (MAXSEQ), not VRAM:** VRAM would fit {f['fit_ctx']} tokens.", ""]
     L += ["Gate: ids identical to the defaults on every prompt (en, code, fr, zh, long), or a split only at a near-tie. "
           "Lossy toggles are never tried.", ""]
     with open(os.path.join(out, "report.md"), "w") as fh:

@@ -29,8 +29,15 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
    **Output gate** (user rule 2026-12-06): ids must equal the reference ids on every prompt, or split only at a
    near-tie (`serve_check.tie_report`: both top-2 gaps < 0.1, logits within 0.1, picks in each other's top 2),
    probed by restarting both settings at the split. Hotter than `--max-temp` (87 C)? It waits to cool first.
-5. **Confirm**: defaults vs the tuned set, interleaved, both workloads.
-6. **Profile**: `~/.local/share/bonsai/profiles/<key>.json` (one per machine, shared by every checkout;
+5. **Confirm**: defaults vs the tuned set, interleaved, both workloads; draft acceptance and GPU ms per pass.
+6. **Speed at depth**: decode tok/s after 0, 8K, 32K and (full mode) almost the whole context is already used,
+   in one engine process. The fill also proves attention runs at that depth. This is what a long conversation costs.
+7. **Throughput mode** (only when the engine has `BONSAI_AGENTS`, the multi-agent branch): VRAM model from three
+   starts (shared + per agent + per agent-token), the context each agent gets at 1-4 agents, then interleaved
+   rounds of every agent count with all agents generating at once. Each agent's ids must equal its prompt run
+   alone (agents are exact by design, so no near-tie allowance). Recommends the agent count with the highest total
+   tok/s whose agents still get `--min-agent-ctx` (8192) tokens each.
+8. **Profile**: `~/.local/share/bonsai/profiles/<key>.json` (one per machine, shared by every checkout;
    `BONSAI_PROFILE_DIR` overrides), plus `autotune_runs/<time>/` with `report.md`, `trials.jsonl` (every run),
    `autotune.log`, `engine.log`, `profile.json`.
 
@@ -38,6 +45,11 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
 `BONSAI_*`/`NVP_*` variable already set win over it; `--profile off` ignores it; `--profile PATH` uses a file.
 
 ## Knobs
+
+At start the tuner scans `bonsai_serve.c` and every header it includes for `BONSAI_*`/`NVP_*` variables. Each one
+must be either in its `KNOBS` table (searched) or in `NOT_TUNED` (with the reason: debug, lossy, memory, the
+throughput stage...). Anything else is printed as **NEW KNOB** in the log and the report, so an engine feature
+cannot be silently left out of tuning again. Knobs the engine in this checkout does not read are skipped.
 
 | knob | default | tried | decides on |
 |---|---|---|---|
@@ -49,7 +61,12 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
 | `BONSAI_PF_PREP_G` prep CTAs | 1 | 0, 2, 4 | prefill |
 | `BONSAI_PREP2` (prefill builder only) | 8 | 0 | prefill |
 | `BONSAI_PF_PREP`, `BONSAI_PF_DELTA` kernel versions | 3, 2 | 2; 1, 3 | prefill |
+| `BONSAI_MTP_PICK` draft head on the picked column | 1 | 0 | decode (full mode) |
+| `BONSAI_SV_PREP`, `BONSAI_FUSE_DELTA`, `BONSAI_SV_ATT` decode kernels | 3, 1, 2 | 1, 0, 1 | decode (full mode) |
+| `BONSAI_SV_GEMV` half-block mat-vecs | off | hb | decode (full mode) |
+| `BONSAI_PF_ATT` prefill attention | 2 | 1 | prefill (full mode) |
 | `NVP_L1` L1 caching | 1 | 0 | decode + prefill |
+| `BONSAI_AGENTS` x `BONSAI_AGENT_CTX` | - | 1-4 agents, context that fits | total tok/s (throughput stage) |
 | `BONSAI_DRAFT_VOCAB` | off | 32768, 65536 | **opt-in only** (`--knobs`) |
 
 Not tuned, on purpose:
@@ -59,6 +76,14 @@ Not tuned, on purpose:
 - `BONSAI_KV` stays fp16 (validated; 32 doubles KV memory for no speed gain), `BONSAI_NCK` stays 4.
 - `BONSAI_PREP2`/`BONSAI_ADD_R` are decode knobs of `bonsai_pascal` only: `bonsai_serve`'s multi-column
   decode (`k_prep_cols`, `k_q2c*`) never reads them.
+
+## Context beyond 65K
+
+The fit measures what VRAM holds and reads the engine's own limit (`MAXSEQ` in `bonsai_serve.c`, 65 536 today,
+so 65 280 usable). When VRAM would hold more, the log and report say the engine cap is the limit. On the 6 GB
+1060 with 9B and fp16 KV that is about 73K tokens, so raising `MAXSEQ` gains about 12%. The State arrays in
+`bonsai_kernels.cu` must match, so the cubin has to be rebuilt, and attention has to be checked at the new depth.
+Going much further needs smaller KV (8-bit KV about halves it), which changes the numbers and so needs the quality proof first.
 
 ## Other GPUs
 

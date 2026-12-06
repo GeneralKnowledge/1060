@@ -1,11 +1,14 @@
 #!/bin/bash
-# Batched prefill (prefill_kernels.cuh, BONSAI_PREFILL=T) on the 9B, against the token-by-token path.
-#  1. GEMM unit test: q2_bench on real 9B tensors (exact integer reference, 16/5/8 columns, add mode)
-#  2. 37-token prompt: x after the embedding and after every layer at the last prompt token, prefill
-#     (T=16: two full passes + a 4-token tail) vs token by token, both on the GPU (no NumPy, light CPU)
-#  3. 256-token prompt: TTFT and decode tok/s, T = 8 and 16 vs token by token (3 in-process runs each,
-#     median), and the 64 generated ids compared with the token-by-token run
-# About 4 min. GPU must be free (waits for it).
+# Batched prefill (prefill_kernels.cuh, BONSAI_PREFILL=T) on the 9B: one bundled run.
+#  1. GEMM unit test: q2_bench on real 9B tensors (exact integer reference; 16/5/8 columns, add mode,
+#     128-row variant) with per-call times next to the one-token GEMV
+#  2. 37-token prompt: x after every layer at the last prompt token, prefill T = 8 / 16 vs token by
+#     token (GPU only; the noise floor of this prompt is ~16%, see run_prefill_diag.sh)
+#  3. 256-token prompts (a repetitive one and a varied one): TTFT and decode for token by token,
+#     T = 8, 16, 8 with the 128-row GEMM; the same with the GEMMs skipped (BONSAI_PF_NOGEMM, timing
+#     only) to split a pass into GEMM and everything else; 64 generated ids vs token by token
+#  4. llama.cpp CUDA pp256 / pp512 on the same GGUF (llama-bench), if a build is found
+# About 6 min. GPU only (no NumPy reference). Waits for a free GPU.
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 ENG="$REPO/experiments/llmasm/bonsai"
@@ -14,47 +17,59 @@ OUT="$REPO/hetero/results/stage1/$(date -u +%Y%m%dT%H%M%SZ)-prefill"; mkdir -p "
 FORCE=${FORCE:-}; . "$ENG/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_pascal" "$ENG/bonsai_pascal.c" -lm || exit 1
 gcc -O2 -Wall -Wno-unused-function -o "$ENG/q2_bench" "$ENG/q2_bench.c" -lm || exit 1
-START=$(date +%s)
-echo "== 1. GEMM unit test (9B tensors)" | tee "$OUT/prefill.txt"
+START=$(date +%s); FAIL=0
+say() { echo "$*" | tee -a "$OUT/prefill.txt"; }
+say "commit $(git -C "$REPO" log --oneline -1 | cut -c1-60); $(nvidia-smi --query-gpu=clocks.sm,clocks.mem,temperature.gpu --format=csv,noheader)"
+say "== 1. GEMM unit test (9B tensors; times are per call)"
 NO_COLS=1 REPS=20 timeout 300 "$ENG/q2_bench" "$MODEL" "$ENG/bonsai_kernels.cubin" blk.0.attn_qkv.weight blk.0.ssm_out.weight blk.0.ffn_gate.weight blk.0.ffn_down.weight blk.3.attn_q.weight \
-  > "$OUT/gemm_bench.txt" 2>&1; GRC=$?
-grep -E '^blk|k_q2_r4|k_q2g|ALL OK|FAILED' "$OUT/gemm_bench.txt" | tee -a "$OUT/prefill.txt"
-[ $GRC = 0 ] || { echo "GEMM unit test failed: stopping"; exit 1; }
+  > "$OUT/gemm_bench.txt" 2>&1 || FAIL=1
+grep -E '^blk|k_q2_r4|k_q2g|ALL OK|FAILED' "$OUT/gemm_bench.txt" | sed 's/(worst rel err [^)]*)//' | tee -a "$OUT/prefill.txt"
 BASE="760,6511,314,9338,369"
 P37=$(python3 -c "t='$BASE'.split(','); print(','.join((t*8)[:37]))")
-P256=$(python3 -c "t='$BASE'.split(','); print(','.join((t*60)[:256]))")
-echo "== 2. per-layer x at the last of 37 prompt tokens: prefill T=16 vs token by token" | tee -a "$OUT/prefill.txt"
-BONSAI_DUMP="$OUT/dump_tok.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/dump_tok.log" 2>&1
-BONSAI_PREFILL=16 BONSAI_DUMP="$OUT/dump_pf16.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/dump_pf16.log" 2>&1
-grep -h 'argmax' "$OUT/dump_tok.log" "$OUT/dump_pf16.log" | tee -a "$OUT/prefill.txt"
-python3 - "$OUT/dump_tok.bin" "$OUT/dump_pf16.bin" <<'PY' | tee -a "$OUT/prefill.txt"
-import sys, numpy as np
+PREP256=$(python3 -c "t='$BASE'.split(','); print(','.join((t*60)[:256]))")
+PVAR256=$(python3 -c "import random; r=random.Random(7); print(','.join(str(r.randrange(300, 60000)) for _ in range(256)))")
+say "== 2. per-layer x at the last of 37 prompt tokens vs token by token"
+BONSAI_DUMP="$OUT/d_tok.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_tok.log" 2>&1
+for T in 8 16; do
+  BONSAI_PREFILL=$T BONSAI_DUMP="$OUT/d_pf$T.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_pf$T.log" 2>&1
+  python3 - "$OUT/d_tok.bin" "$OUT/d_pf$T.bin" "T=$T" <<'PY' | tee -a "$OUT/prefill.txt"
+import sys, os, numpy as np
+if not all(os.path.exists(f) for f in sys.argv[1:3]): print(f"  {sys.argv[3]}: dump missing"); sys.exit(1)
 a, b = (np.fromfile(f, np.uint32) for f in sys.argv[1:3])
 D = int(a[1]); xa = a[4:].view(np.float32).reshape(-1, D); xb = b[4:].view(np.float32).reshape(-1, D)
-n = min(len(xa), len(xb)); worst = 0.0
-for i in range(n):
-    r = float(np.linalg.norm(xa[i] - xb[i]) / (np.linalg.norm(xa[i]) + 1e-30)); worst = max(worst, r)
-    if i in (0, 1, n // 2, n - 1) or r > 0.01: print(f"  {'embedding' if i == 0 else f'layer {i - 1:2d}'}: rel diff {100 * r:.4f}%")
-ok = n == len(xa) == len(xb) and np.all(np.isfinite(xb)) and worst < 0.01
-print(f"  {n} vectors, worst rel diff {100 * worst:.4f}% -> {'OK' if ok else 'DIFFERENT'} (threshold 1%; the int8 activations are re-rounded, so not bit-exact)")
+r = [float(np.linalg.norm(xa[i] - xb[i]) / (np.linalg.norm(xa[i]) + 1e-30)) for i in range(min(len(xa), len(xb)))]
+ok = len(xa) == len(xb) and np.all(np.isfinite(xb)) and max(r) < 0.08
+print(f"  {sys.argv[3]}: {len(r)} vectors, worst {100 * max(r):.2f}% (layer {int(np.argmax(r)) - 1}) -> {'OK' if ok else 'BAD'} (limit 8%: half this prompt's noise floor)")
+sys.exit(0 if ok else 1)
 PY
-rm -f "$OUT"/dump_*.bin
-echo "== 3. 256-token prompt: TTFT and decode, 3 runs each (run 1 = warm-up)" | tee -a "$OUT/prefill.txt"
-for cfg in tok pf8 pf16; do
-  case $cfg in tok) E="";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";; esac
-  env $E BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P256" 64 1024 > "$OUT/run_$cfg.log" 2>&1
-  echo "  $cfg (exit $?):" | tee -a "$OUT/prefill.txt"
-  grep -E 'prefill pass|run [23]: (prompt|decode)' "$OUT/run_$cfg.log" | sed 's/^/    /' | tee -a "$OUT/prefill.txt"
-  grep 'generated:' "$OUT/run_$cfg.log" | tail -1 | sed 's/.*generated: //' > "$OUT/ids_$cfg.txt"
+  [ $? = 0 ] || FAIL=1
+  say "    $(grep -ho 'argmax [0-9]*' "$OUT/d_tok.log" "$OUT/d_pf$T.log" | tr '\n' ' ')"
 done
-for cfg in pf8 pf16; do
-  python3 - "$OUT/ids_tok.txt" "$OUT/ids_$cfg.txt" "$cfg" <<'PY' | tee -a "$OUT/prefill.txt"
-import sys
-a = open(sys.argv[1]).read().strip().split(","); b = open(sys.argv[2]).read().strip().split(",")
-i = next((k for k, (x, y) in enumerate(zip(a, b)) if x != y), None)
-print(f"  {sys.argv[3]}: " + (f"64 generated ids identical to token by token" if i is None and len(a) == len(b) and a[0] else f"ids differ from position {i} (len {len(a)} vs {len(b)})"))
-PY
+rm -f "$OUT"/d_*.bin
+for PN in rep var; do
+  [ $PN = rep ] && P=$PREP256 || P=$PVAR256
+  say "== 3$([ $PN = rep ] && echo a || echo b). 256-token $([ $PN = rep ] && echo repetitive || echo varied) prompt; median of runs 2-3"
+  for cfg in tok pf8 pf16 pf8r4 pf8_nogemm pf16_nogemm; do
+    case $cfg in tok) E="";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";; pf8r4) E="BONSAI_PREFILL=8 BONSAI_PF_R4=1";;
+      pf8_nogemm) E="BONSAI_PREFILL=8 BONSAI_PF_NOGEMM=1";; pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
+    [ $PN = var ] && [[ $cfg == *nogemm* ]] && continue
+    log="$OUT/${PN}_$cfg.log"
+    env $E BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P" 64 1024 > "$log" 2>&1; rc=$?
+    ttft=$(grep -oP 'run [23]: prompt 256 tokens: \K[0-9.]+' "$log" | sort -n | head -1)
+    dec=$(grep -oP 'run [23]: decode .*?\(\K[0-9.]+(?= tok/s)' "$log" | sort -n | head -1)
+    ids=$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')
+    [ $cfg = tok ] && TOKIDS=$ids
+    same="-"; if [[ $cfg != tok && $cfg != *nogemm* ]]; then [ -n "$ids" ] && [ "$ids" = "$TOKIDS" ] && same="identical" || { same="DIFFER"; FAIL=1; }; fi
+    [ $rc = 0 ] || FAIL=1
+    printf '  %-12s exit %s  TTFT %8s ms  (%6s tok/s)  decode %6s tok/s  ids vs token-by-token: %s\n' "$cfg" "$rc" "${ttft:-?}" \
+      "$( [ -n "$ttft" ] && python3 -c "print(f'{256000/$ttft:.1f}')" )" "${dec:-?}" "$same" | tee -a "$OUT/prefill.txt"
+  done
 done
-echo "  llama.cpp CUDA pp256 on this laptop (GPU_AUDIT.md): 163.7 tok/s = 1.56 s" | tee -a "$OUT/prefill.txt"
-journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -5
-echo "results in $OUT"
+say "== 4. llama.cpp CUDA (same GGUF)"
+BENCH=""; for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/llama-bench" ] && { BENCH="$d/llama-bench"; break; }; done
+if [ -n "$BENCH" ]; then
+  say "  $BENCH"; timeout 300 "$BENCH" -m "$MODEL" -ngl 99 -p 256,512 -n 0 -r 3 2>/dev/null | grep -E 'pp256|pp512' | tee -a "$OUT/prefill.txt"
+else say "  llama-bench not found (GPU_AUDIT.md: pp256 163.7 tok/s = 1.56 s)"; fi
+journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -5 | tee -a "$OUT/prefill.txt"
+say "results in $OUT"
+[ $FAIL = 0 ] && say "PREFILL RUN OK" || { say "PREFILL RUN HAD FAILURES (see above)"; exit 1; }

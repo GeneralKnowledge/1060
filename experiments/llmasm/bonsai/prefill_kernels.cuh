@@ -17,16 +17,16 @@
 // memory (TT=16: 16 KB + 4 KB of scales), the 8 warps take 128 weights each of that chunk, and every
 // column's operands are broadcast shared-memory reads. Weights of the next chunk are loaded before
 // computing the current one. The partials of the 8 warps reuse the same shared buffer for the sum.
-template <int TT, int MODE>   // MODE 0: y = Wx, 1: y += Wx
+template <int TT, int MODE, int R>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane (CTA = 32 R rows)
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
-    const int R = 2, NW = 8, CH = 1024;   // block = 256 threads; chunk = NW x 128 weights
+    const int NW = 8, CH = 1024, GR = 32 * R;   // block = 256 threads; chunk = NW x 128 weights
     __shared__ __align__(16) float smem[NW * R * TT * 32];   // TT 16: 32 KB; >= CH*TT bytes + CH/32*TT float2
     int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
     float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
     int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
     int nb = K >> 6;
-    int rbase = blockIdx.x * GEMM_ROWS + lane * R;
+    int rbase = blockIdx.x * GR + lane * R;
     int rowc[R];
     #pragma unroll
     for (int r = 0; r < R; r++) rowc[r] = min(rbase + r, rows - 1);   // clamp; results of clamped rows are dropped
@@ -100,7 +100,7 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
     __syncthreads();
     for (int i = threadIdx.x; i < R * TT * 32; i += blockDim.x) {
         int ln = i & 31, rc = i >> 5, r = rc / TT, c = rc % TT;
-        int row = blockIdx.x * GEMM_ROWS + ln * R + r;
+        int row = blockIdx.x * GR + ln * R + r;
         if (row < rows && c < nc) {
             float v = 0.f;
             #pragma unroll
@@ -110,11 +110,13 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         }
     }
 }
-#define GEMM_Q2(NAME, TT, MODE) \
+#define GEMM_Q2(NAME, TT, MODE, R) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
-{ gemm_q2<TT, MODE>(qs, d, xq, xf, y, rows, K, nc); }
-GEMM_Q2(k_q2g16_set, 16, 0) GEMM_Q2(k_q2g16_add, 16, 1)
-GEMM_Q2(k_q2g8_set, 8, 0)   GEMM_Q2(k_q2g8_add, 8, 1)
+{ gemm_q2<TT, MODE, R>(qs, d, xq, xf, y, rows, K, nc); }
+// grid = ceil(rows / (32 R)): the g* kernels have R = 2 (64 rows per CTA), the g*r4 ones R = 4 (128 rows)
+GEMM_Q2(k_q2g16_set, 16, 0, 2) GEMM_Q2(k_q2g16_add, 16, 1, 2)
+GEMM_Q2(k_q2g8_set, 8, 0, 2)   GEMM_Q2(k_q2g8_add, 8, 1, 2)
+GEMM_Q2(k_q2g8r4_set, 8, 0, 4) GEMM_Q2(k_q2g8r4_add, 8, 1, 4)
 
 // ---- prompt plumbing -------------------------------------------------------------------------
 // toks[c] = prompt[pos + c] for c < T (feeds k_embed_cols)

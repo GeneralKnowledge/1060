@@ -229,10 +229,12 @@ int main(int argc, char **argv) {
                 }
                 gref[(u64)c * rows + r] = acc;
             }
-            struct { const char *k; int nc; int add; } gv[] = {{"k_q2g16_set", 16, 0}, {"k_q2g16_set", 5, 0}, {"k_q2g8_set", 8, 0}, {"k_q2g16_add", 16, 1}};
+            struct { const char *k; int nc; int add; int rpc; } gv[] = {{"k_q2g16_set", 16, 0, 64}, {"k_q2g16_set", 5, 0, 64}, {"k_q2g8_set", 8, 0, 64},
+                                                                {"k_q2g16_add", 16, 1, 64}, {"k_q2g8r4_set", 8, 0, 128}, {"k_q2g8r4_add", 8, 1, 128}};
+            const int NGV = (int)(sizeof gv / sizeof *gv);
             double t16 = 0;
-            for (int v = 0; v < 4; v++) {
-                u32 gx2 = (u32)((rows + 63) / 64);
+            for (int v = 0; v < NGV; v++) {
+                u32 gx2 = (u32)((rows + gv[v].rpc - 1) / gv[v].rpc);
                 float *init = malloc((u64)NCG * rows * 4);
                 for (u64 i = 0; i < (u64)NCG * rows; i++) init[i] = gv[v].add ? 0.25f * (float)((i % 13) - 6) : 1e9f;
                 copy_to_gpu(Y, init, ((u64)NCG * rows * 4 + 15) & ~15ull);

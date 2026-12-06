@@ -657,10 +657,14 @@ int main(int argc, char **argv) {
             P_u64(&p, (w) ? phn : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
             { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); LP_("k_prep_cols2", _n / _c * _g, T, 1024, 0); } \
               else LP_("k_prep_cols", _n / _c, T, 1024, 0); } } while (0)
-        #define PGEMM(m, yv, add) do { if ((m).K % 128) DIE("prefill GEMM: K %u not a multiple of 128", (m).K); \
+        // BONSAI_PF_R4=1: the 128-row-per-CTA GEMM (T <= 8 only); BONSAI_PF_NOGEMM=1: skip the GEMMs (timing
+        // breakdown only: the output is garbage)
+        int pf_r4 = getenv("BONSAI_PF_R4") && PF <= 8, pf_nogemm = getenv("BONSAI_PF_NOGEMM") != NULL;
+        #define PGEMM(m, yv, add) do { if ((m).K % 128) DIE("prefill GEMM: K %u not a multiple of 128", (m).K); if (pf_nogemm) break; \
             p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, pxq); P_u64(&p, pxf); P_u64(&p, yv); \
             P_u32(&p, (m).rows); P_u32(&p, (m).K); P_u32(&p, T); \
-            LP_(PF > 8 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
+            if (pf_r4) LP_((add) ? "k_q2g8r4_add" : "k_q2g8r4_set", ((m).rows + 127) / 128, 1, 256, 0); \
+            else LP_(PF > 8 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
         for (int sg = 0; sg < 2; sg++) {
             if (!pf_cnt[sg]) continue;
             u32 T = pf_T[sg]; pl = 0;

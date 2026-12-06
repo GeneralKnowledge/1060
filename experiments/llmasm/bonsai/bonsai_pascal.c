@@ -189,11 +189,10 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };   // must match bonsai_kernels.cu
+               u64 prompt_va, out_va; };   // must match bonsai_kernels.cu (prompt/out: device arrays)
 #define NRING 5
 
 int main(int argc, char **argv) {
@@ -370,11 +369,12 @@ int main(int argc, char **argv) {
     struct State *st = calloc(1, sizeof(struct State) + 16);
     u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     u32 *host_out = nvp_sys(4u << 14); u64 host_out_va = (u64)(uintptr_t)host_out;
-    u32 np = 0;
-    for (char *s = argv[3]; *s; ) { st->prompt[np++] = strtoul(s, &s, 10); if (*s == ',') s++; }
+    u32 np = 0, *host_prompt = calloc(4096 + 16, 4);
+    for (char *s = argv[3]; *s && np < 4096; ) { host_prompt[np++] = strtoul(s, &s, 10); if (*s == ',') s++; }
     if (np == 0 || np + n_gen > (u32)max_ctx || np + n_gen > 4096) DIE("bad prompt/ctx sizes");
-    st->token = st->prompt[0]; st->n_prompt = np;
-    u32 *host_prompt = malloc(4 * np); memcpy(host_prompt, st->prompt, 4 * np);
+    st->prompt_va = zeros(4 * (4096 + 16)); st->out_va = zeros(4 * (4096 + 16));
+    copy_to_gpu(st->prompt_va, host_prompt, (4ull * np + 15) & ~15ull);
+    st->token = host_prompt[0]; st->n_prompt = np;
     copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
 
     // ---- the static per-token pushbuffer ----
@@ -430,7 +430,7 @@ int main(int argc, char **argv) {
         }
         // State first: copies go through the scratch pushbuffer at PB[0..), and the pass semaphores
         // below must be numbered after the copies' own semaphores
-        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
+        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? host_prompt[c] : 0;
         st->ring = 0; st->pos = 0;
         memset((void *)host_out, 0, 4u << 14);
         PB.n = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
@@ -562,10 +562,10 @@ int main(int argc, char **argv) {
                 // (stale scratch + zero dwords; Pascal tolerated it, Turing faults: Kaggle T4 2026-12-06)
                 PB.n = 0; SEQ = b0 + maxp;
                 zero_gpu(cslots, (u64)NREC * NRING * 3 * CC * 4); zero_gpu(sslots, (u64)NREC * NRING * NVH * 128 * 128 * 4);
-                memset(st, 0, sizeof *st); st->n_prompt = np;
-                for (u32 i = 0; i < np; i++) st->prompt[i] = host_prompt[i];
-                for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
-                st->token = st->prompt[0];
+                { u64 pva = st->prompt_va, ova = st->out_va; memset(st, 0, sizeof *st); st->prompt_va = pva; st->out_va = ova; }
+                st->n_prompt = np;   // the prompt array on the GPU is never written by kernels
+                for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? host_prompt[c] : 0;
+                st->token = host_prompt[0];
                 PB.n = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
                 memset((void *)host_out, 0, 4u << 14);
                 *SEM = 0; wmb();
@@ -820,7 +820,7 @@ int main(int argc, char **argv) {
             for (int b = 0; b < 2; b++) { u64 chunk = 1 << 20; void *z = calloc(1, chunk);
                 for (u64 o = 0; o < sz[b]; o += chunk) { copy_to_gpu(va[b] + o, z, sz[b] - o < chunk ? ((sz[b] - o + 15) & ~15ull) : chunk); }
                 free(z); }
-            st->token = st->prompt[0]; st->pos = 0; st->best = 0;
+            st->token = host_prompt[0]; st->pos = 0; st->best = 0;
             copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
             *SEM = 0; wmb();
         }

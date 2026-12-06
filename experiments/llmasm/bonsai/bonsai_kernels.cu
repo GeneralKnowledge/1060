@@ -18,7 +18,6 @@ typedef unsigned int uint32_t; typedef signed char int8_t; typedef unsigned char
 #endif
 #include <cuda_fp16.h>
 
-#define MAXSEQ 65536
 struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identical
     uint32_t token;        // current input token
     uint32_t pos;          // its position
@@ -34,9 +33,9 @@ struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identi
     unsigned long long bestm[4]; // per-column argmax keys of the MTP head
     uint32_t amax[4];      // trunk argmax per column of the current pass
     uint32_t nxt[4];       // token after each column (prompt token inside the prompt, else amax)
-    // big arrays last, so the small fields keep their offsets whatever MAXSEQ is
-    uint32_t prompt[MAXSEQ];
-    uint32_t out[MAXSEQ];  // out[pos] = token chosen after position pos
+    // token arrays: device memory of max_ctx + 16 entries each, allocated by the host (no compile-time context limit)
+    uint32_t *prompt;
+    uint32_t *out;         // out[pos] = token chosen after position pos
 };
 #define NRING 5
 

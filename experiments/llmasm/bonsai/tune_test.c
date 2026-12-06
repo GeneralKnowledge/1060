@@ -49,15 +49,15 @@ static uint16_t f2h(float f) {   // round to nearest even, finite normal range o
     return (uint16_t)h;
 }
 
-#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };
+               u64 prompt_va, out_va; };
 static u64 st_va; static struct State *hst;
 static void set_state(u32 pos, u32 ring) {
-    memset(hst, 0, offsetof(struct State, prompt)); hst->pos = pos; hst->ring = ring;
-    put(st_va, hst, (offsetof(struct State, prompt) + 15) & ~15ull);
+    u64 pva = hst->prompt_va, ova = hst->out_va;
+    memset(hst, 0, sizeof *hst); hst->pos = pos; hst->ring = ring; hst->prompt_va = pva; hst->out_va = ova;
+    put(st_va, hst, (sizeof *hst + 15) & ~15ull);
 }
 static double timed(int reps, void (*emit)(void *), void *arg) {   // GPU time of one emit(), median-ish (mean of reps after a warm-up)
     emit(arg); run_now(30.0);
@@ -232,6 +232,7 @@ int main(int argc, char **argv) {
     run_now(5.0);
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = galloc(sizeof(struct State));
+    hst->prompt_va = galloc(4 * 4096); hst->out_va = galloc(4 * 4096);   // tests stay well below 4096 positions
     int ok = 1;
     if (!getenv("SKIP_DELTA")) ok &= test_cdelta();
     if (!getenv("SKIP_PREP")) ok &= test_prep();

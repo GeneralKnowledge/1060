@@ -203,7 +203,7 @@ static void *nvp_sys(u64 size) { u64 va = gpu_alloc(size, 1, 1, 0, 0, NULL); if 
 // VRAM buffer mapped write-combined through BAR1 (keep these small: BAR1 is 256 MiB), CPU pointer == GPU VA
 static void *nvp_vram_mapped(u64 size) { u64 va = gpu_alloc(size, 0, 1, 1, 1, NULL); if (!va) DIE("bar1 vram alloc %llu", (unsigned long long)size); return (void *)(uintptr_t)va; }
 // VRAM buffer, GPU only
-static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB", (unsigned long long)(size >> 20)); return va; }
+static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB failed (out of GPU memory: try a smaller max_ctx)", (unsigned long long)(size >> 20)); return va; }
 
 static u32 g_uvm_mm_status;   // UVM_MM_INITIALIZE result (0 = ok), informational
 static void nvp_init(int gpu_index) {

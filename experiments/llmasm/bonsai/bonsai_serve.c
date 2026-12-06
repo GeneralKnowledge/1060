@@ -155,11 +155,10 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };   // must match bonsai_kernels.cu
+               u64 prompt_va, out_va; };   // must match bonsai_kernels.cu (prompt/out: device arrays of max_ctx + 16)
 #define NRING 5
 static u64 zalloc(u64 n) { u64 n16 = (n + 15) & ~15ull; u64 va = nvp_vram((n16 + 4095) & ~4095ull); zero_gpu(va, n16); return va; }
 
@@ -463,13 +462,14 @@ static void ck_after_pass(u32 pb, u32 pa, u32 rb) {
 }
 static struct State *hst;
 static void write_state(u32 np, u32 pos, u32 from) {   // header + prompt[from..np)
-    memset(hst, 0, offsetof(struct State, prompt));
+    u64 pva = hst->prompt_va, ova = hst->out_va;
+    memset(hst, 0, sizeof *hst); hst->prompt_va = pva; hst->out_va = ova;
     hst->n_prompt = np; hst->pos = pos; hst->ring = ring; hst->token = seq[pos];
     for (u32 c = 0; c < 4; c++) hv[c] = hst->vtok[c] = pos + c < np ? seq[pos + c] : 0;
     PB.n = 0;
-    copy_to_gpu(st_va, hst, offsetof(struct State, prompt));
-    u32 a = from & ~3u, b = (np + 3) & ~3u;
-    if (b > a) { memcpy(hst->prompt + a, seq + a, 4 * (b - a)); copy_to_gpu(st_va + offsetof(struct State, prompt) + 4ull * a, hst->prompt + a, 4ull * (b - a)); }
+    copy_to_gpu(st_va, hst, (sizeof *hst + 15) & ~15ull);
+    u32 a = from & ~3u, b = (np + 3) & ~3u;   // seq has max_ctx + 16 entries, so the rounded slice stays inside
+    if (b > a) copy_to_gpu(hst->prompt_va + 4ull * a, seq + a, 4ull * (b - a));
 }
 
 // PROF: time every launch of the profiled segments with GPU timestamps (3 runs each, medians per kernel name).
@@ -545,7 +545,7 @@ static u32 parse_list(char **s, u32 *out, u32 max) {   // "a,b,c" or "-"
 
 static int DBG = -1;   // BONSAI_SV_DEBUG=n: trace the first n passes of each GEN (State, logits argmax, candidates, picks)
 static void dbg_state(const char *tag) {
-    static struct State h; PB.n = 0; gpu_read(&h, st_va, offsetof(struct State, prompt));
+    static struct State h; PB.n = 0; gpu_read(&h, st_va, sizeof h);
     printf("[dbg] %s: pos %u ring %u n_prompt %u vtok %u,%u,%u,%u amax %u,%u,%u nxt %u,%u,%u | host live %u ring %u hv %u,%u,%u\n", tag,
            h.pos, h.ring, h.n_prompt, h.vtok[0], h.vtok[1], h.vtok[2], h.vtok[3], h.amax[0], h.amax[1], h.amax[2], h.nxt[0], h.nxt[1], h.nxt[2],
            live_n, ring, hv[0], hv[1], hv[2]);
@@ -679,8 +679,8 @@ static void cmd_seq(char *args) {
     char *s = args; u32 n = strtoul(s, &s, 10);
     if (n < 1 || n + T + 2 > MAXCTX) { printf("ERR context: %u tokens, max %u\n", n, MAXCTX - T - 2); fflush(stdout); return; }
     u32 ck[8]; u32 nck = parse_list(&s, ck, 8); if (nck > 6) nck = 6;
-    static u32 *nt; if (!nt) nt = malloc(4ull * MAXSEQ);
-    u32 got = parse_list(&s, nt, MAXSEQ);
+    static u32 *nt; if (!nt) nt = malloc(4ull * (MAXCTX + 16));
+    u32 got = parse_list(&s, nt, MAXCTX + 16);
     if (got != n) { printf("ERR got %u tokens, header says %u\n", got, n); fflush(stdout); return; }
     u32 lcp = 0; while (lcp < live_n && lcp < n && seq[lcp] == nt[lcp]) lcp++;
     u32 r = lcp < n - 1 ? lcp : n - 1;   // at least one token must be processed (for its logits)
@@ -717,7 +717,10 @@ int main(int argc, char **argv) {
     // protocol on stdout; route the driver layer's progress lines there too (they start with '[')
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
     MAXCTX = argc > 3 ? atoi(argv[3]) : 32768;   // 32K default, up to 48K fits the 6 GB 1060 (fp16 KV, 2026-12-06)
-    if (MAXCTX < 256 || MAXCTX > MAXSEQ - 16) DIE("max_ctx %u: 256 .. %u", MAXCTX, MAXSEQ - 16);
+    // no compile-time limit: the token arrays and KV are sized from max_ctx, so the limit is VRAM (KV is the
+    // largest allocation; nvp_vram refuses what does not fit). Attention grids put (column groups x 256-position
+    // chunks) in grid y (<= 65535, 16 groups at most): max_ctx <= 4095 * 256.
+    if (MAXCTX < 256 || MAXCTX > 4095u * 256) DIE("max_ctx %u: 256 .. %u", MAXCTX, 4095u * 256);
     MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
     gguf_open(argv[1]);
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
@@ -880,7 +883,8 @@ int main(int argc, char **argv) {
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     PC.st_va = st_va;
-    seq = calloc(MAXSEQ + 16, 4);
+    seq = calloc(MAXCTX + 16, 4);
+    hst->prompt_va = Z(4ull * (MAXCTX + 16)); hst->out_va = Z(4ull * (MAXCTX + 16));
     printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB); total on the GPU %.2f GB\n",
            vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6, (vb + BYTES) / 1e9);
     write_state(1, 0, 0);

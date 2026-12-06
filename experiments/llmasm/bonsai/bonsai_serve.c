@@ -12,7 +12,7 @@
 //                               next column's draft, which keeps the sampling distribution exact),
 //                               "W" (all candidates) or "X" (stop now)
 //   RESET, QUIT
-// Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=16384]; BONSAI_MTP=<PQ2_0-MTP gguf>,
+// Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
 // BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
@@ -152,7 +152,7 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-#define MAXSEQ 32768
+#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
@@ -607,11 +607,11 @@ static void cmd_seq(char *args) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [max_ctx=16384]\n"
+    if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [max_ctx=32768]\n"
                                     "env: BONSAI_MTP=<PQ2_0-MTP gguf> BONSAI_ND=1|2 BONSAI_NCK=checkpoints (4)\n", argv[0]); return 2; }
     // protocol on stdout; route the driver layer's progress lines there too (they start with '[')
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
-    MAXCTX = argc > 3 ? atoi(argv[3]) : 16384;
+    MAXCTX = argc > 3 ? atoi(argv[3]) : 32768;   // 32K default, up to 48K fits the 6 GB 1060 (fp16 KV, 2026-12-06)
     if (MAXCTX < 256 || MAXCTX > MAXSEQ - 16) DIE("max_ctx %u: 256 .. %u", MAXCTX, MAXSEQ - 16);
     MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
     gguf_open(argv[1]);

@@ -117,7 +117,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--mtp", default="")
     ap.add_argument("--nd", type=int, default=2)
-    ap.add_argument("--ctx", type=int, default=16384)
+    ap.add_argument("--ctx", type=int, default=32768)
     ap.add_argument("--toks", required=True)
     ap.add_argument("--extra", default="13048,3405,30,198")   # a few tokens appended in the reuse checks
     ap.add_argument("--ref-ids", default="")

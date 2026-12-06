@@ -7,14 +7,16 @@
 #      prompt reuse (checkpoint, live cache) = cold runs
 #   2  llama-server (same Q2_0 model, --jinja, ctx 16K): tokenizer, template, 3 greedy chats, needles ~4K/8K/15K
 #   3  serve.py (MTP, ctx 16K): the same requests + streaming, JSON schema, seeded sampling, multi-turn reuse
+#   3b serve.py at LONG_CTX (48K): needle at ~45K tokens (ours only), GPU memory
 #   4  compare (PASS/FAIL lines + speed table)
 #   5  the coding-agent harness (roman numerals task, 5 min cap) pointed at serve.py   (AGENT=0 skips)
-# Env: ENGINE_ONLY=1 (steps 0-1 only), MODEL, MTP, CTX (16384), NEEDLES ("4000 8000 15000"), AGENT (1), SKIP_LLAMA=1 (reuse the last llama json)
+# Env: ENGINE_ONLY=1 (steps 0-1 only), MODEL, MTP, CTX (32768), NEEDLES ("4000 8000 15000 30000"),
+#      LONG_CTX (49152; 0 skips 3b), LONG_NEEDLES ("45000"), AGENT (1), SKIP_LLAMA=1 (reuse the last llama json)
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
-CTX=${CTX:-16384}; NEEDLES=${NEEDLES:-"4000 8000 15000"}; AGENT=${AGENT:-1}; PORT=${PORT:-8099}; LPORT=${LPORT:-8191}
+CTX=${CTX:-32768}; NEEDLES=${NEEDLES:-"4000 8000 15000 30000"}; LONG_CTX=${LONG_CTX:-49152}; LONG_NEEDLES=${LONG_NEEDLES:-"45000"}; AGENT=${AGENT:-1}; PORT=${PORT:-8099}; LPORT=${LPORT:-8191}
 OUT="$HERE/serve_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
@@ -78,6 +80,19 @@ if wait_http http://127.0.0.1:$PORT 600; then
 else echo "FAIL serve.py did not start:"; tail -15 "$OUT/serve.log"; fi
 kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3
 grep -E 'FAIL|Traceback|engine error' "$OUT/serve.log" | head -5 | sed 's/^/FAIL serve.log: /'
+if [ "$LONG_CTX" != 0 ]; then
+  echo; echo "== 3b. serve.py at ctx $LONG_CTX: needles $LONG_NEEDLES"
+  gpu_wait
+  python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$LONG_CTX" --port $PORT > "$OUT/serve_long.log" 2>&1 & SP=$!
+  if wait_http http://127.0.0.1:$PORT 600; then
+    grep -E 'buffers' "$OUT/serve_long.log" | sed 's/^/serve (long ctx): /'
+    nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null | sed 's/^/INFO GPU memory used, total at ctx '"$LONG_CTX"': /'
+    (cd "$HERE" && timeout 2400 python3 serve_compare.py collect --url http://127.0.0.1:$PORT --model "$MODEL" --out "$OUT/ours_long.json" --ours \
+       --only-needles --ctx-label "$LONG_CTX" --needles $LONG_NEEDLES) || echo "FAIL long-context needles (exit $?)"
+  else echo "FAIL serve.py at ctx $LONG_CTX did not start:"; tail -15 "$OUT/serve_long.log"; fi
+  kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3
+  grep -E 'FAIL|Traceback|engine error' "$OUT/serve_long.log" | head -5 | sed 's/^/FAIL serve_long.log: /'
+fi
 
 echo; echo "== 4. compare"
 COMPARE_RC=1
@@ -100,7 +115,7 @@ fi
 
 NF=$(grep -c '^FAIL' "$OUT/run.log"); NP=$(grep -c '^PASS' "$OUT/run.log")   # count before the summary repeats the lines
 echo; echo "===== SUMMARY (paste back from here) ====="
-grep -hE '^(PASS|FAIL|INFO)|^prompt [0-9]+ tokens cold|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
+grep -hE '^(PASS|FAIL|INFO)|^serve.*buffers|^prompt [0-9]+ tokens cold|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
 python3 - "$OUT/run.log" <<'EOF'
 import re, sys
 s = open(sys.argv[1]).read()

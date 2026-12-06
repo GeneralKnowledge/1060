@@ -18,7 +18,7 @@ typedef unsigned int uint32_t; typedef signed char int8_t; typedef unsigned char
 #endif
 #include <cuda_fp16.h>
 
-#define MAXSEQ 32768
+#define MAXSEQ 65536
 struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identical
     uint32_t token;        // current input token
     uint32_t pos;          // its position

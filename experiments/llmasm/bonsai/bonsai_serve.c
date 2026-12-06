@@ -114,7 +114,8 @@ static float *host_f32(gt_t *t, u64 *n_out) {
     float *v = malloc(n * 4 + 16); const u8 *src = G + G_data + t->off;
     if (t->type == 0) memcpy(v, src, n * 4);
     else if (t->type == 1) for (u64 i = 0; i < n; i++) v[i] = h2f(((const uint16_t *)src)[i]);
-    else DIE("%s: type %u, expected F32/F16", t->name, t->type);
+    else if (t->type == 30) for (u64 i = 0; i < n; i++) { u32 b = (u32)((const uint16_t *)src)[i] << 16; memcpy(&v[i], &b, 4); }   // BF16 (27B small tensors)
+    else DIE("%s: type %u, expected F32/F16/BF16", t->name, t->type);
     if (n_out) *n_out = n;
     return v;
 }

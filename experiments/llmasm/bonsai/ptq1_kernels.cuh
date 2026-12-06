@@ -421,3 +421,73 @@ extern "C" __global__ void __launch_bounds__(1024) k_embed_ptq1_cols(const uint3
     if (B) { fwht_shared(s, n, B); scale = rsqrtf((float)B); }
     for (int e = threadIdx.x; e < n; e += blockDim.x) x[(size_t)col * n + e] = s[e] * scale * (B && signs ? signs[e] : 1.f);
 }
+
+// ---- load-time experiments (load_bench.c, 2026-12-06): the host repack (ptq1_repack.h) on the GPU ----
+// k_ptq1_repack: GGUF PTQ1_0 blocks (src, e.g. pinned host memory read by the GPU over PCIe) -> the kernel
+// layout (dst, VRAM). One thread per block; the 128 trits go through shared memory element-major (no per-thread
+// local arrays: they fault on this driver path). tabs = PTQ1_ENC5[243] then PTQ1_ENC4[81] (ptq1_repack.h).
+// grid ceil(nblk / 256), block 256. Same bytes as ptq1_repack_block (checked by load_bench's hashes).
+extern "C" __global__ void __launch_bounds__(256) k_ptq1_repack(const uint32_t *src, uint32_t *dst, const uint8_t *tabs, unsigned long long nblk) {
+    __shared__ uint8_t tr[128 * 256];
+    __shared__ uint8_t enc[324];
+    const int t = threadIdx.x;
+    for (int i = t; i < 324; i += 256) enc[i] = tabs[i];
+    __syncthreads();
+    unsigned long long b = (unsigned long long)blockIdx.x * 256 + t;
+    if (b >= nblk) return;
+    uint32_t w[7];
+    #pragma unroll
+    for (int k = 0; k < 7; k++) w[k] = src[b * 7 + k];
+    #define TR(e) tr[(e) * 256 + t]
+    #pragma unroll
+    for (int j = 0; j < 26; j++) {
+        uint32_t v = (w[j >> 2] >> ((j & 3) * 8)) & 0xffu;
+        if (j < 16) {
+            #pragma unroll
+            for (int s = 0; s < 5; s++) { v *= 3; TR(s * 16 + j) = (uint8_t)(v >> 8); v &= 0xffu; }
+        } else if (j < 24) {
+            #pragma unroll
+            for (int s = 0; s < 5; s++) { v *= 3; TR(80 + s * 8 + (j - 16)) = (uint8_t)(v >> 8); v &= 0xffu; }
+        } else {
+            #pragma unroll
+            for (int s = 0; s < 4; s++) { v *= 3; TR(120 + 2 * s + (j - 24)) = (uint8_t)(v >> 8); v &= 0xffu; }
+        }
+    }
+    // permuted slot p holds element (p & ~15) + (p & 3) * 4 + ((p & 15) >> 2)
+    #define PT(p) TR(((p) & ~15) + ((p) & 3) * 4 + (((p) & 15) >> 2))
+    uint32_t o[7] = {0, 0, 0, 0, 0, 0, 0};
+    #pragma unroll
+    for (int j = 0; j < 26; j++) {
+        uint32_t byte;
+        if (j < 16) { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 5; s++) i = i * 3 + PT(s * 16 + j);
+            byte = enc[i];
+        } else if (j < 24) { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 5; s++) i = i * 3 + PT(80 + s * 8 + (j - 16));
+            byte = enc[i];
+        } else { int i = 0;
+            #pragma unroll
+            for (int s = 0; s < 4; s++) i = i * 3 + PT(120 + 2 * s + (j - 24));
+            byte = enc[243 + i];
+        }
+        o[j >> 2] |= byte << ((j & 3) * 8);
+    }
+    o[6] |= w[6] & 0xffff0000u;   // bytes 26, 27: fp16 d unchanged
+    #undef PT
+    #undef TR
+    #pragma unroll
+    for (int k = 0; k < 7; k++) dst[b * 7 + k] = o[k];
+}
+// order-independent 64-bit hash of n words at p (word i counts as index base + i), xor-ed into *out
+__device__ __forceinline__ unsigned long long lb_mix(unsigned long long x) {
+    x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33; return x;
+}
+extern "C" __global__ void __launch_bounds__(256) k_hash_words(const uint32_t *p, unsigned long long n, unsigned long long base, unsigned long long *out) {
+    unsigned long long h = 0;
+    for (unsigned long long i = (unsigned long long)blockIdx.x * 256 + threadIdx.x; i < n; i += (unsigned long long)gridDim.x * 256)
+        h ^= lb_mix(((unsigned long long)(base + i) << 32) ^ p[i]);
+    for (int o = 16; o; o >>= 1) h ^= __shfl_xor_sync(0xffffffffu, h, o);
+    if ((threadIdx.x & 31) == 0) atomicXor(out, h);
+}

@@ -3,7 +3,7 @@
 // RAM, and the VRAM reconciliation table (user rule 2026-12-06: every 27B report ends with it).
 // Include after mat_t, BYTES, STG_SIZE, copy_to_gpu, light_upload.h and ptq1_repack.h.
 #pragma once
-static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
+static u32 WT __attribute__((unused)) = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
 #define ARENA_MAX 64
 static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
 // ARENA_PLAN: bytes the arenas will hold in total (sum of the model's PTQ1_0 matrices, set before the upload).
@@ -56,9 +56,10 @@ static void *ptq1_repack_job(void *a) {
     for (u64 i = 0; i < j->n; i++) ptq1_repack_block(j->src + i * PTQ1_BLOCK_BYTES, j->dst + i * PTQ1_BLOCK_BYTES);
     return NULL;
 }
+static int PTQ1_NT = -1;   // repack threads (-1: from BONSAI_REPACK_THREADS on first use)
 static void ptq1_repack_par(const u8 *src, u8 *dst, u64 nblk) {
-    static int nt = -1;
-    if (nt < 0) { nt = getenv("BONSAI_REPACK_THREADS") ? atoi(getenv("BONSAI_REPACK_THREADS")) : 4; if (nt < 1) nt = 1; if (nt > 16) nt = 16; }
+    int nt = PTQ1_NT;
+    if (nt < 0) { nt = getenv("BONSAI_REPACK_THREADS") ? atoi(getenv("BONSAI_REPACK_THREADS")) : 4; if (nt < 1) nt = 1; if (nt > 16) nt = 16; PTQ1_NT = nt; }
     if (nt == 1 || nblk < 4096) { ptq1_job_t j = {src, dst, nblk}; ptq1_repack_job(&j); return; }
     pthread_t th[16]; ptq1_job_t jb[16]; u64 per = (nblk + nt - 1) / nt; int k = 0;
     for (int t = 0; t < nt; t++) {

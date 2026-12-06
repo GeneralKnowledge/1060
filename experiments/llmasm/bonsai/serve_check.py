@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Engine-level checks of bonsai_serve (no HTTP): greedy vs host-sampled-greedy paths, prompt reuse from the
+live cache and from checkpoints vs cold runs, and timings. Prints one PASS/FAIL line per check.
+
+    python3 serve_check.py --model 9B-Q2_0.gguf --mtp 9B-PQ2_0-MTP.gguf --toks 1,2,3,... [--ref-ids a,b,c]
+--ref-ids: greedy ids from bonsai_pascal (the proven engine) for the same prompt, compared with the serve path.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Eng:
+    def __init__(self, a):
+        env = dict(os.environ)
+        if a.mtp:
+            env["BONSAI_MTP"], env["BONSAI_ND"] = a.mtp, str(a.nd)
+        self.p = subprocess.Popen([os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
+        t0 = time.time()
+        while True:
+            ln = self.rd()
+            if ln.startswith("READY"):
+                print(f"engine ready in {time.time() - t0:.1f} s: {ln}", flush=True)
+                break
+
+    def rd(self):
+        while True:
+            ln = self.p.stdout.readline()
+            if not ln:
+                raise SystemExit(f"FAIL engine exited (code {self.p.poll()})")
+            ln = ln.decode().rstrip("\n")
+            if ln.startswith("["):
+                print("  engine:", ln, flush=True)
+                if "FAIL" in ln:
+                    raise SystemExit("FAIL engine error")
+                continue
+            return ln
+
+    def tx(self, s):
+        self.p.stdin.write((s + "\n").encode())
+        self.p.stdin.flush()
+
+    def seq(self, toks, ck=()):
+        self.tx(f"SEQ {len(toks)} {','.join(map(str, ck)) or '-'} {','.join(map(str, toks))}")
+        r = self.rd().split()
+        assert r[0] == "OK", r
+        return int(r[1]), r[2]
+
+    def gen(self, mode, n, stops=()):
+        self.tx(f"GEN {mode} {n} {','.join(map(str, stops)) or '-'}")
+        ids = []
+        while True:
+            ln = self.rd()
+            if ln.startswith("T"):
+                ids += [int(x) for x in ln.split()[1:]]
+            elif ln.startswith("S"):   # greedy host picks: column 0's best; continue while it equals the next draft
+                drafts = [int(x) for x in ln.split()[2:]]
+                cands = []
+                while True:
+                    k = self.rd()
+                    if k == "E":
+                        break
+                    cands.append([(int(a), float(b)) for a, b in (p.split(":") for p in k.split()[2:])])
+                picks = []
+                for c in range(len(cands)):
+                    t = cands[c][0][0]
+                    picks.append(t)
+                    if c + 1 >= len(cands) or t != drafts[c]:
+                        break
+                self.tx("P %d %s" % (len(picks), " ".join(map(str, picks))))
+            elif ln.startswith("DONE"):
+                f = ln.split()
+                return ids, {"n": int(f[1]), "reason": f[2], "prompt_new": int(f[3]), "prompt_ms": float(f[4]), "decode_ms": float(f[5]),
+                             "passes": int(f[6]), "drafted": int(f[7]), "accepted": int(f[8]), "cached": int(f[9])}
+            else:
+                raise SystemExit(f"FAIL unexpected line {ln[:80]}")
+
+
+def same(a, b):
+    n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return n, (n == len(a) == len(b))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--mtp", default="")
+    ap.add_argument("--nd", type=int, default=2)
+    ap.add_argument("--ctx", type=int, default=16384)
+    ap.add_argument("--toks", required=True)
+    ap.add_argument("--extra", default="13048,3405,30,198")   # a few tokens appended in the reuse checks
+    ap.add_argument("--ref-ids", default="")
+    ap.add_argument("--ngen", type=int, default=64)
+    a = ap.parse_args()
+    P = [int(x) for x in a.toks.split(",") if x]
+    Q = [int(x) for x in a.extra.split(",") if x]
+    e = Eng(a)
+    ok = True
+
+    def check(name, cond, info=""):
+        nonlocal ok
+        ok &= bool(cond)
+        print(("PASS " if cond else "FAIL ") + name + (f"  {info}" if info else ""), flush=True)
+
+    # A: greedy (GPU argmax + MTP drafts)
+    r, how = e.seq(P)
+    g, tg = e.gen("G", a.ngen)
+    print(f"greedy: {len(P)} prompt tokens in {tg['prompt_ms']:.0f} ms ({len(P) / tg['prompt_ms'] * 1e3:.0f} tok/s incl. first pass), "
+          f"{tg['n']} tokens in {tg['decode_ms']:.0f} ms after the first = {(tg['n'] - 1) / tg['decode_ms'] * 1e3:.1f} tok/s, "
+          f"{tg['passes']} passes, drafts accepted {tg['accepted']}/{tg['drafted']}", flush=True)
+    print("greedy ids:", ",".join(map(str, g)), flush=True)
+    if a.ref_ids:
+        ref = [int(x) for x in a.ref_ids.split(",") if x]
+        n, _ = same(g, ref[:len(g)])
+        check("serve greedy ids = bonsai_pascal ids", n == min(len(g), len(ref)), f"first {n} of {min(len(g), len(ref))} identical")
+    # repeat: reuse of all but the last prompt token (checkpoint at n-1); same ids, faster prompt
+    r2, how2 = e.seq(P)
+    g2, tg2 = e.gen("G", a.ngen)
+    check("repeat request reuses the prompt", r2 == len(P) - 1 and how2 == "checkpoint", f"reused {r2} ({how2})")
+    check("repeat request: same ids", g2 == g, f"first diff at {same(g, g2)[0]}")
+    # B: host-sampled path with greedy picks must give the same ids
+    e.tx("RESET"); e.rd()
+    e.seq(P)
+    s, ts = e.gen("S", a.ngen)
+    n, eq = same(g, s)
+    check("host-picked greedy (top-k candidates path) = GPU greedy", eq, f"identical for {n}/{len(g)}")
+    print(f"host-picked: {(ts['n'] - 1) / ts['decode_ms'] * 1e3:.1f} tok/s, drafts accepted {ts['accepted']}/{ts['drafted']}", flush=True)
+    # C: prompt + 40 generated + Q: reuse from a checkpoint (n-1 of P) vs cold
+    C = P + g[:40] + Q
+    rc, howc = e.seq(C)
+    gc, tc = e.gen("G", 32)
+    e.tx("RESET"); e.rd()
+    rd_, howd = e.seq(C)
+    gd, td = e.gen("G", 32)
+    check("checkpoint reuse", howc == "checkpoint" and rc == len(P) - 1 and rd_ == 0, f"reused {rc} ({howc}); cold {rd_} ({howd})")
+    n, eq = same(gc, gd)
+    check("checkpoint-reuse ids = cold ids", eq, f"identical for {n}/{len(gd)}")
+    print(f"prompt {len(C)} tokens: cold {td['prompt_ms']:.0f} ms vs reused {tc['prompt_ms']:.0f} ms", flush=True)
+    # E: continue the live cache (multi-turn): C + gd + Q
+    Cn = C + gd + Q
+    re_, howe = e.seq(Cn, ck=[len(C) + len(gd)])
+    ge, te = e.gen("G", 24)
+    e.tx("RESET"); e.rd()
+    e.seq(Cn)
+    gf, tf = e.gen("G", 24)
+    check("live-cache reuse", howe == "live", f"reused {re_} of {len(Cn)} ({howe})")
+    n, eq = same(ge, gf)
+    check("live-reuse ids = cold ids", eq, f"identical for {n}/{len(gf)}")
+    print(f"prompt {len(Cn)} tokens: cold {tf['prompt_ms']:.0f} ms vs live reuse {te['prompt_ms']:.0f} ms", flush=True)
+    e.tx("QUIT")
+    e.p.wait(timeout=60)
+    print("ENGINE CHECKS:", "ALL PASS" if ok else "SOME FAILED", flush=True)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

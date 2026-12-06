@@ -184,6 +184,9 @@ def main():
     ap.add_argument("--slots", type=int, default=4)
     ap.add_argument("--engine", default="", help="engine command (default: bonsai_serve MODEL CUBIN)")
     ap.add_argument("--skip-stock", action="store_true")
+    ap.add_argument("--alone-only", action="store_true", help="only the prompts alone (for an A/B of engine settings)")
+    ap.add_argument("--ids-out", default="", help="write the alone ids (json)")
+    ap.add_argument("--ids-ref", default="", help="compare the alone ids with this file (another setting's --ids-out)")
     a = ap.parse_args()
     a.engine_cmd = a.engine.split() if a.engine else [os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin")]
     import serve
@@ -207,6 +210,14 @@ def main():
     for i in range(len(TOKS)):
         alone.update(ag.run([(0, i, None)], f"alone, prompt {i}"))
     counts = {"exact": 0, "split": 0}
+    import json
+    if a.ids_out: json.dump({str(k): v for k, v in alone.items()}, open(a.ids_out, "w"))
+    if a.ids_ref:
+        ref = json.load(open(a.ids_ref))
+        for i in range(len(TOKS)):
+            s = first_split(alone[i], ref[str(i)])
+            print(f"  CHECK alone vs {os.path.basename(a.ids_ref)}, prompt {i}: {'exact' if s is None else f'SPLIT at token {s}'}", flush=True)
+            if s is not None: bad += 1
     if stock:
         for i in range(len(TOKS)):
             s = first_split(alone[i], stock[i][0])
@@ -216,7 +227,9 @@ def main():
             ("3 agents", [(0, 0, None), (1, 1, None), (2, 2, None)]),
             ("4 agents", [(0, 0, None), (1, 1, None), (2, 2, None), (3, 3, None)][:a.slots]),
             ("4 agents, other slots/prompts", [(3, 0, None), (2, 1, None), (1, 2, None), (0, 3, None)][:a.slots]),
-            ("staggered (2 start, 2 join after 40 / 80 tokens)", [(0, 0, None), (1, 1, None), (2, 2, (0, 40)), (3, 3, (1, 80))][:a.slots])]
+            (f"staggered (2 start, 2 join after {a.gen // 5} / {2 * a.gen // 5} tokens)",
+             [(0, 0, None), (1, 1, None), (2, 2, (0, a.gen // 5)), (3, 3, (1, 2 * a.gen // 5))][:a.slots])]
+    if a.alone_only: runs = []
     for label, jobs in runs:
         got = ag.run(jobs, label)
         for pi, ids in got.items():

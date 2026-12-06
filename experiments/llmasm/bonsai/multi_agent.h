@@ -5,7 +5,7 @@
 // Why it is cheap: one-token decode is bound by reading the 2.6 GB of weights, not by the arithmetic. With
 // k agents active, every mat-vec of a pass runs the k agents' tokens as k columns (the k_q2c{k}_* kernels
 // MTP already uses), so the weights are read once for k tokens. What is per agent: a State, the conv /
-// DeltaNet ring slots (NRING = 5 slots, ~250 MB for 9B) and an fp16 KV cache of its own length
+// DeltaNet state (one slot in place, ~50 MB for 9B; BONSAI_AGENT_RING=5 = the server's 5-slot ring, ~250 MB) and an fp16 KV cache of its own length
 // (BONSAI_AGENT_CTX, default 8192: ~34 MB per 1K positions); their kernels (fused conv + DeltaNet,
 // attention) run once per agent, on that agent's column.
 //
@@ -31,6 +31,7 @@
 #define MA_MAX 4
 typedef struct {
     u64 st, cslots, sslots, kc[64], vc[64];
+    u32 nc, nsl;          // conv / DeltaNet state slots per layer this agent was allocated with (see MA_RING)
     u32 *info; u64 info_va;
     u32 ctx, ns;
     int state;            // 0 idle, 1 has a prompt (ASEQ), 2 generating
@@ -44,8 +45,15 @@ static seg_t S_MB[1 << MA_MAX];   // lockstep pass per non-empty subset of agent
 static u64 bst_va;                // scratch State: head argmax per column
 static u64 ma_passes_w[MA_MAX + 1]; static double ma_ms_w[MA_MAX + 1];
 
-static u64 ma_conv_bytes(void) { return (u64)NREC * NRING * 3 * CC * 4; }
-static u64 ma_s_bytes(void) { return (u64)NREC * NRING * NVH * 128 * 128 * 4; }
+// Recurrent state per agent (BONSAI_AGENT_RING): 1 (default) = one DeltaNet slot updated in place + 2 conv
+// slots by position parity (k_cdelta_ip; nothing is rolled back without MTP), ~50 MB for 9B; 5 = the server's
+// ring (k_cdelta_cols, NRING slots, ~250 MB), kept for A/B. The slot counts are stored per agent and every
+// pass builder checks them against the kernel it emits, so a pass can never run on a smaller allocation.
+static int MA_RING = 1;
+static u32 ma_cslots_n(void) { return MA_RING == 1 ? 2 : NRING; }
+static u32 ma_sslots_n(void) { return MA_RING == 1 ? 1 : NRING; }
+static u64 ma_conv_bytes(void) { return (u64)NREC * ma_cslots_n() * 3 * CC * 4; }
+static u64 ma_s_bytes(void) { return (u64)NREC * ma_sslots_n() * NVH * 128 * 128 * 4; }
 
 // one lockstep pass over the agents in `mask` (column j = j-th agent of the mask)
 static void ma_emit_pass(u32 mask) {
@@ -66,12 +74,15 @@ static void ma_emit_pass(u32 mask) {
             u32 R = CC + DIN;
             for (int j = 0; j < k; j++) {
                 agent_t *A = &AG[ag[j]];
+                int ip = MA_RING == 1;   // kernel needs: in place 2 conv + 1 S slots, ring NRING + NRING
+                if (A->nc < (ip ? 2u : NRING) || A->nsl < (ip ? 1u : NRING)) DIE("agent pass: %u/%u state slots allocated, kernel needs %u/%u",
+                                                                                A->nc, A->nsl, ip ? 2u : NRING, ip ? 1u : NRING);
                 p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, bigT + (u64)j * R * 4); P_u32(&p, R);
-                P_u64(&p, A->cslots + (u64)ri * NRING * 3 * CC * 4); P_u64(&p, y->conv_w); P_u32(&p, CC); P_u64(&p, hnT + (u64)j * D * 4);
+                P_u64(&p, A->cslots + (u64)ri * A->nc * 3 * CC * 4); P_u64(&p, y->conv_w); P_u32(&p, CC); P_u64(&p, hnT + (u64)j * D * 4);
                 P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
-                P_u64(&p, A->sslots + (u64)ri * NRING * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, attT + (u64)j * DIN * 4);
+                P_u64(&p, A->sslots + (u64)ri * A->nsl * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, attT + (u64)j * DIN * 4);
                 P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, 1);
-                LA("k_cdelta_cols", NVH, 1, 512, 0, &p);
+                LA(ip ? "k_cdelta_ip" : "k_cdelta_cols", NVH, 1, 512, 0, &p);
             }
             prepc(attT, DIN, 0, DIN, 0, k);
             ri++;
@@ -181,6 +192,8 @@ static int ma_main(void) {
     if (TW_NSKIP || TW_HEAD.rows != OUT.rows) DIE("BONSAI_SKIP_LAYERS / BONSAI_HEAD_VOCAB are not supported with BONSAI_AGENTS");
     if (opt_env("BONSAI_FUSE_DELTA", 1) != 1 || opt_env("BONSAI_SV_ATT", 2) != 2) DIE("agent mode uses the default decode kernels (fused DeltaNet, tiled attention)");
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
+    MA_RING = opt_env("BONSAI_AGENT_RING", 1);
+    if (MA_RING != 1 && MA_RING != NRING) DIE("BONSAI_AGENT_RING=%d: 1 (in place, default) or %d (the server's ring)", MA_RING, NRING);
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
     if (actx < 256 || actx > MAXSEQ - 16) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, MAXSEQ - 16);
@@ -197,13 +210,16 @@ static int ma_main(void) {
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
     if (PF <= TMAX) PF = 0;
+    if (PF & 1) DIE("BONSAI_PREFILL=%u: agent mode needs an even prefill pass (conv slot parity)", PF);
     u32 TA = PF > 1 ? PF : 1;
     pml = MZ((u64)TA * H * NS * 8); pacc = MZ((u64)TA * H * NS * HD * 4);
     if (PF) {
         PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
             .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
-            .conv_layer_stride = (u64)NRING * 3 * CC * 4, .S_layer_stride = (u64)NRING * NVH * 128 * 128 * 4,
-            .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
+            .conv_layer_stride = (u64)ma_cslots_n() * 3 * CC * 4, .S_layer_stride = (u64)ma_sslots_n() * NVH * 128 * 128 * 4,
+            // ring 1: in place at slot st->ring (5-slot ring); in-place mode: slot 0 (conv slot 0 = even
+            // position: prefill passes start at 0 and are PF long, PF even, checked below)
+            .ring = MA_RING != 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
             .kv16 = 1, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
             .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 2) };
@@ -221,14 +237,14 @@ static int ma_main(void) {
         agent_t *A = &AG[a];
         A->ctx = actx; A->ns = NS;
         A->st = MZ(sizeof(struct State));
-        A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes());
+        A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes()); A->nc = ma_cslots_n(); A->nsl = ma_sslots_n();
         for (u32 i = 0; i < L - NREC; i++) { A->kc[i] = MZ(kvl); A->vc[i] = MZ(kvl); }
         A->info = infos + 32 * a; A->info_va = (u64)(uintptr_t)A->info;
         A->toks = calloc(actx + 16, 4);
     }
     u64 per_agent = (vb - shared) / NA;
-    printf("[agents] %d agents, context %u each; shared buffers %.2f GB; per agent %.3f GB (DeltaNet/conv ring %.3f, KV fp16 %.3f, State %.3f); "
-           "total on the GPU %.2f GB (weights %.2f)\n", NA, actx, shared / 1e9, per_agent / 1e9, (ma_conv_bytes() + ma_s_bytes()) / 1e9,
+    printf("[agents] %d agents, context %u each; shared buffers %.2f GB; per agent %.3f GB (DeltaNet/conv state %.3f in %s, KV fp16 %.3f, State %.3f); "
+           "total on the GPU %.2f GB (weights %.2f)\n", NA, actx, shared / 1e9, per_agent / 1e9, (ma_conv_bytes() + ma_s_bytes()) / 1e9, MA_RING == 1 ? "1 slot" : "a 5-slot ring",
            kvl * 2.0 * (L - NREC) / 1e9, sizeof(struct State) / 1e9, (vb + BYTES) / 1e9, BYTES / 1e9);
     // ---- pushbuffer: per-agent prefill passes, then one lockstep pass per non-empty subset of agents ----
     PB.n = SEMR + 64; QP.used = 0;
@@ -236,6 +252,7 @@ static int ma_main(void) {
     if (PF) for (int a = 0; a < NA; a++) {
         agent_t *A = &AG[a];
         pf_ctx_t c = PC;
+        if (A->nc != ma_cslots_n() || A->nsl != ma_sslots_n()) DIE("agent %d: state allocation does not match the prefill layout", a);
         c.st_va = A->st; c.conv0 = A->cslots; c.S0 = A->sslots; c.kcs = A->kc; c.vcs = A->vc;
         A->pf = seg_begin();
         pf_emit_pass(&c, PF);

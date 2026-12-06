@@ -277,6 +277,71 @@ int main(int argc, char **argv) {
             (void)t16;
             free(gq); free(gf); free(gx); free(gref);
         }
+        // ---- WIDTH=1: decode width sweep for several agents per weight read (multi_agent.h): the mat-vecs
+        // k_q2c1..4 (the engine's), the wider k_q2c5..8 candidates (multi_kernels.cuh) and the prefill GEMMs
+        // k_q2g8 / k_q2g16w4 at 5..16 columns: time per pass and per column-token, checked against the CPU ----
+        if (getenv("WIDTH") && K % 128 == 0) {
+            int NW = rows > 65536 ? 8 : 16;   // the head: Y holds 8 columns of 248K rows
+            int8_t *wq = malloc((u64)NW * K); float *wf = malloc((u64)NW * (K / 32) * 8); float *wx = malloc(K * 4);
+            for (int c = 0; c < NW; c++) {
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; wx[i] = a; }
+                copy_to_gpu(X, wx, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQ + (u64)c * K); P_u64(&p, XF + (u64)c * (K / 32) * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)(K / 256 + (K % 256 != 0)), 256, &p); run_now(0, 5.0);
+            }
+            gpu_read(wq, XQ, (u64)NW * K); gpu_read(wf, XF, (u64)NW * (K / 32) * 8);
+            int wstep = rows > 65536 ? 997 : 61;
+            struct { const char *k; int nc, rpc, g; } wv[] = {
+                {"k_q2c1_set", 1, 16, 0}, {"k_q2c2_set", 2, 16, 0}, {"k_q2c3_set", 3, 16, 0}, {"k_q2c4_set", 4, 16, 0},
+                {"k_q2c5_set_r1", 5, 4, 0}, {"k_q2c6_set_r1", 6, 4, 0}, {"k_q2c6_set_r4", 6, 16, 0},
+                {"k_q2c8_set_r1", 8, 4, 0}, {"k_q2c8_set_r2", 8, 8, 0}, {"k_q2c8_set_r4", 8, 16, 0},
+                {"k_q2g8_set", 4, 64, 1}, {"k_q2g8_set", 5, 64, 1}, {"k_q2g8_set", 6, 64, 1}, {"k_q2g8_set", 8, 64, 1},
+                {"k_q2g16w4_set", 8, 256, 1}, {"k_q2g16w4_set", 12, 256, 1}, {"k_q2g16w4_set", 16, 256, 1}};
+            double t4 = 0;
+            printf("    width sweep (decode, several agents per weight read):\n");
+            for (int v = 0; v < (int)(sizeof wv / sizeof *wv); v++) {
+                if (wv[v].nc > NW) continue;
+                u32 gx = (u32)((rows + wv[v].rpc - 1) / wv[v].rpc);
+                params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                if (wv[v].g) P_u32(&p, (u32)wv[v].nc);
+                u32 bx = wv[v].g ? 256 : 128;
+                launch(wv[v].k, gx, bx, &p); run_now(0, 5.0);
+                gpu_read(y, Y, ((u64)wv[v].nc * rows * 4 + 15) & ~15ull);
+                double worst = 0, gw = 0, amax = 0;   // gw: GEMM error relative to max(|ref|, 1e-3 x the largest |ref|)
+                for (int c = 0; c < wv[v].nc; c++) for (u64 r = (u64)c; r < rows; r += wstep) {
+                    double acc = 0;
+                    for (u64 b = 0; b < nb; b++) {
+                        const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
+                        for (int h = 0; h < 2; h++) {
+                            long sacc = 0;
+                            for (int i = 0; i < 32; i++) {
+                                u64 e = b * 64 + h * 32 + i, j = h * 32 + i;
+                                int cc = (blk[2 + j / 4] >> (2 * (j % 4))) & 3;
+                                sacc += (long)cc * wq[(u64)c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
+                            }
+                            const float *ff = wf + ((u64)c * (K / 32) + b * 2 + h) * 2;
+                            acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                        }
+                    }
+                    double d = fabs(y[(u64)c * rows + r] - acc), e = d / (1e-3 + fabs(acc)); if (e > worst) worst = e;
+                    if (fabs(acc) > amax) amax = fabs(acc);
+                    { double g = d / fmax(1e-3 * fmax(amax, 1e-6), fabs(acc)); if (g > gw) gw = g; }
+                }
+                if (wv[v].g) worst = gw;
+                double dt = 0;
+                for (int pass = 0; pass < (v == 0 ? 2 : 1); pass++) {
+                    QP.used = 0;
+                    for (int i = 0; i < reps; i++) launch(wv[v].k, gx, bx, &p);
+                    double ts = now_s(); run_now(0, 30.0); dt = (now_s() - ts) / reps;
+                }
+                if (v == 3) t4 = dt;
+                int ok = worst < (wv[v].g ? 2e-3 : 1e-4); if (!ok) all_ok = 0;   // the GEMMs sum in another order (see above)
+                printf("      %-16s %2d col %s (worst %.1e)  %7.1f us/pass  %5.2f us per column-token%s  %6.1f GB/s\n", wv[v].k, wv[v].nc, ok ? "ok " : "BAD", worst,
+                       dt * 1e6, dt * 1e6 / wv[v].nc, "", gb / dt);
+                if (t4 > 0 && v > 3) printf("        vs k_q2c4_set: %.2fx the pass time for %.2fx the columns\n", dt / t4, wv[v].nc / 4.0);
+            }
+            free(wq); free(wf); free(wx);
+        }
         free(qs); free(dall); free(x); free(xq); free(xf); free(ref);
     }
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");

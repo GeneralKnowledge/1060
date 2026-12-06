@@ -135,6 +135,8 @@ GEMV_Q2(k_q2_argmax, 4, 2)
 extern "C" __global__ void __launch_bounds__(128) k_q2_argmax_h(const uint4 *qs, const __half *d, const int4 *xq, const float2 *xf, float *y, int rows, int K,
                                                                int split, int tail0)
 { gemv_q2<4, 2, true>(qs, d, xq, xf, y, rows, K, split, tail0); }
+GEMV_Q2(k_q2_add_r2, 2, 1)   // hetero audit: the y += Wx projections (rows = D) at 4 rows/warp run in
+GEMV_Q2(k_q2_add_r1, 1, 1)   // 1.6 waves of 256 CTAs; fewer rows per warp = more, shorter CTAs
 
 // NC-column version for speculative verify: y[c][r] (+)= W[r,:] . x_c for c < NC, one weight read.
 // Column c's activation is at xq + c*K bytes / xf + c*K/32 float2; its output at y + c*rows.
@@ -348,6 +350,76 @@ extern "C" __global__ void __launch_bounds__(1024) k_prep(const float *x, const 
     int wi = t >> 5, lane = t & 31;
     for (int blk = wi; blk < chunk / 32; blk += blockDim.x >> 5)
         quant_store(s[blk * 32 + lane] * scale, c0 + blk * 32 + lane, xq, xf);
+}
+
+// k_prep2: the same result as k_prep for a Hadamard block that is the whole chunk (B == chunk, a power of
+// two from 1024 to 4096), spread over G CTAs per chunk instead of one (hetero GPU audit: k_prep was 12% of
+// a 9B token, 129 launches x 16 us on 1-3 CTAs). With B = R x 64 and index k = k1 * 64 + k0,
+// H_B = H_R (x) H_64, so every CTA does the 64-point transforms of all R rows (cheap, warp shuffles, no
+// block syncs), then only its R/G output rows k1 as direct R-term sums, and quantizes those outputs.
+// Each CTA also recomputes the RMSNorm sum (n == chunk when w != 0) and writes its share of hn.
+// grid = (n / chunk) * G, block = 1024, needs R % G == 0. Sums are in a different order from k_prep,
+// so results agree to float rounding, not bit for bit.
+__device__ __forceinline__ void prep2_body(const float *x, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G, float *s, float *red) {
+    int ci = blockIdx.x / G, g = blockIdx.x % G;
+    int c0 = ci * chunk, t = threadIdx.x;
+    float ss = 0.f;
+    for (int i = t; i < chunk; i += blockDim.x) {
+        float v;
+        if (swiglu) { float gt = x[c0 + i], u = x[n + c0 + i]; v = gt / (1.f + __expf(-gt)) * u; }
+        else v = x[c0 + i];
+        s[i] = v; ss += v * v;
+    }
+    float r = 1.f;
+    if (w) r = rsqrtf(block_sum(ss, red) / n + eps);   // block_sum syncs
+    int per = chunk / G;
+    for (int i = t; i < chunk; i += blockDim.x) {
+        float v = s[i];
+        if (w) { v = v * r * w[c0 + i]; if (hn && i / per == g) hn[c0 + i] = v; }
+        if (signs) v *= signs[c0 + i];
+        s[i] = v;
+    }
+    __syncthreads();
+    int R = B / 64, lane = t & 31, nw = blockDim.x >> 5;
+    for (int row = t >> 5; row < R; row += nw) {     // 64-point FWHT of each row, two values per lane
+        float a = s[row * 64 + lane], b = s[row * 64 + 32 + lane];
+        float a2 = a + b, b2 = a - b; a = a2; b = b2;
+        #pragma unroll
+        for (int h = 16; h > 0; h >>= 1) {
+            float pa = __shfl_xor_sync(0xffffffffu, a, h), pb = __shfl_xor_sync(0xffffffffu, b, h);
+            a = (lane & h) ? pa - a : a + pa;
+            b = (lane & h) ? pb - b : b + pb;
+        }
+        s[row * 64 + lane] = a; s[row * 64 + 32 + lane] = b;
+    }
+    __syncthreads();
+    float scale = rsqrtf((float)B);
+    int k1_0 = g * (R / G);
+    for (int o = t; o < per; o += blockDim.x) {       // per % 32 == 0: whole warps stay together
+        int k1 = k1_0 + o / 64, k0 = o % 64;
+        float acc = 0.f;
+        for (int j1 = 0; j1 < R; j1++) {
+            float v = s[j1 * 64 + k0];
+            acc += (__popc(k1 & j1) & 1) ? -v : v;
+        }
+        quant_store(acc * scale, c0 + k1 * 64 + k0, xq, xf);
+    }
+}
+extern "C" __global__ void __launch_bounds__(1024) k_prep2(const float *x, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    prep2_body(x, w, signs, xq, xf, hn, n, chunk, B, eps, swiglu, G, s, red);
+}
+// column version (drop-in for k_prep_cols plus G): grid = ((n / chunk) * G, columns), block 1024
+extern "C" __global__ void __launch_bounds__(1024) k_prep_cols2(const float *x, int in_stride, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
+    __shared__ float s[4096];
+    __shared__ float red[32];
+    int c = blockIdx.y;
+    x += (size_t)c * in_stride; xq += (size_t)c * n; xf += (size_t)c * (n / 32); if (hn) hn += (size_t)c * n;
+    prep2_body(x, w, signs, xq, xf, hn, n, chunk, B, eps, swiglu, G, s, red);
 }
 
 // x = embedding row of st->token (Q2_0 repacked), then for a Hadamard-latent table x = signs * H(x).
@@ -868,13 +940,18 @@ extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, 
     __shared__ float qs[ATT_MAXCG * 256];
     __shared__ float sc[ATT_MAXCG * ATT_S];
     const int HD = 256;
-    int kvh = blockIdx.x, s = blockIdx.y, t = threadIdx.x, w = t >> 5, lane = t & 31;
-    int G = H / KV, ncg = T * G;
-    int pos = st->pos, j0 = s * ATT_S;
-    int nmax = pos + T;                        // positions 0 .. pos+T-1 exist in the cache
+    // blockIdx.y = z * NS + s: chunk s of column group z (columns z*CPG .. +CPG, CPG = ATT_MAXCG / G), so
+    // batched prefill passes of up to 16 columns fit the shared buffers; decode passes have one group
+    int kvh = blockIdx.x, s = blockIdx.y % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int G = H / KV, cpg = ATT_MAXCG / G, cb = (blockIdx.y / NS) * cpg;
+    if (cb >= T) return;
+    int ncg = min(cpg, T - cb) * G;
+    int pos = st->pos + cb, j0 = s * ATT_S;    // local column c is global column cb + c, at position pos + c
+    int nmax = pos + ncg / G;                  // positions 0 .. nmax-1 are needed by this group
     if (j0 >= nmax) return;
     int len = min(ATT_S, nmax - j0);
     const float scale = rsqrtf((float)HD);
+    q += (size_t)cb * H * HD; pml += (size_t)cb * H * NS; pacc += (size_t)cb * H * NS * HD;
     for (int i = t; i < ncg * HD; i += blockDim.x) {
         int cg = i / HD, d = i % HD, c = cg / G, g = cg % G;
         qs[i] = q[((size_t)c * H + kvh * G + g) * HD + d] * scale;
@@ -1011,6 +1088,22 @@ extern "C" __global__ void k_sv_accept(State *st, uint32_t *info, int T, int nd)
     info[12]++;
 }
 
+// serve mode, after a batched prefill pass (prefill_build.h, state updated in place in ring slot st->ring):
+// pos += n, next pass inputs from the prompt; ring unchanged. report: info as k_sv_accept ([0] pos before,
+// [1] n, [2] new pos, [3] ring, [8..12) vtok) and info[12]++
+extern "C" __global__ void k_sv_pf_adv(State *st, uint32_t *info, int n, int report) {
+    if (threadIdx.x != 0) return;
+    uint32_t p0 = st->pos, pos = p0 + n, np = st->n_prompt;
+    st->pos = pos; st->nacc = n; st->best = 0;
+    for (int c = 0; c < 4; c++) { st->vtok[c] = pos + c < np ? st->prompt[pos + c] : 0; st->bestc[c] = 0; st->bestm[c] = 0; }
+    st->token = st->vtok[0];
+    if (!report) return;
+    info[0] = pos - (uint32_t)report; info[1] = report; info[2] = pos; info[3] = st->ring;
+    for (int c = 0; c < 4; c++) info[8 + c] = st->vtok[c];
+    __threadfence_system();
+    info[12]++;
+}
+
 // serve mode chained draft (k_spec_draft2 that also updates info[10] = vtok[2] for the host)
 extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
     if (threadIdx.x != 0) return;
@@ -1020,3 +1113,6 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
     info[10] = st->vtok[2];
     __threadfence_system();
 }
+// PTQ1_0 mat-vec (27B fully on the GPU, hetero thread)
+#include "ptq1_kernels.cuh"
+#include "prefill_kernels.cuh"

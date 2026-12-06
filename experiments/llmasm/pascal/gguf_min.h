@@ -74,6 +74,8 @@ static u64 gguf_tensor_bytes(const gt_t *t) {
         case 0: return n * 4; case 1: return n * 2;
         case 8:  if (t->ne[0] % 32) DIE("%s: Q8_0 row not a multiple of 32", t->name); return n / 32 * 34;
         case 42: if (t->ne[0] % 64) DIE("%s: Q2_0 row not a multiple of 64", t->name); return n / 64 * 18;
+        case 30: return n * 2;   // BF16
+        case 143: if (t->ne[0] % 128) DIE("%s: PTQ1_0 row not a multiple of 128", t->name); return n / 128 * 28;   // PrismML PTQ1_0
         default: return 0;
     }
 }

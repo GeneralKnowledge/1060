@@ -1,0 +1,144 @@
+// prefill_build.h - emits one batched-prefill pass (prefill_kernels.cuh) into a pushbuffer, for any
+// engine front end over the same model (bonsai_pascal.c, the server). Include after nvp.h, the
+// engine's PB / QP / M globals, mat_t and hetero_opts.h.
+//
+// A pass of T <= 16 tokens (T <= 8 with r4): tokens st->prompt[st->pos .. +T) -> embedding -> all
+// layers with the Q2_0 GEMM -> conv / DeltaNet state and KV cache at positions pos .. pos+T-1.
+// It does NOT advance st->pos (emit pf_emit_advance, or do your own bookkeeping after the pass).
+// State targets: per recurrent layer i, conv state at conv0 + i * conv_layer_stride (bytes) and
+// DeltaNet state at S0 + i * S_layer_stride (bytes); with ring = 1 the kernels add st->ring *
+// conv_slot_floats / S_slot_floats floats (a ring of slots, updated in place at the current slot).
+// hout != 0: also writes output_norm(x) of the T columns to hout [T][D] (the trunk's h, e.g. for
+// an MTP layer), else the pass ends after the last layer.
+#ifndef PREFILL_BUILD_H
+#define PREFILL_BUILD_H
+typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
+typedef struct {
+    u32 L, D, F, H, KV, HD, NROT, CC, DIN, NVH, NKH, HB, grouped, max_ctx; float eps, theta;
+    u64 sign[3]; u32 signw[3]; int emb_inverse;      // prism.hadamard sign vectors by width
+    const layer_t *Ly; mat_t E; u64 st_va;
+    u64 xT, hn, xq, xf, big, cv, att, q, tok;          // column buffers for T <= Tmax (see pf_buffers)
+    u64 conv0, conv_layer_stride, S0, S_layer_stride; int ring; u64 conv_slot_floats, S_slot_floats;
+    u64 kc, vc, kv_layer_bytes;                        // KV cache: layer j (j-th attention layer) at kc + j * kv_layer_bytes
+    u64 out_norm, hout;
+    int r4, nogemm;                                    // GEMM choice (r4: 128 rows per CTA, T <= 8), timing-only skip
+    int wr;                                            // T > 8: row groups per GEMM CTA (1 = k_q2g16, 2 / 4 = k_q2g16w2 / w4)
+    int prep_g;                                        // CTAs per 4096 chunk in the prep (0 = the one-token default)
+    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 (0 = 3; the engine default is 2: v3 measured the same, 1 launch fewer)
+    int prep_ver;                                      // 2 = k_prep_cols2, 0 / 3 = k_prep_cols3 where B = chunk = 4096
+    // server front end (bonsai_serve.c): per-layer KV allocations, split attention for long contexts
+    const u64 *kcs, *vcs;                              // != 0: KV of attention layer j at kcs[j] / vcs[j] (else kc / vc above)
+    u64 pml, pacc; u32 att_ns;                         // att_ns != 0: k_attn_split / k_attn_combine (ATT_S chunks, att_ns of them)
+                                                       // instead of k_attn_cols (shared memory max_ctx * 4 bytes)
+    const unsigned char *skip;                         // != 0: layers with skip[l] set are left out (BONSAI_SKIP_LAYERS)
+} pf_ctx_t;
+
+static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
+
+// bytes of each column buffer for Tmax columns (allocate them before building any pushbuffer)
+static void pf_buffer_sizes(const pf_ctx_t *c, u32 Tmax, u64 sz[9]) {
+    u32 BIG = 2 * c->F; if (c->CC + c->DIN > BIG) BIG = c->CC + c->DIN;
+    u32 QR = c->H * 2 * c->HD + 2 * c->KV * c->HD; if (QR > BIG) BIG = QR;
+    u32 AW = c->DIN > c->H * c->HD ? c->DIN : c->H * c->HD;
+    u64 s[9] = {(u64)Tmax * c->D * 4, (u64)Tmax * c->D * 4, (u64)Tmax * BIG, (u64)Tmax * (BIG / 32) * 8 + 16, (u64)Tmax * BIG * 4,
+                (u64)Tmax * c->CC * 4, (u64)Tmax * AW * 4, (u64)Tmax * c->H * c->HD * 4, 256};
+    memcpy(sz, s, sizeof s);
+}
+
+// launch recorder for the prefill profile (BONSAI_PF_PROFILE): pushbuffer offset before each launch
+#define PF_REC_MAX 4096
+static u32 pf_rec_lb[PF_REC_MAX + 1]; static const char *pf_rec_name[PF_REC_MAX]; static int pf_rec_n = -1;   // -1 = off
+static int pf_launch(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p) {
+    if (pf_rec_n >= 0 && pf_rec_n < PF_REC_MAX) { pf_rec_lb[pf_rec_n] = PB.n; pf_rec_name[pf_rec_n++] = k; }
+    nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p->b, p->n); return 1;
+}
+// prep of T columns of width n (stride in floats between columns), optional RMSNorm weight w (then
+// hn_out gets the normed values), optional swiglu over [gate | up]
+static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu) {
+    u32 u = c->HB ? c->HB : 32, ch = 0;
+    for (u32 k = u; k <= 4096 && k <= n; k += u) if (n % k == 0) ch = k;
+    if (!ch || (w && ch != n)) DIE("prefill prep for width %u", n);
+    params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, pf_sign(c, n)); P_u64(&p, c->xq); P_u64(&p, c->xf);
+    P_u64(&p, w ? hn_out : 0); P_u32(&p, n); P_u32(&p, ch); P_u32(&p, c->HB); P_f32(&p, c->eps); P_u32(&p, swiglu);
+    if (c->prep_ver != 2 && c->HB == 4096 && ch == 4096) {   // 64 x 64 FWHT version (prefill_kernels.cuh)
+        P_u32(&p, 1); return pf_launch("k_prep_cols3", n / ch, T, 1024, 0, &p);
+    }
+    u32 g = opt_prep2_g(ch, c->HB);
+    if (g && c->prep_g) { u32 R = c->HB / 64; if (R % c->prep_g || (ch / c->prep_g) % 32) DIE("prefill prep: G %d", c->prep_g); g = c->prep_g; }
+    if (g) { P_u32(&p, g); return pf_launch("k_prep_cols2", n / ch * g, T, 1024, 0, &p); }
+    return pf_launch("k_prep_cols", n / ch, T, 1024, 0, &p);
+}
+static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
+    if (m->K % 128) DIE("prefill GEMM: K %u not a multiple of 128", m->K);
+    if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
+    if (c->nogemm) return 0;
+    params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, m->d); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
+    P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
+    if (c->r4) return pf_launch(add ? "k_q2g8r4_add" : "k_q2g8r4_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
+    return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);
+}
+
+// emit one pass of T tokens; returns the number of launches
+static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
+    int n = 0; params_t p;
+    u32 QR = c->H * 2 * c->HD + 2 * c->KV * c->HD, R = c->CC + c->DIN;
+    p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->tok); P_u32(&p, T); n += pf_launch("k_pf_tokens", 1, 1, 64, 0, &p);
+    p = (params_t){0}; P_u64(&p, c->tok); P_u64(&p, c->E.qs); P_u64(&p, c->E.d); P_u64(&p, c->emb_inverse ? pf_sign(c, c->D) : 0);
+    P_u64(&p, c->xT); P_u32(&p, c->D); P_u32(&p, c->emb_inverse ? c->HB : 0); n += pf_launch("k_embed_cols", 1, T, 1024, 0, &p);
+    u32 ri = 0, ai = 0;
+    for (u32 l = 0; l < c->L; l++) {
+        const layer_t *y = &c->Ly[l];
+        if (c->skip && c->skip[l]) { if (y->rec) ri++; else ai++; continue; }
+        n += pf_prep(c, T, c->xT, c->D, y->an, c->hn, c->D, 0);
+        n += pf_gemm(c, T, &y->in, c->big, 0);
+        if (y->rec) {
+            p = (params_t){0}; P_u64(&p, c->ring ? c->st_va : 0); P_u64(&p, c->conv_slot_floats); P_u64(&p, c->big); P_u32(&p, R);
+            P_u64(&p, c->conv0 + ri * c->conv_layer_stride); P_u64(&p, y->conv_w); P_u64(&p, c->cv); P_u32(&p, c->CC); P_u32(&p, T);
+            n += pf_launch("k_conv_pf", (c->CC + 255) / 256, 1, 256, 0, &p);
+            p = (params_t){0}; P_u64(&p, c->ring ? c->st_va : 0); P_u64(&p, c->S_slot_floats); P_u64(&p, c->cv); P_u32(&p, c->CC); P_u64(&p, c->hn);
+            P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, c->S0 + ri * c->S_layer_stride);
+            P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att); P_u32(&p, c->D); P_u32(&p, c->NKH);
+            P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T);
+            if (c->delta_ver == 1 || c->delta_ver == 2) n += pf_launch(c->delta_ver == 1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
+            else {
+                n += pf_launch("k_delta_pf3", c->NVH * 4, 1, 128, 0, &p);
+                p = (params_t){0}; P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att);
+                P_u32(&p, c->NKH); P_u32(&p, c->grouped); P_f32(&p, c->eps); n += pf_launch("k_gnorm_pf", c->NVH, T, 128, 0, &p);
+            }
+            n += pf_prep(c, T, c->att, c->DIN, 0, 0, c->DIN, 0);
+            ri++;
+        } else {
+            u64 kcl = c->kcs ? c->kcs[ai] : c->kc + ai * c->kv_layer_bytes, vcl = c->vcs ? c->vcs[ai] : c->vc + ai * c->kv_layer_bytes;
+            p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, c->q);
+            P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, c->NROT); P_f32(&p, c->eps); P_f32(&p, c->theta);
+            n += pf_launch("k_qk_rope_cols", c->H + c->KV, T, 256, 0, &p);
+            if (c->att_ns) {   // column groups of 16 / (H / KV) columns in grid y (k_attn_split)
+                u32 G = c->H / c->KV, cpg = 16 / G, ng = (T + cpg - 1) / cpg;
+                if (!cpg) DIE("prefill split attention: %u query heads per KV head", G);
+                p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->q); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, c->pml); P_u64(&p, c->pacc);
+                P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, T); P_u32(&p, c->att_ns); n += pf_launch("k_attn_split", c->KV, c->att_ns * ng, 256, 0, &p);
+                p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->pml); P_u64(&p, c->pacc); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, c->att);
+                P_u32(&p, c->H); P_u32(&p, c->att_ns); n += pf_launch("k_attn_combine", c->H, T, 256, 0, &p);
+            } else {
+            p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->q); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, c->att);
+            P_u32(&p, c->H); P_u32(&p, c->KV); n += pf_launch("k_attn_cols", c->H, T, 256, c->max_ctx * 4, &p);
+            }
+            n += pf_prep(c, T, c->att, c->H * c->HD, 0, 0, c->H * c->HD, 0);
+            ai++;
+        }
+        n += pf_gemm(c, T, &y->out, c->xT, 1);
+        n += pf_prep(c, T, c->xT, c->D, y->pn, c->hn, c->D, 0);
+        n += pf_gemm(c, T, &y->gu, c->big, 0);
+        n += pf_prep(c, T, c->big, 2 * c->F, 0, 0, c->F, 1);
+        n += pf_gemm(c, T, &y->down, c->xT, 1);
+    }
+    if (c->hout) n += pf_prep(c, T, c->xT, c->D, c->out_norm, c->hout, c->D, 0);
+    return n;
+}
+// st->pos += T, st->token = prompt[pos], st->best = 0 (the one-token path's bookkeeping)
+static int pf_emit_advance(const pf_ctx_t *c, u32 T) {
+    params_t p = {0}; P_u64(&p, c->st_va); P_u32(&p, T); return pf_launch("k_pf_advance", 1, 1, 32, 0, &p);
+}
+#endif

@@ -199,6 +199,76 @@ int main(int argc, char **argv) {
             }
             free(cq); free(cf); free(cx);
         }
+        // ---- prefill GEMM (prefill_kernels.cuh): up to 16 columns per weight read ----
+        if (!getenv("NO_GEMM") && rows <= 65536 && K % 128 == 0 && K <= 16384) {
+            const int NCG = 16;
+            int8_t *gq = malloc((u64)NCG * K); float *gf = malloc((u64)NCG * (K / 32) * 8); float *gx = malloc(K * 4);
+            for (int c = 0; c < NCG; c++) {
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; gx[i] = a * (1 + 2 * ((i + c) % 89 == 0)); }
+                copy_to_gpu(X, gx, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQ + (u64)c * K); P_u64(&p, XF + (u64)c * (K / 32) * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)(K / 256 + (K % 256 != 0)), 256, &p); run_now(0, 5.0);
+            }
+            gpu_read(gq, XQ, (u64)NCG * K); gpu_read(gf, XF, (u64)NCG * (K / 32) * 8);
+            int gstep = rows > 16384 ? 61 : 7;
+            double *gref = calloc((u64)NCG * rows, 8);
+            for (int c = 0; c < NCG; c++) for (u64 r = 0; r < rows; r += gstep) {
+                double acc = 0;
+                for (u64 b = 0; b < nb; b++) {
+                    const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
+                    for (int h = 0; h < 2; h++) {
+                        long sacc = 0;
+                        for (int i = 0; i < 32; i++) {
+                            u64 e = b * 64 + h * 32 + i, j = h * 32 + i;
+                            int cc = (blk[2 + j / 4] >> (2 * (j % 4))) & 3;
+                            sacc += (long)cc * gq[(u64)c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
+                        }
+                        const float *ff = gf + ((u64)c * (K / 32) + b * 2 + h) * 2;
+                        acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                    }
+                }
+                gref[(u64)c * rows + r] = acc;
+            }
+            struct { const char *k; int nc; int add; int rpc; } gv[] = {{"k_q2g16_set", 16, 0, 64}, {"k_q2g16_set", 5, 0, 64}, {"k_q2g8_set", 8, 0, 64},
+                                                                {"k_q2g16_add", 16, 1, 64}, {"k_q2g8r4_set", 8, 0, 128}, {"k_q2g8r4_add", 8, 1, 128},
+                                                                {"k_q2g16w2_set", 16, 0, 128}, {"k_q2g16w2_add", 16, 1, 128},
+                                                                {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256}};
+            const int NGV = (int)(sizeof gv / sizeof *gv);
+            double t16 = 0;
+            for (int v = 0; v < NGV; v++) {
+                u32 gx2 = (u32)((rows + gv[v].rpc - 1) / gv[v].rpc);
+                float *init = malloc((u64)NCG * rows * 4);
+                for (u64 i = 0; i < (u64)NCG * rows; i++) init[i] = gv[v].add ? 0.25f * (float)((i % 13) - 6) : 1e9f;
+                copy_to_gpu(Y, init, ((u64)NCG * rows * 4 + 15) & ~15ull);
+                params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)gv[v].nc);
+                launch(gv[v].k, gx2, 256, &p); run_now(0, 5.0);
+                gpu_read(y, Y, ((u64)NCG * rows * 4 + 15) & ~15ull);
+                double worst = 0, rms = 0; int untouched_bad = 0; u64 nrm = 0;
+                // error floor 1% of the outputs' RMS: float summation order differs from the reference, and
+                // over K = 12288 that alone gives ~2e-4 relative error on outputs near zero
+                for (int c = 0; c < gv[v].nc; c++) for (u64 r = 0; r < rows; r += gstep) { double g = gref[(u64)c * rows + r]; rms += g * g; nrm++; }
+                rms = sqrt(rms / (nrm ? nrm : 1));
+                for (int c = 0; c < NCG; c++) for (u64 r = 0; r < rows; r += gstep) {
+                    u64 i = (u64)c * rows + r;
+                    if (c >= gv[v].nc) { if (y[i] != init[i]) untouched_bad++; continue; }
+                    double want = gref[i] + (gv[v].add ? init[i] : 0);
+                    double e = fabs(y[i] - want) / (1e-3 + 0.01 * rms + fabs(gref[i]) + fabs(want)); if (e > worst) worst = e;   // add: the sum may cancel
+                }
+                double dt = 0;
+                for (int pass = 0; pass < (v == 0 ? 2 : 1); pass++) {   // v 0: one untimed pass first (GPU clocks ramp up from idle)
+                    QP.used = 0;
+                    for (int i = 0; i < reps; i++) launch(gv[v].k, gx2, 256, &p);
+                    double ts = now_s(); run_now(0, 30.0); dt = (now_s() - ts) / reps;
+                }
+                if (v == 0) t16 = dt;
+                int ok = worst < 1e-4 && !untouched_bad; if (!ok) all_ok = 0;
+                printf("    %-12s %2d col %s (worst %.1e%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,
+                       untouched_bad ? ", wrote past nc" : "", dt * 1e6, dt * 1e6 / gv[v].nc, gb / dt);
+                free(init);
+            }
+            (void)t16;
+            free(gq); free(gf); free(gx); free(gref);
+        }
         free(qs); free(dall); free(x); free(xq); free(xf); free(ref);
     }
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");

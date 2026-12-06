@@ -166,7 +166,8 @@ static float eps, theta;
 static int grouped, explicit_signs, emb_inverse, MTP;
 static u64 SIGN[3]; static u32 SIGNW[3];
 static u64 SIGNS_FOR(u32 w) { u64 s = 0; for (int i = 0; i < 3; i++) if (SIGNW[i] == w) s = SIGN[i]; return s; }
-typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
+#include "hetero_opts.h"     // k_prep2 choice used by the prefill pass builder
+#include "prefill_build.h"   // batched prefill passes (pipeline thread, hetero/stage1/PREFILL.md); defines layer_t
 static layer_t *Ly; static mat_t E, OUT, OUTD; static u64 out_norm;
 static struct { mat_t eh, qkv, wo, gu, down; u64 enorm, hnorm, an, pn, qn, kn, shn; } MT;
 // buffers (TMAX columns)
@@ -174,6 +175,7 @@ static struct { mat_t eh, qkv, wo, gu, down; u64 enorm, hnorm, an, pn, qn, kn, s
 static u64 KC[64], VC[64];
 static u64 xT, hnT, xqT, xfT, bigT, cvT, attT, qT, cslots, sslots, kvl, pml, pacc;
 static u64 hT, eT, catT, xm, xq8, xs8, hmT, hc, mkc, mvc, logits, zin, st_va;
+static pf_ctx_t PC; static u32 PF; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
 static u32 *info; static u64 info_va; static float *cand; static u64 cand_va; static u32 *hostin; static u64 hostin_va;
 #define TOPK 32
 static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
@@ -298,7 +300,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static seg_t S_PF[TMAX + 1], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 static void seg_end(seg_t *s) { s->b = PB.n; }
 static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }
@@ -324,6 +326,20 @@ static void build_segments(void) {
         if (MTP) emit_mtp(0, t, 1);
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, t); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p);
         seg_end(&S_PF[t]);
+    }
+    if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+        S_PFB = seg_begin();
+        int nl = pf_emit_pass(&PC, PF);
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, 0); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
+            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
+            kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
+            emit_mtp(0, tc, 1);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
+        }
+        seg_end(&S_PFB);
+        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
     }
     S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK);
     S_HEADG = seg_begin();
@@ -450,7 +466,20 @@ static void cmd_gen(char *args) {
     u32 pre0 = live_n;
     // prompt passes: every position before the last prompt token
     while (live_n + 1 < np) {
+        if (PF && live_n + PF + 1 <= np) {   // a batched pass, unless a checkpoint falls strictly inside it
+            int inside = 0; for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] < live_n + PF) inside = 1;
+            if (!inside) {
+                u32 pb = live_n;
+                sub(S_PFB); sem_submit_wait("prefill pass");
+                if (info[0] != pb || info[2] != pb + PF || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + PF, ring);
+                live_n = info[2];
+                for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
+                for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
+                continue;
+            }
+        }
         u32 tp = np - 1 - live_n; if (tp > TMAX) tp = TMAX;
+        if (PF) for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] - live_n < tp) tp = ck_req[i] - live_n;   // end at the next checkpoint, then batch again
         sub(S_PF[tp]); sem_submit_wait("prompt pass");
         u32 pb = info[0], k = info[1], rb = info[3];
         if (pb != live_n || k != tp) DIE("prompt pass: pos %u k %u, expected %u %u", pb, k, live_n, tp);
@@ -694,7 +723,25 @@ int main(int argc, char **argv) {
     kvl = (u64)MAXCTX * KV * HD * 4;
     if (L - NREC > 64) DIE("too many attention layers");
     for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
-    pml = Z((u64)TMAX * H * NS * 8); pacc = Z((u64)TMAX * H * NS * HD * 4);
+    PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
+    if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
+    if (PF <= TMAX) PF = 0;   // no gain over the 4-column prompt passes
+    u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
+    pml = Z((u64)TA * H * NS * 8); pacc = Z((u64)TA * H * NS * HD * 4);
+    if (PF) {
+        PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
+            .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
+            .conv0 = cslots, .conv_layer_stride = (u64)NRING * 3 * CC * 4, .S0 = sslots, .S_layer_stride = (u64)NRING * NVH * 128 * 128 * 4,
+            .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
+            .kcs = KC, .vcs = VC, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = TW_NSKIP ? TW_SKIP : NULL,
+            .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3) };   // the pipeline thread's measured defaults
+        for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
+        u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
+        PC.xT = Z(sz[0]); PC.hn = Z(sz[1]); PC.xq = Z(sz[2]); PC.xf = Z(sz[3]); PC.big = Z(sz[4]);
+        PC.cv = Z(sz[5]); PC.att = Z(sz[6]); PC.q = Z(sz[7]); PC.tok = Z(sz[8]);
+        if (MTP) { hpf = Z((u64)PF * D * 4); PC.hout = hpf; }
+    }
     if (MTP) {
         u32 K8 = 2 * D > F ? 2 * D : F;
         hT = Z((u64)TMAX * D * 4); eT = Z((u64)TMAX * D * 4); catT = Z((u64)TMAX * 2 * D * 4); xm = Z((u64)TMAX * D * 4);
@@ -715,6 +762,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < NCK; i++) CK[i].va = Z(ck_bytes);
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
+    PC.st_va = st_va;
     seq = calloc(MAXSEQ + 16, 4);
     printf("[serve] buffers %.2f GB (KV %.2f GB for %u positions, %d checkpoints of %.1f MB); total on the GPU %.2f GB\n",
            vb / 1e9, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6, (vb + BYTES) / 1e9);

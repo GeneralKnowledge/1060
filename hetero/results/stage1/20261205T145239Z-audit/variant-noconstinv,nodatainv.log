@@ -1,0 +1,3 @@
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvp] FAIL: UVM_MM_INITIALIZE (status 0x10006) (status 0x0, errno 0)

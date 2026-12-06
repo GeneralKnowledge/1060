@@ -96,6 +96,7 @@ def main():
     ap.add_argument("--extra", default="13048,3405,30,198")   # a few tokens appended in the reuse checks
     ap.add_argument("--ref-ids", default="")
     ap.add_argument("--ngen", type=int, default=64)
+    ap.add_argument("--long", type=int, default=2048)   # prompt tokens of the batched-prefill A/B
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",") if x]
     Q = [int(x) for x in a.extra.split(",") if x]
@@ -152,6 +153,22 @@ def main():
     n, eq = same(ge, gf)
     check("live-reuse ids = cold ids", eq, f"identical for {n}/{len(gf)}")
     print(f"prompt {len(Cn)} tokens: cold {tf['prompt_ms']:.0f} ms vs live reuse {te['prompt_ms']:.0f} ms", flush=True)
+    # F: batched prefill (default) vs 4-column prompt passes (BONSAI_PREFILL=0) on a ~2K-token prompt, cold
+    LP = ((P + g) * (a.long // max(1, len(P) + len(g)) + 1))[:a.long]
+    e.tx("RESET"); e.rd()
+    e.seq(LP)
+    gl, tl = e.gen("G", 32)
+    e.tx("QUIT")
+    e.p.wait(timeout=60)
+    os.environ["BONSAI_PREFILL"] = "0"
+    e = Eng(a)
+    e.seq(LP)
+    gl0, tl0 = e.gen("G", 32)
+    del os.environ["BONSAI_PREFILL"]
+    n, eq = same(gl, gl0)
+    check("batched-prefill ids = 4-column prompt pass ids", eq, f"identical for {n}/{len(gl0)} after {len(LP)} prompt tokens")
+    print(f"prompt {len(LP)} tokens cold: batched prefill {tl['prompt_ms']:.0f} ms ({len(LP) / tl['prompt_ms'] * 1e3:.0f} tok/s) vs "
+          f"4-column passes {tl0['prompt_ms']:.0f} ms ({len(LP) / tl0['prompt_ms'] * 1e3:.0f} tok/s)", flush=True)
     e.tx("QUIT")
     e.p.wait(timeout=60)
     print("ENGINE CHECKS:", "ALL PASS" if ok else "SOME FAILED", flush=True)

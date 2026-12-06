@@ -3,7 +3,8 @@
 # summary at the end. Steps:
 #   0  CPU self-test of serve.py against a protocol emulator (no GPU)
 #   1  engine checks (serve_check.py): ids vs the proven MTP engine (bonsai_pascal), host-sampled path = GPU
-#      greedy, prompt reuse (checkpoint, live cache) = cold runs
+#      greedy, batched prefill (pipeline thread) = 4-column prompt passes on 2K tokens,
+#      prompt reuse (checkpoint, live cache) = cold runs
 #   2  llama-server (same Q2_0 model, --jinja, ctx 16K): tokenizer, template, 3 greedy chats, needles ~4K/8K/15K
 #   3  serve.py (MTP, ctx 16K): the same requests + streaming, JSON schema, seeded sampling, multi-turn reuse
 #   4  compare (PASS/FAIL lines + speed table)

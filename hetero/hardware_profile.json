@@ -1,0 +1,464 @@
+{
+ "schema": "hetero.hardware_profile/1",
+ "created_utc": "20261205T191232Z",
+ "host": "create",
+ "git_commit": "652bcec",
+ "args": {
+  "skip": "static,storage,pcie",
+  "models_dir": "~/1060/models",
+  "membw_mib": 512,
+  "reps": 5,
+  "seq_gib": 2.0,
+  "sustained_seconds": 60,
+  "sudo_dmidecode": null,
+  "force": false,
+  "out_root": "/home/red/1060-hetero/hetero/results/m0"
+ },
+ "state_before": {
+  "loadavg": "1.13 0.83 0.54 1/586 3084897",
+  "uptime_s": 1757201.68,
+  "top_cpu": [
+   "PID %CPU %MEM   RSS COMMAND",
+   "3084896 60.0  0.2 16416 python3",
+   "1313031  0.7  0.0  2652 2.1.323",
+   "  67564  0.7  0.0  2600 2.1.323",
+   "2975851  0.5  0.0  6024 thermald",
+   "3047925  0.5  2.1 169232 2.1.323",
+   "3059281  0.5  2.1 170008 2.1.323",
+   "3057427  0.5  2.0 163164 2.1.323"
+  ],
+  "tmux_sessions": [
+   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
+   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
+   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
+   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
+   "kq: 1 windows (created Sat Dec  5 16:42:05 2026) (attached)",
+   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
+   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
+  ],
+  "gpu_compute_apps": [],
+  "meminfo_mib": {
+   "MemTotal": 7782,
+   "MemAvailable": 6439,
+   "Cached": 5354,
+   "SwapTotal": 20479,
+   "SwapFree": 19871,
+   "Dirty": 0
+  },
+  "power_supply": {
+   "ucsi-source-psy-USBC000:001": {
+    "type": "USB",
+    "online": "0"
+   },
+   "BAT0": {
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100"
+   },
+   "AC": {
+    "type": "Mains",
+    "online": "1"
+   }
+  },
+  "governor": [
+   "powersave"
+  ],
+  "epp": [
+   "balance_performance"
+  ],
+  "no_turbo": "0",
+  "cpu_max_khz": "4100000",
+  "gpu": {
+   "clocks.sm": 1670.0,
+   "clocks.mem": 4006.0,
+   "clocks.max.sm": 1670.0,
+   "clocks.max.mem": 4004.0,
+   "power.draw": 27.66,
+   "power.limit": "[N/A]",
+   "enforced.power.limit": 70.0,
+   "temperature.gpu": 46.0,
+   "pstate": "P0",
+   "pcie.link.gen.current": 3.0,
+   "pcie.link.gen.max": 3.0,
+   "pcie.link.width.current": 8.0,
+   "pcie.link.width.max": 16.0,
+   "utilization.gpu": 48.0,
+   "memory.used": 2.0,
+   "memory.total": 6144.0,
+   "clocks_event_reasons.active": "0x0000000000000000"
+  },
+  "contended": false
+ },
+ "cpu": {
+  "membw_gbs": {
+   "read": {
+    "1": {
+     "best": 22.72,
+     "median": 22.36
+    },
+    "2": {
+     "best": 30.38,
+     "median": 30.3
+    },
+    "3": {
+     "best": 31.11,
+     "median": 31.01
+    },
+    "4": {
+     "best": 32.18,
+     "median": 32.05
+    },
+    "5": {
+     "best": 32.04,
+     "median": 31.95
+    },
+    "6": {
+     "best": 31.41,
+     "median": 31.09
+    },
+    "8": {
+     "best": 29.09,
+     "median": 28.89
+    },
+    "10": {
+     "best": 28.04,
+     "median": 28.01
+    },
+    "12": {
+     "best": 26.03,
+     "median": 25.87
+    }
+   },
+   "write": {
+    "1": {
+     "best": 37.93,
+     "median": 37.56
+    },
+    "2": {
+     "best": 37.08,
+     "median": 36.88
+    },
+    "3": {
+     "best": 35.86,
+     "median": 35.73
+    },
+    "4": {
+     "best": 35.11,
+     "median": 34.92
+    },
+    "5": {
+     "best": 34.47,
+     "median": 34.4
+    },
+    "6": {
+     "best": 34.05,
+     "median": 33.93
+    },
+    "8": {
+     "best": 32.98,
+     "median": 32.87
+    },
+    "10": {
+     "best": 31.29,
+     "median": 31.17
+    },
+    "12": {
+     "best": 29.86,
+     "median": 29.67
+    }
+   },
+   "copy": {
+    "1": {
+     "best": 28.12,
+     "median": 27.62
+    },
+    "2": {
+     "best": 29.09,
+     "median": 28.75
+    },
+    "3": {
+     "best": 27.57,
+     "median": 27.53
+    },
+    "4": {
+     "best": 26.46,
+     "median": 26.42
+    },
+    "5": {
+     "best": 25.55,
+     "median": 25.53
+    },
+    "6": {
+     "best": 24.83,
+     "median": 24.81
+    },
+    "8": {
+     "best": 24.12,
+     "median": 24.08
+    },
+    "10": {
+     "best": 23.06,
+     "median": 22.99
+    },
+    "12": {
+     "best": 22.17,
+     "median": 22.13
+    }
+   },
+   "triad": {
+    "1": {
+     "best": 29.38,
+     "median": 29.32
+    },
+    "2": {
+     "best": 29.27,
+     "median": 29.25
+    },
+    "3": {
+     "best": 29.0,
+     "median": 28.93
+    },
+    "4": {
+     "best": 28.73,
+     "median": 28.63
+    },
+    "5": {
+     "best": 27.94,
+     "median": 27.87
+    },
+    "6": {
+     "best": 27.0,
+     "median": 26.96
+    },
+    "8": {
+     "best": 25.92,
+     "median": 25.87
+    },
+    "10": {
+     "best": 24.8,
+     "median": 24.76
+    },
+    "12": {
+     "best": 23.38,
+     "median": 23.32
+    }
+   }
+  },
+  "int8dot_gops": {
+   "1": 191.2,
+   "2": 382.0,
+   "3": 554.7,
+   "4": 716.0,
+   "5": 865.2,
+   "6": 997.8,
+   "8": 915.8,
+   "10": 993.6,
+   "12": 1090.5
+  }
+ },
+ "section_seconds": {
+  "cpu": 19.2,
+  "sustained": 62.1
+ },
+ "sustained": {
+  "seconds": 60,
+  "gops_series": [
+   1066,
+   1049,
+   1034,
+   1004,
+   1014,
+   1022,
+   1008,
+   1007,
+   1003,
+   1004,
+   1000,
+   998,
+   995,
+   997,
+   992
+  ],
+  "telemetry": {
+   "n": 61,
+   "cpu_mhz_avg": {
+    "first": 2435,
+    "last": 2051,
+    "min": 2051,
+    "max": 2435
+   },
+   "temps": {
+    "zone/pch_cannonlake": {
+     "max": 49.0,
+     "last": 47.0
+    },
+    "coretemp/Package id 0": {
+     "max": 99.0,
+     "last": 97.0
+    },
+    "zone/INT3400 Thermal": {
+     "max": 20.0,
+     "last": 20.0
+    },
+    "coretemp/Core 3": {
+     "max": 96.0,
+     "last": 95.0
+    },
+    "iwlwifi_1/temp1_input": {
+     "max": 51.0,
+     "last": 51.0
+    },
+    "zone/TMEM": {
+     "max": 43.05,
+     "last": 42.05
+    },
+    "zone/iwlwifi_1": {
+     "max": 51.0,
+     "last": 51.0
+    },
+    "pch_cannonlake/temp1_input": {
+     "max": 49.0,
+     "last": 49.0
+    },
+    "coretemp/Core 5": {
+     "max": 98.0,
+     "last": 97.0
+    },
+    "coretemp/Core 4": {
+     "max": 97.0,
+     "last": 89.0
+    },
+    "zone/TVGA": {
+     "max": 76.85,
+     "last": 76.85
+    },
+    "zone/TSKN": {
+     "max": 59.05,
+     "last": 59.05
+    },
+    "coretemp/Core 2": {
+     "max": 99.0,
+     "last": 94.0
+    },
+    "coretemp/Core 0": {
+     "max": 98.0,
+     "last": 94.0
+    },
+    "coretemp/Core 1": {
+     "max": 93.0,
+     "last": 91.0
+    },
+    "zone/x86_pkg_temp": {
+     "max": 99.0,
+     "last": 97.0
+    },
+    "acpitz/temp1_input": {
+     "max": 25.0,
+     "last": 25.0
+    },
+    "zone/acpitz": {
+     "max": 25.0,
+     "last": 25.0
+    }
+   }
+  }
+ },
+ "state_after": {
+  "loadavg": "8.49 3.12 1.36 1/593 3085199",
+  "uptime_s": 1757283.04,
+  "top_cpu": [
+   "PID %CPU %MEM   RSS COMMAND",
+   "3085201 20.0  0.0  4556 ps",
+   "3084896  1.0  0.2 16896 python3",
+   "1313031  0.7  0.0  2652 2.1.323",
+   "  67564  0.7  0.0  2600 2.1.323",
+   "2975851  0.5  0.0  6024 thermald",
+   "3047925  0.5  2.1 169236 2.1.323",
+   "3059281  0.5  2.1 170008 2.1.323"
+  ],
+  "tmux_sessions": [
+   "0: 1 windows (created Sun Nov 15 11:08:32 2026) (attached)",
+   "bf-builder: 1 windows (created Sat Nov 28 20:55:26 2026)",
+   "bf-repo-builder: 1 windows (created Sat Nov 28 21:31:16 2026)",
+   "chatserver: 1 windows (created Mon Nov 16 08:45:46 2026)",
+   "kq: 1 windows (created Sat Dec  5 16:42:05 2026) (attached)",
+   "northstar: 1 windows (created Sun Nov 22 15:38:43 2026)",
+   "takes: 1 windows (created Tue Nov 17 17:33:37 2026)"
+  ],
+  "gpu_compute_apps": [],
+  "meminfo_mib": {
+   "MemTotal": 7782,
+   "MemAvailable": 6432,
+   "Cached": 4790,
+   "SwapTotal": 20479,
+   "SwapFree": 19871,
+   "Dirty": 0
+  },
+  "power_supply": {
+   "ucsi-source-psy-USBC000:001": {
+    "type": "USB",
+    "online": "0"
+   },
+   "BAT0": {
+    "type": "Battery",
+    "status": "Full",
+    "capacity": "100"
+   },
+   "AC": {
+    "type": "Mains",
+    "online": "1"
+   }
+  },
+  "governor": [
+   "powersave"
+  ],
+  "epp": [
+   "balance_performance"
+  ],
+  "no_turbo": "0",
+  "cpu_max_khz": "4100000",
+  "gpu": {
+   "clocks.sm": 139.0,
+   "clocks.mem": 405.0,
+   "clocks.max.sm": 1670.0,
+   "clocks.max.mem": 4004.0,
+   "power.draw": 4.52,
+   "power.limit": "[N/A]",
+   "enforced.power.limit": 70.0,
+   "temperature.gpu": 34.0,
+   "pstate": "P8",
+   "pcie.link.gen.current": 1.0,
+   "pcie.link.gen.max": 3.0,
+   "pcie.link.width.current": 8.0,
+   "pcie.link.width.max": 16.0,
+   "utilization.gpu": 0.0,
+   "memory.used": 2.0,
+   "memory.total": 6144.0,
+   "clocks_event_reasons.active": "0x0000000000000001"
+  },
+  "contended": true
+ },
+ "derived": {
+  "ram_read_gbs_best": {
+   "gbs": 32.18,
+   "threads": 4
+  },
+  "ram_read_gbs_1thread": 22.72,
+  "ram_channels_inferred": "dual channel (likely)",
+  "ram_theoretical_gbs": {
+   "ddr4_2666_single": 21.3,
+   "ddr4_2666_dual": 42.7
+  },
+  "cpu_decode_ceiling_tok_s": {
+   "bonsai_4b_q2_0_1.21GB": 26.6,
+   "bonsai_9b_q2_0_2.56GB": 12.6,
+   "bonsai_27b_ptq1_0_5.95GB": 5.4,
+   "bonsai_27b_q2_0_7.63GB": 4.2
+  },
+  "note_decode_ceiling": "upper bound = best read GB/s / bytes of weights per token; dense models read every weight once per token, real engines reach 60-85% of it",
+  "int8dot_gops_best": 1090.5,
+  "cpu_compute_vs_bandwidth": 4.77,
+  "note_compute_vs_bandwidth": ">1 means AVX2 int8 math is faster than RAM can feed Q2_0 weights, so CPU decode is bandwidth-bound unless unpacking costs >1/ratio",
+  "sustained_int8_drop_pct": 6.9
+ }
+}

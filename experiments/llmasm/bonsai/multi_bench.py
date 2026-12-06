@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Several 9B agents on one GPU (bonsai_serve BONSAI_AGENTS=N, multi_agent.h): speed, memory and correctness.
+
+    python3 multi_bench.py --model 9B-Q2_0.gguf [--mtp 9B-PQ2_0-MTP.gguf] [--gen 192] [--ctx 8192]
+
+1. the stock server engine (one conversation, MTP off) on every prompt: reference ids and tok/s
+   (and with --mtp the everyday MTP setup, speed only)
+2. the agent engine with N = 4 slots: every prompt alone (1 agent), then 2, 3 and 4 agents at once, then a
+   staggered run (agents join while others are generating). Each agent's ids are compared with its prompt
+   run alone and with the stock engine: exact, or the first split position (no logits here; splits get
+   classified with split_arbiter-style follow-ups, not counted as near-ties).
+Speed: per-agent decode tok/s (from its first to last token) and aggregate tok/s of the lockstep passes by
+width (STAT: tokens / pass time), plus the wall-clock throughput of each phase. GPU memory from nvidia-smi.
+Prints RESULT: PASS when every agent run is token-identical to the same prompt alone.
+--engine CMD runs a different engine binary (the CPU self-test passes a fake).
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+PROMPTS = [
+    "Here is a short story opening. Continue it for a few paragraphs, keeping the tone.\n\nThe lighthouse keeper had not "
+    "spoken to anyone in eleven days when the boat appeared.",
+    "Write a Python function that parses a CSV file of transactions (date, amount, category) and returns the total "
+    "spent per category per month. Include type hints and a short docstring.",
+    "Explain step by step how to solve: a train leaves at 9:40 and travels 210 km at 84 km/h, then waits 25 minutes, "
+    "then travels 96 km at 72 km/h. When does it arrive?",
+    "You are a planning agent. Break the task 'build a command-line budget tracker with tests' into 5 small subtasks "
+    "that independent helper agents could do in parallel. For each, give the files it touches and how to test it.",
+]
+
+
+def gpu_mem():
+    try:
+        return subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return "n/a"
+
+
+class Proc:
+    def __init__(self, cmd, env):
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
+        self.buf = b""
+
+    def rd(self):
+        while b"\n" not in self.buf:
+            d = self.p.stdout.read1(65536) if hasattr(self.p.stdout, "read1") else os.read(self.p.stdout.fileno(), 65536)
+            if not d:
+                raise SystemExit(f"engine exited (rc {self.p.poll()})")
+            self.buf += d
+        ln, self.buf = self.buf.split(b"\n", 1)
+        return ln.decode(errors="replace")
+
+    def send(self, s):
+        self.p.stdin.write((s + "\n").encode()); self.p.stdin.flush()
+
+    def ready(self, tag):
+        t0 = time.time()
+        while True:
+            ln = self.rd()
+            if ln.startswith("["):
+                if "agents]" in ln or "buffers" in ln or "uploaded" in ln:
+                    print(f"  {tag}: {ln}", flush=True)
+                continue
+            if ln.startswith("READY"):
+                print(f"  {tag}: ready in {time.time() - t0:.1f} s ({ln}); GPU memory used/total MiB: {gpu_mem()}", flush=True)
+                return ln.split()
+            print(f"  {tag}: {ln}", flush=True)
+
+    def quit(self):
+        try:
+            self.send("QUIT"); self.p.wait(timeout=30)
+        except Exception:
+            self.p.kill()
+
+
+def stock_run(a, env_extra, prompts, tag):
+    env = dict(os.environ); env.pop("BONSAI_AGENTS", None); env.pop("BONSAI_MTP", None); env.update(env_extra)
+    e = Proc(a.engine_cmd + [str(max(a.ctx, 4096))], env)
+    e.ready(tag)
+    out = []
+    for i, t in enumerate(prompts):
+        e.send("RESET")
+        while not e.rd().startswith("OK"): pass
+        e.send(f"SEQ {len(t)} - {','.join(map(str, t))}")
+        ln = e.rd()
+        while ln.startswith("["): ln = e.rd()
+        if not ln.startswith("OK"): raise SystemExit(f"{tag}: SEQ -> {ln}")
+        e.send(f"GEN G {a.gen} -")
+        ids = []
+        while True:
+            ln = e.rd()
+            if ln.startswith("T "): ids += [int(x) for x in ln.split()[1:]]
+            elif ln.startswith("DONE"):
+                f = ln.split(); n, dec_ms = int(f[1]), float(f[5])
+                tps = (n - 1) / (dec_ms / 1e3) if dec_ms > 0 else 0
+                print(f"  {tag} prompt {i}: {n} tokens, prompt {len(t)} tok, TTFT {float(f[4]):.0f} ms, decode {tps:.1f} tok/s", flush=True)
+                out.append((ids[:a.gen], tps)); break
+            elif not ln.startswith("["): raise SystemExit(f"{tag}: {ln}")
+    e.quit()
+    return out
+
+
+class Agents:
+    def __init__(self, a):
+        env = dict(os.environ); env.pop("BONSAI_MTP", None)
+        env["BONSAI_AGENTS"] = str(a.slots); env["BONSAI_AGENT_CTX"] = str(a.ctx)
+        self.e = Proc(a.engine_cmd, env)
+        self.a = a
+        f = self.e.ready("agents")
+        self.mem = gpu_mem()
+
+    def stat(self):
+        self.e.send("ASTAT")
+        while True:
+            ln = self.e.rd()
+            if ln.startswith("STAT"):
+                v = ln.split()[1:]; n = len(v) // 2
+                return [int(x) for x in v[:n]], [float(x) for x in v[n:]]
+
+    def run(self, jobs, label):
+        """jobs: list of (agent, prompt index, start_after) with start_after = None (now) or (agent, n tokens)."""
+        a = self.a
+        s0 = self.stat()
+        ids = {ag: [] for ag, _, _ in jobs}; done = {}; started = set(); t0 = time.time()
+
+        def start(group):   # all ASEQs first, then the AGENs in one write: the engine reads every pending
+            for ag, pi in group:   # command before its next pass, so the group starts in the same pass
+                t = TOKS[pi]
+                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}")
+                while True:
+                    ln = self.e.rd()
+                    if ln.startswith("OK"): break
+                    if ln.startswith("A "): handle(ln); continue
+                    if not ln.startswith("["): raise SystemExit(f"ASEQ -> {ln}")
+            self.e.send("\n".join(f"AGEN {ag} {a.gen} -" for ag, _ in group)); started.update(ag for ag, _ in group)
+
+        def handle(ln):
+            f = ln.split(); ag = int(f[1])
+            if f[2] == "T": ids[ag].append(int(f[3]))
+            elif f[2] == "DONE":
+                n, pms, dms = int(f[3]), float(f[6]), float(f[7])
+                done[ag] = dict(n=n, ttft=pms, tps=(n - 1) / (dms / 1e3) if dms > 0 else 0, t=time.time() - t0)
+
+        start([(ag, pi) for ag, pi, after in jobs if after is None])
+        while len(done) < len(jobs):
+            ln = self.e.rd()
+            if ln.startswith("A "): handle(ln)
+            elif ln.startswith("ERR"): raise SystemExit(ln)
+            for ag, pi, after in jobs:
+                if ag not in started and after and len(ids[after[0]]) >= after[1]: start([(ag, pi)])
+        wall = time.time() - t0
+        s1 = self.stat()
+        widths = []
+        for w in range(len(s1[0])):
+            dp, dm = s1[0][w] - s0[0][w], s1[1][w] - s0[1][w]
+            if dp: widths.append(f"{w + 1} agents: {dp} passes, {dm / dp:.1f} ms/pass = {(w + 1) * dp / (dm / 1e3):.1f} tok/s total")
+        tot = sum(d["n"] for d in done.values())
+        print(f"  {label}: wall {wall:.1f} s, {tot} tokens = {tot / wall:.1f} tok/s incl. prompts; lockstep {'; '.join(widths)}", flush=True)
+        for ag, pi, _ in jobs:
+            d = done[ag]
+            print(f"    agent {ag} prompt {pi}: {d['n']} tok, TTFT {d['ttft']:.0f} ms, decode {d['tps']:.1f} tok/s", flush=True)
+        return {pi: ids[ag] for ag, pi, _ in jobs}
+
+
+def first_split(x, y):
+    for i, (p, q) in enumerate(zip(x, y)):
+        if p != q: return i
+    return None if len(x) == len(y) else min(len(x), len(y))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--mtp", default="")
+    ap.add_argument("--gen", type=int, default=192)
+    ap.add_argument("--ctx", type=int, default=8192, help="context per agent")
+    ap.add_argument("--slots", type=int, default=4)
+    ap.add_argument("--engine", default="", help="engine command (default: bonsai_serve MODEL CUBIN)")
+    ap.add_argument("--skip-stock", action="store_true")
+    a = ap.parse_args()
+    a.engine_cmd = a.engine.split() if a.engine else [os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin")]
+    import serve
+    tok = serve.Tokenizer(serve.gguf_meta(a.model))
+    global TOKS
+    TOKS = [tok.encode(serve.render_fallback([{"role": "user", "content": p}], enable_thinking=False)) for p in PROMPTS]
+    print(f"== multi_bench: {len(TOKS)} prompts ({', '.join(str(len(t)) for t in TOKS)} tokens), {a.gen} tokens each, "
+          f"agent context {a.ctx}; GPU memory before: {gpu_mem()}", flush=True)
+    bad = 0
+    stock = None
+    if not a.skip_stock:
+        print("== 1. stock server engine, one conversation, MTP off (reference ids)", flush=True)
+        stock = stock_run(a, {}, TOKS, "stock")
+        if a.mtp:
+            print("== 1b. stock server engine with MTP (2 drafts): the everyday single-agent speed", flush=True)
+            stock_run(a, {"BONSAI_MTP": a.mtp, "BONSAI_ND": "2"}, TOKS, "stock+MTP")
+    print(f"== 2. agent engine, {a.slots} slots", flush=True)
+    ag = Agents(a)
+    print(f"  GPU memory with the agent engine loaded (used,total MiB): {ag.mem}", flush=True)
+    alone = {}
+    for i in range(len(TOKS)):
+        alone.update(ag.run([(0, i, None)], f"alone, prompt {i}"))
+    counts = {"exact": 0, "split": 0}
+    if stock:
+        for i in range(len(TOKS)):
+            s = first_split(alone[i], stock[i][0])
+            print(f"  CHECK agent-alone vs stock, prompt {i}: {'exact' if s is None else f'SPLIT at token {s}'}", flush=True)
+            if s is not None: bad += 1
+    runs = [("2 agents", [(0, 0, None), (1, 1, None)]),
+            ("3 agents", [(0, 0, None), (1, 1, None), (2, 2, None)]),
+            ("4 agents", [(0, 0, None), (1, 1, None), (2, 2, None), (3, 3, None)][:a.slots]),
+            ("4 agents, other slots/prompts", [(3, 0, None), (2, 1, None), (1, 2, None), (0, 3, None)][:a.slots]),
+            ("staggered (2 start, 2 join after 40 / 80 tokens)", [(0, 0, None), (1, 1, None), (2, 2, (0, 40)), (3, 3, (1, 80))][:a.slots])]
+    for label, jobs in runs:
+        got = ag.run(jobs, label)
+        for pi, ids in got.items():
+            s = first_split(ids, alone[pi])
+            counts["exact" if s is None else "split"] += 1
+            print(f"  CHECK {label}, prompt {pi} vs alone: {'exact' if s is None else f'SPLIT at token {s}'}", flush=True)
+            if s is not None: bad += 1
+    ag.e.quit()
+    print(f"== agent runs vs alone: {counts['exact']} exact, {counts['split']} split (splits are not classified here)")
+    print(f"RESULT: {'PASS' if not bad else 'FAIL'}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

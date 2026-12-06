@@ -1170,3 +1170,5 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 // model-specific tuning (thread "Tune the engine for Bonsai's architecture"): fused conv + DeltaNet,
 // tiled long-context attention, scale-deduplicated GEMM twins
 #include "tune_kernels.cuh"
+// several agents decoded in lockstep over one weight read (thread "Run several 9B agents on one GPU")
+#include "multi_kernels.cuh"

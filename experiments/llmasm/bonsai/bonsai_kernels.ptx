@@ -40172,7 +40172,7 @@ $L__BB46_47:
 	.reg .b32 	%r<57>;
 	.reg .b64 	%rd<40>;
 	// demoted variable
-	.shared .align 4 .b8 _ZZ10k_embed_q2E1s[16384];
+	.shared .align 4 .b8 _ZZ10k_embed_q2E1s[32768];
 
 	ld.param.u64 	%rd7, [k_embed_q2_param_0];
 	ld.param.u64 	%rd8, [k_embed_q2_param_1];

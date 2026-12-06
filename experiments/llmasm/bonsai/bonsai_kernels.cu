@@ -426,7 +426,7 @@ extern "C" __global__ void __launch_bounds__(1024) k_prep_cols2(const float *x, 
 // grid 1, block 1024; n <= 4096
 extern "C" __global__ void __launch_bounds__(1024) k_embed_q2(const State *st, const uint8_t *qs, const __half *d,
         const float *signs, float *x, int n, int B) {
-    __shared__ float s[4096];
+    __shared__ float s[8192];   // n <= 8192 (27B: D 5120)
     uint32_t tok = st->token;
     const uint8_t *row = qs + (size_t)tok * (n / 4);
     const __half *rd = d + (size_t)tok * (n / 64);

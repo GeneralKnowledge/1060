@@ -24,7 +24,7 @@ typedef struct {
     int r4, nogemm;                                    // GEMM choice (r4: 128 rows per CTA, T <= 8), timing-only skip
     int wr;                                            // T > 8: row groups per GEMM CTA (1 = k_q2g16, 2 / 4 = k_q2g16w2 / w4)
     int prep_g;                                        // CTAs per 4096 chunk in the prep (0 = the one-token default)
-    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 (0 = 3: value columns over 4 CTAs + k_gnorm_pf)
+    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 (0 = 3; the engine default is 2: v3 measured the same, 1 launch fewer)
     int prep_ver;                                      // 2 = k_prep_cols2, 0 / 3 = k_prep_cols3 where B = chunk = 4096
 } pf_ctx_t;
 

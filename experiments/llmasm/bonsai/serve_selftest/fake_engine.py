@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # protocol emulator of bonsai_serve for testing serve.py: the "model" wants to write a fixed answer
-import os, random, select, sys
+import os, random, select, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import serve
 meta = serve.gguf_meta(sys.argv[1]); tok = serve.Tokenizer(meta)
@@ -10,6 +10,7 @@ PLAIN = tok.encode("Hello, world! This is the test.") + [END]
 JSON = tok.encode('{"thought": "write it", "action": "write", "path": "a.py", "content": "print(1)\\n"}') + [END]
 THINK = tok.encode("Let me think.\nStep two.\n</think>\n\nThe answer is 4.") + [END]
 JUNK = tok.encode("\x01")[0]
+LONG = tok.encode(" ".join("word%d" % i for i in range(400))) + [END]   # "long test": slow passes, for disconnect tests
 out = sys.stdout
 def w(s): out.write(s + "\n"); out.flush()
 print("[fake] loading", flush=True)
@@ -28,7 +29,7 @@ while True:
         seqtoks = [int(x) for x in parts[3].split(",")]
         text = tok.decode(seqtoks)
         json_mode = "json" in text
-        target = JSON if json_mode else THINK if "think test" in text else PLAIN
+        target = JSON if json_mode else THINK if "think test" in text else LONG if "long test" in text else PLAIN
         w("OK 0 none")
     elif l.startswith("GEN"):
         _, mode, maxn, stops = l.split(" ")
@@ -61,6 +62,7 @@ while True:
                     assert picks[i] == drafts[i], (picks, drafts)
                 for i, p in enumerate(picks):  # a different pick replaces the target token
                     if g + i < len(target): target = target[:g + i] + [p] + target[g + i + 1:]
+            if target is LONG or len(target) > 300: time.sleep(0.01)
             passes += 1; drafted += T - 1; acc += len(picks) - 1
             outp = []; stop = False
             for p in picks:

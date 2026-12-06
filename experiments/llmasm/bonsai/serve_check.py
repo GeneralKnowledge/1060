@@ -26,6 +26,8 @@ class Eng:
             ln = self.rd()
             if ln.startswith("READY"):
                 print(f"engine ready in {time.time() - t0:.1f} s: {ln}", flush=True)
+                f = ln.split()
+                self.ctx_max = int(f[2]) - int(f[3]) - 2   # the largest prompt bonsai_serve accepts (n + T + 2 <= ctx)
                 break
 
     def rd(self):
@@ -107,6 +109,24 @@ def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
     return tie
 
 
+def style_prompts(model):
+    """short chats in different styles, rendered with the built-in template (no thinking)"""
+    sys.path.insert(0, HERE)
+    import serve
+    tok = serve.Tokenizer(serve.gguf_meta(model))
+    texts = {
+        "code": "Review this function and fix the bug, then explain the fix.\n\n```python\ndef merge_intervals(xs):\n"
+                "    xs.sort()\n    out = [xs[0]]\n    for a, b in xs[1:]:\n        if a < out[-1][1]:\n            out[-1][1] = b\n"
+                "        else:\n            out.append([a, b])\n    return out\n```\n",
+        "French": "Écris un court paragraphe sur l'histoire du canal du Midi, puis donne trois conseils pour le visiter à vélo.",
+        "Chinese": "请用三段话介绍长城的历史，并说明为什么它被列为世界文化遗产。",
+        "tool JSON": "You are a coding agent. Reply with one JSON object {\"action\": ..., \"path\": ..., \"content\": ...}. "
+                     "Task: create stats.py with mean(xs) and median(xs) and a test file.",
+        "prose": "Summarise the plot of a heist story set in a lighthouse in four sentences.",
+    }
+    return [(k, tok.encode(serve.render_fallback([{"role": "user", "content": v}], enable_thinking=False))) for k, v in texts.items()]
+
+
 def same(a, b):
     n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     return n, (n == len(a) == len(b))
@@ -183,13 +203,12 @@ def main():
     n, eq = same(ge, gf)
     check("live-reuse ids = cold ids", eq, f"identical for {n}/{len(gf)}")
     print(f"prompt {len(Cn)} tokens: cold {tf['prompt_ms']:.0f} ms vs live reuse {te['prompt_ms']:.0f} ms", flush=True)
-    # F/G: the server defaults (batched prefill, fp16 KV) vs the reference-like settings, on a ~2K-token prompt, cold.
-    # Ids must match, or split only at a near-tie (user decision 2026-12-06): at each divergence both paths'
-    # next-token logits are compared (probe / tie_report).
+    # F: the server defaults (batched prefill, fp16 KV) vs 4-column prompt passes and vs fp32 KV, over a suite of
+    # prompts: a ~2K-token prompt, prose / code / French / Chinese / tool-call JSON chats, and prompt lengths around
+    # the 16-token prefill pass (the prefill -> 4-column -> decode hand-over). Ids must match exactly, or split only
+    # at a near-tie (user decision 2026-12-06); exact matches and near-tie splits are counted separately.
     LP = ((P + g) * (a.long // max(1, len(P) + len(g)) + 1))[:a.long]
-    e.tx("RESET"); e.rd()
-    e.seq(LP)
-    gl, tl = e.gen("G", 32)
+    suite = [("2K prompt", LP)] + [(nm, t) for nm, t in style_prompts(a.model)] + [(f"length {k}", P[:k]) for k in (15, 16, 17, 18, 32, 33, 49)]
     e.tx("QUIT"); e.p.wait(timeout=60)
 
     def alt(env):
@@ -202,34 +221,76 @@ def main():
                 if v is None: os.environ.pop(k, None)
                 else: os.environ[k] = v
 
-    cmps = [("batched-prefill ids = 4-column prompt pass ids", "4-column passes", {"BONSAI_PREFILL": "0"}),
-            ("fp16-KV ids = fp32-KV ids", "fp32 KV", {"BONSAI_KV": "32"})]
+    def run_suite(eng):
+        res = {}
+        for nm, t in suite:
+            eng.tx("RESET"); eng.rd()
+            eng.seq(t)
+            res[nm] = eng.gen("G", 32)
+        return res
+
+    e = Eng(a)
+    D = run_suite(e)
+    e.tx("QUIT"); e.p.wait(timeout=60)
+    alts = [("4-column passes", {"BONSAI_PREFILL": "0"}), ("fp32 KV", {"BONSAI_KV": "32"})]
     if div_a:   # bonsai_pascal: token-by-token prompt, fp32 KV; the closest server settings stand in for it
-        cmps.append(("serve greedy ids = bonsai_pascal ids", "4-col + fp32 KV (bonsai_pascal stand-in)", {"BONSAI_PREFILL": "0", "BONSAI_KV": "32"}))
-    times = {}
-    for name, label, env in cmps:
+        alts.append(("4-col + fp32 KV (bonsai_pascal stand-in)", {"BONSAI_PREFILL": "0", "BONSAI_KV": "32"}))
+    splits, times = [], {}
+    for label, env in alts:
         ea = alt(env)
-        if name.startswith("serve greedy"):
-            pts = [(name, div_a[0], div_a[1])]
-        else:
-            ea.seq(LP)
-            ga, ta = ea.gen("G", 32)
-            times[label] = ta["prompt_ms"]
-            n, eq = same(gl, ga)
-            info = f"identical for {n}/{len(ga)} after {len(LP)} prompt tokens"
+        R = run_suite(ea) if not label.startswith("4-col + fp32") else {}
+        times[label] = R["2K prompt"][1]["prompt_ms"] if R else None
+        pts = [("end of the 2K prompt", LP, None)] if R else [("vs bonsai_pascal", div_a[0], div_a[1])]
+        exact = []
+        for nm, t in suite:
+            if not R:
+                break
+            n, eq = same(D[nm][0], R[nm][0])
             if eq:
-                check(name, True, info)
-            pts = [(name + ": 2K-prompt end", LP, None)] + ([(name, LP + gl[:n], info)] if not eq else [])
+                exact.append(nm)
+            else:
+                pts.append((nm, t + D[nm][0][:n], f"identical for {n}/{len(R[nm][0])} after {len(t)} prompt tokens"))
         cb = [probe(ea, t) for _, t, _ in pts]
         ea.tx("QUIT"); ea.p.wait(timeout=60)
-        e = Eng(a)
+        splits.append((label, exact, pts, cb))
+    e = Eng(a)
+    for label, exact, pts, cb in splits:
+        ties, real = [], []
         for (nm, t, info), c_alt in zip(pts, cb):
-            tie = tie_report(nm, probe(e, t), c_alt, la="server defaults", lb=label)
+            tie = tie_report(f"defaults vs {label}, {nm}", probe(e, t), c_alt, la="server defaults", lb=label)
             if info is not None:
-                check(nm + " (or a near-tie)", tie, info + ("; split at a near-tie" if tie else "; NOT a near-tie"))
-        e.tx("QUIT"); e.p.wait(timeout=60)
-    print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {tl['prompt_ms']:.0f} ms ({len(LP) / tl['prompt_ms'] * 1e3:.0f} tok/s); "
-          + "; ".join(f"{k} {v:.0f} ms ({len(LP) / v * 1e3:.0f} tok/s)" for k, v in times.items()), flush=True)
+                (ties if tie else real).append(f"{nm} ({info})")
+        if label.startswith("4-col + fp32"):
+            check("serve greedy ids = bonsai_pascal ids (or a near-tie)", not real, div_a[1] + ("; split at a near-tie" if ties else "; NOT a near-tie"))
+            continue
+        print(f"INFO defaults vs {label}: {len(exact)} of {len(suite)} prompts token-identical, {len(ties)} split at a near-tie"
+              + (": " + "; ".join(ties) if ties else "") + f", {len(real)} real differences", flush=True)
+        check(f"defaults vs {label}: no real differences over {len(suite)} prompts", not real, "; ".join(real))
+    e.tx("QUIT"); e.p.wait(timeout=60)
+    print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {D['2K prompt'][1]['prompt_ms']:.0f} ms ("
+          f"{len(LP) / D['2K prompt'][1]['prompt_ms'] * 1e3:.0f} tok/s); "
+          + "; ".join(f"{k} {v:.0f} ms ({len(LP) / v * 1e3:.0f} tok/s)" for k, v in times.items() if v), flush=True)
+    # G: context limit (small-context engine): the largest prompt is accepted and generation stops cleanly at the
+    # end of the context, one token more is refused
+    a.ctx = 1024
+    e = Eng(a)
+    lim = e.ctx_max
+    e.tx(f"SEQ {lim + 1} - {','.join(map(str, (P * (lim // len(P) + 2))[:lim + 1]))}")
+    r = e.rd()
+    check("context limit: one token over the maximum prompt is refused", r.startswith("ERR"), r)
+    e.seq((P * (lim // len(P) + 2))[:lim])
+    gl, tl = e.gen("G", 1000)
+    check("context limit: generation from the longest prompt stops at the context end", tl["reason"] == "length" and tl["cached"] <= 1024,
+          f"{tl['n']} tokens, reason {tl['reason']}, cache {tl['cached']} of 1024")
+    e.seq((P * 40)[:600])
+    gm, tm = e.gen("G", 1000)
+    check("context limit: generation stops at the context end, then the engine still works", tm["reason"] == "length" and tm["cached"] <= 1024,
+          f"{tm['n']} tokens, cache {tm['cached']} of 1024")
+    e.tx("RESET"); e.rd()
+    e.seq(P)
+    gp, _ = e.gen("G", 16)
+    check("context limit: a normal request afterwards gives the usual ids", gp == g[:16], f"first diff at {same(g[:16], gp)[0]}")
+    e.tx("QUIT"); e.p.wait(timeout=60)
     print("ENGINE CHECKS:", "ALL PASS" if ok else "SOME FAILED", flush=True)
     sys.exit(0 if ok else 1)
 

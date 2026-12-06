@@ -76,3 +76,17 @@ Result, 2026-12-05 16:30 UK (Kaggle T4, driver 580.178.04, Qwen3-0.6B Q8_0, prom
   links against the driver's libcuda.
 - Kaggle allows 2 batch GPU sessions at once. A push over the limit is refused, and `run_kaggle.sh`
   now stops when that happens.
+
+Same-T4 llama.cpp comparison (run of 2026-12-05/06, prompt "Once upon a time, in a small village by
+the sea,", 13 prompt tokens, 128 generated):
+
+| | decode tok/s |
+|---|---|
+| no-CUDA engine (warm runs 2, 3 and one after llama.cpp) | 278.8, 278.8, 277.8 |
+| llama.cpp b12021 CUDA, llama-bench tg128 | 211.8 ± 33.2 |
+| llama.cpp b12021 CUDA, llama-bench tg128 with flash attention | 233.7 ± 0.7 |
+
+That's **1.19x** llama.cpp's best setting on the same T4 (the 1060: 1.64x). Both texts start
+"there was a young girl named Lila" and then differ ("who lived in a cottage" vs ". She was
+known"). That run predates the near-tie-aware id comparison and the fp32 teacher-forced check
+now in `qwen3_entry.sh`, so whether the split is a near-tie is not settled yet.

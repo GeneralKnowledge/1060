@@ -9,6 +9,8 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 |---|---|---|---|
 | 1 | 6ee0b01 (2026-12-06 19:01Z) | build PASS, sass PASS, tune_test PASS, q2_bench FAIL, tune_check reported PASS but faulted | GPU fault, see "Spill fault" |
 | 2 | 518a557 (19:29Z), `SKIP_TEST=1` | build, sass, q2_bench, tune_check all PASS | no Xid in the kernel log |
+| 3 | 5f509f4 (20:27Z), `SKIP_BENCH=1 PHASES=B` | build, sass, tune_test, tune_check all PASS | attention checks to 60K, interleaved A/B |
+| 4 | 864b02e, q2_bench `NO_GEMM=1` | ALL OK | restructured decode mat-vec probe |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -25,8 +27,16 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | Tiled vs split attention, T 3 (decode) | 1.0x to 1.5x; fp32 KV similar |
 | Worst difference, all attention cases | 4e-7 of max \|out\| |
 
-**Not yet run:** positions 45K and 60K (added in 3e69a2e). The server profile from the autotune thread uses
-ctx 65280, so these are needed before the tiled attention counts as validated across the whole context range.
+Run 3 extended this to 45K and 60K positions (the autotuned server uses ctx 65280). All cases pass, with worst difference at most 4.1e-7.
+
+| case | 45K | 60K |
+|---|---|---|
+| fp32 KV, T 16 | 25156 -> 9725 us (2.59x) | 33486 -> 12752 us (2.63x) |
+| fp32 KV, T 3 | 1.44x | 1.43x |
+| fp16 KV, T 16 | 24880 -> 9508 us (2.62x) | 32664 -> 12374 us (2.64x) |
+| fp16 KV, T 3 | 1.50x | 1.50x |
+
+At other fp16 positions, T 16 was 1.30x at pos 250 and 2.37-2.75x from 1K up. T 3 was 1.22-1.49x.
 
 ## Correctness of the server paths (`tune_check` phase A, run 2)
 
@@ -61,10 +71,24 @@ These remain **outside the 0.1 threshold**, which has not been revised. The larg
 That decision was based on the analysis above; the threshold itself was not changed. An fp32-arbiter check
 (`split_arbiter.py`) of these 8 prefixes has not been run.
 
-## Speed (`tune_check` phase B, run 2)
+## Speed: interleaved A/B (`tune_check` phase B, run 3)
 
-This was one cold measurement per configuration, run old then new; decode was the median of 3. It is **not** an interleaved A/B, so treat it as
-indicative. From the next run, phase B uses 5 interleaved rounds (3 for prompts of 24K tokens or more) with paired medians.
+Old and new alternate within each round, with a fresh engine per configuration and cold prompts. The figures are paired medians, with the
+min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
+
+| | rounds | old | new | speed-up |
+|---|---|---|---|---|
+| Decode, short prompt (tok/s) | 5 | 58.20 | 59.94 | 1.029x (1.027-1.033) |
+| Time to first token, 2048 tokens (s) | 5 | 7.74 | 7.36 | 1.050x |
+| Decode after 2048 tokens (tok/s) | 5 | 67.43 | 72.15 | 1.070x |
+| Time to first token, 16000 tokens (s) | 5 | 90.37 | 68.17 | 1.324x (1.321-1.327) |
+| Decode after 16000 tokens (tok/s) | 5 | 46.22 | 54.24 | 1.172x |
+| Time to first token, 30000 tokens (s) | 3 | 227.63 | 149.39 | 1.522x (1.519-1.524) |
+| Decode after 30000 tokens (tok/s) | 3 | 36.02 | 42.86 | 1.190x |
+
+## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
+
+This was one cold measurement per configuration, run old then new; decode was the median of 3. It agrees with the interleaved run to within 0.5%.
 
 | | old | new | ratio |
 |---|---|---|---|
@@ -90,6 +114,22 @@ The coordinator relayed these four rows without labels. From the prefill pass ti
 - **Decode mat-vecs:** the 3-column `k_q2c3_*` kernels use 166-168 registers, so 3 CTAs fit per SM (19% occupancy).
   - `__launch_bounds__` caps (128 / 80 / 64 registers) made the compiler spill 16-275 LDL/STL per kernel, and those kernels faulted.
   - So a register cap is not usable here. The next step is restructuring the kernel to keep fewer accumulators, activations and scales live at once.
+- **Decode mat-vec restructure probe** (run 4, q2_bench, µs per call):
+  - The variants process half a block per lane per step. `k_q2c3_set_hb` (R 4) uses 96 registers, `_hb2` (R 2) uses 56, and `k_q2c3_set` uses 166.
+
+  | tensor | 1-col `c1_r4` | `c3_set` | `set_hb` | `set_hb2` |
+  |---|---|---|---|---|
+  | attn_qkv | 94.9 | 166.7 | **151.3** | 181.1 |
+  | attn_gate | 53.2 | 88.5 | **82.7** | 95.3 |
+  | ssm_out | 52.3 | 88.6 | **82.2** | 95.3 |
+  | ffn_gate | 135.1 | 246.9 | **218.6** | 262.8 |
+  | ffn_down | 132.9 | 239.4 | **213.9** | 253.4 |
+  | attn_q | 90.9 | 160.4 | **145.5** | 175.4 |
+  | output head | 1701 | 2469 | 2538 | 2923 |
+
+  - `set_hb` is 6-11% faster on every trunk matrix and 1-3% slower on the head. `_hb2` is slower everywhere.
+  - Its per-lane partial sums group the halves differently, so it is **not bit-identical**.
+  - Next step: an off-by-default toggle for the trunk only, measured end to end, with the splits classified.
 - **Prefill GEMM tile sweep** (q2_bench, µs per column-token on qkv / gate / ssm_out / ffn_gate / ffn_down / attn_q):
 
   | shape | qkv | gate | ssm_out | ffn_gate | ffn_down | attn_q |

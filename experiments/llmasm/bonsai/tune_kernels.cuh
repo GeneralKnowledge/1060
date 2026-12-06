@@ -271,7 +271,7 @@ ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
 // Same products and the same per-32 scale arithmetic, but the per-lane partial sums group the halves
 // differently, so the result is NOT bit-identical to k_q2c3_*: only for measuring whether fewer live
 // registers (more CTAs per SM) buys bandwidth. Not wired into the engine.
-template <int R, int NC>
+template <int R, int NC, int MODE = 0>   // MODE 0: y = Wx, 1: y += Wx
 __device__ __forceinline__ void gemv_q2_cols_hb(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
                                                 float *y, int rows, int K) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
@@ -309,7 +309,10 @@ __device__ __forceinline__ void gemv_q2_cols_hb(const uint4 *qs, const __half *d
         #pragma unroll
         for (int r = 0; r < R; r++) {
             float a = warp_sum(acc[c][r]);
-            if (lane == 0 && row0 + r < rows) y[(size_t)c * rows + row0 + r] = a;
+            if (lane == 0 && row0 + r < rows) {
+                if (MODE == 0) y[(size_t)c * rows + row0 + r] = a;
+                else y[(size_t)c * rows + row0 + r] += a;
+            }
         }
 }
 extern "C" __global__ void __launch_bounds__(128) k_q2c3_set_hb(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
@@ -318,3 +321,11 @@ extern "C" __global__ void __launch_bounds__(128) k_q2c3_set_hb(const uint4 *qs,
 extern "C" __global__ void __launch_bounds__(128) k_q2c3_set_hb2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                                                  float *y, int rows, int K)
 { gemv_q2_cols_hb<2, 3>(qs, d, xq, xf, y, rows, K); }
+// engine twins of k_q2c{NC}_{set,add} for the trunk (bonsai_serve BONSAI_SV_GEMV=hb, off by default; the head's
+// arg/argm kernels stay k_q2c*: hb was 1-3% slower there)
+#define GEMV_HB(NAME, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, \
+                                                      float *y, int rows, int K) \
+{ gemv_q2_cols_hb<4, NC, MODE>(qs, d, xq, xf, y, rows, K); }
+GEMV_HB(k_q2c1_set_hb, 1, 0) GEMV_HB(k_q2c1_add_hb, 1, 1) GEMV_HB(k_q2c2_set_hb, 2, 0) GEMV_HB(k_q2c2_add_hb, 2, 1)
+GEMV_HB(k_q2c3_add_hb, 3, 1) GEMV_HB(k_q2c4_set_hb, 4, 0) GEMV_HB(k_q2c4_add_hb, 4, 1)

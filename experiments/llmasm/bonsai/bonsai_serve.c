@@ -190,9 +190,11 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 // model-specific tuning (thread "Tune the engine for Bonsai's architecture", 2026-12-06); each has its old path:
 //   BONSAI_SV_PREP=3 (default) decode prep as k_prep_cols3 (64 x 64 FWHT) where chunk = HB = 4096; 1 = k_prep_cols
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
+//   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
+//     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
-static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2;
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
@@ -216,7 +218,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s", Tc, kind);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_HB && m.rows < 65536 && (!strcmp(kind, "set") || !strcmp(kind, "add")) ? "_hb" : "");
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
@@ -859,10 +861,11 @@ int main(int argc, char **argv) {
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2);
+    { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

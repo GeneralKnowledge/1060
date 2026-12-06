@@ -19,7 +19,7 @@ class Eng:
         env = dict(os.environ)
         if a.mtp:
             env["BONSAI_MTP"], env["BONSAI_ND"] = a.mtp, str(a.nd)
-        self.p = subprocess.Popen([os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)],
+        self.p = subprocess.Popen([os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
         t0 = time.time()
         while True:

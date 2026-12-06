@@ -11,10 +11,18 @@ TOKS=${TOKS:-760,6511,314,9338,369}    # "The capital of France is"; PROMPT="tex
 NGEN=${NGEN:-128}; RUNS=${RUNS:-3}; CONFIGS=${CONFIGS:-"1:0 2:0 1:65536 1:32768 2:32768"}; PORT=${PORT:-8190}
 tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
 [ -f "$MTP" ] || { echo "MTP GGUF not found: $MTP"; exit 1; }
-if [ -n "$PROMPT" ]; then
-  TOKENIZE=$(tool llama-tokenize); [ -n "$TOKENIZE" ] || { echo "llama-tokenize not found"; exit 1; }
-  TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
-  [ -n "$TOKS" ] || { echo "tokenizing the prompt failed"; exit 1; }
+if [ -n "$PROMPT" ]; then   # llama-tokenize if built, else llama-server's /tokenize (CPU only, -ngl 0)
+  TOKENIZE=$(tool llama-tokenize); TOKS=""
+  [ -n "$TOKENIZE" ] && TOKS=$("$TOKENIZE" -m "$MODEL" -p "$PROMPT" --ids 2>/dev/null | tail -1 | tr -d '[] ')
+  if [ -z "$TOKS" ] && SRV=$(tool llama-server) && [ -n "$SRV" ]; then
+    "$SRV" -m "$MODEL" -ngl 0 -np 1 -c 512 --port $PORT --host 127.0.0.1 >/tmp/run_mtp_tok.log 2>&1 & TPID=$!
+    for i in $(seq 1 240); do curl -sf http://127.0.0.1:$PORT/health >/dev/null && break; sleep 0.5; done
+    TOKS=$(python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1], "add_special": False}))' "$PROMPT" |
+      curl -sf http://127.0.0.1:$PORT/tokenize -H 'Content-Type: application/json' -d @- |
+      python3 -c 'import json,sys; print(",".join(str(t) for t in json.load(sys.stdin)["tokens"]))')
+    kill $TPID 2>/dev/null; wait $TPID 2>/dev/null
+  fi
+  [ -n "$TOKS" ] || { echo "FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)"; exit 1; }
   echo "prompt ($(echo "$TOKS" | tr ',' '\n' | wc -l) tokens): ${PROMPT:0:60}"
 fi
 . "$HERE/gpu_wait.sh"; gpu_wait
@@ -31,9 +39,9 @@ if [ -z "$SKIP_LLAMA" ] && SERVER=$(tool llama-server) && [ -n "$SERVER" ]; then
   "$SERVER" -m "$MODEL" -ngl 99 -np 1 -c 1024 --port $PORT --host 127.0.0.1 >/tmp/run_mtp_server.log 2>&1 & SPID=$!
   for i in $(seq 1 180); do curl -sf http://127.0.0.1:$PORT/health >/dev/null && break; sleep 0.5; done
   curl -s http://127.0.0.1:$PORT/completion -H 'Content-Type: application/json' \
-    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/mtp_llama.json"
+    -d "{\"prompt\": [$TOKS], \"n_predict\": $NGEN, \"temperature\": 0, \"top_k\": 1, \"cache_prompt\": false, \"n_probs\": 2, \"ignore_eos\": true}" > "$HERE/mtp_llama$LOGTAG.json"
   kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-  echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama.json" | tail -1
+  echo -n "one-token vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$BASE_IDS" "$HERE/mtp_llama$LOGTAG.json" | tail -1
 fi
 for cfg in $CONFIGS; do
   nd=${cfg%%:*}; dv=${cfg#*:}
@@ -48,8 +56,8 @@ for cfg in $CONFIGS; do
   echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | sed 's/.*mean/mean/')"
   echo "MTP ND=$nd DV=$dv: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
   OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
-  if [ -f "$HERE/mtp_llama.json" ]; then
-    echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama.json" | tail -1 && OK=1
+  if [ -f "$HERE/mtp_llama$LOGTAG.json" ]; then
+    echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama$LOGTAG.json" | tail -1 && OK=1
   fi
   [ $OK = 1 ] || { echo "MTP ND=$nd output differs from both the one-token engine and llama.cpp"; FAIL=1; }
 done

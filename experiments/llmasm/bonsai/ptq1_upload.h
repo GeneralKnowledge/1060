@@ -46,6 +46,30 @@ static double smi_total_mib(void) {   // nvidia-smi memory.total of GPU 0, -1 if
     if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
     return v;
 }
+// the host repack on BONSAI_REPACK_THREADS threads (default 4; 1 = the old single-thread loop). Each block is
+// repacked on its own, so the bytes are the same whatever the split. ~245 ns per block on one core is ~49 s
+// for the 27B's ~200M blocks, most of the warm-cache load time.
+#include <pthread.h>
+typedef struct { const u8 *src; u8 *dst; u64 n; } ptq1_job_t;
+static void *ptq1_repack_job(void *a) {
+    ptq1_job_t *j = a;
+    for (u64 i = 0; i < j->n; i++) ptq1_repack_block(j->src + i * PTQ1_BLOCK_BYTES, j->dst + i * PTQ1_BLOCK_BYTES);
+    return NULL;
+}
+static void ptq1_repack_par(const u8 *src, u8 *dst, u64 nblk) {
+    static int nt = -1;
+    if (nt < 0) { nt = getenv("BONSAI_REPACK_THREADS") ? atoi(getenv("BONSAI_REPACK_THREADS")) : 4; if (nt < 1) nt = 1; if (nt > 16) nt = 16; }
+    if (nt == 1 || nblk < 4096) { ptq1_job_t j = {src, dst, nblk}; ptq1_repack_job(&j); return; }
+    pthread_t th[16]; ptq1_job_t jb[16]; u64 per = (nblk + nt - 1) / nt; int k = 0;
+    for (int t = 0; t < nt; t++) {
+        u64 a = (u64)t * per, b = a + per < nblk ? a + per : nblk;
+        if (a >= b) break;
+        jb[k] = (ptq1_job_t){src + a * PTQ1_BLOCK_BYTES, dst + a * PTQ1_BLOCK_BYTES, b - a};
+        if (pthread_create(&th[k], NULL, ptq1_repack_job, &jb[k])) { ptq1_repack_job(&jb[k]); continue; }
+        k++;
+    }
+    for (int t = 0; t < k; t++) pthread_join(th[t], NULL);
+}
 static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
     if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
@@ -58,7 +82,7 @@ static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
         u64 n = rows - r < chunk ? rows - r : chunk;
         gg_advise(src + r * rb, PREFETCH, MADV_WILLNEED);   // the next PREFETCH bytes of the FILE (runs into the following tensors)
         double t0 = now_s();
-        for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
+        ptq1_repack_par(src + r * rb, buf, n * nb);
         double t1 = now_s();
         copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
         UP_T_CPU += t1 - t0; UP_T_GPU += now_s() - t1;

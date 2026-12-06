@@ -86,7 +86,7 @@ __device__ __forceinline__ float ptq1_block(const uint32_t *wp, const uint32_t *
     return __half2float(__ushort_as_half((unsigned short)(w[6] >> 16))) * acc;
 }
 
-// MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best
+// MODE 0: y = Wx, 1: y += Wx, 2: argmax of Wx into ((State *)y)->best, 3: into ->bestc[0] (bonsai_serve decode head)
 template <int R, int MODE>
 __device__ __forceinline__ void gemv_ptq1(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
     __shared__ uint32_t sh[PTQ1_MAXG * PTQ1_GW];
@@ -118,7 +118,8 @@ __device__ __forceinline__ void gemv_ptq1(const uint32_t *W, const int8_t *xq, c
             else {
                 uint32_t u = __float_as_uint(a);
                 u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
-                atomicMax(&((State *)y)->best, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
+                unsigned long long *bp = MODE == 2 ? &((State *)y)->best : &((State *)y)->bestc[0];   // 3: the server's k_spec_amax input
+                atomicMax(bp, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
             }
         }
     }
@@ -132,6 +133,7 @@ GEMV_PTQ1(k_ptq1_r1, 1, 0)
 GEMV_PTQ1(k_ptq1_add, 4, 1)
 GEMV_PTQ1(k_ptq1_add_r2, 2, 1)
 GEMV_PTQ1(k_ptq1_argmax, 4, 2)
+GEMV_PTQ1(k_ptq1_argc, 4, 3)
 // R = 8 (64 rows per CTA: the activation column is staged once per 64 rows instead of 32; for K = 17408 that
 // is 21 KB of staging per 133 KB -> 266 KB of weights). Opt-in: BONSAI_PTQ1_R=8 (bonsai_pascal), ptq1_bench.
 GEMV_PTQ1(k_ptq1_r8, 8, 0)

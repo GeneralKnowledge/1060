@@ -11,6 +11,7 @@
 #   4  compare (PASS/FAIL lines + speed table)
 #   5  the coding-agent harness (roman numerals task, 5 min cap) pointed at serve.py   (AGENT=0 skips)
 #   6  fp32 arbiter (split_arbiter.py, CPU): for each non-exact engine-check split, the pick fp32 prefers (ARBITER=0 skips)
+# Two halves (~25 min each, each with its own SUMMARY.txt): ENGINE_ONLY=1 = steps 0, 1, 6; SERVER_ONLY=1 = steps 0, 2-5
 # Env: ENGINE_ONLY=1 (steps 0-1 only), MODEL, MTP, CTX (32768), NEEDLES ("4000 8000 15000 30000"),
 #      LONG_CTX (49152; 0 skips 3b), LONG_NEEDLES ("45000"), AGENT (1), SKIP_LLAMA=1 (reuse the last llama json)
 set -o pipefail
@@ -18,7 +19,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
 CTX=${CTX:-32768}; NEEDLES=${NEEDLES:-"4000 8000 15000 30000"}; LONG_CTX=${LONG_CTX:-49152}; LONG_NEEDLES=${LONG_NEEDLES:-"45000"}; AGENT=${AGENT:-1}; PORT=${PORT:-8099}; LPORT=${LPORT:-8191}
-OUT="$HERE/serve_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
+OUT="$HERE/serve_runs/$(date -u +%Y%m%dT%H%MZ)${ENGINE_ONLY:+-engine}${SERVER_ONLY:+-server}"; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
 tool() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
@@ -43,6 +44,8 @@ gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c
 BUILD_RC=$?; rc_stage build $BUILD_RC
 if [ $BUILD_RC != 0 ]; then echo "RESULT: FAIL (build failed; stages: ${STAGES[*]})"; exit 1; fi
 
+if [ -n "$SERVER_ONLY" ]; then echo "SERVER_ONLY: step 1 (engine checks) skipped"; stage reference SKIPPED SERVER_ONLY; stage engine-checks SKIPPED SERVER_ONLY
+else
 echo; echo "== 1. engine checks"
 TOKS=$(cd "$HERE" && python3 -c '
 import sys, serve
@@ -62,6 +65,7 @@ if [ -n "$REF" ]; then echo "reference (bonsai_pascal MTP): $(grep -m1 'MTP deco
 else echo "FAIL reference run (bonsai_pascal MTP):"; tail -3 "$OUT/ref_mtp.log"; stage reference FAIL "no ids from bonsai_pascal"; fi
 timeout 2400 python3 "$HERE/serve_check.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --toks "$TOKS" ${REF:+--ref-ids "$REF"} --splits-out "$OUT/splits.json" 2>&1 | tee "$OUT/engine_check.log" | grep -vE '^  engine: \[nvp\]'
 ENGINE_RC=${PIPESTATUS[0]}; rc_stage engine-checks "$ENGINE_RC"
+fi
 
 if [ -n "$ENGINE_ONLY" ]; then echo "ENGINE_ONLY: steps 2-5 skipped"; AGENT=0; stage llama-reference SKIPPED ENGINE_ONLY
 elif [ -z "$SKIP_LLAMA" ]; then

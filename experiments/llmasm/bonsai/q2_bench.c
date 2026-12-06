@@ -66,8 +66,8 @@ int main(int argc, char **argv) {
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
     run_now(0, 5.0);
 
-    u64 Y = nvp_vram(4 << 20), X = nvp_vram(1 << 16), XQ = nvp_vram(1 << 18), XF = nvp_vram(1 << 16);
-    float *y = malloc(4 << 20);
+    u64 Y = nvp_vram(8 << 20), X = nvp_vram(1 << 16), XQ = nvp_vram(1 << 19), XF = nvp_vram(1 << 17);
+    float *y = malloc(8 << 20);
     const char *variants[] = {"k_q2_r1", "k_q2_r2", "k_q2_r4"}; const int vr[] = {1, 2, 4};
     int all_ok = 1; u64 maxK = 0;
     srand(1234);
@@ -155,7 +155,9 @@ int main(int argc, char **argv) {
         }
         // ---- multi-column (speculative verify) variants: NC activations, one weight read ----
         if (!getenv("NO_COLS")) {
-            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c3_r2", "k_q2c4_r2"}; const int cn[] = {1, 2, 3, 3, 4}, crr[] = {4, 4, 4, 2, 2};
+            // (k_q2c3_r2 spills registers, 6 LDL/STL, and faulted the GPU: not run; nvp.h refuses spilling kernels)
+            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c4_r2", "k_q2c3_set"};
+            const int cn[] = {1, 2, 3, 4, 3}, crr[] = {4, 4, 4, 2, 4};
             int8_t *cq = malloc(4 * K); float *cf = malloc(4 * (K / 32) * 8); float *cx = malloc(K * 4);
             for (int c = 0; c < 4; c++) {   // column c: a different random activation, quantized on the GPU
                 for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; cx[i] = a; }
@@ -166,7 +168,7 @@ int main(int argc, char **argv) {
             gpu_read(cq, XQ, 4 * K); gpu_read(cf, XF, 4 * (K / 32) * 8);
             int cstep = rows > 65536 ? 97 : 13;
             double t1 = 0;
-            for (int v = 0; v < 5; v++) {
+            for (int v = 0; v < (int)(sizeof cn / sizeof *cn); v++) {
                 int NC = cn[v];
                 u32 gx = (u32)((rows + 4 * crr[v] - 1) / (4 * crr[v]));
                 params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
@@ -195,13 +197,13 @@ int main(int argc, char **argv) {
                 double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
                 if (v == 0) t1 = dt;
                 int ok = worst < 1e-4; if (!ok) all_ok = 0;
-                printf("    %-10s %d col %s (worst %.1e)  %7.1f us  = %.2fx one column, %.2f us per column-token\n", cv[v], NC, ok ? "ok " : "BAD", worst, dt * 1e6, dt / t1, dt * 1e6 / NC);
+                printf("    %-14s %d col %s (worst %.1e)  %7.1f us  = %.2fx one column, %.2f us per column-token\n", cv[v], NC, ok ? "ok " : "BAD", worst, dt * 1e6, dt / t1, dt * 1e6 / NC);
             }
             free(cq); free(cf); free(cx);
         }
         // ---- prefill GEMM (prefill_kernels.cuh): up to 16 columns per weight read ----
         if (!getenv("NO_GEMM") && rows <= 65536 && K % 128 == 0 && K <= 16384) {
-            const int NCG = 16;
+            const int NCG = 32;
             int8_t *gq = malloc((u64)NCG * K); float *gf = malloc((u64)NCG * (K / 32) * 8); float *gx = malloc(K * 4);
             for (int c = 0; c < NCG; c++) {
                 for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; gx[i] = a * (1 + 2 * ((i + c) % 89 == 0)); }
@@ -232,7 +234,10 @@ int main(int argc, char **argv) {
             struct { const char *k; int nc; int add; int rpc; } gv[] = {{"k_q2g16_set", 16, 0, 64}, {"k_q2g16_set", 5, 0, 64}, {"k_q2g8_set", 8, 0, 64},
                                                                 {"k_q2g16_add", 16, 1, 64}, {"k_q2g8r4_set", 8, 0, 128}, {"k_q2g8r4_add", 8, 1, 128},
                                                                 {"k_q2g16w2_set", 16, 0, 128}, {"k_q2g16w2_add", 16, 1, 128},
-                                                                {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256}};
+                                                                {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256},
+                                                                // tile / warp sweep (prefill_kernels.cuh GEMM_Q2V): same arithmetic, other shapes
+                                                                {"k_q2g16w8r1_set", 16, 0, 256},
+                                                                {"k_q2g32w4_set", 32, 0, 256}, {"k_q2g32w8r1_set", 32, 0, 256}, {"k_q2g32w4_set", 20, 0, 256}};
             const int NGV = (int)(sizeof gv / sizeof *gv);
             double t16 = 0;
             for (int v = 0; v < NGV; v++) {
@@ -262,8 +267,9 @@ int main(int argc, char **argv) {
                 }
                 if (v == 0) t16 = dt;
                 int ok = worst < 1e-4 && !untouched_bad; if (!ok) all_ok = 0;
-                printf("    %-12s %2d col %s (worst %.1e%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,
-                       untouched_bad ? ", wrote past nc" : "", dt * 1e6, dt * 1e6 / gv[v].nc, gb / dt);
+                // dp4a rate: nc * rows * K / 4 dp4a per call; GTX 1060 Max-Q peak ~ 10 SM x 128 lanes x ~1.4 GHz = ~1.8 T dp4a/s
+                printf("    %-18s %2d col %s (worst %.1e%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights  %6.1f G dp4a/s\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,
+                       untouched_bad ? ", wrote past nc" : "", dt * 1e6, dt * 1e6 / gv[v].nc, gb / dt, (double)gv[v].nc * rows * K / 4 / dt * 1e-9);
                 free(init);
             }
             (void)t16;

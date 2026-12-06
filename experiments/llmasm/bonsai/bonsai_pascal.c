@@ -69,72 +69,15 @@ static float h2f(uint16_t h) {
 typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;
 #include "prefill_build.h"   // BONSAI_PREFILL pass builder (shared with the server front end)
 static u64 BYTES;
-static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
-#define ARENA_MAX 64
-static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
-// ARENA_PLAN: bytes the arenas will hold in total (sum of the model's PTQ1_0 matrices, set before the upload).
-// A new arena is then no bigger than what is still to come (2026-12-06 laptop: fixed 512 MiB arenas left
-// 292 MiB unused at the end, which is what made batched prefill and the fork's MTP graft run out of VRAM).
-static u64 ARENA_PLAN, ARENA_REQ, ARENA_ALIGN;   // ARENA_ALIGN: bytes lost to the 256-byte rounding of each matrix
-static u64 arena_alloc(u64 n) {
-    ARENA_ALIGN += ((n + 255) & ~255ull) - n;
-    n = (n + 255) & ~255ull;
-    ARENA_REQ += n;
-    for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
-    if (NARENA == ARENA_MAX) DIE("arena: too many chunks");
-    u64 mb = getenv("BONSAI_ARENA_MB") ? strtoull(getenv("BONSAI_ARENA_MB"), NULL, 10) : 512, size = mb << 20;
-    if (ARENA_PLAN && !getenv("BONSAI_ARENA_MB")) {
-        u64 left = ARENA_PLAN > ARENA_REQ - n ? ARENA_PLAN - (ARENA_REQ - n) : 0;   // still to come, this one included
-        left += 4u << 20;                                                          // a little room for first-fit gaps
-        if (left < size) size = left;
-    }
-    if (size < n) size = n;
-    size = (size + 0x1fffff) & ~0x1fffffull;
-    u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL);
-    if (!va && size > n) { size = (n + 0x1fffff) & ~0x1fffffull; va = gpu_alloc(size, 0, 0, 0, 0, NULL); }   // the last free VRAM
-    if (!va) DIE("vram arena alloc of %llu MiB failed (%d arenas, %llu MiB so far)", (unsigned long long)(size >> 20), NARENA,
-                 (unsigned long long)(({ u64 t = 0; for (int i = 0; i < NARENA; i++) t += ARENA[i].size; t; }) >> 20));
-    ARENA[NARENA].va = va; ARENA[NARENA].size = size; ARENA[NARENA].used = n; NARENA++;
-    return va;
-}
+#include "light_upload.h"
+#include "ptq1_upload.h"   // arenas + plan, PTQ1_0 upload / embedding, VRAM reconciliation (shared with bonsai_serve)
 static mat_t alloc_mat(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K, .type = WT };
-    if (WT == PTQ1_TYPE) {
-        if (K % 512 || K > 20480) DIE("PTQ1_0 matrix K %u: need a multiple of 512, <= 20480", K);
-        m.qs = arena_alloc((u64)rows * (K / 128) * PTQ1_BLOCK_BYTES); m.d = 0;
-        BYTES += (u64)rows * (K / 128) * PTQ1_BLOCK_BYTES;
-        return m;
-    }
+    if (WT == PTQ1_TYPE) { m.qs = ptq1_alloc(rows, K); m.d = 0; return m; }
     m.qs = nvp_vram(((u64)rows * K / 4 + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 64) * 2 + 0x10000 + 0xfff) & ~0xfffull);
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
-}
-#include "light_upload.h"
-static double smi_used_mib(void) {   // nvidia-smi memory.used of GPU 0 (includes our no-libcuda process), -1 if unavailable
-    FILE *f = popen("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 0 2>/dev/null", "r"); double v = -1;
-    if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
-    return v;
-}
-static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
-    if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
-    u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
-    if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
-    const u8 *src = G + G_data + t->off;
-    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
-    u8 *buf = malloc(chunk * rb);
-    gg_advise(src, (2 * chunk < rows ? 2 * chunk : rows) * rb, MADV_WILLNEED);   // the first two chunks
-    for (u64 r = 0; r < rows; r += chunk) {   // rb is a multiple of 16 (K % 512 == 0)
-        u64 n = rows - r < chunk ? rows - r : chunk;
-        gg_advise(src + r * rb, PREFETCH, MADV_WILLNEED);   // the next PREFETCH bytes of the FILE (runs into the following tensors)
-        double t0 = now_s();
-        for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
-        double t1 = now_s();
-        copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
-        UP_T_CPU += t1 - t0; UP_T_GPU += now_s() - t1;
-        gg_advise(src + r * rb, n * rb, MADV_DONTNEED);
-    }
-    free(buf);
 }
 static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     if (m->type == PTQ1_TYPE) { upload_ptq1(t, m, row0); return; }
@@ -245,18 +188,7 @@ int main(int argc, char **argv) {
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
     if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
-    if (WT == PTQ1_TYPE) {   // arena plan: every PTQ1_0 matrix of the trunk, the head (a copy of the tied embedding), the embedding if in VRAM
-        u32 nl = kv_num("qwen35.block_count", 0) - kv_num("qwen35.nextn_predict_layers", 0);
-        for (int i = 0; i < GN; i++) {
-            gt_t *t = &GT[i]; int lay = -1;
-            if (t->type != PTQ1_TYPE) continue;
-            if (!strncmp(t->name, "blk.", 4)) { lay = atoi(t->name + 4); if (lay >= (int)nl) continue; }   // nextn layer: not in the arenas
-            if (!strcmp(t->name, "token_embd.weight") && !getenv("BONSAI_EMB_VRAM")) continue;
-            ARENA_PLAN += (t->ne[1] * (t->ne[0] / 128) * PTQ1_BLOCK_BYTES + 255) & ~255ull;
-        }
-        if (!gt("output.weight", 0)) ARENA_PLAN += (emb->ne[1] * (emb->ne[0] / 128) * PTQ1_BLOCK_BYTES + 255) & ~255ull;   // tied head copy
-        printf("[bonsai] arena plan: %.1f MiB of PTQ1_0 matrices\n", ARENA_PLAN / 1048576.0);
-    }
+    if (WT == PTQ1_TYPE) ptq1_plan(emb, "[bonsai]");
     if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 8192u || D % 32 || F % 32)
         DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----
@@ -303,27 +235,7 @@ int main(int argc, char **argv) {
     double t0 = now_s();
     mat_t E, OUT;
     if (WT == PTQ1_TYPE) {
-        // token embedding: PTQ1_0 rows in natural order (k_embed_ptq1 decodes one row per token). Default in
-        // host memory: the GPU reads one 1-2 KB row per token over PCIe and the table costs no VRAM.
-        if (emb->type != PTQ1_TYPE) DIE("token_embd.weight: type %u, expected PTQ1_0", emb->type);
-        u64 eb = (emb->bytes + 15) & ~15ull;
-        E = (mat_t){ .rows = V, .K = D, .type = PTQ1_TYPE };
-        if (getenv("BONSAI_EMB_VRAM")) {
-            E.qs = arena_alloc(eb);
-            for (u64 o = 0; o < emb->bytes; o += STG_SIZE) {
-                u64 c = emb->bytes - o < STG_SIZE ? emb->bytes - o : STG_SIZE; u8 *tmp = calloc(1, (c + 15) & ~15ull);
-                memcpy(tmp, G + G_data + emb->off + o, c); copy_to_gpu(E.qs + o, tmp, (c + 15) & ~15ull); free(tmp);
-            }
-            BYTES += emb->bytes;
-        } else {
-            u8 *h = nvp_sys((eb + 0xfff) & ~0xfffull);
-            for (u64 o = 0; o < emb->bytes; o += 16u << 20) {   // in 16 MB steps, read ahead / dropped like the matrices
-                u64 c = emb->bytes - o < (16u << 20) ? emb->bytes - o : (16u << 20);
-                if (o + c < emb->bytes) gg_advise(G + G_data + emb->off + o + c, emb->bytes - o - c < (16u << 20) ? emb->bytes - o - c : (16u << 20), MADV_WILLNEED);
-                memcpy(h + o, G + G_data + emb->off + o, c); gg_advise(G + G_data + emb->off + o, c, MADV_DONTNEED);
-            }
-            E.qs = (u64)(uintptr_t)h;
-        }
+        E = ptq1_embedding(emb, V, D);
         OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);   // tied: a repacked VRAM copy for the head
     } else {
         E = alloc_mat(V, D); upload_q2(emb, &E, 0);
@@ -438,34 +350,7 @@ int main(int argc, char **argv) {
     copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
 
     if (getenv("BONSAI_VRAM_REPORT") || WT == PTQ1_TYPE) {
-        nvp_vram_report("bonsai");
-        u64 asz = 0, aus = 0; for (int i = 0; i < NARENA; i++) { asz += ARENA[i].size; aus += ARENA[i].used; }
-        if (NARENA) {
-            printf("[bonsai] vram arenas: %d, %.1f MiB allocated, %.1f MiB used, %.1f MiB slack (part of weights above); 256 B rounding %.2f MiB; plan %.1f MiB\n",
-                   NARENA, asz / 1048576.0, aus / 1048576.0, (asz - aus) / 1048576.0, ARENA_ALIGN / 1048576.0, ARENA_PLAN / 1048576.0);
-            printf("[bonsai] vram arena sizes / unused (MiB):");
-            for (int i = 0; i < NARENA; i++) printf(" %.0f/%.1f", ARENA[i].size / 1048576.0, (ARENA[i].size - ARENA[i].used) / 1048576.0);
-            printf("\n");
-        }
-        // reconciliation (user, 2026-12-06): every MiB nvidia-smi reports, from our own ledger outward
-        double smi1 = smi_used_mib(), ours = 0, wt = 0;
-        for (int i = 0; i < nvp_vtags; i++) { ours += nvp_vtag_bytes[i] / 1048576.0; if (!strcmp(nvp_vtag_name[i], "weights")) wt = nvp_vtag_bytes[i] / 1048576.0; }
-        double cap = asz / 1048576.0, cont = (aus - ARENA_ALIGN) / 1048576.0, al = ARENA_ALIGN / 1048576.0, slack = (asz - aus) / 1048576.0;
-        printf("[bonsai] VRAM RECONCILIATION (MiB)\n");
-        printf("[bonsai]   nvidia-smi used before start (driver, other processes)  %8.1f\n", smi0);
-        printf("[bonsai]   nvidia-smi used now                                     %8.1f  of 6144\n", smi1);
-        printf("[bonsai]   total allocated by the engine (ledger)                  %8.1f\n", ours);
-        printf("[bonsai]     arena capacity                                        %8.1f\n", cap);
-        printf("[bonsai]       actual matrix contents                              %8.1f\n", cont);
-        printf("[bonsai]       alignment / padding (256 B per matrix)              %8.2f\n", al);
-        printf("[bonsai]       unused arena space (slack)                          %8.1f\n", slack);
-        printf("[bonsai]     non-arena weights (norms, fp32 small tensors, signs)  %8.1f\n", wt - cap);
-        for (int i = 0; i < nvp_vtags; i++) if (strcmp(nvp_vtag_name[i], "weights"))
-            printf("[bonsai]     %-22s                                %8.1f\n", nvp_vtag_name[i], nvp_vtag_bytes[i] / 1048576.0);
-        double ctx = smi_ctx >= 0 && smi0 >= 0 ? smi_ctx - smi0 : -1;
-        printf("[bonsai]   driver context + channel (smi after init - before)      %8.1f\n", ctx);
-        printf("[bonsai]   unaccounted (now - before - ledger - context; page tables, RM rounding) %5.1f\n", smi1 >= 0 && ctx >= 0 ? smi1 - smi0 - ours - ctx : -1);
-        printf("[bonsai]   free                                                    %8.1f\n", smi1 >= 0 ? 6144 - smi1 : -1);
+        vram_reconcile("bonsai", smi0, smi_ctx);
         printf("[bonsai] kv cache: ctx %d x %u attention layers x %u B/token (fp32) = %.1f MiB; deltanet state %.1f MiB\n", max_ctx, L - NREC,
                KV * HD * 4 * 2, (double)kvl * 2 * (L - NREC) / 1048576.0, (double)NREC * (NVH * 128 * 128 * 4 + 3 * CC * 4) / 1048576.0);
     }

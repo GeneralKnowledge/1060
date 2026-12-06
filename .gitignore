@@ -17,3 +17,5 @@ experiments/llmasm/pascal/*_kernels.ptx
 experiments/llmasm/bonsai/serve_runs/
 experiments/llmasm/bonsai/bonsai_serve
 experiments/llmasm/bonsai/bonsai_pascal
+experiments/llmasm/bonsai/tune_runs/
+experiments/llmasm/bonsai/tune_test

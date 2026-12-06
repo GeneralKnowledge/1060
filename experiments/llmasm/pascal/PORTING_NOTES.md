@@ -23,6 +23,7 @@ Each row is something a universal port has to look up per GPU generation rather 
 | 12 | PTE kind | `format = 6` = GENERIC_MEMORY on Turing+ | 6 is a Z16 depth kind on Pascal; plain linear is 0 (PITCH) | no visible symptom yet; changed defensively |
 | 13 | Struct sizes (550 driver) | - | NVOS46 56 B, VASPACE 48 B, CHANNEL_ALLOC 360 B, GPFIFO_SCHEDULE 2 B, card_info 72 B (1-byte NvBool) | ioctl errors or garbage fields |
 | 14 | Per-thread local frames | - | a kernel with a local array (bonsai `k_accept`, 16 B frame, `SHADER_LOCAL_MEMORY_LOW_SIZE` 16) faults even though the CRS part of local memory works; layout not understood yet. Workaround: keep kernels local-free (`nvp_launch` refuses them, `NVP_ALLOW_LOCAL=1` overrides) | Xid 13 "Out Of Range Address" on GPC 0 TPC 0, semaphore timeout; cost two runs because it looked like a semaphore bug |
+| 15 | Register spills are invisible to the loader | - | a spilling kernel's frame size is not in its own `.nv.info.<kernel>` section, so `k->local` read 0 and the row-14 guard let it through (tune thread 2026-12-06: `k_q2c3_r2` and the `__launch_bounds__`-capped mat-vecs, 6-275 LDL/STL). `mod_load` now counts LDL (0xef40) / STL (0xef50) opcodes and `nvp_launch` refuses spilling kernels; `kernel_audit.py` prints the count | Xid 13 Out Of Range Address + Xid 31 MMU fault at 0x0, semaphore timeout; q2_bench had hung at the same kernel in an earlier run without anyone connecting it |
 
 ## What made debugging work
 

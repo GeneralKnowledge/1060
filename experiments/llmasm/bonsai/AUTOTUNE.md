@@ -76,3 +76,21 @@ T=$(mktemp -d); python3 serve_selftest/make_gguf.py $T/tiny.gguf
 printf '#!/bin/bash\nexec python3 %s/serve_selftest/fake_engine.py "$@"\n' "$PWD" > $T/fake; chmod +x $T/fake
 FAKE_FAST=NVP_WAIT_US=0 BONSAI_SERVE_EXE=$T/fake BONSAI_PROFILE_DIR=$T/prof python3 autotune.py --model $T/tiny.gguf --mtp $T/tiny.gguf --quick
 ```
+
+## First result: GTX 1060 Max-Q, driver 550.163.01, Bonsai-2-9B Q2_0 + MTP (2026-12-06, quick, 6.3 min, 0de6845)
+
+- Context: 3241 MiB fixed + 37.0 MiB per 1K tokens (fp16 KV) fits 72 960 tokens; engine cap 65 280 -> **ctx 65280**.
+  A 4096-token fill worked (16.8 s). The whole 65K context was not filled in quick mode.
+- **BONSAI_ND=1** (one draft per pass instead of 2): +14.4%, ids identical on every prompt. Rejected: NVP_WAIT_US 0 / 100
+  (-0.1 / -0.0%), BONSAI_PREFILL=8 (-23.5%), PF_WR=2 (-0.9%), PF_PREP_G=2 (-0.0%).
+- Confirm (interleaved): decode 59.2 -> 67.6 tok/s (en 61.8 -> 70.2, code 66.6 -> 70.2, fr 58.1 -> 68.7, zh 51.4 -> 61.9);
+  prefill 270 -> 271 tok/s.
+
+Why one draft wins in the server when the engine bench preferred two (likely, not yet measured): every draft is
+a serial MTP-layer pass plus a full-vocabulary head (248K rows, about a tenth of the trunk's weight reads), and a
+second draft only pays when the first and the second are both accepted. The bench that chose 2 drafts (bonsai_pascal,
+82.2 vs 79.7 tok/s, only +3%) used one English prompt at 90-93% acceptance. The autotuner's chat prompts accept
+less, most of all French and Chinese, which gained most from ND=1 (+18%, +20%), and code, which accepts best,
+gained least (+5%). So the margin the bench measured disappears on ordinary chats. The report now prints draft acceptance and
+GPU ms per pass for both settings, so the next run will show this directly. DRAFT_VOCAB (cheaper draft head) would
+shift the balance back toward 2 drafts on English/code, but it hurts French/Chinese and stays opt-in.

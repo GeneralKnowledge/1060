@@ -188,7 +188,7 @@ def run_workload(e, P, what, repeat, ngen):
         e.tx("RESET"); e.rd()
         e.seq(P["chat"][lang])
         g, t = e.gen("G", ngen)
-        return g, (t["n"] - 1) / max(t["decode_ms"], 1e-6) * 1e3, (t["accepted"], t["drafted"])
+        return g, (t["n"] - 1) / max(t["decode_ms"], 1e-6) * 1e3, (t["accepted"], t["drafted"], t["passes"], round(t["decode_ms"], 1))
 
     def pre():
         e.tx("RESET"); e.rd()
@@ -510,7 +510,7 @@ def main():
         log("FAIL: the engine does not run with its defaults: " + base.get("error", ""))
         return 1
     T.ref_ids = base["ids"]
-    acc = {l: f"{x}/{y}" for l, (x, y) in base.get("accept", {}).items()}
+    acc = {l: f"{v[0]}/{v[1]}" for l, v in base.get("accept", {}).items()}
     log(f"  draft acceptance per prompt: {acc}")
 
     # 4. tune, one knob at a time
@@ -566,6 +566,10 @@ def main():
         confirm = T.judge(recs, "defaults", "both", a.rounds)["tuned"]
         med = lambda l, f: st.median([f(r) for r in recs[l] if r["ok"]]) if any(r["ok"] for r in recs[l]) else 0
         confirm["defaults"] = {"decode": med("defaults", lambda r: geomean(r["decode"].values())), "prefill": med("defaults", lambda r: r["prefill"])}
+        for lab in ("defaults", "tuned"):   # draft acceptance and GPU time per pass (why a draft count wins)
+            r0 = next((r for r in recs[lab] if r["ok"]), None)
+            confirm[lab + "_passes"] = {l: {"accepted": v[0], "drafted": v[1], "passes": v[2], "ms_per_pass": round(v[3] / max(v[2] - 1, 1), 2)}
+                                        for l, v in (r0 or {}).get("accept", {}).items() if len(v) >= 4}
         confirm["tuned"] = {"decode": med("tuned", lambda r: geomean(r["decode"].values())), "prefill": med("tuned", lambda r: r["prefill"])}
         log(f"  defaults: decode {confirm['defaults']['decode']:.1f} tok/s, prefill {confirm['defaults']['prefill']:.0f} tok/s")
         log(f"  tuned:    decode {confirm['tuned']['decode']:.1f} tok/s, prefill {confirm['tuned']['prefill']:.0f} tok/s "
@@ -616,6 +620,12 @@ def write_report(out, p, a):
               f"tuned decode {c['tuned']['decode']:.1f} / prefill {c['tuned']['prefill']:.0f} tok/s "
               f"({c.get('decode_gain', 0):+.1f}% / {c.get('prefill_gain', 0):+.1f}%). Ids vs defaults: "
               f"{'identical on every prompt' if not c['diffs'] else c['diffs']}.", ""]
+        if c.get("defaults_passes"):
+            L += ["| prompt | defaults: drafts accepted | ms/pass | tuned: drafts accepted | ms/pass |", "|---|---|---|---|---|"]
+            for l, d in c["defaults_passes"].items():
+                t = c.get("tuned_passes", {}).get(l, {})
+                L.append(f"| {l} | {d['accepted']}/{d['drafted']} | {d['ms_per_pass']} | {t.get('accepted', '?')}/{t.get('drafted', '?')} | {t.get('ms_per_pass', '?')} |")
+            L.append("")
     else:
         L += ["No setting beat the defaults by the margin: the profile keeps them (and the fitted context).", ""]
     L += ["Gate: ids identical to the defaults on every prompt (en, code, fr, zh, long), or a split only at a near-tie. "

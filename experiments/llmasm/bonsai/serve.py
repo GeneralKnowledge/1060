@@ -3,7 +3,7 @@
 (jinja2 is used for the GGUF's chat template when installed, else a built-in Qwen ChatML template).
 
     python3 serve.py --model Ternary-Bonsai-2-9B-Q2_0.gguf --mtp Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf \
-        --ctx 16384 --port 8099
+        --ctx 32768 --port 8099
 
 Endpoints: POST /v1/chat/completions (stream or not; temperature/top_p/top_k/min_p/seed, stop, max_tokens,
 response_format json_schema / json_object, chat_template_kwargs.enable_thinking), GET /v1/models, GET /health,
@@ -1038,7 +1038,7 @@ def main():
     ap.add_argument("--model", required=True, help="Bonsai Q2_0 GGUF (trunk)")
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
     ap.add_argument("--nd", type=int, default=2, help="drafts per pass (1 or 2)")
-    ap.add_argument("--ctx", type=int, default=16384)
+    ap.add_argument("--ctx", type=int, default=32768)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")

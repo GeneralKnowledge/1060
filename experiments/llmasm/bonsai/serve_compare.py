@@ -102,15 +102,15 @@ def collect(a):
     tok = serve.Tokenizer(serve.gguf_meta(a.model))
     url = a.url
     out = {"tokenize": [], "templates": [], "chats": [], "needles": []}
-    for t in TEXTS:
+    for t in ([] if a.only_needles else TEXTS):
         out["tokenize"].append(post(url, "/tokenize", {"content": t, "add_special": False, "parse_special": True})["tokens"])
-    for c in CONVS:
+    for c in ([] if a.only_needles else CONVS):
         for th in (False, True):
             try:
                 out["templates"].append(post(url, "/apply-template", {"messages": c, "chat_template_kwargs": {"enable_thinking": th}})["prompt"])
             except Exception as e:   # noqa: BLE001
                 out["templates"].append(f"ERROR {e}")
-    for q in CHATS:
+    for q in ([] if a.only_needles else CHATS):
         r = chat(url, [{"role": "user", "content": q}], max_tokens=128)
         out["chats"].append({"content": r["choices"][0]["message"]["content"], "timings": r.get("timings", {}), "wall_s": r["_wall_s"]})
         print("chat:", r["choices"][0]["message"]["content"][:80].replace("\n", " "), "|", json.dumps(r.get("timings", {}))[:200], flush=True)
@@ -124,6 +124,13 @@ def collect(a):
         except Exception as e:   # noqa: BLE001
             out["needles"].append({"target": n, "content": f"ERROR {e}", "found": False})
         print("needle", n, out["needles"][-1]["content"][:60], out["needles"][-1].get("wall_s"), flush=True)
+    if a.only_needles:   # long-context run: PASS/FAIL per needle, then the file
+        for x in out["needles"]:
+            t = x.get("timings", {})
+            print(("PASS" if x["found"] else "FAIL") + f" needle ~{x['target']} at ctx {a.ctx_label}: {'found' if x['found'] else repr(x['content'][:60])}"
+                  f"  prompt {t.get('prompt_n', '?')} tok in {t.get('prompt_ms', 0) / 1e3:.1f} s, gen {t.get('predicted_per_second', 0):.1f} tok/s", flush=True)
+        json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
+        return
     if a.ours:
         ex = out["extra"] = {}
         raw = post(url, "/v1/chat/completions", {"messages": [{"role": "user", "content": CHATS[0]}], "temperature": 0, "max_tokens": 128,
@@ -244,6 +251,8 @@ def main():
     c.add_argument("--out", required=True)
     c.add_argument("--ours", action="store_true")
     c.add_argument("--needles", type=int, nargs="*", default=[4000, 8000, 15000])
+    c.add_argument("--only-needles", action="store_true")
+    c.add_argument("--ctx-label", default="")
     k = sub.add_parser("compare")
     k.add_argument("llama")
     k.add_argument("ours")

@@ -66,6 +66,9 @@ class Eng:
                     if k == "E":
                         break
                     cands.append([(int(a), float(b)) for a, b in (p.split(":") for p in k.split()[2:])])
+                if not ids and not hasattr(self, "_got_first"):
+                    self.first_cands = dict(cands[0])   # top-64 logits after the prompt (probe)
+                    self._got_first = True
                 picks = []
                 for c in range(len(cands)):
                     t = cands[c][0][0]
@@ -81,6 +84,29 @@ class Eng:
                 raise SystemExit(f"FAIL unexpected line {ln[:80]}")
 
 
+def probe(e, toks):
+    """cold run of toks, one host-sampled pass: the top-64 logits of the next token"""
+    e.tx("RESET"); e.rd()
+    e.seq(toks)
+    e.__dict__.pop("_got_first", None)
+    e.gen("S", 1)
+    return e.first_cands
+
+
+def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
+    """compare two paths' next-token logits at a divergence: picks, top-2 gaps, largest logit difference"""
+    def top2(c):
+        t = sorted(c.items(), key=lambda kv: -kv[1])
+        return t[0], t[1]
+    (a1, a2), (b1, b2) = top2(ca), top2(cb)
+    common = [i for i in sorted(ca, key=lambda i: -ca[i])[:16] if i in cb]
+    dmax = max(abs(ca[i] - cb[i]) for i in common) if common else float("nan")
+    tie = (abs(a1[1] - a2[1]) < 0.1 and abs(b1[1] - b2[1]) < 0.1 and dmax < 0.1 and a1[0] in (b1[0], b2[0]) and b1[0] in (a1[0], a2[0]))
+    print(f"INFO {name}: {la} picks {a1[0]} (gap {a1[1] - a2[1]:.3f} to {a2[0]}), {lb} picks {b1[0]} "
+          f"(gap {b1[1] - b2[1]:.3f} to {b2[0]}); largest logit difference over {len(common)} shared top-16 candidates {dmax:.3f}", flush=True)
+    return tie
+
+
 def same(a, b):
     n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     return n, (n == len(a) == len(b))
@@ -91,7 +117,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--mtp", default="")
     ap.add_argument("--nd", type=int, default=2)
-    ap.add_argument("--ctx", type=int, default=16384)
+    ap.add_argument("--ctx", type=int, default=32768)
     ap.add_argument("--toks", required=True)
     ap.add_argument("--extra", default="13048,3405,30,198")   # a few tokens appended in the reuse checks
     ap.add_argument("--ref-ids", default="")
@@ -99,6 +125,7 @@ def main():
     ap.add_argument("--long", type=int, default=2048)   # prompt tokens of the batched-prefill A/B
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",") if x]
+    div_a = None
     Q = [int(x) for x in a.extra.split(",") if x]
     e = Eng(a)
     ok = True
@@ -118,7 +145,10 @@ def main():
     if a.ref_ids:
         ref = [int(x) for x in a.ref_ids.split(",") if x]
         n, _ = same(g, ref[:len(g)])
-        check("serve greedy ids = bonsai_pascal ids", n == min(len(g), len(ref)), f"first {n} of {min(len(g), len(ref))} identical")
+        if n == min(len(g), len(ref)):
+            check("serve greedy ids = bonsai_pascal ids", True, f"{n} of {n} identical")
+        else:   # decided after the near-tie probe below (user decision 2026-12-06: batched prefill on, near-ties accepted)
+            div_a = (P + g[:n], f"first {n} of {min(len(g), len(ref))} identical")
     # repeat: reuse of all but the last prompt token (checkpoint at n-1); same ids, faster prompt
     r2, how2 = e.seq(P)
     g2, tg2 = e.gen("G", a.ngen)
@@ -153,24 +183,53 @@ def main():
     n, eq = same(ge, gf)
     check("live-reuse ids = cold ids", eq, f"identical for {n}/{len(gf)}")
     print(f"prompt {len(Cn)} tokens: cold {tf['prompt_ms']:.0f} ms vs live reuse {te['prompt_ms']:.0f} ms", flush=True)
-    # F: batched prefill (default) vs 4-column prompt passes (BONSAI_PREFILL=0) on a ~2K-token prompt, cold
+    # F/G: the server defaults (batched prefill, fp16 KV) vs the reference-like settings, on a ~2K-token prompt, cold.
+    # Ids must match, or split only at a near-tie (user decision 2026-12-06): at each divergence both paths'
+    # next-token logits are compared (probe / tie_report).
     LP = ((P + g) * (a.long // max(1, len(P) + len(g)) + 1))[:a.long]
     e.tx("RESET"); e.rd()
     e.seq(LP)
     gl, tl = e.gen("G", 32)
-    e.tx("QUIT")
-    e.p.wait(timeout=60)
-    os.environ["BONSAI_PREFILL"] = "0"
-    e = Eng(a)
-    e.seq(LP)
-    gl0, tl0 = e.gen("G", 32)
-    del os.environ["BONSAI_PREFILL"]
-    n, eq = same(gl, gl0)
-    check("batched-prefill ids = 4-column prompt pass ids", eq, f"identical for {n}/{len(gl0)} after {len(LP)} prompt tokens")
-    print(f"prompt {len(LP)} tokens cold: batched prefill {tl['prompt_ms']:.0f} ms ({len(LP) / tl['prompt_ms'] * 1e3:.0f} tok/s) vs "
-          f"4-column passes {tl0['prompt_ms']:.0f} ms ({len(LP) / tl0['prompt_ms'] * 1e3:.0f} tok/s)", flush=True)
-    e.tx("QUIT")
-    e.p.wait(timeout=60)
+    e.tx("QUIT"); e.p.wait(timeout=60)
+
+    def alt(env):
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            return Eng(a)
+        finally:
+            for k, v in old.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+
+    cmps = [("batched-prefill ids = 4-column prompt pass ids", "4-column passes", {"BONSAI_PREFILL": "0"}),
+            ("fp16-KV ids = fp32-KV ids", "fp32 KV", {"BONSAI_KV": "32"})]
+    if div_a:   # bonsai_pascal: token-by-token prompt, fp32 KV; the closest server settings stand in for it
+        cmps.append(("serve greedy ids = bonsai_pascal ids", "4-col + fp32 KV (bonsai_pascal stand-in)", {"BONSAI_PREFILL": "0", "BONSAI_KV": "32"}))
+    times = {}
+    for name, label, env in cmps:
+        ea = alt(env)
+        if name.startswith("serve greedy"):
+            pts = [(name, div_a[0], div_a[1])]
+        else:
+            ea.seq(LP)
+            ga, ta = ea.gen("G", 32)
+            times[label] = ta["prompt_ms"]
+            n, eq = same(gl, ga)
+            info = f"identical for {n}/{len(ga)} after {len(LP)} prompt tokens"
+            if eq:
+                check(name, True, info)
+            pts = [(name + ": 2K-prompt end", LP, None)] + ([(name, LP + gl[:n], info)] if not eq else [])
+        cb = [probe(ea, t) for _, t, _ in pts]
+        ea.tx("QUIT"); ea.p.wait(timeout=60)
+        e = Eng(a)
+        for (nm, t, info), c_alt in zip(pts, cb):
+            tie = tie_report(nm, probe(e, t), c_alt, la="server defaults", lb=label)
+            if info is not None:
+                check(nm + " (or a near-tie)", tie, info + ("; split at a near-tie" if tie else "; NOT a near-tie"))
+        e.tx("QUIT"); e.p.wait(timeout=60)
+    print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {tl['prompt_ms']:.0f} ms ({len(LP) / tl['prompt_ms'] * 1e3:.0f} tok/s); "
+          + "; ".join(f"{k} {v:.0f} ms ({len(LP) / v * 1e3:.0f} tok/s)" for k, v in times.items()), flush=True)
     print("ENGINE CHECKS:", "ALL PASS" if ok else "SOME FAILED", flush=True)
     sys.exit(0 if ok else 1)
 

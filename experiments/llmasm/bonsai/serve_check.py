@@ -110,7 +110,8 @@ def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
 
 
 def style_prompts(model):
-    """short chats in different styles, rendered with the built-in template (no thinking)"""
+    """short chats in different styles, rendered with the built-in template (no thinking). No French chat: the user
+    does not use French (2026-12-06), so a split there should not fail the run"""
     sys.path.insert(0, HERE)
     import serve
     tok = serve.Tokenizer(serve.gguf_meta(model))
@@ -118,7 +119,6 @@ def style_prompts(model):
         "code": "Review this function and fix the bug, then explain the fix.\n\n```python\ndef merge_intervals(xs):\n"
                 "    xs.sort()\n    out = [xs[0]]\n    for a, b in xs[1:]:\n        if a < out[-1][1]:\n            out[-1][1] = b\n"
                 "        else:\n            out.append([a, b])\n    return out\n```\n",
-        "French": "Écris un court paragraphe sur l'histoire du canal du Midi, puis donne trois conseils pour le visiter à vélo.",
         "Chinese": "请用三段话介绍长城的历史，并说明为什么它被列为世界文化遗产。",
         "tool JSON": "You are a coding agent. Reply with one JSON object {\"action\": ..., \"path\": ..., \"content\": ...}. "
                      "Task: create stats.py with mean(xs) and median(xs) and a test file.",

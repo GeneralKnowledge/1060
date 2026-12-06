@@ -24,7 +24,7 @@ python3 -c 'import jinja2; print("jinja2", jinja2.__version__)' 2>/dev/null || e
 for f in "$MODEL" "$MTP"; do [ -f "$f" ] || { echo "FAIL missing $f"; exit 1; }; done
 
 echo; echo "== 0. CPU self-test of serve.py"
-bash "$HERE/serve_selftest/run.sh" | sed 's/^/selftest: /'
+bash "$HERE/serve_selftest/run.sh" | sed 's/^/selftest: /; s/^selftest: FAIL/FAIL selftest:/'
 
 . "$HERE/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "FAIL build bonsai_serve"; exit 1; }
@@ -45,9 +45,9 @@ print(",".join(map(str, tok.encode(serve.render_fallback(msgs, enable_thinking=F
 echo "engine-check prompt: $(echo "$TOKS" | tr ',' '\n' | wc -l) tokens"
 BONSAI_MTP="$MTP" BONSAI_ND=2 timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" 64 1024 > "$OUT/ref_mtp.log" 2>&1
 REF=$(grep generated: "$OUT/ref_mtp.log" | sed 's/.*generated: //')
-[ -n "$REF" ] && echo "reference (bonsai_pascal MTP): $(grep -m1 'MTP decode' "$OUT/ref_mtp.log")" || { echo "reference run failed:"; tail -3 "$OUT/ref_mtp.log"; }
+[ -n "$REF" ] && echo "reference (bonsai_pascal MTP): $(grep -m1 'MTP decode' "$OUT/ref_mtp.log")" || { echo "FAIL reference run (bonsai_pascal MTP):"; tail -3 "$OUT/ref_mtp.log"; }
 timeout 1200 python3 "$HERE/serve_check.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --toks "$TOKS" ${REF:+--ref-ids "$REF"} 2>&1 | tee "$OUT/engine_check.log" | grep -vE '^  engine: \[nvp\]'
-ENGINE_RC=${PIPESTATUS[0]}
+ENGINE_RC=${PIPESTATUS[0]}; [ "$ENGINE_RC" = 0 ] || grep -q '^FAIL' "$OUT/engine_check.log" || echo "FAIL engine checks exited with $ENGINE_RC"
 
 if [ -z "$SKIP_LLAMA" ]; then
   echo; echo "== 2. llama-server reference (same model)"
@@ -57,9 +57,10 @@ if [ -z "$SKIP_LLAMA" ]; then
     "$SRV" -m "$MODEL" -ngl 99 -np 1 -c "$CTX" --jinja --host 127.0.0.1 --port $LPORT > "$OUT/llama_server.log" 2>&1 & LP=$!
     if wait_http http://127.0.0.1:$LPORT 600; then
       (cd "$HERE" && timeout 1800 python3 serve_compare.py collect --url http://127.0.0.1:$LPORT --model "$MODEL" --out "$OUT/llama.json" --needles $NEEDLES)
-    else echo "llama-server did not start:"; tail -5 "$OUT/llama_server.log"; fi
+    else echo "FAIL llama-server did not start:"; tail -5 "$OUT/llama_server.log"; fi
+    [ -f "$OUT/llama.json" ] || echo "FAIL no llama-server results"
     kill $LP 2>/dev/null; wait $LP 2>/dev/null; sleep 3
-  else echo "no llama-server found: skipping the reference"; fi
+  else echo "FAIL no llama-server found for the reference"; fi
 else
   last=$(ls -t "$HERE"/serve_runs/*/llama.json 2>/dev/null | head -1); [ -n "$last" ] && cp "$last" "$OUT/llama.json" && echo "reusing $last"
 fi
@@ -69,28 +70,32 @@ gpu_wait
 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
 if wait_http http://127.0.0.1:$PORT 600; then
   grep -E 'buffers|weights uploaded|engine ready|template' "$OUT/serve.log" | sed 's/^/serve: /'
-  (cd "$HERE" && timeout 2400 python3 serve_compare.py collect --url http://127.0.0.1:$PORT --model "$MODEL" --out "$OUT/ours.json" --ours --needles $NEEDLES)
+  (cd "$HERE" && timeout 2400 python3 serve_compare.py collect --url http://127.0.0.1:$PORT --model "$MODEL" --out "$OUT/ours.json" --ours --needles $NEEDLES) ||
+    echo "FAIL collecting from serve.py (exit $?)"
 else echo "FAIL serve.py did not start:"; tail -15 "$OUT/serve.log"; fi
 kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3
-grep -E 'FAIL|Error|error' "$OUT/serve.log" | head -5
+grep -E 'FAIL|Traceback|engine error' "$OUT/serve.log" | head -5 | sed 's/^/FAIL serve.log: /'
 
 echo; echo "== 4. compare"
 COMPARE_RC=1
 [ -f "$OUT/ours.json" ] && [ -f "$OUT/llama.json" ] && { (cd "$HERE" && python3 serve_compare.py compare "$OUT/llama.json" "$OUT/ours.json"); COMPARE_RC=$?; }
-[ -f "$OUT/ours.json" ] && [ ! -f "$OUT/llama.json" ] && echo "no llama-server results to compare with"
+[ -f "$OUT/ours.json" ] || echo "FAIL no serve.py results to compare"
 
 if [ "$AGENT" = 1 ]; then
   echo; echo "== 5. coding-agent harness against serve.py (roman, 5 min cap)"
   AG="$OUT/agent_src"; mkdir -p "$AG"
-  if git -C "$HERE" fetch -q origin claude/project-thread-fzpnnk 2>/dev/null && git -C "$HERE" archive FETCH_HEAD experiments/agent | tar -x -C "$AG"; then
+  TOP=$(git -C "$HERE" rev-parse --show-toplevel)
+  if git -C "$TOP" fetch -q origin claude/project-thread-fzpnnk 2>/dev/null && git -C "$TOP" archive FETCH_HEAD experiments/agent | tar -x -C "$AG"; then
     gpu_wait
     BONSAI_MODEL="$MODEL" BONSAI_MTP="$MTP" timeout 900 python3 "$AG/experiments/agent/agent_bench.py" --bin "$HERE/llama_compat" \
       --out "$OUT/agent" --models "$MTP" --tag serve-9b-mtp --tasks roman --max-task-s 300 --max-tokens 3000 --ctx "$CTX" 2>&1 | tail -6
-  else echo "could not fetch the agent harness (branch claude/project-thread-fzpnnk)"; fi
+    grep -q '"finished": "server error' "$OUT/agent/runs.jsonl" 2>/dev/null && echo "FAIL agent harness: server error (see $OUT/agent)"
+    [ -f "$OUT/agent/runs.jsonl" ] || echo "FAIL agent harness produced no result"
+  else echo "FAIL could not fetch the agent harness (branch claude/project-thread-fzpnnk)"; fi
 fi
 
 echo; echo "===== SUMMARY (paste back from here) ====="
-grep -hE '^(PASS|FAIL|INFO)|^selftest: (PASS|FAIL|ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | grep -v '^selftest: PASS' | head -60
+grep -hE '^(PASS|FAIL|INFO)|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
 python3 - "$OUT/run.log" <<'EOF'
 import re, sys
 s = open(sys.argv[1]).read()
@@ -98,4 +103,6 @@ i = s.find("speed (tok/s)")
 if i >= 0: print(s[i:s.find("SERVER COMPARE", i)].rstrip()[:2500])
 EOF
 grep -E 'hidden (PASS|FAIL)|gen_tok_s' "$OUT/run.log" | tail -2
-echo "(full log: $OUT/run.log)"
+NF=$(grep -c '^FAIL' "$OUT/run.log"); NP=$(grep -c '^PASS' "$OUT/run.log")
+echo "RESULT: $([ "$NF" = 0 ] && echo PASS || echo FAIL) ($NP checks passed, $NF failed)   full log: $OUT/run.log"
+exit $([ "$NF" = 0 ] && echo 0 || echo 1)

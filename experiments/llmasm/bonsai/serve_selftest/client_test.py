@@ -49,6 +49,14 @@ r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0.8, "seed": 
 check("sampled", len(r["choices"][0]["message"]["content"]) > 0, repr(r["choices"][0]))
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0})
 check("thinking split", "reasoning_content" in r["choices"][0]["message"], repr(r["choices"][0]))
+tm = [{"role": "user", "content": "think test"}]
+r = post("/v1/chat/completions", {"messages": tm, "temperature": 0})
+m = r["choices"][0]["message"]
+check("thinking: reasoning_content / content", m.get("reasoning_content") == "Let me think.\nStep two." and m["content"] == "The answer is 4.", repr(m))
+raw = post("/v1/chat/completions", {"messages": tm, "temperature": 0, "stream": True}, raw=True).decode()
+ds = [json.loads(l[6:])["choices"][0]["delta"] for l in raw.split("\n") if l.startswith("data: {")]
+rs = "".join(d.get("reasoning_content", "") for d in ds); cs = "".join(d.get("content", "") for d in ds)
+check("thinking: stream keeps reasoning out of content", rs == m.get("reasoning_content") and cs == m["content"], repr((rs, cs)))
 p = post("/apply-template", {"messages": msgs, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
 check("template", p.endswith("<think>\n\n</think>\n\n"), repr(p))
 print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

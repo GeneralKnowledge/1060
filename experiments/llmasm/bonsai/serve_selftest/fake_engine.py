@@ -8,6 +8,7 @@ T = 3; CTX = int(sys.argv[3]); V = len(tok.tokens)
 END = tok.special["<|im_end|>"]
 PLAIN = tok.encode("Hello, world! This is the test.") + [END]
 JSON = tok.encode('{"thought": "write it", "action": "write", "path": "a.py", "content": "print(1)\\n"}') + [END]
+THINK = tok.encode("Let me think.\nStep two.\n</think>\n\nThe answer is 4.") + [END]
 JUNK = tok.encode("\x01")[0]
 out = sys.stdout
 def w(s): out.write(s + "\n"); out.flush()
@@ -27,7 +28,7 @@ while True:
         seqtoks = [int(x) for x in parts[3].split(",")]
         text = tok.decode(seqtoks)
         json_mode = "json" in text
-        target = JSON if json_mode else PLAIN
+        target = JSON if json_mode else THINK if "think test" in text else PLAIN
         w("OK 0 none")
     elif l.startswith("GEN"):
         _, mode, maxn, stops = l.split(" ")
@@ -73,5 +74,7 @@ while True:
             if mode == "G" and select.select([sys.stdin], [], [], 0)[0]:
                 if rd().startswith("STOP"): reason = "stop"; break
         w(f"DONE {ngen} {reason} {len(seqtoks)} 12.5 30.0 {passes} {drafted} {acc} {len(seqtoks) + g}")
+    elif l.startswith("RESET"):
+        w("OK 0 reset")
     elif l.startswith("QUIT"):
         break

@@ -601,6 +601,33 @@ class Constraint:
         return c
 
 
+# ------------------------------------------------------------------ reasoning / content split
+THINK_OPEN, THINK_CLOSE = "<think>", "</think>"
+
+
+def split_think(t, starts_in_think, final=False):
+    """(reasoning or None, content) of generated text t. Prefix-stable while t grows, so a stream can send
+    the differences: unfinished tags are held back until final."""
+    if not starts_in_think:
+        u = t.lstrip()
+        if u.startswith(THINK_OPEN):
+            t = u[len(THINK_OPEN):]
+        elif THINK_OPEN.startswith(u) and not final:   # also: only whitespace so far
+            return None, ""                     # maybe the start of <think>: wait
+        else:
+            return None, t
+    head, sep, rest = t.partition(THINK_CLOSE)
+    if sep:
+        return head.strip("\n"), rest.lstrip("\n")
+    if final:
+        return head.strip("\n"), ""
+    for k in range(len(THINK_CLOSE) - 1, 0, -1):   # hold back a partial </think>
+        if head.endswith(THINK_CLOSE[:k]):
+            head = head[:-k]
+            break
+    return head.lstrip("\n"), ""
+
+
 # ------------------------------------------------------------------ the engine process
 class EngineError(RuntimeError):
     pass
@@ -720,6 +747,7 @@ class Request:
         stop = body.get("stop") or []
         self.stops = [stop] if isinstance(stop, str) else [s for s in stop if s]
         self.stream = bool(body.get("stream"))
+        self.cache_prompt = body.get("cache_prompt", True) is not False
         rf = body.get("response_format") or {}
         self.schema = None
         if rf.get("type") == "json_schema":
@@ -763,9 +791,14 @@ class Server:
         # checkpoint at the last "<|im_start|>" (start of the assistant header): the next turn's prompt
         # shares at least that prefix even when the template re-renders this turn differently
         ims = tok.special.get("<|im_start|>")
-        ck = [i for i, t in enumerate(rq.prompt) if t == ims][-1:] if ims is not None else []
+        # and at the second one (end of a system prompt), which other conversations with the same system prompt share
+        starts = [i for i, t in enumerate(rq.prompt) if t == ims] if ims is not None else []
+        ck = sorted(set(starts[1:2] + starts[-1:]))
         with eng.lock:
             t0 = time.time()
+            if not rq.cache_prompt:   # llama-server's cache_prompt: false = process the whole prompt
+                eng.send("RESET")
+                eng.readline()
             eng.send(f"SEQ {len(rq.prompt)} {','.join(map(str, ck)) or '-'} {','.join(map(str, rq.prompt))}")
             r = eng.readline()
             if not r.startswith("OK"):
@@ -774,15 +807,27 @@ class Server:
             eng.send(f"GEN {mode} {max_new} {','.join(map(str, self.stop_ids)) or '-'}")
             gen_ids = []
             dec = codecs.getincrementaldecoder("utf-8")("replace")
-            text, emitted = "", 0
+            text, emitted = "", [0, 0]   # chars of reasoning / content already streamed
             hold = max((len(s) for s in rq.stops), default=1) - 1
+
+            def flush(final):   # stream what is final: stop strings and unfinished tags held back
+                if not emit:
+                    return
+                vis = text if final else text[:max(0, len(text) - hold)]
+                r, c = split_think(vis, rq.in_think, final)
+                if r is not None and not final:
+                    r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
+                for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
+                    if len(v) > emitted[i]:
+                        emit(kind, v[emitted[i]:])
+                        emitted[i] = len(v)
             finished, reason, stop_sent = False, None, False
             in_think = rq.in_think
             con = Constraint(rq.schema) if constrained and not in_think else None
             think_buf = ""
 
             def accept(t):   # host-side bookkeeping for a generated token; returns True when finished
-                nonlocal text, finished, reason, in_think, con, think_buf, emitted
+                nonlocal text, finished, reason, in_think, con, think_buf
                 if finished:
                     return True
                 gen_ids.append(t)
@@ -798,16 +843,12 @@ class Server:
                         if constrained:
                             con = Constraint(rq.schema)
                 for s in rq.stops:
-                    k = text.find(s, max(0, emitted - len(s)))
+                    k = text.find(s, max(0, len(text) - len(piece) - len(s)))
                     if k >= 0:
                         text = text[:k]
                         finished, reason = True, "stop"
                         break
-                if emit and len(text) - hold > emitted:
-                    end = len(text) if finished else len(text) - hold
-                    if end > emitted:
-                        emit(text[emitted:end])
-                        emitted = end
+                flush(finished)
                 if not finished and len(gen_ids) >= max_new:
                     finished, reason = True, "length"
                 return finished
@@ -883,17 +924,9 @@ class Server:
             tail = dec.decode(b"", final=True)
             if tail and not finished:
                 text += tail
-            if emit and len(text) > emitted:
-                emit(text[emitted:])
+            flush(True)
             wall = (time.time() - t0) * 1e3
-        content, reasoning = text, None
-        if "</think>" in text or rq.in_think:
-            head, sep, rest = text.partition("</think>")
-            if sep:
-                reasoning = head.split("<think>")[-1].strip()
-                content = rest.lstrip("\n")
-            elif rq.in_think:
-                reasoning, content = text.strip(), ""
+        reasoning, content = split_think(text, rq.in_think, final=True)
         n_out = len([t for t in gen_ids if t not in self.stop_ids])
         timings = {"prompt_n": prompt_new, "prompt_ms": prompt_ms, "cache_n": reused,
                    "predicted_n": n_out, "predicted_ms": dec_ms,
@@ -988,7 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
 
         chunk({"role": "assistant", "content": ""})
         try:
-            content, reasoning, reason, tm, pn, gn = S.generate(rq, emit=lambda d: chunk({"content": d}))
+            content, reasoning, reason, tm, pn, gn = S.generate(rq, emit=lambda kind, d: chunk({kind: d}))
             chunk({}, reason, {"usage": {"prompt_tokens": pn, "completion_tokens": gn, "total_tokens": pn + gn}, "timings": tm})
         except BrokenPipeError:
             return

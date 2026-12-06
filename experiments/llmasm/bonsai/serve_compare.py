@@ -32,6 +32,8 @@ TEXTS = [
 CONVS = [
     [{"role": "user", "content": "Hello!"}],
     [{"role": "system", "content": "You are terse."}, {"role": "user", "content": "Name three colours."}],
+    [{"role": "user", "content": "What is 2+2?"}, {"role": "assistant", "content": "4", "reasoning_content": "Two plus two is four."},
+     {"role": "user", "content": "And 3+3?"}],
     [{"role": "system", "content": "You are a coding agent."}, {"role": "user", "content": "Write roman.py"},
      {"role": "assistant", "content": '{"thought": "start", "action": "write", "path": "roman.py", "content": "x = 1\\n"}'},
      {"role": "user", "content": "Result: wrote roman.py (6 bytes)"}],
@@ -48,6 +50,13 @@ SCHEMA = {"type": "object", "properties": {"thought": {"type": "string", "maxLen
                                            "path": {"type": "string", "maxLength": 160}, "content": {"type": "string"}},
           "required": ["thought", "action", "path", "content"]}
 
+MULTI_SYS = ("You are a careful senior Python engineer helping a colleague plan small command-line tools and libraries. "
+             "Answer in short numbered steps, mention tests, prefer the standard library, and keep every answer under 120 words. "
+             "Rules: 1. Never invent APIs. 2. Name files explicitly. 3. Say which edge cases matter. 4. Prefer clarity over cleverness. "
+             "5. When unsure, say what you would check first. 6. Use unittest for tests. 7. Keep functions small and pure where possible. "
+             "8. Validate inputs at the boundary and raise ValueError with a clear message. 9. Document behaviour in docstrings. "
+             "10. Do not add dependencies.")
+
 NEEDLE = "The secret passcode for the vault is 7341-PELICAN."
 
 
@@ -60,12 +69,17 @@ def filler(n):
 
 
 def needle_prompt(tok, target):
-    per = len(tok.encode(" ".join(filler(200)), special=False)) / 200
+    """Notes with a passcode a third of the way in, at most `target` tokens (the chat template adds ~20)."""
+    def build(n):
+        lines = filler(n)
+        lines.insert(n // 3, NEEDLE)
+        return ("Read the notes below. One of them contains a passcode.\n\n" + "\n".join(lines) +
+                "\n\nWhat is the secret passcode for the vault? Answer with the passcode only.")
+    per = len(tok.encode("\n".join(filler(400)), special=False)) / 400
     n = int(target / per)
-    lines = filler(n)
-    lines.insert(n // 3, NEEDLE)
-    return ("Read the notes below. One of them contains a passcode.\n\n" + "\n".join(lines) +
-            "\n\nWhat is the secret passcode for the vault? Answer with the passcode only.")
+    while n > 10 and len(tok.encode(build(n), special=False)) > target:
+        n = int(n * 0.98)
+    return build(n)
 
 
 def post(url, path, body, timeout=1800, raw=False):
@@ -132,6 +146,26 @@ def collect(a):
             print("json:", valid, c[:100].replace("\n", " "), json.dumps(r.get("timings", {}))[:160], flush=True)
             msgs = msgs + [{"role": "assistant", "content": c}, {"role": "user", "content": "Result: ok. Next action."}]
         ex["json"] = js
+        # several conversations with one shared system prompt, interleaved; each reply also requested with
+        # cache_prompt false (whole prompt processed) must be identical
+        sys_msg = {"role": "system", "content": MULTI_SYS}
+        convs = {"A": [sys_msg, {"role": "user", "content": "Describe how you would write roman.py (to_roman, from_roman) in four steps."}],
+                 "B": [sys_msg, {"role": "user", "content": "Describe how you would write an LRU cache class in four steps."}]}
+        follow = {"A": "Good. Now list three edge cases to test.", "B": "Good. Which data structures will you use and why?"}
+        mt = []
+        for name in ["A", "B", "A", "B", "B"]:
+            msgs = convs[name]
+            r = chat(url, msgs, max_tokens=80)
+            cold = chat(url, msgs, max_tokens=80, cache_prompt=False)
+            c = r["choices"][0]["message"]["content"]
+            mt.append({"conv": name, "turn": sum(1 for m in msgs if m["role"] == "user"), "cache_n": r["timings"].get("cache_n", 0),
+                       "prompt_tokens": r["usage"]["prompt_tokens"], "prompt_ms": r["timings"].get("prompt_ms", 0),
+                       "cold_prompt_ms": cold["timings"].get("prompt_ms", 0), "same_as_cold": c == cold["choices"][0]["message"]["content"]})
+            print("multi:", json.dumps(mt[-1]), flush=True)
+            convs[name] = msgs + [{"role": "assistant", "content": c}, {"role": "user", "content": follow[name]}]
+            follow[name] = "Thanks. Summarise your plan in one sentence."
+        ex["multi"] = mt
+        ex["multi_sys_tokens"] = len(tok.encode(MULTI_SYS, special=False))
         s1 = chat(url, [{"role": "user", "content": "Write a two-line poem about rain."}], temperature=0.9, seed=42, max_tokens=60)
         s2 = chat(url, [{"role": "user", "content": "Write a two-line poem about rain."}], temperature=0.9, seed=42, max_tokens=60)
         s3 = chat(url, [{"role": "user", "content": "Write a two-line poem about rain."}], temperature=0.9, seed=7, max_tokens=60)
@@ -173,6 +207,18 @@ def compare(a):
         print(f"INFO multi-turn reuse (cached prompt tokens per turn): {reuse}; prompt ms per turn: "
               f"{[round(j['timings'].get('prompt_ms', 0)) for j in ex['json']]}")
         check("multi-turn requests reuse the cache", all(r > 0 for r in reuse[1:]), str(reuse))
+        mt = ex.get("multi", [])
+        if mt:
+            st = ex["multi_sys_tokens"]
+            for m in mt:
+                print(f"INFO conversation {m['conv']} turn {m['turn']}: {m['prompt_tokens']} prompt tokens, {m['cache_n']} reused; "
+                      f"prompt {m['prompt_ms']:.0f} ms vs {m['cold_prompt_ms']:.0f} ms cold; same reply as cold: {m['same_as_cold']}")
+            check(f"interleaved conversations: {sum(m['same_as_cold'] for m in mt)}/{len(mt)} replies identical to a cold run",
+                  all(m["same_as_cold"] for m in mt))
+            check("interleaved conversations reuse the shared system prompt", all(m["cache_n"] >= 0.9 * st for m in mt[1:]),
+                  f"system prompt {st} tokens; reused {[m['cache_n'] for m in mt]}")
+            check("a follow-up in the same conversation reuses the previous prompt", mt[-1]["cache_n"] >= 0.9 * mt[-2]["prompt_tokens"],
+                  f"{mt[-1]['cache_n']} of previous {mt[-2]['prompt_tokens']}")
         s = ex["sampled"]
         check("seeded sampling is reproducible", s[0] == s[1], f"{s[0][:50]!r} vs {s[1][:50]!r}")
         print(f"INFO sampled (seed 42): {s[0][:90]!r}; seed 7: {s[2][:90]!r}")

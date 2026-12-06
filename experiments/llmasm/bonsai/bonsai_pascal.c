@@ -60,6 +60,7 @@ static float h2f(uint16_t h) {
 // PTQ1_0 matrix (type 143, 27B): repacked 28-byte blocks [rows][K/128] at qs (d unused), placed
 // first-fit in VRAM arenas instead of one 2 MiB-rounded allocation per matrix (hetero vram_budget.py).
 typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;
+#include "prefill_build.h"   // BONSAI_PREFILL pass builder (shared with the server front end)
 static u64 BYTES;
 static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
 #define ARENA_MAX 64
@@ -270,7 +271,6 @@ int main(int argc, char **argv) {
         if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
     }
     u64 out_norm = upload_f32(need("output_norm.weight", 0));
-    typedef struct { int rec; mat_t in, out, gu, down; u64 an, pn, qn, kn, conv_w, dt, a, nw, wb, wa; } layer_t;
     layer_t *Ly = calloc(L, sizeof(layer_t));
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
@@ -339,11 +339,17 @@ int main(int argc, char **argv) {
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
     // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
     u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 0;
-    u64 pxT = 0, phn = 0, pxq = 0, pxf = 0, pbig = 0, pcv = 0, patt = 0, pq = 0, ptok = 0;
+    pf_ctx_t PC = {0};
     if (PF >= 1 && PF <= 16) {
-        u32 AW = DIN > H * HD ? DIN : H * HD;
-        pxT = zeros((u64)PF * D * 4); phn = zeros((u64)PF * D * 4); pxq = zeros((u64)PF * BIG); pxf = zeros((u64)PF * (BIG / 32) * 8 + 16);
-        pbig = zeros((u64)PF * BIG * 4); pcv = zeros((u64)PF * CC * 4); patt = zeros((u64)PF * AW * 4); pq = zeros((u64)PF * H * HD * 4); ptok = zeros(256);
+        PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
+            .HB = HB, .grouped = grouped, .max_ctx = max_ctx, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
+            .conv0 = convst, .conv_layer_stride = 3ull * CC * 4, .S0 = Sst, .S_layer_stride = (u64)NVH * 128 * 128 * 4, .ring = 0,
+            .kc = kc, .vc = vc, .kv_layer_bytes = kvl, .out_norm = out_norm, .hout = 0,
+            .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .nogemm = getenv("BONSAI_PF_NOGEMM") != NULL };
+        for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
+        u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
+        PC.xT = zeros(sz[0]); PC.hn = zeros(sz[1]); PC.xq = zeros(sz[2]); PC.xf = zeros(sz[3]); PC.big = zeros(sz[4]);
+        PC.cv = zeros(sz[5]); PC.att = zeros(sz[6]); PC.q = zeros(sz[7]); PC.tok = zeros(sz[8]);
     }
     struct State *st = calloc(1, sizeof(struct State) + 16);
     u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
@@ -647,64 +653,13 @@ int main(int argc, char **argv) {
     if (PF) {
         if (WT != 42 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models only", PF);
         u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
-        u32 QR = H * 2 * HD + 2 * KV * HD;
-        int pl = 0;   // prefill launches per pass
-        #define LP_(k, gx, gy, bx, sh) do { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p.b, p.n); pl++; } while (0)
-        #define PFPREP(src, stride, w, n, swiglu) do { u32 _n = (n), _u = HB ? HB : 32, _c = 0; \
-            for (u32 c = _u; c <= 4096 && c <= _n; c += _u) { if (_n % c == 0) _c = c; } \
-            if (!_c || ((w) && _c != _n)) DIE("prefill prep for width %u", _n); \
-            p = (params_t){0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(_n)); P_u64(&p, pxq); P_u64(&p, pxf); \
-            P_u64(&p, (w) ? phn : 0); P_u32(&p, _n); P_u32(&p, _c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); \
-            { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); LP_("k_prep_cols2", _n / _c * _g, T, 1024, 0); } \
-              else LP_("k_prep_cols", _n / _c, T, 1024, 0); } } while (0)
-        // BONSAI_PF_R4=1: the 128-row-per-CTA GEMM (T <= 8 only); BONSAI_PF_NOGEMM=1: skip the GEMMs (timing
-        // breakdown only: the output is garbage)
-        int pf_r4 = getenv("BONSAI_PF_R4") && PF <= 8, pf_nogemm = getenv("BONSAI_PF_NOGEMM") != NULL;
-        #define PGEMM(m, yv, add) do { if ((m).K % 128) DIE("prefill GEMM: K %u not a multiple of 128", (m).K); if (pf_nogemm) break; \
-            p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, pxq); P_u64(&p, pxf); P_u64(&p, yv); \
-            P_u32(&p, (m).rows); P_u32(&p, (m).K); P_u32(&p, T); \
-            if (pf_r4) LP_((add) ? "k_q2g8r4_add" : "k_q2g8r4_set", ((m).rows + 127) / 128, 1, 256, 0); \
-            else LP_(PF > 8 ? ((add) ? "k_q2g16_add" : "k_q2g16_set") : ((add) ? "k_q2g8_add" : "k_q2g8_set"), ((m).rows + 63) / 64, 1, 256, 0); } while (0)
+        PC.st_va = st_va;
         for (int sg = 0; sg < 2; sg++) {
             if (!pf_cnt[sg]) continue;
-            u32 T = pf_T[sg]; pl = 0;
             pf_beg[sg] = PB.n;
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, ptok); P_u32(&p, T); LP_("k_pf_tokens", 1, 1, 64, 0);
-            p = (params_t){0}; P_u64(&p, ptok); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
-            P_u64(&p, pxT); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LP_("k_embed_cols", 1, T, 1024, 0);
-            u32 ri3 = 0, ai3 = 0;
-            for (u32 l = 0; l < L; l++) {
-                layer_t *y = &Ly[l];
-                PFPREP(pxT, D, y->an, D, 0);
-                PGEMM(y->in, pbig, 0);
-                if (y->rec) {
-                    u32 R = CC + DIN;
-                    p = (params_t){0}; P_u64(&p, pbig); P_u32(&p, R); P_u64(&p, convst + (u64)ri3 * 3 * CC * 4); P_u64(&p, y->conv_w); P_u64(&p, pcv);
-                    P_u32(&p, CC); P_u32(&p, T); LP_("k_conv_pf", (CC + 255) / 256, 1, 256, 0);
-                    p = (params_t){0}; P_u64(&p, pcv); P_u32(&p, CC); P_u64(&p, phn); P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
-                    P_u64(&p, Sst + (u64)ri3 * NVH * 128 * 128 * 4); P_u64(&p, pbig + (u64)CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, patt);
-                    P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, T); LP_("k_delta_pf", NVH, 1, 512, 0);
-                    PFPREP(patt, DIN, 0, DIN, 0);
-                    ri3++;
-                } else {
-                    u64 kcl = kc + ai3 * kvl, vcl = vc + ai3 * kvl;
-                    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pbig); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, pq);
-                    P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
-                    LP_("k_qk_rope_cols", H + KV, T, 256, 0);
-                    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pq); P_u64(&p, pbig); P_u32(&p, QR); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, patt);
-                    P_u32(&p, H); P_u32(&p, KV); LP_("k_attn_cols", H, T, 256, max_ctx * 4);
-                    PFPREP(patt, H * HD, 0, H * HD, 0);
-                    ai3++;
-                }
-                PGEMM(y->out, pxT, 1);
-                PFPREP(pxT, D, y->pn, D, 0);
-                PGEMM(y->gu, pbig, 0);
-                PFPREP(pbig, 2 * F, 0, F, 1);
-                PGEMM(y->down, pxT, 1);
-            }
-            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LP_("k_pf_advance", 1, 1, 32, 0);
+            int pl = pf_emit_pass(&PC, pf_T[sg]) + pf_emit_advance(&PC, pf_T[sg]);
             pf_end[sg] = PB.n;
-            printf("[bonsai] prefill pass of %u tokens: %d launches, %u dwords; %u such pass%s\n", T, pl, pf_end[sg] - pf_beg[sg], pf_cnt[sg], pf_cnt[sg] > 1 ? "es" : "");
+            printf("[bonsai] prefill pass of %u tokens: %d launches, %u dwords; %u such pass%s\n", pf_T[sg], pl, pf_end[sg] - pf_beg[sg], pf_cnt[sg], pf_cnt[sg] > 1 ? "es" : "");
         }
         prof_patch_range(&PB, pf_beg[pf_cnt[0] ? 0 : 1], PB.n, &QP);   // same constant-invalidate default as the token pushbuffer
         wmb();

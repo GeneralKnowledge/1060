@@ -131,11 +131,13 @@ extern "C" __global__ void k_pf_advance(State *st, int T) {
     st->pos = pos; st->token = st->prompt[pos]; st->best = 0;
 }
 
-// causal conv over T columns, state [3][C] of the one-token path read once and written once
-extern "C" __global__ void __launch_bounds__(256) k_conv_pf(const float *in, int in_stride, float *stc,
-        const float *cw, float *out, int C, int T) {
+// causal conv over T columns, state [3][C] read once and written once. st == 0: stc is the state;
+// else the state is slot st->ring of a ring (stc + ring * slot_stride floats), updated in place.
+extern "C" __global__ void __launch_bounds__(256) k_conv_pf(const State *st, unsigned long long slot_stride, const float *in,
+        int in_stride, float *stc, const float *cw, float *out, int C, int T) {
     int ch = blockIdx.x * blockDim.x + threadIdx.x;
     if (ch >= C) return;
+    if (st) stc += (size_t)st->ring * slot_stride;
     float4 w = ((const float4 *)cw)[ch];
     float s0 = stc[ch], s1 = stc[C + ch], s2 = stc[2 * C + ch];
     for (int t = 0; t < T; t++) {
@@ -147,9 +149,10 @@ extern "C" __global__ void __launch_bounds__(256) k_conv_pf(const float *in, int
     stc[ch] = s0; stc[C + ch] = s1; stc[2 * C + ch] = s2;
 }
 
-// DeltaNet over T columns (k_delta_cols' math, same order of operations per column), on the
-// one-token path's state S [nvh][128][128]: read once, kept in registers, written once at the end
-extern "C" __global__ void __launch_bounds__(512) k_delta_pf(const float *conv, int CC, const float *hn,
+// DeltaNet over T columns (k_delta_cols' math, same order of operations per column), on the state
+// S [nvh][128][128]: read once, kept in registers, written once at the end. st != 0: S is slot
+// st->ring of a ring (S + ring * slot_stride floats), updated in place.
+extern "C" __global__ void __launch_bounds__(512) k_delta_pf(const State *st, unsigned long long slot_stride, const float *conv, int CC, const float *hn,
         const float *wb, const float *wa, const float *dt_bias, const float *ssm_a, float *S, const float *zbase,
         int z_stride, const float *nw, float *out, int D, int nk, int grouped, float eps, int T) {
     __shared__ float sq[128], sk[128], red[4][128], r32[32], sb[2];
@@ -157,6 +160,7 @@ extern "C" __global__ void __launch_bounds__(512) k_delta_pf(const float *conv, 
     int h = blockIdx.x, t = threadIdx.x, nvh = gridDim.x;
     int kh = h % nk, j = t & 127, g = t >> 7;
     int DIN = nvh * HK;
+    if (st) S += (size_t)st->ring * slot_stride;
     float *Sh = S + (size_t)h * HK * HK;
     float sr[32];
     #pragma unroll

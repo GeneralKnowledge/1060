@@ -236,8 +236,13 @@ static void nvp_init(int gpu_index) {
     if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) g_uvm_mm_status = mi.rmStatus ? mi.rmStatus : 0xffffffffu;
     static card_info_t ci[64];
     if (ioctl(fd_ctl, ESC_CARD_INFO, ci) < 0) DIE("CARD_INFO");
+    // NVP_GPU=n picks the n-th GPU in RM's list (PCI bus order) for engines that call nvp_init(0); with
+    // CUDA_DEVICE_ORDER=PCI_BUS_ID the same n is llama.cpp's CUDA_VISIBLE_DEVICES=n (both T4s of a Kaggle box)
+    if (getenv("NVP_GPU")) gpu_index = atoi(getenv("NVP_GPU"));
     int found = 0, idx = 0; u32 gpu_id = 0;
-    for (int i = 0; i < 64; i++) if (ci[i].valid && idx++ == gpu_index) { gpu_id = ci[i].gpu_id; gpu_minor = ci[i].minor_number; found = 1; break; }
+    for (int i = 0; i < 64; i++) if (ci[i].valid && idx++ == gpu_index) { gpu_id = ci[i].gpu_id; gpu_minor = ci[i].minor_number; found = 1;
+        if (getenv("NVP_GPU")) fprintf(stderr, "[nvt] GPU %d = /dev/nvidia%u, PCI %04x:%02x:%02x.%u\n", gpu_index, gpu_minor, ci[i].pci_domain, ci[i].bus, ci[i].slot, ci[i].func);
+        break; }
     if (!found) DIE("no GPU %d", gpu_index);
     if (open_dev_registered() < 0) DIE("open /dev/nvidia%d", gpu_minor);   // kept open for the process lifetime
     IDINFO_V2 id = { .gpuId = gpu_id };

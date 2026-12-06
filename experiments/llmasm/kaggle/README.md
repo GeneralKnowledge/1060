@@ -110,6 +110,9 @@ and the sm_75 cubins replace the sm_61 ones, so the 1060's scripts run unchanged
    (`bonsai/run_27b.sh CHECK=1`), then speed and ids vs llama.cpp (`bench_bonsai.sh`, 1 round).
    Q2_0 models with D > 4096 run token by token (prefill and MTP paths are sized for the 9B).
 
+The two T4s run in parallel lanes (each part still uses one GPU, so comparisons stay one GPU vs one):
+GPU 0 runs parts 1, 2, 3, 6; GPU 1 runs parts 5 then 4 from a copy of the tree (`NVP_GPU=1` in nvt.h,
+`CUDA_VISIBLE_DEVICES=1` for llama.cpp, `CUDA_DEVICE_ORDER=PCI_BUS_ID` so both mean the same card).
 `PARTS="2 6"` selects parts. If llama.cpp fails to build, the Bonsai parts still run our engine alone.
 The run fails if any part fails; the log ends with a summary block.
 

@@ -8,6 +8,7 @@
 # per-layer NumPy check of step 1). No sudo, no installs. Touches only ~/1060-27b (detached worktree of
 # claude/project-thread-09vybx) and ~/k2/out. Waits for a free GPU first (the 27B needs nearly all VRAM).
 set -uo pipefail
+: "${FORCE:=}" "${GPU_WAIT_MAX:=900}"   # gpu_wait.sh (sourced) reads these without defaults
 REPO=~/1060
 WT=~/1060-27b
 M=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf}

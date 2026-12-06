@@ -7,6 +7,7 @@
 #      prompt reuse (checkpoint, live cache) = cold runs
 #   2  llama-server (same Q2_0 model, --jinja, ctx 16K): tokenizer, template, 3 greedy chats, needles ~4K/8K/15K
 #   3  serve.py (MTP, ctx 16K): the same requests + streaming, JSON schema, seeded sampling, multi-turn reuse
+#   3a replay of the serve.py engine trace when a cached reply differs from cold: exact / near-tie / genuine
 #   3b serve.py at LONG_CTX (48K): needle at ~45K tokens (ours only), GPU memory
 #   4  compare (PASS/FAIL lines + speed table)
 #   5  the coding-agent harness (roman numerals task, 5 min cap) pointed at serve.py   (AGENT=0 skips)
@@ -89,7 +90,7 @@ fi
 if [ -z "$ENGINE_ONLY" ]; then
 echo; echo "== 3. serve.py (MTP, ctx $CTX)"
 gpu_wait
-python3 "$HERE/serve.py" $PROF_ARG --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
+BONSAI_SERVE_TRACE="$OUT/trace.txt" python3 "$HERE/serve.py" $PROF_ARG --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port $PORT > "$OUT/serve.log" 2>&1 & SP=$!
 if wait_http http://127.0.0.1:$PORT 600; then
   grep -E 'buffers|weights uploaded|engine ready|template' "$OUT/serve.log" | sed 's/^/serve: /'
   (cd "$HERE" && timeout 2400 python3 serve_compare.py collect --url http://127.0.0.1:$PORT --model "$MODEL" --out "$OUT/ours.json" --ours --needles $NEEDLES)
@@ -98,6 +99,14 @@ else echo "FAIL serve.py did not start:"; tail -15 "$OUT/serve.log"; SERVE_RC=st
 kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3
 NERR=$(grep -cE 'Traceback|engine error' "$OUT/serve.log"); grep -E 'Traceback|engine error' "$OUT/serve.log" | head -5 | sed 's/^/FAIL serve.log: /'
 if [ "$SERVE_RC" = 0 ] && [ "$NERR" = 0 ]; then stage serve PASS; else stage serve FAIL "collect exit $SERVE_RC, $NERR errors in serve.log"; fi
+# a cached reply that differs from its cold twin (interleaved conversations): replay the engine trace into a fresh
+# engine and classify each such pair with the near-tie rule (user decision 2026-12-06); genuine differences fail
+if [ -f "$OUT/ours.json" ] && python3 -c 'import json,sys; sys.exit(0 if any(not m["same_as_cold"] for m in json.load(open(sys.argv[1])).get("extra",{}).get("multi",[])) else 1)' "$OUT/ours.json"; then
+  echo; echo "== 3a. replay of the serve.py engine trace: cached-vs-cold differences, exact / near-tie / genuine"
+  gpu_wait
+  (cd "$HERE" && timeout 3600 python3 replay_trace.py --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --trace "$OUT/trace.txt") 2>&1 | grep -vE '^  engine: \[nvp\]'
+  rc_stage reuse-replay "${PIPESTATUS[0]}"
+else stage reuse-replay SKIPPED "every cached reply = cold"; fi
 if [ "$LONG_CTX" != 0 ]; then
   echo; echo "== 3b. serve.py at ctx $LONG_CTX: needles $LONG_NEEDLES"
   gpu_wait

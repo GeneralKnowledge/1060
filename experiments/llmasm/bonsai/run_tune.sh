@@ -64,7 +64,7 @@ msgs = [{"role": "user", "content": "Here is a short story opening. Continue it 
 print(",".join(map(str, tok.encode(serve.render_fallback(msgs, enable_thinking=False)))))' "$MODEL")
 [ -n "$TOKS" ] || { stage tune_check "FAIL(tokenize)"; }
 if [ -n "$TOKS" ]; then
-  timeout 2400 python3 "$HERE/tune_check.py" --model "$MODEL" --mtp "$MTP" --toks "$TOKS" --ctx "${CTX:-32768}" --long "$LONG" --phases "$PHASES" | tee "$OUT/tune_check.txt"
+  timeout ${TC_TIMEOUT:-3600} python3 "$HERE/tune_check.py" --model "$MODEL" --mtp "$MTP" --toks "$TOKS" --ctx "${CTX:-32768}" --long "$LONG" --phases "$PHASES" | tee "$OUT/tune_check.txt"
   rc_stage tune_check $?   # read right after the pipeline (an earlier version read the status of a [ test here)
 fi
 journalctl -k --since "@$journal_since" --no-pager 2>/dev/null | grep -i xid | head -5 | sed 's/^/XID: /'

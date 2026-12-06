@@ -192,8 +192,7 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
-//   (BONSAI_SV_GEMV=_lb|_lb8, register-capped mat-vecs, was removed: the compiler spilled and the launches faulted)
-static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2; static char SV_GEMV[8];
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
@@ -217,14 +216,14 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_GEMV);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s", Tc, kind);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
 static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
     if (h.rows == m.rows) { gemvc(kind, m, y, Tc); return; }
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_h%s", Tc, kind, SV_GEMV);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_h", Tc, kind);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, h.rows); P_u32(&p, m.K);
     P_u32(&p, h.split); P_u32(&p, h.tail0);
     LA(k, (h.rows + 15) / 16, 1, 128, 0, &p);
@@ -860,11 +859,10 @@ int main(int argc, char **argv) {
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2);
-    if (getenv("BONSAI_SV_GEMV") && *getenv("BONSAI_SV_GEMV")) DIE("BONSAI_SV_GEMV was removed (the register-capped mat-vecs spilled)");
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, decode mat-vec %s%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_GEMV[0] ? SV_GEMV : "default", sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 2 ? "tiled" : "split", sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

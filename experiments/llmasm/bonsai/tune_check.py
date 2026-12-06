@@ -10,7 +10,7 @@ Toggles (bonsai_serve.c, old path kept):
   BONSAI_PF_ATT      2 = tiled prefill attention (new default), 1 = k_attn_split (old)
 
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
-B speed (decode tok/s; cold TTFT at 2K / 16K / 30K new vs old, decode right after the long prompts),
+B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
 C profiles (PROF after 2K and 8K prompts, new and old).
 """
 import argparse
@@ -109,6 +109,8 @@ def main():
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
     ap.add_argument("--phases", default="ABC")
+    ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
+    ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",")]
     LP = (P * (2048 // len(P) + 1))[:2048]
@@ -185,41 +187,44 @@ def main():
         print("RESULT " + line, flush=True); summary.append(line)
 
     if "B" in a.phases:
-        print("== B. speed (cold prompts; decode = greedy MTP tokens after the prompt)", flush=True)
+        # interleaved A/B (as hetero/stage1/run_ab.sh): each round runs old then new (order alternates per round),
+        # a fresh engine per configuration (two engines do not fit 6 GB at ctx 32K); the reported speed-up is the
+        # median of the per-round ratios (paired), with every round's numbers printed
+        print(f"== B. speed, interleaved A/B: {a.rounds} rounds (>= 24K tokens: {a.long_rounds}), paired medians", flush=True)
         lens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
         prompts = {2048: LP}
         for n in lens[1:]:
             prompts[n] = notes_prompt(a.model, n)
-        sp = {}
-        for key, env in (("old", OLD), ("new", NEW)):
-            def run_speed(key=key, env=env):
-                e = eng(a, env)
-                d = []
-                for r in range(3):   # short-context decode: story prompt, 128 tokens
-                    CUR["what"] = f"decode speed run {r + 1}"
+        cfg = {"old": OLD, "new": NEW}
+        meas = {}   # (metric, round) -> {"old": v, "new": v}
+        for r in range(a.rounds):
+            for key in (("old", "new") if r % 2 == 0 else ("new", "old")):
+                def run_round(key=key, r=r):
+                    e = eng(a, cfg[key])
+                    CUR["what"] = f"round {r + 1} decode"
                     e.tx("RESET"); e.rd(); e.seq(P)
                     ids, st = e.gen("G", 128)
-                    d.append(st["n"] / st["decode_ms"] * 1e3)
-                sp[(key, "decode short")] = statistics.median(d)
-                print(f"SPEED {key}: decode after {len(P)}-token prompt {statistics.median(d):.1f} tok/s (runs {', '.join(f'{x:.1f}' for x in d)})", flush=True)
-                if key in ("old", "new"):
+                    meas.setdefault(("decode short tok/s", r), {})[key] = st["n"] / st["decode_ms"] * 1e3
                     for n in lens:
-                        CUR["what"] = f"{len(prompts[n])}-token prompt (speed)"
+                        if n >= 24000 and r >= a.long_rounds:
+                            continue
+                        CUR["what"] = f"round {r + 1}, {len(prompts[n])}-token prompt"
                         e.tx("RESET"); e.rd(); e.seq(prompts[n])
                         ids, st = e.gen("G", 64)
-                        sp[(key, f"TTFT {n}")] = st["prompt_ms"] / 1e3
-                        sp[(key, f"decode {n}")] = st["n"] / st["decode_ms"] * 1e3
-                        print(f"SPEED {key}: {len(prompts[n])}-token prompt {st['prompt_ms'] / 1e3:.2f} s ({len(prompts[n]) / st['prompt_ms'] * 1e3:.0f} tok/s), "
-                              f"then decode {st['n'] / st['decode_ms'] * 1e3:.1f} tok/s", flush=True)
-                quit_(e)
-            guard(f"speed {key}", run_speed)
-        for k in sorted({k for _, k in sp}):
-            o, n_ = sp.get(("old", k)), sp.get(("new", k))
-            if o and n_:
-                faster = (o / n_) if k.startswith("TTFT") else (n_ / o)
-                unit = "s" if k.startswith("TTFT") else "tok/s"
-                line = f"SPEED {k}: old {o:.2f} {unit}, new {n_:.2f} {unit} = {faster:.3f}x"
-                print("RESULT " + line, flush=True); summary.append(line)
+                        meas.setdefault((f"TTFT {n} s", r), {})[key] = st["prompt_ms"] / 1e3
+                        meas.setdefault((f"decode after {n} tok/s", r), {})[key] = st["n"] / st["decode_ms"] * 1e3
+                    quit_(e)
+                guard(f"speed round {r + 1} {key}", run_round)
+            row = "; ".join(f"{m} old {v.get('old', float('nan')):.2f} new {v.get('new', float('nan')):.2f}" for (m, rr), v in meas.items() if rr == r)
+            print(f"SPEED round {r + 1}: {row}", flush=True)
+        for m in dict.fromkeys(k for k, _ in meas):
+            pairs = [v for (mm, _), v in meas.items() if mm == m and "old" in v and "new" in v]
+            if not pairs: continue
+            # speed-up > 1 = new faster (time: old/new; throughput: new/old)
+            ratios = [(p["old"] / p["new"]) if m.startswith("TTFT") else (p["new"] / p["old"]) for p in pairs]
+            line = (f"SPEED {m}: old median {statistics.median(p['old'] for p in pairs):.2f}, new median {statistics.median(p['new'] for p in pairs):.2f}, "
+                    f"paired speed-up median {statistics.median(ratios):.3f}x (min {min(ratios):.3f}, max {max(ratios):.3f}, {len(pairs)} rounds)")
+            print("RESULT " + line, flush=True); summary.append(line)
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

@@ -15,3 +15,5 @@ mind/STOP
 experiments/llmasm/bonsai/*_kernels.ptx
 experiments/llmasm/pascal/*_kernels.ptx
 experiments/llmasm/bonsai/serve_runs/
+experiments/llmasm/bonsai/bonsai_serve
+experiments/llmasm/bonsai/bonsai_pascal

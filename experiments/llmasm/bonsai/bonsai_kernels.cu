@@ -1106,7 +1106,7 @@ extern "C" __global__ void k_sv_accept(State *st, uint32_t *info, int T, int nd)
     uint32_t pos = st->pos, np = st->n_prompt;
     int k = 1;
     while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
-    uint32_t d1 = nd ? key_idx(st->bestm[k - 1]) : 0;
+    uint32_t d1 = nd ? key_idx(st->bestm[nd == 2 ? 0 : k - 1]) : 0;   // nd 2: draft head ran on the picked column only (k_pick_q)
     for (int c = 0; c < 4; c++) st->bestm[c] = 0;
     info[0] = pos; info[1] = k; info[3] = st->ring;
     for (int c = 0; c < T; c++) { info[4 + c] = st->amax[c]; st->out[pos + c] = st->amax[c]; }

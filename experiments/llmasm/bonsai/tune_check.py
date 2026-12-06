@@ -32,6 +32,7 @@ TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fus
 FAULTS = []          # (where, error): an engine that died (GPU fault, timeout) is recorded and the run goes on
 CUR = {"what": "-"}  # the request in flight, named in fault reports
 LIVE = []            # engines started and not yet quit (killed after a fault)
+ACC = {}             # phase A: configuration label -> ((drafted, accepted), baseline (drafted, accepted))
 
 
 def guard(where, fn):
@@ -143,7 +144,7 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1)")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
@@ -162,6 +163,7 @@ def main():
             env = dict(OLD); env[k] = NEW[k]
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
+        cfgs.append(("MTP draft head on the picked column (on defaults)", dict(NEW, BONSAI_MTP_PICK="1"), "new"))
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -191,6 +193,8 @@ def main():
                 CUR["what"] = "probes at divergence points"
                 cand = [sc.probe(e, t) for _, t, _ in pts]
                 quit_(e)
+                tot_acc = lambda RR: (sum(v[1]["drafted"] for v in RR.values()), sum(v[1]["accepted"] for v in RR.values()))
+                ACC[label] = (tot_acc(R), tot_acc(base[bk]))   # draft acceptance (identical drafts -> identical counts)
                 return [label, bk, exact, pts, cand] + ([([], [])] if not pts else [])   # nothing to classify
             r = guard(label, run_cfg)
             if r is not None:
@@ -215,14 +219,18 @@ def main():
             guard(f"{bk} baseline probes", run_probes)
         for r in rows:
             label, bk, exact, pts, cand = r[:5]
+            acc = ""
+            if label in ACC:
+                (da, aa), (db, ab) = ACC[label]
+                acc = f"; MTP drafts accepted {aa}/{da} vs {bk} path {ab}/{db}"
             if len(r) <= 5:
                 tot[0] += len(exact)
-                line = f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(pts)} split (not classified: baseline probes faulted)"
+                line = f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(pts)} split (not classified: baseline probes faulted){acc}"
                 print("RESULT " + line, flush=True); summary.append(line)
                 continue
             ties, real = r[5]
             tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
-            line = (f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(ties)} near-tie, {len(real)} genuine"
+            line = (f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(ties)} near-tie, {len(real)} genuine{acc}"
                     + (f" [near-tie: {'; '.join(ties)}]" if ties else "") + (f" [GENUINE: {'; '.join(real)}]" if real else ""))
             print("RESULT " + line, flush=True); summary.append(line)
         line = f"CORRECTNESS: {tot[0]} exact, {tot[1]} near-tie splits, {tot[2]} genuine disagreements"
@@ -242,6 +250,14 @@ def main():
     if "H" in a.phases:   # trunk mat-vec hb vs defaults: decode-bound, short and 2K prompts only
         print(f"== H. trunk mat-vec hb vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
         ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_SV_GEMV="hb")}, [2048], {2048: LP}, P, summary, label="hb vs defaults: ")
+
+    if "M" in a.phases:   # MTP draft head on the picked column vs defaults, at 2 and 1 drafts
+        nd0 = a.nd
+        for nd in (2, 1):
+            a.nd = nd
+            print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
+            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
+        a.nd = nd0
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

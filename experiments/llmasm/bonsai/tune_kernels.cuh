@@ -329,3 +329,19 @@ extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __
 { gemv_q2_cols_hb<4, NC, MODE>(qs, d, xq, xf, y, rows, K); }
 GEMV_HB(k_q2c1_set_hb, 1, 0) GEMV_HB(k_q2c1_add_hb, 1, 1) GEMV_HB(k_q2c2_set_hb, 2, 0) GEMV_HB(k_q2c2_add_hb, 2, 1)
 GEMV_HB(k_q2c3_add_hb, 3, 1) GEMV_HB(k_q2c4_set_hb, 4, 0) GEMV_HB(k_q2c4_add_hb, 4, 1)
+
+// ------------------------------------------------------------------------------------------------
+// 5. MTP tail: the draft head only for the column that will be accepted (bonsai_serve BONSAI_MTP_PICK).
+// The accept count k is already fixed when the tail runs (amax from the trunk head, vtok from the last
+// pass), and only column k-1's draft is used (k_sv_accept: d1 = bestm[k-1]). k_pick_q computes k with
+// k_sv_accept's rule and copies column k-1 of the head's int8 input (xq, xf) to column 0 in place, so the
+// draft head runs with 1 column instead of T; k_sv_accept(nd = 2) then reads the draft from bestm[0].
+extern "C" __global__ void __launch_bounds__(256) k_pick_q(const State *st, int8_t *xq, float2 *xf, int n, int T) {
+    uint32_t pos = st->pos, np = st->n_prompt;
+    int k = 1;
+    while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
+    if (k == 1) return;
+    int c = k - 1;
+    for (int i = threadIdx.x; i < n / 16; i += blockDim.x) ((int4 *)xq)[i] = ((const int4 *)(xq + (size_t)c * n))[i];
+    for (int i = threadIdx.x; i < n / 32; i += blockDim.x) xf[i] = xf[(size_t)c * (n / 32) + i];
+}

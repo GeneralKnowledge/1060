@@ -305,7 +305,14 @@ static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }
 static void sem_submit_wait(const char *what) {
     u32 save = PB.n; PB.n = SEMR; pb_sem_release(&PB, SEM_VA, ++SEQ); u32 e = PB.n; PB.n = save;
     wmb(); nvp_submit(&PB, SEMR, e);
-    nvp_wait(SEM, SEQ, 60.0, what);
+    // spin briefly, then poll every 50 us: a pass takes ~10-30 ms, and a core spinning for the whole
+    // generation heats the laptop's CPU for nothing
+    double t0 = now_s();
+    while ((int32_t)(*SEM - SEQ) < 0) {
+        double dt = now_s() - t0;
+        if (dt > 60.0) nvp_wait(SEM, SEQ, 0.0, what);   // reports the timeout and exits
+        if (dt > 2e-4) usleep(50);
+    }
 }
 static void build_segments(void) {
     PB.n = SEMR + 64; QP.used = 0;

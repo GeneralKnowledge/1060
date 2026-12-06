@@ -32,30 +32,40 @@ PREP256=$(python3 -c "t='$BASE'.split(','); print(','.join((t*60)[:256]))")
 PVAR256=$(python3 -c "import random; r=random.Random(7); print(','.join(str(r.randrange(300, 60000)) for _ in range(256)))")
 say "== 2. per-layer x at the last of 37 prompt tokens vs token by token"
 BONSAI_DUMP="$OUT/d_tok.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_tok.log" 2>&1
-for T in 8 16; do
-  BONSAI_PREFILL=$T BONSAI_DUMP="$OUT/d_pf$T.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_pf$T.log" 2>&1
-  python3 - "$OUT/d_tok.bin" "$OUT/d_pf$T.bin" "T=$T" <<'PY' | tee -a "$OUT/prefill.txt"
+# noise floor of this prompt, measured in this run: token by token with the original prep kernel (k_prep,
+# BONSAI_PREP2=0) differs from the default only in float summation order; prefill must stay within it
+BONSAI_PREP2=0 BONSAI_DUMP="$OUT/d_floor.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_floor.log" 2>&1
+for T in floor 8 16; do
+  if [ $T = floor ]; then cp "$OUT/d_floor.bin" "$OUT/d_pf$T.bin"; cp "$OUT/d_floor.log" "$OUT/d_pf$T.log"
+  else BONSAI_PREFILL=$T BONSAI_DUMP="$OUT/d_pf$T.bin" timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P37" 1 > "$OUT/d_pf$T.log" 2>&1; fi
+  python3 - "$OUT/d_tok.bin" "$OUT/d_pf$T.bin" "$([ $T = floor ] && echo floor || echo T=$T)" "${FLOOR:-1}" <<'PY' | tee -a "$OUT/prefill.txt"
 import sys, os, numpy as np
 if not all(os.path.exists(f) for f in sys.argv[1:3]): print(f"  {sys.argv[3]}: dump missing"); sys.exit(1)
 a, b = (np.fromfile(f, np.uint32) for f in sys.argv[1:3])
 D = int(a[1]); xa = a[4:].view(np.float32).reshape(-1, D); xb = b[4:].view(np.float32).reshape(-1, D)
 r = [float(np.linalg.norm(xa[i] - xb[i]) / (np.linalg.norm(xa[i]) + 1e-30)) for i in range(min(len(xa), len(xb)))]
-ok = len(xa) == len(xb) and np.all(np.isfinite(xb)) and max(r) < 0.08
-print(f"  {sys.argv[3]}: {len(r)} vectors, worst {100 * max(r):.2f}% (layer {int(np.argmax(r)) - 1}) -> {'OK' if ok else 'BAD'} (limit 8%: half this prompt's noise floor)")
+if sys.argv[3] == "floor":   # BONSAI_PREP2=0 vs default, both token by token: prints the limit for the others
+    print(f"  noise floor (token by token, k_prep vs k_prep2): worst {100 * max(r):.2f}% (layer {int(np.argmax(r)) - 1})")
+    open(os.path.join(os.path.dirname(sys.argv[1]), "floor.txt"), "w").write(str(max(max(r), 0.02)))
+    sys.exit(0)
+lim = float(sys.argv[4])
+ok = len(xa) == len(xb) and np.all(np.isfinite(xb)) and max(r) <= lim
+print(f"  {sys.argv[3]}: {len(r)} vectors, worst {100 * max(r):.2f}% (layer {int(np.argmax(r)) - 1}) -> {'OK' if ok else 'BAD'} (limit = noise floor {100 * lim:.2f}%)")
 sys.exit(0 if ok else 1)
 PY
   [ $? = 0 ] || FAIL=1
+  [ $T = floor ] && FLOOR=$(cat "$OUT/floor.txt" 2>/dev/null || echo 0.08)
   say "    $(grep -ho 'argmax [0-9]*' "$OUT/d_tok.log" "$OUT/d_pf$T.log" | tr '\n' ' ')"
 done
 rm -f "$OUT"/d_*.bin
 for PN in rep var; do
   [ $PN = rep ] && P=$PREP256 || P=$PVAR256
   say "== 3$([ $PN = rep ] && echo a || echo b). 256-token $([ $PN = rep ] && echo repetitive || echo varied) prompt; median of runs 2-3"
-  CFGS="tok pf8 pf16 pf16_delta1 pf16_w2 pf16_w4 pf16_g1 pf16_g2 pf16_g4 pf16_nogemm"; [ $PN = var ] && CFGS="tok pf16 pf16_w2 pf16_w4"
+  CFGS="tok pf8 pf16 pf16_delta1 pf16_w1 pf16_w2 pf16_g8 pf16_nogemm"; [ $PN = var ] && CFGS="tok pf16 pf16_delta1 pf16_w1"
   for cfg in $CFGS; do
     case $cfg in tok) E="BONSAI_PREFILL=0";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";;
-      pf16_delta1) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA1=1";; pf16_w2) E="BONSAI_PREFILL=16 BONSAI_PF_WR=2";; pf16_w4) E="BONSAI_PREFILL=16 BONSAI_PF_WR=4";;
-      pf16_g1) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=1";; pf16_g2) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=2";; pf16_g4) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=4";;
+      pf16_delta1) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA1=1";; pf16_w1) E="BONSAI_PREFILL=16 BONSAI_PF_WR=1";; pf16_w2) E="BONSAI_PREFILL=16 BONSAI_PF_WR=2";;
+      pf16_g8) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=8";;
       pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
     log="$OUT/${PN}_$cfg.log"
     env $E BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P" 64 1024 > "$log" 2>&1; rc=$?
@@ -64,7 +74,7 @@ for PN in rep var; do
     ids=$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')
     [ $cfg = tok ] && TOKIDS=$ids
     [ $cfg = tok ] && [ $PN = rep ] && REPIDS=$ids
-    same="-"; if [[ $cfg != tok && $cfg != *nogemm* ]]; then [ -n "$ids" ] && [ "$ids" = "$TOKIDS" ] && same="identical" || { same="DIFFER"; FAIL=1; }; fi
+    same="-"; if [[ $cfg != tok && $cfg != *nogemm* ]]; then [ -n "$ids" ] && [ "$ids" = "$TOKIDS" ] && same="identical" || { same="DIFFER from generated token $(python3 -c "import sys; a=sys.argv[1].split(','); b=sys.argv[2].split(','); print(next((i for i in range(min(len(a),len(b))) if a[i]!=b[i]), min(len(a),len(b))))" "$ids" "$TOKIDS")"; FAIL=1; }; fi
     [ $rc = 0 ] || FAIL=1
     printf '  %-12s exit %s  TTFT %8s ms  (%6s tok/s)  decode %6s tok/s  ids vs token-by-token: %s\n' "$cfg" "$rc" "${ttft:-?}" \
       "$( [ -n "$ttft" ] && python3 -c "print(f'{256000/$ttft:.1f}')" )" "${dec:-?}" "$same" | tee -a "$OUT/prefill.txt"

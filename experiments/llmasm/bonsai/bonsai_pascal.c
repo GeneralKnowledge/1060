@@ -350,7 +350,8 @@ int main(int argc, char **argv) {
             .conv0 = convst, .conv_layer_stride = 3ull * CC * 4, .S0 = Sst, .S_layer_stride = (u64)NVH * 128 * 128 * 4, .ring = 0,
             .kc = kc, .vc = vc, .kv_layer_bytes = kvl, .out_norm = out_norm, .hout = 0,
             .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .nogemm = getenv("BONSAI_PF_NOGEMM") != NULL,
-            .wr = opt_env("BONSAI_PF_WR", 1), .prep_g = opt_env("BONSAI_PF_PREP_G", 0), .delta_v1 = opt_env("BONSAI_PF_DELTA1", 0) };
+            .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
+            .delta_v1 = opt_env("BONSAI_PF_DELTA1", 0) };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = zeros(sz[0]); PC.hn = zeros(sz[1]); PC.xq = zeros(sz[2]); PC.xf = zeros(sz[3]); PC.big = zeros(sz[4]);

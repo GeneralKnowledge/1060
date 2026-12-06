@@ -77,13 +77,18 @@ if [[ " $STAGES " == *" mtp "* ]]; then
   python3 "$HERE/mtp27/fetch_mtp.py" "$MTPDIR" || { echo "MTP fetch failed"; exit 1; }
   if [ ! -f "$GRAFT" ]; then
     REF9=$(ls $HOME/1060/models/*9B*MTP*.gguf 2>/dev/null | head -1)
-    python3 "$HERE/mtp27/graft_gguf.py" "$MODEL" "$MTPDIR/mtp.safetensors" "$GRAFT" ${REF9:+--ref9b "$REF9"} || { echo "graft failed"; exit 1; }
-  else echo "graft exists: $GRAFT"; fi
-  NGL=${NGL:-60}
+    python3 "$HERE/mtp27/graft_gguf.py" "$MODEL" "$MTPDIR/mtp.safetensors" "$GRAFT" --ref "$MTPDIR/trunk_ref.safetensors" ${REF9:+--ref9b "$REF9"} || { echo "graft failed"; exit 1; }
+  else   # first run (9892d3a) chose the norm convention from a weak mean check: redo just the norms from the trunk reference
+    echo "graft exists: $GRAFT; checking its MTP norms against the checkpoint's own trunk norms"
+    python3 "$HERE/mtp27/graft_gguf.py" "$MODEL" "$MTPDIR/mtp.safetensors" "$GRAFT" --ref "$MTPDIR/trunk_ref.safetensors" --fix-norms || { echo "norm fix failed"; exit 1; }
+  fi
+  # first run: -ngl 60 -c 4096 left no room for the 160 MiB compute buffer. Acceptance does not depend on speed:
+  # fewer GPU layers (the MTP layer stays on the CPU) and small batches.
+  NGL=${NGL:-54}
   for N in ${MTP_N:-1 2}; do
     gpu_wait
     echo "--- [$(ts)] fork llama-server -ngl $NGL --spec-type draft-mtp --spec-draft-n-max $N"
-    GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$GRAFT" -ngl $NGL -fa 1 -np 1 -c 4096 --port 8191 --host 127.0.0.1 \
+    GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$GRAFT" -ngl $NGL -fa 1 -np 1 -c 2048 -b 256 -ub 64 --port 8191 --host 127.0.0.1 \
         --spec-type draft-mtp --spec-draft-n-max $N > "$OUT/server_mtp$N.log" 2>&1 & SPID=$!
     ok=0; for i in $(seq 1 600); do curl -sf http://127.0.0.1:8191/health >/dev/null && { ok=1; break; }; kill -0 $SPID 2>/dev/null || break; sleep 1; done
     if [ $ok = 1 ]; then python3 "$HERE/mtp27/accept.py" --port 8191 --label "n$N" --out "$OUT/mtp_runs.jsonl" --max-tokens ${MTP_TOKENS:-128}

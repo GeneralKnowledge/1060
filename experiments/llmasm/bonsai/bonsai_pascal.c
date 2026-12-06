@@ -72,12 +72,23 @@ static u64 BYTES;
 static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
 #define ARENA_MAX 64
 static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
+// ARENA_PLAN: bytes the arenas will hold in total (sum of the model's PTQ1_0 matrices, set before the upload).
+// A new arena is then no bigger than what is still to come (2026-12-06 laptop: fixed 512 MiB arenas left
+// 292 MiB unused at the end, which is what made batched prefill and the fork's MTP graft run out of VRAM).
+static u64 ARENA_PLAN, ARENA_REQ;
 static u64 arena_alloc(u64 n) {
     n = (n + 255) & ~255ull;
+    ARENA_REQ += n;
     for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
     if (NARENA == ARENA_MAX) DIE("arena: too many chunks");
     u64 mb = getenv("BONSAI_ARENA_MB") ? strtoull(getenv("BONSAI_ARENA_MB"), NULL, 10) : 512, size = mb << 20;
-    if (size < n) size = (n + 0x1fffff) & ~0x1fffffull;
+    if (ARENA_PLAN && !getenv("BONSAI_ARENA_MB")) {
+        u64 left = ARENA_PLAN > ARENA_REQ - n ? ARENA_PLAN - (ARENA_REQ - n) : 0;   // still to come, this one included
+        left += 4u << 20;                                                          // a little room for first-fit gaps
+        if (left < size) size = left;
+    }
+    if (size < n) size = n;
+    size = (size + 0x1fffff) & ~0x1fffffull;
     u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL);
     if (!va && size > n) { size = (n + 0x1fffff) & ~0x1fffffull; va = gpu_alloc(size, 0, 0, 0, 0, NULL); }   // the last free VRAM
     if (!va) DIE("vram arena alloc of %llu MiB failed (%d arenas, %llu MiB so far)", (unsigned long long)(size >> 20), NARENA,
@@ -104,6 +115,7 @@ static mat_t alloc_mat(u32 rows, u32 K) {
 // dropped from the process once uploaded (MADV_DONTNEED: clean file pages, a later read refaults them).
 // BONSAI_LIGHT_UPLOAD=0 restores the plain mmap reads. UP_T_CPU / UP_T_GPU split the upload time.
 static int LIGHT = 1; static double UP_T_CPU, UP_T_GPU;
+static u64 PREFETCH = 64u << 20;   // BONSAI_PREFETCH_MB: read-ahead window (first run: 2 chunks ahead within a tensor, 149 s vs 124 s plain)
 static void gg_advise(const u8 *p, u64 n, int adv) {
     if (!LIGHT || !n) return;
     uintptr_t pg = 4096, a = (uintptr_t)p, b = a + n;
@@ -127,7 +139,7 @@ static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
     gg_advise(src, (2 * chunk < rows ? 2 * chunk : rows) * rb, MADV_WILLNEED);   // the first two chunks
     for (u64 r = 0; r < rows; r += chunk) {   // rb is a multiple of 16 (K % 512 == 0)
         u64 n = rows - r < chunk ? rows - r : chunk;
-        if (r + 2 * chunk < rows) { u64 r2 = r + 2 * chunk, n2 = rows - r2 < chunk ? rows - r2 : chunk; gg_advise(src + r2 * rb, n2 * rb, MADV_WILLNEED); }
+        gg_advise(src + r * rb, PREFETCH, MADV_WILLNEED);   // the next PREFETCH bytes of the FILE (runs into the following tensors)
         double t0 = now_s();
         for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
         double t1 = now_s();
@@ -226,6 +238,7 @@ int main(int argc, char **argv) {
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 1024;
     gguf_open(argv[1]);
     if (getenv("BONSAI_LIGHT_UPLOAD")) LIGHT = atoi(getenv("BONSAI_LIGHT_UPLOAD")) != 0;
+    if (getenv("BONSAI_PREFETCH_MB")) PREFETCH = strtoull(getenv("BONSAI_PREFETCH_MB"), NULL, 10) << 20;
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
 #define H_(k, d) kv_num("qwen35." k, d)
     u32 L = H_("block_count", 0), D = H_("embedding_length", 0), F = H_("feed_forward_length", 0), H = H_("attention.head_count", 0),
@@ -242,6 +255,18 @@ int main(int argc, char **argv) {
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
     if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
+    if (WT == PTQ1_TYPE) {   // arena plan: every PTQ1_0 matrix of the trunk, the head (a copy of the tied embedding), the embedding if in VRAM
+        u32 nl = kv_num("qwen35.block_count", 0) - kv_num("qwen35.nextn_predict_layers", 0);
+        for (int i = 0; i < GN; i++) {
+            gt_t *t = &GT[i]; int lay = -1;
+            if (t->type != PTQ1_TYPE) continue;
+            if (!strncmp(t->name, "blk.", 4)) { lay = atoi(t->name + 4); if (lay >= (int)nl) continue; }   // nextn layer: not in the arenas
+            if (!strcmp(t->name, "token_embd.weight") && !getenv("BONSAI_EMB_VRAM")) continue;
+            ARENA_PLAN += (t->ne[1] * (t->ne[0] / 128) * PTQ1_BLOCK_BYTES + 255) & ~255ull;
+        }
+        if (!gt("output.weight", 0)) ARENA_PLAN += (emb->ne[1] * (emb->ne[0] / 128) * PTQ1_BLOCK_BYTES + 255) & ~255ull;   // tied head copy
+        printf("[bonsai] arena plan: %.1f MiB of PTQ1_0 matrices\n", ARENA_PLAN / 1048576.0);
+    }
     if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 8192u || D % 32 || F % 32)
         DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----

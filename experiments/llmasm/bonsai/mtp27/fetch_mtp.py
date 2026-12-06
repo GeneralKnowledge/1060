@@ -31,6 +31,18 @@ def http(url, rng=None, tries=5):
             print(f"  retry {i + 1} after {e}", flush=True)
             time.sleep(2 ** i)
 
+def write_st(dst, tensors):   # one safetensors file from {name: (dtype, shape, bytes)}
+    hj, off = {}, 0
+    for k, (dt, shp, data) in tensors.items():
+        hj[k] = {"dtype": dt, "shape": shp, "data_offsets": [off, off + len(data)]}; off += len(data)
+    hb = json.dumps(hj, separators=(",", ":")).encode()
+    hb += b" " * ((8 - len(hb) % 8) % 8)
+    with open(dst + ".part", "wb") as f:
+        f.write(struct.pack("<Q", len(hb))); f.write(hb)
+        for k, (dt, shp, data) in tensors.items():
+            f.write(data)
+    os.replace(dst + ".part", dst)
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
@@ -39,13 +51,28 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     dst, meta_path = os.path.join(a.out, "mtp.safetensors"), os.path.join(a.out, "mtp.json")
-    if os.path.exists(dst) and os.path.exists(meta_path):
-        print(f"already fetched: {dst}"); return 0
+    refdst = os.path.join(a.out, "trunk_ref.safetensors")
+    if os.path.exists(dst) and os.path.exists(meta_path) and os.path.exists(refdst):
+        print(f"already fetched: {dst}, {refdst}"); return 0
+    if os.path.exists(meta_path):   # pin the revision of the earlier fetch
+        a.revision = json.load(open(meta_path)).get("revision", a.revision)
     base = f"https://huggingface.co/{a.repo}/resolve/{a.revision}/"
     t0 = time.time()
     idx_raw, hdrs = http(base + "model.safetensors.index.json")
     sha = hdrs.get("X-Repo-Commit") or hdrs.get("x-repo-commit") or a.revision
     wm = json.loads(idx_raw)["weight_map"]
+    # trunk reference norms (a few KB): the checkpoint's own layer-3 norms, to compare with the Bonsai GGUF's
+    # blk.3 norms and so decide the norm convention exactly (graft_gguf.py --ref)
+    if not os.path.exists(refdst):
+        want = [k for k in wm if "mtp" not in k and (k.endswith("layers.3.self_attn.q_norm.weight") or k.endswith("layers.3.self_attn.k_norm.weight")
+                or k.endswith("layers.3.input_layernorm.weight") or k.endswith("layers.3.post_attention_layernorm.weight"))]
+        rt = {}
+        for k in want:
+            url = base + wm[k]; n = struct.unpack("<Q", http(url, (0, 7))[0])[0]; hdr = json.loads(http(url, (8, 8 + n - 1))[0])
+            b0, b1 = hdr[k]["data_offsets"]; rt[k] = (hdr[k]["dtype"], hdr[k]["shape"], http(url, (8 + n + b0, 8 + n + b1 - 1))[0])
+        write_st(refdst, rt); print(f"trunk reference norms: {sorted(rt)} -> {refdst}")
+    if os.path.exists(dst) and os.path.exists(meta_path):
+        print(f"already fetched: {dst}"); return 0
     mtp = sorted(k for k in wm if ".mtp." in "." + k or k.startswith("mtp."))
     if not mtp:
         print("no mtp.* tensors in the index; first keys:", list(wm)[:5]); return 1
@@ -66,17 +93,7 @@ def main():
             tensors[k] = (info["dtype"], info["shape"], data)
             total += len(data)
             print(f"  {k:60s} {info['dtype']} {info['shape']}  {len(data) / 1e6:8.1f} MB  {len(data) / 1e6 / max(time.time() - t1, 1e-3):6.1f} MB/s", flush=True)
-    # write one safetensors file
-    hj, off = {}, 0
-    for k, (dt, shp, data) in tensors.items():
-        hj[k] = {"dtype": dt, "shape": shp, "data_offsets": [off, off + len(data)]}; off += len(data)
-    hb = json.dumps(hj, separators=(",", ":")).encode()
-    hb += b" " * ((8 - len(hb) % 8) % 8)
-    with open(dst + ".part", "wb") as f:
-        f.write(struct.pack("<Q", len(hb))); f.write(hb)
-        for k, (dt, shp, data) in tensors.items():
-            f.write(data)
-    os.replace(dst + ".part", dst)
+    write_st(dst, tensors)
     json.dump({"repo": a.repo, "revision": sha, "tensors": len(tensors), "bytes": total,
                "seconds": round(time.time() - t0, 1)}, open(meta_path, "w"), indent=1)
     print(f"wrote {dst}: {total / 1e9:.2f} GB in {time.time() - t0:.0f} s")

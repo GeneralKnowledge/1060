@@ -81,6 +81,16 @@ def read_safetensors(path):
         out[k[k.index("mtp."):]] = a.reshape(v["shape"])
     return out
 
+def read_safetensors_any(path):   # {full name: float32 array}
+    f = open(path, "rb"); n = struct.unpack("<Q", f.read(8))[0]; h = json.loads(f.read(n)); base = 8 + n; out = {}
+    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    for k, v in h.items():
+        if k == "__metadata__": continue
+        raw = m[base + v["data_offsets"][0]:base + v["data_offsets"][1]]
+        out[k] = ((np.frombuffer(raw, np.uint16).astype(np.uint32) << 16).view(np.float32) if v["dtype"] == "BF16"
+                  else np.frombuffer(raw, np.float16 if v["dtype"] == "F16" else np.float32).astype(np.float32))
+    return out
+
 def q8_0(w):   # ggml quantize_row_q8_0_ref: d = amax / 127, q = roundf(x / d)
     x = w.reshape(-1, 32).astype(np.float32)
     amax = np.abs(x).max(axis=1); d = amax / 127.0
@@ -92,6 +102,8 @@ def q8_0(w):   # ggml quantize_row_q8_0_ref: d = amax / 127, q = roundf(x / d)
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("gguf"); ap.add_argument("mtp"); ap.add_argument("out"); ap.add_argument("--ref9b")
+    ap.add_argument("--ref", help="trunk_ref.safetensors (fetch_mtp.py): the checkpoint's own layer-3 norms, to decide the norm convention exactly")
+    ap.add_argument("--fix-norms", action="store_true", help="OUT exists: rewrite only its MTP norm tensors in place (seconds, no 6 GB copy)")
     a = ap.parse_args(); t0 = time.time()
     R = Reader(a.gguf); arch = R.get("general.architecture"); L = R.get(f"{arch}.block_count")
     assert arch == "qwen35", arch
@@ -133,7 +145,19 @@ def main():
     # norm convention: compare with the trunk's own q_norm (same role, GGUF convention)
     tq = R.f32(f"blk.{al}.attn_q_norm.weight"); hq = W[P + "self_attn.q_norm.weight"].ravel()
     add1 = abs(float(hq.mean()) + 1 - float(tq.mean())) < abs(float(hq.mean()) - float(tq.mean()))
-    print(f"norm convention: trunk blk.{al}.attn_q_norm mean {tq.mean():.3f}, checkpoint q_norm mean {hq.mean():.3f} -> {'adding 1 (zero-centred)' if add1 else 'used as is'}")
+    how = f"trunk blk.{al}.attn_q_norm mean {tq.mean():.3f} vs MTP q_norm mean {hq.mean():.3f} (weak: different layers)"
+    if a.ref:   # exact: the same trunk tensors in both files
+        Rf = read_safetensors_any(a.ref); d0 = d1 = 0.0; parts = []
+        for suf, g in (("layers.3.self_attn.q_norm.weight", "blk.3.attn_q_norm.weight"), ("layers.3.self_attn.k_norm.weight", "blk.3.attn_k_norm.weight"),
+                       ("layers.3.input_layernorm.weight", "blk.3.attn_norm.weight"), ("layers.3.post_attention_layernorm.weight", "blk.3.post_attention_norm.weight")):
+            k = next((k for k in Rf if k.endswith(suf)), None)
+            if k is None or R.tensor(g) is None: continue
+            h = Rf[k].ravel(); gg = R.f32(g)
+            e0, e1 = float(np.abs(gg - h).mean()), float(np.abs(gg - (h + 1)).mean()); d0 += e0; d1 += e1
+            parts.append(f"{g}: |gguf - ckpt| {e0:.4f}, |gguf - (ckpt + 1)| {e1:.4f}")
+        if parts:
+            add1 = d1 < d0; how = "exact check on the trunk's layer-3 norms: " + "; ".join(parts)
+    print(f"norm convention: {how} -> {'adding 1 (zero-centred)' if add1 else 'used as is'}")
     if a.ref9b:   # PrismML's 9B MTP file: same nextn tensor names / keys?
         R9 = Reader(a.ref9b); L9 = R9.get("qwen35.block_count"); n9 = R9.get("qwen35.nextn_predict_layers"); m9 = L9 - n9
         s9 = {t["name"][len(f"blk.{m9}."):]: t["type"] for t in R9.tensors if t["name"].startswith(f"blk.{m9}.")}
@@ -150,6 +174,16 @@ def main():
             v = w.astype(np.float32).ravel() + (1.0 if add1 else 0.0); new.append((g, [v.size], T_F32, v.tobytes()))
         else:
             rows, K = w.shape; new.append((g, [K, rows], T_Q8_0, q8_0(w)))
+    if a.fix_norms:   # rewrite the norm tensors of an existing graft in place
+        O = Reader(a.out); n_fixed = 0
+        with open(a.out, "r+b") as f:
+            for g, ne, ty, data in new:
+                if ty != T_F32: continue
+                t = O.tensor(g)
+                if t is None or t["type"] != T_F32 or int(np.prod(t["ne"])) * 4 != len(data): raise SystemExit(f"{a.out}: {g} missing or different")
+                f.seek(O.data + t["off"]); f.write(data); n_fixed += 1
+        print(f"rewrote {n_fixed} norm tensors of {a.out} in place ({'+1' if add1 else 'as is'}) in {time.time() - t0:.0f} s")
+        return 0
     # KV: block_count + 1, nextn_predict_layers 1; per-layer arrays of length L get one more element (copy of the last)
     kvb = []; nkv = 0; changed = []
     for k, t, raw, v in R.kv:

@@ -1,0 +1,12 @@
+  deltanet  layer 22     rel err   0.0071  |x| gpu    76.038 ref    76.015
+  attention layer 23     rel err   0.0069  |x| gpu    91.420 ref    91.391
+  deltanet  layer 24     rel err   0.0068  |x| gpu    99.125 ref    99.063
+  deltanet  layer 25     rel err   0.0067  |x| gpu   111.467 ref   111.386
+  deltanet  layer 26     rel err   0.0066  |x| gpu   127.290 ref   127.149
+  attention layer 27     rel err   0.0069  |x| gpu   137.426 ref   137.278
+  deltanet  layer 28     rel err   0.0067  |x| gpu   152.060 ref   151.937
+  deltanet  layer 29     rel err   0.0067  |x| gpu   170.447 ref   170.350
+  deltanet  layer 30     rel err   0.0068  |x| gpu   188.832 ref   188.758
+  attention layer 31     rel err   0.0059  |x| gpu   314.038 ref   313.317
+worst layer rel err 0.0083 (tolerance 0.01)
+LAYERS OK

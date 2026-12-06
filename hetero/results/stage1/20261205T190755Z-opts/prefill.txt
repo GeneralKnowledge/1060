@@ -1,0 +1,5 @@
+[bonsai] T=1: 256 passes in 4712.09 ms = 18.41 ms per pass, 18.41 ms per token (54.3 tok/s)
+[bonsai] T=2: 128 passes in 2635.17 ms = 20.59 ms per pass, 10.29 ms per token (97.1 tok/s)
+[bonsai] T=4: 64 passes in 2309.14 ms = 36.08 ms per pass, 9.02 ms per token (110.9 tok/s)
+T=2: argmax at all 256 positions identical to T=1
+T=4: argmax at all 256 positions identical to T=1

@@ -6,7 +6,7 @@ the recurrent state (conv window + delta-net state) and a KV cache for the atten
     python3 ref_qwen35.py MODEL.gguf 9707,11,1879,0 [n_gen=8]
 
 Used to validate our understanding of the model (and later our GPU kernels) before writing any
-kernel. Supports F32, F16, Q8_0, Q2_0 tensors and prism.hadamard v1/v2 folded weights:
+kernel. Supports F32, F16, BF16, Q8_0, Q2_0, PTQ1_0 tensors and prism.hadamard v1/v2 folded weights:
   folded W_f = W*D*H, so W @ x = W_f @ (H (s * P(x))): P = GDN value-head regroup (ssm_out only,
   prism.hadamard.gdn_v_grouped), s = sign vector for the input width, H = normalized Walsh-Hadamard
   per block_size block. The token embedding stores rotated rows: e = s * (H z).
@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from check_ref import read_gguf  # noqa: E402
 
 Q2_0 = 42
+PTQ1_0 = 143   # PrismML: 128 ternary weights in 28 bytes (5 trits/byte x 24 + 4 trits/byte x 2, fp16 d)
+BF16 = 30
 
 
 class Model:
@@ -53,6 +55,23 @@ class Model:
             # element j of a block: byte j/4, bits 2*(j%4): 00=-1, 01=0, 10=+1, 11=+2
             q = np.stack([(qs >> (2 * s)) & 3 for s in range(4)], axis=2).reshape(nb, 64).astype(np.float32) - 1.0
             a = (q * d).reshape(-1)
+        elif typ == PTQ1_0:
+            nb = n // 128
+            raw = np.frombuffer(self.buf, np.uint8, nb * 28, off + r0 * (K // 128) * 28).reshape(nb, 28)
+            d = raw[:, 26:28].copy().view(np.float16).astype(np.float32)
+            q = np.empty((nb, 128), np.float32)
+            v = raw[:, :26].astype(np.uint16)
+            for t in range(5):   # trit = (v * 3) >> 8 per step, v = (v * 3) & 0xff
+                v = v * 3
+                tr = (v >> 8).astype(np.float32) - 1.0
+                v = v & 0xFF
+                q[:, t * 16:(t + 1) * 16] = tr[:, 0:16]
+                q[:, 80 + t * 8:80 + (t + 1) * 8] = tr[:, 16:24]
+                if t < 4:
+                    q[:, 120 + 2 * t:122 + 2 * t] = tr[:, 24:26]
+            a = (q * d).reshape(-1)
+        elif typ == BF16:
+            a = (np.frombuffer(self.buf, np.uint16, n, off + r0 * K * 2).astype(np.uint32) << 16).view(np.float32)
         else:
             raise SystemExit(f"{name}: tensor type {typ} not supported yet")
         if len(ne) == 1:

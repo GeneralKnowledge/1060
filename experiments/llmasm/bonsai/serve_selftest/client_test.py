@@ -1,0 +1,54 @@
+import json, sys, urllib.request, random
+U = "http://127.0.0.1:%s" % sys.argv[1]
+def post(path, body, raw=False):
+    r = urllib.request.urlopen(urllib.request.Request(U + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}), timeout=60)
+    return r.read() if raw else json.loads(r.read())
+ok = True
+def check(name, cond, info=""):
+    global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name, info if not cond else "")
+urllib.request.urlopen(U + "/health").read()
+urllib.request.urlopen(U + "/v1/models").read()
+random.seed(3)
+alpha = "ab cd\n\t é中文😀<|im_end|>{\"x\": 1}  "
+for i in range(50):
+    s = "".join(random.choice(alpha) for _ in range(30))
+    t = post("/tokenize", {"content": s})["tokens"]
+    d = post("/detokenize", {"tokens": t})["content"]
+    if d != s: check("roundtrip", False, repr((s, d))); break
+else: check("tokenize/detokenize roundtrip x50", True)
+msgs = [{"role": "user", "content": "hi"}]
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
+c = r["choices"][0]
+check("greedy content", c["message"]["content"] == "Hello, world! This is the test.", repr(c))
+check("finish stop", c["finish_reason"] == "stop", c["finish_reason"])
+check("timings", all(k in r["timings"] for k in ("prompt_n", "predicted_n", "predicted_ms", "prompt_ms", "draft_n", "draft_n_accepted")), r.get("timings"))
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "stop": ["world"], "chat_template_kwargs": {"enable_thinking": False}})
+check("stop string", r["choices"][0]["message"]["content"] == "Hello, ", repr(r["choices"][0]))
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "max_tokens": 3, "chat_template_kwargs": {"enable_thinking": False}})
+check("max_tokens", r["choices"][0]["finish_reason"] == "length" and r["usage"]["completion_tokens"] == 3, repr(r["choices"][0]) + str(r["usage"]))
+raw = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "stream": True, "chat_template_kwargs": {"enable_thinking": False}}, raw=True).decode()
+deltas = [json.loads(l[6:]) for l in raw.split("\n") if l.startswith("data: {")]
+txt = "".join(d["choices"][0]["delta"].get("content", "") for d in deltas)
+check("stream", txt == "Hello, world! This is the test." and raw.strip().endswith("[DONE]") and deltas[-1]["choices"][0]["finish_reason"] == "stop", repr(txt))
+raw = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "stream": True, "stop": ["is the"], "chat_template_kwargs": {"enable_thinking": False}}, raw=True).decode()
+txt = "".join(json.loads(l[6:])["choices"][0]["delta"].get("content", "") for l in raw.split("\n") if l.startswith("data: {"))
+check("stream + stop string", txt == "Hello, world! This ", repr(txt))
+SCHEMA = {"type": "object", "properties": {"thought": {"type": "string", "maxLength": 400}, "action": {"enum": ["write", "read", "run", "test", "done"]},
+          "path": {"type": "string", "maxLength": 160}, "content": {"type": "string"}}, "required": ["thought", "action", "path", "content"]}
+jm = [{"role": "user", "content": "answer in json"}]
+for temp in (0, 0.7, 1.5):
+    r = post("/v1/chat/completions", {"messages": jm, "temperature": temp, "seed": 1, "max_tokens": 300, "chat_template_kwargs": {"enable_thinking": False},
+                                      "response_format": {"type": "json_schema", "json_schema": {"name": "a", "schema": SCHEMA}}})
+    c = r["choices"][0]["message"]["content"]
+    fr = r["choices"][0]["finish_reason"]
+    try: o = json.loads(c); good = set(o) == set(SCHEMA["properties"]) and o["action"] in SCHEMA["properties"]["action"]["enum"] and len(o["thought"]) <= 400
+    except Exception as e: good = fr == "length" and temp > 1
+
+    check(f"json schema, temperature {temp}", good, repr(c))
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0.8, "seed": 7, "chat_template_kwargs": {"enable_thinking": False}})
+check("sampled", len(r["choices"][0]["message"]["content"]) > 0, repr(r["choices"][0]))
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0})
+check("thinking split", "reasoning_content" in r["choices"][0]["message"], repr(r["choices"][0]))
+p = post("/apply-template", {"messages": msgs, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
+check("template", p.endswith("<think>\n\n</think>\n\n"), repr(p))
+print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

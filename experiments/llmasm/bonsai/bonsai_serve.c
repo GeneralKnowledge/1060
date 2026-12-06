@@ -476,15 +476,19 @@ static void cmd_gen(char *args) {
         if (!t_first) t_first = now_s();
         if (pb >= np) { drafted += T - 1; accepted += k - 1; }
         // generated tokens: column c's pick is the token at position pb + c + 1
-        int o = snprintf(obuf, sizeof obuf, "T"); int stop = 0;
+        int o = snprintf(obuf, sizeof obuf, "T"); int stop = 0; u32 c_last = 0;
         for (u32 c = 0; c < k; c++) {
             u32 t = info[4 + c];
             seq[pb + c + 1] = t;
-            if (ngen < max_new && !stop) { o += snprintf(obuf + o, sizeof obuf - o, " %u", t); ngen++; if (is_stop(t, stops, ns)) stop = 1; }
+            if (ngen < max_new && !stop) { o += snprintf(obuf + o, sizeof obuf - o, " %u", t); ngen++; c_last = c; if (is_stop(t, stops, ns)) stop = 1; }
         }
         puts(obuf); fflush(stdout);
-        if (stop) { reason = "stop"; break; }
-        if (ngen >= max_new) { reason = "length"; break; }
+        if (stop || ngen >= max_new) {
+            // keep the cache exactly "prompt + emitted tokens": drop accepted columns after the last emitted
+            // one (the state after column c is still in ring slot rb + 1 + c), so the next turn can continue it
+            live_n = pb + c_last + 1; ring = (rb + 1 + c_last) % NRING;
+            reason = stop ? "stop" : "length"; break;
+        }
         if (mode == 'G') { char *ln = line_get(0); if (ln) { if (!strncmp(ln, "STOP", 4)) { reason = "stop"; break; } printf("ERR only STOP during GEN G\n"); } }
     }
     double t1 = now_s();

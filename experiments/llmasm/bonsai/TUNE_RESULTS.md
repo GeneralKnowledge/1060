@@ -12,6 +12,7 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 3 | 5f509f4 (20:27Z), `SKIP_BENCH=1 PHASES=B` | build, sass, tune_test, tune_check all PASS | attention checks to 60K, interleaved A/B |
 | 4 | 864b02e, q2_bench `NO_GEMM=1` | ALL OK | restructured decode mat-vec probe |
 | 5 | 640776d, `PHASES=AH A_ONLY=hb` | build, sass, tune_check PASS | hb toggle end to end |
+| 6 | 9237a59, `PHASES=AM A_ONLY=pick` | build, sass, tune_check PASS, no faults | MTP draft head on the picked column |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -86,6 +87,27 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
 | Decode after 16000 tokens (tok/s) | 5 | 46.22 | 54.24 | 1.172x |
 | Time to first token, 30000 tokens (s) | 3 | 227.63 | 149.39 | 1.522x (1.519-1.524) |
 | Decode after 30000 tokens (tok/s) | 3 | 36.02 | 42.86 | 1.190x |
+
+## MTP tail: draft head on the picked column (`BONSAI_MTP_PICK`, run 6)
+
+- **Profile (decode after 2K tokens, ND 2):** trunk 24.8 ms, main head 2.6 ms, MTP tail 8.1 ms per step. The two draft-head
+  launches (`k_q2c3_argm` 2.6 ms, `k_q2c1_argm` 1.7 ms) were 53% of the tail and already at the bandwidth ceiling (~171 GB/s); the Q8_0 MTP
+  layer mat-vecs were about 40%.
+- **Change:** the accept count is known before the tail, so `k_pick_q` copies the accepted column's activations into column 0 and the draft
+  head runs on one column instead of T. Only that column's draft is ever used, so the output and the drafts are the same by construction.
+- **Correctness:** 13/13 exact, 0 near-tie, 0 genuine. Drafts accepted 342/560 on both paths.
+- **Speed (5 interleaved rounds, paired medians):**
+
+  | | all columns | picked column | speed-up |
+  |---|---|---|---|
+  | ND 2, decode short prompt (tok/s) | 59.91 | 61.79 | 1.031x |
+  | ND 2, decode after 2048 tokens (tok/s) | 71.99 | 74.30 | 1.031x |
+  | ND 2, time to first token 2048 | | | 1.000x |
+  | ND 1, decode short prompt (tok/s) | 73.00 | 73.79 | 1.011x |
+  | ND 1, decode after 2048 tokens (tok/s) | 74.51 | 75.30 | 1.010x |
+  | ND 1, time to first token 2048 | | | 1.001x |
+
+- **Default since this run:** `BONSAI_MTP_PICK=1` (identical output). `BONSAI_MTP_PICK=0` restores the all-columns head.
 
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 

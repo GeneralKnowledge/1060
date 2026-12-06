@@ -293,3 +293,137 @@ extern "C" __global__ void __launch_bounds__(512) k_delta_pf2(const State *st, u
     #pragma unroll
     for (int ii = 0; ii < 32; ii++) Sh[(g * 32 + ii) * HK + j] = sr[ii];
 }
+
+// ---- prep v3 for prefill (B = chunk = 4096 only): RMSNorm / swiglu, signs, the 4096-point Hadamard as
+// 64 x 64 (row FWHTs, then column FWHTs with shuffles on a padded [64][65] tile, instead of the
+// 64-term sums per output of prep2_body), int8 quantisation. 2026-12-06 profile: k_prep_cols2 with
+// G = 1 was ~10% of a 16-token pass. Same arguments as k_prep_cols2 (G ignored); grid (n / 4096, T),
+// block 1024. Natural (Sylvester) order, the same transform as prep2_body.
+__device__ __forceinline__ void fwht64_lane(float &a, float &b, int lane) {   // a = element lane, b = lane + 32
+    float a2 = a + b, b2 = a - b; a = a2; b = b2;
+    #pragma unroll
+    for (int h = 16; h > 0; h >>= 1) {
+        float pa = __shfl_xor_sync(0xffffffffu, a, h), pb = __shfl_xor_sync(0xffffffffu, b, h);
+        a = (lane & h) ? pa - a : a + pa;
+        b = (lane & h) ? pb - b : b + pb;
+    }
+}
+extern "C" __global__ void __launch_bounds__(1024) k_prep_cols3(const float *x, int in_stride, const float *w, const float *signs,
+        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G) {
+    __shared__ float s[64 * 65];
+    __shared__ float red[32];
+    int c = blockIdx.y;
+    x += (size_t)c * in_stride; xq += (size_t)c * n; xf += (size_t)c * (n / 32); if (hn) hn += (size_t)c * n;
+    int c0 = blockIdx.x * 4096, t = threadIdx.x, lane = t & 31, warp = t >> 5;
+    float v[4], ss = 0.f;
+    #pragma unroll
+    for (int u = 0; u < 4; u++) {
+        int i = t + u * 1024;
+        if (swiglu) { float gt = x[c0 + i], up = x[n + c0 + i]; v[u] = gt / (1.f + __expf(-gt)) * up; }
+        else v[u] = x[c0 + i];
+        ss += v[u] * v[u];
+    }
+    float r = 1.f;
+    if (w) r = rsqrtf(block_sum(ss, red) / n + eps);
+    #pragma unroll
+    for (int u = 0; u < 4; u++) {
+        int i = t + u * 1024;
+        float a = v[u];
+        if (w) { a = a * r * w[c0 + i]; if (hn) hn[c0 + i] = a; }
+        if (signs) a *= signs[c0 + i];
+        s[(i >> 6) * 65 + (i & 63)] = a;
+    }
+    __syncthreads();
+    for (int row = warp; row < 64; row += 32) {        // rows: 64 contiguous elements
+        float a = s[row * 65 + lane], b = s[row * 65 + 32 + lane];
+        fwht64_lane(a, b, lane);
+        s[row * 65 + lane] = a; s[row * 65 + 32 + lane] = b;
+    }
+    __syncthreads();
+    for (int col = warp; col < 64; col += 32) {        // columns: stride 65, conflict-free
+        float a = s[lane * 65 + col], b = s[(lane + 32) * 65 + col];
+        fwht64_lane(a, b, lane);
+        s[lane * 65 + col] = a; s[(lane + 32) * 65 + col] = b;
+    }
+    __syncthreads();
+    const float scale = 1.f / 64.f;                    // rsqrt(4096)
+    #pragma unroll
+    for (int u = 0; u < 4; u++) {                      // whole warps: 32 consecutive outputs per warp
+        int o = t + u * 1024;
+        quant_store(s[(o >> 6) * 65 + (o & 63)] * scale, c0 + o, xq, xf);
+    }
+}
+
+// ---- DeltaNet v3 for prefill: each head's value columns split over 4 CTAs (grid NVH * 4, block 128),
+// state slice [128 k][32 v] in registers (thread = k-group g of 32 x value column j), so a 16-token pass
+// keeps 4x more SMs busy than k_delta_pf2 (32 CTAs of 512). The state-free per-token work (beta, decay,
+// q / k norms) is computed by every CTA of the head, one warp per 4 tokens. Writes o un-normalised to
+// out at the head's destination slot; k_gnorm_pf then applies RMSNorm * nw * silu(z) in place.
+extern "C" __global__ void __launch_bounds__(128) k_delta_pf3(const State *st, unsigned long long slot_stride, const float *conv, int CC, const float *hn,
+        const float *wb, const float *wa, const float *dt_bias, const float *ssm_a, float *S, const float *zbase,
+        int z_stride, const float *nw, float *out, int D, int nk, int grouped, float eps, int T) {
+    __shared__ float sq[16][128], sk[16][128], redA[4][32], redB[4][32], sbeta[16], seg[16];
+    const int HK = 128;
+    int h = blockIdx.x >> 2, vq = blockIdx.x & 3, t = threadIdx.x, nvh = gridDim.x >> 2;
+    int kh = h % nk, jl = t & 31, g = t >> 5, j = vq * 32 + jl, lane = t & 31, warp = t >> 5;
+    int DIN = nvh * HK;
+    if (st) S += (size_t)st->ring * slot_stride;
+    float *Sh = S + (size_t)h * HK * HK;
+    float sr[32];
+    #pragma unroll
+    for (int ii = 0; ii < 32; ii++) sr[ii] = Sh[(g * 32 + ii) * HK + j];
+    for (int c = warp; c < T && c < 16; c += 4) {
+        const float *cv = conv + (size_t)c * CC, *hc = hn + (size_t)c * D;
+        float pb = 0.f, pa = 0.f;
+        for (int i = lane; i < D; i += 32) { float v = hc[i]; pb += v * wb[(size_t)h * D + i]; pa += v * wa[(size_t)h * D + i]; }
+        pb = warp_sum(pb); pa = warp_sum(pa);
+        float qv[4], kv[4], qs2 = 0.f, ks2 = 0.f;
+        #pragma unroll
+        for (int u = 0; u < 4; u++) { qv[u] = cv[kh * HK + lane + 32 * u]; kv[u] = cv[nk * HK + kh * HK + lane + 32 * u]; qs2 += qv[u] * qv[u]; ks2 += kv[u] * kv[u]; }
+        qs2 = warp_sum(qs2); ks2 = warp_sum(ks2);
+        float rq = rsqrtf(qs2 + eps) * rsqrtf((float)HK), rk = rsqrtf(ks2 + eps);
+        #pragma unroll
+        for (int u = 0; u < 4; u++) { sq[c][lane + 32 * u] = qv[u] * rq; sk[c][lane + 32 * u] = kv[u] * rk; }
+        if (lane == 0) {
+            float a = pa + dt_bias[h];
+            float sp = a > 20.f ? a : log1pf(__expf(a));
+            sbeta[c] = 1.f / (1.f + __expf(-pb)); seg[c] = __expf(sp * ssm_a[h]);
+        }
+    }
+    __syncthreads();
+    int dst = grouped ? kh * (nvh / nk) + h / nk : h;
+    for (int c = 0; c < T; c++) {
+        const float *cv = conv + (size_t)c * CC;
+        float eg = seg[c], beta = sbeta[c];
+        float vj = cv[2 * nk * HK + h * HK + j];
+        float part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { sr[ii] *= eg; part += sk[c][g * 32 + ii] * sr[ii]; }
+        redA[g][jl] = part;
+        __syncthreads();
+        float delta = (vj - (redA[0][jl] + redA[1][jl] + redA[2][jl] + redA[3][jl])) * beta;
+        part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { int i = g * 32 + ii; sr[ii] += sk[c][i] * delta; part += sq[c][i] * sr[ii]; }
+        redB[g][jl] = part;
+        __syncthreads();
+        if (g == 0) out[(size_t)c * DIN + dst * HK + j] = redB[0][jl] + redB[1][jl] + redB[2][jl] + redB[3][jl];
+    }
+    #pragma unroll
+    for (int ii = 0; ii < 32; ii++) Sh[(g * 32 + ii) * HK + j] = sr[ii];
+}
+// gated RMSNorm of k_delta_pf3's output, in place: grid (NVH, T), block 128
+extern "C" __global__ void __launch_bounds__(128) k_gnorm_pf(const float *zbase, int z_stride, const float *nw, float *out,
+        int nk, int grouped, float eps) {
+    __shared__ float r4[4];
+    const int HK = 128;
+    int h = blockIdx.x, c = blockIdx.y, nvh = gridDim.x, j = threadIdx.x, kh = h % nk;
+    int DIN = nvh * HK, dst = grouped ? kh * (nvh / nk) + h / nk : h;
+    float *o = out + (size_t)c * DIN + dst * HK;
+    float v = o[j], s2 = warp_sum(v * v);
+    if ((j & 31) == 0) r4[j >> 5] = s2;
+    __syncthreads();
+    float os2 = r4[0] + r4[1] + r4[2] + r4[3];
+    float zz = zbase[(size_t)c * z_stride + h * HK + j];
+    o[j] = v * rsqrtf(os2 / HK + eps) * nw[j] * (zz / (1.f + __expf(-zz)));
+}

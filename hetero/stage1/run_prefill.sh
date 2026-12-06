@@ -61,11 +61,11 @@ rm -f "$OUT"/d_*.bin
 for PN in rep var; do
   [ $PN = rep ] && P=$PREP256 || P=$PVAR256
   say "== 3$([ $PN = rep ] && echo a || echo b). 256-token $([ $PN = rep ] && echo repetitive || echo varied) prompt; median of runs 2-3"
-  CFGS="tok pf8 pf16 pf16_delta1 pf16_w1 pf16_w2 pf16_g8 pf16_nogemm"; [ $PN = var ] && CFGS="tok pf16 pf16_delta1 pf16_w1"
+  CFGS="tok pf8 pf16 pf16_delta2 pf16_prep2 pf16_old pf16_nogemm"; [ $PN = var ] && CFGS="tok pf16 pf16_delta2 pf16_prep2"
   for cfg in $CFGS; do
     case $cfg in tok) E="BONSAI_PREFILL=0";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";;
-      pf16_delta1) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA1=1";; pf16_w1) E="BONSAI_PREFILL=16 BONSAI_PF_WR=1";; pf16_w2) E="BONSAI_PREFILL=16 BONSAI_PF_WR=2";;
-      pf16_g8) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=8";;
+      pf16_delta2) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA=2";; pf16_prep2) E="BONSAI_PREFILL=16 BONSAI_PF_PREP=2";;
+      pf16_old) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA=2 BONSAI_PF_PREP=2";;
       pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
     log="$OUT/${PN}_$cfg.log"
     env $E BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P" 64 1024 > "$log" 2>&1; rc=$?

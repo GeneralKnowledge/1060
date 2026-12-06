@@ -24,7 +24,8 @@ typedef struct {
     int r4, nogemm;                                    // GEMM choice (r4: 128 rows per CTA, T <= 8), timing-only skip
     int wr;                                            // T > 8: row groups per GEMM CTA (1 = k_q2g16, 2 / 4 = k_q2g16w2 / w4)
     int prep_g;                                        // CTAs per 4096 chunk in the prep (0 = the one-token default)
-    int delta_v1;                                      // 1 = the first k_delta_pf (default k_delta_pf2)
+    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 (0 = 3: value columns over 4 CTAs + k_gnorm_pf)
+    int prep_ver;                                      // 2 = k_prep_cols2, 0 / 3 = k_prep_cols3 where B = chunk = 4096
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -54,6 +55,9 @@ static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_
     if (!ch || (w && ch != n)) DIE("prefill prep for width %u", n);
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, pf_sign(c, n)); P_u64(&p, c->xq); P_u64(&p, c->xf);
     P_u64(&p, w ? hn_out : 0); P_u32(&p, n); P_u32(&p, ch); P_u32(&p, c->HB); P_f32(&p, c->eps); P_u32(&p, swiglu);
+    if (c->prep_ver != 2 && c->HB == 4096 && ch == 4096) {   // 64 x 64 FWHT version (prefill_kernels.cuh)
+        P_u32(&p, 1); return pf_launch("k_prep_cols3", n / ch, T, 1024, 0, &p);
+    }
     u32 g = opt_prep2_g(ch, c->HB);
     if (g && c->prep_g) { u32 R = c->HB / 64; if (R % c->prep_g || (ch / c->prep_g) % 32) DIE("prefill prep: G %d", c->prep_g); g = c->prep_g; }
     if (g) { P_u32(&p, g); return pf_launch("k_prep_cols2", n / ch * g, T, 1024, 0, &p); }
@@ -90,7 +94,13 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             p = (params_t){0}; P_u64(&p, c->ring ? c->st_va : 0); P_u64(&p, c->S_slot_floats); P_u64(&p, c->cv); P_u32(&p, c->CC); P_u64(&p, c->hn);
             P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, c->S0 + ri * c->S_layer_stride);
             P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att); P_u32(&p, c->D); P_u32(&p, c->NKH);
-            P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T); n += pf_launch(c->delta_v1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
+            P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T);
+            if (c->delta_ver == 1 || c->delta_ver == 2) n += pf_launch(c->delta_ver == 1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
+            else {
+                n += pf_launch("k_delta_pf3", c->NVH * 4, 1, 128, 0, &p);
+                p = (params_t){0}; P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att);
+                P_u32(&p, c->NKH); P_u32(&p, c->grouped); P_f32(&p, c->eps); n += pf_launch("k_gnorm_pf", c->NVH, T, 128, 0, &p);
+            }
             n += pf_prep(c, T, c->att, c->DIN, 0, 0, c->DIN, 0);
             ri++;
         } else {

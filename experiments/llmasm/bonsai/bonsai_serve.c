@@ -190,10 +190,12 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 // model-specific tuning (thread "Tune the engine for Bonsai's architecture", 2026-12-06); each has its old path:
 //   BONSAI_SV_PREP=3 (default) decode prep as k_prep_cols3 (64 x 64 FWHT) where chunk = HB = 4096; 1 = k_prep_cols
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
+//   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
+//     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
+//   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
-//   (BONSAI_SV_GEMV=_lb|_lb8, register-capped mat-vecs, was removed: the compiler spilled and the launches faulted)
-static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2; static char SV_GEMV[8];
+static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
@@ -217,14 +219,14 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_GEMV);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_HB && m.rows < 65536 && (!strcmp(kind, "set") || !strcmp(kind, "add")) ? "_hb" : "");
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
 static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
     if (h.rows == m.rows) { gemvc(kind, m, y, Tc); return; }
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_h%s", Tc, kind, SV_GEMV);
+    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_h", Tc, kind);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, h.rows); P_u32(&p, m.K);
     P_u32(&p, h.split); P_u32(&p, h.tail0);
     LA(k, (h.rows + 15) / 16, 1, 128, 0, &p);
@@ -327,6 +329,12 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     gemv8("add", MT.down, xm, Tc);
     prepc(xm, D, MT.shn, D, 0, Tc);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
     if (!sg && ND == 2) kcopy(hnT, hmT, (u64)Tc * D * 4);
+    if (!sg && MTP_PICK && Tc > 1) {   // draft head for the column that will be accepted only (tune_kernels.cuh k_pick_q)
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, xqT); P_u64(&p, xfT); P_u32(&p, D); P_u32(&p, Tc); LA("k_pick_q", 1, 1, 256, 0, &p);
+        gemvch("argm", OUTD, st_va, 1, TW_DRAFT);
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 2); LA("k_sv_accept", 1, 1, 32, 0, &p);
+        return;
+    }
     gemvch("argm", OUTD, st_va, Tc, TW_DRAFT);
     if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 1); LA("k_sv_accept", 1, 1, 32, 0, &p); }
     else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); LA("k_sv_draft2", 1, 1, 32, 0, &p); }
@@ -859,12 +867,12 @@ int main(int argc, char **argv) {
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
-    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2);
-    if (getenv("BONSAI_SV_GEMV") && *getenv("BONSAI_SV_GEMV")) DIE("BONSAI_SV_GEMV was removed (the register-capped mat-vecs spilled)");
+    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
+    { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, decode mat-vec %s%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_GEMV[0] ? SV_GEMV : "default", sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

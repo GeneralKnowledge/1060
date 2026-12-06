@@ -21,9 +21,9 @@
 // changed little, so the loop is not issue bound): WR row groups per CTA. The 8 warps are WR groups of
 // KW = 8 / WR K-warps; each group owns 32 R rows, so the staged activation chunk feeds 32 R WR rows
 // instead of 32 R (activation bytes staged per weight byte: 1/WR). WR = 1 is v2.
-template <int TT, int MODE, int R, int WR, bool SC = false>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
+template <int TT, int MODE, int R, int WR>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
-                                        float *y, int rows, int K, int nc, int nbd = 0, int sbs = 0) {   // SC: see gemv_q2_cols
+                                        float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
     // RC: columns per round of the final cross-warp sum (TT 32, tune thread: the sum goes in two rounds so the
     // buffer stays at 40 KB); smem = max(staging CH*TT bytes + CH/32*TT float2, partials of one round)
@@ -47,8 +47,7 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
     int pp = kw;
     #define GEMM_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) * 2 < nb) { \
         const uint4 *wp = qs + (size_t)rowc[r] * nb + 2 * (P); wn[r][0] = __ldg(wp); wn[r][1] = __ldg(wp + 1); \
-        if (SC) dn[r] = __halves2half2(__ldg(d + (size_t)rowc[r] * nbd + ((2 * (P)) >> sbs)), __ldg(d + (size_t)rowc[r] * nbd + ((2 * (P) + 1) >> sbs))); \
-        else dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
+        dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
     GEMM_LOADW(pp);
     for (int k0 = 0; k0 < K; k0 += CH) {
         int kc = min(CH, K - k0);
@@ -138,12 +137,6 @@ GEMM_Q2(k_q2g8_set, 8, 0, 2, 1)   GEMM_Q2(k_q2g8_add, 8, 1, 2, 1)
 GEMM_Q2(k_q2g8r4_set, 8, 0, 4, 1) GEMM_Q2(k_q2g8r4_add, 8, 1, 4, 1)
 GEMM_Q2(k_q2g16w2_set, 16, 0, 2, 2) GEMM_Q2(k_q2g16w2_add, 16, 1, 2, 2)
 GEMM_Q2(k_q2g16w4_set, 16, 0, 2, 4) GEMM_Q2(k_q2g16w4_add, 16, 1, 2, 4)
-#define GEMM_Q2S(NAME, TT, MODE, R, WR) \
-extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc, \
-                                                      int nbd, int sbs) \
-{ gemm_q2<TT, MODE, R, WR, true>(qs, d, xq, xf, y, rows, K, nc, nbd, sbs); }
-GEMM_Q2S(k_q2g16w4_set_s, 16, 0, 2, 4) GEMM_Q2S(k_q2g16w4_add_s, 16, 1, 2, 4)
-GEMM_Q2S(k_q2g8_set_s, 8, 0, 2, 1) GEMM_Q2S(k_q2g8_add_s, 8, 1, 2, 1)
 // tune thread, prefill GEMM sweep (kernel-only in q2_bench first): occupancy (launch bounds), activation
 // reuse (R rows per lane), weight reuse (TT columns per weight read)
 #define GEMM_Q2V(NAME, TT, MODE, R, WR, MB) \

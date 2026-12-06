@@ -240,8 +240,16 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
         }
     }
 }
+// sm_75 (Kaggle T4): with plain __launch_bounds__(256) the compiler held fl16 to 64 registers and spilled
+// (1 LDL + 1 STL), which nvt.h refuses; min-blocks 1 lets it use 96 (no spills). sm_61 keeps the plain bound
+// (63-64 registers, no spills there), so its code is unchanged.
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
+#define FL_LB __launch_bounds__(256, 1)
+#else
+#define FL_LB __launch_bounds__(256)
+#endif
 #define ATTN_FL(NAME, KT, MR) \
-extern "C" __global__ void __launch_bounds__(256) NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
+extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
                                                       int H, int KV, int T, int NS) \
 { attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
@@ -255,3 +263,85 @@ ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
 // A spill per block iteration would also cost more than the occupancy gains, so those families were removed;
 // raising occupancy needs a restructured kernel (fewer accumulators live), not a register cap.
 
+
+// ------------------------------------------------------------------------------------------------
+// 4. decode mat-vec restructure, bench-only (q2_bench): half a Q2_0 block (32 weights = one uint2 of codes,
+// one int4 pair of activations, one float2 of activation scales) per lane per step instead of a whole block,
+// so each step keeps half as many weight / activation registers live (the 3-column k_q2c3_* kernels use 166).
+// Same products and the same per-32 scale arithmetic, but the per-lane partial sums group the halves
+// differently, so the result is NOT bit-identical to k_q2c3_*: only for measuring whether fewer live
+// registers (more CTAs per SM) buys bandwidth. Not wired into the engine.
+template <int R, int NC, int MODE = 0>   // MODE 0: y = Wx, 1: y += Wx
+__device__ __forceinline__ void gemv_q2_cols_hb(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
+                                                float *y, int rows, int K) {
+    int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
+    int lane = threadIdx.x & 31;
+    if (row0 >= rows) return;
+    int nb = K / 64, nh = K / 32;
+    const uint2 *q2 = (const uint2 *)qs;
+    float acc[NC][R];
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) acc[c][r] = 0.f;
+    for (int h = lane; h < nh; h += 32) {
+        uint2 w[R]; float dw[R];
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            int row = min(row0 + r, rows - 1);
+            w[r] = __ldg(q2 + (size_t)row * nh + h);
+            dw[r] = __half2float(__ldg(d + (size_t)row * nb + (h >> 1)));
+        }
+        #pragma unroll
+        for (int c = 0; c < NC; c++) {
+            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K);
+            int4 x0 = xq[h * 2], x1 = xq[h * 2 + 1];
+            float2 f = xf[(size_t)c * nh + h];
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                int s = dot16(w[r].y, x1, dot16(w[r].x, x0, 0));
+                acc[c][r] += dw[r] * (f.x * (float)s - f.y);
+            }
+        }
+    }
+    #pragma unroll
+    for (int c = 0; c < NC; c++)
+        #pragma unroll
+        for (int r = 0; r < R; r++) {
+            float a = warp_sum(acc[c][r]);
+            if (lane == 0 && row0 + r < rows) {
+                if (MODE == 0) y[(size_t)c * rows + row0 + r] = a;
+                else y[(size_t)c * rows + row0 + r] += a;
+            }
+        }
+}
+extern "C" __global__ void __launch_bounds__(128) k_q2c3_set_hb(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
+                                                                float *y, int rows, int K)
+{ gemv_q2_cols_hb<4, 3>(qs, d, xq, xf, y, rows, K); }
+extern "C" __global__ void __launch_bounds__(128) k_q2c3_set_hb2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
+                                                                 float *y, int rows, int K)
+{ gemv_q2_cols_hb<2, 3>(qs, d, xq, xf, y, rows, K); }
+// engine twins of k_q2c{NC}_{set,add} for the trunk (bonsai_serve BONSAI_SV_GEMV=hb, off by default; the head's
+// arg/argm kernels stay k_q2c*: hb was 1-3% slower there)
+#define GEMV_HB(NAME, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, \
+                                                      float *y, int rows, int K) \
+{ gemv_q2_cols_hb<4, NC, MODE>(qs, d, xq, xf, y, rows, K); }
+GEMV_HB(k_q2c1_set_hb, 1, 0) GEMV_HB(k_q2c1_add_hb, 1, 1) GEMV_HB(k_q2c2_set_hb, 2, 0) GEMV_HB(k_q2c2_add_hb, 2, 1)
+GEMV_HB(k_q2c3_add_hb, 3, 1) GEMV_HB(k_q2c4_set_hb, 4, 0) GEMV_HB(k_q2c4_add_hb, 4, 1)
+
+// ------------------------------------------------------------------------------------------------
+// 5. MTP tail: the draft head only for the column that will be accepted (bonsai_serve BONSAI_MTP_PICK).
+// The accept count k is already fixed when the tail runs (amax from the trunk head, vtok from the last
+// pass), and only column k-1's draft is used (k_sv_accept: d1 = bestm[k-1]). k_pick_q computes k with
+// k_sv_accept's rule and copies column k-1 of the head's int8 input (xq, xf) to column 0 in place, so the
+// draft head runs with 1 column instead of T; k_sv_accept(nd = 2) then reads the draft from bestm[0].
+extern "C" __global__ void __launch_bounds__(256) k_pick_q(const State *st, int8_t *xq, float2 *xf, int n, int T) {
+    uint32_t pos = st->pos, np = st->n_prompt;
+    int k = 1;
+    while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
+    if (k == 1) return;
+    int c = k - 1;
+    for (int i = threadIdx.x; i < n / 16; i += blockDim.x) ((int4 *)xq)[i] = ((const int4 *)(xq + (size_t)c * n))[i];
+    for (int i = threadIdx.x; i < n / 32; i += blockDim.x) xf[i] = xf[(size_t)c * (n / 32) + i];
+}

@@ -8,9 +8,8 @@ Toggles (bonsai_serve.c, old path kept):
   BONSAI_FUSE_DELTA  1 = k_cdelta_cols (new default), 0 = k_conv_cols + k_delta_cols (old)
   BONSAI_SV_ATT      2 = tiled decode attention (new default), 1 = k_attn_split (old)
   BONSAI_PF_ATT      2 = tiled prefill attention (new default), 1 = k_attn_split (old)
-  BONSAI_SV_GEMV     _lb / _lb8 = decode mat-vecs with fewer registers (opt-in), default = old kernels
 
-Phases: A correctness (prompt suite; each new toggle alone on the old path, all new, GEMV families vs defaults),
+Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
 B speed (decode tok/s; cold TTFT at 2K / 16K / 30K new vs old, decode right after the long prompts),
 C profiles (PROF after 2K and 8K prompts, new and old).
 """
@@ -30,6 +29,28 @@ TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fus
                 "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention"}
 
 
+FAULTS = []          # (where, error): an engine that died (GPU fault, timeout) is recorded and the run goes on
+CUR = {"what": "-"}  # the request in flight, named in fault reports
+LIVE = []            # engines started and not yet quit (killed after a fault)
+
+
+def guard(where, fn):
+    """run fn(); if an engine dies (serve_check.Eng raises SystemExit on '[nvp] FAIL' or EOF), record it, kill the
+    engines still running and return None, so one faulting configuration cannot hide the others' results"""
+    try:
+        return fn()
+    except (SystemExit, AssertionError, BrokenPipeError, OSError) as ex:
+        msg = f"ENGINE FAULT in {where} during {CUR['what']}: {ex}"
+        print("RESULT " + msg, flush=True)
+        FAULTS.append(msg)
+        while LIVE:
+            e = LIVE.pop()
+            try: e.p.kill(); e.p.wait(timeout=30)
+            except Exception: pass
+        time.sleep(5)   # let the driver finish the channel teardown / GPU recovery before the next engine
+        return None
+
+
 def eng(a, env, ctx=None):
     keep = {k: os.environ.get(k) for k in list(env) + ["BONSAI_SV_GEMV", "BONSAI_SV_PROFILE"]}
     os.environ.pop("BONSAI_SV_GEMV", None); os.environ.pop("BONSAI_SV_PROFILE", None)
@@ -37,7 +58,10 @@ def eng(a, env, ctx=None):
     c0 = a.ctx
     if ctx: a.ctx = ctx
     try:
-        return sc.Eng(a)
+        CUR["what"] = "engine start " + ",".join(f"{k}={v}" for k, v in sorted(env.items()))
+        e = sc.Eng(a)
+        LIVE.append(e)
+        return e
     finally:
         a.ctx = c0
         for k, v in keep.items():
@@ -47,11 +71,13 @@ def eng(a, env, ctx=None):
 
 def quit_(e):
     e.tx("QUIT"); e.p.wait(timeout=60)
+    if e in LIVE: LIVE.remove(e)
 
 
 def run_suite(e, suite, n):
     res = {}
     for nm, t in suite:
+        CUR["what"] = f"prompt '{nm}' ({len(t)} tokens)"
         e.tx("RESET"); e.rd()
         e.seq(t)
         res[nm] = e.gen("G", n)
@@ -97,47 +123,60 @@ def main():
         for k in NEW:
             env = dict(OLD); env[k] = NEW[k]
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
-        for g in ("_lb", "_lb8"):
-            env = dict(NEW); env["BONSAI_SV_GEMV"] = g
-            cfgs.append((f"decode mat-vec {g} (on defaults)", env, "new"))
         base = {}
         for key, env in (("old", OLD), ("new", NEW)):
-            e = eng(a, env)
-            base[key] = run_suite(e, suite, a.ngen)
-            quit_(e)
+            def run_base(env=env):
+                e = eng(a, env); r = run_suite(e, suite, a.ngen); quit_(e); return r
+            base[key] = guard(f"{key} path (baseline)", run_base)
         pending = {"old": [], "new": []}   # probes at divergence points, on the baseline engine
         rows = []
         for label, env, bk in cfgs:
-            if label.startswith("ALL NEW"):
-                R = base["new"]
+            if base.get(bk) is None:
+                print(f"RESULT {label}: not compared (the {bk} baseline faulted)", flush=True); continue
+            if label.startswith("ALL NEW") and base.get("new") is None:
+                continue
+
+            def run_cfg(label=label, env=env, bk=bk):
                 e = eng(a, env)
-            else:
-                e = eng(a, env)
-                R = run_suite(e, suite, a.ngen)
-            exact, pts = [], []
-            for nm, t in suite:
-                n, eq = sc.same(base[bk][nm][0], R[nm][0])
-                if eq: exact.append(nm)
-                else: pts.append((nm, t + base[bk][nm][0][:n], f"identical for {n}/{len(R[nm][0])}"))
-            cand = [sc.probe(e, t) for _, t, _ in pts]
-            quit_(e)
-            rows.append([label, bk, exact, pts, cand])
-            pending[bk].append(len(rows) - 1)
+                R = base["new"] if label.startswith("ALL NEW") else run_suite(e, suite, a.ngen)
+                exact, pts = [], []
+                for nm, t in suite:
+                    n, eq = sc.same(base[bk][nm][0], R[nm][0])
+                    if eq: exact.append(nm)
+                    else: pts.append((nm, t + base[bk][nm][0][:n], f"identical for {n}/{len(R[nm][0])}"))
+                CUR["what"] = "probes at divergence points"
+                cand = [sc.probe(e, t) for _, t, _ in pts]
+                quit_(e)
+                return [label, bk, exact, pts, cand] + ([([], [])] if not pts else [])   # nothing to classify
+            r = guard(label, run_cfg)
+            if r is not None:
+                rows.append(r)
+                pending[bk].append(len(rows) - 1)
         tot = [0, 0, 0]
         for bk, idx in pending.items():
-            if not any(rows[i][3] for i in idx): continue
-            e = eng(a, OLD if bk == "old" else NEW)
-            for i in idx:
-                label, _, exact, pts, cand = rows[i]
-                ties, real = [], []
-                for (nm, t, info), c in zip(pts, cand):
-                    tie = sc.tie_report(f"{label} vs {bk} path, {nm}", c, sc.probe(e, t), la=label, lb=f"{bk} path")
-                    (ties if tie else real).append(f"{nm} ({info})")
-                rows[i].append((ties, real))
-            quit_(e)
+            idx = [i for i in idx if rows[i][3]]
+            if not idx: continue
+
+            def run_probes(bk=bk, idx=idx):
+                e = eng(a, OLD if bk == "old" else NEW)
+                for i in idx:
+                    label, _, exact, pts, cand = rows[i]
+                    ties, real = [], []
+                    for (nm, t, info), c in zip(pts, cand):
+                        CUR["what"] = f"baseline probe for {label}, {nm}"
+                        tie = sc.tie_report(f"{label} vs {bk} path, {nm}", c, sc.probe(e, t), la=label, lb=f"{bk} path")
+                        (ties if tie else real).append(f"{nm} ({info})")
+                    rows[i].append((ties, real))
+                quit_(e)
+            guard(f"{bk} baseline probes", run_probes)
         for r in rows:
             label, bk, exact, pts, cand = r[:5]
-            ties, real = r[5] if len(r) > 5 else ([], [])
+            if len(r) <= 5:
+                tot[0] += len(exact)
+                line = f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(pts)} split (not classified: baseline probes faulted)"
+                print("RESULT " + line, flush=True); summary.append(line)
+                continue
+            ties, real = r[5]
             tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
             line = (f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(ties)} near-tie, {len(real)} genuine"
                     + (f" [near-tie: {'; '.join(ties)}]" if ties else "") + (f" [GENUINE: {'; '.join(real)}]" if real else ""))
@@ -152,47 +191,55 @@ def main():
         for n in lens[1:]:
             prompts[n] = notes_prompt(a.model, n)
         sp = {}
-        for key, env in (("old", OLD), ("new", NEW), ("new+_lb8", dict(NEW, BONSAI_SV_GEMV="_lb8")), ("new+_lb", dict(NEW, BONSAI_SV_GEMV="_lb"))):
-            e = eng(a, env)
-            d = []
-            for r in range(3):   # short-context decode: story prompt, 128 tokens
-                e.tx("RESET"); e.rd(); e.seq(P)
-                ids, st = e.gen("G", 128)
-                d.append(st["n"] / st["decode_ms"] * 1e3)
-            sp[(key, "decode short")] = statistics.median(d)
-            print(f"SPEED {key}: decode after {len(P)}-token prompt {statistics.median(d):.1f} tok/s (runs {', '.join(f'{x:.1f}' for x in d)})", flush=True)
-            if key in ("old", "new"):
-                for n in lens:
-                    e.tx("RESET"); e.rd(); e.seq(prompts[n])
-                    ids, st = e.gen("G", 64)
-                    sp[(key, f"TTFT {n}")] = st["prompt_ms"] / 1e3
-                    sp[(key, f"decode {n}")] = st["n"] / st["decode_ms"] * 1e3
-                    print(f"SPEED {key}: {len(prompts[n])}-token prompt {st['prompt_ms'] / 1e3:.2f} s ({len(prompts[n]) / st['prompt_ms'] * 1e3:.0f} tok/s), "
-                          f"then decode {st['n'] / st['decode_ms'] * 1e3:.1f} tok/s", flush=True)
-            quit_(e)
+        for key, env in (("old", OLD), ("new", NEW)):
+            def run_speed(key=key, env=env):
+                e = eng(a, env)
+                d = []
+                for r in range(3):   # short-context decode: story prompt, 128 tokens
+                    CUR["what"] = f"decode speed run {r + 1}"
+                    e.tx("RESET"); e.rd(); e.seq(P)
+                    ids, st = e.gen("G", 128)
+                    d.append(st["n"] / st["decode_ms"] * 1e3)
+                sp[(key, "decode short")] = statistics.median(d)
+                print(f"SPEED {key}: decode after {len(P)}-token prompt {statistics.median(d):.1f} tok/s (runs {', '.join(f'{x:.1f}' for x in d)})", flush=True)
+                if key in ("old", "new"):
+                    for n in lens:
+                        CUR["what"] = f"{len(prompts[n])}-token prompt (speed)"
+                        e.tx("RESET"); e.rd(); e.seq(prompts[n])
+                        ids, st = e.gen("G", 64)
+                        sp[(key, f"TTFT {n}")] = st["prompt_ms"] / 1e3
+                        sp[(key, f"decode {n}")] = st["n"] / st["decode_ms"] * 1e3
+                        print(f"SPEED {key}: {len(prompts[n])}-token prompt {st['prompt_ms'] / 1e3:.2f} s ({len(prompts[n]) / st['prompt_ms'] * 1e3:.0f} tok/s), "
+                              f"then decode {st['n'] / st['decode_ms'] * 1e3:.1f} tok/s", flush=True)
+                quit_(e)
+            guard(f"speed {key}", run_speed)
         for k in sorted({k for _, k in sp}):
             o, n_ = sp.get(("old", k)), sp.get(("new", k))
             if o and n_:
                 faster = (o / n_) if k.startswith("TTFT") else (n_ / o)
                 unit = "s" if k.startswith("TTFT") else "tok/s"
                 line = f"SPEED {k}: old {o:.2f} {unit}, new {n_:.2f} {unit} = {faster:.3f}x"
-                if k == "decode short":
-                    line += "".join(f", {g} {sp[(g, k)]:.2f} ({sp[(g, k)] / n_:.3f}x new)" for g in ("new+_lb", "new+_lb8") if (g, k) in sp)
                 print("RESULT " + line, flush=True); summary.append(line)
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)
         for key, env in (("new", NEW), ("old", OLD)):
-            e = eng(a, dict(env, BONSAI_SV_PROFILE="1"))
-            for n, t in ((2048, LP), (8000, notes_prompt(a.model, 8000))):
-                print(f"-- profile {key}, after a {len(t)}-token prompt", flush=True)
-                e.tx("RESET"); e.rd(); e.seq(t); e.gen("G", 8)
-                e.tx("PROF"); r = e.rd()
-                if not r.startswith("OK"): print("WARN prof:", r, flush=True)
-            quit_(e)
+            def run_prof(key=key, env=env):
+                e = eng(a, dict(env, BONSAI_SV_PROFILE="1"))
+                for n, t in ((2048, LP), (8000, notes_prompt(a.model, 8000))):
+                    print(f"-- profile {key}, after a {len(t)}-token prompt", flush=True)
+                    CUR["what"] = f"profile after {len(t)} tokens"
+                    e.tx("RESET"); e.rd(); e.seq(t); e.gen("G", 8)
+                    e.tx("PROF"); r = e.rd()
+                    if not r.startswith("OK"): print("WARN prof:", r, flush=True)
+                quit_(e)
+            guard(f"profile {key}", run_prof)
 
     print("== SUMMARY", flush=True)
-    for s in summary: print("  " + s, flush=True)
+    for s in summary + FAULTS: print("  " + s, flush=True)
+    if FAULTS:
+        print(f"TUNE CHECK: {len(FAULTS)} engine fault(s)", flush=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

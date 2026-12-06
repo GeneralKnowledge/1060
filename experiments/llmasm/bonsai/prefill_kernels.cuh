@@ -149,7 +149,7 @@ GEMM_Q2S(k_q2g8_set_s, 8, 0, 2, 1) GEMM_Q2S(k_q2g8_add_s, 8, 1, 2, 1)
 #define GEMM_Q2V(NAME, TT, MODE, R, WR, MB) \
 extern "C" __global__ void __launch_bounds__(256, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
 { gemm_q2<TT, MODE, R, WR>(qs, d, xq, xf, y, rows, K, nc); }
-GEMM_Q2V(k_q2g16w4_set_lb3, 16, 0, 2, 4, 3)    // <= 85 registers: 3 CTAs per SM (smem 3 x 32 KB = the SM's 96 KB)
+// (k_q2g16w4_set_lb3, 3 CTAs = <= 85 registers, spilled 74 LDL/STL: removed, spilling kernels fault on this path)
 GEMM_Q2V(k_q2g16w8r1_set, 16, 0, 1, 8, 1)      // R 1, no K split (256 rows per CTA)
 GEMM_Q2V(k_q2g32w4_set, 32, 0, 2, 4, 1)        // 32 columns per weight read (256 rows per CTA)
 GEMM_Q2V(k_q2g32w8r1_set, 32, 0, 1, 8, 1)      // 32 columns, R 1, no K split

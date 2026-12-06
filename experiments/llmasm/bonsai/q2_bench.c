@@ -155,9 +155,9 @@ int main(int argc, char **argv) {
         }
         // ---- multi-column (speculative verify) variants: NC activations, one weight read ----
         if (!getenv("NO_COLS")) {
-            // k_q2c3_set*: occupancy sweep (tune_kernels.cuh): default 166 regs / 3 CTAs, _lb4 4, _lb 6, _lb8 8 CTAs per SM
-            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c3_r2", "k_q2c4_r2", "k_q2c3_set", "k_q2c3_set_lb4", "k_q2c3_set_lb", "k_q2c3_set_lb8"};
-            const int cn[] = {1, 2, 3, 3, 4, 3, 3, 3, 3}, crr[] = {4, 4, 4, 2, 2, 4, 4, 4, 4};
+            // (k_q2c3_r2 spills registers, 6 LDL/STL, and faulted the GPU: not run; nvp.h refuses spilling kernels)
+            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c4_r2", "k_q2c3_set"};
+            const int cn[] = {1, 2, 3, 4, 3}, crr[] = {4, 4, 4, 2, 4};
             int8_t *cq = malloc(4 * K); float *cf = malloc(4 * (K / 32) * 8); float *cx = malloc(K * 4);
             for (int c = 0; c < 4; c++) {   // column c: a different random activation, quantized on the GPU
                 for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; cx[i] = a; }
@@ -236,7 +236,7 @@ int main(int argc, char **argv) {
                                                                 {"k_q2g16w2_set", 16, 0, 128}, {"k_q2g16w2_add", 16, 1, 128},
                                                                 {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256},
                                                                 // tile / warp sweep (prefill_kernels.cuh GEMM_Q2V): same arithmetic, other shapes
-                                                                {"k_q2g16w4_set_lb3", 16, 0, 256}, {"k_q2g16w8r1_set", 16, 0, 256},
+                                                                {"k_q2g16w8r1_set", 16, 0, 256},
                                                                 {"k_q2g32w4_set", 32, 0, 256}, {"k_q2g32w8r1_set", 32, 0, 256}, {"k_q2g32w4_set", 20, 0, 256}};
             const int NGV = (int)(sizeof gv / sizeof *gv);
             double t16 = 0;

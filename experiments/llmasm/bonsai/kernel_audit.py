@@ -52,7 +52,16 @@ def cubin_kernels(path):
                     i += 4
                 else:
                     break
-        out[k] = dict(regs=regs, smem=smem, local=local, code=s[5])
+        # register spills: LDL (0xef40) / STL (0xef50) in the sm_5x/6x code (64-bit words, every 4th a control
+        # word, opcode in the top 13 bits); the frame size is not in the kernel's own .nv.info section
+        spills = 0
+        for o in range(0, s[5] - 7, 8):
+            if (o // 8) % 4 == 0:
+                continue
+            w, = struct.unpack_from("<Q", b, s[4] + o)
+            if ((w >> 51) << 3) in (0xef40, 0xef50):
+                spills += 1
+        out[k] = dict(regs=regs, smem=smem, local=local, code=s[5], spills=spills)
     return out
 
 
@@ -101,7 +110,7 @@ def main():
     ap.add_argument("--sass", default="")
     a = ap.parse_args()
     ks = cubin_kernels(a.cubin)
-    print(f"{'kernel':24s} {'thr':>5s} {'regs':>5s} {'smem B':>7s} {'local B':>7s} {'CTAs/SM':>7s} {'occupancy':>9s} limit")
+    print(f"{'kernel':24s} {'thr':>5s} {'regs':>5s} {'smem B':>7s} {'local B':>7s} {'CTAs/SM':>7s} {'occupancy':>9s} limit  spills")
     for k in sorted(ks):
         if not re.search(a.only, k):
             continue
@@ -109,7 +118,7 @@ def main():
         thr = next((t for p, t in sorted(BLOCK.items(), key=lambda x: -len(x[0])) if k.startswith(p)), 256)
         c, occ, lim = occupancy(v["regs"], v["smem"], thr)
         print(f"{k:24s} {thr:5d} {v['regs']:5d} {v['smem']:7d} {v['local']:7d} {c:7d} {occ * 100:8.0f}% {lim}"
-              + ("  SPILLS/STACK" if v["local"] else ""))
+              + (f"  {v['spills']} LDL/STL" if v["spills"] else "") + ("  STACK" if v["local"] else ""))
     if a.sass:
         mix = sass_mix(a.sass)
         cols = [c for c, _ in CLASSES]

@@ -248,28 +248,10 @@ ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
 ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
 
 // ------------------------------------------------------------------------------------------------
-// 3. decode GEMV register audit (kernel_audit.py: the 3-column k_q2c3_* kernels use 166-168 registers,
-// so only 3 CTAs = 12 warps fit an SM, 19% occupancy, for the kernels that are most of a decode pass).
-// Families with the same arguments and results as k_q2c{NC}_{kind}[_h] (bit-identical arithmetic: only
-// unrolling / register allocation differ), selected in bonsai_serve by BONSAI_SV_GEMV=<suffix>:
-//   _lb   __launch_bounds__(128, 6): the compiler must fit 6 CTAs (<= 80 registers)
-//   _lb8  __launch_bounds__(128, 8): 8 CTAs (<= 64 registers)
-// (#pragma unroll 1 on the block loop was tried: it raised the count to 181, so it is not offered.)
-#define GEMV_Q2CV(NAME, NC, MODE, MB, UNR) \
-extern "C" __global__ void __launch_bounds__(128, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
-{ gemv_q2_cols<4, NC, MODE, false, false, UNR>(qs, d, xq, xf, y, rows, K); }
-#define GEMV_Q2CVH(NAME, NC, MODE, MB, UNR) \
-extern "C" __global__ void __launch_bounds__(128, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, \
-                                                          int split, int tail0) \
-{ gemv_q2_cols<4, NC, MODE, true, false, UNR>(qs, d, xq, xf, y, rows, K, split, tail0); }
-#define GEMV_FAMILY(S, MB, UNR) \
-GEMV_Q2CV(k_q2c1_set##S, 1, 0, MB, UNR) GEMV_Q2CV(k_q2c1_add##S, 1, 1, MB, UNR) GEMV_Q2CV(k_q2c1_arg##S, 1, 2, MB, UNR) GEMV_Q2CV(k_q2c1_argm##S, 1, 3, MB, UNR) \
-GEMV_Q2CV(k_q2c2_set##S, 2, 0, MB, UNR) GEMV_Q2CV(k_q2c2_add##S, 2, 1, MB, UNR) GEMV_Q2CV(k_q2c2_arg##S, 2, 2, MB, UNR) GEMV_Q2CV(k_q2c2_argm##S, 2, 3, MB, UNR) \
-GEMV_Q2CV(k_q2c3_set##S, 3, 0, MB, UNR) GEMV_Q2CV(k_q2c3_add##S, 3, 1, MB, UNR) GEMV_Q2CV(k_q2c3_arg##S, 3, 2, MB, UNR) GEMV_Q2CV(k_q2c3_argm##S, 3, 3, MB, UNR) \
-GEMV_Q2CV(k_q2c4_set##S, 4, 0, MB, UNR) GEMV_Q2CV(k_q2c4_add##S, 4, 1, MB, UNR) GEMV_Q2CV(k_q2c4_arg##S, 4, 2, MB, UNR) \
-GEMV_Q2CVH(k_q2c1_arg_h##S, 1, 2, MB, UNR) GEMV_Q2CVH(k_q2c2_arg_h##S, 2, 2, MB, UNR) GEMV_Q2CVH(k_q2c3_arg_h##S, 3, 2, MB, UNR) GEMV_Q2CVH(k_q2c4_arg_h##S, 4, 2, MB, UNR) \
-GEMV_Q2CVH(k_q2c1_argm_h##S, 1, 3, MB, UNR) GEMV_Q2CVH(k_q2c2_argm_h##S, 2, 3, MB, UNR) GEMV_Q2CVH(k_q2c3_argm_h##S, 3, 3, MB, UNR)
-GEMV_FAMILY(_lb, 6, 0)
-GEMV_FAMILY(_lb8, 8, 0)
-// bench-only point of the sweep (q2_bench): 3 columns, set, 4 CTAs
-GEMV_Q2CV(k_q2c3_set_lb4, 3, 0, 4, 0)
+// 3. decode GEMV register audit (kernel_audit.py): the 3-column k_q2c3_* kernels use 166-168 registers, so
+// only 3 CTAs = 12 warps fit an SM (19% occupancy). Capping registers with __launch_bounds__(128, 4 / 6 / 8)
+// (128 / 80 / 64 registers) made the compiler SPILL (16 / 193 / 275 LDL+STL per kernel), and spilling kernels
+// fault on this driver path (laptop 2026-12-06: Xid 13 + MMU fault at 0x0; nvp.h now refuses them at launch).
+// A spill per block iteration would also cost more than the occupancy gains, so those families were removed;
+// raising occupancy needs a restructured kernel (fewer accumulators live), not a register cap.
+

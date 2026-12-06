@@ -11,6 +11,7 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 2 | 518a557 (19:29Z), `SKIP_TEST=1` | build, sass, q2_bench, tune_check all PASS | no Xid in the kernel log |
 | 3 | 5f509f4 (20:27Z), `SKIP_BENCH=1 PHASES=B` | build, sass, tune_test, tune_check all PASS | attention checks to 60K, interleaved A/B |
 | 4 | 864b02e, q2_bench `NO_GEMM=1` | ALL OK | restructured decode mat-vec probe |
+| 5 | 640776d, `PHASES=AH A_ONLY=hb` | build, sass, tune_check PASS | hb toggle end to end |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -129,7 +130,12 @@ The coordinator relayed these four rows without labels. From the prefill pass ti
 
   - `set_hb` is 6-11% faster on every trunk matrix and 1-3% slower on the head. `_hb2` is slower everywhere.
   - Its per-lane partial sums group the halves differently, so it is **not bit-identical**.
-  - Next step: an off-by-default toggle for the trunk only, measured end to end, with the splits classified.
+  - End to end (run 5, 640776d, `BONSAI_SV_GEMV=hb` against the defaults, 5 interleaved rounds):
+    - Decode short 60.03 -> 59.89 tok/s (0.997x, range 0.995-1.000).
+    - Time to first token at 2K: 1.003x. Decode after 2K: 0.995x.
+    - Correctness: 10 of 13 exact and 3 near-tie (logit diff <= 0.078); none outside the rule.
+  - The per-matrix gain does not show up in the engine, so the toggle stays **off**. Fewer live registers are not
+    the decode bottleneck in practice, and further register work on these kernels is not planned unless a profile shows otherwise.
 - **Prefill GEMM tile sweep** (q2_bench, µs per column-token on qkv / gate / ssm_out / ffn_gate / ffn_down / attn_q):
 
   | shape | qkv | gate | ssm_out | ffn_gate | ffn_down | attn_q |

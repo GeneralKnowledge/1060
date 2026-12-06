@@ -451,7 +451,7 @@ def fit_context(T, a, P, out):
     others = gpu_now().get("used_mib", 0)    # what other processes (display, llama-server...) hold now
     free = g["total_mib"] - others - a.reserve_mib - fixed
     fit = int(free / slope) // 256 * 256 if slope > 0 else cap
-    ctx = max(256, min(cap, fit))
+    ctx = max(256, min(cap, fit, a.max_ctx or cap))
     res["cap_limited"] = fit > cap
     res.update(mib_per_1k_tokens=round(slope * 1024, 1), fixed_mib=round(fixed), gpu_total_mib=g["total_mib"],
                others_mib=others, reserve_mib=a.reserve_mib, fit_ctx=fit, measured=True)
@@ -462,27 +462,35 @@ def fit_context(T, a, P, out):
         log(f"  --ctx {a.ctx} given: using it (fit says {ctx})")
         ctx = a.ctx
     res["ctx"] = ctx
-    # verify: start at that size and fill a long prompt
-    T.ctx = ctx
-    n = min(ctx - 64, a.fill)
-    try:
-        e = T.start({})
-        time.sleep(1)
-        used = gpu_now().get("used_mib")
-        body = (P["long"] * (n // len(P["long"]) + 1))[:n]
-        e.tx("RESET"); e.rd()
-        t0 = time.time()
-        e.seq(body)
-        ids, t = e.gen("G", 8)
-        e.close()
-        res.update(verified=True, used_mib_at_ctx=used, fill_tokens=n, fill_s=round(time.time() - t0, 1),
-                   fill_prompt_tok_s=round(n / t["prompt_ms"] * 1e3, 1))
-        log(f"  ctx {ctx}: started, GPU memory used {used} of {g['total_mib']} MiB; filled {n} prompt tokens in "
-            f"{res['fill_s']} s ({res['fill_prompt_tok_s']} tok/s), generated {len(ids)} tokens: OK")
-    except (EngineDied, SystemExit, AssertionError) as ex:
-        log(f"  ctx {ctx} FAILED ({ex}); falling back to 16384")
-        res.update(verified=False, error=str(ex)[:300], ctx=min(16384, ctx))
-        T.ctx = res["ctx"]
+    # verify: start at that size and fill a long prompt; an out-of-memory start steps the context down 10%
+    for attempt in range(5):
+        T.ctx = ctx
+        n = min(ctx - 64, a.fill)
+        try:
+            e = T.start({})
+            time.sleep(1)
+            used = gpu_now().get("used_mib")
+            body = (P["long"] * (n // len(P["long"]) + 1))[:n]
+            e.tx("RESET"); e.rd()
+            t0 = time.time()
+            e.seq(body)
+            ids, t = e.gen("G", 8)
+            e.close()
+            res.update(ctx=ctx, verified=True, used_mib_at_ctx=used, fill_tokens=n, fill_s=round(time.time() - t0, 1),
+                       fill_prompt_tok_s=round(n / t["prompt_ms"] * 1e3, 1))
+            log(f"  ctx {ctx}: started, GPU memory used {used} of {g['total_mib']} MiB; filled {n} prompt tokens in "
+                f"{res['fill_s']} s ({res['fill_prompt_tok_s']} tok/s), generated {len(ids)} tokens: OK")
+            break
+        except (EngineDied, SystemExit, AssertionError) as ex:
+            oom = re.search(r"out of GPU memory|vram alloc", str(ex))
+            if oom and attempt < 4:
+                ctx = int(ctx * 0.9) // 256 * 256
+                log(f"  out of GPU memory at ctx {T.ctx}; trying {ctx}")
+                continue
+            log(f"  ctx {T.ctx} FAILED ({ex}); falling back to 16384")
+            res.update(verified=False, error=str(ex)[:300], ctx=min(16384, ctx))
+            T.ctx = res["ctx"]
+            break
     return res
 
 
@@ -629,6 +637,7 @@ def main():
     ap.add_argument("--ngen", type=int, default=None, help="greedy tokens per prompt (default 96, quick 64)")
     ap.add_argument("--long", type=int, default=None, help="tokens of the prefill prompt (default 2048, quick 1024)")
     ap.add_argument("--ctx", type=int, default=0, help="skip the fit and use this context size")
+    ap.add_argument("--max-ctx", type=int, default=0, help="never pick more context than this (0 = whatever VRAM holds)")
     ap.add_argument("--no-fit", action="store_true", help="skip the fit (ctx = --ctx or 32768)")
     ap.add_argument("--fill", type=int, default=None, help="prompt tokens of the fit check (default the whole context, quick 4096)")
     ap.add_argument("--reserve-mib", type=int, default=256, help="VRAM left free for the display and other programs")

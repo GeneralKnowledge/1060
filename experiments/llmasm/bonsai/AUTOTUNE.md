@@ -15,7 +15,7 @@ python3 autotune.py --model M.gguf --mtp MTP.gguf --dry         # print the plan
 
 1. **Machine**: GPU name, driver, VRAM (nvidia-smi) and a content id of the model and MTP files give the
    profile key (`tune_key.py`): `<gpu>_drv<driver>_<model>_<id>_mtp<id>`.
-2. **Fit**: the largest context that fits. The engine's own cap (from its max_ctx check; MAXSEQ is 65536 today), VRAM measured
+2. **Fit**: the largest context that fits. The engine's own cap (from its max_ctx check: 4095 x 256 since 6e2c6fc, the attention grid bound), VRAM measured
    with nvidia-smi at two context sizes (fixed cost + cost per token, so fp16 KV, checkpoints and MTP are all
    counted as the engine really allocates them), minus what other programs hold and `--reserve-mib` (256).
    Then a start at that size and a long-prompt fill (whole context; 4K in quick mode) must succeed.
@@ -77,13 +77,14 @@ Not tuned, on purpose:
 - `BONSAI_PREP2`/`BONSAI_ADD_R` are decode knobs of `bonsai_pascal` only: `bonsai_serve`'s multi-column
   decode (`k_prep_cols`, `k_q2c*`) never reads them.
 
-## Context beyond 65K
+## Context size is not hardcoded
 
-The fit measures what VRAM holds and reads the engine's own limit (`MAXSEQ` in `bonsai_serve.c`, 65 536 today,
-so 65 280 usable). When VRAM would hold more, the log and report say the engine cap is the limit. On the 6 GB
-1060 with 9B and fp16 KV that is about 73K tokens, so raising `MAXSEQ` gains about 12%. The State arrays in
-`bonsai_kernels.cu` must match, so the cubin has to be rebuilt, and attention has to be checked at the new depth.
-Going much further needs smaller KV (8-bit KV about halves it), which changes the numbers and so needs the quality proof first.
+Since 09vybx 6e2c6fc the engine sizes its prompt/output arrays from max_ctx at start (they used to be fixed at
+65 536), so the only limits are VRAM and the attention grid (4095 x 256 = 1 048 320 tokens). The fit picks what
+VRAM holds: about 73K tokens for 9B on the 6 GB 1060, several hundred K on a 24 GB card. If the start runs out of
+GPU memory anyway, the fit steps the context down 10% and tries again. `--max-ctx N` caps it (for example
+`EXTRA="--max-ctx 65536"`). Contexts above 65K are new for the attention kernels: full mode fills the whole
+context once; quick mode fills 4K, and the depth curve 32K.
 
 ## Other GPUs
 

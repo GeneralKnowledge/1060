@@ -49,4 +49,4 @@ Details:
 | Host-picked decode | 33.3 tok/s |
 | bonsai_pascal MTP reference | 51.45 tok/s |
 
-Decode on this story prompt is lower than the 9B MTP figures seen earlier (80+ tok/s at ~90% acceptance). This is being checked against earlier runs' logs.
+Decode on this story prompt is lower than the 9B MTP headline (80+ tok/s at ~90% acceptance on run_mtp.sh's English prompt) because this prompt's drafts are accepted less often. It is not a regression. The pre-#24 run 20261206T1822Z measured the same prompt at 49.2 tok/s with 28/72 drafts accepted, and bonsai_pascal at 51.76 tok/s.

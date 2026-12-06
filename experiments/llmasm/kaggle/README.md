@@ -121,3 +121,17 @@ The run fails if any part fails; the log ends with a summary block.
 - Bundle v2 (2026-12-06): Qwen3 teacher-forced vs fp32: 26/29 positions agree, the 3 others are
   near-ties (gaps 0.100, 0.014, 0.029), so our T4 output is numerically sound. llama.cpp did not build
   (the tag clone fell back to master, whose web-UI asset step fails); fixed by pinning with retries.
+- Bundle v3 (c53a3bb, one lane; raw logs on branch claude/kaggle-logs-20261206):
+  - Bonsai-27B Q2_0 fully on one T4: token-0 per-layer check vs fp32 NumPy **passed** (worst layer rel err
+    0.0078, tolerance 0.01); upload 10.5 s (7.66 GB); decode **27.0 tok/s** (run 1 of 128 tokens).
+  - Bonsai-9B Q2_0 one-token decode **82.5 tok/s** (the 1060 does 58-61). Server engine on the T4:
+    host-picked = GPU greedy 64/64, checkpoint and live prompt reuse = cold runs, 2K-token prompt batched
+    prefill 351 tok/s vs 194 for 4-column passes.
+  - Failures, all fixed since: (1) every second run inside one engine process (`BONSAI_REPEAT`), the
+    tuning sweep and the MTP path hung. Cause: scratch copies made after a pushbuffer was built ran
+    `PB[0..PB.n)` with `PB.n` past 4096, replaying stale scratch commands and the zero-filled gap. Pascal
+    treats those zero dwords as no-ops; Turing faults. Fixed in `bonsai_pascal.c` (PB.n reset; `run_now`
+    now refuses such a run on every GPU). (2) llama.cpp b12021 itself failed in its web-UI asset step
+    (partial download of prebuilt assets): now built with `-DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF`.
+    (3) a timeout in the ours-only path exited 0 (no pipefail): fixed. `nvt.h` now dumps the channel error
+    notifier and the last 32 submits/waits on any timeout, since Kaggle has no Xid log.

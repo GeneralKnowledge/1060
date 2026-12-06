@@ -27,7 +27,7 @@ done
 # to build here (bundle run 2026-12-06), which cost the whole llama.cpp comparison.
 ( cd $W && for t in 1 2 3 4; do rm -rf llama.cpp; git -c advice.detachedHead=false clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp && break; echo "clone of $LLAMA_TAG failed (try $t)"; sleep $((t * 15)); done \
   && cd llama.cpp && git log -1 --format='llama.cpp %h %cd' \
-  && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB >/dev/null \
+  && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF -DCMAKE_BUILD_TYPE=Release -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB >/dev/null \
   && cmake --build build -j"$(nproc)" --target llama-bench llama-tokenize llama-simple llama-server >/dev/null && echo LLAMA_BUILD_OK ) > $W/llama_build.log 2>&1 &
 BUILD_PID=$!
 echo "== build our engine"

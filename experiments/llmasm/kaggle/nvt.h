@@ -192,6 +192,7 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
 }
 
 
+static u64 g_notifier_va;            // channel error notifier (CPU-mapped), dumped on timeouts
 static volatile u32 *g_userd;        // Turing: client USERD in the GPFIFO buffer at +0x80000 (GPPut at 0x8c)
 static volatile u32 *g_doorbell;     // Turing: TURING_USERMODE_A + 0x90 (NOTIFY_CHANNEL_PENDING)
 static u32 g_token;                  // Turing: the channel's work submit token
@@ -278,7 +279,7 @@ static void nvp_init(int gpu_index) {
     u32 hGpfifoMem = 0, hNotifier = 0;
     u64 gpfifo = gpu_alloc(1u << 20, 0, 1, 1, 1, &hGpfifoMem);
     if (!gpfifo) DIE("GPFIFO ring");
-    if (!gpu_alloc(4u << 20, 1, 0, 0, 0, &hNotifier)) DIE("error notifier");
+    if (!(g_notifier_va = gpu_alloc(4u << 20, 1, 1, 0, 0, &hNotifier))) DIE("error notifier");   // CPU-mapped: read on timeouts
     CHANALLOC ch; memset(&ch, 0, sizeof ch);
     ch.hObjectError = hNotifier; ch.hObjectBuffer = hGpfifoMem; ch.gpFifoOffset = gpfifo; ch.gpFifoEntries = 0x10000;
     ch.hContextShare = hCtxShare;
@@ -305,7 +306,27 @@ static inline void pb_push(pb_t *b, u32 v) { if (b->n >= b->cap) DIE("pushbuffer
 static inline void pb_mthd(pb_t *b, int subc, u32 mthd, int n) { pb_push(b, HDR(subc, mthd, n)); }
 
 // GPFIFO entry for dwords [start, end) of b; no wait
+// Timeout diagnostics (Kaggle has no journalctl/dmesg, so no Xid lines): the channel's error notifier
+// (RM writes NvNotification {timestamp, info32, info16, status} there when the channel faults) and the
+// last 32 submits and waits.
+static struct { char kind; u32 a, b, c; const char *what; } g_hist[32]; static unsigned g_nhist;
+static void hist(char k, u32 a, u32 b, u32 c, const char *w) { unsigned i = g_nhist++ & 31; g_hist[i].kind = k; g_hist[i].a = a; g_hist[i].b = b; g_hist[i].c = c; g_hist[i].what = w; }
+static void nvt_dump_diag(void) {
+    if (g_notifier_va) {
+        volatile u32 *n = (volatile u32 *)(uintptr_t)g_notifier_va;
+        for (int i = 0; i < 4; i++)
+            printf("[nvt] error notifier[%d]: time %08x%08x info32 0x%x info16 0x%x status 0x%x\n", i, n[i * 4 + 1], n[i * 4], n[i * 4 + 2], n[i * 4 + 3] & 0xffff, n[i * 4 + 3] >> 16);
+    }
+    unsigned n0 = g_nhist > 32 ? g_nhist - 32 : 0;
+    for (unsigned i = n0; i < g_nhist; i++) {
+        unsigned j = i & 31;
+        if (g_hist[j].kind == 's') printf("[nvt] hist %u: submit dwords [%u, %u) put %u\n", i, g_hist[j].a, g_hist[j].b, g_hist[j].c);
+        else printf("[nvt] hist %u: wait %s for %u (sem was %u)\n", i, g_hist[j].what, g_hist[j].a, g_hist[j].b);
+    }
+}
 static void nvp_submit(const pb_t *b, u32 start, u32 end) {
+    hist('s', start, end, g_put + 1, 0);
+    if (end <= start) { printf("[nvt] FAIL: empty submit [%u, %u)\n", start, end); nvt_dump_diag(); exit(1); }
     g_ring[g_put & 0xffff] = (b->va + start * 4) | ((u64)(end - start) << 42) | (1ull << 41);
     g_put++;
     wmb();
@@ -320,12 +341,14 @@ static double g_wait_s; static int g_wait_us = -1;
 static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *what) {
     if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 50; }
     double t0 = now_s();
+    hist('w', val, *sem, 0, what);
     struct timespec ts = {0, (long)g_wait_us * 1000};
     while ((int32_t)(*sem - val) < 0) {
         if (g_wait_us > 0) nanosleep(&ts, NULL);
         if (now_s() - t0 > timeout_s) {
             printf("[nvt] FAIL: %s timed out: sem=%u want %u GPGet=%u GPPut=%u (check: journalctl -k | grep Xid)\n",
                    what, *sem, val, g_userd[0x88 / 4], g_userd[0x8c / 4]);
+            nvt_dump_diag();
             exit(1);
         }
     }

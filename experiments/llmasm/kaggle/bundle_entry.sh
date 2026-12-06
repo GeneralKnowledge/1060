@@ -14,6 +14,7 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 LOGDIR=/kaggle/working; [ -d $LOGDIR ] || LOGDIR=$ROOT/out; mkdir -p $LOGDIR
 exec > >(tee "$LOGDIR/bundle.log") 2>&1
+set -o pipefail
 export CUDA_VISIBLE_DEVICES=0 NVP_GPU=0 CUDA_DEVICE_ORDER=PCI_BUS_ID FORCE=1 OMP_NUM_THREADS=2
 PARTS=${PARTS:-"1 2 3 4 5 6"}
 W=/tmp/k3; M=$W/models; mkdir -p $M

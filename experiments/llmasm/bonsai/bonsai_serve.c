@@ -117,30 +117,35 @@ static u64 upload_floats(const float *v, u64 n) {
     return dst;
 }
 static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); return r; }
-// Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16
+// Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16. With BONSAI_MTP_Q4=1 (off by default) the
+// loader requantizes it to Q4_0: qs [rows][K/2] (tune_kernels.cuh section 7 layout), same d shape.
+static int MTP_Q4;
 static mat_t alloc_mat8(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K };
-    m.qs = nvp_vram(((u64)rows * K + 0x1fffff) & ~0x1fffffull);
+    u64 qb = MTP_Q4 ? (u64)rows * K / 2 : (u64)rows * K;
+    m.qs = nvp_vram((qb + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 32) * 2 + 0x10000 + 0xfff) & ~0xfffull);
-    BYTES += (u64)rows * K + (u64)rows * (K / 32) * 2;
+    BYTES += qb + (u64)rows * (K / 32) * 2;
     return m;
 }
+#include "q4_requant.h"   // f2h, q8_block_to_q4
 static void upload_q8(gt_t *t, mat_t *m, u32 row0) {
     if (t->type != 8) DIE("%s: type %u, the MTP layer must be Q8_0", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 32;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch (%llu x %llu)", t->name, (unsigned long long)K, (unsigned long long)rows);
     if (K % 256) DIE("%s: K %llu not a multiple of 256", t->name, (unsigned long long)K);
     const u8 *src = G + G_data + t->off;
-    u64 chunk = STG_SIZE / K; if (chunk > rows) chunk = rows;
-    u8 *qs = malloc(chunk * K); uint16_t *d = malloc(rows * nb * 2 + 32);
+    u64 rb = MTP_Q4 ? K / 2 : K;   // bytes per row on the GPU
+    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
+    u8 *qs = malloc(chunk * rb); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 34;
-            memcpy(&d[(r + i) * nb + b], blk, 2);
-            memcpy(qs + i * K + b * 32, blk + 2, 32);
+            if (MTP_Q4) q8_block_to_q4(blk, qs + i * rb + b * 16, &d[(r + i) * nb + b]);
+            else { memcpy(&d[(r + i) * nb + b], blk, 2); memcpy(qs + i * rb + b * 32, blk + 2, 32); }
         }
-        copy_to_gpu(m->qs + (row0 + r) * K, qs, n * K);
+        copy_to_gpu(m->qs + (row0 + r) * rb, qs, n * rb);
     }
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
     free(qs); free(d);
@@ -193,6 +198,8 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
 //   BONSAI_Q8_R 2|4|8 rows per warp of the MTP layer's Q8_0 mat-vecs (tune_kernels.cuh section 6; bit-identical); default 2
+//   BONSAI_MTP_Q4=1 MTP layer requantized Q8_0 -> Q4_0 at load (tune_kernels.cuh section 7): output identical, drafts
+//                   and acceptance may change; off by default
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
@@ -238,9 +245,11 @@ static void q8prep(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_q8prep_cols", w ? 1 : n / 1024, Tc, 1024, 0, &p);
 }
 static void gemv8(const char *kind, mat_t m, u64 y, u32 Tc) {
-    char k[32]; snprintf(k, sizeof k, "k_q8c%u_%s%s", Tc, kind, Q8_R == 4 ? "_r4" : Q8_R == 8 ? "_r8" : "");
+    char k[32]; int R = MTP_Q4 ? 4 : Q8_R;
+    if (MTP_Q4) snprintf(k, sizeof k, "k_q4c%u_%s", Tc, kind);
+    else snprintf(k, sizeof k, "k_q8c%u_%s%s", Tc, kind, Q8_R == 4 ? "_r4" : Q8_R == 8 ? "_r8" : "");
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xq8); P_u64(&p, xs8); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
-    LA(k, (m.rows + 4 * Q8_R - 1) / (4 * Q8_R), 1, 128, 0, &p);   // 4 warps x Q8_R rows per CTA
+    LA(k, (m.rows + 4 * R - 1) / (4 * R), 1, 128, 0, &p);   // 4 warps x R rows per CTA
 }
 static void kcopy(u64 src, u64 dst, u64 bytes) { params_t p = {0}; P_u64(&p, src); P_u64(&p, dst); P_u64(&p, bytes / 16); LA("k_copy", 128, 1, 256, 0, &p); }
 static void embed(u64 toks, u64 out, u32 Tc) {
@@ -808,6 +817,7 @@ int main(int argc, char **argv) {
         if (eh->ne[0] != 2 * D || eh->ne[1] != D) DIE("eh_proj shape");
         if (gt("blk.%d.nextn.shared_head_head.weight", ml) || gt("blk.%d.nextn.embed_tokens.weight", ml)) DIE("MTP layer with its own head/embedding: unsupported");
         u64 b0 = BYTES;
+        MTP_Q4 = opt_env("BONSAI_MTP_Q4", 0);   // before the MTP allocations
         MT.eh = alloc_mat8(D, 2 * D); upload_q8(eh, &MT.eh, 0);
         MT.qkv = alloc_mat8(QR, D);
         upload_q8(need("blk.%d.attn_q.weight", ml), &MT.qkv, 0); upload_q8(need("blk.%d.attn_k.weight", ml), &MT.qkv, H * 2 * HD);
@@ -872,9 +882,9 @@ int main(int argc, char **argv) {
     if (Q8_R != 2 && Q8_R != 4 && Q8_R != 8) DIE("BONSAI_Q8_R must be 2, 4 or 8");
     { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s, MTP Q8 rows/warp %d%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s, MTP layer %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", Q8_R, sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", MTP_Q4 ? "Q4_0 (requantized)" : Q8_R == 2 ? "Q8_0" : Q8_R == 4 ? "Q8_0, 4 rows/warp" : "Q8_0, 8 rows/warp", sv_n >= 0 ? ", profiling on" : "");
     NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK, sizeof(ck_t));

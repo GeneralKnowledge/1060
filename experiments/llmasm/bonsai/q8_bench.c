@@ -4,6 +4,8 @@
 // exact CPU reference on sampled rows; R 4 / R 8 bit-identical to R 2 on every row. Timing: REPS back-to-back
 // launches per variant, variants interleaved over ROUNDS rounds, median per variant.
 //
+// Also the 4-bit path (BONSAI_MTP_Q4): the same blocks requantized to Q4_0 (q4_requant.h), k_q4c* vs a CPU reference.
+//
 // Usage: q8_bench bonsai_kernels.cubin
 #include "../pascal/nvp.h"
 #include <math.h>
@@ -36,10 +38,8 @@ static void gpu_read(void *dst, u64 src, u64 n) {
         memcpy((u8 *)dst + o, STG, c);
     }
 }
-static uint16_t f2h(float f) {   // positive normal range only (scales)
-    u32 u; memcpy(&u, &f, 4); int e = (int)((u >> 23) & 255) - 127 + 15; return (uint16_t)((e << 10) | ((u >> 13) & 1023));
-}
 static float h2f(uint16_t h) { u32 e = (h >> 10) & 31, m = h & 1023, f = ((e + 112) << 23) | (m << 13); float v; memcpy(&v, &f, 4); return v; }
+#include "q4_requant.h"   // f2h, q8_block_to_q4 (MTP layer 4-bit path)
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
 
 int main(int argc, char **argv) {
@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
     int all_ok = 1;
     const int NCS[] = {1, 3};   // the tail's column counts: chain step 1, main step T = 3
     const char *suf[] = {"", "_r4", "_r8"}; const int RR[] = {2, 4, 8};
-    double tot[2][3] = {{0}};
+    double tot[2][3] = {{0}}, tot4[2] = {0};
     for (int s = 0; s < ns; s++) {
         u32 rows = sh[s].rows, K = sh[s].K, nb = K / 32;
         for (u64 i = 0; i < (u64)rows * K; i++) qs[i] = (int8_t)(rand() % 255 - 127);
@@ -122,10 +122,48 @@ int main(int argc, char **argv) {
             }
             printf("\n");
         }
+        {   // BONSAI_MTP_Q4: the same Q8_0 blocks requantized to Q4_0; checked against a CPU reference of the Q4 weights
+            u8 *q4 = malloc((u64)rows * K / 2); uint16_t *d4 = malloc((u64)rows * nb * 2 + 32);
+            for (u64 r = 0; r < rows; r++) for (u32 b = 0; b < nb; b++) {
+                u8 blk[34]; memcpy(blk, &d[r * nb + b], 2); memcpy(blk + 2, qs + r * K + b * 32, 32);
+                q8_block_to_q4(blk, q4 + r * (K / 2) + b * 16, &d4[r * nb + b]);
+            }
+            copy_to_gpu(QS, q4, (u64)rows * K / 2); copy_to_gpu(DD, d4, ((u64)rows * nb * 2 + 15) & ~15ull);
+            for (int ci = 0; ci < 2; ci++) {
+                int NC = NCS[ci]; double worst = 0, ts4[64];
+                char k[32]; snprintf(k, sizeof k, "k_q4c%d_set", NC);
+                params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XS); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K);
+                u32 gx = (rows + 15) / 16;
+                launch(k, gx, 128, &p); run_now(0, 5.0);
+                gpu_read(yv, Y, ((u64)NC * rows * 4 + 15) & ~15ull);
+                for (int c = 0; c < NC; c++) for (u32 r = 0; r < rows; r += 17) {
+                    double acc = 0, sa = 0;
+                    for (u32 b = 0; b < nb; b++) {
+                        long sacc = 0; const u8 *o = q4 + (u64)r * (K / 2) + b * 16;
+                        for (int i = 0; i < 32; i++) sacc += (long)((i < 16 ? (o[i] & 15) : (o[i - 16] >> 4)) - 8) * xq[(u64)c * K + b * 32 + i];
+                        double t = (double)h2f(d4[(u64)r * nb + b]) * xs[(u64)c * nb + b] * sacc; acc += t; sa += fabs(t);
+                    }
+                    double e = fabs(yv[(u64)c * rows + r] - acc) / (1e-12 + sa); if (e > worst) worst = e;
+                }
+                for (int rd = 0; rd < rounds + 1 && rd < 64; rd++) {
+                    QP.used = 0;
+                    for (int i = 0; i < reps; i++) launch(k, gx, 128, &p);
+                    double t0 = now_s(); run_now(0, 30.0); if (rd) ts4[rd - 1] = (now_s() - t0) / reps;
+                }
+                qsort(ts4, rounds, sizeof(double), cmpd); double m = ts4[rounds / 2];
+                double mb4 = ((double)rows * K / 2 + (double)rows * nb * 2) / 1e6;
+                int ok = worst < 1e-5; if (!ok) all_ok = 0;
+                tot4[ci] += m;
+                printf("    %d col  Q4 %s (vs CPU %.1e of sum|terms|)  %7.1f us %6.1f GB/s\n", NC, ok ? "ok " : "BAD", worst, m * 1e6, mb4 / 1e3 / m);
+            }
+            free(q4); free(d4);
+        }
     }
     for (int ci = 0; ci < 2; ci++)
         printf("MTP layer total, %d col: R2 %.1f us  R4 %.1f us (%.3fx)  R8 %.1f us (%.3fx)\n", NCS[ci], tot[ci][0] * 1e6,
                tot[ci][1] * 1e6, tot[ci][0] / tot[ci][1], tot[ci][2] * 1e6, tot[ci][0] / tot[ci][2]);
+    for (int ci = 0; ci < 2; ci++)
+        printf("MTP layer total, %d col: Q8 R2 %.1f us  Q4 %.1f us (%.3fx)\n", NCS[ci], tot[ci][0] * 1e6, tot4[ci] * 1e6, tot[ci][0] / tot4[ci]);
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");
     return all_ok ? 0 : 1;
 }

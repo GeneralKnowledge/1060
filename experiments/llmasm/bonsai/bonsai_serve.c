@@ -15,6 +15,7 @@
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
 // BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
+// BONSAI_AGENTS=N (1..4, opt-in): several conversations in lockstep over one weight read, own protocol (multi_agent.h),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
 // prompts, token-identical to bonsai_pascal; batched output differs only at near-ties, user decision 2026-12-06).
 // The model loader and upload helpers are copied from bonsai_pascal.c (kept unchanged there).
@@ -719,6 +720,9 @@ static void cmd_seq(char *args) {
     printf("OK %u %s\n", reuse, how); fflush(stdout);
 }
 
+// BONSAI_AGENTS=N: several conversations decoded in lockstep over one copy of the weights (opt-in)
+#include "multi_agent.h"
+
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [max_ctx=32768]\n"
                                     "env: BONSAI_MTP=<PQ2_0-MTP gguf> BONSAI_ND=1|2 BONSAI_NCK=checkpoints (4)\n", argv[0]); return 2; }
@@ -803,6 +807,7 @@ int main(int argc, char **argv) {
         y->down = alloc_mat(D, F); upload_q2(need("blk.%d.ffn_down.weight", l), &y->down, 0);
     }
     printf("[serve] weights uploaded in %.1f s (%.2f GB)\n", now_s() - t0, BYTES / 1e9);
+    if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) return ma_main();   // multi_agent.h: own buffers and protocol, no MTP
     const char *mtp_path = getenv("BONSAI_MTP");
     MTP = mtp_path && *mtp_path;
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : 2) : 0;

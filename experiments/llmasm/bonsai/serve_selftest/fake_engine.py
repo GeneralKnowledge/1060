@@ -16,6 +16,91 @@ if _fd[0] and os.environ.get(_fd[0]) == _fd[1]: PLAIN = PLAIN[:3] + tok.encode("
 out = sys.stdout
 def w(s): out.write(s + "\n"); out.flush()
 print("[fake] loading", flush=True)
+NA = int(os.environ.get("BONSAI_AGENTS") or 0)
+def target_for(seq):
+    text = tok.decode(seq)
+    j = "json" in text.lower()
+    return (JSON if j else THINK if "think test" in text else LONG if "long test" in text else PLAIN), j
+def cands_for(corr, json_mode, full):
+    others = [t for t in range(V) if t not in (JUNK, corr)]
+    rng.shuffle(others)
+    c = ([(JUNK, 12.0)] if json_mode else []) + [(corr, 10.0)]
+    return c + [(t, 5.0 - i * 0.01) for i, t in enumerate(others if full else others[:62])]
+if NA:   # throughput mode (multi_agent.h protocol): lockstep passes over the agents that are generating
+    import select as _sel
+    rng = random.Random(5)
+    w("[agents] fake"); w(f"READY {V} {CTX} {NA} 16")
+    ag = [dict(state=0, seq=[], live=0) for _ in range(NA)]
+    buf = b""
+    def lines(block):
+        global buf
+        while b"\n" not in buf:
+            if not _sel.select([0], [], [], None if block else 0)[0]: return None
+            d = os.read(0, 65536)
+            if not d: sys.exit(0)
+            buf += d
+        l, buf = buf.split(b"\n", 1); return l.decode()
+    def finish(a, reason):
+        A = ag[a]; tf = A["tf"] or time.time()
+        w(f"A {a} DONE {A['n']} {reason} {len(A['prompt'])} {(tf - A['t0']) * 1e3:.3f} {(time.time() - tf) * 1e3:.3f} {A['n']}")
+        A["state"] = 0; A["live"] = len(A["seq"]) - 1
+    def took(a, t):
+        A = ag[a]; A["seq"].append(t); A["n"] += 1
+        if A["g"] < len(A["target"]): A["target"] = A["target"][:A["g"]] + [t] + A["target"][A["g"] + 1:]
+        A["g"] += 1
+        if t in A["stops"]: finish(a, "stop")
+        elif A["n"] >= A["max"]: finish(a, "length")
+        else: A["state"] = 2
+    while True:
+        active = [a for a in range(NA) if ag[a]["state"] == 2]
+        l = lines(not active)
+        if l is not None:
+            f = l.split()
+            if f[0] == "ASEQ":
+                a, n = int(f[1]), int(f[2]); new = [int(x) for x in f[3].split(",")]
+                A = ag[a]; old = A["seq"] if A["live"] else []
+                live = A["live"] if old and len(new) > A["live"] and new[:A["live"] + 1] == old[:A["live"] + 1] else 0
+                ckn = A.get("ck", [])   # checkpoint emulation: tokens [0, c) rounded down to 16
+                ck = len(ckn) if ckn and len(new) > len(ckn) and new[:len(ckn)] == ckn else 0
+                how = "live" if live and live >= ck else "ckpt" if ck else "none"
+                if how == "none": A["ck"] = []
+                f2 = f[4:]; c = 0
+                for i in range(0, len(f2) - 1, 2):
+                    if f2[i] == "C": c = int(f2[i + 1]) // 16 * 16
+                if c > (live if how == "live" else ck): A["ck"] = new[:c]
+                A.update(state=1, prompt=new, seq=list(new), live=0)
+                w(f"OK {a} {live if how == 'live' else ck} 0.1 {how}")
+            elif f[0] == "AGEN":
+                a = int(f[1]); A = ag[a]
+                if A["state"] != 1: w(f"A {a} ERR no ASEQ yet"); continue
+                tg, jm = target_for(A["prompt"])
+                A.update(state=2, max=int(f[2]), stops=[] if f[3] == "-" else [int(x) for x in f[3].split(",")], pick=len(f) > 4 and f[4] == "S",
+                         n=0, g=0, target=list(tg), json=jm, t0=time.time(), tf=0)
+            elif f[0] == "APICK":
+                a, t = int(f[1]), int(f[2])
+                if ag[a]["state"] != 3: w(f"A {a} ERR not waiting for a pick"); continue
+                took(a, t)
+            elif f[0] == "AALL":
+                a = int(f[1]); A = ag[a]
+                w(f"A {a} C " + " ".join("%d:%.3f" % x for x in A["cands_all"]))
+            elif f[0] == "ASTOP":
+                a = int(f[1])
+                if ag[a]["state"] >= 2: finish(a, "stop")
+            elif f[0] == "QUIT": sys.exit(0)
+            else: w("ERR unknown")
+            continue
+        time.sleep(0.003 if not any(len(ag[a]["target"]) > 300 for a in active) else 0.01)
+        for a in active:
+            A = ag[a]
+            if not A["tf"]: A["tf"] = time.time()
+            corr = A["target"][A["g"]] if A["g"] < len(A["target"]) else END
+            if A["pick"]:
+                A["cands_all"] = cands_for(corr, A["json"], True)
+                c64 = A["cands_all"][:64]
+                A["state"] = 3
+                w(f"A {a} C " + " ".join("%d:%.3f" % x for x in c64))
+            else:
+                w(f"A {a} T {corr}"); took(a, corr)
 w(f"READY {V} {CTX} {T} 1")
 rng = random.Random(5)
 seqtoks = []; target = PLAIN; json_mode = False
@@ -30,7 +115,7 @@ while True:
         parts = l.split(" ")
         seqtoks = [int(x) for x in parts[3].split(",")]
         text = tok.decode(seqtoks)
-        json_mode = "json" in text
+        json_mode = "json" in text.lower()
         target = JSON if json_mode else THINK if "think test" in text else LONG if "long test" in text else PLAIN
         w("OK 0 none")
     elif l.startswith("GEN"):

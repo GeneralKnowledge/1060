@@ -9,6 +9,10 @@ Endpoints: POST /v1/chat/completions (stream or not; temperature/top_p/top_k/min
 response_format json_schema / json_object, chat_template_kwargs.enable_thinking), GET /v1/models, GET /health,
 and llama-server style helpers POST /tokenize, /detokenize, /apply-template (used by the tests).
 One request at a time (one slot); a request reuses the longest token prefix still cached by the engine.
+Throughput mode (--agents N, 1..4, opt-in): N requests run at once, decoded together over one copy of the
+weights (no MTP). Each request takes a free agent (preferring the one whose last conversation it continues, so
+only the new tokens are processed); system prompts are snapshotted in a shared prefix cache. Judge it by total
+tok/s across requests: one request alone is as fast as the default path without MTP.
 """
 import argparse
 import codecs
@@ -703,6 +707,165 @@ class Engine:
                 self.proc.kill()
 
 
+class AgentEngine:
+    """Throughput mode (--agents N): bonsai_serve with BONSAI_AGENTS=N runs N conversations in lockstep over one
+    copy of the weights (multi_agent.h). Each request takes a free agent for its whole generation; a request
+    prefers the free agent whose last conversation its prompt continues (the engine then processes only the new
+    tokens). All memory (every agent's state + KV, the prefix cache) is reserved when the engine starts, so a
+    request is admitted only onto an agent that already owns its memory; the rest wait in a bounded queue."""
+    def __init__(self, args):
+        self.args = args
+        self.proc = None
+        self.lock = threading.Lock()   # restart
+        self.cmd_lock = threading.Lock()   # one command with a reply (ASEQ, ASTAT, PCLEAR) at a time
+        self.cv = threading.Condition()
+        self.ready = False
+        self.has_mtp = 0
+        self.T = 1
+
+    def start(self):
+        import queue
+        exe = os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve")
+        env = dict(os.environ)
+        env.pop("BONSAI_MTP", None)
+        env["BONSAI_AGENTS"] = str(self.args.agents)
+        env["BONSAI_AGENT_CTX"] = str(self.args.agent_ctx)
+        cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.agent_ctx)]
+        log(f"starting engine in throughput mode ({self.args.agents} agents, context {self.args.agent_ctx} each):", " ".join(cmd))
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
+        self.out = self.proc.stdout
+        while True:
+            ln = self.out.readline()
+            if not ln:
+                raise EngineError(f"engine exited while starting (code {self.proc.poll()}): too many agents or too long a context "
+                                  "for the free VRAM? Try fewer --agents or a smaller --agent-ctx")
+            ln = ln.decode("utf-8", "replace").rstrip("\n")
+            if ln.startswith("["):
+                log("engine:", ln)
+                continue
+            if ln.startswith("READY"):
+                v, ctx, na, pf = (int(x) for x in ln.split()[1:5])
+                break
+        self.vocab, self.ctx, self.n = v, ctx, na
+        self.replies = queue.Queue()
+        self.queues = [queue.Queue() for _ in range(na)]
+        self.free = list(range(na))
+        self.seqs = [[] for _ in range(na)]   # each agent's last conversation (prompt + generated tokens)
+        self.used = [0] * na
+        self.clock = 0
+        self.waiting = 0
+        self.ready = True
+        threading.Thread(target=self._reader, args=(self.proc, self.out, self.replies, self.queues), daemon=True).start()
+        log(f"engine ready (throughput mode): {na} agents, context {ctx} each, vocab {v}, prefill pass {pf}")
+        self._vram_check()
+
+    def _vram_check(self):   # what is left after the engine reserved everything: report, warn under the margin
+        try:
+            r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=10)
+            used, free = (int(x) for x in r.stdout.split("\n")[0].split(","))
+        except Exception:   # noqa: BLE001  no nvidia-smi (tests)
+            return
+        log(f"VRAM after the engine reserved {self.n} agents: {used} MiB used, {free} MiB free")
+        if free < self.args.vram_margin_mb:
+            log(f"WARNING: only {free} MiB VRAM free, below the --vram-margin-mb {self.args.vram_margin_mb}: "
+                "other GPU programs may fail; use fewer --agents or a smaller --agent-ctx")
+
+    @staticmethod
+    def _reader(proc, out, replies, queues):
+        while True:
+            ln = out.readline()
+            if not ln:
+                break
+            ln = ln.decode("utf-8", "replace").rstrip("\n")
+            if ln.startswith("["):
+                log("engine:", ln)
+                continue
+            if ln.startswith("A "):
+                try:
+                    queues[int(ln.split(" ", 2)[1])].put(ln)
+                except (ValueError, IndexError):
+                    log("engine: unexpected line", ln)
+                continue
+            replies.put(ln)
+        log(f"engine exited (code {proc.wait()})")
+        replies.put(None)
+        for q in queues:
+            q.put(None)
+
+    def send(self, s):
+        try:
+            self.proc.stdin.write((s + "\n").encode())
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError) as e:
+            raise EngineError(f"engine gone: {e}") from e
+
+    def command(self, s):   # a command the engine answers with one line
+        with self.cmd_lock:
+            self.send(s)
+            r = self.replies.get()
+        if r is None:
+            raise EngineError("engine exited")
+        return r
+
+    def acquire(self, prompt):
+        """A free agent for this prompt (waits while all are busy): the one whose last conversation the prompt
+        continues the furthest, else the least recently used."""
+        with self.cv:
+            if not self.free and self.waiting >= self.args.agent_queue:
+                raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
+            self.waiting += 1
+            try:
+                while not self.free:
+                    self.cv.wait()
+            finally:
+                self.waiting -= 1
+
+            def lcp(a):
+                s, n = self.seqs[a], 0
+                for x, y in zip(s, prompt):
+                    if x != y:
+                        break
+                    n += 1
+                return n
+            a = max(self.free, key=lambda a: (lcp(a), -self.used[a]))
+            self.free.remove(a)
+            self.clock += 1
+            self.used[a] = self.clock
+            q = self.queues[a]
+            while not q.empty():   # nothing of an earlier request may leak into this one
+                q.get_nowait()
+            return a, q
+
+    def release(self, a, q):
+        with self.cv:
+            if q is self.queues[a] and a not in self.free:   # not after a restart (new queues, all agents free)
+                self.free.append(a)
+                self.cv.notify()
+
+    def restart(self):
+        self.ready = False
+        try:
+            if self.proc and self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait(timeout=60)
+        except Exception:   # noqa: BLE001
+            pass
+        self.start()
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.send("QUIT")
+                self.proc.wait(timeout=30)
+            except Exception:   # noqa: BLE001
+                self.proc.kill()
+
+
+class Overloaded(Exception):
+    pass
+
+
 # ------------------------------------------------------------------ sampling
 def pick_sampled(cands, temp, top_k, top_p, min_p, rng):
     """cands: [(id, logit)] in logit order (already filtered). llama.cpp order: top_k, top_p, min_p, temperature."""
@@ -783,17 +946,27 @@ class Server:
             ids.add(self.tok.eos)
         self.stop_ids = sorted(ids)
         self.model_name = os.path.basename(args.model)
-        self.engine = Engine(args)
+        self.engine = AgentEngine(args) if args.agents else Engine(args)
         self.engine.start()
+
+    def engine_failed(self, e):
+        eng = self.engine
+        with eng.lock:
+            if self.args.agents and eng.proc.poll() is None:   # one request failed (or the engine was already restarted)
+                log("engine error:", e)
+                return
+            log("engine error:", e, "- restarting the engine")
+            eng.restart()
 
     # one generation; emit(text_delta) is called as text becomes final (stop strings held back)
     def generate(self, rq, emit=None):
+        if self.args.agents:
+            return self.generate_agent(rq, emit)
         eng, tok = self.engine, self.tok
         if len(rq.prompt) + 8 > eng.ctx:
             raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context is {eng.ctx}")
         max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - eng.T - 4)
-        constrained = rq.schema is not None
-        mode = "S" if (rq.temperature > 0 or constrained) else "G"
+        mode = "S" if (rq.temperature > 0 or rq.schema is not None) else "G"
         # checkpoint at the last "<|im_start|>" (start of the assistant header): the next turn's prompt
         # shares at least that prefix even when the template re-renders this turn differently
         ims = tok.special.get("<|im_start|>")
@@ -811,71 +984,17 @@ class Server:
                 raise EngineError(r)
             reused = int(r.split()[1])
             eng.send(f"GEN {mode} {max_new} {','.join(map(str, self.stop_ids)) or '-'}")
-            gen_ids = []
-            dec = codecs.getincrementaldecoder("utf-8")("replace")
-            text, emitted = "", [0, 0]   # chars of reasoning / content already streamed
-            hold = max((len(s) for s in rq.stops), default=1) - 1
-
-            gone = [False]   # the streaming client went away: stop the engine cleanly, keep the protocol in step
-
-            def flush(final):   # stream what is final: stop strings and unfinished tags held back
-                if not emit or gone[0]:
-                    return
-                vis = text if final else text[:max(0, len(text) - hold)]
-                r, c = split_think(vis, rq.in_think, final)
-                if r is not None and not final:
-                    r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
-                for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
-                    if len(v) > emitted[i]:
-                        try:
-                            emit(kind, v[emitted[i]:])
-                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
-                            gone[0] = True
-                            return
-                        emitted[i] = len(v)
-            finished, reason, stop_sent = False, None, False
-            in_think = rq.in_think
-            con = Constraint(rq.schema) if constrained and not in_think else None
-            think_buf = ""
-
-            def accept(t):   # host-side bookkeeping for a generated token; returns True when finished
-                nonlocal text, finished, reason, in_think, con, think_buf
-                if finished:
-                    return True
-                gen_ids.append(t)
-                if t in self.stop_ids:
-                    finished, reason = True, "stop"
-                    return True
-                piece = dec.decode(tok.token_bytes(t))
-                text += piece
-                if in_think:
-                    think_buf += piece
-                    if "</think>" in think_buf:
-                        in_think = False
-                        if constrained:
-                            con = Constraint(rq.schema)
-                for s in rq.stops:
-                    k = text.find(s, max(0, len(text) - len(piece) - len(s)))
-                    if k >= 0:
-                        text = text[:k]
-                        finished, reason = True, "stop"
-                        break
-                flush(finished)
-                if gone[0] and not finished:
-                    finished, reason = True, "abort"
-                if not finished and len(gen_ids) >= max_new:
-                    finished, reason = True, "length"
-                return finished
-
+            D = Decode(self, rq, max_new, emit)
+            stop_sent = False
             while True:
                 ln = eng.readline()
                 if ln.startswith("T"):
                     ids = [int(x) for x in ln.split()[1:]]
                     if mode == "G":
                         for t in ids:
-                            if accept(t):
+                            if D.accept(t):
                                 break
-                        if finished and not stop_sent and (reason == "abort" or (reason == "stop" and gen_ids[-1] not in self.stop_ids)):
+                        if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
                             eng.send("STOP")
                             stop_sent = True
                     continue
@@ -886,33 +1005,19 @@ class Server:
                         k = eng.readline()
                         if k == "E":
                             break
-                        parts = k.split()
-                        cand.append([(int(a), float(b)) for a, b in (p.split(":") for p in parts[2:])])
-                    if finished:
+                        cand.append(parse_cands(k.split()[2:]))
+                    if D.finished:
                         eng.send("X")
                         continue
                     picks, need_all = [], False
                     got_all = len(cand[0]) > 64 if cand else True
                     for c in range(len(cand)):
-                        valid = []
-                        for t, l in cand[c]:
-                            if con is not None and not in_think:
-                                if t in tok.special_ids:
-                                    if not (con.js.done and t in self.stop_ids):
-                                        continue
-                                elif con.try_bytes(tok.token_bytes(t)) is None:
-                                    continue
-                            valid.append((t, l))
-                            if rq.temperature <= 0:
-                                break
-                        if not valid:
+                        t = D.choose(cand[c])
+                        if t is None:
                             need_all = not picks and not got_all
                             break
-                        t = valid[0][0] if rq.temperature <= 0 else pick_sampled(valid, rq.temperature, rq.top_k, rq.top_p, rq.min_p, rq.rng)
-                        if con is not None and not in_think and t not in tok.special_ids:
-                            con = con.try_bytes(tok.token_bytes(t))
                         picks.append(t)
-                        if accept(t):
+                        if D.accept(t):
                             break
                         if c + 1 >= len(cand) or t != drafts[c]:
                             break
@@ -920,37 +1025,222 @@ class Server:
                         eng.send("W")   # the engine resends S/K/E with every candidate
                         continue
                     if not picks:   # nothing the schema allows among all candidates
-                        finished, reason = True, "stop"
+                        D.finished, D.reason = True, "stop"
                         eng.send("X")
                         continue
                     eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)))
                     continue
                 if ln.startswith("DONE"):
                     f = ln.split()
-                    ngen, ereason = int(f[1]), f[2]
+                    ereason = f[2]
                     prompt_new, prompt_ms, dec_ms = int(f[3]), float(f[4]), float(f[5])
                     passes, drafted, acc = int(f[6]), int(f[7]), int(f[8])
                     break
                 if ln.startswith("ERR"):
                     raise EngineError(ln)
-            if gone[0]:   # the engine is idle again (DONE read); the next request starts cleanly
-                log(f"client disconnected after {len(gen_ids)} tokens; generation stopped")
-                raise BrokenPipeError("client disconnected")
-            if not finished:
-                reason = "length" if ereason == "length" else "stop"
-            tail = dec.decode(b"", final=True)
-            if tail and not finished:
-                text += tail
-            flush(True)
+            D.end(ereason)
             wall = (time.time() - t0) * 1e3
-        reasoning, content = split_think(text, rq.in_think, final=True)
-        n_out = len([t for t in gen_ids if t not in self.stop_ids])
+        content, reasoning, reason, n_out = D.result()
         timings = {"prompt_n": prompt_new, "prompt_ms": prompt_ms, "cache_n": reused,
                    "predicted_n": n_out, "predicted_ms": dec_ms,
                    "prompt_per_second": prompt_new / prompt_ms * 1e3 if prompt_ms > 0 else 0,
                    "predicted_per_second": max(n_out - 1, 0) / dec_ms * 1e3 if dec_ms > 0 else 0,
                    "draft_n": drafted, "draft_n_accepted": acc, "passes": passes, "wall_ms": wall}
         return content, reasoning, reason, timings, len(rq.prompt), n_out
+
+    # throughput mode (--agents N): the request runs on a free agent, next to the other agents' requests
+    def generate_agent(self, rq, emit=None):
+        eng, tok = self.engine, self.tok
+        if len(rq.prompt) + 8 > eng.ctx:
+            raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context per agent is {eng.ctx} (--agent-ctx)")
+        max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - 4)
+        pick = rq.temperature > 0 or rq.schema is not None
+        # snapshot point for the shared prefix cache: the end of the system prompt (second "<|im_start|>"),
+        # which other conversations with the same system prompt share
+        ims = tok.special.get("<|im_start|>")
+        starts = [i for i, t in enumerate(rq.prompt) if t == ims] if ims is not None else []
+        save = starts[1] if len(starts) > 1 else 0
+        # and a checkpoint of the agent's own state at the last one (the assistant header): the next turn re-renders
+        # this answer (templates drop the thinking), so it shares the conversation only up to there
+        ck = starts[-1] if starts else 0
+        t0 = time.time()
+        a, q = eng.acquire(rq.prompt)
+        done = False
+        try:
+            r = eng.command(f"ASEQ {a} {len(rq.prompt)} {','.join(map(str, rq.prompt))}" + (f" K {save}" if save else "") + (f" C {ck}" if ck else ""))
+            if not r.startswith(f"OK {a} "):
+                raise EngineError(r)
+            f = r.split()
+            reused, how = int(f[2]), f[4]
+            eng.seqs[a] = list(rq.prompt)
+            eng.send(f"AGEN {a} {max_new} {','.join(map(str, self.stop_ids)) or '-'}" + (" S" if pick else ""))
+            D = Decode(self, rq, max_new, emit)
+            stop_sent = False
+            while True:
+                ln = q.get()
+                if ln is None:
+                    raise EngineError("engine exited")
+                f = ln.split(" ", 3)
+                kind = f[2]
+                if kind == "T":
+                    t = int(f[3])
+                    eng.seqs[a].append(t)
+                    if not D.finished:
+                        D.accept(t)
+                    if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    continue
+                if kind == "C":
+                    cands = parse_cands(f[3].split())
+                    t = None if D.finished else D.choose(cands)
+                    if t is None and not D.finished and len(cands) <= 64:
+                        eng.send(f"AALL {a}")   # the engine resends every candidate
+                        continue
+                    if t is None:   # finished, or nothing the schema allows among all candidates
+                        if not D.finished:
+                            D.finished, D.reason = True, "stop"
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                        continue
+                    eng.send(f"APICK {a} {t}")
+                    eng.seqs[a].append(t)
+                    D.accept(t)
+                    if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and t not in self.stop_ids)):
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    continue
+                if kind == "DONE":
+                    g = f[3].split()
+                    ereason, prompt_ms, dec_ms, passes = g[1], float(g[3]), float(g[4]), int(g[5])
+                    done = True
+                    break
+                if kind == "ERR":
+                    raise EngineError(ln)
+        finally:
+            if not done and eng.proc.poll() is None and q is eng.queues[a]:   # failed mid-way: stop the agent, wait for its DONE
+                try:
+                    eng.send(f"ASTOP {a}")
+                    t1 = time.time() + 5
+                    while time.time() < t1:
+                        ln = q.get(timeout=max(0.01, t1 - time.time()))
+                        if ln is None or ln.split(" ", 3)[2] == "DONE":
+                            break
+                except Exception:   # noqa: BLE001
+                    pass
+            eng.release(a, q)
+        D.end(ereason)
+        wall = (time.time() - t0) * 1e3
+        content, reasoning, reason, n_out = D.result()
+        prompt_new = len(rq.prompt) - reused
+        timings = {"prompt_n": prompt_new, "prompt_ms": prompt_ms, "cache_n": reused, "cache_from": how, "agent": a,
+                   "predicted_n": n_out, "predicted_ms": dec_ms,
+                   "prompt_per_second": prompt_new / prompt_ms * 1e3 if prompt_ms > 0 else 0,
+                   "predicted_per_second": max(n_out - 1, 0) / dec_ms * 1e3 if dec_ms > 0 else 0,
+                   "draft_n": 0, "draft_n_accepted": 0, "passes": passes, "wall_ms": wall}
+        return content, reasoning, reason, timings, len(rq.prompt), n_out
+
+
+def parse_cands(parts):
+    return [(int(a), float(b)) for a, b in (p.split(":") for p in parts)]
+
+
+class Decode:
+    """Host-side bookkeeping of one generation: text, stop strings, thinking split, streaming, JSON schema."""
+    def __init__(self, srv, rq, max_new, emit):
+        self.srv, self.rq, self.max_new, self.emit = srv, rq, max_new, emit
+        self.tok = srv.tok
+        self.gen_ids = []
+        self.dec = codecs.getincrementaldecoder("utf-8")("replace")
+        self.text, self.emitted = "", [0, 0]   # chars of reasoning / content already streamed
+        self.hold = max((len(s) for s in rq.stops), default=1) - 1
+        self.gone = False   # the streaming client went away: stop the engine cleanly, keep the protocol in step
+        self.finished, self.reason = False, None
+        self.in_think = rq.in_think
+        self.constrained = rq.schema is not None
+        self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
+        self.think_buf = ""
+
+    def flush(self, final):   # stream what is final: stop strings and unfinished tags held back
+        if not self.emit or self.gone:
+            return
+        vis = self.text if final else self.text[:max(0, len(self.text) - self.hold)]
+        r, c = split_think(vis, self.rq.in_think, final)
+        if r is not None and not final:
+            r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
+        for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
+            if len(v) > self.emitted[i]:
+                try:
+                    self.emit(kind, v[self.emitted[i]:])
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+                    self.gone = True
+                    return
+                self.emitted[i] = len(v)
+
+    def accept(self, t):   # a generated token; returns True when finished
+        if self.finished:
+            return True
+        rq = self.rq
+        self.gen_ids.append(t)
+        if t in self.srv.stop_ids:
+            self.finished, self.reason = True, "stop"
+            return True
+        piece = self.dec.decode(self.tok.token_bytes(t))
+        self.text += piece
+        if self.in_think:
+            self.think_buf += piece
+            if "</think>" in self.think_buf:
+                self.in_think = False
+                if self.constrained:
+                    self.con = Constraint(rq.schema)
+        for s in rq.stops:
+            k = self.text.find(s, max(0, len(self.text) - len(piece) - len(s)))
+            if k >= 0:
+                self.text = self.text[:k]
+                self.finished, self.reason = True, "stop"
+                break
+        self.flush(self.finished)
+        if self.gone and not self.finished:
+            self.finished, self.reason = True, "abort"
+        if not self.finished and len(self.gen_ids) >= self.max_new:
+            self.finished, self.reason = True, "length"
+        return self.finished
+
+    def choose(self, cands):   # host pick among [(id, logit)] (logit order): schema filter, then greedy or sampled
+        rq, tok = self.rq, self.tok
+        valid = []
+        for t, l in cands:
+            if self.con is not None and not self.in_think:
+                if t in tok.special_ids:
+                    if not (self.con.js.done and t in self.srv.stop_ids):
+                        continue
+                elif self.con.try_bytes(tok.token_bytes(t)) is None:
+                    continue
+            valid.append((t, l))
+            if rq.temperature <= 0:
+                break
+        if not valid:
+            return None
+        t = valid[0][0] if rq.temperature <= 0 else pick_sampled(valid, rq.temperature, rq.top_k, rq.top_p, rq.min_p, rq.rng)
+        if self.con is not None and not self.in_think and t not in tok.special_ids:
+            self.con = self.con.try_bytes(tok.token_bytes(t))
+        return t
+
+    def end(self, ereason):   # the engine is idle again (DONE read)
+        if self.gone:   # the next request starts cleanly
+            log(f"client disconnected after {len(self.gen_ids)} tokens; generation stopped")
+            raise BrokenPipeError("client disconnected")
+        if not self.finished:
+            self.reason = "length" if ereason in ("length", "context") else "stop"
+        tail = self.dec.decode(b"", final=True)
+        if tail and not self.finished:
+            self.text += tail
+        self.flush(True)
+
+    def result(self):
+        reasoning, content = split_think(self.text, self.rq.in_think, final=True)
+        n_out = len([t for t in self.gen_ids if t not in self.srv.stop_ids])
+        return content, reasoning, self.reason, n_out
 
 
 # ------------------------------------------------------------------ HTTP
@@ -1012,11 +1302,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.chat(S, body)
         except (ValueError, KeyError, TypeError) as e:
             return self._json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
+        except Overloaded as e:
+            return self._json(503, {"error": {"message": str(e), "type": "server_busy"}})
         except EngineError as e:
-            log("engine error:", e, "- restarting the engine")
             self._json(500, {"error": {"message": f"engine error: {e}"}})
-            with S.engine.lock:
-                S.engine.restart()
+            S.engine_failed(e)
             return None
         return self._json(404, {"error": {"message": "not found"}})
 
@@ -1055,8 +1345,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         except EngineError as e:
             chunk({}, "error", {"error": {"message": str(e)}})
-            with S.engine.lock:
-                S.engine.restart()
+            S.engine_failed(e)
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
@@ -1114,8 +1403,17 @@ def main():
     ap.add_argument("--max-body-mb", type=float, default=16, help="largest request body accepted (HTTP 413 above it)")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
+    ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..4) conversations decoded together on one copy of "
+                    "the weights (no MTP; judge by total tok/s). 0 (default): one conversation at a time, MTP if --mtp")
+    ap.add_argument("--agent-ctx", type=int, default=8192, help="throughput mode: context per agent (all reserved at start)")
+    ap.add_argument("--agent-queue", type=int, default=64, help="throughput mode: requests that may wait for a free agent (more: HTTP 503)")
+    ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: warn when less VRAM than this is free after start")
     args = ap.parse_args()
     apply_profile(args)
+    if args.agents and not 1 <= args.agents <= 4:
+        ap.error("--agents: 1..4")
+    if args.agents and args.mtp:
+        log("throughput mode: --mtp ignored (MTP is off with several agents)")
     app = Server(args)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.app = app

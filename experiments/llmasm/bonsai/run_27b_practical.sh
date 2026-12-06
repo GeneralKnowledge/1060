@@ -59,7 +59,7 @@ if [[ " $STAGES " == *" engine "* ]]; then
     ( while sleep 2; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits; done ) > "$OUT/vram_$V.txt" 2>/dev/null & VPID=$!
     env $ENVV /usr/bin/time -v timeout 1200 "$HERE/bonsai_pascal" "$MODEL" "$HERE/bonsai_kernels.cubin" "$TOKS" "$NGEN" 1024 > "$OUT/engine_$V.log" 2> "$OUT/time_$V.txt"
     ERC=$?; kill $VPID 2>/dev/null
-    tr "\r" "\n" < "$OUT/engine_$V.log" | grep -E 'uploaded in|upload:|vram|kv cache|prefill pass|prompt|decode|generated|FAIL|DIE|error|refus|local memory'
+    tr "\r" "\n" < "$OUT/engine_$V.log" | grep -E 'uploaded in|upload:|arena plan|vram|VRAM|bonsai\]   |kv cache|prefill pass|prompt|decode|generated|FAIL|DIE|error|refus|local memory'
     echo "peak VRAM (nvidia-smi, MiB): $(sort -n "$OUT/vram_$V.txt" | tail -1) of $(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits)"
     grep -E 'Maximum resident|Elapsed' "$OUT/time_$V.txt"
     [ $ERC = 0 ] || { echo "engine $V failed (exit $ERC; 124 = timeout)"; tail -5 "$OUT/engine_$V.log"; xid; }

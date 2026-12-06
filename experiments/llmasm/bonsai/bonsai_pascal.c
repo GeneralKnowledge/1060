@@ -125,6 +125,11 @@ static void gg_advise(const u8 *p, u64 n, int adv) {
     uintptr_t g0 = (uintptr_t)G, g1 = g0 + G_size; if (a < g0) a = g0; if (b > g1) b = g1;
     if (b > a) madvise((void *)a, b - a, adv);
 }
+static double smi_used_mib(void) {   // nvidia-smi memory.used of GPU 0 (includes our no-libcuda process), -1 if unavailable
+    FILE *f = popen("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 0 2>/dev/null", "r"); double v = -1;
+    if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
+    return v;
+}
 static long rss_kb(void) {   // VmRSS of this process
     FILE *f = fopen("/proc/self/status", "r"); char l[256]; long v = -1;
     if (f) { while (fgets(l, sizeof l, f)) if (!strncmp(l, "VmRSS:", 6)) { v = atol(l + 6); break; } fclose(f); }
@@ -294,7 +299,9 @@ int main(int argc, char **argv) {
     int out_folded = outw ? FOLDED("output.weight") : (tied || FOLDED("token_embd.weight"));
     if (HB && !out_folded) DIE("unfolded output head with a folded model: unsupported");
 
+    double smi0 = smi_used_mib();   // before this process allocates anything (other users, driver)
     nvp_init(0);
+    double smi_ctx = smi_used_mib();   // after the driver context + channel, before our first allocation
     nvp_vram_tag("engine fixed");   // code, local memory, pushbuffer, QMD pool, staging
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
@@ -455,6 +462,25 @@ int main(int argc, char **argv) {
             for (int i = 0; i < NARENA; i++) printf(" %.0f/%.1f", ARENA[i].size / 1048576.0, (ARENA[i].size - ARENA[i].used) / 1048576.0);
             printf("\n");
         }
+        // reconciliation (user, 2026-12-06): every MiB nvidia-smi reports, from our own ledger outward
+        double smi1 = smi_used_mib(), ours = 0, wt = 0;
+        for (int i = 0; i < nvp_vtags; i++) { ours += nvp_vtag_bytes[i] / 1048576.0; if (!strcmp(nvp_vtag_name[i], "weights")) wt = nvp_vtag_bytes[i] / 1048576.0; }
+        double cap = asz / 1048576.0, cont = (aus - ARENA_ALIGN) / 1048576.0, al = ARENA_ALIGN / 1048576.0, slack = (asz - aus) / 1048576.0;
+        printf("[bonsai] VRAM RECONCILIATION (MiB)\n");
+        printf("[bonsai]   nvidia-smi used before start (driver, other processes)  %8.1f\n", smi0);
+        printf("[bonsai]   nvidia-smi used now                                     %8.1f  of 6144\n", smi1);
+        printf("[bonsai]   total allocated by the engine (ledger)                  %8.1f\n", ours);
+        printf("[bonsai]     arena capacity                                        %8.1f\n", cap);
+        printf("[bonsai]       actual matrix contents                              %8.1f\n", cont);
+        printf("[bonsai]       alignment / padding (256 B per matrix)              %8.2f\n", al);
+        printf("[bonsai]       unused arena space (slack)                          %8.1f\n", slack);
+        printf("[bonsai]     non-arena weights (norms, fp32 small tensors, signs)  %8.1f\n", wt - cap);
+        for (int i = 0; i < nvp_vtags; i++) if (strcmp(nvp_vtag_name[i], "weights"))
+            printf("[bonsai]     %-22s                                %8.1f\n", nvp_vtag_name[i], nvp_vtag_bytes[i] / 1048576.0);
+        double ctx = smi_ctx >= 0 && smi0 >= 0 ? smi_ctx - smi0 : -1;
+        printf("[bonsai]   driver context + channel (smi after init - before)      %8.1f\n", ctx);
+        printf("[bonsai]   unaccounted (now - before - ledger - context; page tables, RM rounding) %5.1f\n", smi1 >= 0 && ctx >= 0 ? smi1 - smi0 - ours - ctx : -1);
+        printf("[bonsai]   free                                                    %8.1f\n", smi1 >= 0 ? 6144 - smi1 : -1);
         printf("[bonsai] kv cache: ctx %d x %u attention layers x %u B/token (fp32) = %.1f MiB; deltanet state %.1f MiB\n", max_ctx, L - NREC,
                KV * HD * 4 * 2, (double)kvl * 2 * (L - NREC) / 1048576.0, (double)NREC * (NVH * 128 * 128 * 4 + 3 * CC * 4) / 1048576.0);
     }

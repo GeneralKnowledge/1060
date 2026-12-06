@@ -110,3 +110,11 @@ extern "C" __global__ void __launch_bounds__(512) k_cdelta_ip(const State *st, c
         __syncthreads();   // sq/sk/red/sb are rewritten by the next column
     }
 }
+
+// wider mat-vec candidates for more than 4 agents per weight read (measured by q2_bench WIDTH=1 against
+// k_q2c4 and the prefill GEMMs k_q2g8 / k_q2g16w4, which also take 5..16 columns; not used by the engine yet).
+// R rows per warp: fewer rows keep the accumulators (NC x R) in registers.
+// spill-free ones only (sm_61, kernel_audit.py): k_q2c5_set_r2 (14 LDL/STL), _r4 (8) and k_q2c6_set_r2 (4) spill,
+// and spilling kernels fault on this driver path (nvp.h refuses them)
+GEMV_Q2C(k_q2c5_set_r1, 1, 5, 0) GEMV_Q2C(k_q2c6_set_r1, 1, 6, 0) GEMV_Q2C(k_q2c8_set_r1, 1, 8, 0)
+GEMV_Q2C(k_q2c6_set_r4, 4, 6, 0) GEMV_Q2C(k_q2c8_set_r2, 2, 8, 0) GEMV_Q2C(k_q2c8_set_r4, 4, 8, 0)

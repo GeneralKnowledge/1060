@@ -14,6 +14,7 @@ Code the agent writes runs in a subprocess in a temp dir (10 s timeout). Stdlib 
 import argparse
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from tasks import TASKS  # noqa: E402
+from project_tasks import PROJECT_TASKS  # noqa: E402
+
+ALL_TASKS = TASKS + PROJECT_TASKS
 
 PORT = 8098
 RT = ["-ngl", "99", "-fa", "on", "-b", "2048", "-ub", "256", "-np", "1"]
@@ -35,7 +39,7 @@ ACTION_SCHEMA = {
     "properties": {
         "thought": {"type": "string", "maxLength": 400},
         "action": {"enum": ["write", "read", "run", "test", "done"]},
-        "path": {"type": "string", "maxLength": 80},
+        "path": {"type": "string", "maxLength": 160},
         "content": {"type": "string"},
     },
     "required": ["thought", "action", "path", "content"],
@@ -49,7 +53,8 @@ Every reply is exactly one JSON action:
 
 - write: create or replace the file `path` with the complete text in `content`.
 - read: show the file `path`.
-- run: run `python3 path` and show its output (`path` is just the file name, e.g. "demo.py").
+- run: run `python3 path` and show its output. `path` is the file name, optionally followed by arguments
+  (e.g. "demo.py" or "tool.py add 5 --verbose").
 - test: run all the unittest tests (test_*.py) and show the result.
 - done: you have finished. Say done once your tests pass.
 
@@ -95,7 +100,8 @@ class ServerModel:
         tm = r.get("timings", {})
         return (ch["message"].get("content") or "", ch.get("finish_reason"),
                 {"prompt_n": tm.get("prompt_n"), "predicted_n": tm.get("predicted_n"),
-                 "predicted_per_second": tm.get("predicted_per_second")})
+                 "predicted_ms": tm.get("predicted_ms"), "prompt_ms": tm.get("prompt_ms"),
+                 "draft_n": tm.get("draft_n"), "draft_n_accepted": tm.get("draft_n_accepted")})
 
 
 class FakeModel:
@@ -153,13 +159,17 @@ def act(ws, a):
         p = safe_path(ws, path)
         return tail(p.read_text(), 3000) if p.is_file() else f"No file {path}."
     if kind == "run":
-        words = path.split()
-        if len(words) > 1:  # "python3 test_x.py": the model wrote a command, not a file name
-            path = next((w for w in words if w.endswith(".py")), path)
+        try:
+            words = shlex.split(path)
+        except ValueError:
+            words = path.split()
+        # "python3 tool.py add 5": drop anything before the script, keep what follows as arguments
+        i = next((k for k, w in enumerate(words) if w.endswith(".py")), 0)
+        path, args = (words[i], words[i + 1:]) if words else ("", [])
         p = safe_path(ws, path)
         if not p.is_file():
             return f"No file {path}."
-        code, out = run_cmd(ws, [p.name])
+        code, out = run_cmd(ws, [p.name, *args])
         return f"Exit code {code}.\n{tail(out)}"
     if kind == "test":
         code, out = run_cmd(ws, ["-m", "unittest", "discover", "-p", "test*.py"], timeout=30)
@@ -211,7 +221,8 @@ Every reply is exactly one JSON action:
 
 - write: create or replace the file `path` with the complete text in `content` (not a test_*.py file).
 - read: show the file `path`.
-- run: run `python3 path` and show its output (`path` is just the file name, e.g. "demo.py").
+- run: run `python3 path` and show its output. `path` is the file name, optionally followed by arguments
+  (e.g. "demo.py" or "tool.py add 5 --verbose").
 - test: run all the tests and show the result.
 - done: you have finished. Say done once the tests pass.
 
@@ -221,14 +232,18 @@ Never repeat an action that just failed the same way."""
 
 
 def agent_loop(model, ws, history, rec, steps, label, locked_tests=False, stop_after_test_write=False):
-    """Run up to `steps` actions. Returns how it ended: done, tests_written, steps or a server error."""
+    """Run up to `steps` actions. Returns how it ended: done, tests_written, steps, time or a server error."""
     for _ in range(steps):
+        if time.time() > rec.get("deadline", float("inf")):
+            return "time"
         rec["steps"] += 1
         try:
             text, finish, tm = model(compact(history))
         except urllib.error.HTTPError as e:
             return f"server error {e.code}: {e.read()[:200]!r}"
         rec["gen_tokens"] += tm.get("predicted_n") or 0
+        for k in ("predicted_ms", "prompt_n", "prompt_ms", "draft_n", "draft_n_accepted"):
+            rec["t_" + k] = rec.get("t_" + k, 0) + (tm.get(k) or 0)
         rec["max_prompt"] = max(rec["max_prompt"], tm.get("prompt_n") or 0)
         try:
             a = json.loads(text)
@@ -266,10 +281,13 @@ def agent_loop(model, ws, history, rec, steps, label, locked_tests=False, stop_a
     return "steps"
 
 
-def run_task(model, task, max_steps, log, tests_first=False):
+def run_task(model, task, max_steps, log, tests_first=False, max_task_s=None):
+    max_steps = task.get("max_steps", max_steps)
     ws = Path(tempfile.mkdtemp(prefix=f"agent-{task['id']}-"))
     rec = {"task": task["id"], "level": task["level"], "steps": 0, "invalid": 0, "finished": "steps",
            "gen_tokens": 0, "max_prompt": 0, "actions": [], "mode": "tests_first" if tests_first else "single"}
+    if task.get("max_s") or max_task_s:
+        rec["deadline"] = time.time() + (task.get("max_s") or max_task_s)
     transcripts = []
     t0 = time.time()
     try:
@@ -296,6 +314,11 @@ def run_task(model, task, max_steps, log, tests_first=False):
             rec["finished"] = agent_loop(model, ws, h, rec, max_steps, task["id"])
             transcripts.append(h)
         rec["wall_s"] = round(time.time() - t0, 1)
+        rec.pop("deadline", None)
+        if rec.get("t_predicted_ms"):
+            rec["gen_tok_s"] = round(rec["gen_tokens"] / rec["t_predicted_ms"] * 1000, 1)
+        if rec.get("t_draft_n"):
+            rec["draft_accept"] = round(rec["t_draft_n_accepted"] / rec["t_draft_n"], 3)
         code, out = run_cmd(ws, ["-m", "unittest", "discover", "-p", "test*.py"], timeout=30)
         rec["own_tests_pass"] = code == 0 and "Ran 0 tests" not in out
         rec.update(hidden_score(ws, task))
@@ -315,6 +338,8 @@ def main():
     ap.add_argument("--models", nargs="*", default=[])
     ap.add_argument("--tasks", nargs="*", help="task ids (default: all)")
     ap.add_argument("--max-steps", type=int, default=14)
+    ap.add_argument("--max-task-s", type=float, help="stop a task after this many seconds")
+    ap.add_argument("--tag", help="name for this model run in the outputs")
     ap.add_argument("--max-tokens", type=int, default=3000, help="per reply")
     ap.add_argument("--ctx", type=int, default=16384)
     ap.add_argument("--think", action="store_true", help="thinking on (default off)")
@@ -323,15 +348,17 @@ def main():
     ap.add_argument("--tests-first", action="store_true",
                     help="write the tests from the task first, then the code against locked tests")
     a = ap.parse_args()
-    tasks = [t for t in TASKS if not a.tasks or t["id"] in a.tasks]
+    tasks = [t for t in ALL_TASKS if (t["id"] in a.tasks if a.tasks else t in TASKS)]
+    if a.tasks:  # keep the order given on the command line
+        tasks.sort(key=lambda t: a.tasks.index(t["id"]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     runs = ["fake"] if a.fake else a.models
     summary = {}
     with open(out / "runs.jsonl", "a") as fo, open(out / "transcripts.jsonl", "a") as log:
         for model_path in runs:
-            tag = ("fake" if a.fake else Path(model_path).stem + ("-think" if a.think else "")) + \
-                ("-testsfirst" if a.tests_first else "")
+            tag = a.tag or (("fake" if a.fake else Path(model_path).stem + ("-think" if a.think else "")) +
+                            ("-testsfirst" if a.tests_first else ""))
             proc = None
             if not a.fake:
                 slog = open(out / f"server_{tag}.log", "w")
@@ -345,7 +372,7 @@ def main():
                 for task in tasks:
                     model = FakeModel(task, a.tests_first) if a.fake else ServerModel(a.think, a.max_tokens)
                     print(f"[{tag}] {task['id']}", flush=True)
-                    rec = run_task(model, task, a.max_steps, log, a.tests_first)
+                    rec = run_task(model, task, a.max_steps, log, a.tests_first, a.max_task_s)
                     rec["model"] = tag
                     recs.append(rec)
                     fo.write(json.dumps(rec) + "\n")
@@ -372,6 +399,11 @@ def main():
                 "mean_steps": round(sum(r["steps"] for r in recs) / max(len(recs), 1), 1),
                 "gen_tokens": sum(r["gen_tokens"] for r in recs),
                 "max_prompt_tokens": max((r["max_prompt"] for r in recs), default=0),
+                "gen_tok_s": round(sum(r["gen_tokens"] for r in recs) /
+                                   max(sum(r.get("t_predicted_ms", 0) for r in recs), 1) * 1000, 1),
+                "draft_accept": (round(sum(r.get("t_draft_n_accepted", 0) for r in recs) /
+                                       sum(r.get("t_draft_n", 0) for r in recs), 3)
+                                 if sum(r.get("t_draft_n", 0) for r in recs) else None),
                 "load_s": round(load_s, 1), "wall_s": round(time.time() - t0, 1),
             }
             print(tag, json.dumps(summary[tag]), flush=True)

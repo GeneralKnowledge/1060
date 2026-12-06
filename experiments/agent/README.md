@@ -23,3 +23,11 @@ passing, invalid actions, steps, tokens, time), `runs.jsonl` (per task, with fin
 `--tests-first`: two conversations per task. First the model writes one test file from the task
 alone (up to 3 tries, must compile). Then a fresh conversation sees the task plus those tests,
 marked locked (writes to test files are refused), and writes the code. Same 14-step budget in total.
+
+## Real use case: build a small CLI tool (`real_run.sh`)
+
+The everyday server setup (PrismML fork, Bonsai-2-9B PQ2_0 + MTP, 2 drafts) drives the same loop on
+`budget_cli` (`project_tasks.py`): a JSON-backed expense tracker with `add/list/summary/delete`,
+argparse, exact money and error handling, up to 30 actions or 15 min. Its 9 hidden tests run the program
+as a command. Then `roman`, `lru` and `csv_stats` (5 min each) for comparison with the earlier Q2_0 runs.
+`run` now takes arguments (`"budget.py add 5 food"`). `report.py RUN_DIR` prints the paste-back summary.

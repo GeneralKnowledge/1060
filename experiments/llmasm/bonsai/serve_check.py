@@ -127,6 +127,26 @@ def style_prompts(model):
     return [(k, tok.encode(serve.render_fallback([{"role": "user", "content": v}], enable_thinking=False))) for k, v in texts.items()]
 
 
+def long_prompts(model):
+    """longer, varied prompts for the batched-prefill comparison: ~4K mixed code / French / Chinese, ~8K notes"""
+    sys.path.insert(0, HERE)
+    import serve
+    tok = serve.Tokenizer(serve.gguf_meta(model))
+    mixed = []
+    for i in range(40):
+        mixed.append(f"def f{i}(x):\n    return [v * {i} for v in x if v % {i % 7 + 2}]\n")
+        mixed.append(f"Note {i}: le train numéro {i} part à {8 + i % 12}h{i % 6}0 de la gare de Lyon.\n")
+        mixed.append(f"第{i}条：今天的温度是{10 + i % 15}度，适合出门散步。\n")
+    notes = [f"Entry {i}: the shipment of {(i * 37) % 500} crates arrived at dock {i % 9} on day {i % 28 + 1}; "
+             f"inspector {['Ada', 'Ben', 'Chen', 'Dara'][i % 4]} signed it off." for i in range(400)]
+    out = []
+    for name, text, q, lim in (("4K mixed code/French/Chinese", "".join(mixed), "Summarise what the code and the notes above contain.", 4000),
+                               ("8K notes", "\n".join(notes), "Which dock received the most shipments? Explain briefly.", 8000)):
+        t = tok.encode(serve.render_fallback([{"role": "user", "content": text + "\n\n" + q}], enable_thinking=False))
+        out.append((name + f" ({min(len(t), lim)} tok)", t[:lim]))
+    return out
+
+
 def same(a, b):
     n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     return n, (n == len(a) == len(b))
@@ -208,7 +228,8 @@ def main():
     # the 16-token prefill pass (the prefill -> 4-column -> decode hand-over). Ids must match exactly, or split only
     # at a near-tie (user decision 2026-12-06); exact matches and near-tie splits are counted separately.
     LP = ((P + g) * (a.long // max(1, len(P) + len(g)) + 1))[:a.long]
-    suite = [("2K prompt", LP)] + [(nm, t) for nm, t in style_prompts(a.model)] + [(f"length {k}", P[:k]) for k in (15, 16, 17, 18, 32, 33, 49)]
+    suite = [("2K prompt", LP)] + [(nm, t) for nm, t in style_prompts(a.model)] + [(f"length {k}", P[:k]) for k in (15, 16, 17, 18, 32, 33, 49)] + \
+            long_prompts(a.model)
     e.tx("QUIT"); e.p.wait(timeout=60)
 
     def alt(env):
@@ -254,18 +275,24 @@ def main():
         ea.tx("QUIT"); ea.p.wait(timeout=60)
         splits.append((label, exact, pts, cb))
     e = Eng(a)
+    tot = [0, 0, 0]   # exact, near-tie, real over every comparison (reported separately, never as one pass rate)
     for label, exact, pts, cb in splits:
         ties, real = [], []
         for (nm, t, info), c_alt in zip(pts, cb):
             tie = tie_report(f"defaults vs {label}, {nm}", probe(e, t), c_alt, la="server defaults", lb=label)
             if info is not None:
                 (ties if tie else real).append(f"{nm} ({info})")
+        tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
         if label.startswith("4-col + fp32"):
             check("serve greedy ids = bonsai_pascal ids (or a near-tie)", not real, div_a[1] + ("; split at a near-tie" if ties else "; NOT a near-tie"))
             continue
         print(f"INFO defaults vs {label}: {len(exact)} of {len(suite)} prompts token-identical, {len(ties)} split at a near-tie"
               + (": " + "; ".join(ties) if ties else "") + f", {len(real)} real differences", flush=True)
         check(f"defaults vs {label}: no real differences over {len(suite)} prompts", not real, "; ".join(real))
+    if div_a is None and a.ref_ids:
+        tot[0] += 1   # serve greedy = bonsai_pascal exactly (check A)
+    print(f"INFO CORRECTNESS SUMMARY: {tot[0]} exact matches, {tot[1]} near-tie splits, {tot[2]} genuine disagreements "
+          f"(server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)", flush=True)
     e.tx("QUIT"); e.p.wait(timeout=60)
     print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {D['2K prompt'][1]['prompt_ms']:.0f} ms ("
           f"{len(LP) / D['2K prompt'][1]['prompt_ms'] * 1e3:.0f} tok/s); "

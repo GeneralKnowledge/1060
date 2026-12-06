@@ -59,7 +59,7 @@ BONSAI_MTP="$MTP" BONSAI_ND=2 timeout 900 "$HERE/bonsai_pascal" "$MODEL" "$HERE/
 REF=$(grep generated: "$OUT/ref_mtp.log" | sed 's/.*generated: //')
 if [ -n "$REF" ]; then echo "reference (bonsai_pascal MTP): $(grep -m1 'MTP decode' "$OUT/ref_mtp.log")"; stage reference PASS
 else echo "FAIL reference run (bonsai_pascal MTP):"; tail -3 "$OUT/ref_mtp.log"; stage reference FAIL "no ids from bonsai_pascal"; fi
-timeout 1200 python3 "$HERE/serve_check.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --toks "$TOKS" ${REF:+--ref-ids "$REF"} 2>&1 | tee "$OUT/engine_check.log" | grep -vE '^  engine: \[nvp\]'
+timeout 2400 python3 "$HERE/serve_check.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --toks "$TOKS" ${REF:+--ref-ids "$REF"} 2>&1 | tee "$OUT/engine_check.log" | grep -vE '^  engine: \[nvp\]'
 ENGINE_RC=${PIPESTATUS[0]}; rc_stage engine-checks "$ENGINE_RC"
 
 if [ -n "$ENGINE_ONLY" ]; then echo "ENGINE_ONLY: steps 2-5 skipped"; AGENT=0; stage llama-reference SKIPPED ENGINE_ONLY
@@ -131,9 +131,13 @@ if [ "$AGENT" = 1 ]; then
 else stage agent SKIPPED "AGENT=0"; fi
 
 NF=$(grep -c '^FAIL' "$OUT/run.log"); NP=$(grep -c '^PASS' "$OUT/run.log")   # information only; counted before the summary repeats the lines
-echo; echo "===== SUMMARY (paste back from here) ====="
+SF=$(printf '%s\n' "${STAGES[@]}" | grep -c ':FAIL')
+# a FAIL line without a failed stage would mean a check that does not reach its stage's exit code: count it too
+[ "$SF" = 0 ] && [ "$NF" != 0 ] && { ORPHAN="FAIL $NF FAIL lines but no failed stage: a check did not set its exit status"; SF=1; }
+echo; echo "===== SUMMARY (paste back from here; also in $OUT/SUMMARY.txt) ====="
+{
 printf 'STAGE %s\n' "${STAGES[@]}"
-grep -hE '^(PASS|FAIL|INFO)|^serve.*buffers|^prompt [0-9]+ tokens cold|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -80
+grep -hE '^(PASS|FAIL|INFO)|^serve.*buffers|^prompt [0-9]+ tokens cold|^selftest: (ALL|SOME)|ENGINE CHECKS|SERVER COMPARE|^greedy:|^host-picked|^prompt [0-9]+ tokens|reference \(bonsai' "$OUT/run.log" | head -150
 python3 - "$OUT/run.log" <<'EOF'
 import re, sys
 s = open(sys.argv[1]).read()
@@ -141,8 +145,7 @@ i = s.find("speed (tok/s)")
 if i >= 0: print(s[i:s.find("SERVER COMPARE", i)].rstrip()[:2500])
 EOF
 grep -E 'hidden (PASS|FAIL)|gen_tok_s' "$OUT/run.log" | tail -2
-SF=$(printf '%s\n' "${STAGES[@]}" | grep -c ':FAIL')
-# a FAIL line without a failed stage would mean a check that does not reach its stage's exit code: count it too
-[ "$SF" = 0 ] && [ "$NF" != 0 ] && { echo "FAIL $NF FAIL lines but no failed stage: a check did not set its exit status"; SF=1; }
+[ -n "$ORPHAN" ] && echo "$ORPHAN"
 echo "RESULT: $([ "$SF" = 0 ] && echo PASS || echo FAIL) (${#STAGES[@]} stages, $SF failed; $NP checks passed, $NF failed)   full log: $OUT/run.log"
+} | tee "$OUT/SUMMARY.txt"
 exit $([ "$SF" = 0 ] && echo 0 || echo 1)

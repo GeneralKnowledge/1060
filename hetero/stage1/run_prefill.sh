@@ -4,9 +4,9 @@
 #     128-row variant) with per-call times next to the one-token GEMV
 #  2. 37-token prompt: x after every layer at the last prompt token, prefill T = 8 / 16 vs token by
 #     token (GPU only; the noise floor of this prompt is ~16%, see run_prefill_diag.sh)
-#  3. 256-token prompts (a repetitive one and a varied one): TTFT and decode for token by token,
-#     T = 8, 16, 8 with the 128-row GEMM; the same with the GEMMs skipped (BONSAI_PF_NOGEMM, timing
-#     only) to split a pass into GEMM and everything else; 64 generated ids vs token by token
+#  3. 256-token prompts (a repetitive one and a varied one): TTFT and decode for token by token and
+#     T = 8 / 16, with A/B variants (first delta kernel, GEMM with 2 / 4 row groups per CTA, prep CTAs
+#     per chunk 1 / 2 / 4, GEMMs skipped = timing split only); 64 generated ids vs token by token
 #  4. llama.cpp CUDA pp256 / pp512 on the same GGUF (llama-bench), if a build is found
 #  3c. per-kernel GPU time of one 16-token pass (BONSAI_PF_PROFILE)
 #  5. host overhead per token (decode, MTP): active time and CPU use, spin vs sleep-poll wait
@@ -51,10 +51,12 @@ rm -f "$OUT"/d_*.bin
 for PN in rep var; do
   [ $PN = rep ] && P=$PREP256 || P=$PVAR256
   say "== 3$([ $PN = rep ] && echo a || echo b). 256-token $([ $PN = rep ] && echo repetitive || echo varied) prompt; median of runs 2-3"
-  for cfg in tok pf8 pf16 pf8r4 pf8_nogemm pf16_nogemm; do
-    case $cfg in tok) E="BONSAI_PREFILL=0";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";; pf8r4) E="BONSAI_PREFILL=8 BONSAI_PF_R4=1";;
-      pf8_nogemm) E="BONSAI_PREFILL=8 BONSAI_PF_NOGEMM=1";; pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
-    [ $PN = var ] && [[ $cfg == *nogemm* ]] && continue
+  CFGS="tok pf8 pf16 pf16_delta1 pf16_w2 pf16_w4 pf16_g1 pf16_g2 pf16_g4 pf16_nogemm"; [ $PN = var ] && CFGS="tok pf16 pf16_w2 pf16_w4"
+  for cfg in $CFGS; do
+    case $cfg in tok) E="BONSAI_PREFILL=0";; pf8) E="BONSAI_PREFILL=8";; pf16) E="BONSAI_PREFILL=16";;
+      pf16_delta1) E="BONSAI_PREFILL=16 BONSAI_PF_DELTA1=1";; pf16_w2) E="BONSAI_PREFILL=16 BONSAI_PF_WR=2";; pf16_w4) E="BONSAI_PREFILL=16 BONSAI_PF_WR=4";;
+      pf16_g1) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=1";; pf16_g2) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=2";; pf16_g4) E="BONSAI_PREFILL=16 BONSAI_PF_PREP_G=4";;
+      pf16_nogemm) E="BONSAI_PREFILL=16 BONSAI_PF_NOGEMM=1";; esac
     log="$OUT/${PN}_$cfg.log"
     env $E BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$P" 64 1024 > "$log" 2>&1; rc=$?
     ttft=$(grep -oP 'run [23]: prompt 256 tokens: \K[0-9.]+' "$log" | sort -n | head -1)

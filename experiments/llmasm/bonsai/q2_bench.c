@@ -230,7 +230,9 @@ int main(int argc, char **argv) {
                 gref[(u64)c * rows + r] = acc;
             }
             struct { const char *k; int nc; int add; int rpc; } gv[] = {{"k_q2g16_set", 16, 0, 64}, {"k_q2g16_set", 5, 0, 64}, {"k_q2g8_set", 8, 0, 64},
-                                                                {"k_q2g16_add", 16, 1, 64}, {"k_q2g8r4_set", 8, 0, 128}, {"k_q2g8r4_add", 8, 1, 128}};
+                                                                {"k_q2g16_add", 16, 1, 64}, {"k_q2g8r4_set", 8, 0, 128}, {"k_q2g8r4_add", 8, 1, 128},
+                                                                {"k_q2g16w2_set", 16, 0, 128}, {"k_q2g16w2_add", 16, 1, 128},
+                                                                {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256}};
             const int NGV = (int)(sizeof gv / sizeof *gv);
             double t16 = 0;
             for (int v = 0; v < NGV; v++) {
@@ -252,9 +254,12 @@ int main(int argc, char **argv) {
                     double want = gref[i] + (gv[v].add ? init[i] : 0);
                     double e = fabs(y[i] - want) / (1e-3 + 0.01 * rms + fabs(gref[i]) + fabs(want)); if (e > worst) worst = e;   // add: the sum may cancel
                 }
-                QP.used = 0;
-                for (int i = 0; i < reps; i++) launch(gv[v].k, gx2, 256, &p);
-                double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
+                double dt = 0;
+                for (int pass = 0; pass < (v == 0 ? 2 : 1); pass++) {   // v 0: one untimed pass first (GPU clocks ramp up from idle)
+                    QP.used = 0;
+                    for (int i = 0; i < reps; i++) launch(gv[v].k, gx2, 256, &p);
+                    double ts = now_s(); run_now(0, 30.0); dt = (now_s() - ts) / reps;
+                }
                 if (v == 0) t16 = dt;
                 int ok = worst < 1e-4 && !untouched_bad; if (!ok) all_ok = 0;
                 printf("    %-12s %2d col %s (worst %.1e%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,

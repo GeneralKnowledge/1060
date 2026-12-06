@@ -17,16 +17,20 @@
 // memory (TT=16: 16 KB + 4 KB of scales), the 8 warps take 128 weights each of that chunk, and every
 // column's operands are broadcast shared-memory reads. Weights of the next chunk are loaded before
 // computing the current one. The partials of the 8 warps reuse the same shared buffer for the sum.
-template <int TT, int MODE, int R>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane (CTA = 32 R rows)
+// v3 (2026-12-06 laptop profile: the GEMMs are 70% of a 16-token pass at 25-54 GB/s, and removing I2F
+// changed little, so the loop is not issue bound): WR row groups per CTA. The 8 warps are WR groups of
+// KW = 8 / WR K-warps; each group owns 32 R rows, so the staged activation chunk feeds 32 R WR rows
+// instead of 32 R (activation bytes staged per weight byte: 1/WR). WR = 1 is v2.
+template <int TT, int MODE, int R, int WR>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
-    const int NW = 8, CH = 1024, GR = 32 * R;   // block = 256 threads; chunk = NW x 128 weights
+    const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
     __shared__ __align__(16) float smem[NW * R * TT * 32];   // TT 16: 32 KB; >= CH*TT bytes + CH/32*TT float2
     int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
     float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
-    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
     int nb = K >> 6;
-    int rbase = blockIdx.x * GR + lane * R;
+    int rbase = blockIdx.x * GR + wr * 32 * R + lane * R;
     int rowc[R];
     #pragma unroll
     for (int r = 0; r < R; r++) rowc[r] = min(rbase + r, rows - 1);   // clamp; results of clamped rows are dropped
@@ -36,7 +40,8 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         #pragma unroll
         for (int c = 0; c < TT; c++) acc[r][c] = 0.f;
     uint4 wn[R][2]; __half2 dn[R];
-    int pp = warp;                                           // this warp's 128-weight pair in chunk 0
+    // a warp's 128-weight steps: in chunk q (q * 8 steps), steps q * 8 + kw + KW * s for s < WR
+    int pp = kw;
     #define GEMM_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) * 2 < nb) { \
         const uint4 *wp = qs + (size_t)rowc[r] * nb + 2 * (P); wn[r][0] = __ldg(wp); wn[r][1] = __ldg(wp + 1); \
         dn[r] = __ldg((const __half2 *)(d + (size_t)rowc[r] * nb + 2 * (P))); } } } while (0)
@@ -53,45 +58,47 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
             sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
         }
         __syncthreads();
-        bool active = pp * 2 < nb;
-        uint4 w[R][2]; float dw[R][2];
-        #pragma unroll
-        for (int r = 0; r < R; r++) { w[r][0] = wn[r][0]; w[r][1] = wn[r][1]; dw[r][0] = __low2float(dn[r]); dw[r][1] = __high2float(dn[r]); }
-        int pnext = pp + CH / 128;                           // same warp slot in the next chunk
-        GEMM_LOADW(pnext);
-        if (active) {
-            int kl = warp * 128;                             // offset inside the chunk
+        #pragma unroll 1
+        for (int s = 0; s < WR; s++) {
+            bool active = pp * 2 < nb;
+            uint4 w[R][2]; float dw[R][2];
             #pragma unroll
-            for (int h = 0; h < 4; h++) {
-                int m[R][8];
+            for (int r = 0; r < R; r++) { w[r][0] = wn[r][0]; w[r][1] = wn[r][1]; dw[r][0] = __low2float(dn[r]); dw[r][1] = __high2float(dn[r]); }
+            int pnext = (s + 1 < WR) ? pp + KW : pp - KW * (WR - 1) + CH / 128;   // next step of this warp
+            int kl = pp * 128 - k0;                          // offset inside the chunk
+            GEMM_LOADW(pnext);
+            if (active) {
                 #pragma unroll
-                for (int r = 0; r < R; r++) {
-                    uint32_t a = (h & 1) ? w[r][h >> 1].z : w[r][h >> 1].x, b = (h & 1) ? w[r][h >> 1].w : w[r][h >> 1].y;
+                for (int h = 0; h < 4; h++) {
+                    int m[R][8];
                     #pragma unroll
-                    for (int s2 = 0; s2 < 4; s2++) { m[r][s2] = (int)((a >> (2 * s2)) & 0x03030303u); m[r][4 + s2] = (int)((b >> (2 * s2)) & 0x03030303u); }
-                }
-                int q16 = (kl + h * 32) >> 4, q32 = (kl + h * 32) >> 5;
-                #pragma unroll
-                for (int c = 0; c < TT; c++) {
-                    if (c < nc) {
-                        int4 x0 = sx[c * (CH / 16) + q16], x1 = sx[c * (CH / 16) + q16 + 1];
-                        float2 f = sf[c * (CH / 32) + q32];
+                    for (int r = 0; r < R; r++) {
+                        uint32_t a = (h & 1) ? w[r][h >> 1].z : w[r][h >> 1].x, b = (h & 1) ? w[r][h >> 1].w : w[r][h >> 1].y;
                         #pragma unroll
-                        for (int r = 0; r < R; r++) {
-                            // the dp4a chain starts at the bits of 1.5 * 2^23, so the int sum lands in the mantissa
-                            // (|sm| <= 32 * 3 * 128 < 2^22) and one exact FADD gives (float)sm: I2F is quarter rate on
-                            // Pascal and was ~1/4 of this loop's issue slots
-                            int sm = __dp4a(m[r][0], x0.x, 0x4B400000);
-                            sm = __dp4a(m[r][1], x0.y, sm); sm = __dp4a(m[r][2], x0.z, sm); sm = __dp4a(m[r][3], x0.w, sm);
-                            sm = __dp4a(m[r][4], x1.x, sm); sm = __dp4a(m[r][5], x1.y, sm); sm = __dp4a(m[r][6], x1.z, sm); sm = __dp4a(m[r][7], x1.w, sm);
-                            float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
-                            acc[r][c] = fmaf(dw[r][h >> 1], fmaf(f.x, fs, -f.y), acc[r][c]);
+                        for (int s2 = 0; s2 < 4; s2++) { m[r][s2] = (int)((a >> (2 * s2)) & 0x03030303u); m[r][4 + s2] = (int)((b >> (2 * s2)) & 0x03030303u); }
+                    }
+                    int q16 = (kl + h * 32) >> 4, q32 = (kl + h * 32) >> 5;
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++) {
+                        if (c < nc) {
+                            int4 x0 = sx[c * (CH / 16) + q16], x1 = sx[c * (CH / 16) + q16 + 1];
+                            float2 f = sf[c * (CH / 32) + q32];
+                            #pragma unroll
+                            for (int r = 0; r < R; r++) {
+                                // the dp4a chain starts at the bits of 1.5 * 2^23, so the int sum lands in the mantissa
+                                // (|sm| <= 32 * 3 * 128 < 2^22) and one exact FADD gives (float)sm: I2F is quarter rate
+                                int sm = __dp4a(m[r][0], x0.x, 0x4B400000);
+                                sm = __dp4a(m[r][1], x0.y, sm); sm = __dp4a(m[r][2], x0.z, sm); sm = __dp4a(m[r][3], x0.w, sm);
+                                sm = __dp4a(m[r][4], x1.x, sm); sm = __dp4a(m[r][5], x1.y, sm); sm = __dp4a(m[r][6], x1.z, sm); sm = __dp4a(m[r][7], x1.w, sm);
+                                float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
+                                acc[r][c] = fmaf(dw[r][h >> 1], fmaf(f.x, fs, -f.y), acc[r][c]);
+                            }
                         }
                     }
                 }
             }
+            pp = pnext;
         }
-        pp = pnext;
     }
     #undef GEMM_LOADW
     __syncthreads();                                         // staging buffer becomes the partial-sum buffer
@@ -102,25 +109,28 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         for (int c = 0; c < TT; c++)
             red[warp][r * TT + c][lane] = acc[r][c];
     __syncthreads();
-    for (int i = threadIdx.x; i < R * TT * 32; i += blockDim.x) {
-        int ln = i & 31, rc = i >> 5, r = rc / TT, c = rc % TT;
-        int row = blockIdx.x * GR + ln * R + r;
+    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+        int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
         if (row < rows && c < nc) {
             float v = 0.f;
             #pragma unroll
-            for (int w2 = 0; w2 < NW; w2++) v += red[w2][rc][ln];
+            for (int w2 = 0; w2 < KW; w2++) v += red[g * KW + w2][rc][ln];
             if (MODE == 0) y[(size_t)c * rows + row] = v;
             else y[(size_t)c * rows + row] += v;
         }
     }
 }
-#define GEMM_Q2(NAME, TT, MODE, R) \
+#define GEMM_Q2(NAME, TT, MODE, R, WR) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
-{ gemm_q2<TT, MODE, R>(qs, d, xq, xf, y, rows, K, nc); }
-// grid = ceil(rows / (32 R)): the g* kernels have R = 2 (64 rows per CTA), the g*r4 ones R = 4 (128 rows)
-GEMM_Q2(k_q2g16_set, 16, 0, 2) GEMM_Q2(k_q2g16_add, 16, 1, 2)
-GEMM_Q2(k_q2g8_set, 8, 0, 2)   GEMM_Q2(k_q2g8_add, 8, 1, 2)
-GEMM_Q2(k_q2g8r4_set, 8, 0, 4) GEMM_Q2(k_q2g8r4_add, 8, 1, 4)
+{ gemm_q2<TT, MODE, R, WR>(qs, d, xq, xf, y, rows, K, nc); }
+// grid = ceil(rows / (32 R WR)): g* = R 2 (64 rows per CTA), g*r4 = R 4 (128), g16w2 = R 2 WR 2 (128),
+// g16w4 = R 2 WR 4 (256)
+GEMM_Q2(k_q2g16_set, 16, 0, 2, 1) GEMM_Q2(k_q2g16_add, 16, 1, 2, 1)
+GEMM_Q2(k_q2g8_set, 8, 0, 2, 1)   GEMM_Q2(k_q2g8_add, 8, 1, 2, 1)
+GEMM_Q2(k_q2g8r4_set, 8, 0, 4, 1) GEMM_Q2(k_q2g8r4_add, 8, 1, 4, 1)
+GEMM_Q2(k_q2g16w2_set, 16, 0, 2, 2) GEMM_Q2(k_q2g16w2_add, 16, 1, 2, 2)
+GEMM_Q2(k_q2g16w4_set, 16, 0, 2, 4) GEMM_Q2(k_q2g16w4_add, 16, 1, 2, 4)
 
 // ---- prompt plumbing -------------------------------------------------------------------------
 // toks[c] = prompt[pos + c] for c < T (feeds k_embed_cols)
@@ -209,6 +219,76 @@ extern "C" __global__ void __launch_bounds__(512) k_delta_pf(const State *st, un
             out[(size_t)c * DIN + dst * HK + j] = r;
         }
         __syncthreads();
+    }
+    #pragma unroll
+    for (int ii = 0; ii < 32; ii++) Sh[(g * 32 + ii) * HK + j] = sr[ii];
+}
+
+// v2 of k_delta_pf (2026-12-06 profile: 425 us per layer for 16 tokens, 14% of a pass, ~12 block-wide
+// syncs per token). Everything that does not depend on the state is computed for all T <= 16 tokens up
+// front, one warp per token (beta / decay dots over D, q / k L2 norms); the sequential token loop then
+// has 3 syncs per token. Same signature and launch (grid NVH, block 512) as k_delta_pf.
+extern "C" __global__ void __launch_bounds__(512) k_delta_pf2(const State *st, unsigned long long slot_stride, const float *conv, int CC, const float *hn,
+        const float *wb, const float *wa, const float *dt_bias, const float *ssm_a, float *S, const float *zbase,
+        int z_stride, const float *nw, float *out, int D, int nk, int grouped, float eps, int T) {
+    __shared__ float sq[16][128], sk[16][128], redA[4][128], redB[4][128], o4[4], sbeta[16], seg[16];
+    const int HK = 128;
+    int h = blockIdx.x, t = threadIdx.x, nvh = gridDim.x;
+    int kh = h % nk, j = t & 127, g = t >> 7, lane = t & 31, warp = t >> 5;
+    int DIN = nvh * HK;
+    if (st) S += (size_t)st->ring * slot_stride;
+    float *Sh = S + (size_t)h * HK * HK;
+    float sr[32];
+    #pragma unroll
+    for (int ii = 0; ii < 32; ii++) sr[ii] = Sh[(g * 32 + ii) * HK + j];
+    for (int c = warp; c < T && c < 16; c += 16) {
+        const float *cv = conv + (size_t)c * CC, *hc = hn + (size_t)c * D;
+        float pb = 0.f, pa = 0.f;
+        for (int i = lane; i < D; i += 32) { float v = hc[i]; pb += v * wb[(size_t)h * D + i]; pa += v * wa[(size_t)h * D + i]; }
+        pb = warp_sum(pb); pa = warp_sum(pa);
+        float qv[4], kv[4], qs2 = 0.f, ks2 = 0.f;
+        #pragma unroll
+        for (int u = 0; u < 4; u++) { qv[u] = cv[kh * HK + lane + 32 * u]; kv[u] = cv[nk * HK + kh * HK + lane + 32 * u]; qs2 += qv[u] * qv[u]; ks2 += kv[u] * kv[u]; }
+        qs2 = warp_sum(qs2); ks2 = warp_sum(ks2);
+        float rq = rsqrtf(qs2 + eps) * rsqrtf((float)HK), rk = rsqrtf(ks2 + eps);
+        #pragma unroll
+        for (int u = 0; u < 4; u++) { sq[c][lane + 32 * u] = qv[u] * rq; sk[c][lane + 32 * u] = kv[u] * rk; }
+        if (lane == 0) {
+            float a = pa + dt_bias[h];
+            float sp = a > 20.f ? a : log1pf(__expf(a));
+            sbeta[c] = 1.f / (1.f + __expf(-pb)); seg[c] = __expf(sp * ssm_a[h]);
+        }
+    }
+    __syncthreads();
+    for (int c = 0; c < T; c++) {
+        const float *cv = conv + (size_t)c * CC, *z = zbase + (size_t)c * z_stride;
+        float eg = seg[c], beta = sbeta[c];
+        float vj = cv[2 * nk * HK + h * HK + j];
+        float part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { sr[ii] *= eg; part += sk[c][g * 32 + ii] * sr[ii]; }
+        redA[g][j] = part;
+        __syncthreads();
+        float delta = (vj - (redA[0][j] + redA[1][j] + redA[2][j] + redA[3][j])) * beta;
+        part = 0.f;
+        #pragma unroll
+        for (int ii = 0; ii < 32; ii++) { int i = g * 32 + ii; sr[ii] += sk[c][i] * delta; part += sq[c][i] * sr[ii]; }
+        redB[g][j] = part;
+        __syncthreads();
+        float o = 0.f;
+        if (t < HK) {
+            o = redB[0][j] + redB[1][j] + redB[2][j] + redB[3][j];
+            float s2 = warp_sum(o * o);
+            if (lane == 0) o4[warp] = s2;
+        }
+        __syncthreads();
+        if (t < HK) {
+            float os2 = o4[0] + o4[1] + o4[2] + o4[3];
+            float zz = z[h * HK + j];
+            float r = o * rsqrtf(os2 / HK + eps) * nw[j] * (zz / (1.f + __expf(-zz)));
+            int dst = grouped ? kh * (nvh / nk) + h / nk : h;
+            out[(size_t)c * DIN + dst * HK + j] = r;
+        }
     }
     #pragma unroll
     for (int ii = 0; ii < 32; ii++) Sh[(g * 32 + ii) * HK + j] = sr[ii];

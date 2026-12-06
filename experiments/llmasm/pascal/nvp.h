@@ -303,11 +303,12 @@ static void nvp_submit(const pb_t *b, u32 start, u32 end) {
     wmb();
 }
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
-// NVP_WAIT_US=n: poll every n us with nanosleep instead of spinning a core (default 0 = spin).
+// NVP_WAIT_US=n: poll every n us with nanosleep (default 50; 0 = spin a core). 2026-12-06 laptop: 50 us
+// gave the same prefill / decode / MTP speed as spinning, at 9-11% of a core instead of 100%.
 // g_wait_s accumulates the wall time spent in here (host idle time, for the host-overhead report).
 static double g_wait_s; static int g_wait_us = -1;
 static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *what) {
-    if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 0; }
+    if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 50; }
     double t0 = now_s();
     struct timespec ts = {0, (long)g_wait_us * 1000};
     while ((int32_t)(*sem - val) < 0) {

@@ -22,6 +22,9 @@ typedef struct {
     u64 kc, vc, kv_layer_bytes;                        // KV cache: layer j (j-th attention layer) at kc + j * kv_layer_bytes
     u64 out_norm, hout;
     int r4, nogemm;                                    // GEMM choice (r4: 128 rows per CTA, T <= 8), timing-only skip
+    int wr;                                            // T > 8: row groups per GEMM CTA (1 = k_q2g16, 2 / 4 = k_q2g16w2 / w4)
+    int prep_g;                                        // CTAs per 4096 chunk in the prep (0 = the one-token default)
+    int delta_v1;                                      // 1 = the first k_delta_pf (default k_delta_pf2)
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -52,6 +55,7 @@ static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, pf_sign(c, n)); P_u64(&p, c->xq); P_u64(&p, c->xf);
     P_u64(&p, w ? hn_out : 0); P_u32(&p, n); P_u32(&p, ch); P_u32(&p, c->HB); P_f32(&p, c->eps); P_u32(&p, swiglu);
     u32 g = opt_prep2_g(ch, c->HB);
+    if (g && c->prep_g) { u32 R = c->HB / 64; if (R % c->prep_g || (ch / c->prep_g) % 32) DIE("prefill prep: G %d", c->prep_g); g = c->prep_g; }
     if (g) { P_u32(&p, g); return pf_launch("k_prep_cols2", n / ch * g, T, 1024, 0, &p); }
     return pf_launch("k_prep_cols", n / ch, T, 1024, 0, &p);
 }
@@ -62,6 +66,8 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, m->d); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
     P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
     if (c->r4) return pf_launch(add ? "k_q2g8r4_add" : "k_q2g8r4_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
     return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);
 }
 
@@ -84,7 +90,7 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             p = (params_t){0}; P_u64(&p, c->ring ? c->st_va : 0); P_u64(&p, c->S_slot_floats); P_u64(&p, c->cv); P_u32(&p, c->CC); P_u64(&p, c->hn);
             P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, c->S0 + ri * c->S_layer_stride);
             P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att); P_u32(&p, c->D); P_u32(&p, c->NKH);
-            P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T); n += pf_launch("k_delta_pf", c->NVH, 1, 512, 0, &p);
+            P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T); n += pf_launch(c->delta_v1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
             n += pf_prep(c, T, c->att, c->DIN, 0, 0, c->DIN, 0);
             ri++;
         } else {

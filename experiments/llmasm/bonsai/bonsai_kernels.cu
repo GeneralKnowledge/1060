@@ -734,8 +734,19 @@ extern "C" __global__ void __launch_bounds__(512) k_delta_cols(const State *st, 
 }
 
 // gated attention prep for column blockIdx.y at position st->pos + c; qkv column stride qkv_stride
-extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
-        const float *kn, float *q, float *kc, float *vc, int H, int KV, int n_rot, float eps, float theta) {
+// KV cache element: float, or __half (server, BONSAI_KV=16: half the memory and the attention reads)
+__device__ __forceinline__ void kv_put(float *p, float v) { *p = v; }
+__device__ __forceinline__ void kv_put(__half *p, float v) { *p = __float2half_rn(v); }
+__device__ __forceinline__ float kv_get(const float *p) { return *p; }
+__device__ __forceinline__ float kv_get(const __half *p) { return __half2float(*p); }
+__device__ __forceinline__ float4 kv_get4(const float *p) { return *(const float4 *)p; }
+__device__ __forceinline__ float4 kv_get4(const __half *p) {
+    uint2 u = *(const uint2 *)p; float2 a = __half22float2(*(const __half2 *)&u.x), b = __half22float2(*(const __half2 *)&u.y);
+    return make_float4(a.x, a.y, b.x, b.y);
+}
+template <typename KT>
+__device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta) {
     __shared__ float buf[256], r32[32];
     const int HD = 256;
     int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y;
@@ -760,10 +771,16 @@ extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st
     if (isq) q[(size_t)c * H * HD + h * HD + t] = o;
     else {
         size_t base = ((size_t)pos * KV + kh) * HD;
-        kc[base + t] = o;
-        vc[base + t] = qkv[H * 2 * HD + KV * HD + kh * HD + t];
+        kv_put(kc + base + t, o);
+        kv_put(vc + base + t, qkv[H * 2 * HD + KV * HD + kh * HD + t]);
     }
 }
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, float *kc, float *vc, int H, int KV, int n_rot, float eps, float theta)
+{ qk_rope_cols<float>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_h(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta)
+{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
 
 // attention for query head blockIdx.x of column blockIdx.y over positions 0..pos+c, times sigmoid(gate)
 extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, const float *q, const float *qkv, int qkv_stride,
@@ -935,8 +952,9 @@ extern "C" __global__ void k_spec_draft2(State *st) {
 // pacc[((c*H + h)*NS + s)*256 + d]. k_attn_combine merges them. grid (KV, NS), block 256.
 #define ATT_S 256
 #define ATT_MAXCG 16
-extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, const float *q, const float *kc,
-        const float *vc, float2 *pml, float *pacc, int H, int KV, int T, int NS) {
+template <typename KT>
+__device__ __forceinline__ void attn_split(const State *st, const float *q, const KT *kc,
+        const KT *vc, float2 *pml, float *pacc, int H, int KV, int T, int NS) {
     __shared__ float qs[ATT_MAXCG * 256];
     __shared__ float sc[ATT_MAXCG * ATT_S];
     const int HD = 256;
@@ -959,8 +977,8 @@ extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, 
     __syncthreads();
     for (int jj = w; jj < len; jj += 8) {
         int j = j0 + jj;
-        const float4 *kp = (const float4 *)(kc + ((size_t)j * KV + kvh) * HD);
-        float4 k0 = kp[lane], k1 = kp[lane + 32];
+        const KT *kp = kc + ((size_t)j * KV + kvh) * HD;
+        float4 k0 = kv_get4(kp + 4 * lane), k1 = kv_get4(kp + 128 + 4 * lane);
         #pragma unroll
         for (int cg = 0; cg < ATT_MAXCG; cg++) {
             if (cg < ncg) {
@@ -988,7 +1006,7 @@ extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, 
     #pragma unroll
     for (int cg = 0; cg < ATT_MAXCG; cg++) acc[cg] = 0.f;
     for (int jj = 0; jj < len; jj++) {
-        float v = vc[((size_t)(j0 + jj) * KV + kvh) * HD + t];
+        float v = kv_get(vc + ((size_t)(j0 + jj) * KV + kvh) * HD + t);
         #pragma unroll
         for (int cg = 0; cg < ATT_MAXCG; cg++) if (cg < ncg) acc[cg] += sc[cg * ATT_S + jj] * v;
     }
@@ -996,6 +1014,12 @@ extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, 
     for (int cg = 0; cg < ATT_MAXCG; cg++)
         if (cg < ncg) { int c = cg / G, h = kvh * G + cg % G; pacc[(((size_t)c * H + h) * NS + s) * HD + t] = acc[cg]; }
 }
+extern "C" __global__ void __launch_bounds__(256) k_attn_split(const State *st, const float *q, const float *kc,
+        const float *vc, float2 *pml, float *pacc, int H, int KV, int T, int NS)
+{ attn_split<float>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
+extern "C" __global__ void __launch_bounds__(256) k_attn_split_h(const State *st, const float *q, const __half *kc,
+        const __half *vc, float2 *pml, float *pacc, int H, int KV, int T, int NS)
+{ attn_split<__half>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
 
 // merge the split partials of column blockIdx.y, head blockIdx.x; out = attention * sigmoid(gate). block 256
 extern "C" __global__ void __launch_bounds__(256) k_attn_combine(const State *st, const float2 *pml, const float *pacc,

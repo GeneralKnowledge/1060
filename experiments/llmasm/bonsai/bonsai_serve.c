@@ -14,6 +14,7 @@
 //   RESET, QUIT
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=16384]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
+// BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
 // prompts, token-identical to bonsai_pascal; batched output differs only at near-ties, user decision 2026-12-06).
 // The model loader and upload helpers are copied from bonsai_pascal.c (kept unchanged there).
@@ -177,6 +178,7 @@ static struct { mat_t eh, qkv, wo, gu, down; u64 enorm, hnorm, an, pn, qn, kn, s
 static u64 KC[64], VC[64];
 static u64 xT, hnT, xqT, xfT, bigT, cvT, attT, qT, cslots, sslots, kvl, pml, pacc;
 static u64 hT, eT, catT, xm, xq8, xs8, hmT, hc, mkc, mvc, logits, zin, st_va;
+static int KV16;   // BONSAI_KV=16 (default): K/V cache in fp16; 32 = fp32
 static pf_ctx_t PC; static u32 PF; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
 static u32 *info; static u64 info_va; static float *cand; static u64 cand_va; static u32 *hostin; static u64 hostin_va;
 #define TOPK 32
@@ -225,9 +227,9 @@ static void embed(u64 toks, u64 out, u32 Tc) {
 static void attention(u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
     params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, qkn_q); P_u64(&p, qkn_k); P_u64(&p, qT);
     P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
-    LA("k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
+    LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qT); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, pml); P_u64(&p, pacc);
-    P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, NS); LA("k_attn_split", KV, NS, 256, 0, &p);
+    P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, NS); LA(KV16 ? "k_attn_split_h" : "k_attn_split", KV, NS, 256, 0, &p);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, pml); P_u64(&p, pacc); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, attT);
     P_u32(&p, H); P_u32(&p, NS); LA("k_attn_combine", H, Tc, 256, 0, &p);
 }
@@ -281,7 +283,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     if (kv_only) {
         params_t q = {0}; P_u64(&q, st_va); P_u64(&q, bigT); P_u32(&q, QR); P_u64(&q, MT.qn); P_u64(&q, MT.kn); P_u64(&q, qT);
         P_u64(&q, mkc); P_u64(&q, mvc); P_u32(&q, H); P_u32(&q, KV); P_u32(&q, NROT); P_f32(&q, eps); P_f32(&q, theta);
-        LA("k_qk_rope_cols", H + KV, Tc, 256, 0, &q);
+        LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &q);
         return;
     }
     attention(mkc, mvc, MT.qn, MT.kn, Tc);
@@ -722,7 +724,8 @@ int main(int argc, char **argv) {
     xT = Z((u64)TMAX * D * 4); hnT = Z((u64)TMAX * D * 4); xqT = Z((u64)TMAX * BIG); xfT = Z((u64)TMAX * (BIG / 32) * 8 + 16);
     bigT = Z((u64)TMAX * BIG * 4); cvT = Z((u64)TMAX * CC * 4); attT = Z((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = Z((u64)TMAX * H * HD * 4);
     cslots = Z((u64)NREC * NRING * 3 * CC * 4); sslots = Z((u64)NREC * NRING * NVH * 128 * 128 * 4);
-    kvl = (u64)MAXCTX * KV * HD * 4;
+    { const char *kv = getenv("BONSAI_KV"); int b = kv && *kv ? atoi(kv) : 16; if (b != 16 && b != 32) DIE("BONSAI_KV=%d: 16 or 32", b); KV16 = b == 16; }
+    kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
     if (L - NREC > 64) DIE("too many attention layers");
     for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
@@ -735,7 +738,7 @@ int main(int argc, char **argv) {
             .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
             .conv0 = cslots, .conv_layer_stride = (u64)NRING * 3 * CC * 4, .S0 = sslots, .S_layer_stride = (u64)NRING * NVH * 128 * 128 * 4,
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
-            .kcs = KC, .vcs = VC, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = TW_NSKIP ? TW_SKIP : NULL,
+            .kcs = KC, .vcs = VC, .kv16 = KV16, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3) };   // the pipeline thread's measured defaults
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
@@ -766,8 +769,8 @@ int main(int argc, char **argv) {
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     PC.st_va = st_va;
     seq = calloc(MAXSEQ + 16, 4);
-    printf("[serve] buffers %.2f GB (KV %.2f GB for %u positions, %d checkpoints of %.1f MB); total on the GPU %.2f GB\n",
-           vb / 1e9, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6, (vb + BYTES) / 1e9);
+    printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB); total on the GPU %.2f GB\n",
+           vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6, (vb + BYTES) / 1e9);
     write_state(1, 0, 0);
     build_segments();
     printf("READY %u %u %u %u\n", V, MAXCTX, T, MTP); fflush(stdout);

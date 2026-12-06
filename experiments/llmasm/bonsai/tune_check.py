@@ -10,7 +10,7 @@ Toggles (bonsai_serve.c, old path kept):
   BONSAI_PF_ATT      2 = tiled prefill attention (new default), 1 = k_attn_split (old)
 
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
-B speed (decode tok/s; cold TTFT at 2K / 16K / 30K new vs old, decode right after the long prompts),
+B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
 C profiles (PROF after 2K and 8K prompts, new and old).
 """
 import argparse
@@ -32,6 +32,7 @@ TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fus
 FAULTS = []          # (where, error): an engine that died (GPU fault, timeout) is recorded and the run goes on
 CUR = {"what": "-"}  # the request in flight, named in fault reports
 LIVE = []            # engines started and not yet quit (killed after a fault)
+ACC = {}             # phase A: configuration label -> ((drafted, accepted), baseline (drafted, accepted))
 
 
 def guard(where, fn):
@@ -99,6 +100,41 @@ def notes_prompt(model, ntok):
     return a[:i] + body + b[i + len(zt):]
 
 
+def ab_rounds(a, cfg, lens, prompts, P, summary, label=""):
+    """interleaved A/B (as hetero/stage1/run_ab.sh): each round runs "old" then "new" (order alternates per round),
+    a fresh engine per configuration (two engines do not fit 6 GB at ctx 32K); speed-up = median of the per-round
+    ratios (paired), every round's numbers printed"""
+    meas = {}   # (metric, round) -> {"old": v, "new": v}
+    for r in range(a.rounds):
+        for key in (("old", "new") if r % 2 == 0 else ("new", "old")):
+            def run_round(key=key, r=r):
+                e = eng(a, cfg[key])
+                CUR["what"] = f"round {r + 1} decode"
+                e.tx("RESET"); e.rd(); e.seq(P)
+                ids, st = e.gen("G", 128)
+                meas.setdefault(("decode short tok/s", r), {})[key] = st["n"] / st["decode_ms"] * 1e3
+                for n in lens:
+                    if n >= 24000 and r >= a.long_rounds:
+                        continue
+                    CUR["what"] = f"round {r + 1}, {len(prompts[n])}-token prompt"
+                    e.tx("RESET"); e.rd(); e.seq(prompts[n])
+                    ids, st = e.gen("G", 64)
+                    meas.setdefault((f"TTFT {n} s", r), {})[key] = st["prompt_ms"] / 1e3
+                    meas.setdefault((f"decode after {n} tok/s", r), {})[key] = st["n"] / st["decode_ms"] * 1e3
+                quit_(e)
+            guard(f"{label}speed round {r + 1} {key}", run_round)
+        row = "; ".join(f"{m} old {v.get('old', float('nan')):.2f} new {v.get('new', float('nan')):.2f}" for (m, rr), v in meas.items() if rr == r)
+        print(f"SPEED {label}round {r + 1}: {row}", flush=True)
+    for m in dict.fromkeys(k for k, _ in meas):
+        pairs = [v for (mm, _), v in meas.items() if mm == m and "old" in v and "new" in v]
+        if not pairs: continue
+        # speed-up > 1 = new faster (time: old/new; throughput: new/old)
+        ratios = [(p["old"] / p["new"]) if m.startswith("TTFT") else (p["new"] / p["old"]) for p in pairs]
+        line = (f"SPEED {label}{m}: old median {statistics.median(p['old'] for p in pairs):.2f}, new median {statistics.median(p['new'] for p in pairs):.2f}, "
+                f"paired speed-up median {statistics.median(ratios):.3f}x (min {min(ratios):.3f}, max {max(ratios):.3f}, {len(pairs)} rounds)")
+        print("RESULT " + line, flush=True); summary.append(line)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -108,7 +144,10 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1)")
+    ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
+    ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
+    ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",")]
     LP = (P * (2048 // len(P) + 1))[:2048]
@@ -123,8 +162,15 @@ def main():
         for k in NEW:
             env = dict(OLD); env[k] = NEW[k]
             cfgs.append((f"{TOGGLE_NAMES[k]} alone", env, "old"))
+        cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
+        cfgs.append(("MTP draft head on the picked column (on defaults)", dict(NEW, BONSAI_MTP_PICK="1"), "new"))
+        if a.a_only:
+            import re
+            cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
         base = {}
         for key, env in (("old", OLD), ("new", NEW)):
+            if not any(c[2] == key or (key == "new" and c[0].startswith("ALL NEW")) for c in cfgs):
+                continue
             def run_base(env=env):
                 e = eng(a, env); r = run_suite(e, suite, a.ngen); quit_(e); return r
             base[key] = guard(f"{key} path (baseline)", run_base)
@@ -147,6 +193,8 @@ def main():
                 CUR["what"] = "probes at divergence points"
                 cand = [sc.probe(e, t) for _, t, _ in pts]
                 quit_(e)
+                tot_acc = lambda RR: (sum(v[1]["drafted"] for v in RR.values()), sum(v[1]["accepted"] for v in RR.values()))
+                ACC[label] = (tot_acc(R), tot_acc(base[bk]))   # draft acceptance (identical drafts -> identical counts)
                 return [label, bk, exact, pts, cand] + ([([], [])] if not pts else [])   # nothing to classify
             r = guard(label, run_cfg)
             if r is not None:
@@ -171,55 +219,45 @@ def main():
             guard(f"{bk} baseline probes", run_probes)
         for r in rows:
             label, bk, exact, pts, cand = r[:5]
+            acc = ""
+            if label in ACC:
+                (da, aa), (db, ab) = ACC[label]
+                acc = f"; MTP drafts accepted {aa}/{da} vs {bk} path {ab}/{db}"
             if len(r) <= 5:
                 tot[0] += len(exact)
-                line = f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(pts)} split (not classified: baseline probes faulted)"
+                line = f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(pts)} split (not classified: baseline probes faulted){acc}"
                 print("RESULT " + line, flush=True); summary.append(line)
                 continue
             ties, real = r[5]
             tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
-            line = (f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(ties)} near-tie, {len(real)} genuine"
+            line = (f"{label} vs {bk} path: {len(exact)} of {len(suite)} exact, {len(ties)} near-tie, {len(real)} genuine{acc}"
                     + (f" [near-tie: {'; '.join(ties)}]" if ties else "") + (f" [GENUINE: {'; '.join(real)}]" if real else ""))
             print("RESULT " + line, flush=True); summary.append(line)
         line = f"CORRECTNESS: {tot[0]} exact, {tot[1]} near-tie splits, {tot[2]} genuine disagreements"
         print("RESULT " + line, flush=True); summary.append(line)
 
     if "B" in a.phases:
-        print("== B. speed (cold prompts; decode = greedy MTP tokens after the prompt)", flush=True)
+        # interleaved A/B (as hetero/stage1/run_ab.sh): each round runs old then new (order alternates per round),
+        # a fresh engine per configuration (two engines do not fit 6 GB at ctx 32K); the reported speed-up is the
+        # median of the per-round ratios (paired), with every round's numbers printed
+        print(f"== B. speed, interleaved A/B: {a.rounds} rounds (>= 24K tokens: {a.long_rounds}), paired medians", flush=True)
         lens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
         prompts = {2048: LP}
         for n in lens[1:]:
             prompts[n] = notes_prompt(a.model, n)
-        sp = {}
-        for key, env in (("old", OLD), ("new", NEW)):
-            def run_speed(key=key, env=env):
-                e = eng(a, env)
-                d = []
-                for r in range(3):   # short-context decode: story prompt, 128 tokens
-                    CUR["what"] = f"decode speed run {r + 1}"
-                    e.tx("RESET"); e.rd(); e.seq(P)
-                    ids, st = e.gen("G", 128)
-                    d.append(st["n"] / st["decode_ms"] * 1e3)
-                sp[(key, "decode short")] = statistics.median(d)
-                print(f"SPEED {key}: decode after {len(P)}-token prompt {statistics.median(d):.1f} tok/s (runs {', '.join(f'{x:.1f}' for x in d)})", flush=True)
-                if key in ("old", "new"):
-                    for n in lens:
-                        CUR["what"] = f"{len(prompts[n])}-token prompt (speed)"
-                        e.tx("RESET"); e.rd(); e.seq(prompts[n])
-                        ids, st = e.gen("G", 64)
-                        sp[(key, f"TTFT {n}")] = st["prompt_ms"] / 1e3
-                        sp[(key, f"decode {n}")] = st["n"] / st["decode_ms"] * 1e3
-                        print(f"SPEED {key}: {len(prompts[n])}-token prompt {st['prompt_ms'] / 1e3:.2f} s ({len(prompts[n]) / st['prompt_ms'] * 1e3:.0f} tok/s), "
-                              f"then decode {st['n'] / st['decode_ms'] * 1e3:.1f} tok/s", flush=True)
-                quit_(e)
-            guard(f"speed {key}", run_speed)
-        for k in sorted({k for _, k in sp}):
-            o, n_ = sp.get(("old", k)), sp.get(("new", k))
-            if o and n_:
-                faster = (o / n_) if k.startswith("TTFT") else (n_ / o)
-                unit = "s" if k.startswith("TTFT") else "tok/s"
-                line = f"SPEED {k}: old {o:.2f} {unit}, new {n_:.2f} {unit} = {faster:.3f}x"
-                print("RESULT " + line, flush=True); summary.append(line)
+        ab_rounds(a, {"old": OLD, "new": NEW}, lens, prompts, P, summary)
+
+    if "H" in a.phases:   # trunk mat-vec hb vs defaults: decode-bound, short and 2K prompts only
+        print(f"== H. trunk mat-vec hb vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
+        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_SV_GEMV="hb")}, [2048], {2048: LP}, P, summary, label="hb vs defaults: ")
+
+    if "M" in a.phases:   # MTP draft head on the picked column vs defaults, at 2 and 1 drafts
+        nd0 = a.nd
+        for nd in (2, 1):
+            a.nd = nd
+            print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
+            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
+        a.nd = nd0
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

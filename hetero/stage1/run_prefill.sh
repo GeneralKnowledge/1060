@@ -8,7 +8,8 @@
 #     T = 8, 16, 8 with the 128-row GEMM; the same with the GEMMs skipped (BONSAI_PF_NOGEMM, timing
 #     only) to split a pass into GEMM and everything else; 64 generated ids vs token by token
 #  4. llama.cpp CUDA pp256 / pp512 on the same GGUF (llama-bench), if a build is found
-# About 6 min. GPU only (no NumPy reference). Waits for a free GPU.
+#  5. host overhead per token (decode, MTP): active time and CPU use, spin vs sleep-poll wait
+# About 8 min. GPU only (no NumPy reference). Waits for a free GPU.
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 ENG="$REPO/experiments/llmasm/bonsai"
@@ -65,10 +66,29 @@ for PN in rep var; do
       "$( [ -n "$ttft" ] && python3 -c "print(f'{256000/$ttft:.1f}')" )" "${dec:-?}" "$same" | tee -a "$OUT/prefill.txt"
   done
 done
+say "== 5. host (CPU) side per token: time not spent waiting on the GPU, and CPU use; spin wait vs NVP_WAIT_US=50 sleep-poll"
+MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
+for W in 0 50; do
+  log="$OUT/host_pf16_w$W.log"
+  NVP_WAIT_US=$W BONSAI_PREFILL=16 BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$PREP256" 64 1024 > "$log" 2>&1 || FAIL=1
+  say "  pf16 wait=$W: $(grep 'run 3: host' "$log" | sed 's/.*host: //')"
+  say "      $(grep -E 'run 3: (prompt|decode)' "$log" | sed 's/.*run 3: //' | tr '\n' ' ')"
+  [ "$(grep 'generated:' "$log" | tail -1 | sed 's/.*generated: //')" = "$TOKIDS" ] || { say "      ids DIFFER"; FAIL=1; }
+  if [ -f "$MTP" ]; then
+    log="$OUT/host_mtp_w$W.log"
+    NVP_WAIT_US=$W BONSAI_MTP="$MTP" BONSAI_ND=2 BONSAI_REPEAT=3 timeout 300 "$ENG/bonsai_pascal" "$MODEL" "$ENG/bonsai_kernels.cubin" "$PREP256" 64 1024 > "$log" 2>&1 || FAIL=1
+    say "  MTP ND=2 wait=$W: $(grep 'MTP host' "$log" | tail -1 | sed 's/.*MTP host: //')"
+    say "      $(grep -iE 'tok/s' "$log" | tail -1)"
+  fi
+done
 say "== 4. llama.cpp CUDA (same GGUF)"
-BENCH=""; for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do [ -x "$d/llama-bench" ] && { BENCH="$d/llama-bench"; break; }; done
+# CUDA builds only (a CPU-only build such as e2-tools would run the 9B on the CPU: slow and hot)
+BENCH=""; for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin; do
+  [ -x "$d/llama-bench" ] || continue
+  { ls "$d"/libggml-cuda.so* "$d"/../lib/libggml-cuda.so* >/dev/null 2>&1 || ldd "$d/llama-bench" 2>/dev/null | grep -q 'libcuda\|ggml-cuda'; } && { BENCH="$d/llama-bench"; break; }
+done
 if [ -n "$BENCH" ]; then
-  say "  $BENCH"; timeout 300 "$BENCH" -m "$MODEL" -ngl 99 -p 256,512 -n 0 -r 3 2>/dev/null | grep -E 'pp256|pp512' | tee -a "$OUT/prefill.txt"
+  say "  $BENCH"; timeout -k 10 300 "$BENCH" -m "$MODEL" -ngl 99 -p 256,512 -n 0 -r 3 2>/dev/null | grep -E 'pp256|pp512' | tee -a "$OUT/prefill.txt"
 else say "  llama-bench not found (GPU_AUDIT.md: pp256 163.7 tok/s = 1.56 s)"; fi
 journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -5 | tee -a "$OUT/prefill.txt"
 say "results in $OUT"

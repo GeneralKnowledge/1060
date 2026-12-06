@@ -548,7 +548,7 @@ int main(int argc, char **argv) {
                 *SEM = 0; wmb();
             }
             u32 sub = 0, done = 0, pref_pos = 0, pref_pass = 0;
-            double ta = now_s(), tpre = 0;
+            double ta = now_s(), tpre = 0, ca = cpu_s(), wa = g_wait_s;
             for (;;) {
                 while (sub < done + 2 && sub < maxp) { nvp_submit(&PB, tstart, tend); nvp_submit(&PB, s0m + sub * slen, s0m + (sub + 1) * slen); sub++; }
                 nvp_wait(SEM, b0 + done + 1, 30.0, "MTP pass");
@@ -558,7 +558,9 @@ int main(int argc, char **argv) {
                 if (pnow >= target || done == maxp) break;
             }
             nvp_wait(SEM, b0 + sub, 30.0, "MTP drain");
-            double tb = now_s();
+            double tb = now_s(), cb = cpu_s(), wb = g_wait_s;
+            printf("[bonsai] MTP host: %.2f us active per pass (%.2f%% of wall), CPU %.0f%% of a core (NVP_WAIT_US=%d)\n",
+                   ((tb - ta) - (wb - wa)) * 1e6 / (sub ? sub : 1), 100 * (1 - (wb - wa) / (tb - ta)), 100 * (cb - ca) / (tb - ta), g_wait_us);
             u32 fin = *hpos;
             if (fin < target) DIE("MTP: only reached position %u of %u in %u passes", fin, target, done);
             u32 dec_pos = fin - pref_pos, dec_pass = sub - pref_pass, hist_n = 0, hist_t = 0;
@@ -721,14 +723,19 @@ int main(int argc, char **argv) {
             copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
             *SEM = 0; wmb();
         }
-        double tp0 = now_s();
+        double tp0 = now_s(), cp0 = cpu_s(), wp0 = g_wait_s;
         if (PF) PF_SUBMIT();
         for (u32 i = PF ? np - 1 : 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np, 120.0, "prefill");
-        double tp1 = now_s();
+        double tp1 = now_s(), cp1 = cpu_s(), wp1 = g_wait_s;
         for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np + n_gen, 600.0, "decode");
-        double tp2 = now_s();
+        double tp2 = now_s(), cp2 = cpu_s(), wp2 = g_wait_s;
+        // host overhead: wall time not spent waiting on the GPU (submit + bookkeeping), and CPU time
+        // (with the default spin wait the CPU is busy the whole time; NVP_WAIT_US>0 sleeps instead)
+        printf("[bonsai] run %d: host: prompt %.1f us active (%.2f%% of wall), CPU %.0f%% of a core; decode %.2f us/token active (%.2f%%), CPU %.0f%% of a core (NVP_WAIT_US=%d)\n",
+               rep + 1, ((tp1 - tp0) - (wp1 - wp0)) * 1e6, 100 * (1 - (wp1 - wp0) / (tp1 - tp0)), 100 * (cp1 - cp0) / (tp1 - tp0),
+               ((tp2 - tp1) - (wp2 - wp1)) * 1e6 / n_gen, 100 * (1 - (wp2 - wp1) / (tp2 - tp1)), 100 * (cp2 - cp1) / (tp2 - tp1), g_wait_us);
         if (PF) printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, batched prefill T=%u + last token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0), PF);
         else printf("[bonsai] run %d: prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", rep + 1, np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
         printf("[bonsai] run %d: decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token)\n", rep + 1, n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1), (tp2 - tp1) * 1e6 / n_gen);

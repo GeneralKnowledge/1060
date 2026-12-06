@@ -19,6 +19,18 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 - **Cubin:** the committed `bonsai_kernels.cubin` at each commit, built with NVRTC 12.6 and reproducible (a rebuild matches byte for byte).
 - **Kernels after the `_s` removal:** every kernel still in the cubin is byte-identical to the 518a557 build.
 
+## What these checks cover
+
+Two different claims are kept apart on this page:
+
+- **Path against path (this page).** `tune_check` compares a new engine path with the path it replaces, inside the same server
+  (phase A: exact / near-tie / genuine; phases B, H, M: speed). A clean result means the change is neutral relative to the engine
+  as it was. It says nothing new about whether the engine itself is right.
+- **Server against an independent reference (not on this page).** That is `serve_check.py` / `run_serve.sh`: server ids against
+  `bonsai_pascal`, llama-server and the fp32 arbiter. The last full serving validation predates PR #24, so the tuned defaults
+  (tiled attention, cols3 prep, fused DeltaNet, picked-column draft head) have not yet been through it. It is due in the next
+  bundled server run.
+
 ## Kernel checks (`tune_test`, run 1, random 9B-shaped data)
 
 | check | result |
@@ -95,7 +107,11 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
   layer mat-vecs were about 40%.
 - **Change:** the accept count is known before the tail, so `k_pick_q` copies the accepted column's activations into column 0 and the draft
   head runs on one column instead of T. Only that column's draft is ever used, so the output and the drafts are the same by construction.
-- **Correctness:** 13/13 exact, 0 near-tie, 0 genuine. Drafts accepted 342/560 on both paths.
+- **Correctness (path against path, not against a reference):** the picked-column path matched the all-columns path on 13/13 prompts
+  (0 near-tie, 0 genuine), with drafts accepted 342/560 on both. This shows the change is neutral relative to the engine as it was; it
+  does not re-validate the server against `bonsai_pascal`, llama.cpp or an fp32 reference (see "What these checks cover").
+- **Context length:** speed was measured at a short prompt and after 2K tokens only. Phase M now also runs an 8000-token prompt by
+  default (`M_LONG`, `--m-long`); that comparison is pending in a future tuning run.
 - **Speed (5 interleaved rounds, paired medians):**
 
   | | all columns | picked column | speed-up |

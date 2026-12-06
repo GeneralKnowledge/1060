@@ -148,6 +148,7 @@ def main():
     ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1)")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
+    ap.add_argument("--m-long", default="8000", help="phase M: prompt lengths besides 2048 (comma list, empty = 2K only)")
     ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",")]
@@ -254,10 +255,15 @@ def main():
 
     if "M" in a.phases:   # MTP draft head on the picked column vs defaults, at 2 and 1 drafts
         nd0 = a.nd
+        # 2K plus longer prompts (default 8000): the tail's draft-attention cost grows with context
+        mlens = [2048] + [int(x) for x in a.m_long.split(",") if x.strip()]
+        mprompts = {2048: LP}
+        for n in mlens[1:]:
+            mprompts[n] = notes_prompt(a.model, n)
         for nd in (2, 1):
             a.nd = nd
             print(f"== M. MTP pick vs defaults, ND {nd}, interleaved A/B: {a.rounds} rounds", flush=True)
-            ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, [2048], {2048: LP}, P, summary, label=f"MTP pick ND {nd}: ")
+            ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_PICK="0"), "new": dict(NEW, BONSAI_MTP_PICK="1")}, mlens, mprompts, P, summary, label=f"MTP pick ND {nd}: ")
         a.nd = nd0
 
     if "C" in a.phases:

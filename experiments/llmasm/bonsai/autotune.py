@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""Autotune the no-CUDA Bonsai server engine (bonsai_serve) for this GPU and this model.
+
+    python3 autotune.py --model 9B-Q2_0.gguf --mtp 9B-PQ2_0-MTP.gguf [--quick] [--rounds N]
+
+Steps (AUTOTUNE.md has the details):
+  1. machine   GPU name/driver/VRAM (nvidia-smi), model ids -> the profile key (tune_key.py)
+  2. fit       largest context that fits: the engine's own cap, VRAM measured at two context sizes
+               (fixed + per-token cost), a start at the chosen size and a long-prompt fill
+  3. baseline  the engine's built-in defaults at that context: reference ids for 4 prompts (English,
+               code, French, Chinese) and a long prompt, decode tok/s and prompt tok/s
+  4. tune      one knob at a time (coordinate descent). Per knob, ROUNDS rounds; each round starts a fresh
+               engine for the incumbent and for every candidate value, in alternating order (interleaved
+               A/B, as hetero/stage1/run_ab.sh). A candidate wins on the median of per-round paired gains,
+               if it is faster in every round (2 rounds) or most rounds (3+), by at least --min-gain, with
+               no prompt language slower by more than 2%. Output gate (user rule 2026-12-06): its ids must
+               equal the reference ids for every prompt, or split only at a near-tie (serve_check.tie_report:
+               top-2 gaps < 0.1, logits within 0.1, picks in each other's top 2). Nothing lossy is tried
+               (no layer skip, no head-vocab trim, no coarser scales).
+  5. confirm   defaults vs the tuned settings, interleaved, both workloads
+  6. profile   ~/.local/share/bonsai/profiles/<key>.json (BONSAI_PROFILE_DIR overrides), which serve.py
+               loads at start; also copied into the run directory with report.md and trials.jsonl
+
+BONSAI_SERVE_EXE=<program> replaces the engine (serve_selftest/fake_engine.py for a CPU dry run).
+"""
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import statistics as st
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import serve           # noqa: E402  tokenizer + chat template (checked against llama.cpp)
+import serve_check     # noqa: E402  Eng protocol client, probe(), tie_report()
+import tune_key        # noqa: E402
+
+# Knobs of bonsai_serve, all lossless by construction (kernel variants, scheduling, drafting); "default" is the
+# engine's built-in value. workload: which measurement decides. needs: "mtp" (only with an MTP model),
+# "pf" (only while batched prefill is on). quick: the candidates tried with --quick.
+KNOBS = [
+    dict(name="NVP_WAIT_US", default="50", cands=["0", "20", "100"], quick=["0", "100"], workload="both",
+         what="host wait: sleep-poll interval in us (0 = spin)"),
+    dict(name="BONSAI_ND", default="2", cands=["1", "off"], quick=["1"], workload="decode", needs="mtp",
+         what="MTP drafts per pass (off = no MTP layer)"),
+    dict(name="BONSAI_DRAFT_VOCAB", default="", cands=["32768", "65536"], quick=["32768"], workload="decode", needs="mtp", optin=True,
+         what="draft head scores only ids < N (+ specials); output unchanged, but acceptance drops on French/Chinese, "
+              "so it is tried only when named in --knobs (user review 2026-12-06: not a default)"),
+    dict(name="BONSAI_PREFILL", default="16", cands=["8", "0"], quick=["8"], workload="prefill",
+         what="prompt tokens per batched-prefill pass (0 = 4-token passes)"),
+    dict(name="BONSAI_PF_WR", default="4", cands=["1", "2"], quick=["2"], workload="prefill", needs="pf",
+         what="row groups per prefill GEMM CTA"),
+    dict(name="BONSAI_PF_PREP_G", default="1", cands=["0", "2", "4"], quick=["2"], workload="prefill", needs="pf",
+         what="CTAs per 4096 chunk in the prefill prep"),
+    dict(name="BONSAI_PREP2", default="8", cands=["0"], quick=[], workload="prefill", needs="pf",
+         what="0 = the prefill prep on 1 CTA per chunk (bonsai_serve uses k_prep2 only in the prefill builder; its "
+              "multi-column decode never reads BONSAI_PREP2 or BONSAI_ADD_R, so those are not decode knobs here)"),
+    dict(name="BONSAI_PF_PREP", default="3", cands=["2"], quick=[], workload="prefill", needs="pf",
+         what="prefill prep kernel version"),
+    dict(name="BONSAI_PF_DELTA", default="2", cands=["1", "3"], quick=[], workload="prefill", needs="pf",
+         what="prefill DeltaNet kernel version"),
+    dict(name="NVP_L1", default="1", cands=["0"], quick=[], workload="both",
+         what="L1 caching of global loads in every QMD"),
+]
+
+PROMPTS = {   # user messages; rendered with the model's ChatML template, thinking off
+    "en": "Here is a short story opening. Continue it for a few paragraphs, keeping the tone.\n\nThe lighthouse keeper had "
+          "not spoken to anyone in eleven days when the boat appeared. It came out of the fog without a sound, its sail "
+          "patched with what looked like a theatre curtain.",
+    "code": "Write a Python function parse_duration(s) that turns ISO-8601 durations such as 'P3DT4H5M' or 'PT90S' into "
+            "seconds, raising ValueError on bad input. Then write five pytest tests for it.",
+    "fr": "Explique en quelques paragraphes comment fonctionne une écluse sur un canal, et pourquoi on en construit "
+          "plutôt que de creuser plus profond.",
+    "zh": "请用几段话解释潮汐是如何形成的，以及月亮和太阳各自起什么作用。最后举一个日常生活中的例子。",
+}
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def gpu_now():
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.sm,memory.used,power.draw",
+                            "--format=csv,noheader,nounits", "-i", "0"], capture_output=True, text=True, timeout=20)
+        t, c, u, p = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+        return {"temp": int(float(t)), "sm_mhz": int(float(c)), "used_mib": int(float(u)), "power_w": p}
+    except Exception:
+        return {}
+
+
+def cool_down(max_c, resume_c, max_wait=600):
+    g = gpu_now()
+    if not g or g["temp"] < max_c:
+        return g
+    log(f"  GPU at {g['temp']} C (limit {max_c}): waiting until it is below {resume_c} C")
+    t0 = time.time()
+    while time.time() - t0 < max_wait:
+        time.sleep(10)
+        g = gpu_now()
+        if g["temp"] < resume_c:
+            break
+    return g
+
+
+class Engine(serve_check.Eng):
+    """bonsai_serve with an explicit environment; protocol methods (seq, gen, tx) from serve_check.Eng.
+    Engine log lines go to a file instead of the console."""
+
+    def __init__(self, model, mtp, ctx, env, logf):
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("BONSAI_", "NVP_")) or k in ("NVP_ALLOW_UNTESTED_DRIVER",)}
+        e.update({k: v for k, v in env.items() if v != "" and k != "BONSAI_ND"})
+        nd = env.get("BONSAI_ND", "2")
+        if mtp and nd != "off":
+            e["BONSAI_MTP"], e["BONSAI_ND"] = mtp, nd
+        exe = os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve")
+        self.logf = logf
+        self.lines = []
+        self.p = subprocess.Popen([exe, model, os.path.join(HERE, "bonsai_kernels.cubin"), str(ctx)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e, bufsize=0)
+        t0 = time.time()
+        while True:
+            ln = self.rd()
+            if ln.startswith("READY"):
+                self.load_s = time.time() - t0
+                break
+
+    def rd(self):
+        while True:
+            ln = self.p.stdout.readline()
+            if not ln:
+                raise EngineDied(f"engine exited (code {self.p.poll()}): " + " | ".join(self.lines[-3:]))
+            ln = ln.decode("utf-8", "replace").rstrip("\n")
+            if ln.startswith("["):
+                self.lines.append(ln)
+                if self.logf:
+                    self.logf.write(ln + "\n")
+                if "FAIL" in ln:
+                    raise EngineDied(ln)
+                continue
+            return ln
+
+    def gpu_total_gb(self):
+        for ln in self.lines:
+            m = re.search(r"total on the GPU ([\d.]+) GB", ln)
+            if m:
+                return float(m.group(1))
+        return None
+
+    def close(self):
+        try:
+            self.tx("QUIT")
+            self.p.wait(timeout=60)
+        except Exception:
+            self.p.kill()
+            self.p.wait()
+
+
+class EngineDied(Exception):
+    pass
+
+
+def engine_cap(model, mtp):
+    """the engine's own max_ctx limit, from its argument check (no GPU work happens before it)"""
+    exe = os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve")
+    try:
+        r = subprocess.run([exe, model, os.path.join(HERE, "bonsai_kernels.cubin"), "999999"], capture_output=True,
+                           text=True, timeout=30, stdin=subprocess.DEVNULL)
+        m = re.search(r"max_ctx \d+: \d+ \.\. (\d+)", r.stdout + r.stderr)
+        if m:
+            return int(m.group(1)) // 256 * 256
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def run_workload(e, P, what, repeat, ngen):
+    """one engine process: warm-up, then `repeat` measured passes. Returns metrics and ids."""
+    res = {"decode": {}, "prefill": None, "ids": {}, "accept": {}}
+    langs = list(P["chat"])
+
+    def dec(lang):
+        e.tx("RESET"); e.rd()
+        e.seq(P["chat"][lang])
+        g, t = e.gen("G", ngen)
+        return g, (t["n"] - 1) / max(t["decode_ms"], 1e-6) * 1e3, (t["accepted"], t["drafted"])
+
+    def pre():
+        e.tx("RESET"); e.rd()
+        e.seq(P["long"])
+        g, t = e.gen("G", 16)
+        return g, len(P["long"]) / max(t["prompt_ms"], 1e-6) * 1e3
+
+    if what in ("decode", "both"):
+        dec(langs[0])   # warm-up
+        per = {l: [] for l in langs}
+        for r in range(repeat):
+            for l in langs:
+                g, tps, acc = dec(l)
+                per[l].append(tps)
+                if r == 0:
+                    res["ids"][l], res["accept"][l] = g, acc
+                elif g != res["ids"][l]:
+                    res["nondeterministic"] = l
+        res["decode"] = {l: st.median(v) for l, v in per.items()}
+    if what in ("prefill", "both"):
+        pre()
+        v = []
+        for r in range(repeat):
+            g, tps = pre()
+            v.append(tps)
+            if r == 0:
+                res["ids"]["long"] = g
+            elif g != res["ids"]["long"]:
+                res["nondeterministic"] = "long"
+        res["prefill"] = st.median(v)
+    return res
+
+
+def geomean(xs):
+    xs = [x for x in xs if x and x > 0]
+    return math.exp(sum(map(math.log, xs)) / len(xs)) if xs else 0.0
+
+
+def score(res, what):
+    """the number a knob is judged on: decode = geomean tok/s over the prompt languages, prefill = prompt tok/s"""
+    d = geomean(res["decode"].values()) if res["decode"] else None
+    if what == "decode":
+        return d
+    if what == "prefill":
+        return res["prefill"]
+    return geomean([d, res["prefill"]])
+
+
+class Tuner:
+    def __init__(self, a, P, out):
+        self.a, self.P, self.out = a, P, out
+        self.trials = open(os.path.join(out, "trials.jsonl"), "a")
+        self.elog = open(os.path.join(out, "engine.log"), "a")
+        self.ref_ids = None
+        self.ctx = a.ctx
+        self.notes = []
+
+    def start(self, env, ctx=None):
+        cool_down(self.a.max_temp, self.a.max_temp - 8)
+        self.elog.write(f"=== start ctx {ctx or self.ctx} env {env}\n")
+        return Engine(self.a.model, self.a.mtp, ctx or self.ctx, env, self.elog)
+
+    def trial(self, label, env, what, rnd=0):
+        g0 = gpu_now()
+        rec = {"label": label, "env": env, "what": what, "round": rnd, "ctx": self.ctx, "gpu_before": g0}
+        try:
+            e = self.start(env)
+            rec["load_s"] = round(e.load_s, 1)
+            rec.update(run_workload(e, self.P, what, self.a.repeat, self.a.ngen))
+            e.close()
+            rec["ok"] = True
+        except (EngineDied, SystemExit, AssertionError, OSError) as ex:
+            rec["ok"], rec["error"] = False, str(ex)[:300]
+        rec["gpu_after"] = gpu_now()
+        rec["score"] = score(rec, what) if rec["ok"] else None
+        self.trials.write(json.dumps(rec) + "\n"); self.trials.flush()
+        tag = f"{rec['score']:.2f}" if rec["ok"] else "FAILED " + rec["error"][:80]
+        dg = " ".join(f"{l} {v:.1f}" for l, v in rec.get("decode", {}).items())
+        pf = f" prefill {rec['prefill']:.0f} tok/s" if rec.get("prefill") else ""
+        log(f"    r{rnd} {label:28s} score {tag}  {('decode ' + dg) if dg else ''}{pf}  "
+            f"[{rec['gpu_after'].get('temp', '?')} C {rec['gpu_after'].get('sm_mhz', '?')} MHz]")
+        return rec
+
+    def ids_differ(self, rec):
+        """[(prompt, first differing index)] vs the reference ids"""
+        out = []
+        for k, ids in rec.get("ids", {}).items():
+            ref = self.ref_ids.get(k)
+            if ref is not None and ids != ref:
+                n = next((i for i, (x, y) in enumerate(zip(ids, ref)) if x != y), min(len(ids), len(ref)))
+                out.append((k, n))
+        return out
+
+    def near_tie(self, env, diffs, base_env):
+        """probe both configurations' next-token logits at each divergence; True if every split is a near-tie"""
+        pts = []
+        for k, n in diffs:
+            toks = (self.P["long"] if k == "long" else self.P["chat"][k]) + self.ref_ids[k][:n]
+            pts.append((k, n, toks))
+        try:
+            ea = self.start(base_env)
+            ca = [serve_check.probe(ea, t) for _, _, t in pts]
+            ea.close()
+            eb = self.start(env)
+            cb = [serve_check.probe(eb, t) for _, _, t in pts]
+            eb.close()
+        except (EngineDied, SystemExit, AssertionError) as ex:
+            log(f"    near-tie probe failed: {ex}")
+            return False, [f"probe failed: {ex}"]
+        ok, info = True, []
+        for (k, n, _), x, y in zip(pts, ca, cb):
+            t = serve_check.tie_report(f"{k} token {n}", x, y, la="reference", lb="candidate")
+            ok &= t
+            info.append(f"{k}@{n}: {'near-tie' if t else 'NOT a near-tie'}")
+        return ok, info
+
+    def ab(self, configs, what, rounds):
+        """interleaved rounds over [(label, env)]; returns {label: [rec per round]}"""
+        recs = {l: [] for l, _ in configs}
+        for r in range(1, rounds + 1):
+            order = configs if r % 2 else configs[::-1]
+            for l, env in order:
+                recs[l].append(self.trial(l, env, what, r))
+        return recs
+
+    def judge(self, recs, inc_label, what, rounds):
+        """per candidate: paired gains vs the incumbent, per-language check, verdict"""
+        out = {}
+        inc = recs[inc_label]
+        for l, rs in recs.items():
+            if l == inc_label:
+                continue
+            v = {"label": l}
+            pairs = [(c, i) for c, i in zip(rs, inc) if c["ok"] and i["ok"]]
+            if len(pairs) < rounds or not all(c["ok"] for c in rs):
+                v.update(ok=False, why="a run failed: " + next((c.get("error", "") for c in rs if not c["ok"]), "incumbent failed"))
+                out[l] = v
+                continue
+            gains = [c["score"] / i["score"] - 1 for c, i in pairs]
+            med = st.median(gains)
+            wins = sum(g > 0 for g in gains)
+            need = rounds if rounds <= 2 else (rounds // 2 + 1)
+            worst_lang = None
+            if what in ("decode", "both") and pairs[0][0]["decode"]:
+                per_l = {lang: st.median([c["decode"][lang] / i["decode"][lang] - 1 for c, i in pairs]) for lang in pairs[0][0]["decode"]}
+                worst_lang = min(per_l.items(), key=lambda kv: kv[1])
+                v["per_language"] = {k: round(x * 100, 2) for k, x in per_l.items()}
+            if what == "both":   # neither workload may get worse
+                dg = st.median([geomean(c["decode"].values()) / geomean(i["decode"].values()) - 1 for c, i in pairs])
+                pg = st.median([c["prefill"] / i["prefill"] - 1 for c, i in pairs])
+                v["decode_gain"], v["prefill_gain"] = round(dg * 100, 2), round(pg * 100, 2)
+            v.update(gain=med, gains=[round(g * 100, 2) for g in gains], wins=wins)
+            nondet = next((c.get("nondeterministic") for c in rs if c.get("nondeterministic")), None)
+            diffs = sorted({d for c in rs for d in self.ids_differ(c)})
+            v["diffs"] = diffs
+            if nondet:
+                v.update(ok=False, why=f"ids changed between repeats of the same prompt ({nondet}) in one process")
+            elif med < self.a.min_gain / 100 or wins < need:
+                v.update(ok=False, why=f"not faster: median {med * 100:+.2f}% ({wins}/{len(gains)} rounds faster)")
+            elif worst_lang and worst_lang[1] < -0.02:
+                v.update(ok=False, why=f"{worst_lang[0]} slower by {worst_lang[1] * 100:.1f}%")
+            elif what == "both" and min(v["decode_gain"], v["prefill_gain"]) < -1.0:
+                v.update(ok=False, why=f"decode {v['decode_gain']:+.1f}% / prefill {v['prefill_gain']:+.1f}%: one got worse")
+            else:
+                v["ok"] = True
+            out[l] = v
+        return out
+
+
+def tokenize_prompts(model, long_tokens):
+    tok = serve.Tokenizer(serve.gguf_meta(model))
+    chat = {k: tok.encode(serve.render_fallback([{"role": "user", "content": t}], enable_thinking=False)) for k, t in PROMPTS.items()}
+    body = []
+    for k in ("en", "code", "fr", "zh") * 64:
+        body += tok.encode(PROMPTS[k] + "\n\n", special=False)
+        if len(body) >= long_tokens:
+            break
+    return {"chat": chat, "long": body[:long_tokens], "tok": tok}
+
+
+def fit_context(T, a, P, out):
+    """largest max_ctx that fits next to everything else on the GPU, with --reserve-mib to spare"""
+    log("\n== 2. fit: largest context that fits")
+    cap = engine_cap(a.model, a.mtp) or 32512
+    g = tune_key.gpu_info()
+    res = {"engine_cap": cap}
+    pts = []
+    for c in sorted({2048, min(cap, 8192)}):
+        before = gpu_now().get("used_mib")
+        try:
+            e = T.start({}, ctx=c)
+        except (EngineDied, SystemExit) as ex:
+            log(f"  ctx {c}: engine did not start: {ex}")
+            continue
+        time.sleep(1)
+        after = gpu_now().get("used_mib")
+        eng = e.gpu_total_gb()
+        e.close()
+        used = (after - before) if (before is not None and after is not None) else (eng * 1e9 / 2**20 + 64 if eng else None)
+        log(f"  ctx {c}: engine reports {eng} GB, nvidia-smi +{after - before if before is not None and after is not None else '?'} MiB "
+            f"(load {e.load_s:.1f} s)")
+        if used is not None:
+            pts.append((c, used))
+        time.sleep(2)
+    if len(pts) < 2 or not g:
+        log(f"  cannot measure VRAM (nvidia-smi or engine numbers missing); keeping ctx {a.ctx or 16384}")
+        res.update(ctx=a.ctx or 16384, measured=False)
+        return res
+    (c1, u1), (c2, u2) = pts
+    slope = (u2 - u1) / (c2 - c1)           # MiB per token of context
+    fixed = u1 - slope * c1
+    others = gpu_now().get("used_mib", 0)    # what other processes (display, llama-server...) hold now
+    free = g["total_mib"] - others - a.reserve_mib - fixed
+    fit = int(free / slope) // 256 * 256 if slope > 0 else cap
+    ctx = max(256, min(cap, fit))
+    res.update(mib_per_1k_tokens=round(slope * 1024, 1), fixed_mib=round(fixed), gpu_total_mib=g["total_mib"],
+               others_mib=others, reserve_mib=a.reserve_mib, fit_ctx=fit, measured=True)
+    log(f"  VRAM model: {fixed:.0f} MiB fixed + {slope * 1024:.1f} MiB per 1K tokens; GPU {g['total_mib']} MiB, "
+        f"others {others} MiB, reserve {a.reserve_mib} MiB -> fits {fit} tokens; engine cap {cap} -> ctx {ctx}")
+    if a.ctx:
+        log(f"  --ctx {a.ctx} given: using it (fit says {ctx})")
+        ctx = a.ctx
+    res["ctx"] = ctx
+    # verify: start at that size and fill a long prompt
+    T.ctx = ctx
+    n = min(ctx - 64, a.fill)
+    try:
+        e = T.start({})
+        time.sleep(1)
+        used = gpu_now().get("used_mib")
+        body = (P["long"] * (n // len(P["long"]) + 1))[:n]
+        e.tx("RESET"); e.rd()
+        t0 = time.time()
+        e.seq(body)
+        ids, t = e.gen("G", 8)
+        e.close()
+        res.update(verified=True, used_mib_at_ctx=used, fill_tokens=n, fill_s=round(time.time() - t0, 1),
+                   fill_prompt_tok_s=round(n / t["prompt_ms"] * 1e3, 1))
+        log(f"  ctx {ctx}: started, GPU memory used {used} of {g['total_mib']} MiB; filled {n} prompt tokens in "
+            f"{res['fill_s']} s ({res['fill_prompt_tok_s']} tok/s), generated {len(ids)} tokens: OK")
+    except (EngineDied, SystemExit, AssertionError) as ex:
+        log(f"  ctx {ctx} FAILED ({ex}); falling back to 16384")
+        res.update(verified=False, error=str(ex)[:300], ctx=min(16384, ctx))
+        T.ctx = res["ctx"]
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--mtp", default="")
+    ap.add_argument("--quick", action="store_true", help="fewer candidates, 2 rounds, 1 repeat, short fill (~15 min for 9B)")
+    ap.add_argument("--rounds", type=int, default=None, help="interleaved rounds per knob (default 3, quick 2)")
+    ap.add_argument("--repeat", type=int, default=None, help="measured passes per process after a warm-up (default 2, quick 1)")
+    ap.add_argument("--ngen", type=int, default=None, help="greedy tokens per prompt (default 96, quick 64)")
+    ap.add_argument("--long", type=int, default=None, help="tokens of the prefill prompt (default 2048, quick 1024)")
+    ap.add_argument("--ctx", type=int, default=0, help="skip the fit and use this context size")
+    ap.add_argument("--no-fit", action="store_true", help="skip the fit (ctx = --ctx or 16384)")
+    ap.add_argument("--fill", type=int, default=None, help="prompt tokens of the fit check (default the whole context, quick 4096)")
+    ap.add_argument("--reserve-mib", type=int, default=256, help="VRAM left free for the display and other programs")
+    ap.add_argument("--min-gain", type=float, default=1.0, help="smallest median gain (%%) that counts")
+    ap.add_argument("--max-temp", type=int, default=87, help="wait before a run while the GPU is this hot (C)")
+    ap.add_argument("--knobs", default="", help="comma list: tune only these")
+    ap.add_argument("--no-confirm", action="store_true")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--dry", action="store_true", help="print the plan and exit")
+    a = ap.parse_args()
+    q = a.quick
+    a.rounds = a.rounds or (2 if q else 3)
+    a.repeat = a.repeat or (1 if q else 2)
+    a.ngen = a.ngen or (64 if q else 96)
+    a.long = a.long or (1024 if q else 2048)
+    a.fill = a.fill or (4096 if q else 10**6)
+    out = a.out or os.path.join(HERE, "autotune_runs", time.strftime("%Y%m%dT%H%MZ", time.gmtime()))
+    os.makedirs(out, exist_ok=True)
+    tee = open(os.path.join(out, "autotune.log"), "a")
+    so = sys.stdout
+
+    class Tee:
+        def write(self, s): so.write(s); tee.write(s)
+        def flush(self): so.flush(); tee.flush()
+    sys.stdout = Tee()
+
+    knobs = [k for k in KNOBS if ((k["name"] in a.knobs.split(",")) if a.knobs else not k.get("optin"))
+             and (k.get("needs") != "mtp" or a.mtp)]
+    plan = [(k["name"], k["quick"] if q else k["cands"]) for k in knobs]
+    plan = [(n, c) for n, c in plan if c]
+    log(f"== autotune {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}  out {out}")
+    log(f"mode {'quick' if q else 'full'}: {a.rounds} rounds, {a.repeat} measured pass(es) per process, {a.ngen} tokens per prompt, "
+        f"prefill prompt {a.long} tokens; min gain {a.min_gain}%")
+    log("knobs: " + "; ".join(f"{n} {c}" for n, c in plan))
+    nproc = sum(a.rounds * (1 + len(c)) for _, c in plan)
+    log(f"about {nproc} engine starts for tuning (+ 3-4 for the fit, + {2 * a.rounds} to confirm)")
+    if a.dry:
+        return 0
+
+    # 1. machine
+    log("\n== 1. machine")
+    g = tune_key.gpu_info()
+    git = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    machine = {"gpu": g, "model": os.path.basename(a.model), "model_id": tune_key.file_id(a.model),
+               "mtp": os.path.basename(a.mtp) if a.mtp else "", "mtp_id": tune_key.file_id(a.mtp) if a.mtp else "none",
+               "engine_git": git, "cubin_id": tune_key.file_id(os.path.join(HERE, "bonsai_kernels.cubin")),
+               "key": tune_key.key(a.model, a.mtp, g)}
+    log(json.dumps(machine, indent=1))
+    P = tokenize_prompts(a.model, a.long)
+    log("prompts: " + ", ".join(f"{k} {len(v)} tokens" for k, v in P["chat"].items()) + f", long {len(P['long'])} tokens")
+
+    T = Tuner(a, P, out)
+    t_start = time.time()
+    # 2. fit
+    fit = {"ctx": a.ctx or 16384, "skipped": True} if (a.no_fit or a.ctx) else fit_context(T, a, P, out)
+    T.ctx = fit["ctx"]
+
+    # 3. baseline / reference ids
+    log(f"\n== 3. baseline (engine defaults, ctx {T.ctx})")
+    base = T.trial("defaults", {}, "both")
+    if not base["ok"]:
+        log("FAIL: the engine does not run with its defaults: " + base.get("error", ""))
+        return 1
+    T.ref_ids = base["ids"]
+    acc = {l: f"{x}/{y}" for l, (x, y) in base.get("accept", {}).items()}
+    log(f"  draft acceptance per prompt: {acc}")
+
+    # 4. tune, one knob at a time
+    log("\n== 4. tune (one knob at a time; interleaved rounds)")
+    best = {}          # knob -> value; empty string / default = engine default
+    decisions = []
+    for k in knobs:
+        cands = k["quick"] if q else k["cands"]
+        name = k["name"]
+        if not cands:
+            continue
+        if k.get("needs") == "mtp" and best.get("BONSAI_ND") == "off":
+            decisions.append({"knob": name, "result": "skipped (MTP off)"}); continue
+        if k.get("needs") == "pf" and best.get("BONSAI_PREFILL") == "0":
+            decisions.append({"knob": name, "result": "skipped (batched prefill off)"}); continue
+        inc_v = best.get(name, k["default"])
+        log(f"\n-- {name} ({k['what']}): incumbent {inc_v or '(unset)'}, candidates {cands}  [{k['workload']}]")
+        inc_env = dict(best)
+        configs = [("incumbent", inc_env)] + [(f"{name}={c}", {**best, name: c}) for c in cands if c != inc_v]
+        recs = T.ab(configs, k["workload"], a.rounds)
+        verdict = T.judge(recs, "incumbent", k["workload"], a.rounds)
+        winners = sorted([v for v in verdict.values() if v["ok"]], key=lambda v: -v["gain"])
+        chosen = None
+        for w in winners:
+            env = dict(configs)[w["label"]]
+            if w["diffs"]:
+                tie, info = T.near_tie(env, w["diffs"], {})
+                w["near_tie"] = info
+                if not tie:
+                    w.update(ok=False, why="ids differ and the split is NOT a near-tie: " + "; ".join(info))
+                    continue
+            chosen = w
+            break
+        for v in verdict.values():
+            st_ = "WIN" if v is chosen else ("ok, smaller gain" if v["ok"] else "rejected")
+            log(f"   {v['label']:28s} {st_:18s} gain {v.get('gain', 0) * 100:+.2f}% {v.get('gains', '')} "
+                f"{'' if v['ok'] else v.get('why', '')}{'  ids: ' + str(v['diffs']) if v.get('diffs') else ''}")
+        if chosen:
+            best[name] = chosen["label"].split("=", 1)[1]
+            log(f"   -> {name} = {best[name]}")
+        else:
+            log(f"   -> {name} stays {inc_v or '(unset)'}")
+        decisions.append({"knob": name, "incumbent": inc_v, "result": best.get(name, inc_v), "verdicts": list(verdict.values())})
+
+    tuned = {k["name"]: best.get(k["name"], k["default"]) for k in knobs}
+    changed = {k: v for k, v in best.items() if v != next(x["default"] for x in KNOBS if x["name"] == k)}
+
+    # 5. confirm
+    confirm = None
+    if not a.no_confirm and changed:
+        log(f"\n== 5. confirm: defaults vs tuned {changed}")
+        recs = T.ab([("defaults", {}), ("tuned", changed)], "both", a.rounds)
+        confirm = T.judge(recs, "defaults", "both", a.rounds)["tuned"]
+        med = lambda l, f: st.median([f(r) for r in recs[l] if r["ok"]]) if any(r["ok"] for r in recs[l]) else 0
+        confirm["defaults"] = {"decode": med("defaults", lambda r: geomean(r["decode"].values())), "prefill": med("defaults", lambda r: r["prefill"])}
+        confirm["tuned"] = {"decode": med("tuned", lambda r: geomean(r["decode"].values())), "prefill": med("tuned", lambda r: r["prefill"])}
+        log(f"  defaults: decode {confirm['defaults']['decode']:.1f} tok/s, prefill {confirm['defaults']['prefill']:.0f} tok/s")
+        log(f"  tuned:    decode {confirm['tuned']['decode']:.1f} tok/s, prefill {confirm['tuned']['prefill']:.0f} tok/s "
+            f"({confirm.get('decode_gain', 0):+.1f}% / {confirm.get('prefill_gain', 0):+.1f}%), ids {'identical' if not confirm['diffs'] else confirm['diffs']}")
+
+    # 6. profile
+    prof = {"schema": "bonsai.autotune/1", "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "key": machine["key"], "machine": machine, "mode": "quick" if q else "full", "rounds": a.rounds,
+            "ctx": T.ctx, "fit": fit, "env": changed, "tuned_all": tuned,
+            "baseline": {"decode": base["decode"], "prefill": base["prefill"], "accept": base.get("accept")},
+            "confirm": confirm, "decisions": decisions, "minutes": round((time.time() - t_start) / 60, 1),
+            "note": "serve.py applies env (unless already set in the environment) and ctx (unless --ctx is given)"}
+    pdir = tune_key.PROFILE_DIR
+    os.makedirs(pdir, exist_ok=True)
+    ppath = os.path.join(pdir, machine["key"] + ".json")
+    for p in (ppath, os.path.join(out, "profile.json")):
+        with open(p, "w") as f:
+            json.dump(prof, f, indent=1)
+    write_report(out, prof, a)
+    log(f"\nprofile written: {ppath}\nreport: {os.path.join(out, 'report.md')}")
+    log(f"AUTOTUNE DONE in {prof['minutes']} min: ctx {T.ctx}, settings {changed or '(engine defaults are best)'}")
+    return 0
+
+
+def write_report(out, p, a):
+    m = p["machine"]
+    L = [f"# Autotune: {m['gpu'].get('name', '?')} (driver {m['gpu'].get('driver', '?')}), {m['model']}",
+         "", f"{p['created_utc']}, {p['mode']} mode ({p['rounds']} rounds), {p['minutes']} min, engine {m['engine_git']}, key `{p['key']}`", ""]
+    f = p["fit"]
+    if f.get("measured"):
+        L += ["## Context", "", f"VRAM model: {f['fixed_mib']} MiB fixed + {f['mib_per_1k_tokens']} MiB per 1K tokens; "
+              f"GPU {f['gpu_total_mib']} MiB, other programs {f['others_mib']} MiB, reserve {f['reserve_mib']} MiB; fits {f['fit_ctx']} tokens, "
+              f"engine cap {f['engine_cap']}. **ctx {p['ctx']}**" + (f", filled {f['fill_tokens']} tokens in {f['fill_s']} s: OK" if f.get("verified") else ""), ""]
+    else:
+        L += ["## Context", "", f"ctx {p['ctx']} (not measured)", ""]
+    L += ["## Settings", "", "| knob | default | tuned | candidates (median gain, verdict) |", "|---|---|---|---|"]
+    for d in p["decisions"]:
+        if "verdicts" not in d:
+            L.append(f"| {d['knob']} | | | {d['result']} |"); continue
+        dflt = next(x["default"] for x in KNOBS if x["name"] == d["knob"])
+        cs = "; ".join(f"{v['label'].split('=', 1)[1]}: {v.get('gain', 0) * 100:+.1f}% {'ok' if v['ok'] else v.get('why', '')}" for v in d["verdicts"])
+        L.append(f"| {d['knob']} | {dflt or '(unset)'} | **{d['result'] or '(unset)'}** | {cs} |")
+    b = p["baseline"]
+    L += ["", "## Speed", "", f"Defaults: decode " + ", ".join(f"{k} {v:.1f}" for k, v in b["decode"].items()) + f" tok/s; prefill {b['prefill']:.0f} tok/s.", ""]
+    c = p.get("confirm")
+    if c:
+        L += [f"Confirm (interleaved, {p['rounds']} rounds): defaults decode {c['defaults']['decode']:.1f} / prefill {c['defaults']['prefill']:.0f} tok/s; "
+              f"tuned decode {c['tuned']['decode']:.1f} / prefill {c['tuned']['prefill']:.0f} tok/s "
+              f"({c.get('decode_gain', 0):+.1f}% / {c.get('prefill_gain', 0):+.1f}%). Ids vs defaults: "
+              f"{'identical on every prompt' if not c['diffs'] else c['diffs']}.", ""]
+    else:
+        L += ["No setting beat the defaults by the margin: the profile keeps them (and the fitted context).", ""]
+    L += ["Gate: ids identical to the defaults on every prompt (en, code, fr, zh, long), or a split only at a near-tie. "
+          "Lossy toggles are never tried.", ""]
+    with open(os.path.join(out, "report.md"), "w") as fh:
+        fh.write("\n".join(L))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

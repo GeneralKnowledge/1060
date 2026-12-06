@@ -10,6 +10,8 @@ PLAIN = tok.encode("Hello, world! This is the test.") + [END]
 JSON = tok.encode('{"thought": "write it", "action": "write", "path": "a.py", "content": "print(1)\\n"}') + [END]
 THINK = tok.encode("Let me think.\nStep two.\n</think>\n\nThe answer is 4.") + [END]
 JUNK = tok.encode("\x01")[0]
+_fd = os.environ.get("FAKE_DIFF", "=").split("=", 1)   # autotune dry runs: this setting changes the greedy answer
+if _fd[0] and os.environ.get(_fd[0]) == _fd[1]: PLAIN = PLAIN[:3] + tok.encode(" other") + PLAIN[4:]
 out = sys.stdout
 def w(s): out.write(s + "\n"); out.flush()
 print("[fake] loading", flush=True)
@@ -37,7 +39,7 @@ while True:
         while True:
             if mode == "G":
                 k = rng.randint(1, T)
-                picks = target[g:g + k]
+                picks = target[g:g + k] or [END] * k   # past the answer: keep emitting <|im_end|> (no stop ids given)
             else:
                 drafts = [target[g + c - 1] if g + c - 1 < len(target) and rng.random() < 0.8 else JUNK for c in range(1, T)]
                 full = False
@@ -73,7 +75,10 @@ while True:
             if ngen >= maxn: reason = "length"; break
             if mode == "G" and select.select([sys.stdin], [], [], 0)[0]:
                 if rd().startswith("STOP"): reason = "stop"; break
-        w(f"DONE {ngen} {reason} {len(seqtoks)} 12.5 30.0 {passes} {drafted} {acc} {len(seqtoks) + g}")
+        # FAKE_FAST=VAR=value (autotune dry runs): that setting is 10% faster, with a little noise
+        ff = os.environ.get("FAKE_FAST", "=").split("=", 1); fast = 0.9 if ff[0] and os.environ.get(ff[0]) == ff[1] else 1.0
+        jit = 1 + rng.uniform(-0.002, 0.002)
+        w(f"DONE {ngen} {reason} {len(seqtoks)} {12.5 * fast * jit:.3f} {30.0 * fast * jit:.3f} {passes} {drafted} {acc} {len(seqtoks) + g}")
     elif l.startswith("RESET"):
         w("OK 0 reset")
     elif l.startswith("QUIT"):

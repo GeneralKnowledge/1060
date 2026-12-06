@@ -1033,16 +1033,60 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
+def apply_profile(args):
+    """settings from autotune.py for this GPU, driver and model files (tune_key.py). Explicit --ctx / --nd and
+    BONSAI_* / NVP_* variables already in the environment win over the profile."""
+    prof, path = None, ""
+    if args.profile not in ("off", "none", ""):
+        try:
+            import tune_key
+            if args.profile == "auto":
+                prof, path = tune_key.load_profile(args.model, args.mtp)
+            else:
+                path = args.profile
+                with open(path) as f:
+                    prof = json.load(f)
+        except Exception as e:   # a broken profile must not stop the server
+            log(f"profile: not used ({e})")
+            prof = None
+    if prof is None:
+        if args.profile == "auto":
+            log(f"profile: none for this GPU/driver/model ({os.path.basename(path) if path else '?'}); engine defaults. "
+                "Run autotune.py to make one.")
+    else:
+        env = {k: str(v) for k, v in prof.get("env", {}).items()}
+        nd = env.pop("BONSAI_ND", None)
+        applied = {k: v for k, v in env.items() if k not in os.environ}
+        os.environ.update(applied)
+        if args.nd is None and nd is not None:
+            if nd == "off":
+                args.mtp = ""
+            else:
+                args.nd = int(nd)
+        if args.ctx is None and prof.get("ctx"):
+            args.ctx = int(prof["ctx"])
+        git = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        tuned_on = prof.get("machine", {}).get("engine_git", "")
+        log(f"profile: {path}: ctx {args.ctx}, nd {nd or 'default'}, env {applied or '(none)'}"
+            + (f"; tuned on engine {tuned_on}, now {git}: re-run autotune.py to re-check" if tuned_on and git and tuned_on != git else ""))
+    if args.nd is None:
+        args.nd = 2
+    if args.ctx is None:
+        args.ctx = 16384
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="Bonsai Q2_0 GGUF (trunk)")
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
-    ap.add_argument("--nd", type=int, default=2, help="drafts per pass (1 or 2)")
-    ap.add_argument("--ctx", type=int, default=16384)
+    ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2)")
+    ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 16384)")
+    ap.add_argument("--profile", default="auto", help="autotune.py profile: auto (this GPU + driver + model), off, or a path")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
     args = ap.parse_args()
+    apply_profile(args)
     app = Server(args)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.app = app

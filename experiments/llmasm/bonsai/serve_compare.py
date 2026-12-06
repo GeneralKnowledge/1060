@@ -8,6 +8,9 @@ Requests: tokenization of tricky texts, chat-template rendering, three greedy ch
 retrieval (~4K, ~8K, ~15K tokens); with --ours also streaming, JSON schema, seeded sampling and multi-turn reuse.
 """
 import argparse
+import http.client
+import socket
+import urllib.parse
 import json
 import os
 import sys
@@ -130,6 +133,8 @@ def collect(a):
             print(("PASS" if x["found"] else "FAIL") + f" needle ~{x['target']} at ctx {a.ctx_label}: {'found' if x['found'] else repr(x['content'][:60])}"
                   f"  prompt {t.get('prompt_n', '?')} tok in {t.get('prompt_ms', 0) / 1e3:.1f} s, gen {t.get('predicted_per_second', 0):.1f} tok/s", flush=True)
         json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
+        if not all(x["found"] for x in out["needles"]):
+            sys.exit(1)
         return
     if a.ours:
         ex = out["extra"] = {}
@@ -177,6 +182,27 @@ def collect(a):
         s2 = chat(url, [{"role": "user", "content": "Write a two-line poem about rain."}], temperature=0.9, seed=42, max_tokens=60)
         s3 = chat(url, [{"role": "user", "content": "Write a two-line poem about rain."}], temperature=0.9, seed=7, max_tokens=60)
         ex["sampled"] = [x["choices"][0]["message"]["content"] for x in (s1, s2, s3)]
+        # streaming clients that disconnect mid-answer (greedy and sampled), each followed at once by a
+        # greedy request that must equal chat 0
+        dd = []
+        for temp in (0, 0.8):
+            h = http.client.HTTPConnection(urllib.parse.urlparse(url).hostname, urllib.parse.urlparse(url).port, timeout=600)
+            h.request("POST", "/v1/chat/completions", body=json.dumps({"messages": [{"role": "user", "content": CHATS[1]}], "temperature": temp, "seed": 5,
+                      "max_tokens": 400, "stream": True, "chat_template_kwargs": {"enable_thinking": False}}), headers={"Content-Type": "application/json"})
+            s0 = h.sock
+            r = h.getresponse(); n = 0
+            while n < 12:
+                ln = r.fp.readline()
+                if not ln:
+                    break
+                n += ln.startswith(b"data: {")
+            s0.shutdown(socket.SHUT_RDWR); s0.close(); r.close(); h.close()
+            t0 = time.time()
+            r = chat(url, [{"role": "user", "content": CHATS[0]}], max_tokens=128)
+            dd.append({"temperature": temp, "chunks_before_drop": n, "same": r["choices"][0]["message"]["content"] == out["chats"][0]["content"],
+                       "wall_s": time.time() - t0})
+            print("disconnect:", json.dumps(dd[-1]), flush=True)
+        ex["disconnect"] = dd
         ex["sampled_timings"] = s1.get("timings", {})
     json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
 
@@ -210,6 +236,9 @@ def compare(a):
               f"{ex['stream_text'][:60]!r} vs {O['chats'][0]['content'][:60]!r}")
         check(f"JSON schema: {sum(j['valid'] for j in ex['json'])}/{len(ex['json'])} replies valid", all(j["valid"] for j in ex["json"]),
               "; ".join(j["content"][:80] for j in ex["json"] if not j["valid"]))
+        for d in ex.get("disconnect", []):
+            check(f"request right after a client dropped a stream mid-answer (temperature {d['temperature']}) = chat 0", d["same"],
+                  f"{d['chunks_before_drop']} chunks read before the drop; next request {d['wall_s']:.1f} s")
         reuse = [j["timings"].get("cache_n", 0) for j in ex["json"]]
         print(f"INFO multi-turn reuse (cached prompt tokens per turn): {reuse}; prompt ms per turn: "
               f"{[round(j['timings'].get('prompt_ms', 0)) for j in ex['json']]}")

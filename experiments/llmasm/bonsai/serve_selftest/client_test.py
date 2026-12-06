@@ -1,4 +1,4 @@
-import json, sys, urllib.request, random
+import http.client, json, socket, sys, time, urllib.request, random
 U = "http://127.0.0.1:%s" % sys.argv[1]
 def post(path, body, raw=False):
     r = urllib.request.urlopen(urllib.request.Request(U + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}), timeout=60)
@@ -59,4 +59,27 @@ rs = "".join(d.get("reasoning_content", "") for d in ds); cs = "".join(d.get("co
 check("thinking: stream keeps reasoning out of content", rs == m.get("reasoning_content") and cs == m["content"], repr((rs, cs)))
 p = post("/apply-template", {"messages": msgs, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
 check("template", p.endswith("<think>\n\n</think>\n\n"), repr(p))
+
+# a streaming client that disconnects mid-answer, then an immediate new request (the engine must be back in step)
+def drop_mid_stream(temp):
+    h = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=60)
+    h.request("POST", "/v1/chat/completions", body=json.dumps({"messages": [{"role": "user", "content": "long test"}], "temperature": temp,
+              "seed": 3, "max_tokens": 1000, "stream": True, "chat_template_kwargs": {"enable_thinking": False}}), headers={"Content-Type": "application/json"})
+    s0 = h.sock
+    r = h.getresponse(); n = 0
+    while n < 5:
+        if r.fp.readline().startswith(b"data: {"): n += 1
+    s0.shutdown(socket.SHUT_RDWR); s0.close(); r.close(); h.close()
+for temp in (0, 0.7):
+    drop_mid_stream(temp)
+    t0 = time.time()
+    r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
+    check(f"request right after a client dropped a stream (temperature {temp})",
+          r["choices"][0]["message"]["content"] == "Hello, world! This is the test." and time.time() - t0 < 10, repr(r["choices"][0]))
+# request body over the limit (run.sh starts serve.py with --max-body-mb 1): 413 without reading the body
+h = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=30)
+h.putrequest("POST", "/v1/chat/completions"); h.putheader("Content-Type", "application/json"); h.putheader("Content-Length", str(2 << 20)); h.endheaders()
+r = h.getresponse(); check("request body over the limit -> 413", r.status == 413, str(r.status)); h.close()
+r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
+check("server fine after a 413", r["choices"][0]["message"]["content"] == "Hello, world! This is the test.", repr(r["choices"][0]))
 print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

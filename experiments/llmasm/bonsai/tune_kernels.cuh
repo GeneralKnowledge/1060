@@ -240,8 +240,16 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
         }
     }
 }
+// sm_75 (Kaggle T4): with plain __launch_bounds__(256) the compiler held fl16 to 64 registers and spilled
+// (1 LDL + 1 STL), which nvt.h refuses; min-blocks 1 lets it use 96 (no spills). sm_61 keeps the plain bound
+// (63-64 registers, no spills there), so its code is unchanged.
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
+#define FL_LB __launch_bounds__(256, 1)
+#else
+#define FL_LB __launch_bounds__(256)
+#endif
 #define ATTN_FL(NAME, KT, MR) \
-extern "C" __global__ void __launch_bounds__(256) NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
+extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
                                                       int H, int KV, int T, int NS) \
 { attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)

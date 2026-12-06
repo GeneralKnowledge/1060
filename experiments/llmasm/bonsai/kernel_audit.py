@@ -28,6 +28,8 @@ def cubin_kernels(path):
     stro = secs[shstrndx][4]
     name = lambda s: b[stro + s[0]:b.index(b"\0", stro + s[0])].decode()
     by = {name(s): s for s in secs}
+    eflags, = struct.unpack_from("<I", b, 0x30)
+    sm = eflags & 0xFF            # CUDA ELF: target sm in the low byte of e_flags (61, 75, ...)
     out = {}
     for n, s in by.items():
         if not n.startswith(".text."):
@@ -54,13 +56,20 @@ def cubin_kernels(path):
                     break
         # register spills: LDL (0xef40) / STL (0xef50) in the sm_5x/6x code (64-bit words, every 4th a control
         # word, opcode in the top 13 bits); the frame size is not in the kernel's own .nv.info section
+        # sm_70+ (Volta/Turing/Ampere): 128-bit instructions, opcode in the low 12 bits, LDL 0x983 / STL 0x387
         spills = 0
-        for o in range(0, s[5] - 7, 8):
-            if (o // 8) % 4 == 0:
-                continue
-            w, = struct.unpack_from("<Q", b, s[4] + o)
-            if ((w >> 51) << 3) in (0xef40, 0xef50):
-                spills += 1
+        if sm >= 70:
+            for o in range(0, s[5] - 15, 16):
+                w, = struct.unpack_from("<Q", b, s[4] + o)
+                if (w & 0xFFF) in (0x983, 0x387):
+                    spills += 1
+        else:
+            for o in range(0, s[5] - 7, 8):
+                if (o // 8) % 4 == 0:
+                    continue
+                w, = struct.unpack_from("<Q", b, s[4] + o)
+                if ((w >> 51) << 3) in (0xef40, 0xef50):
+                    spills += 1
         out[k] = dict(regs=regs, smem=smem, local=local, code=s[5], spills=spills)
     return out
 

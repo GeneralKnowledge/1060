@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
     if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
-    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > (WT == PTQ1_TYPE ? 8192u : 4096u) || D % 32 || F % 32)
+    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 8192u || D % 32 || F % 32)
         DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----
     u32 HB = kv_num("prism.hadamard.block_size", 0), hver = kv_num("prism.hadamard.version", 0);
@@ -346,10 +346,10 @@ int main(int argc, char **argv) {
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
     // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
     // default 16 for Q2_0 models (2026-12-06 laptop: 256-token prompt 1.18 s vs 4.20 s token by token, same
-    // ids); token by token for PTQ1_0, the BONSAI_T / MTP paths, and BONSAI_DUMP layer checks (the per-layer
+    // ids); token by token for PTQ1_0, D > 4096 (27B: prefill kernels are sized for the 9B), the BONSAI_T / MTP paths, and BONSAI_DUMP layer checks (the per-layer
     // references were made token by token). BONSAI_PREFILL=0 forces token by token.
     u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL"))
-           : (WT == 42 && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP")) ? 16 : 0;
+           : (WT == 42 && D <= 4096 && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP")) ? 16 : 0;
     pf_ctx_t PC = {0};
     if (PF >= 1 && PF <= 16) {
         PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
@@ -405,6 +405,7 @@ int main(int argc, char **argv) {
     // Teacher-forced test of the verify / batched-prefill machinery: the prompt is processed T tokens
     // per pass (one weight read per pass), and the argmax per position must equal the one-token path's.
     if ((getenv("BONSAI_T") || mtp_path) && WT == PTQ1_TYPE) DIE("BONSAI_T / BONSAI_MTP: not supported for PTQ1_0 models yet");
+    if ((getenv("BONSAI_T") || mtp_path) && D > 4096) DIE("BONSAI_T / BONSAI_MTP: D %u > 4096 not supported yet (27B)", D);
     if (getenv("BONSAI_T") || mtp_path) {
         u32 T = mtp_path ? 1 + ND : (u32)atoi(getenv("BONSAI_T"));
         if (T < 1 || T > 4 || (!mtp_path && np % T)) DIE("BONSAI_T=%u: need 1..4 dividing the prompt length %u", T, np);
@@ -705,7 +706,7 @@ int main(int argc, char **argv) {
     int pf_prof_n = 0;
     u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
     if (PF) {
-        if (WT != 42 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models only", PF);
+        if (WT != 42 || D > 4096 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models with D <= 4096 only", PF);
         u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
         PC.st_va = st_va;
         for (int sg = 0; sg < 2; sg++) {

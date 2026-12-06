@@ -309,16 +309,24 @@ static void nvp_submit(const pb_t *b, u32 start, u32 end) {
     *g_doorbell = g_token;   // Turing: ring the doorbell
 }
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+// NVP_WAIT_US=n: poll every n us with nanosleep (default 50; 0 = spin a core), as in ../pascal/nvp.h.
+// g_wait_s accumulates the wall time spent in here (host idle time, for the host-overhead report).
+static double g_wait_s; static int g_wait_us = -1;
 static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *what) {
+    if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 50; }
     double t0 = now_s();
+    struct timespec ts = {0, (long)g_wait_us * 1000};
     while ((int32_t)(*sem - val) < 0) {
+        if (g_wait_us > 0) nanosleep(&ts, NULL);
         if (now_s() - t0 > timeout_s) {
             printf("[nvt] FAIL: %s timed out: sem=%u want %u GPGet=%u GPPut=%u (check: journalctl -k | grep Xid)\n",
                    what, *sem, val, g_userd[0x88 / 4], g_userd[0x8c / 4]);
             exit(1);
         }
     }
+    g_wait_s += now_s() - t0;
 }
+static double cpu_s(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 // host semaphore release (4-byte payload, waits for idle before writing)
 static void pb_sem_release(pb_t *b, u64 sem_va, u32 val) {
     pb_mthd(b, 0, C46F_SEMAPHOREA, 4); pb_push(b, (u32)(sem_va >> 32)); pb_push(b, (u32)sem_va); pb_push(b, val); pb_push(b, 0x2u | (1u << 24));
@@ -505,3 +513,13 @@ typedef struct { u8 b[256]; u32 n; } params_t;
 static void P_u64(params_t *p, u64 v) { p->n = (p->n + 7) & ~7u; memcpy(p->b + p->n, &v, 8); p->n += 8; }
 static void P_u32(params_t *p, u32 v) { p->n = (p->n + 3) & ~3u; memcpy(p->b + p->n, &v, 4); p->n += 4; }
 static void P_f32(params_t *p, float v) { p->n = (p->n + 3) & ~3u; memcpy(p->b + p->n, &v, 4); p->n += 4; }
+
+// Pascal-named methods that engine code outside the header uses (bonsai/prof.h): Turing's c46f / c5c0
+// have the same offsets for these.
+#ifndef C06F_SEMAPHOREA
+#define C06F_SEMAPHOREA C46F_SEMAPHOREA
+#define C06F_NON_STALL_INTR C46F_NON_STALL_INTR
+#define C1C0_SEND_PCAS_A C5C0_SEND_PCAS_A
+#define C1C0_WAIT_FOR_IDLE C5C0_WAIT_FOR_IDLE
+#define C1C0_INVALIDATE_SHADER_CACHES_NO_WFI C5C0_INVALIDATE_SHADER_CACHES_NO_WFI
+#endif

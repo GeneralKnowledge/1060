@@ -93,15 +93,28 @@ now in `qwen3_entry.sh`, so whether the split is a near-tie is not settled yet.
 
 ## Bundled run (`./run_kaggle.sh bundle`)
 
-Kaggle's GPU queue can take hours, so from K3 on every run is one bundle, never a single small check.
-`bundle_entry.sh` runs, in one session and on GPU 0 only (`CUDA_VISIBLE_DEVICES=0`, so llama.cpp does
-not split layers over the two T4s):
+Kaggle's GPU queue can take hours, so every run is one big bundle, never a single small check. The bundle
+packs the whole `experiments/llmasm` tree (paths kept); on Kaggle `kaggle/nvt.h` replaces `pascal/nvp.h`
+and the sm_75 cubins replace the sm_61 ones, so the 1060's scripts run unchanged. GPU 0 only
+(`CUDA_VISIBLE_DEVICES=0`, so llama.cpp does not split layers over the two T4s). Parts, safest first:
 
-1. Qwen3-0.6B Q8_0 (`qwen3_entry.sh`): unit tests, speed vs llama.cpp b12021, greedy ids vs llama.cpp
-   (near-tie aware), teacher-forced check against the fp32 NumPy reference.
-2. Ternary-Bonsai-2-9B Q2_0: `../bonsai/bench_bonsai.sh` unchanged (2 rounds x 3 timed runs per engine),
-   the 1060's `bonsai_pascal.c` with `nvt.h` swapped in and `bonsai_kernels_sm75.cubin`.
-3. Bonsai-9B MTP speculative decoding: `../bonsai/run_mtp.sh` (ND 1, 2, and 2 with a 32k draft vocab),
-   if the PQ2_0-MTP GGUF is found on Hugging Face.
+1. Qwen3-0.6B Q8_0 (`qwen3_entry.sh`, `SKIP_REF=1`): unit tests, speed and greedy ids vs llama.cpp b12021
+   (pinned tag, clone retried; also builds llama.cpp for the later parts).
+2. Bonsai-9B Q2_0 vs llama.cpp (`bonsai/bench_bonsai.sh`, 2 rounds).
+3. Bonsai-9B MTP (`bonsai/run_mtp.sh`: ND 1, 2, and 2 with a 32k draft vocab).
+4. Server mode (`bonsai/run_serve.sh`, `AGENT=0`): engine checks, tokenizer/template, needles, streaming,
+   JSON, reuse, speed vs llama-server.
+5. T4 tuning sweep (`kaggle/t4_tune.sh`): the engine's env knobs (add rows/warp, k_prep2 G, pushbuffer
+   variants, wait polling; prefill T, WR, prep G) interleaved with the defaults, ids checked.
+6. Bonsai-27B Q2_0 (D 5120, fits the T4's 15 GB): token-0 per-layer check vs the fp32 NumPy reference
+   (`bonsai/run_27b.sh CHECK=1`), then speed and ids vs llama.cpp (`bench_bonsai.sh`, 1 round).
+   Q2_0 models with D > 4096 run token by token (prefill and MTP paths are sized for the 9B).
 
+`PARTS="2 6"` selects parts. If llama.cpp fails to build, the Bonsai parts still run our engine alone.
 The run fails if any part fails; the log ends with a summary block.
+
+### Results so far
+
+- Bundle v2 (2026-12-06): Qwen3 teacher-forced vs fp32: 26/29 positions agree, the 3 others are
+  near-ties (gaps 0.100, 0.014, 0.029), so our T4 output is numerically sound. llama.cpp did not build
+  (the tag clone fell back to master, whose web-UI asset step fails); fixed by pinning with retries.

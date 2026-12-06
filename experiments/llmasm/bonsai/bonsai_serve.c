@@ -330,7 +330,7 @@ static void build_segments(void) {
     if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
         S_PFB = seg_begin();
         int nl = pf_emit_pass(&PC, PF);
-        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, 0); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
         else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
             u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
             kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);

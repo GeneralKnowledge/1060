@@ -27,6 +27,7 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 
 
 def log(*a):
@@ -651,6 +652,8 @@ class Engine:
         cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.ctx)]
         log("starting engine:", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
+        if TRACE:
+            TRACE.write("#START\n"); TRACE.flush()
         self.out = self.proc.stdout
         while True:
             ln = self.readline()
@@ -676,6 +679,8 @@ class Engine:
             return ln
 
     def send(self, s):
+        if TRACE:   # BONSAI_SERVE_TRACE=<file>: every line sent to the engine, for replay_trace.py
+            TRACE.write(s + "\n"); TRACE.flush()
         self.proc.stdin.write((s + "\n").encode())
         self.proc.stdin.flush()
 

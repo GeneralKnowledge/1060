@@ -25,7 +25,10 @@ template <int TT, int MODE, int R, int WR>   // MODE 0: y = Wx, 1: y += Wx; R ro
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
-    __shared__ __align__(16) float smem[NW * R * TT * 32];   // TT 16: 32 KB; >= CH*TT bytes + CH/32*TT float2
+    // RC: columns per round of the final cross-warp sum (TT 32, tune thread: the sum goes in two rounds so the
+    // buffer stays at 40 KB); smem = max(staging CH*TT bytes + CH/32*TT float2, partials of one round)
+    const int RC = TT > 16 ? 16 : TT, SM_STAGE = CH * TT / 4 + (CH / 32) * TT * 2, SM_RED = NW * R * RC * 32;
+    __shared__ __align__(16) float smem[SM_STAGE > SM_RED ? SM_STAGE : SM_RED];   // TT 16: 32 KB
     int4 *sx = (int4 *)smem;                                 // [TT][CH / 16]
     float2 *sf = (float2 *)(smem + CH * TT / 4);             // [TT][CH / 32]
     int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
@@ -101,16 +104,18 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
         }
     }
     #undef GEMM_LOADW
-    __syncthreads();                                         // staging buffer becomes the partial-sum buffer
-    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    float (*red)[R * RC][32] = (float (*)[R * RC][32])smem;
+    #pragma unroll
+    for (int c0 = 0; c0 < TT; c0 += RC) {
+    __syncthreads();                                         // staging buffer (or the previous round) becomes the partial-sum buffer
     #pragma unroll
     for (int r = 0; r < R; r++)
         #pragma unroll
-        for (int c = 0; c < TT; c++)
-            red[warp][r * TT + c][lane] = acc[r][c];
+        for (int c = 0; c < RC; c++)
+            red[warp][r * RC + c][lane] = acc[r][c0 + c];
     __syncthreads();
-    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
-        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+    for (int i = threadIdx.x; i < WR * R * RC * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * RC), g = rest / (R * RC), r = rc / RC, c = c0 + rc % RC;
         int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
         if (row < rows && c < nc) {
             float v = 0.f;
@@ -119,6 +124,7 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
             if (MODE == 0) y[(size_t)c * rows + row] = v;
             else y[(size_t)c * rows + row] += v;
         }
+    }
     }
 }
 #define GEMM_Q2(NAME, TT, MODE, R, WR) \
@@ -131,6 +137,15 @@ GEMM_Q2(k_q2g8_set, 8, 0, 2, 1)   GEMM_Q2(k_q2g8_add, 8, 1, 2, 1)
 GEMM_Q2(k_q2g8r4_set, 8, 0, 4, 1) GEMM_Q2(k_q2g8r4_add, 8, 1, 4, 1)
 GEMM_Q2(k_q2g16w2_set, 16, 0, 2, 2) GEMM_Q2(k_q2g16w2_add, 16, 1, 2, 2)
 GEMM_Q2(k_q2g16w4_set, 16, 0, 2, 4) GEMM_Q2(k_q2g16w4_add, 16, 1, 2, 4)
+// tune thread, prefill GEMM sweep (kernel-only in q2_bench first): occupancy (launch bounds), activation
+// reuse (R rows per lane), weight reuse (TT columns per weight read)
+#define GEMM_Q2V(NAME, TT, MODE, R, WR, MB) \
+extern "C" __global__ void __launch_bounds__(256, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_q2<TT, MODE, R, WR>(qs, d, xq, xf, y, rows, K, nc); }
+// (k_q2g16w4_set_lb3, 3 CTAs = <= 85 registers, spilled 74 LDL/STL: removed, spilling kernels fault on this path)
+GEMM_Q2V(k_q2g16w8r1_set, 16, 0, 1, 8, 1)      // R 1, no K split (256 rows per CTA)
+GEMM_Q2V(k_q2g32w4_set, 32, 0, 2, 4, 1)        // 32 columns per weight read (256 rows per CTA)
+GEMM_Q2V(k_q2g32w8r1_set, 32, 0, 1, 8, 1)      // 32 columns, R 1, no K split
 
 // ---- prompt plumbing -------------------------------------------------------------------------
 // toks[c] = prompt[pos + c] for c < T (feeds k_embed_cols)

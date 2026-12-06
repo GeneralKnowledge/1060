@@ -26,6 +26,9 @@ static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
 static void run_now(u32 start) {
+    // scratch work lives in PB[0..4096); the built token / pass pushbuffers start at 4096. A scratch run with
+    // PB.n past that would replay them (and the zero gap): Pascal shrugged it off, Turing faults (T4, 2026-12-06)
+    if (PB.n > 4096) DIE("scratch run with PB.n %u > 4096 (set PB.n = 0 before copies once a pushbuffer is built)", PB.n);
     pb_sem_release(&PB, SEM_VA, ++SEQ);
     nvp_submit(&PB, start, PB.n);
     nvp_wait(SEM, SEQ, 10.0, "run");
@@ -411,6 +414,7 @@ int main(int argc, char **argv) {
         if (T < 1 || T > 4 || (!mtp_path && np % T)) DIE("BONSAI_T=%u: need 1..4 dividing the prompt length %u", T, np);
         if (mtp_path && max_ctx > 4096) DIE("MTP mode: max_ctx <= 4096");
         if (mtp_path && np + n_gen + 16 > (u32)max_ctx) DIE("prompt + n_gen + 16 must fit max_ctx %d", max_ctx);
+        PB.n = 0;   // the one-token build set PB.n = 4096: the zeros() below are scratch runs
         u64 xT = zeros((u64)T * D * 4), hnT = zeros((u64)T * D * 4), xqT = zeros((u64)T * BIG), xfT = zeros((u64)T * (BIG / 32) * 8 + 16),
             bigT = zeros((u64)T * BIG * 4), cvT = zeros((u64)T * CC * 4), attT = zeros((u64)T * (DIN > H * HD ? DIN : H * HD) * 4),
             qT = zeros((u64)T * H * HD * 4);
@@ -554,7 +558,9 @@ int main(int argc, char **argv) {
             u32 target = np - 1 + n_gen, b0 = SEQ;
             for (int rep = 0; rep < repeat; rep++) {
             if (rep) {   // reset: ring-slot states to zero, State and counters; KV entries are overwritten by position
-                SEQ = b0 + maxp;
+                // scratch copies run PB[0..PB.n): reset PB.n first, or they replay the whole built pushbuffer
+                // (stale scratch + zero dwords; Pascal tolerated it, Turing faults: Kaggle T4 2026-12-06)
+                PB.n = 0; SEQ = b0 + maxp;
                 zero_gpu(cslots, (u64)NREC * NRING * 3 * CC * 4); zero_gpu(sslots, (u64)NREC * NRING * NVH * 128 * 128 * 4);
                 memset(st, 0, sizeof *st); st->n_prompt = np;
                 for (u32 i = 0; i < np; i++) st->prompt[i] = host_prompt[i];
@@ -808,6 +814,7 @@ int main(int argc, char **argv) {
     u32 *first = malloc(4 * (np + n_gen)); int same = 1;
     for (int rep = 0; rep < repeat; rep++) {
         if (rep) {   // reset recurrent state, conv state and State (KV entries are overwritten by position)
+            PB.n = 0;   // scratch copies run PB[0..PB.n): see the MTP reset above
             SEQ = base + np + n_gen;
             u64 sz[2] = {(u64)NREC * 3 * CC * 4, (u64)NREC * NVH * 128 * 128 * 4}; u64 va[2] = {convst, Sst};
             for (int b = 0; b < 2; b++) { u64 chunk = 1 << 20; void *z = calloc(1, chunk);

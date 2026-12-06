@@ -19,7 +19,7 @@ class Eng:
         env = dict(os.environ)
         if a.mtp:
             env["BONSAI_MTP"], env["BONSAI_ND"] = a.mtp, str(a.nd)
-        self.p = subprocess.Popen([os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)],
+        self.p = subprocess.Popen([os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
         t0 = time.time()
         while True:
@@ -110,7 +110,8 @@ def tie_report(name, ca, cb, la="batched prefill", lb="4-column passes"):
 
 
 def style_prompts(model):
-    """short chats in different styles, rendered with the built-in template (no thinking)"""
+    """short chats in different styles, rendered with the built-in template (no thinking). French and Chinese are
+    MONITORED only (user 2026-12-06): reported every run to watch the divergence, never a pass condition"""
     sys.path.insert(0, HERE)
     import serve
     tok = serve.Tokenizer(serve.gguf_meta(model))
@@ -127,9 +128,70 @@ def style_prompts(model):
     return [(k, tok.encode(serve.render_fallback([{"role": "user", "content": v}], enable_thinking=False))) for k, v in texts.items()]
 
 
+MONITOR = ("French", "Chinese")   # compared and reported separately; a real difference here does not fail the run
+
+
+def long_prompts(model):
+    """longer, varied prompts for the batched-prefill comparison: ~4K mixed code / French / Chinese, ~8K notes"""
+    sys.path.insert(0, HERE)
+    import serve
+    tok = serve.Tokenizer(serve.gguf_meta(model))
+    mixed = []
+    for i in range(40):
+        mixed.append(f"def f{i}(x):\n    return [v * {i} for v in x if v % {i % 7 + 2}]\n")
+        mixed.append(f"Note {i}: le train numéro {i} part à {8 + i % 12}h{i % 6}0 de la gare de Lyon.\n")
+        mixed.append(f"第{i}条：今天的温度是{10 + i % 15}度，适合出门散步。\n")
+    notes = [f"Entry {i}: the shipment of {(i * 37) % 500} crates arrived at dock {i % 9} on day {i % 28 + 1}; "
+             f"inspector {['Ada', 'Ben', 'Chen', 'Dara'][i % 4]} signed it off." for i in range(400)]
+    out = []
+    for name, text, q, lim in (("4K mixed code/French/Chinese", "".join(mixed), "Summarise what the code and the notes above contain.", 4000),
+                               ("8K notes", "\n".join(notes), "Which dock received the most shipments? Explain briefly.", 8000)):
+        t = tok.encode(serve.render_fallback([{"role": "user", "content": text + "\n\n" + q}], enable_thinking=False))
+        out.append((name + f" ({min(len(t), lim)} tok)", t[:lim]))
+    return out
+
+
 def same(a, b):
     n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     return n, (n == len(a) == len(b))
+
+
+def align(a, e_new, P, g, check, offsets=(100, 203, 268, 270, 301, 333)):
+    """reuse a prefix of k tokens (checkpoint or live cache) then process the rest in batched passes, vs cold"""
+    e = e_new()
+    L = ((P + g) * 4)[:366]
+    res = [0, 0, 0]
+    real = []
+    for k in offsets:
+        e.tx("RESET"); e.rd()
+        e.seq(L)
+        cold, _ = e.gen("G", 48)
+        e.tx("RESET"); e.rd()
+        e.seq(L[:k] + [L[k] ^ 1], ck=[k])   # a different token at k: the next request can reuse exactly k
+        e.gen("G", 1)
+        r, how = e.seq(L)
+        warm, _ = e.gen("G", 48)
+        n, eq = same(cold, warm)
+        tag = f"reuse {r} ({how}) of {len(L)}"
+        if eq:
+            res[0] += 1
+            print(f"INFO reuse offset {k}: {tag}, ids identical {n}/{len(cold)}", flush=True)
+            continue
+        pre = L + cold[:n]
+        c_cold = probe(e, pre)
+        e.tx("RESET"); e.rd()
+        e.seq(L[:k] + [L[k] ^ 1], ck=[k]); e.gen("G", 1)
+        e.seq(pre)
+        e.__dict__.pop("_got_first", None)
+        e.gen("S", 1)
+        c_warm = e.first_cands
+        tie = tie_report(f"reuse offset {k} ({tag}), identical for {n}/{len(cold)}", c_warm, c_cold, la="reused", lb="cold")
+        res[1 if tie else 2] += 1
+        if not tie:
+            real.append(f"offset {k} ({tag}, identical for {n}/{len(cold)})")
+    print(f"INFO REUSE ALIGNMENT SUMMARY: {res[0]} exact, {res[1]} near-tie splits, {res[2]} genuine disagreements over {len(offsets)} offsets", flush=True)
+    check(f"prompt reuse at unaligned offsets = cold (or a near-tie), {len(offsets)} offsets", not real, "; ".join(real))
+    e.tx("QUIT"); e.p.wait(timeout=60)
 
 
 def main():
@@ -143,6 +205,8 @@ def main():
     ap.add_argument("--ref-ids", default="")
     ap.add_argument("--ngen", type=int, default=64)
     ap.add_argument("--long", type=int, default=2048)   # prompt tokens of the batched-prefill A/B
+    ap.add_argument("--only-align", action="store_true")   # quick run: section H only (~2-3 min of GPU)
+    ap.add_argument("--splits-out", default="")   # JSON of every non-exact split, for the fp32 arbiter (split_arbiter.py)
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",") if x]
     div_a = None
@@ -155,6 +219,13 @@ def main():
         ok &= bool(cond)
         print(("PASS " if cond else "FAIL ") + name + (f"  {info}" if info else ""), flush=True)
 
+    if a.only_align:
+        e.seq(P)
+        g, _ = e.gen("G", a.ngen)
+        e.tx("QUIT"); e.p.wait(timeout=60)
+        align(a, e_new=lambda: Eng(a), P=P, g=g, check=check)
+        print("ENGINE CHECKS (reuse alignment only):", "ALL PASS" if ok else "SOME FAILED", flush=True)
+        sys.exit(0 if ok else 1)
     # A: greedy (GPU argmax + MTP drafts)
     r, how = e.seq(P)
     g, tg = e.gen("G", a.ngen)
@@ -208,7 +279,8 @@ def main():
     # the 16-token prefill pass (the prefill -> 4-column -> decode hand-over). Ids must match exactly, or split only
     # at a near-tie (user decision 2026-12-06); exact matches and near-tie splits are counted separately.
     LP = ((P + g) * (a.long // max(1, len(P) + len(g)) + 1))[:a.long]
-    suite = [("2K prompt", LP)] + [(nm, t) for nm, t in style_prompts(a.model)] + [(f"length {k}", P[:k]) for k in (15, 16, 17, 18, 32, 33, 49)]
+    suite = [("2K prompt", LP)] + [(nm, t) for nm, t in style_prompts(a.model)] + [(f"length {k}", P[:k]) for k in (15, 16, 17, 18, 32, 33, 49)] + \
+            long_prompts(a.model)
     e.tx("QUIT"); e.p.wait(timeout=60)
 
     def alt(env):
@@ -254,22 +326,52 @@ def main():
         ea.tx("QUIT"); ea.p.wait(timeout=60)
         splits.append((label, exact, pts, cb))
     e = Eng(a)
+    tot = [0, 0, 0]   # exact, near-tie, real over every comparison (reported separately, never as one pass rate)
+    mon = [0, 0, 0]   # the same for the monitored prompts (French, Chinese): information only
+    dump = []
     for label, exact, pts, cb in splits:
-        ties, real = [], []
+        ties, real, mties, mreal = [], [], [], []
+        mexact = [nm for nm in exact if nm in MONITOR]
+        exact = [nm for nm in exact if nm not in MONITOR]
         for (nm, t, info), c_alt in zip(pts, cb):
-            tie = tie_report(f"defaults vs {label}, {nm}", probe(e, t), c_alt, la="server defaults", lb=label)
+            c_def = probe(e, t)
+            tie = tie_report(f"defaults vs {label}, {nm}", c_def, c_alt, la="server defaults", lb=label)
             if info is not None:
-                (ties if tie else real).append(f"{nm} ({info})")
+                if nm in MONITOR:
+                    (mties if tie else mreal).append(f"{nm} ({info})")
+                else:
+                    (ties if tie else real).append(f"{nm} ({info})")
+                dump.append({"comparison": label, "name": nm, "info": info, "verdict": "near-tie" if tie else "real", "prefix": t,
+                             "cands_default": {str(k): v for k, v in c_def.items()}, "cands_alt": {str(k): v for k, v in c_alt.items()}})
+        tot[0] += len(exact); tot[1] += len(ties); tot[2] += len(real)
+        mon[0] += len(mexact); mon[1] += len(mties); mon[2] += len(mreal)
         if label.startswith("4-col + fp32"):
             check("serve greedy ids = bonsai_pascal ids (or a near-tie)", not real, div_a[1] + ("; split at a near-tie" if ties else "; NOT a near-tie"))
             continue
-        print(f"INFO defaults vs {label}: {len(exact)} of {len(suite)} prompts token-identical, {len(ties)} split at a near-tie"
+        ng = len(suite) - len([1 for nm, _ in suite if nm in MONITOR])
+        print(f"INFO defaults vs {label}: {len(exact)} of {ng} prompts token-identical, {len(ties)} split at a near-tie"
               + (": " + "; ".join(ties) if ties else "") + f", {len(real)} real differences", flush=True)
-        check(f"defaults vs {label}: no real differences over {len(suite)} prompts", not real, "; ".join(real))
+        print(f"INFO MONITOR defaults vs {label} (French, Chinese; not a pass condition): {len(mexact)} token-identical, "
+              f"{len(mties)} near-tie" + (": " + "; ".join(mties) if mties else "") + f", {len(mreal)} real"
+              + (": " + "; ".join(mreal) if mreal else ""), flush=True)
+        check(f"defaults vs {label}: no real differences over {ng} prompts", not real, "; ".join(real))
+    if div_a is None and a.ref_ids:
+        tot[0] += 1   # serve greedy = bonsai_pascal exactly (check A)
+    print(f"INFO CORRECTNESS SUMMARY: {tot[0]} exact matches, {tot[1]} near-tie splits, {tot[2]} genuine disagreements "
+          f"(server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)", flush=True)
+    print(f"INFO MONITOR SUMMARY (French, Chinese; not a pass condition): {mon[0]} exact matches, {mon[1]} near-tie splits, "
+          f"{mon[2]} genuine disagreements", flush=True)
+    if a.splits_out:
+        import json
+        json.dump(dump, open(a.splits_out, "w"))
     e.tx("QUIT"); e.p.wait(timeout=60)
     print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {D['2K prompt'][1]['prompt_ms']:.0f} ms ("
           f"{len(LP) / D['2K prompt'][1]['prompt_ms'] * 1e3:.0f} tok/s); "
           + "; ".join(f"{k} {v:.0f} ms ({len(LP) / v * 1e3:.0f} tok/s)" for k, v in times.items() if v), flush=True)
+    # H: prompt reuse from offsets that are not multiples of the 16-token prefill pass (a reused prefix shifts the
+    # pass boundaries of the rest of the prompt). Greedy ids after reuse vs a cold run; a mismatch is classified
+    # with the same near-tie rule as F (probe both paths at the first differing token).
+    align(a, e_new=lambda: Eng(a), P=P, g=g, check=check)
     # G: context limit (small-context engine): the largest prompt is accepted and generation stops cleanly at the
     # end of the context, one token more is refused
     a.ctx = 1024

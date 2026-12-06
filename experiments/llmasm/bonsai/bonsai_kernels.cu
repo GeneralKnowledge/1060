@@ -140,7 +140,31 @@ GEMV_Q2(k_q2_add_r1, 1, 1)   // 1.6 waves of 256 CTAs; fewer rows per warp = mor
 
 // NC-column version for speculative verify: y[c][r] (+)= W[r,:] . x_c for c < NC, one weight read.
 // Column c's activation is at xq + c*K bytes / xf + c*K/32 float2; its output at y + c*rows.
-template <int R, int NC, int MODE, bool HM = false>
+#define GQ2C_BODY \
+        uint4 w[R]; float dw[R]; \
+        _Pragma("unroll") \
+        for (int r = 0; r < R; r++) { \
+            int row = min(row0 + r, rows - 1); \
+            if (HM) row = head_row(row, split, tail0); \
+            w[r] = __ldg(qs + (size_t)row * nb + b); \
+            dw[r] = __half2float(__ldg(d + (size_t)row * nb + b)); \
+        } \
+        _Pragma("unroll") \
+        for (int c = 0; c < NC; c++) { \
+            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K); \
+            const float2 *f = xf + (size_t)c * (K / 32); \
+            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3]; \
+            float2 f0 = f[b * 2], f1 = f[b * 2 + 1]; \
+            _Pragma("unroll") \
+            for (int r = 0; r < R; r++) { \
+                int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0)); \
+                int s1 = dot16(w[r].w, x3, dot16(w[r].z, x2, 0)); \
+                acc[c][r] += dw[r] * (f0.x * (float)s0 - f0.y + f1.x * (float)s1 - f1.y); \
+            } \
+        }
+// UNR (tune thread, decode GEMV audit): 0 = the compiler's choice of unrolling for the block loop (the
+// default), 1 / 2 = #pragma unroll 1 / 2 there (measured statically: more registers, not fewer; unused).
+template <int R, int NC, int MODE, bool HM = false, int UNR = 0>
 __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
                                              float *y, int rows, int K, int split = 0, int tail0 = 0) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
@@ -152,28 +176,14 @@ __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, c
     for (int c = 0; c < NC; c++)
         #pragma unroll
         for (int r = 0; r < R; r++) acc[c][r] = 0.f;
-    for (int b = lane; b < nb; b += 32) {
-        uint4 w[R]; float dw[R];
-        #pragma unroll
-        for (int r = 0; r < R; r++) {
-            int row = min(row0 + r, rows - 1);
-            if (HM) row = head_row(row, split, tail0);
-            w[r] = __ldg(qs + (size_t)row * nb + b);
-            dw[r] = __half2float(__ldg(d + (size_t)row * nb + b));
-        }
-        #pragma unroll
-        for (int c = 0; c < NC; c++) {
-            const int4 *xq = (const int4 *)(xq8 + (size_t)c * K);
-            const float2 *f = xf + (size_t)c * (K / 32);
-            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3];
-            float2 f0 = f[b * 2], f1 = f[b * 2 + 1];
-            #pragma unroll
-            for (int r = 0; r < R; r++) {
-                int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0));
-                int s1 = dot16(w[r].w, x3, dot16(w[r].z, x2, 0));
-                acc[c][r] += dw[r] * (f0.x * (float)s0 - f0.y + f1.x * (float)s1 - f1.y);
-            }
-        }
+    if (UNR == 1) {
+        #pragma unroll 1
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
+    } else if (UNR == 2) {
+        #pragma unroll 2
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
+    } else {
+        for (int b = lane; b < nb; b += 32) { GQ2C_BODY }
     }
     #pragma unroll
     for (int c = 0; c < NC; c++)
@@ -1096,7 +1106,7 @@ extern "C" __global__ void k_sv_accept(State *st, uint32_t *info, int T, int nd)
     uint32_t pos = st->pos, np = st->n_prompt;
     int k = 1;
     while (k < T && (pos + k < np || st->vtok[k] == st->amax[k - 1])) k++;
-    uint32_t d1 = nd ? key_idx(st->bestm[k - 1]) : 0;
+    uint32_t d1 = nd ? key_idx(st->bestm[nd == 2 ? 0 : k - 1]) : 0;   // nd 2: draft head ran on the picked column only (k_pick_q)
     for (int c = 0; c < 4; c++) st->bestm[c] = 0;
     info[0] = pos; info[1] = k; info[3] = st->ring;
     for (int c = 0; c < T; c++) { info[4 + c] = st->amax[c]; st->out[pos + c] = st->amax[c]; }
@@ -1140,3 +1150,6 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 // PTQ1_0 mat-vec (27B fully on the GPU, hetero thread)
 #include "ptq1_kernels.cuh"
 #include "prefill_kernels.cuh"
+// model-specific tuning (thread "Tune the engine for Bonsai's architecture"): fused conv + DeltaNet,
+// tiled long-context attention
+#include "tune_kernels.cuh"

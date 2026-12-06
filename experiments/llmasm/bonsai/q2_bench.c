@@ -156,8 +156,10 @@ int main(int argc, char **argv) {
         // ---- multi-column (speculative verify) variants: NC activations, one weight read ----
         if (!getenv("NO_COLS")) {
             // (k_q2c3_r2 spills registers, 6 LDL/STL, and faulted the GPU: not run; nvp.h refuses spilling kernels)
-            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c4_r2", "k_q2c3_set"};
-            const int cn[] = {1, 2, 3, 4, 3}, crr[] = {4, 4, 4, 2, 4};
+            // k_q2c3_set_hb / _hb2 (tune_kernels.cuh): half a block per lane per step, 96 / 56 registers
+            // instead of 166 (not bit-identical to k_q2c3_*: different partial-sum grouping)
+            const char *cv[] = {"k_q2c1_r4", "k_q2c2_r4", "k_q2c3_r4", "k_q2c4_r2", "k_q2c3_set", "k_q2c3_set_hb", "k_q2c3_set_hb2"};
+            const int cn[] = {1, 2, 3, 4, 3, 3, 3}, crr[] = {4, 4, 4, 2, 4, 4, 2};
             int8_t *cq = malloc(4 * K); float *cf = malloc(4 * (K / 32) * 8); float *cx = malloc(K * 4);
             for (int c = 0; c < 4; c++) {   // column c: a different random activation, quantized on the GPU
                 for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; cx[i] = a; }
@@ -197,7 +199,7 @@ int main(int argc, char **argv) {
                 double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
                 if (v == 0) t1 = dt;
                 int ok = worst < 1e-4; if (!ok) all_ok = 0;
-                printf("    %-14s %d col %s (worst %.1e)  %7.1f us  = %.2fx one column, %.2f us per column-token\n", cv[v], NC, ok ? "ok " : "BAD", worst, dt * 1e6, dt / t1, dt * 1e6 / NC);
+                printf("    %-14s %d col %s (worst %.1e)  %7.1f us  = %.2fx one column, %.2f us per column-token  %6.1f GB/s\n", cv[v], NC, ok ? "ok " : "BAD", worst, dt * 1e6, dt / t1, dt * 1e6 / NC, gb / dt);
             }
             free(cq); free(cf); free(cx);
         }

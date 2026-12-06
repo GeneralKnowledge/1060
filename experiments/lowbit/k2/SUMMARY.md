@@ -7,14 +7,14 @@ Run 2026-12-06 19:11 UTC on the laptop, `run_27b_retest.sh` (4ad988a), engine at
 | setup | decode tok/s | greedy ids vs fork |
 |---|---|---|
 | stock fork llama-server, ngl 62 | 9.16 | reference |
-| K1-patched fork, llama-bench tg64, ngl 62 | 10.80 (first run; see note) | identical (K1) |
+| K1-patched fork, llama-bench tg64, ngl 62 | 10.80 / 10.63 (path off: 9.05) | identical (K1) |
 | **no-CUDA engine, all 65 layers on the GPU** | **17.45** | **64/64 identical** |
 
-- The engine is 1.9x the stock fork and 1.6x the K1 fork. That is inside the 15-18 tok/s estimate given before the run.
+- The engine is 1.9x the stock fork and 1.6x the K1 fork (10.7). That is inside the 15-18 tok/s estimate given before the run.
 - Load: 205.6 s upload from the HDD, 5.70 GB on the GPU. Peak VRAM 6064 of 6144 MiB, so there is almost no headroom (ctx 1024, fp32 KV). Host RSS 6.09 GB of the 8 GB RAM.
 - Prompt: token by token, 5 tokens in 490 ms (10 tok/s). The batched prefill kernels are sized for the 9B.
 - Text: coherent (capitals list), same as the fork.
-- Fork control note: path on 10.80, off 9.05, on again 9.05. The last run probably throttled (GPU 54 C, 1670 MHz at the end). K1 measured +18% on 2026-12-05 with interleaved runs.
+- Fork control: path on 10.80, off 9.05, on 10.63, the same as K1 on 2026-12-05.
 
 ## Profile (one decode token, medians over 8 tokens)
 

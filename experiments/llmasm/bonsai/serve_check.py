@@ -156,6 +156,44 @@ def same(a, b):
     return n, (n == len(a) == len(b))
 
 
+def align(a, e_new, P, g, check, offsets=(100, 203, 268, 270, 301, 333)):
+    """reuse a prefix of k tokens (checkpoint or live cache) then process the rest in batched passes, vs cold"""
+    e = e_new()
+    L = ((P + g) * 4)[:366]
+    res = [0, 0, 0]
+    real = []
+    for k in offsets:
+        e.tx("RESET"); e.rd()
+        e.seq(L)
+        cold, _ = e.gen("G", 48)
+        e.tx("RESET"); e.rd()
+        e.seq(L[:k] + [L[k] ^ 1], ck=[k])   # a different token at k: the next request can reuse exactly k
+        e.gen("G", 1)
+        r, how = e.seq(L)
+        warm, _ = e.gen("G", 48)
+        n, eq = same(cold, warm)
+        tag = f"reuse {r} ({how}) of {len(L)}"
+        if eq:
+            res[0] += 1
+            print(f"INFO reuse offset {k}: {tag}, ids identical {n}/{len(cold)}", flush=True)
+            continue
+        pre = L + cold[:n]
+        c_cold = probe(e, pre)
+        e.tx("RESET"); e.rd()
+        e.seq(L[:k] + [L[k] ^ 1], ck=[k]); e.gen("G", 1)
+        e.seq(pre)
+        e.__dict__.pop("_got_first", None)
+        e.gen("S", 1)
+        c_warm = e.first_cands
+        tie = tie_report(f"reuse offset {k} ({tag}), identical for {n}/{len(cold)}", c_warm, c_cold, la="reused", lb="cold")
+        res[1 if tie else 2] += 1
+        if not tie:
+            real.append(f"offset {k} ({tag}, identical for {n}/{len(cold)})")
+    print(f"INFO REUSE ALIGNMENT SUMMARY: {res[0]} exact, {res[1]} near-tie splits, {res[2]} genuine disagreements over {len(offsets)} offsets", flush=True)
+    check(f"prompt reuse at unaligned offsets = cold (or a near-tie), {len(offsets)} offsets", not real, "; ".join(real))
+    e.tx("QUIT"); e.p.wait(timeout=60)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -167,6 +205,7 @@ def main():
     ap.add_argument("--ref-ids", default="")
     ap.add_argument("--ngen", type=int, default=64)
     ap.add_argument("--long", type=int, default=2048)   # prompt tokens of the batched-prefill A/B
+    ap.add_argument("--only-align", action="store_true")   # quick run: section H only (~2-3 min of GPU)
     ap.add_argument("--splits-out", default="")   # JSON of every non-exact split, for the fp32 arbiter (split_arbiter.py)
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",") if x]
@@ -180,6 +219,13 @@ def main():
         ok &= bool(cond)
         print(("PASS " if cond else "FAIL ") + name + (f"  {info}" if info else ""), flush=True)
 
+    if a.only_align:
+        e.seq(P)
+        g, _ = e.gen("G", a.ngen)
+        e.tx("QUIT"); e.p.wait(timeout=60)
+        align(a, e_new=lambda: Eng(a), P=P, g=g, check=check)
+        print("ENGINE CHECKS (reuse alignment only):", "ALL PASS" if ok else "SOME FAILED", flush=True)
+        sys.exit(0 if ok else 1)
     # A: greedy (GPU argmax + MTP drafts)
     r, how = e.seq(P)
     g, tg = e.gen("G", a.ngen)
@@ -322,6 +368,10 @@ def main():
     print(f"prompt {len(LP)} tokens cold: defaults (batched prefill, fp16 KV) {D['2K prompt'][1]['prompt_ms']:.0f} ms ("
           f"{len(LP) / D['2K prompt'][1]['prompt_ms'] * 1e3:.0f} tok/s); "
           + "; ".join(f"{k} {v:.0f} ms ({len(LP) / v * 1e3:.0f} tok/s)" for k, v in times.items() if v), flush=True)
+    # H: prompt reuse from offsets that are not multiples of the 16-token prefill pass (a reused prefix shifts the
+    # pass boundaries of the rest of the prompt). Greedy ids after reuse vs a cold run; a mismatch is classified
+    # with the same near-tie rule as F (probe both paths at the first differing token).
+    align(a, e_new=lambda: Eng(a), P=P, g=g, check=check)
     # G: context limit (small-context engine): the largest prompt is accepted and generation stops cleanly at the
     # end of the context, one token more is refused
     a.ctx = 1024

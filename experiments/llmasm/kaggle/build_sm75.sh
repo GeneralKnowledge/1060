@@ -11,3 +11,9 @@ for f in qwen3_kernels test_kernels bonsai_kernels; do
   cp "$T/$f.cubin" ${f}_sm75.cubin
 done
 rm -rf "$T"
+# build stamp, recorded in the Kaggle v5 manifest: compiler version + the sources each cubin came from
+{ echo "built_utc=$(date -u +%FT%TZ)"
+  echo "nvrtc=$(python3 -c 'import importlib.metadata as m; print(m.version("nvidia-cuda-nvrtc-cu12"))' 2>/dev/null || echo unknown)"
+  for f in ../pascal/qwen3_kernels.cu ../pascal/test_kernels.cu ../bonsai/bonsai_kernels.cu ../bonsai/*.cuh ../pascal/*.cuh; do
+    [ -f "$f" ] && echo "src $(sha256sum "$f" | cut -c1-16) ${f#../}"; done
+  for f in *_sm75.cubin; do echo "cubin $(sha256sum "$f" | cut -c1-16) kaggle/$f"; done; } > cubin_sm75.stamp

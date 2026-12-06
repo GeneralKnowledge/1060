@@ -172,6 +172,8 @@ int main(int argc, char **argv) {
             double t1 = 0;
             for (int v = 0; v < (int)(sizeof cn / sizeof *cn); v++) {
                 int NC = cn[v];
+                // a variant that spills on this target (k_q2c4_r2 on sm_75: 8 LDL/STL) is listed, not launched
+                if (mod_get(&M, cv[v])->spills && !getenv("NVP_ALLOW_LOCAL")) { printf("    %-14s skipped: spills registers on this GPU\n", cv[v]); continue; }
                 u32 gx = (u32)((rows + 4 * crr[v] - 1) / (4 * crr[v]));
                 params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 launch(cv[v], gx, 128, &p); run_now(0, 5.0);

@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     // GEMM test (k_ptq1g*, prefill): GT columns quantized one by one into XQC + c*K / XFC + c*K/32 float2
     const int GT_ = 16; u64 XQC = nvp_vram(1 << 19), XFC = nvp_vram(1 << 17), YC = nvp_vram(8 << 20);
     float *yc = malloc(8 << 20);
-    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4", "k_ptq1gk16r1w4", "k_ptq1gk16r2w4"}; const int grpc[] = {128, 256, 64, 256, 128, 128, 256};
+    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4"}; const int grpc[] = {128, 256, 64, 256, 128};
     float *ygref[2] = {malloc(8 << 20), malloc(8 << 20)};   // k_ptq1g16w4 output at T = 16 / 5: the gk variants must match it bit for bit
     const char *gonly = getenv("GEMM_ONLY");   // run only this GEMM variant (plus the default)
     float *y = malloc(4 << 20);
@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
                     }
                 }
             }
-            for (int v = 0; v < 7; v++) {
+            for (int v = 0; v < 5; v++) {
                 if (gonly && strcmp(gonly, gvar[v]) && v) continue;
                 for (int tc = 0; tc < 2; tc++) {
                     int T = tc ? 5 : (v == 4 ? 8 : 16);

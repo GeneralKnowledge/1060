@@ -18,7 +18,7 @@ bash "$HERE/serve_selftest/run.sh" | tail -1 && BONSAI_JSON_GREEDY=1 bash "$HERE
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 FAILS=0
 stop() {
-  [ -n "$SP" ] && kill $SP 2>/dev/null; wait $SP 2>/dev/null; SP=
+  [ -n "$SP" ] && { kill $SP 2>/dev/null; wait $SP 2>/dev/null; }; SP=   # never a bare wait: it would wait for tee
   for i in $(seq 1 30); do pgrep -x 'bonsai_serve|llama-server' >/dev/null || break; sleep 1; done; sleep 2
 }
 up() {   # label: wait for /health
@@ -42,5 +42,6 @@ for cfg in ours-S ours-C fork; do
   stop
 done
 echo; echo "===== PASTE BACK ====="
-python3 "$HERE/json_bench.py" --compare "$J" --ref ours-S
+python3 "$HERE/json_bench.py" --compare "$J" --ref ours-S | tee "$OUT/compare.txt"
+grep -q "FAIL" "$OUT/compare.txt" && FAILS=$((FAILS + 1))
 echo "RESULT: $([ $FAILS = 0 ] && echo PASS || echo "FAIL ($FAILS)") (out $OUT)"

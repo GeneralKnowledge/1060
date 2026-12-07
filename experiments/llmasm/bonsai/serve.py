@@ -42,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # column + adaptive drafts) instead of GEN S (top-64 candidates of every column, fixed 2 drafts). Same tokens by
 # construction: the host's greedy pick is the first schema-valid candidate in logit order, i.e. the argmax when valid.
 JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "0") == "1"
+JSON_DEBUG = int(os.environ.get("BONSAI_JSON_DEBUG") or 0)
 TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 
 
@@ -1062,6 +1063,9 @@ class Server:
                         if c + 1 >= tc or t != drafts[c]:
                             break
                     eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)) if picks else "W")
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:   # BONSAI_JSON_DEBUG=n: the first n GEN C passes
+                        D.npass += 1
+                        log(f"json C pass: {ln!r} -> picks {picks} {[tok.token_bytes(t) for t in picks]} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("S"):
                     drafts = [int(x) for x in ln.split()[2:]]
@@ -1094,6 +1098,9 @@ class Server:
                         eng.send("X")
                         continue
                     eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)))
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:
+                        D.npass += 1
+                        log(f"json S pass: drafts {drafts} -> picks {picks} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("DONE"):
                     f = ln.split()
@@ -1225,6 +1232,7 @@ class Decode:
         self.constrained = rq.schema is not None
         self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
         self.think_buf = ""
+        self.npass = 0
 
     def flush(self, final):   # stream what is final: stop strings and unfinished tags held back
         if not self.emit or self.gone:

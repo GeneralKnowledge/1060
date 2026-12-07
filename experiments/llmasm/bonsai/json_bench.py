@@ -105,6 +105,9 @@ def compare(path, ref):
         t = sum(x["n"] / x["tok_s"] for x in last if x["tok_s"])
         acc = sum(x["draft_acc"] or 0 for x in last) / max(sum(x["draft_n"] or 0 for x in last), 1)
         bad = sum(not x["valid_json"] for x in last)
+        empty = sum(not x["text"].strip() for x in last)
+        if empty:
+            print(f"  FAIL {lb}: {empty} empty replies")
         print(f"  {lb}: {n} tokens, {n / t if t else 0:.1f} tok/s overall, draft accept {acc:.3f}, invalid JSON {bad}/{len(last)}")
     if ref:
         for lb in labels:

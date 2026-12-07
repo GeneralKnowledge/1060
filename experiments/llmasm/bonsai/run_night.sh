@@ -30,7 +30,7 @@
 #   modeslive autotune.py --modes-only: agent stage + modes of the laptop's live profile (8/16 accepted, user 08:15Z; + paged K/V configs 16x16K, 16x8K, 8x32K) (~30 min)
 #   poolpress pool_pressure.py: paged K/V pool under correlated demand (16x16K, 16x8K, 8x32K paged, 8x8704 contiguous:
 #             all agents growing at once, two hogs vs short turns; TTFT tails, waits, fairness, free blocks) (~30-35 min)
-#   srf       pool_pressure.py S2 only: BONSAI_AGENT_SRF=2048 (short joiners first) vs oldest first, 8x32K paged / 8x8704 (~20-25 min)
+#   srf       pool_pressure.py S1+S2: BONSAI_AGENT_SRF=2048 (short joiners first) vs oldest first, 8x32K paged / 8x8704 (~35-40 min)
 #   fusesplit wide_split_probe.py at widths 2,3,4 (256 tokens): default (fused joins) vs BONSAI_AGENT_FUSE=0 control (~15 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
@@ -94,7 +94,7 @@ for p in $PARTS; do
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
     modeslive) part modeslive 60 env QUICK=1 EXTRA="--modes-only" bash ./run_autotune.sh ;;   # rewrites the LIVE profile's modes
     poolpress) part poolpress 50 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
-    srf)      part srf 40 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" --scenarios s2 \
+    srf)      part srf 60 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" --scenarios s1,s2 \
                 --configs "8:32768:paged,8:32768:paged:BONSAI_AGENT_SRF=2048,8:8704:contiguous,8:8704:contiguous:BONSAI_AGENT_SRF=2048" ;;
     fusesplit) M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # 2-4 agents: fused join passes (decoders on the GEMM) vs fusion off
               part fusesplit 30 bash -c "python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256 && echo '== control: BONSAI_AGENT_FUSE=0' && BONSAI_AGENT_FUSE=0 python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256" ;;

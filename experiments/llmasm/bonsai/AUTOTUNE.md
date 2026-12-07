@@ -151,3 +151,9 @@ then measured in the same interleaved rounds and join test (running agents get 1
 reserves prompt + max_new). Rows record `kv` and `pool_tokens` (shared by all agents: `pool_tokens / agents` each
 when every conversation is long). The mode's env carries `BONSAI_AGENT_PAGED=1` (+ any retry setting), so
 `serve.py --mode` starts paged. Picks: most total decode; within 2% of it, the most context per agent.
+
+2-4 agents (user decision 2026-12-07 11:05Z): with fused joins (default) the running agents of a 2-4 agent set are
+decoded by the 16-column GEMM while a newcomer's prompt is read, so ids can differ from one agent alone
+(fusesplit, 256 tokens: top-2 swaps at gaps 0.004-0.074, logit drift 0.073-0.107, the same class as the accepted
+8/16 splits). Accepted: `--agent-split-ok 2,3,4,8,16` is the default, provided the BONSAI_AGENT_FUSE=0 control of
+run_night part fusesplit is exact (fusion is then the only cause).

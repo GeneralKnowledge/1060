@@ -842,7 +842,7 @@ def main():
                     help="join-scheduler settings also tried (comma list of K=V+K=V) for configs that meet the capacity rule; '' = none")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
-    ap.add_argument("--agent-split-ok", default="8,16", help="agent counts whose id differences vs one agent are accepted (comma list; '' = exact only). "
+    ap.add_argument("--agent-split-ok", default="2,3,4,8,16", help="agent counts whose id differences vs one agent are accepted (comma list; '' = exact only). "
                     "Default 8,16: user decision 2026-12-07 08:15Z after wide_split_probe.py (job 8: GEMM-trunk splits are top-2 swaps, "
                     "16 agents all near-tie, 8 agents 2 just past the 0.1 logit line)")
     ap.add_argument("--modes-only", action="store_true", help="re-run only the agent stage and rewrite the modes of this machine's existing profile")

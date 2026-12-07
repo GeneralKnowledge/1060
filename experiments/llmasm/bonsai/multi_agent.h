@@ -49,7 +49,7 @@
 // Env: BONSAI_AGENTS 1..16, BONSAI_AGENT_CTX (8192), BONSAI_PREFIX_SLOTS (1) / BONSAI_PREFIX_CTX (4096),
 // BONSAI_AGENT_CKPT (1: a turn-boundary checkpoint slot per agent, ~50 MB each; 0 off), BONSAI_AGENT_PICK_MS (100),
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
-// BONSAI_AGENT_FOLLOW (0; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
+// BONSAI_AGENT_FOLLOW (1; 0 = off; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
 // waits for it instead of computing it too; command AFOLLOW 0|1),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
 // BONSAI_AGENT_FIFO (0; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
@@ -452,7 +452,7 @@ static void ma_seq(char *args) {
     printf("OK %d %u %.1f %s\n", a, A->pos, (now_s() - t0) * 1e3, how); fflush(stdout);   // reused tokens, ms, from where
 }
 
-// shared system prompt in flight (BONSAI_AGENT_FOLLOW=1, command AFOLLOW 0|1; opt-in): an agent whose prompt starts
+// shared system prompt in flight (BONSAI_AGENT_FOLLOW, default 1 = on, command AFOLLOW 0|1): an agent whose prompt starts
 // with the prefix another agent is still prefilling (and will save, ASEQ ... K) waits (state 5) instead of
 // computing the same positions, then starts from the saved entry exactly as ASEQ would have ("prefix" reuse,
 // exact vs computing it). Leader stops or cannot save: the followers compute it themselves.
@@ -841,7 +841,7 @@ static int ma_main(void) {
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
-    MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 0);
+    MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
     MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 0);
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
@@ -994,6 +994,20 @@ static int ma_main(void) {
                 int f = w <= 14 ? w : 0;   // too wide to share a pass: finish the window on its own
                 ma_fused_pass(ag, f, P, pa);
                 fused = f;
+            }
+            // fused + a budget (AFUSE 1 with ACHUNK auto <ms>): the other joiners, oldest first, also get separate
+            // prefill passes worth <ms> per iteration, so a queue of joiners does not wait for one at a time
+            if (fused && MA_CHUNK_MS > 0) {
+                u32 budget = pf_ms_ema > 0 ? (u32)(MA_CHUNK_MS / pf_ms_ema) : 1; if (!budget) budget = 1;
+                while (budget) {
+                    int o = -1;
+                    for (int a = 0; a < NA; a++) if (&AG[a] != P && ma_needs_pf(&AG[a]) && !AG[a].wend && (o < 0 || AG[a].t0 < AG[o].t0)) o = a;
+                    if (o < 0) break;
+                    while (budget && ma_needs_pf(&AG[o]) && !AG[o].wend) {
+                        double t = now_s(); ma_pf_pass(&AG[o], o); t = (now_s() - t) * 1e3;
+                        pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t; budget--;
+                    }
+                }
             }
         }
         if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready

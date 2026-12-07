@@ -14,7 +14,9 @@ import base64, io, os, sys, tarfile
 
 out, entry, files = sys.argv[1], sys.argv[2], sys.argv[2:]
 buf = io.BytesIO()
-with tarfile.open(fileobj=buf, mode="w:gz") as t:
+# xz (not gzip): Kaggle refuses scripts over ~1 MB (v6 at 1.41 MB with gzip got "400 Bad Request" on SaveKernel)
+import lzma
+with tarfile.open(fileobj=buf, mode="w:xz", preset=9 | lzma.PRESET_EXTREME) as t:
     for f in files:
         arc, _, path = f.partition("=") if "=" in f else (os.path.basename(f), "", f)
         if os.path.isfile(path): t.add(path, arcname=arc)
@@ -26,7 +28,7 @@ BLOB = "{blob}"
 # sources and build products stay out of /kaggle/working, so only logs come back with the output
 SRC = "/tmp/llmasm-src" if os.path.isdir("/kaggle/working") else os.path.abspath("src")
 os.makedirs(SRC, exist_ok=True)
-tarfile.open(fileobj=io.BytesIO(base64.b64decode(BLOB)), mode="r:gz").extractall(SRC)
+tarfile.open(fileobj=io.BytesIO(base64.b64decode(BLOB)), mode="r:xz").extractall(SRC)
 r = subprocess.run(["bash", {entry!r}], cwd=SRC)
 print("entry exit code", r.returncode)
 raise SystemExit(r.returncode)   # a failed experiment must fail the Kaggle run too

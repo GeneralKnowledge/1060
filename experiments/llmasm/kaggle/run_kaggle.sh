@@ -47,15 +47,17 @@ case "$WHAT" in
          python3 pack.py "$STAGE/run.py" $ENTRY $FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
+SZ=$(stat -c %s "$STAGE/run.py"); echo "packed script: $SZ bytes"
+[ "$SZ" -lt 1000000 ] || { echo "FAILED: packed script is $SZ bytes; Kaggle refuses scripts over ~1 MB (400 Bad Request). Shrink the pack."; exit 2; }
 cat > "$STAGE/kernel-metadata.json" <<J
 { "id": "$USER_/$SLUG", "title": "$SLUG", "code_file": "run.py", "language": "python",
   "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": $NET,
   "machine_shape": "$ACC", "dataset_sources": [], "competition_sources": [], "kernel_sources": [] }
 J
 if kaggle kernels push --help 2>&1 | grep -q -- --accelerator; then
-  PUSH_OUT=$(kaggle kernels push -p "$STAGE" --accelerator "$ACC" 2>&1)
+  PUSH_OUT=$(kaggle kernels push -p "$STAGE" --accelerator "$ACC" 2>&1) || true
 else
-  PUSH_OUT=$(kaggle kernels push -p "$STAGE" 2>&1)
+  PUSH_OUT=$(kaggle kernels push -p "$STAGE" 2>&1) || true
 fi
 echo "$PUSH_OUT"
 # the CLI exits 0 even when Kaggle refuses the push (e.g. "Maximum batch GPU session count of 2 reached")

@@ -152,13 +152,13 @@ GEMV_PTQ1(k_ptq1_add_r8, 8, 1)
 // b + 32 apart when one warp's lanes wrap into the next row. K <= PTQ1C2_MAXK (45 KB at K = 17408).
 #define PTQ1C2_CW(nb) ((nb) * 41 + (((nb) + 31) >> 5) * 16 + 1)
 #define PTQ1C2_MAXK 17408
-__device__ __forceinline__ void ptq1c2_stage(uint32_t *sh, const int8_t *xq, const float2 *xf, int nb, int cw) {
+__device__ __forceinline__ void ptq1n_stage(uint32_t *sh, const int8_t *xq, const float2 *xf, int nb, int cw, int nc) {
     const uint32_t *xw = (const uint32_t *)xq;
-    for (int i = threadIdx.x; i < 2 * nb * 32; i += blockDim.x) {
+    for (int i = threadIdx.x; i < nc * nb * 32; i += blockDim.x) {
         int c = i / (nb * 32), r = i - c * nb * 32, b = r >> 5, j = r & 31;
         sh[c * cw + b * 41 + (b >> 5) * 16 + j] = __ldg(xw + (size_t)c * nb * 32 + r);
     }
-    for (int i = threadIdx.x; i < 2 * nb * 4; i += blockDim.x) {
+    for (int i = threadIdx.x; i < nc * nb * 4; i += blockDim.x) {
         int c = i / (nb * 4), r = i - c * nb * 4, b = r >> 2, k = r & 3;
         float2 f = __ldg(xf + (size_t)c * nb * 4 + r);
         uint32_t *o = sh + c * cw + b * 41 + (b >> 5) * 16;
@@ -167,12 +167,16 @@ __device__ __forceinline__ void ptq1c2_stage(uint32_t *sh, const int8_t *xq, con
     }
     __syncthreads();
 }
-// one 128-block against both columns' staged activations (y0, y1 = that block's 40 words); out = d_w * sum per column
-__device__ __forceinline__ void ptq1_block2(const uint32_t *wp, const uint32_t *y0, const uint32_t *y1, float &o0, float &o1) {
+// one 128-block against NC columns' staged activations (y0 = column 0's 40 words of this block, column c at
+// y0 + c * cw); o[c] = d_w * sum of column c (the arithmetic of ptq1_block per column)
+template <int NC>
+__device__ __forceinline__ void ptq1_blockn(const uint32_t *wp, const uint32_t *y0, int cw, float *o) {
     uint32_t w[7];
     #pragma unroll
     for (int j = 0; j < 7; ++j) w[j] = __ldg(wp + j);
-    int s[4] = {0, 0, 0, 0}, u[4] = {0, 0, 0, 0};
+    int s[NC][4];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) { s[c][0] = 0; s[c][1] = 0; s[c][2] = 0; s[c][3] = 0; }
     #pragma unroll
     for (int g = 0; g < 4; ++g) {
         uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
@@ -182,8 +186,8 @@ __device__ __forceinline__ void ptq1_block2(const uint32_t *wp, const uint32_t *
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = t * 16 + 4 * g;
-            s[e >> 5] = __dp4a(q, (int)y0[e >> 2], s[e >> 5]);
-            u[e >> 5] = __dp4a(q, (int)y1[e >> 2], u[e >> 5]);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)y0[c * cw + (e >> 2)], s[c][e >> 5]);
         }
     }
     #pragma unroll
@@ -195,8 +199,8 @@ __device__ __forceinline__ void ptq1_block2(const uint32_t *wp, const uint32_t *
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = 80 + t * 8 + 4 * g;
-            s[e >> 5] = __dp4a(q, (int)y0[e >> 2], s[e >> 5]);
-            u[e >> 5] = __dp4a(q, (int)y1[e >> 2], u[e >> 5]);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)y0[c * cw + (e >> 2)], s[c][e >> 5]);
         }
     }
     {
@@ -206,68 +210,79 @@ __device__ __forceinline__ void ptq1_block2(const uint32_t *wp, const uint32_t *
             uint32_t a = v * 3; v = a & 0x00ff00ffu;
             uint32_t b = v * 3; v = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
-            s[3] = __dp4a(q, (int)y0[30 + t / 2], s[3]);
-            u[3] = __dp4a(q, (int)y1[30 + t / 2], u[3]);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)y0[c * cw + 30 + t / 2], s[c][3]);
         }
     }
-    float a0 = 0.f, a1 = 0.f;
-    #pragma unroll
-    for (int k = 0; k < 4; ++k) {
-        a0 += __uint_as_float(y0[32 + k]) * (float)s[k] - __uint_as_float(y0[36 + k]);
-        a1 += __uint_as_float(y1[32 + k]) * (float)u[k] - __uint_as_float(y1[36 + k]);
-    }
     float dw = __half2float(__ushort_as_half((unsigned short)(w[6] >> 16)));
-    o0 = dw * a0; o1 = dw * a1;
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) {
+        float acc = 0.f;
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) acc += __uint_as_float(y0[c * cw + 32 + k]) * (float)s[c][k] - __uint_as_float(y0[c * cw + 36 + k]);
+        o[c] = dw * acc;
+    }
 }
-// MODE 0: y[c * rows + r] = (Wx_c)_r, 1: +=, 3: argmax of column c into ((State *)y)->bestc[c]
-template <int R, int MODE>
-__device__ __forceinline__ void gemv_ptq1c2(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+// NC columns (1 or 2) from one decode of the trits. MODE 0: y[c * rows + r] = (Wx_c)_r, 1: +=, 3: argmax of
+// column c into ((State *)y)->bestc[c], 4: (NC 1) into ->bestm[0]
+template <int NC, int R, int MODE>
+__device__ __forceinline__ void gemv_ptq1n(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
     extern __shared__ uint32_t dsh[];
     const int nb = K >> 7, cw = PTQ1C2_CW(nb);
-    ptq1c2_stage(dsh, xq, xf, nb, cw);
+    ptq1n_stage(dsh, xq, xf, nb, cw, NC);
     const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
     const int row0 = (blockIdx.x * PTQ1_NW + warp) * R;
     if (row0 >= rows) return;
     const int nr = rows - row0 < R ? rows - row0 : R;
-    float acc0[R], acc1[R];
+    float acc[NC][R];
     #pragma unroll
-    for (int r = 0; r < R; ++r) { acc0[r] = 0.f; acc1[r] = 0.f; }
+    for (int c = 0; c < NC; ++c)
+        #pragma unroll
+        for (int r = 0; r < R; ++r) acc[c][r] = 0.f;
     const uint32_t *base = W + (size_t)row0 * nb * 7;
     int b = lane, r = 0;
     while (b >= nb) { b -= nb; ++r; }
     for (int i = lane; i < nr * nb; i += 32) {
-        const uint32_t *y0 = dsh + b * 41 + (b >> 5) * 16;
-        float v0, v1;
-        ptq1_block2(base + (size_t)i * 7, y0, y0 + cw, v0, v1);
+        float v[NC];
+        ptq1_blockn<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
         #pragma unroll
-        for (int rr = 0; rr < R; ++rr) if (rr == r) { acc0[rr] += v0; acc1[rr] += v1; }
+        for (int rr = 0; rr < R; ++rr) if (rr == r) {
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) acc[c][rr] += v[c];
+        }
         b += 32;
         while (b >= nb) { b -= nb; ++r; }
     }
     #pragma unroll
     for (int rr = 0; rr < R; ++rr) {
         #pragma unroll
-        for (int c = 0; c < 2; ++c) {
-            float a = warp_sum(c ? acc1[rr] : acc0[rr]);
+        for (int c = 0; c < NC; ++c) {
+            float a = warp_sum(acc[c][rr]);
             if (lane == 0 && rr < nr) {
                 if (MODE == 0) y[(size_t)c * rows + row0 + rr] = a;
                 else if (MODE == 1) y[(size_t)c * rows + row0 + rr] += a;
                 else {
                     uint32_t u = __float_as_uint(a);
                     u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
-                    atomicMax(&((State *)y)->bestc[c], ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
+                    unsigned long long *bp = MODE == 3 ? &((State *)y)->bestc[c] : &((State *)y)->bestm[0];
+                    atomicMax(bp, ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)(row0 + rr)));
                 }
             }
         }
     }
 }
-#define GEMV_PTQ1C2(NAME, R, MODE) \
+#define GEMV_PTQ1N(NAME, NC, R, MODE) \
 extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
-{ gemv_ptq1c2<R, MODE>(w, xq, xf, y, rows, K); }
-// grid ceil(rows / (8 R)), block 256, dynamic shared 8 * PTQ1C2_CW(K / 128) bytes
-GEMV_PTQ1C2(k_ptq1c2_set, 4, 0)
-GEMV_PTQ1C2(k_ptq1c2_add, 4, 1)
-GEMV_PTQ1C2(k_ptq1c2_arg, 4, 3)
+{ gemv_ptq1n<NC, R, MODE>(w, xq, xf, y, rows, K); }
+// grid ceil(rows / (8 R)), block 256, dynamic shared 4 * NC * PTQ1C2_CW(K / 128) bytes
+GEMV_PTQ1N(k_ptq1c2_set, 2, 4, 0)
+GEMV_PTQ1N(k_ptq1c2_add, 2, 4, 1)
+GEMV_PTQ1N(k_ptq1c2_arg, 2, 4, 3)
+// one column with staging sized to K (BONSAI_PTQ1_DYN=1): the static 26 KB of gemv_ptq1 (sized for K 20480) caps
+// it at 3 CTAs per SM; K 5120 needs 6.7 KB. Same arithmetic as k_ptq1_r4 / _r8 (bit-identical output).
+GEMV_PTQ1N(k_ptq1d_r4, 1, 4, 0) GEMV_PTQ1N(k_ptq1d_add, 1, 4, 1) GEMV_PTQ1N(k_ptq1d_argc, 1, 4, 3) GEMV_PTQ1N(k_ptq1d_argm, 1, 4, 4)
+GEMV_PTQ1N(k_ptq1d_r8, 1, 8, 0) GEMV_PTQ1N(k_ptq1d_add_r8, 1, 8, 1)
+GEMV_PTQ1N(k_ptq1d_r2, 1, 2, 0)
 
 // k_prep_n: k_prep for an RMSNorm prep whose width n is larger than one CTA's chunk (27B: D = 5120).
 // Each CTA recomputes the sum of squares over all n (n floats from L2: cheap), then does its chunk

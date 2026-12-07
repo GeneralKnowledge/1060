@@ -245,12 +245,19 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     if (SV_PREP == 3 && HB == 4096 && c == 4096) { P_u32(&p, 1); LA("k_prep_cols3", n / c, Tc, 1024, 0, &p); return; }
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
+static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1: one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
     if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
         int add = !strcmp(kind, "add"), arg = !strcmp(kind, "arg"), argm = !strcmp(kind, "argm");
         if (!add && !arg && !argm && strcmp(kind, "set")) DIE("PTQ1_0 head kind %s unsupported", kind);
         params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        u32 nbk = m.K / 128, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;   // PTQ1C2_CW: staging words per column (k_ptq1c2 / k_ptq1d)
+        if (Tc == 1 && PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
+            const char *k = argm ? "k_ptq1d_argm" : arg ? "k_ptq1d_argc" : add ? (PTQ1_R8 ? "k_ptq1d_add_r8" : "k_ptq1d_add") : (PTQ1_R8 ? "k_ptq1d_r8" : "k_ptq1d_r4");
+            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * cw, &p); return;
+        }
         if (Tc == 1) {
             const char *k = argm ? "k_ptq1_argm" : arg ? "k_ptq1_argc" : add ? (PTQ1_R8 ? "k_ptq1_add_r8" : "k_ptq1_add") : (PTQ1_R8 ? "k_ptq1_r8" : "k_ptq1_r4");
             u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
@@ -258,7 +265,6 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
         }
         if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
             if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
-            u32 nb = m.K / 128, cw = nb * 41 + ((nb + 31) / 32) * 16 + 1;   // PTQ1C2_CW
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
         }
         if (argm) arg = 1;
@@ -901,6 +907,7 @@ int main(int argc, char **argv) {
         IP = rg == 1; PM = IP && MTP; NCS = PM ? 4 : IP ? 2 : NRING; NSS = IP ? 1 : NRING; TMAXR = IP ? 1 : TMAX;
     }
     PTQ1_R8 = getenv("BONSAI_PTQ1_R") && atoi(getenv("BONSAI_PTQ1_R")) == 8;
+    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 0);
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;

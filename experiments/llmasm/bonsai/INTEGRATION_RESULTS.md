@@ -143,3 +143,18 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
   is explained and closed: it is the plain server's checkpoint pass boundary, not the agent engine.
 - 27B `BONSAI_PTQ1_DYN` R=8: +3.9%, exact -> default on o1hwaf 5e9566b (merged). Prep chain: best variant 1.005x
   (noise) -> removed on p14psn dcdea28 (merged; remaining kernels byte-identical).
+
+## 7. 8 and 16 agents vs alone: split classification (wide_split_probe.py, cf58ce7, job 8, 0 Xid)
+
+Host-picked runs (candidates from the real decoded states), first differing pick per agent, agreed near-tie rule
+(both top-2 gaps < 0.1, logits within 0.1, picks in each other's top 2). (Job 6 used rebuilt states: void.)
+
+| width | exact | near-tie | over the line | splits |
+|---|---:|---:|---:|---|
+| 8 | 2 | 4 | 2 | en@38 x2 (gaps 0.064 / 0.013, diff 0.082), zh@92 (0.004 / 0.013, 0.067), zh@63 (0.067 / 0.002, 0.093); **fr@59 x2: alone 185334 gap 0.067 to 343, 8 agents 343 (gap 0.051 / 0.022), logit diff 0.101 / 0.111** |
+| 16 | 8 | 8 | 0 | en@68 x4 (0.013 / 0.046, 0.099), zh@92 x4 (0.004 / 0.016, 0.058) |
+
+The two "genuine" splits are swaps of the same two top candidates with small gaps on both sides; only the
+largest logit difference (0.101, 0.111) is past 0.1, the same kind as the 8 tune splits recorded outside the rule
+on 2026-12-06. They come from the GEMM trunk above 4 agents (rounding order), not a wrong result. Whether 8/16
+agents may be picked by autotune (`--agent-split-ok 8,16`) is the user's call; until then modes keep 3 agents.

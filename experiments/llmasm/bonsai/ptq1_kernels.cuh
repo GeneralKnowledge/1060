@@ -639,6 +639,149 @@ GEMM_PTQ1(k_ptq1g16w2_set, 16, 0, 1, 2) GEMM_PTQ1(k_ptq1g16w2_add, 16, 1, 1, 2)
 GEMM_PTQ1(k_ptq1g16r2w4_set, 16, 0, 2, 4) GEMM_PTQ1(k_ptq1g16r2w4_add, 16, 1, 2, 4)
 GEMM_PTQ1(k_ptq1g8w4_set, 8, 0, 1, 4) GEMM_PTQ1(k_ptq1g8w4_add, 8, 1, 1, 4)
 
+// ------------------------------------------------------------------------------------------------
+// Prefill GEMM, sub-block-outer variant (BONSAI_PF_PTQ1G=k_ptq1gk16r{1,2}w4; thread "Make the 27B practical",
+// user 2026-12-07 "redesign the prefill GEMM"). gemm_ptq1 decodes all 32 trit words of a block into registers, then
+// runs the 16 columns. Here the trit chains advance one 32-weight sub-block at a time (8 words), each sub-block is
+// run against every column, and the per-column block sums blk[r][c] stay in registers: 8 q registers per row instead
+// of 32, so R = 2 rows per lane fits (each staged activation load then serves 2 rows). The integer sums are exact
+// and every float operation (fs, blk += f.x * fs - f.y in sub-block order, acc = fmaf(dw, blk, acc) in block order,
+// the K-warp reduction) is the one gemm_ptq1 does, in the same order: bit-identical to k_ptq1g16w4.
+template <int TT, int MODE, int R, int WR>
+__device__ __forceinline__ void gemm_ptq1k(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) {
+    const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;
+    __shared__ __align__(16) float smem[(NW * R * TT * 32) > (TT * 320) ? (NW * R * TT * 32) : (TT * 320)];
+    int4 *sx = (int4 *)smem;
+    float2 *sf = (float2 *)(smem + CH * TT / 4);
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
+    const int nb = K >> 7;
+    int rbase = blockIdx.x * GR + wr * 32 * R + lane * R;
+    int rowc[R];
+    #pragma unroll
+    for (int r = 0; r < R; r++) rowc[r] = min(rbase + r, rows - 1);
+    float acc[R][TT];
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++) acc[r][c] = 0.f;
+    uint32_t wn[R][7];
+    int pp = kw;
+    #define PTQ1K_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) < nb) { \
+        const uint32_t *wp = W + ((size_t)rowc[r] * nb + (P)) * 7; \
+        _Pragma("unroll") for (int j = 0; j < 7; j++) wn[r][j] = __ldg(wp + j); } } } while (0)
+    PTQ1K_LOADW(pp);
+    for (int k0 = 0; k0 < K; k0 += CH) {
+        int kc = min(CH, K - k0);
+        __syncthreads();
+        for (int i = threadIdx.x; i < TT * (CH / 16); i += blockDim.x) {
+            int c = i / (CH / 16), j = i % (CH / 16);
+            sx[i] = (c < nc && j * 16 < kc) ? __ldg((const int4 *)(xq + (size_t)c * K + k0) + j) : make_int4(0, 0, 0, 0);
+        }
+        for (int i = threadIdx.x; i < TT * (CH / 32); i += blockDim.x) {
+            int c = i / (CH / 32), j = i % (CH / 32);
+            sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
+        }
+        __syncthreads();
+        #pragma unroll 1
+        for (int s = 0; s < WR; s++) {
+            bool active = pp < nb;
+            // trit chains of this block (gemm_ptq1's ptq1_decode32, advanced per sub-block below)
+            uint32_t lo[R][4], hi[R][4], lo2[R][2], hi2[R][2], v6[R]; float dw[R];
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                #pragma unroll
+                for (int g = 0; g < 4; g++) { lo[r][g] = __byte_perm(wn[r][g], 0, 0x4140); hi[r][g] = __byte_perm(wn[r][g], 0, 0x4342); }
+                #pragma unroll
+                for (int g = 0; g < 2; g++) { lo2[r][g] = __byte_perm(wn[r][4 + g], 0, 0x4140); hi2[r][g] = __byte_perm(wn[r][4 + g], 0, 0x4342); }
+                v6[r] = (wn[r][6] & 0xffu) | (((wn[r][6] >> 8) & 0xffu) << 16);
+                dw[r] = __half2float(__ushort_as_half((unsigned short)(wn[r][6] >> 16)));
+            }
+            int pnext = (s + 1 < WR) ? pp + KW : pp - KW * (WR - 1) + CH / 128;
+            int kl = pp * 128 - k0;
+            PTQ1K_LOADW(pnext);
+            if (active) {
+                float blk[R][TT];
+                #pragma unroll
+                for (int r = 0; r < R; r++)
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++) blk[r][c] = 0.f;
+                #pragma unroll
+                for (int k = 0; k < 4; k++) {
+                    int q[R][8];   // words 8k .. 8k+7 of the block
+                    #pragma unroll
+                    for (int r = 0; r < R; r++) {
+                        #pragma unroll
+                        for (int j = 0; j < 8; j++) {
+                            const int wd = 8 * k + j;
+                            uint32_t a, b;
+                            if (wd < 20) {          // word 4t + g of the w[0..3] chains
+                                const int g = wd & 3;
+                                a = lo[r][g] * 3; b = hi[r][g] * 3; lo[r][g] = a & 0x00ff00ffu; hi[r][g] = b & 0x00ff00ffu;
+                            } else if (wd < 30) {   // word 20 + 2t + g of the w[4..5] chains
+                                const int g = (wd - 20) & 1;
+                                a = lo2[r][g] * 3; b = hi2[r][g] * 3; lo2[r][g] = a & 0x00ff00ffu; hi2[r][g] = b & 0x00ff00ffu;
+                            } else {                // words 30, 31 from w[6]
+                                a = v6[r] * 3; v6[r] = a & 0x00ff00ffu;
+                                b = v6[r] * 3; v6[r] = b & 0x00ff00ffu;
+                            }
+                            q[r][j] = (int)__byte_perm(a, b, 0x7531);
+                        }
+                    }
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++) {
+                        if (c < nc) {
+                            const int4 *xp = sx + c * (CH / 16) + (kl >> 4);
+                            const float2 *fp = sf + c * (CH / 32) + (kl >> 5);
+                            int4 x0 = xp[2 * k], x1 = xp[2 * k + 1];
+                            float2 f = fp[k];
+                            #pragma unroll
+                            for (int r = 0; r < R; r++) {
+                                int sm = __dp4a(q[r][0], x0.x, 0x4B400000);
+                                sm = __dp4a(q[r][1], x0.y, sm); sm = __dp4a(q[r][2], x0.z, sm); sm = __dp4a(q[r][3], x0.w, sm);
+                                sm = __dp4a(q[r][4], x1.x, sm); sm = __dp4a(q[r][5], x1.y, sm); sm = __dp4a(q[r][6], x1.z, sm); sm = __dp4a(q[r][7], x1.w, sm);
+                                float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
+                                blk[r][c] += f.x * fs - f.y;
+                            }
+                        }
+                    }
+                }
+                #pragma unroll
+                for (int r = 0; r < R; r++)
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++)
+                        if (c < nc) acc[r][c] = fmaf(dw[r], blk[r][c], acc[r][c]);
+            }
+            pp = pnext;
+        }
+    }
+    #undef PTQ1K_LOADW
+    __syncthreads();
+    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++)
+            red[warp][r * TT + c][lane] = acc[r][c];
+    __syncthreads();
+    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+        int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
+        if (row < rows && c < nc) {
+            float v = 0.f;
+            #pragma unroll
+            for (int w2 = 0; w2 < KW; w2++) v += red[g * KW + w2][rc][ln];
+            if (MODE == 0) y[(size_t)c * rows + row] = v;
+            else y[(size_t)c * rows + row] += v;
+        }
+    }
+}
+#define GEMM_PTQ1K(NAME, TT, MODE, R, WR, MINB) \
+extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_ptq1k<TT, MODE, R, WR>(w, xq, xf, y, rows, K, nc); }
+// grid = ceil(rows / (32 R WR)); r1: 128 rows per CTA like k_ptq1g16w4, r2: 256
+GEMM_PTQ1K(k_ptq1gk16r1w4_set, 16, 0, 1, 4, 3) GEMM_PTQ1K(k_ptq1gk16r1w4_add, 16, 1, 1, 4, 3)
+GEMM_PTQ1K(k_ptq1gk16r2w4_set, 16, 0, 2, 4, 1) GEMM_PTQ1K(k_ptq1gk16r2w4_add, 16, 1, 2, 4, 1)
+
 // k_prep_cols_n: k_prep_n for column blockIdx.y (27B: RMSNorm over D = 5120 > one chunk). Same math as k_prep_n.
 // grid (n / chunk, T), block 1024; outputs at xq + c*n, xf + c*n/32, hn + c*n; input x + c*in_stride.
 extern "C" __global__ void __launch_bounds__(1024) k_prep_cols_n(const float *x, int in_stride, const float *w, const float *signs,

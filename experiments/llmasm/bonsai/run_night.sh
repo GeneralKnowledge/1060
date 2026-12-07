@@ -9,10 +9,9 @@
 #             (its step 2, multi_bench at 4 agents, is the same as scale's step 2, so it is skipped here)
 #   autotune  run_autotune.sh QUICK=1 EXTRA="--max-ctx 65536 --fill 65536" (fit check fills the whole context),
 #             then autotune_verify.py: selected = 65536, filled, saved profile = this run, serve.py uses it  (~25-30 min)
-# More parts (PARTS="probe profile autotune prepchain paged mtp27" = the 2026-12-07 follow-up bundle):
+# More parts (PARTS="probe profile autotune paged mtp27" = the 2026-12-07 follow-up bundle):
 #   probe     agent_split_probe.py: agent vs default greedy splits on the table prompts, near-tie or genuine   (~6 min)
 #   profile   prefill_profile.py: TTFT 2K-30K + per-kernel prefill pass profile at each depth (ours-nd1)       (~8 min)
-#   prepchain run_tune.sh SKIP_TEST=1 SKIP_BENCH=1 PHASES=AP A_ONLY=chain: BONSAI_PREP_CHAIN=1 ids + A/B (~15 min)
 #             (override with PREP_ENV="VAR=value ...")
 #   paged     run_paged.sh: paged K/V for agents (BONSAI_AGENT_PAGED=1)                                   (~12-18 min)
 #   mtp27     run_mtp27.sh: 27B with MTP drafts (graft GGUF), output in ~/k5/out/<UTC>/                    (~15 min)
@@ -27,7 +26,7 @@
 #             and repeated requests: where the HTTP-level agent text differences come from                    (~8 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
-#   (PARTS="httpsplit join prof prefix fuse paged prepchain modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
+#   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
 #   matvec27  run_matvec27.sh: 27B ternary mat-vec k_ptq1d_* (BONSAI_PTQ1_DYN=1) bench + serve checks, ~/k6/out (~12 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail
@@ -82,7 +81,6 @@ for p in $PARTS; do
     probe)    part probe 20 python3 ./agent_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     profile)  part profile 25 python3 ./prefill_profile.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" \
                  --mtp "${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}" ;;
-    prepchain) part prepchain 35 env ${PREP_ENV:-SKIP_TEST=1 SKIP_BENCH=1 PHASES=AP A_ONLY=chain} bash ./run_tune.sh ;;
     paged)    part paged 30 bash ./run_paged.sh ;;
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
@@ -109,7 +107,6 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- autotune"; grep -E "RESULT|->|profile|ctx|tok/s|NEW KNOB|^CHECK" "$OUT/autotune.log" 2>/dev/null | tail -30
   echo; echo "-- probe";    grep -E "^(INFO|SPLIT|RESULT|FAIL)|template" "$OUT/probe.log" 2>/dev/null | tail -20
   echo; echo "-- profile";  grep -E "^(INFO|PROFILE|RESULT|FAIL|WARN)" "$OUT/profile.log" 2>/dev/null | tail -45
-  echo; echo "-- prepchain"; grep -E "^RESULT|STAGE|exact|near-tie|genuine|prep chain|[01]\.[0-9]+x|FAIL|SUMMARY" "$OUT/prepchain.log" 2>/dev/null | tail -25
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null

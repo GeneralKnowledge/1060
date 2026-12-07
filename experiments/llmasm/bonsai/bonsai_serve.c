@@ -219,8 +219,6 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
 //   BONSAI_MTP_Q4 1|0 MTP layer requantized Q8_0 -> Q4_0 at load (tune_kernels.cuh section 7): output identical, drafts
 //                   and acceptance may change (run 7: 344/554 vs 342/560); default 1, 0 = Q8_0
-//   BONSAI_PREP_CHAIN=1|2 decode prep + mat-vec launched back to back (2: without the L2 weight prefetch), synchronised by per-CTA flags instead of a
-//                   WAIT_FOR_IDLE (tune_kernels.cuh section 8; identical arithmetic); off by default
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h];
@@ -278,28 +276,10 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
-// prep then mat-vec. BONSAI_PREP_CHAIN=1 (off by default; tune_kernels.cuh section 8): where the prep is
-// k_prep_cols3 and the mat-vec a Q2_0 set/add, launch k_prep_cols3_sig without a WAIT_FOR_IDLE and the
-// k_q2c*_w mat-vec that waits on its per-CTA flags (chain_va: [0] epoch, then CHAIN_SLOTS words per site).
-// Identical arithmetic in both kernels; only the synchronisation changes.
-#define CHAIN_SITES 256
-#define CHAIN_SLOTS 16
-static int PREP_CHAIN; static u64 chain_va; static u32 chain_site;
+// prep then mat-vec (a prep chained into the mat-vec without WAIT_FOR_IDLE, BONSAI_PREP_CHAIN, was tried and
+// removed: 0.94x with an L2 weight prefetch, 1.005x without, i.e. no measurable gain; TUNE_RESULTS.md)
 static void prep_gemv(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc, const char *kind, mat_t m, u64 y) {
-    int ok = PREP_CHAIN && SV_PREP == 3 && HB == 4096 && n % 4096 == 0 && (!w || n == 4096) && m.type != PTQ1_TYPE && !SV_HB &&
-             (!strcmp(kind, "set") || !strcmp(kind, "add")) && (n / 4096) * Tc <= CHAIN_SLOTS && Tc <= 4;
-    if (!ok) { prepc(src, stride, w, n, swiglu, Tc); gemvc(kind, m, y, Tc); return; }
-    if (HB && explicit_signs && !SIGNS_FOR(n)) DIE("no Hadamard sign vector for width %u", n);
-    if (chain_site >= CHAIN_SITES) DIE("prep chain: more than %d sites in one segment", CHAIN_SITES);
-    u64 wf = chain_va + 4 + (u64)chain_site++ * CHAIN_SLOTS * 4;
-    params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(n)); P_u64(&p, xqT); P_u64(&p, xfT);
-    P_u64(&p, w ? hnT : 0); P_u32(&p, n); P_u32(&p, 4096); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu); P_u32(&p, 1);
-    P_u64(&p, chain_va); P_u64(&p, wf);
-    nvp_no_wfi_next = 1; LA("k_prep_cols3_sig", n / 4096, Tc, 1024, 0, &p);
-    char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_w", Tc, kind);
-    p = (params_t){0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
-    P_u64(&p, chain_va); P_u64(&p, wf); P_u32(&p, (n / 4096) * Tc); P_u32(&p, PREP_CHAIN != 2);   // 2: no L2 weight prefetch
-    LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
+    prepc(src, stride, w, n, swiglu, Tc); gemvc(kind, m, y, Tc);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
 static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
@@ -344,10 +324,6 @@ static void attention(u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
 // the trunk over Tc columns (tokens State.vtok at st->pos + c); ends with output_norm(x) in hnT and its
 // int8 prep in xqT/xfT (the head's input)
 static void emit_trunk(u32 Tc) {
-    if (PREP_CHAIN) {   // a new epoch for this segment's chained pairs (prep_gemv)
-        chain_site = 0;
-        params_t p = {0}; P_u64(&p, chain_va); LA("k_chain_epoch", 1, 1, 32, 0, &p);
-    }
     embed(st_va + offsetof(struct State, vtok), xT, Tc);
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
@@ -1042,8 +1018,6 @@ int main(int argc, char **argv) {
     nvp_vram_tag("other");
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
-    PREP_CHAIN = opt_env("BONSAI_PREP_CHAIN", 0);
-    if (PREP_CHAIN) { chain_va = zalloc(4 + CHAIN_SITES * CHAIN_SLOTS * 4); printf("[serve] prep chain: on (decode prep -> mat-vec without WAIT_FOR_IDLE)\n"); }
     PC.st_va = st_va;
     // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
     u64 kv_tok = (u64)(L - NREC + (MTP ? 1 : 0)) * 2 * KV * HD * (KV16 ? 2 : 4), att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;

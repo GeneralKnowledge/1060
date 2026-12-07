@@ -472,16 +472,6 @@ GEMV_Q4C(k_q4c1_set, 1, 0) GEMV_Q4C(k_q4c1_add, 1, 1) GEMV_Q4C(k_q4c2_set, 2, 0)
 GEMV_Q4C(k_q4c3_set, 3, 0) GEMV_Q4C(k_q4c3_add, 3, 1) GEMV_Q4C(k_q4c4_set, 4, 0)
 
 // ------------------------------------------------------------------------------------------------
-// 8. Prep chained into the mat-vec (bonsai_serve BONSAI_PREP_CHAIN=1, off by default). The decode trunk's
-// prep (RMSNorm / swiglu + signs + 4096-point Hadamard + int8, k_prep_cols3) needs the whole vector per
-// output, so it cannot run inside a 16-row mat-vec CTA without redoing the transform in every CTA. Instead
-// the pair is launched back to back without a WAIT_FOR_IDLE: k_prep_cols3_sig publishes a per-CTA flag, and
-// the k_q2c*_w mat-vec's CTAs, already resident, prefetch their weights into L2 and wait on the flags. The
-// prep's work and the launch gap overlap the weight fetch; both kernels compute exactly as before.
-// Run 8 (activations via ld.global.cg): 0.75x decode; fixed to plain (L1) loads. l2pf 0 skips the prefetch.
-#define GEMV_Q2CW(NAME, NC, MODE) \
-extern "C" __global__ void __launch_bounds__(128) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, \
-                                                      const unsigned *epoch, const unsigned *wf, int nw, int l2pf) \
-{ gemv_q2_cols<4, NC, MODE, false, 0, true>(qs, d, xq, xf, y, rows, K, 0, 0, epoch, wf, nw, l2pf); }
-GEMV_Q2CW(k_q2c1_set_w, 1, 0) GEMV_Q2CW(k_q2c1_add_w, 1, 1) GEMV_Q2CW(k_q2c2_set_w, 2, 0) GEMV_Q2CW(k_q2c2_add_w, 2, 1)
-GEMV_Q2CW(k_q2c3_set_w, 3, 0) GEMV_Q2CW(k_q2c3_add_w, 3, 1) GEMV_Q2CW(k_q2c4_set_w, 4, 0) GEMV_Q2CW(k_q2c4_add_w, 4, 1)
+// 8. (removed) prep chained into the mat-vec (BONSAI_PREP_CHAIN): k_prep_cols3_sig + k_q2c*_w launched without
+// a WAIT_FOR_IDLE, synchronised by per-CTA epoch flags. Bit-identical, but run 9 measured 0.94x with an L2
+// weight prefetch while waiting and 1.005x without (run 8, activations via ld.global.cg: 0.75x), so dropped.

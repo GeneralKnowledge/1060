@@ -98,7 +98,7 @@ for p in $PARTS; do
     srf)      part srf 60 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" --scenarios s1,s2 \
                 --configs "8:32768:paged,8:32768:paged:BONSAI_AGENT_SRF=2048,8:8704:contiguous,8:8704:contiguous:BONSAI_AGENT_SRF=2048" ;;
     fusesplit) M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # 2-4 agents: fused join passes (decoders on the GEMM) vs fusion off
-              part fusesplit 30 bash -c "python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256 && echo '== control: BONSAI_AGENT_FUSE=0' && BONSAI_AGENT_FUSE=0 python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256" ;;
+              part fusesplit 30 bash -c "python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256; echo '== control: BONSAI_AGENT_FUSE=0'; BONSAI_AGENT_FUSE=0 python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256" ;;
     serve)    part serve 45 env ENGINE_ONLY=1 bash ./run_serve.sh ;;   # serve_check engine ids + fp32 arbiter on splits (after a default change)
     widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     modes)    # 8/16 agents count when this run's widesplit part found near-ties only

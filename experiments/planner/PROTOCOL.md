@@ -20,6 +20,10 @@ can coexist; this file is the proposed design for steps 2-5. Nothing below is bu
 Every event is one JSON object on one line. The 27B writes them under a llama.cpp GBNF grammar (`feas_probe.py`
 `GBNF`), so every line parses; workers write them as JSON via our engine's `json_schema` mode. Common fields:
 `ev`, `id` (short, unique per writer), `after` (ids it depends on), `to` (role), `text`.
+Dispatch fields (agreed with the GPU scheduling thread, branch qoga3z `SHARED_CONTEXT.md`): `gen` = shared-context
+generation id the task runs on (default: newest), `prio` = `interactive` | `background` (default interactive for
+TASK/VERIFY, background for HYPOTHESIS probes). Task `text` stays under ~1.5K tokens; each dispatched event becomes
+one agent request = generation tokens + task.
 
 | ev | written by | meaning | orchestrator action |
 |---|---|---|---|
@@ -55,6 +59,12 @@ So the 27B never waits for workers and workers never wait for the whole plan: th
   they surface to the person.
 
 ## State
+
+Shared context (GPU side, qoga3z): the repo excerpts, goal and verified findings live in one pinned shared prefix
+(up to 64K tokens, K/V shared by reference across up to 16 agents). New verified findings are folded into the next
+*generation* in batches; running agents keep the generation they started on. Unverified evidence routed to one
+running agent is appended to that agent's own history as one message. Agents never read each other's
+conversations; the orchestrator owns the findings log and decides what becomes shared.
 
 - One append-only `events.jsonl` per run is the shared task history and the replay/debug record.
 - Each 9B agent gets only what it needs: the task, its `after` evidence, and file excerpts, not the whole log

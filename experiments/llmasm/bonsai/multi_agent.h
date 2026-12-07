@@ -15,7 +15,8 @@
 // (one per pass, next to the other agents' decode columns).
 //
 // MTP is off in this mode: the mat-vec kernels go up to 4 columns, so N x (1 + drafts) columns would only
-// fit 2 agents with 1 draft. Greedy agents take the GPU argmax; host-picked agents (AGEN ... S: sampling,
+// fit 2 agents with 1 draft. (Built and measured 2026-12-07, jwfxb5 5d6fbcb: one draft per agent through the shared GEMM
+// trunk was exact but 1-4% slower than plain agents at 1-3 agents, acceptance 68-77%; removed.) Greedy agents take the GPU argmax; host-picked agents (AGEN ... S: sampling,
 // JSON schema) get the server's candidate list (top 32 per 4096-row chunk of the full logits, merged; the
 // head runs a second time, "set", only on passes that hold such an agent) and wait for the host's pick.
 //
@@ -93,7 +94,6 @@ typedef struct {
     u32 *bt, *bth, nb, target; u64 bt_va, lru;
     int follow;           // state 5 (BONSAI_AGENT_FOLLOW): waits for agent `follow` to save the prefix both prompts start with
     u32 wend;             // fused passes (BONSAI_AGENT_FUSE): end of the prefill window it is in (0 = none)
-    u64 mkc, mvc;         // BONSAI_AGENT_MTP: K/V of its MTP layer
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
 // lockstep passes by width w (agent table, multi_kernels.cuh): S_MV[w] (w <= 4) runs the trunk with the k_q2c{w}
@@ -116,16 +116,6 @@ static int MA_PICK_MS = 100;
 // ring (k_cdelta_cols, NRING slots, ~250 MB), kept for A/B. The slot counts are stored per agent and every
 // pass builder checks them against the kernel it emits, so a pass can never run on a smaller allocation.
 static int MA_RING = 1;
-// one-draft MTP per agent (BONSAI_AGENT_MTP=1 + BONSAI_MTP=<MTP gguf>, opt-in, up to 8 agents): every pass gives each
-// generating agent 2 columns, its last token + the draft its MTP layer made on the previous pass, through the
-// shared GEMM trunk (one weight read for all 2k columns); its own conv + DeltaNet (the server's 5-slot ring,
-// k_cdelta_cols: a rejected draft rolls back by not moving the ring), attention, then the head GEMM ->
-// k_mtp_bestc -> k_spec_amax and its MTP layer (emit_mtp, as the server with BONSAI_ND=1) -> k_sv_accept. 1 or 2
-// tokens per agent per pass. Output = the agent's greedy ids (the trunk verifies every draft); only the speed can
-// change. The pass is built at run time per set of agents and cached. Not with: host picks (S), prefix cache,
-// checkpoints, follow, fused passes, paged K/V, profile. Prompts: batched prefill passes (+ MTP K/V in groups of 4),
-// the last < 17 prompt tokens 2 per pass in the MTP passes. Command AMTP -> "OK mtp passes drafted accepted".
-static int MA_MTP; static u64 hpf_ma, mtp_passes, mtp_drafted, mtp_acc;
 // paged K/V (BONSAI_AGENT_PAGED=1, opt-in): one pool of 32-position blocks (every attention layer's K and V of 32
 // positions, ~1 MB for 9B) shared by all agents through per-agent block tables. A request reserves the blocks of
 // its prompt + max_new at AGEN (no eviction later); a request that does not fit waits (state 4) while idle agents'
@@ -508,7 +498,7 @@ static void ma_finish(agent_t *A, int a, const char *reason) {
     ma_follow_release(A, NULL);   // its followers compute the prefix themselves
     // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
     // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
-    A->live = A->pos >= A->np && !MA_MTP ? A->pos : 0;   // MTP: the ring may hold accepted columns past the last emitted token
+    A->live = A->pos >= A->np ? A->pos : 0;
     A->wend = 0;
     if (MA_PAGED) { if (!pg_trunc(A, A->live ? A->pos : A->ck_n)) { pg_trunc(A, 0); A->live = 0; A->ck_n = 0; } A->lru = ++pg_clock; A->target = 0; }   // unused reserved blocks back to the pool
 }
@@ -521,7 +511,6 @@ static void ma_gen(char *args) {
     A->max_new = strtoul(s, &s, 10); A->nstop = parse_list(&s, A->stops, 64); if (A->nstop > 64) A->nstop = 64;
     while (*s == ' ') s++;
     A->pick = *s == 'S';
-    if (A->pick && MA_MTP) { printf("A %d ERR host-picked agents (S) are not supported with BONSAI_AGENT_MTP\n", a); fflush(stdout); return; }
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
     A->state = 2;   // its prompt goes through the main loop: one batched prefill pass per iteration, between lockstep passes
     if (A->max_new == 0) { ma_finish(A, a, "length"); fflush(stdout); return; }
@@ -693,110 +682,6 @@ static void ma_pick(char *args) {
     ma_took(A, a, t);
 }
 
-// ---- one-draft MTP passes (BONSAI_AGENT_MTP) ----
-static void ma_mtp_bind(const agent_t *A) { st_va = A ? A->st : 0; info_va = A ? A->info_va : 0; mkc = A ? A->mkc : 0; mvc = A ? A->mvc : 0; }
-// agents ag[0..w), 2 columns each (2j, 2j + 1): their State.vtok at pos, pos + 1
-static void ma_emit_mtp(const int *ag, int w) {
-    pf_ctx_t c = PC; c.g16 = MA_GEMM_PAD > 8;   // AGEMM 1 9+: the plain agents' 16-column GEMM, so ids can be compared
-    c.hout = 0;
-    u32 n = 2 * w, R = CC + DIN;
-    params_t p;
-    for (int j = 0; j < w; j++) embed(AG[ag[j]].st + offsetof(struct State, vtok), c.xT + 2ull * j * D * 4, 2);
-    u32 ri = 0, ai = 0;
-    for (u32 l = 0; l < L; l++) {
-        const layer_t *y = &Ly[l];
-        pf_prep(&c, n, c.xT, D, y->an, c.hn, D, 0);
-        pf_gemm(&c, n, &y->in, c.big, 0);
-        if (y->rec) {
-            for (int j = 0; j < w; j++) {   // the server's ring kernel (emit_trunk), on the agent's 2 columns
-                agent_t *A = &AG[ag[j]];
-                if (A->nc != NRING || A->nsl != NRING) DIE("agent MTP pass: agent %d has %u/%u state slots, needs the %d-slot ring", ag[j], A->nc, A->nsl, NRING);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, c.big + 2ull * j * R * 4); P_u32(&p, R); P_u64(&p, A->cslots + (u64)ri * NRING * 3 * CC * 4); P_u64(&p, y->conv_w);
-                P_u32(&p, CC); P_u64(&p, c.hn + 2ull * j * D * 4); P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
-                P_u64(&p, A->sslots + (u64)ri * NRING * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, c.att + 2ull * j * DIN * 4); P_u32(&p, D); P_u32(&p, NKH);
-                P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, 2);
-                LA("k_cdelta_cols", NVH, 1, 512, 0, &p);
-            }
-            pf_prep(&c, n, c.att, DIN, 0, 0, DIN, 0);
-            ri++;
-        } else {
-            for (int j = 0; j < w; j++) {   // the server's attention(), on the agent's 2 columns and its K/V
-                agent_t *A = &AG[ag[j]];
-                u64 bg = c.big + 2ull * j * QR * 4, qo = c.q + 2ull * j * H * HD * 4, pm = pml + 2ull * j * H * NS * 8, pa = pacc + 2ull * j * H * NS * HD * 4;
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, bg); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, qo);
-                P_u64(&p, A->kc[ai]); P_u64(&p, A->vc[ai]); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
-                LA("k_qk_rope_cols_h", H + KV, 2, 256, 0, &p);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, qo); P_u64(&p, A->kc[ai]); P_u64(&p, A->vc[ai]); P_u64(&p, pm); P_u64(&p, pa);
-                P_u32(&p, H); P_u32(&p, KV); P_u32(&p, 2); P_u32(&p, NS);
-                LA("k_attn_fl16_h", KV, NS, 256, 0, &p);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, pm); P_u64(&p, pa); P_u64(&p, bg); P_u32(&p, QR); P_u64(&p, c.att + 2ull * j * H * HD * 4);
-                P_u32(&p, H); P_u32(&p, NS); LA("k_attn_combine", H, 2, 256, 0, &p);
-            }
-            pf_prep(&c, n, c.att, H * HD, 0, 0, H * HD, 0);
-            ai++;
-        }
-        pf_gemm(&c, n, &y->out, c.xT, 1);
-        pf_prep(&c, n, c.xT, D, y->pn, c.hn, D, 0);
-        pf_gemm(&c, n, &y->gu, c.big, 0);
-        pf_prep(&c, n, c.big, 2 * F, 0, 0, F, 1);
-        pf_gemm(&c, n, &y->down, c.xT, 1);
-    }
-    // head of all columns (as ma_emit_gemm); c.hn = output_norm(x), the MTP layer's h
-    pf_prep(&c, n, c.xT, D, out_norm, c.hn, D, 0);
-    pf_gemm(&c, n, &OUT, ma_logits, 0);
-    p = (params_t){0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, n, 1024, 0, &p);
-    for (int j = 0; j < w; j++) {   // per agent: argmax keys -> amax / nxt, then its MTP layer + draft + accept (the server's tail, ND 1)
-        agent_t *A = &AG[ag[j]];
-        p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, ma_cand_va); P_u32(&p, 2 * j); P_u32(&p, 2); P_u32(&p, NB); P_u32(&p, TOPK); LA("k_mtp_bestc", 1, 1, 32, 0, &p);
-        p = (params_t){0}; P_u64(&p, A->st); P_u32(&p, 2); LA("k_spec_amax", 1, 1, 32, 0, &p);
-        ma_mtp_bind(A);
-        kcopy(c.hn + 2ull * j * D * 4, hT, 2ull * D * 4);
-        emit_mtp(0, 2, 0);
-    }
-    ma_mtp_bind(NULL);
-}
-// cache of built MTP passes, by the set of agents in column order (the room after the static segments; reset when full)
-#define MC_MAX 32
-static struct { int w, ag[8]; seg_t s; } mc[MC_MAX]; static int mc_n;
-static seg_t ma_mtp_seg(const int *ag, int w) {
-    for (int i = 0; i < mc_n; i++) if (mc[i].w == w && !memcmp(mc[i].ag, ag, sizeof(int) * w)) return mc[i].s;
-    u32 pbn = mc_n ? mc[mc_n - 1].s.b : DYN_PB, qpn = QP.used;
-    if (mc_n == MC_MAX || PB.cap - pbn < 262144 || QP.cap - qpn < (4u << 20)) { mc_n = 0; pbn = DYN_PB; qpn = DYN_QP; }
-    PB.n = pbn; QP.used = qpn;
-    seg_t s = seg_begin(); ma_emit_mtp(ag, w); seg_end(&s);
-    if (PB.n > PB.cap - 64 || QP.used > QP.cap) DIE("agent MTP pass: pushbuffer / QMD pool full");
-    mc[mc_n].w = w; memcpy(mc[mc_n].ag, ag, sizeof(int) * w); mc[mc_n].s = s; mc_n++;
-    PB.n = 0;
-    return s;
-}
-static void ma_mtp_pass(const int *ag, int w) {
-    seg_t s = ma_mtp_seg(ag, w);
-    wmb();
-    double tp = now_s();
-    sub(s); sem_submit_wait("agent MTP pass");
-    ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3; mtp_passes++;
-    for (int j = 0; j < w; j++) {
-        int a = ag[j]; agent_t *A = &AG[a];
-        u32 pb = A->info[0], k = A->info[1];
-        if (pb != A->pos || k < 1 || k > 2 || A->info[2] != pb + k) DIE("agent %d MTP pass: pos %u k %u -> %u, expected pos %u", a, pb, k, A->info[2], A->pos);
-        u32 amax[2] = {A->info[4], A->info[5]};
-        A->pos = pb + k;
-        if (pb + 1 >= A->np) { mtp_drafted++; mtp_acc += k - 1; }   // column 1 held a draft
-        if (pb + k < A->np) continue;   // all prompt positions so far
-        A->passes++;
-        if (!A->t_first) A->t_first = now_s();
-        for (u32 cl = 0; cl < k; cl++) {   // column cl's argmax is the token at position pb + cl + 1
-            u32 q = pb + cl + 1;
-            if (q < A->np) continue;
-            A->pos = q;
-            printf("A %d T %u\n", a, amax[cl]);
-            ma_took(A, a, amax[cl]);
-            if (A->state != 2) break;
-        }
-        if (A->state == 2) A->pos = pb + k;
-    }
-}
-
 static void ma_command(char *ln) {
     if (!strncmp(ln, "APICK ", 6)) { ma_pick(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "AALL ", 5)) {
@@ -818,7 +703,6 @@ static void ma_command(char *ln) {
     } else if (!strncmp(ln, "AGEMM ", 6)) {   // GEMM decode from n agents on (1: always; 5: the default)
         char *q = ln + 6; int n = strtol(q, &q, 10), pd = strtol(q, &q, 10);
         MA_GEMM_MIN = n < 1 ? 1 : n; MA_GEMM_PAD = ma_pad(pd);
-        mc_n = 0;   // built MTP passes chose their GEMM by the old setting
         printf("OK GEMM decode from %d agents, at least %d columns\n", MA_GEMM_MIN, MA_GEMM_PAD); fflush(stdout);
     } else if (!strncmp(ln, "APROF", 5)) {   // APROF n: profile the next n passes (needs BONSAI_AGENT_PROFILE=1); APROF: report
         if (!MA_PROF) printf("ERR profiling needs BONSAI_AGENT_PROFILE=1\n");
@@ -843,8 +727,6 @@ static void ma_command(char *ln) {
         if (v != 0 && v != 1 && ln[5]) printf("ERR AFUSE 0|1\n");
         printf("OK fuse %d %llu %llu %.1f\n", MA_FUSE, (unsigned long long)fu_passes, (unsigned long long)fu_tok, fu_ms);
         fflush(stdout);
-    } else if (!strncmp(ln, "AMTP", 4)) {   // MTP passes, drafts verified, drafts accepted
-        printf("OK mtp %llu %llu %llu\n", (unsigned long long)mtp_passes, (unsigned long long)mtp_drafted, (unsigned long long)mtp_acc); fflush(stdout);
     } else if (!strncmp(ln, "AKV", 3)) {   // paged K/V: free blocks, pool, waiting requests, cached conversations reclaimed so far
         int wt = 0; for (int a = 0; a < NA; a++) wt += AG[a].state == 4;
         printf("OK kv %u %u %d %llu\n", MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0, wt, (unsigned long long)pg_reclaimed); fflush(stdout);
@@ -895,12 +777,6 @@ static u64 ma_alloc(int plan, int na, u32 actx, u64 *shared_out, u64 *prefix_out
     PC.pml = pml; PC.pacc = pacc;
     bst_va = MZ(4096); ma_tok = MZ(256);
     ma_logits = MZ((u64)MA_MAX * V * 4);
-    if (MA_MTP) {   // the server's MTP buffers (emit_mtp, TMAX columns) + the prefill passes' output_norm(x) (PC.hout)
-        u32 K8 = 2 * D > F ? 2 * D : F;
-        hT = MZ((u64)TMAX * D * 4); eT = MZ((u64)TMAX * D * 4); catT = MZ((u64)TMAX * 2 * D * 4); xm = MZ((u64)TMAX * D * 4);
-        xq8 = MZ((u64)TMAX * K8); xs8 = MZ((u64)TMAX * K8 / 32 * 4 + 16); hmT = MZ((u64)TMAX * D * 4); hc = MZ((u64)D * 4);
-        hpf_ma = MZ((u64)16 * D * 4); PC.hout = plan ? 0 : hpf_ma;
-    }
     u64 shared = vb;
     KVL = (u64)actx * KV * HD * 2;
     for (int a = 0; a < na; a++) {
@@ -908,8 +784,7 @@ static u64 ma_alloc(int plan, int na, u32 actx, u64 *shared_out, u64 *prefix_out
         A->st = MZ(sizeof(struct State)); A->pva = MZ(4ull * (actx + 16)); A->ova = MZ(4ull * (actx + 16));
         A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes());
         if (!MA_PAGED) A->kv = MZ(KVL * 2 * (L - NREC));
-        if (MA_MTP) { A->mkc = MZ(KVL); A->mvc = MZ(KVL); }
-        if (opt_env("BONSAI_AGENT_CKPT", 1) && !MA_MTP) { A->ck_cs = MZ(ma_conv_bytes()); A->ck_ss = MZ(ma_s_bytes()); }
+        if (opt_env("BONSAI_AGENT_CKPT", 1)) { A->ck_cs = MZ(ma_conv_bytes()); A->ck_ss = MZ(ma_s_bytes()); }
     }
     u64 vb0 = vb;
     for (int i = 0; i < NPX; i++) {
@@ -927,17 +802,14 @@ static u64 ma_alloc(int plan, int na, u32 actx, u64 *shared_out, u64 *prefix_out
 static int ma_main(void) {
     NA = atoi(getenv("BONSAI_AGENTS"));
     if (NA < 1 || NA > MA_MAX) DIE("BONSAI_AGENTS=%d: 1..%d", NA, MA_MAX);
-    MA_MTP = MTP;   // bonsai_serve.c uploaded the MTP layer (BONSAI_AGENT_MTP=1)
-    if (!MA_MTP && getenv("BONSAI_MTP") && *getenv("BONSAI_MTP")) printf("[agents] BONSAI_MTP ignored: set BONSAI_AGENT_MTP=1 for one-draft MTP per agent\n");
-    if (MA_MTP && NA > 8) DIE("BONSAI_AGENT_MTP: up to 8 agents (2 columns each in one 16-column pass)");
+    if (getenv("BONSAI_MTP") && *getenv("BONSAI_MTP")) printf("[agents] BONSAI_MTP ignored: MTP is off with several agents\n");
     if (TW_NSKIP || TW_HEAD.rows != OUT.rows) DIE("BONSAI_SKIP_LAYERS / BONSAI_HEAD_VOCAB are not supported with BONSAI_AGENTS");
     if (opt_env("BONSAI_FUSE_DELTA", 1) != 1 || opt_env("BONSAI_SV_ATT", 2) != 2) DIE("agent mode uses the default decode kernels (fused DeltaNet, tiled attention)");
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
     if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
-    MA_RING = MA_MTP ? NRING : 1;   // MTP: the server's 5-slot ring (a rejected draft's state is never committed)
+    MA_RING = 1;
     if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
-    KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3);
-    if (MA_MTP) { ND = 1; T = 2; MTP_PICK = opt_env("BONSAI_MTP_PICK", 1); } else { MTP = 0; ND = 0; T = 1; }
+    KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
     if (actx < 256 || actx > 4095u * 256) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, 4095u * 256);
     actx = (actx + 255) & ~255u;
@@ -957,7 +829,7 @@ static int ma_main(void) {
         .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
         .conv_layer_stride = (u64)ma_cslots_n() * 3 * CC * 4, .S_layer_stride = (u64)ma_sslots_n() * NVH * 128 * 128 * 4,
         // in place: conv slot 0 (= even position: prefill passes start at even positions, PF even), DeltaNet slot 0
-        .ring = MA_MTP, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
+        .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
         .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
         .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
         .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 2) };
@@ -968,7 +840,6 @@ static int ma_main(void) {
     if (NPX < 0 || NPX > 8) DIE("BONSAI_PREFIX_SLOTS=%d: 0..8", NPX);
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
-    if (MA_MTP) NPX = 0;   // no reuse with MTP agents (the prefix / checkpoint paths copy the 1-slot layout)
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
@@ -977,10 +848,6 @@ static int ma_main(void) {
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
     if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
-    if (MA_MTP) {
-        if (MA_PAGED || MA_FUSE || opt_env("BONSAI_AGENT_PROFILE", 0)) DIE("BONSAI_AGENT_MTP: not with BONSAI_AGENT_PAGED / FUSE / PROFILE");
-        MA_FOLLOW = 0;
-    }
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
         PX_CTX = actx & ~31u;   // prefix entries hold no K/V of their own: any length
@@ -1023,7 +890,6 @@ static int ma_main(void) {
         } else printf("[agents] VRAM: nvidia-smi unavailable, no admission check\n");
     }
     u64 vb = ma_alloc(0, NA, actx, &shared, &prefix);
-    if (MA_MTP) { u32 zh[8] = {0, 0, 0, 0, TMAX, 0, 0, 0}; zin = nvp_vram(4096); PB.n = 0; copy_to_gpu(zin, zh, 32); }
     if (MA_PAGED) {
         bfree = malloc(4ull * NBLK); bref = calloc(NBLK, 2);
         for (u32 b = 0; b < NBLK; b++) bfree[b] = NBLK - 1 - b;
@@ -1073,29 +939,20 @@ static int ma_main(void) {
         if (MA_PAGED) { c.kcs = PG_KC; c.vcs = PG_VC; c.kv_bt = A->bt_va; c.kv_blk = BLK_ROWS; }
         A->pf = seg_begin();
         pf_emit_pass(&c, PF);
-        if (!MA_MTP) { p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, A->info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
-        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {   // the server's MTP K/V of the prompt columns, groups of 4 (build_segments)
-            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
-            ma_mtp_bind(A);
-            kcopy(hpf_ma + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
-            p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);
-            emit_mtp(0, tc, 1);
-            p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, A->info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
-            ma_mtp_bind(NULL);
-        }
+        p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, A->info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         seg_end(&A->pf);
         if (MA_PROF) { if (a) sv_n = keep; else mp_n[21] = sv_n - mp_j0[21]; }
     }
     u32 q0 = QP.used;
-    for (int w = 1; w <= NA && w <= 4 && !MA_MTP; w++) { mp_j0[w] = sv_n; S_MV[w] = seg_begin(); ma_emit_mv(w); seg_end(&S_MV[w]); mp_n[w] = sv_n - mp_j0[w]; }
-    for (int w = 1; w <= 4 && w <= NA && !MA_MTP; w++) {   // host-picked candidates after a mat-vec pass (the head's input columns are still prepared)
+    for (int w = 1; w <= NA && w <= 4; w++) { mp_j0[w] = sv_n; S_MV[w] = seg_begin(); ma_emit_mv(w); seg_end(&S_MV[w]); mp_n[w] = sv_n - mp_j0[w]; }
+    for (int w = 1; w <= 4 && w <= NA; w++) {   // host-picked candidates after a mat-vec pass (the head's input columns are still prepared)
         S_HC[w] = seg_begin();
         gemvc("set", OUT, ma_logits, w);
         p = (params_t){0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
         seg_end(&S_HC[w]);
     }
     u32 q1 = QP.used;
-    for (int w = 1; w <= ma_nwide() && !MA_MTP; w++) { mp_j0[4 + w] = sv_n; S_GM[w] = seg_begin(); ma_emit_gemm(w); seg_end(&S_GM[w]); mp_n[4 + w] = sv_n - mp_j0[4 + w]; }
+    for (int w = 1; w <= ma_nwide(); w++) { mp_j0[4 + w] = sv_n; S_GM[w] = seg_begin(); ma_emit_gemm(w); seg_end(&S_GM[w]); mp_n[4 + w] = sv_n - mp_j0[4 + w]; }
     if (MA_PROF) {   // timestamp releases: one per launch of the largest recorded segment, + 1 (16 bytes: payload + GPU ns timer)
         if (sv_n >= SV_REC_MAX) DIE("agent profile: %d launches recorded, room for %d", sv_n, SV_REC_MAX);
         int mx = 0; for (int r = 0; r < MP_N; r++) if (mp_n[r] > mx) mx = mp_n[r];
@@ -1112,14 +969,12 @@ static int ma_main(void) {
     // fused passes are built just before they run, in the room left after the static segments (needs about one
     // GEMM pass + one prefill pass of QMDs)
     DYN_PB = PB.n; DYN_QP = QP.used;
-    if (!MA_MTP && QP.cap - QP.used < 3 * (QP.used - q1) / ma_nwide() + (2u << 20)) MA_FUSE = 0, DYN_QP = 0, printf("[agents] fused passes off: QMD pool full\n");
+    if (QP.cap - QP.used < 3 * (QP.used - q1) / ma_nwide() + (2u << 20)) MA_FUSE = 0, DYN_QP = 0, printf("[agents] fused passes off: QMD pool full\n");
     if (PB.cap - PB.n < 65536) MA_FUSE = 0, DYN_QP = 0, printf("[agents] fused passes off: pushbuffer full\n");
     wmb();
     printf("[agents] pushbuffer %u dwords, QMD pool %u KiB of %u (mat-vec passes %u KiB, GEMM passes %u KiB); prefill %u; GEMM decode from %d agents\n",
            PB.n, QP.used >> 10, QP.cap >> 10, (q1 - q0) >> 10, (QP.used - q1) >> 10, PF, MA_GEMM_MIN);
     PB.n = 0;
-    if (MA_MTP) printf("[agents] MTP on: 1 draft per agent per pass, MTP layer %s, draft head %s, %s trunk GEMM\n", MTP_Q4 ? "Q4_0" : "Q8_0",
-                       MTP_PICK ? "picked column" : "all columns", MA_GEMM_PAD > 8 ? "16-column" : "8/16-column by width");
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
     for (;;) {
@@ -1173,13 +1028,6 @@ static int ma_main(void) {
             w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
         }
         if (!w) continue;
-        if (MA_MTP) {   // 2 columns per agent; one that has no room for them in its context stops
-            int v = 0;
-            for (int j = 0; j < w; j++) { agent_t *A = &AG[ag[j]]; if (A->pos + 3 > A->ctx) ma_finish(A, ag[j], "context"); else ag[v++] = ag[j]; }
-            if (v) ma_mtp_pass(ag, v);
-            fflush(stdout);
-            continue;
-        }
         double tp = now_s();
         if (!fused) {
         int gemm = w >= MA_GEMM_MIN || w > 4;

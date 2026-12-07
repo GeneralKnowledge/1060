@@ -1,8 +1,7 @@
 // q8_bench.c - unit test + bandwidth benchmark of the MTP layer's Q8_0 mat-vecs (bonsai_kernels.cu k_q8c*,
-// tune_kernels.cuh section 6 k_q8c*_r4/_r8) at the 9B MTP layer's shapes, through the no-CUDA driver path.
-// Random weights and activations (the kernels' speed does not depend on the values). Checks: R 2 against an
-// exact CPU reference on sampled rows; R 4 / R 8 bit-identical to R 2 on every row. Timing: REPS back-to-back
-// launches per variant, variants interleaved over ROUNDS rounds, median per variant.
+// and the 4-bit path k_q4c*, tune_kernels.cuh section 7) at the 9B MTP layer's shapes, through the no-CUDA driver path.
+// Random weights and activations (the kernels' speed does not depend on the values). Checks: each kernel against
+// an exact CPU reference on sampled rows. Timing: REPS back-to-back launches, ROUNDS rounds, median.
 //
 // Also the 4-bit path (BONSAI_MTP_Q4): the same blocks requantized to Q4_0 (q4_requant.h), k_q4c* vs a CPU reference.
 //
@@ -38,7 +37,12 @@ static void gpu_read(void *dst, u64 src, u64 n) {
         memcpy((u8 *)dst + o, STG, c);
     }
 }
-static float h2f(uint16_t h) { u32 e = (h >> 10) & 31, m = h & 1023, f = ((e + 112) << 23) | (m << 13); float v; memcpy(&v, &f, 4); return v; }
+static float h2f(uint16_t h) {   // signed (Q4_0 scales are negative when the block's largest value is positive)
+    u32 s = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023, f;
+    if (e == 0) { float v = ldexpf((float)m, -24); return s ? -v : v; }
+    f = e == 31 ? (s << 31) | 0x7f800000 | (m << 13) : (s << 31) | ((e + 112) << 23) | (m << 13);
+    float v; memcpy(&v, &f, 4); return v;
+}
 #include "q4_requant.h"   // f2h, q8_block_to_q4 (MTP layer 4-bit path)
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
 
@@ -69,8 +73,8 @@ int main(int argc, char **argv) {
     srand(4321);
     int all_ok = 1;
     const int NCS[] = {1, 3};   // the tail's column counts: chain step 1, main step T = 3
-    const char *suf[] = {"", "_r4", "_r8"}; const int RR[] = {2, 4, 8};
-    double tot[2][3] = {{0}}, tot4[2] = {0};
+    const char *suf[] = {""}; const int RR[] = {2}; enum { NV = 1 };   // R 4 / 8 variants removed (run 7: no end-to-end gain)
+    double tot[2][NV] = {{0}}, tot4[2] = {0};
     for (int s = 0; s < ns; s++) {
         u32 rows = sh[s].rows, K = sh[s].K, nb = K / 32;
         for (u64 i = 0; i < (u64)rows * K; i++) qs[i] = (int8_t)(rand() % 255 - 127);
@@ -83,8 +87,8 @@ int main(int argc, char **argv) {
         printf("%-14s %6u x %-6u %6.1f MB\n", sh[s].n, rows, K, mb);
         for (int ci = 0; ci < 2; ci++) {
             int NC = NCS[ci];
-            double ts[3][64]; int bad[3] = {0}; double worst = 0;
-            for (int v = 0; v < 3; v++) {   // correctness (set mode)
+            double ts[NV][64]; double worst = 0;
+            for (int v = 0; v < NV; v++) {   // correctness (set mode)
                 char k[32]; snprintf(k, sizeof k, "k_q8c%d_set%s", NC, suf[v]);
                 params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XS); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K);
                 launch(k, (rows + 4 * RR[v] - 1) / (4 * RR[v]), 128, &p); run_now(0, 5.0);
@@ -99,28 +103,24 @@ int main(int argc, char **argv) {
                         }
                         double e = fabs(y2[(u64)c * rows + r] - acc) / (1e-12 + sa); if (e > worst) worst = e;   // vs the sum of |terms|: float accumulation
                     }
-                } else bad[v] = memcmp(y2, yv, (u64)NC * rows * 4) != 0;
+                }
             }
-            int ok = worst < 1e-5 && !bad[1] && !bad[2]; if (!ok) all_ok = 0;
+            int ok = worst < 1e-5; if (!ok) all_ok = 0;
             for (int rd = 0; rd < rounds + 1 && rd < 64; rd++)   // round 0 untimed (clocks ramp up)
-                for (int vv = 0; vv < 3; vv++) {
-                    int v = (rd & 1) ? 2 - vv : vv;
+                for (int vv = 0; vv < NV; vv++) {
+                    int v = (rd & 1) ? NV - 1 - vv : vv;
                     char k[32]; snprintf(k, sizeof k, "k_q8c%d_set%s", NC, suf[v]);
                     params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XS); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K);
                     QP.used = 0;
                     for (int i = 0; i < reps; i++) launch(k, (rows + 4 * RR[v] - 1) / (4 * RR[v]), 128, &p);
                     double t0 = now_s(); run_now(0, 30.0); if (rd) ts[v][rd - 1] = (now_s() - t0) / reps;
                 }
-            printf("    %d col  %s (R2 vs CPU %.1e of sum|terms|; R4 %s, R8 %s bit-identical to R2)", NC, ok ? "ok " : "BAD", worst,
-                   bad[1] ? "NOT" : "", bad[2] ? "NOT" : "");
-            double m2 = 0;
-            for (int v = 0; v < 3; v++) {
-                qsort(ts[v], rounds, sizeof(double), cmpd); double m = ts[v][rounds / 2]; if (!v) m2 = m;
+            printf("    %d col  Q8 %s (vs CPU %.1e of sum|terms|)", NC, ok ? "ok " : "BAD", worst);
+            for (int v = 0; v < NV; v++) {
+                qsort(ts[v], rounds, sizeof(double), cmpd); double m = ts[v][rounds / 2];
                 tot[ci][v] += m;
-                printf("  R%d %7.1f us %6.1f GB/s%s", RR[v], m * 1e6, mb / 1e3 / m, v ? (m < m2 ? " faster" : " slower") : "");
-                if (v) printf(" %.3fx", m2 / m);
+                printf("  %7.1f us %6.1f GB/s\n", m * 1e6, mb / 1e3 / m);
             }
-            printf("\n");
         }
         {   // BONSAI_MTP_Q4: the same Q8_0 blocks requantized to Q4_0; checked against a CPU reference of the Q4 weights
             u8 *q4 = malloc((u64)rows * K / 2); uint16_t *d4 = malloc((u64)rows * nb * 2 + 32);
@@ -160,10 +160,7 @@ int main(int argc, char **argv) {
         }
     }
     for (int ci = 0; ci < 2; ci++)
-        printf("MTP layer total, %d col: R2 %.1f us  R4 %.1f us (%.3fx)  R8 %.1f us (%.3fx)\n", NCS[ci], tot[ci][0] * 1e6,
-               tot[ci][1] * 1e6, tot[ci][0] / tot[ci][1], tot[ci][2] * 1e6, tot[ci][0] / tot[ci][2]);
-    for (int ci = 0; ci < 2; ci++)
-        printf("MTP layer total, %d col: Q8 R2 %.1f us  Q4 %.1f us (%.3fx)\n", NCS[ci], tot[ci][0] * 1e6, tot4[ci] * 1e6, tot[ci][0] / tot4[ci]);
+        printf("MTP layer total, %d col: Q8 %.1f us  Q4 %.1f us (%.3fx)\n", NCS[ci], tot[ci][0] * 1e6, tot4[ci] * 1e6, tot[ci][0] / tot4[ci]);
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");
     return all_ok ? 0 : 1;
 }

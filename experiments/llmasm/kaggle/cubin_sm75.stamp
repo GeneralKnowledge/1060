@@ -1,12 +1,13 @@
-built_utc=2026-12-06T23:12:01Z
+built_utc=2026-12-07T08:59:23Z
 nvrtc=12.9.86
 src 2e6ef6eb7a5ec161 pascal/qwen3_kernels.cu
 src 75a139d09f4ce88e pascal/test_kernels.cu
-src c55b96fc3a1bf5d6 bonsai/bonsai_kernels.cu
-src 4dfddb9ee7567646 bonsai/multi_kernels.cuh
-src 4122e458bd2cde80 bonsai/prefill_kernels.cuh
-src fe2123cb459304b8 bonsai/ptq1_kernels.cuh
-src 0aa7f5d1728f5fa7 bonsai/tune_kernels.cuh
-cubin 2a5434ee0359f4d4 kaggle/bonsai_kernels_sm75.cubin
+src ff3424a3803295df bonsai/bonsai_kernels.cu
+src d81c304cb7707608 bonsai/mtp27_kernels.cuh
+src cc1d648e1ca1014c bonsai/multi_kernels.cuh
+src 4db20c240640f5c2 bonsai/prefill_kernels.cuh
+src a8bfb249d18ca604 bonsai/ptq1_kernels.cuh
+src 1eac1c2ac112bbb7 bonsai/tune_kernels.cuh
+cubin 967c2c6d68b78079 kaggle/bonsai_kernels_sm75.cubin
 cubin c7ba435ccd63343f kaggle/qwen3_kernels_sm75.cubin
 cubin a6f8e734258f33e2 kaggle/test_kernels_sm75.cubin

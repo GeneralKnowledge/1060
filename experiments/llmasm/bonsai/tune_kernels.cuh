@@ -120,18 +120,31 @@ __device__ __forceinline__ void kv_ld8(const __half *p, float *o) {
     float2 c = __half22float2(*(const __half2 *)&u.z), e = __half22float2(*(const __half2 *)&u.w);
     o[0] = a.x; o[1] = a.y; o[2] = b.x; o[3] = b.y; o[4] = c.x; o[5] = c.y; o[6] = e.x; o[7] = e.y;
 }
+// K/V row of position j, KV head kh (times HD = element offset). PG = 0: contiguous [pos][KV][HD]. PG = 1 (paged
+// K/V, agent mode BONSAI_AGENT_PAGED): 32-position blocks; bt[j / 32] = the block of position j, blk = rows per
+// block (all attention layers: the caller's kc / vc already point at this layer's K / V inside block 0)
+template <int PG>
+__device__ __forceinline__ size_t kv_row(int j, int KV, int kh, const uint32_t *bt, size_t blk) {
+    if (PG) return (size_t)bt[j >> 5] * blk + (size_t)((j & 31) * KV + kh);
+    return (size_t)j * KV + kh;
+}
 #define FL_PT 64      // positions per sub-tile
 #define FL_DK 32      // head dims per staged slice
-template <typename KT, int MR>
+// VS = 1 (BONSAI_PF_ATT=3, k_attn_fl64v*): the V rows of a sub-tile go through shared memory in chunks of FL_VP
+// positions (coalesced uint4 loads, all of a chunk in flight at once) instead of
+// every warp loading each V row from global memory in a dependent loop (8 warps x the same row, one load latency
+// per position). Same values, same accumulation order: output bit-identical to VS = 0.
+#define FL_VB 4096    // bytes of V staged per chunk: one uint4 per thread (two in flight need 131 registers or spill)
+template <typename KT, int MR, int PG = 0, int VS = 0>
 __device__ __forceinline__ void attn_fl(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc,
-                                        int H, int KV, int T, int NS) {
+                                        int H, int KV, int T, int NS, unsigned by, const uint32_t *bt = nullptr, size_t blk = 0) {   // by: blockIdx.y (split s + column group)
     const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8;
     __shared__ __align__(16) float sQ[MR][FL_DK + 4];
     __shared__ __align__(16) float sK[FL_PT][FL_DK + 4];
     __shared__ float sS[MR][FL_PT + 1];
     __shared__ float sM[MR], sL[MR], sC[MR];
-    int kvh = blockIdx.x, s = blockIdx.y % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
-    int G = H / KV, cpg = MR / G, cb = (blockIdx.y / NS) * cpg;
+    int kvh = blockIdx.x, s = by % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int G = H / KV, cpg = MR / G, cb = (by / NS) * cpg;
     if (cb >= T) return;
     int ncg = min(cpg, T - cb) * G;            // query rows in use: row r = local column r / G, head kvh * G + r % G
     int pos = st->pos + cb, j0 = s * ATT_S;   // local column c is at position pos + c
@@ -167,7 +180,7 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
             for (int i = t; i < FL_PT * (FL_DK / 8); i += blockDim.x) {
                 int p = i / (FL_DK / 8), part = i % (FL_DK / 8);
                 float o[8];
-                if (p < plen) kv_ld8(kc + ((size_t)(j0 + sub0 + p) * KV + kvh) * HD + d0 + part * 8, o);
+                if (p < plen) kv_ld8(kc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD + d0 + part * 8, o);
                 else {
                     #pragma unroll
                     for (int k = 0; k < 8; k++) o[k] = 0.f;
@@ -216,14 +229,46 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
             #pragma unroll
             for (int k = 0; k < 8; k++) acc_o[i][k] *= c;
         }
+        if constexpr (!VS) {
         for (int p = 0; p < plen; p++) {
             float v[8];
-            kv_ld8(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * HD + lane * 8, v);
+            kv_ld8(vc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD + lane * 8, v);
             #pragma unroll
             for (int i = 0; i < RPW; i++) {
                 float pr = sS[w * RPW + i][p];
                 #pragma unroll
                 for (int k = 0; k < 8; k++) acc_o[i][k] += pr * v[k];
+            }
+        }
+        } else {
+            constexpr int VP = FL_VB / (HD * (int)sizeof(KT)), U4R = HD * (int)sizeof(KT) / 16, NU = VP * U4R / 256;   // half: 16 rows, 2 uint4 per thread
+            __shared__ __align__(16) uint4 sV[VP * U4R];
+            uint4 pre[NU];
+            auto vload = [&](int c0) {         // chunk at sub-tile position c0 -> pre[] (rows past plen: zeros, never read)
+                #pragma unroll
+                for (int u = 0; u < NU; u++) {
+                    int i = t + 256 * u, p = c0 + i / U4R;
+                    pre[u] = p < plen ? ((const uint4 *)(vc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD))[i % U4R]
+                                      : make_uint4(0u, 0u, 0u, 0u);
+                }
+            };
+            for (int c0 = 0; c0 < plen; c0 += VP) {
+                vload(c0);                     // all NU loads in flight at once (a register prefetch of the next chunk spills)
+                __syncthreads();               // the previous chunk's readers are done
+                #pragma unroll
+                for (int u = 0; u < NU; u++) sV[t + 256 * u] = pre[u];
+                __syncthreads();
+                int pe = min(VP, plen - c0);
+                for (int pp = 0; pp < pe; pp++) {
+                    float v[8];
+                    kv_ld8((const KT *)&sV[pp * U4R] + lane * 8, v);
+                    #pragma unroll
+                    for (int i = 0; i < RPW; i++) {
+                        float pr = sS[w * RPW + i][c0 + pp];
+                        #pragma unroll
+                        for (int k = 0; k < 8; k++) acc_o[i][k] += pr * v[k];
+                    }
+                }
             }
         }
     }
@@ -251,9 +296,21 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
 #define ATTN_FL(NAME, KT, MR) \
 extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
                                                       int H, int KV, int T, int NS) \
-{ attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
+{ attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
 ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
+#define ATTN_FLV(NAME, KT) \
+extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
+                                                      int H, int KV, int T, int NS) \
+{ attn_fl<KT, 64, 0, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
+ATTN_FLV(k_attn_fl64v, float) ATTN_FLV(k_attn_fl64v_h, __half)   // BONSAI_PF_ATT=3 (V staged in shared memory)
+// paged K/V (bt: the sequence's block table, blk: rows per block): the prefill pass of an agent
+extern "C" __global__ void FL_LB k_attn_fl64_hp(const State *st, const float *q, const __half *kc, const __half *vc, float2 *pml,
+        float *pacc, int H, int KV, int T, int NS, const uint32_t *bt, size_t blk)
+{ attn_fl<__half, 64, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, bt, blk); }
+extern "C" __global__ void FL_LB k_attn_fl64v_hp(const State *st, const float *q, const __half *kc, const __half *vc, float2 *pml,
+        float *pacc, int H, int KV, int T, int NS, const uint32_t *bt, size_t blk)
+{ attn_fl<__half, 64, 1, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, bt, blk); }
 
 // ------------------------------------------------------------------------------------------------
 // 3. decode GEMV register audit (kernel_audit.py): the 3-column k_q2c3_* kernels use 166-168 registers, so
@@ -347,20 +404,11 @@ extern "C" __global__ void __launch_bounds__(256) k_pick_q(const State *st, int8
 }
 
 // ------------------------------------------------------------------------------------------------
-// 6. MTP layer (Q8_0) mat-vecs with more rows per warp (bonsai_serve BONSAI_Q8_R 4|8; 2 = k_q8c*, the default).
-// Same gemv_q8_cols: every row is still summed by one warp in the same order (lane b-loop, then
-// warp_sum), so y is bit-identical for any R. More rows per warp cut the activation re-reads: at R 2 and
-// 3 columns a warp loads 3 x 36 bytes of activations per 2 x 34 bytes of weights. Grid: rows / (4 R).
-#define GEMV_Q8R(NAME, R, NC, MODE) \
-extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __half *d, const int8_t *xq, const float *xs, float *y, int rows, int K) \
-{ gemv_q8_cols<R, NC, MODE>(qs, d, xq, xs, y, rows, K); }
-GEMV_Q8R(k_q8c1_set_r4, 4, 1, 0) GEMV_Q8R(k_q8c1_add_r4, 4, 1, 1) GEMV_Q8R(k_q8c2_set_r4, 4, 2, 0) GEMV_Q8R(k_q8c2_add_r4, 4, 2, 1)
-GEMV_Q8R(k_q8c3_set_r4, 4, 3, 0) GEMV_Q8R(k_q8c3_add_r4, 4, 3, 1) GEMV_Q8R(k_q8c4_set_r4, 4, 4, 0)
-GEMV_Q8R(k_q8c1_set_r8, 8, 1, 0) GEMV_Q8R(k_q8c1_add_r8, 8, 1, 1) GEMV_Q8R(k_q8c2_set_r8, 8, 2, 0) GEMV_Q8R(k_q8c2_add_r8, 8, 2, 1)
-GEMV_Q8R(k_q8c3_set_r8, 8, 3, 0) GEMV_Q8R(k_q8c3_add_r8, 8, 3, 1) GEMV_Q8R(k_q8c4_set_r8, 8, 4, 0)
+// 6. (removed) Q8_0 MTP mat-vecs with 4 / 8 rows per warp: bit-identical but no end-to-end gain (run 7: 1.002x /
+// 0.999x decode; 1-column calls 2-10% slower, 3-column 3-7% faster), so dropped per the keep-only-gains rule.
 
 // ------------------------------------------------------------------------------------------------
-// 7. MTP layer at 4 bits (bonsai_serve BONSAI_MTP_Q4=1, off by default). The loader requantizes the Q8_0 MTP
+// 7. MTP layer at 4 bits (bonsai_serve BONSAI_MTP_Q4, default 1 since run 7; 0 = Q8_0). The loader requantizes the Q8_0 MTP
 // weights to Q4_0 (llama.cpp's rule: d = signed max / -8, q = round(w / d) + 8 in 0..15). The output is
 // unchanged by construction (the trunk verifies every draft greedily); only the drafts, and so the
 // acceptance rate, can change. Layout per 32-block: one int4 (16 bytes): byte 4k+j holds element 4k+j in its
@@ -422,3 +470,8 @@ extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __h
 { gemv_q4_cols<4, NC, MODE>(qs, d, xq, xs, y, rows, K); }
 GEMV_Q4C(k_q4c1_set, 1, 0) GEMV_Q4C(k_q4c1_add, 1, 1) GEMV_Q4C(k_q4c2_set, 2, 0) GEMV_Q4C(k_q4c2_add, 2, 1)
 GEMV_Q4C(k_q4c3_set, 3, 0) GEMV_Q4C(k_q4c3_add, 3, 1) GEMV_Q4C(k_q4c4_set, 4, 0)
+
+// ------------------------------------------------------------------------------------------------
+// 8. (removed) prep chained into the mat-vec (BONSAI_PREP_CHAIN): k_prep_cols3_sig + k_q2c*_w launched without
+// a WAIT_FOR_IDLE, synchronised by per-CTA epoch flags. Bit-identical, but run 9 measured 0.94x with an L2
+// weight prefetch while waiting and 1.005x without (run 8, activations via ld.global.cg: 0.75x), so dropped.

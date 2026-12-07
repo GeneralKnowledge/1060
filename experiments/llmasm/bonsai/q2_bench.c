@@ -116,9 +116,11 @@ int main(int argc, char **argv) {
         }
         // ---- exact CPU reference from the GPU's own activation (every row, or every 7th for big tensors) ----
         int step = rows > 65536 ? 7 : 1;
-        double *ref = calloc(rows, 8); double fp_err = 0, fp_norm = 0;
+        // refa: sum of |block terms|, the scale of fp32 accumulation error (an output near zero after cancellation
+        // has an error of ~1e-7 of the terms, which a floor of 1e-3 on |ref| flagged at 1.1e-4: run 2026-12-07 06:00Z)
+        double *ref = calloc(rows, 8), *refa = calloc(rows, 8); double fp_err = 0, fp_norm = 0;
         for (u64 r = 0; r < rows; r += step) {
-            double acc = 0, accf = 0;
+            double acc = 0, accf = 0, acca = 0;
             for (u64 b = 0; b < nb; b++) {
                 const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
                 for (int h = 0; h < 2; h++) {
@@ -129,11 +131,12 @@ int main(int argc, char **argv) {
                         int q = xq[(e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
                         s += (long)c * q; sq += q; accf += (double)(c - 1) * dw * x[e];
                     }
-                    acc += (double)dw * xf[(b * 2 + h) * 2] * (double)s - (double)dw * xf[(b * 2 + h) * 2 + 1];
+                    double tm = (double)dw * xf[(b * 2 + h) * 2] * (double)s - (double)dw * xf[(b * 2 + h) * 2 + 1];
+                    acc += tm; acca += fabs(tm);
                     (void)sq;
                 }
             }
-            ref[r] = acc; fp_err += (acc - accf) * (acc - accf); fp_norm += accf * accf;
+            ref[r] = acc; refa[r] = acca; fp_err += (acc - accf) * (acc - accf); fp_norm += accf * accf;
         }
         double gb = (double)(qs_bytes + rows * nb * 2) / 1e9;
         printf("%-24s %6llu x %-6llu %7.1f MB  upload %.2f s  act-quant %s  (int8 act vs fp32: %.2f%% rel err)\n", t->name,
@@ -145,7 +148,7 @@ int main(int argc, char **argv) {
             launch(variants[v], gx, 128, &p); run_now(0, 5.0);
             gpu_read(y, Y, rows * 4);
             double worst = 0; u64 wr = 0;
-            for (u64 r = 0; r < rows; r += step) { double e = fabs(y[r] - ref[r]) / (1e-3 + fabs(ref[r])); if (e > worst) { worst = e; wr = r; } }
+            for (u64 r = 0; r < rows; r += step) { double e = fabs(y[r] - ref[r]) / (1e-30 + refa[r]); if (e > worst) { worst = e; wr = r; } }   // vs sum |terms|
             QP.used = 0;
             for (int i = 0; i < reps; i++) launch(variants[v], gx, 128, &p);
             double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
@@ -180,7 +183,7 @@ int main(int argc, char **argv) {
                 gpu_read(y, Y, (u64)NC * rows * 4);
                 double worst = 0;
                 for (int c = 0; c < NC; c++) for (u64 r = 0; r < rows; r += cstep) {
-                    double acc = 0;
+                    double acc = 0, acca = 0;
                     for (u64 b = 0; b < nb; b++) {
                         const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
                         for (int h = 0; h < 2; h++) {
@@ -191,10 +194,11 @@ int main(int argc, char **argv) {
                                 sacc += (long)cc * cq[c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
                             }
                             const float *ff = cf + (c * (K / 32) + b * 2 + h) * 2;
-                            acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                            double tm = (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                            acc += tm; acca += fabs(tm);
                         }
                     }
-                    double e = fabs(y[(u64)c * rows + r] - acc) / (1e-3 + fabs(acc)); if (e > worst) worst = e;
+                    double e = fabs(y[(u64)c * rows + r] - acc) / (1e-30 + acca); if (e > worst) worst = e;   // vs sum |terms|
                 }
                 QP.used = 0;
                 for (int i = 0; i < reps; i++) launch(cv[v], gx, 128, &p);
@@ -277,6 +281,96 @@ int main(int argc, char **argv) {
                 free(init);
             }
             (void)t16;
+            // ---- coarse activation scales (lossy toggle BONSAI_PF_SCALE): the same 16 columns quantized with one scale
+            // per 64 (CPU, the k_prep_cols3c64 rule), the per-32 GEMM and k_q2g16w4c on them vs the exact CPU sum, and the
+            // time of each; plus the RMS change of the outputs against the per-32 quantization of the same data ----
+            if (!getenv("NO_COARSE")) {
+                const int NC2 = 16;
+                double *cref = calloc((u64)NC2 * rows, 8), *fref = calloc((u64)NC2 * rows, 8);
+                srand(777);
+                float *xs = malloc((u64)NC2 * K * 4);
+                for (int c = 0; c < NC2; c++) for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; xs[(u64)c * K + i] = a * (1 + 2 * ((i + c) % 89 == 0)); }
+                for (int c = 0; c < NC2; c++) for (u64 g0 = 0; g0 < K; g0 += 64) {
+                    float am = 0; for (int i = 0; i < 64; i++) am = fmaxf(am, fabsf(xs[(u64)c * K + g0 + i]));
+                    float dq = am / 127.f, inv = dq > 0.f ? 1.f / dq : 0.f;
+                    for (int h = 0; h < 2; h++) {
+                        int sm = 0;
+                        for (int i = 0; i < 32; i++) {
+                            u64 e = g0 + h * 32 + i; int q = (int)rintf(xs[(u64)c * K + e] * inv); sm += q;
+                            gq[(u64)c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)] = (int8_t)q;
+                        }
+                        gf[((u64)c * (K / 32) + g0 / 32 + h) * 2] = dq; gf[((u64)c * (K / 32) + g0 / 32 + h) * 2 + 1] = dq * (float)sm;
+                    }
+                }
+                copy_to_gpu(XQ, gq, (u64)NC2 * K); copy_to_gpu(XF, gf, ((u64)NC2 * (K / 32) * 8 + 15) & ~15ull);
+                for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) {
+                    double acc = 0, fx = 0;   // acc: the quantized sum (what the GPU computes); fx: the float activations
+                    for (u64 b = 0; b < nb; b++) {
+                        const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
+                        for (int h = 0; h < 2; h++) {
+                            long sacc = 0;
+                            for (int i = 0; i < 32; i++) {
+                                u64 e = b * 64 + h * 32 + i, j = h * 32 + i;
+                                int cc = (blk[2 + j / 4] >> (2 * (j % 4))) & 3;
+                                sacc += (long)cc * gq[(u64)c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
+                                fx += (double)dw * (cc - 1) * xs[(u64)c * K + e];
+                            }
+                            const float *ff = gf + ((u64)c * (K / 32) + b * 2 + h) * 2;
+                            acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                        }
+                    }
+                    cref[(u64)c * rows + r] = acc; fref[(u64)c * rows + r] = fx;
+                }
+                double qerr = 0, fn = 0;
+                for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) { u64 i = (u64)c * rows + r; qerr += (cref[i] - fref[i]) * (cref[i] - fref[i]); fn += fref[i] * fref[i]; }
+                const char *ck[2] = {"k_q2g16w4_set", "k_q2g16w4c_set"}; double ct[2] = {0, 0};
+                for (int v = 0; v < 2; v++) {
+                    params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)NC2);
+                    u32 gx2 = (u32)((rows + 255) / 256);
+                    launch(ck[v], gx2, 256, &p); run_now(0, 5.0);
+                    gpu_read(y, Y, ((u64)NC2 * rows * 4 + 15) & ~15ull);
+                    double worst = 0, rms = 0; u64 nrm = 0;
+                    for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) { double g = cref[(u64)c * rows + r]; rms += g * g; nrm++; }
+                    rms = sqrt(rms / (nrm ? nrm : 1));
+                    for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) {
+                        u64 i = (u64)c * rows + r; double e = fabs(y[i] - cref[i]) / (1e-3 + 0.01 * rms + fabs(cref[i])); if (e > worst) worst = e;
+                    }
+                    double dt = 0;
+                    for (int pass = 0; pass < 2; pass++) {
+                        QP.used = 0;
+                        for (int i = 0; i < reps; i++) launch(ck[v], gx2, 256, &p);
+                        double ts = now_s(); run_now(0, 30.0); dt = (now_s() - ts) / reps;
+                    }
+                    ct[v] = dt;
+                    int ok = worst < 1e-4; if (!ok) all_ok = 0;
+                    printf("    coarse x64 %-16s 16 col %s (worst %.1e)  %7.1f us%s\n", ck[v], ok ? "ok " : "BAD", worst, dt * 1e6,
+                           v ? "" : "");
+                }
+                printf("    COARSE GEMM %s: k_q2g16w4c %.3fx the per-32 kernel on per-64 input; per-64 quantization error of the outputs %.2e RMS (relative to the fp32-activation outputs)\n",
+                       names[ti], ct[0] / ct[1], sqrt(qerr / (fn > 0 ? fn : 1)));
+                // the same data with the per-32 rule, for the error yardstick
+                double qerr32 = 0;
+                for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) {
+                    double acc = 0, fx = 0;
+                    for (u64 b = 0; b < nb; b++) {
+                        const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
+                        for (int h = 0; h < 2; h++) {
+                            float am = 0; for (int i = 0; i < 32; i++) am = fmaxf(am, fabsf(xs[(u64)c * K + b * 64 + h * 32 + i]));
+                            float dq = am / 127.f, inv = dq > 0.f ? 1.f / dq : 0.f;
+                            for (int i = 0; i < 32; i++) {
+                                u64 e = b * 64 + h * 32 + i, j = h * 32 + i;
+                                int cc = (blk[2 + j / 4] >> (2 * (j % 4))) & 3;
+                                acc += (double)dw * (cc - 1) * dq * rintf(xs[(u64)c * K + e] * inv);
+                                fx += (double)dw * (cc - 1) * xs[(u64)c * K + e];
+                            }
+                        }
+                    }
+                    qerr32 += (acc - fx) * (acc - fx);
+                }
+                printf("    COARSE ERROR %s: output RMS error vs fp32 activations: per-32 %.2e, per-64 %.2e (%.2fx)\n", names[ti], sqrt(qerr32 / (fn > 0 ? fn : 1)),
+                       sqrt(qerr / (fn > 0 ? fn : 1)), sqrt(qerr / (qerr32 > 0 ? qerr32 : 1e-300)));
+                free(cref); free(fref); free(xs);
+            }
             free(gq); free(gf); free(gx); free(gref);
         }
         // ---- WIDTH=1: decode width sweep for several agents per weight read (multi_agent.h): the mat-vecs
@@ -344,7 +438,7 @@ int main(int argc, char **argv) {
             }
             free(wq); free(wf); free(wx);
         }
-        free(qs); free(dall); free(x); free(xq); free(xf); free(ref);
+        free(qs); free(dall); free(x); free(xq); free(xf); free(ref); free(refa);
     }
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");
     return all_ok ? 0 : 1;

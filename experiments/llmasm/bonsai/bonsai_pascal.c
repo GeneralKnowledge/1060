@@ -69,48 +69,15 @@ static float h2f(uint16_t h) {
 typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;
 #include "prefill_build.h"   // BONSAI_PREFILL pass builder (shared with the server front end)
 static u64 BYTES;
-static u32 WT = 42;   // the model's matmul weight type: 42 = Q2_0, 143 = PTQ1_0
-#define ARENA_MAX 64
-static struct { u64 va, size, used; } ARENA[ARENA_MAX]; static int NARENA;
-static u64 arena_alloc(u64 n) {
-    n = (n + 255) & ~255ull;
-    for (int i = 0; i < NARENA; i++) if (ARENA[i].size - ARENA[i].used >= n) { u64 va = ARENA[i].va + ARENA[i].used; ARENA[i].used += n; return va; }
-    if (NARENA == ARENA_MAX) DIE("arena: too many chunks");
-    u64 mb = getenv("BONSAI_ARENA_MB") ? strtoull(getenv("BONSAI_ARENA_MB"), NULL, 10) : 512, size = mb << 20;
-    if (size < n) size = (n + 0x1fffff) & ~0x1fffffull;
-    u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL);
-    if (!va && size > n) { size = (n + 0x1fffff) & ~0x1fffffull; va = gpu_alloc(size, 0, 0, 0, 0, NULL); }   // the last free VRAM
-    if (!va) DIE("vram arena alloc of %llu MiB failed (%d arenas, %llu MiB so far)", (unsigned long long)(size >> 20), NARENA,
-                 (unsigned long long)(({ u64 t = 0; for (int i = 0; i < NARENA; i++) t += ARENA[i].size; t; }) >> 20));
-    ARENA[NARENA].va = va; ARENA[NARENA].size = size; ARENA[NARENA].used = n; NARENA++;
-    return va;
-}
+#include "light_upload.h"
+#include "ptq1_upload.h"   // arenas + plan, PTQ1_0 upload / embedding, VRAM reconciliation (shared with bonsai_serve)
 static mat_t alloc_mat(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K, .type = WT };
-    if (WT == PTQ1_TYPE) {
-        if (K % 512 || K > 20480) DIE("PTQ1_0 matrix K %u: need a multiple of 512, <= 20480", K);
-        m.qs = arena_alloc((u64)rows * (K / 128) * PTQ1_BLOCK_BYTES); m.d = 0;
-        BYTES += (u64)rows * (K / 128) * PTQ1_BLOCK_BYTES;
-        return m;
-    }
+    if (WT == PTQ1_TYPE) { m.qs = ptq1_alloc(rows, K); m.d = 0; return m; }
     m.qs = nvp_vram(((u64)rows * K / 4 + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 64) * 2 + 0x10000 + 0xfff) & ~0xfffull);
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
-}
-static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
-    if (t->type != PTQ1_TYPE) DIE("%s: type %u, the model's matmuls are PTQ1_0", t->name, t->type);
-    u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
-    if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
-    const u8 *src = G + G_data + t->off;
-    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
-    u8 *buf = malloc(chunk * rb);
-    for (u64 r = 0; r < rows; r += chunk) {   // rb is a multiple of 16 (K % 512 == 0)
-        u64 n = rows - r < chunk ? rows - r : chunk;
-        for (u64 i = 0; i < n * nb; i++) ptq1_repack_block(src + r * rb + i * PTQ1_BLOCK_BYTES, buf + i * PTQ1_BLOCK_BYTES);
-        copy_to_gpu(m->qs + (row0 + r) * rb, buf, n * rb);
-    }
-    free(buf);
 }
 static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     if (m->type == PTQ1_TYPE) { upload_ptq1(t, m, row0); return; }
@@ -123,12 +90,14 @@ static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * (K / 4)); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 18, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 18;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * (K / 4) + b * 16, blk + 2, 16);
         }
         copy_to_gpu(m->qs + (row0 + r) * (K / 4), qs, n * (K / 4));
+        gg_advise(src + r * nb * 18, n * nb * 18, MADV_DONTNEED);
     }
     // scales: K % 512 == 0, so every row's scales are a multiple of 16 bytes and need no read-modify-write
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
@@ -150,7 +119,7 @@ static u64 upload_floats(const float *v, u64 n) {
     BYTES += n * 4;
     return dst;
 }
-static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); return r; }
+static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); gg_advise(G + G_data + t->off, t->bytes, MADV_DONTNEED); return r; }
 // Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16
 static mat_t alloc_mat8(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K };
@@ -169,12 +138,14 @@ static void upload_q8(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * K); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 34, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 34;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * K + b * 32, blk + 2, 32);
         }
         copy_to_gpu(m->qs + (row0 + r) * K, qs, n * K);
+        gg_advise(src + r * nb * 34, n * nb * 34, MADV_DONTNEED);
     }
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
     free(qs); free(d);
@@ -189,17 +160,17 @@ static void zero_gpu(u64 va, u64 n) {   // n multiple of 16
 }
 static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = calloc(1, (n + 15) & ~15ull); copy_to_gpu(va, z, (n + 15) & ~15ull); free(z); return va; }
 
-#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };   // must match bonsai_kernels.cu
+               u64 prompt_va, out_va; u32 pend, pad_; };   // must match bonsai_kernels.cu (prompt/out: device arrays)
 #define NRING 5
 
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 1024;
     gguf_open(argv[1]);
+    light_init();
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
 #define H_(k, d) kv_num("qwen35." k, d)
     u32 L = H_("block_count", 0), D = H_("embedding_length", 0), F = H_("feed_forward_length", 0), H = H_("attention.head_count", 0),
@@ -216,6 +187,7 @@ int main(int argc, char **argv) {
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
     if (WT == PTQ1_TYPE) printf("[bonsai] PTQ1_0 weights (k_ptq1_* kernels, packed VRAM arenas, embedding in %s)\n", getenv("BONSAI_EMB_VRAM") ? "VRAM" : "host RAM");
+    if (WT == PTQ1_TYPE) ptq1_plan(emb, "[bonsai]");
     if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 8192u || D % 32 || F % 32)
         DIE("shape not supported by these kernels");
     // ---- prism.hadamard ----
@@ -242,7 +214,10 @@ int main(int argc, char **argv) {
     int out_folded = outw ? FOLDED("output.weight") : (tied || FOLDED("token_embd.weight"));
     if (HB && !out_folded) DIE("unfolded output head with a folded model: unsupported");
 
+    double smi0 = smi_used_mib();   // before this process allocates anything (other users, driver)
     nvp_init(0);
+    double smi_ctx = smi_used_mib();   // after the driver context + channel, before our first allocation
+    nvp_vram_tag("engine fixed");   // code, local memory, pushbuffer, QMD pool, staging
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(4u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (4u << 20) / 4);
@@ -255,25 +230,11 @@ int main(int argc, char **argv) {
     { u64 off = 0; for (u64 i = 0; i < nsw && i < 3; i++) { u32 w = SIGNW[i]; float *f = malloc(w * 4); for (u32 j = 0; j < w; j++) f[j] = (float)sv[off + j];
         SIGN[i] = upload_floats(f, w); off += w; free(f); } }
     // ---- weights ----
+    nvp_vram_tag("weights");
     double t0 = now_s();
     mat_t E, OUT;
     if (WT == PTQ1_TYPE) {
-        // token embedding: PTQ1_0 rows in natural order (k_embed_ptq1 decodes one row per token). Default in
-        // host memory: the GPU reads one 1-2 KB row per token over PCIe and the table costs no VRAM.
-        if (emb->type != PTQ1_TYPE) DIE("token_embd.weight: type %u, expected PTQ1_0", emb->type);
-        u64 eb = (emb->bytes + 15) & ~15ull;
-        E = (mat_t){ .rows = V, .K = D, .type = PTQ1_TYPE };
-        if (getenv("BONSAI_EMB_VRAM")) {
-            E.qs = arena_alloc(eb);
-            for (u64 o = 0; o < emb->bytes; o += STG_SIZE) {
-                u64 c = emb->bytes - o < STG_SIZE ? emb->bytes - o : STG_SIZE; u8 *tmp = calloc(1, (c + 15) & ~15ull);
-                memcpy(tmp, G + G_data + emb->off + o, c); copy_to_gpu(E.qs + o, tmp, (c + 15) & ~15ull); free(tmp);
-            }
-            BYTES += emb->bytes;
-        } else {
-            u8 *h = nvp_sys((eb + 0xfff) & ~0xfffull); memcpy(h, G + G_data + emb->off, emb->bytes);
-            E.qs = (u64)(uintptr_t)h;
-        }
+        E = ptq1_embedding(emb, V, D);
         OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);   // tied: a repacked VRAM copy for the head
     } else {
         E = alloc_mat(V, D); upload_q2(emb, &E, 0);
@@ -305,9 +266,13 @@ int main(int argc, char **argv) {
         if (l % 8 == 7) { printf("[bonsai] uploaded %u/%u layers\r", l + 1, L); fflush(stdout); }
     }
     printf("[bonsai] weights uploaded in %.1f s (%.2f GB on the GPU)\n", now_s() - t0, BYTES / 1e9);
+    printf("[bonsai] light upload %s, host RSS now %.2f GB\n", LIGHT ? "on" : "off", rss_kb() / 1048576.0);
+    if (WT == PTQ1_TYPE) printf("[bonsai] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s; light upload %s; host RSS now %.2f GB\n",
+                                UP_T_CPU, UP_T_GPU, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
 
     // ---- MTP (nextn) layer from a second GGUF (e.g. the PQ2_0-MTP file: its blk.<L> is plain Q8_0) ----
     const char *mtp_path = getenv("BONSAI_MTP");
+    nvp_vram_tag("mtp layer");
     u32 ND = getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : 1;
     struct { mat_t eh, qkv, wo, gu, down; u64 enorm, hnorm, an, pn, qn, kn, shn; } MT;
     if (mtp_path) {
@@ -340,19 +305,23 @@ int main(int argc, char **argv) {
     }
 
     // ---- activations, state ----
+    nvp_vram_tag("activations");
     u32 BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (H * 2 * HD + 2 * KV * HD > BIG) BIG = H * 2 * HD + 2 * KV * HD;
     u64 x = zeros(D * 4), hn = zeros(D * 4), xq = zeros(BIG), xf = zeros(BIG / 32 * 8 + 16), big = zeros(BIG * 4),
         cv = zeros(CC * 4), att = zeros((DIN > H * HD ? DIN : H * HD) * 4), q = zeros(H * HD * 4);
     u32 NREC = 0; for (u32 l = 0; l < L; l++) NREC += Ly[l].rec;
+    nvp_vram_tag("deltanet state");
     u64 convst = zeros((u64)NREC * 3 * CC * 4), Sst = zeros((u64)NREC * NVH * 128 * 128 * 4);
+    nvp_vram_tag("kv cache");
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = zeros(kvl * (L - NREC)), vc = zeros(kvl * (L - NREC));
     // BONSAI_PREFILL column buffers (allocated here: copies go through the scratch pushbuffer, so not after the token pushbuffer is built)
     // default 16 for Q2_0 models (2026-12-06 laptop: 256-token prompt 1.18 s vs 4.20 s token by token, same
     // ids); token by token for PTQ1_0, D > 4096 (27B: prefill kernels are sized for the 9B), the BONSAI_T / MTP paths, and BONSAI_DUMP layer checks (the per-layer
     // references were made token by token). BONSAI_PREFILL=0 forces token by token.
+    // PTQ1_0 (27B, 2026-12-06 "make the 27B practical"): k_ptq1g* GEMM + k_prep_cols_n / k_embed_ptq1_cols, same default.
     u32 PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL"))
-           : (WT == 42 && D <= 4096 && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP")) ? 16 : 0;
+           : ((WT == 42 && D <= 4096) || WT == PTQ1_TYPE) && !getenv("BONSAI_T") && !mtp_path && !getenv("BONSAI_DUMP") ? 16 : 0;
     pf_ctx_t PC = {0};
     if (PF >= 1 && PF <= 16) {
         PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
@@ -361,22 +330,30 @@ int main(int argc, char **argv) {
             .kc = kc, .vc = vc, .kv_layer_bytes = kvl, .out_norm = out_norm, .hout = 0, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .nogemm = getenv("BONSAI_PF_NOGEMM") != NULL,
             .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3) };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", 0), .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
+        nvp_vram_tag("prefill bufs");
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = zeros(sz[0]); PC.hn = zeros(sz[1]); PC.xq = zeros(sz[2]); PC.xf = zeros(sz[3]); PC.big = zeros(sz[4]);
         PC.cv = zeros(sz[5]); PC.att = zeros(sz[6]); PC.q = zeros(sz[7]); PC.tok = zeros(sz[8]);
     }
+    nvp_vram_tag("other");
     struct State *st = calloc(1, sizeof(struct State) + 16);
     u64 st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     u32 *host_out = nvp_sys(4u << 14); u64 host_out_va = (u64)(uintptr_t)host_out;
-    u32 np = 0;
-    for (char *s = argv[3]; *s; ) { st->prompt[np++] = strtoul(s, &s, 10); if (*s == ',') s++; }
+    u32 np = 0, *host_prompt = calloc(4096 + 16, 4);
+    for (char *s = argv[3]; *s && np < 4096; ) { host_prompt[np++] = strtoul(s, &s, 10); if (*s == ',') s++; }
     if (np == 0 || np + n_gen > (u32)max_ctx || np + n_gen > 4096) DIE("bad prompt/ctx sizes");
-    st->token = st->prompt[0]; st->n_prompt = np;
-    u32 *host_prompt = malloc(4 * np); memcpy(host_prompt, st->prompt, 4 * np);
+    st->prompt_va = zeros(4 * (4096 + 16)); st->out_va = zeros(4 * (4096 + 16));
+    copy_to_gpu(st->prompt_va, host_prompt, (4ull * np + 15) & ~15ull);
+    st->token = host_prompt[0]; st->n_prompt = np;
     copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
 
+    if (getenv("BONSAI_VRAM_REPORT") || WT == PTQ1_TYPE) {
+        vram_reconcile("bonsai", smi0, smi_ctx);
+        printf("[bonsai] kv cache: ctx %d x %u attention layers x %u B/token (fp32) = %.1f MiB; deltanet state %.1f MiB\n", max_ctx, L - NREC,
+               KV * HD * 4 * 2, (double)kvl * 2 * (L - NREC) / 1048576.0, (double)NREC * (NVH * 128 * 128 * 4 + 3 * CC * 4) / 1048576.0);
+    }
     // ---- the static per-token pushbuffer ----
     u32 tok_start = 4096; PB.n = tok_start;
     params_t p; int launches = 0; static u32 lb[2048]; static int layer_end[256];
@@ -391,8 +368,13 @@ int main(int argc, char **argv) {
         if ((w) && _c != _n) L_("k_prep_n", _n / _c, 1024, 0);   /* RMSNorm wider than one chunk (27B) */ \
         else { u32 _g = opt_prep2_g(_c, HB); if (_g) { P_u32(&p, _g); L_("k_prep2", _n / _c * _g, 1024, 0); } else L_("k_prep", _n / _c, 1024, 0); } } while (0)
     // PTQ1_0: k_q2_r4 / k_q2_argmax / adds -> k_ptq1_r4 / k_ptq1_argmax / k_ptq1_add (8 warps x 4 rows per CTA)
-    #define GEMV_PTQ1(k, m, y) do { p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
-        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(k, ((m).rows + 31) / 32, 256, 0); \
+    // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the trunk mat-vecs (the head keeps k_ptq1_argmax)
+    const int ptq1_r8 = getenv("BONSAI_PTQ1_R") && atoi(getenv("BONSAI_PTQ1_R")) == 8;
+    #define GEMV_PTQ1(k, m, y) do { const char *_k = (k); u32 _rpc = 32; \
+        if (ptq1_r8 && !strcmp(_k, "k_ptq1_r4")) { _k = "k_ptq1_r8"; _rpc = 64; } \
+        if (ptq1_r8 && !strcmp(_k, "k_ptq1_add")) { _k = "k_ptq1_add_r8"; _rpc = 64; } \
+        p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
+        P_u32(&p, (m).rows); P_u32(&p, (m).K); L_(_k, ((m).rows + _rpc - 1) / _rpc, 256, 0); \
         prof_bytes[launches - 1] = (u64)(m).rows * ((m).K / 128) * PTQ1_BLOCK_BYTES; } while (0)
     #define GEMV(k, m, y) do { if ((m).type == PTQ1_TYPE) { GEMV_PTQ1(!strcmp(k, "k_q2_argmax") ? "k_ptq1_argmax" : "k_ptq1_r4", m, y); break; } \
         p = (params_t){0}; P_u64(&p, (m).qs); P_u64(&p, (m).d); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); \
@@ -430,7 +412,7 @@ int main(int argc, char **argv) {
         }
         // State first: copies go through the scratch pushbuffer at PB[0..), and the pass semaphores
         // below must be numbered after the copies' own semaphores
-        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
+        for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? host_prompt[c] : 0;
         st->ring = 0; st->pos = 0;
         memset((void *)host_out, 0, 4u << 14);
         PB.n = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
@@ -562,10 +544,10 @@ int main(int argc, char **argv) {
                 // (stale scratch + zero dwords; Pascal tolerated it, Turing faults: Kaggle T4 2026-12-06)
                 PB.n = 0; SEQ = b0 + maxp;
                 zero_gpu(cslots, (u64)NREC * NRING * 3 * CC * 4); zero_gpu(sslots, (u64)NREC * NRING * NVH * 128 * 128 * 4);
-                memset(st, 0, sizeof *st); st->n_prompt = np;
-                for (u32 i = 0; i < np; i++) st->prompt[i] = host_prompt[i];
-                for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? st->prompt[c] : 0;
-                st->token = st->prompt[0];
+                { u64 pva = st->prompt_va, ova = st->out_va; memset(st, 0, sizeof *st); st->prompt_va = pva; st->out_va = ova; }
+                st->n_prompt = np;   // the prompt array on the GPU is never written by kernels
+                for (u32 c = 0; c < 4; c++) st->vtok[c] = c < np ? host_prompt[c] : 0;
+                st->token = host_prompt[0];
                 PB.n = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
                 memset((void *)host_out, 0, 4u << 14);
                 *SEM = 0; wmb();
@@ -712,7 +694,7 @@ int main(int argc, char **argv) {
     int pf_prof_n = 0;
     u32 pf_beg[2] = {0, 0}, pf_end[2] = {0, 0}, pf_T[2] = {0, 0}, pf_cnt[2] = {0, 0};
     if (PF) {
-        if (WT != 42 || D > 4096 || PF < 1 || PF > 16) DIE("BONSAI_PREFILL=%u: 1..16, Q2_0 models with D <= 4096 only", PF);
+        if (PF < 1 || PF > 16 || (WT == 42 && D > 4096)) DIE("BONSAI_PREFILL=%u: 1..16; Q2_0 models with D <= 4096, or PTQ1_0", PF);
         u32 npf = np - 1; pf_T[0] = PF; pf_cnt[0] = npf / PF; pf_T[1] = npf % PF; pf_cnt[1] = pf_T[1] ? 1 : 0;
         PC.st_va = st_va;
         for (int sg = 0; sg < 2; sg++) {
@@ -820,7 +802,7 @@ int main(int argc, char **argv) {
             for (int b = 0; b < 2; b++) { u64 chunk = 1 << 20; void *z = calloc(1, chunk);
                 for (u64 o = 0; o < sz[b]; o += chunk) { copy_to_gpu(va[b] + o, z, sz[b] - o < chunk ? ((sz[b] - o + 15) & ~15ull) : chunk); }
                 free(z); }
-            st->token = st->prompt[0]; st->pos = 0; st->best = 0;
+            st->token = host_prompt[0]; st->pos = 0; st->best = 0;
             copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
             *SEM = 0; wmb();
         }

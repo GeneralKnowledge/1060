@@ -6,6 +6,8 @@
 //   2. decode prep: k_prep_cols3 vs k_prep_cols (int8 codes may differ by one where rounding ties move)
 //   3. fused conv + DeltaNet (k_cdelta_cols) vs k_conv_cols + k_delta_cols: outputs and every state slot
 //      written must be bit-identical
+//   5. coarse-scale prefill prep (BONSAI_PF_SCALE 64 / 4096, lossy) vs k_prep_cols3: shared scales, sums, half-step bounds
+//   4. prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs k_delta_pf2: bit-identical outputs and state; time of v2 / v3 / v4
 // Usage: tune_test bonsai_kernels.cubin   (REPS=n timing repeats, default 20)
 #include "../pascal/nvp.h"
 #include <math.h>
@@ -49,15 +51,15 @@ static uint16_t f2h(float f) {   // round to nearest even, finite normal range o
     return (uint16_t)h;
 }
 
-#define MAXSEQ 65536
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u32 prompt[MAXSEQ]; u32 out[MAXSEQ]; };
+               u64 prompt_va, out_va; u32 pend, pad_; };
 static u64 st_va; static struct State *hst;
 static void set_state(u32 pos, u32 ring) {
-    memset(hst, 0, offsetof(struct State, prompt)); hst->pos = pos; hst->ring = ring;
-    put(st_va, hst, (offsetof(struct State, prompt) + 15) & ~15ull);
+    u64 pva = hst->prompt_va, ova = hst->out_va;
+    memset(hst, 0, sizeof *hst); hst->pos = pos; hst->ring = ring; hst->prompt_va = pva; hst->out_va = ova;
+    put(st_va, hst, (sizeof *hst + 15) & ~15ull);
 }
 static double timed(int reps, void (*emit)(void *), void *arg) {   // GPU time of one emit(), median-ish (mean of reps after a warm-up)
     emit(arg); run_now(30.0);
@@ -77,7 +79,7 @@ static void emit_att(void *unused) {
     P_u32(&p, H); P_u32(&p, KVH); P_u32(&p, A_T); P_u32(&p, NS);
     if (A_fl) {
         u32 MR = A_T > 4 ? 64 : 16, ng = (A_T * G + MR - 1) / MR;
-        char k[32]; snprintf(k, sizeof k, "k_attn_fl%u%s", MR, A_kv16 ? "_h" : "");
+        char k[32]; snprintf(k, sizeof k, "k_attn_fl%u%s%s", MR, A_fl == 2 ? "v" : "", A_kv16 ? "_h" : "");   // A_fl 2: V staged (64 rows only)
         L(k, KVH, NS * ng, 256, &p);
     } else {
         u32 cpg = 16 / G, ng = (A_T + cpg - 1) / cpg;
@@ -115,6 +117,13 @@ static int test_attention(int reps) {
             ok &= good;
             printf("%s attention %s T %2u pos %5u: split %8.1f us  tiled %8.1f us  (%.2fx)  worst diff %.1e of max |out| %.3f%s\n",
                    good ? "PASS" : "FAIL", kv16 ? "fp16 KV" : "fp32 KV", A_T, cs[i].pos, t1 * 1e6, t2 * 1e6, t1 / t2, worst, mx, nan ? "  NON-FINITE" : "");
+            if (A_T > 4) {   // BONSAI_PF_ATT=3: V staged in shared memory, must be bit-identical to the tiled kernel
+                A_fl = 2; double t3 = timed(reps, emit_att, 0); get(o1, A_out, (u64)A_T * H * HD * 4);
+                int same = !memcmp(o1, o2, (u64)A_T * H * HD * 4);
+                ok &= same;
+                printf("%s attention %s T %2u pos %5u: tiled %8.1f us  V-staged %8.1f us  (%.2fx)  %s\n", same ? "PASS" : "FAIL",
+                       kv16 ? "fp16 KV" : "fp32 KV", A_T, cs[i].pos, t2 * 1e6, t3 * 1e6, t2 / t3, same ? "bit-identical" : "OUTPUT DIFFERS");
+            }
         }
     return ok;
 }
@@ -218,6 +227,130 @@ static int test_cdelta(void) {
     return ok;
 }
 
+// ---- 4. prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs k_delta_pf2: outputs and state bit-identical;
+// GPU time of a pass for v2, v3 (k_delta_pf3 + k_gnorm_pf) and v4, at the 9B's and the 27B's shapes
+typedef struct { u32 D, NVH, NKH, T, grouped, ver; u64 cv, hn, wb, wa, dt, a, S, big, nw, att, q; u32 CC, R; } dpf_t;
+static void emit_dpf(void *arg) {
+    dpf_t *d = arg; params_t p = {0};
+    if (d->ver == 4) {
+        P_u64(&p, d->cv); P_u32(&p, d->CC); P_u64(&p, d->hn); P_u64(&p, d->wb); P_u64(&p, d->wa); P_u64(&p, d->dt); P_u64(&p, d->a); P_u64(&p, d->q);
+        P_u32(&p, d->D); P_u32(&p, d->NKH); P_f32(&p, 1e-6f); P_u32(&p, d->T);
+        L("k_delta_pre4", d->NVH / 4, (d->T + 3) / 4, 128, &p);
+        p = (params_t){0};
+    }
+    P_u64(&p, st_va); P_u64(&p, 0); P_u64(&p, d->cv); P_u32(&p, d->CC); P_u64(&p, d->hn); P_u64(&p, d->wb); P_u64(&p, d->wa); P_u64(&p, d->dt); P_u64(&p, d->a);
+    P_u64(&p, d->S); P_u64(&p, d->big + (u64)d->CC * 4); P_u32(&p, d->R); P_u64(&p, d->nw); P_u64(&p, d->att); P_u32(&p, d->D); P_u32(&p, d->NKH);
+    P_u32(&p, d->grouped); P_f32(&p, 1e-6f); P_u32(&p, d->T);
+    if (d->ver == 2) L("k_delta_pf2", d->NVH, 1, 512, &p);
+    else if (d->ver == 3) {
+        L("k_delta_pf3", d->NVH * 4, 1, 128, &p);
+        p = (params_t){0}; P_u64(&p, d->big + (u64)d->CC * 4); P_u32(&p, d->R); P_u64(&p, d->nw); P_u64(&p, d->att); P_u32(&p, d->NKH); P_u32(&p, d->grouped);
+        P_f32(&p, 1e-6f); L("k_gnorm_pf", d->NVH, d->T, 128, &p);
+    } else { P_u64(&p, d->q); L("k_delta_pf4", d->NVH, 1, 256, &p); }
+}
+static int test_delta_pf(int reps) {
+    static const u32 shapes[2][3] = {{4096, 32, 16}, {5120, 48, 16}};   // D, NVH, NKH: 9B, 27B
+    int ok = 1;
+    for (int si = 0; si < 2; si++) {
+        u32 D = shapes[si][0], NVH = shapes[si][1], NKH = shapes[si][2], DIN = NVH * 128, CC = 2 * NKH * 128 + DIN, R = CC + DIN;
+        float *big = malloc((u64)16 * R * 4); fill(big, (u64)16 * R, 2.f);
+        float *cv = malloc((u64)16 * CC * 4); fill(cv, (u64)16 * CC, 1.f);
+        float *hn = malloc((u64)16 * D * 4); fill(hn, (u64)16 * D, 1.f);
+        float *wb = malloc((u64)NVH * D * 4); fill(wb, (u64)NVH * D, 0.05f);
+        float *wa = malloc((u64)NVH * D * 4); fill(wa, (u64)NVH * D, 0.05f);
+        float *dt = malloc(NVH * 4), *a = malloc(NVH * 4), *nw = malloc(128 * 4);
+        for (u32 i = 0; i < NVH; i++) { dt[i] = frand(); a[i] = -0.5f - frand(); }
+        for (u32 i = 0; i < 128; i++) nw[i] = 1.f + frand() * 0.2f;
+        u64 ss_n = (u64)NVH * 128 * 128;
+        float *ss0 = malloc(ss_n * 4); fill(ss0, ss_n, 0.2f);
+        dpf_t d = { .D = D, .NVH = NVH, .NKH = NKH, .CC = CC, .R = R };
+        d.big = upf(big, (u64)16 * R); d.hn = upf(hn, (u64)16 * D); d.wb = upf(wb, (u64)NVH * D); d.wa = upf(wa, (u64)NVH * D);
+        d.dt = upf(dt, NVH); d.a = upf(a, NVH); d.nw = upf(nw, 128);
+        d.att = galloc((u64)16 * DIN * 4); d.q = galloc((u64)16 * 2 * NVH * 4 + 16); d.cv = galloc((u64)16 * CC * 4 + 16); d.S = galloc(ss_n * 4 + 16);
+        float *outA = malloc((u64)16 * DIN * 4), *outB = malloc((u64)16 * DIN * 4), *ssA = malloc(ss_n * 4), *ssB = malloc(ss_n * 4);
+        static const u32 Ts[3] = {1, 5, 16};
+        for (int ti = 0; ti < 3; ti++)
+            for (u32 grouped = 0; grouped < 2; grouped++) {
+                d.T = Ts[ti]; d.grouped = grouped;
+                set_state(100, 0);
+                for (int v = 0; v < 2; v++) {   // v2, then v4, each from the same state and conv output
+                    put(d.cv, cv, (u64)16 * CC * 4); put(d.S, ss0, ss_n * 4);
+                    d.ver = v ? 4 : 2; emit_dpf(&d); run_now(10.0);
+                    get(v ? outB : outA, d.att, (u64)d.T * DIN * 4); get(v ? ssB : ssA, d.S, ss_n * 4);
+                }
+                u64 dout = 0, dss = 0;
+                for (u64 i = 0; i < (u64)d.T * DIN; i++) dout += memcmp(&outA[i], &outB[i], 4) != 0;
+                for (u64 i = 0; i < ss_n; i++) dss += memcmp(&ssA[i], &ssB[i], 4) != 0;
+                double tv[3] = {0, 0, 0};
+                if (d.T == 16)
+                    for (int v = 0; v < 3; v++) {   // timing (state and cv drift over the repeats; same work)
+                        put(d.cv, cv, (u64)16 * CC * 4); put(d.S, ss0, ss_n * 4);
+                        d.ver = 2 + v; tv[v] = timed(reps, emit_dpf, &d);
+                    }
+                int good = !dout && !dss;
+                ok &= good;
+                printf("%s prefill DeltaNet v4 vs v2, %s D %u NVH %u T %u grouped %u: outputs %llu differ, state %llu differ",
+                       good ? "PASS" : "FAIL", si ? "27B" : "9B", D, NVH, d.T, grouped, (unsigned long long)dout, (unsigned long long)dss);
+                if (d.T == 16) printf("; v2 %.1f us, v3 %.1f us, v4 %.1f us (v4 %.2fx v2)", tv[0] * 1e6, tv[1] * 1e6, tv[2] * 1e6, tv[0] / tv[2]);
+                printf("\n");
+            }
+        free(big); free(cv); free(hn); free(wb); free(wa); free(dt); free(a); free(nw); free(ss0); free(outA); free(outB); free(ssA); free(ssB);
+    }
+    return ok;
+}
+
+// ---- 5. coarse-scale prefill prep (lossy toggle BONSAI_PF_SCALE): k_prep_cols3c64 / c4k vs k_prep_cols3 on the same input:
+// the group shares d (pair / whole chunk), d = the group's largest per-32 d, xf.y = d * sum of the group-32's codes, and every
+// dequantized value within half a step of each path's of the per-32 path's value
+static int test_prep_coarse(void) {
+    int ok = 1;
+    const u32 T = 3, n = 4096;
+    float *signs = malloc(n * 4); for (u32 i = 0; i < n; i++) signs[i] = frand() > 0 ? 1.f : -1.f;
+    float *w = malloc(n * 4); for (u32 i = 0; i < n; i++) w[i] = 1.f + frand();
+    u64 sg = upf(signs, n), wv = upf(w, n);
+    float *x = malloc((u64)T * n * 4); fill(x, (u64)T * n, 3.f);
+    for (u64 i = 0; i < (u64)T * n; i += 97) x[i] *= 20.f;   // outliers, so group maxima differ
+    u64 xv = upf(x, (u64)T * n), xq = galloc((u64)T * n), xf = galloc((u64)T * n / 32 * 8), hn = galloc((u64)T * n * 4);
+    int8_t *q[3]; float *f[3]; double tt[3];
+    const char *ks[3] = {"k_prep_cols3", "k_prep_cols3c64", "k_prep_cols3c4k"};
+    for (int v = 0; v < 3; v++) {
+        q[v] = malloc((u64)T * n); f[v] = malloc((u64)T * n / 4);
+        params_t p = {0}; P_u64(&p, xv); P_u32(&p, n); P_u64(&p, wv); P_u64(&p, sg); P_u64(&p, xq); P_u64(&p, xf);
+        P_u64(&p, hn); P_u32(&p, n); P_u32(&p, 4096); P_u32(&p, 4096); P_f32(&p, 1e-6f); P_u32(&p, 0); P_u32(&p, 1);
+        L(ks[v], n / 4096, T, 1024, &p); run_now(10.0);
+        for (int r = 0; r < 20; r++) L(ks[v], n / 4096, T, 1024, &p);
+        double t0 = now_s(); run_now(10.0); tt[v] = (now_s() - t0) / 20;
+        get(q[v], xq, (u64)T * n); get(f[v], xf, (u64)T * n / 32 * 8);
+    }
+    for (int v = 1; v < 3; v++) {
+        u32 G = v == 1 ? 64 : 4096; u64 bad_d = 0, bad_y = 0, bad_v = 0; double rms32 = 0, rmsc = 0, rmsx = 0;
+        for (u32 c = 0; c < T; c++) for (u32 b = 0; b < n / 32; b++) {
+            u64 fb = ((u64)c * (n / 32) + b) * 2, g0 = ((u64)c * (n / 32) + b / (G / 32) * (G / 32)) * 2;
+            float d = f[v][fb], d32 = f[0][fb];
+            float dmax = 0; for (u32 k = 0; k < G / 32; k++) dmax = fmaxf(dmax, f[0][g0 + 2 * k]);
+            if (d != f[v][g0] || fabsf(d - dmax) > 1e-6f * dmax) bad_d++;
+            long sq = 0;
+            for (u32 i = 0; i < 32; i++) {
+                u64 e = (u64)b * 32 + i, idx = (u64)c * n + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2);
+                sq += q[v][idx];
+                double a = (double)d * q[v][idx], a32 = (double)d32 * q[0][idx];
+                if (fabs(a - a32) > 0.5 * (d + d32) * 1.001 + 1e-6) bad_v++;
+                rmsx += a32 * a32; rmsc += (a - a32) * (a - a32); rms32 += 0.25 * d32 * d32 / 3.0;   // per-32 step^2 / 12
+            }
+            if (fabsf(f[v][fb + 1] - d * (float)sq) > 1e-5f * (fabsf(d * (float)sq) + d)) bad_y++;
+        }
+        int good = !bad_d && !bad_y && !bad_v;
+        ok &= good;
+        printf("%s coarse prep per %u (%s): shared scale wrong %llu, xf.y wrong %llu, values off by more than half a step %llu; RMS change vs per-32 %.2e "
+               "of RMS %.2e; time %.1f us vs k_prep_cols3 %.1f us\n", good ? "PASS" : "FAIL", G, ks[v], (unsigned long long)bad_d, (unsigned long long)bad_y,
+               (unsigned long long)bad_v, sqrt(rmsc / ((double)T * n)), sqrt(rmsx / ((double)T * n)), tt[v] * 1e6, tt[0] * 1e6);
+        (void)rms32;
+    }
+    for (int v = 0; v < 3; v++) { free(q[v]); free(f[v]); }
+    free(signs); free(w); free(x);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: %s bonsai_kernels.cubin\n", argv[0]); return 2; }
     int reps = getenv("REPS") ? atoi(getenv("REPS")) : 20;
@@ -232,9 +365,12 @@ int main(int argc, char **argv) {
     run_now(5.0);
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = galloc(sizeof(struct State));
+    hst->prompt_va = galloc(4 * 4096); hst->out_va = galloc(4 * 4096);   // tests stay well below 4096 positions
     int ok = 1;
     if (!getenv("SKIP_DELTA")) ok &= test_cdelta();
+    if (!getenv("SKIP_DPF")) ok &= test_delta_pf(reps);
     if (!getenv("SKIP_PREP")) ok &= test_prep();
+    if (!getenv("SKIP_COARSE")) ok &= test_prep_coarse();
     if (!getenv("SKIP_ATT")) ok &= test_attention(reps);
     printf("%s\n", ok ? "TUNE KERNEL TESTS: ALL PASS" : "TUNE KERNEL TESTS: SOME FAILED");
     return ok ? 0 : 1;

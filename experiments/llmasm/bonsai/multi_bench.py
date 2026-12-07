@@ -137,6 +137,7 @@ def stock_run(a, env_extra, prompts, tag):
 class Agents:
     def __init__(self, a):
         env = dict(os.environ); env.pop("BONSAI_MTP", None)
+        env.update(getattr(a, "env", {}))   # e.g. mtp_bench: BONSAI_AGENT_MTP + BONSAI_MTP
         env["BONSAI_AGENTS"] = str(a.slots); env["BONSAI_AGENT_CTX"] = str(a.ctx)
         self.e = Proc(a.engine_cmd, env)
         self.a = a

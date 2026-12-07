@@ -151,6 +151,11 @@ static double MA_CHUNK_MS, pf_ms_ema;
 // ~130 s). With SRF, a joiner with <= <tokens> prompt tokens left goes first (fewest left first, then oldest); the
 // oldest joiner still gets one prefill pass per iteration, so a long prompt keeps moving. Scheduling only.
 static u32 MA_SRF;
+// fused windows (BONSAI_AGENT_FUSE_WIN n, command AFUSEWIN n; 1 = default): a joiner riding in fused passes advances
+// through windows of n x PF positions (clipped at its snapshot / checkpoint points and the prompt end) instead of PF, so
+// its chunks of 16 - w tokens do not leave a short remainder pass at every 16-position boundary. Prefill math is per
+// position (fused passes already cut windows into arbitrary even chunks), so ids are the same.
+static u32 MA_FUSE_WIN = 1;
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -648,9 +653,15 @@ static void ma_table(const int *ag, int w) {   // column j = agent ag[j]
 }
 // one fused pass: the generating agents ag[0..w) + the next chunk of P's current prefill window
 static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
-    if (!P->wend) P->wend = P->pos + PF;   // the window the separate passes would run (ma_needs_pf was true here)
+    if (!P->wend) {   // the window the separate passes would run (ma_needs_pf was true here), or n of them (MA_FUSE_WIN)
+        u32 m = (P->np - 1 - P->pos) / PF; if (m > MA_FUSE_WIN) m = MA_FUSE_WIN;
+        if (P->save_at > P->pos && (P->save_at - P->pos) / PF < m) m = (P->save_at - P->pos) / PF;
+        if (P->ck_at > P->pos && (P->ck_at - P->pos) / PF < m) m = (P->ck_at - P->pos) / PF;
+        if (m < 1) m = 1;
+        P->wend = P->pos + m * PF;
+    }
     u32 T = P->wend - P->pos, pb = P->pos;
-    if (w) { u32 tm = (16 - w) & ~1u; if (T > tm) T = tm; }
+    { u32 tm = w ? (16 - w) & ~1u : 16; if (T > tm) T = tm; }
     int odd = MA_RING == 1 && (pb & 1);
     if (odd) ma_conv_par(P, 1);
     ma_table(ag, w);
@@ -742,12 +753,15 @@ static void ma_command(char *ln) {
         }
         if (!strncmp(q, "fifo", 4)) MA_FIFO = 1; else if (!strncmp(q, "each", 4)) MA_FIFO = 0;
         printf("OK chunk %u %s auto %.0f ms (prefill pass %.1f ms)\n", MA_CHUNK, MA_FIFO ? "fifo" : "each", MA_CHUNK_MS, pf_ms_ema); fflush(stdout);
-    } else if (!strncmp(ln, "AFUSE", 5)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
+    } else if (!strncmp(ln, "AFUSE", 5) && strncmp(ln, "AFUSEWIN", 8)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
         int v = ln[5] ? atoi(ln + 5) : -1;
         if (v == 0 || v == 1) { if (v && !DYN_QP) printf("ERR fused passes unavailable\n"); else MA_FUSE = v; }
         if (v != 0 && v != 1 && ln[5]) printf("ERR AFUSE 0|1\n");
         printf("OK fuse %d %llu %llu %.1f\n", MA_FUSE, (unsigned long long)fu_passes, (unsigned long long)fu_tok, fu_ms);
         fflush(stdout);
+    } else if (!strncmp(ln, "AFUSEWIN", 8)) {   // AFUSEWIN n: fused windows of n prefill passes
+        if (ln[8]) { int v = atoi(ln + 8); if (v >= 1 && v <= 4096) MA_FUSE_WIN = v; else printf("ERR AFUSEWIN 1..4096\n"); }
+        printf("OK fusewin %u\n", MA_FUSE_WIN); fflush(stdout);
     } else if (!strncmp(ln, "AKV", 3)) {   // paged K/V: free blocks, pool, waiting requests, cached conversations reclaimed so far
         int wt = 0; for (int a = 0; a < NA; a++) wt += AG[a].state == 4;
         printf("OK kv %u %u %d %llu\n", MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0, wt, (unsigned long long)pg_reclaimed); fflush(stdout);
@@ -862,6 +876,7 @@ static int ma_main(void) {
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
+    MA_FUSE_WIN = opt_env("BONSAI_AGENT_FUSE_WIN", 1); if (MA_FUSE_WIN < 1) MA_FUSE_WIN = 1;
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
     MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 150);   // 0 = fixed chunks (BONSAI_AGENT_CHUNK)

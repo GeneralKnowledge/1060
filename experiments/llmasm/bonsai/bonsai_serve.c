@@ -214,7 +214,7 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
 //   BONSAI_MTP_Q4 1|0 MTP layer requantized Q8_0 -> Q4_0 at load (tune_kernels.cuh section 7): output identical, drafts
 //                   and acceptance may change (run 7: 344/554 vs 342/560); default 1, 0 = Q8_0
-//   BONSAI_PREP_CHAIN=1 decode prep + mat-vec launched back to back, synchronised by per-CTA flags instead of a
+//   BONSAI_PREP_CHAIN=1|2 decode prep + mat-vec launched back to back (2: without the L2 weight prefetch), synchronised by per-CTA flags instead of a
 //                   WAIT_FOR_IDLE (tune_kernels.cuh section 8; identical arithmetic); off by default
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
@@ -280,7 +280,7 @@ static void prep_gemv(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc, con
     nvp_no_wfi_next = 1; LA("k_prep_cols3_sig", n / 4096, Tc, 1024, 0, &p);
     char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_w", Tc, kind);
     p = (params_t){0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
-    P_u64(&p, chain_va); P_u64(&p, wf); P_u32(&p, (n / 4096) * Tc);
+    P_u64(&p, chain_va); P_u64(&p, wf); P_u32(&p, (n / 4096) * Tc); P_u32(&p, PREP_CHAIN != 2);   // 2: no L2 weight prefetch
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows

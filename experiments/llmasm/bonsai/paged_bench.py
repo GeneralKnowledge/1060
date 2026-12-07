@@ -12,7 +12,8 @@ the attention split depends on the agent context, so ids are only compared at th
     a two-turn continuation (agent 2's second turn extends its first: "live").
   B paged K/V, same N and ctx, same jobs: every prompt's ids must equal A's (exact), with the same reuse kinds.
   C paged K/V with a pool of one agent's context only (BONSAI_AGENT_KV_MB = ctx/32 blocks of 1 MiB): all N at once
-    and staggered, so requests wait for blocks; ids must still equal A's. Reports how many requests waited and
+    and staggered with 8x --gen tokens (reservations of prompt + max_new exceed the pool), so requests wait for
+    blocks; their first --gen ids must still equal A's. Reports how many requests waited and
     how many idle conversations were reclaimed (AKV).
   D capacity: cap-agents x cap-ctx with paged K/V (the contiguous layout needs 32 KiB x cap-ctx per agent up
     front; at 16 x 16K that is 8 GB, it does not fit). Admission line, memory, all at once vs each prompt alone
@@ -92,7 +93,7 @@ def compare(tag, got, ref, kinds):
             continue
         for pi, ids in ref[label].items():
             n += 1
-            s = mb.first_split(got[label].get(pi, []), ids)
+            s = mb.first_split(got[label].get(pi, [])[:len(ids)], ids)   # C generates longer: its first tokens
             if s is not None:
                 bad += 1
                 print(f"  CHECK {tag} {label}, prompt {pi} ({kinds.get(pi, '?')}): SPLIT at token {s}", flush=True)
@@ -163,12 +164,13 @@ def main():
         mbp = a.small_mb or a.ctx // 32
         print(f"== C. paged K/V, pool {mbp} MiB (one agent's context): requests wait for blocks", flush=True)
         E = Eng(a, {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_KV_MB": str(mbp)}, "paged small pool")
-        got = run_set(E, N, G, P, kinds, None)
+        got = run_set(E, N, 8 * G, P, kinds, None)   # 8x the tokens: each request reserves prompt + max_new, so the pool runs out
         bad += compare("C small pool", got, ref, kinds)
         k = E.akv()
         print(f"  requests that waited for blocks: {E.waits}; AKV {k}", flush=True)
         if E.waits == 0:
-            print("  NOTE C: no request had to wait (pool larger than the prompts needed)", flush=True)
+            bad += 1
+            print("  CHECK C: no request had to wait, the wait path was not exercised", flush=True)
         if k["waiting"] != 0 or k["free"] > k["total"]:
             bad += 1
             print(f"  CHECK C: pool state after the runs is wrong: {k}", flush=True)

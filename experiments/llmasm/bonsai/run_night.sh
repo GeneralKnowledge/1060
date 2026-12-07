@@ -152,6 +152,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- matvec27 (tail 80 -> 27B thread)"; tail -80 "$OUT/matvec27.log" 2>/dev/null
   echo; echo "-- paged (tail 80 -> multi-agent thread)"; tail -80 "$OUT/paged.log" 2>/dev/null
   echo; echo "-- mtp27 (tail 80 -> 27B thread)"; tail -80 "$OUT/mtp27.log" 2>/dev/null
+  echo; echo "-- sharedctx (64K shared context / 16 agents -> thread 'Keep the GPU busy')"; grep -E "^(shared_ctx|engine|  \[agents\]|==|  \{|  FAILED|  .*do not start)" "$OUT/sharedctx.log" 2>/dev/null | cut -c1-900 | head -40; sed -n '/^## Shared-context summary/,$p' "$OUT/sharedctx.log" 2>/dev/null
 } > "$OUT/SUMMARY.txt"
 echo; cat "$OUT/SUMMARY.txt"
 case "${SUM[*]}" in *FAIL*|*TIMEOUT*|*unknown*) echo "RESULT: FAIL (see parts above)";; *) echo "RESULT: PASS (all parts)";; esac

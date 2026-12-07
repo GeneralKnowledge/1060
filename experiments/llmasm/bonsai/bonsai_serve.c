@@ -795,7 +795,7 @@ static void cmd_seq(char *args) {
 // BONSAI_AGENTS=N: several conversations decoded in lockstep over one copy of the weights (opt-in)
 #include "multi_agent.h"
 
-static void mtp_upload(const char *mtp_path) {   // the MTP layer (BONSAI_MTP): server and agent mode (BONSAI_AGENT_MTP)
+static void mtp_upload(const char *mtp_path) {   // the MTP layer (BONSAI_MTP): server mode
     if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
     munmap(G, G_size); GN = 0; KVN = 0;
     gguf_open(mtp_path);
@@ -928,13 +928,7 @@ int main(int argc, char **argv) {
     if (WT == PTQ1_TYPE) printf("[serve] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s\n", UP_T_CPU, UP_T_GPU);
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {
         if (WT == PTQ1_TYPE || !MAXCTX) DIE("BONSAI_AGENTS: Q2_0 models with a given context only");
-        if (opt_env("BONSAI_AGENT_MTP", 0)) {   // one-draft MTP per agent (multi_agent.h, opt-in)
-            const char *mp = getenv("BONSAI_MTP");
-            if (!mp || !*mp) DIE("BONSAI_AGENT_MTP=1 needs BONSAI_MTP=<MTP gguf>");
-            MTP = 1; ND = 1; T = 2; OUTD = OUT;
-            mtp_upload(mp);
-        }
-        return ma_main();   // multi_agent.h: own buffers and protocol
+        return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
     }
     const char *mtp_path = getenv("BONSAI_MTP");
     MTP = mtp_path && *mtp_path;

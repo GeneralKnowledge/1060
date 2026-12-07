@@ -246,21 +246,3 @@ extern "C" __global__ void FL_LB k_attn_tp(const MaTab *tab, const __half *kc, c
     attn_fl<__half, 16, 1>(tab->st[j], q + (size_t)j * H * 256, kc, vc, pml + (size_t)j * H * NS, pacc + (size_t)j * H * NS * 256,
                            H, KV, 1, NS, blockIdx.y % NS, tab->bt[j], blk);
 }
-
-// agent MTP passes (multi_agent.h, BONSAI_AGENT_MTP): the trunk head of an MTP pass is the GEMM + k_topk_partial
-// of every column (as ma_emit_gemm); this turns the T columns of one agent (col0 ..) into the argmax keys
-// k_spec_amax reads (bestc[c] = (orderable logit << 32) | (0xffffffff - id)), with k_mb_accept_t's rule: the best
-// chunk candidate, ties to the lower id. grid 1, block 32
-extern "C" __global__ void k_mtp_bestc(State *st, const float2 *cand, int col0, int T, int NB, int K) {
-    int c = threadIdx.x;
-    if (c >= T) return;
-    float best = -3e38f; uint32_t bi = 0xffffffffu;
-    for (int b = 0; b < NB; b++) {
-        float2 v = cand[((size_t)(col0 + c) * NB + b) * K];
-        uint32_t id = __float_as_uint(v.y);
-        if (v.x > best || (v.x == best && id < bi)) { best = v.x; bi = id; }
-    }
-    uint32_t u = __float_as_uint(best);
-    u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
-    st->bestc[c] = ((unsigned long long)u << 32) | (0xffffffffu - bi);
-}

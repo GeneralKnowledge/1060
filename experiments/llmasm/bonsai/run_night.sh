@@ -27,7 +27,6 @@
 #   cksplit   ck_split_probe.py: plain server checkpoint pass boundaries vs none, near-tie or genuine at the split (~5 min)
 #   widesplit wide_split_probe.py: 8/16-agent id differences vs alone, near-tie or genuine (forced-token decode pass at
 #             width 1 vs width N); a later "modes" part then lets 8/16 agents count                         (~10 min)
-#   agentmtp  run_agent_mtp.sh: one-draft MTP per agent (BONSAI_AGENT_MTP=1) vs plain agents, 1-3 agents (multi-agent) (~10-15 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
 #   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
@@ -94,7 +93,6 @@ for p in $PARTS; do
               part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm ${MODES_AGENT_ENV:+--agent-env $MODES_AGENT_ENV} $SOK" bash ./run_autotune.sh ;;
     httpsplit) part httpsplit 20 python3 ./http_split_check.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     cksplit)  part cksplit 15 python3 ./ck_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
-    agentmtp) part agentmtp 25 bash ./run_agent_mtp.sh ;;
     join)     part join 30 bash ./run_join.sh ;;
     fuse)     part fuse 25 bash ./run_fuse.sh ;;
     prof)     part prof 35 bash ./run_prof.sh ;;
@@ -121,7 +119,6 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30
   echo; echo "-- cksplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/cksplit.log" 2>/dev/null
-  echo; echo "-- agentmtp (-> multi-agent thread)"; sed -n '/== summary/,$p' "$OUT/agentmtp.log" 2>/dev/null | head -40; grep -E "^(CHECK|RESULT)" "$OUT/agentmtp.log" 2>/dev/null
   echo; echo "-- join (tail 40 -> multi-agent thread)"; tail -40 "$OUT/join.log" 2>/dev/null
   echo; echo "-- prof (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prof.log" 2>/dev/null
   echo; echo "-- prefix (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prefix.log" 2>/dev/null
@@ -132,3 +129,4 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
 } > "$OUT/SUMMARY.txt"
 echo; cat "$OUT/SUMMARY.txt"
 case "${SUM[*]}" in *FAIL*|*TIMEOUT*|*unknown*) echo "RESULT: FAIL (see parts above)";; *) echo "RESULT: PASS (all parts)";; esac
+

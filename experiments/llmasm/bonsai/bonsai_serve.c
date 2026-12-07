@@ -377,6 +377,7 @@ static void emit_trunk(u32 Tc) {
 // MTP layer. sg 0: the Tc columns, pairs (h_c, token after column c), MTP KV at pos + c; kv_only stops
 // after the KV write (prompt passes). sg 1 (chain): one column, (MTP hidden of the last accepted
 // column, draft 1) at the new pos.
+static int EM_CHAIN;   // the tail being emitted runs the chained draft step (default ND == 2)
 static void emit_mtp(int sg, u32 Tc, int kv_only) {
     u64 tokp = sg ? st_va + offsetof(struct State, vtok) + 4 : st_va + offsetof(struct State, nxt), hp = sg ? hc : (kv_only ? hnT : hT);
     params_t p;
@@ -402,7 +403,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     q8prep(bigT, 2 * F, 0, F, 1, Tc);
     gemv8("add", MT.down, xm, Tc);
     prepc(xm, D, MT.shn, D, 0, Tc);   // MTP hidden = shared_head_norm(x) -> hnT, then the trunk's (folded) head
-    if (!sg && ND == 2) kcopy(hnT, hmT, (u64)Tc * D * 4);
+    if (!sg && EM_CHAIN) kcopy(hnT, hmT, (u64)Tc * D * 4);
     if (!sg && MTP_PICK && Tc > 1) {   // draft head for the column that will be accepted only (tune_kernels.cuh k_pick_q)
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, xqT); P_u64(&p, xfT); P_u32(&p, D); P_u32(&p, Tc); LA("k_pick_q", 1, 1, 256, 0, &p);
         gemvch("argm", OUTD, st_va, 1, TW_DRAFT);
@@ -414,11 +415,19 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); LA("k_sv_draft2", 1, 1, 32, 0, &p); }
 }
 
+static void emit_tail(u32 Tc, int chain);
 // ---- pushbuffer segments ----
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
 static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+// BONSAI_ND_ADAPT=1 (greedy passes, needs ND 2): each pass runs 1 or 2 drafts, picked by the host from the recent draft
+// acceptance (an EMA of "draft accepted, given the earlier drafts were"): 2 drafts while it is >= BONSAI_ND_HI
+// (default 0.85, the break-even of the measured T=2 / T=3 pass times, 23.5 / 32.3 ms), back to 1 below BONSAI_ND_LO
+// (0.78). The tail of a pass drafts for the next one, so the choice for pass p+1 is made before pass p is submitted.
+// Output identical by construction (the trunk verifies every draft); only the drafts tried per pass change.
+static int ND_ADAPT; static double NDA_HI = 0.85, NDA_LO = 0.78, NDA_EMA = 0.80, NDA_A = 0.125;
+static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
 static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
@@ -437,6 +446,18 @@ static void sem_submit_wait(const char *what) {
         if (dt > 60.0) nvp_wait(SEM, SEQ, 0.0, what);   // reports the timeout and exits
         if (dt > 2e-4) usleep(50);
     }
+}
+// decode tail: MTP over the Tc columns (draft 1 for the next pass), optionally the chained step (draft 2), accept
+static void emit_tail(u32 Tc, int chain) {
+    params_t p;
+    if (MTP) {
+        EM_CHAIN = chain;
+        kcopy(hnT, hT, (u64)Tc * D * 4);
+        emit_mtp(0, Tc, 0);
+        if (chain) emit_mtp(1, 1, 0);
+        if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, -1); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // pending iff the draft was accepted
+        EM_CHAIN = ND == 2;
+    } else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p); }
 }
 static void build_segments(void) {
     PB.n = SEMR + 64; QP.used = 0;
@@ -490,14 +511,19 @@ static void build_segments(void) {
     S_TAKE = seg_begin();
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, T); LA("k_sv_take", 1, 1, 32, 0, &p);
     seg_end(&S_TAKE);
-    r0 = sv_n; S_TAIL = seg_begin();
-    if (MTP) {
-        kcopy(hnT, hT, (u64)T * D * 4);
-        emit_mtp(0, T, 0);
-        if (ND == 2) emit_mtp(1, 1, 0);
-        if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, -1); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // pending iff the draft was accepted
-    } else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, T); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p); }
-    seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
+    r0 = sv_n; S_TAIL = seg_begin(); emit_tail(T, ND == 2); seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
+    if (ND_ADAPT) {   // the other greedy pass shapes: T = 2 trunk + head, and the tails with / without the chained draft
+        S_TRUNK2 = seg_begin(); emit_trunk(2); seg_end(&S_TRUNK2);
+        S_HEADG2 = seg_begin();
+        gemvch("arg", OUT, st_va, 2, TW_HEAD);
+        p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 2); LA("k_spec_amax", 1, 1, 32, 0, &p);
+        seg_end(&S_HEADG2);
+        for (u32 t = 2; t <= 3; t++)
+            for (int c = 0; c < 2; c++) {
+                if (t == 3 && c == 1) { S_TAILV[1][1] = S_TAIL; continue; }
+                S_TAILV[t - 2][c] = seg_begin(); emit_tail(t, c); seg_end(&S_TAILV[t - 2][c]);
+            }
+    }
     if (sv_n >= 0) {   // timestamp releases for the profile: one per launch of the largest segment, + 1
         int mx = 0; for (int i = 0; i < pr_n; i++) if (pr_seg[i][1] - pr_seg[i][0] > mx) mx = pr_seg[i][1] - pr_seg[i][0];
         pr_ts = nvp_sys(((u64)(mx + 2) * 16 + 4095) & ~4095ull); pr_ts_va = (u64)(uintptr_t)pr_ts;
@@ -682,14 +708,20 @@ static void cmd_gen(char *args) {
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
         ck_after_pass(pb, live_n, rb);
     }
-    u32 ngen = 0, passes = 0, drafted = 0, accepted = 0; const char *reason = "length";
+    u32 ngen = 0, passes = 0, drafted = 0, accepted = 0, n_t3 = 0; const char *reason = "length";
     static char obuf[1 << 16];
+    // ND_ADAPT: this pass's column count, and whether its tail drafts a second token (= the next pass runs 3 columns).
+    // The first decode pass has no real drafts yet (the prompt passes leave none), so it runs 2 columns.
+    int ada = ND_ADAPT && mode == 'G'; u32 Tp = ada ? 2 : T; int want2 = 0;
+    if (ada) { NDA_EMA = 0.80; want2 = 0; }
     for (;;) {
-        if (live_n + T + 1 > MAXCTX) { reason = "length"; break; }
+        if (live_n + Tp + 1 > MAXCTX) { reason = "length"; break; }
         u32 pb = live_n, rb = ring;
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
-        if (mode == 'G') {
+        if (ada) {
+            sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); sem_submit_wait("decode pass");
+        } else if (mode == 'G') {
             sub(S_TRUNK); sub(S_HEADG); sub(S_TAIL); sem_submit_wait("decode pass");
         } else {
             sub(S_TRUNK); sub(S_HEADS); sem_submit_wait("sampled pass (head)");
@@ -736,7 +768,15 @@ static void cmd_gen(char *args) {
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
         ck_after_pass(pb, live_n, rb);
         if (!t_first) t_first = now_s();
-        if (pb >= np) { drafted += T - 1; accepted += k - 1; }
+        if (pb >= np) { drafted += Tp - 1; accepted += k - 1; }
+        if (ada) {   // update the acceptance EMA from this pass's drafts (draft c is seen only if drafts < c were accepted)
+            if (pb >= np) {
+                n_t3 += Tp == 3;
+                for (u32 c = 1; c < Tp && c <= k; c++) NDA_EMA += NDA_A * ((k > c ? 1.0 : 0.0) - NDA_EMA);
+            }
+            Tp = want2 ? 3 : 2;   // the tail just run drafted for this many columns
+            if (!want2 && NDA_EMA >= NDA_HI) want2 = 1; else if (want2 && NDA_EMA < NDA_LO) want2 = 0;
+        }
         // generated tokens: column c's pick is the token at position pb + c + 1
         int o = snprintf(obuf, sizeof obuf, "T"); int stop = 0; u32 c_last = 0;
         for (u32 c = 0; c < k; c++) {
@@ -756,6 +796,7 @@ static void cmd_gen(char *args) {
     double t1 = now_s();
     if (!t_first) t_first = t1;
     // ms to the first token (prompt passes + first decode pass), then the rest
+    if (ada) printf("[serve] adaptive drafts: %u of %u passes with 2 drafts, acceptance EMA %.3f\n", n_t3, passes, NDA_EMA);
     printf("DONE %u %s %u %.3f %.3f %u %u %u %u\n", ngen, reason, np - pre0, (t_first - t0) * 1e3, (t1 - t_first) * 1e3, passes, drafted, accepted, live_n);
     fflush(stdout);
 }
@@ -885,7 +926,7 @@ int main(int argc, char **argv) {
     PBMEM = nvp_vram_mapped(4u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (4u << 20) / 4);
     {   // agent mode (multi_agent.h) holds up to 16 prefill passes + 21 lockstep passes + room for a fused pass built
         // at run time: 24 MiB of QMDs
-        u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : 8u << 20;
+        u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_ND_ADAPT") && atoi(getenv("BONSAI_ND_ADAPT")) ? 12u << 20 : 8u << 20;
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -955,6 +996,13 @@ int main(int argc, char **argv) {
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;
+    ND_ADAPT = MTP ? opt_env("BONSAI_ND_ADAPT", 0) : 0;
+    if (ND_ADAPT) {
+        if (ND != 2 || PM) DIE("BONSAI_ND_ADAPT=1: needs BONSAI_ND=2 and the multi-slot ring (not the 27B one-slot path)");
+        if (getenv("BONSAI_ND_HI")) NDA_HI = atof(getenv("BONSAI_ND_HI"));
+        if (getenv("BONSAI_ND_LO")) NDA_LO = atof(getenv("BONSAI_ND_LO"));
+        printf("[serve] adaptive drafts: 2 drafts while acceptance >= %.2f, 1 below %.2f\n", NDA_HI, NDA_LO);
+    }
     if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
     OUTD = OUT;
     if (MTP) mtp_upload(mtp_path);

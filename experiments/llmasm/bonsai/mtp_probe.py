@@ -77,13 +77,13 @@ def cmd_ours(a):
         r = one(a.url, p, GEN_SHORT, 600); r.update(depth="short", prompt=i); out.append(r)
     tok = serve.Tokenizer(serve.gguf_meta(a.model))
     nonce = f"mtpprobe-{time.time_ns() % 1000003}"
-    for target in (() if a.short_only else (16000, 30000)):
+    for target in (() if a.short_only else [int(x) for x in a.long.split(",") if x]):
         notes = filler_text(tok, target, nonce)   # same nonce: the 30K text starts with the 16K text
         content = notes + "\n\nNow go through the notes in order and restate each one in a full sentence of your own."
         r = one(a.url, content, GEN_LONG, 1800); r.update(depth=target); out.append(r)
     with open(a.out, "a") as f:
         for r in out:
-            r.update(kind="ours", label=a.label)
+            r.update(kind="ours", label=a.label, round=a.round)
             f.write(json.dumps(r) + "\n")
     for r in out:
         tm = r["timings"]
@@ -217,6 +217,50 @@ def report(a):
     return 0
 
 
+def abreport(a):
+    """A/B of adaptive drafts (BONSAI_ND_ADAPT) vs fixed ND 1 / 2: decode tok/s per prompt group (median over rounds of
+    the group's pooled rate), acceptance, and exact-text check against --ref."""
+    rows = [json.loads(l) for l in open(a.jsonl) if l.strip() and json.loads(l).get("kind") == "ours"]
+    labels = sorted({r["label"] for r in rows}, key=lambda x: (x != a.ref, x))
+    groups = []
+    for r in rows:
+        g = "short" if r["depth"] == "short" else str(r["depth"])
+        if g not in groups:
+            groups.append(g)
+    print("# Adaptive drafts A/B\n\n| prompts | " + " | ".join(labels) + " |\n|---|" + "---|" * len(labels))
+    med = {}
+    for g in groups:
+        cells = []
+        for lab in labels:
+            per_round = []
+            acc = dr = 0
+            for rd in sorted({r.get("round", 1) for r in rows}):
+                rs = [r for r in rows if r["label"] == lab and r.get("round", 1) == rd and ("short" if r["depth"] == "short" else str(r["depth"])) == g]
+                n = sum(max((r["timings"].get("predicted_n") or 0) - 1, 0) for r in rs)
+                ms = sum(r["timings"].get("predicted_ms") or 0 for r in rs)
+                acc += sum(r["timings"].get("draft_n_accepted") or 0 for r in rs); dr += sum(r["timings"].get("draft_n") or 0 for r in rs)
+                if ms:
+                    per_round.append(n / ms * 1e3)
+            m = statistics.median(per_round) if per_round else 0
+            med[(g, lab)] = m
+            cells.append(f"{m:.1f} ({acc}/{dr})" + (f" {m / med[(g, a.ref)]:.3f}x" if lab != a.ref and med.get((g, a.ref)) else ""))
+        print(f"| {g} | " + " | ".join(cells) + " |")
+    # exact texts vs ref (same round, prompt, depth)
+    key = lambda r: (r.get("round", 1), r["depth"], r.get("prompt"))
+    ref = {key(r): r.get("text") for r in rows if r["label"] == a.ref}
+    print()
+    bad = 0
+    for lab in labels:
+        if lab == a.ref:
+            continue
+        rs = [r for r in rows if r["label"] == lab and key(r) in ref]
+        same = sum(r.get("text") == ref[key(r)] for r in rs)
+        bad += len(rs) - same
+        print(f"{lab} vs {a.ref}: {same}/{len(rs)} texts identical")
+    print("\nRESULT: " + ("EXACT" if not bad else f"{bad} texts differ"))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -224,9 +268,12 @@ def main():
     o = sp.add_parser("ours"); o.add_argument("--url", required=True); o.add_argument("--label", required=True)
     o.add_argument("--model", required=True); o.add_argument("--out", required=True)
     o.add_argument("--short-only", action="store_true")
+    o.add_argument("--long", default="16000,30000", help="long prompt sizes (comma list)")
+    o.add_argument("--round", type=int, default=1)
+    b = sp.add_parser("abreport"); b.add_argument("jsonl"); b.add_argument("--ref", default="ours-nd1")
     r = sp.add_parser("report"); r.add_argument("jsonl"); r.add_argument("--draft-log", default="")
     a = ap.parse_args()
-    return {"fork": cmd_fork, "ours": cmd_ours, "report": report}[a.cmd](a)
+    return {"fork": cmd_fork, "ours": cmd_ours, "report": report, "abreport": abreport}[a.cmd](a)
 
 
 if __name__ == "__main__":

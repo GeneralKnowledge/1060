@@ -105,8 +105,6 @@ for p in $PARTS; do
     ppcompare) part ppcompare 20 bash ./run_ppcompare.sh ;;
     agentpf)  M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # agent mode PF_DELTA 4 / PF_ATT 3 (jwfxb5 5dd2010) vs 2/2: ids + cold TTFT
               part agentpf 30 env BONSAI_AGENT_CKPT=0 BONSAI_PREFIX_SLOTS=0 bash -c "echo '== v2/v2 reference'; BONSAI_PF_DELTA=2 BONSAI_PF_ATT=2 python3 ./join_bench.py --model '$M' --agents 16 --ctx 4096 --scenarios cold,burst --configs 'chunk 16 each,fused + 150ms' --dump-ids /tmp/jv2.json && echo '== new defaults (4/3) vs reference' && python3 ./join_bench.py --model '$M' --agents 16 --ctx 4096 --scenarios cold,burst --configs 'chunk 16 each,fused + 150ms' --ref-ids /tmp/jv2.json" ;;
-    topup)    M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # jwfxb5 f078721 BONSAI_AGENT_FUSE_TOPUP at 8 agents
-              part topup 20 env BONSAI_AGENT_CKPT=0 BONSAI_PREFIX_SLOTS=0 python3 ./join_bench.py --model "$M" --agents 8 --ctx 4096 --scenarios staggered,burst --configs "chunk 16 each,fused + 150ms,fused+150 topup" ;;
     widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     modes)    # 8/16 agents count when this run's widesplit part found near-ties only
               SOK=; grep -q "^RESULT: PASS" "$OUT/widesplit.log" 2>/dev/null && SOK="--agent-split-ok $(grep -o '^SPLIT SUMMARY [0-9]*' "$OUT/widesplit.log" | awk '{print $3}' | paste -sd,)"
@@ -142,7 +140,6 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- serve (ENGINE_ONLY: engine id checks + fp32 arbiter)"; d2=$(ls -td "$HERE"/serve_runs/*-engine/ 2>/dev/null | head -1); [ -n "$d2" ] && cat "$d2/SUMMARY.txt" 2>/dev/null | head -60
   echo; echo "-- ppcompare (fork pp512 vs our 16-token pass at ~4K)"; grep -vE "^\s*$" "$OUT/ppcompare.log" 2>/dev/null | tail -60
   echo; echo "-- agentpf (-> multi-agent thread)"; grep -E "^==|CHECK|RESULT" "$OUT/agentpf.log" 2>/dev/null; tail -160 "$OUT/agentpf.log" 2>/dev/null
-  echo; echo "-- topup (-> multi-agent thread)"; grep -E "CHECK|RESULT" "$OUT/topup.log" 2>/dev/null; tail -60 "$OUT/topup.log" 2>/dev/null
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30

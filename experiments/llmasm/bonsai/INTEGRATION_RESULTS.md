@@ -1,4 +1,4 @@
-# Integration results (PR #28, branch claude/project-thread-gkdu7e), current as of 2026-12-07 13:30Z
+# Integration results (PR #28, branch claude/project-thread-gkdu7e), current as of 2026-12-07 14:25Z
 
 GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer) unless stated. Every number
 below was measured on the laptop (run directory and commit given). Nothing is estimated unless marked **projected**.
@@ -61,20 +61,35 @@ Where each row comes from:
 | 16 x 8192 | paged (--paged-configs) | 52608 (3288) | 221.3 | ~13.8 | near-tie (accepted) | | **no** |
 | 8 x 32768 | paged (--paged-configs) | 78688 (9836) | 176.7 | ~22 | near-tie (accepted) | ~8.9 s | yes |
 
-Longest pause of a running conversation during a join: 0.06-0.18 s in every row. The rows were also measured with a
-300 ms join budget; it changed nothing (within 0.3%). A single joiner rides in the fused passes, which carry 16 - w
-prompt tokens each, so the budget only affects the other joiners. The next run tries `BONSAI_AGENT_FUSE=0` as the
-join variant instead (0676f1f).
+Longest pause of a running conversation during a join: 0.06-0.18 s in every row. A 300 ms join budget changed
+nothing (within 0.3%): a single joiner rides in the fused passes, which carry 16 - w prompt tokens each, and the
+budget only affects the other joiners.
+
+Join variant `BONSAI_AGENT_FUSE=0` (separate 16-token prompt passes under the 150 ms budget). Measured in job 24
+(41a4c50, `night_runs/20261207T1355Z`, 0 Xid), capacity-eligible rows only:
+
+| agents x ctx | K/V | total tok/s | ids vs one agent | join TTFT (4K) | running agents before -> during join | longest pause |
+|---|---|---:|---|---:|---|---:|
+| 2 x 44032 | contiguous | 96.1 | **exact** | 4.3 s | 58.5 -> 11.2 | 0.13 s |
+| 3 x 28160 | contiguous | 112.3 | **exact** | 4.51 s | 49.3 -> 10.7 | |
+| 4 x 20480 | contiguous | 111.5 | **exact** | 4.85 s | 38.2 -> 10.0 | |
+| 8 x 8704 | contiguous | 176.9 | near-tie (GEMM trunk) | 5.5 s | 23.4 -> 8.8 | 0.15 s |
+| 8 x 32768 | paged | 176.2 | near-tie (GEMM trunk) | 5.51 s | 23.2 -> 8.8 | |
+
+Same totals, exact output at 2-4 agents, joins 35-40% faster. The cost: running conversations slow further while
+someone joins (9-11 tok/s instead of 16-21).
 
 **Throughput potential:** 220 tok/s total with 16 agents. That is a capacity figure for batch work. It does not by
 itself make 16 agents suitable for interactive use (section 4).
 
-**Picks (live profile, job 21):**
+**Picks (live profile, job 24):**
 - single = one conversation, ctx 65536.
 - throughput = 16 x 16384 paged (most total decode).
-- **interactive = 3 agents x 28160.** The rule requires per-agent steady decode >= 12 tok/s, join TTFT <= 8 s for a
-  4096-token prompt, longest pause <= 3 s, and (paged) pool / agents >= 8192. Both 8-agent rows fail the 8 s join
-  (8.9 s), and every 16-agent row fails the capacity rule.
+- **interactive = 8 x 32768 paged with `BONSAI_AGENT_FUSE=0` joins.** The rule requires per-agent steady decode
+  >= 12 tok/s, join TTFT <= 8 s for a 4096-token prompt, longest pause <= 3 s, and (paged) pool / agents >= 8192.
+  Within 2% of the best total, the picker prefers more context per agent, so 8 x 32768 paged beats 8 x 8704
+  contiguous. (Job 21, with fused joins only, picked 3 x 28160 because both 8-agent rows joined in 8.9 s.)
+  Section 4 shows the trade-off this hides: on 8 x 32K a 26K-token prompt can hold short newcomers for ~2 min.
 
 **What the 8K rule guarantees:** it is an admission/capacity bound, not a promise that each conversation always has
 8K of resident K/V without waiting. With paged K/V a request reserves prompt + max_tokens blocks when it starts.
@@ -141,7 +156,18 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
 
 ## 7. Open
 
-- Interactive mode with `BONSAI_AGENT_FUSE=0` joins (0676f1f): whether 8 agents then meet the 8 s join.
-- Summarisation test (8 agents x 3.7K prompts at once): fork 94 s vs ours 124 s. `run_ppcompare.sh` measures the
-  fork's pp512 at 4K depth against our 16-token pass split by kernel, to check how much of the gap is GEMM speed.
+- Interactive layout: 8 x 32K paged (picked) vs 8 x 8704 contiguous, given section 4's S2 result (user decision).
+- Summarisation test (8 agents x 3.7K prompts at once: fork 94 s vs ours 124 s). Measured in job 24 (run_ppcompare.sh):
+
+  | | prompt rate at ~4K depth |
+  |---|---:|
+  | Fork llama-bench pp512 (512-token batches): depth 0 / depth 4096 | 330.4 / 292.7 tok/s |
+  | Ours, one conversation (defaults): 16-token pass at ~4K = 51.83 ms (GEMM 39.48, attention 7.27, DeltaNet+conv 3.04, prep 2.01) | 309 tok/s (TTFT 4059 tokens 12.35 s) |
+  | Ours, agent engine's prefill kernels (PF_SCALE 32, PF_ATT 2, PF_DELTA 2): pass 60.45 ms (GEMM 44.09, attention 8.67, DeltaNet 5.75, prep 1.90) | 265 tok/s (TTFT 14.50 s) |
+
+  Our single-conversation prefill already matches or beats the fork's 512-token batches at this depth. The agent
+  engine still runs the older prefill kernels (its fused passes need PF_DELTA 2 / PF_ATT 2, and it keeps per-32
+  scales), which cost 17% per pass. 29.6K prompt tokens at 265 tok/s is ~112 s of the 124 s; at 309 tok/s it would be
+  ~96 s, close to the fork's 94 s. So the gap is mostly the agent mode's kernel set, not GEMM speed. Next step
+  (multi-agent thread): fused passes with PF_DELTA 4 / PF_ATT 3 / per-64 scales.
 - 30K TTFT with all current prefill defaults.

@@ -156,6 +156,10 @@ static u32 MA_SRF;
 // its chunks of 16 - w tokens do not leave a short remainder pass at every 16-position boundary. Prefill math is per
 // position (fused passes already cut windows into arbitrary even chunks), so ids are the same.
 static u32 MA_FUSE_WIN = 1;
+// BONSAI_AGENT_FUSE_MIN n (command AFUSEMIN n; 1 = default): a fused window starts only while at least n agents generate;
+// below that joiners get the separate passes + budget (2026-12-07 modes run: FUSE=0 joins 35-40% faster at 2-4 agents).
+// A window already started finishes fused. Scheduling only, same ids.
+static int MA_FUSE_MIN = 1;
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -753,12 +757,15 @@ static void ma_command(char *ln) {
         }
         if (!strncmp(q, "fifo", 4)) MA_FIFO = 1; else if (!strncmp(q, "each", 4)) MA_FIFO = 0;
         printf("OK chunk %u %s auto %.0f ms (prefill pass %.1f ms)\n", MA_CHUNK, MA_FIFO ? "fifo" : "each", MA_CHUNK_MS, pf_ms_ema); fflush(stdout);
-    } else if (!strncmp(ln, "AFUSE", 5) && strncmp(ln, "AFUSEWIN", 8)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
+    } else if (!strncmp(ln, "AFUSE", 5) && strncmp(ln, "AFUSEWIN", 8) && strncmp(ln, "AFUSEMIN", 8)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
         int v = ln[5] ? atoi(ln + 5) : -1;
         if (v == 0 || v == 1) { if (v && !DYN_QP) printf("ERR fused passes unavailable\n"); else MA_FUSE = v; }
         if (v != 0 && v != 1 && ln[5]) printf("ERR AFUSE 0|1\n");
         printf("OK fuse %d %llu %llu %.1f\n", MA_FUSE, (unsigned long long)fu_passes, (unsigned long long)fu_tok, fu_ms);
         fflush(stdout);
+    } else if (!strncmp(ln, "AFUSEMIN", 8)) {   // AFUSEMIN n: fused passes only with at least n generating agents
+        if (ln[8]) { int v = atoi(ln + 8); if (v >= 1 && v <= MA_MAX + 1) MA_FUSE_MIN = v; else printf("ERR AFUSEMIN 1..%d\n", MA_MAX + 1); }
+        printf("OK fusemin %d\n", MA_FUSE_MIN); fflush(stdout);
     } else if (!strncmp(ln, "AFUSEWIN", 8)) {   // AFUSEWIN n: fused windows of n prefill passes
         if (ln[8]) { int v = atoi(ln + 8); if (v >= 1 && v <= 4096) MA_FUSE_WIN = v; else printf("ERR AFUSEWIN 1..4096\n"); }
         printf("OK fusewin %u\n", MA_FUSE_WIN); fflush(stdout);
@@ -876,6 +883,7 @@ static int ma_main(void) {
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
+    MA_FUSE_MIN = opt_env("BONSAI_AGENT_FUSE_MIN", 1); if (MA_FUSE_MIN < 1) MA_FUSE_MIN = 1;
     MA_FUSE_WIN = opt_env("BONSAI_AGENT_FUSE_WIN", 1); if (MA_FUSE_WIN < 1) MA_FUSE_WIN = 1;
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
@@ -1035,7 +1043,7 @@ static int ma_main(void) {
                 int wa = -1; for (int a = 0; a < NA; a++) if (AG[a].wend && ma_needs_pf(&AG[a])) wa = a;
                 if (wa < 0) { int s = ma_next_joiner(NULL, 0); if (s >= 0) { P = &AG[s]; pa = s; } }
             }
-            if (P && (P->wend || (w >= 1 && w <= 14))) {
+            if (P && (P->wend || (w >= 1 && w >= MA_FUSE_MIN && w <= 14))) {
                 int f = w <= 14 ? w : 0;   // too wide to share a pass: finish the window on its own
                 ma_fused_pass(ag, f, P, pa);
                 fused = f;

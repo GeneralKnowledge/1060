@@ -55,7 +55,7 @@ start() {   # start <cfg> [ctx]: one server for a configuration
                    --spec-type draft-mtp --spec-draft-n-max ${cfg#fork-mtp} > "$log" 2>&1 & SP=$! ;;
     fork-np4)   GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MODEL" -ngl 99 -fa 1 -np 4 -c 32768 --jinja --host 127.0.0.1 --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-plain) python3 "$HERE/serve.py" --model "$MODEL" --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
-    ours-nd1|ours-nd2) python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd ${cfg#ours-nd} --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
+    ours-nd1|ours-nd2) BONSAI_ND_ADAPT=0 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd ${cfg#ours-nd} --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-agents4) python3 "$HERE/serve.py" --model "$MODEL" --profile off --agents 4 --agent-ctx 8192 --port $PORT > "$log" 2>&1 & SP=$! ;;
   esac
   local t0=$(date +%s.%N)

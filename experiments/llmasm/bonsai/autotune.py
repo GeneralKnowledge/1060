@@ -99,6 +99,7 @@ NOT_TUNED = {
     "NVP_GPU": "GPU index", "BONSAI_PTQ1_ADD": "bonsai_pascal only",
     "BONSAI_ADD_R": "bonsai_pascal decode only (bonsai_serve includes hetero_opts.h but its decode never reads it)",
     "BONSAI_MTP_Q4": "validated default (tune run 7: 4-bit MTP layer, ids exact); 0 = Q8 A/B only",
+    "BONSAI_ND_ADAPT": "validated default (2026-12-07 A/B, ids exact): drafts per pass 1<->2 from acceptance and pass times; makes BONSAI_ND moot unless 0",
     "BONSAI_AGENT_CKPT": "throughput mode: turn-boundary checkpoints (memory for reuse)",
     "BONSAI_AGENT_PICK_MS": "throughput mode: host-pick wait (sampled requests), not a greedy speed knob",
     "BONSAI_AGENT_GEMM_MIN": "agent engine: GEMM trunk from n agents (scale_bench crossover sets the default)",

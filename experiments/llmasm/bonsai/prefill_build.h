@@ -40,8 +40,8 @@ typedef struct {
     int att_ver;                                       // 2: k_attn_fl64[_h] (tiled, K/V read once per pass); 3: k_attn_fl64v[_h] (same, V via shared memory); else k_attn_split[_h]
     u64 kv_bt, kv_blk;                                 // != 0: paged K/V (multi_agent.h BONSAI_AGENT_PAGED): the sequence's block table
                                                        // (32-position blocks, kv_blk rows each); kcs / vcs = this layer's K / V in block 0
-    int pf_scale;                                      // LOSSY toggle BONSAI_PF_SCALE (tune thread 2026-12-07): 0 / 32 = one activation scale per
-                                                       // 32 (default); 64 / 4096 = per 64 / per 4096-chunk (k_prep_cols3c*), and the GEMM sums 64
+    int pf_scale;                                      // BONSAI_PF_SCALE (LOSSY, tune thread 2026-12-07; engines default 64 for Q2_0 by user decision, 32 for PTQ1_0): 0 / 32 = one activation scale per
+                                                       // 32; 64 / 4096 = per 64 / per 4096-chunk (k_prep_cols3c*), and the GEMM sums 64
                                                        // weights per scale (k_q2g16w4c) unless pf_scale_gemm32
     int pf_scale_gemm32;                               // 1: coarse scales but the per-32 GEMM (isolates the quantization change from the GEMM's order)
     int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused

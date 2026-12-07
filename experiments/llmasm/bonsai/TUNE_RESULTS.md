@@ -211,6 +211,31 @@ operations in v2's order, so it is bit-identical by construction.
 Now the default in `bonsai_serve` and `bonsai_pascal` (`BONSAI_PF_DELTA=2` reverts). Agent mode keeps v2: its fused
 prefill + decode pass requires it.
 
+## Prefill activation scales per 64 (run 12, LOSSY, default for the 9B by user decision)
+
+The prefill GEMM is issue-bound (run 10): per 32 weights it does 8 dp4a plus one scale step (FADD, 2 FFMA, scale loads).
+`BONSAI_PF_SCALE=64` quantizes the prompt activations with one int8 scale per 64 values (`k_prep_cols3c64`; the per-32 `xf`
+layout is kept, the pair shares d), so a 64-weight block (one weight scale) needs one scale step after 16 dp4a
+(`k_q2g16w4c`, 123 registers, 2 CTAs/SM). Decode keeps per-32 scales; only prompt processing changes. `run_pfscale.sh`,
+laptop 2026-12-07 09:47Z (cd077df), 27 min, all stages pass:
+
+| check | per 32 (old default) | per 64 |
+|---|---|---|
+| GEMM per matrix (q2_bench, 4 tensors) | 1 | 1.11-1.17x |
+| GEMM output RMS error vs fp32 activations | 1 | 1.17-1.20x |
+| TTFT 2K / 16K (3 interleaved rounds, paired medians) | 6.92 / 63.10 s | 6.28 / 58.11 s (1.102x / 1.086x) |
+| decode after the 2K / 16K prompts | | 1.001x |
+| prompt suite, greedy 48 tokens | | 9 / 13 exact, 4 near-tie (story, code, French, prose; gaps 0.005-0.041, logit diffs <= 0.071), 0 genuine |
+| MTP drafts accepted over the suite | 344 / 554 | 341 / 564 |
+| next-token KL vs the one-token path (yardstick), max over 16 prompts | 1.32e-3 | 1.17e-3; top-1 same 16 / 16 |
+| GSM8K first 50 / 10 code tasks (greedy) | 46 / 50, 10 / 10 | 46 / 50, 10 / 10; right/wrong changed on 0 items |
+
+"Decode short" read 0.908x: the story prompt splits at generated token 3 (a 0.005-0.015 near-tie), so that measurement
+decodes a different text with different MTP acceptance; decode after the long prompts is unchanged. User decision
+(2026-12-07 10:23Z): per 64 is the default for Q2_0 models in `bonsai_serve` and `bonsai_pascal`; `BONSAI_PF_SCALE=32` reverts.
+PTQ1_0 (27B) stays per 32 (its GEMM and quality were not evaluated); agent mode keeps per 32 (its own prefill set-up). The
+independent server-vs-reference validation (serve_check) has not been rerun with this default; both engines change together.
+
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 
 This was one cold measurement per configuration, run old then new; decode was the median of 3. It agrees with the interleaved run to within 0.5%.

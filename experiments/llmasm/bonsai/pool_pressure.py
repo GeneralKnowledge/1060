@@ -194,6 +194,14 @@ def s1(R, a):
     per = [sum(1 for t in R.gen[i] if t0 <= t <= t1) for i in range(R.n)]
     w, still = waits(R, t0, t1)
     kv = [k for k in R.kv[k0:] if k[2] > 0]   # contiguous K/V: AKV reports no pool
+    # the per-agent share (pool / agents) is an admission/capacity bound, not resident K/V: count waits of requests
+    # whose whole reservation (prompt + gen) was within that share
+    share = R.pool[1] // R.n if R.pool else None
+    wsets = [(t, ag) for t, k, ag in R.events if k == "wait" and t0 <= t <= t1]
+    def req_at(ag, t):
+        c = [r for r in recs if r["agent"] == ag and r["t"] <= t + 1.0]
+        return max(c, key=lambda r: r["t"]) if c else None
+    within = sum(1 for t, ag in wsets if share and (lambda r: r and r["prompt"] + a.gen <= share)(req_at(ag, t)))
     res = {"seconds": round(t1 - t0), "turns": len(recs), "ttft_p50": pct(tt, 50), "ttft_p95": pct(tt, 95), "ttft_max": pct(tt, 100),
            "decode_tok_s": round(sum(per) / (t1 - t0), 1), "tokens_min": min(per), "tokens_max": max(per), "jain": jain(per),
            "max_gap_s": gaps(R, recs, t0, t1), "waited": len(w) + still, "wait_p95_s": pct(w, 95), "wait_max_s": pct(w, 100),
@@ -202,7 +210,7 @@ def s1(R, a):
            "reclaimed": (kv[-1][4] - kv[0][4]) if kv else None,
            "reuse": {k: sum(1 for r in recs if r["kind"] == k) for k in sorted({r["kind"] for r in recs})},
            "ttft_after_reclaim_max": pct([r["ttft"] for r in recs if r["kind"] == "none" and r["prompt"] > a.turn_tokens + 64 and "ttft" in r], 100),
-           "longest_history": max(len(h) for h in hist.values())}
+           "longest_history": max(len(h) for h in hist.values()), "share_tokens": share, "waits_within_share": within}
     log(f"    {res}")
     if kv:
         step = max(1, len(kv) // 12)

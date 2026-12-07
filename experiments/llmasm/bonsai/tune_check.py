@@ -287,8 +287,9 @@ def main():
         pprompts = {2048: LP}
         for n in plens[1:]:
             pprompts[n] = notes_prompt(a.model, n)
-        print(f"== P. prep chain vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
-        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PREP_CHAIN="1")}, plens, pprompts, P, summary, label="prep chain: ")
+        for v in ("1", "2"):   # 2 = without the L2 weight prefetch
+            print(f"== P. prep chain {v} vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
+            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PREP_CHAIN=v)}, plens, pprompts, P, summary, label=f"prep chain {v}: ")
 
     if "V" in a.phases:   # prefill attention: V rows through shared memory (k_attn_fl64v*) vs defaults; long prompts matter
         plens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]

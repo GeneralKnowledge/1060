@@ -70,6 +70,43 @@ FACTS = [
     ("moral: honesty pays", [r"honest"]),
 ]
 
+# Long-context reading check: 20 short questions about the story, asked after the whole text in one prompt.
+QA = [
+    ("What was Piedro's father's trade?", [r"fisher"]),
+    ("What was Francisco's father's trade?", [r"garden"]),
+    ("What did Francisco show the customer about the melon he was selling?", [r"bruis"]),
+    ("What was the name of the English servant?", [r"arthur"]),
+    ("What did Piedro's board promise free with the sugar-plums?", [r"almond"]),
+    ("Who exposed Piedro's sugar-plum measure?", [r"carlo"]),
+    ("What tool did he use to expose it?", [r"rule"]),
+    ("What was wrong with Piedro's measure?", [r"false bottom|quarter|shallow|less|not as deep|three.quarter"]),
+    ("What was the name of Carlo's little sister?", [r"rosetta"]),
+    ("How did she recognise her piece of wood?", [r"notch"]),
+    ("In whose shop was her wood found?", [r"baker"]),
+    ("What was the name of the English gentleman Arthur served?", [r"\blee\b"]),
+    ("Which artist taught Francisco to draw ancient ornaments?", [r"camillo"]),
+    ("Which buried ancient city did Francisco visit to draw?", [r"herculaneum"]),
+    ("What did Piedro steal from the lady whose carriage overturned?", [r"diamond"]),
+    ("Who was that lady?", [r"flora"]),
+    ("What dangerous things did Francisco carry out of the count's villa, and in what?", [r"gunpowder|firework|rocket"], [r"water|bucket"]),
+    ("To whom did Piedro confess?", [r"firework"]),
+    ("How long was Piedro's prison sentence?", [r"twelve|12|a year|one year"]),
+    ("What saint's image did Piedro wear round his neck?", [r"januarius"]),
+]
+QA_PROMPT = ("Here is a complete story.\n\n<story>\n{text}\n</story>\n\nAnswer each question from the story in a few "
+             "words. Number your answers 1 to {n}, one per line.\n\n{qs}")
+QA_MAX = 500
+
+
+def qa_grade(text):
+    ans = {}
+    for ln in text.splitlines():
+        m = re.match(r"\s*\**\s*(\d{1,2})[.):]\**\s*(.*)", ln)
+        if m and 1 <= int(m.group(1)) <= len(QA) and int(m.group(1)) not in ans:
+            ans[int(m.group(1))] = m.group(2).lower()
+    return [bool(i + 1 in ans and all(any(re.search(p, ans[i + 1]) for p in g) for g in groups))
+            for i, (q, *groups) in enumerate(QA)]
+
 
 def load_text():
     with open(TEXT) as f:
@@ -137,6 +174,10 @@ def cmd_run(a):
     t0 = time.time(); calls = []
     if a.mode == "single":
         calls.append(stream(a.url, SINGLE_PROMPT.format(text=text), SINGLE_MAX, "single"))
+        final = calls[-1]
+    elif a.mode == "qa":
+        qs = "\n".join(f"{i + 1}. {q[0]}" for i, q in enumerate(QA))
+        calls.append(stream(a.url, QA_PROMPT.format(text=text, n=len(QA), qs=qs), QA_MAX, "qa"))
         final = calls[-1]
     else:
         parts = chunks(text, a.parts)
@@ -214,13 +255,23 @@ def cmd_report(a):
         out.append(f"| {lab} | {len(okr)}/{len(rs)} | {fmt(w)} | {fmt(med([r['final_ttft_from_start'] for r in okr if r.get('final_ttft_from_start')]))} | "
                    f"{fin['prompt_tokens']} | {fin['gen_tokens']} | {fmt(fin['gen_tokens'] / w if w else None)} | {mp} | "
                    f"{len(fin['final'].split())} | {'YES' if fin.get('final_cut') else 'no'}{(', ' + str(fin['maps_cut']) + ' parts cut') if fin.get('maps_cut') else ''} |")
-    out += ["\n## Fact checklist (automatic keyword coverage of 26 plot points; read SUMMARIES.md for the real judgement)\n",
-            "| plot point | " + " | ".join(labels) + " |", "|---|" + "---|" * len(labels)]
     firsts = {lab: next((r for r in recs if r["label"] == lab and r["ok"]), None) for lab in labels}
-    hits = {lab: facts(firsts[lab]["final"]) if firsts[lab] else [False] * len(FACTS) for lab in labels}
-    for i, (name, *_) in enumerate(FACTS):
-        out.append(f"| {name} | " + " | ".join("x" if hits[l][i] else "." for l in labels) + " |")
-    out.append("| **covered** | " + " | ".join(f"**{sum(hits[l])}/{len(FACTS)}**" for l in labels) + " |")
+    flabs = [l for l in labels if not (firsts[l] and firsts[l]["mode"] == "qa")]
+    if flabs:
+        out += ["\n## Fact checklist (automatic keyword coverage of 26 plot points; read SUMMARIES.md for the real judgement)\n",
+                "| plot point | " + " | ".join(flabs) + " |", "|---|" + "---|" * len(flabs)]
+        hits = {lab: facts(firsts[lab]["final"]) if firsts[lab] else [False] * len(FACTS) for lab in flabs}
+        for i, (name, *_) in enumerate(FACTS):
+            out.append(f"| {name} | " + " | ".join("x" if hits[l][i] else "." for l in flabs) + " |")
+        out.append("| **covered** | " + " | ".join(f"**{sum(hits[l])}/{len(FACTS)}**" for l in flabs) + " |")
+    qlabs = [l for l in labels if firsts[l] and firsts[l]["mode"] == "qa"]
+    if qlabs:
+        out += ["\n## Reading questions (20 short answers after the whole story in one prompt)\n",
+                "| question | " + " | ".join(qlabs) + " |", "|---|" + "---|" * len(qlabs)]
+        qh = {l: qa_grade(firsts[l]["final"]) for l in qlabs}
+        for i, (q, *_) in enumerate(QA):
+            out.append(f"| {i + 1}. {q} | " + " | ".join("x" if qh[l][i] else "." for l in qlabs) + " |")
+        out.append("| **correct** | " + " | ".join(f"**{sum(qh[l])}/{len(QA)}**" for l in qlabs) + " |")
     out.append("\n## Same text across rounds (greedy: rounds should repeat)\n")
     for lab in labels:
         rs = [r for r in recs if r["label"] == lab and r["ok"]]
@@ -276,7 +327,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     r = sp.add_parser("run"); r.add_argument("--url", required=True); r.add_argument("--label", required=True)
-    r.add_argument("--mode", choices=["single", "split"], required=True); r.add_argument("--parts", type=int, default=8)
+    r.add_argument("--mode", choices=["single", "split", "qa"], required=True); r.add_argument("--parts", type=int, default=8)
     r.add_argument("--round", type=int, default=1); r.add_argument("--out", required=True)
     p = sp.add_parser("report"); p.add_argument("jsonl"); p.add_argument("--dir", default=None)
     s = sp.add_parser("stub"); s.add_argument("--port", type=int, default=8097)

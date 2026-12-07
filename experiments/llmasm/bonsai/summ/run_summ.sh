@@ -12,7 +12,9 @@
 #   fork-split8   fork llama-server -np 8: 8 parts summarised at once, then one reduce request
 #   ours-split8   serve.py --mode throughput (the profile's agent setup, e.g. 16 x 16K paged; else --agents 8):
 #                 the same 8-part split on our multi-agent engine
-# Env: MODEL, MTP, FORK (dir with llama-server), ROUNDS (2), PARTS (8), ONLY="cfg cfg", PORT (8099)
+# TASK=qa: instead of summaries, 20 short reading questions after the whole story (fork-single, ours-single,
+#   ours-s32; ~10 min with ROUNDS=1): a per-64 vs per-32 long-prompt check with more than one sample.
+# Env: TASK, MODEL, MTP, FORK (dir with llama-server), ROUNDS (2), PARTS (8), ONLY="cfg cfg", PORT (8099)
 set -o pipefail
 B="$(cd "$(dirname "$0")/.." && pwd)"; HERE="$B/summ"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
@@ -65,6 +67,7 @@ start() {
 }
 
 CFGS="fork-single fork-mtp ours-single ours-s32 fork-split$PARTS ours-split$PARTS"
+[ "$TASK" = qa ] && CFGS="fork-single ours-single ours-s32"   # TASK=qa: 20 reading questions after the whole story
 [ -n "$ONLY" ] && CFGS="$ONLY"
 read -ra C <<< "$CFGS"; N=${#C[@]}; FAILS=0
 for r in $(seq 1 $ROUNDS); do
@@ -74,7 +77,8 @@ for r in $(seq 1 $ROUNDS); do
     start $cfg || { FAILS=$((FAILS + 1)); continue; }
     case $cfg in
       *split*) python3 "$HERE/summ_bench.py" run --url $URL --label $cfg --mode split --parts $PARTS --round $r --out "$J" || FAILS=$((FAILS + 1)) ;;
-      *)       python3 "$HERE/summ_bench.py" run --url $URL --label $cfg --mode single --round $r --out "$J" || FAILS=$((FAILS + 1)) ;;
+      *)       [ "$TASK" = qa ] && { python3 "$HERE/summ_bench.py" run --url $URL --label $cfg-qa --mode qa --round $r --out "$J" || FAILS=$((FAILS + 1)); continue; }
+               python3 "$HERE/summ_bench.py" run --url $URL --label $cfg --mode single --round $r --out "$J" || FAILS=$((FAILS + 1)) ;;
     esac
   done
   stop

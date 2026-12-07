@@ -6,7 +6,7 @@
 #      8 agents generate 512 tokens while 8 join with 0.7-3K-token prompts (staggered, burst); chunk 16/32/64/128
 #      x each/fifo + fused; ids exact across configurations; aggregate tok/s incl. prompts, running agents'
 #      slowdown during joins, joiner TTFT, admission window, per-agent rates
-# Env: MODEL, GEN (128), LONG_GEN (512), CONFIGS. Log: join_runs/<time>/run.log
+# Env: MODEL, GEN (128), LONG_GEN (512), CONFIGS, SCENARIOS (staggered,burst,cold). Log: join_runs/<time>/run.log
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 OUT="$HERE/join_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
@@ -24,10 +24,10 @@ echo "== 1. build"
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 echo "== 2. join_bench, 16 agents x 4K"
 export BONSAI_AGENT_CKPT=0 BONSAI_PREFIX_SLOTS=0
-timeout 2400 python3 "$HERE/join_bench.py" --model "$MODEL" --agents 16 --ctx 4096 --gen "${GEN:-128}" --long-gen "${LONG_GEN:-512}" --configs "${CONFIGS:-}" 2>&1 | tee "$OUT/j16.log"
+timeout 2400 python3 "$HERE/join_bench.py" --model "$MODEL" --agents 16 --ctx 4096 --gen "${GEN:-128}" --long-gen "${LONG_GEN:-512}" --configs "${CONFIGS:-}" --scenarios "${SCENARIOS:-staggered,burst,cold}" 2>&1 | tee "$OUT/j16.log"
 RC=$?
 if grep -q "ADMISSION REFUSED" "$OUT/j16.log"; then
   echo "== 2b. 16 x 4K refused by admission: 16 x 3K"
-  timeout 2400 python3 "$HERE/join_bench.py" --model "$MODEL" --agents 16 --ctx 3072 --gen "${GEN:-128}" --long-gen "${LONG_GEN:-512}" --configs "${CONFIGS:-}"; RC=$?
+  timeout 2400 python3 "$HERE/join_bench.py" --model "$MODEL" --agents 16 --ctx 3072 --gen "${GEN:-128}" --long-gen "${LONG_GEN:-512}" --configs "${CONFIGS:-}" --scenarios "${SCENARIOS:-staggered,burst,cold}"; RC=$?
 fi
 echo "RESULT: $([ $RC = 0 ] && echo PASS || echo FAIL) (rc $RC)"

@@ -34,9 +34,13 @@ import scale_bench as sb   # noqa: E402
 CONFIGS = [("chunk 16 each", "ACHUNK 16 each", 0), ("chunk 64 each", "ACHUNK 64 each", 0), ("chunk 128 each", "ACHUNK 128 each", 0),
            ("chunk 64 fifo", "ACHUNK 64 fifo", 0), ("chunk 128 fifo", "ACHUNK 128 fifo", 0), ("fused 16-w", "ACHUNK 16 each", 1),
            ("adaptive 80ms fifo", "ACHUNK auto 80 fifo", 0), ("adaptive 150ms fifo", "ACHUNK auto 150 fifo", 0),
-           ("adaptive 300ms fifo", "ACHUNK auto 300 fifo", 0), ("fused + 80ms", "ACHUNK auto 80 fifo", 1), ("fused + 150ms", "ACHUNK auto 150 fifo", 1)]
+           ("adaptive 300ms fifo", "ACHUNK auto 300 fifo", 0), ("fused + 80ms", "ACHUNK auto 80 fifo", 1), ("fused + 150ms", "ACHUNK auto 150 fifo", 1),
+           ("fused+150 win8", "ACHUNK auto 150 fifo", 1, 8), ("chunk 16 fifo", "ACHUNK 16 fifo", 0)]
 BURST = ["chunk 16 each", "chunk 64 each", "fused 16-w", "adaptive 80ms fifo", "adaptive 150ms fifo", "adaptive 300ms fifo",
-         "fused + 80ms", "fused + 150ms"]
+         "fused + 80ms", "fused + 150ms", "fused+150 win8"]
+# cold: the joiners' prompts start at once with nobody generating (8 x ~3.7K prompts took 124 s to the last first token vs 94 s on
+# the fork with -np 8, 2026-12-07 summarisation test): today's default (fused + 150 ms), longer fused windows, plain chunks
+COLD = ["chunk 16 each", "chunk 16 fifo", "fused + 150ms", "fused+150 win8"]
 
 
 def measure(E, dec, joi, ntok_prompt, ngen):
@@ -70,6 +74,7 @@ def main():
     ap.add_argument("--gen", type=int, default=128)
     ap.add_argument("--long-gen", type=int, default=512)
     ap.add_argument("--configs", default="", help="comma-separated labels to run (default all)")
+    ap.add_argument("--scenarios", default="staggered,burst,cold")
     ap.add_argument("--engine", default="")
     a = ap.parse_args()
     N, G, LG = a.agents, a.gen, a.long_gen
@@ -83,7 +88,8 @@ def main():
     joi = [i for i in range(N) if i % 2 == 1]
     gens = {i: LG for i in dec}
     scen = {"staggered": [(i, i, None) for i in dec] + [(j, j, (dec[0], min(16 * (k + 1), LG // 2))) for k, j in enumerate(joi)],
-            "burst": [(i, i, None) for i in dec] + [(j, j, (dec[0], 16)) for j in joi]}
+            "burst": [(i, i, None) for i in dec] + [(j, j, (dec[0], 16)) for j in joi],
+            "cold": [(j, j, None) for j in joi]}   # the joiners' long prompts (700-3K tokens) all at once, nobody generating
     ntok_prompt = sum(len(P[i]) for i in range(N))
     ngen = sum(gens.get(i, G) for i in range(N))
     want = [c for c in CONFIGS if not a.configs or c[0] in a.configs.split(",")]
@@ -92,14 +98,14 @@ def main():
     E = sb.Eng(a)
     E.cmd("AGEMM 1 16")
     bad, rows, base = 0, [], {}
-    for sc in ("staggered", "burst"):
+    for sc in a.scenarios.split(","):
         print(f"== {sc} joins", flush=True)
-        for label, cmd, fuse in want:
-            if sc == "burst" and label not in BURST:
+        for label, cmd, fuse, *win in want:
+            if (sc == "burst" and label not in BURST) or (sc == "cold" and label not in COLD) or (sc == "staggered" and label == "chunk 16 fifo"):
                 continue
-            E.cmd("ACHUNK 16 each"); E.cmd("ACHUNK auto 0"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}")
+            E.cmd("ACHUNK 16 each"); E.cmd("ACHUNK auto 0"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}"); E.cmd(f"AFUSEWIN {win[0] if win else 1}")
             got, _ = E.go(scen[sc], f"{sc}, {label}", G, gens=gens)
-            m = measure(E, dec, joi, ntok_prompt, ngen)
+            m = measure(E, [] if sc == "cold" else dec, joi, sum(len(P[j]) for j in joi) if sc == "cold" else ntok_prompt, G * len(joi) if sc == "cold" else ngen)
             rows.append((sc, label, m))
             if sc not in base:
                 base[sc] = (label, got)
@@ -110,7 +116,7 @@ def main():
                     print(f"  CHECK {sc} {label} vs {bl}: prompt {pi} SPLIT at token {mb.first_split(got[pi], ref[pi])}", flush=True)
                 print(f"  CHECK {sc} {label}: {len(got) - len(sp)}/{len(got)} exact vs {bl}", flush=True)
                 bad += len(sp)
-    E.cmd("ACHUNK 16 each"); E.cmd("AFUSE 0")
+    E.cmd("ACHUNK 16 each"); E.cmd("AFUSE 0"); E.cmd("AFUSEWIN 1")
     print(f"  GPU memory at the end (used,total MiB): {mb.gpu_mem()}", flush=True)
     E.e.quit()
     print("== summary (tok/s; slowdown = running agents' decode rate while joiners are admitted vs before the first join)")

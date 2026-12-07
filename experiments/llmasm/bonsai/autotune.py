@@ -803,9 +803,9 @@ def tune_agents(T, a, P, env):
     for r in table:
         log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', ' + r['join_cfg'] if r.get('join_cfg') else ''}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
             f"ids {'exact' if r['exact'] else 'near-tie splits only (wide_split_probe)' if r['ids_ok'] else 'NOT exact vs alone'}")
-    log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens ({best['kv']} K/V), {best['decode_tok_s']} tok/s in total"
+    log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens ({best['kv']} K/V{', ' + best['join_cfg'] if best.get('join_cfg') else ''}), {best['decode_tok_s']} tok/s in total"
         if best else f"  -> no agent count passed (exact ids and >= {a.min_agent_ctx} tokens each)")
-    log(f"  -> interactive mode: {ibest['agents']} agents x {ibest['ctx_per_agent']} tokens ({ibest['kv']} K/V), {ibest['decode_tok_s']} tok/s in total, "
+    log(f"  -> interactive mode: {ibest['agents']} agents x {ibest['ctx_per_agent']} tokens ({ibest['kv']} K/V{', ' + ibest['join_cfg'] if ibest.get('join_cfg') else ''}), {ibest['decode_tok_s']} tok/s in total, "
         f"{ibest['per_agent_tok_s']} each, join TTFT {ibest['join']['join_ttft_s']} s, longest freeze {ibest['join']['max_gap_s']} s"
         if ibest else f"  -> interactive mode: no count meets >= {a.min_agent_rate} tok/s each, join TTFT <= {a.max_join_ttft} s, "
                       f"freeze <= {a.max_freeze} s: interactive serving uses single-session mode")
@@ -1032,12 +1032,12 @@ def modes_of(ctx, env, agents):
     if agents and agents.get("recommended"):
         b = agents["recommended"]
         m["throughput"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
-                           "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"),
+                           "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"), "join_cfg": b.get("join_cfg"),
                            "per_agent_tok_s": b.get("per_agent_tok_s"), "why": "most total decode tok/s"}
     if agents and agents.get("interactive"):
         b = agents["interactive"]
         m["interactive"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
-                            "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"),
+                            "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"), "join_cfg": b.get("join_cfg"),
                             "per_agent_tok_s": b.get("per_agent_tok_s"), "join": b.get("join"), "rule": agents.get("interactive_rule"),
                             "why": "most total decode with readable per-conversation speed and short joins"}
     elif agents and "table" in agents:
@@ -1102,7 +1102,7 @@ def write_report(out, p, a):
     if md:
         L += ["## Modes (`serve.py --mode ...`)", "", "| mode | setting | why |", "|---|---|---|"]
         for k, v in md.items():
-            sett = (f"{v['agents']} agents x {v['agent_ctx']}" + (f", paged K/V (pool {v.get('pool_tokens')} tokens)" if v.get("kv") == "paged" else "")) if v.get("agents") else f"one conversation, ctx {v.get('ctx')}"
+            sett = (f"{v['agents']} agents x {v['agent_ctx']}" + (f", paged K/V (pool {v.get('pool_tokens')} tokens)" if v.get("kv") == "paged" else "") + (f", joins {v['join_cfg']}" if v.get("join_cfg") else "")) if v.get("agents") else f"one conversation, ctx {v.get('ctx')}"
             L.append(f"| {k} | {sett} | {v.get('why', '')} |")
         if md.get("interactive", {}).get("rule"):
             r = md["interactive"]["rule"]

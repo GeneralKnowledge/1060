@@ -141,3 +141,13 @@ interactive mode is expected to pick a small count; re-run after chunked prefill
 `wide_split_probe.py` classified them (16: all near-tie; 8: two just past the 0.1 logit line); the user accepted them,
 so `--agent-split-ok 8,16` is the default ('' = exact only). `--modes-only` re-runs just the agent stage and rewrites
 the modes of the existing profile (fit, knobs and ctx stay).
+
+Paged K/V in the agent stage (2026-12-07): contiguous K/V gives every agent its full context up front, so 16 agents
+fit only ~2.8K each on the 6 GB card and fall under `--min-agent-ctx`. With `BONSAI_AGENT_PAGED=1` the agents share
+one pool of 32-position blocks; a request reserves prompt + max_new and waits when the pool is full (16 x 16K ran
+exact in run_paged.sh). The stage now also tries `--paged-configs` (default `16:16384,16:8192,8:32768`; '' = none):
+each is started once (retried with `BONSAI_AGENT_CKPT=0`, then also `BONSAI_PREFIX_SLOTS=0`, if admission refuses),
+then measured in the same interleaved rounds and join test (running agents get 1024 tokens there, since paged K/V
+reserves prompt + max_new). Rows record `kv` and `pool_tokens` (shared by all agents: `pool_tokens / agents` each
+when every conversation is long). The mode's env carries `BONSAI_AGENT_PAGED=1` (+ any retry setting), so
+`serve.py --mode` starts paged. Picks: most total decode; within 2% of it, the most context per agent.

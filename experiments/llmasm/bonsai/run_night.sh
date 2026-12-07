@@ -27,7 +27,9 @@
 #   cksplit   ck_split_probe.py: plain server checkpoint pass boundaries vs none, near-tie or genuine at the split (~5 min)
 #   widesplit wide_split_probe.py: 8/16-agent id differences vs alone, near-tie or genuine (forced-token decode pass at
 #             width 1 vs width N); a later "modes" part then lets 8/16 agents count                         (~10 min)
-#   modeslive autotune.py --modes-only: agent stage + modes of the laptop's live profile (8/16 accepted, user 08:15Z) (~15 min)
+#   modeslive autotune.py --modes-only: agent stage + modes of the laptop's live profile (8/16 accepted, user 08:15Z; + paged K/V configs 16x16K, 16x8K, 8x32K) (~30 min)
+#   poolpress pool_pressure.py: paged K/V pool under correlated demand (16x16K, 16x8K, 8x32K paged, 8x8704 contiguous:
+#             all agents growing at once, two hogs vs short turns; TTFT tails, waits, fairness, free blocks) (~30-35 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
 #   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
@@ -88,7 +90,8 @@ for p in $PARTS; do
     paged)    part paged 30 bash ./run_paged.sh ;;
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
-    modeslive) part modeslive 40 env QUICK=1 EXTRA="--modes-only" bash ./run_autotune.sh ;;   # rewrites the LIVE profile's modes
+    modeslive) part modeslive 60 env QUICK=1 EXTRA="--modes-only" bash ./run_autotune.sh ;;   # rewrites the LIVE profile's modes
+    poolpress) part poolpress 50 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     modes)    # 8/16 agents count when this run's widesplit part found near-ties only
               SOK=; grep -q "^RESULT: PASS" "$OUT/widesplit.log" 2>/dev/null && SOK="--agent-split-ok $(grep -o '^SPLIT SUMMARY [0-9]*' "$OUT/widesplit.log" | awk '{print $3}' | paste -sd,)"
@@ -117,7 +120,8 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- probe";    grep -E "^(INFO|SPLIT|RESULT|FAIL)|template" "$OUT/probe.log" 2>/dev/null | tail -20
   echo; echo "-- profile";  grep -E "^(INFO|PROFILE|RESULT|FAIL|WARN)" "$OUT/profile.log" 2>/dev/null | tail -45
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
-  echo; echo "-- modeslive"; sed -n '/^## Throughput mode/,$p' "$OUT/modeslive.log" 2>/dev/null | head -40; grep -E "^RESULT|profile updated" "$OUT/modeslive.log" 2>/dev/null
+  echo; echo "-- modeslive"; grep -E "^  paged [0-9]+ agents" "$OUT/modeslive.log" 2>/dev/null; sed -n '/^## Throughput mode/,$p' "$OUT/modeslive.log" 2>/dev/null | head -40; grep -E "^RESULT|profile updated" "$OUT/modeslive.log" 2>/dev/null
+  echo; echo "-- poolpress (shared K/V pool under correlated demand)"; grep -E "^  (env|does not)|^    \{|pool free blocks|^\|" "$OUT/poolpress.log" 2>/dev/null | head -60; grep -E "^RESULT" "$OUT/poolpress.log" 2>/dev/null
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30

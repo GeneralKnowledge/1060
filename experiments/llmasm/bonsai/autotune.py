@@ -112,6 +112,7 @@ NOT_TUNED = {
     "BONSAI_AGENT_PROFILE": "agent engine: profiler (diagnostics, not speed)",
     "BONSAI_UPLOAD_PIPE": "27B load path (opt-in, run_start27.sh), not a speed knob for serving",
     "BONSAI_PTQ1_VEC": "27B (PTQ1_0) only: vectorised shared-memory loads, opt-in (run_matvec27.sh)",
+    "BONSAI_PTQ1_VEC2": "27B (PTQ1_0) only: 2-column vector kernel (MTP), default on (o1hwaf bb379bd)",
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
@@ -568,14 +569,15 @@ def agents_run(e, P, n, ngen):
             "per_agent_tok_s": round(st.median([(d["n"] - 1) / max(d["decode_ms"], 1e-6) * 1e3 for d in done.values()]), 1)}
 
 
-def join_run(e, P, n, a):
+def join_run(e, P, n, a, G=4096):
     """interactive check: n - 1 agents decode, then agent n - 1 joins with the long prompt (P["long"], cut to its context).
     Returns the joiner's TTFT (send -> first token), the running agents' decode rate in the 3 s before the join and
     while the joiner's prompt is processed, and the longest gap between two tokens of a running agent during the join
     (what a person watching that conversation sees as a freeze)."""
     langs = list(P["chat"])
     run = list(range(n - 1))
-    G = 4096   # stopped with ASTOP once the joiner has its first token
+    # G: running agents' token budget, stopped with ASTOP once the joiner has its first token (paged K/V reserves
+    # prompt + G per agent from the shared pool, so paged configs use a smaller G)
     for i in run:
         toks = P["chat"][langs[i % len(langs)]]
         e.tx(f"ASEQ {i} {len(toks)} {','.join(map(str, toks))}")
@@ -679,13 +681,36 @@ def tune_agents(T, a, P, env):
         fit = {n: 8192 for n in range(1, 17)}
         log("  VRAM not measurable here; 8192 per agent")
         res["ctx_fit"] = fit
-    ns = [n for n in counts if fit[n] >= 1024]
-    runs = {n: [] for n in ns}
-    joins = {n: [] for n in ns}
+    # configurations: contiguous K/V (every agent owns its full context) at the context that fits, then paged K/V
+    # (BONSAI_AGENT_PAGED=1: one pool of 32-position blocks, each request reserves prompt + max_new, a request waits
+    # when the pool is full), where an agent may grow to a larger context than contiguous K/V could give every agent
+    cfgs = [{"key": f"{n}", "agents": n, "ctx": fit[n], "env": {}, "kv": "contiguous"} for n in counts if fit[n] >= 1024]
+    for spec in (x.strip() for x in a.paged_configs.split(",") if x.strip()):
+        n, c = (int(v) for v in spec.split(":"))
+        if not 2 <= n <= 16:
+            continue
+        pe = None
+        for extra in ({}, {"BONSAI_AGENT_CKPT": "0"}, {"BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "0"}):
+            env_p = {"BONSAI_AGENT_PAGED": "1", **extra}
+            try:
+                e = T.start({**base, **env_p, "BONSAI_AGENTS": str(n), "BONSAI_AGENT_CTX": str(c)})
+                m = next((re.search(r"pool (\d+) blocks .* = (\d+) tokens shared", ln) for ln in e.lines if "paged K/V: blocks" in ln), None)
+                e.close()
+                pe = (env_p, int(m.group(2)) if m else None)
+                break
+            except (EngineDied, SystemExit) as ex:
+                log(f"  paged {n} agents x {c} {extra or ''}: does not start ({str(ex)[:90]})")
+            time.sleep(2)
+        if pe:
+            cfgs.append({"key": f"{n}p{c}", "agents": n, "ctx": c, "env": pe[0], "kv": "paged", "pool_tokens": pe[1]})
+            log(f"  paged {n} agents x {c} with {pe[0]}: pool {pe[1]} tokens = {pe[1] // n if pe[1] else '?'} per agent when all are long")
+    runs = {c["key"]: [] for c in cfgs}
+    joins = {c["key"]: [] for c in cfgs}
     alone = None
     for r in range(1, a.rounds + 1):
-        for n in (ns if r % 2 else ns[::-1]):
-            env_n = {**base, "BONSAI_AGENTS": str(n), "BONSAI_AGENT_CTX": str(fit[n])}
+        for cf in (cfgs if r % 2 else cfgs[::-1]):
+            n, k = cf["agents"], cf["key"]
+            env_n = {**base, **cf["env"], "BONSAI_AGENTS": str(n), "BONSAI_AGENT_CTX": str(cf["ctx"])}
             try:
                 e = T.start(env_n)
                 if n == 1:   # reference: each prompt alone
@@ -699,36 +724,44 @@ def tune_agents(T, a, P, env):
                     m = agents_run(e, P, n, a.ngen)
                 if n > 1 and not a.no_join:   # interactive mode: what a join costs the running conversations
                     try:
-                        jr = join_run(e, P, n, a)
-                        joins[n].append(jr)
-                        log(f"    r{r} {n} agents, join of a {jr['join_prompt_tokens']}-token prompt: TTFT {jr['join_ttft_s']} s, running agents "
+                        jr = join_run(e, P, n, a, G=1024 if cf["kv"] == "paged" else 4096)
+                        joins[k].append(jr)
+                        log(f"    r{r} {n} agents ({cf['kv']} x {cf['ctx']}), join of a {jr['join_prompt_tokens']}-token prompt: TTFT {jr['join_ttft_s']} s, running agents "
                             f"{jr['rate_before']} tok/s before, {jr['rate_during']} during, longest freeze {jr['max_gap_s']} s")
                     except (EngineDied, AssertionError) as ex:
                         log(f"    r{r} {n} agents: join test FAILED {str(ex)[:80]}")
                 e.close()
             except (EngineDied, SystemExit, AssertionError) as ex:
                 m = {"error": str(ex)[:300]}
-            runs[n].append(m)
-            log(f"    r{r} {n} agent(s) x {fit[n]}: " + (f"total {m['decode_tok_s']} tok/s decode, {m['wall_tok_s']} incl. prompts, "
+            runs[k].append(m)
+            log(f"    r{r} {n} agent(s) x {cf['ctx']} ({cf['kv']}): " + (f"total {m['decode_tok_s']} tok/s decode, {m['wall_tok_s']} incl. prompts, "
                                                        f"{m['per_agent_tok_s']} per agent" if "error" not in m else "FAILED " + m["error"][:80]))
     langs = list(P["chat"])
     table = []
-    for n in ns:
-        ok = [m for m in runs[n] if "error" not in m]
+    for cf in cfgs:
+        n, k = cf["agents"], cf["key"]
+        ok = [m for m in runs[k] if "error" not in m]
         exact = bool(ok) and alone is not None and all(m["ids"][i] == alone[langs[i % len(langs)]] for m in ok for i in m["ids"])
-        row = {"agents": n, "ctx_per_agent": fit[n], "runs_ok": len(ok), "exact": exact}
+        row = {"agents": n, "ctx_per_agent": cf["ctx"], "kv": cf["kv"], "env": cf["env"], "runs_ok": len(ok), "exact": exact}
+        if cf.get("pool_tokens"):
+            row["pool_tokens"] = cf["pool_tokens"]
         if ok:
             row.update({k: round(st.median([m[k] for m in ok]), 1) for k in ("decode_tok_s", "wall_tok_s", "per_agent_tok_s")})
-        if joins.get(n):
-            row["join"] = {k: (round(st.median([j[k] for j in joins[n] if j[k] is not None]), 2) if any(j[k] is not None for j in joins[n]) else None)
-                           for k in ("join_prompt_tokens", "join_ttft_s", "rate_before", "rate_during", "max_gap_s")}
+        if joins.get(k):
+            row["join"] = {q: (round(st.median([j[q] for j in joins[k] if j[q] is not None]), 2) if any(j[q] is not None for j in joins[k]) else None)
+                           for q in ("join_prompt_tokens", "join_ttft_s", "rate_before", "rate_during", "max_gap_s")}
         table.append(row)
     res["table"] = table
     split_ok = {int(x) for x in a.agent_split_ok.split(",") if x.strip()}
     for r in table:   # widths whose differences wide_split_probe.py classified as near-ties only (user rule 2026-12-06)
         r["ids_ok"] = bool(r.get("exact")) or (r["agents"] in split_ok and r["runs_ok"] > 0)
     good = [r for r in table if r["ids_ok"] and r["ctx_per_agent"] >= a.min_agent_ctx and r.get("decode_tok_s")]
-    best = max(good, key=lambda r: r["decode_tok_s"]) if good else None
+    def pick(rows):   # most total decode; within 2% of it, the most context per agent (paged K/V vs contiguous at one count)
+        if not rows:
+            return None
+        top = max(r["decode_tok_s"] for r in rows)
+        return max((r for r in rows if r["decode_tok_s"] >= 0.98 * top), key=lambda r: (r["ctx_per_agent"], r["decode_tok_s"]))
+    best = pick(good)
     res["recommended"] = best
     # interactive multi-session: the most total decode among counts where each conversation still reads well
     # (per-agent rate), a newcomer starts quickly (join TTFT) and running conversations do not freeze for long
@@ -737,16 +770,16 @@ def tune_agents(T, a, P, env):
         return (r["agents"] > 1 and r.get("per_agent_tok_s", 0) >= a.min_agent_rate and j.get("join_ttft_s") is not None
                 and j["join_ttft_s"] <= a.max_join_ttft and j.get("max_gap_s") is not None and j["max_gap_s"] <= a.max_freeze)
     inter = [r for r in good if inter_ok(r)]
-    ibest = max(inter, key=lambda r: r["decode_tok_s"]) if inter else None
+    ibest = pick(inter)
     res["interactive"] = ibest
     res["interactive_rule"] = {"min_agent_rate": a.min_agent_rate, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
                                "join_prompt_tokens": max(256, a.min_agent_ctx // 2)}
     for r in table:
-        log(f"  {r['agents']} agents x {r['ctx_per_agent']}: total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
+        log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
             f"ids {'exact' if r['exact'] else 'near-tie splits only (wide_split_probe)' if r['ids_ok'] else 'NOT exact vs alone'}")
-    log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens, {best['decode_tok_s']} tok/s in total"
+    log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens ({best['kv']} K/V), {best['decode_tok_s']} tok/s in total"
         if best else f"  -> no agent count passed (exact ids and >= {a.min_agent_ctx} tokens each)")
-    log(f"  -> interactive mode: {ibest['agents']} agents x {ibest['ctx_per_agent']} tokens, {ibest['decode_tok_s']} tok/s in total, "
+    log(f"  -> interactive mode: {ibest['agents']} agents x {ibest['ctx_per_agent']} tokens ({ibest['kv']} K/V), {ibest['decode_tok_s']} tok/s in total, "
         f"{ibest['per_agent_tok_s']} each, join TTFT {ibest['join']['join_ttft_s']} s, longest freeze {ibest['join']['max_gap_s']} s"
         if ibest else f"  -> interactive mode: no count meets >= {a.min_agent_rate} tok/s each, join TTFT <= {a.max_join_ttft} s, "
                       f"freeze <= {a.max_freeze} s: interactive serving uses single-session mode")
@@ -774,6 +807,9 @@ def main():
     ap.add_argument("--no-depth", action="store_true", help="skip the decode-speed-at-depth curve")
     ap.add_argument("--no-agents", action="store_true", help="skip the multi-agent (throughput) stage")
     ap.add_argument("--min-agent-ctx", type=int, default=8192, help="smallest context per agent worth recommending")
+    ap.add_argument("--paged-configs", default="16:16384,16:8192,8:32768",
+                    help="agents:context pairs the throughput/modes stage also tries with paged K/V (BONSAI_AGENT_PAGED=1; '' = none). "
+                         "If one does not start, it is retried without checkpoints, then without the prefix cache")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
     ap.add_argument("--agent-split-ok", default="8,16", help="agent counts whose id differences vs one agent are accepted (comma list; '' = exact only). "
@@ -847,6 +883,7 @@ def main():
         T.ctx = int(prof.get("ctx") or 32768)
         agents = tune_agents(T, a, P, {k: str(v) for k, v in (prof.get("env") or {}).items()})
         prof["throughput"], prof["modes"] = agents, modes_of(T.ctx, prof.get("env") or {}, agents)
+        prof["new_knobs"], prof["absent_knobs"] = new_knobs, absent   # the old list was from the full run's engine
         prof["modes_updated_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         prof["modes_engine_git"] = git
         for p in (ppath, os.path.join(out, "profile.json")):
@@ -964,11 +1001,13 @@ def modes_of(ctx, env, agents):
     m = {"single": {"agents": 0, "ctx": ctx, "why": "lowest latency for one conversation (MTP, tuned settings)"}}
     if agents and agents.get("recommended"):
         b = agents["recommended"]
-        m["throughput"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"], "env": agents.get("agent_env") or {},
+        m["throughput"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
+                           "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"),
                            "per_agent_tok_s": b.get("per_agent_tok_s"), "why": "most total decode tok/s"}
     if agents and agents.get("interactive"):
         b = agents["interactive"]
-        m["interactive"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"], "env": agents.get("agent_env") or {},
+        m["interactive"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
+                            "env": {**(agents.get("agent_env") or {}), **(b.get("env") or {})}, "kv": b.get("kv", "contiguous"), "pool_tokens": b.get("pool_tokens"),
                             "per_agent_tok_s": b.get("per_agent_tok_s"), "join": b.get("join"), "rule": agents.get("interactive_rule"),
                             "why": "most total decode with readable per-conversation speed and short joins"}
     elif agents and "table" in agents:
@@ -1020,11 +1059,12 @@ def write_report(out, p, a):
         L += ["## Throughput mode (several agents, MTP off)", ""]
         if "fixed_mib" in t:
             L += [f"VRAM: {t['fixed_mib']} MiB shared + {t['per_agent_mib']} MiB per agent + {t['mib_per_1k_agent_tokens']} MiB per 1K tokens per agent.", ""]
-        L += ["| agents | context each | total decode tok/s | incl. prompts | per agent | ids = alone | join TTFT s | running agents before / during join | longest freeze s |",
-              "|---:|---:|---:|---:|---:|---|---:|---|---:|"]
+        L += ["| agents | context each | K/V | total decode tok/s | incl. prompts | per agent | ids = alone | join TTFT s | running agents before / during join | longest freeze s |",
+              "|---:|---:|---|---:|---:|---:|---|---:|---|---:|"]
         for r in t["table"]:
             j = r.get("join") or {}
-            L.append(f"| {r['agents']} | {r['ctx_per_agent']} | {r.get('decode_tok_s', '-')} | {r.get('wall_tok_s', '-')} | {r.get('per_agent_tok_s', '-')} | "
+            kv = r.get("kv", "contiguous") + (f" (pool {r['pool_tokens']} tokens)" if r.get("pool_tokens") else "")
+            L.append(f"| {r['agents']} | {r['ctx_per_agent']} | {kv} | {r.get('decode_tok_s', '-')} | {r.get('wall_tok_s', '-')} | {r.get('per_agent_tok_s', '-')} | "
                      f"{'yes' if r['exact'] else 'near-tie' if r.get('ids_ok') else 'NO'} | {j.get('join_ttft_s', '-')} | {j.get('rate_before', '-')} / {j.get('rate_during', '-')} | {j.get('max_gap_s', '-')} |")
         b = t.get("recommended")
         L += ["", f"Throughput mode: **{b['agents']} agents x {b['ctx_per_agent']} tokens**" if b else "No agent count passed.", ""]
@@ -1032,7 +1072,7 @@ def write_report(out, p, a):
     if md:
         L += ["## Modes (`serve.py --mode ...`)", "", "| mode | setting | why |", "|---|---|---|"]
         for k, v in md.items():
-            sett = f"{v['agents']} agents x {v['agent_ctx']}" if v.get("agents") else f"one conversation, ctx {v.get('ctx')}"
+            sett = (f"{v['agents']} agents x {v['agent_ctx']}" + (f", paged K/V (pool {v.get('pool_tokens')} tokens)" if v.get("kv") == "paged" else "")) if v.get("agents") else f"one conversation, ctx {v.get('ctx')}"
             L.append(f"| {k} | {sett} | {v.get('why', '')} |")
         if md.get("interactive", {}).get("rule"):
             r = md["interactive"]["rule"]

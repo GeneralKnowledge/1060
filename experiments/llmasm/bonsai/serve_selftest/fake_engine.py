@@ -29,7 +29,10 @@ def cands_for(corr, json_mode, full):
 if NA:   # throughput mode (multi_agent.h protocol): lockstep passes over the agents that are generating
     import select as _sel
     rng = random.Random(5)
-    w("[agents] fake"); w(f"READY {V} {CTX} {NA} 16")
+    w("[agents] fake")
+    if os.environ.get("BONSAI_AGENT_PAGED") == "1":   # autotune dry runs: the pool line it parses
+        w(f"[agents] paged K/V: blocks of 32 positions (1.05 MB), pool 2048 blocks = 2.15 GB = 65536 tokens shared by {NA} agents (up to {os.environ.get('BONSAI_AGENT_CTX')} each)")
+    w(f"READY {V} {CTX} {NA} 16")
     ag = [dict(state=0, seq=[], live=0) for _ in range(NA)]
     buf = b""
     def lines(block):
@@ -86,6 +89,8 @@ if NA:   # throughput mode (multi_agent.h protocol): lockstep passes over the ag
             elif f[0] == "ASTOP":
                 a = int(f[1])
                 if ag[a]["state"] >= 2: finish(a, "stop")
+            elif f[0] == "AKV":   # pool_pressure.py dry runs
+                w(f"OK kv {sum(1 for x in ag if x['state'] != 2) * 8} {NA * 8} 0 0")
             elif f[0] == "QUIT": sys.exit(0)
             else: w("ERR unknown")
             continue

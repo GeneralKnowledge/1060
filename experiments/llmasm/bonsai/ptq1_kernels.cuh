@@ -639,6 +639,9 @@ GEMM_PTQ1(k_ptq1g16w2_set, 16, 0, 1, 2) GEMM_PTQ1(k_ptq1g16w2_add, 16, 1, 1, 2)
 GEMM_PTQ1(k_ptq1g16r2w4_set, 16, 0, 2, 4) GEMM_PTQ1(k_ptq1g16r2w4_add, 16, 1, 2, 4)
 GEMM_PTQ1(k_ptq1g8w4_set, 8, 0, 1, 4) GEMM_PTQ1(k_ptq1g8w4_add, 8, 1, 1, 4)
 
+// (2026-12-07: a sub-block-outer variant k_ptq1gk16r{1,2}w4 was bit-identical but 20-32% SLOWER on the laptop
+// (run_gemm27.sh, 14c3667): fewer registers did not help; removed, see git history.)
+
 // k_prep_cols_n: k_prep_n for column blockIdx.y (27B: RMSNorm over D = 5120 > one chunk). Same math as k_prep_n.
 // grid (n / chunk, T), block 1024; outputs at xq + c*n, xf + c*n/32, hn + c*n; input x + c*in_stride.
 extern "C" __global__ void __launch_bounds__(1024) k_prep_cols_n(const float *x, int in_stride, const float *w, const float *signs,

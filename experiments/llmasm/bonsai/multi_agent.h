@@ -52,9 +52,10 @@
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
 // BONSAI_AGENT_FOLLOW (1; 0 = off; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
 // waits for it instead of computing it too; command AFOLLOW 0|1),
+// BONSAI_AGENT_CHUNK_MS (150 since 2026-12-07: adaptive prefill budget per iteration while agents generate; 0 = fixed chunks),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
-// BONSAI_AGENT_FIFO (0; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
-// BONSAI_AGENT_FUSE (0; 1 = a joining agent's prompt shares the generating agents' passes: chunks of 16 - w
+// BONSAI_AGENT_FIFO (1 since 2026-12-07; 0 = each; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
+// BONSAI_AGENT_FUSE (1, default since 2026-12-07; 0 = off; 1 = a joining agent's prompt shares the generating agents' passes: chunks of 16 - w
 // prompt tokens in the same 16-column GEMM pass; command AFUSE [0|1] -> "OK fuse on passes tokens ms"),
 // BONSAI_AGENT_PAGED (0; 1 = paged K/V: 32-position blocks from one pool, reserved per request, shared prefix blocks,
 // requests wait when the pool is full; BONSAI_AGENT_KV_MB = pool size, default all free VRAM minus the margin;
@@ -841,12 +842,15 @@ static int ma_main(void) {
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
-    MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
+    MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
-    MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 0);
-    MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 0);
+    MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 150);   // 0 = fixed chunks (BONSAI_AGENT_CHUNK)
+    MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 1);   // fifo default with the fused + 150 ms default (the measured config)
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
-    if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
+    if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) {
+        if (getenv("BONSAI_AGENT_FUSE") && *getenv("BONSAI_AGENT_FUSE")) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
+        MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2 / PF_ATT 2 / PF_WR 4\n");
+    }
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;

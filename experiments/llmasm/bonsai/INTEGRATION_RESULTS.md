@@ -159,3 +159,18 @@ largest logit difference (0.101, 0.111) is past 0.1, the same kind as the 8 tune
 on 2026-12-06. They come from the GEMM trunk above 4 agents (rounding order), not a wrong result. Whether 8/16
 agents may be picked by autotune (`--agent-split-ok 8,16`) was the user's call: **accepted 2026-12-07 08:15Z**, now
 the autotune default. `autotune.py --modes-only` (run_night part "modeslive") refreshes the live profile's modes.
+
+## 8. Live profile modes with 8/16 agents accepted (b3c5ec6, `night_runs/20261207T0817Z`, 4 min, PASS, 0 Xid)
+
+| agents x ctx | total decode | incl. prompts | per agent | ids vs alone | join TTFT (4K prompt) | longest freeze |
+|---|---:|---:|---:|---|---:|---:|
+| 1 x 90880 | 58.2 | 46.5 | 58.2 | exact | - | - |
+| 2 x 44032 | 99.0 | 66.5 | 50.1 | exact | 4.80 s | 0.07 s |
+| 3 x 28160 | 115.7 | 78.6 | 38.6 | exact | 5.11 s | |
+| 4 x 20480 | 113.6 | 80.8 | 28.8 | exact | 5.62 s | |
+| 8 x 8704 | 182.3 | 116.3 | 22.9 | near-tie (accepted) | 6.73 s | 0.10 s |
+| 16 x 2816 | 227.8 | 136.1 | 14.3 | near-tie (accepted) | 8.83 s | 0.12 s |
+
+Live laptop profile now: **single** = one conversation, ctx 65536; **throughput** = **interactive** = **8 agents x 8704**
+(182 tok/s total, 22.9 each). 16 agents are excluded by the 8192-token minimum per agent (and their 8.8 s join is over
+the 8 s interactive limit). Measured before jwfxb5 11f50d3 made fused + 150 ms the default join scheduler.

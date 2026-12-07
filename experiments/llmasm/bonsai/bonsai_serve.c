@@ -795,6 +795,31 @@ static void cmd_seq(char *args) {
 // BONSAI_AGENTS=N: several conversations decoded in lockstep over one copy of the weights (opt-in)
 #include "multi_agent.h"
 
+static void mtp_upload(const char *mtp_path) {   // the MTP layer (BONSAI_MTP): server and agent mode (BONSAI_AGENT_MTP)
+    if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
+    munmap(G, G_size); GN = 0; KVN = 0;
+    gguf_open(mtp_path);
+    u32 nl = kv_num("qwen35.block_count", 0), nn = kv_num("qwen35.nextn_predict_layers", 1), ml = nl - nn;
+    if (ml != L || nn != 1) DIE("%s: block_count %u, nextn layers %u; expected one MTP layer after %u trunk layers", mtp_path, nl, nn, L);
+    gt_t *eh = need("blk.%d.nextn.eh_proj.weight", ml);
+    if (eh->ne[0] != 2 * D || eh->ne[1] != D) DIE("eh_proj shape");
+    if (gt("blk.%d.nextn.shared_head_head.weight", ml) || gt("blk.%d.nextn.embed_tokens.weight", ml)) DIE("MTP layer with its own head/embedding: unsupported");
+    u64 b0 = BYTES;
+    MTP_Q4 = opt_env("BONSAI_MTP_Q4", 1);   // before the MTP allocations
+    MT.eh = alloc_mat8(D, 2 * D); upload_q8(eh, &MT.eh, 0);
+    MT.qkv = alloc_mat8(QR, D);
+    upload_q8(need("blk.%d.attn_q.weight", ml), &MT.qkv, 0); upload_q8(need("blk.%d.attn_k.weight", ml), &MT.qkv, H * 2 * HD);
+    upload_q8(need("blk.%d.attn_v.weight", ml), &MT.qkv, H * 2 * HD + KV * HD);
+    MT.wo = alloc_mat8(D, H * HD); upload_q8(need("blk.%d.attn_output.weight", ml), &MT.wo, 0);
+    MT.gu = alloc_mat8(2 * F, D); upload_q8(need("blk.%d.ffn_gate.weight", ml), &MT.gu, 0); upload_q8(need("blk.%d.ffn_up.weight", ml), &MT.gu, F);
+    MT.down = alloc_mat8(D, F); upload_q8(need("blk.%d.ffn_down.weight", ml), &MT.down, 0);
+    MT.enorm = upload_f32(need("blk.%d.nextn.enorm.weight", ml)); MT.hnorm = upload_f32(need("blk.%d.nextn.hnorm.weight", ml));
+    MT.an = upload_f32(need("blk.%d.attn_norm.weight", ml)); MT.pn = upload_f32(need("blk.%d.post_attention_norm.weight", ml));
+    MT.qn = upload_f32(need("blk.%d.attn_q_norm.weight", ml)); MT.kn = upload_f32(need("blk.%d.attn_k_norm.weight", ml));
+    gt_t *shn = gt("blk.%d.nextn.shared_head_norm.weight", ml);
+    MT.shn = shn ? upload_f32(shn) : out_norm;
+    printf("[serve] MTP layer uploaded (%.2f GB), %u draft%s per pass\n", (BYTES - b0) / 1e9, ND, ND > 1 ? "s" : "");
+}
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [max_ctx=32768]\n"
                                     "env: BONSAI_MTP=<PQ2_0-MTP gguf> BONSAI_ND=1|2 BONSAI_NCK=checkpoints (4)\n", argv[0]); return 2; }
@@ -903,7 +928,13 @@ int main(int argc, char **argv) {
     if (WT == PTQ1_TYPE) printf("[serve] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s\n", UP_T_CPU, UP_T_GPU);
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {
         if (WT == PTQ1_TYPE || !MAXCTX) DIE("BONSAI_AGENTS: Q2_0 models with a given context only");
-        return ma_main();   // multi_agent.h: own buffers and protocol, no MTP
+        if (opt_env("BONSAI_AGENT_MTP", 0)) {   // one-draft MTP per agent (multi_agent.h, opt-in)
+            const char *mp = getenv("BONSAI_MTP");
+            if (!mp || !*mp) DIE("BONSAI_AGENT_MTP=1 needs BONSAI_MTP=<MTP gguf>");
+            MTP = 1; ND = 1; T = 2; OUTD = OUT;
+            mtp_upload(mp);
+        }
+        return ma_main();   // multi_agent.h: own buffers and protocol
     }
     const char *mtp_path = getenv("BONSAI_MTP");
     MTP = mtp_path && *mtp_path;
@@ -924,31 +955,7 @@ int main(int argc, char **argv) {
     T = 1 + ND;
     if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
     OUTD = OUT;
-    if (MTP) {
-        if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
-        munmap(G, G_size); GN = 0; KVN = 0;
-        gguf_open(mtp_path);
-        u32 nl = kv_num("qwen35.block_count", 0), nn = kv_num("qwen35.nextn_predict_layers", 1), ml = nl - nn;
-        if (ml != L || nn != 1) DIE("%s: block_count %u, nextn layers %u; expected one MTP layer after %u trunk layers", mtp_path, nl, nn, L);
-        gt_t *eh = need("blk.%d.nextn.eh_proj.weight", ml);
-        if (eh->ne[0] != 2 * D || eh->ne[1] != D) DIE("eh_proj shape");
-        if (gt("blk.%d.nextn.shared_head_head.weight", ml) || gt("blk.%d.nextn.embed_tokens.weight", ml)) DIE("MTP layer with its own head/embedding: unsupported");
-        u64 b0 = BYTES;
-        MTP_Q4 = opt_env("BONSAI_MTP_Q4", 1);   // before the MTP allocations
-        MT.eh = alloc_mat8(D, 2 * D); upload_q8(eh, &MT.eh, 0);
-        MT.qkv = alloc_mat8(QR, D);
-        upload_q8(need("blk.%d.attn_q.weight", ml), &MT.qkv, 0); upload_q8(need("blk.%d.attn_k.weight", ml), &MT.qkv, H * 2 * HD);
-        upload_q8(need("blk.%d.attn_v.weight", ml), &MT.qkv, H * 2 * HD + KV * HD);
-        MT.wo = alloc_mat8(D, H * HD); upload_q8(need("blk.%d.attn_output.weight", ml), &MT.wo, 0);
-        MT.gu = alloc_mat8(2 * F, D); upload_q8(need("blk.%d.ffn_gate.weight", ml), &MT.gu, 0); upload_q8(need("blk.%d.ffn_up.weight", ml), &MT.gu, F);
-        MT.down = alloc_mat8(D, F); upload_q8(need("blk.%d.ffn_down.weight", ml), &MT.down, 0);
-        MT.enorm = upload_f32(need("blk.%d.nextn.enorm.weight", ml)); MT.hnorm = upload_f32(need("blk.%d.nextn.hnorm.weight", ml));
-        MT.an = upload_f32(need("blk.%d.attn_norm.weight", ml)); MT.pn = upload_f32(need("blk.%d.post_attention_norm.weight", ml));
-        MT.qn = upload_f32(need("blk.%d.attn_q_norm.weight", ml)); MT.kn = upload_f32(need("blk.%d.attn_k_norm.weight", ml));
-        gt_t *shn = gt("blk.%d.nextn.shared_head_norm.weight", ml);
-        MT.shn = shn ? upload_f32(shn) : out_norm;
-        printf("[serve] MTP layer uploaded (%.2f GB), %u draft%s per pass\n", (BYTES - b0) / 1e9, ND, ND > 1 ? "s" : "");
-    }
+    if (MTP) mtp_upload(mtp_path);
     T_MTP = now_s();
     // ---- buffers ----
     BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (QR > BIG) BIG = QR;

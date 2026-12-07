@@ -96,6 +96,9 @@ itself make 16 agents suitable for interactive use (section 4).
   Within 2% of the best total, the picker prefers more context per agent, so 8 x 32768 paged beats 8 x 8704
   contiguous. (Job 21, with fused joins only, picked 3 x 28160 because both 8-agent rows joined in 8.9 s.)
   Section 4 shows the trade-off this hides: on 8 x 32K a 26K-token prompt can hold short newcomers for ~2 min.
+- **User decision 15:50Z: the interactive mode uses contiguous K/V** (each agent owns its memory; a short request waits at
+  most ~31 s behind a long prompt; no shared-pool waits). `autotune.py --interactive-kv contiguous` is the default, so
+  the next modeslive picks 8 x 8704 with `BONSAI_AGENT_FUSE=0` joins (5.3-5.5 s). Paged K/V stays for throughput.
 
 **What the 8K rule guarantees:** it is an admission/capacity bound, not a promise that each conversation always has
 8K of resident K/V without waiting. With paged K/V a request reserves prompt + max_tokens blocks when it starts.

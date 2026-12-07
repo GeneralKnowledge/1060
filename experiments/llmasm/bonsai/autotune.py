@@ -792,6 +792,8 @@ def tune_agents(T, a, P, env):
     # (per-agent rate), a newcomer starts quickly (join TTFT) and running conversations do not freeze for long
     def inter_ok(r):
         j = r.get("join") or {}
+        if a.interactive_kv != "any" and r.get("kv", "contiguous") != a.interactive_kv:
+            return False   # user decision 2026-12-07 15:50Z: interactive = own memory per agent (no shared-pool waits)
         if r.get("pool_tokens") and r["pool_tokens"] // r["agents"] < a.min_agent_ctx:
             return False   # paged K/V: when every conversation is long at once, each must still get min_agent_ctx (pool_pressure.py S1)
         return (r["agents"] > 1 and r.get("per_agent_tok_s", 0) >= a.min_agent_rate and j.get("join_ttft_s") is not None
@@ -799,7 +801,7 @@ def tune_agents(T, a, P, env):
     inter = [r for r in good if inter_ok(r)]
     ibest = pick(inter)
     res["interactive"] = ibest
-    res["interactive_rule"] = {"min_agent_rate": a.min_agent_rate, "paged_pool_share_min": a.min_agent_ctx, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
+    res["interactive_rule"] = {"kv": a.interactive_kv, "min_agent_rate": a.min_agent_rate, "paged_pool_share_min": a.min_agent_ctx, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
                                "join_prompt_tokens": max(256, a.min_agent_ctx // 2)}
     for r in table:
         log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', ' + r['join_cfg'] if r.get('join_cfg') else ''}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
@@ -839,6 +841,8 @@ def main():
     ap.add_argument("--paged-configs", default="16:16384,16:8192,8:32768",
                     help="agents:context pairs the throughput/modes stage also tries with paged K/V (BONSAI_AGENT_PAGED=1; '' = none). "
                          "If one does not start, it is retried without checkpoints, then without the prefix cache")
+    ap.add_argument("--interactive-kv", default="contiguous", choices=["contiguous", "paged", "any"],
+                    help="K/V layout the interactive mode may use (default contiguous: each agent owns its memory, user decision 2026-12-07)")
     ap.add_argument("--join-variants", default="BONSAI_AGENT_FUSE=0",
                     help="join-scheduler settings also tried (comma list of K=V+K=V) for configs that meet the capacity rule; '' = none")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")

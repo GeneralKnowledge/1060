@@ -103,7 +103,7 @@ static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
     const u8 *src = G + G_data + t->off;
-    if (PTQ1_PIPE < 0) PTQ1_PIPE = getenv("BONSAI_UPLOAD_PIPE") ? atoi(getenv("BONSAI_UPLOAD_PIPE")) != 0 : 0;
+    if (PTQ1_PIPE < 0) PTQ1_PIPE = getenv("BONSAI_UPLOAD_PIPE") ? atoi(getenv("BONSAI_UPLOAD_PIPE")) != 0 : 1;   // default since laptop 2026-12-07 06:11Z (ids exact, warm upload 2.3 -> 2.1 s)
     if (PTQ1_GPU_REPACK && PTQ1_PIPE) {
         u64 half = STG_SIZE / 2, ch = half / rb; if (ch > rows) ch = rows;
         gg_advise(src, (2 * ch < rows ? 2 * ch : rows) * rb, MADV_WILLNEED);

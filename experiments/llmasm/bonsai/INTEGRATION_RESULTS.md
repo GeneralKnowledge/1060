@@ -1,176 +1,147 @@
-# Integration results, 2026-12-06/07 (PR #28, branch claude/project-thread-gkdu7e)
+# Integration results (PR #28, branch claude/project-thread-gkdu7e), current as of 2026-12-07 13:30Z
 
-GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer), unless stated.
-Full logs stay on the laptop; the run directories are given for each table. These numbers were relayed from the laptop
-runs; the tables below copy them, nothing here is estimated unless marked **projected**.
+GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer) unless stated. Every number
+below was measured on the laptop (run directory and commit given). Nothing is estimated unless marked **projected**.
+This file replaces the earlier per-bundle log. Superseded figures were removed: the 170/207 tok/s engine-level agent
+numbers, the 14-20 s joins and the "8 x 8704 interactive" profile all predate the agent table, fused joins and
+paged K/V.
 
-## 1. The 9B table: fork vs ours (run_table.sh at ad574a3, `table_runs/20261206T2357Z`, 20 min, RESULT PASS, 0 Xid)
+## 1. Defaults on this branch
 
-Same client-side measurement for both servers (`table_bench.py`): 4 chat prompts, greedy, thinking off, 256 tokens,
-3 interleaved rounds (order rotated), median of round medians. Fork = PrismML fork llama-server build
-`prism-d7b289683`, `-ngl 99 -fa 1`. Ours = `serve.py --profile off`, ctx 8192 for decode rows.
-
-| Row | Total tok/s | Per conversation tok/s | Measured where |
+| Area | Default | Revert | Evidence |
 |---|---|---|---|
-| Prism fork (llama.cpp), plain | 31.5 | 31.5 | HTTP |
-| Fork + MTP, 1 draft | 57.9 | 57.9 | HTTP |
-| Fork + MTP, 2 drafts (daily setup) | 67.7 | 67.7 | HTTP |
-| Fork, 4 parallel slots, 3 / 4 conversations | 63.1 / 64.9 | 21.3 / 16.3 | HTTP |
-| Our engine, plain decode | 56.3 | 56.3 | HTTP |
-| Our server, MTP 1 draft (4-bit MTP layer) | **77.9** | 77.9 | HTTP |
-| Our server, MTP 2 drafts | 76.5 | 76.5 | HTTP |
-| Throughput mode, 2 / 3 / 4 agents (stage 1, before the agent table) | 87.8 / 98.7 / 98.4 | 46.6 / 35.4 / 25.9 | HTTP |
+| MTP layer | 4-bit (Q4_0 requant of the Q8 layer) | `BONSAI_MTP_Q4=0` | TUNE_RESULTS run 7: decode 1.077x short, 1.111x after 8K, 13/13 exact |
+| Prefill attention | V staged in shared memory (`BONSAI_PF_ATT=3`) | `=2` | bit-identical; 30K TTFT 1.046x |
+| Prefill DeltaNet | v4 (`BONSAI_PF_DELTA=4`) | `=2` | bit-identical; TTFT 2K 1.043x, 16K 1.037x |
+| Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0; per 32 for PTQ1_0 | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
+| Agent mode | fused joins + 150 ms prefill budget, FIFO; shared-prefix follow; PF kernels 2/2 and scales 32 | `BONSAI_AGENT_FUSE=0` etc. | user decision 08:19Z |
+| Opt-in only | paged K/V (`BONSAI_AGENT_PAGED=1`), short-joiners-first (`BONSAI_AGENT_SRF`), fused windows (`BONSAI_AGENT_FUSE_WIN`), 27B MTP | | sections 3-4 |
 
-| Time to first token (fresh prompt, max_tokens 1) | Fork | Ours (MTP 1 draft) |
-|---|---|---|
-| ~232 tokens (median of 9) | 0.88 s (fork + MTP: 0.95 s) | 0.87 s (plain: 0.82 s) |
-| ~30K tokens (one sample each, ctx 32768) | **131.6 s** | 148.5 s |
+## 2. One conversation: fork vs ours (run_table.sh, ad574a3, `table_runs/20261206T2357Z`, PASS)
 
-Output identity (greedy): ours MTP 1 and 2 drafts = ours plain 12/12 texts. Fork MTP = fork plain only 3/12.
-Throughput-mode agents vs ours plain: 2 of the 4 prompts differ, at the same characters (51, 618) at every
-concurrency including 1 agent, so deterministic, not a concurrency effect. **Open: not yet classified as near-tie or
-genuine.** `agent_split_probe.py` (top-64 logits of both engines at the first split, serve_check near-tie rule) is in
-the next laptop bundle; until its result is recorded here, this item stays open. Rule: exact is the goal, a near-tie
-(both top-2 gaps < 0.1 nats, logits within 0.1, picks in each other's top 2) is accepted, a genuine split is a failure.
+The same client-side measurement for both servers (`table_bench.py`): 4 chat prompts, greedy, thinking off, 256
+tokens, 3 interleaved rounds, median of round medians. Fork = PrismML llama-server `prism-d7b289683`, `-ngl 99 -fa 1`.
 
-30K note: our 148.5 s matches the earlier 147.8 s. The earlier llama-server 204 s (run_serve.sh) was a different
-binary and flag set (no `-fa`); with the fork build and flash attention the fork is 13% faster than us at 30K.
-Work on it: `prefill_profile.py` (next bundle) measures where the 30K prompt's time goes.
+| Row | tok/s |
+|---|---:|
+| Fork plain / + MTP 1 draft / + MTP 2 drafts (daily setup) | 31.5 / 57.9 / 67.7 |
+| Ours plain / MTP 1 draft / MTP 2 drafts | 56.3 / **77.9** / 76.5 |
 
-## 2. 8 and 16 agents (run_night.sh at bbde8c8, `night_runs/20261207T0018Z`, part "scale", RESULT PASS, 0 Xid)
+| Time to first token | Fork | Ours |
+|---|---:|---:|
+| ~232 tokens | 0.88 s | 0.87 s |
+| ~30K tokens (one sample each) | **131.6 s** | 148.5 s at ad574a3 |
 
-Agent table (one launch per pass for the per-agent kernels) + GEMM trunk above 4 agents (jwfxb5 6c428c1).
-Measured by `scale_bench.py` against the engine (not through the HTTP server, unlike the table above).
+Since that run, three prefill defaults were added: PF_ATT=3 (30K 1.046x), PF_DELTA=4 (~1.04x) and per-64 scales.
+The 30K TTFT has **not been re-measured** with all three together. Ours MTP equals ours plain on 12/12 texts.
+Where 30K time goes (prefill_profile.py): TTFT(N) = 3.381 ms·N + 51.36 ns·N²; attention is ~49% of a pass at 30K
+depth. Grouping 64-256 prompt tokens per attention launch was **not built**, because the K/V re-read is only ~6.5 of
+~103 ms per pass.
 
-| Agents | Decode tok/s total | Per conversation | Notes |
-|---|---|---|---|
-| 1 (default policy) | 55 | 55 | |
-| 8 (default policy) | **170** | ~21 | was **projected** 130-140 |
-| 8 (uniform 16-column GEMM reference) | 146 | ~18 | same kernels for every pass width |
-| 16 x 4K context | **207** | ~13 | 77 ms per lockstep pass; was **projected** ~170 |
-| 16, staggered joins with long prompts | 46 (incl. prompt processing) | | joiners' TTFT 14-20 s; running agents slow while a joiner prefills |
+## 3. Several conversations (agent engine): throughput potential vs interactive suitability
 
-Takeaway: decode scales to 207 tok/s on one 1060, but heavy joining traffic is limited by prompt processing that
-stalls the lockstep passes (chunked prefill alongside decode is the next lever).
+Live laptop profile, `autotune.py --modes-only` (run_night part "modeslive", 3358e83, `night_runs/20261207T1227Z`,
+job 21, PASS, 0 Xid). Decode tok/s is the steady state while all agents generate.
 
-## 3. Other parts of the night bundle (same run)
+Where each row comes from:
+- **Contiguous rows:** agent counts 1, 2, 3, 4, 8, 16, each at the context that fits in VRAM. Each agent owns its
+  whole context from the start.
+- **Paged rows:** `--paged-configs` (16:16384, 16:8192, 8:32768). The agents share one pool of 32-token blocks.
+  "Pool" is the total; "pool / agents" is each agent's share when every conversation is long at once.
 
-- **4-bit MTP layer (tune run 8, PHASES=Q, M_LONG=8000):** decode 1.077x short prompts, 1.111x after 8K, TTFT 1.016x
-  vs the Q8 layer. Stays default.
-- **Multi-agent server, stage 1 (serve.py --agents 4 vs the default server):** PASS; 4 together = each alone;
-  93 tok/s wall; answers vs default server 14 exact / 2 differ (prompt B1 at char 51, the same split as section 1).
-- **27B (PTQ1_0) server (run_serve27.sh, STAGES ref serve serve2):** A/B identical, decode 16.7 tok/s, prompt-reuse
-  TTFT 635 ms, peak VRAM 5895 / 6144 MiB.
-- **Autotune (QUICK):** throughput stage picks 3 agents x 28416 context = 115.2 tok/s, ids exact; BONSAI_ND=1 +11.9%.
-  **Bug:** the profile's ctx came out 32768 instead of 65280/65536. Cause: the engine-cap probe (`999999`) was
-  below the new 4095*256 cap, so it was accepted, the cap read failed and the fit fell back to 32768. Fixed in
-  73ede13 (probe 99999999). **Not validated yet:** the next bundle's autotune part runs with `--max-ctx 65536 --fill
-  65536` and `autotune_verify.py` checks selected = 65536, full-context fill, saved profile = this run, and a fresh
-  `serve.py --profile auto` starting its engine at that ctx and answering.
+| agents x ctx | K/V layout (source) | pool (pool / agents) | total decode tok/s | per agent | ids vs one agent | join TTFT, 4K prompt | capacity rule (>= 8K each) |
+|---|---|---|---:|---:|---|---:|---|
+| 1 x 90880 | contiguous (fit) | - | 57.0 | 57.0 | exact | - | yes |
+| 2 x 44032 | contiguous (fit) | - | 96.2 | 48.1 | near-tie (accepted) | 6.72 s | yes |
+| 3 x 28160 | contiguous (fit) | - | 112.7 | 37.6 | near-tie (accepted) | 7.13 s | yes |
+| 4 x 20480 | contiguous (fit) | - | 111.6 | 27.9 | near-tie (accepted) | 7.49 s | yes |
+| 8 x 8704 | contiguous (fit) | - | 177.2 | 22.1 | near-tie (accepted) | 8.9 s | yes |
+| 16 x 2816 | contiguous (fit) | - | 221.2 | ~13.8 | near-tie (accepted) | | **no** (2816 < 8192) |
+| 16 x 16384 | paged (--paged-configs) | 52320 (3270) | 220.4 | ~13.8 | near-tie (accepted) | 6.85 s | **no** (3270 < 8192) |
+| 16 x 8192 | paged (--paged-configs) | 52608 (3288) | 221.3 | ~13.8 | near-tie (accepted) | | **no** |
+| 8 x 32768 | paged (--paged-configs) | 78688 (9836) | 176.7 | ~22 | near-tie (accepted) | ~8.9 s | yes |
 
-## 4. Follow-up bundle (run_night.sh at 5fa104c, `night_runs/20261207T0132Z`, 44 min, all 6 parts PASS, 0 Xid)
+Longest pause of a running conversation during a join: 0.06-0.18 s in every row. The rows were also measured with a
+300 ms join budget; it changed nothing (within 0.3%). A single joiner rides in the fused passes, which carry 16 - w
+prompt tokens each, so the budget only affects the other joiners. The next run tries `BONSAI_AGENT_FUSE=0` as the
+join variant instead (0676f1f).
 
-| Item | Result | Status |
-|---|---|---|
-| Agent-vs-default splits (agent_split_probe.py) | 4/4 prompts exact at the engine level: the agent engine's greedy ids equal the default engine's | engine **closed**; the table's HTTP-level text differences (serve.py --agents 4 vs plain serve.py, chars 51/618 on 2 prompts) are therefore in the serving path (prompt reuse, prefix cache, checkpoints or width), not the kernels: **still open**, `http_split_check.py` (second bundle, part "httpsplit") isolates which |
-| Autotune 65K context (autotune_verify.py) | requested 65536, selected 65536, filled 65472 tokens in 442.5 s, profile persisted, the next `serve.py --profile auto` start used it; ND=1 +11.7% (65.3 -> 72.9 tok/s), ids identical; throughput mode 3 x 28416 = 115.2 tok/s | **closed**: the 73ede13 fix is validated |
-| Where 30K prompt time goes (prefill_profile.py) | TTFT(N) = 3.381 ms·N + 51.36 ns·N²; 29 963 tokens: 147.4 s; attention = 49% of a prefill pass at that depth | measured (see below) |
-| BONSAI_PREP_CHAIN=1 | 13/13 exact but **0.75x** (slower) | stays off |
-| Paged K/V for agents (BONSAI_AGENT_PAGED=1) | PASS | opt-in |
-| 27B MTP (one DeltaNet slot) | PASS, 21.6 tok/s | opt-in |
+**Throughput potential:** 220 tok/s total with 16 agents. That is a capacity figure for batch work. It does not by
+itself make 16 agents suitable for interactive use (section 4).
 
-Fork build used in the table: prism-d7b289683, 0.7.0-dev build 12128, GNU 13.3.0.
+**Picks (live profile, job 21):**
+- single = one conversation, ctx 65536.
+- throughput = 16 x 16384 paged (most total decode).
+- **interactive = 3 agents x 28160.** The rule requires per-agent steady decode >= 12 tok/s, join TTFT <= 8 s for a
+  4096-token prompt, longest pause <= 3 s, and (paged) pool / agents >= 8192. Both 8-agent rows fail the 8 s join
+  (8.9 s), and every 16-agent row fails the capacity rule.
 
-**30K prompt: what is recoverable.** At 30K depth a 16-token pass takes about (3.381 ms + 2 x 51.36 ns x 30 000) x 16
-= 103 ms, of which attention is ~50 ms. The K/V the 8 attention layers read per pass is ~1 GB (30K positions x
-4 KV heads x 256 x 2 (K, V) x 2 B x 8 layers), about 6.5 ms at the laptop's bandwidth. So attention is limited by
-arithmetic and stalls, not by re-reading the cache. Grouping 64-256 prompt tokens per attention launch (item 2 of the
-experiment plan) would remove at most ~3/4 of those 6.5 ms per pass: ~5% at depth, ~4 s of 147 s, and it needs the
-16-token pass structure (DeltaNet state, GEMM cadence) rebuilt. **Not built.** The attention kernel runs at ~37% of
-the GPU's FP32 peak; its stalls are the lever: `BONSAI_PF_ATT=3` (V through shared memory, bit-identical, in the
-second bundle) removes the per-position dependent V load; if that pays, the next step is the same for the Q/K slices.
-The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is the larger target.
+**What the 8K rule guarantees:** it is an admission/capacity bound, not a promise that each conversation always has
+8K of resident K/V without waiting. With paged K/V a request reserves prompt + max_tokens blocks when it starts.
+A running generation never loses its blocks. A new request waits (oldest first) while the pool is short, and idle
+agents' cached conversations are freed to make room; their next turn re-reads its history.
 
-## 5. Second overnight bundle (queued 2026-12-07, `PARTS="httpsplit join prof prefix fuse paged prepchain modes attv matvec27" ./run_night.sh`)
+## 4. Shared pool under correlated demand (pool_pressure.py)
 
-- **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
-  from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
-  memory in 8-row chunks (coalesced, all loads of a chunk in flight). Same values, same order: bit-identical to
-  `PF_ATT=2` by construction (127 registers, no spills, 2 CTAs/SM, all other kernels byte-identical). (Was opt-in until the
-  TTFT A/B is in. Expected gain is bounded: attention is ~46 s of the 148.5 s 30K TTFT (fit 3.44 ms·N + 5.15e-8·N² s),
-  so even a 1.5x faster attention saves ~15 s; the linear part (GEMM, DeltaNet) is the larger lever.
-- **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).
-- **modes**: autotune agents stage only (1, 2, 3, 4, 8, 16 agents + a join test) -> single / throughput / interactive
-  modes in the profile; `serve.py --mode`. See AUTOTUNE.md "Workload modes".
-- **paged** (jwfxb5 757225a, fixed small-pool wait test) and **prepchain** (p14psn e2ab4aa: activations back
-  through L1, `BONSAI_PREP_CHAIN=2` = no L2 weight prefetch; ids + A/B of 1 and 2, MTP-tail thread).
-- **httpsplit**: `http_split_check.py`: plain vs --agents 4 vs --agents 4 without checkpoints/prefix cache vs
-  --agents 1, each prompt fresh and repeated, texts vs plain fresh (~8 min).
-- **join, prof, prefix, fuse**: multi-agent thread (chunked/adaptive prefill with decode priority, per-pass profile,
-  shared system prompt in flight, fused passes), all opt-in, merged from jwfxb5 up to 0dc6911.
+**S1:** all agents run turns back to back (1024 new tokens + 128 generated per turn), so every conversation grows at
+once. **S2:** two agents send prompts of 80% of their context while the others run short turns (256 + 64).
+Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `night_runs/20261207T1014Z`).
 
-## 6. Second bundle results (488a83a, `night_runs/20261207T0318Z`, 98 min, all 10 parts PASS, 0 Xid)
+| config | S1 first token p50 / p95 / max | S1 decode | S1 waits | S2 short turns, p95 during the hogs |
+|---|---|---:|---|---:|
+| 16 x 16384 paged | 52 / **204** / 262 s | 15.8 tok/s each | 15 turns waited, pool down to 0 free | |
+| 16 x 8192 paged | about the same | | | |
+| 8 x 32768 paged | 15 / 37 / 49 s | 23.6 | none | **135 s** |
+| 8 x 8704 contiguous | 14 / 37 / 49 s | 23.7 | none | 31 s |
 
-- **attv:** 13/13 ids exact; kernel bit-identical (tune_test); TTFT 2K 1.006x, 16K 1.028x, 30K **1.046x** (148.26 -> 141.70 s),
-  decode unchanged. Identical output and faster, so **`BONSAI_PF_ATT=3` is now the default** in single-conversation
-  serving (2 and 1 revert); agent mode keeps 2 (its fused passes need it).
-- **modes (autotune agents stage, chunked joins = engine default):** VRAM 2677 MiB shared + 103 MiB per agent + 34.9 MiB
-  per 1K tokens per agent.
+- 16 agents look fine with ordinary joins but fail under correlated growth. Past ~3.3K tokens each, turns wait for
+  blocks, and reclaimed conversations re-read their whole history. This is why the capacity rule exists.
+- Longest pause of a generating turn: ~0.24 s everywhere (job 18, measured within a turn). Job 15's "262 s" was the
+  wait for the next turn, which is first-token time.
+- S2 on 8 x 32K is a scheduling effect, not a pool shortage (723 blocks free, no waits). With oldest-first joins and
+  no agent decoding, only the oldest joiner (the 26K hog) gets prefill, so short turns wait for its whole prompt.
+  The hog on 8 x 8704 is only 7K, hence 31 s.
+- **Short joiners first (`BONSAI_AGENT_SRF=2048`, opt-in), job 18:** short-turn p95 during the hogs fell from 135 to
+  9.9 s (paged) and from 31 to 9.9 s (contiguous). But the hogs starved (first token up to 332 s), one short turn
+  took 334 s (most likely a reclaimed history, too long to count as short), and S1 p95 rose from 37 to 43 s.
+  **Stays off.** A fair version would need aging and is not built.
 
-  | agents x ctx | total decode | incl. prompts | per agent | ids = alone | join TTFT (4K prompt) | running agents before -> during join | longest freeze |
-  |---|---:|---:|---:|---|---:|---|---:|
-  | 1 x 90880 | 58.3 | 46.5 | 58.3 | yes | - | - | - |
-  | 2 x 44032 | 98.3 | 66.1 | 49.8 | yes | 4.83 s | 58.5 -> 16.4 | 0.08 s |
-  | 3 x 28160 | 114.8 | 78.0 | 38.4 | yes | 5.14 s | 49.4 -> 15.4 | 0.08 s |
-  | 4 x 20480 | 113.4 | 80.5 | 28.7 | yes | 5.64 s | 38.4 -> 14.1 | 0.09 s |
-  | 8 x 8704 | 181.4 | 115.7 | 22.8 | NO | 6.77 s | 24.3 -> 11.8 | 0.10 s |
-  | 16 x 2816 | 227.2 | 135.5 | 14.3 | NO | 8.90 s | 14.8 -> 8.9 | 0.13 s |
+## 5. Correctness
 
-  Picked: single = one conversation (ctx 32768); throughput = interactive = 3 x 28160. Chunked joins keep running
-  conversations moving (longest pause 0.08-0.13 s) but at about a third of their speed while a 4K prompt joins.
-  8 and 16 agents are excluded only by the exact-ids gate: above 4 agents the trunk switches to the GEMM, whose
-  splits have not been classified (near-tie vs genuine) at that width. Until they are, the tuner will not pick them.
-- **httpsplit:** plain serve.py 8/8 consistent; serve.py --agents 4 / --agents 4 without checkpoints or prefix cache /
-  --agents 1 all differ from plain on one prompt only (p1, char 51: 'from typing' vs 'from datetime'), fresh and
-  repeated. Width, checkpoints and prefix cache are therefore not the cause. Since the agent engine equals a
-  default engine fed a plain SEQ (probe 4/4), the remaining difference is the plain server's own checkpoint
-  positions in SEQ (second and last `<|im_start|>`): its prompt passes break there instead of every 16 tokens.
-  `ck_split_probe.py` (third bundle) tests exactly that and classifies the split (near-tie rule).
-  **Result (3be131e, job 5, PASS):** prompts 0, 2, 3 exact over 128 tokens; prompt 1 (49 tokens, checkpoint at 42)
-  splits at generated token 9: without the checkpoint 'from datetime' (id 8606, gap 0.039 to 18904), with serve.py's
-  checkpoint 'from typing' (18904, gap 0.016); largest logit difference over 16 shared top-16 candidates 0.075:
-  **near-tie** under the agreed rule. SPLIT SUMMARY 3 exact, 1 near-tie, 0 genuine. The HTTP-level agent difference
-  is explained and closed: it is the plain server's checkpoint pass boundary, not the agent engine.
-- 27B `BONSAI_PTQ1_DYN` R=8: +3.9%, exact -> default on o1hwaf 5e9566b (merged). Prep chain: best variant 1.005x
-  (noise) -> removed on p14psn dcdea28 (merged; remaining kernels byte-identical).
+- **Kernels:** after every merge the cubin was rebuilt with NVRTC 12.6, which reproduces each branch's committed
+  cubin bit for bit. All existing kernels are byte-identical except where a branch deliberately changed one
+  (recorded in the merge commits). No kernel spills.
+- **Single-conversation engine checks with per-64 scales** (run_serve.sh ENGINE_ONLY, 3358e83, job 21; `serve_check`):
+  - greedy = bonsai_pascal 64/64; prompt reuse and checkpoints PASS; 4-column prompt passes PASS; fp32 K/V PASS;
+    context limits PASS.
+  - CORRECTNESS **23 exact / 4 near-tie / 0 genuine**.
+  - Monitor-only French/Chinese 3 / 0 / 1: the genuine one is the fp32-K/V French prompt.
+  - The fp32 arbiter (CPU, 5-10 min per split) exceeded the 45 min part limit. It is informational and now off by
+    default in run_night.
+- **Agents vs one agent alone.** Near-tie rule: both top-2 gaps < 0.1 nats, logits within 0.1, picks in each other's
+  top 2.
+  - 8 and 16 agents (GEMM trunk): 8 agents 2 exact / 4 near-tie / 2 just past the line (logit diff 0.101 / 0.111,
+    top-2 swap); 16 agents 8 exact / 8 near-tie. **Accepted by the user 08:15Z.**
+  - 2-4 agents: while a newcomer's prompt is read, the running agents are decoded by the 16-column GEMM in fused
+    passes. Over 256 tokens: en@68 (gaps 0.013 / 0.027, diff 0.073) and fr@59 (0.067 / 0.074, 0.086) are near-ties;
+    zh@92 at 4 agents is a top-2 swap at gap 0.004 / 0.014 with diff 0.107, just past the line.
+  - The `BONSAI_AGENT_FUSE=0` control is **exact** at 2, 3 and 4 agents, so fused joins are the only cause.
+    **Accepted by the user 11:05Z** (`--agent-split-ok 2,3,4,8,16`).
+- **HTTP-level agent difference** (one prompt, char 51): the plain server's checkpoint pass boundary, near-tie
+  (gaps 0.039 / 0.016, diff 0.075). Closed.
+- **Autotune 65K context:** validated end to end (requested = selected = 65536, 65472 tokens filled, profile used by
+  the next `serve.py --profile auto`).
 
-## 7. 8 and 16 agents vs alone: split classification (wide_split_probe.py, cf58ce7, job 8, 0 Xid)
+## 6. Decided and closed
 
-Host-picked runs (candidates from the real decoded states), first differing pick per agent, agreed near-tie rule
-(both top-2 gaps < 0.1, logits within 0.1, picks in each other's top 2). (Job 6 used rebuilt states: void.)
+- Not built or removed: larger attention groups (section 2), prep chain (0.75-1.005x), prefill GEMM variants
+  (bit-identical but slower), multi-agent MTP (0.96-0.99x), 27B gk16 GEMM (20-32% slower).
+- 27B: MTP stays opt-in (context first). `BONSAI_PTQ1_DYN` R8 +6.2% and the 2-column VEC2 kernel are defaults.
+  Warm start 2-3 s.
 
-| width | exact | near-tie | over the line | splits |
-|---|---:|---:|---:|---|
-| 8 | 2 | 4 | 2 | en@38 x2 (gaps 0.064 / 0.013, diff 0.082), zh@92 (0.004 / 0.013, 0.067), zh@63 (0.067 / 0.002, 0.093); **fr@59 x2: alone 185334 gap 0.067 to 343, 8 agents 343 (gap 0.051 / 0.022), logit diff 0.101 / 0.111** |
-| 16 | 8 | 8 | 0 | en@68 x4 (0.013 / 0.046, 0.099), zh@92 x4 (0.004 / 0.016, 0.058) |
+## 7. Open
 
-The two "genuine" splits are swaps of the same two top candidates with small gaps on both sides; only the
-largest logit difference (0.101, 0.111) is past 0.1, the same kind as the 8 tune splits recorded outside the rule
-on 2026-12-06. They come from the GEMM trunk above 4 agents (rounding order), not a wrong result. Whether 8/16
-agents may be picked by autotune (`--agent-split-ok 8,16`) was the user's call: **accepted 2026-12-07 08:15Z**, now
-the autotune default. `autotune.py --modes-only` (run_night part "modeslive") refreshes the live profile's modes.
-
-## 8. Live profile modes with 8/16 agents accepted (b3c5ec6, `night_runs/20261207T0817Z`, 4 min, PASS, 0 Xid)
-
-| agents x ctx | total decode | incl. prompts | per agent | ids vs alone | join TTFT (4K prompt) | longest freeze |
-|---|---:|---:|---:|---|---:|---:|
-| 1 x 90880 | 58.2 | 46.5 | 58.2 | exact | - | - |
-| 2 x 44032 | 99.0 | 66.5 | 50.1 | exact | 4.80 s | 0.07 s |
-| 3 x 28160 | 115.7 | 78.6 | 38.6 | exact | 5.11 s | |
-| 4 x 20480 | 113.6 | 80.8 | 28.8 | exact | 5.62 s | |
-| 8 x 8704 | 182.3 | 116.3 | 22.9 | near-tie (accepted) | 6.73 s | 0.10 s |
-| 16 x 2816 | 227.8 | 136.1 | 14.3 | near-tie (accepted) | 8.83 s | 0.12 s |
-
-Live laptop profile now: **single** = one conversation, ctx 65536; **throughput** = **interactive** = **8 agents x 8704**
-(182 tok/s total, 22.9 each). 16 agents are excluded by the 8192-token minimum per agent (and their 8.8 s join is over
-the 8 s interactive limit). Measured before jwfxb5 11f50d3 made fused + 150 ms the default join scheduler.
+- Interactive mode with `BONSAI_AGENT_FUSE=0` joins (0676f1f): whether 8 agents then meet the 8 s join.
+- Summarisation test (8 agents x 3.7K prompts at once): fork 94 s vs ours 124 s. `run_ppcompare.sh` measures the
+  fork's pp512 at 4K depth against our 16-token pass split by kernel, to check how much of the gap is GEMM speed.
+- 30K TTFT with all current prefill defaults.

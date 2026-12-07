@@ -717,6 +717,13 @@ def tune_agents(T, a, P, env):
         if pe:
             cfgs.append({"key": f"{n}p{c}", "agents": n, "ctx": c, "env": pe[0], "kv": "paged", "pool_tokens": pe[1]})
             log(f"  paged {n} agents x {c} with {pe[0]}: pool {pe[1]} tokens = {pe[1] // n if pe[1] else '?'} per agent when all are long")
+    # join-scheduler variants (interactive mode: the join budget trades the newcomer's TTFT against the running
+    # agents' rate): extra rows for the configurations that meet the capacity rule
+    for jv in (x.strip() for x in a.join_variants.split(",") if x.strip()):
+        jenv = dict(kv.split("=", 1) for kv in jv.split("+"))
+        for c in [c for c in cfgs if c["agents"] > 1 and c["ctx"] >= a.min_agent_ctx
+                  and (not c.get("pool_tokens") or c["pool_tokens"] // c["agents"] >= a.min_agent_ctx) and "join" not in c]:
+            cfgs.append({**c, "key": c["key"] + "j" + jv, "env": {**c["env"], **jenv}, "join": jv})
     runs = {c["key"]: [] for c in cfgs}
     joins = {c["key"]: [] for c in cfgs}
     alone = None
@@ -756,6 +763,8 @@ def tune_agents(T, a, P, env):
         ok = [m for m in runs[k] if "error" not in m]
         exact = bool(ok) and alone is not None and all(m["ids"][i] == alone[langs[i % len(langs)]] for m in ok for i in m["ids"])
         row = {"agents": n, "ctx_per_agent": cf["ctx"], "kv": cf["kv"], "env": cf["env"], "runs_ok": len(ok), "exact": exact}
+        if cf.get("join"):
+            row["join_cfg"] = cf["join"]
         if cf.get("pool_tokens"):
             row["pool_tokens"] = cf["pool_tokens"]
         if ok:
@@ -791,7 +800,7 @@ def tune_agents(T, a, P, env):
     res["interactive_rule"] = {"min_agent_rate": a.min_agent_rate, "paged_pool_share_min": a.min_agent_ctx, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
                                "join_prompt_tokens": max(256, a.min_agent_ctx // 2)}
     for r in table:
-        log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
+        log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', ' + r['join_cfg'] if r.get('join_cfg') else ''}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
             f"ids {'exact' if r['exact'] else 'near-tie splits only (wide_split_probe)' if r['ids_ok'] else 'NOT exact vs alone'}")
     log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens ({best['kv']} K/V), {best['decode_tok_s']} tok/s in total"
         if best else f"  -> no agent count passed (exact ids and >= {a.min_agent_ctx} tokens each)")
@@ -828,6 +837,8 @@ def main():
     ap.add_argument("--paged-configs", default="16:16384,16:8192,8:32768",
                     help="agents:context pairs the throughput/modes stage also tries with paged K/V (BONSAI_AGENT_PAGED=1; '' = none). "
                          "If one does not start, it is retried without checkpoints, then without the prefix cache")
+    ap.add_argument("--join-variants", default="BONSAI_AGENT_CHUNK_MS=300",
+                    help="join-scheduler settings also tried (comma list of K=V+K=V) for configs that meet the capacity rule; '' = none")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
     ap.add_argument("--agent-split-ok", default="8,16", help="agent counts whose id differences vs one agent are accepted (comma list; '' = exact only). "
@@ -1081,7 +1092,7 @@ def write_report(out, p, a):
               "|---:|---:|---|---:|---:|---:|---|---:|---|---:|"]
         for r in t["table"]:
             j = r.get("join") or {}
-            kv = r.get("kv", "contiguous") + (f" (pool {r['pool_tokens']} tokens)" if r.get("pool_tokens") else "")
+            kv = r.get("kv", "contiguous") + (f" (pool {r['pool_tokens']} tokens)" if r.get("pool_tokens") else "") + (f", {r['join_cfg']}" if r.get("join_cfg") else "")
             L.append(f"| {r['agents']} | {r['ctx_per_agent']} | {kv} | {r.get('decode_tok_s', '-')} | {r.get('wall_tok_s', '-')} | {r.get('per_agent_tok_s', '-')} | "
                      f"{'yes' if r['exact'] else 'near-tie' if r.get('ids_ok') else 'NO'} | {j.get('join_ttft_s', '-')} | {j.get('rate_before', '-')} / {j.get('rate_during', '-')} | {j.get('max_gap_s', '-')} |")
         b = t.get("recommended")

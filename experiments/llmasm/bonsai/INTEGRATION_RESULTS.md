@@ -11,10 +11,11 @@ paged K/V.
 | Area | Default | Revert | Evidence |
 |---|---|---|---|
 | MTP layer | 4-bit (Q4_0 requant of the Q8 layer) | `BONSAI_MTP_Q4=0` | TUNE_RESULTS run 7: decode 1.077x short, 1.111x after 8K, 13/13 exact |
+| MTP drafts per pass | adaptive 1 or 2 (`BONSAI_ND_ADAPT`, acceptance EMA + measured pass times; not on the 27B one-slot path) | `BONSAI_ND_ADAPT=0` (fixed `BONSAI_ND`) | 078i97 A/B vs fixed ND1, 3 rounds: short 1.010x, after 8K 1.106x, after 16K 1.111x, 18/18 texts identical (MTP_FORK_COMPARE.md) |
 | Prefill attention | V staged in shared memory (`BONSAI_PF_ATT=3`) | `=2` | bit-identical; 30K TTFT 1.046x |
 | Prefill DeltaNet | v4 (`BONSAI_PF_DELTA=4`) | `=2` | bit-identical; TTFT 2K 1.043x, 16K 1.037x |
 | Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0; per 32 for PTQ1_0 | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
-| Agent mode | fused joins + 150 ms prefill budget, FIFO; shared-prefix follow; PF kernels 2/2 and scales 32 | `BONSAI_AGENT_FUSE=0` etc. | user decision 08:19Z |
+| Agent mode | fused joins + 150 ms prefill budget, FIFO; shared-prefix follow; PF_DELTA 4 / PF_ATT 3 (jwfxb5 5dd2010, exact, +2-3%); scales 32 | `BONSAI_AGENT_FUSE=0` etc. | user decision 08:19Z |
 | Opt-in only | paged K/V (`BONSAI_AGENT_PAGED=1`), short-joiners-first (`BONSAI_AGENT_SRF`), fused windows (`BONSAI_AGENT_FUSE_WIN`), 27B MTP | | sections 3-4 |
 
 ## 2. One conversation: fork vs ours (run_table.sh, ad574a3, `table_runs/20261206T2357Z`, PASS)

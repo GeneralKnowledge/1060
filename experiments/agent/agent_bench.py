@@ -12,6 +12,7 @@ here on the GTX 1060 first to choose the model and the prompt.
 Code the agent writes runs in a subprocess in a temp dir (10 s timeout). Stdlib only.
 """
 import argparse
+import difflib
 import json
 import os
 import re
@@ -195,6 +196,66 @@ def files_line(ws):
     return "Files: " + (", ".join(f"{n} ({len((ws / n).read_text().splitlines())} lines)" for n in names) or "none")
 
 
+NUM_PREFIX = re.compile(r"^\s*\d+ {1,2}")
+
+
+def _strip_numbers(t):
+    """`old` copied from a numbered read ("  12  code"): drop the prefixes if every non-blank line has one."""
+    lines = t.splitlines()
+    if lines and all(NUM_PREFIX.match(ln) for ln in lines if ln.strip()):
+        return "\n".join(NUM_PREFIX.sub("", ln, count=1) for ln in lines) + ("\n" if t.endswith("\n") else "")
+    return t
+
+
+def _indent(ln):
+    return len(ln) - len(ln.lstrip(" "))
+
+
+def apply_edit(text, old, new):
+    """Replace `old` with `new` in `text` the way a forgiving agent tool does (cf. Aider): exact unique match first,
+    then with line-number prefixes removed, then line by line ignoring indentation and trailing spaces (the new
+    lines are shifted by the same indentation difference). Returns (new_text, note) or (None, why)."""
+    if not old.strip():
+        return None, "`old` is empty. Copy the lines to replace from the file."
+    if text.count(old) == 1:
+        i = text.index(old)
+        return text[:i] + new + text[i + len(old):], f" at line {text[:i].count(chr(10)) + 1}"
+    old2, new2 = _strip_numbers(old), _strip_numbers(new)
+    if old2 != old and text.count(old2) == 1:
+        i = text.index(old2)
+        return text[:i] + new2 + text[i + len(old2):], f" at line {text[:i].count(chr(10)) + 1} (line numbers removed)"
+    flines = text.splitlines()
+    olines = [ln for ln in old2.splitlines()]
+    while olines and not olines[0].strip():
+        olines.pop(0)
+    while olines and not olines[-1].strip():
+        olines.pop()
+    key = [ln.strip() for ln in olines]
+    hits = [i for i in range(len(flines) - len(key) + 1)
+            if [ln.strip() for ln in flines[i:i + len(key)]] == key]
+    if len(hits) == 1:
+        i = hits[0]
+        shift = _indent(flines[i]) - _indent(olines[0])
+        out = []
+        for ln in new2.splitlines():
+            if ln.strip() and shift > 0:
+                ln = " " * shift + ln
+            elif ln.strip() and shift < 0:
+                ln = ln[min(-shift, _indent(ln)):]
+            out.append(ln)
+        res = flines[:i] + out + flines[i + len(key):]
+        return "\n".join(res) + ("\n" if text.endswith("\n") else ""), f" at line {i + 1} (matched ignoring indentation)"
+    if len(hits) > 1:
+        return None, f"`old` matches {len(hits)} places (lines {', '.join(str(h + 1) for h in hits[:5])}). Add surrounding lines to make it unique."
+    # show where the first line of `old` is closest, so the model can copy the real text
+    first = key[0] if key else ""
+    best = max(range(len(flines)), key=lambda i: difflib.SequenceMatcher(None, flines[i].strip(), first).ratio(), default=0)
+    lo, hi = max(best - 2, 0), min(best + max(len(key), 1) + 2, len(flines))
+    near = "\n".join(f"{i + 1:4d}  {flines[i]}" for i in range(lo, hi))
+    return None, ("`old` is not in the file. The closest lines are below; copy them exactly (without the line numbers):\n"
+                  + near)
+
+
 def act(ws, a):
     kind, path = a["action"], a.get("path", "")
     if kind == "write":
@@ -205,14 +266,12 @@ def act(ws, a):
         p = safe_path(ws, path)
         if not p.is_file():
             return f"No file {path}."
-        text, old = p.read_text(), a.get("old", "")
-        n = text.count(old) if old else 0
-        if n != 1:
-            return (f"Edit refused: `old` was found {n} times in {path} (it must appear exactly once). "
-                    "Read the file and copy the text exactly.")
-        p.write_text(text.replace(old, a.get("content", ""), 1))
-        line = text[:text.index(old)].count("\n") + 1
-        return f"Edited {path} at line {line} ({len(old.splitlines())} lines -> {len(a.get('content', '').splitlines())} lines)."
+        text = p.read_text()
+        new_text, how = apply_edit(text, a.get("old", ""), a.get("content", ""))
+        if new_text is None:
+            return f"Edit refused: {how}"
+        p.write_text(new_text)
+        return f"Edited {path}{how}."
     if kind == "read":
         p = safe_path(ws, path)
         if not p.is_file():

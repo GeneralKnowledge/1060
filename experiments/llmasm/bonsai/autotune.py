@@ -117,7 +117,7 @@ NOT_TUNED = {
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
-    "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)", "BONSAI_PF_SCALE": "LOSSY prefill activation scales (user rule: only with proven quality)", "BONSAI_PF_SCALE_GEMM32": "LOSSY scale experiment",
+    "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)",
     "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
 }
 

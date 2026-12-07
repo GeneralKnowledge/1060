@@ -8,6 +8,8 @@ Thread "Make the 27B practical" (2026-12-06, user choice "context first, MTP aft
   B  RESET, same prompt with GEN G (GPU argmax head): must equal A exactly (state zeroing, head kernels)
   C  prompt reuse: SEQ prompt + A's output + a follow-up must report "live" reuse; TTFT of the new part only
   D  long prompt (--long N tokens, a needle in the middle): TTFT, prompt tok/s, decode tok/s at depth, needle found
+  M  with BONSAI_MTP (27B: one draft per pass): draft acceptance per GEN (A's host greedy also accepts drafts by the
+     engine's rule, so both the accept and the reject path of the deferred DeltaNet update are exercised)
   E  (--ck) checkpoint restore: another prompt, then the first again must restore from a checkpoint and give A's ids
 Usage: serve27_check.py MODEL CUBIN [--ctx N|auto] [--ref ids] [--long N] [--ck] [--json out.json]; the engine
 environment passes through (BONSAI_PREFILL, BONSAI_KV, BONSAI_NCK, ...).
@@ -75,22 +77,31 @@ class Engine:
             if ln.startswith("T"):
                 ids += [int(x) for x in ln.split()[1:]]
             elif ln.startswith("S "):
-                cands = []
+                # "S T d1 .. d(T-1)" (drafts), then "K c id:logit ..." per column, "E". Host greedy: column 0's best,
+                # then column c's best while the draft fed to column c equals the previous pick (the engine's own rule)
+                f = ln.split(); T = int(f[1]); drafts = [int(x) for x in f[2:]]
+                cands = [[] for _ in range(T)]
                 while True:
                     k = self.line()
                     if k == "E":
                         break
-                    if k.startswith("K 0"):
-                        for it in k.split()[2:]:
+                    if k.startswith("K "):
+                        kk = k.split(); c = int(kk[1])
+                        for it in kk[2:]:
                             i, v = it.split(":")
-                            cands.append((float(v), int(i)))
-                cands.sort(key=lambda x: (-x[0], x[1]))
-                gaps.append(cands[0][0] - cands[1][0] if len(cands) > 1 else 99.0)
-                self.send(f"P 1 {cands[0][1]}")
+                            cands[c].append((float(v), int(i)))
+                picks = []
+                for c in range(T):
+                    if c > 0 and drafts[c - 1] != picks[-1]:
+                        break
+                    cs = sorted(cands[c], key=lambda x: (-x[0], x[1]))
+                    gaps.append(cs[0][0] - cs[1][0] if len(cs) > 1 else 99.0)
+                    picks.append(cs[0][1])
+                self.send(f"P {len(picks)} " + " ".join(map(str, picks)))
             elif ln.startswith("DONE"):
                 f = ln.split()
                 d = dict(n=int(f[1]), reason=f[2], prompt_new=int(f[3]), prompt_ms=float(f[4]), decode_ms=float(f[5]),
-                         passes=int(f[6]), cached=int(f[9]))
+                         passes=int(f[6]), drafted=int(f[7]), accepted=int(f[8]), cached=int(f[9]))
                 return ids, gaps, d
             elif ln.startswith("ERR"):
                 raise SystemExit(f"GEN failed: {ln}")
@@ -151,7 +162,7 @@ def main():
     R = {"ctx": E.ctx, "load_s": round(E.load_s, 1), "env": {k: v for k, v in os.environ.items() if k.startswith("BONSAI_")}}
     print(f"[check] engine ready in {E.load_s:.0f} s, max_ctx {E.ctx}, env {R['env'] or '(defaults)'}")
     for ln in E.startup:
-        if any(s in ln for s in ("max_ctx auto", "buffers", "tuning", "RECONCILIATION", "   ", "vram ", "arena", "kv cache", "uploaded", "upload:", "prefill pass")):
+        if any(s in ln for s in ("max_ctx auto", "buffers", "tuning", "MTP layer", "RECONCILIATION", "   ", "vram ", "arena", "kv cache", "uploaded", "upload:", "prefill pass")):
             print("  " + ln)
     # A: host-greedy (S mode) with gaps
     reuse, how = E.seq(P)
@@ -173,6 +184,9 @@ def main():
     print(f"[check] B  GPU greedy after RESET (reuse {reuse} {how}): {'IDENTICAL to A' if sameB else 'DIFFERS from A at ' + str(next((i for i, (x, y) in enumerate(zip(ids_g, ids_s)) if x != y), '?'))}; "
           f"TTFT {dB['prompt_ms']:.0f} ms ({len(P) / (dB['prompt_ms'] / 1000):.1f} prompt tok/s incl. first token), decode {1000 * (len(ids_g) - 1) / max(dB['decode_ms'], 1):.2f} tok/s")
     print(f"[check]    text: {tok.decode(ids_g)[:300]!r}")
+    for k, d in (("A", dA), ("B", dB)):
+        if d["drafted"]:
+            print(f"[check] M  {k}: drafts accepted {d['accepted']}/{d['drafted']} ({100 * d['accepted'] / d['drafted']:.0f}%), {d['passes']} passes for {d['n']} tokens")
     # C: prompt reuse
     follow = tok.encode("\n\nNow give the passage a one-line title.", add_bos=False)
     P2 = P + ids_g + follow

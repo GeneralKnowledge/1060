@@ -145,7 +145,7 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, P prep chain vs defaults speed")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, P prep chain vs defaults speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long)")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--prof-keys", default="new,old", help="phase C: which paths to profile (new, old)")
@@ -169,6 +169,7 @@ def main():
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prep chain (on defaults)", dict(NEW, BONSAI_PREP_CHAIN="1"), "new"))   # bit-identical by construction
+        cfgs.append(("prefill attention V staged (on defaults)", dict(NEW, BONSAI_PF_ATT="3"), "new"))   # bit-identical by construction
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -289,6 +290,14 @@ def main():
         for v in ("1", "2"):   # 2 = without the L2 weight prefetch
             print(f"== P. prep chain {v} vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
             ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PREP_CHAIN=v)}, plens, pprompts, P, summary, label=f"prep chain {v}: ")
+
+    if "V" in a.phases:   # prefill attention: V rows through shared memory (k_attn_fl64v*) vs defaults; long prompts matter
+        plens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
+        vprompts = {2048: LP}
+        for n in plens[1:]:
+            vprompts[n] = notes_prompt(a.model, n)
+        print(f"== V. prefill attention V staged vs defaults, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
+        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_ATT="3")}, plens, vprompts, P, summary, label="attention V staged: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

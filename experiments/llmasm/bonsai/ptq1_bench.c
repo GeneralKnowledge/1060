@@ -140,6 +140,53 @@ int main(int argc, char **argv) {
             printf("    %-10s %s (worst rel err %.1e at row %llu: gpu %.6f ref %.6f)  %7.1f us  %6.1f GB/s\n", variants[v], ok ? "ok " : "BAD",
                    worst, (unsigned long long)wr, y[wr], ref[wr], dt * 1e6, gb / dt);
         }
+        // ---- staging sized to K (k_ptq1d_*, BONSAI_PTQ1_DYN) and the 2-column decode mat-vec (k_ptq1c2_set, 27B MTP):
+        // must be BIT-identical to k_ptq1_r* (same arithmetic); timed the same way. c2: column 0 = this activation,
+        // column 1 = a second one, each compared with k_ptq1_r4 on that activation alone.
+        if (K <= 17408) {
+            u32 nbk = (u32)nb, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;
+            const char *dv[] = {"k_ptq1d_r2", "k_ptq1d_r4", "k_ptq1d_r8"}, *dref[] = {"k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8"}; const int dr[] = {2, 4, 8};
+            float *yr = malloc(rows * 4 + 16), *y2 = malloc(2 * rows * 4 + 16);
+            for (int v = 0; v < 3; v++) {
+                u32 gx = (u32)((rows + 8 * dr[v] - 1) / (8 * dr[v]));
+                params_t p = {0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                launch(dref[v], gx, 256, &p); run_now(0, 5.0); gpu_read(yr, Y, (rows * 4 + 15) & ~15ull);
+                nvp_launch(&PB, &QP, &M, mod_get(&M, dv[v]), gx, 1, 256, 4 * cw, p.b, p.n); run_now(0, 5.0); gpu_read(y, Y, (rows * 4 + 15) & ~15ull);
+                u64 nd = 0; for (u64 r = 0; r < rows; r++) if (memcmp(&y[r], &yr[r], 4)) nd++;
+                QP.used = 0;
+                for (int i = 0; i < reps; i++) nvp_launch(&PB, &QP, &M, mod_get(&M, dv[v]), gx, 1, 256, 4 * cw, p.b, p.n);
+                double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
+                if (nd) all_ok = 0;
+                printf("    %-12s %s (%llu of %llu rows differ in bits from %s)  %7.1f us  %6.1f GB/s\n", dv[v], nd ? "BAD" : "ok ", (unsigned long long)nd,
+                       (unsigned long long)rows, dref[v], dt * 1e6, gb / dt);
+            }
+            {   // 2 columns: second activation into XQC / XFC column 1 (column 0 = XQ copied)
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; x[i] = a * (1 + 2 * (i % 61 == 0)); }
+                copy_to_gpu(X, x, K * 4);
+                params_t q = {0}; P_u64(&q, X); P_u64(&q, XQC + K); P_u64(&q, XFC + K / 32 * 8); P_u32(&q, (u32)K);
+                launch("k_quant_q2act", (u32)((K + 255) / 256), 256, &q); run_now(0, 5.0);
+                q = (params_t){0}; P_u64(&q, XQ); P_u64(&q, XQC); P_u64(&q, (K + 15) / 16); launch("k_copy", 128, 256, &q); run_now(0, 5.0);
+                q = (params_t){0}; P_u64(&q, XF); P_u64(&q, XFC); P_u64(&q, (K / 32 * 8 + 15) / 16); launch("k_copy", 128, 256, &q); run_now(0, 5.0);
+                u32 gx = (u32)((rows + 31) / 32);
+                float *yr1 = malloc(rows * 4 + 16);
+                params_t p = {0}; P_u64(&p, W); P_u64(&p, XQC + K); P_u64(&p, XFC + K / 32 * 8); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                launch("k_ptq1_r4", gx, 256, &p); run_now(0, 5.0); gpu_read(yr1, Y, (rows * 4 + 15) & ~15ull);
+                p = (params_t){0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                launch("k_ptq1_r4", gx, 256, &p); run_now(0, 5.0); gpu_read(yr, Y, (rows * 4 + 15) & ~15ull);
+                p = (params_t){0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                nvp_launch(&PB, &QP, &M, mod_get(&M, "k_ptq1c2_set"), gx, 1, 256, 8 * cw, p.b, p.n); run_now(0, 5.0);
+                gpu_read(y2, YC, (2 * rows * 4 + 15) & ~15ull);
+                u64 nd = 0; for (u64 r = 0; r < rows; r++) nd += memcmp(&y2[r], &yr[r], 4) != 0, nd += memcmp(&y2[rows + r], &yr1[r], 4) != 0;
+                QP.used = 0;
+                for (int i = 0; i < reps; i++) nvp_launch(&PB, &QP, &M, mod_get(&M, "k_ptq1c2_set"), gx, 1, 256, 8 * cw, p.b, p.n);
+                double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
+                if (nd) all_ok = 0;
+                printf("    %-12s %s (%llu of %llu values differ in bits from k_ptq1_r4 per column)  %7.1f us for 2 columns  %6.1f GB/s\n", "k_ptq1c2_set",
+                       nd ? "BAD" : "ok ", (unsigned long long)nd, (unsigned long long)(2 * rows), dt * 1e6, gb / dt);
+                free(yr1);
+            }
+            free(yr); free(y2);
+        }
         // ---- GEMM: T = 16 and T = 5 columns (T = 5 also checks the partial-column path), every variant ----
         if (rows <= 65536 && !getenv("NO_GEMM")) {
             int8_t *cq = malloc((u64)GT_ * K); float *cf = malloc((u64)GT_ * K / 32 * 8);

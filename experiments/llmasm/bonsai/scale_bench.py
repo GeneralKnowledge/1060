@@ -62,8 +62,12 @@ class Eng(mb.Agents):
             if not ln.startswith("["):
                 raise SystemExit(f"{s} -> {ln}")
 
-    def go(self, jobs, label, G):
-        """jobs: [(agent, prompt index, join_after)] join_after = None or (agent, n tokens). Returns ids, records."""
+    def go(self, jobs, label, G, extra=None, gens=None):
+        """jobs: [(agent, prompt index, join_after)] join_after = None or (agent, n tokens). Returns ids, records.
+        extra: {prompt index: text added to its ASEQ (e.g. "K 640")}; self.how[prompt index] = where its reuse came from."""
+        extra, gens = extra or {}, gens or {}
+        if not hasattr(self, "how"):
+            self.how = {}
         s0 = self.stat()
         T0 = time.time()
         ids = {ag: [] for ag, _, _ in jobs}
@@ -74,17 +78,18 @@ class Eng(mb.Agents):
         def start(group):
             for ag, pi in group:
                 t = mb.TOKS[pi]
-                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}")
+                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}" + (f" {extra[pi]}" if pi in extra else ""))
                 while True:
                     ln = self.e.rd()
                     if ln.startswith("OK"):
+                        self.how[pi] = ln.split()[-1]
                         break
                     if ln.startswith("A "):
                         handle(ln)
                         continue
                     if not ln.startswith("["):
                         raise SystemExit(f"ASEQ -> {ln}")
-            self.e.send("\n".join(f"AGEN {ag} {G} -" for ag, _ in group))
+            self.e.send("\n".join(f"AGEN {ag} {gens.get(pi, G)} -" for ag, pi in group))
             for ag, _ in group:
                 started[ag] = time.time()
 
@@ -140,6 +145,7 @@ class Eng(mb.Agents):
             fmt = lambda v: f"{statistics.mean(v):.1f}" if v else "-"
             print(f"    join agent {ag} ({len(mb.TOKS[pi])}-token prompt): TTFT {rec[ag]['ttft']:.0f} ms; running agents' decode "
                   f"{fmt(bef)} tok/s before, {fmt(dur)} while it prefilled", flush=True)
+        self.last = dict(times=times, started=started, wall=wall, t0=T0, rec=rec)   # for join_bench
         return {pi: ids[ag] for ag, pi, _ in jobs}, rec
 
 

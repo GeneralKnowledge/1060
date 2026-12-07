@@ -151,6 +151,7 @@ struct MaTab {
     float *ss[MT_MAX];     // DeltaNet state: 1 slot per recurrent layer
     __half *kv[MT_MAX];    // K/V of attention layer i: kv + i * 2 * kvl (K) and + kvl (V)
     uint32_t *info[MT_MAX];
+    uint32_t *bt[MT_MAX];  // paged K/V (BONSAI_AGENT_PAGED): each column's block table (kv[] unused)
 };
 
 // the column tokens (each agent's next input) for k_embed_cols
@@ -227,4 +228,21 @@ extern "C" __global__ void k_mb_accept_t(const MaTab *tab, State *bst, const flo
         a = bi;
     } else { a = key_idx(bst->bestc[j]); bst->bestc[j] = 0; }
     mb_accept(tab->st[j], a, tab->info[j]);
+}
+
+// paged K/V versions of k_qk_rope_t / k_attn_t: K/V of attention layer i in the shared block pool,
+// kc / vc = pool + this layer's K / V offset inside a block (blocks of blk rows = all layers x K/V x 32 positions x KV heads)
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_tp(const MaTab *tab, __half *kc, __half *vc, size_t blk, const float *qkv,
+        int qkv_stride, const float *qn, const float *kn, float *q, int H, int KV, int n_rot, float eps, float theta) {
+    int j = blockIdx.y;
+    if (j >= (int)tab->W) return;
+    qk_rope_cols<__half>(tab->st[j], qkv + (size_t)j * qkv_stride, qkv_stride, qn, kn, q + (size_t)j * H * 256, kc, vc,
+                         H, KV, n_rot, eps, theta, 0, tab->bt[j], blk);
+}
+extern "C" __global__ void FL_LB k_attn_tp(const MaTab *tab, const __half *kc, const __half *vc, size_t blk, const float *q,
+        float2 *pml, float *pacc, int H, int KV, int NS) {
+    int j = blockIdx.y / NS;
+    if (j >= (int)tab->W) return;
+    attn_fl<__half, 16, 1>(tab->st[j], q + (size_t)j * H * 256, kc, vc, pml + (size_t)j * H * NS, pacc + (size_t)j * H * NS * 256,
+                           H, KV, 1, NS, blockIdx.y % NS, tab->bt[j], blk);
 }

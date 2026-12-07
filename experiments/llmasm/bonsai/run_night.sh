@@ -33,6 +33,7 @@
 #   srf       pool_pressure.py S1+S2: BONSAI_AGENT_SRF=2048 (short joiners first) vs oldest first, 8x32K paged / 8x8704 (~35-40 min)
 #   fusesplit wide_split_probe.py at widths 2,3,4 (256 tokens): default (fused joins) vs BONSAI_AGENT_FUSE=0 control (~15 min)
 #   serve     run_serve.sh ENGINE_ONLY=1: serve_check engine ids vs bonsai_pascal + fp32 arbiter (~25 min)
+#   ppcompare run_ppcompare.sh: fork llama-bench pp512 at depth 4K vs our 16-token prefill pass (PROF split) (~10 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
 #   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
@@ -100,6 +101,7 @@ for p in $PARTS; do
     fusesplit) M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # 2-4 agents: fused join passes (decoders on the GEMM) vs fusion off
               part fusesplit 30 bash -c "python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256; echo '== control: BONSAI_AGENT_FUSE=0'; BONSAI_AGENT_FUSE=0 python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256" ;;
     serve)    part serve 45 env ENGINE_ONLY=1 bash ./run_serve.sh ;;   # serve_check engine ids + fp32 arbiter on splits (after a default change)
+    ppcompare) part ppcompare 20 bash ./run_ppcompare.sh ;;
     widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     modes)    # 8/16 agents count when this run's widesplit part found near-ties only
               SOK=; grep -q "^RESULT: PASS" "$OUT/widesplit.log" 2>/dev/null && SOK="--agent-split-ok $(grep -o '^SPLIT SUMMARY [0-9]*' "$OUT/widesplit.log" | awk '{print $3}' | paste -sd,)"
@@ -133,6 +135,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- srf (short prompts first vs oldest first, S2 hog)"; grep -E "^  (env|does not)|^    \{|^\|" "$OUT/srf.log" 2>/dev/null | head -30; grep -E "^RESULT" "$OUT/srf.log" 2>/dev/null
   echo; echo "-- fusesplit (2-4 agents: default fused joins, then control FUSE=0)"; grep -E "^(SPLIT|RESULT|== control)" "$OUT/fusesplit.log" 2>/dev/null | head -40
   echo; echo "-- serve (ENGINE_ONLY: engine id checks + fp32 arbiter)"; d2=$(ls -td "$HERE"/serve_runs/*-engine/ 2>/dev/null | head -1); [ -n "$d2" ] && cat "$d2/SUMMARY.txt" 2>/dev/null | head -60
+  echo; echo "-- ppcompare (fork pp512 vs our 16-token pass at ~4K)"; grep -vE "^\s*$" "$OUT/ppcompare.log" 2>/dev/null | tail -60
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30

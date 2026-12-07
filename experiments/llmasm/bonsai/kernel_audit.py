@@ -17,7 +17,7 @@ import sys
 REGS_SM, SMEM_SM, THREADS_SM, CTAS_SM, WARPS_SM = 65536, 96 * 1024, 2048, 32, 64
 BLOCK = {"k_q2g": 256, "k_q2c": 128, "k_q2_": 128, "k_prep": 1024, "k_delta_pf3": 128, "k_delta": 512, "k_cdelta": 512,
          "k_attn_fl": 256, "k_attn_split": 256, "k_attn_combine": 256, "k_qk_rope": 256, "k_conv": 256, "k_gnorm": 128,
-         "k_embed": 1024, "k_q8": 128, "k_topk": 1024, "k_mtp_cat": 1024, "k_ptq1": 128}
+         "k_embed": 1024, "k_q8": 128, "k_q4c": 128, "k_topk": 1024, "k_mtp_cat": 1024, "k_ptq1": 128}
 
 
 def cubin_kernels(path):

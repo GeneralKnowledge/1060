@@ -36,6 +36,8 @@ struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identi
     // token arrays: device memory of max_ctx + 16 entries each, allocated by the host (no compile-time context limit)
     uint32_t *prompt;
     uint32_t *out;         // out[pos] = token chosen after position pos
+    uint32_t pend;         // 27B MTP (mtp27_kernels.cuh): the last pass's draft column was accepted, its DeltaNet update is pending
+    uint32_t pad_;
 };
 #define NRING 5
 
@@ -755,10 +757,11 @@ __device__ __forceinline__ float4 kv_get4(const __half *p) {
 }
 template <typename KT>
 __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
-        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta) {
+        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta, int c,   // c: column (blockIdx.y)
+        const uint32_t *bt = nullptr, size_t blk = 0) {   // bt != 0: paged K/V (32-position blocks, blk rows per block)
     __shared__ float buf[256], r32[32];
     const int HD = 256;
-    int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y;
+    int h = blockIdx.x, t = threadIdx.x;
     uint32_t pos = st->pos + c;
     qkv += (size_t)c * qkv_stride;
     bool isq = h < H;
@@ -779,17 +782,20 @@ __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, 
     }
     if (isq) q[(size_t)c * H * HD + h * HD + t] = o;
     else {
-        size_t base = ((size_t)pos * KV + kh) * HD;
+        size_t base = bt ? ((size_t)bt[pos >> 5] * blk + (size_t)((pos & 31) * KV + kh)) * HD : ((size_t)pos * KV + kh) * HD;
         kv_put(kc + base + t, o);
         kv_put(vc + base + t, qkv[H * 2 * HD + KV * HD + kh * HD + t]);
     }
 }
 extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, float *kc, float *vc, int H, int KV, int n_rot, float eps, float theta)
-{ qk_rope_cols<float>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
+{ qk_rope_cols<float>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y); }
 extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_h(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta)
-{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
+{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y); }
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_hp(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta, const uint32_t *bt, size_t blk)
+{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y, bt, blk); }
 
 // attention for query head blockIdx.x of column blockIdx.y over positions 0..pos+c, times sigmoid(gate)
 extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, const float *q, const float *qkv, int qkv_stride,
@@ -1137,6 +1143,11 @@ extern "C" __global__ void k_sv_pf_adv(State *st, uint32_t *info, int n, int rep
     info[12]++;
 }
 
+// serve mode, one-slot recurrent state (bonsai_serve BONSAI_SV_RING=1, the 27B without MTP): the conv state at
+// position p lives in slot p & 1 (k_cdelta_ip), so a batched prefill pass, which updates slot st->ring in
+// place, must start with ring = pos & 1 (passes are an even number of tokens, so it still holds after them)
+extern "C" __global__ void k_sv_ring_par(State *st) { if (threadIdx.x == 0) st->ring = st->pos & 1u; }
+
 // serve mode chained draft (k_spec_draft2 that also updates info[10] = vtok[2] for the host)
 extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
     if (threadIdx.x != 0) return;
@@ -1152,3 +1163,9 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 // model-specific tuning (thread "Tune the engine for Bonsai's architecture"): fused conv + DeltaNet,
 // tiled long-context attention
 #include "tune_kernels.cuh"
+// several agents decoded in lockstep over one weight read (thread "Run several 9B agents on one GPU")
+#include "multi_kernels.cuh"
+// 27B (PTQ1_0) with MTP in one DeltaNet slot: deferred update of the draft column (thread "Make the 27B practical")
+#include "mtp27_kernels.cuh"
+// Turing int8 tensor-core prefill GEMM (Kaggle thread, BONSAI_PF_MMA; sm_75+ only, a trap on sm_6x)
+#include "tc_kernels.cuh"

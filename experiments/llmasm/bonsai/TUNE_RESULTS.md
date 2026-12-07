@@ -13,11 +13,27 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 4 | 864b02e, q2_bench `NO_GEMM=1` | ALL OK | restructured decode mat-vec probe |
 | 5 | 640776d, `PHASES=AH A_ONLY=hb` | build, sass, tune_check PASS | hb toggle end to end |
 | 6 | 9237a59, `PHASES=AM A_ONLY=pick` | build, sass, tune_check PASS, no faults | MTP draft head on the picked column |
+| 7 | 7ccb409, `PHASES=AQM A_ONLY='Q8\|Q4' M_LONG=8000` | tune_check PASS, no faults; q8_bench FAIL (bench bug, see below) | MTP layer mat-vecs, pick at 8K |
+| 8 | 5fa104c (night bundle), `PHASES=AP` | tune_check PASS | prep chain, activations via ld.global.cg |
+| 9 | 488a83a, `PHASES=AP` | tune_check PASS | prep chain fixed (L1 loads), with / without L2 prefetch |
+| 10 | 07105fe, `GEMM_ID=1 PHASES=AG` | tune_check PASS; q2_bench FAIL (old GEMV tolerance, see below) | prefill GEMM variants |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
 - **Cubin:** the committed `bonsai_kernels.cubin` at each commit, built with NVRTC 12.6 and reproducible (a rebuild matches byte for byte).
 - **Kernels after the `_s` removal:** every kernel still in the cubin is byte-identical to the 518a557 build.
+
+## What these checks cover
+
+Two different claims are kept apart on this page:
+
+- **Path against path (this page).** `tune_check` compares a new engine path with the path it replaces, inside the same server
+  (phase A: exact / near-tie / genuine; phases B, H, M: speed). A clean result means the change is neutral relative to the engine
+  as it was. It says nothing new about whether the engine itself is right.
+- **Server against an independent reference (not on this page).** That is `serve_check.py` / `run_serve.sh`: server ids against
+  `bonsai_pascal`, llama-server and the fp32 arbiter. The last full serving validation predates PR #24, so the tuned defaults
+  (tiled attention, cols3 prep, fused DeltaNet, picked-column draft head, Q4 MTP layer) have not yet been through it. It is due in the next
+  bundled server run.
 
 ## Kernel checks (`tune_test`, run 1, random 9B-shaped data)
 
@@ -95,7 +111,11 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
   layer mat-vecs were about 40%.
 - **Change:** the accept count is known before the tail, so `k_pick_q` copies the accepted column's activations into column 0 and the draft
   head runs on one column instead of T. Only that column's draft is ever used, so the output and the drafts are the same by construction.
-- **Correctness:** 13/13 exact, 0 near-tie, 0 genuine. Drafts accepted 342/560 on both paths.
+- **Correctness (path against path, not against a reference):** the picked-column path matched the all-columns path on 13/13 prompts
+  (0 near-tie, 0 genuine), with drafts accepted 342/560 on both. This shows the change is neutral relative to the engine as it was; it
+  does not re-validate the server against `bonsai_pascal`, llama.cpp or an fp32 reference (see "What these checks cover").
+- **Context length (run 7):** after an 8000-token prompt the gain holds: ND 2 decode 55.72 -> 57.11 tok/s (1.025x), ND 1 62.52 -> 63.06
+  (1.007x); TTFT 8K 30.80 s, 1.000x. ND 2 short 1.032x and after 2K 1.028x again.
 - **Speed (5 interleaved rounds, paired medians):**
 
   | | all columns | picked column | speed-up |
@@ -108,6 +128,88 @@ min-max of the per-round ratios in brackets. Spreads stay within about 0.5%.
   | ND 1, time to first token 2048 | | | 1.001x |
 
 - **Default since this run:** `BONSAI_MTP_PICK=1` (identical output). `BONSAI_MTP_PICK=0` restores the all-columns head.
+
+## MTP layer mat-vecs (run 7)
+
+The MTP layer (Q8_0, ~258 MB at the 9B shapes) is read twice per decode step at ND 2; its mat-vecs ran at ~153-165 GB/s.
+
+- **Q8_0 with 4 / 8 rows per warp** (`k_q8c*_r4/_r8`, bit-identical): 13/13 exact each, acceptance identical. Kernel level (q8_bench):
+  1 column R4 0.983x, R8 0.902x; 3 columns R4 1.052x. End to end: R4 decode 1.002x short, 1.003x after 2K; R8 0.999x / 0.998x.
+  **No gain, removed** (kernels, `BONSAI_Q8_R`, bench variants).
+- **Q4_0 MTP layer** (`BONSAI_MTP_Q4`, load-time requantization of the Q8_0 weights, llama.cpp's Q4_0 rule):
+  - Output: 13/13 exact (path against path), as it must be: every draft is verified by the trunk.
+  - Acceptance: 344/554 vs Q8 342/560 overall. Per prompt (Q4 vs Q8, accepted/drafted): 2K 32/34 vs 32/32, story 22/50 vs 21/52, code
+    28/40 vs 27/42, French 24/46 vs 22/50, Chinese 16/62 vs 17/60, JSON 30/36 both, prose 21/52 vs 20/54, 4K mixed 27/42 vs 28/42,
+    8K 29/38 both. No language loses more than one accepted draft.
+  - Kernel level: MTP layer 1.91x faster at 1 column (819 vs 1563 us), 1.73x at 3 columns (961 vs 1657 us).
+  - End to end (ND 2, 5 rounds, paired medians): decode short 61.57 -> 66.33 tok/s (**1.077x**), TTFT 2K 1.017x, decode after 2K
+    74.11 -> 73.86 (0.997x; on that prompt Q4 needed one extra pass in 64 tokens).
+  - q8_bench marked every Q4 check BAD (relative error 0.33-0.66). Cause: the bench's own fp16 decoder dropped the sign, and Q4_0
+    scales are negative whenever a block's largest value is positive. The engine's decoder is signed (and acceptance shows the
+    drafts are right); the bench is fixed and re-run in run 8.
+  - **Default since run 7** (keep-only-gains rule): `BONSAI_MTP_Q4=1`; `BONSAI_MTP_Q4=0` restores Q8_0. Run 8 confirms with the fixed
+    unit check and an 8K A/B.
+
+## Decode prep chained into the mat-vec (runs 8-9, removed)
+
+Asked for as "fold the norm into the mat-vec". The decode prep (RMSNorm / swiglu, signs, 4096-point Hadamard, int8) needs the
+whole vector for every output, so a literal fusion would redo the transform in every 16-row mat-vec CTA. Tried instead:
+`BONSAI_PREP_CHAIN` launched the prep (`k_prep_cols3_sig`) and the mat-vec (`k_q2c*_w`) back to back without a WAIT_FOR_IDLE,
+synchronised by per-CTA epoch flags, the waiting CTAs prefetching their weights into L2. Arithmetic unchanged.
+
+| run | variant | correctness | decode short | after 2K | after 8K |
+|---|---|---|---|---|---|
+| 8 | activations via ld.global.cg | 13/13 exact | 0.749x | 0.754x | 0.783x |
+| 9 | L1 loads + L2 weight prefetch | 13/13 exact | 0.943x | 0.944x | 0.952x |
+| 9 | L1 loads, no prefetch | 13/13 exact | 1.006x | 1.005x | 1.004x |
+
+TTFT 1.000x throughout; drafts 344/554 on every path. Lessons: the mat-vecs depend on L1 hits for the activation vector (every
+CTA re-reads it per row group), and an L2 prefetch of the weights costs more than it hides. The best variant gains 0.5%, within
+noise, against a spin-wait on the GPU, so the toggle, its kernels and `nvp_no_wfi_next` were removed (keep-only-gains rule).
+The prep's share of decode is therefore not recoverable this way; a smaller Hadamard or a prep spread over more SMs would be
+the next things to try.
+
+## Prefill GEMM, bit-identical variants (run 10, removed)
+
+The linear part of prefill (3.381 ms per prompt token; ~101 s of a 30K prompt's 147 s) is ~85% `k_q2g16w4` GEMM. Identical
+output fixes each output's float operations and their order (K split in 2 warps, 128-weight steps in order, the per-32-block
+`fmaf(dw, fmaf(f.x, fs, -f.y), acc)`), so only scheduling, occupancy and the integer part could change. Variants, all checked
+bit-identical on every output (q2_bench `GEMM_ID`, 4 tensors) and 13/13 exact end to end:
+
+| variant | kernel speed (qkv / gate / down / attn_q) | TTFT 2K | TTFT 8K |
+|---|---|---|---|
+| split dp4a chain (2 chains of 4 + IADD) | 1.000 / 0.993 / 0.986 / 0.994x | 0.990x | 0.991x |
+| 1 row per lane (63 regs, 4 CTAs/SM instead of 2) | 0.94 / 0.89 / 0.90 / 0.94x | 0.891x | 0.895x |
+| both | 0.89 / 0.85 / 0.87 / 0.88x | 0.861x | 0.867x |
+
+Base `k_q2g16w4_set` at 16 columns: 296 / 332 / 362 / 238 µs (453-607 G dp4a/s). Doubling occupancy loses and one extra
+integer add per 8 dp4a loses: the loop is bound by instruction issue, not latency. Per 8 dp4a it also issues 1 FADD, 2 FFMA and
+~1.5 shared loads for the per-32 activation scales; those are fixed by the identical-output rule. All three variants were
+removed. What is left for this GEMM is lossy: coarser activation scales (parked by the user until a GSM8K/code quality check).
+
+The q2_bench FAIL in this run was the old GEMV check: fp32 outputs near zero after cancellation (e.g. 2.4e-5 with an error of
+1.1e-7) measured against a 1e-3 floor came out at 1.0-1.1e-4. The check now measures the error against the sum of |block terms|.
+
+## Prefill DeltaNet v4 (run 11, default)
+
+`k_delta_pf2` (the old default) holds 92 registers x 512 threads per head, so one CTA fits per SM and the 9B's 32 heads run in
+4 waves (27B: 48 heads, 5), each repeating the state-free per-token work (beta / decay dots over D, q / k norms) before its
+serial token loop. v4 (`BONSAI_PF_DELTA=4`): `k_delta_pre4` does the state-free work for every head and token at once (a warp
+per head and 4 tokens, each weight loaded once for the 4), then `k_delta_pf4` runs one 256-thread CTA per head with 2 value
+columns per thread (113 registers, 2 CTAs per SM, 2 waves) and the gated RMSNorm after the loop. Every column keeps v2's float
+operations in v2's order, so it is bit-identical by construction.
+
+| check | result |
+|---|---|
+| tune_test test 4: outputs and state vs v2, 9B and 27B shapes, T 1 / 5 / 16, grouped 0 / 1 | 0 differ everywhere |
+| kernel time at T 16, 27B shape (48 heads), v2 / v3 / v4 | 410-421 / 444 / 206 µs (2.0x) |
+| kernel time at T 16, 9B shape, v2 / v4 | 1.81-1.88x (absolute times inflated: measured first, GPU clocks still ramping) |
+| prompt suite vs v2 (tune_check A) | 13 / 13 exact, MTP drafts 344 / 554 both |
+| TTFT 2K / 16K (tune_check D, interleaved, paired medians) | 7.20 -> 6.91 s (1.043x) / 65.40 -> 63.05 s (1.037x) |
+| decode short / after 2K / after 16K | 1.002x / 1.000x / 1.002x |
+
+Now the default in `bonsai_serve` and `bonsai_pascal` (`BONSAI_PF_DELTA=2` reverts). Agent mode keeps v2: its fused
+prefill + decode pass requires it.
 
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 

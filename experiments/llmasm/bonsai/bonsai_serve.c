@@ -15,6 +15,7 @@
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
 // BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
+// BONSAI_AGENTS=N (1..4, opt-in): several conversations in lockstep over one weight read, own protocol (multi_agent.h),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
 // prompts, token-identical to bonsai_pascal; batched output differs only at near-ties, user decision 2026-12-06).
 // The model loader and upload helpers are copied from bonsai_pascal.c (kept unchanged there).
@@ -29,6 +30,8 @@
 #include "tweaks.h"   // BONSAI_SKIP_LAYERS, BONSAI_HEAD_VOCAB, BONSAI_DRAFT_VOCAB (greedy passes only)
 static gt_t *need(const char *fmt, int l) { gt_t *t = gt(fmt, l); if (!t) { char n[96]; snprintf(n, sizeof n, fmt, l); DIE("missing tensor %s", n); } return t; }
 
+#include "light_upload.h"   // host-RAM-light upload (madvise read-ahead / drop)
+#include "ptq1_repack.h"    // PTQ1_0 (27B) host repack
 // ---------------- upload ----------------
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
@@ -71,16 +74,19 @@ static float h2f(uint16_t h) {
     float v; memcpy(&v, &f, 4); return v;
 }
 // Q2_0 matrix with rows from several tensors stacked: qs [rows][K/4], d [rows][K/64] fp16
-typedef struct { u64 qs, d; u32 rows, K; } mat_t;
+typedef struct { u64 qs, d; u32 rows, K, type; } mat_t;   // type: WT (42 Q2_0 / 143 PTQ1_0); Q8_0 MTP matrices 0
 static u64 BYTES;
+#include "ptq1_upload.h"   // PTQ1_0 (27B): arenas + plan, upload, host embedding, VRAM reconciliation (shared with bonsai_pascal)
 static mat_t alloc_mat(u32 rows, u32 K) {
-    mat_t m = { .rows = rows, .K = K };
+    mat_t m = { .rows = rows, .K = K, .type = WT };
+    if (WT == PTQ1_TYPE) { m.qs = ptq1_alloc(rows, K); m.d = 0; return m; }
     m.qs = nvp_vram(((u64)rows * K / 4 + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 64) * 2 + 0x10000 + 0xfff) & ~0xfffull);
     BYTES += (u64)rows * K / 4 + (u64)rows * (K / 64) * 2;
     return m;
 }
 static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
+    if (m->type == PTQ1_TYPE) { upload_ptq1(t, m, row0); return; }
     if (t->type != 42) DIE("%s: type %u, only Q2_0 matmuls are supported", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 64;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
@@ -90,12 +96,14 @@ static void upload_q2(gt_t *t, mat_t *m, u32 row0) {
     u8 *qs = malloc(chunk * (K / 4)); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 18, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 18;
             memcpy(&d[(r + i) * nb + b], blk, 2);
             memcpy(qs + i * (K / 4) + b * 16, blk + 2, 16);
         }
         copy_to_gpu(m->qs + (row0 + r) * (K / 4), qs, n * (K / 4));
+        gg_advise(src + r * nb * 18, n * nb * 18, MADV_DONTNEED);
     }
     // scales: K % 512 == 0, so every row's scales are a multiple of 16 bytes and need no read-modify-write
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
@@ -106,7 +114,8 @@ static float *host_f32(gt_t *t, u64 *n_out) {
     float *v = malloc(n * 4 + 16); const u8 *src = G + G_data + t->off;
     if (t->type == 0) memcpy(v, src, n * 4);
     else if (t->type == 1) for (u64 i = 0; i < n; i++) v[i] = h2f(((const uint16_t *)src)[i]);
-    else DIE("%s: type %u, expected F32/F16", t->name, t->type);
+    else if (t->type == 30) for (u64 i = 0; i < n; i++) { u32 b = (u32)((const uint16_t *)src)[i] << 16; memcpy(&v[i], &b, 4); }   // BF16 (27B small tensors)
+    else DIE("%s: type %u, expected F32/F16/BF16", t->name, t->type);
     if (n_out) *n_out = n;
     return v;
 }
@@ -116,31 +125,38 @@ static u64 upload_floats(const float *v, u64 n) {
     BYTES += n * 4;
     return dst;
 }
-static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); return r; }
-// Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16
+static u64 upload_f32(gt_t *t) { u64 n; float *v = host_f32(t, &n); u64 r = upload_floats(v, n); free(v); gg_advise(G + G_data + t->off, t->bytes, MADV_DONTNEED); return r; }
+// Q8_0 matrix (MTP layer): qs [rows][K] int8, d [rows][K/32] fp16. With BONSAI_MTP_Q4=1 (default) the
+// loader requantizes it to Q4_0: qs [rows][K/2] (tune_kernels.cuh section 7 layout), same d shape.
+static int MTP_Q4;
 static mat_t alloc_mat8(u32 rows, u32 K) {
     mat_t m = { .rows = rows, .K = K };
-    m.qs = nvp_vram(((u64)rows * K + 0x1fffff) & ~0x1fffffull);
+    u64 qb = MTP_Q4 ? (u64)rows * K / 2 : (u64)rows * K;
+    m.qs = nvp_vram((qb + 0x1fffff) & ~0x1fffffull);
     m.d = nvp_vram(((u64)rows * (K / 32) * 2 + 0x10000 + 0xfff) & ~0xfffull);
-    BYTES += (u64)rows * K + (u64)rows * (K / 32) * 2;
+    BYTES += qb + (u64)rows * (K / 32) * 2;
     return m;
 }
+#include "q4_requant.h"   // f2h, q8_block_to_q4
 static void upload_q8(gt_t *t, mat_t *m, u32 row0) {
     if (t->type != 8) DIE("%s: type %u, the MTP layer must be Q8_0", t->name, t->type);
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 32;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch (%llu x %llu)", t->name, (unsigned long long)K, (unsigned long long)rows);
     if (K % 256) DIE("%s: K %llu not a multiple of 256", t->name, (unsigned long long)K);
     const u8 *src = G + G_data + t->off;
-    u64 chunk = STG_SIZE / K; if (chunk > rows) chunk = rows;
-    u8 *qs = malloc(chunk * K); uint16_t *d = malloc(rows * nb * 2 + 32);
+    u64 rb = MTP_Q4 ? K / 2 : K;   // bytes per row on the GPU
+    u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
+    u8 *qs = malloc(chunk * rb); uint16_t *d = malloc(rows * nb * 2 + 32);
     for (u64 r = 0; r < rows; r += chunk) {
         u64 n = rows - r < chunk ? rows - r : chunk;
+        gg_advise(src + r * nb * 34, PREFETCH, MADV_WILLNEED);   // light_upload.h
         for (u64 i = 0; i < n; i++) for (u64 b = 0; b < nb; b++) {
             const u8 *blk = src + ((r + i) * nb + b) * 34;
-            memcpy(&d[(r + i) * nb + b], blk, 2);
-            memcpy(qs + i * K + b * 32, blk + 2, 32);
+            if (MTP_Q4) q8_block_to_q4(blk, qs + i * rb + b * 16, &d[(r + i) * nb + b]);
+            else { memcpy(&d[(r + i) * nb + b], blk, 2); memcpy(qs + i * rb + b * 32, blk + 2, 32); }
         }
-        copy_to_gpu(m->qs + (row0 + r) * K, qs, n * K);
+        copy_to_gpu(m->qs + (row0 + r) * rb, qs, n * rb);
+        gg_advise(src + r * nb * 34, n * nb * 34, MADV_DONTNEED);
     }
     copy_to_gpu(m->d + (u64)row0 * nb * 2, d, rows * nb * 2);
     free(qs); free(d);
@@ -158,8 +174,18 @@ static u64 zeros(u64 n) { u64 va = nvp_vram((n + 4095) & ~4095ull); void *z = ca
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u64 prompt_va, out_va; };   // must match bonsai_kernels.cu (prompt/out: device arrays of max_ctx + 16)
+               u64 prompt_va, out_va; u32 pend, pad_; };   // must match bonsai_kernels.cu (prompt/out: device arrays of max_ctx + 16)
 #define NRING 5
+// Recurrent state layout (BONSAI_SV_RING): 5 = the ring above (NRING DeltaNet/conv slots; MTP rolls back by
+// moving st->ring), 1 = one DeltaNet slot updated in place + 2 conv slots by position parity (k_cdelta_ip from
+// the agents thread; one-column passes only, so no MTP). Default 1 for PTQ1_0 (27B: a slot is 150 MiB of VRAM),
+// 5 otherwise (the 9B keeps its validated path). NCS / NSS: conv / DeltaNet slots per layer.
+static int IP; static u32 NCS = NRING, NSS = NRING, TMAXR = 4;   // TMAXR: most columns a prompt pass runs (1 in place)
+// PM: the 27B (PTQ1_0, one DeltaNet slot) with MTP: 4 conv slots by pos & 3, the draft column's DeltaNet update
+// deferred to the next pass (mtp27_kernels.cuh); decode passes of T = 2 columns (1 draft), prompt passes of 1.
+// PEND mirrors State.pend (the update of the last accepted draft column is still pending) for write_state.
+static int PM, PEND; static u64 pendb;
+#define PM_PEND 260
 static u64 zalloc(u64 n) { u64 n16 = (n + 15) & ~15ull; u64 va = nvp_vram((n16 + 4095) & ~4095ull); zero_gpu(va, n16); return va; }
 
 // ================================================================================================
@@ -181,7 +207,7 @@ static u64 KC[64], VC[64];
 static u64 xT, hnT, xqT, xfT, bigT, cvT, attT, qT, cslots, sslots, kvl, pml, pacc;
 static u64 hT, eT, catT, xm, xq8, xs8, hmT, hc, mkc, mvc, logits, zin, st_va;
 static int KV16;   // BONSAI_KV=16 (default): K/V cache in fp16; 32 = fp32
-static pf_ctx_t PC; static u32 PF; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
+static pf_ctx_t PC; static u32 PF, PFW[3], NPFW; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
 static u32 *info; static u64 info_va; static float *cand; static u64 cand_va; static u32 *hostin; static u64 hostin_va;
 #define TOPK 32
 static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
@@ -191,12 +217,16 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
 //   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
+//   BONSAI_MTP_Q4 1|0 MTP layer requantized Q8_0 -> Q4_0 at load (tune_kernels.cuh section 7): output identical, drafts
+//                   and acceptance may change (run 7: 344/554 vs 342/560); default 1, 0 = Q8_0
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
-//   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
+//   BONSAI_PF_ATT=3 (default) prefill attention k_attn_fl64v[_h]: K/V read once per pass, V rows staged in shared memory
+//   per 8-row chunk (bit-identical to 2; laptop bundle 2: TTFT 30K 1.046x, 16K 1.028x, 13/13 exact); 2 = k_attn_fl64[_h];
+//   1 = k_attn_split[_h]. Agent mode (multi_agent.h) keeps 2 (fused passes need it).
 static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
-#define SV_REC_MAX 8192
+#define SV_REC_MAX 32768   // agent mode records every lockstep segment (BONSAI_AGENT_PROFILE)
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
 static const char *sv_intern(const char *k) {   // names outlive the callers' stack buffers
     static char *tab[512]; static int n;
@@ -211,16 +241,53 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     for (u32 x = u; x <= 4096 && x <= n; x += u) if (n % x == 0) c = x;
     if (!c) DIE("no prep chunk for %u", n);
     if (HB && explicit_signs && !SIGNS_FOR(n)) DIE("no Hadamard sign vector for width %u", n);
-    if (w && c != n) DIE("rmsnorm prep needs n <= 4096");
     params_t p = {0}; P_u64(&p, src); P_u32(&p, stride); P_u64(&p, w); P_u64(&p, SIGNS_FOR(n)); P_u64(&p, xqT); P_u64(&p, xfT);
     P_u64(&p, w ? hnT : 0); P_u32(&p, n); P_u32(&p, c); P_u32(&p, HB); P_f32(&p, eps); P_u32(&p, swiglu);
+    if (w && c != n) { LA("k_prep_cols_n", n / c, Tc, 1024, 0, &p); return; }   // RMSNorm wider than one chunk (27B: D 5120)
     if (SV_PREP == 3 && HB == 4096 && c == 4096) { P_u32(&p, 1); LA("k_prep_cols3", n / c, Tc, 1024, 0, &p); return; }
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
+static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
+static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
+static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
+    if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
+        int add = !strcmp(kind, "add"), arg = !strcmp(kind, "arg"), argm = !strcmp(kind, "argm");
+        if (!add && !arg && !argm && strcmp(kind, "set")) DIE("PTQ1_0 head kind %s unsupported", kind);
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        u32 nbk = m.K / 128, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;   // PTQ1C2_CW: staging words per column (k_ptq1c2 / k_ptq1d)
+        if (Tc == 1 && PTQ1_VEC && m.K <= 17408) {   // 128-bit shared loads of the staged activations (k_ptq1v_*), same arithmetic
+            const char *k = argm ? "k_ptq1v_argm" : arg ? "k_ptq1v_argc" : add ? (PTQ1_R8 ? "k_ptq1v_add_r8" : "k_ptq1v_add") : (PTQ1_R8 ? "k_ptq1v_r8" : "k_ptq1v_r4");
+            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * 44 * nbk, &p); return;
+        }
+        if (Tc == 1 && PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
+            const char *k = argm ? "k_ptq1d_argm" : arg ? "k_ptq1d_argc" : add ? (PTQ1_R8 ? "k_ptq1d_add_r8" : "k_ptq1d_add") : (PTQ1_R8 ? "k_ptq1d_r8" : "k_ptq1d_r4");
+            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * cw, &p); return;
+        }
+        if (Tc == 1) {
+            const char *k = argm ? "k_ptq1_argm" : arg ? "k_ptq1_argc" : add ? (PTQ1_R8 ? "k_ptq1_add_r8" : "k_ptq1_add") : (PTQ1_R8 ? "k_ptq1_r8" : "k_ptq1_r4");
+            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 0, &p); return;
+        }
+        if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
+            if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
+            if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
+            LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
+        }
+        if (argm) arg = 1;
+        if (arg || Tc > 8) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        P_u32(&p, Tc); LA(add ? "k_ptq1g8w4_add" : "k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p); return;
+    }
     char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_HB && m.rows < 65536 && (!strcmp(kind, "set") || !strcmp(kind, "add")) ? "_hb" : "");
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
     LA(k, (m.rows + 15) / 16, 1, 128, 0, &p);
+}
+// prep then mat-vec (a prep chained into the mat-vec without WAIT_FOR_IDLE, BONSAI_PREP_CHAIN, was tried and
+// removed: 0.94x with an L2 weight prefetch, 1.005x without, i.e. no measurable gain; TUNE_RESULTS.md)
+static void prep_gemv(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc, const char *kind, mat_t m, u64 y) {
+    prepc(src, stride, w, n, swiglu, Tc); gemvc(kind, m, y, Tc);
 }
 // argmax over the head, trimmed per tweaks.h (the *_h kernel variants) when h.rows < m.rows
 static void gemvch(const char *kind, mat_t m, u64 y, u32 Tc, head_trim_t h) {
@@ -236,12 +303,17 @@ static void q8prep(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     LA("k_q8prep_cols", w ? 1 : n / 1024, Tc, 1024, 0, &p);
 }
 static void gemv8(const char *kind, mat_t m, u64 y, u32 Tc) {
-    char k[32]; snprintf(k, sizeof k, "k_q8c%u_%s", Tc, kind);
+    char k[32]; int R = MTP_Q4 ? 4 : 2;
+    snprintf(k, sizeof k, "k_q%uc%u_%s", MTP_Q4 ? 4 : 8, Tc, kind);
     params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, m.d); P_u64(&p, xq8); P_u64(&p, xs8); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
-    LA(k, (m.rows + 7) / 8, 1, 128, 0, &p);
+    LA(k, (m.rows + 4 * R - 1) / (4 * R), 1, 128, 0, &p);   // 4 warps x R rows per CTA
 }
 static void kcopy(u64 src, u64 dst, u64 bytes) { params_t p = {0}; P_u64(&p, src); P_u64(&p, dst); P_u64(&p, bytes / 16); LA("k_copy", 128, 1, 256, 0, &p); }
 static void embed(u64 toks, u64 out, u32 Tc) {
+    if (E.type == PTQ1_TYPE) {   // natural-order PTQ1_0 rows in host RAM (ptq1_embedding)
+        params_t p = {0}; P_u64(&p, toks); P_u64(&p, E.qs); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, out); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0);
+        LA("k_embed_ptq1_cols", 1, Tc, 1024, 0, &p); return;
+    }
     params_t p = {0}; P_u64(&p, toks); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
     P_u64(&p, out); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LA("k_embed_cols", 1, Tc, 1024, 0, &p);
 }
@@ -265,37 +337,40 @@ static void emit_trunk(u32 Tc) {
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
         if (TW_SKIP[l]) { if (y->rec) ri++; else ai++; continue; }   // BONSAI_SKIP_LAYERS
-        prepc(xT, D, y->an, D, 0, Tc);
-        gemvc("set", y->in, bigT, Tc);
+        prep_gemv(xT, D, y->an, D, 0, Tc, "set", y->in, bigT);
+        u32 natt;
         if (y->rec && FUSE_DELTA) {
             u32 R = CC + DIN;
-            params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri * NRING * 3 * CC * 4); P_u64(&p, y->conv_w);
+            if (IP && Tc != 1 && !(PM && Tc == 2)) DIE("in-place recurrent state: %u-column pass", Tc);
+            params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri * NCS * 3 * CC * 4); P_u64(&p, y->conv_w);
             P_u32(&p, CC); P_u64(&p, hnT); P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
-            P_u64(&p, sslots + (u64)ri * NRING * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, attT); P_u32(&p, D); P_u32(&p, NKH);
+            P_u64(&p, sslots + (u64)ri * NSS * NVH * 128 * 128 * 4);
+            if (PM) P_u64(&p, pendb + (u64)ri * NVH * PM_PEND * 4);
+            P_u64(&p, y->nw); P_u64(&p, attT); P_u32(&p, D); P_u32(&p, NKH);
             P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, Tc);
-            LA("k_cdelta_cols", NVH, 1, 512, 0, &p);
-            prepc(attT, DIN, 0, DIN, 0, Tc);
+            if (PM) P_u32(&p, Tc == 2);   // the draft column's update is deferred (mtp27_kernels.cuh)
+            LA(PM ? "k_cdelta_pm" : IP ? "k_cdelta_ip" : "k_cdelta_cols", NVH, 1, 512, 0, &p);
+            natt = DIN;
             ri++;
         } else if (y->rec) {
             u32 R = CC + DIN;
+            if (IP) DIE("in-place recurrent state needs the fused conv + DeltaNet kernel");
             params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, R); P_u64(&p, cslots + (u64)ri * NRING * 3 * CC * 4);
             P_u64(&p, y->conv_w); P_u64(&p, cvT); P_u32(&p, CC); P_u32(&p, Tc); LA("k_conv_cols", (CC + 255) / 256, 1, 256, 0, &p);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, cvT); P_u32(&p, CC); P_u64(&p, hnT); P_u64(&p, y->wb); P_u64(&p, y->wa);
             P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, sslots + (u64)ri * NRING * NVH * 128 * 128 * 4); P_u64(&p, bigT + (u64)CC * 4);
             P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, attT); P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, Tc);
             LA("k_delta_cols", NVH, 1, 512, 0, &p);
-            prepc(attT, DIN, 0, DIN, 0, Tc);
+            natt = DIN;
             ri++;
         } else {
             attention(KC[ai], VC[ai], y->qn, y->kn, Tc);
-            prepc(attT, H * HD, 0, H * HD, 0, Tc);
+            natt = H * HD;
             ai++;
         }
-        gemvc("add", y->out, xT, Tc);
-        prepc(xT, D, y->pn, D, 0, Tc);
-        gemvc("set", y->gu, bigT, Tc);
-        prepc(bigT, 2 * F, 0, F, 1, Tc);
-        gemvc("add", y->down, xT, Tc);
+        prep_gemv(attT, natt, 0, natt, 0, Tc, "add", y->out, xT);
+        prep_gemv(xT, D, y->pn, D, 0, Tc, "set", y->gu, bigT);
+        prep_gemv(bigT, 2 * F, 0, F, 1, Tc, "add", y->down, xT);
     }
     prepc(xT, D, out_norm, D, 0, Tc);
 }
@@ -343,7 +418,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+static seg_t S_PF[TMAX + 1], S_PFB[3], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
 static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
@@ -367,34 +442,43 @@ static void build_segments(void) {
     PB.n = SEMR + 64; QP.used = 0;
     params_t p;
     int r0;
-    for (u32 t = 1; t <= TMAX; t++) {   // prompt passes: trunk over t prompt columns (+ MTP KV), no head
+    for (u32 t = 1; t <= TMAXR; t++) {   // prompt passes: trunk over t prompt columns (+ MTP KV), no head
         S_PF[t] = seg_begin();
         emit_trunk(t);
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, t); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
         if (MTP) emit_mtp(0, t, 1);
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, t); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p);
+        if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // the pass applied any pending update
         seg_end(&S_PF[t]);
     }
-    if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+    // batched prefill passes of W prompt columns (W = PF, then 32 / 16 below it when PF > 16: the prompt tail that does not
+    // fill a PF pass still goes in wide passes): state in place in slot `ring`, KV, then MTP KV in groups of 4
+    for (int wi = 0; wi < NPFW; wi++) { u32 W = PFW[wi];
         int r0_pf = sv_n;
-        S_PFB = seg_begin();
-        if (sv_n >= 0) pf_rec_n = 0;
-        int nl = pf_emit_pass(&PC, PF);
+        S_PFB[wi] = seg_begin();
+        if (sv_n >= 0 && wi == 0) pf_rec_n = 0;
+        if (PM) {   // apply the pending draft-column update, then conv slot = pos & 3
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, sslots); P_u64(&p, (u64)NVH * 128 * 128); P_u64(&p, pendb); P_u64(&p, (u64)NVH * PM_PEND);
+            LA("k_delta_commit", NVH, NREC, 512, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, NCS); LA("k_sv_ring_mod", 1, 1, 32, 0, &p);
+        } else if (IP) { p = (params_t){0}; P_u64(&p, st_va); LA("k_sv_ring_par", 1, 1, 32, 0, &p); }   // conv slot = pos & 1
+        int nl = pf_emit_pass(&PC, W);
         if (pf_rec_n >= 0) {   // the pass builder records its own launches: merge them into the profile list
             if (pf_rec_n >= PF_REC_MAX) DIE("profile: too many prefill launches");
             for (int i = 0; i < pf_rec_n && sv_n < SV_REC_MAX; i++) { sv_lb[sv_n] = pf_rec_lb[i]; sv_nm[sv_n++] = pf_rec_name[i]; }
             pf_rec_n = -1;
         }
-        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
-        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
-            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, W); P_u32(&p, W); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        else for (u32 c0 = 0; c0 < W; c0 += TMAX) {
+            u32 tc = W - c0 < TMAX ? W - c0 : TMAX;
             kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
             emit_mtp(0, tc, 1);
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == W ? W : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         }
-        seg_end(&S_PFB); pr_mark("prefill pass", S_PFB, r0_pf);
-        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
+        seg_end(&S_PFB[wi]); if (wi == 0) pr_mark("prefill pass", S_PFB[wi], r0_pf);
+        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", W, nl);
     }
     r0 = sv_n; S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK); pr_mark("decode trunk", S_TRUNK, r0);
     r0 = sv_n; S_HEADG = seg_begin();
@@ -413,6 +497,7 @@ static void build_segments(void) {
         kcopy(hnT, hT, (u64)T * D * 4);
         emit_mtp(0, T, 0);
         if (ND == 2) emit_mtp(1, 1, 0);
+        if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, -1); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // pending iff the draft was accepted
     } else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, T); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p); }
     seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
     if (sv_n >= 0) {   // timestamp releases for the profile: one per launch of the largest segment, + 1
@@ -438,8 +523,9 @@ static u32 hv[4];         // State.vtok as of the last pass
 typedef struct { u64 va; u32 n; u64 used; } ck_t;   // state after n processed tokens of seq
 static ck_t *CK; static int NCK; static u64 ck_clock; static u64 ck_bytes;
 static u32 ck_req[8]; static int n_ck_req;
-static u64 conv_slot(u32 r, u32 s) { return cslots + ((u64)r * NRING + s) * 3 * CC * 4; }
-static u64 s_slot(u32 r, u32 s) { return sslots + ((u64)r * NRING + s) * NVH * 128 * 128 * 4; }
+static u64 conv_slot(u32 r, u32 s) { return cslots + ((u64)r * NCS + s) * 3 * CC * 4; }
+static u64 s_slot(u32 r, u32 s) { return sslots + ((u64)r * NSS + (NSS == 1 ? 0 : s)) * NVH * 128 * 128 * 4; }   // in place: one slot
+static u32 ring_after(u32 rb, u32 k) { return IP ? live_n & (NCS - 1) : (rb + k) % NRING; }   // call after live_n is updated
 // copy the recurrent state of every layer between ring slot `slot` and checkpoint buffer `ck`
 static void ck_xfer(u64 ck, u32 slot, int save) {
     u32 qs = QP.used; PB.n = 0;
@@ -452,19 +538,21 @@ static void ck_xfer(u64 ck, u32 slot, int save) {
     run_now(0); QP.used = qs;
 }
 static void ck_save(u32 n, u32 slot) {
+    if (!NCK || (PM && PEND)) return;   // PM: only states without a pending draft update are saved (after prompt passes)
     for (int i = 0; i < NCK; i++) if (CK[i].n == n && CK[i].used) { CK[i].used = ++ck_clock; return; }
     int vi = 0; for (int i = 1; i < NCK; i++) if (CK[i].used < CK[vi].used) vi = i;
     ck_xfer(CK[vi].va, slot, 1); CK[vi].n = n; CK[vi].used = ++ck_clock;
 }
 // after a pass that took positions [pb, pa) with ring slot rb: save requested checkpoints in that range
 static void ck_after_pass(u32 pb, u32 pa, u32 rb) {
+    if (IP) { for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == pa) ck_save(pa, pa & (NCS - 1)); return; }   // only the state after the pass exists
     for (int i = 0; i < n_ck_req; i++) { u32 n = ck_req[i]; if (n > pb && n <= pa) ck_save(n, (rb + 1 + (n - 1 - pb)) % NRING); }
 }
 static struct State *hst;
 static void write_state(u32 np, u32 pos, u32 from) {   // header + prompt[from..np)
     u64 pva = hst->prompt_va, ova = hst->out_va;
     memset(hst, 0, sizeof *hst); hst->prompt_va = pva; hst->out_va = ova;
-    hst->n_prompt = np; hst->pos = pos; hst->ring = ring; hst->token = seq[pos];
+    hst->n_prompt = np; hst->pos = pos; hst->ring = ring; hst->token = seq[pos]; hst->pend = PEND;
     for (u32 c = 0; c < 4; c++) hv[c] = hst->vtok[c] = pos + c < np ? seq[pos + c] : 0;
     PB.n = 0;
     copy_to_gpu(st_va, hst, (sizeof *hst + 15) & ~15ull);
@@ -575,24 +663,30 @@ static void cmd_gen(char *args) {
     u32 pre0 = live_n;
     // prompt passes: every position before the last prompt token
     while (live_n + 1 < np) {
-        if (PF && live_n + PF + 1 <= np) {   // a batched pass, unless a checkpoint falls strictly inside it
-            int inside = 0; for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] < live_n + PF) inside = 1;
-            if (!inside) {
-                u32 pb = live_n;
-                sub(S_PFB); sem_submit_wait("prefill pass");
-                if (info[0] != pb || info[2] != pb + PF || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + PF, ring);
-                live_n = info[2];
+        int wsel = -1;   // the widest batched pass that fits, unless a checkpoint falls strictly inside it
+        for (int wi = 0; wi < NPFW && wsel < 0; wi++) {
+            u32 W = PFW[wi];
+            if (live_n + W + 1 > np) continue;
+            int inside = 0; for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] < live_n + W) inside = 1;
+            if (!inside) wsel = wi;
+        }
+        {
+            if (wsel >= 0) {
+                u32 pb = live_n, W = PFW[wsel];
+                sub(S_PFB[wsel]); sem_submit_wait("prefill pass");
+                if (info[0] != pb || info[2] != pb + W || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + W, ring);
+                live_n = info[2]; PEND = 0;
                 for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
                 for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
                 continue;
             }
         }
-        u32 tp = np - 1 - live_n; if (tp > TMAX) tp = TMAX;
+        u32 tp = np - 1 - live_n; if (tp > TMAXR) tp = TMAXR;
         if (PF) for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] - live_n < tp) tp = ck_req[i] - live_n;   // end at the next checkpoint, then batch again
         sub(S_PF[tp]); sem_submit_wait("prompt pass");
         u32 pb = info[0], k = info[1], rb = info[3];
         if (pb != live_n || k != tp) DIE("prompt pass: pos %u k %u, expected %u %u", pb, k, live_n, tp);
-        live_n = info[2]; ring = (rb + k) % NRING;
+        live_n = info[2]; ring = ring_after(rb, k); PEND = 0;
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
         ck_after_pass(pb, live_n, rb);
     }
@@ -646,7 +740,7 @@ static void cmd_gen(char *args) {
         if (dbg_on) { printf("[dbg]   after: info pos %u k %u newpos %u ring %u amax %u,%u,%u next vtok %u,%u,%u\n", info[0], info[1], info[2], info[3],
                              info[4], info[5], info[6], info[8], info[9], info[10]); dbg_state("after"); }
         if (info[0] != pb) DIE("pass at pos %u, expected %u", info[0], pb);
-        live_n = info[2]; ring = (rb + k) % NRING; passes++;
+        live_n = info[2]; ring = ring_after(rb, k); passes++; PEND = PM && k == 2;
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
         ck_after_pass(pb, live_n, rb);
         if (!t_first) t_first = now_s();
@@ -662,7 +756,7 @@ static void cmd_gen(char *args) {
         if (stop || ngen >= max_new) {
             // keep the cache exactly "prompt + emitted tokens": drop accepted columns after the last emitted
             // one (the state after column c is still in ring slot rb + 1 + c), so the next turn can continue it
-            live_n = pb + c_last + 1; ring = (rb + 1 + c_last) % NRING;
+            live_n = pb + c_last + 1; ring = ring_after(rb, 1 + c_last); PEND = PM && c_last + 1 == 2;
             reason = stop ? "stop" : "length"; break;
         }
         if (mode == 'G') { char *ln = line_get(0); if (ln) { if (!strncmp(ln, "STOP", 4)) { reason = "stop"; break; } printf("ERR only STOP during GEN G\n"); } }
@@ -692,11 +786,12 @@ static void cmd_seq(char *args) {
     // run's recurrent state, which the first laptop run used as if it were empty
     if (r == live_n && r > 0) { reuse = live_n; how = "live"; }
     else {
+        PEND = 0;
         int bi = -1; for (int i = 0; i < NCK; i++) if (CK[i].used && CK[i].n <= r && (bi < 0 || CK[i].n > CK[bi].n)) bi = i;
-        if (bi >= 0) { ring = 0; ck_xfer(CK[bi].va, 0, 0); reuse = CK[bi].n; CK[bi].used = ++ck_clock; how = "checkpoint"; }
+        if (bi >= 0) { ring = IP ? CK[bi].n & (NCS - 1) : 0; ck_xfer(CK[bi].va, ring, 0); reuse = CK[bi].n; CK[bi].used = ++ck_clock; how = "checkpoint"; }
         else {
             ring = 0; PB.n = 0;
-            zero_gpu(cslots, (u64)NREC * NRING * 3 * CC * 4); zero_gpu(sslots, (u64)NREC * NRING * NVH * 128 * 128 * 4);
+            zero_gpu(cslots, (u64)NREC * NCS * 3 * CC * 4); zero_gpu(sslots, (u64)NREC * NSS * NVH * 128 * 128 * 4);
             reuse = 0; how = "none";
         }
     }
@@ -711,18 +806,44 @@ static void cmd_seq(char *args) {
     printf("OK %u %s\n", reuse, how); fflush(stdout);
 }
 
+// BONSAI_AGENTS=N: several conversations decoded in lockstep over one copy of the weights (opt-in)
+#include "multi_agent.h"
+
+static void mtp_upload(const char *mtp_path) {   // the MTP layer (BONSAI_MTP): server mode
+    if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
+    munmap(G, G_size); GN = 0; KVN = 0;
+    gguf_open(mtp_path);
+    u32 nl = kv_num("qwen35.block_count", 0), nn = kv_num("qwen35.nextn_predict_layers", 1), ml = nl - nn;
+    if (ml != L || nn != 1) DIE("%s: block_count %u, nextn layers %u; expected one MTP layer after %u trunk layers", mtp_path, nl, nn, L);
+    gt_t *eh = need("blk.%d.nextn.eh_proj.weight", ml);
+    if (eh->ne[0] != 2 * D || eh->ne[1] != D) DIE("eh_proj shape");
+    if (gt("blk.%d.nextn.shared_head_head.weight", ml) || gt("blk.%d.nextn.embed_tokens.weight", ml)) DIE("MTP layer with its own head/embedding: unsupported");
+    u64 b0 = BYTES;
+    MTP_Q4 = opt_env("BONSAI_MTP_Q4", 1);   // before the MTP allocations
+    MT.eh = alloc_mat8(D, 2 * D); upload_q8(eh, &MT.eh, 0);
+    MT.qkv = alloc_mat8(QR, D);
+    upload_q8(need("blk.%d.attn_q.weight", ml), &MT.qkv, 0); upload_q8(need("blk.%d.attn_k.weight", ml), &MT.qkv, H * 2 * HD);
+    upload_q8(need("blk.%d.attn_v.weight", ml), &MT.qkv, H * 2 * HD + KV * HD);
+    MT.wo = alloc_mat8(D, H * HD); upload_q8(need("blk.%d.attn_output.weight", ml), &MT.wo, 0);
+    MT.gu = alloc_mat8(2 * F, D); upload_q8(need("blk.%d.ffn_gate.weight", ml), &MT.gu, 0); upload_q8(need("blk.%d.ffn_up.weight", ml), &MT.gu, F);
+    MT.down = alloc_mat8(D, F); upload_q8(need("blk.%d.ffn_down.weight", ml), &MT.down, 0);
+    MT.enorm = upload_f32(need("blk.%d.nextn.enorm.weight", ml)); MT.hnorm = upload_f32(need("blk.%d.nextn.hnorm.weight", ml));
+    MT.an = upload_f32(need("blk.%d.attn_norm.weight", ml)); MT.pn = upload_f32(need("blk.%d.post_attention_norm.weight", ml));
+    MT.qn = upload_f32(need("blk.%d.attn_q_norm.weight", ml)); MT.kn = upload_f32(need("blk.%d.attn_k_norm.weight", ml));
+    gt_t *shn = gt("blk.%d.nextn.shared_head_norm.weight", ml);
+    MT.shn = shn ? upload_f32(shn) : out_norm;
+    printf("[serve] MTP layer uploaded (%.2f GB), %u draft%s per pass\n", (BYTES - b0) / 1e9, ND, ND > 1 ? "s" : "");
+}
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [max_ctx=32768]\n"
                                     "env: BONSAI_MTP=<PQ2_0-MTP gguf> BONSAI_ND=1|2 BONSAI_NCK=checkpoints (4)\n", argv[0]); return 2; }
     // protocol on stdout; route the driver layer's progress lines there too (they start with '[')
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
-    MAXCTX = argc > 3 ? atoi(argv[3]) : 32768;   // 32K default, up to 48K fits the 6 GB 1060 (fp16 KV, 2026-12-06)
-    // no compile-time limit: the token arrays and KV are sized from max_ctx, so the limit is VRAM (KV is the
-    // largest allocation; nvp_vram refuses what does not fit). Attention grids put (column groups x 256-position
-    // chunks) in grid y (<= 65535, 16 groups at most): max_ctx <= 4095 * 256.
-    if (MAXCTX < 256 || MAXCTX > 4095u * 256) DIE("max_ctx %u: 256 .. %u", MAXCTX, 4095u * 256);
-    MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
-    gguf_open(argv[1]);
+    double T_START = now_s(), T_INIT = 0, T_EMB = 0, T_W = 0, T_MTP = 0, T_BUF = 0;   // start-up phases (printed before READY)
+    // 32K default for Q2_0 (up to 48K fits the 6 GB 1060, fp16 KV, 2026-12-06); PTQ1_0 (27B) and "auto": the
+    // largest context the VRAM left after everything else holds (BONSAI_VRAM_RESERVE_MB kept free, default 64)
+    MAXCTX = argc > 3 && strcmp(argv[3], "auto") ? (u32)atoi(argv[3]) : 0;
+    gguf_open(argv[1]); light_init();
     if (!kv_str_eq("general.architecture", "qwen35")) DIE("not a qwen35 GGUF");
 #define H_(k, d) kv_num("qwen35." k, d)
     L = H_("block_count", 0); D = H_("embedding_length", 0); F = H_("feed_forward_length", 0); H = H_("attention.head_count", 0);
@@ -733,8 +854,15 @@ int main(int argc, char **argv) {
     gt_t *emb = need("token_embd.weight", 0); V = emb->ne[1];
     tweaks_init(L, V);
     u32 KD = DST * NKH; CC = 2 * KD + DIN; QR = H * 2 * HD + 2 * KV * HD;
-    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > 4096 || D % 32 || F % 32) DIE("shape not supported by these kernels");
-    if ((H / KV) * TMAX > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
+    WT = need("blk.%d.ffn_down.weight", 0)->type;
+    if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
+    if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
+    if (!MAXCTX && WT != PTQ1_TYPE && !(argc > 3)) MAXCTX = 32768;
+    if (MAXCTX) {
+        if (MAXCTX < 256 || MAXCTX > 4095u * 256) DIE("max_ctx %u: 256 .. %u", MAXCTX, 4095u * 256);   // grid y limit; otherwise VRAM is the limit
+        MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
+    }
+    if (HD != 256 || DST != 128 || DIN / NVH != 128 || DCONV != 4 || D > (WT == PTQ1_TYPE ? 8192u : 4096u) || D % 32 || F % 32) DIE("shape not supported by these kernels");
     HB = kv_num("prism.hadamard.block_size", 0);
     grouped = kv_num("prism.hadamard.gdn_v_grouped", 0) != 0;
     int tied = kv_num("prism.hadamard.tied_output", 0) != 0;
@@ -752,13 +880,22 @@ int main(int argc, char **argv) {
     gt_t *outw = gt("output.weight", 0);
     int out_folded = outw ? FOLDED("output.weight") : (tied || FOLDED("token_embd.weight"));
     if (HB && !out_folded) DIE("unfolded output head with a folded model: unsupported");
-    printf("[serve] %u layers, D %u, F %u, attn %u/%u, vocab %u, max_ctx %u\n", L, D, F, H, KV, V, MAXCTX);
+    printf("[serve] %u layers, D %u, F %u, attn %u/%u, vocab %u, weights %s, max_ctx %s\n", L, D, F, H, KV, V,
+           WT == PTQ1_TYPE ? "PTQ1_0" : "Q2_0", MAXCTX ? "as given" : "auto (fits the free VRAM)");
+    if (WT == PTQ1_TYPE) ptq1_plan(emb, "[serve]");
 
+    double smi0 = WT == PTQ1_TYPE || getenv("BONSAI_VRAM_REPORT") ? smi_used_mib() : -1;   // before this process allocates anything
     nvp_init(0);
+    double smi_ctx = smi0 >= 0 ? smi_used_mib() : -1;   // after the driver context + channel
+    nvp_vram_tag("engine fixed");   // code, local memory, pushbuffer, QMD pool, staging
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(4u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (4u << 20) / 4);
-    QP.mem = nvp_vram_mapped(8u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 8u << 20; QP.used = 0;
+    {   // agent mode (multi_agent.h) holds up to 16 prefill passes + 21 lockstep passes + room for a fused pass built
+        // at run time: 24 MiB of QMDs
+        u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : 8u << 20;
+        QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
+    }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
@@ -767,10 +904,16 @@ int main(int argc, char **argv) {
         SIGN[i] = upload_floats(f, w); off += w; free(f); } }
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
 
-    double t0 = now_s();
-    E = alloc_mat(V, D); upload_q2(emb, &E, 0);
-    OUT = E;
-    if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    nvp_vram_tag("weights");
+    double t0 = now_s(); T_INIT = t0;
+    if (WT == PTQ1_TYPE) {   // embedding table in host RAM; the head is a repacked VRAM copy (tied) or output.weight
+        E = ptq1_embedding(emb, V, D); T_EMB = now_s();
+        OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);
+    } else {
+        E = alloc_mat(V, D); upload_q2(emb, &E, 0);
+        OUT = E;
+        if (outw) { OUT = alloc_mat(V, D); upload_q2(outw, &OUT, 0); }
+    }
     out_norm = upload_f32(need("output_norm.weight", 0));
     Ly = calloc(L, sizeof(layer_t));
     for (u32 l = 0; l < L; l++) {
@@ -794,73 +937,83 @@ int main(int argc, char **argv) {
         y->gu = alloc_mat(2 * F, D); upload_q2(need("blk.%d.ffn_gate.weight", l), &y->gu, 0); upload_q2(need("blk.%d.ffn_up.weight", l), &y->gu, F);
         y->down = alloc_mat(D, F); upload_q2(need("blk.%d.ffn_down.weight", l), &y->down, 0);
     }
-    printf("[serve] weights uploaded in %.1f s (%.2f GB)\n", now_s() - t0, BYTES / 1e9);
+    T_W = now_s();
+    printf("[serve] weights uploaded in %.1f s (%.2f GB); light upload %s, host RSS now %.2f GB\n", now_s() - t0, BYTES / 1e9, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
+    if (WT == PTQ1_TYPE) printf("[serve] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s\n", UP_T_CPU, UP_T_GPU);
+    if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {
+        if (WT == PTQ1_TYPE || !MAXCTX) DIE("BONSAI_AGENTS: Q2_0 models with a given context only");
+        return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
+    }
     const char *mtp_path = getenv("BONSAI_MTP");
     MTP = mtp_path && *mtp_path;
-    ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : 2) : 0;
-    T = 1 + ND;
-    OUTD = OUT;
-    if (MTP) {
-        if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
-        munmap(G, G_size); GN = 0; KVN = 0;
-        gguf_open(mtp_path);
-        u32 nl = kv_num("qwen35.block_count", 0), nn = kv_num("qwen35.nextn_predict_layers", 1), ml = nl - nn;
-        if (ml != L || nn != 1) DIE("%s: block_count %u, nextn layers %u; expected one MTP layer after %u trunk layers", mtp_path, nl, nn, L);
-        gt_t *eh = need("blk.%d.nextn.eh_proj.weight", ml);
-        if (eh->ne[0] != 2 * D || eh->ne[1] != D) DIE("eh_proj shape");
-        if (gt("blk.%d.nextn.shared_head_head.weight", ml) || gt("blk.%d.nextn.embed_tokens.weight", ml)) DIE("MTP layer with its own head/embedding: unsupported");
-        u64 b0 = BYTES;
-        MT.eh = alloc_mat8(D, 2 * D); upload_q8(eh, &MT.eh, 0);
-        MT.qkv = alloc_mat8(QR, D);
-        upload_q8(need("blk.%d.attn_q.weight", ml), &MT.qkv, 0); upload_q8(need("blk.%d.attn_k.weight", ml), &MT.qkv, H * 2 * HD);
-        upload_q8(need("blk.%d.attn_v.weight", ml), &MT.qkv, H * 2 * HD + KV * HD);
-        MT.wo = alloc_mat8(D, H * HD); upload_q8(need("blk.%d.attn_output.weight", ml), &MT.wo, 0);
-        MT.gu = alloc_mat8(2 * F, D); upload_q8(need("blk.%d.ffn_gate.weight", ml), &MT.gu, 0); upload_q8(need("blk.%d.ffn_up.weight", ml), &MT.gu, F);
-        MT.down = alloc_mat8(D, F); upload_q8(need("blk.%d.ffn_down.weight", ml), &MT.down, 0);
-        MT.enorm = upload_f32(need("blk.%d.nextn.enorm.weight", ml)); MT.hnorm = upload_f32(need("blk.%d.nextn.hnorm.weight", ml));
-        MT.an = upload_f32(need("blk.%d.attn_norm.weight", ml)); MT.pn = upload_f32(need("blk.%d.post_attention_norm.weight", ml));
-        MT.qn = upload_f32(need("blk.%d.attn_q_norm.weight", ml)); MT.kn = upload_f32(need("blk.%d.attn_k_norm.weight", ml));
-        gt_t *shn = gt("blk.%d.nextn.shared_head_norm.weight", ml);
-        MT.shn = shn ? upload_f32(shn) : out_norm;
-        printf("[serve] MTP layer uploaded (%.2f GB), %u draft%s per pass\n", (BYTES - b0) / 1e9, ND, ND > 1 ? "s" : "");
+    if (MTP && WT == PTQ1_TYPE && TW_DRAFT.rows != V) DIE("BONSAI_DRAFT_VOCAB: not supported for PTQ1_0 models");
+    if (WT == PTQ1_TYPE && TW_HEAD.rows != V) DIE("BONSAI_HEAD_VOCAB: not supported for PTQ1_0 models");
+    {   // recurrent state layout (see NRING)
+        int rg = opt_env("BONSAI_SV_RING", WT == PTQ1_TYPE ? 1 : NRING);
+        if (rg != 1 && rg != NRING) DIE("BONSAI_SV_RING=%d: 1 (one slot in place) or %d (ring)", rg, NRING);
+        if (rg == 1 && MTP && WT != PTQ1_TYPE) DIE("BONSAI_SV_RING=1: MTP needs the %d-slot ring (the deferred one-slot path is PTQ1_0 only)", NRING);
+        IP = rg == 1; PM = IP && MTP; NCS = PM ? 4 : IP ? 2 : NRING; NSS = IP ? 1 : NRING; TMAXR = IP ? 1 : TMAX;
     }
+    // one-column PTQ1_0 mat-vecs: default k_ptq1d_* with 8 rows per warp (laptop 2026-12-07 run_matvec27: 27B decode
+    // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
+    PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
+    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
+    PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
+    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
+    ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
+    if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
+    T = 1 + ND;
+    if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
+    OUTD = OUT;
+    if (MTP) mtp_upload(mtp_path);
+    T_MTP = now_s();
     // ---- buffers ----
     BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (QR > BIG) BIG = QR;
     NREC = 0; for (u32 l = 0; l < L; l++) NREC += Ly[l].rec;
     u64 vb = 0;
     #define Z(n) (vb += (n), zalloc(n))
+    nvp_vram_tag("activations");
     xT = Z((u64)TMAX * D * 4); hnT = Z((u64)TMAX * D * 4); xqT = Z((u64)TMAX * BIG); xfT = Z((u64)TMAX * (BIG / 32) * 8 + 16);
     bigT = Z((u64)TMAX * BIG * 4); cvT = Z((u64)TMAX * CC * 4); attT = Z((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = Z((u64)TMAX * H * HD * 4);
-    cslots = Z((u64)NREC * NRING * 3 * CC * 4); sslots = Z((u64)NREC * NRING * NVH * 128 * 128 * 4);
+    nvp_vram_tag("DeltaNet state");
+    cslots = Z((u64)NREC * NCS * 3 * CC * 4); sslots = Z((u64)NREC * NSS * NVH * 128 * 128 * 4);
+    if (PM) pendb = Z((u64)NREC * NVH * PM_PEND * 4);
     { const char *kv = getenv("BONSAI_KV"); int b = kv && *kv ? atoi(kv) : 16; if (b != 16 && b != 32) DIE("BONSAI_KV=%d: 16 or 32", b); KV16 = b == 16; }
-    kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
     if (L - NREC > 64) DIE("too many attention layers");
-    for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
-    if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
-    if (PF <= TMAX) PF = 0;   // no gain over the 4-column prompt passes
+    if (PF > 64) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 64 (over 16: one weight read per pass only with BONSAI_PF_MMA, else 16-column GEMM slices)", PF);
+    if (PF <= TMAXR) PF = 0;   // no gain over the 4-column prompt passes
+    NPFW = 0; if (PF) { PFW[NPFW++] = PF; if (PF > 32) PFW[NPFW++] = 32; if (PF > 16) PFW[NPFW++] = 16; }
+    for (u32 i = 0; i < NPFW; i++) if (IP && (PFW[i] % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens", PFW[i], NCS);
+    if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
-    pml = Z((u64)TA * H * NS * 8); pacc = Z((u64)TA * H * NS * HD * 4);
+    // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups
+    // (27B: 6 query heads per KV head), else the split kernels
+    u32 GQ = H / KV;
+    nvp_vram_tag("prefill bufs");
     if (PF) {
         PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
-            .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
-            .conv0 = cslots, .conv_layer_stride = (u64)NRING * 3 * CC * 4, .S0 = sslots, .S_layer_stride = (u64)NRING * NVH * 128 * 128 * 4,
-            .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
-            .kcs = KC, .vcs = VC, .kv16 = KV16, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = TW_NSKIP ? TW_SKIP : NULL,
+            .HB = HB, .grouped = grouped, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
+            .conv0 = cslots, .conv_layer_stride = (u64)NCS * 3 * CC * 4, .S0 = sslots, .S_layer_stride = (u64)NSS * NVH * 128 * 128 * 4,
+            // ring: in place at slot st->ring; one-slot mode: conv slot st->ring (= pos & 1, k_sv_ring_par), DeltaNet slot 0
+            .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
+            .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // the pipeline thread's measured defaults
-            .att_ver = opt_env("BONSAI_PF_ATT", 2) };   // tune thread: tiled prefill attention
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", 0), .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
+            .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
+        if (PC.pf_scale && PC.pf_scale != 32)
+            fprintf(stderr, "[serve] LOSSY: prefill activation scale per %d (BONSAI_PF_SCALE), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = Z(sz[0]); PC.hn = Z(sz[1]); PC.xq = Z(sz[2]); PC.xf = Z(sz[3]); PC.big = Z(sz[4]);
         PC.cv = Z(sz[5]); PC.att = Z(sz[6]); PC.q = Z(sz[7]); PC.tok = Z(sz[8]);
         if (MTP) { hpf = Z((u64)PF * D * 4); PC.hout = hpf; }
     }
+    nvp_vram_tag("other");
     if (MTP) {
         u32 K8 = 2 * D > F ? 2 * D : F;
         hT = Z((u64)TMAX * D * 4); eT = Z((u64)TMAX * D * 4); catT = Z((u64)TMAX * 2 * D * 4); xm = Z((u64)TMAX * D * 4);
         xq8 = Z((u64)TMAX * K8); xs8 = Z((u64)TMAX * K8 / 32 * 4 + 16); hmT = Z((u64)TMAX * D * 4); hc = Z((u64)D * 4);
-        mkc = Z(kvl); mvc = Z(kvl);
     }
     logits = Z((u64)T * V * 4 + 16);
     u32 zh[8] = {0, 0, 0, 0, TMAX, 0, 0, 0}; zin = nvp_vram(4096); copy_to_gpu(zin, zh, 32);
@@ -870,25 +1023,92 @@ int main(int argc, char **argv) {
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
-    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
-    { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); SV_HB = 1; } }
+    SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 16 % GQ ? 1 : 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
+    if (SV_ATT == 2 && 16 % GQ) DIE("BONSAI_SV_ATT=2: tiled decode attention needs 16 %% (H / KV) == 0 (H / KV = %u)", GQ);
+    if (PF && PC.att_ver >= 2 && 64 % GQ) DIE("BONSAI_PF_ATT=%u: tiled prefill attention needs 64 %% (H / KV) == 0 (H / KV = %u)", PC.att_ver, GQ);
+    if (PF && PC.att_ver > 3) DIE("BONSAI_PF_ATT=%u: 1, 2 or 3", PC.att_ver);
+    if (IP && !FUSE_DELTA) DIE("BONSAI_FUSE_DELTA=0: the one-slot state (BONSAI_SV_RING=1) uses the fused kernel");
+    { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); if (WT == PTQ1_TYPE) DIE("BONSAI_SV_GEMV=hb: Q2_0 only"); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
-    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s%s\n",
+    printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s, MTP layer %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", sv_n >= 0 ? ", profiling on" : "");
-    NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : 4; if (NCK < 1) NCK = 1; if (NCK > 16) NCK = 16;
+           PF && PC.att_ver == 3 ? "tiled, V staged" : PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", MTP_Q4 ? "Q4_0 (requantized)" : "Q8_0", sv_n >= 0 ? ", profiling on" : "");
+    // checkpoints: default 4 (Q2_0, ~53 MB each for 9B); PTQ1_0 0 (150 MiB each for 27B: the live cache still
+    // continues a conversation, only switching between conversations reprocesses the prompt)
+    int nck_min = WT == PTQ1_TYPE ? 0 : 1;
+    NCK = getenv("BONSAI_NCK") ? atoi(getenv("BONSAI_NCK")) : (WT == PTQ1_TYPE ? 0 : 4); if (NCK < nck_min) NCK = nck_min; if (NCK > 16) NCK = 16;
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
-    CK = calloc(NCK, sizeof(ck_t));
+    CK = calloc(NCK ? NCK : 1, sizeof(ck_t));
+    nvp_vram_tag("checkpoints");
     for (int i = 0; i < NCK; i++) CK[i].va = Z(ck_bytes);
+    nvp_vram_tag("other");
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     PC.st_va = st_va;
+    // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
+    u64 kv_tok = (u64)(L - NREC + (MTP ? 1 : 0)) * 2 * KV * HD * (KV16 ? 2 : 4), att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;
+    u32 nkv = L - NREC + (MTP ? 1 : 0);
+    if (!MAXCTX) {
+        // auto (2026-12-06 laptop: sizing from nvidia-smi alone left ~15 MiB too little and the 32 per-layer KV
+        // allocations failed part-way): estimate from nvidia-smi, then ONE allocation holding every
+        // context-sized buffer, retried 256 positions smaller until the driver grants it
+        double used = smi_used_mib(), tot = smi_total_mib();
+        u64 reserve = getenv("BONSAI_VRAM_RESERVE_MB") ? strtoull(getenv("BONSAI_VRAM_RESERVE_MB"), NULL, 10) : 64;
+        u64 c = 4096;
+        if (used >= 0 && tot > 0) {
+            double avail = (tot - used - reserve) * 1048576.0;
+            c = avail > 0 ? (u64)(avail / (kv_tok + att_tok)) : 0;
+        } else printf("[serve] max_ctx auto: nvidia-smi unavailable, trying from 4096\n");
+        c &= ~255ull; if (c > 4095ull * 256) c = 4095ull * 256;
+        u64 A4 = 4096, va = 0, sz = 0, tried = 0;
+        #define AL(x) (((x) + A4 - 1) & ~(A4 - 1))
+        for (; c >= 256; c -= 256, tried++) {
+            u64 kl = c * KV * HD * (KV16 ? 2 : 4), ns = c / ATT_S_HOST;
+            sz = AL(kl) * 2 * nkv + AL((u64)TA * H * ns * 8) + AL((u64)TA * H * ns * HD * 4) + 2 * AL(4 * (c + 16));
+            nvp_vram_tag("KV cache");
+            va = gpu_alloc(sz, 0, 0, 0, 0, NULL);
+            if (va) break;
+        }
+        if (!va) DIE("max_ctx auto: no VRAM for even 256 positions (%.0f of %.0f MiB used)", used, tot);
+        MAXCTX = (u32)c; NS = MAXCTX / ATT_S_HOST; vb += sz;
+        printf("[serve] max_ctx auto: %u positions (%.0f of %.0f MiB used before the KV cache, %llu MiB kept free, %.1f KiB per position; %llu smaller tries)\n",
+               MAXCTX, used, tot, (unsigned long long)reserve, (kv_tok + att_tok) / 1024.0, (unsigned long long)tried);
+        PB.n = 0; zero_gpu(va, sz & ~15ull);
+        kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
+        u64 o = va;
+        for (u32 i = 0; i < L - NREC; i++) { KC[i] = o; o += AL(kvl); VC[i] = o; o += AL(kvl); }
+        if (MTP) { mkc = o; o += AL(kvl); mvc = o; o += AL(kvl); }
+        pml = o; o += AL((u64)TA * H * NS * 8); pacc = o; o += AL((u64)TA * H * NS * HD * 4);
+        hst->prompt_va = o; o += AL(4ull * (MAXCTX + 16)); hst->out_va = o; o += AL(4ull * (MAXCTX + 16));
+        #undef AL
+        nvp_vram_tag("other");
+        seq = calloc(MAXCTX + 16, 4);
+    } else {
+    kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
+    nvp_vram_tag("KV cache");
+    for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
+    if (MTP) { mkc = Z(kvl); mvc = Z(kvl); }
+    nvp_vram_tag("attention partials");
+    pml = Z((u64)TA * H * NS * 8); pacc = Z((u64)TA * H * NS * HD * 4);
+    nvp_vram_tag("other");
     seq = calloc(MAXCTX + 16, 4);
     hst->prompt_va = Z(4ull * (MAXCTX + 16)); hst->out_va = Z(4ull * (MAXCTX + 16));
-    printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB); total on the GPU %.2f GB\n",
-           vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6, (vb + BYTES) / 1e9);
+    }
+    PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
+    printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB, recurrent state %s %.1f MB); total on the GPU %.2f GB\n",
+           vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6,
+           IP ? "1 slot in place" : "5-slot ring", NREC * (NCS * 3.0 * CC * 4 + NSS * (double)NVH * 128 * 128 * 4) / 1e6, (vb + BYTES) / 1e9);
+    if (smi0 >= 0) {
+        vram_reconcile("serve", smi0, smi_ctx);
+        printf("[serve] kv cache: ctx %u x %u attention layers x %llu B/position (fp%d) = %.1f MiB\n", MAXCTX, L - NREC,
+               (unsigned long long)(kv_tok / (L - NREC + (MTP ? 1 : 0))), KV16 ? 16 : 32, (double)kvl * 2 * (L - NREC) / 1048576.0);
+    }
     write_state(1, 0, 0);
+    T_BUF = now_s();
     build_segments();
+    { double e = now_s();
+      printf("[serve] startup %.1f s: open+GPU init %.1f, embedding %.1f, weights %.1f, MTP %.1f, buffers+context %.1f, pushbuffer %.1f\n",
+             e - T_START, T_INIT - T_START, T_EMB ? T_EMB - T_INIT : 0, T_W - (T_EMB ? T_EMB : T_INIT), T_MTP - T_W, T_BUF - T_MTP, e - T_BUF); }
     printf("READY %u %u %u %u\n", V, MAXCTX, T, MTP); fflush(stdout);
     for (;;) {
         char *ln = line_get(-1);

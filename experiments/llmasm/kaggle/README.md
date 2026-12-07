@@ -156,9 +156,18 @@ and every FAIL turned out to be the harness, not the engine:
   p14psn, merged). End to end the Q4 MTP layer keeps acceptance (344/558 vs 343/562) and decodes 1.056x faster.
 - FAIL i_serve: batched prefill vs 4-column passes split twice just past the 0.1-nat logit rule (arbiter prefers defaults).
 
-## Bundle v6 (default plan of bundle_v5.sh): tensor-core prefill
+## Bundle v6 (`./run_kaggle.sh v6`): tensor-core prefill
 
 `bonsai/tc_kernels.cuh` k_q2m16 / k_q2m16r2: the Q2_0 prefill GEMM on Turing int8 tensor cores (mma.m8n8k16),
 built to be bit-identical to k_q2g16w4 (same exact per-32 integer sums, same float order). Toggle BONSAI_PF_MMA=1|2
 (refused on the Pascal runtime). v6 checks bit-identity on every 9B tensor (q2_bench), A/Bs TTFT at 2K-30K, and runs
 the server half of the suite with it against llama-server, plus the v5 reruns. `./run_kaggle.sh v6` (`v5` = full plan).
+
+## Bundle v7 (`./run_kaggle.sh v7`, default plan of bundle_v5.sh): 16 GB tuning + wider passes
+
+Goal: learn how the engine and the autotuner scale to more VRAM. GPU 1 lane: `t_q2bench` (k_q2m32 / k_q2m64 must be
+bit-identical to k_q2g16w4 per column) -> `t_tune` (phase A incl. PREFILL 32/64 on tensor cores, W = 32/64 vs 16,
+T = tensor cores vs dp4a, C = profiles; 2K/8K/16K/30K) -> `t_autotune` (full mode on a 16 GB T4: context fit up to
+128K, pass width, PF_MMA (cc >= 7.5 only), MTP Q4 vs Q8, ND, agents 1-16 with paged K/V at 16x32K and 8x64K; profile
+written into the run dir). GPU 0 lane: `a_qwen3` (builds llama.cpp) -> `i_serve_wide` (server with PF_MMA=1 and
+64-token passes vs llama-server, then needles at 60K and 120K in a 128K context) -> `c_9b_mtp` rerun.

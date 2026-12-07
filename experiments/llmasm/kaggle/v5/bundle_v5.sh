@@ -36,7 +36,7 @@ set -o pipefail
 export CUDA_DEVICE_ORDER=PCI_BUS_ID FORCE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
 W=/tmp/k3; [ -n "$DRY" ] && W=$(mktemp -d); M=$W/models; mkdir -p $M
 START=$(date +%s)
-export PLAN=${PLAN:-v6}   # v6 (default): tensor-core prefill + v5 reruns; v5: the full validation plan
+export PLAN=${PLAN:-v7}   # v7 (default): wide passes + 16 GB autotune + 128K; v6: tensor-core prefill; v5: the full validation plan
 stamp() { echo "[$(( $(date +%s) - START )) s] $*"; }
 echo "== Kaggle bundle v5 $(date -u +%FT%TZ) root $ROOT results $RES${DRY:+ (DRY RUN)}"
 cat kaggle/v5/GIT_INFO 2>/dev/null
@@ -160,7 +160,7 @@ else for e in e_27b_layers e_27b_bench e_27b_drift e_27b_tie; do skip $e "27B do
 mma_ok() {   # 0 if GPU 1's q2_bench run found every tensor-core GEMM bit-identical to the dp4a one
   local f=$RES/gpu1/t_q2bench/log.txt
   for i in $(seq 1 240); do [ -f $RES/gpu1/t_q2bench/status.json ] && break; sleep 15; done
-  [ -f "$f" ] && grep -q 'k_q2m16.*bit-identical to k_q2g16w4' "$f" && ! grep -qE 'k_q2m16.*(NOT bit-identical|BAD)' "$f"
+  [ -f "$f" ] && grep -q 'k_q2m16.*bit-identical to k_q2g16w4' "$f" && ! grep -qE 'k_q2m[0-9r]*[ ,].*(NOT bit-identical|BAD)' "$f"
 }
 lane1_v6() {
   if need 60 $Q9 $MTPF; then
@@ -189,6 +189,37 @@ lane0_v6() {
       collect serve_runs
     else skip i_serve_mma "tensor-core GEMM not bit-identical in t_q2bench (or it failed)"; fi
   else for e in c_9b_mtp c_9b_mtp_langs i_serve_mma; do skip $e "9B / MTP download failed"; done; fi
+}
+# ---- v7 (default): wider tensor-core prompt passes + the autotuner on a 16 GB T4 + long contexts ----
+lane1_v7() {
+  if need 60 $Q9 $MTPF; then
+    run t_q2bench 1800 -- bash -c 'cd bonsai && ./q2_bench "$0" bonsai_kernels.cubin' $Q9
+    if mma_ok; then MM=(MMA=1); else MM=(); echo "tensor-core GEMM not bit-identical (or q2_bench failed): tune without it"; fi
+    run t_tune 9600 TC_TIMEOUT=8400 MODEL=$Q9 MTP=$MTPF SKIP_TEST=1 SKIP_Q2=1 "${MM[@]}" PHASES=A${MM:+WT}C \
+      A_ONLY='ALL NEW|tensor cores' LONG=8000,16000,30000 PROF_KEYS=new CTX=32768 -- bash bonsai/run_tune.sh
+    collect tune_runs
+    # full autotune (not quick) on 16 GB: context fit up to 128K, pass width 32/64, tensor cores, MTP Q4, agents
+    # up to 16 with paged K/V at 16x32K and 8x64K; profile kept in the run dir (not the shared profile dir)
+    run t_autotune 7800 QUICK=0 MODEL=$Q9 MTP=$MTPF BONSAI_PROFILE_DIR=$TREE/bonsai/autotune_runs/profiles \
+      EXTRA="--max-ctx 131072 --fill 32768 --paged-configs 16:32768,16:16384,8:65536 --agent-counts 1,2,4,8,16" -- bash bonsai/run_autotune.sh
+    collect autotune_runs
+  else
+    for e in t_q2bench t_tune t_autotune; do skip $e "9B / MTP download failed"; done
+  fi
+}
+lane0_v7() {
+  run a_qwen3 3600 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
+  touch $W/llama.done
+  LB=(LLAMA_BIN=$W/llama.cpp/build/bin); [ -x $W/llama.cpp/build/bin/llama-server ] || [ -n "$DRY" ] || { LB=(SKIP_LLAMA=1); echo "llama.cpp build missing: comparisons skipped"; }
+  if need 60 $Q9 $MTPF; then
+    # the server with 64-token tensor-core passes vs llama-server, then needles at 60K and 120K in a 128K context
+    if [ -n "$DRY" ] || mma_ok; then
+      run i_serve_wide 7200 BONSAI_PF_MMA=1 BONSAI_PREFILL=64 SERVER_ONLY=1 MODEL=$Q9 MTP=$MTPF AGENT=0 PORT=8399 LPORT=8391 \
+        LONG_CTX=131072 LONG_NEEDLES="60000 120000" "${LB[@]}" -- bash bonsai/run_serve.sh
+      collect serve_runs
+    else skip i_serve_wide "tensor-core GEMM not bit-identical in t_q2bench (or it failed)"; fi
+    run c_9b_mtp 2400 MODEL=$Q9 MTP=$MTPF CONFIGS="1:0 2:0" RUNS=3 "${LB[@]}" -- bash bonsai/run_mtp.sh
+  else for e in i_serve_wide c_9b_mtp; do skip $e "9B / MTP download failed"; done; fi
 }
 # ================= run the plan's two lanes =================
 declare -F lane1_$PLAN >/dev/null || { echo "FATAL: unknown PLAN $PLAN"; exit 1; }

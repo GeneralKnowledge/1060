@@ -51,8 +51,11 @@ KNOBS = [
     dict(name="BONSAI_DRAFT_VOCAB", default="", cands=["32768", "65536"], quick=["32768"], workload="decode", needs="mtp", optin=True,
          what="draft head scores only ids < N (+ specials); output unchanged, but acceptance drops on French/Chinese, "
               "so it is tried only when named in --knobs (user review 2026-12-06: not a default)"),
-    dict(name="BONSAI_PREFILL", default="16", cands=["8", "0"], quick=["8"], workload="prefill",
-         what="prompt tokens per batched-prefill pass (0 = 4-token passes)"),
+    dict(name="BONSAI_PF_MMA", default="", cands=["1", "2"], quick=["1"], workload="prefill", needs="pf", min_cc=7.5,
+         what="prefill GEMM on int8 tensor cores (Turing+; 1 = 128-row CTAs, 2 = 64-row; bit-identical to the dp4a GEMM)"),
+    dict(name="BONSAI_PREFILL", default="16", cands=["8", "0", "32", "64"], quick=["8", "32"], workload="prefill",
+         what="prompt tokens per batched-prefill pass (0 = 4-token passes; 32 / 64 read the weights once per pass only with "
+              "BONSAI_PF_MMA, else 16-column slices; more VRAM for the pass buffers)"),
     dict(name="BONSAI_PF_WR", default="4", cands=["1", "2"], quick=["2"], workload="prefill", needs="pf",
          what="row groups per prefill GEMM CTA"),
     dict(name="BONSAI_PF_PREP_G", default="1", cands=["0", "2", "4"], quick=["2"], workload="prefill", needs="pf",
@@ -64,6 +67,8 @@ KNOBS = [
          what="prefill prep kernel version"),
     dict(name="BONSAI_PF_DELTA", default="4", cands=["2", "1", "3"], quick=[], workload="prefill", needs="pf",
          what="prefill DeltaNet kernel version"),
+    dict(name="BONSAI_MTP_Q4", default="1", cands=["0"], quick=["0"], workload="decode", needs="mtp",
+         what="MTP layer requantised to 4 bits at load (0 = Q8; drafts only, output ids unchanged)"),
     dict(name="BONSAI_MTP_PICK", default="1", cands=["0"], quick=[], workload="decode", needs="mtp",
          what="MTP draft head on the accepted column only (0 = all columns)"),
     dict(name="BONSAI_SV_PREP", default="3", cands=["1"], quick=[], workload="decode",
@@ -97,7 +102,8 @@ NOT_TUNED = {
     "NVP_ALLOW_UNTESTED_DRIVER": "safety guard", "NVP_ALLOW_LOCAL": "safety guard", "NVP_KIND": "page kind (fault risk)",
     "NVP_GPU": "GPU index", "BONSAI_PTQ1_ADD": "bonsai_pascal only",
     "BONSAI_ADD_R": "bonsai_pascal decode only (bonsai_serve includes hetero_opts.h but its decode never reads it)",
-    "BONSAI_MTP_Q4": "validated default (tune run 7: 4-bit MTP layer, ids exact); 0 = Q8 A/B only",
+    "BONSAI_PF_SCALE": "lossy (per-64 prefill activation scales, user-approved default for Q2_0); never tuned",
+    "BONSAI_PF_SCALE_GEMM32": "lossy-scale experiment switch (run_pfscale.sh), not a speed knob",
     "BONSAI_AGENT_CKPT": "throughput mode: turn-boundary checkpoints (memory for reuse)",
     "BONSAI_AGENT_PICK_MS": "throughput mode: host-pick wait (sampled requests), not a greedy speed knob",
     "BONSAI_AGENT_GEMM_MIN": "agent engine: GEMM trunk from n agents (scale_bench crossover sets the default)",
@@ -152,10 +158,20 @@ def log(*a):
     print(*a, flush=True)
 
 
+def cc_ok(k):
+    """knobs with min_cc (e.g. integer tensor cores) only on GPUs of that compute capability or newer"""
+    if not k.get("min_cc"):
+        return True
+    try:
+        return float(tune_key.gpu_info().get("compute_cap", "0")) >= k["min_cc"]
+    except ValueError:
+        return False
+
+
 def gpu_now():
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.sm,memory.used,power.draw",
-                            "--format=csv,noheader,nounits", "-i", "0"], capture_output=True, text=True, timeout=20)
+                            "--format=csv,noheader,nounits", "-i", os.environ.get("NVP_GPU", "0") or "0"], capture_output=True, text=True, timeout=20)
         t, c, u, p = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
         return {"temp": int(float(t)), "sm_mhz": int(float(c)), "used_mib": int(float(u)), "power_w": p}
     except Exception:
@@ -843,7 +859,7 @@ def main():
     absent = [k["name"] for k in KNOBS if eng and k["name"] not in eng]
     new_knobs = sorted(eng - {k["name"] for k in KNOBS} - set(NOT_TUNED))
     knobs = [k for k in KNOBS if ((k["name"] in a.knobs.split(",")) if a.knobs else not k.get("optin"))
-             and (k.get("needs") != "mtp" or a.mtp) and k["name"] not in absent]
+             and (k.get("needs") != "mtp" or a.mtp) and k["name"] not in absent and cc_ok(k)]
     plan = [(k["name"], k["quick"] if q else k["cands"]) for k in knobs]
     plan = [(n, c) for n, c in plan if c]
     log(f"== autotune {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}  out {out}")

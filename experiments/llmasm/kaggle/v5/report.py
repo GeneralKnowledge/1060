@@ -21,8 +21,9 @@ PICK = {
     "f_tune":    r"^STAGE|^RESULT|INFO (CORRECTNESS|MONITOR) SUMMARY|INFO defaults vs|INFO ACCEPT|speed|TTFT|x \(|paired|ALL OK|spill|occupancy|FAIL",
     "g_t4":      r"^dec_|^pre_|default|identical|differ|FAIL",
     "h_multi":   r"agents?|total|tok/s|identical|RESULT|capacity|GB|FAIL",
-    "t_q2bench": r"k_q2m16|k_q2g16w4_|\.weight|ALL OK|FAIL",
+    "t_q2bench": r"k_q2m|k_q2g16w4_|\.weight|ALL OK|FAIL",
     "t_tune":    r"^STAGE|^RESULT|INFO (CORRECTNESS|MONITOR) SUMMARY|INFO ACCEPT|tensor cores|speed|TTFT|x \(|paired|FAIL",
+    "t_autotune": r"^==|fit|ctx|VRAM|keep|reject|gain|chosen|mode|agents|tok/s|RESULT|FAIL",
     "i_serve":   r"^STAGE|RESULT|SUMMARY|exact|near-tie|genuine|TTFT|tok/s|needle|FAIL",
 }
 CLASSIFY = [   # (regex on a log line, class) for the id checks; first match wins

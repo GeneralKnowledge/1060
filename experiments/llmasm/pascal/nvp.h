@@ -1,6 +1,8 @@
-// nvp.h - minimal no-CUDA compute runtime for Pascal (GTX 10xx), proprietary driver 550.x.
-// Extracted from probe.c (which passed on the GTX 1060 Max-Q on 2026-12-05). Single-header:
-// device bring-up, memory, cubin module loading, QMD v02_01 launches, pushbuffers.
+// nvt.h - the Turing (sm_75, Kaggle T4) twin of ../pascal/nvp.h: same API, so
+// ../pascal/qwen3_pascal.c runs unchanged with #include "nvt.h" instead of "nvp.h".
+// Driver 580.178.04 (open kernel module) struct layouts, TURING_CHANNEL_GPFIFO_A c46f,
+// TURING_COMPUTE_A c5c0, usermode doorbell, QMD v02_03. Launch path proven by tprobe.c
+// on the Kaggle T4 (2026-12-05). Differences from nvp.h are marked "Turing:".
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,25 +21,25 @@ typedef uint32_t u32; typedef uint64_t u64; typedef uint8_t u8;
 
 #define IOWR(nr, sz) (0xC0000000u | ((u32)(sz) << 16) | ('F' << 8) | (nr))
 
-// ---- RM structs, driver 550.163.01 layouts (checked against its headers) ----
+// ---- RM structs, driver 580.178.04 layouts (checked against open-gpu-kernel-modules 580.178.04 SDK headers) ----
 typedef struct { u8 valid, pad0[3]; u32 pci_domain; u8 bus, slot, func, pad1; uint16_t vendor_id, device_id; u32 gpu_id;
                  uint16_t irq, pad2; u64 reg_address, reg_size, fb_address, fb_size; u32 minor_number; u8 dev_name[10]; u8 pad3[2]; } card_info_t; // 72
 typedef struct { u32 hRoot, hObjectParent, hObjectNew, hClass; u64 pAllocParms; u32 paramsSize; u32 status; } NVOS21; // 32
 typedef struct { u32 hClient, hObject, cmd, flags; u64 params; u32 paramsSize; u32 status; } NVOS54; // 32
 typedef struct { u32 hClient, hDevice, hMemory, pad; u64 offset, length, pLinearAddress; u32 status, flags; u32 fd; u32 pad2; } NVOS33FD; // 56
-typedef struct { u32 hClient, hDevice, hDma, hMemory; u64 offset, length; u32 flags, flags2; u64 dmaOffset; u32 status, pad; } NVOS46; // 56
+typedef struct { u32 hClient, hDevice, hDma, hMemory; u64 offset, length; u32 flags, flags2, kindOverride, pad; u64 dmaOffset; u32 status, pad2; } NVOS46; // 64 (Turing/580: kindOverride)
 typedef struct { u32 hRoot, hObjectParent, hObjectOld, status; } NVOS00; // 16
 typedef struct { u32 cmd, reply; char ver[64]; } rm_api_version_t; // 72
 typedef struct { u32 deviceId, hClientShare, hTargetClient, hTargetDevice, flags, pad; u64 vaSpaceSize, vaStartInternal, vaLimitInternal; u32 vaMode, pad2; } NV0080_ALLOC; // 56
 typedef struct { u64 offset, limit; u32 hVASpace, pad; } MEMVIRT; // 24
-typedef struct { u32 index, flags; u64 vaSize, vaStartInternal, vaLimitInternal; u32 bigPageSize, pad; u64 vaBase; } VASPACE; // 48
+typedef struct { u32 index, flags; u64 vaSize, vaStartInternal, vaLimitInternal; u32 bigPageSize, pad; u64 vaBase; u32 pasid, pad2; } VASPACE; // 56 (580: pasid)
 typedef struct { u32 owner, type, flags, width, height; int32_t pitch; u32 attr, attr2, format, comprCovg, zcullCovg, pad;
                  u64 rangeLo, rangeHi, size, alignment, offset, limit, address; u32 ctagOffset, hVASpace, internalflags, tag; int32_t numaNode; u32 pad2; } MEMALLOC; // 128
 typedef struct { u32 hObjectError, hObjectEccError, hVASpace, engineType; u8 bVgpu; u8 pad[3]; } CHGRP; // 20
 typedef struct { u32 hVASpace, flags, subctxId; } CTXSHARE; // 12
 typedef struct { u32 hObjectError, hObjectBuffer; u64 gpFifoOffset; u32 gpFifoEntries, flags, hContextShare, hVASpace;
                  u32 hUserdMemory[8]; u64 userdOffset[8]; u32 engineType, cid, subDeviceId, hObjectEccError;
-                 u8 rest[360 - 144]; } CHANALLOC; // 360
+                 u8 rest[368 - 144]; } CHANALLOC; // 368 (580: tpcConfigID)
 typedef struct { u32 gpuId, gpuFlags, deviceInstance, subDeviceInstance, sliStatus, boardId, gpuInstance; int32_t numaId; } IDINFO_V2; // 32
 typedef struct { u32 index, flags, length; u8 data[256]; } GIDINFO; // 268
 // UVM (identical in 550 and 610)
@@ -51,9 +53,9 @@ typedef struct { u64 base, length, offset; struct { u8 uuid[16]; u32 mappingType
                  u64 gpuAttributesCount; int32_t rmCtrlFd; u32 hClient, hMemory; u32 rmStatus; } UVM_MAPEXT; // 9264
 
 _Static_assert(sizeof(card_info_t) == 72, "card"); _Static_assert(sizeof(NVOS33FD) == 56, "33");
-_Static_assert(sizeof(NVOS46) == 56, "46"); _Static_assert(sizeof(NV0080_ALLOC) == 56, "0080");
-_Static_assert(sizeof(VASPACE) == 48, "va"); _Static_assert(sizeof(MEMALLOC) == 128, "mem");
-_Static_assert(sizeof(CHANALLOC) == 360, "chan"); _Static_assert(sizeof(UVM_MAPEXT) == 9264, "mapext");
+_Static_assert(sizeof(NVOS46) == 64, "46"); _Static_assert(sizeof(NV0080_ALLOC) == 56, "0080");
+_Static_assert(sizeof(VASPACE) == 56, "va"); _Static_assert(sizeof(MEMALLOC) == 128, "mem");
+_Static_assert(sizeof(CHANALLOC) == 368, "chan"); _Static_assert(sizeof(UVM_MAPEXT) == 9264, "mapext");
 _Static_assert(sizeof(UVM_REGCH) == 56, "regch"); _Static_assert(sizeof(UVM_REGGPU) == 40, "reggpu");
 
 #define ESC_CARD_INFO     IOWR(200, sizeof(card_info_t) * 64)
@@ -82,36 +84,37 @@ _Static_assert(sizeof(UVM_REGCH) == 56, "regch"); _Static_assert(sizeof(UVM_REGG
 #define FERMI_VASPACE_A 0x90f1
 #define FERMI_CONTEXT_SHARE_A 0x9067
 #define KEPLER_CHANNEL_GROUP_A 0xa06c
-#define PASCAL_CHANNEL_GPFIFO_A 0xc06f
-#define PASCAL_COMPUTE_A 0xc0c0
-#define PASCAL_COMPUTE_B 0xc1c0
+#define TURING_USERMODE_A 0xc461
+#define TURING_CHANNEL_GPFIFO_A 0xc46f
+#define TURING_COMPUTE_A 0xc5c0
+#define NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN 0xc36f0108
 
 // pushbuffer methods
 #define HDR(subc, mthd, n) (0x20000000u | ((u32)(n) << 16) | ((subc) << 13) | ((mthd) >> 2))
-#define C06F_SEMAPHOREA 0x10
-#define C06F_NON_STALL_INTR 0x20
-#define C1C0_SET_OBJECT 0x0
-#define C1C0_SET_SHADER_SHARED_MEMORY_WINDOW 0x214
-#define C1C0_INVALIDATE_SHADER_CACHES 0x21c
-#define C1C0_SEND_PCAS_A 0x2b4
-#define C1C0_SEND_SIGNALING_PCAS_B 0x2bc
-#define C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A 0x2e4
-#define C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A 0x2f0
-#define C1C0_SET_SPA_VERSION 0x310
-#define C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW 0x77c
-#define C1C0_SET_SHADER_LOCAL_MEMORY_A 0x790
-#define C1C0_SET_PROGRAM_REGION_A 0x1608
-#define C1C0_INVALIDATE_SHADER_CACHES_NO_WFI 0x1698
+#define C46F_SEMAPHOREA 0x10
+#define C46F_NON_STALL_INTR 0x20
+// Turing: 64-bit window methods (A = upper, B = lower), no THROTTLED, no SET_PROGRAM_REGION
+#define C5C0_SET_OBJECT 0x0
+#define C5C0_SET_SHADER_SHARED_MEMORY_WINDOW_A 0x2a0
+#define C5C0_SEND_PCAS_A 0x2b4
+#define C5C0_SEND_SIGNALING_PCAS_B 0x2bc
+#define C5C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A 0x2e4
+#define C5C0_SET_SPA_VERSION 0x310
+#define C5C0_SET_SHADER_LOCAL_MEMORY_A 0x790
+#define C5C0_SET_SHADER_LOCAL_MEMORY_WINDOW_A 0x7b0
+#define C5C0_INVALIDATE_SHADER_CACHES_NO_WFI 0x1698
+#define NVT_SHARED_WINDOW 0xfe000000ull
+#define NVT_LOCAL_WINDOW 0xff000000ull
 
 static int fd_ctl = -1, fd_uvm = -1, fd_uvm2 = -1, gpu_minor;
-static u32 hRoot, hDevice, hSubdev, hVirtMem, hVASpace, hChGrp, hChan, hCompute;
+static u32 hRoot, hDevice, hSubdev, hVirtMem, hVASpace, hChGrp, hChan, hCompute, hCtxShare, hUsermode;
 static u8 uuid[16];
 static u64 low_va = 0x1000000000ull, high_va = 0x2000000000ull;
 static u32 last_status;
 
 
-#define STEP(...) do { printf("[nvp] " __VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
-#define DIE(...) do { printf("[nvp] FAIL: " __VA_ARGS__); printf(" (status 0x%x, errno %d)\n", last_status, errno); exit(1); } while (0)
+#define STEP(...) do { printf("[nvt] " __VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
+#define DIE(...) do { printf("[nvt] FAIL: " __VA_ARGS__); printf(" (status 0x%x, errno %d)\n", last_status, errno); exit(1); } while (0)
 
 static u32 rm_alloc(u32 parent, u32 cls, void *p, u32 sz) {
     NVOS21 a = { .hRoot = hRoot, .hObjectParent = parent, .hClass = cls, .pAllocParms = (u64)(uintptr_t)p, .paramsSize = sz };
@@ -147,11 +150,11 @@ static void *map_cpu(u32 hMem, u64 size, u64 va, int sysmem, int wc) {
     close(mfd);
     return p == MAP_FAILED ? NULL : p;
 }
-// map an RM object (e.g. a channel's USERD) at a kernel-chosen address
-static void *map_obj(u32 hObj, u64 rm_len, u64 mmap_len) {
+// map an RM object (e.g. the usermode doorbell page) at a kernel-chosen address
+static void *map_obj(u32 hObj, u64 rm_len, u64 mmap_len, u32 flags) {
     int mfd = open_dev_registered();
     if (mfd < 0) return NULL;
-    NVOS33FD m = { .hClient = hRoot, .hDevice = hDevice, .hMemory = hObj, .length = rm_len, .fd = (u32)mfd };
+    NVOS33FD m = { .hClient = hRoot, .hDevice = hDevice, .hMemory = hObj, .length = rm_len, .flags = flags, .fd = (u32)mfd };
     if (ioctl(fd_ctl, ESC_RM_MAP_MEMORY, &m) < 0 || m.status) { last_status = m.status; close(mfd); return NULL; }
     void *p = mmap(NULL, mmap_len, PROT_READ | PROT_WRITE, MAP_SHARED, mfd, 0);
     close(mfd);
@@ -160,7 +163,7 @@ static void *map_obj(u32 hObj, u64 rm_len, u64 mmap_len) {
 static u64 bump(u64 *cur, u64 size, u64 align) { u64 v = (*cur + align - 1) & ~(align - 1); *cur = v + size; return v; }
 
 // allocate memory, map it into the GPU VA space at `va` (and the CPU at the same address if cpu)
-// VRAM ledger (27B VRAM audit, 2026-12-06): every successful VRAM allocation adds its rounded size to
+// VRAM ledger (as ../pascal/nvp.h, 27B VRAM audit): every successful VRAM allocation adds its rounded size to
 // the current tag (nvp_vram_tag("weights") etc.); nvp_vram_report() prints the table. Informational only.
 #define NVP_VTAGS 24
 static const char *nvp_vtag = "other"; static const char *nvp_vtag_name[NVP_VTAGS]; static u64 nvp_vtag_bytes[NVP_VTAGS], nvp_vtag_n[NVP_VTAGS]; static int nvp_vtags;
@@ -180,11 +183,10 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
     u64 page = (!sysmem && size >= (8u << 20)) ? (2u << 20) : 0x1000;
     size = (size + page - 1) & ~(page - 1);
     u64 va = (cpu) ? bump(&low_va, size, page) : bump(&high_va, size, page);
-    // format = PTE kind. llm.asm/tinygrad use 6, which is GENERIC_MEMORY on Turing+ but a Z16 depth
-    // kind on Pascal: byte stores from several SMs (k_quant, k_swiglu_q writing int8) came back wrong.
-    // Pascal's plain linear kind is PITCH (0). NVP_KIND overrides it for experiments.
+    // format = PTE kind. Turing: 6 = GENERIC_MEMORY (what llm.asm/tinygrad use; on Pascal 6 is a
+    // depth kind, hence nvp.h's 0). NVP_KIND overrides it for experiments.
     static int kind = -1;
-    if (kind < 0) { const char *e = getenv("NVP_KIND"); kind = e ? (int)strtol(e, NULL, 0) : 0; }
+    if (kind < 0) { const char *e = getenv("NVP_KIND"); kind = e ? (int)strtol(e, NULL, 0) : 6; }
     MEMALLOC m = { .owner = hRoot, .format = (u32)kind, .size = size, .alignment = page, .limit = size - 1 };
     if (sysmem) { m.type = 13; m.flags = 0xc101; m.attr = 0x1a000000; m.attr2 = 0x9; }
     else { m.type = 0; m.flags = 0x1c101; m.attr = page == 0x1000 ? (contig ? 0x10000000 : 0x18000000) : 0x19800000;
@@ -207,7 +209,10 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
 }
 
 
-static volatile u32 *g_userd;        // RM-owned USERD (GPPut at 0x8c)
+static u64 g_notifier_va;            // channel error notifier (CPU-mapped), dumped on timeouts
+static volatile u32 *g_userd;        // Turing: client USERD in the GPFIFO buffer at +0x80000 (GPPut at 0x8c)
+static volatile u32 *g_doorbell;     // Turing: TURING_USERMODE_A + 0x90 (NOTIFY_CHANNEL_PENDING)
+static u32 g_token;                  // Turing: the channel's work submit token
 static u64 *g_ring;                  // GPFIFO ring (VRAM, BAR1 WC)
 static u32 g_put;
 static u32 g_cls;
@@ -220,7 +225,7 @@ static void *nvp_sys(u64 size) { u64 va = gpu_alloc(size, 1, 1, 0, 0, NULL); if 
 // VRAM buffer mapped write-combined through BAR1 (keep these small: BAR1 is 256 MiB), CPU pointer == GPU VA
 static void *nvp_vram_mapped(u64 size) { u64 va = gpu_alloc(size, 0, 1, 1, 1, NULL); if (!va) DIE("bar1 vram alloc %llu", (unsigned long long)size); return (void *)(uintptr_t)va; }
 // VRAM buffer, GPU only
-static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB failed (out of GPU memory: try a smaller max_ctx)", (unsigned long long)(size >> 20)); return va; }
+static u64 nvp_vram(u64 size) { u64 va = gpu_alloc(size, 0, 0, 0, 0, NULL); if (!va) DIE("vram alloc %llu MiB", (unsigned long long)(size >> 20)); return va; }
 
 static u32 g_uvm_mm_status;   // UVM_MM_INITIALIZE result (0 = ok), informational
 static void nvp_init(int gpu_index) {
@@ -229,14 +234,14 @@ static void nvp_init(int gpu_index) {
     fd_uvm2 = open("/dev/nvidia-uvm", O_RDWR | O_CLOEXEC);
     if (fd_ctl < 0 || fd_uvm < 0 || fd_uvm2 < 0) DIE("open /dev/nvidiactl or /dev/nvidia-uvm");
     char ver[64] = {0};
-    { FILE *pv = popen("sed -n 's/.*Kernel Module *\\(for [^ ]* \\)\\?\\([0-9][0-9.]*\\).*/\\2/p' /proc/driver/nvidia/version | head -1", "r");
+    { FILE *pv = popen("grep -o -m1 '[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+' /proc/driver/nvidia/version", "r");   // closed and Open Kernel Module lines
       if (pv) { if (fgets(ver, sizeof ver, pv)) ver[strcspn(ver, "\n")] = 0; pclose(pv); } }
-    // ABI guard: the RM/UVM structs above are hand-written for these drivers only. A raw-ioctl engine
-    // must not guess on an unknown ABI, so anything else stops here (NVP_ALLOW_UNTESTED_DRIVER=1 overrides).
-    { static const char *tested[] = {"550.163.01"};
+    // ABI + GPU guard: the structs above are for driver 580.178.04 and the launch path for Turing
+    // (MC arch 0x160). Anything else stops here (NVP_ALLOW_UNTESTED_DRIVER=1 overrides both).
+    { static const char *tested[] = {"580.178.04"};
       int ok = 0; for (unsigned i = 0; i < sizeof tested / sizeof *tested; i++) ok |= !strcmp(ver, tested[i]);
       if (!ok && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
-          DIE("driver '%s' is untested (nvp.h is checked against 550.163.01 only); set NVP_ALLOW_UNTESTED_DRIVER=1 to try anyway", ver); }
+          DIE("driver '%s' is untested (nvt.h is checked against 580.178.04 only); set NVP_ALLOW_UNTESTED_DRIVER=1 to try anyway", ver); }
     rm_api_version_t rv = { .cmd = 0 }; memcpy(rv.ver, ver, sizeof rv.ver - 1);
     if (ioctl(fd_ctl, ESC_CHECK_VERSION, &rv) < 0 || rv.reply != 1)   // NV_RM_API_VERSION_REPLY_RECOGNIZED
         DIE("RM API version check failed for '%s' (reply %u)", ver, rv.reply);
@@ -249,8 +254,13 @@ static void nvp_init(int gpu_index) {
     if (ioctl(fd_uvm2, UVM_MM_INITIALIZE, &mi) < 0 || mi.rmStatus) g_uvm_mm_status = mi.rmStatus ? mi.rmStatus : 0xffffffffu;
     static card_info_t ci[64];
     if (ioctl(fd_ctl, ESC_CARD_INFO, ci) < 0) DIE("CARD_INFO");
+    // NVP_GPU=n picks the n-th GPU in RM's list (PCI bus order) for engines that call nvp_init(0); with
+    // CUDA_DEVICE_ORDER=PCI_BUS_ID the same n is llama.cpp's CUDA_VISIBLE_DEVICES=n (both T4s of a Kaggle box)
+    if (getenv("NVP_GPU")) gpu_index = atoi(getenv("NVP_GPU"));
     int found = 0, idx = 0; u32 gpu_id = 0;
-    for (int i = 0; i < 64; i++) if (ci[i].valid && idx++ == gpu_index) { gpu_id = ci[i].gpu_id; gpu_minor = ci[i].minor_number; found = 1; break; }
+    for (int i = 0; i < 64; i++) if (ci[i].valid && idx++ == gpu_index) { gpu_id = ci[i].gpu_id; gpu_minor = ci[i].minor_number; found = 1;
+        if (getenv("NVP_GPU")) fprintf(stderr, "[nvt] GPU %d = /dev/nvidia%u, PCI %04x:%02x:%02x.%u\n", gpu_index, gpu_minor, ci[i].pci_domain, ci[i].bus, ci[i].slot, ci[i].func);
+        break; }
     if (!found) DIE("no GPU %d", gpu_index);
     if (open_dev_registered() < 0) DIE("open /dev/nvidia%d", gpu_minor);   // kept open for the process lifetime
     IDINFO_V2 id = { .gpuId = gpu_id };
@@ -259,8 +269,16 @@ static void nvp_init(int gpu_index) {
     if (!(hDevice = rm_alloc(hRoot, NV01_DEVICE_0, &dp, sizeof dp))) DIE("NV01_DEVICE_0");
     u32 sd = 0;
     if (!(hSubdev = rm_alloc(hDevice, NV20_SUBDEVICE_0, &sd, sizeof sd))) DIE("NV20_SUBDEVICE_0");
+    { struct { u32 arch, impl, rev; u8 subrev, pad[3]; } ai = {0};
+      if (rm_control(hSubdev, 0x20801701, &ai, sizeof ai) == 0 && ai.arch != 0x160 && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
+          DIE("GPU architecture 0x%x is not Turing (0x160); this runtime is Turing-only", ai.arch); }
     MEMVIRT mv = { .limit = 0x0001ffffffffffffull };
     if (!(hVirtMem = rm_alloc(hDevice, NV01_MEMORY_VIRTUAL, &mv, sizeof mv))) DIE("NV01_MEMORY_VIRTUAL");
+    // Turing: the doorbell page
+    if (!(hUsermode = rm_alloc(hSubdev, TURING_USERMODE_A, NULL, 0))) DIE("TURING_USERMODE_A");
+    u8 *um = map_obj(hUsermode, 0x10000, 0x10000, 2);
+    if (!um) DIE("map usermode");
+    g_doorbell = (volatile u32 *)(um + 0x90);
     VASPACE vs = { .flags = 0x48, .vaSize = 0x0001fffffb000000ull, .vaBase = 0x1000 };
     if (!(hVASpace = rm_alloc(hDevice, FERMI_VASPACE_A, &vs, sizeof vs))) DIE("FERMI_VASPACE_A");
     GIDINFO gi = { .flags = 2, .length = 16 };
@@ -272,36 +290,29 @@ static void nvp_init(int gpu_index) {
     if (uvm(UVM_REGISTER_GPU_VASPACE, &rva, &rva.rmStatus)) DIE("UVM_REGISTER_GPU_VASPACE");
     CHGRP cg = { .hVASpace = hVASpace, .engineType = 1 };
     if (!(hChGrp = rm_alloc(hDevice, KEPLER_CHANNEL_GROUP_A, &cg, sizeof cg))) DIE("KEPLER_CHANNEL_GROUP_A");
-    // no FERMI_CONTEXT_SHARE_A on Pascal: it makes SET_OBJECT fail with Xid 13 CLASS_SUBCH_MISMATCH
+    // Turing: async subcontext works (on Pascal it gave Xid 13)
+    CTXSHARE cs = { .hVASpace = hVASpace, .flags = 1 };
+    if (!(hCtxShare = rm_alloc(hChGrp, FERMI_CONTEXT_SHARE_A, &cs, sizeof cs))) DIE("FERMI_CONTEXT_SHARE_A");
     u32 hGpfifoMem = 0, hNotifier = 0;
     u64 gpfifo = gpu_alloc(1u << 20, 0, 1, 1, 1, &hGpfifoMem);
     if (!gpfifo) DIE("GPFIFO ring");
-    if (!gpu_alloc(4u << 20, 1, 0, 0, 0, &hNotifier)) DIE("error notifier");
+    if (!(g_notifier_va = gpu_alloc(4u << 20, 1, 1, 0, 0, &hNotifier))) DIE("error notifier");   // CPU-mapped: read on timeouts
     CHANALLOC ch; memset(&ch, 0, sizeof ch);
     ch.hObjectError = hNotifier; ch.hObjectBuffer = hGpfifoMem; ch.gpFifoOffset = gpfifo; ch.gpFifoEntries = 0x10000;
-    ch.engineType = 1;     // USERD left to RM (client USERD is not polled on Pascal)
-    // the channel takes its VA space from the channel group; passing hVASpace too is NV_ERR_INVALID_ARGUMENT
-    if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) {
-        ch.hVASpace = hVASpace;
-        if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("PASCAL_CHANNEL_GPFIFO_A");
-    }
-    // GPU guard: Pascal only (NV2080_CTRL_CMD_MC_GET_ARCH_INFO architecture 0x130 = GP100 family).
-    { struct { u32 arch, impl, rev; u8 subrev, pad[3]; } ai = {0};
-      if (rm_control(hSubdev, 0x20801701, &ai, sizeof ai) == 0 && ai.arch != 0x130 && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
-          DIE("GPU architecture 0x%x is not Pascal (0x130); this runtime is Pascal-only", ai.arch); }
-    g_cls = PASCAL_COMPUTE_B;
-    if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) { g_cls = PASCAL_COMPUTE_A; if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) DIE("compute class"); }
+    ch.hContextShare = hCtxShare;
+    ch.hUserdMemory[0] = hGpfifoMem; ch.userdOffset[0] = 0x80000;   // Turing: client USERD after the 512 KiB ring
+    ch.engineType = 1;
+    if (!(hChan = rm_alloc(hChGrp, TURING_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("TURING_CHANNEL_GPFIFO_A");
+    g_cls = TURING_COMPUTE_A;
+    if (!(hCompute = rm_alloc(hChan, g_cls, NULL, 0))) DIE("TURING_COMPUTE_A");
+    if (rm_control(hChan, NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN, &g_token, sizeof g_token)) DIE("GET_WORK_SUBMIT_TOKEN");
     UVM_REGCH rc = { .rmCtrlFd = fd_ctl, .hClient = hRoot, .hChannel = hChan, .base = bump(&low_va, 0x4000000, 0x1000), .length = 0x4000000 };
     memcpy(rc.uuid, uuid, 16);
-    // checked and reported, not fatal: until 2026-12-05 its result was ignored and every engine worked,
-    // so its status on 550.163.01 is unverified; a warning shows it without breaking known-good runs
-    { int r = uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus); if (r) STEP("warning: UVM_REGISTER_CHANNEL returned %d (rmStatus 0x%x)", r, rc.rmStatus); }
-    u8 sched[2] = {1, 0};
-    if (rm_control(hChGrp, 0xa06c0101, sched, 2)) DIE("GPFIFO_SCHEDULE");
-    void *u = map_obj(hChan, 0x200, 0x1000);
-    if (!u) DIE("map channel USERD");
-    g_userd = u; g_ring = (u64 *)(uintptr_t)gpfifo; g_put = 0;
-    if (g_verbose) STEP("GPU ready: driver %s, compute class 0x%x, no libcuda", ver, g_cls);
+    { int r = uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus); if (r) STEP("warning: UVM_REGISTER_CHANNEL returned %d (rmStatus 0x%x)", r, rc.rmStatus); }   // reported, not fatal (as nvp.h)
+    u8 sched[3] = {1, 0, 0};   // 580: bEnable, bSkipSubmit, bSkipEnable
+    if (rm_control(hChGrp, 0xa06c0101, sched, sizeof sched)) DIE("GPFIFO_SCHEDULE");
+    g_userd = (volatile u32 *)(uintptr_t)(gpfifo + 0x80000); g_ring = (u64 *)(uintptr_t)gpfifo; g_put = 0;
+    if (g_verbose) STEP("GPU ready: driver %s, Turing compute class 0x%x, doorbell token 0x%x, no libcuda", ver, g_cls, g_token);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,27 +323,49 @@ static inline void pb_push(pb_t *b, u32 v) { if (b->n >= b->cap) DIE("pushbuffer
 static inline void pb_mthd(pb_t *b, int subc, u32 mthd, int n) { pb_push(b, HDR(subc, mthd, n)); }
 
 // GPFIFO entry for dwords [start, end) of b; no wait
+// Timeout diagnostics (Kaggle has no journalctl/dmesg, so no Xid lines): the channel's error notifier
+// (RM writes NvNotification {timestamp, info32, info16, status} there when the channel faults) and the
+// last 32 submits and waits.
+static struct { char kind; u32 a, b, c; const char *what; } g_hist[32]; static unsigned g_nhist;
+static void hist(char k, u32 a, u32 b, u32 c, const char *w) { unsigned i = g_nhist++ & 31; g_hist[i].kind = k; g_hist[i].a = a; g_hist[i].b = b; g_hist[i].c = c; g_hist[i].what = w; }
+static void nvt_dump_diag(void) {
+    if (g_notifier_va) {
+        volatile u32 *n = (volatile u32 *)(uintptr_t)g_notifier_va;
+        for (int i = 0; i < 4; i++)
+            printf("[nvt] error notifier[%d]: time %08x%08x info32 0x%x info16 0x%x status 0x%x\n", i, n[i * 4 + 1], n[i * 4], n[i * 4 + 2], n[i * 4 + 3] & 0xffff, n[i * 4 + 3] >> 16);
+    }
+    unsigned n0 = g_nhist > 32 ? g_nhist - 32 : 0;
+    for (unsigned i = n0; i < g_nhist; i++) {
+        unsigned j = i & 31;
+        if (g_hist[j].kind == 's') printf("[nvt] hist %u: submit dwords [%u, %u) put %u\n", i, g_hist[j].a, g_hist[j].b, g_hist[j].c);
+        else printf("[nvt] hist %u: wait %s for %u (sem was %u)\n", i, g_hist[j].what, g_hist[j].a, g_hist[j].b);
+    }
+}
 static void nvp_submit(const pb_t *b, u32 start, u32 end) {
+    hist('s', start, end, g_put + 1, 0);
+    if (end <= start) { printf("[nvt] FAIL: empty submit [%u, %u)\n", start, end); nvt_dump_diag(); exit(1); }
     g_ring[g_put & 0xffff] = (b->va + start * 4) | ((u64)(end - start) << 42) | (1ull << 41);
     g_put++;
     wmb();
     g_userd[0x8c / 4] = g_put & 0xffff;
     wmb();
+    *g_doorbell = g_token;   // Turing: ring the doorbell
 }
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
-// NVP_WAIT_US=n: poll every n us with nanosleep (default 50; 0 = spin a core). 2026-12-06 laptop: 50 us
-// gave the same prefill / decode / MTP speed as spinning, at 9-11% of a core instead of 100%.
+// NVP_WAIT_US=n: poll every n us with nanosleep (default 50; 0 = spin a core), as in ../pascal/nvp.h.
 // g_wait_s accumulates the wall time spent in here (host idle time, for the host-overhead report).
 static double g_wait_s; static int g_wait_us = -1;
 static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *what) {
     if (g_wait_us < 0) { const char *e = getenv("NVP_WAIT_US"); g_wait_us = e ? atoi(e) : 50; }
     double t0 = now_s();
+    hist('w', val, *sem, 0, what);
     struct timespec ts = {0, (long)g_wait_us * 1000};
     while ((int32_t)(*sem - val) < 0) {
         if (g_wait_us > 0) nanosleep(&ts, NULL);
         if (now_s() - t0 > timeout_s) {
-            printf("[nvp] FAIL: %s timed out: sem=%u want %u GPGet=%u GPPut=%u (check: journalctl -k | grep Xid)\n",
+            printf("[nvt] FAIL: %s timed out: sem=%u want %u GPGet=%u GPPut=%u (check: journalctl -k | grep Xid)\n",
                    what, *sem, val, g_userd[0x88 / 4], g_userd[0x8c / 4]);
+            nvt_dump_diag();
             exit(1);
         }
     }
@@ -341,8 +374,8 @@ static void nvp_wait(volatile u32 *sem, u32 val, double timeout_s, const char *w
 static double cpu_s(void) { struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 // host semaphore release (4-byte payload, waits for idle before writing)
 static void pb_sem_release(pb_t *b, u64 sem_va, u32 val) {
-    pb_mthd(b, 0, C06F_SEMAPHOREA, 4); pb_push(b, (u32)(sem_va >> 32)); pb_push(b, (u32)sem_va); pb_push(b, val); pb_push(b, 0x2u | (1u << 24));
-    pb_mthd(b, 0, C06F_NON_STALL_INTR, 1); pb_push(b, 0);
+    pb_mthd(b, 0, C46F_SEMAPHOREA, 4); pb_push(b, (u32)(sem_va >> 32)); pb_push(b, (u32)sem_va); pb_push(b, val); pb_push(b, 0x2u | (1u << 24));
+    pb_mthd(b, 0, C46F_NON_STALL_INTR, 1); pb_push(b, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -364,7 +397,7 @@ static kern_t *mod_get(module_t *m, const char *name) {
 
 // parse .nv.info.<kernel>: EIATTR_PARAM_CBANK (0x0a) gives the param offset/size in c[0]
 static void parse_info(const u8 *p, u64 n, kern_t *k) {
-    k->param_off = 0x140; k->param_size = 0;
+    k->param_off = 0x160; k->param_size = 0;   // Turing: params at 0x160
     for (u64 i = 0; i + 4 <= n;) {
         u8 fmt = p[i], attr = p[i + 1];
         if (fmt == 0x04) {
@@ -384,7 +417,7 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
 }
 #define NVP_CODE_BYTES (4u << 20)
 #define NVP_CB2_BYTES (64u << 10)
-// load an sm_61 cubin: every section header, offset and size is checked against the file before use
+// load an sm_75 cubin: every section header, offset and size is checked against the file before use
 static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) {
     FILE *f = fopen(path, "rb"); if (!f) DIE("open %s", path);
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
@@ -435,16 +468,13 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
             }
         }
         if (k->shmem > 48u * 1024) DIE("%s: %u bytes of shared memory", k->name, k->shmem);
-        // register spills: the frame size of a spilling kernel is not in its own .nv.info.<kernel> section (where
-        // parse_info looks), so k->local stays 0 for it, and the launch faulted (Xid 13 Out Of Range Address,
-        // MMU fault at 0x0: tune thread 2026-12-06, k_q2c3_r2 and the __launch_bounds__ mat-vecs). Count the
-        // local loads/stores in the sm_5x/6x code instead: 64-bit instructions, every 4th word a control word,
-        // opcode in the top 13 bits, LDL 0xef40, STL 0xef50.
-        for (u64 o = 0; o + 8 <= sh[i].sh_size; o += 8) {
-            if ((o / 8) % 4 == 0) continue;
+        // register spills (as ../pascal/nvp.h: a spilling kernel's frame size is not in its own .nv.info section, so
+        // k->local stays 0 and the launch faults). sm_7x code: 128-bit instructions, opcode in the low 12 bits of
+        // the first 64-bit word; LDL 0x983, STL 0x387.
+        for (u64 o = 0; o + 16 <= sh[i].sh_size; o += 16) {
             u64 w; memcpy(&w, buf + sh[i].sh_offset + o, 8);
-            u32 op = (u32)(w >> 51) << 3;
-            if (op == 0xef40 || op == 0xef50) k->spills++;
+            u32 op = (u32)(w & 0xfff);
+            if (op == 0x983 || op == 0x387) k->spills++;
         }
     }
     if (m->n == 0) DIE("%s: no kernels", path);
@@ -453,34 +483,31 @@ static void mod_load(module_t *m, const char *path, void *(*alloc_mapped)(u64)) 
     free(buf);
 }
 
-// local memory: per warp NVP_CRS_SIZE of CRS stack + 32 threads x NVP_LOCAL_PER_THREAD, 64 warps
-// per SM. NVP_LMEM_UNIT covers a whole TPC (2 SMs) so it is safe whether the hardware reads the
-// SET_SHADER_LOCAL_MEMORY_*THROTTLED size as per SM or per TPC; the buffer must hold 32 units
-// (the 1060 has 10 SMs / 5 TPCs). Too small a buffer lets SMs with high ids spill their stacks
-// into whatever is mapped after it.
-#define NVP_CRS_SIZE 0x800u
-#define NVP_LOCAL_PER_THREAD 64u
-#define NVP_LMEM_UNIT (2ull * 64 * (NVP_CRS_SIZE + 32 * NVP_LOCAL_PER_THREAD))
-#define NVP_LMEM_BYTES (32 * NVP_LMEM_UNIT)
-// compute engine init on subchannel 1. lmem_total = size of the buffer at lmem
+// local memory: 32 threads x NVP_LOCAL_PER_THREAD per warp, 64 warps per SM, one unit per TPC (2 SMs);
+// the buffer holds 64 units (the T4 has 20 TPCs). Turing: no CRS stack in local memory.
+#define NVP_LOCAL_PER_THREAD 256u
+#define NVP_LMEM_UNIT (2ull * 64 * 32 * NVP_LOCAL_PER_THREAD)
+#define NVP_LMEM_BYTES (64 * NVP_LMEM_UNIT)
+// compute engine init on subchannel 1. lmem_total = size of the buffer at lmem. code_va is unused on
+// Turing (each QMD carries its absolute program address) but kept for nvp.h's signature.
+static u64 g_code_base;
 static void nvp_compute_init(pb_t *b, u64 lmem, u64 lmem_total, u64 code_va) {
     if (lmem_total < NVP_LMEM_BYTES) DIE("local memory buffer too small");
+    g_code_base = code_va;
     u64 lsz = NVP_LMEM_UNIT;
-    pb_mthd(b, 1, C1C0_SET_OBJECT, 1); pb_push(b, g_cls);
-    pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_A, 2); pb_push(b, (u32)(lmem >> 32)); pb_push(b, (u32)lmem);
-    pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3); pb_push(b, (u32)(lsz >> 32)); pb_push(b, (u32)lsz); pb_push(b, 0xff);
-    pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_THROTTLED_A, 3); pb_push(b, (u32)(lsz >> 32)); pb_push(b, (u32)lsz); pb_push(b, 0xff);
-    pb_mthd(b, 1, C1C0_SET_SHADER_LOCAL_MEMORY_WINDOW, 1); pb_push(b, 0xff000000);
-    pb_mthd(b, 1, C1C0_SET_SHADER_SHARED_MEMORY_WINDOW, 1); pb_push(b, 0xfe000000);
-    pb_mthd(b, 1, C1C0_SET_SPA_VERSION, 1); pb_push(b, 0x0601);
-    pb_mthd(b, 1, C1C0_SET_PROGRAM_REGION_A, 2); pb_push(b, (u32)(code_va >> 32)); pb_push(b, (u32)code_va);
+    pb_mthd(b, 1, C5C0_SET_OBJECT, 1); pb_push(b, g_cls);
+    pb_mthd(b, 1, C5C0_SET_SHADER_LOCAL_MEMORY_A, 2); pb_push(b, (u32)(lmem >> 32)); pb_push(b, (u32)lmem);
+    pb_mthd(b, 1, C5C0_SET_SHADER_LOCAL_MEMORY_NON_THROTTLED_A, 3); pb_push(b, (u32)(lsz >> 32)); pb_push(b, (u32)lsz); pb_push(b, 0xff);
+    pb_mthd(b, 1, C5C0_SET_SHADER_LOCAL_MEMORY_WINDOW_A, 2); pb_push(b, (u32)(NVT_LOCAL_WINDOW >> 32)); pb_push(b, (u32)NVT_LOCAL_WINDOW);
+    pb_mthd(b, 1, C5C0_SET_SHADER_SHARED_MEMORY_WINDOW_A, 2); pb_push(b, (u32)(NVT_SHARED_WINDOW >> 32)); pb_push(b, (u32)NVT_SHARED_WINDOW);
+    pb_mthd(b, 1, C5C0_SET_SPA_VERSION, 1); pb_push(b, 0x0705);
 }
 
 // QMD experiment knobs (unit tests sweep them)
 static int g_qmd_resume = 0, g_qmd_regs_min = 16, g_qmd_seq = 0;
 // launch descriptors live in a BAR1-mapped pool: 256 B QMD + 512 B cbuf0 each
 typedef struct { u8 *mem; u64 va; u32 used, cap; } qpool_t;
-#define C1C0_WAIT_FOR_IDLE 0x110
+#define C5C0_WAIT_FOR_IDLE 0x110
 
 // append a launch (and a WAIT_FOR_IDLE so the next launch sees its results)
 static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k, u32 gx, u32 gy, u32 bx, u32 dyn_shmem,
@@ -491,51 +518,51 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     qp->used += 768;
     memset(qmd, 0, 256); memset(cb0, 0, 512);
     if (k->param_size && psize > k->param_size) DIE("%s: %u param bytes, kernel takes %u", k->name, psize, k->param_size);
-    // driver constants for sm_3x..6x: %ntid at c[0][0x8..0x10], %nctaid at c[0][0x14..0x1c]
-    // (Ampere, which llm.asm targets, has them at 0x0 and 0xc). With the Ampere layout every
-    // kernel on the 1060 read blockDim.x = 1 and gridDim.x = 1.
-    *(u32 *)(cb0 + 0x8) = bx; *(u32 *)(cb0 + 0xc) = 1; *(u32 *)(cb0 + 0x10) = 1;
-    *(u32 *)(cb0 + 0x14) = gx; *(u32 *)(cb0 + 0x18) = gy; *(u32 *)(cb0 + 0x1c) = 1;
+    // Turing (sm_75, measured on the T4 by tprobe.c): %ntid at c[0][0x0..0x8], %nctaid at c[0][0xc..0x14].
+    // 0x18/0x20 hold the shared/local window bases and 0x28 the initial local stack top (tinygrad's layout).
+    *(u32 *)(cb0 + 0x0) = bx; *(u32 *)(cb0 + 0x4) = 1; *(u32 *)(cb0 + 0x8) = 1;
+    *(u32 *)(cb0 + 0xc) = gx; *(u32 *)(cb0 + 0x10) = gy; *(u32 *)(cb0 + 0x14) = 1;
+    *(u64 *)(cb0 + 0x18) = NVT_SHARED_WINDOW; *(u64 *)(cb0 + 0x20) = NVT_LOCAL_WINDOW; *(u64 *)(cb0 + 0x28) = 0xfffdc0;
+    if (k->param_off < 0x30) DIE("%s: params at 0x%x overlap the driver constants", k->name, k->param_off);
     memcpy(cb0 + k->param_off, params, psize);
     u32 shmem = (k->shmem + dyn_shmem + 255) & ~255u;
+    if (shmem > 64 * 1024) DIE("%s: %u B shared memory, Turing allows 64 KiB", k->name, shmem);
+    u32 smem_cfg = shmem <= 32 * 1024 ? 32 / 4 + 1 : 64 / 4 + 1, smem_max = 64 / 4 + 1;   // encoded KB/4 + 1
     static int l1 = -1; if (l1 < 0) { const char *e = getenv("NVP_L1"); l1 = e ? atoi(e) : 1; }
-    qmd[4] = 0x3f | (l1 ? 0x40 : 0);     // QMD_GROUP_ID 0x3f | SM_GLOBAL_CACHING_ENABLE (NVP_L1=0 turns it off)
-    // INVALIDATE_SHADER_DATA_CACHE | INVALIDATE_SHADER_CONSTANT_CACHE: a QMD slot (and its cbuf0)
-    // can be rewritten with new params at the same address, so stale constants must not survive
-    qmd[5] = 0x20000000u | 0x80000000u;
-    qmd[8] = k->code_off;                // PROGRAM_OFFSET
+    qmd[4] = 0x3f | (l1 ? 0x40 : 0);     // QMD_GROUP_ID 0x3f | SM_GLOBAL_CACHING_ENABLE
+    qmd[5] = 0x20000000u | 0x80000000u;  // INVALIDATE_SHADER_DATA_CACHE | INVALIDATE_SHADER_CONSTANT_CACHE
     qmd[11] = 0x44030000;
     qmd[12] = gx; qmd[13] = gy; qmd[14] = 1;
-    qmd[17] = shmem;
-    qmd[18] = 0x21 | (bx << 16);
+    qmd[17] = shmem | (smem_cfg << 18) | (smem_max << 25);   // SHARED_MEMORY_SIZE | MIN/MAX_SM_CONFIG_SHARED_MEM_SIZE
+    qmd[18] = 0x23 | (bx << 16);         // Turing: QMD v02_03
     qmd[19] = 1 | (1u << 16);
-    qmd[20] = 1 | (k->cb2_size ? 4 : 0); // CONSTANT_BUFFER_VALID(0), (2)
-    // Pascal keeps the SSY/SYNC reconvergence (CRS) stack in local memory once the on-chip part
-    // fills up: with CRS_SIZE 0 any kernel with divergent branches dies with "Stack Overflow".
+    u32 regs = (k->regs + 1) & ~1u; if (regs < (u32)g_qmd_regs_min) regs = g_qmd_regs_min;
+    // CONSTANT_BUFFER_VALID(0), (2) | REGISTER_COUNT_V | TARGET_SM_CONFIG_SHARED_MEM_SIZE
+    qmd[20] = 1 | (k->cb2_size ? 4 : 0) | (regs << 8) | (smem_cfg << 17);
     u32 low = (k->local + 15) & ~15u;
-    if (k->crs > NVP_CRS_SIZE || low > NVP_LOCAL_PER_THREAD) DIE("%s: crs %u / local %u too big", k->name, k->crs, k->local);
-    // per-thread local frames (local arrays, spills) are not working yet: the one kernel that had one
-    // (bonsai k_accept, 16 bytes) died with Xid 13 "Out Of Range Address". The CRS stack part works.
+    if (low > NVP_LOCAL_PER_THREAD) DIE("%s: local %u too big", k->name, k->local);
+    // as nvp.h: per-thread local frames faulted on Pascal (Xid 13) and are untested on Turing; the Qwen3 kernels use none
     if (k->spills && !getenv("NVP_ALLOW_LOCAL"))
         DIE("%s: spills registers to local memory (%u LDL/STL instructions), which faults on this driver path; "
             "use a variant without spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->spills);
-    if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, which faults on this driver path; "
-                                              "rewrite it without local arrays/spills (NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
+    if (low && !getenv("NVP_ALLOW_LOCAL")) DIE("%s: uses %u bytes of per-thread local memory, untested on this driver path "
+                                              "(NVP_ALLOW_LOCAL=1 to try anyway)", k->name, k->local);
     qmd[29] = low | (1u << 27);          // SHADER_LOCAL_MEMORY_LOW_SIZE | BARRIER_COUNT 1
-    // REGISTER_COUNT: the cubin's count rounded up, never below 16 (tinygrad's NV backend uses the
-    // same floor). k_quant and k_swiglu_q (10 registers) gave wrong results with exactly 10.
-    u32 regs = (k->regs + 1) & ~1u; if (regs < (u32)g_qmd_regs_min) regs = g_qmd_regs_min;
-    if (g_qmd_resume) { qmd[6] = gx; qmd[7] = gy | (1u << 16); }   // CTA_RASTER_{WIDTH,HEIGHT,DEPTH}_RESUME
-    if (g_qmd_seq) qmd[11] |= 1u << 18;                             // SEQUENTIALLY_RUN_CTAS
-    qmd[30] = regs << 24;                // HIGH_SIZE 0 | REGISTER_COUNT
-    qmd[31] = NVP_CRS_SIZE | (0x61u << 24);    // SHADER_LOCAL_MEMORY_CRS_SIZE | SASS_VERSION
-    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);   // | CONSTANT_BUFFER_INVALIDATE(0)
+    if (g_qmd_resume) { qmd[6] = gx; qmd[7] = gy | (1u << 16); }
+    if (g_qmd_seq) qmd[11] |= 1u << 18;
+    qmd[30] = regs << 24;                // REGISTER_COUNT
+    qmd[31] = 0x75u << 24;               // SASS_VERSION; Turing: no CRS size
+    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);
     if (k->cb2_size) { u32 s = (k->cb2_size + 15) & ~15u;
         qmd[36] = (u32)k->cb2_va; qmd[37] = (u32)(k->cb2_va >> 32) | ((s >> 4) << 19); }
+    // Turing: absolute program address. code_off is relative to the main module's code (qwen3_pascal.c
+    // rebases test-module kernels onto it), so the base is the code_va given to nvp_compute_init.
+    u64 prog = g_code_base + k->code_off;
+    qmd[48] = (u32)prog; qmd[49] = (u32)(prog >> 32);
     (void)m;
-    pb_mthd(b, 1, C1C0_SEND_PCAS_A, 1); pb_push(b, (u32)(qmd_va >> 8));
-    pb_mthd(b, 1, C1C0_SEND_SIGNALING_PCAS_B, 1); pb_push(b, 3);
-    pb_mthd(b, 1, C1C0_WAIT_FOR_IDLE, 1); pb_push(b, 0);
+    pb_mthd(b, 1, C5C0_SEND_PCAS_A, 1); pb_push(b, (u32)(qmd_va >> 8));
+    pb_mthd(b, 1, C5C0_SEND_SIGNALING_PCAS_B, 1); pb_push(b, 3);
+    pb_mthd(b, 1, C5C0_WAIT_FOR_IDLE, 1); pb_push(b, 0);
 }
 
 // kernel parameter packing (CUDA ABI: natural alignment)
@@ -543,3 +570,13 @@ typedef struct { u8 b[256]; u32 n; } params_t;
 static void P_u64(params_t *p, u64 v) { p->n = (p->n + 7) & ~7u; memcpy(p->b + p->n, &v, 8); p->n += 8; }
 static void P_u32(params_t *p, u32 v) { p->n = (p->n + 3) & ~3u; memcpy(p->b + p->n, &v, 4); p->n += 4; }
 static void P_f32(params_t *p, float v) { p->n = (p->n + 3) & ~3u; memcpy(p->b + p->n, &v, 4); p->n += 4; }
+
+// Pascal-named methods that engine code outside the header uses (bonsai/prof.h): Turing's c46f / c5c0
+// have the same offsets for these.
+#ifndef C06F_SEMAPHOREA
+#define C06F_SEMAPHOREA C46F_SEMAPHOREA
+#define C06F_NON_STALL_INTR C46F_NON_STALL_INTR
+#define C1C0_SEND_PCAS_A C5C0_SEND_PCAS_A
+#define C1C0_WAIT_FOR_IDLE C5C0_WAIT_FOR_IDLE
+#define C1C0_INVALIDATE_SHADER_CACHES_NO_WFI C5C0_INVALIDATE_SHADER_CACHES_NO_WFI
+#endif

@@ -88,17 +88,17 @@ someone joins (9-11 tok/s instead of 16-21).
 **Throughput potential:** 220 tok/s total with 16 agents. That is a capacity figure for batch work. It does not by
 itself make 16 agents suitable for interactive use (section 4).
 
-**Picks (live profile, job 24):**
+**Picks (live profile, 2fce64c, run 20261207T1551Z):**
 - single = one conversation, ctx 65536.
-- throughput = 16 x 16384 paged (most total decode).
-- **interactive = 8 x 32768 paged with `BONSAI_AGENT_FUSE=0` joins.** The rule requires per-agent steady decode
-  >= 12 tok/s, join TTFT <= 8 s for a 4096-token prompt, longest pause <= 3 s, and (paged) pool / agents >= 8192.
-  Within 2% of the best total, the picker prefers more context per agent, so 8 x 32768 paged beats 8 x 8704
-  contiguous. (Job 21, with fused joins only, picked 3 x 28160 because both 8-agent rows joined in 8.9 s.)
-  Section 4 shows the trade-off this hides: on 8 x 32K a 26K-token prompt can hold short newcomers for ~2 min.
-- **User decision 15:50Z: the interactive mode uses contiguous K/V** (each agent owns its memory; a short request waits at
-  most ~31 s behind a long prompt; no shared-pool waits). `autotune.py --interactive-kv contiguous` is the default, so
-  the next modeslive picks 8 x 8704 with `BONSAI_AGENT_FUSE=0` joins (5.3-5.5 s). Paged K/V stays for throughput.
+- throughput = 16 x 16384 paged, 221.1 tok/s total (most total decode).
+- **interactive = 8 x 8704 contiguous with `BONSAI_AGENT_FUSE=0` joins: 177.8 tok/s total, 22.2 per agent, join TTFT
+  5.27 s for a 4096-token prompt, running agents 23.75 -> 9.0 tok/s during the join, longest pause 0.19 s.**
+  Rule: per-agent steady decode >= 12 tok/s, join TTFT <= 8 s, longest pause <= 3 s, contiguous K/V
+  (`--interactive-kv contiguous`, user decision 15:50Z: each agent owns its memory, so a short request waits at most
+  ~31 s behind a long prompt and never on a shared pool, section 4). Paged K/V stays for the throughput mode.
+  History: job 21 (fused joins only) picked 3 x 28160 because both 8-agent rows joined in 8.9 s; job 24 (any layout)
+  picked 8 x 32768 paged, which section 4 shows can hold short newcomers ~2 min behind a 26K-token prompt.
+  Other rows of the final run matched job 24 within ~0.5%; 16-agent longest pauses 0.22 s.
 
 **What the 8K rule guarantees:** it is an admission/capacity bound, not a promise that each conversation always has
 8K of resident K/V without waiting. With paged K/V a request reserves prompt + max_tokens blocks when it starts.
@@ -158,6 +158,7 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
 
 ## 6. Decided and closed
 
+- Interactive layout: 8 x 8704 contiguous (user decision 15:50Z, live profile 2fce64c).
 - Not built or removed: larger attention groups (section 2), prep chain (0.75-1.005x), prefill GEMM variants
   (bit-identical but slower), multi-agent MTP (0.96-0.99x), 27B gk16 GEMM (20-32% slower).
 - 27B: MTP stays opt-in (context first). `BONSAI_PTQ1_DYN` R8 +6.2% and the 2-column VEC2 kernel are defaults.
@@ -165,7 +166,6 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
 
 ## 7. Open
 
-- Interactive layout: 8 x 32K paged (picked) vs 8 x 8704 contiguous, given section 4's S2 result (user decision).
 - Summarisation test (8 agents x 3.7K prompts at once: fork 94 s vs ours 124 s). Measured in job 24 (run_ppcompare.sh):
 
   | | prompt rate at ~4K depth |

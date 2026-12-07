@@ -8,6 +8,13 @@
 #   stage1    run_multi.sh step 5 only: serve.py --agents 4 vs the default server                      (~20-25 min)
 #             (its step 2, multi_bench at 4 agents, is the same as scale's step 2, so it is skipped here)
 #   autotune  run_autotune.sh QUICK=1 EXTRA="--max-ctx 65536"                                           (~15 min)
+# More parts (PARTS="probe profile autotune prepchain paged mtp27" = the 2026-12-07 follow-up bundle):
+#   probe     agent_split_probe.py: agent vs default greedy splits on the table prompts, near-tie or genuine   (~6 min)
+#   profile   prefill_profile.py: TTFT 2K-30K + per-kernel prefill pass profile at each depth (ours-nd1)       (~8 min)
+#   prepchain run_tune.sh SKIP_TEST=1 SKIP_BENCH=1 PHASES=AP A_ONLY=chain: BONSAI_PREP_CHAIN=1 ids + A/B (~15 min)
+#             (override with PREP_ENV="VAR=value ...")
+#   paged     run_paged.sh: paged K/V for agents (BONSAI_AGENT_PAGED=1)                                   (~12-18 min)
+#   mtp27     run_mtp27.sh: 27B with MTP drafts (graft GGUF), output in ~/k5/out/<UTC>/                    (~15 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -55,6 +62,12 @@ for p in $PARTS; do
     tune)     part tune 30 env SKIP_TEST=1 SKIP_Q2=1 PHASES=Q M_LONG=8000 bash ./run_tune.sh ;;
     stage1)   part stage1 40 env FROM_STEP=3 SKIP_CAPACITY=1 SKIP_WIDTH=1 bash ./run_multi.sh ;;
     autotune) part autotune 30 env QUICK=1 EXTRA="--max-ctx 65536" bash ./run_autotune.sh ;;
+    probe)    part probe 20 python3 ./agent_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
+    profile)  part profile 25 python3 ./prefill_profile.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" \
+                 --mtp "${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}" ;;
+    prepchain) part prepchain 35 env ${PREP_ENV:-SKIP_TEST=1 SKIP_BENCH=1 PHASES=AP A_ONLY=chain} bash ./run_tune.sh ;;
+    paged)    part paged 30 bash ./run_paged.sh ;;
+    mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     *) echo "unknown part $p"; SUM+=("$p: unknown part") ;;
   esac
 done
@@ -69,6 +82,11 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- tune";     grep -E "^RESULT|STAGE|exact|ACCEPT|1\.[0-9]+x|0\.[0-9]+x|FAIL" "$OUT/tune.log" 2>/dev/null | tail -20
   echo; echo "-- stage1";   grep -E "^(RESULT|PASS|FAIL|INFO)|tok/s" "$OUT/stage1.log" 2>/dev/null | tail -30
   echo; echo "-- autotune"; grep -E "RESULT|->|profile|ctx|tok/s|NEW KNOB" "$OUT/autotune.log" 2>/dev/null | tail -20
+  echo; echo "-- probe";    grep -E "^(INFO|SPLIT|RESULT|FAIL)|template" "$OUT/probe.log" 2>/dev/null | tail -20
+  echo; echo "-- profile";  grep -E "^(INFO|PROFILE|RESULT|FAIL|WARN)" "$OUT/profile.log" 2>/dev/null | tail -45
+  echo; echo "-- prepchain"; grep -E "^RESULT|STAGE|exact|near-tie|genuine|prep chain|[01]\.[0-9]+x|FAIL|SUMMARY" "$OUT/prepchain.log" 2>/dev/null | tail -25
+  echo; echo "-- paged (tail 80 -> multi-agent thread)"; tail -80 "$OUT/paged.log" 2>/dev/null
+  echo; echo "-- mtp27 (tail 80 -> 27B thread)"; tail -80 "$OUT/mtp27.log" 2>/dev/null
 } > "$OUT/SUMMARY.txt"
 echo; cat "$OUT/SUMMARY.txt"
 case "${SUM[*]}" in *FAIL*|*TIMEOUT*|*unknown*) echo "RESULT: FAIL (see parts above)";; *) echo "RESULT: PASS (all parts)";; esac

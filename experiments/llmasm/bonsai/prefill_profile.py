@@ -98,6 +98,11 @@ def main():
     s11 = sum(n * n for n, _ in xs); s12 = sum(n ** 3 for n, _ in xs); s22 = sum(n ** 4 for n, _ in xs)
     b1 = sum(n * t for n, t in xs); b2 = sum(n * n * t for n, t in xs)
     det = s11 * s22 - s12 * s12
+    if len(xs) < 2 or not det:   # one length (run_ppcompare.sh): no fit, TTFT only
+        for n, t, _, tot, g in rows:
+            print(f"PROFILE SUMMARY {n} tokens: TTFT {t:.1f} s ({n / t:.0f} tok/s); pass at depth {(tot or 0) / 1e3:.1f} ms", flush=True)
+        print("RESULT: DONE")
+        return
     lin = (b1 * s22 - b2 * s12) / det; quad = (s11 * b2 - s12 * b1) / det
     print(f"PROFILE SUMMARY fit: TTFT(N) = {lin * 1e3:.3f} ms * N + {quad * 1e9:.2f} ns * N^2", flush=True)
     for n, t, _, tot, g in rows:

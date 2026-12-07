@@ -51,7 +51,7 @@ for md in [d for d in md.split(":") if d and os.path.isdir(d)]:
         rev = open(p + ".rev").read().strip() if os.path.exists(p + ".rev") else "unknown"
         models[os.path.basename(p)] = {"bytes": os.path.getsize(p), "sha256": sha(p), "hf": rev}
 m["models"] = models
-m["env"] = {k: v for k, v in sorted(os.environ.items()) if re.match(r"(BONSAI|NVP|CUDA|OMP|PARTS|LANE|KAGGLE_KERNEL)", k)}
+m["env"] = {k: v for k, v in sorted(os.environ.items()) if re.match(r"(BONSAI|NVP|CUDA|OMP|PARTS|PLAN|LANE|KAGGLE_KERNEL)", k)}
 m["prompts"] = {"decode_ids": "760,6511,314,9338,369 (The capital of France is), 128 tokens greedy",
                 "suites": "tune_check / serve_check / multi_bench built-in prompt suites (en, code, fr, zh, 2K and long needles)"}
 json.dump(m, open(out, "w"), indent=1)

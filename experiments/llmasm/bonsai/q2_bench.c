@@ -245,10 +245,17 @@ int main(int argc, char **argv) {
                                                                 {"k_q2g16w4_set", 16, 0, 256}, {"k_q2g16w4_add", 16, 1, 256}, {"k_q2g16w4_set", 5, 0, 256},
                                                                 // tile / warp sweep (prefill_kernels.cuh GEMM_Q2V): same arithmetic, other shapes
                                                                 {"k_q2g16w8r1_set", 16, 0, 256},
-                                                                {"k_q2g32w4_set", 32, 0, 256}, {"k_q2g32w8r1_set", 32, 0, 256}, {"k_q2g32w4_set", 20, 0, 256}};
+                                                                {"k_q2g32w4_set", 32, 0, 256}, {"k_q2g32w8r1_set", 32, 0, 256}, {"k_q2g32w4_set", 20, 0, 256},
+                                                                // Turing tensor cores (tc_kernels.cuh, BONSAI_PF_MMA): must be bit-identical to k_q2g16w4
+                                                                {"k_q2m16_set", 16, 0, 128}, {"k_q2m16_add", 16, 1, 128}, {"k_q2m16_set", 5, 0, 128},
+                                                                {"k_q2m16r2_set", 16, 0, 64}, {"k_q2m16r2_add", 16, 1, 64}};
             const int NGV = (int)(sizeof gv / sizeof *gv);
             double t16 = 0;
+            float *ybit[2][17] = {{0}};   // k_q2g16w4 outputs [add][nc], for the tensor-core kernels' bit-identity check
             for (int v = 0; v < NGV; v++) {
+#ifndef NVT_SHARED_WINDOW
+                if (!strncmp(gv[v].k, "k_q2m", 5)) continue;   // integer mma: Turing and newer only
+#endif
                 u32 gx2 = (u32)((rows + gv[v].rpc - 1) / gv[v].rpc);
                 float *init = malloc((u64)NCG * rows * 4);
                 for (u64 i = 0; i < (u64)NCG * rows; i++) init[i] = gv[v].add ? 0.25f * (float)((i % 13) - 6) : 1e9f;
@@ -275,11 +282,21 @@ int main(int argc, char **argv) {
                 }
                 if (v == 0) t16 = dt;
                 int ok = worst < 1e-4 && !untouched_bad; if (!ok) all_ok = 0;
+                const char *bitmsg = "";
+                if (!strncmp(gv[v].k, "k_q2g16w4_", 10)) {
+                    float **slot = &ybit[gv[v].add][gv[v].nc]; free(*slot); *slot = malloc((u64)NCG * rows * 4); memcpy(*slot, y, (u64)NCG * rows * 4);
+                } else if (!strncmp(gv[v].k, "k_q2m", 5)) {
+                    float *b = ybit[gv[v].add][gv[v].nc];
+                    if (!b) bitmsg = ", no k_q2g16w4 run to compare";
+                    else if (memcmp(b, y, (u64)gv[v].nc * rows * 4)) { bitmsg = ", NOT bit-identical to k_q2g16w4"; ok = 0; all_ok = 0; }
+                    else bitmsg = ", bit-identical to k_q2g16w4";
+                }
                 // dp4a rate: nc * rows * K / 4 dp4a per call; GTX 1060 Max-Q peak ~ 10 SM x 128 lanes x ~1.4 GHz = ~1.8 T dp4a/s
-                printf("    %-18s %2d col %s (worst %.1e%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights  %6.1f G dp4a/s\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,
-                       untouched_bad ? ", wrote past nc" : "", dt * 1e6, dt * 1e6 / gv[v].nc, gb / dt, (double)gv[v].nc * rows * K / 4 / dt * 1e-9);
+                printf("    %-18s %2d col %s (worst %.1e%s%s)  %7.1f us  %5.2f us per column-token  %6.1f GB/s weights  %6.1f G dp4a/s\n", gv[v].k, gv[v].nc, ok ? "ok " : "BAD", worst,
+                       untouched_bad ? ", wrote past nc" : "", bitmsg, dt * 1e6, dt * 1e6 / gv[v].nc, gb / dt, (double)gv[v].nc * rows * K / 4 / dt * 1e-9);
                 free(init);
             }
+            for (int a2 = 0; a2 < 2; a2++) for (int n2 = 0; n2 < 17; n2++) free(ybit[a2][n2]);
             (void)t16;
             // ---- coarse activation scales (lossy toggle BONSAI_PF_SCALE): the same 16 columns quantized with one scale
             // per 64 (CPU, the k_prep_cols3c64 rule), the per-32 GEMM and k_q2g16w4c on them vs the exact CPU sum, and the

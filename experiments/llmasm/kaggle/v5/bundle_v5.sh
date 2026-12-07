@@ -36,6 +36,7 @@ set -o pipefail
 export CUDA_DEVICE_ORDER=PCI_BUS_ID FORCE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
 W=/tmp/k3; [ -n "$DRY" ] && W=$(mktemp -d); M=$W/models; mkdir -p $M
 START=$(date +%s)
+export PLAN=${PLAN:-v6}   # v6 (default): tensor-core prefill + v5 reruns; v5: the full validation plan
 stamp() { echo "[$(( $(date +%s) - START )) s] $*"; }
 echo "== Kaggle bundle v5 $(date -u +%FT%TZ) root $ROOT results $RES${DRY:+ (DRY RUN)}"
 cat kaggle/v5/GIT_INFO 2>/dev/null
@@ -86,8 +87,9 @@ Q9=$M/Ternary-Bonsai-2-9B-Q2_0.gguf; MTPF=$M/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.
 if [ -z "$DRY" ]; then
   ( hf_get prism-ml Ternary-Bonsai-2-9B 'Ternary-Bonsai-2-9B-Q2_0\.gguf' $Q9
     hf_get prism-ml Ternary-Bonsai-2-9B '(.*/)?Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0\.gguf' $MTPF
-    hf_get prism-ml Ternary-Bonsai-2-27B '(.*/)?Ternary-Bonsai-2-27B-Q2_0\.gguf' $Q27 ) > $RES/downloads.log 2>&1 &
+    [ "$PLAN" = v5 ] && hf_get prism-ml Ternary-Bonsai-2-27B '(.*/)?Ternary-Bonsai-2-27B-Q2_0\.gguf' $Q27 ) > $RES/downloads.log 2>&1 &
 else for f in $Q9 $MTPF $Q27; do echo dry > $f; done; fi
+[ "$PLAN" = v5 ] || Q27=$W/none   # v6 does not use the 27B
 need() {   # need MINUTES FILE...: wait for downloads; 1 if still missing
   local t=$1; shift
   for i in $(seq 1 $((t * 4))); do local ok=1; for f in "$@"; do [ -s "$f" ] || ok=0; done; [ $ok = 1 ] && return 0; sleep 15; done
@@ -104,9 +106,7 @@ run() {   # run NAME TIMEOUT [ENV=..] -- CMD: exp unless ONLY excludes it
 collect() { for d in "$@"; do [ -d "$TREE/bonsai/$d" ] && mkdir -p "$RES/$LANE/runs" && cp -r "$TREE/bonsai/$d" "$RES/$LANE/runs/" 2>/dev/null; done; }
 
 # ================= GPU 1 lane: performance / serving =================
-lane1() {
-  export LANE=gpu1 TREE=$L1 CUDA_VISIBLE_DEVICES=1 NVP_GPU=1
-  . "$ROOT/kaggle/v5/exp.sh"
+lane1_v5() {
   if need 60 $Q9 $MTPF; then
     run f_tune 9600 TC_TIMEOUT=8400 MODEL=$Q9 MTP=$MTPF PHASES=ABCQM LONG=512,8000,16000,30000 M_LONG=8000 CTX=32768 \
       -- bash bonsai/run_tune.sh
@@ -124,12 +124,8 @@ lane1() {
   fi
   echo done > $W/lane1.done
 }
-lane1 > "$RES/lane1.log" 2>&1 &
-LANE1=$!
-
-# ================= GPU 0 lane: model / correctness =================
-export LANE=gpu0 TREE=$ROOT CUDA_VISIBLE_DEVICES=0 NVP_GPU=0
-. kaggle/v5/exp.sh
+# ================= v5 GPU 0 lane: model / correctness =================
+lane0_v5() {
 run a_qwen3 3600 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
 touch $W/llama.done
 LB=(LLAMA_BIN=$W/llama.cpp/build/bin); [ -x $W/llama.cpp/build/bin/llama-server ] || [ -n "$DRY" ] || { LB=(SKIP_LLAMA=1); echo "llama.cpp build missing: comparisons skipped"; }
@@ -154,6 +150,53 @@ if need 90 $Q27; then
   run e_27b_tie 3600 MODEL=$Q27 THREADS=2 -- bash bonsai/tie_check.sh
   TREE=$ROOT
 else for e in e_27b_layers e_27b_bench e_27b_drift e_27b_tie; do skip $e "27B download failed"; done; fi
+}
+# ================= v6: Turing tensor-core prefill + the v5 reruns =================
+# GPU 1: t_q2bench (k_q2m16 vs k_q2g16w4 on every 9B tensor: bit-identity + time) -> t_tune (phase A: tensor-core
+#        configs + Q8 MTP; T: TTFT A/B PF_MMA 1 and 2 vs dp4a at 2K/8K/16K/30K; Q: MTP Q4 vs Q8 with the fixed
+#        q8_bench; C: profiles) -> i_serve (full server suite on the newest defaults)
+# GPU 0: a_qwen3 (llama.cpp build) -> c_9b_mtp + c_9b_mtp_langs (fixed checker / tokenizer) -> i_serve_mma (server
+#        half of the suite with BONSAI_PF_MMA=1: TTFT vs llama-server; only if t_q2bench found k_q2m16 bit-identical)
+mma_ok() {   # 0 if GPU 1's q2_bench run found every tensor-core GEMM bit-identical to the dp4a one
+  local f=$RES/gpu1/t_q2bench/log.txt
+  for i in $(seq 1 240); do [ -f $RES/gpu1/t_q2bench/status.json ] && break; sleep 15; done
+  [ -f "$f" ] && grep -q 'k_q2m16.*bit-identical to k_q2g16w4' "$f" && ! grep -qE 'k_q2m16.*(NOT bit-identical|BAD)' "$f"
+}
+lane1_v6() {
+  if need 60 $Q9 $MTPF; then
+    run t_q2bench 1800 -- bash -c 'cd bonsai && ./q2_bench "$0" bonsai_kernels.cubin' $Q9
+    if mma_ok; then MM=(MMA=1); else MM=(); echo "tensor-core GEMM not bit-identical (or q2_bench failed): tune without it"; fi
+    run t_tune 9600 TC_TIMEOUT=8400 MODEL=$Q9 MTP=$MTPF SKIP_TEST=1 SKIP_Q2=1 "${MM[@]}" PHASES=A${MM:+T}QC \
+      A_ONLY='ALL NEW|tensor cores|MTP layer Q8' LONG=8000,16000,30000 M_LONG=8000 PROF_KEYS=new CTX=32768 -- bash bonsai/run_tune.sh
+    collect tune_runs
+    for i in $(seq 1 240); do [ -e $W/llama.done ] && break; sleep 15; done
+    local lb=(); [ -x $W/llama.cpp/build/bin/llama-server ] && lb=(LLAMA_BIN=$W/llama.cpp/build/bin) || lb=(SKIP_LLAMA=1)
+    run i_serve 5400 MODEL=$Q9 MTP=$MTPF AGENT=0 PORT=8299 LPORT=8291 "${lb[@]}" -- bash bonsai/run_serve.sh
+    collect serve_runs
+  else
+    for e in t_q2bench t_tune i_serve; do skip $e "9B / MTP download failed"; done
+  fi
+}
+lane0_v6() {
+  run a_qwen3 3600 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
+  touch $W/llama.done
+  LB=(LLAMA_BIN=$W/llama.cpp/build/bin); [ -x $W/llama.cpp/build/bin/llama-server ] || [ -n "$DRY" ] || { LB=(SKIP_LLAMA=1); echo "llama.cpp build missing: comparisons skipped"; }
+  if need 60 $Q9 $MTPF; then
+    run c_9b_mtp 2400 MODEL=$Q9 MTP=$MTPF CONFIGS="1:0 2:0 2:32768" RUNS=3 "${LB[@]}" -- bash bonsai/run_mtp.sh
+    run c_9b_mtp_langs 2400 MODEL=$Q9 MTP=$MTPF "${LB[@]}" -- bash bonsai/run_mtp_prompts.sh
+    if [ -n "$DRY" ] || mma_ok; then
+      run i_serve_mma 5400 BONSAI_PF_MMA=1 SERVER_ONLY=1 MODEL=$Q9 MTP=$MTPF AGENT=0 PORT=8399 LPORT=8391 "${LB[@]}" -- bash bonsai/run_serve.sh
+      collect serve_runs
+    else skip i_serve_mma "tensor-core GEMM not bit-identical in t_q2bench (or it failed)"; fi
+  else for e in c_9b_mtp c_9b_mtp_langs i_serve_mma; do skip $e "9B / MTP download failed"; done; fi
+}
+# ================= run the plan's two lanes =================
+declare -F lane1_$PLAN >/dev/null || { echo "FATAL: unknown PLAN $PLAN"; exit 1; }
+( export LANE=gpu1 TREE=$L1 CUDA_VISIBLE_DEVICES=1 NVP_GPU=1; . "$ROOT/kaggle/v5/exp.sh"; lane1_$PLAN; echo done > $W/lane1.done ) > "$RES/lane1.log" 2>&1 &
+LANE1=$!
+export LANE=gpu0 TREE=$ROOT CUDA_VISIBLE_DEVICES=0 NVP_GPU=0
+. kaggle/v5/exp.sh
+lane0_$PLAN
 stamp "GPU 0 lane done; waiting for the GPU 1 lane"
 wait $LANE1
 nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw,clocks_throttle_reasons.active --format=csv,noheader 2>/dev/null

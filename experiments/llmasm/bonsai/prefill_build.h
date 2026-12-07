@@ -90,6 +90,20 @@ static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_
     if (g) { P_u32(&p, g); return pf_launch("k_prep_cols2", n / ch * g, T, 1024, 0, &p); }
     return pf_launch("k_prep_cols", n / ch, T, 1024, 0, &p);
 }
+// BONSAI_PF_MMA (Kaggle thread, after T4 bundle v5): 1 = Q2_0 prefill GEMM on int8 tensor cores (k_q2m16, 128 rows per
+// CTA), 2 = k_q2m16r2 (64 rows per CTA); 0 / unset = k_q2g16w4 (dp4a). Turing+ only (the runtime is kaggle/nvt.h);
+// meant to be bit-identical to k_q2g16w4 (same exact per-32 integer sums, same float order), checked by q2_bench.
+static int pf_mma(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("BONSAI_PF_MMA"); v = e ? atoi(e) : 0;
+#ifndef NVT_SHARED_WINDOW
+        if (v) DIE("BONSAI_PF_MMA needs a Turing or newer GPU (integer mma; this runtime is the Pascal one)");
+#endif
+        if (v) printf("[prefill] GEMM on tensor cores: %s\n", v == 2 ? "k_q2m16r2" : "k_q2m16");
+    }
+    return v;
+}
 static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (m->K % 128) DIE("prefill GEMM: K %u not a multiple of 128", m->K);
     if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
@@ -109,6 +123,10 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (c->g16) T = 16;   // (T only picks the kernel below; the launch passes the real column count)
     if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
     if (T > 8 && c->wr == 4 && pf_coarse && !c->pf_scale_gemm32) return pf_launch(add ? "k_q2g16w4c_add" : "k_q2g16w4c_set", (m->rows + 255) / 256, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 4 && pf_mma()) {   // Turing tensor cores, bit-identical to k_q2g16w4 (tc_kernels.cuh)
+        if (pf_mma() == 2) return pf_launch(add ? "k_q2m16r2_add" : "k_q2m16r2_set", (m->rows + 63) / 64, 1, 256, 0, &p);
+        return pf_launch(add ? "k_q2m16_add" : "k_q2m16_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    }
     if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
     return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);
 }

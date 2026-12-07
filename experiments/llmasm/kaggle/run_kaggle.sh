@@ -3,6 +3,7 @@
 #   ./run_kaggle.sh probe            # step K1: can the container talk to RM directly?
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
 #   ./run_kaggle.sh bundle           # Qwen3 checks + Bonsai-9B (and MTP) vs llama.cpp on the T4, one queued run (~2 h on the GPU: Qwen3, Bonsai-9B, MTP, server, T4 tuning, Bonsai-27B)
+#   ./run_kaggle.sh v6               # bundle v6: Turing tensor-core prefill GEMM (bit-identity, TTFT A/B, server vs llama-server) + v5 reruns (~2.5 h)
 #   ./run_kaggle.sh v5               # research bundle v5: two lanes, per-experiment status, manifest, REPORT.md (~4 h on the GPU)
 #   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
@@ -36,13 +37,14 @@ case "$WHAT" in
          # the whole experiments/llmasm tree (tracked sources, minus sm_61 binaries and bulky data), paths kept
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
          python3 pack.py "$STAGE/run.py" kaggle/bundle_entry.sh $FILES ;;
-  v5) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
+  v5|v6) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
          # research bundle v5 (kaggle/v5/bundle_v5.sh): same tree as "bundle", plus GIT_INFO for the manifest
          { echo "commit=$(git rev-parse HEAD)"; echo "branch=$(git rev-parse --abbrev-ref HEAD)"
            echo "dirty=$(cd .. && git status --porcelain pascal bonsai kaggle | grep -v '^??' | wc -l)"
            echo "packed_utc=$(date -u +%FT%TZ)"; echo "cubin_commit=$(git log -1 --format=%h -- bonsai_kernels_sm75.cubin)"; } > "$STAGE/GIT_INFO"
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
-         python3 pack.py "$STAGE/run.py" kaggle/v5/bundle_v5.sh $FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
+         ENTRY=kaggle/v5/bundle_v5.sh; [ "$WHAT" = v5 ] && ENTRY=kaggle/v5/plan_v5.sh   # bundle_v5.sh defaults to PLAN v6
+         python3 pack.py "$STAGE/run.py" $ENTRY $FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 cat > "$STAGE/kernel-metadata.json" <<J
@@ -76,7 +78,7 @@ fi
 OUT=out/$SLUG; rm -rf "$OUT"; mkdir -p "$OUT"
 if ! kaggle kernels output "$USER_/$SLUG" -p "$OUT"; then echo "FAILED: could not download the run's output"; exit 4; fi
 echo "=== run $done_; output in $PWD/$OUT"; ls "$OUT"
-LOG="$OUT/$WHAT.log"; [ "$WHAT" = v5 ] && LOG="$OUT/v5/REPORT.md"
+LOG="$OUT/$WHAT.log"; case "$WHAT" in v5|v6) LOG="$OUT/v5/REPORT.md";; esac
 if [ ! -s "$LOG" ]; then
   echo "FAILED: $LOG missing or empty; Kaggle's own log follows if present"
   { cat "$OUT"/*.log 2>/dev/null | tail -120; } || true

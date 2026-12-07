@@ -135,3 +135,30 @@ The run fails if any part fails; the log ends with a summary block.
     (partial download of prebuilt assets): now built with `-DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF`.
     (3) a timeout in the ours-only path exited 0 (no pipefail): fixed. `nvt.h` now dumps the channel error
     notifier and the last 32 submits/waits on any timeout, since Kaggle has no Xid log.
+
+## Bundle v5 (2026-12-07, commit 497b73f, logs branch claude/kaggle-logs-v5)
+
+Two lanes, 14 experiments, per-experiment status files + manifest + REPORT.md (`kaggle/v5/`). 10 PASS / 4 FAIL,
+and every FAIL turned out to be the harness, not the engine:
+
+| | Ours | llama.cpp b12021 | |
+|---|---|---|---|
+| Qwen3-0.6B Q8_0 decode | 277-278 tok/s | 163.3 | 1.70x |
+| Bonsai-9B Q2_0 decode | 82.8 tok/s | 49.4 | 1.67x; ids: near-tie at 32 (fp32 gap 0.038) |
+| Bonsai-9B + MTP (2 drafts, 32K draft vocab) | 146.3 tok/s | | 1.78x the one-token engine, 90-93% accepted |
+| Bonsai-27B Q2_0 decode | 26.8 tok/s | 16.7 | 1.60x; 128/128 ids identical; token-0 layers worst 0.78% |
+| Server generation | 108-131 tok/s | 48 | |
+| Server TTFT, 30K prompt | 112 s | 33 s | **3.4x slower** (llama.cpp's prompt GEMMs use int8 tensor cores) |
+
+- FAIL c_9b_mtp: MTP and the one-token engine split at a near-tie (pos 32, gap 0.058); run_mtp.sh now classifies that.
+- FAIL c_9b_mtp_langs: no tokenizer in that step; LLAMA_BIN passed, serve.py tokenizer fallback.
+- FAIL f_tune: tune_check hit its 3600 s limit (now 8400); q8_bench "Q4 BAD" was the bench's unsigned h2f (fixed on
+  p14psn, merged). End to end the Q4 MTP layer keeps acceptance (344/558 vs 343/562) and decodes 1.056x faster.
+- FAIL i_serve: batched prefill vs 4-column passes split twice just past the 0.1-nat logit rule (arbiter prefers defaults).
+
+## Bundle v6 (default plan of bundle_v5.sh): tensor-core prefill
+
+`bonsai/tc_kernels.cuh` k_q2m16 / k_q2m16r2: the Q2_0 prefill GEMM on Turing int8 tensor cores (mma.m8n8k16),
+built to be bit-identical to k_q2g16w4 (same exact per-32 integer sums, same float order). Toggle BONSAI_PF_MMA=1|2
+(refused on the Pascal runtime). v6 checks bit-identity on every 9B tensor (q2_bench), A/Bs TTFT at 2K-30K, and runs
+the server half of the suite with it against llama-server, plus the v5 reruns. `./run_kaggle.sh v6` (`v5` = full plan).

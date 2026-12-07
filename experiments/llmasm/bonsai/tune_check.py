@@ -11,7 +11,8 @@ Toggles (bonsai_serve.c, old path kept):
 
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
 B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
-C profiles (PROF after 2K and 8K prompts, new and old).
+C profiles (PROF after 2K and 8K prompts, new and old),
+D prefill DeltaNet v4 vs v2 (BONSAI_PF_DELTA=4, bit-identical by construction): TTFT A/B.
 """
 import argparse
 import os
@@ -145,7 +146,7 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long)")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long), D prefill DeltaNet v4 (BONSAI_PF_DELTA=4) vs v2 speed (2K + --long)")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--prof-keys", default="new,old", help="phase C: which paths to profile (new, old)")
@@ -169,6 +170,7 @@ def main():
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
+        cfgs.append(("prefill DeltaNet v4 (PF_DELTA=4, on defaults)", dict(NEW, BONSAI_PF_DELTA="4"), "new"))   # bit-identical by construction
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -288,6 +290,14 @@ def main():
             vprompts[n] = notes_prompt(a.model, n)
         print(f"== V. prefill attention V staged vs defaults, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
         ab_rounds(a, {"old": dict(NEW, BONSAI_PF_ATT="2"), "new": NEW}, plens, vprompts, P, summary, label="attention V staged: ")
+
+    if "D" in a.phases:   # prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs v2 (default): TTFT, decode unaffected
+        dlens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
+        dprompts = {2048: LP}
+        for n in dlens[1:]:
+            dprompts[n] = notes_prompt(a.model, n)
+        print(f"== D. prefill DeltaNet v4 vs v2, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
+        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_DELTA="4")}, dlens, dprompts, P, summary, label="prefill DeltaNet v4: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

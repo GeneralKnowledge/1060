@@ -6,6 +6,7 @@
 //   2. decode prep: k_prep_cols3 vs k_prep_cols (int8 codes may differ by one where rounding ties move)
 //   3. fused conv + DeltaNet (k_cdelta_cols) vs k_conv_cols + k_delta_cols: outputs and every state slot
 //      written must be bit-identical
+//   4. prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs k_delta_pf2: bit-identical outputs and state; time of v2 / v3 / v4
 // Usage: tune_test bonsai_kernels.cubin   (REPS=n timing repeats, default 20)
 #include "../pascal/nvp.h"
 #include <math.h>
@@ -225,6 +226,78 @@ static int test_cdelta(void) {
     return ok;
 }
 
+// ---- 4. prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs k_delta_pf2: outputs and state bit-identical;
+// GPU time of a pass for v2, v3 (k_delta_pf3 + k_gnorm_pf) and v4, at the 9B's and the 27B's shapes
+typedef struct { u32 D, NVH, NKH, T, grouped, ver; u64 cv, hn, wb, wa, dt, a, S, big, nw, att, q; u32 CC, R; } dpf_t;
+static void emit_dpf(void *arg) {
+    dpf_t *d = arg; params_t p = {0};
+    if (d->ver == 4) {
+        P_u64(&p, d->cv); P_u32(&p, d->CC); P_u64(&p, d->hn); P_u64(&p, d->wb); P_u64(&p, d->wa); P_u64(&p, d->dt); P_u64(&p, d->a); P_u64(&p, d->q);
+        P_u32(&p, d->D); P_u32(&p, d->NKH); P_f32(&p, 1e-6f); P_u32(&p, d->T);
+        L("k_delta_pre4", d->NVH / 4, (d->T + 3) / 4, 128, &p);
+        p = (params_t){0};
+    }
+    P_u64(&p, st_va); P_u64(&p, 0); P_u64(&p, d->cv); P_u32(&p, d->CC); P_u64(&p, d->hn); P_u64(&p, d->wb); P_u64(&p, d->wa); P_u64(&p, d->dt); P_u64(&p, d->a);
+    P_u64(&p, d->S); P_u64(&p, d->big + (u64)d->CC * 4); P_u32(&p, d->R); P_u64(&p, d->nw); P_u64(&p, d->att); P_u32(&p, d->D); P_u32(&p, d->NKH);
+    P_u32(&p, d->grouped); P_f32(&p, 1e-6f); P_u32(&p, d->T);
+    if (d->ver == 2) L("k_delta_pf2", d->NVH, 1, 512, &p);
+    else if (d->ver == 3) {
+        L("k_delta_pf3", d->NVH * 4, 1, 128, &p);
+        p = (params_t){0}; P_u64(&p, d->big + (u64)d->CC * 4); P_u32(&p, d->R); P_u64(&p, d->nw); P_u64(&p, d->att); P_u32(&p, d->NKH); P_u32(&p, d->grouped);
+        P_f32(&p, 1e-6f); L("k_gnorm_pf", d->NVH, d->T, 128, &p);
+    } else { P_u64(&p, d->q); L("k_delta_pf4", d->NVH, 1, 256, &p); }
+}
+static int test_delta_pf(int reps) {
+    static const u32 shapes[2][3] = {{4096, 32, 16}, {5120, 48, 16}};   // D, NVH, NKH: 9B, 27B
+    int ok = 1;
+    for (int si = 0; si < 2; si++) {
+        u32 D = shapes[si][0], NVH = shapes[si][1], NKH = shapes[si][2], DIN = NVH * 128, CC = 2 * NKH * 128 + DIN, R = CC + DIN;
+        float *big = malloc((u64)16 * R * 4); fill(big, (u64)16 * R, 2.f);
+        float *cv = malloc((u64)16 * CC * 4); fill(cv, (u64)16 * CC, 1.f);
+        float *hn = malloc((u64)16 * D * 4); fill(hn, (u64)16 * D, 1.f);
+        float *wb = malloc((u64)NVH * D * 4); fill(wb, (u64)NVH * D, 0.05f);
+        float *wa = malloc((u64)NVH * D * 4); fill(wa, (u64)NVH * D, 0.05f);
+        float *dt = malloc(NVH * 4), *a = malloc(NVH * 4), *nw = malloc(128 * 4);
+        for (u32 i = 0; i < NVH; i++) { dt[i] = frand(); a[i] = -0.5f - frand(); }
+        for (u32 i = 0; i < 128; i++) nw[i] = 1.f + frand() * 0.2f;
+        u64 ss_n = (u64)NVH * 128 * 128;
+        float *ss0 = malloc(ss_n * 4); fill(ss0, ss_n, 0.2f);
+        dpf_t d = { .D = D, .NVH = NVH, .NKH = NKH, .CC = CC, .R = R };
+        d.big = upf(big, (u64)16 * R); d.hn = upf(hn, (u64)16 * D); d.wb = upf(wb, (u64)NVH * D); d.wa = upf(wa, (u64)NVH * D);
+        d.dt = upf(dt, NVH); d.a = upf(a, NVH); d.nw = upf(nw, 128);
+        d.att = galloc((u64)16 * DIN * 4); d.q = galloc((u64)16 * 2 * NVH * 4 + 16); d.cv = galloc((u64)16 * CC * 4 + 16); d.S = galloc(ss_n * 4 + 16);
+        float *outA = malloc((u64)16 * DIN * 4), *outB = malloc((u64)16 * DIN * 4), *ssA = malloc(ss_n * 4), *ssB = malloc(ss_n * 4);
+        static const u32 Ts[3] = {1, 5, 16};
+        for (int ti = 0; ti < 3; ti++)
+            for (u32 grouped = 0; grouped < 2; grouped++) {
+                d.T = Ts[ti]; d.grouped = grouped;
+                set_state(100, 0);
+                for (int v = 0; v < 2; v++) {   // v2, then v4, each from the same state and conv output
+                    put(d.cv, cv, (u64)16 * CC * 4); put(d.S, ss0, ss_n * 4);
+                    d.ver = v ? 4 : 2; emit_dpf(&d); run_now(10.0);
+                    get(v ? outB : outA, d.att, (u64)d.T * DIN * 4); get(v ? ssB : ssA, d.S, ss_n * 4);
+                }
+                u64 dout = 0, dss = 0;
+                for (u64 i = 0; i < (u64)d.T * DIN; i++) dout += memcmp(&outA[i], &outB[i], 4) != 0;
+                for (u64 i = 0; i < ss_n; i++) dss += memcmp(&ssA[i], &ssB[i], 4) != 0;
+                double tv[3] = {0, 0, 0};
+                if (d.T == 16)
+                    for (int v = 0; v < 3; v++) {   // timing (state and cv drift over the repeats; same work)
+                        put(d.cv, cv, (u64)16 * CC * 4); put(d.S, ss0, ss_n * 4);
+                        d.ver = 2 + v; tv[v] = timed(reps, emit_dpf, &d);
+                    }
+                int good = !dout && !dss;
+                ok &= good;
+                printf("%s prefill DeltaNet v4 vs v2, %s D %u NVH %u T %u grouped %u: outputs %llu differ, state %llu differ",
+                       good ? "PASS" : "FAIL", si ? "27B" : "9B", D, NVH, d.T, grouped, (unsigned long long)dout, (unsigned long long)dss);
+                if (d.T == 16) printf("; v2 %.1f us, v3 %.1f us, v4 %.1f us (v4 %.2fx v2)", tv[0] * 1e6, tv[1] * 1e6, tv[2] * 1e6, tv[0] / tv[2]);
+                printf("\n");
+            }
+        free(big); free(cv); free(hn); free(wb); free(wa); free(dt); free(a); free(nw); free(ss0); free(outA); free(outB); free(ssA); free(ssB);
+    }
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: %s bonsai_kernels.cubin\n", argv[0]); return 2; }
     int reps = getenv("REPS") ? atoi(getenv("REPS")) : 20;
@@ -242,6 +315,7 @@ int main(int argc, char **argv) {
     hst->prompt_va = galloc(4 * 4096); hst->out_va = galloc(4 * 4096);   // tests stay well below 4096 positions
     int ok = 1;
     if (!getenv("SKIP_DELTA")) ok &= test_cdelta();
+    if (!getenv("SKIP_DPF")) ok &= test_delta_pf(reps);
     if (!getenv("SKIP_PREP")) ok &= test_prep();
     if (!getenv("SKIP_ATT")) ok &= test_attention(reps);
     printf("%s\n", ok ? "TUNE KERNEL TESTS: ALL PASS" : "TUNE KERNEL TESTS: SOME FAILED");

@@ -27,7 +27,8 @@ typedef struct {
     int r4, nogemm;                                    // GEMM choice (r4: 128 rows per CTA, T <= 8), timing-only skip
     int wr;                                            // T > 8: row groups per GEMM CTA (1 = k_q2g16, 2 / 4 = k_q2g16w2 / w4)
     int prep_g;                                        // CTAs per 4096 chunk in the prep (0 = the one-token default)
-    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 (0 = 3; the engine default is 2: v3 measured the same, 1 launch fewer)
+    int delta_ver;                                     // k_delta_pf 1 / 2 / 3 / 4 (0 = 3; the engine default is 2: v3 measured the same, 1 launch fewer;
+                                                       // 4 = k_delta_pre4 + k_delta_pf4, bit-identical to 2, needs the q buffer >= T * 2 * NVH floats)
     int prep_ver;                                      // 2 = k_prep_cols2, 0 / 3 = k_prep_cols3 where B = chunk = 4096
     // server front end (bonsai_serve.c): per-layer KV allocations, split attention for long contexts
     const u64 *kcs, *vcs;                              // != 0: KV of attention layer j at kcs[j] / vcs[j] (else kc / vc above)
@@ -130,7 +131,14 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att); P_u32(&p, c->D); P_u32(&p, c->NKH);
             P_u32(&p, c->grouped); P_f32(&p, c->eps); P_u32(&p, T);
             if (c->delta_ver == 1 || c->delta_ver == 2) n += pf_launch(c->delta_ver == 1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
-            else {
+            else if (c->delta_ver == 4) {   // state-free work for all (head, token) pairs first (beta / decay into the free q buffer,
+                                            // normed q / k over cv in place), then one 256-thread CTA per head (bit-identical to v2)
+                if (c->NVH % 4 || T > 16) DIE("prefill DeltaNet v4: NVH %u (needs a multiple of 4), T %u", c->NVH, T);
+                params_t p0 = {0}; P_u64(&p0, c->cv); P_u32(&p0, c->CC); P_u64(&p0, c->hn); P_u64(&p0, y->wb); P_u64(&p0, y->wa); P_u64(&p0, y->dt);
+                P_u64(&p0, y->a); P_u64(&p0, c->q); P_u32(&p0, c->D); P_u32(&p0, c->NKH); P_f32(&p0, c->eps); P_u32(&p0, T);
+                n += pf_launch("k_delta_pre4", c->NVH / 4, (T + 3) / 4, 128, 0, &p0);
+                P_u64(&p, c->q); n += pf_launch("k_delta_pf4", c->NVH, 1, 256, 0, &p);
+            } else {
                 n += pf_launch("k_delta_pf3", c->NVH * 4, 1, 128, 0, &p);
                 p = (params_t){0}; P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att);
                 P_u32(&p, c->NKH); P_u32(&p, c->grouped); P_f32(&p, c->eps); n += pf_launch("k_gnorm_pf", c->NVH, T, 128, 0, &p);

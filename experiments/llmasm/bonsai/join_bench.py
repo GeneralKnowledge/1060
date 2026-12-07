@@ -36,12 +36,12 @@ CONFIGS = [("chunk 16 each", "ACHUNK 16 each", 0), ("chunk 64 each", "ACHUNK 64 
            ("adaptive 80ms fifo", "ACHUNK auto 80 fifo", 0), ("adaptive 150ms fifo", "ACHUNK auto 150 fifo", 0),
            ("adaptive 300ms fifo", "ACHUNK auto 300 fifo", 0), ("fused + 80ms", "ACHUNK auto 80 fifo", 1), ("fused + 150ms", "ACHUNK auto 150 fifo", 1),
            ("fused+150 win8", "ACHUNK auto 150 fifo", 1, 8), ("chunk 16 fifo", "ACHUNK 16 fifo", 0),
-           ("fused+150 min5", "ACHUNK auto 150 fifo", 1, 1, 5)]
+           ("fused+150 min5", "ACHUNK auto 150 fifo", 1, 1, 5), ("fused+150 topup", "ACHUNK auto 150 fifo", 1, 1, 1, 1)]
 BURST = ["chunk 16 each", "chunk 64 each", "fused 16-w", "adaptive 80ms fifo", "adaptive 150ms fifo", "adaptive 300ms fifo",
-         "fused + 80ms", "fused + 150ms", "fused+150 win8", "fused+150 min5"]
+         "fused + 80ms", "fused + 150ms", "fused+150 win8", "fused+150 min5", "fused+150 topup"]
 # cold: the joiners' prompts start at once with nobody generating (8 x ~3.7K prompts took 124 s to the last first token vs 94 s on
 # the fork with -np 8, 2026-12-07 summarisation test): today's default (fused + 150 ms), longer fused windows, plain chunks
-COLD = ["chunk 16 each", "chunk 16 fifo", "fused + 150ms", "fused+150 win8"]
+COLD = ["chunk 16 each", "chunk 16 fifo", "fused + 150ms", "fused+150 win8", "fused+150 topup"]
 
 
 def measure(E, dec, joi, ntok_prompt, ngen):
@@ -108,7 +108,7 @@ def main():
         for label, cmd, fuse, *win in want:
             if (sc == "burst" and label not in BURST) or (sc == "cold" and label not in COLD) or (sc == "staggered" and label == "chunk 16 fifo"):
                 continue
-            E.cmd("ACHUNK 16 each"); E.cmd("ACHUNK auto 0"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}"); E.cmd(f"AFUSEWIN {win[0] if win else 1}"); E.cmd(f"AFUSEMIN {win[1] if len(win) > 1 else 1}")
+            E.cmd("ACHUNK 16 each"); E.cmd("ACHUNK auto 0"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}"); E.cmd(f"AFUSEWIN {win[0] if win else 1}"); E.cmd(f"AFUSEMIN {win[1] if len(win) > 1 else 1}"); E.cmd(f"AFUSETOPUP {win[2] if len(win) > 2 else 0}")
             got, _ = E.go(scen[sc], f"{sc}, {label}", G, gens=gens)
             m = measure(E, [] if sc == "cold" else dec, joi, sum(len(P[j]) for j in joi) if sc == "cold" else ntok_prompt, G * len(joi) if sc == "cold" else ngen)
             rows.append((sc, label, m))
@@ -127,7 +127,7 @@ def main():
                     print(f"  CHECK {sc} {label} vs {bl}: prompt {pi} SPLIT at token {mb.first_split(got[pi], ref[pi])}", flush=True)
                 print(f"  CHECK {sc} {label}: {len(got) - len(sp)}/{len(got)} exact vs {bl}", flush=True)
                 bad += len(sp)
-    E.cmd("ACHUNK 16 each"); E.cmd("AFUSE 0"); E.cmd("AFUSEWIN 1"); E.cmd("AFUSEMIN 1")
+    E.cmd("ACHUNK 16 each"); E.cmd("AFUSE 0"); E.cmd("AFUSEWIN 1"); E.cmd("AFUSEMIN 1"); E.cmd("AFUSETOPUP 0")
     if a.dump_ids:
         json.dump(dump, open(a.dump_ids, "w"))
     print(f"  GPU memory at the end (used,total MiB): {mb.gpu_mem()}", flush=True)

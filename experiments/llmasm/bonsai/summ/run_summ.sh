@@ -6,9 +6,10 @@
 #
 #   fork-single   PrismML fork llama-server, Q2_0, one conversation, whole text (how most people run it)
 #   fork-mtp      the same with the PQ2_0-MTP model and 2 MTP drafts (our daily fork setup)
-#   ours-single   serve.py, one conversation, MTP 1 draft (fastest single-conversation config in the 9B table)
+#   ours-single   serve.py, one conversation, MTP, settings from the laptop's autotune profile (else --nd 1)
 #   fork-split8   fork llama-server -np 8: 8 parts summarised at once, then one reduce request
-#   ours-split8   serve.py --agents 8: the same split on our multi-agent engine
+#   ours-split8   serve.py --mode throughput (the profile's agent setup, e.g. 16 x 16K paged; else --agents 8):
+#                 the same 8-part split on our multi-agent engine
 # Env: MODEL, MTP, FORK (dir with llama-server), ROUNDS (2), PARTS (8), ONLY="cfg cfg", PORT (8099)
 set -o pipefail
 B="$(cd "$(dirname "$0")/.." && pwd)"; HERE="$B/summ"
@@ -28,6 +29,10 @@ nvidia-smi --query-gpu=name,driver_version,power.limit,clocks.max.mem,temperatur
 . "$B/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$B/bonsai_serve" "$B/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 python3 "$HERE/summ_bench.py" chunks --parts $PARTS
+# our engine runs as the laptop's autotune profile says (single = the tuned one-conversation setup, split = the
+# profile's throughput mode, e.g. 16 agents x 16K paged, fed the same 8 parts); without a profile: --nd 1 / 8 x 6144
+PROF=$(cd "$B" && python3 -c "import sys, tune_key; p, _ = tune_key.load_profile(sys.argv[1], sys.argv[2]); print('yes' if p and ((p.get('modes') or {}).get('throughput') or {}).get('agents') else 'no')" "$MODEL" "$MTP" 2>/dev/null || echo no)
+echo "autotune profile with a throughput mode: $PROF"
 
 SP=
 stop() {
@@ -44,11 +49,14 @@ start() {
     fork-mtp)    GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MTP" -ngl 99 -fa 1 -np 1 -c $CTX --jinja --host 127.0.0.1 --port $PORT \
                    --spec-type draft-mtp --spec-draft-n-max 2 > "$log" 2>&1 & SP=$! ;;
     fork-split*) GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MODEL" -ngl 99 -fa 1 -np $PARTS -c $((ACTX * PARTS)) --jinja --host 127.0.0.1 --port $PORT > "$log" 2>&1 & SP=$! ;;
-    ours-single) python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx $CTX --port $PORT > "$log" 2>&1 & SP=$! ;;
-    ours-split*) python3 "$B/serve.py" --model "$MODEL" --profile off --agents $PARTS --agent-ctx $ACTX --port $PORT > "$log" 2>&1 & SP=$! ;;
+    ours-single) if [ $PROF = yes ]; then python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --port $PORT > "$log" 2>&1 & SP=$!
+                 else python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx $CTX --port $PORT > "$log" 2>&1 & SP=$!; fi ;;
+    ours-split*) if [ $PROF = yes ]; then python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --mode throughput --port $PORT > "$log" 2>&1 & SP=$!
+                 else python3 "$B/serve.py" --model "$MODEL" --profile off --agents $PARTS --agent-ctx $ACTX --port $PORT > "$log" 2>&1 & SP=$!; fi ;;
   esac
   local t0=$(date +%s.%N)
-  if up; then echo "[$(ts)] $cfg up in $(awk "BEGIN{printf \"%.1f\", $(date +%s.%N) - $t0}") s"; return 0; fi
+  if up; then echo "[$(ts)] $cfg up in $(awk "BEGIN{printf \"%.1f\", $(date +%s.%N) - $t0}") s"
+             grep -hE "profile:|agents x|paged K/V" "$log" | head -4 | sed 's/^/    /'; return 0; fi
   echo "[$(ts)] FAIL $cfg did not start:"; tail -8 "$log"; stop; return 1
 }
 

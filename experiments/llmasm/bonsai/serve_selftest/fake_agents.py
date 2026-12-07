@@ -60,6 +60,7 @@ while True:
         elif f[0] == "AFOLLOW": out(f"OK follow {f[1] if len(f) > 1 else 0}")
         elif f[0] == "ACHUNK": out(f"OK chunk {f[1] if len(f) > 1 else 16} {f[2] if len(f) > 2 else 'each'}")
         elif f[0] == "AFUSE": FUSE[0] = int(f[1]) if len(f) > 1 else FUSE[0]; out(f"OK fuse {FUSE[0]} 0 0 0.0")
+        elif f[0] == "AMTP": out(f"OK mtp {sum(passes)} {sum(passes) * 2} {sum(passes)}")
         elif f[0] == "AKV": out(f"OK kv {64 if PAGED else 0} {64 if PAGED else 0} {sum(x['state'] == 4 for x in ag)} 0")
         elif f[0] == "ASTAT": out("STAT " + " ".join(map(str, passes)) + " " + " ".join(f"{m:.1f}" for m in ms))
         elif f[0] == "QUIT": sys.exit(0)

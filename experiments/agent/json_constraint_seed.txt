@@ -1,0 +1,273 @@
+# ------------------------------------------------------------------ JSON-schema prefix checker (constrained decoding)
+class JsonState:
+    """Character-level pushdown checker: is the text so far a prefix of a JSON value matching the schema?
+    Supports object (properties in schema order, required), string (maxLength, enum/const), number, integer,
+    boolean, null, array (items), enum of strings, and untyped values. Whitespace between tokens is capped."""
+    WS_MAX = 20
+
+    def __init__(self, schema):
+        self.stack = [{"t": "V", "s": schema or {}}]
+        self.done = False
+        self.ws = 0
+
+    def clone(self):
+        c = JsonState.__new__(JsonState)
+        c.stack = [dict(f) for f in self.stack]
+        c.done, c.ws = self.done, self.ws
+        return c
+
+    def in_free_string(self):
+        if not self.stack:
+            return False
+        f = self.stack[-1]
+        return f["t"] == "S" and not f["key"] and f["opts"] is None and f["esc"] == 0
+
+    @staticmethod
+    def _kinds(s):
+        if "enum" in s or "const" in s:
+            vals = s["enum"] if "enum" in s else [s["const"]]
+            return {"string"} if all(isinstance(v, str) for v in vals) else None
+        t = s.get("type")
+        if t is None:
+            if "properties" in s:
+                return {"object"}
+            return None   # anything
+        return set(t) if isinstance(t, list) else {t}
+
+    def _value_done(self):
+        self.stack.pop()
+        if not self.stack:
+            self.done = True
+            return
+        p = self.stack[-1]
+        if p["t"] == "O":
+            p["st"] = "comma"
+        elif p["t"] == "A":
+            p["st"] = "comma"
+            p["n"] += 1
+
+    def _obj_allowed(self, f):
+        s = f["s"]
+        props = list(s.get("properties", {}))
+        if not props:
+            return None   # any key
+        req = set(s.get("required", []))
+        out = []
+        for j in range(f["idx"], len(props)):
+            out.append(props[j])
+            if props[j] in req:
+                break
+        return out
+
+    def _obj_can_close(self, f):
+        s = f["s"]
+        props = list(s.get("properties", {}))
+        req = set(s.get("required", []))
+        return not any(p in req for p in props[f["idx"]:])
+
+    def _start_value(self, c, s):
+        kinds = self._kinds(s)
+        ok = lambda k: kinds is None or k in kinds  # noqa: E731
+        if c == '"' and ok("string"):
+            opts = None
+            if "enum" in s or "const" in s:
+                opts = list(s["enum"] if "enum" in s else [s["const"]])
+            self.stack[-1] = {"t": "S", "s": s, "buf": "", "esc": 0, "n": 0, "key": False, "opts": opts}
+            return True
+        if c == "{" and ok("object"):
+            self.stack[-1] = {"t": "O", "s": s, "st": "start", "idx": 0, "key": None}
+            return True
+        if c == "[" and ok("array"):
+            self.stack[-1] = {"t": "A", "s": s, "st": "start", "n": 0}
+            return True
+        if (c == "-" or c.isdigit()) and (ok("number") or ok("integer")):
+            self.stack[-1] = {"t": "N", "buf": c, "int": kinds is not None and "number" not in kinds}
+            return True
+        for lit, k in (("true", "boolean"), ("false", "boolean"), ("null", "null")):
+            if c == lit[0] and ok(k):
+                self.stack[-1] = {"t": "L", "rem": lit[1:]}
+                return True
+        return False
+
+    _num_prefix = re.compile(r"-?(0|[1-9][0-9]*)?(\.[0-9]*)?([eE][+-]?[0-9]*)?\Z")
+    _num_full = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?\Z")
+
+    def feed(self, c):
+        if self.done:
+            return False
+        f = self.stack[-1]
+        t = f["t"]
+        if t == "S":
+            if f["esc"]:
+                if f["esc"] == 1:
+                    if c == "u":
+                        f["esc"] = 2
+                        return True
+                    if c not in '"\\/bfnrt':
+                        return False
+                    f["esc"] = 0
+                else:
+                    if c not in "0123456789abcdefABCDEF":
+                        return False
+                    f["esc"] = f["esc"] + 1 if f["esc"] < 5 else 0
+                    if f["esc"]:
+                        return True
+                f["n"] += 1
+                return self._str_len_ok(f)
+            if c == "\\":
+                if f["opts"] is not None or f["key"]:
+                    return False   # keep keys / enums literal
+                f["esc"] = 1
+                return True
+            if c == '"':
+                if f["opts"] is not None and f["buf"] not in f["opts"]:
+                    return False
+                if f["key"]:
+                    o = self.stack[-2]
+                    allowed = self._obj_allowed(o)
+                    if allowed is not None:
+                        if f["buf"] not in allowed:
+                            return False
+                        o["idx"] = list(o["s"]["properties"]).index(f["buf"]) + 1
+                    o["key"] = f["buf"]
+                    o["st"] = "colon"
+                    self.stack.pop()
+                    self.ws = 0
+                    return True
+                self._value_done()
+                self.ws = 0
+                return True
+            if ord(c) < 0x20:
+                return False
+            f["n"] += 1
+            if f["opts"] is not None or f["key"]:
+                f["buf"] += c
+                cands = f["opts"] if f["opts"] is not None else self._obj_allowed(self.stack[-2])
+                if cands is not None and not any(o.startswith(f["buf"]) for o in cands):
+                    return False
+            return self._str_len_ok(f)
+        if t == "N":
+            if c in "0123456789-+.eE":
+                b = f["buf"] + c
+                if f["int"] and c in ".eE+":
+                    return False
+                if not self._num_prefix.match(b):
+                    return False
+                f["buf"] = b
+                return True
+            if not self._num_full.match(f["buf"]):
+                return False
+            self._value_done()
+            if self.done:
+                return False   # top-level number followed by a char
+            return self.feed(c)
+        if t == "L":
+            if f["rem"] and c == f["rem"][0]:
+                f["rem"] = f["rem"][1:]
+                if not f["rem"]:
+                    self._value_done()
+                    self.ws = 0
+                return True
+            return False
+        if c in " \t\n\r":
+            if t in ("V", "O", "A") and (t == "V" or f["st"] != "key"):
+                self.ws += 1
+                return self.ws <= self.WS_MAX
+            return False
+        self.ws = 0
+        if t == "V":
+            return self._start_value(c, f["s"])
+        if t == "O":
+            st = f["st"]
+            if st in ("start", "next") and c == '"':
+                self.stack.append({"t": "S", "s": {}, "buf": "", "esc": 0, "n": 0, "key": True, "opts": None})
+                return True
+            if st in ("start", "comma") and c == "}":
+                if not self._obj_can_close(f):
+                    return False
+                self._value_done()
+                return True
+            if st == "colon" and c == ":":
+                key = f["key"]
+                props = f["s"].get("properties", {})
+                f["st"] = "val"
+                self.stack.append({"t": "V", "s": props.get(key, {}) if props else {}})
+                return True
+            if st == "comma" and c == ",":
+                allowed = self._obj_allowed(f)
+                if allowed is not None and not allowed:
+                    return False
+                f["st"] = "next"
+                return True
+            return False
+        if t == "A":
+            st = f["st"]
+            if st == "start" and c == "]":
+                self._value_done()
+                return True
+            if st == "comma" and c == "]":
+                self._value_done()
+                return True
+            if st == "comma" and c == ",":
+                f["st"] = "next"
+                return True
+            if st in ("start", "next"):
+                f["st"] = "val"
+                self.stack.append({"t": "V", "s": f["s"].get("items", {}) or {}})
+                return self.feed(c)
+            return False
+        return False
+
+    @staticmethod
+    def _str_len_ok(f):
+        ml = f["s"].get("maxLength")
+        return ml is None or f["n"] <= ml
+
+
+class Constraint:
+    """JsonState plus the bytes of an unfinished UTF-8 character."""
+
+    def __init__(self, schema):
+        self.js = JsonState(schema)
+        self.pend = b""
+
+    def try_bytes(self, b):
+        """New Constraint after these bytes, or None if they break the schema."""
+        data = self.pend + b
+        k = len(data)
+        text = None
+        for cut in range(0, 4):   # up to 3 trailing bytes may be an unfinished character
+            if cut > len(data):
+                break
+            try:
+                text = data[:len(data) - cut].decode("utf-8")
+                k = len(data) - cut
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            return None
+        rest = data[k:]
+        if rest:   # must be the start of a character: a lead byte and fewer bytes than it needs
+            need = 2 if 0xC0 <= rest[0] < 0xE0 else 3 if 0xE0 <= rest[0] < 0xF0 else 4 if 0xF0 <= rest[0] < 0xF8 else 0
+            if not need or len(rest) >= need or any(not 0x80 <= x < 0xC0 for x in rest[1:]):
+                return None
+        js = self.js
+        if js.in_free_string() and '"' not in text and "\\" not in text and all(ord(ch) >= 0x20 for ch in text):
+            js = js.clone()
+            f = js.stack[-1]
+            f["n"] += len(text)
+            if not JsonState._str_len_ok(f):
+                return None
+        else:
+            js = js.clone()
+            for ch in text:
+                if not js.feed(ch):
+                    return None
+        if rest and not js.in_free_string():
+            return None
+        c = Constraint.__new__(Constraint)
+        c.js, c.pend = js, rest
+        return c
+
+

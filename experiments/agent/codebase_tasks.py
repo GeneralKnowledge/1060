@@ -1,6 +1,6 @@
 """Codebase tasks: real open gaps in our own inference server, handed to the agent as a coding job.
 
-The agent gets `json_constraint.py`, cut at run time from experiments/llmasm/bonsai/serve.py (the JSON-schema
+The agent gets `json_constraint.py`, cut from experiments/llmasm/bonsai/serve.py (frozen copy, json_constraint_seed.txt) (the JSON-schema
 prefix checker bonsai_serve uses for response_format json_schema), plus a small test file for what already
 works. Each task is a schema keyword family the checker ignores today. Hidden tests check the new behaviour
 and that the old behaviour still holds; they fail on the unchanged file.
@@ -10,7 +10,9 @@ Same shape as tasks.py (spec / hidden / reference), plus `files` (seeded into th
 """
 from pathlib import Path
 
-SERVE = Path(__file__).resolve().parents[1] / "llmasm" / "bonsai" / "serve.py"
+# Frozen copy of serve.py's checker as it was when the test was made (gkdu7e 28fce71): serve.py has since been
+# fixed with the json_enums reference, so cutting from the live file would hand the agent the answer.
+SERVE = Path(__file__).resolve().parent / "json_constraint_seed.txt"
 START = "# ------------------------------------------------------------------ JSON-schema prefix checker"
 END = "# ------------------------------------------------------------------ reasoning / content split"
 

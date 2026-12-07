@@ -130,7 +130,12 @@ __device__ __forceinline__ size_t kv_row(int j, int KV, int kh, const uint32_t *
 }
 #define FL_PT 64      // positions per sub-tile
 #define FL_DK 32      // head dims per staged slice
-template <typename KT, int MR, int PG = 0>
+// VS = 1 (BONSAI_PF_ATT=3, k_attn_fl64v*): the V rows of a sub-tile go through shared memory in chunks of FL_VP
+// positions (coalesced uint4 loads, all of a chunk in flight at once) instead of
+// every warp loading each V row from global memory in a dependent loop (8 warps x the same row, one load latency
+// per position). Same values, same accumulation order: output bit-identical to VS = 0.
+#define FL_VB 4096    // bytes of V staged per chunk: one uint4 per thread (two in flight need 131 registers or spill)
+template <typename KT, int MR, int PG = 0, int VS = 0>
 __device__ __forceinline__ void attn_fl(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc,
                                         int H, int KV, int T, int NS, unsigned by, const uint32_t *bt = nullptr, size_t blk = 0) {   // by: blockIdx.y (split s + column group)
     const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8;
@@ -224,6 +229,7 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
             #pragma unroll
             for (int k = 0; k < 8; k++) acc_o[i][k] *= c;
         }
+        if constexpr (!VS) {
         for (int p = 0; p < plen; p++) {
             float v[8];
             kv_ld8(vc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD + lane * 8, v);
@@ -232,6 +238,37 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
                 float pr = sS[w * RPW + i][p];
                 #pragma unroll
                 for (int k = 0; k < 8; k++) acc_o[i][k] += pr * v[k];
+            }
+        }
+        } else {
+            constexpr int VP = FL_VB / (HD * (int)sizeof(KT)), U4R = HD * (int)sizeof(KT) / 16, NU = VP * U4R / 256;   // half: 16 rows, 2 uint4 per thread
+            __shared__ __align__(16) uint4 sV[VP * U4R];
+            uint4 pre[NU];
+            auto vload = [&](int c0) {         // chunk at sub-tile position c0 -> pre[] (rows past plen: zeros, never read)
+                #pragma unroll
+                for (int u = 0; u < NU; u++) {
+                    int i = t + 256 * u, p = c0 + i / U4R;
+                    pre[u] = p < plen ? ((const uint4 *)(vc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD))[i % U4R]
+                                      : make_uint4(0u, 0u, 0u, 0u);
+                }
+            };
+            for (int c0 = 0; c0 < plen; c0 += VP) {
+                vload(c0);                     // all NU loads in flight at once (a register prefetch of the next chunk spills)
+                __syncthreads();               // the previous chunk's readers are done
+                #pragma unroll
+                for (int u = 0; u < NU; u++) sV[t + 256 * u] = pre[u];
+                __syncthreads();
+                int pe = min(VP, plen - c0);
+                for (int pp = 0; pp < pe; pp++) {
+                    float v[8];
+                    kv_ld8((const KT *)&sV[pp * U4R] + lane * 8, v);
+                    #pragma unroll
+                    for (int i = 0; i < RPW; i++) {
+                        float pr = sS[w * RPW + i][c0 + pp];
+                        #pragma unroll
+                        for (int k = 0; k < 8; k++) acc_o[i][k] += pr * v[k];
+                    }
+                }
             }
         }
     }
@@ -262,10 +299,18 @@ extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT 
 { attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
 ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
+#define ATTN_FLV(NAME, KT) \
+extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
+                                                      int H, int KV, int T, int NS) \
+{ attn_fl<KT, 64, 0, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
+ATTN_FLV(k_attn_fl64v, float) ATTN_FLV(k_attn_fl64v_h, __half)   // BONSAI_PF_ATT=3 (V staged in shared memory)
 // paged K/V (bt: the sequence's block table, blk: rows per block): the prefill pass of an agent
 extern "C" __global__ void FL_LB k_attn_fl64_hp(const State *st, const float *q, const __half *kc, const __half *vc, float2 *pml,
         float *pacc, int H, int KV, int T, int NS, const uint32_t *bt, size_t blk)
 { attn_fl<__half, 64, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, bt, blk); }
+extern "C" __global__ void FL_LB k_attn_fl64v_hp(const State *st, const float *q, const __half *kc, const __half *vc, float2 *pml,
+        float *pacc, int H, int KV, int T, int NS, const uint32_t *bt, size_t blk)
+{ attn_fl<__half, 64, 1, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, bt, blk); }
 
 // ------------------------------------------------------------------------------------------------
 // 3. decode GEMV register audit (kernel_audit.py): the 3-column k_q2c3_* kernels use 166-168 registers, so

@@ -223,7 +223,8 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //                   WAIT_FOR_IDLE (tune_kernels.cuh section 8; identical arithmetic); off by default
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
-//   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
+//   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h];
+//   3 = k_attn_fl64v[_h] (V rows staged in shared memory per 8-row chunk, bit-identical to 2; opt-in until measured)
 static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 8192
@@ -1012,13 +1013,14 @@ int main(int argc, char **argv) {
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 16 % GQ ? 1 : 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
     if (SV_ATT == 2 && 16 % GQ) DIE("BONSAI_SV_ATT=2: tiled decode attention needs 16 %% (H / KV) == 0 (H / KV = %u)", GQ);
-    if (PF && PC.att_ver == 2 && 64 % GQ) DIE("BONSAI_PF_ATT=2: tiled prefill attention needs 64 %% (H / KV) == 0 (H / KV = %u)", GQ);
+    if (PF && PC.att_ver >= 2 && 64 % GQ) DIE("BONSAI_PF_ATT=%u: tiled prefill attention needs 64 %% (H / KV) == 0 (H / KV = %u)", PC.att_ver, GQ);
+    if (PF && PC.att_ver > 3) DIE("BONSAI_PF_ATT=%u: 1, 2 or 3", PC.att_ver);
     if (IP && !FUSE_DELTA) DIE("BONSAI_FUSE_DELTA=0: the one-slot state (BONSAI_SV_RING=1) uses the fused kernel");
     { const char *g = getenv("BONSAI_SV_GEMV"); if (g && *g) { if (strcmp(g, "hb")) DIE("BONSAI_SV_GEMV=%s: only hb", g); if (WT == PTQ1_TYPE) DIE("BONSAI_SV_GEMV=hb: Q2_0 only"); SV_HB = 1; } }
     if (getenv("BONSAI_SV_PROFILE") && atoi(getenv("BONSAI_SV_PROFILE"))) sv_n = 0;
     printf("[serve] tuning: prep %s, conv+DeltaNet %s, decode attention %s, prefill attention %s, trunk mat-vec %s, MTP draft head %s, MTP layer %s%s\n",
            SV_PREP == 3 ? "cols3" : "cols", FUSE_DELTA ? "fused" : "separate", SV_ATT == 2 ? "tiled" : "split",
-           PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", MTP_Q4 ? "Q4_0 (requantized)" : "Q8_0", sv_n >= 0 ? ", profiling on" : "");
+           PF && PC.att_ver == 3 ? "tiled, V staged" : PF && PC.att_ver == 2 ? "tiled" : "split", SV_HB ? "hb (half block per lane)" : "default", MTP_PICK ? "picked column" : "all columns", MTP_Q4 ? "Q4_0 (requantized)" : "Q8_0", sv_n >= 0 ? ", profiling on" : "");
     // checkpoints: default 4 (Q2_0, ~53 MB each for 9B); PTQ1_0 0 (150 MiB each for 27B: the live cache still
     // continues a conversation, only switching between conversations reprocesses the prompt)
     int nck_min = WT == PTQ1_TYPE ? 0 : 1;

@@ -77,7 +77,7 @@ static void emit_att(void *unused) {
     P_u32(&p, H); P_u32(&p, KVH); P_u32(&p, A_T); P_u32(&p, NS);
     if (A_fl) {
         u32 MR = A_T > 4 ? 64 : 16, ng = (A_T * G + MR - 1) / MR;
-        char k[32]; snprintf(k, sizeof k, "k_attn_fl%u%s", MR, A_kv16 ? "_h" : "");
+        char k[32]; snprintf(k, sizeof k, "k_attn_fl%u%s%s", MR, A_fl == 2 ? "v" : "", A_kv16 ? "_h" : "");   // A_fl 2: V staged (64 rows only)
         L(k, KVH, NS * ng, 256, &p);
     } else {
         u32 cpg = 16 / G, ng = (A_T + cpg - 1) / cpg;
@@ -115,6 +115,13 @@ static int test_attention(int reps) {
             ok &= good;
             printf("%s attention %s T %2u pos %5u: split %8.1f us  tiled %8.1f us  (%.2fx)  worst diff %.1e of max |out| %.3f%s\n",
                    good ? "PASS" : "FAIL", kv16 ? "fp16 KV" : "fp32 KV", A_T, cs[i].pos, t1 * 1e6, t2 * 1e6, t1 / t2, worst, mx, nan ? "  NON-FINITE" : "");
+            if (A_T > 4) {   // BONSAI_PF_ATT=3: V staged in shared memory, must be bit-identical to the tiled kernel
+                A_fl = 2; double t3 = timed(reps, emit_att, 0); get(o1, A_out, (u64)A_T * H * HD * 4);
+                int same = !memcmp(o1, o2, (u64)A_T * H * HD * 4);
+                ok &= same;
+                printf("%s attention %s T %2u pos %5u: tiled %8.1f us  V-staged %8.1f us  (%.2fx)  %s\n", same ? "PASS" : "FAIL",
+                       kv16 ? "fp16 KV" : "fp32 KV", A_T, cs[i].pos, t2 * 1e6, t3 * 1e6, t2 / t3, same ? "bit-identical" : "OUTPUT DIFFERS");
+            }
         }
     return ok;
 }

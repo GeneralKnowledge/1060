@@ -12,7 +12,7 @@ Toggles (bonsai_serve.c, old path kept):
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
 B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
 C profiles (PROF after 2K and 8K prompts, new and old),
-D prefill DeltaNet v4 vs v2 (BONSAI_PF_DELTA=4, bit-identical by construction): TTFT A/B.
+D prefill DeltaNet v4 (default) vs v2 (BONSAI_PF_DELTA=2, bit-identical by construction): TTFT A/B.
 """
 import argparse
 import os
@@ -24,9 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import serve_check as sc  # noqa: E402
 
-OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
-NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "3", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
-TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
+OLD = {"BONSAI_PF_DELTA": "2", "BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
+NEW = {"BONSAI_PF_DELTA": "4", "BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "3", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
+TOGGLE_NAMES = {"BONSAI_PF_DELTA": "prefill DeltaNet v4", "BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
                 "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention",
                 "BONSAI_MTP_PICK": "MTP draft head on the picked column", "BONSAI_MTP_Q4": "MTP layer Q4"}
 
@@ -170,7 +170,7 @@ def main():
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
-        cfgs.append(("prefill DeltaNet v4 (PF_DELTA=4, on defaults)", dict(NEW, BONSAI_PF_DELTA="4"), "new"))   # bit-identical by construction
+        cfgs.append(("prefill DeltaNet v2 (PF_DELTA=2, on defaults)", dict(NEW, BONSAI_PF_DELTA="2"), "new"))   # bit-identical by construction
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -291,13 +291,13 @@ def main():
         print(f"== V. prefill attention V staged vs defaults, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
         ab_rounds(a, {"old": dict(NEW, BONSAI_PF_ATT="2"), "new": NEW}, plens, vprompts, P, summary, label="attention V staged: ")
 
-    if "D" in a.phases:   # prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs v2 (default): TTFT, decode unaffected
+    if "D" in a.phases:   # prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4, default) vs v2: TTFT, decode unaffected
         dlens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
         dprompts = {2048: LP}
         for n in dlens[1:]:
             dprompts[n] = notes_prompt(a.model, n)
         print(f"== D. prefill DeltaNet v4 vs v2, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
-        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_DELTA="4")}, dlens, dprompts, P, summary, label="prefill DeltaNet v4: ")
+        ab_rounds(a, {"old": dict(NEW, BONSAI_PF_DELTA="2"), "new": NEW}, dlens, dprompts, P, summary, label="prefill DeltaNet v4: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

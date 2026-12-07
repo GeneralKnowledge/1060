@@ -190,6 +190,27 @@ removed. What is left for this GEMM is lossy: coarser activation scales (parked 
 The q2_bench FAIL in this run was the old GEMV check: fp32 outputs near zero after cancellation (e.g. 2.4e-5 with an error of
 1.1e-7) measured against a 1e-3 floor came out at 1.0-1.1e-4. The check now measures the error against the sum of |block terms|.
 
+## Prefill DeltaNet v4 (run 11, default)
+
+`k_delta_pf2` (the old default) holds 92 registers x 512 threads per head, so one CTA fits per SM and the 9B's 32 heads run in
+4 waves (27B: 48 heads, 5), each repeating the state-free per-token work (beta / decay dots over D, q / k norms) before its
+serial token loop. v4 (`BONSAI_PF_DELTA=4`): `k_delta_pre4` does the state-free work for every head and token at once (a warp
+per head and 4 tokens, each weight loaded once for the 4), then `k_delta_pf4` runs one 256-thread CTA per head with 2 value
+columns per thread (113 registers, 2 CTAs per SM, 2 waves) and the gated RMSNorm after the loop. Every column keeps v2's float
+operations in v2's order, so it is bit-identical by construction.
+
+| check | result |
+|---|---|
+| tune_test test 4: outputs and state vs v2, 9B and 27B shapes, T 1 / 5 / 16, grouped 0 / 1 | 0 differ everywhere |
+| kernel time at T 16, 27B shape (48 heads), v2 / v3 / v4 | 410-421 / 444 / 206 µs (2.0x) |
+| kernel time at T 16, 9B shape, v2 / v4 | 1.81-1.88x (absolute times inflated: measured first, GPU clocks still ramping) |
+| prompt suite vs v2 (tune_check A) | 13 / 13 exact, MTP drafts 344 / 554 both |
+| TTFT 2K / 16K (tune_check D, interleaved, paired medians) | 7.20 -> 6.91 s (1.043x) / 65.40 -> 63.05 s (1.037x) |
+| decode short / after 2K / after 16K | 1.002x / 1.000x / 1.002x |
+
+Now the default in `bonsai_serve` and `bonsai_pascal` (`BONSAI_PF_DELTA=2` reverts). Agent mode keeps v2: its fused
+prefill + decode pass requires it.
+
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 
 This was one cold measurement per configuration, run old then new; decode was the median of 3. It agrees with the interleaved run to within 0.5%.

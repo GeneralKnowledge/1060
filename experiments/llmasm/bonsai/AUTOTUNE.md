@@ -60,7 +60,7 @@ cannot be silently left out of tuning again. Knobs the engine in this checkout d
 | `BONSAI_PF_WR` GEMM row groups | 4 | 1, 2 | prefill |
 | `BONSAI_PF_PREP_G` prep CTAs | 1 | 0, 2, 4 | prefill |
 | `BONSAI_PREP2` (prefill builder only) | 8 | 0 | prefill |
-| `BONSAI_PF_PREP`, `BONSAI_PF_DELTA` kernel versions | 3, 2 | 2; 1, 3 | prefill |
+| `BONSAI_PF_PREP`, `BONSAI_PF_DELTA` kernel versions | 3, 4 | 2; 2, 1, 3 | prefill |
 | `BONSAI_MTP_PICK` draft head on the picked column | 1 | 0 | decode (full mode) |
 | `BONSAI_SV_PREP`, `BONSAI_FUSE_DELTA`, `BONSAI_SV_ATT` decode kernels | 3, 1, 2 | 1, 0, 1 | decode (full mode) |
 | `BONSAI_SV_GEMV` half-block mat-vecs | off | hb | decode (full mode) |

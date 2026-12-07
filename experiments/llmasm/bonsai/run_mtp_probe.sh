@@ -46,7 +46,7 @@ for cfg in ours-plain ours-nd1 ours-nd2; do
   stop; gpu_wait >/dev/null
   case $cfg in
     ours-plain) python3 "$HERE/serve.py" --model "$MODEL" --profile off --ctx 32768 --port $PORT > "$OUT/server_$cfg.log" 2>&1 & SP=$! ;;
-    *)          python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd ${cfg#ours-nd} --profile off --ctx 32768 --port $PORT > "$OUT/server_$cfg.log" 2>&1 & SP=$! ;;
+    *)          BONSAI_ND_ADAPT=0 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd ${cfg#ours-nd} --profile off --ctx 32768 --port $PORT > "$OUT/server_$cfg.log" 2>&1 & SP=$! ;;
   esac
   if up; then python3 "$HERE/mtp_probe.py" ours --url $URL --label $cfg --model "$MODEL" --out "$J" ${SKIP_LONG:+--short-only} || FAILS=$((FAILS + 1))
   else echo "FAIL $cfg did not start"; tail -8 "$OUT/server_$cfg.log"; FAILS=$((FAILS + 1)); fi

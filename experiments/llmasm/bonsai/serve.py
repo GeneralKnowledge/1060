@@ -1431,7 +1431,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="Bonsai Q2_0 GGUF (trunk)")
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
-    ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2)")
+    ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2). Fixed only with BONSAI_ND_ADAPT=0: by default the engine picks 1 or 2 per pass")
     ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 32768)")
     ap.add_argument("--profile", default="auto", help="autotune.py profile: auto (this GPU + driver + model), off, or a path")
     ap.add_argument("--host", default="127.0.0.1", help="listen address (loopback by default: there is no authentication)")

@@ -31,8 +31,8 @@ for r in $(seq 1 $ROUNDS); do
     stop; gpu_wait >/dev/null
     log="$OUT/server_${cfg}_r$r.log"
     case $cfg in
-      ours-nd1)   python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx 32768 --port $PORT > "$log" 2>&1 & SP=$! ;;
-      ours-nd2)   python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd 2 --profile off --ctx 32768 --port $PORT > "$log" 2>&1 & SP=$! ;;
+      ours-nd1)   BONSAI_ND_ADAPT=0 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx 32768 --port $PORT > "$log" 2>&1 & SP=$! ;;
+      ours-nd2)   BONSAI_ND_ADAPT=0 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd 2 --profile off --ctx 32768 --port $PORT > "$log" 2>&1 & SP=$! ;;
       ours-adapt) BONSAI_ND_ADAPT=1 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd 2 --profile off --ctx 32768 --port $PORT > "$log" 2>&1 & SP=$! ;;
     esac
     if up; then

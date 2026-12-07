@@ -60,3 +60,23 @@ So for the setup that was benchmarked, nothing the fork did is missing from our 
 - Fork with `LLAMA_MTP_DRAFT_LOG=<file>`, n-max 3, on the table prompts: per-draft-step top-3 probabilities,
   to simulate gating thresholds offline against the actual accepted tokens (the fork's own tool for this).
 - Our server plain / ND1 / ND2 decode after 16K and 30K prompts (depth cutoff question).
+
+## Results (laptop, 2026-12-07)
+
+**Probe** (`run_mtp_probe.sh`, mtp_probe_runs/20261207T1328Z): plain / ND1 / ND2 tok/s: short 56.1 / 77.9 / 76.4; after 16K
+36.4 / 57.3 / 64.1; after 30K 28.4 / 45.3 / 52.2 (the long prompts were very predictable, ~100% acceptance). Pass ms
+T1 17.82, T2 23.48, T3 32.32. Fork draft top-1 p >= 0.9 was right every time at all three depths. The simulated
+confidence gate (+7.5%) ignored the cost of computing the extra drafts; with it, ~0-3%, so it was not built.
+
+**Adaptive drafts** (`BONSAI_ND_ADAPT`, default since 2026-12-07; 0 = fixed `BONSAI_ND`): 1 or 2 drafts per pass,
+chosen from an acceptance EMA and the measured 2- / 3-column pass times. A/B (`run_mtp_ab.sh`, 3 rounds,
+mtp_ab_runs/20261207T1501Z), tok/s and vs fixed ND1:
+
+| prompts | ND1 | adaptive | ND2 |
+|---|---|---|---|
+| 4 short table prompts | 77.8 | 78.6 (1.010x) | 76.4 (0.982x) |
+| after 8K | 66.8 | 73.8 (1.106x) | 74.4 (1.114x) |
+| after 16K | 57.3 | 63.7 (1.111x) | 64.2 (1.121x) |
+
+Texts: adaptive 18/18 and ND2 18/18 identical to ND1. (v1 with fixed thresholds: 1.013x / 1.039x; its "2 differing
+texts" were different prompts, a bench bug fixed in 007357b.)

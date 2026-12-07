@@ -13,7 +13,7 @@
 //                               "W" (all candidates) or "X" (stop now)
 //   RESET, QUIT
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
-// BONSAI_ND=1|2 drafts per pass (default 2), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
+// BONSAI_ND=1|2 drafts per pass (default 2; only with BONSAI_ND_ADAPT=0, else 1 or 2 per pass adaptively), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
 // BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
 // BONSAI_AGENTS=N (1..4, opt-in): several conversations in lockstep over one weight read, own protocol (multi_agent.h),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
@@ -421,7 +421,7 @@ static void emit_tail(u32 Tc, int chain);
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
 static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
-// BONSAI_ND_ADAPT=1 (greedy passes, needs ND 2): each pass runs 1 or 2 drafts, picked by the host from the recent draft
+// BONSAI_ND_ADAPT=1 (default with MTP, not 27B one-slot; greedy passes): each pass runs 1 or 2 drafts, picked by the host from the recent draft
 // acceptance a (an EMA of "draft accepted, given the earlier drafts were", kept across requests) and the measured
 // wall time of 2- and 3-column passes (EMAs; a 2-column time also rescales the 3-column estimate, so the ratio follows
 // the context depth): 2 drafts when (1 + a + a^2) / t3 beats (1 + a) / t2 by 2% (hysteresis), 1 when it loses by 2%.
@@ -937,7 +937,7 @@ int main(int argc, char **argv) {
     PBMEM = nvp_vram_mapped(4u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (4u << 20) / 4);
     {   // agent mode (multi_agent.h) holds up to 16 prefill passes + 21 lockstep passes + room for a fused pass built
         // at run time: 24 MiB of QMDs
-        u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_ND_ADAPT") && atoi(getenv("BONSAI_ND_ADAPT")) ? 12u << 20 : 8u << 20;
+        u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_MTP") && *getenv("BONSAI_MTP") ? 12u << 20 : 8u << 20;   // MTP: adaptive drafts (default) prebuild extra pass shapes
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -1007,10 +1007,15 @@ int main(int argc, char **argv) {
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;
-    ND_ADAPT = MTP ? opt_env("BONSAI_ND_ADAPT", 0) : 0;
+    // adaptive drafts: default since the 2026-12-07 A/B (mtp_ab_runs/20261207T1501Z, 3 rounds, 18/18 texts identical to
+    // ND 1): vs fixed ND 1, short prompts 1.010x, after 8K 1.106x, after 16K 1.111x (fixed ND 2: 0.982x / 1.114x / 1.121x).
+    // It replaces the fixed draft count, so BONSAI_ND is ignored while it is on (greedy passes adapt; host-sampled passes
+    // run 2 drafts). BONSAI_ND_ADAPT=0 reverts to fixed BONSAI_ND drafts. Not on the 27B one-slot path (PM).
+    ND_ADAPT = MTP && !PM ? opt_env("BONSAI_ND_ADAPT", 1) : 0;
     if (ND_ADAPT) {
-        if (ND != 2 || PM) DIE("BONSAI_ND_ADAPT=1: needs BONSAI_ND=2 and the multi-slot ring (not the 27B one-slot path)");
-        printf("[serve] adaptive drafts: 1 or 2 per pass from acceptance and measured pass times\n");
+        if (PM) DIE("BONSAI_ND_ADAPT=1: not on the 27B one-slot MTP path");
+        ND = 2; T = 3;
+        printf("[serve] adaptive drafts: 1 or 2 per pass from acceptance and measured pass times (BONSAI_ND_ADAPT=0: fixed BONSAI_ND)\n");
     }
     if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
     OUTD = OUT;

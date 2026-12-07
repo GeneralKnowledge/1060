@@ -89,6 +89,8 @@ if NA:   # throughput mode (multi_agent.h protocol): lockstep passes over the ag
             elif f[0] == "ASTOP":
                 a = int(f[1])
                 if ag[a]["state"] >= 2: finish(a, "stop")
+            elif f[0] == "AKV":   # pool_pressure.py dry runs
+                w(f"OK kv {sum(1 for x in ag if x['state'] != 2) * 8} {NA * 8} 0 0")
             elif f[0] == "QUIT": sys.exit(0)
             else: w("ERR unknown")
             continue

@@ -848,6 +848,7 @@ def main():
         T.ctx = int(prof.get("ctx") or 32768)
         agents = tune_agents(T, a, P, {k: str(v) for k, v in (prof.get("env") or {}).items()})
         prof["throughput"], prof["modes"] = agents, modes_of(T.ctx, prof.get("env") or {}, agents)
+        prof["new_knobs"], prof["absent_knobs"] = new_knobs, absent   # the old list was from the full run's engine
         prof["modes_updated_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         prof["modes_engine_git"] = git
         for p in (ppath, os.path.join(out, "profile.json")):

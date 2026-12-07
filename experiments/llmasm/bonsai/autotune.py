@@ -838,7 +838,7 @@ def main():
     ap.add_argument("--paged-configs", default="16:16384,16:8192,8:32768",
                     help="agents:context pairs the throughput/modes stage also tries with paged K/V (BONSAI_AGENT_PAGED=1; '' = none). "
                          "If one does not start, it is retried without checkpoints, then without the prefix cache")
-    ap.add_argument("--join-variants", default="BONSAI_AGENT_CHUNK_MS=300",
+    ap.add_argument("--join-variants", default="BONSAI_AGENT_FUSE=0",
                     help="join-scheduler settings also tried (comma list of K=V+K=V) for configs that meet the capacity rule; '' = none")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")

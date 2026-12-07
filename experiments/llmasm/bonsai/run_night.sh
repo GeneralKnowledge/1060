@@ -23,7 +23,9 @@
 #             untouched): agent counts 1,2,3,4,8,16 + join test -> single / throughput / interactive modes  (~15-20 min)
 #   join      run_join.sh: 16 agents, joins under load, prefill chunk 16-128 each/fifo + fused (multi-agent thread) (~15-20 min)
 #   fuse      run_fuse.sh: fused prefill+decode passes (BONSAI_AGENT_FUSE=1) (multi-agent thread)         (~10-15 min)
-#   (PARTS="join fuse modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
+#   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
+#   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
+#   (PARTS="join prof prefix fuse modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
 #   matvec27  run_matvec27.sh: 27B ternary mat-vec k_ptq1d_* (BONSAI_PTQ1_DYN=1) bench + serve checks, ~/k6/out (~12 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail
@@ -85,6 +87,8 @@ for p in $PARTS; do
     modes)    part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm ${MODES_AGENT_ENV:+--agent-env $MODES_AGENT_ENV}" bash ./run_autotune.sh ;;
     join)     part join 30 bash ./run_join.sh ;;
     fuse)     part fuse 25 bash ./run_fuse.sh ;;
+    prof)     part prof 35 bash ./run_prof.sh ;;
+    prefix)   part prefix 35 bash ./run_prefix.sh ;;
     matvec27) part matvec27 25 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_matvec27.sh ;;
     *) echo "unknown part $p"; SUM+=("$p: unknown part") ;;
   esac
@@ -106,6 +110,8 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- join (tail 40 -> multi-agent thread)"; tail -40 "$OUT/join.log" 2>/dev/null
+  echo; echo "-- prof (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prof.log" 2>/dev/null
+  echo; echo "-- prefix (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prefix.log" 2>/dev/null
   echo; echo "-- fuse (tail 40 -> multi-agent thread)"; tail -40 "$OUT/fuse.log" 2>/dev/null
   echo; echo "-- matvec27 (tail 80 -> 27B thread)"; tail -80 "$OUT/matvec27.log" 2>/dev/null
   echo; echo "-- paged (tail 80 -> multi-agent thread)"; tail -80 "$OUT/paged.log" 2>/dev/null

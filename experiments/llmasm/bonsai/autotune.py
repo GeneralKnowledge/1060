@@ -116,7 +116,7 @@ NOT_TUNED = {
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
-    "BONSAI_PF_SCALE": "LOSSY prefill activation scales (user rule: only with proven quality)", "BONSAI_PF_SCALE_GEMM32": "LOSSY scale experiment",
+    "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)", "BONSAI_PF_SCALE": "LOSSY prefill activation scales (user rule: only with proven quality)", "BONSAI_PF_SCALE_GEMM32": "LOSSY scale experiment",
     "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
 }
 
@@ -781,12 +781,14 @@ def tune_agents(T, a, P, env):
     # (per-agent rate), a newcomer starts quickly (join TTFT) and running conversations do not freeze for long
     def inter_ok(r):
         j = r.get("join") or {}
+        if r.get("pool_tokens") and r["pool_tokens"] // r["agents"] < a.min_agent_ctx:
+            return False   # paged K/V: when every conversation is long at once, each must still get min_agent_ctx (pool_pressure.py S1)
         return (r["agents"] > 1 and r.get("per_agent_tok_s", 0) >= a.min_agent_rate and j.get("join_ttft_s") is not None
                 and j["join_ttft_s"] <= a.max_join_ttft and j.get("max_gap_s") is not None and j["max_gap_s"] <= a.max_freeze)
     inter = [r for r in good if inter_ok(r)]
     ibest = pick(inter)
     res["interactive"] = ibest
-    res["interactive_rule"] = {"min_agent_rate": a.min_agent_rate, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
+    res["interactive_rule"] = {"min_agent_rate": a.min_agent_rate, "paged_pool_share_min": a.min_agent_ctx, "max_join_ttft_s": a.max_join_ttft, "max_freeze_s": a.max_freeze,
                                "join_prompt_tokens": max(256, a.min_agent_ctx // 2)}
     for r in table:
         log(f"  {r['agents']} agents x {r['ctx_per_agent']} ({r['kv']}{', pool ' + str(r['pool_tokens']) + ' tokens' if r.get('pool_tokens') else ''}): total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "

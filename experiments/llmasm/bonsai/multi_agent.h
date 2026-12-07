@@ -55,6 +55,8 @@
 // BONSAI_AGENT_CHUNK_MS (150 since 2026-12-07: adaptive prefill budget per iteration while agents generate; 0 = fixed chunks),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
 // BONSAI_AGENT_FIFO (1 since 2026-12-07; 0 = each; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
+// BONSAI_AGENT_SRF (0; <tokens> = joiners with at most that many prompt tokens left go first, fewest first; the oldest joiner still
+// gets one prefill pass per iteration),
 // BONSAI_AGENT_FUSE (1, default since 2026-12-07; 0 = off; 1 = a joining agent's prompt shares the generating agents' passes: chunks of 16 - w
 // prompt tokens in the same 16-column GEMM pass; command AFUSE [0|1] -> "OK fuse on passes tokens ms"),
 // BONSAI_AGENT_PAGED (0; 1 = paged K/V: 32-position blocks from one pool, reserved per request, shared prefix blocks,
@@ -144,6 +146,11 @@ static u32 MA_CHUNK = 16; static int MA_FIFO;
 // passes between two lockstep passes are as many as fit <ms> by the running estimate of a prefill pass (at least
 // one); with nobody generating, every joiner gets MA_CHUNK as usual. Scheduling only, same ids.
 static double MA_CHUNK_MS, pf_ms_ema;
+// short prompts first (BONSAI_AGENT_SRF=<tokens>, 0 = off, opt-in 2026-12-07): oldest-first lets one long prompt
+// (a 26K-token join) hold every short joiner behind it for its whole prefill (pool_pressure.py S2: short TTFT
+// ~130 s). With SRF, a joiner with <= <tokens> prompt tokens left goes first (fewest left first, then oldest); the
+// oldest joiner still gets one prefill pass per iteration, so a long prompt keeps moving. Scheduling only.
+static u32 MA_SRF;
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -532,6 +539,19 @@ static int ma_needs_pf(const agent_t *A) {
     return PF && A->state == 2 && A->pos + PF + 1 <= A->np && !(A->save_at > A->pos && A->save_at < A->pos + PF)
         && !(A->ck_at > A->pos && A->ck_at < A->pos + PF);
 }
+// the next joiner to read (prefill) among those not in a fused window, other than `skip`: the oldest, or with
+// BONSAI_AGENT_SRF the one with the fewest prompt tokens left if that is <= MA_SRF. -1: none.
+static int ma_next_joiner(const agent_t *skip, int oldest_only) {
+    int o = -1, s = -1;
+    for (int a = 0; a < NA; a++) {
+        const agent_t *A = &AG[a];
+        if (A == skip || !ma_needs_pf(A) || A->wend) continue;
+        if (o < 0 || A->t0 < AG[o].t0) o = a;
+        u32 left = A->np - A->pos;
+        if (MA_SRF && left <= MA_SRF && (s < 0 || left < AG[s].np - AG[s].pos || (left == AG[s].np - AG[s].pos && A->t0 < AG[s].t0))) s = a;
+    }
+    return oldest_only || s < 0 ? o : s;
+}
 // in-place state layout: prefill passes update conv slot 0, decode reads/writes the slot of the position's
 // parity. At an odd position (a continued conversation, or after lockstep prompt tokens) the conv state is in
 // slot 1: copy it to slot 0 for the pass and back afterwards (PF is even, so the parity stays odd).
@@ -845,6 +865,7 @@ static int ma_main(void) {
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
     MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 150);   // 0 = fixed chunks (BONSAI_AGENT_CHUNK)
+    MA_SRF = opt_env("BONSAI_AGENT_SRF", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 1);   // fifo default with the fused + 150 ms default (the measured config)
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
     if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) {
@@ -993,8 +1014,12 @@ static int ma_main(void) {
         for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
         int fused = 0;
         {   // fused passes (MA_FUSE); an agent inside a fused window (wend) always finishes it with fused passes
-            agent_t *P = NULL; int pa = -1;   // the prompt that waited longest
+            agent_t *P = NULL; int pa = -1;   // the prompt that waited longest (SRF: a short one first); a window in progress wins
             for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a]) && (AG[a].wend || MA_FUSE) && (!P || AG[a].t0 < P->t0)) { P = &AG[a]; pa = a; }
+            if (MA_SRF && MA_FUSE && P && !P->wend) {
+                int wa = -1; for (int a = 0; a < NA; a++) if (AG[a].wend && ma_needs_pf(&AG[a])) wa = a;
+                if (wa < 0) { int s = ma_next_joiner(NULL, 0); if (s >= 0) { P = &AG[s]; pa = s; } }
+            }
             if (P && (P->wend || (w >= 1 && w <= 14))) {
                 int f = w <= 14 ? w : 0;   // too wide to share a pass: finish the window on its own
                 ma_fused_pass(ag, f, P, pa);
@@ -1004,9 +1029,15 @@ static int ma_main(void) {
             // prefill passes worth <ms> per iteration, so a queue of joiners does not wait for one at a time
             if (fused && MA_CHUNK_MS > 0) {
                 u32 budget = pf_ms_ema > 0 ? (u32)(MA_CHUNK_MS / pf_ms_ema) : 1; if (!budget) budget = 1;
+                if (MA_SRF) {   // the oldest other joiner keeps moving: one pass, then the short ones
+                    int o = ma_next_joiner(P, 1);
+                    if (o >= 0 && o != ma_next_joiner(P, 0)) {
+                        double t = now_s(); ma_pf_pass(&AG[o], o); t = (now_s() - t) * 1e3;
+                        pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t; budget = budget > 1 ? budget - 1 : 1;
+                    }
+                }
                 while (budget) {
-                    int o = -1;
-                    for (int a = 0; a < NA; a++) if (&AG[a] != P && ma_needs_pf(&AG[a]) && !AG[a].wend && (o < 0 || AG[a].t0 < AG[o].t0)) o = a;
+                    int o = ma_next_joiner(P, 0);
                     if (o < 0) break;
                     while (budget && ma_needs_pf(&AG[o]) && !AG[o].wend) {
                         double t = now_s(); ma_pf_pass(&AG[o], o); t = (now_s() - t) * 1e3;
@@ -1016,8 +1047,12 @@ static int ma_main(void) {
             }
         }
         if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
-            int pf1 = -1;   // fifo: the prompt that waited longest
-            if (MA_FIFO) for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a]) && !AG[a].wend && (pf1 < 0 || AG[a].t0 < AG[pf1].t0)) pf1 = a;
+            int pf1 = -1;   // fifo: the prompt that waited longest (SRF: a short one first, the oldest gets one pass too)
+            if (MA_FIFO) pf1 = ma_next_joiner(NULL, 0);
+            if (MA_FIFO && MA_SRF) {
+                int o = ma_next_joiner(NULL, 1);
+                if (o >= 0 && o != pf1) { double t = now_s(); ma_pf_pass(&AG[o], o); t = (now_s() - t) * 1e3; pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t; }
+            }
             u32 per = MA_CHUNK / (PF ? PF : 1), budget = 0;   // budget: adaptive, prefill passes left this iteration
             if (MA_CHUNK_MS > 0 && w) { budget = pf_ms_ema > 0 ? (u32)(MA_CHUNK_MS / pf_ms_ema) : 1; if (!budget) budget = 1; per = budget; }
             for (int a = 0; a < NA; a++) {

@@ -9,7 +9,7 @@ Endpoints: POST /v1/chat/completions (stream or not; temperature/top_p/top_k/min
 response_format json_schema / json_object, chat_template_kwargs.enable_thinking), GET /v1/models, GET /health,
 and llama-server style helpers POST /tokenize, /detokenize, /apply-template (used by the tests).
 One request at a time (one slot); a request reuses the longest token prefix still cached by the engine.
-Throughput mode (--agents N, 1..4, opt-in): N requests run at once, decoded together over one copy of the
+Throughput mode (--agents N, 1..16, opt-in): N requests run at once, decoded together over one copy of the
 weights (no MTP). Each request takes a free agent (preferring the one whose last conversation it continues, so
 only the new tokens are processed); system prompts are snapshotted in a shared prefix cache. Judge it by total
 tok/s across requests: one request alone is as fast as the default path without MTP.
@@ -730,6 +730,7 @@ class AgentEngine:
         env.pop("BONSAI_MTP", None)
         env["BONSAI_AGENTS"] = str(self.args.agents)
         env["BONSAI_AGENT_CTX"] = str(self.args.agent_ctx)
+        env["BONSAI_AGENT_MARGIN_MB"] = str(self.args.vram_margin_mb)   # admission: the engine refuses a plan that leaves less free
         cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.agent_ctx)]
         log(f"starting engine in throughput mode ({self.args.agents} agents, context {self.args.agent_ctx} each):", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
@@ -737,8 +738,9 @@ class AgentEngine:
         while True:
             ln = self.out.readline()
             if not ln:
-                raise EngineError(f"engine exited while starting (code {self.proc.poll()}): too many agents or too long a context "
-                                  "for the free VRAM? Try fewer --agents or a smaller --agent-ctx")
+                code = self.proc.wait()
+                raise EngineError(f"engine exited while starting (code {code})" + (": admission refused, the agents do not fit the free VRAM "
+                                  "(the engine log line above says how many fit); use fewer --agents or a smaller --agent-ctx" if code == 3 else ""))
             ln = ln.decode("utf-8", "replace").rstrip("\n")
             if ln.startswith("["):
                 log("engine:", ln)
@@ -1403,15 +1405,15 @@ def main():
     ap.add_argument("--max-body-mb", type=float, default=16, help="largest request body accepted (HTTP 413 above it)")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
-    ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..4) conversations decoded together on one copy of "
+    ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..16) conversations decoded together on one copy of "
                     "the weights (no MTP; judge by total tok/s). 0 (default): one conversation at a time, MTP if --mtp")
     ap.add_argument("--agent-ctx", type=int, default=8192, help="throughput mode: context per agent (all reserved at start)")
     ap.add_argument("--agent-queue", type=int, default=64, help="throughput mode: requests that may wait for a free agent (more: HTTP 503)")
-    ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: warn when less VRAM than this is free after start")
+    ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()
     apply_profile(args)
-    if args.agents and not 1 <= args.agents <= 4:
-        ap.error("--agents: 1..4")
+    if args.agents and not 1 <= args.agents <= 16:
+        ap.error("--agents: 1..16")
     if args.agents and args.mtp:
         log("throughput mode: --mtp ignored (MTP is off with several agents)")
     app = Server(args)

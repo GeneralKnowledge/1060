@@ -124,14 +124,14 @@ __device__ __forceinline__ void kv_ld8(const __half *p, float *o) {
 #define FL_DK 32      // head dims per staged slice
 template <typename KT, int MR>
 __device__ __forceinline__ void attn_fl(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc,
-                                        int H, int KV, int T, int NS) {
+                                        int H, int KV, int T, int NS, unsigned by) {   // by: blockIdx.y (split s + column group)
     const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8;
     __shared__ __align__(16) float sQ[MR][FL_DK + 4];
     __shared__ __align__(16) float sK[FL_PT][FL_DK + 4];
     __shared__ float sS[MR][FL_PT + 1];
     __shared__ float sM[MR], sL[MR], sC[MR];
-    int kvh = blockIdx.x, s = blockIdx.y % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
-    int G = H / KV, cpg = MR / G, cb = (blockIdx.y / NS) * cpg;
+    int kvh = blockIdx.x, s = by % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int G = H / KV, cpg = MR / G, cb = (by / NS) * cpg;
     if (cb >= T) return;
     int ncg = min(cpg, T - cb) * G;            // query rows in use: row r = local column r / G, head kvh * G + r % G
     int pos = st->pos + cb, j0 = s * ATT_S;   // local column c is at position pos + c
@@ -251,7 +251,7 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
 #define ATTN_FL(NAME, KT, MR) \
 extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc, \
                                                       int H, int KV, int T, int NS) \
-{ attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS); }
+{ attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
 ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
 

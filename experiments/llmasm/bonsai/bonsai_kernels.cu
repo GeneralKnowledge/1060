@@ -755,10 +755,10 @@ __device__ __forceinline__ float4 kv_get4(const __half *p) {
 }
 template <typename KT>
 __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
-        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta) {
+        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta, int c) {   // c: column (blockIdx.y)
     __shared__ float buf[256], r32[32];
     const int HD = 256;
-    int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y;
+    int h = blockIdx.x, t = threadIdx.x;
     uint32_t pos = st->pos + c;
     qkv += (size_t)c * qkv_stride;
     bool isq = h < H;
@@ -786,10 +786,10 @@ __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, 
 }
 extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, float *kc, float *vc, int H, int KV, int n_rot, float eps, float theta)
-{ qk_rope_cols<float>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
+{ qk_rope_cols<float>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y); }
 extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_h(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta)
-{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta); }
+{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y); }
 
 // attention for query head blockIdx.x of column blockIdx.y over positions 0..pos+c, times sigmoid(gate)
 extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, const float *q, const float *qkv, int qkv_stride,

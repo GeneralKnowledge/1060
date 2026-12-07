@@ -108,6 +108,7 @@ NOT_TUNED = {
     "BONSAI_PREP_CHAIN": "opt-in decode prep chain, A/B in run_tune.sh phase P (lands in KNOBS if it wins)",
     "BONSAI_AGENT_CHUNK": "agent engine: prefill chunk per joiner (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_FIFO": "agent engine: chunk policy each/fifo (run_join.sh compares; pass via --agent-env)",
+    "BONSAI_AGENT_CHUNK_MS": "agent engine: adaptive prefill chunk budget (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",

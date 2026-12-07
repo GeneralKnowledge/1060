@@ -116,9 +116,11 @@ int main(int argc, char **argv) {
         }
         // ---- exact CPU reference from the GPU's own activation (every row, or every 7th for big tensors) ----
         int step = rows > 65536 ? 7 : 1;
-        double *ref = calloc(rows, 8); double fp_err = 0, fp_norm = 0;
+        // refa: sum of |block terms|, the scale of fp32 accumulation error (an output near zero after cancellation
+        // has an error of ~1e-7 of the terms, which a floor of 1e-3 on |ref| flagged at 1.1e-4: run 2026-12-07 06:00Z)
+        double *ref = calloc(rows, 8), *refa = calloc(rows, 8); double fp_err = 0, fp_norm = 0;
         for (u64 r = 0; r < rows; r += step) {
-            double acc = 0, accf = 0;
+            double acc = 0, accf = 0, acca = 0;
             for (u64 b = 0; b < nb; b++) {
                 const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
                 for (int h = 0; h < 2; h++) {
@@ -129,11 +131,12 @@ int main(int argc, char **argv) {
                         int q = xq[(e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
                         s += (long)c * q; sq += q; accf += (double)(c - 1) * dw * x[e];
                     }
-                    acc += (double)dw * xf[(b * 2 + h) * 2] * (double)s - (double)dw * xf[(b * 2 + h) * 2 + 1];
+                    double tm = (double)dw * xf[(b * 2 + h) * 2] * (double)s - (double)dw * xf[(b * 2 + h) * 2 + 1];
+                    acc += tm; acca += fabs(tm);
                     (void)sq;
                 }
             }
-            ref[r] = acc; fp_err += (acc - accf) * (acc - accf); fp_norm += accf * accf;
+            ref[r] = acc; refa[r] = acca; fp_err += (acc - accf) * (acc - accf); fp_norm += accf * accf;
         }
         double gb = (double)(qs_bytes + rows * nb * 2) / 1e9;
         printf("%-24s %6llu x %-6llu %7.1f MB  upload %.2f s  act-quant %s  (int8 act vs fp32: %.2f%% rel err)\n", t->name,
@@ -145,7 +148,7 @@ int main(int argc, char **argv) {
             launch(variants[v], gx, 128, &p); run_now(0, 5.0);
             gpu_read(y, Y, rows * 4);
             double worst = 0; u64 wr = 0;
-            for (u64 r = 0; r < rows; r += step) { double e = fabs(y[r] - ref[r]) / (1e-3 + fabs(ref[r])); if (e > worst) { worst = e; wr = r; } }
+            for (u64 r = 0; r < rows; r += step) { double e = fabs(y[r] - ref[r]) / (1e-30 + refa[r]); if (e > worst) { worst = e; wr = r; } }   // vs sum |terms|
             QP.used = 0;
             for (int i = 0; i < reps; i++) launch(variants[v], gx, 128, &p);
             double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
@@ -178,7 +181,7 @@ int main(int argc, char **argv) {
                 gpu_read(y, Y, (u64)NC * rows * 4);
                 double worst = 0;
                 for (int c = 0; c < NC; c++) for (u64 r = 0; r < rows; r += cstep) {
-                    double acc = 0;
+                    double acc = 0, acca = 0;
                     for (u64 b = 0; b < nb; b++) {
                         const u8 *blk = src + (r * nb + b) * 18; float dw = h2f(*(const uint16_t *)blk);
                         for (int h = 0; h < 2; h++) {
@@ -189,10 +192,11 @@ int main(int argc, char **argv) {
                                 sacc += (long)cc * cq[c * K + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2)];
                             }
                             const float *ff = cf + (c * (K / 32) + b * 2 + h) * 2;
-                            acc += (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                            double tm = (double)dw * ff[0] * (double)sacc - (double)dw * ff[1];
+                            acc += tm; acca += fabs(tm);
                         }
                     }
-                    double e = fabs(y[(u64)c * rows + r] - acc) / (1e-3 + fabs(acc)); if (e > worst) worst = e;
+                    double e = fabs(y[(u64)c * rows + r] - acc) / (1e-30 + acca); if (e > worst) worst = e;   // vs sum |terms|
                 }
                 QP.used = 0;
                 for (int i = 0; i < reps; i++) launch(cv[v], gx, 128, &p);
@@ -275,41 +279,6 @@ int main(int argc, char **argv) {
                 free(init);
             }
             (void)t16;
-            // ---- bit-identical GEMM variants (prefill linear part, tune thread 2026-12-07): every output of
-            // each variant must equal k_q2g16w4_{set,add}'s bit for bit (same K split and step order); timed
-            // interleaved with the baseline, median of GROUNDS rounds ----
-            if (getenv("GEMM_ID")) {
-                struct { const char *base, *k; int add, rpc; } iv[] = {
-                    {"k_q2g16w4_set", "k_q2g16w4i_set", 0, 256}, {"k_q2g16w4_set", "k_q2g16w4r1_set", 0, 128},
-                    {"k_q2g16w4_set", "k_q2g16w4r1i_set", 0, 128}, {"k_q2g16w4_add", "k_q2g16w4r1_add", 1, 128},
-                    {"k_q2g16w4_add", "k_q2g16w4r1i_add", 1, 128}};
-                int gr = getenv("GROUNDS") ? atoi(getenv("GROUNDS")) : 5; if (gr > 32) gr = 32;
-                float *yb = malloc((u64)16 * rows * 4), *yv = malloc((u64)16 * rows * 4), *init = malloc((u64)16 * rows * 4);
-                for (u64 i = 0; i < (u64)16 * rows; i++) init[i] = 0.25f * (float)((i % 13) - 6);
-                for (int v = 0; v < (int)(sizeof iv / sizeof *iv); v++) {
-                    params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, 16);
-                    u32 gb2 = (u32)((rows + 255) / 256), gv2 = (u32)((rows + iv[v].rpc - 1) / iv[v].rpc);
-                    copy_to_gpu(Y, init, (u64)16 * rows * 4); launch(iv[v].base, gb2, 256, &p); run_now(0, 5.0); gpu_read(yb, Y, (u64)16 * rows * 4);
-                    copy_to_gpu(Y, init, (u64)16 * rows * 4); launch(iv[v].k, gv2, 256, &p); run_now(0, 5.0); gpu_read(yv, Y, (u64)16 * rows * 4);
-                    u64 diff = 0; for (u64 i = 0; i < (u64)16 * rows; i++) diff += memcmp(&yb[i], &yv[i], 4) != 0;
-                    if (diff) all_ok = 0;
-                    double tb[32], tv[32], rt[32];
-                    for (int rd = 0; rd <= gr; rd++)   // round 0 untimed
-                        for (int o = 0; o < 2; o++) {
-                            int isv = (rd & 1) ? !o : o;
-                            QP.used = 0;
-                            for (int i = 0; i < reps; i++) launch(isv ? iv[v].k : iv[v].base, isv ? gv2 : gb2, 256, &p);
-                            double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
-                            if (rd) { if (isv) tv[rd - 1] = dt; else tb[rd - 1] = dt; }
-                        }
-                    for (int i = 0; i < gr; i++) rt[i] = tb[i] / tv[i];
-                    for (int i = 0; i < gr; i++) for (int j = i + 1; j < gr; j++) { if (rt[j] < rt[i]) { double t = rt[i]; rt[i] = rt[j]; rt[j] = t; }
-                        if (tb[j] < tb[i]) { double t = tb[i]; tb[i] = tb[j]; tb[j] = t; } if (tv[j] < tv[i]) { double t = tv[i]; tv[i] = tv[j]; tv[j] = t; } }
-                    printf("    GEMMID %-18s vs %-14s %s (%llu of %llu outputs differ)  %7.1f vs %7.1f us  %.3fx (min %.3f max %.3f)\n", iv[v].k, iv[v].base,
-                           diff ? "NOT IDENTICAL" : "bit-identical", (unsigned long long)diff, (unsigned long long)16 * rows, tv[gr / 2] * 1e6, tb[gr / 2] * 1e6, rt[gr / 2], rt[0], rt[gr - 1]);
-                }
-                free(yb); free(yv); free(init);
-            }
             free(gq); free(gf); free(gx); free(gref);
         }
         // ---- WIDTH=1: decode width sweep for several agents per weight read (multi_agent.h): the mat-vecs
@@ -377,7 +346,7 @@ int main(int argc, char **argv) {
             }
             free(wq); free(wf); free(wx);
         }
-        free(qs); free(dall); free(x); free(xq); free(xf); free(ref);
+        free(qs); free(dall); free(x); free(xq); free(xf); free(ref); free(refa);
     }
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");
     return all_ok ? 0 : 1;

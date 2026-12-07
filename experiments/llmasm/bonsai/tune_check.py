@@ -145,11 +145,10 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, G prefill GEMM variants vs defaults (TTFT), V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long)")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long)")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--prof-keys", default="new,old", help="phase C: which paths to profile (new, old)")
-    ap.add_argument("--gemm-vars", default="i,r1,r1i", help="phase G: BONSAI_PF_GEMM variants to A/B")
     ap.add_argument("--m-long", default="8000", help="phase M: prompt lengths besides 2048 (comma list, empty = 2K only)")
     ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
@@ -169,8 +168,6 @@ def main():
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
-        for v in ("i", "r1", "r1i"):   # prefill GEMM variants, bit-identical by construction
-            cfgs.append((f"prefill GEMM {v} (on defaults)", dict(NEW, BONSAI_PF_GEMM=v), "new"))
         cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
         if a.a_only:
             import re
@@ -283,15 +280,6 @@ def main():
             qprompts[n] = notes_prompt(a.model, n)
         print(f"== Q. MTP layer Q4 vs Q8, interleaved A/B: {a.rounds} rounds", flush=True)
         ab_rounds(a, {"old": dict(NEW, BONSAI_MTP_Q4="0"), "new": NEW}, qlens, qprompts, P, summary, label="MTP Q4: ")
-
-    if "G" in a.phases:   # prefill GEMM variants (BONSAI_PF_GEMM) vs defaults: TTFT at 2K + --m-long
-        glens = [2048] + [int(x) for x in a.m_long.split(",") if x.strip()]
-        gprompts = {2048: LP}
-        for n in glens[1:]:
-            gprompts[n] = notes_prompt(a.model, n)
-        for v in [x for x in a.gemm_vars.split(",") if x]:
-            print(f"== G. prefill GEMM {v} vs defaults, interleaved A/B: {a.rounds} rounds", flush=True)
-            ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_GEMM=v)}, glens, gprompts, P, summary, label=f"prefill GEMM {v}: ")
 
     if "V" in a.phases:   # prefill attention: V rows through shared memory (k_attn_fl64v*) vs defaults; long prompts matter
         plens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]

@@ -111,7 +111,6 @@ NOT_TUNED = {
     "BONSAI_AGENT_FOLLOW": "agent engine: shared system prompt in flight (default on; run_prefix.sh)",
     "BONSAI_AGENT_PROFILE": "agent engine: profiler (diagnostics, not speed)",
     "BONSAI_UPLOAD_PIPE": "27B load path (opt-in, run_start27.sh), not a speed knob for serving",
-    "BONSAI_PF_GEMM": "prefill GEMM variants (opt-in, A/B in run_tune.sh; lands in KNOBS if one wins)",
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",

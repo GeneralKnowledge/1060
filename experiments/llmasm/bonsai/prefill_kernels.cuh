@@ -21,9 +21,7 @@
 // changed little, so the loop is not issue bound): WR row groups per CTA. The 8 warps are WR groups of
 // KW = 8 / WR K-warps; each group owns 32 R rows, so the staged activation chunk feeds 32 R WR rows
 // instead of 32 R (activation bytes staged per weight byte: 1/WR). WR = 1 is v2.
-// ILP (tune thread, prefill linear part): the 8-dp4a chain per (row, column, 32-block) as two independent
-// chains of 4 joined by one exact integer add, so the sum (and every float op after it) is unchanged.
-template <int TT, int MODE, int R, int WR, bool ILP = false>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
+template <int TT, int MODE, int R, int WR>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
@@ -92,18 +90,9 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
                             for (int r = 0; r < R; r++) {
                                 // the dp4a chain starts at the bits of 1.5 * 2^23, so the int sum lands in the mantissa
                                 // (|sm| <= 32 * 3 * 128 < 2^22) and one exact FADD gives (float)sm: I2F is quarter rate
-                                int sm;
-                                if (ILP) {
-                                    int sa = __dp4a(m[r][0], x0.x, 0x4B400000), sb = __dp4a(m[r][4], x1.x, 0);
-                                    sa = __dp4a(m[r][1], x0.y, sa); sb = __dp4a(m[r][5], x1.y, sb);
-                                    sa = __dp4a(m[r][2], x0.z, sa); sb = __dp4a(m[r][6], x1.z, sb);
-                                    sa = __dp4a(m[r][3], x0.w, sa); sb = __dp4a(m[r][7], x1.w, sb);
-                                    sm = sa + sb;
-                                } else {
-                                sm = __dp4a(m[r][0], x0.x, 0x4B400000);
+                                int sm = __dp4a(m[r][0], x0.x, 0x4B400000);
                                 sm = __dp4a(m[r][1], x0.y, sm); sm = __dp4a(m[r][2], x0.z, sm); sm = __dp4a(m[r][3], x0.w, sm);
                                 sm = __dp4a(m[r][4], x1.x, sm); sm = __dp4a(m[r][5], x1.y, sm); sm = __dp4a(m[r][6], x1.z, sm); sm = __dp4a(m[r][7], x1.w, sm);
-                                }
                                 float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
                                 acc[r][c] = fmaf(dw[r][h >> 1], fmaf(f.x, fs, -f.y), acc[r][c]);
                             }
@@ -157,15 +146,9 @@ extern "C" __global__ void __launch_bounds__(256, MB) NAME(const uint4 *qs, cons
 GEMM_Q2V(k_q2g16w8r1_set, 16, 0, 1, 8, 1)      // R 1, no K split (256 rows per CTA)
 GEMM_Q2V(k_q2g32w4_set, 32, 0, 2, 4, 1)        // 32 columns per weight read (256 rows per CTA)
 GEMM_Q2V(k_q2g32w8r1_set, 32, 0, 1, 8, 1)      // 32 columns, R 1, no K split
-// tune thread, prefill linear part (2026-12-07): variants that keep g16w4's K split (KW 2) and step order, so
-// every output is bit-identical to k_q2g16w4_*: R 1 (128 rows per CTA, fewer registers, more CTAs per SM),
-// ILP (split dp4a chain), both. q2_bench checks bit-identity against k_q2g16w4_set and times them.
-#define GEMM_Q2I(NAME, MODE, R, ILP) \
-extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
-{ gemm_q2<16, MODE, R, 4, ILP>(qs, d, xq, xf, y, rows, K, nc); }
-GEMM_Q2I(k_q2g16w4i_set, 0, 2, true) GEMM_Q2I(k_q2g16w4i_add, 1, 2, true)
-GEMM_Q2I(k_q2g16w4r1_set, 0, 1, false) GEMM_Q2I(k_q2g16w4r1_add, 1, 1, false)
-GEMM_Q2I(k_q2g16w4r1i_set, 0, 1, true) GEMM_Q2I(k_q2g16w4r1i_add, 1, 1, true)
+// (removed 2026-12-07, tune thread) bit-identical variants of k_q2g16w4 keeping its K split and step order:
+// split dp4a chain 0.986-1.000x, R 1 (63 regs, 4 CTAs/SM) 0.89-0.97x, both 0.85-0.91x per kernel; TTFT 0.99x /
+// 0.89x / 0.86x. More occupancy and more ILP both lose: the loop is issue-bound (TUNE_RESULTS.md).
 
 // ---- prompt plumbing -------------------------------------------------------------------------
 // toks[c] = prompt[pos + c] for c < T (feeds k_embed_cols)

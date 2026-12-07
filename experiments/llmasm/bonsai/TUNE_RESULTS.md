@@ -16,6 +16,7 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 7 | 7ccb409, `PHASES=AQM A_ONLY='Q8\|Q4' M_LONG=8000` | tune_check PASS, no faults; q8_bench FAIL (bench bug, see below) | MTP layer mat-vecs, pick at 8K |
 | 8 | 5fa104c (night bundle), `PHASES=AP` | tune_check PASS | prep chain, activations via ld.global.cg |
 | 9 | 488a83a, `PHASES=AP` | tune_check PASS | prep chain fixed (L1 loads), with / without L2 prefetch |
+| 10 | 07105fe, `GEMM_ID=1 PHASES=AG` | tune_check PASS; q2_bench FAIL (old GEMV tolerance, see below) | prefill GEMM variants |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -167,6 +168,27 @@ CTA re-reads it per row group), and an L2 prefetch of the weights costs more tha
 noise, against a spin-wait on the GPU, so the toggle, its kernels and `nvp_no_wfi_next` were removed (keep-only-gains rule).
 The prep's share of decode is therefore not recoverable this way; a smaller Hadamard or a prep spread over more SMs would be
 the next things to try.
+
+## Prefill GEMM, bit-identical variants (run 10, removed)
+
+The linear part of prefill (3.381 ms per prompt token; ~101 s of a 30K prompt's 147 s) is ~85% `k_q2g16w4` GEMM. Identical
+output fixes each output's float operations and their order (K split in 2 warps, 128-weight steps in order, the per-32-block
+`fmaf(dw, fmaf(f.x, fs, -f.y), acc)`), so only scheduling, occupancy and the integer part could change. Variants, all checked
+bit-identical on every output (q2_bench `GEMM_ID`, 4 tensors) and 13/13 exact end to end:
+
+| variant | kernel speed (qkv / gate / down / attn_q) | TTFT 2K | TTFT 8K |
+|---|---|---|---|
+| split dp4a chain (2 chains of 4 + IADD) | 1.000 / 0.993 / 0.986 / 0.994x | 0.990x | 0.991x |
+| 1 row per lane (63 regs, 4 CTAs/SM instead of 2) | 0.94 / 0.89 / 0.90 / 0.94x | 0.891x | 0.895x |
+| both | 0.89 / 0.85 / 0.87 / 0.88x | 0.861x | 0.867x |
+
+Base `k_q2g16w4_set` at 16 columns: 296 / 332 / 362 / 238 µs (453-607 G dp4a/s). Doubling occupancy loses and one extra
+integer add per 8 dp4a loses: the loop is bound by instruction issue, not latency. Per 8 dp4a it also issues 1 FADD, 2 FFMA and
+~1.5 shared loads for the per-32 activation scales; those are fixed by the identical-output rule. All three variants were
+removed. What is left for this GEMM is lossy: coarser activation scales (parked by the user until a GSM8K/code quality check).
+
+The q2_bench FAIL in this run was the old GEMV check: fp32 outputs near zero after cancellation (e.g. 2.4e-5 with an error of
+1.1e-7) measured against a 1e-3 floor came out at 1.0-1.1e-4. The check now measures the error against the sum of |block terms|.
 
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 

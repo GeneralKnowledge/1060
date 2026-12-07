@@ -76,7 +76,8 @@ def cmd_ours(a):
     for i, p in enumerate(PROMPTS):
         r = one(a.url, p, GEN_SHORT, 600); r.update(depth="short", prompt=i); out.append(r)
     tok = serve.Tokenizer(serve.gguf_meta(a.model))
-    nonce = f"mtpprobe-{time.time_ns() % 1000003}"
+    # fixed per round (not per config): every configuration gets the same long prompt, so texts can be compared
+    nonce = f"mtpprobe-r{a.round}"
     for target in (() if a.short_only else [int(x) for x in a.long.split(",") if x]):
         notes = filler_text(tok, target, nonce)   # same nonce: the 30K text starts with the 16K text
         content = notes + "\n\nNow go through the notes in order and restate each one in a full sentence of your own."

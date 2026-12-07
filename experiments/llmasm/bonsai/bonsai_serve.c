@@ -422,11 +422,14 @@ static void emit_tail(u32 Tc, int chain);
 typedef struct { u32 a, b; } seg_t;
 static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // BONSAI_ND_ADAPT=1 (greedy passes, needs ND 2): each pass runs 1 or 2 drafts, picked by the host from the recent draft
-// acceptance (an EMA of "draft accepted, given the earlier drafts were"): 2 drafts while it is >= BONSAI_ND_HI
-// (default 0.85, the break-even of the measured T=2 / T=3 pass times, 23.5 / 32.3 ms), back to 1 below BONSAI_ND_LO
-// (0.78). The tail of a pass drafts for the next one, so the choice for pass p+1 is made before pass p is submitted.
+// acceptance a (an EMA of "draft accepted, given the earlier drafts were", kept across requests) and the measured
+// wall time of 2- and 3-column passes (EMAs; a 2-column time also rescales the 3-column estimate, so the ratio follows
+// the context depth): 2 drafts when (1 + a + a^2) / t3 beats (1 + a) / t2 by 2% (hysteresis), 1 when it loses by 2%.
+// Start: t2 23.5, t3 32.3 ms (laptop, short context; break-even a ~0.83). v1 (fixed thresholds 0.85 / 0.78, EMA reset
+// per request): A/B 2026-12-07 short 1.013x, 8K 1.039x vs ND 1 (ND 2: 0.982x / 1.073x).
+// The tail of a pass drafts for the next one, so the choice for pass p+1 is made before pass p is submitted.
 // Output identical by construction (the trunk verifies every draft); only the drafts tried per pass change.
-static int ND_ADAPT; static double NDA_HI = 0.85, NDA_LO = 0.78, NDA_EMA = 0.80, NDA_A = 0.125;
+static int ND_ADAPT; static double NDA_EMA = 0.80, NDA_A = 0.125, NDA_T2 = 23.5, NDA_T3 = 32.3;
 static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
@@ -713,14 +716,17 @@ static void cmd_gen(char *args) {
     // ND_ADAPT: this pass's column count, and whether its tail drafts a second token (= the next pass runs 3 columns).
     // The first decode pass has no real drafts yet (the prompt passes leave none), so it runs 2 columns.
     int ada = ND_ADAPT && mode == 'G'; u32 Tp = ada ? 2 : T; int want2 = 0;
-    if (ada) { NDA_EMA = 0.80; want2 = 0; }
+    if (ada) want2 = 0;
     for (;;) {
         if (live_n + Tp + 1 > MAXCTX) { reason = "length"; break; }
         u32 pb = live_n, rb = ring;
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
+        double tpass = 0;
         if (ada) {
+            double ta = now_s();
             sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); sem_submit_wait("decode pass");
+            tpass = (now_s() - ta) * 1e3;
         } else if (mode == 'G') {
             sub(S_TRUNK); sub(S_HEADG); sub(S_TAIL); sem_submit_wait("decode pass");
         } else {
@@ -774,8 +780,13 @@ static void cmd_gen(char *args) {
                 n_t3 += Tp == 3;
                 for (u32 c = 1; c < Tp && c <= k; c++) NDA_EMA += NDA_A * ((k > c ? 1.0 : 0.0) - NDA_EMA);
             }
+            if (pb >= np && tpass > 0) {   // pass time EMAs (a 2-column pass rescales the 3-column estimate too)
+                if (Tp == 2) { double n2 = NDA_T2 + 0.25 * (tpass - NDA_T2); NDA_T3 *= n2 / NDA_T2; NDA_T2 = n2; }
+                else NDA_T3 += 0.25 * (tpass - NDA_T3);
+            }
             Tp = want2 ? 3 : 2;   // the tail just run drafted for this many columns
-            if (!want2 && NDA_EMA >= NDA_HI) want2 = 1; else if (want2 && NDA_EMA < NDA_LO) want2 = 0;
+            double a = NDA_EMA, r1 = (1 + a) / NDA_T2, r2 = (1 + a + a * a) / NDA_T3;
+            want2 = want2 ? r2 > 0.98 * r1 : r2 > 1.02 * r1;
         }
         // generated tokens: column c's pick is the token at position pb + c + 1
         int o = snprintf(obuf, sizeof obuf, "T"); int stop = 0; u32 c_last = 0;
@@ -796,7 +807,7 @@ static void cmd_gen(char *args) {
     double t1 = now_s();
     if (!t_first) t_first = t1;
     // ms to the first token (prompt passes + first decode pass), then the rest
-    if (ada) printf("[serve] adaptive drafts: %u of %u passes with 2 drafts, acceptance EMA %.3f\n", n_t3, passes, NDA_EMA);
+    if (ada) printf("[serve] adaptive drafts: %u of %u passes with 2 drafts, acceptance EMA %.3f, pass ms t2 %.2f t3 %.2f\n", n_t3, passes, NDA_EMA, NDA_T2, NDA_T3);
     printf("DONE %u %s %u %.3f %.3f %u %u %u %u\n", ngen, reason, np - pre0, (t_first - t0) * 1e3, (t1 - t_first) * 1e3, passes, drafted, accepted, live_n);
     fflush(stdout);
 }
@@ -999,9 +1010,7 @@ int main(int argc, char **argv) {
     ND_ADAPT = MTP ? opt_env("BONSAI_ND_ADAPT", 0) : 0;
     if (ND_ADAPT) {
         if (ND != 2 || PM) DIE("BONSAI_ND_ADAPT=1: needs BONSAI_ND=2 and the multi-slot ring (not the 27B one-slot path)");
-        if (getenv("BONSAI_ND_HI")) NDA_HI = atof(getenv("BONSAI_ND_HI"));
-        if (getenv("BONSAI_ND_LO")) NDA_LO = atof(getenv("BONSAI_ND_LO"));
-        printf("[serve] adaptive drafts: 2 drafts while acceptance >= %.2f, 1 below %.2f\n", NDA_HI, NDA_LO);
+        printf("[serve] adaptive drafts: 1 or 2 per pass from acceptance and measured pass times\n");
     }
     if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
     OUTD = OUT;

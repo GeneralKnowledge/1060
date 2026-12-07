@@ -36,7 +36,7 @@ rm -rf "$T"; [ $ST = 0 ] || { echo "RESULT: FAIL (self-test)"; exit 1; }
 fi
 . "$HERE/gpu_wait.sh"; gpu_wait
 echo "== 1. build"
-gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
+[ -n "$NIGHT" ] || gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 if [ "${FROM_STEP:-0}" -lt 3 ]; then
 echo "== 2. multi_bench"
 timeout 1200 python3 "$HERE/multi_bench.py" --model "$MODEL" ${MTP:+--mtp "$MTP"} --gen "${GEN:-192}" --ctx "${CTX:-8192}" --ids-out "$OUT/ids_ring1.json"

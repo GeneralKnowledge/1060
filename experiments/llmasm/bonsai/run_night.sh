@@ -1,0 +1,74 @@
+#!/bin/bash
+# Tonight's laptop queue as ONE bundle (~85-100 min, GPU to itself, no sudo, no downloads): one checkout, one build,
+# one set of CPU self-tests, then each part with its own log, status and time limit (a failed or hung part does not
+# stop the next). Ends with one summary. Writes night_runs/<time>/{run.log,<part>.log,SUMMARY.txt}.
+#   scale     run_scale.sh: 8 and 16 agents (agent table + GEMM decode), ids vs alone, speed, VRAM   (~20-25 min)
+#   27b       run_serve27.sh STAGES="ref serve serve2": 27B in server mode                            (~10 min)
+#   tune      run_tune.sh SKIP_TEST=1 SKIP_Q2=1 PHASES=Q M_LONG=8000: Q4 MTP confirmation             (~12-15 min)
+#   stage1    run_multi.sh step 5 only: serve.py --agents 4 vs the default server                      (~20-25 min)
+#             (its step 2, multi_bench at 4 agents, is the same as scale's step 2, so it is skipped here)
+#   autotune  run_autotune.sh QUICK=1 EXTRA="--max-ctx 65536"                                           (~15 min)
+# Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
+set -o pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PARTS=${PARTS:-"scale 27b tune stage1 autotune"}
+OUT="$HERE/night_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
+exec > >(tee -a "$OUT/run.log") 2>&1
+START=$(date +%s); ts() { date -u +%H:%M:%SZ; }
+echo "== run_night.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) parts: $PARTS out $OUT"
+nvidia-smi --query-gpu=name,driver_version,memory.used,power.limit,temperature.gpu --format=csv,noheader
+export NIGHT=1   # the part scripts skip their own builds and self-tests
+
+echo; echo "===== [$(ts)] build (once)"
+CF="-O2 -Wall -Wno-unused-function"
+B=0; for p in bonsai_serve bonsai_pascal q2_bench q8_bench tune_test; do gcc $CF -o "$HERE/$p" "$HERE/$p.c" -lm || { echo "build $p FAILED"; B=1; }; done
+[ $B = 0 ] || { echo "RESULT: FAIL (build)"; exit 1; }
+echo; echo "===== [$(ts)] CPU self-tests (once)"
+T=$(mktemp -d); python3 "$HERE/serve_selftest/make_gguf.py" "$T/tiny.gguf" >/dev/null; ST=0
+bash "$HERE/serve_selftest/run.sh" | tail -1 | sed 's/^/selftest serve.py: /' || ST=1
+AGENTS=4 PORT=8318 bash "$HERE/serve_selftest/run.sh" | grep -E "^(FAIL|ALL|SOME)" | sed 's/^/selftest serve.py --agents 4: /' || ST=1
+python3 "$HERE/multi_bench.py" --model "$T/tiny.gguf" --engine "python3 $HERE/serve_selftest/fake_agents.py" --gen 64 | grep RESULT | sed 's/^/selftest multi_bench: /' || ST=1
+SPLIT_OUT=$(FAKE_SPLIT=1 python3 "$HERE/multi_bench.py" --model "$T/tiny.gguf" --engine "python3 $HERE/serve_selftest/fake_agents.py" --gen 64 --skip-stock 2>&1)
+echo "$SPLIT_OUT" | grep -q "RESULT: FAIL" && echo "selftest multi_bench: deliberate split detected (as expected)" || { echo "selftest multi_bench: split NOT detected"; ST=1; }
+python3 "$HERE/scale_bench.py" --model "$T/tiny.gguf" --agents 8 --gen 40 --engine "python3 $HERE/serve_selftest/fake_agents.py" | grep RESULT | sed 's/^/selftest scale_bench: /' || ST=1
+rm -rf "$T"
+[ $ST = 0 ] || { echo "RESULT: FAIL (self-test)"; exit 1; }
+
+SUM=()
+part() {   # part <name> <minutes> <command...>
+  local name=$1 lim=$2; shift 2
+  local t0=$(date +%s) log="$OUT/$name.log"
+  echo; echo "===== [$(ts)] part $name (limit $lim min): $*"
+  ( cd "$HERE" && timeout --kill-after=60 $((lim * 60)) "$@" ) > "$log" 2>&1
+  local rc=$? res
+  res=$(grep -E "^RESULT" "$log" | tail -1)
+  local st; if [ $rc = 124 ] || [ $rc = 137 ]; then st=TIMEOUT; elif [ $rc = 0 ]; then st=PASS; else st="FAIL(exit $rc)"; fi
+  local line="$name: $st in $(( ($(date +%s) - t0) / 60 )) min; ${res:-no RESULT line}; log $log"
+  echo "$line"; SUM+=("$line")
+  # leave no engine behind for the next part
+  pkill -x bonsai_serve 2>/dev/null; pkill -x bonsai_pascal 2>/dev/null; sleep 3
+}
+for p in $PARTS; do
+  case $p in
+    scale)    part scale 40 bash ./run_scale.sh ;;
+    27b)      part 27b 25 env -u MODEL STAGES="ref serve serve2" ${MODEL27:+MODEL="$MODEL27"} bash ./run_serve27.sh ;;
+    tune)     part tune 30 env SKIP_TEST=1 SKIP_Q2=1 PHASES=Q M_LONG=8000 bash ./run_tune.sh ;;
+    stage1)   part stage1 40 env FROM_STEP=3 SKIP_CAPACITY=1 SKIP_WIDTH=1 bash ./run_multi.sh ;;
+    autotune) part autotune 30 env QUICK=1 EXTRA="--max-ctx 65536" bash ./run_autotune.sh ;;
+    *) echo "unknown part $p"; SUM+=("$p: unknown part") ;;
+  esac
+done
+
+xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
+{
+  echo "== night bundle $(git -C "$HERE" rev-parse --short HEAD), $(( ($(date +%s) - START) / 60 )) min"
+  for l in "${SUM[@]}"; do echo "$l"; done
+  echo "Xid since start: $(xid | wc -l)"; xid
+  echo; echo "-- scale";    grep -E "^(RESULT|INFO|PASS|FAIL)|tok/s|ADMISSION|VRAM|crossover" "$OUT/scale.log" 2>/dev/null | tail -40
+  echo; echo "-- 27b";      grep -E "RESULT|exact|near-tie|genuine|tok/s|TTFT|peak VRAM|FAIL|max_ctx auto" "$OUT/27b.log" 2>/dev/null | tail -25
+  echo; echo "-- tune";     grep -E "^RESULT|STAGE|exact|ACCEPT|1\.[0-9]+x|0\.[0-9]+x|FAIL" "$OUT/tune.log" 2>/dev/null | tail -20
+  echo; echo "-- stage1";   grep -E "^(RESULT|PASS|FAIL|INFO)|tok/s" "$OUT/stage1.log" 2>/dev/null | tail -30
+  echo; echo "-- autotune"; grep -E "RESULT|->|profile|ctx|tok/s|NEW KNOB" "$OUT/autotune.log" 2>/dev/null | tail -20
+} > "$OUT/SUMMARY.txt"
+echo; cat "$OUT/SUMMARY.txt"
+case "${SUM[*]}" in *FAIL*|*TIMEOUT*|*unknown*) echo "RESULT: FAIL (see parts above)";; *) echo "RESULT: PASS (all parts)";; esac

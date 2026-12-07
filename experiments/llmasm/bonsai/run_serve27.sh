@@ -26,8 +26,10 @@ nvidia-smi --query-gpu=name,memory.used,memory.total,clocks.sm,clocks.mem,power.
 . "$HERE/gpu_wait.sh"; gpu_wait
 START=$(date +%s)
 xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
+if [ -z "$NIGHT" ]; then   # NIGHT=1: run_night.sh already built this checkout
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_pascal" "$HERE/bonsai_pascal.c" -lm || exit 1
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || exit 1
+fi
 vmon() { ( while sleep 2; do nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits; done ) > "$OUT/vram_$1.txt" 2>/dev/null & VPID=$!; }
 vpeak() { kill $VPID 2>/dev/null; echo "peak VRAM (nvidia-smi, MiB): $(sort -n "$OUT/vram_$1.txt" | tail -1) of $(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits)"; }
 

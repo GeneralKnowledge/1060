@@ -25,8 +25,8 @@ for f in "$MODEL" "$MTP"; do [ -f "$f" ] || { echo "RESULT: FAIL (missing $f)"; 
 nvidia-smi --query-gpu=name,driver_version,memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu --format=csv,noheader
 
 CF="-O2 -Wall -Wno-unused-function"
-gcc $CF -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm && gcc $CF -o "$HERE/q2_bench" "$HERE/q2_bench.c" -lm \
-  && gcc $CF -o "$HERE/tune_test" "$HERE/tune_test.c" -lm && gcc $CF -o "$HERE/q8_bench" "$HERE/q8_bench.c" -lm
+[ -n "$NIGHT" ] || { gcc $CF -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm && gcc $CF -o "$HERE/q2_bench" "$HERE/q2_bench.c" -lm \
+  && gcc $CF -o "$HERE/tune_test" "$HERE/tune_test.c" -lm && gcc $CF -o "$HERE/q8_bench" "$HERE/q8_bench.c" -lm; }   # NIGHT=1: built by run_night.sh
 BRC=$?; rc_stage build $BRC
 [ $BRC = 0 ] || { echo "RESULT: FAIL (build)"; exit 1; }
 

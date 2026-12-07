@@ -136,5 +136,10 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
   default engine fed a plain SEQ (probe 4/4), the remaining difference is the plain server's own checkpoint
   positions in SEQ (second and last `<|im_start|>`): its prompt passes break there instead of every 16 tokens.
   `ck_split_probe.py` (third bundle) tests exactly that and classifies the split (near-tie rule).
+  **Result (3be131e, job 5, PASS):** prompts 0, 2, 3 exact over 128 tokens; prompt 1 (49 tokens, checkpoint at 42)
+  splits at generated token 9: without the checkpoint 'from datetime' (id 8606, gap 0.039 to 18904), with serve.py's
+  checkpoint 'from typing' (18904, gap 0.016); largest logit difference over 16 shared top-16 candidates 0.075:
+  **near-tie** under the agreed rule. SPLIT SUMMARY 3 exact, 1 near-tie, 0 genuine. The HTTP-level agent difference
+  is explained and closed: it is the plain server's checkpoint pass boundary, not the agent engine.
 - 27B `BONSAI_PTQ1_DYN` R=8: +3.9%, exact -> default on o1hwaf 5e9566b (merged). Prep chain: best variant 1.005x
   (noise) -> removed on p14psn dcdea28 (merged; remaining kernels byte-identical).

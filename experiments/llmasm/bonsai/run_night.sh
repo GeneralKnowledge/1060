@@ -139,7 +139,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- fusesplit (2-4 agents: default fused joins, then control FUSE=0)"; grep -E "^(SPLIT|RESULT|== control)" "$OUT/fusesplit.log" 2>/dev/null | head -40
   echo; echo "-- serve (ENGINE_ONLY: engine id checks + fp32 arbiter)"; d2=$(ls -td "$HERE"/serve_runs/*-engine/ 2>/dev/null | head -1); [ -n "$d2" ] && cat "$d2/SUMMARY.txt" 2>/dev/null | head -60
   echo; echo "-- ppcompare (fork pp512 vs our 16-token pass at ~4K)"; grep -vE "^\s*$" "$OUT/ppcompare.log" 2>/dev/null | tail -60
-  echo; echo "-- agentpf (-> multi-agent thread)"; grep -vE "^\s*$" "$OUT/agentpf.log" 2>/dev/null | grep -E "^==|^\||CHECK|RESULT|summary|Summary" | head -60
+  echo; echo "-- agentpf (-> multi-agent thread)"; grep -E "^==|CHECK|RESULT" "$OUT/agentpf.log" 2>/dev/null; tail -50 "$OUT/agentpf.log" 2>/dev/null
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30

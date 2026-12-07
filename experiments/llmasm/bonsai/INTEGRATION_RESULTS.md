@@ -68,16 +68,30 @@ stalls the lockstep passes (chunked prefill alongside decode is the next lever).
   65536` and `autotune_verify.py` checks selected = 65536, full-context fill, saved profile = this run, and a fresh
   `serve.py --profile auto` starting its engine at that ctx and answering.
 
-## 4. Still open
+## 4. Follow-up bundle (run_night.sh at 5fa104c, `night_runs/20261207T0132Z`, 44 min, all 6 parts PASS, 0 Xid)
 
-| Item | Where it is checked |
-|---|---|
-| Agent-vs-default splits: near-tie or genuine | next bundle, part "probe" |
-| Autotune 65K context restored and used | next bundle, part "autotune" (+ autotune_verify.py) |
-| Where 30K prompt time goes | next bundle, part "profile" |
-| BONSAI_PREP_CHAIN, paged K/V for agents, 27B MTP (opt-in toggles) | next bundle, parts "prepchain", "paged", "mtp27" |
+| Item | Result | Status |
+|---|---|---|
+| Agent-vs-default splits (agent_split_probe.py) | 4/4 prompts exact: the agent engine's greedy ids equal the default engine's | **closed** (the earlier HTTP-level text differences were not engine splits) |
+| Autotune 65K context (autotune_verify.py) | requested 65536, selected 65536, filled 65472 tokens in 442.5 s, profile persisted, the next `serve.py --profile auto` start used it; ND=1 +11.7% (65.3 -> 72.9 tok/s), ids identical; throughput mode 3 x 28416 = 115.2 tok/s | **closed**: the 73ede13 fix is validated |
+| Where 30K prompt time goes (prefill_profile.py) | TTFT(N) = 3.381 ms·N + 51.36 ns·N²; 29 963 tokens: 147.4 s; attention = 49% of a prefill pass at that depth | measured (see below) |
+| BONSAI_PREP_CHAIN=1 | 13/13 exact but **0.75x** (slower) | stays off |
+| Paged K/V for agents (BONSAI_AGENT_PAGED=1) | PASS | opt-in |
+| 27B MTP (one DeltaNet slot) | PASS, 21.6 tok/s | opt-in |
 
-## 5. Second overnight bundle (queued 2026-12-07, `PARTS="attv matvec27" ./run_night.sh`)
+Fork build used in the table: prism-d7b289683, 0.7.0-dev build 12128, GNU 13.3.0.
+
+**30K prompt: what is recoverable.** At 30K depth a 16-token pass takes about (3.381 ms + 2 x 51.36 ns x 30 000) x 16
+= 103 ms, of which attention is ~50 ms. The K/V the 8 attention layers read per pass is ~1 GB (30K positions x
+4 KV heads x 256 x 2 (K, V) x 2 B x 8 layers), about 6.5 ms at the laptop's bandwidth. So attention is limited by
+arithmetic and stalls, not by re-reading the cache. Grouping 64-256 prompt tokens per attention launch (item 2 of the
+experiment plan) would remove at most ~3/4 of those 6.5 ms per pass: ~5% at depth, ~4 s of 147 s, and it needs the
+16-token pass structure (DeltaNet state, GEMM cadence) rebuilt. **Not built.** The attention kernel runs at ~37% of
+the GPU's FP32 peak; its stalls are the lever: `BONSAI_PF_ATT=3` (V through shared memory, bit-identical, in the
+second bundle) removes the per-position dependent V load; if that pays, the next step is the same for the Q/K slices.
+The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is the larger target.
+
+## 5. Second overnight bundle (queued 2026-12-07, `PARTS="join prof prefix fuse modes attv matvec27" ./run_night.sh`)
 
 - **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
   from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
@@ -86,3 +100,7 @@ stalls the lockstep passes (chunked prefill alongside decode is the next lever).
   TTFT A/B is in. Expected gain is bounded: attention is ~46 s of the 148.5 s 30K TTFT (fit 3.44 ms·N + 5.15e-8·N² s),
   so even a 1.5x faster attention saves ~15 s; the linear part (GEMM, DeltaNet) is the larger lever.
 - **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).
+- **modes**: autotune agents stage only (1, 2, 3, 4, 8, 16 agents + a join test) -> single / throughput / interactive
+  modes in the profile; `serve.py --mode`. See AUTOTUNE.md "Workload modes".
+- **join, prof, prefix, fuse**: multi-agent thread (chunked/adaptive prefill with decode priority, per-pass profile,
+  shared system prompt in flight, fused passes), all opt-in, merged from jwfxb5 up to 0dc6911.

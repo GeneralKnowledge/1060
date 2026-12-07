@@ -160,11 +160,8 @@ static u32 MA_FUSE_WIN = 1;
 // below that joiners get the separate passes + budget (2026-12-07 modes run: FUSE=0 joins 35-40% faster at 2-4 agents).
 // A window already started finishes fused. Scheduling only, same ids.
 static int MA_FUSE_MIN = 1;
-// BONSAI_AGENT_FUSE_TOPUP 1 (command AFUSETOPUP 0|1; 0 = default): the joiner that rides in the fused pass (16 - w prompt
-// tokens) also gets the iteration's budget passes (ACHUNK auto <ms>) first, full 16-token prefill passes from where its
-// fused chunk ended, instead of leaving them to the other joiners only. A single joiner then moves 16 - w + budget tokens per
-// iteration instead of 16 - w. Its fused window is just that chunk. Scheduling only (prefill math is per position), same ids.
-static int MA_FUSE_TOPUP;
+// (BONSAI_AGENT_FUSE_TOPUP, f078721, removed: full prefill passes from where a fused chunk ended move the prefill / lockstep
+// boundary of the prompt, so its last tokens ran other kernels: near-tie splits, 5/8 exact in the 2026-12-07 run.)
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -670,7 +667,6 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
         P->wend = P->pos + m * PF;
         if (P->save_at > P->pos && P->save_at < P->wend) P->wend = P->save_at;   // never across a snapshot / checkpoint point
         if (P->ck_at > P->pos && P->ck_at < P->wend) P->wend = P->ck_at;
-        if (MA_FUSE_TOPUP) { u32 tm = w ? (16 - w) & ~1u : 16; if (P->wend - P->pos > tm) P->wend = P->pos + tm; }
     }
     u32 T = P->wend - P->pos, pb = P->pos;
     { u32 tm = w ? (16 - w) & ~1u : 16; if (T > tm) T = tm; }
@@ -765,15 +761,12 @@ static void ma_command(char *ln) {
         }
         if (!strncmp(q, "fifo", 4)) MA_FIFO = 1; else if (!strncmp(q, "each", 4)) MA_FIFO = 0;
         printf("OK chunk %u %s auto %.0f ms (prefill pass %.1f ms)\n", MA_CHUNK, MA_FIFO ? "fifo" : "each", MA_CHUNK_MS, pf_ms_ema); fflush(stdout);
-    } else if (!strncmp(ln, "AFUSE", 5) && strncmp(ln, "AFUSEWIN", 8) && strncmp(ln, "AFUSEMIN", 8) && strncmp(ln, "AFUSETOPUP", 10)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
+    } else if (!strncmp(ln, "AFUSE", 5) && strncmp(ln, "AFUSEWIN", 8) && strncmp(ln, "AFUSEMIN", 8)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
         int v = ln[5] ? atoi(ln + 5) : -1;
         if (v == 0 || v == 1) { if (v && !DYN_QP) printf("ERR fused passes unavailable\n"); else MA_FUSE = v; }
         if (v != 0 && v != 1 && ln[5]) printf("ERR AFUSE 0|1\n");
         printf("OK fuse %d %llu %llu %.1f\n", MA_FUSE, (unsigned long long)fu_passes, (unsigned long long)fu_tok, fu_ms);
         fflush(stdout);
-    } else if (!strncmp(ln, "AFUSETOPUP", 10)) {   // AFUSETOPUP 0|1: the fused joiner gets the budget passes first
-        if (ln[10]) MA_FUSE_TOPUP = atoi(ln + 10) != 0;
-        printf("OK fusetopup %d\n", MA_FUSE_TOPUP); fflush(stdout);
     } else if (!strncmp(ln, "AFUSEMIN", 8)) {   // AFUSEMIN n: fused passes only with at least n generating agents
         if (ln[8]) { int v = atoi(ln + 8); if (v >= 1 && v <= MA_MAX + 1) MA_FUSE_MIN = v; else printf("ERR AFUSEMIN 1..%d\n", MA_MAX + 1); }
         printf("OK fusemin %d\n", MA_FUSE_MIN); fflush(stdout);
@@ -894,7 +887,6 @@ static int ma_main(void) {
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
-    MA_FUSE_TOPUP = opt_env("BONSAI_AGENT_FUSE_TOPUP", 0) != 0;
     MA_FUSE_MIN = opt_env("BONSAI_AGENT_FUSE_MIN", 1); if (MA_FUSE_MIN < 1) MA_FUSE_MIN = 1;
     MA_FUSE_WIN = opt_env("BONSAI_AGENT_FUSE_WIN", 1); if (MA_FUSE_WIN < 1) MA_FUSE_WIN = 1;
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
@@ -1070,10 +1062,6 @@ static int ma_main(void) {
                         double t = now_s(); ma_pf_pass(&AG[o], o); t = (now_s() - t) * 1e3;
                         pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t; budget = budget > 1 ? budget - 1 : 1;
                     }
-                }
-                while (MA_FUSE_TOPUP && budget && ma_needs_pf(P) && !P->wend) {   // the fused joiner first
-                    double t = now_s(); ma_pf_pass(P, pa); t = (now_s() - t) * 1e3;
-                    pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t; budget--;
                 }
                 while (budget) {
                     int o = ma_next_joiner(P, 0);

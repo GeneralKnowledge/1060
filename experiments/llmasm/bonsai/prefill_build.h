@@ -41,6 +41,8 @@ typedef struct {
                                                        // (32-position blocks, kv_blk rows each); kcs / vcs = this layer's K / V in block 0
     int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused
                                                        // prefill + decode passes: each column's result does not depend on T)
+    const char *g16v;                                  // wr 4 GEMM variant suffix (BONSAI_PF_GEMM, tune thread): 0 / "" = k_q2g16w4, "i" / "r1" / "r1i"
+                                                       // = k_q2g16w4{i,r1,r1i} (bit-identical: same K split and step order; r1 = 128 rows per CTA)
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -99,7 +101,13 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (c->g16 && c->wr != 4) DIE("prefill GEMM: g16 needs wr 4");
     if (c->g16) T = 16;   // (T only picks the kernel below; the launch passes the real column count)
     if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
-    if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 4) {
+        const char *v = c->g16v ? c->g16v : "";
+        if (*v && strcmp(v, "i") && strcmp(v, "r1") && strcmp(v, "r1i")) DIE("BONSAI_PF_GEMM=%s: i, r1 or r1i", v);
+        char k[40]; snprintf(k, sizeof k, "k_q2g16w4%s_%s", v, add ? "add" : "set");
+        u32 rpc = strncmp(v, "r1", 2) ? 256 : 128;
+        return pf_launch(k, (m->rows + rpc - 1) / rpc, 1, 256, 0, &p);
+    }
     return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);
 }
 

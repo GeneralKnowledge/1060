@@ -217,6 +217,7 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_FUSE_DELTA=1 (default) decode conv + DeltaNet in one kernel (k_cdelta_cols); 0 = k_conv_cols + k_delta_cols
 //   BONSAI_SV_GEMV=hb trunk mat-vecs k_q2c*_{set,add}_hb (half a block per lane: 96 instead of 166 registers,
 //     6-11% faster per matrix in q2_bench, NOT bit-identical); off by default
+//   BONSAI_PF_GEMM=i|r1|r1i prefill GEMM variant (prefill_kernels.cuh GEMM_Q2I; bit-identical to k_q2g16w4); default k_q2g16w4
 //   BONSAI_MTP_Q4 1|0 MTP layer requantized Q8_0 -> Q4_0 at load (tune_kernels.cuh section 7): output identical, drafts
 //                   and acceptance may change (run 7: 344/554 vs 342/560); default 1, 0 = Q8_0
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
@@ -978,7 +979,7 @@ int main(int argc, char **argv) {
             // ring: in place at slot st->ring; one-slot mode: conv slot st->ring (= pos & 1, k_sv_ring_par), DeltaNet slot 0
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
-            .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
+            .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .g16v = getenv("BONSAI_PF_GEMM"), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // the pipeline thread's measured defaults
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }

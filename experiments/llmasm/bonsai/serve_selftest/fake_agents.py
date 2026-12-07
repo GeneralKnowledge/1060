@@ -31,7 +31,7 @@ if not NA:
             out(f"DONE {n} length {len(seq)} 5.0 {n * 1.0:.3f} {n} 0 0 {len(s)}")
         elif ln.startswith("QUIT"): sys.exit(0)
 ag = [dict(state=0) for _ in range(NA)]; passes = [0] * NA; ms = [0.0] * NA
-PAGED = os.environ.get("BONSAI_AGENT_PAGED") == "1"; SMALL = PAGED and os.environ.get("BONSAI_AGENT_KV_MB"); PFX = []; WAITS = [0]
+PAGED = os.environ.get("BONSAI_AGENT_PAGED") == "1"; SMALL = PAGED and os.environ.get("BONSAI_AGENT_KV_MB"); PFX = []; WAITS = [0]; FUSE = [int(os.environ.get("BONSAI_AGENT_FUSE") or 0)]
 if PAGED: out("[agents] paged K/V: fake pool")
 out("[agents] fake"); out(f"READY 50000 8192 {NA} 16")
 while True:
@@ -51,6 +51,8 @@ while True:
             if SMALL and sum(x["state"] == 2 for x in ag) > 2: ag[a]["state"] = 4; WAITS[0] += 1; out(f"[agents] agent {a} waits for K/V blocks (9 needed, 0 free)")
         elif f[0] == "PCLEAR": out("OK prefix cache cleared")
         elif f[0] == "AGEMM": out("OK GEMM decode")
+        elif f[0] == "ACHUNK": out(f"OK chunk {f[1] if len(f) > 1 else 16} {f[2] if len(f) > 2 else 'each'}")
+        elif f[0] == "AFUSE": FUSE[0] = int(f[1]) if len(f) > 1 else FUSE[0]; out(f"OK fuse {FUSE[0]} 0 0 0.0")
         elif f[0] == "AKV": out(f"OK kv {64 if PAGED else 0} {64 if PAGED else 0} {sum(x['state'] == 4 for x in ag)} 0")
         elif f[0] == "ASTAT": out("STAT " + " ".join(map(str, passes)) + " " + " ".join(f"{m:.1f}" for m in ms))
         elif f[0] == "QUIT": sys.exit(0)

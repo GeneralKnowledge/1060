@@ -39,6 +39,8 @@ typedef struct {
     int att_ver;                                       // 2: k_attn_fl64[_h] (tiled, K/V read once per pass); 3: k_attn_fl64v[_h] (same, V via shared memory); else k_attn_split[_h]
     u64 kv_bt, kv_blk;                                 // != 0: paged K/V (multi_agent.h BONSAI_AGENT_PAGED): the sequence's block table
                                                        // (32-position blocks, kv_blk rows each); kcs / vcs = this layer's K / V in block 0
+    int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused
+                                                       // prefill + decode passes: each column's result does not depend on T)
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -92,6 +94,8 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, m->d); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
     P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
     if (c->r4) return pf_launch(add ? "k_q2g8r4_add" : "k_q2g8r4_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (c->g16 && c->wr != 4) DIE("prefill GEMM: g16 needs wr 4");
+    if (c->g16) T = 16;   // (T only picks the kernel below; the launch passes the real column count)
     if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
     if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
     return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);

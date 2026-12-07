@@ -25,6 +25,8 @@
 #   httpsplit http_split_check.py: serve.py plain vs --agents 4 (with/without ckpt + prefix cache) vs --agents 1, fresh
 #             and repeated requests: where the HTTP-level agent text differences come from                    (~8 min)
 #   cksplit   ck_split_probe.py: plain server checkpoint pass boundaries vs none, near-tie or genuine at the split (~5 min)
+#   widesplit wide_split_probe.py: 8/16-agent id differences vs alone, near-tie or genuine (forced-token decode pass at
+#             width 1 vs width N); a later "modes" part then lets 8/16 agents count                         (~10 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
 #   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
@@ -85,7 +87,10 @@ for p in $PARTS; do
     paged)    part paged 30 bash ./run_paged.sh ;;
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
-    modes)    part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm ${MODES_AGENT_ENV:+--agent-env $MODES_AGENT_ENV}" bash ./run_autotune.sh ;;
+    widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
+    modes)    # 8/16 agents count when this run's widesplit part found near-ties only
+              SOK=; grep -q "^RESULT: PASS" "$OUT/widesplit.log" 2>/dev/null && SOK="--agent-split-ok $(grep -o '^SPLIT SUMMARY [0-9]*' "$OUT/widesplit.log" | awk '{print $3}' | paste -sd,)"
+              part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm ${MODES_AGENT_ENV:+--agent-env $MODES_AGENT_ENV} $SOK" bash ./run_autotune.sh ;;
     httpsplit) part httpsplit 20 python3 ./http_split_check.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     cksplit)  part cksplit 15 python3 ./ck_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     join)     part join 30 bash ./run_join.sh ;;
@@ -112,6 +117,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
+  echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30
   echo; echo "-- cksplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/cksplit.log" 2>/dev/null
   echo; echo "-- join (tail 40 -> multi-agent thread)"; tail -40 "$OUT/join.log" 2>/dev/null
   echo; echo "-- prof (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prof.log" 2>/dev/null

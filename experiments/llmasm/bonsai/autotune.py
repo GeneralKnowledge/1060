@@ -722,7 +722,10 @@ def tune_agents(T, a, P, env):
                            for k in ("join_prompt_tokens", "join_ttft_s", "rate_before", "rate_during", "max_gap_s")}
         table.append(row)
     res["table"] = table
-    good = [r for r in table if r.get("exact") and r["ctx_per_agent"] >= a.min_agent_ctx and r.get("decode_tok_s")]
+    split_ok = {int(x) for x in a.agent_split_ok.split(",") if x.strip()}
+    for r in table:   # widths whose differences wide_split_probe.py classified as near-ties only (user rule 2026-12-06)
+        r["ids_ok"] = bool(r.get("exact")) or (r["agents"] in split_ok and r["runs_ok"] > 0)
+    good = [r for r in table if r["ids_ok"] and r["ctx_per_agent"] >= a.min_agent_ctx and r.get("decode_tok_s")]
     best = max(good, key=lambda r: r["decode_tok_s"]) if good else None
     res["recommended"] = best
     # interactive multi-session: the most total decode among counts where each conversation still reads well
@@ -738,7 +741,7 @@ def tune_agents(T, a, P, env):
                                "join_prompt_tokens": max(256, a.min_agent_ctx // 2)}
     for r in table:
         log(f"  {r['agents']} agents x {r['ctx_per_agent']}: total {r.get('decode_tok_s', '-')} tok/s, per agent {r.get('per_agent_tok_s', '-')}, "
-            f"ids {'exact' if r['exact'] else 'NOT exact vs alone'}")
+            f"ids {'exact' if r['exact'] else 'near-tie splits only (wide_split_probe)' if r['ids_ok'] else 'NOT exact vs alone'}")
     log(f"  -> throughput mode: {best['agents']} agents x {best['ctx_per_agent']} tokens, {best['decode_tok_s']} tok/s in total"
         if best else f"  -> no agent count passed (exact ids and >= {a.min_agent_ctx} tokens each)")
     log(f"  -> interactive mode: {ibest['agents']} agents x {ibest['ctx_per_agent']} tokens, {ibest['decode_tok_s']} tok/s in total, "
@@ -771,6 +774,7 @@ def main():
     ap.add_argument("--min-agent-ctx", type=int, default=8192, help="smallest context per agent worth recommending")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
+    ap.add_argument("--agent-split-ok", default="", help="agent counts whose id differences wide_split_probe.py classified as near-ties only (comma list)")
     ap.add_argument("--no-join", action="store_true", help="skip the join test (interactive mode is then not chosen)")
     ap.add_argument("--min-agent-rate", type=float, default=12.0, help="interactive mode: decode tok/s each conversation must keep")
     ap.add_argument("--max-join-ttft", type=float, default=8.0, help="interactive mode: newcomer's time to first token (s), prompt of min-agent-ctx/2 tokens")
@@ -1000,7 +1004,7 @@ def write_report(out, p, a):
         for r in t["table"]:
             j = r.get("join") or {}
             L.append(f"| {r['agents']} | {r['ctx_per_agent']} | {r.get('decode_tok_s', '-')} | {r.get('wall_tok_s', '-')} | {r.get('per_agent_tok_s', '-')} | "
-                     f"{'yes' if r['exact'] else 'NO'} | {j.get('join_ttft_s', '-')} | {j.get('rate_before', '-')} / {j.get('rate_during', '-')} | {j.get('max_gap_s', '-')} |")
+                     f"{'yes' if r['exact'] else 'near-tie' if r.get('ids_ok') else 'NO'} | {j.get('join_ttft_s', '-')} | {j.get('rate_before', '-')} / {j.get('rate_during', '-')} | {j.get('max_gap_s', '-')} |")
         b = t.get("recommended")
         L += ["", f"Throughput mode: **{b['agents']} agents x {b['ctx_per_agent']} tokens**" if b else "No agent count passed.", ""]
     md = p.get("modes") or {}

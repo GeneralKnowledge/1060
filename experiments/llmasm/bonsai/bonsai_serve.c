@@ -248,7 +248,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     if (SV_PREP == 3 && HB == 4096 && c == 4096) { P_u32(&p, 1); LA("k_prep_cols3", n / c, Tc, 1024, 0, &p); return; }
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
-static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1: one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
+static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
     if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
@@ -935,8 +935,10 @@ int main(int argc, char **argv) {
         if (rg == 1 && MTP && WT != PTQ1_TYPE) DIE("BONSAI_SV_RING=1: MTP needs the %d-slot ring (the deferred one-slot path is PTQ1_0 only)", NRING);
         IP = rg == 1; PM = IP && MTP; NCS = PM ? 4 : IP ? 2 : NRING; NSS = IP ? 1 : NRING; TMAXR = IP ? 1 : TMAX;
     }
-    PTQ1_R8 = getenv("BONSAI_PTQ1_R") && atoi(getenv("BONSAI_PTQ1_R")) == 8;
-    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 0);
+    // one-column PTQ1_0 mat-vecs: default k_ptq1d_* with 8 rows per warp (laptop 2026-12-07 run_matvec27: 27B decode
+    // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
+    PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
+    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;

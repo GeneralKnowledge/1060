@@ -543,7 +543,11 @@ def depth_curve(T, a, P, env):
 
 
 def agents_run(e, P, n, ngen):
-    """n agents at once (prompt i % 4 each): ids per agent, aggregate and per-agent speed"""
+    """n agents at once (prompt i % 4 each): ids per agent, aggregate and per-agent speed.
+    decode_tok_s / per_agent_tok_s = steady state: tokens while ALL n agents generate (from the last agent's first
+    token to the first agent's last one). With the fused + budget join scheduler (default 2026-12-07) the first
+    agents decode while the others' prompts are still being read, so first token -> DONE per agent (the old
+    measure, kept as decode_ramp_tok_s) mixes join passes into decode."""
     langs = list(P["chat"])
     for i in range(n):
         toks = P["chat"][langs[i % len(langs)]]
@@ -553,11 +557,11 @@ def agents_run(e, P, n, ngen):
     t0 = time.time()
     for i in range(n):
         e.tx(f"AGEN {i} {ngen} -")
-    ids, done = {i: [] for i in range(n)}, {}
+    ids, done, tt = {i: [] for i in range(n)}, {}, {i: [] for i in range(n)}
     while len(done) < n:
         f = e.rd().split()
         if f[0] == "A" and f[2] == "T":
-            ids[int(f[1])].append(int(f[3]))
+            ids[int(f[1])].append(int(f[3])); tt[int(f[1])].append(time.time())
         elif f[0] == "A" and f[2] == "DONE":
             done[int(f[1])] = {"n": int(f[3]), "prompt_ms": float(f[6]), "decode_ms": float(f[7])}
         elif f[0] not in ("STAT",):
@@ -565,9 +569,17 @@ def agents_run(e, P, n, ngen):
     wall = time.time() - t0
     gen = sum(d["n"] for d in done.values())
     dec = max(d["decode_ms"] for d in done.values())
-    return {"ids": {i: ids[i] for i in ids}, "wall_tok_s": round(gen / wall, 1),
-            "decode_tok_s": round(sum(d["n"] - 1 for d in done.values()) / max(dec, 1e-6) * 1e3, 1),
-            "per_agent_tok_s": round(st.median([(d["n"] - 1) / max(d["decode_ms"], 1e-6) * 1e3 for d in done.values()]), 1)}
+    ramp = round(sum(d["n"] - 1 for d in done.values()) / max(dec, 1e-6) * 1e3, 1)
+    w0 = max(tt[i][0] for i in tt if tt[i]) if all(tt.values()) else None
+    w1 = min(tt[i][-1] for i in tt if tt[i]) if all(tt.values()) else None
+    r = {"ids": {i: ids[i] for i in ids}, "wall_tok_s": round(gen / wall, 1), "decode_ramp_tok_s": ramp}
+    if w0 is not None and w1 - w0 >= 1.0:
+        k = [sum(1 for t in tt[i] if w0 < t <= w1) for i in tt]
+        r.update(decode_tok_s=round(sum(k) / (w1 - w0), 1), per_agent_tok_s=round(st.median(k) / (w1 - w0), 1), steady_s=round(w1 - w0, 1))
+    else:   # too short a window (long prompts, few tokens): the old measure
+        r.update(decode_tok_s=ramp, per_agent_tok_s=round(st.median([(d["n"] - 1) / max(d["decode_ms"], 1e-6) * 1e3 for d in done.values()]), 1),
+                 steady_s=0.0)
+    return r
 
 
 def join_run(e, P, n, a, G=4096):
@@ -718,11 +730,11 @@ def tune_agents(T, a, P, env):
                     ref = {}
                     for i, l in enumerate(P["chat"]):
                         one = {l: P["chat"][l]}
-                        ref[l] = agents_run(e, {"chat": one}, 1, a.ngen)["ids"][0]
+                        ref[l] = agents_run(e, {"chat": one}, 1, a.agent_gen)["ids"][0]
                     alone = alone or ref
-                    m = agents_run(e, P, 1, a.ngen)
+                    m = agents_run(e, P, 1, a.agent_gen)
                 else:
-                    m = agents_run(e, P, n, a.ngen)
+                    m = agents_run(e, P, n, a.agent_gen)
                 if n > 1 and not a.no_join:   # interactive mode: what a join costs the running conversations
                     try:
                         jr = join_run(e, P, n, a, G=1024 if cf["kv"] == "paged" else 4096)
@@ -735,7 +747,7 @@ def tune_agents(T, a, P, env):
             except (EngineDied, SystemExit, AssertionError) as ex:
                 m = {"error": str(ex)[:300]}
             runs[k].append(m)
-            log(f"    r{r} {n} agent(s) x {cf['ctx']} ({cf['kv']}): " + (f"total {m['decode_tok_s']} tok/s decode, {m['wall_tok_s']} incl. prompts, "
+            log(f"    r{r} {n} agent(s) x {cf['ctx']} ({cf['kv']}): " + (f"total {m['decode_tok_s']} tok/s decode (steady {m.get('steady_s')} s; first token -> done {m.get('decode_ramp_tok_s')}), {m['wall_tok_s']} incl. prompts, "
                                                        f"{m['per_agent_tok_s']} per agent" if "error" not in m else "FAILED " + m["error"][:80]))
     langs = list(P["chat"])
     table = []
@@ -747,7 +759,8 @@ def tune_agents(T, a, P, env):
         if cf.get("pool_tokens"):
             row["pool_tokens"] = cf["pool_tokens"]
         if ok:
-            row.update({k: round(st.median([m[k] for m in ok]), 1) for k in ("decode_tok_s", "wall_tok_s", "per_agent_tok_s")})
+            row.update({k: round(st.median([m[k] for m in ok if k in m]), 1) for k in ("decode_tok_s", "wall_tok_s", "per_agent_tok_s", "decode_ramp_tok_s", "steady_s")
+                        if any(k in m for m in ok)})
         if joins.get(k):
             row["join"] = {q: (round(st.median([j[q] for j in joins[k] if j[q] is not None]), 2) if any(j[q] is not None for j in joins[k]) else None)
                            for q in ("join_prompt_tokens", "join_ttft_s", "rate_before", "rate_during", "max_gap_s")}
@@ -795,6 +808,8 @@ def main():
     ap.add_argument("--rounds", type=int, default=None, help="interleaved rounds per knob (default 3, quick 2)")
     ap.add_argument("--repeat", type=int, default=None, help="measured passes per process after a warm-up (default 2, quick 1)")
     ap.add_argument("--ngen", type=int, default=None, help="greedy tokens per prompt (default 96, quick 64)")
+    ap.add_argument("--agent-gen", type=int, default=256, help="tokens per agent in the agent stage (long enough for a steady window "
+                    "where all agents generate, after the join scheduler has read every prompt)")
     ap.add_argument("--long", type=int, default=None, help="tokens of the prefill prompt (default 2048, quick 1024)")
     ap.add_argument("--ctx", type=int, default=0, help="skip the fit and use this context size")
     ap.add_argument("--max-ctx", type=int, default=0, help="never pick more context than this (0 = whatever VRAM holds)")

@@ -106,6 +106,9 @@ NOT_TUNED = {
     "BONSAI_AGENT_MARGIN_MB": "agent engine: VRAM admission margin (memory, not speed)",
     "BONSAI_AGENT_PAGED": "agent engine: paged K/V (opt-in, A/B in run_paged.sh)",
     "BONSAI_PREP_CHAIN": "opt-in decode prep chain, A/B in run_tune.sh phase P (lands in KNOBS if it wins)",
+    "BONSAI_AGENT_CHUNK": "agent engine: prefill chunk per joiner (run_join.sh compares; pass via --agent-env)",
+    "BONSAI_AGENT_FIFO": "agent engine: chunk policy each/fifo (run_join.sh compares; pass via --agent-env)",
+    "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
     "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
@@ -637,6 +640,10 @@ def tune_agents(T, a, P, env):
     that fits it, interleaved rounds. Each agent's ids must equal its prompt run alone (agents are exact by design)."""
     log("\n== 7. throughput mode: several agents in lockstep (MTP off)")
     base = {k: v for k, v in env.items() if not k.startswith(("BONSAI_ND", "BONSAI_MTP", "BONSAI_DRAFT"))}
+    aenv = dict(kv.split("=", 1) for kv in a.agent_env.split(",") if "=" in kv)
+    if aenv:
+        base.update(aenv)
+        log(f"  agent engine settings: {aenv}")
     g = tune_key.gpu_info()
     counts = sorted({int(x) for x in a.agent_counts.split(",") if x.strip() and 1 <= int(x) <= 16} | {1})
     pts = {}
@@ -653,7 +660,7 @@ def tune_agents(T, a, P, env):
         if before is not None and after is not None:
             pts[(n, c)] = after - before
         time.sleep(2)
-    res = {"gpu_total_mib": g.get("total_mib")}
+    res = {"gpu_total_mib": g.get("total_mib"), "agent_env": aenv}
     if len(pts) == 3 and g:
         k = (pts[(4, 8192)] - pts[(4, 2048)]) / (4 * 6144)              # MiB per agent-token
         s0 = (pts[(4, 2048)] - pts[(1, 2048)]) / 3 - 2048 * k           # MiB per agent besides its KV
@@ -761,6 +768,7 @@ def main():
     ap.add_argument("--no-agents", action="store_true", help="skip the multi-agent (throughput) stage")
     ap.add_argument("--min-agent-ctx", type=int, default=8192, help="smallest context per agent worth recommending")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
+    ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
     ap.add_argument("--no-join", action="store_true", help="skip the join test (interactive mode is then not chosen)")
     ap.add_argument("--min-agent-rate", type=float, default=12.0, help="interactive mode: decode tok/s each conversation must keep")
     ap.add_argument("--max-join-ttft", type=float, default=8.0, help="interactive mode: newcomer's time to first token (s), prompt of min-agent-ctx/2 tokens")
@@ -929,11 +937,11 @@ def modes_of(ctx, env, agents):
     m = {"single": {"agents": 0, "ctx": ctx, "why": "lowest latency for one conversation (MTP, tuned settings)"}}
     if agents and agents.get("recommended"):
         b = agents["recommended"]
-        m["throughput"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
+        m["throughput"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"], "env": agents.get("agent_env") or {},
                            "per_agent_tok_s": b.get("per_agent_tok_s"), "why": "most total decode tok/s"}
     if agents and agents.get("interactive"):
         b = agents["interactive"]
-        m["interactive"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"],
+        m["interactive"] = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"], "decode_tok_s": b["decode_tok_s"], "env": agents.get("agent_env") or {},
                             "per_agent_tok_s": b.get("per_agent_tok_s"), "join": b.get("join"), "rule": agents.get("interactive_rule"),
                             "why": "most total decode with readable per-conversation speed and short joins"}
     elif agents and "table" in agents:

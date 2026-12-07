@@ -1395,6 +1395,10 @@ def apply_profile(args):
                 log(f"profile: no {args.mode} mode in it (re-run autotune.py); one conversation at a time")
             elif md.get("agents"):
                 args.agents = int(md["agents"])
+                menv = {k: str(v) for k, v in (md.get("env") or {}).items() if k not in os.environ}
+                os.environ.update(menv)
+                if menv:
+                    log(f"profile: {args.mode} mode env {menv}")
                 if args.agent_ctx is None:
                     args.agent_ctx = int(md["agent_ctx"])
                 log(f"profile: {args.mode} mode: {args.agents} agents x {args.agent_ctx} tokens"

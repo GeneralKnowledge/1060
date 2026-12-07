@@ -120,11 +120,19 @@ __device__ __forceinline__ void kv_ld8(const __half *p, float *o) {
     float2 c = __half22float2(*(const __half2 *)&u.z), e = __half22float2(*(const __half2 *)&u.w);
     o[0] = a.x; o[1] = a.y; o[2] = b.x; o[3] = b.y; o[4] = c.x; o[5] = c.y; o[6] = e.x; o[7] = e.y;
 }
+// K/V row of position j, KV head kh (times HD = element offset). PG = 0: contiguous [pos][KV][HD]. PG = 1 (paged
+// K/V, agent mode BONSAI_AGENT_PAGED): 32-position blocks; bt[j / 32] = the block of position j, blk = rows per
+// block (all attention layers: the caller's kc / vc already point at this layer's K / V inside block 0)
+template <int PG>
+__device__ __forceinline__ size_t kv_row(int j, int KV, int kh, const uint32_t *bt, size_t blk) {
+    if (PG) return (size_t)bt[j >> 5] * blk + (size_t)((j & 31) * KV + kh);
+    return (size_t)j * KV + kh;
+}
 #define FL_PT 64      // positions per sub-tile
 #define FL_DK 32      // head dims per staged slice
-template <typename KT, int MR>
+template <typename KT, int MR, int PG = 0>
 __device__ __forceinline__ void attn_fl(const State *st, const float *q, const KT *kc, const KT *vc, float2 *pml, float *pacc,
-                                        int H, int KV, int T, int NS, unsigned by) {   // by: blockIdx.y (split s + column group)
+                                        int H, int KV, int T, int NS, unsigned by, const uint32_t *bt = nullptr, size_t blk = 0) {   // by: blockIdx.y (split s + column group)
     const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8;
     __shared__ __align__(16) float sQ[MR][FL_DK + 4];
     __shared__ __align__(16) float sK[FL_PT][FL_DK + 4];
@@ -167,7 +175,7 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
             for (int i = t; i < FL_PT * (FL_DK / 8); i += blockDim.x) {
                 int p = i / (FL_DK / 8), part = i % (FL_DK / 8);
                 float o[8];
-                if (p < plen) kv_ld8(kc + ((size_t)(j0 + sub0 + p) * KV + kvh) * HD + d0 + part * 8, o);
+                if (p < plen) kv_ld8(kc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD + d0 + part * 8, o);
                 else {
                     #pragma unroll
                     for (int k = 0; k < 8; k++) o[k] = 0.f;
@@ -218,7 +226,7 @@ __device__ __forceinline__ void attn_fl(const State *st, const float *q, const K
         }
         for (int p = 0; p < plen; p++) {
             float v[8];
-            kv_ld8(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * HD + lane * 8, v);
+            kv_ld8(vc + kv_row<PG>(j0 + sub0 + p, KV, kvh, bt, blk) * HD + lane * 8, v);
             #pragma unroll
             for (int i = 0; i < RPW; i++) {
                 float pr = sS[w * RPW + i][p];
@@ -254,6 +262,10 @@ extern "C" __global__ void FL_LB NAME(const State *st, const float *q, const KT 
 { attn_fl<KT, MR>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y); }
 ATTN_FL(k_attn_fl64, float, 64) ATTN_FL(k_attn_fl64_h, __half, 64)
 ATTN_FL(k_attn_fl16, float, 16) ATTN_FL(k_attn_fl16_h, __half, 16)
+// paged K/V (bt: the sequence's block table, blk: rows per block): the prefill pass of an agent
+extern "C" __global__ void FL_LB k_attn_fl64_hp(const State *st, const float *q, const __half *kc, const __half *vc, float2 *pml,
+        float *pacc, int H, int KV, int T, int NS, const uint32_t *bt, size_t blk)
+{ attn_fl<__half, 64, 1>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, bt, blk); }
 
 // ------------------------------------------------------------------------------------------------
 // 3. decode GEMV register audit (kernel_audit.py): the 3-column k_q2c3_* kernels use 166-168 registers, so

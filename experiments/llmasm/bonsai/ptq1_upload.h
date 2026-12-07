@@ -75,6 +75,24 @@ static void ptq1_repack_par(const u8 *src, u8 *dst, u64 nblk) {
 // repack them (k_ptq1_repack, 14.4 GB/s) instead of the CPU repack. Laptop: same bytes on every path (VRAM hash), server
 // ids 48/48 exact vs bonsai_pascal; warm 27B weight upload 23.2 s (4-thread CPU repack) -> 3.5 s. 0 = CPU repack.
 static int PTQ1_GPU_REPACK = -1; static u64 PTQ1_TABS_VA;
+// BONSAI_UPLOAD_PIPE=1 (with the GPU repack): the 4 MB staging buffer as two 2 MB halves, so the CPU copies chunk i + 1
+// into one half while the GPU repacks chunk i from the other (load_bench path H showed 3.5 -> 1.5 s warm with 3 buffers
+// in flight). No extra VRAM; the same bytes land in the same places (the kernel and its inputs are unchanged).
+// Async launches use their own pushbuffer area (12288 + 1024 h) and QMD slot (QP.used + 768 (1 + h)); every call drains.
+static int PTQ1_PIPE = -1; static u32 PTQ1_PIPE_SEQ[2];
+static void ptq1_pipe_launch(int h, u64 src_va, u64 dst, u64 nblk) {
+    u32 saveq = QP.used, savepb = PB.n;
+    if (QP.used + 3 * 768 > QP.cap) DIE("QMD pool full (upload pipe)");
+    QP.used = saveq + 768 * (1 + h); PB.n = 12288 + 1024 * h;
+    u32 a = PB.n;
+    params_t p = {0}; P_u64(&p, src_va); P_u64(&p, dst); P_u64(&p, PTQ1_TABS_VA); P_u64(&p, nblk);
+    nvp_launch(&PB, &QP, &M, mod_get(&M, "k_ptq1_repack"), (u32)((nblk + 255) / 256), 1, 256, 0, p.b, p.n);
+    pb_sem_release(&PB, SEM_VA, ++SEQ);
+    nvp_submit(&PB, a, PB.n);
+    PTQ1_PIPE_SEQ[h] = SEQ;
+    PB.n = savepb; QP.used = saveq;
+}
+static void ptq1_pipe_wait(int h) { if (PTQ1_PIPE_SEQ[h]) nvp_wait(SEM, PTQ1_PIPE_SEQ[h], 10.0, "upload pipe"); PTQ1_PIPE_SEQ[h] = 0; }
 static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
     if (PTQ1_GPU_REPACK < 0) PTQ1_GPU_REPACK = getenv("BONSAI_GPU_REPACK") ? atoi(getenv("BONSAI_GPU_REPACK")) != 0 : 1;
     if (PTQ1_GPU_REPACK && !PTQ1_TABS_VA) {
@@ -85,6 +103,26 @@ static void upload_ptq1(gt_t *t, mat_t *m, u32 row0) {
     u64 K = t->ne[0], rows = t->ne[1], nb = K / 128, rb = nb * PTQ1_BLOCK_BYTES;
     if (K != m->K || row0 + rows > m->rows) DIE("%s: shape mismatch", t->name);
     const u8 *src = G + G_data + t->off;
+    if (PTQ1_PIPE < 0) PTQ1_PIPE = getenv("BONSAI_UPLOAD_PIPE") ? atoi(getenv("BONSAI_UPLOAD_PIPE")) != 0 : 0;
+    if (PTQ1_GPU_REPACK && PTQ1_PIPE) {
+        u64 half = STG_SIZE / 2, ch = half / rb; if (ch > rows) ch = rows;
+        gg_advise(src, (2 * ch < rows ? 2 * ch : rows) * rb, MADV_WILLNEED);
+        int h = 0;
+        for (u64 r = 0; r < rows; r += ch, h ^= 1) {
+            u64 n = rows - r < ch ? rows - r : ch;
+            gg_advise(src + r * rb, PREFETCH, MADV_WILLNEED);
+            double t0 = now_s();
+            ptq1_pipe_wait(h);   // the GPU is done with this half
+            double t1 = now_s();
+            memcpy(STG + h * half, src + r * rb, n * rb); wmb();
+            double t2 = now_s();
+            ptq1_pipe_launch(h, STG_VA + h * half, m->qs + (row0 + r) * rb, n * nb);
+            UP_T_CPU += t2 - t1; UP_T_GPU += t1 - t0;
+            gg_advise(src + r * rb, n * rb, MADV_DONTNEED);
+        }
+        double t0 = now_s(); ptq1_pipe_wait(0); ptq1_pipe_wait(1); UP_T_GPU += now_s() - t0;
+        return;
+    }
     u64 chunk = STG_SIZE / rb; if (chunk > rows) chunk = rows;
     u8 *buf = malloc(chunk * rb);
     gg_advise(src, (2 * chunk < rows ? 2 * chunk : rows) * rb, MADV_WILLNEED);   // the first two chunks

@@ -138,6 +138,10 @@ static u64 PG_KC[64], PG_VC[64], pg_clock; static u64 pg_reclaimed;
 // the one that waited longest (decode priority). 16 + each = the behaviour without this setting. Only the
 // scheduling changes, not which positions a prefill pass covers, so ids are the same.
 static u32 MA_CHUNK = 16; static int MA_FIFO;
+// adaptive chunks (ACHUNK auto <ms> [each|fifo], BONSAI_AGENT_CHUNK_MS): while agents generate, the prefill
+// passes between two lockstep passes are as many as fit <ms> by the running estimate of a prefill pass (at least
+// one); with nobody generating, every joiner gets MA_CHUNK as usual. Scheduling only, same ids.
+static double MA_CHUNK_MS, pf_ms_ema;
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -707,11 +711,15 @@ static void ma_command(char *ln) {
     } else if (!strncmp(ln, "AFOLLOW", 7)) {   // AFOLLOW 0|1: wait for a shared prefix another agent is computing
         if (ln[7]) MA_FOLLOW = atoi(ln + 7) != 0;
         printf("OK follow %d\n", MA_FOLLOW); fflush(stdout);
-    } else if (!strncmp(ln, "ACHUNK", 6)) {   // ACHUNK n [each|fifo]: prompt tokens per joining agent per iteration
-        char *q = ln + 6; long n = strtol(q, &q, 10); while (*q == ' ') q++;
-        if (n > 0 && PF && n % PF == 0) MA_CHUNK = n; else if (n) printf("ERR ACHUNK: a multiple of %u\n", PF);
+    } else if (!strncmp(ln, "ACHUNK", 6)) {   // ACHUNK n|auto <ms> [each|fifo]: prompt tokens per joining agent per iteration
+        char *q = ln + 6; while (*q == ' ') q++;
+        if (!strncmp(q, "auto", 4)) { q += 4; MA_CHUNK_MS = strtod(q, &q); while (*q == ' ') q++; }
+        else {
+        long n = strtol(q, &q, 10); while (*q == ' ') q++;
+        if (n > 0 && PF && n % PF == 0) { MA_CHUNK = n; MA_CHUNK_MS = 0; } else if (n) printf("ERR ACHUNK: a multiple of %u\n", PF);
+        }
         if (!strncmp(q, "fifo", 4)) MA_FIFO = 1; else if (!strncmp(q, "each", 4)) MA_FIFO = 0;
-        printf("OK chunk %u %s\n", MA_CHUNK, MA_FIFO ? "fifo" : "each"); fflush(stdout);
+        printf("OK chunk %u %s auto %.0f ms (prefill pass %.1f ms)\n", MA_CHUNK, MA_FIFO ? "fifo" : "each", MA_CHUNK_MS, pf_ms_ema); fflush(stdout);
     } else if (!strncmp(ln, "AFUSE", 5)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
         int v = ln[5] ? atoi(ln + 5) : -1;
         if (v == 0 || v == 1) { if (v && !DYN_QP) printf("ERR fused passes unavailable\n"); else MA_FUSE = v; }
@@ -834,6 +842,7 @@ static int ma_main(void) {
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 0);
+    MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 0);
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
     if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
@@ -990,9 +999,16 @@ static int ma_main(void) {
         if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
             int pf1 = -1;   // fifo: the prompt that waited longest
             if (MA_FIFO) for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a]) && !AG[a].wend && (pf1 < 0 || AG[a].t0 < AG[pf1].t0)) pf1 = a;
+            u32 per = MA_CHUNK / (PF ? PF : 1), budget = 0;   // budget: adaptive, prefill passes left this iteration
+            if (MA_CHUNK_MS > 0 && w) { budget = pf_ms_ema > 0 ? (u32)(MA_CHUNK_MS / pf_ms_ema) : 1; if (!budget) budget = 1; per = budget; }
             for (int a = 0; a < NA; a++) {
                 if (MA_FIFO && a != pf1) continue;
-                for (u32 k = 0; k < MA_CHUNK / (PF ? PF : 1) && ma_needs_pf(&AG[a]) && !AG[a].wend; k++) ma_pf_pass(&AG[a], a);
+                for (u32 k = 0; k < per && ma_needs_pf(&AG[a]) && !AG[a].wend; k++) {
+                    double t = now_s(); ma_pf_pass(&AG[a], a); t = (now_s() - t) * 1e3;
+                    pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t;
+                    if (budget && !--budget) break;
+                }
+                if (MA_CHUNK_MS > 0 && w && !budget) break;   // the iteration's prefill time is used up
             }
             w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
         }

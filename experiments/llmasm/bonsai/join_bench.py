@@ -10,8 +10,9 @@ Half the agents (short questions) start and generate --long-gen tokens; the othe
   staggered: joiner k joins when agent 0 has 16 (k + 1) tokens
   burst:     all joiners join together when agent 0 has 16 tokens (fairness between joiners)
 Configurations: chunk 16 / 32 / 64 / 128 prompt tokens per joiner between lockstep passes, every joiner each
-iteration (each) or only the longest-waiting one (fifo, decode priority), and fused passes (16 - w prompt
-tokens inside the lockstep pass). Uniform kernels (AGEMM 1 16), so every configuration must give the same ids
+iteration (each) or only the longest-waiting one (fifo, decode priority), fused passes (16 - w prompt
+tokens inside the lockstep pass), and adaptive chunks (as many prefill passes as fit 40 / 80 ms between
+lockstep passes, by the engine's running estimate). Uniform kernels (AGEMM 1 16), so every configuration must give the same ids
 as "chunk 16 each" (today's behaviour): exact.
 Per run: aggregate tok/s including all prompt tokens; the running agents' decode rate before the first join
 and while joiners are being admitted (slowdown); joiner TTFT min / median / max; admission window (first join
@@ -29,8 +30,9 @@ import scale_bench as sb   # noqa: E402
 
 CONFIGS = [("chunk 16 each", "ACHUNK 16 each", 0), ("chunk 32 each", "ACHUNK 32 each", 0), ("chunk 64 each", "ACHUNK 64 each", 0),
            ("chunk 128 each", "ACHUNK 128 each", 0), ("chunk 16 fifo", "ACHUNK 16 fifo", 0), ("chunk 32 fifo", "ACHUNK 32 fifo", 0),
-           ("chunk 64 fifo", "ACHUNK 64 fifo", 0), ("chunk 128 fifo", "ACHUNK 128 fifo", 0), ("fused 16-w", "ACHUNK 16 each", 1)]
-BURST = ["chunk 16 each", "chunk 64 each", "chunk 64 fifo", "chunk 128 fifo", "fused 16-w"]
+           ("chunk 64 fifo", "ACHUNK 64 fifo", 0), ("chunk 128 fifo", "ACHUNK 128 fifo", 0), ("fused 16-w", "ACHUNK 16 each", 1),
+           ("adaptive 40ms fifo", "ACHUNK auto 40 fifo", 0), ("adaptive 80ms fifo", "ACHUNK auto 80 fifo", 0)]
+BURST = ["chunk 16 each", "chunk 64 each", "chunk 64 fifo", "chunk 128 fifo", "fused 16-w", "adaptive 80ms fifo"]
 
 
 def measure(E, dec, joi, ntok_prompt, ngen):
@@ -91,7 +93,7 @@ def main():
         for label, cmd, fuse in want:
             if sc == "burst" and label not in BURST:
                 continue
-            E.cmd(cmd); E.cmd(f"AFUSE {fuse}")
+            E.cmd("ACHUNK 16 each"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}")
             got, _ = E.go(scen[sc], f"{sc}, {label}", G, gens=gens)
             m = measure(E, dec, joi, ntok_prompt, ngen)
             rows.append((sc, label, m))
@@ -108,12 +110,12 @@ def main():
     print(f"  GPU memory at the end (used,total MiB): {mb.gpu_mem()}", flush=True)
     E.e.quit()
     print("== summary (tok/s; slowdown = running agents' decode rate while joiners are admitted vs before the first join)")
-    print(f"  {'scenario':10} {'config':16} {'aggregate':>9} {'gen only':>8} {'before':>7} {'during':>7} {'slowdown':>8} "
+    print(f"  {'scenario':10} {'config':18} {'aggregate':>9} {'gen only':>8} {'before':>7} {'during':>7} {'slowdown':>8} "
           f"{'TTFT min/med/max s':>20} {'window s':>8} {'agent tok/s min/med/max':>24}")
     for sc, label, m in rows:
         t = m["ttft"]
         tt = f"{t[0]:.1f}/{statistics.median(t):.1f}/{t[-1]:.1f}" if t else "-"
-        print(f"  {sc:10} {label:16} {m['agg']:9.1f} {m['gen']:8.1f} {m['before']:7.1f} {m['during']:7.1f} {100 * m['slow']:7.0f}% "
+        print(f"  {sc:10} {label:18} {m['agg']:9.1f} {m['gen']:8.1f} {m['before']:7.1f} {m['during']:7.1f} {100 * m['slow']:7.0f}% "
               f"{tt:>20} {m['window']:8.1f} {m['rmin']:8.1f}/{m['rmed']:.1f}/{m['rmax']:.1f}", flush=True)
     print(f"RESULT: {'PASS' if not bad else 'FAIL'} (join scheduling, ids exact across configurations)")
     return 1 if bad else 0

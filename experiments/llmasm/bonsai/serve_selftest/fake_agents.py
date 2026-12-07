@@ -44,6 +44,7 @@ while True:
         elif f[0] == "AGEN":
             a = int(f[1]); ag[a].update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0)
         elif f[0] == "PCLEAR": out("OK prefix cache cleared")
+        elif f[0] == "AGEMM": out("OK GEMM decode")
         elif f[0] == "ASTAT": out("STAT " + " ".join(map(str, passes)) + " " + " ".join(f"{m:.1f}" for m in ms))
         elif f[0] == "QUIT": sys.exit(0)
         continue

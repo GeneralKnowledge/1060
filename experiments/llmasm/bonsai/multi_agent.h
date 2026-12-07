@@ -42,14 +42,27 @@
 //                             (prompt_ms = start .. first token, as the server's DONE)
 //   ASTAT                     -> "STAT passes active_passes[1..N] pass_ms_sum[1..N]" (lockstep passes by width)
 //   QUIT
-// Env: BONSAI_AGENT_CTX (8192), BONSAI_AGENT_RING (1 | 5), BONSAI_PREFIX_SLOTS (1) / BONSAI_PREFIX_CTX (4096),
-// BONSAI_AGENT_CKPT (1: a turn-boundary checkpoint slot per agent, ~50 MB each; 0 off), BONSAI_AGENT_PICK_MS (100).
+//   AGEMM n [p]               lockstep passes of n or more agents use the GEMM trunk (1: always) -> "OK ...";
+//                             p: GEMM passes are at least p columns wide (padding columns compute nothing per
+//                             agent); p > 8 = always the 16-column GEMM, so every pass uses the same kernels
+//                             whatever the number of agents (ids then do not depend on who else is running)
+// Env: BONSAI_AGENTS 1..16, BONSAI_AGENT_CTX (8192), BONSAI_PREFIX_SLOTS (1) / BONSAI_PREFIX_CTX (4096),
+// BONSAI_AGENT_CKPT (1: a turn-boundary checkpoint slot per agent, ~50 MB each; 0 off), BONSAI_AGENT_PICK_MS (100),
+// BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
+// BONSAI_AGENT_MARGIN_MB (200: VRAM that must stay free after the engine reserved everything; else exit 3,
+// "ADMISSION REFUSED", with how many agents / what context would fit).
+//
+// Agent table (up to 16 agents): the pushbuffer holds one lockstep pass per WIDTH (S_MV[1..4] with the decode
+// mat-vecs, S_GM[1..N] with the prefill GEMMs); before each pass the host writes which agent is column j into
+// a small table in VRAM (MaTab, multi_kernels.cuh), and the per-agent kernels (conv + DeltaNet, rope + KV,
+// attention, accept) run all columns in one launch. The trunk mat-vecs stop scaling at 3-4 columns (compute
+// bound on Pascal), the GEMMs keep getting cheaper per column up to 16 (width sweep 2026-12-06).
 // serve.py --agents N drives this protocol (throughput mode of the HTTP server).
 // Commands are read between passes, so agents can join and leave while others are generating.
 
-#define MA_MAX 4
+#define MA_MAX 16   // = MT_MAX of the agent table (multi_kernels.cuh)
 typedef struct {
-    u64 st, cslots, sslots, kc[64], vc[64];
+    u64 st, cslots, sslots, kv, kc[64], vc[64];   // kv: K/V of all attention layers in one block (kc[i] / vc[i] inside it)
     u64 pva, ova;         // its State.prompt / State.out device arrays (ctx + 16 entries each)
     u32 nc, nsl;          // conv / DeltaNet state slots per layer this agent was allocated with (see MA_RING)
     u32 *info; u64 info_va;
@@ -68,7 +81,13 @@ typedef struct {
     seg_t pf;             // its batched prefill pass
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
-static seg_t S_MB[1 << MA_MAX];   // lockstep pass per non-empty subset of agents
+// lockstep passes by width w (agent table, multi_kernels.cuh): S_MV[w] (w <= 4) runs the trunk with the k_q2c{w}
+// mat-vecs, S_GM[w] (w <= 16) with the prefill GEMMs; a pass of k agents uses S_MV[k] if k < MA_GEMM_MIN (and
+// k <= 4), else S_GM[k] (BONSAI_AGENT_GEMM_MIN, default 5; command AGEMM n changes it while running)
+static seg_t S_MV[5], S_GM[MA_MAX + 1];
+static int MA_GEMM_MIN = 5, MA_GEMM_PAD = 0;   // PAD p: GEMM passes run at least p columns wide (p > 8: always the 16-column GEMM)
+typedef struct { u32 W, pad; u64 st[MA_MAX], cs[MA_MAX], ss[MA_MAX], kv[MA_MAX], info[MA_MAX]; } matab_t;   // = struct MaTab
+static matab_t *TAB; static u64 TAB_VA, ma_tok, KVL;   // KVL: K/V bytes of one attention layer of one agent (K or V)
 static u64 bst_va;                // scratch State: head argmax per column
 static u64 ma_passes_w[MA_MAX + 1]; static double ma_ms_w[MA_MAX + 1];
 static seg_t S_HC[MA_MAX + 1];    // candidates for a pass of width w: head "set" into ma_logits + k_topk_partial
@@ -142,66 +161,77 @@ static void ma_reached(agent_t *A) {   // between passes: KV [0, pos) and state 
     if (A->ck_at && A->pos == A->ck_at) ma_ck_save(A);
 }
 
-// one lockstep pass over the agents in `mask` (column j = j-th agent of the mask)
-static void ma_emit_pass(u32 mask) {
-    int ag[MA_MAX], k = 0;
-    for (int a = 0; a < NA; a++) if (mask >> a & 1) ag[k++] = a;
-    params_t p;
-    for (int j = 0; j < k; j++) {   // embedding of each agent's input token into column j
-        p = (params_t){0}; P_u64(&p, AG[ag[j]].st + offsetof(struct State, vtok)); P_u64(&p, E.qs); P_u64(&p, E.d);
-        P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, xT + (u64)j * D * 4); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0);
-        LA("k_embed_cols", 1, 1, 1024, 0, &p);
-    }
+// per-agent parts of a pass, every column in one launch (agent table): conv + DeltaNet of recurrent layer ri
+static void mt_rec(u32 w, u32 ri, const layer_t *y, u64 big, u64 hn, u64 out) {
+    params_t p = {0}; P_u64(&p, TAB_VA); P_u32(&p, ri); P_u64(&p, 2ull * 3 * CC); P_u64(&p, (u64)NVH * 128 * 128);
+    P_u64(&p, big); P_u32(&p, CC + DIN); P_u64(&p, y->conv_w); P_u32(&p, CC); P_u64(&p, hn);
+    P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, y->nw); P_u64(&p, out);
+    P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps);
+    LA("k_cdelta_ip_t", NVH, w, 512, 0, &p);
+}
+// q/k norm + rope, split attention, combine of attention layer ai
+static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
+    u64 kvh = KVL / 2;   // in halfs
+    params_t p = {0}; P_u64(&p, TAB_VA); P_u32(&p, ai); P_u64(&p, kvh); P_u64(&p, big); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, q);
+    P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
+    LA("k_qk_rope_t", H + KV, w, 256, 0, &p);
+    p = (params_t){0}; P_u64(&p, TAB_VA); P_u32(&p, ai); P_u64(&p, kvh); P_u64(&p, q); P_u64(&p, pml); P_u64(&p, pacc); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NS);
+    LA("k_attn_t", KV, NS * w, 256, 0, &p);
+    p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, pml); P_u64(&p, pacc); P_u64(&p, big); P_u32(&p, QR); P_u64(&p, out); P_u32(&p, H); P_u32(&p, NS);
+    LA("k_attn_combine_t", H, w, 256, 0, &p);
+}
+static void mt_tokens(u32 w, u64 x) {   // each column's input token -> its embedding in column j of x
+    params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, ma_tok); LA("k_mt_tokens", 1, 1, 32, 0, &p);
+    p = (params_t){0}; P_u64(&p, ma_tok); P_u64(&p, E.qs); P_u64(&p, E.d);
+    P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0);
+    LA("k_embed_cols", 1, w, 1024, 0, &p);
+}
+static void mt_accept(int gemm) {
+    params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, bst_va); P_u64(&p, ma_cand_va); P_u32(&p, NB); P_u32(&p, TOPK); P_u32(&p, gemm);
+    LA("k_mb_accept_t", 1, 1, 32, 0, &p);
+}
+// a lockstep pass of width w <= 4 with the decode mat-vecs (k_q2c{w}): the shared trunk, the agents' parts per table
+static void ma_emit_mv(u32 w) {
+    mt_tokens(w, xT);
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
-        prepc(xT, D, y->an, D, 0, k);
-        gemvc("set", y->in, bigT, k);
-        if (y->rec) {
-            u32 R = CC + DIN;
-            for (int j = 0; j < k; j++) {
-                agent_t *A = &AG[ag[j]];
-                int ip = MA_RING == 1;   // kernel needs: in place 2 conv + 1 S slots, ring NRING + NRING
-                if (A->nc < (ip ? 2u : NRING) || A->nsl < (ip ? 1u : NRING)) DIE("agent pass: %u/%u state slots allocated, kernel needs %u/%u",
-                                                                                A->nc, A->nsl, ip ? 2u : NRING, ip ? 1u : NRING);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, bigT + (u64)j * R * 4); P_u32(&p, R);
-                P_u64(&p, A->cslots + (u64)ri * A->nc * 3 * CC * 4); P_u64(&p, y->conv_w); P_u32(&p, CC); P_u64(&p, hnT + (u64)j * D * 4);
-                P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a);
-                P_u64(&p, A->sslots + (u64)ri * A->nsl * NVH * 128 * 128 * 4); P_u64(&p, y->nw); P_u64(&p, attT + (u64)j * DIN * 4);
-                P_u32(&p, D); P_u32(&p, NKH); P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, 1);
-                LA(ip ? "k_cdelta_ip" : "k_cdelta_cols", NVH, 1, 512, 0, &p);
-            }
-            prepc(attT, DIN, 0, DIN, 0, k);
-            ri++;
-        } else {
-            for (int j = 0; j < k; j++) {
-                agent_t *A = &AG[ag[j]];
-                u64 qkv = bigT + (u64)j * QR * 4, q = qT + (u64)j * H * HD * 4;
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, qkv); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, q);
-                P_u64(&p, A->kc[ai]); P_u64(&p, A->vc[ai]); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
-                LA("k_qk_rope_cols_h", H + KV, 1, 256, 0, &p);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, q); P_u64(&p, A->kc[ai]); P_u64(&p, A->vc[ai]); P_u64(&p, pml); P_u64(&p, pacc);
-                P_u32(&p, H); P_u32(&p, KV); P_u32(&p, 1); P_u32(&p, A->ns);
-                LA("k_attn_fl16_h", KV, A->ns, 256, 0, &p);
-                p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, pml); P_u64(&p, pacc); P_u64(&p, qkv); P_u32(&p, QR);
-                P_u64(&p, attT + (u64)j * H * HD * 4); P_u32(&p, H); P_u32(&p, A->ns);
-                LA("k_attn_combine", H, 1, 256, 0, &p);
-            }
-            prepc(attT, H * HD, 0, H * HD, 0, k);
-            ai++;
-        }
-        gemvc("add", y->out, xT, k);
-        prepc(xT, D, y->pn, D, 0, k);
-        gemvc("set", y->gu, bigT, k);
-        prepc(bigT, 2 * F, 0, F, 1, k);
-        gemvc("add", y->down, xT, k);
+        prepc(xT, D, y->an, D, 0, w);
+        gemvc("set", y->in, bigT, w);
+        if (y->rec) { mt_rec(w, ri++, y, bigT, hnT, attT); prepc(attT, DIN, 0, DIN, 0, w); }
+        else { mt_att(w, ai++, y, bigT, qT, attT); prepc(attT, H * HD, 0, H * HD, 0, w); }
+        gemvc("add", y->out, xT, w);
+        prepc(xT, D, y->pn, D, 0, w);
+        gemvc("set", y->gu, bigT, w);
+        prepc(bigT, 2 * F, 0, F, 1, w);
+        gemvc("add", y->down, xT, w);
     }
-    prepc(xT, D, out_norm, D, 0, k);
-    gemvc("arg", OUT, bst_va, k);
-    for (int j = 0; j < k; j++) {
-        p = (params_t){0}; P_u64(&p, AG[ag[j]].st); P_u64(&p, bst_va); P_u32(&p, j); P_u64(&p, AG[ag[j]].info_va);
-        LA("k_mb_accept", 1, 1, 32, 0, &p);
+    prepc(xT, D, out_norm, D, 0, w);
+    gemvc("arg", OUT, bst_va, w);
+    mt_accept(0);
+}
+// a lockstep pass of width w <= 16 with the prefill GEMMs (pf_prep / pf_gemm on the prefill buffers); the head
+// writes the logits and k_topk_partial the candidates of every column (argmax = best of the chunk bests)
+static void ma_emit_gemm(u32 w) {
+    pf_ctx_t *c = &PC;
+    mt_tokens(w, c->xT);
+    u32 ri = 0, ai = 0;
+    for (u32 l = 0; l < L; l++) {
+        const layer_t *y = &Ly[l];
+        pf_prep(c, w, c->xT, D, y->an, c->hn, D, 0);
+        pf_gemm(c, w, &y->in, c->big, 0);
+        if (y->rec) { mt_rec(w, ri++, y, c->big, c->hn, c->att); pf_prep(c, w, c->att, DIN, 0, 0, DIN, 0); }
+        else { mt_att(w, ai++, y, c->big, c->q, c->att); pf_prep(c, w, c->att, H * HD, 0, 0, H * HD, 0); }
+        pf_gemm(c, w, &y->out, c->xT, 1);
+        pf_prep(c, w, c->xT, D, y->pn, c->hn, D, 0);
+        pf_gemm(c, w, &y->gu, c->big, 0);
+        pf_prep(c, w, c->big, 2 * F, 0, 0, F, 1);
+        pf_gemm(c, w, &y->down, c->xT, 1);
     }
+    pf_prep(c, w, c->xT, D, out_norm, c->hn, D, 0);
+    pf_gemm(c, w, &OUT, ma_logits, 0);
+    params_t p = {0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
+    mt_accept(1);
 }
 
 static void ma_write_state(agent_t *A) {   // header + whole prompt; pos A->pos, ring 0
@@ -367,6 +397,10 @@ static void ma_command(char *ln) {
         for (int w = 1; w <= NA; w++) printf(" %llu", (unsigned long long)ma_passes_w[w]);
         for (int w = 1; w <= NA; w++) printf(" %.1f", ma_ms_w[w]);
         printf("\n"); fflush(stdout);
+    } else if (!strncmp(ln, "AGEMM ", 6)) {   // GEMM decode from n agents on (1: always; 5: the default)
+        char *q = ln + 6; int n = strtol(q, &q, 10), pd = strtol(q, &q, 10);
+        MA_GEMM_MIN = n < 1 ? 1 : n; MA_GEMM_PAD = pd < 0 ? 0 : pd > NA ? NA : pd;
+        printf("OK GEMM decode from %d agents, at least %d columns\n", MA_GEMM_MIN, MA_GEMM_PAD); fflush(stdout);
     } else if (!strncmp(ln, "PCLEAR", 6)) {
         for (int i = 0; i < NPX; i++) PX[i].used = 0;
         printf("OK prefix cache cleared\n"); fflush(stdout);
@@ -374,15 +408,51 @@ static void ma_command(char *ln) {
     else if (ln[0]) { printf("ERR unknown command in agent mode\n"); fflush(stdout); }
 }
 
+// VRAM of the agent engine for na agents of actx context (everything it allocates after the weights); with
+// plan = 1 nothing is allocated (admission: the plan must fit the free VRAM before anything is reserved)
+static u64 ma_alloc(int plan, int na, u32 actx, u64 *shared_out, u64 *prefix_out) {
+    u64 vb = 0;
+    #define MZ(n) (vb += ((((u64)(n) + 15) & ~15ull) + 4095) & ~4095ull, plan ? 0 : zalloc(n))
+    xT = MZ((u64)TMAX * D * 4); hnT = MZ((u64)TMAX * D * 4); xqT = MZ((u64)TMAX * BIG); xfT = MZ((u64)TMAX * (BIG / 32) * 8 + 16);
+    bigT = MZ((u64)TMAX * BIG * 4); attT = MZ((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = MZ((u64)TMAX * H * HD * 4);
+    pml = MZ((u64)MA_MAX * H * NS * 8); pacc = MZ((u64)MA_MAX * H * NS * HD * 4);
+    u64 sz[9]; pf_buffer_sizes(&PC, 16, sz);
+    PC.xT = MZ(sz[0]); PC.hn = MZ(sz[1]); PC.xq = MZ(sz[2]); PC.xf = MZ(sz[3]); PC.big = MZ(sz[4]);
+    PC.cv = MZ(sz[5]); PC.att = MZ(sz[6]); PC.q = MZ(sz[7]); PC.tok = MZ(sz[8]);
+    PC.pml = pml; PC.pacc = pacc;
+    bst_va = MZ(4096); ma_tok = MZ(256);
+    ma_logits = MZ((u64)MA_MAX * V * 4);
+    u64 shared = vb;
+    KVL = (u64)actx * KV * HD * 2;
+    for (int a = 0; a < na; a++) {
+        agent_t *A = &AG[a];
+        A->st = MZ(sizeof(struct State)); A->pva = MZ(4ull * (actx + 16)); A->ova = MZ(4ull * (actx + 16));
+        A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes());
+        A->kv = MZ(KVL * 2 * (L - NREC));
+        if (opt_env("BONSAI_AGENT_CKPT", 1)) { A->ck_cs = MZ(ma_conv_bytes()); A->ck_ss = MZ(ma_s_bytes()); }
+    }
+    u64 vb0 = vb;
+    for (int i = 0; i < NPX; i++) {
+        pfx_t *e = &PX[i];
+        for (u32 j = 0; j < L - NREC; j++) { e->kc[j] = MZ((u64)PX_CTX * KV * HD * 2); e->vc[j] = MZ((u64)PX_CTX * KV * HD * 2); }
+        e->cs = MZ(ma_conv_bytes()); e->ss = MZ(ma_s_bytes());
+    }
+    #undef MZ
+    if (shared_out) *shared_out = shared;
+    if (prefix_out) *prefix_out = vb - vb0;
+    return vb;
+}
+
 static int ma_main(void) {
     NA = atoi(getenv("BONSAI_AGENTS"));
-    if (NA < 1 || NA > MA_MAX) DIE("BONSAI_AGENTS=%d: 1..%d (the mat-vecs take up to 4 columns)", NA, MA_MAX);
+    if (NA < 1 || NA > MA_MAX) DIE("BONSAI_AGENTS=%d: 1..%d", NA, MA_MAX);
     if (getenv("BONSAI_MTP") && *getenv("BONSAI_MTP")) printf("[agents] BONSAI_MTP ignored: MTP is off with several agents\n");
     if (TW_NSKIP || TW_HEAD.rows != OUT.rows) DIE("BONSAI_SKIP_LAYERS / BONSAI_HEAD_VOCAB are not supported with BONSAI_AGENTS");
     if (opt_env("BONSAI_FUSE_DELTA", 1) != 1 || opt_env("BONSAI_SV_ATT", 2) != 2) DIE("agent mode uses the default decode kernels (fused DeltaNet, tiled attention)");
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
-    MA_RING = opt_env("BONSAI_AGENT_RING", 1);
-    if (MA_RING != 1 && MA_RING != NRING) DIE("BONSAI_AGENT_RING=%d: 1 (in place, default) or %d (the server's ring)", MA_RING, NRING);
+    if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
+    MA_RING = 1;
+    if (QP.cap < (16u << 20)) DIE("agent mode needs the 16 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
     if (actx < 256 || actx > 4095u * 256) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, 4095u * 256);
@@ -391,76 +461,79 @@ static int ma_main(void) {
     BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (QR > BIG) BIG = QR;
     NREC = 0; for (u32 l = 0; l < L; l++) NREC += Ly[l].rec;
     if (L - NREC > 64) DIE("too many attention layers");
-    u64 vb = 0;
-    #define MZ(n) (vb += (n), zalloc(n))
-    // shared column buffers (TMAX = 4 columns), as the server's
-    xT = MZ((u64)TMAX * D * 4); hnT = MZ((u64)TMAX * D * 4); xqT = MZ((u64)TMAX * BIG); xfT = MZ((u64)TMAX * (BIG / 32) * 8 + 16);
-    bigT = MZ((u64)TMAX * BIG * 4); attT = MZ((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = MZ((u64)TMAX * H * HD * 4);
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
     if (PF <= TMAX) PF = 0;
     if (PF & 1) DIE("BONSAI_PREFILL=%u: agent mode needs an even prefill pass (conv slot parity)", PF);
-    u32 TA = PF > 1 ? PF : 1;
-    pml = MZ((u64)TA * H * NS * 8); pacc = MZ((u64)TA * H * NS * HD * 4);
-    if (PF) {
-        PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
-            .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
-            .conv_layer_stride = (u64)ma_cslots_n() * 3 * CC * 4, .S_layer_stride = (u64)ma_sslots_n() * NVH * 128 * 128 * 4,
-            // ring 1: in place at slot st->ring (5-slot ring); in-place mode: slot 0 (conv slot 0 = even
-            // position: prefill passes start at 0 and are PF long, PF even, checked below)
-            .ring = MA_RING != 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
-            .kv16 = 1, .pml = pml, .pacc = pacc, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
-            .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 2) };
-        for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
-        u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
-        PC.xT = MZ(sz[0]); PC.hn = MZ(sz[1]); PC.xq = MZ(sz[2]); PC.xf = MZ(sz[3]); PC.big = MZ(sz[4]);
-        PC.cv = MZ(sz[5]); PC.att = MZ(sz[6]); PC.q = MZ(sz[7]); PC.tok = MZ(sz[8]);
-    }
-    bst_va = MZ(4096);
+    MA_GEMM_MIN = opt_env("BONSAI_AGENT_GEMM_MIN", 5);
+    if (MA_GEMM_MIN < 1) MA_GEMM_MIN = 1;
+    MA_GEMM_PAD = opt_env("BONSAI_AGENT_GEMM_PAD", 0); if (MA_GEMM_PAD > NA) MA_GEMM_PAD = NA;
+    // the prefill context: batched prefill passes (per agent) and the GEMM decode passes share its buffers
+    PC = (pf_ctx_t){ .L = L, .D = D, .F = F, .H = H, .KV = KV, .HD = HD, .NROT = NROT, .CC = CC, .DIN = DIN, .NVH = NVH, .NKH = NKH,
+        .HB = HB, .grouped = grouped, .max_ctx = MAXCTX, .eps = eps, .theta = theta, .emb_inverse = emb_inverse, .Ly = Ly, .E = E,
+        .conv_layer_stride = (u64)ma_cslots_n() * 3 * CC * 4, .S_layer_stride = (u64)ma_sslots_n() * NVH * 128 * 128 * 4,
+        // in place: conv slot 0 (= even position: prefill passes start at even positions, PF even), DeltaNet slot 0
+        .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
+        .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
+        .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
+        .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 2) };
+    for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
     NB = (V + 4095) / 4096; ma_nc = NB * TOPK;   // candidate buffers, as the server's sampled path
     if (ma_nc > 4096) DIE("vocab %u too large for the candidate buffers", V);
-    ma_logits = MZ((u64)MA_MAX * V * 4);
-    ma_cand = nvp_sys(((u64)MA_MAX * ma_nc * 8 + 4095) & ~4095ull); ma_cand_va = (u64)(uintptr_t)ma_cand;
-    MA_PICK_MS = opt_env("BONSAI_AGENT_PICK_MS", 100);
-    u64 shared = vb;
-    u32 *infos = nvp_sys(4096); memset(infos, 0, 4096);
-    u64 kvl = (u64)actx * KV * HD * 2;
-    hst = calloc(1, sizeof(struct State) + 16);
-    for (int a = 0; a < NA; a++) {
-        agent_t *A = &AG[a];
-        A->ctx = actx; A->ns = NS;
-        A->st = MZ(sizeof(struct State)); A->pva = MZ(4ull * (actx + 16)); A->ova = MZ(4ull * (actx + 16));
-        A->cslots = MZ(ma_conv_bytes()); A->sslots = MZ(ma_s_bytes()); A->nc = ma_cslots_n(); A->nsl = ma_sslots_n();
-        for (u32 i = 0; i < L - NREC; i++) { A->kc[i] = MZ(kvl); A->vc[i] = MZ(kvl); }
-        A->info = infos + 32 * a; A->info_va = (u64)(uintptr_t)A->info;
-        A->toks = calloc(actx + 16, 4);
-        A->cs = calloc((size_t)ma_nc * 2, 4);
-        if (MA_RING == 1 && opt_env("BONSAI_AGENT_CKPT", 1)) { A->ck_cs = MZ(ma_conv_bytes()); A->ck_ss = MZ(ma_s_bytes()); }
-    }
-    u64 per_agent = (vb - shared) / NA;
     NPX = opt_env("BONSAI_PREFIX_SLOTS", 1); PX_CTX = opt_env("BONSAI_PREFIX_CTX", 4096);
-    if (MA_RING != 1) NPX = 0;   // snapshots use the 1-slot state layout
     if (NPX < 0 || NPX > 8) DIE("BONSAI_PREFIX_SLOTS=%d: 0..8", NPX);
     if (PX_CTX > actx) PX_CTX = actx;
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
-    u64 vb0 = vb;
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
-    for (int i = 0; i < NPX; i++) {
-        pfx_t *e = &PX[i];
-        for (u32 j = 0; j < L - NREC; j++) { e->kc[j] = MZ((u64)PX_CTX * KV * HD * 2); e->vc[j] = MZ((u64)PX_CTX * KV * HD * 2); }
-        e->cs = MZ(ma_conv_bytes()); e->ss = MZ(ma_s_bytes()); e->toks = calloc(PX_CTX + 16, 4);
+
+    // ---- admission: the whole reservation must fit the free VRAM (after the weights) minus a margin ----
+    u64 shared, prefix, need = ma_alloc(1, NA, actx, &shared, &prefix);
+    u64 per_agent = (need - shared - prefix) / NA;
+    {
+        double used = smi_used_mib(), tot = smi_total_mib();
+        u64 margin = (u64)opt_env("BONSAI_AGENT_MARGIN_MB", 200) << 20;
+        printf("[agents] plan: %d agents x %u context: shared %.3f GB + %d x %.3f GB per agent + prefix cache %.3f GB = %.3f GB; margin %.2f GB\n",
+               NA, actx, shared / 1e9, NA, per_agent / 1e9, prefix / 1e9, need / 1e9, margin / 1e9);
+        if (used >= 0 && tot > 0) {
+            double fr = (tot - used) * 1048576.0;
+            printf("[agents] VRAM: %.0f MiB used (weights + engine), %.0f MiB free\n", used, tot - used);
+            if (need + margin > fr) {
+                int fit = 0; for (int n = 1; n <= MA_MAX; n++) if (ma_alloc(1, n, actx, 0, 0) + margin <= fr) fit = n;
+                u32 cfit = 0; for (u32 c = 256; c <= actx; c += 256) { NS = c / ATT_S_HOST; if (ma_alloc(1, NA, c, 0, 0) + margin <= fr) cfit = c; }
+                NS = actx / ATT_S_HOST;
+                printf("[agents] ADMISSION REFUSED: %d agents x %u context need %.0f MiB + %.0f MiB margin, %.0f MiB free. "
+                       "At this context %d agent%s fit; %d agents fit with a context of %u.\n", NA, actx, need / 1048576.0, margin / 1048576.0,
+                       fr / 1048576.0, fit, fit == 1 ? "" : "s", NA, cfit);
+                fflush(stdout);
+                exit(3);
+            }
+        } else printf("[agents] VRAM: nvidia-smi unavailable, no admission check\n");
     }
+    u64 vb = ma_alloc(0, NA, actx, &shared, &prefix);
+    ma_cand = nvp_sys(((u64)MA_MAX * ma_nc * 8 + 4095) & ~4095ull); ma_cand_va = (u64)(uintptr_t)ma_cand;
+    TAB = nvp_vram_mapped(4096); TAB_VA = (u64)(uintptr_t)TAB; memset(TAB, 0, sizeof *TAB);
+    MA_PICK_MS = opt_env("BONSAI_AGENT_PICK_MS", 100);
+    u32 *infos = nvp_sys(((u64)32 * 4 * MA_MAX + 4095) & ~4095ull); memset(infos, 0, 32 * 4 * MA_MAX);
+    hst = calloc(1, sizeof(struct State) + 16);
+    for (int a = 0; a < NA; a++) {
+        agent_t *A = &AG[a];
+        A->ctx = actx; A->ns = NS; A->nc = ma_cslots_n(); A->nsl = ma_sslots_n();
+        for (u32 i = 0; i < L - NREC; i++) { A->kc[i] = A->kv + 2 * KVL * i; A->vc[i] = A->kc[i] + KVL; }
+        A->info = infos + 32 * a; A->info_va = (u64)(uintptr_t)A->info;
+        A->toks = calloc(actx + 16, 4);
+        A->cs = calloc((size_t)ma_nc * 2, 4);
+    }
+    for (int i = 0; i < NPX; i++) PX[i].toks = calloc(PX_CTX + 16, 4);
     {   // engine key: model identity (file size + FNV-1a of the GGUF metadata: architecture, tokenizer, ...) + numeric settings
         u64 h = 1469598103934665603ull; for (u64 i = 0; i < G_data; i++) { h ^= G[i]; h *= 1099511628211ull; }
         snprintf(MA_KEY, sizeof MA_KEY, "model %llu/%016llx kv16 1 ring %d pf %u wr %d g %d delta %d prep %d att %d svprep %d rope %g/%u hb %u",
                  (unsigned long long)G_size, (unsigned long long)h, MA_RING, PF, PC.wr, PC.prep_g, PC.delta_ver, PC.prep_ver, PC.att_ver, SV_PREP, theta, NROT, HB);
     }
-    printf("[agents] prefix cache: %d slot%s of up to %u tokens, %.3f GB; key %s\n", NPX, NPX == 1 ? "" : "s", PX_CTX, (vb - vb0) / 1e9, MA_KEY);
-    printf("[agents] %d agents, context %u each; shared buffers %.2f GB; per agent %.3f GB (DeltaNet/conv state %.3f in %s, KV fp16 %.3f, State %.3f); "
-           "total on the GPU %.2f GB (weights %.2f)\n", NA, actx, shared / 1e9, per_agent / 1e9, (ma_conv_bytes() + ma_s_bytes()) / 1e9, MA_RING == 1 ? "1 slot" : "a 5-slot ring",
-           kvl * 2.0 * (L - NREC) / 1e9, sizeof(struct State) / 1e9, (vb + BYTES) / 1e9, BYTES / 1e9);
-    // ---- pushbuffer: per-agent prefill passes, then one lockstep pass per non-empty subset of agents ----
+    printf("[agents] prefix cache: %d slot%s of up to %u tokens, %.3f GB; key %s\n", NPX, NPX == 1 ? "" : "s", PX_CTX, prefix / 1e9, MA_KEY);
+    printf("[agents] %d agents, context %u each; shared buffers %.2f GB; per agent %.3f GB (DeltaNet/conv state %.3f, checkpoint %.3f, KV fp16 %.3f); "
+           "total on the GPU %.2f GB (weights %.2f)\n", NA, actx, shared / 1e9, per_agent / 1e9, (ma_conv_bytes() + ma_s_bytes()) / 1e9,
+           AG[0].ck_cs ? (ma_conv_bytes() + ma_s_bytes()) / 1e9 : 0.0, KVL * 2.0 * (L - NREC) / 1e9, (vb + BYTES) / 1e9, BYTES / 1e9);
+    // ---- pushbuffer: per-agent prefill passes, then the lockstep passes by width ----
     PB.n = SEMR + 64; QP.used = 0;
     params_t p;
     if (PF) for (int a = 0; a < NA; a++) {
@@ -473,15 +546,19 @@ static int ma_main(void) {
         p = (params_t){0}; P_u64(&p, A->st); P_u64(&p, A->info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         seg_end(&A->pf);
     }
-    for (u32 m = 1; m < (1u << NA); m++) { S_MB[m] = seg_begin(); ma_emit_pass(m); seg_end(&S_MB[m]); }
-    for (int w = 1; w <= NA; w++) {   // after a pass of width w (the head's input columns are still prepared)
+    u32 q0 = QP.used;
+    for (int w = 1; w <= NA && w <= 4; w++) { S_MV[w] = seg_begin(); ma_emit_mv(w); seg_end(&S_MV[w]); }
+    for (int w = 1; w <= 4 && w <= NA; w++) {   // host-picked candidates after a mat-vec pass (the head's input columns are still prepared)
         S_HC[w] = seg_begin();
         gemvc("set", OUT, ma_logits, w);
         p = (params_t){0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
         seg_end(&S_HC[w]);
     }
+    u32 q1 = QP.used;
+    for (int w = 1; w <= NA; w++) { S_GM[w] = seg_begin(); ma_emit_gemm(w); seg_end(&S_GM[w]); }
     wmb();
-    printf("[agents] pushbuffer %u dwords, QMD pool %u KiB of %u; %u lockstep passes, prefill %u\n", PB.n, QP.used >> 10, QP.cap >> 10, (1u << NA) - 1, PF);
+    printf("[agents] pushbuffer %u dwords, QMD pool %u KiB of %u (mat-vec passes %u KiB, GEMM passes %u KiB); prefill %u; GEMM decode from %d agents\n",
+           PB.n, QP.used >> 10, QP.cap >> 10, (q1 - q0) >> 10, (QP.used - q1) >> 10, PF, MA_GEMM_MIN);
     PB.n = 0;
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
@@ -493,18 +570,24 @@ static int ma_main(void) {
         if (!ln) pick_fresh = 0;
         if (ln) { ma_command(ln); continue; }   // drain all pending commands before the next pass
         for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a])) ma_pf_pass(&AG[a], a);
-        u32 mask = 0; int w = 0;
-        for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) { mask |= 1u << a; w++; }
-        if (!mask) continue;
+        int ag[MA_MAX], w = 0;
+        for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
+        if (!w) continue;
+        int gemm = w >= MA_GEMM_MIN || w > 4;
+        TAB->W = w;
+        for (int j = 0; j < w; j++) {
+            agent_t *A = &AG[ag[j]];
+            TAB->st[j] = A->st; TAB->cs[j] = A->cslots; TAB->ss[j] = A->sslots; TAB->kv[j] = A->kv; TAB->info[j] = A->info_va;
+        }
+        wmb();
         double tp = now_s();
-        int hc = 0; for (int a = 0; a < NA; a++) if (mask >> a & 1 && AG[a].pick) hc = 1;
-        sub(S_MB[mask]); if (hc) sub(S_HC[w]);
+        int hc = 0; for (int j = 0; j < w; j++) if (AG[ag[j]].pick) hc = 1;
+        if (gemm) sub(S_GM[w > MA_GEMM_PAD ? w : MA_GEMM_PAD]); else { sub(S_MV[w]); if (hc) sub(S_HC[w]); }
         sem_submit_wait("lockstep pass");
         ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3;
-        for (int a = 0, j = 0; a < NA; a++) {
+        for (int col = 0; col < w; col++) {
+            int a = ag[col];
             agent_t *A = &AG[a];
-            if (!(mask >> a & 1)) continue;
-            int col = j++;
             u32 pb = A->info[0], tok = A->info[4];
             if (pb != A->pos) DIE("agent %d: pass at pos %u, expected %u", a, pb, A->pos);
             A->pos = A->info[2];

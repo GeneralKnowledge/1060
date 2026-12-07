@@ -1,0 +1,123 @@
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.5 s: READY 248320 32768 3 1
+greedy: 164 prompt tokens in 657 ms (250 tok/s incl. first pass), 64 tokens in 714 ms after the first = 88.3 tok/s, 35 passes, drafts accepted 30/68
+greedy ids: 760,324,55965,51624,14936,1024,494,279,17507,11,780,5888,77426,279,8981,10679,88663,2980,780,1111,80810,6316,279,12106,314,279,22353,290,10679,3559,13,1216,995,3481,264,16679,4464,11,264,85556,2624,4009,22690,13964,1472,279,8337,11,694,411,18085,6273,2599,1040,264,16679,321,777,1040,264,9403,13,561,3616
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.2 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 602 ms vs reused 161 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 678 ms vs live reuse 50 ms
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention split, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.69 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.50 GB
+  engine: [serve] pushbuffer 26114 dwords, QMD pool 1208 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 2.93 GB (KV fp32 2.42 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 5.74 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.2 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention split, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 2.90 GB (KV fp32 2.42 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 5.71 GB
+  engine: [serve] pushbuffer 26114 dwords, QMD pool 1208 KiB of 8192
+engine ready in 2.6 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+INFO defaults vs 4-column passes, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), 4-column passes picks 9403 (gap 5.607 to 43472); largest logit difference over 16 shared top-16 candidates 0.080
+INFO defaults vs 4-column passes, 2K prompt: server defaults picks 74455 (gap 0.009 to 846), 4-column passes picks 74455 (gap 0.004 to 846); largest logit difference over 16 shared top-16 candidates 0.122
+INFO defaults vs 4-column passes, code: server defaults picks 466 (gap 0.079 to 26126), 4-column passes picks 26126 (gap 0.014 to 466); largest logit difference over 16 shared top-16 candidates 0.105
+INFO defaults vs 4-column passes, French: server defaults picks 7657 (gap 0.014 to 9005), 4-column passes picks 9005 (gap 0.049 to 7657); largest logit difference over 16 shared top-16 candidates 0.065
+INFO defaults vs 4-column passes, prose: server defaults picks 26814 (gap 0.003 to 8581), 4-column passes picks 26814 (gap 0.014 to 8581); largest logit difference over 16 shared top-16 candidates 0.050
+INFO defaults vs 4-column passes, length 32: server defaults picks 8160 (gap 0.075 to 90700), 4-column passes picks 8160 (gap 0.007 to 90700); largest logit difference over 16 shared top-16 candidates 0.069
+INFO defaults vs 4-column passes: 9 of 13 prompts token-identical, 2 split at a near-tie: prose (identical for 12/32 after 31 prompt tokens); length 32 (identical for 7/32 after 32 prompt tokens), 2 real differences
+INFO MONITOR defaults vs 4-column passes (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 3/32 after 38 prompt tokens), 0 real
+FAIL defaults vs 4-column passes: no real differences over 13 prompts  2K prompt (identical for 7/32 after 2048 prompt tokens); code (identical for 15/32 after 101 prompt tokens)
+INFO defaults vs fp32 KV, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), fp32 KV picks 9403 (gap 5.562 to 43472); largest logit difference over 16 shared top-16 candidates 0.073
+INFO defaults vs fp32 KV, French: server defaults picks 28736 (gap 0.020 to 181914), fp32 KV picks 28736 (gap 0.031 to 181914); largest logit difference over 16 shared top-16 candidates 0.048
+INFO defaults vs fp32 KV, length 32: server defaults picks 8160 (gap 0.075 to 90700), fp32 KV picks 90700 (gap 0.022 to 8160); largest logit difference over 16 shared top-16 candidates 0.067
+INFO defaults vs fp32 KV: 12 of 13 prompts token-identical, 1 split at a near-tie: length 32 (identical for 7/32 after 32 prompt tokens), 0 real differences
+INFO MONITOR defaults vs fp32 KV (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 28/32 after 38 prompt tokens), 0 real
+PASS defaults vs fp32 KV: no real differences over 13 prompts
+INFO defaults vs 4-col + fp32 KV (bonsai_pascal stand-in), vs bonsai_pascal: server defaults picks 88663 (gap 0.033 to 10679), 4-col + fp32 KV (bonsai_pascal stand-in) picks 88663 (gap 0.082 to 10679); largest logit difference over 16 shared top-16 candidates 0.097
+PASS serve greedy ids = bonsai_pascal ids (or a near-tie)  first 28 of 64 identical; split at a near-tie
+INFO CORRECTNESS SUMMARY: 21 exact matches, 4 near-tie splits, 2 genuine disagreements (server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)
+INFO MONITOR SUMMARY (French, Chinese; not a pass condition): 2 exact matches, 2 near-tie splits, 0 genuine disagreements
+prompt 2048 tokens cold: defaults (batched prefill, fp16 KV) 5885 ms (348 tok/s); 4-column passes 10541 ms (194 tok/s); fp32 KV 6123 ms (334 tok/s)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 3 1
+INFO reuse offset 100: reuse 100 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 203: reuse 203 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 268: reuse 268 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 270: reuse 270 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 301: reuse 301 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 333: reuse 333 (checkpoint) of 366, ids identical 48/48
+INFO REUSE ALIGNMENT SUMMARY: 6 exact, 0 near-tie splits, 0 genuine disagreements over 6 offsets
+PASS prompt reuse at unaligned offsets = cold (or a near-tie), 6 offsets
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 1024
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 0.52 GB (KV fp16 0.04 GB for 1024 positions, 4 checkpoints of 52.7 MB); total on the GPU 3.33 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 1024 3 1
+PASS context limit: one token over the maximum prompt is refused  ERR context: 1020 tokens, max 1019
+PASS context limit: generation from the longest prompt stops at the context end  4 tokens, reason length, cache 1022 of 1024
+PASS context limit: generation stops at the context end, then the engine still works  423 tokens, cache 1022 of 1024
+PASS context limit: a normal request afterwards gives the usual ids  first diff at 16
+ENGINE CHECKS: SOME FAILED

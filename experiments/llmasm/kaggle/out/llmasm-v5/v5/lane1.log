@@ -1,0 +1,24 @@
+[gpu1 02:59:02] >>> f_tune (limit 7200s)
+[gpu1 04:00:19] <<< f_tune: FAIL (exit 1, 3677 s)
+[gpu1]     RESULT SPEED MTP Q4: TTFT 2048 s: old median 5.93, new median 5.84, paired speed-up median 1.016x (min 1.014, max 1.016, 5 rounds)
+[gpu1]     RESULT SPEED MTP Q4: decode after 2048 tok/s: old median 109.53, new median 109.47, paired speed-up median 1.001x (min 0.998, max 1.002, 5 rounds)
+[gpu1]   -- stages: build:PASS sass:PASS tune_test:PASS q2_bench:PASS q8_bench:FAIL(exit 1) tune_check:FAIL(exit 124)
+[gpu1]   RESULT: FAIL (see stages)
+[gpu1 04:00:19] >>> g_t4_knobs (limit 3600s)
+[gpu1 04:04:00] <<< g_t4_knobs: PASS (exit 0, 221 s)
+[gpu1]   pre_pf16_r4         934.90 ms prompt      +10.7% vs default  ids DIFFER  
+[gpu1]   pre_pf16_wr1        769.20 ms prompt       -8.9% vs default  ids DIFFER  
+[gpu1]   pre_pf16_wr2        724.25 ms prompt      -14.2% vs default  ids same  
+[gpu1]   pre_pf8             937.28 ms prompt      +11.0% vs default  ids DIFFER  
+[gpu1 04:04:00] >>> h_multi (limit 3000s)
+[gpu1 04:09:24] <<< h_multi: PASS (exit 0, 324 s)
+[gpu1]         k_q2g16w4_set     8 col ok  (worst 1.2e-04)   2682.7 us/pass  335.34 us per column-token   106.6 GB/s
+[gpu1]           vs k_q2c4_set: 1.68x the pass time for 2.00x the columns
+[gpu1]   ALL OK
+[gpu1]   RESULT: PASS (rc 0)
+[gpu1 04:09:24] >>> i_serve (limit 5400s)
+[gpu1 04:30:31] <<< i_serve: FAIL (exit 1, 1266 s)
+[gpu1]   needle ~8000                 8010        24.81         7.93      89.7       46.6         6/6
+[gpu1]   needle ~15000               14890        49.14        15.26      80.4       44.8         6/6
+[gpu1]   needle ~30000               29639       112.22        32.69      64.1       40.3         6/6
+[gpu1]   RESULT: FAIL (10 stages, 1 failed; 30 checks passed, 1 failed)   full log: /tmp/llmasm-lane1/bonsai/serve_runs/20261207T0409Z/run.log

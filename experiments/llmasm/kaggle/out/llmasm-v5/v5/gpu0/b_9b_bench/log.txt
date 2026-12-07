@@ -1,0 +1,61 @@
+model: /tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf | prompt ids: 760,6511,314,9338,369 | gen 128 | 3 rounds x 3 timed runs (+1 warm-up) per engine
+llama-server: /tmp/k3/llama.cpp/build/bin/llama-server
+Tesla T4, 580.178.04, 1590 MHz, 5000 MHz, 33.63 W, 42
+Tesla T4, 580.178.04, 1305 MHz, 5000 MHz, 67.75 W, 76
+=== round 1: no-CUDA engine ===
+[bonsai] weights uploaded in 1.8 s (2.55 GB on the GPU)
+[bonsai] run 1: host: prompt 4.3 us active (0.00% of wall), CPU 6% of a core; decode 0.98 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: decode 128 tokens: 1640.88 ms (78.01 tok/s, 12819.4 us/token)
+[bonsai] run 2: host: prompt 1.7 us active (0.01% of wall), CPU 6% of a core; decode 0.65 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 2: decode 128 tokens: 1540.64 ms (83.08 tok/s, 12036.2 us/token)
+[bonsai] run 3: host: prompt 2.6 us active (0.01% of wall), CPU 10% of a core; decode 0.89 us/token active (0.01%), CPU 9% of a core (NVP_WAIT_US=50)
+[bonsai] run 3: decode 128 tokens: 1541.31 ms (83.05 tok/s, 12041.5 us/token)
+[bonsai] run 4: host: prompt 2.8 us active (0.01% of wall), CPU 6% of a core; decode 0.67 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 4: decode 128 tokens: 1541.99 ms (83.01 tok/s, 12046.8 us/token)
+[bonsai] 4 runs, token ids identical in every run
+=== round 1: llama.cpp CUDA (llama-server) ===
+llama-server ready after 2.575759879 s
+llama run 0: decode 128 tokens: 49.11 tok/s (warm-up, not counted)
+llama run 1: decode 128 tokens: 49.55 tok/s
+llama run 2: decode 128 tokens: 49.61 tok/s
+llama run 3: decode 128 tokens: 49.55 tok/s
+=== round 2: no-CUDA engine ===
+[bonsai] weights uploaded in 1.8 s (2.55 GB on the GPU)
+[bonsai] run 1: host: prompt 4.4 us active (0.01% of wall), CPU 10% of a core; decode 0.78 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: decode 128 tokens: 1573.78 ms (81.33 tok/s, 12295.2 us/token)
+[bonsai] run 2: host: prompt 2.1 us active (0.01% of wall), CPU 6% of a core; decode 0.63 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 2: decode 128 tokens: 1545.69 ms (82.81 tok/s, 12075.7 us/token)
+[bonsai] run 3: host: prompt 3.7 us active (0.01% of wall), CPU 10% of a core; decode 0.76 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 3: decode 128 tokens: 1546.72 ms (82.76 tok/s, 12083.7 us/token)
+[bonsai] run 4: host: prompt 2.6 us active (0.01% of wall), CPU 10% of a core; decode 0.64 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 4: decode 128 tokens: 1546.43 ms (82.77 tok/s, 12081.5 us/token)
+[bonsai] 4 runs, token ids identical in every run
+=== round 2: llama.cpp CUDA (llama-server) ===
+llama-server ready after 2.589977731 s
+llama run 0: decode 128 tokens: 49.50 tok/s (warm-up, not counted)
+llama run 1: decode 128 tokens: 49.23 tok/s
+llama run 2: decode 128 tokens: 49.44 tok/s
+llama run 3: decode 128 tokens: 49.31 tok/s
+=== round 3: no-CUDA engine ===
+[bonsai] weights uploaded in 1.9 s (2.55 GB on the GPU)
+[bonsai] run 1: host: prompt 3.1 us active (0.01% of wall), CPU 6% of a core; decode 0.67 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: decode 128 tokens: 1583.90 ms (80.81 tok/s, 12374.2 us/token)
+[bonsai] run 2: host: prompt 2.2 us active (0.01% of wall), CPU 6% of a core; decode 0.64 us/token active (0.01%), CPU 8% of a core (NVP_WAIT_US=50)
+[bonsai] run 2: decode 128 tokens: 1550.99 ms (82.53 tok/s, 12117.1 us/token)
+[bonsai] run 3: host: prompt 3.5 us active (0.01% of wall), CPU 10% of a core; decode 0.74 us/token active (0.01%), CPU 6% of a core (NVP_WAIT_US=50)
+[bonsai] run 3: decode 128 tokens: 1551.13 ms (82.52 tok/s, 12118.2 us/token)
+[bonsai] run 4: host: prompt 2.5 us active (0.01% of wall), CPU 9% of a core; decode 0.68 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 4: decode 128 tokens: 1551.60 ms (82.50 tok/s, 12121.9 us/token)
+[bonsai] 4 runs, token ids identical in every run
+=== round 3: llama.cpp CUDA (llama-server) ===
+llama-server ready after 2.586312757 s
+llama run 0: decode 128 tokens: 49.32 tok/s (warm-up, not counted)
+llama run 1: decode 128 tokens: 49.27 tok/s
+llama run 2: decode 128 tokens: 49.43 tok/s
+llama run 3: decode 128 tokens: 49.24 tok/s
+=== summary (steady-state decode tok/s, warm-ups excluded) ===
+no-CUDA engine : median 82.77, min 82.50, max 83.08 (n=9)
+llama.cpp CUDA : median 49.43, min 49.23, max 49.61 (n=9)
+speed-up (medians): 1.67x
+greedy tokens identical for 32/128, then a near-tie at position 32: ours 9338 = llama.cpp's runner-up, top-2 gap 0.0577 nats (< 0.1); later tokens diverge as expected
+BENCH OK

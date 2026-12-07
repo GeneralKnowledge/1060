@@ -1,0 +1,180 @@
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+blk.0.attn_qkv.weight      8192 x 4096       9.4 MB  upload 0.02 s  act-quant ok  (int8 act vs fp32: 0.69% rel err)
+    k_q2_r1  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     47.3 us   199.6 GB/s
+    k_q2_r2  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     41.2 us   229.3 GB/s
+    k_q2_r4  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     43.0 us   219.3 GB/s
+    k_q2c1_r4      1 col ok  (worst 1.5e-05)     40.7 us  = 1.00x one column, 40.68 us per column-token   232.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 2.2e-05)     42.3 us  = 1.04x one column, 21.13 us per column-token   223.3 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.2e-05)     47.1 us  = 1.16x one column, 15.70 us per column-token   200.4 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.2e-05)     46.3 us  = 1.14x one column, 15.42 us per column-token   203.9 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 1.4e-05)     46.0 us  = 1.13x one column, 15.35 us per column-token   205.0 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 1.4e-05)     47.1 us  = 1.16x one column, 15.69 us per column-token   200.5 GB/s
+    k_q2g16_set        16 col ok  (worst 1.6e-05)    138.1 us   8.63 us per column-token    68.3 GB/s weights   971.9 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.4e-05)     96.1 us  19.22 us per column-token    98.2 GB/s weights   436.6 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.4e-05)     75.7 us   9.46 us per column-token   124.7 GB/s weights   886.8 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 9.0e-06)    141.9 us   8.87 us per column-token    66.5 GB/s weights   945.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.4e-05)     83.2 us  10.40 us per column-token   113.4 GB/s weights   806.6 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 9.0e-06)     84.8 us  10.60 us per column-token   111.3 GB/s weights   791.2 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.9e-05)    132.4 us   8.28 us per column-token    71.3 GB/s weights  1013.7 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 9.0e-06)    135.1 us   8.44 us per column-token    69.8 GB/s weights   993.4 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 3.4e-05)    119.6 us   7.48 us per column-token    78.9 GB/s weights  1122.1 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.1e-05)    123.2 us   7.70 us per column-token    76.6 GB/s weights  1089.9 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 3.4e-05)     78.8 us  15.76 us per column-token   119.7 GB/s weights   532.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 5.3e-05)    168.5 us  10.53 us per column-token    56.0 GB/s weights   796.3 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.4e-05)    422.8 us  13.21 us per column-token    22.3 GB/s weights   635.0 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 5.3e-05)    598.5 us  18.70 us per column-token    15.8 GB/s weights   448.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 3.4e-05)    387.2 us  19.36 us per column-token    24.4 GB/s weights   433.3 G dp4a/s
+blk.0.attn_gate.weight     4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.70% rel err)
+    k_q2_r1  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     50.2 us    94.0 GB/s
+    k_q2_r2  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     33.8 us   139.6 GB/s
+    k_q2_r4  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     26.1 us   181.0 GB/s
+    k_q2c1_r4      1 col ok  (worst 3.5e-06)     23.5 us  = 1.00x one column, 23.53 us per column-token   200.6 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.7e-06)     34.2 us  = 1.45x one column, 17.10 us per column-token   138.0 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.4e-05)     48.0 us  = 2.04x one column, 16.01 us per column-token    98.2 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.4e-05)     47.3 us  = 2.01x one column, 15.76 us per column-token    99.8 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 2.2e-05)     32.7 us  = 1.39x one column, 10.90 us per column-token   144.3 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 2.2e-05)     45.7 us  = 1.94x one column, 15.24 us per column-token   103.2 GB/s
+    k_q2g16_set        16 col ok  (worst 1.3e-05)    156.3 us   9.77 us per column-token    30.2 GB/s weights   429.2 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.3e-05)    114.0 us  22.80 us per column-token    41.4 GB/s weights   183.9 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.3e-05)     93.8 us  11.73 us per column-token    50.3 GB/s weights   357.6 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 1.3e-05)    172.5 us  10.78 us per column-token    27.4 GB/s weights   389.1 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.3e-05)     93.8 us  11.72 us per column-token    50.3 GB/s weights   357.8 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 1.3e-05)     93.8 us  11.73 us per column-token    50.3 GB/s weights   357.6 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.5e-05)    152.2 us   9.51 us per column-token    31.0 GB/s weights   441.0 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 4.9e-06)    155.3 us   9.71 us per column-token    30.4 GB/s weights   432.0 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 3.2e-05)    247.7 us  15.48 us per column-token    19.1 GB/s weights   271.0 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.6e-05)    252.0 us  15.75 us per column-token    18.7 GB/s weights   266.3 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 3.2e-05)    170.5 us  34.11 us per column-token    27.7 GB/s weights   123.0 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 2.1e-05)    348.0 us  21.75 us per column-token    13.6 GB/s weights   192.8 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.2e-05)    502.4 us  15.70 us per column-token     9.4 GB/s weights   267.2 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 2.3e-05)    697.4 us  21.79 us per column-token     6.8 GB/s weights   192.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 3.2e-05)    463.5 us  23.18 us per column-token    10.2 GB/s weights   181.0 G dp4a/s
+blk.0.ssm_out.weight       4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.56% rel err)
+    k_q2_r1  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     58.1 us    81.2 GB/s
+    k_q2_r2  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     38.6 us   122.2 GB/s
+    k_q2_r4  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     28.7 us   164.3 GB/s
+    k_q2c1_r4      1 col ok  (worst 2.8e-05)     26.0 us  = 1.00x one column, 26.00 us per column-token   181.5 GB/s
+    k_q2c2_r4      2 col ok  (worst 2.8e-05)     39.9 us  = 1.53x one column, 19.93 us per column-token   118.4 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.8e-05)     55.7 us  = 2.14x one column, 18.57 us per column-token    84.7 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.8e-05)     54.2 us  = 2.08x one column, 18.06 us per column-token    87.1 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 9.2e-06)     38.4 us  = 1.48x one column, 12.81 us per column-token   122.8 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 9.2e-06)     53.4 us  = 2.05x one column, 17.80 us per column-token    88.4 GB/s
+    k_q2g16_set        16 col ok  (worst 8.2e-06)    175.7 us  10.98 us per column-token    26.8 GB/s weights   381.8 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 8.0e-06)    117.1 us  23.43 us per column-token    40.3 GB/s weights   179.0 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 8.3e-06)     96.4 us  12.05 us per column-token    48.9 GB/s weights   348.0 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 4.3e-06)    177.2 us  11.08 us per column-token    26.6 GB/s weights   378.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 8.3e-06)     96.8 us  12.10 us per column-token    48.7 GB/s weights   346.5 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 2.5e-06)     95.5 us  11.93 us per column-token    49.4 GB/s weights   351.5 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.5e-05)    155.7 us   9.73 us per column-token    30.3 GB/s weights   430.9 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.2e-05)    157.6 us   9.85 us per column-token    29.9 GB/s weights   425.7 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 1.9e-05)    246.2 us  15.39 us per column-token    19.2 GB/s weights   272.6 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.5e-05)    250.6 us  15.66 us per column-token    18.8 GB/s weights   267.8 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 1.7e-05)    169.0 us  33.80 us per column-token    27.9 GB/s weights   124.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 2.0e-05)    349.8 us  21.86 us per column-token    13.5 GB/s weights   191.8 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 1.9e-05)    481.2 us  15.04 us per column-token     9.8 GB/s weights   278.9 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 2.0e-05)    666.7 us  20.83 us per column-token     7.1 GB/s weights   201.3 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 1.9e-05)    443.7 us  22.19 us per column-token    10.6 GB/s weights   189.0 G dp4a/s
+blk.0.ffn_gate.weight     12288 x 4096      14.2 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+    k_q2_r1  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)    161.4 us    87.7 GB/s
+    k_q2_r2  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)     93.8 us   150.9 GB/s
+    k_q2_r4  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)     68.1 us   208.0 GB/s
+    k_q2c1_r4      1 col ok  (worst 5.4e-05)     64.4 us  = 1.00x one column, 64.36 us per column-token   220.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.4e-05)     99.8 us  = 1.55x one column, 49.92 us per column-token   141.8 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.4e-05)    142.2 us  = 2.21x one column, 47.40 us per column-token    99.6 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.4e-05)    142.0 us  = 2.21x one column, 47.33 us per column-token    99.7 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 2.3e-05)     91.6 us  = 1.42x one column, 30.54 us per column-token   154.5 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 2.3e-05)    142.0 us  = 2.21x one column, 47.35 us per column-token    99.7 GB/s
+    k_q2g16_set        16 col ok  (worst 1.5e-05)    689.1 us  43.07 us per column-token    20.5 GB/s weights   292.2 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.5e-05)    470.7 us  94.14 us per column-token    30.1 GB/s weights   133.7 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.5e-05)    372.2 us  46.52 us per column-token    38.0 GB/s weights   270.5 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 5.3e-06)    694.0 us  43.38 us per column-token    20.4 GB/s weights   290.1 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.5e-05)    444.4 us  55.55 us per column-token    31.9 GB/s weights   226.5 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 4.3e-06)    445.9 us  55.73 us per column-token    31.7 GB/s weights   225.8 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.9e-05)    765.5 us  47.84 us per column-token    18.5 GB/s weights   263.0 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 9.1e-06)    782.8 us  48.92 us per column-token    18.1 GB/s weights   257.2 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.2e-05)    963.2 us  60.20 us per column-token    14.7 GB/s weights   209.0 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.4e-05)    986.8 us  61.67 us per column-token    14.3 GB/s weights   204.0 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 2.2e-05)    639.3 us  127.86 us per column-token    22.1 GB/s weights    98.4 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 3.0e-05)   1378.9 us  86.18 us per column-token    10.3 GB/s weights   146.0 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.1e-05)   1347.0 us  42.09 us per column-token    10.5 GB/s weights   298.9 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 3.0e-05)   1920.3 us  60.01 us per column-token     7.4 GB/s weights   209.7 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 2.2e-05)    993.3 us  49.66 us per column-token    14.3 GB/s weights   253.4 G dp4a/s
+blk.0.ffn_down.weight      4096 x 12288     14.2 MB  upload 0.04 s  act-quant ok  (int8 act vs fp32: 0.64% rel err)
+    k_q2_r1  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)    179.0 us    79.1 GB/s
+    k_q2_r2  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)    102.3 us   138.4 GB/s
+    k_q2_r4  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)     73.6 us   192.4 GB/s
+    k_q2c1_r4      1 col ok  (worst 8.7e-06)     67.7 us  = 1.00x one column, 67.74 us per column-token   209.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 1.7e-05)    110.9 us  = 1.64x one column, 55.43 us per column-token   127.7 GB/s
+    k_q2c3_r4      3 col ok  (worst 1.9e-05)    156.4 us  = 2.31x one column, 52.14 us per column-token    90.5 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 1.9e-05)    155.9 us  = 2.30x one column, 51.96 us per column-token    90.8 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 5.5e-05)    106.5 us  = 1.57x one column, 35.51 us per column-token   132.9 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 5.5e-05)    148.1 us  = 2.19x one column, 49.38 us per column-token    95.6 GB/s
+    k_q2g16_set        16 col ok  (worst 2.6e-05)   1906.8 us  119.17 us per column-token     7.4 GB/s weights   105.6 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.3e-05)   1147.2 us  229.45 us per column-token    12.3 GB/s weights    54.8 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.6e-05)    293.1 us  36.64 us per column-token    48.3 GB/s weights   343.4 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 1.2e-05)    541.7 us  33.86 us per column-token    26.1 GB/s weights   371.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.6e-05)    291.3 us  36.41 us per column-token    48.6 GB/s weights   345.6 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 1.2e-05)    291.0 us  36.38 us per column-token    48.6 GB/s weights   345.9 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 2.6e-05)    487.7 us  30.48 us per column-token    29.0 GB/s weights   412.8 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.4e-05)    488.8 us  30.55 us per column-token    29.0 GB/s weights   411.9 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.5e-05)    798.3 us  49.89 us per column-token    17.7 GB/s weights   252.2 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 2.4e-05)    713.2 us  44.58 us per column-token    19.8 GB/s weights   282.3 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 2.4e-05)    491.5 us  98.30 us per column-token    28.8 GB/s weights   128.0 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 4.7e-05)   1008.6 us  63.04 us per column-token    14.0 GB/s weights   199.6 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 6.5e-05)   1048.0 us  32.75 us per column-token    13.5 GB/s weights   384.2 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 4.7e-05)   1414.2 us  44.19 us per column-token    10.0 GB/s weights   284.7 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 6.5e-05)    681.5 us  34.07 us per column-token    20.8 GB/s weights   369.3 G dp4a/s
+blk.3.attn_q.weight        8192 x 4096       9.4 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.62% rel err)
+    k_q2_r1  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     49.7 us   190.0 GB/s
+    k_q2_r2  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     41.4 us   227.9 GB/s
+    k_q2_r4  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     41.8 us   225.9 GB/s
+    k_q2c1_r4      1 col ok  (worst 1.1e-05)     42.3 us  = 1.00x one column, 42.33 us per column-token   223.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 1.2e-05)     43.2 us  = 1.02x one column, 21.59 us per column-token   218.6 GB/s
+    k_q2c3_r4      3 col ok  (worst 1.2e-05)     47.3 us  = 1.12x one column, 15.75 us per column-token   199.7 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 1.2e-05)     47.0 us  = 1.11x one column, 15.66 us per column-token   200.9 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 1.7e-05)     46.1 us  = 1.09x one column, 15.37 us per column-token   204.6 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 1.7e-05)     48.5 us  = 1.14x one column, 16.15 us per column-token   194.8 GB/s
+    k_q2g16_set        16 col ok  (worst 1.2e-05)    148.8 us   9.30 us per column-token    63.4 GB/s weights   902.1 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.1e-05)    101.8 us  20.36 us per column-token    92.7 GB/s weights   412.0 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.1e-05)     82.0 us  10.26 us per column-token   115.0 GB/s weights   818.0 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 6.7e-06)    150.1 us   9.38 us per column-token    62.9 GB/s weights   893.9 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.1e-05)     88.2 us  11.03 us per column-token   107.0 GB/s weights   760.7 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 6.7e-06)     90.8 us  11.34 us per column-token   104.0 GB/s weights   739.4 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.8e-05)    141.5 us   8.85 us per column-token    66.7 GB/s weights   948.3 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.1e-05)    144.1 us   9.00 us per column-token    65.5 GB/s weights   931.7 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.6e-05)    129.7 us   8.11 us per column-token    72.7 GB/s weights  1034.5 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.2e-05)    131.2 us   8.20 us per column-token    71.9 GB/s weights  1022.7 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 1.3e-05)     85.9 us  17.19 us per column-token   109.8 GB/s weights   488.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 3.4e-05)    179.0 us  11.19 us per column-token    52.7 GB/s weights   749.9 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 2.6e-05)    486.6 us  15.21 us per column-token    19.4 GB/s weights   551.6 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 3.4e-05)    687.4 us  21.48 us per column-token    13.7 GB/s weights   390.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 2.6e-05)    445.0 us  22.25 us per column-token    21.2 GB/s weights   377.0 G dp4a/s
+output.weight            248320 x 4096     286.1 MB  upload 0.28 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+    k_q2_r1  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   5141.3 us    55.6 GB/s
+    k_q2_r2  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   1158.9 us   246.8 GB/s
+    k_q2_r4  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   1142.3 us   250.4 GB/s
+    k_q2c1_r4      1 col ok  (worst 3.2e-05)   1111.2 us  = 1.00x one column, 1111.16 us per column-token   257.4 GB/s
+    k_q2c2_r4      2 col ok  (worst 4.8e-05)   1128.7 us  = 1.02x one column, 564.35 us per column-token   253.4 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.2e-05)   1365.1 us  = 1.23x one column, 455.02 us per column-token   209.6 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.2e-05)   1371.2 us  = 1.23x one column, 457.08 us per column-token   208.6 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 3.9e-05)   1209.5 us  = 1.09x one column, 403.18 us per column-token   236.5 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 3.9e-05)   1792.3 us  = 1.61x one column, 597.42 us per column-token   159.6 GB/s
+token_embd.weight        248320 x 4096     286.1 MB  upload 0.19 s  act-quant ok  (int8 act vs fp32: 0.59% rel err)
+    k_q2_r1  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1785.3 us   160.2 GB/s
+    k_q2_r2  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1119.2 us   255.6 GB/s
+    k_q2_r4  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1141.1 us   250.7 GB/s
+    k_q2c1_r4      1 col ok  (worst 5.3e-05)   1112.9 us  = 1.00x one column, 1112.93 us per column-token   257.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.3e-05)   1130.6 us  = 1.02x one column, 565.32 us per column-token   253.0 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.3e-05)   1297.7 us  = 1.17x one column, 432.55 us per column-token   220.4 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.3e-05)   1342.5 us  = 1.21x one column, 447.51 us per column-token   213.1 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 7.0e-05)   1209.0 us  = 1.09x one column, 403.00 us per column-token   236.6 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 7.0e-05)   1533.5 us  = 1.38x one column, 511.16 us per column-token   186.5 GB/s
+ALL OK

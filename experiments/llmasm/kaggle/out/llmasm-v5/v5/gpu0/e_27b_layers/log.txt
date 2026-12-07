@@ -1,0 +1,81 @@
+model: /tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf
+fork: not found
+Tesla T4, 0 MiB, 15360 MiB, 300 MHz, 405 MHz, 9.07 W
+Tesla T4, 4477 MiB, 15360 MiB, 1305 MHz, 5000 MHz, 70.14 W
+prompt: "The capital of France is" -> 760,6511,314,9338,369
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[bonsai] 64 layers, D 5120, F 17408, attn 24/4 x 256 (rot 64), ssm conv 4 inner 6144 state 128 heads v48/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 1024, signs explicit (3 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] weights uploaded in 10.3 s (7.66 GB on the GPU)
+[bonsai] pushbuffer variant 'noconstinv': 0 waits removed, 644 QMDs patched
+[bonsai] token pushbuffer: 644 launches, 3864 dwords; QMD pool 483 KiB
+[bonsai] position 4 argmax 11751; dumped x after embedding + 64 layers to /tmp/llmasm-src/bonsai/bonsai_dump.bin
+position 4 (after 4 earlier tokens): reference argmax 11751 (gap 4.122), GPU argmax 11751
+  embedding              rel err   0.0000  |x| gpu     0.900 ref     0.900
+  deltanet  layer  0     rel err   0.0011  |x| gpu     7.965 ref     7.967
+  deltanet  layer  1     rel err   0.0012  |x| gpu    10.757 ref    10.758
+  deltanet  layer  2     rel err   0.0021  |x| gpu    11.359 ref    11.361
+  attention layer  3     rel err   0.0018  |x| gpu    16.806 ref    16.812
+  deltanet  layer  4     rel err   0.0017  |x| gpu    19.101 ref    19.094
+  deltanet  layer  5     rel err   0.0020  |x| gpu    21.190 ref    21.186
+  deltanet  layer  6     rel err   0.0036  |x| gpu    22.615 ref    22.605
+  attention layer  7     rel err   0.0033  |x| gpu    28.301 ref    28.298
+  deltanet  layer  8     rel err   0.0032  |x| gpu    32.892 ref    32.890
+  deltanet  layer  9     rel err   0.0036  |x| gpu    36.240 ref    36.262
+  deltanet  layer 10     rel err   0.0040  |x| gpu    37.151 ref    37.157
+  attention layer 11     rel err   0.0040  |x| gpu    41.893 ref    41.879
+  deltanet  layer 12     rel err   0.0043  |x| gpu    44.525 ref    44.525
+  deltanet  layer 13     rel err   0.0046  |x| gpu    46.515 ref    46.508
+  deltanet  layer 14     rel err   0.0048  |x| gpu    49.109 ref    49.101
+  attention layer 15     rel err   0.0048  |x| gpu    53.175 ref    53.156
+  deltanet  layer 16     rel err   0.0050  |x| gpu    55.295 ref    55.269
+  deltanet  layer 17     rel err   0.0051  |x| gpu    57.128 ref    57.098
+  deltanet  layer 18     rel err   0.0054  |x| gpu    59.768 ref    59.739
+  attention layer 19     rel err   0.0060  |x| gpu    55.246 ref    55.256
+  deltanet  layer 20     rel err   0.0066  |x| gpu    53.207 ref    53.216
+  deltanet  layer 21     rel err   0.0066  |x| gpu    58.491 ref    58.507
+  deltanet  layer 22     rel err   0.0066  |x| gpu    59.622 ref    59.647
+  attention layer 23     rel err   0.0072  |x| gpu    57.858 ref    57.885
+  deltanet  layer 24     rel err   0.0072  |x| gpu    60.374 ref    60.437
+  deltanet  layer 25     rel err   0.0072  |x| gpu    64.358 ref    64.429
+  deltanet  layer 26     rel err   0.0070  |x| gpu    69.725 ref    69.797
+  attention layer 27     rel err   0.0076  |x| gpu    66.146 ref    66.203
+  deltanet  layer 28     rel err   0.0077  |x| gpu    67.140 ref    67.169
+  deltanet  layer 29     rel err   0.0078  |x| gpu    69.106 ref    69.132
+  deltanet  layer 30     rel err   0.0074  |x| gpu    75.609 ref    75.655
+  attention layer 31     rel err   0.0077  |x| gpu    74.913 ref    74.954
+  deltanet  layer 32     rel err   0.0077  |x| gpu    74.697 ref    74.715
+  deltanet  layer 33     rel err   0.0075  |x| gpu    74.780 ref    74.793
+  deltanet  layer 34     rel err   0.0073  |x| gpu    77.553 ref    77.598
+  attention layer 35     rel err   0.0074  |x| gpu    77.739 ref    77.779
+  deltanet  layer 36     rel err   0.0073  |x| gpu    78.635 ref    78.668
+  deltanet  layer 37     rel err   0.0070  |x| gpu    82.777 ref    82.784
+  deltanet  layer 38     rel err   0.0068  |x| gpu    84.062 ref    84.077
+  attention layer 39     rel err   0.0069  |x| gpu    82.323 ref    82.325
+  deltanet  layer 40     rel err   0.0067  |x| gpu    81.917 ref    81.897
+  deltanet  layer 41     rel err   0.0067  |x| gpu    82.268 ref    82.246
+  deltanet  layer 42     rel err   0.0067  |x| gpu    85.393 ref    85.364
+  attention layer 43     rel err   0.0070  |x| gpu    83.200 ref    83.175
+  deltanet  layer 44     rel err   0.0070  |x| gpu    83.640 ref    83.611
+  deltanet  layer 45     rel err   0.0070  |x| gpu    85.895 ref    85.858
+  deltanet  layer 46     rel err   0.0070  |x| gpu    88.561 ref    88.543
+  attention layer 47     rel err   0.0071  |x| gpu    90.360 ref    90.358
+  deltanet  layer 48     rel err   0.0072  |x| gpu    92.156 ref    92.173
+  deltanet  layer 49     rel err   0.0072  |x| gpu    94.692 ref    94.723
+  deltanet  layer 50     rel err   0.0071  |x| gpu   101.475 ref   101.526
+  attention layer 51     rel err   0.0071  |x| gpu   111.120 ref   111.213
+  deltanet  layer 52     rel err   0.0068  |x| gpu   120.051 ref   120.132
+  deltanet  layer 53     rel err   0.0068  |x| gpu   129.783 ref   129.884
+  deltanet  layer 54     rel err   0.0066  |x| gpu   142.156 ref   142.246
+  attention layer 55     rel err   0.0067  |x| gpu   155.172 ref   155.293
+  deltanet  layer 56     rel err   0.0068  |x| gpu   162.349 ref   162.472
+  deltanet  layer 57     rel err   0.0067  |x| gpu   179.109 ref   179.185
+  deltanet  layer 58     rel err   0.0063  |x| gpu   200.046 ref   200.048
+  attention layer 59     rel err   0.0067  |x| gpu   211.659 ref   211.691
+  deltanet  layer 60     rel err   0.0064  |x| gpu   234.123 ref   234.172
+  deltanet  layer 61     rel err   0.0063  |x| gpu   265.691 ref   265.802
+  deltanet  layer 62     rel err   0.0061  |x| gpu   309.372 ref   309.481
+  attention layer 63     rel err   0.0045  |x| gpu   518.891 ref   519.362
+worst layer rel err 0.0078 (tolerance 0.01)
+LAYERS OK

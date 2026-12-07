@@ -1,0 +1,797 @@
+== A. correctness: 13 prompts x 48 greedy tokens per config
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet fused, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention tiled, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29060 dwords, QMD pool 1576 KiB of 8192
+engine ready in 3.3 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec hb (half block per lane), MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.2 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.4 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 4.0 s: READY 248320 32768 3 1
+INFO ACCEPT MTP layer Q4 (on defaults): 2K prompt: 32/34 vs new 32/32
+INFO ACCEPT MTP layer Q4 (on defaults): story: 23/48 vs new 24/50
+INFO ACCEPT MTP layer Q4 (on defaults): code: 26/44 vs new 24/48
+INFO ACCEPT MTP layer Q4 (on defaults): French: 24/50 vs new 25/48
+INFO ACCEPT MTP layer Q4 (on defaults): Chinese: 17/60 vs new 17/60
+INFO ACCEPT MTP layer Q4 (on defaults): tool JSON: 30/36 vs new 30/36
+INFO ACCEPT MTP layer Q4 (on defaults): prose: 21/52 vs new 20/54
+INFO ACCEPT MTP layer Q4 (on defaults): length 15: 30/38 vs new 29/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 16: 29/38 vs new 28/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 17: 28/38 vs new 29/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 33: 28/40 vs new 28/40
+INFO ACCEPT MTP layer Q4 (on defaults): 4K mixed code/French/Chinese (2726 tok): 27/42 vs new 28/42
+INFO ACCEPT MTP layer Q4 (on defaults): 8K notes (8000 tok): 29/38 vs new 29/38
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+INFO ALL NEW (defaults) vs old path, story: ALL NEW (defaults) picks 19177 (gap 0.050 to 20413), old path picks 19177 (gap 0.015 to 20413); largest logit difference over 16 shared top-16 candidates 0.088
+INFO ALL NEW (defaults) vs old path, code: ALL NEW (defaults) picks 51586 (gap 0.003 to 424), old path picks 51586 (gap 0.009 to 424); largest logit difference over 16 shared top-16 candidates 0.074
+INFO ALL NEW (defaults) vs old path, French: ALL NEW (defaults) picks 7657 (gap 0.014 to 9005), old path picks 9005 (gap 0.063 to 7657); largest logit difference over 16 shared top-16 candidates 0.048
+INFO ALL NEW (defaults) vs old path, prose: ALL NEW (defaults) picks 26814 (gap 0.003 to 8581), old path picks 26814 (gap 0.007 to 8581); largest logit difference over 16 shared top-16 candidates 0.054
+INFO ALL NEW (defaults) vs old path, length 16: ALL NEW (defaults) picks 1066 (gap 0.014 to 1018), old path picks 1018 (gap 0.018 to 1066); largest logit difference over 16 shared top-16 candidates 0.087
+INFO decode prep cols3 alone vs old path, story: decode prep cols3 alone picks 5888 (gap 0.028 to 6213), old path picks 6213 (gap 0.004 to 5888); largest logit difference over 16 shared top-16 candidates 0.066
+INFO decode prep cols3 alone vs old path, French: decode prep cols3 alone picks 7657 (gap 0.013 to 9005), old path picks 9005 (gap 0.063 to 7657); largest logit difference over 16 shared top-16 candidates 0.063
+INFO decode prep cols3 alone vs old path, Chinese: decode prep cols3 alone picks 96139 (gap 0.024 to 104802), old path picks 96139 (gap 0.014 to 104802); largest logit difference over 16 shared top-16 candidates 0.044
+INFO decode prep cols3 alone vs old path, prose: decode prep cols3 alone picks 26814 (gap 0.015 to 8581), old path picks 26814 (gap 0.007 to 8581); largest logit difference over 16 shared top-16 candidates 0.046
+INFO decode prep cols3 alone vs old path, length 16: decode prep cols3 alone picks 1018 (gap 0.038 to 1066), old path picks 1018 (gap 0.018 to 1066); largest logit difference over 16 shared top-16 candidates 0.057
+INFO tiled decode attention alone vs old path, story: tiled decode attention alone picks 5888 (gap 0.021 to 6213), old path picks 6213 (gap 0.004 to 5888); largest logit difference over 16 shared top-16 candidates 0.095
+INFO tiled decode attention alone vs old path, French: tiled decode attention alone picks 25763 (gap 0.067 to 629), old path picks 629 (gap 0.005 to 25763); largest logit difference over 16 shared top-16 candidates 0.064
+INFO tiled prefill attention alone vs old path, French: tiled prefill attention alone picks 629 (gap 0.175 to 25763), old path picks 629 (gap 0.005 to 25763); largest logit difference over 16 shared top-16 candidates 0.196
+INFO tiled prefill attention alone vs old path, prose: tiled prefill attention alone picks 44495 (gap 0.007 to 4588), old path picks 44495 (gap 0.008 to 4588); largest logit difference over 16 shared top-16 candidates 0.054
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+INFO trunk mat-vec hb (on defaults) vs new path, story: trunk mat-vec hb (on defaults) picks 19177 (gap 0.046 to 20413), new path picks 19177 (gap 0.050 to 20413); largest logit difference over 16 shared top-16 candidates 0.060
+INFO trunk mat-vec hb (on defaults) vs new path, code: trunk mat-vec hb (on defaults) picks 51586 (gap 0.014 to 424), new path picks 51586 (gap 0.003 to 424); largest logit difference over 16 shared top-16 candidates 0.053
+INFO trunk mat-vec hb (on defaults) vs new path, French: trunk mat-vec hb (on defaults) picks 28736 (gap 0.068 to 181914), new path picks 28736 (gap 0.020 to 181914); largest logit difference over 16 shared top-16 candidates 0.033
+INFO trunk mat-vec hb (on defaults) vs new path, prose: trunk mat-vec hb (on defaults) picks 26814 (gap 0.033 to 8581), new path picks 26814 (gap 0.003 to 8581); largest logit difference over 16 shared top-16 candidates 0.039
+INFO trunk mat-vec hb (on defaults) vs new path, length 16: trunk mat-vec hb (on defaults) picks 1018 (gap 0.027 to 1066), new path picks 1066 (gap 0.014 to 1018); largest logit difference over 16 shared top-16 candidates 0.081
+RESULT ALL NEW (defaults) vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/562 vs old path 342/568 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 3/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT decode prep cols3 alone vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/560 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 3/48); Chinese (identical for 6/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT fused conv+DeltaNet alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+RESULT tiled decode attention alone vs old path: 11 of 13 exact, 2 near-tie, 0 genuine; MTP drafts accepted 340/566 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 20/48)]
+RESULT tiled prefill attention alone vs old path: 11 of 13 exact, 1 near-tie, 1 genuine; MTP drafts accepted 342/564 vs old path 342/568 [near-tie: prose (identical for 41/48)] [GENUINE: French (identical for 20/48)]
+RESULT MTP draft head on the picked column alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+RESULT trunk mat-vec hb (on defaults) vs new path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 340/568 vs new path 343/562 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 28/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT MTP draft head on all columns (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP Q8 rows/warp 4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP Q8 rows/warp 8 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP layer Q4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 344/558 vs new path 343/562
+RESULT CORRECTNESS: 124 exact, 18 near-tie splits, 1 genuine disagreements
+== B. speed, interleaved A/B: 5 rounds (>= 24K tokens: 3), paired medians
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+SPEED round 1: decode short tok/s old 91.32 new 98.06; TTFT 2048 s old 6.11 new 5.88; decode after 2048 tok/s old 103.22 new 110.66; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 109.89 new 117.38; TTFT 8000 s old 29.08 new 24.42; decode after 8000 tok/s old 74.25 new 87.77; TTFT 16000 s old 70.47 new 53.02; decode after 16000 tok/s old 66.84 new 82.24; TTFT 30000 s old 175.01 new 113.42; decode after 30000 tok/s old 49.89 new 64.71
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+SPEED round 2: decode short tok/s old 90.45 new 97.71; TTFT 2048 s old 6.15 new 5.89; decode after 2048 tok/s old 103.31 new 111.01; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.82 new 117.62; TTFT 8000 s old 28.68 new 24.37; decode after 8000 tok/s old 74.93 new 87.86; TTFT 16000 s old 70.13 new 53.08; decode after 16000 tok/s old 67.24 new 81.75; TTFT 30000 s old 173.84 new 113.32; decode after 30000 tok/s old 49.89 new 64.78
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+SPEED round 3: decode short tok/s old 90.33 new 97.88; TTFT 2048 s old 6.14 new 5.89; decode after 2048 tok/s old 103.08 new 110.47; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.96 new 117.10; TTFT 8000 s old 28.70 new 24.41; decode after 8000 tok/s old 74.89 new 87.62; TTFT 16000 s old 70.14 new 52.99; decode after 16000 tok/s old 66.77 new 82.68; TTFT 30000 s old 173.92 new 113.35; decode after 30000 tok/s old 49.98 new 64.91
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED round 4: decode short tok/s old 90.63 new 97.72; TTFT 2048 s old 6.14 new 5.90; decode after 2048 tok/s old 103.33 new 110.54; TTFT 512 s old 1.39 new 1.39; decode after 512 tok/s old 110.06 new 117.24; TTFT 8000 s old 28.65 new 24.38; decode after 8000 tok/s old 74.96 new 87.63; TTFT 16000 s old 70.16 new 53.02; decode after 16000 tok/s old 67.24 new 82.47
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED round 5: decode short tok/s old 90.98 new 97.81; TTFT 2048 s old 6.13 new 5.90; decode after 2048 tok/s old 103.70 new 110.29; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 110.64 new 117.10; TTFT 8000 s old 28.71 new 24.39; decode after 8000 tok/s old 74.70 new 87.60; TTFT 16000 s old 70.20 new 53.00; decode after 16000 tok/s old 66.76 new 82.17
+RESULT SPEED decode short tok/s: old median 90.63, new median 97.81, paired speed-up median 1.078x (min 1.074, max 1.084, 5 rounds)
+RESULT SPEED TTFT 2048 s: old median 6.14, new median 5.89, paired speed-up median 1.041x (min 1.038, max 1.044, 5 rounds)
+RESULT SPEED decode after 2048 tok/s: old median 103.31, new median 110.54, paired speed-up median 1.072x (min 1.064, max 1.075, 5 rounds)
+RESULT SPEED TTFT 512 s: old median 1.39, new median 1.38, paired speed-up median 1.002x (min 1.000, max 1.003, 5 rounds)
+RESULT SPEED decode after 512 tok/s: old median 109.96, new median 117.24, paired speed-up median 1.065x (min 1.058, max 1.071, 5 rounds)
+RESULT SPEED TTFT 8000 s: old median 28.70, new median 24.39, paired speed-up median 1.177x (min 1.175, max 1.191, 5 rounds)
+RESULT SPEED decode after 8000 tok/s: old median 74.89, new median 87.63, paired speed-up median 1.173x (min 1.169, max 1.182, 5 rounds)
+RESULT SPEED TTFT 16000 s: old median 70.16, new median 53.02, paired speed-up median 1.324x (min 1.321, max 1.329, 5 rounds)
+RESULT SPEED decode after 16000 tok/s: old median 66.84, new median 82.24, paired speed-up median 1.230x (min 1.216, max 1.238, 5 rounds)
+RESULT SPEED TTFT 30000 s: old median 173.92, new median 113.35, paired speed-up median 1.534x (min 1.534, max 1.543, 3 rounds)
+RESULT SPEED decode after 30000 tok/s: old median 49.89, new median 64.78, paired speed-up median 1.299x (min 1.297, max 1.299, 3 rounds)
+== M. MTP pick vs defaults, ND 2, interleaved A/B: 5 rounds
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.5 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 1: decode short tok/s old 95.46 new 97.23; TTFT 2048 s old 5.88 new 5.92; decode after 2048 tok/s old 108.10 new 110.38; TTFT 8000 s old 24.40 new 24.41; decode after 8000 tok/s old 85.31 new 87.59
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.3 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 2: decode short tok/s old 95.15 new 97.59; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 108.09 new 110.65; TTFT 8000 s old 24.39 new 24.37; decode after 8000 tok/s old 85.76 new 87.71
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.2 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.6 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 3: decode short tok/s old 95.16 new 97.65; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 107.44 new 110.47; TTFT 8000 s old 24.40 new 24.38; decode after 8000 tok/s old 85.45 new 87.47
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.3 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 4: decode short tok/s old 95.04 new 97.68; TTFT 2048 s old 5.89 new 5.90; decode after 2048 tok/s old 108.10 new 110.29; TTFT 8000 s old 24.34 new 24.40; decode after 8000 tok/s old 85.90 new 87.38
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 5: decode short tok/s old 95.04 new 97.13; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 107.97 new 110.17; TTFT 8000 s old 24.41 new 24.38; decode after 8000 tok/s old 85.33 new 87.60
+RESULT SPEED MTP pick ND 2: decode short tok/s: old median 95.15, new median 97.59, paired speed-up median 1.026x (min 1.019, max 1.028, 5 rounds)
+RESULT SPEED MTP pick ND 2: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.994, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 2: decode after 2048 tok/s: old median 108.09, new median 110.38, paired speed-up median 1.021x (min 1.020, max 1.028, 5 rounds)
+RESULT SPEED MTP pick ND 2: TTFT 8000 s: old median 24.40, new median 24.38, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 2: decode after 8000 tok/s: old median 85.45, new median 87.59, paired speed-up median 1.024x (min 1.017, max 1.027, 5 rounds)
+== M. MTP pick vs defaults, ND 1, interleaved A/B: 5 rounds
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 2 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 1: decode short tok/s old 107.44 new 107.90; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 109.01 new 110.17; TTFT 8000 s old 24.39 new 24.36; decode after 8000 tok/s old 95.60 new 96.44
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 2: decode short tok/s old 106.94 new 107.81; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 109.20 new 110.04; TTFT 8000 s old 24.41 new 24.39; decode after 8000 tok/s old 95.57 new 95.93
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 3: decode short tok/s old 107.09 new 108.21; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 109.30 new 109.80; TTFT 8000 s old 24.35 new 24.41; decode after 8000 tok/s old 95.69 new 96.20
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 4: decode short tok/s old 107.53 new 107.98; TTFT 2048 s old 5.89 new 5.90; decode after 2048 tok/s old 109.09 new 110.04; TTFT 8000 s old 24.38 new 24.34; decode after 8000 tok/s old 95.31 new 96.57
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 5: decode short tok/s old 107.28 new 107.66; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 108.91 new 110.24; TTFT 8000 s old 24.40 new 24.36; decode after 8000 tok/s old 95.21 new 96.19
+RESULT SPEED MTP pick ND 1: decode short tok/s: old median 107.28, new median 107.90, paired speed-up median 1.004x (min 1.003, max 1.010, 5 rounds)
+RESULT SPEED MTP pick ND 1: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 1: decode after 2048 tok/s: old median 109.09, new median 110.04, paired speed-up median 1.009x (min 1.005, max 1.012, 5 rounds)
+RESULT SPEED MTP pick ND 1: TTFT 8000 s: old median 24.39, new median 24.36, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 1: decode after 8000 tok/s: old median 95.57, new median 96.20, paired speed-up median 1.009x (min 1.004, max 1.013, 5 rounds)
+== Q. MTP Q8 rows/warp 4 vs 2, interleaved A/B: 5 rounds
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 1: decode short tok/s old 97.41 new 97.30; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 110.46 new 110.28
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 2: decode short tok/s old 97.35 new 97.06; TTFT 2048 s old 5.93 new 5.91; decode after 2048 tok/s old 109.80 new 109.25
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 3: decode short tok/s old 96.75 new 96.52; TTFT 2048 s old 5.94 new 5.93; decode after 2048 tok/s old 109.24 new 108.79
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 4: decode short tok/s old 97.26 new 96.65; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 110.02 new 109.30
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 5: decode short tok/s old 97.12 new 97.01; TTFT 2048 s old 5.92 new 5.92; decode after 2048 tok/s old 109.99 new 109.84
+RESULT SPEED MTP Q8 R4: decode short tok/s: old median 97.26, new median 97.01, paired speed-up median 0.998x (min 0.994, max 0.999, 5 rounds)
+RESULT SPEED MTP Q8 R4: TTFT 2048 s: old median 5.93, new median 5.92, paired speed-up median 1.002x (min 0.999, max 1.004, 5 rounds)
+RESULT SPEED MTP Q8 R4: decode after 2048 tok/s: old median 109.99, new median 109.30, paired speed-up median 0.996x (min 0.993, max 0.999, 5 rounds)
+== Q. MTP Q8 rows/warp 8 vs 2, interleaved A/B: 5 rounds
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 1: decode short tok/s old 96.96 new 97.39; TTFT 2048 s old 5.93 new 5.94; decode after 2048 tok/s old 109.97 new 109.99
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 2: decode short tok/s old 96.92 new 97.13; TTFT 2048 s old 5.93 new 5.94; decode after 2048 tok/s old 109.45 new 109.98
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 3: decode short tok/s old 97.04 new 97.30; TTFT 2048 s old 5.92 new 5.93; decode after 2048 tok/s old 110.14 new 110.19
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 4: decode short tok/s old 97.24 new 97.24; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 109.86 new 109.83
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 5: decode short tok/s old 97.01 new 97.55; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 109.35 new 109.77
+RESULT SPEED MTP Q8 R8: decode short tok/s: old median 97.01, new median 97.30, paired speed-up median 1.003x (min 1.000, max 1.006, 5 rounds)
+RESULT SPEED MTP Q8 R8: TTFT 2048 s: old median 5.93, new median 5.93, paired speed-up median 0.998x (min 0.998, max 1.000, 5 rounds)
+RESULT SPEED MTP Q8 R8: decode after 2048 tok/s: old median 109.86, new median 109.98, paired speed-up median 1.000x (min 1.000, max 1.005, 5 rounds)
+== Q. MTP layer Q4 vs Q8 (defaults), interleaved A/B: 5 rounds
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.8 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 1: decode short tok/s old 96.96 new 102.66; TTFT 2048 s old 5.92 new 5.83; decode after 2048 tok/s old 109.53 new 109.64
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 2: decode short tok/s old 97.20 new 102.68; TTFT 2048 s old 5.93 new 5.85; decode after 2048 tok/s old 109.65 new 109.42
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.3 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 3: decode short tok/s old 96.93 new 102.60; TTFT 2048 s old 5.94 new 5.84; decode after 2048 tok/s old 109.29 new 109.46
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 4: decode short tok/s old 97.28 new 102.74; TTFT 2048 s old 5.93 new 5.84; decode after 2048 tok/s old 109.23 new 109.47
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.8 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 5: decode short tok/s old 97.13 new 102.56; TTFT 2048 s old 5.92 new 5.84; decode after 2048 tok/s old 109.76 new 109.55
+RESULT SPEED MTP Q4: decode short tok/s: old median 97.13, new median 102.66, paired speed-up median 1.056x (min 1.056, max 1.059, 5 rounds)
+RESULT SPEED MTP Q4: TTFT 2048 s: old median 5.93, new median 5.84, paired speed-up median 1.016x (min 1.014, max 1.016, 5 rounds)
+RESULT SPEED MTP Q4: decode after 2048 tok/s: old median 109.53, new median 109.47, paired speed-up median 1.001x (min 0.998, max 1.002, 5 rounds)
+== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, profiling on
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 30200 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+-- profile new, after a 2048-token prompt

@@ -1,0 +1,31 @@
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+eh (2D -> D)     4096 x 8192     35.7 MB
+    1 col  ok  (R2 vs CPU 2.7e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   137.4 us  259.5 GB/s  R4   142.8 us  249.6 GB/s slower 0.962x  R8   139.7 us  255.2 GB/s slower 0.983x
+    3 col  ok  (R2 vs CPU 2.7e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   142.8 us  249.6 GB/s  R4   143.0 us  249.3 GB/s slower 0.999x  R8   148.2 us  240.6 GB/s slower 0.964x
+    1 col  Q4 BAD (vs CPU 3.7e-01 of sum|terms|)     79.8 us  236.5 GB/s
+    3 col  Q4 BAD (vs CPU 4.4e-01 of sum|terms|)     93.4 us  202.1 GB/s
+qkv             10240 x 4096     44.6 MB
+    1 col  ok  (R2 vs CPU 3.5e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   169.8 us  262.5 GB/s  R4   184.5 us  241.5 GB/s slower 0.920x  R8   179.1 us  248.9 GB/s slower 0.948x
+    3 col  ok  (R2 vs CPU 5.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   171.7 us  259.5 GB/s  R4   176.6 us  252.3 GB/s slower 0.972x  R8   173.6 us  256.6 GB/s slower 0.989x
+    1 col  Q4 BAD (vs CPU 6.1e-01 of sum|terms|)     97.2 us  242.7 GB/s
+    3 col  Q4 BAD (vs CPU 6.5e-01 of sum|terms|)    109.5 us  215.4 GB/s
+wo               4096 x 4096     17.8 MB
+    1 col  ok  (R2 vs CPU 3.0e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2    70.6 us  252.3 GB/s  R4    76.5 us  233.0 GB/s slower 0.924x  R8    72.3 us  246.5 GB/s slower 0.977x
+    3 col  ok  (R2 vs CPU 4.1e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2    73.4 us  242.8 GB/s  R4    74.4 us  239.6 GB/s slower 0.987x  R8    76.2 us  233.9 GB/s slower 0.963x
+    1 col  Q4 BAD (vs CPU 5.3e-01 of sum|terms|)     41.4 us  227.8 GB/s
+    3 col  Q4 BAD (vs CPU 5.6e-01 of sum|terms|)     48.3 us  195.4 GB/s
+gate+up         24576 x 4096    107.0 MB
+    1 col  ok  (R2 vs CPU 3.9e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   403.7 us  265.0 GB/s  R4   539.3 us  198.3 GB/s slower 0.748x  R8   431.3 us  248.0 GB/s slower 0.936x
+    3 col  ok  (R2 vs CPU 4.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   403.1 us  265.3 GB/s  R4   408.1 us  262.1 GB/s slower 0.988x  R8   407.3 us  262.6 GB/s slower 0.990x
+    1 col  Q4 BAD (vs CPU 6.6e-01 of sum|terms|)    224.6 us  252.1 GB/s
+    3 col  Q4 BAD (vs CPU 6.6e-01 of sum|terms|)    254.3 us  222.6 GB/s
+down             4096 x 12288    53.5 MB
+    1 col  ok  (R2 vs CPU 2.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   204.0 us  262.2 GB/s  R4   211.9 us  252.4 GB/s slower 0.963x  R8   209.2 us  255.7 GB/s slower 0.975x
+    3 col  ok  (R2 vs CPU 2.6e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   213.9 us  250.0 GB/s  R4   217.2 us  246.2 GB/s slower 0.985x  R8   221.1 us  241.9 GB/s slower 0.967x
+    1 col  Q4 BAD (vs CPU 3.3e-01 of sum|terms|)    119.5 us  236.9 GB/s
+    3 col  Q4 BAD (vs CPU 3.6e-01 of sum|terms|)    141.2 us  200.5 GB/s
+MTP layer total, 1 col: R2 985.4 us  R4 1155.0 us (0.853x)  R8 1031.5 us (0.955x)
+MTP layer total, 3 col: R2 1005.0 us  R4 1019.3 us (0.986x)  R8 1026.5 us (0.979x)
+MTP layer total, 1 col: Q8 R2 985.4 us  Q4 562.5 us (1.752x)
+MTP layer total, 3 col: Q8 R2 1005.0 us  Q4 646.8 us (1.554x)
+SOME CHECKS FAILED

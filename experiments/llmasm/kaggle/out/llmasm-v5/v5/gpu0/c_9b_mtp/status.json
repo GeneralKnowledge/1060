@@ -1,0 +1,15 @@
+{
+ "name": "c_9b_mtp",
+ "lane": "gpu0",
+ "status": "FAIL",
+ "exit": 1,
+ "start": 1796614924,
+ "end": 1796614963,
+ "seconds": 39,
+ "limit_s": 2400,
+ "note": "",
+ "hashes_before": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "hashes_after": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "env": "MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf CONFIGS=1:0 2:0 2:32768 RUNS=3 LLAMA_BIN=/tmp/k3/llama.cpp/build/bin",
+ "cmd": "bash bonsai/run_mtp.sh"
+}

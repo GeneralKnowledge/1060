@@ -1,0 +1,28 @@
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[bonsai] 32 layers, D 4096, F 12288, attn 16/4 x 256 (rot 64), ssm conv 4 inner 4096 state 128 heads v32/k16, vocab 248320
+[bonsai] prism.hadamard: version 1, block 4096, signs explicit (2 widths), tied_output 0, gdn_v_grouped 1
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[bonsai] uploaded 8/32 layers
+[bonsai] uploaded 16/32 layers
+[bonsai] uploaded 24/32 layers
+[bonsai] uploaded 32/32 layers
+[bonsai] weights uploaded in 1.8 s (2.55 GB on the GPU)
+[bonsai] pushbuffer variant 'noconstinv': 0 waits removed, 324 QMDs patched
+[bonsai] token pushbuffer: 324 launches, 1944 dwords; QMD pool 243 KiB
+[bonsai] prefill pass of 4 tokens: 323 launches, 1938 dwords; 1 such pass
+[bonsai] pass pushbuffer: constant-cache invalidate dropped on 323 QMDs
+[bonsai] run 1: host: prompt 3.9 us active (0.00% of wall), CPU 6% of a core; decode 0.66 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 1: prompt 5 tokens: 171.15 ms (29.2 tok/s, batched prefill T=16 + last token)
+[bonsai] run 1: decode 128 tokens: 1671.66 ms (76.57 tok/s, 13059.8 us/token)
+[bonsai] run 2: host: prompt 3.8 us active (0.01% of wall), CPU 10% of a core; decode 0.85 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 2: prompt 5 tokens: 28.67 ms (174.4 tok/s, batched prefill T=16 + last token)
+[bonsai] run 2: decode 128 tokens: 1553.69 ms (82.38 tok/s, 12138.2 us/token)
+[bonsai] run 3: host: prompt 1.9 us active (0.01% of wall), CPU 6% of a core; decode 0.69 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 3: prompt 5 tokens: 28.95 ms (172.7 tok/s, batched prefill T=16 + last token)
+[bonsai] run 3: decode 128 tokens: 1553.22 ms (82.41 tok/s, 12134.5 us/token)
+[bonsai] run 4: host: prompt 2.7 us active (0.01% of wall), CPU 6% of a core; decode 0.66 us/token active (0.01%), CPU 7% of a core (NVP_WAIT_US=50)
+[bonsai] run 4: prompt 5 tokens: 28.49 ms (175.5 tok/s, batched prefill T=16 + last token)
+[bonsai] run 4: decode 128 tokens: 1554.43 ms (82.35 tok/s, 12144.0 us/token)
+[bonsai] 4 runs, token ids identical in every run
+[bonsai] argmax per position: 0,0,0,0,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,11751,369,9338,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,11751,369,9338,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369
+[bonsai] generated: 11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,11751,369,9338,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,11751,369,9338,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369,11751,13,198,760,6511,314,9338,369

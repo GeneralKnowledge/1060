@@ -1,0 +1,5 @@
+first difference after 37 tokens: ours,llama = 9338,11751
+fp32 reference at position 36: top-5 11751 (-1.3813), 9338 (-1.4190), 6924 (-1.7078), 524 (-3.0296), 1076 (-3.0332)
+  candidate 9338: logprob -1.4190, rank 2
+  candidate 11751: logprob -1.3813, rank 1
+  gap 9338 - 11751: -0.0377 nats

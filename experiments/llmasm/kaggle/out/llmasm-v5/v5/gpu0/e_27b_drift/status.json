@@ -1,0 +1,15 @@
+{
+ "name": "e_27b_drift",
+ "lane": "gpu0",
+ "status": "PASS",
+ "exit": 0,
+ "start": 1796616236,
+ "end": 1796616805,
+ "seconds": 569,
+ "limit_s": 4800,
+ "note": "",
+ "hashes_before": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "hashes_after": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "env": "MODEL=/tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf THREADS=2",
+ "cmd": "bash bonsai/drift_check.sh"
+}

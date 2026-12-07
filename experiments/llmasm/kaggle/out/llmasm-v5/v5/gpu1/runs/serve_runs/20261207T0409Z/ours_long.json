@@ -1,0 +1,31 @@
+{
+ "tokenize": [],
+ "templates": [],
+ "chats": [],
+ "needles": [
+  {
+   "target": 45000,
+   "content": "7341-PELICAN",
+   "found": true,
+   "timings": {
+    "prompt_n": 44223,
+    "prompt_ms": 189110.504,
+    "cache_n": 0,
+    "predicted_n": 8,
+    "predicted_ms": 131.28,
+    "prompt_per_second": 233.84740172867396,
+    "predicted_per_second": 53.32114564290067,
+    "draft_n": 6,
+    "draft_n_accepted": 6,
+    "passes": 4,
+    "wall_ms": 189255.06734848022
+   },
+   "usage": {
+    "prompt_tokens": 44223,
+    "completion_tokens": 8,
+    "total_tokens": 44231
+   },
+   "wall_s": 189.3644781112671
+  }
+ ]
+}

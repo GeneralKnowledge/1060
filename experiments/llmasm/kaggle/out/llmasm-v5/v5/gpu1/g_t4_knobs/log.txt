@@ -1,0 +1,52 @@
+long prompt: 311 tokens
+== round 1
+  dec_base done
+  dec_add_r2 done
+  dec_add_r1 done
+  dec_prep2_0 done
+  dec_prep2_4 done
+  dec_prep2_16 done
+  dec_nowfi done
+  dec_constinv done
+  dec_spin done
+  pre_pf16 done
+  pre_pf0 done
+  pre_pf8 done
+  pre_pf16_wr1 done
+  pre_pf16_wr2 done
+  pre_pf16_g0 done
+  pre_pf16_r4 done
+== round 2
+  dec_base done
+  dec_add_r2 done
+  dec_add_r1 done
+  dec_prep2_0 done
+  dec_prep2_4 done
+  dec_prep2_16 done
+  dec_nowfi done
+  dec_constinv done
+  dec_spin done
+  pre_pf16 done
+  pre_pf0 done
+  pre_pf8 done
+  pre_pf16_wr1 done
+  pre_pf16_wr2 done
+  pre_pf16_g0 done
+  pre_pf16_r4 done
+== T4 tuning sweep (median over runs 2-3 of each launch, all rounds)
+dec_add_r1           75.06 tok/s decode    -7.1% vs default  ids same  
+dec_add_r2           80.16 tok/s decode    -0.8% vs default  ids same  
+dec_base             80.78 tok/s decode    +0.0% vs default  ids same  
+dec_constinv         80.62 tok/s decode    -0.2% vs default  ids same  
+dec_nowfi           100.21 tok/s decode   +24.1% vs default  ids DIFFER  FAIL x2
+dec_prep2_0          76.20 tok/s decode    -5.7% vs default  ids same  
+dec_prep2_16         79.95 tok/s decode    -1.0% vs default  ids same  
+dec_prep2_4          78.95 tok/s decode    -2.3% vs default  ids same  
+dec_spin             80.74 tok/s decode    -0.0% vs default  ids same  
+pre_pf0            3885.89 ms prompt     +360.2% vs default  ids DIFFER  
+pre_pf16            844.46 ms prompt       +0.0% vs default  ids same  
+pre_pf16_g0         843.32 ms prompt       -0.1% vs default  ids same  
+pre_pf16_r4         934.90 ms prompt      +10.7% vs default  ids DIFFER  
+pre_pf16_wr1        769.20 ms prompt       -8.9% vs default  ids DIFFER  
+pre_pf16_wr2        724.25 ms prompt      -14.2% vs default  ids same  
+pre_pf8             937.28 ms prompt      +11.0% vs default  ids DIFFER  

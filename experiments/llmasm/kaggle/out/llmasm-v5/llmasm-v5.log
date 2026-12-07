@@ -1,0 +1,544 @@
+[{"stream_name":"stderr","time":2.410826413,"data":"/kaggle/src/script.py:7: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.\n"}
+,{"stream_name":"stderr","time":2.410865473,"data":"  tarfile.open(fileobj=io.BytesIO(base64.b64decode(BLOB)), mode=\"r:gz\").extractall(SRC)\n"}
+,{"stream_name":"stdout","time":2.56301025,"data":"== Kaggle bundle v5 2026-12-07T02:58:07Z root /tmp/llmasm-src results /kaggle/working/v5\n"}
+,{"stream_name":"stdout","time":2.563037069,"data":"commit=497b73fbf3224e58b18d34206f068f94646554c3\n"}
+,{"stream_name":"stdout","time":2.5630404799999997,"data":"branch=HEAD\n"}
+,{"stream_name":"stdout","time":2.563042927,"data":"dirty=0\n"}
+,{"stream_name":"stdout","time":2.563045287,"data":"packed_utc=2026-12-06T23:23:36Z\n"}
+,{"stream_name":"stdout","time":2.563047605,"data":"cubin_commit=2b9d167\n"}
+,{"stream_name":"stdout","time":2.5855548820000003,"data":"0, Tesla T4, 580.178.04, 15360 MiB, 300 MHz, 405 MHz, 45\n"}
+,{"stream_name":"stdout","time":2.593686511,"data":"1, Tesla T4, 580.178.04, 15360 MiB, 300 MHz, 405 MHz, 47\n"}
+,{"stream_name":"stdout","time":2.605320234,"data":"overlay         8.0T  5.6T  2.5T  70% /\n"}
+,{"stream_name":"stdout","time":2.647424419,"data":"               total        used        free      shared  buff/cache   available\n"}
+,{"stream_name":"stdout","time":2.647441002,"data":"Mem:              31           1          25           0           4          30\n"}
+,{"stream_name":"stdout","time":2.656569111,"data":"2\n"}
+,{"stream_name":"stdout","time":11.23680962,"data":"148 kernels, 1 spill: k_q2c4_r2 (8)\n"}
+,{"stream_name":"stdout","time":11.367634401,"data":"11 kernels, 0 spill: none\n"}
+,{"stream_name":"stdout","time":12.255284989,"data":"manifest: /kaggle/working/v5/manifest_start.json (tree hash 20922f3958516dd0, git 497b73fbf3224e58b18d34206f068f94646554c3, 80 files, 0 models)\n"}
+,{"stream_name":"stdout","time":12.366422746,"data":"cubin sources stale vs stamp: none\n"}
+,{"stream_name":"stdout","time":12.428655821,"data":"[gpu0 02:58:17] \u003e\u003e\u003e a_qwen3 (limit 3600s)\n"}
+,{"stream_name":"stdout","time":2567.41800684,"data":"[gpu0 03:40:52] \u003c\u003c\u003c a_qwen3: PASS (exit 0, 2555 s)\n"}
+,{"stream_name":"stdout","time":2567.419949017,"data":"[gpu0]   == fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)\n"}
+,{"stream_name":"stdout","time":2567.419972648,"data":"[gpu0]   0, 1590 MHz, 5000 MHz, 42, 33.35 W\n"}
+,{"stream_name":"stdout","time":2567.419978341,"data":"[gpu0]   1, 1305 MHz, 5000 MHz, 76, 67.59 W\n"}
+,{"stream_name":"stdout","time":2567.419983111,"data":"[gpu0]   K3 OK\n"}
+,{"stream_name":"stdout","time":2567.437496277,"data":"[gpu0 03:40:52] \u003e\u003e\u003e b_9b_bench (limit 2400s)\n"}
+,{"stream_name":"stdout","time":2639.051659791,"data":"[gpu0 03:42:04] \u003c\u003c\u003c b_9b_bench: PASS (exit 0, 72 s)\n"}
+,{"stream_name":"stdout","time":2639.053618622,"data":"[gpu0]   llama.cpp CUDA : median 49.43, min 49.23, max 49.61 (n=9)\n"}
+,{"stream_name":"stdout","time":2639.053636253,"data":"[gpu0]   speed-up (medians): 1.67x\n"}
+,{"stream_name":"stdout","time":2639.053641669,"data":"[gpu0]   greedy tokens identical for 32/128, then a near-tie at position 32: ours 9338 = llama.cpp's runner-up, top-2 gap 0.0577 nats (\u003c 0.1); later tokens diverge as expected\n"}
+,{"stream_name":"stdout","time":2639.053647624,"data":"[gpu0]   BENCH OK\n"}
+,{"stream_name":"stdout","time":2639.063250587,"data":"[gpu0 03:42:04] \u003e\u003e\u003e c_9b_mtp (limit 2400s)\n"}
+,{"stream_name":"stdout","time":2678.8109878,"data":"[gpu0 03:42:44] \u003c\u003c\u003c c_9b_mtp: FAIL (exit 1, 39 s)\n"}
+,{"stream_name":"stdout","time":2678.812913999,"data":"[gpu0]   MTP ND=2 DV=32768: median 146.32 tok/s vs one-token 82.38 (1.78x); ids identical to the one-token engine for 32/128 tokens\n"}
+,{"stream_name":"stdout","time":2678.812935003,"data":"[gpu0]   MTP ND=2 DV=32768 vs llama.cpp: MISMATCH at position 102: ours 11751, llama.cpp 9338 (runner-up 11751, gap 0.6234 nats)\n"}
+,{"stream_name":"stdout","time":2678.812940346,"data":"[gpu0]   MTP ND=2 output differs from both the one-token engine and llama.cpp\n"}
+,{"stream_name":"stdout","time":2678.812944818,"data":"[gpu0]   MTP FAILED\n"}
+,{"stream_name":"stdout","time":2678.820637663,"data":"[gpu0 03:42:44] \u003e\u003e\u003e c_9b_mtp_langs (limit 2400s)\n"}
+,{"stream_name":"stdout","time":2678.992668645,"data":"[gpu0 03:42:44] \u003c\u003c\u003c c_9b_mtp_langs: FAIL (exit 1, 0 s)\n"}
+,{"stream_name":"stdout","time":2678.994646142,"data":"[gpu0]   FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)\n"}
+,{"stream_name":"stdout","time":2678.994664885,"data":"[gpu0]   ##### chinese\n"}
+,{"stream_name":"stdout","time":2678.994669262,"data":"[gpu0]   FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)\n"}
+,{"stream_name":"stdout","time":2678.994673051,"data":"[gpu0]   PROMPTS FAILED\n"}
+,{"stream_name":"stdout","time":2679.000516496,"data":"[gpu0 03:42:44] \u003e\u003e\u003e d_9b_drift (limit 3600s)\n"}
+,{"stream_name":"stdout","time":2877.279637104,"data":"[gpu0 03:46:02] \u003c\u003c\u003c d_9b_drift: PASS (exit 0, 198 s)\n"}
+,{"stream_name":"stdout","time":2877.281559378,"data":"[gpu0]       64   0.15%  0.23%  0.29%  0.33%  0.48%  0.55%  0.62%  1.21%  3.33%  2.27%  1.46%  1.07%  0.71%\n"}
+,{"stream_name":"stdout","time":2877.281579363,"data":"[gpu0]       80   0.15%  0.24%  0.30%  0.33%  0.44%  0.51%  0.64%  0.93%  1.21%  0.98%  0.80%  0.64%  0.52%\n"}
+,{"stream_name":"stdout","time":2877.281584379,"data":"[gpu0]       95   0.20%  0.33%  0.39%  0.45%  0.52%  0.57%  0.67%  0.82%  1.05%  0.99%  0.94%  1.02%  0.65%\n"}
+,{"stream_name":"stdout","time":2877.281602729,"data":"[gpu0]      106   0.14%  0.31%  0.35%  0.50%  0.97%  1.53%  2.02%  6.41% 11.10% 10.12%  9.60%  8.38%  3.43%\n"}
+,{"stream_name":"stdout","time":2877.288958542,"data":"[gpu0 03:46:02] \u003e\u003e\u003e d_9b_tie (limit 2400s)\n"}
+,{"stream_name":"stdout","time":2950.169551663,"data":"[gpu0 03:47:15] \u003c\u003c\u003c d_9b_tie: PASS (exit 0, 73 s)\n"}
+,{"stream_name":"stdout","time":2950.171532596,"data":"[gpu0]   fp32 reference at position 36: top-5 11751 (-1.3813), 9338 (-1.4190), 6924 (-1.7078), 524 (-3.0296), 1076 (-3.0332)\n"}
+,{"stream_name":"stdout","time":2950.171555468,"data":"[gpu0]     candidate 9338: logprob -1.4190, rank 2\n"}
+,{"stream_name":"stdout","time":2950.171561206,"data":"[gpu0]     candidate 11751: logprob -1.3813, rank 1\n"}
+,{"stream_name":"stdout","time":2950.171566203,"data":"[gpu0]     gap 9338 - 11751: -0.0377 nats\n"}
+,{"stream_name":"stdout","time":2950.180124174,"data":"[gpu0 03:47:15] \u003e\u003e\u003e e_27b_layers (limit 3600s)\n"}
+,{"stream_name":"stdout","time":3816.356994845,"data":"[gpu0 04:01:41] \u003c\u003c\u003c e_27b_layers: PASS (exit 0, 866 s)\n"}
+,{"stream_name":"stdout","time":3816.358773342,"data":"[gpu0]     deltanet  layer 62     rel err   0.0061  |x| gpu   309.372 ref   309.481\n"}
+,{"stream_name":"stdout","time":3816.35878926,"data":"[gpu0]     attention layer 63     rel err   0.0045  |x| gpu   518.891 ref   519.362\n"}
+,{"stream_name":"stdout","time":3816.358794706,"data":"[gpu0]   worst layer rel err 0.0078 (tolerance 0.01)\n"}
+,{"stream_name":"stdout","time":3816.358799502,"data":"[gpu0]   LAYERS OK\n"}
+,{"stream_name":"stdout","time":3816.364926791,"data":"[gpu0 04:01:41] \u003e\u003e\u003e e_27b_bench (limit 3000s)\n"}
+,{"stream_name":"stdout","time":3951.281510836,"data":"[gpu0 04:03:56] \u003c\u003c\u003c e_27b_bench: PASS (exit 0, 135 s)\n"}
+,{"stream_name":"stdout","time":3951.283599763,"data":"[gpu0]   llama.cpp CUDA : median 16.73, min 16.39, max 17.22 (n=6)\n"}
+,{"stream_name":"stdout","time":3951.283653831,"data":"[gpu0]   speed-up (medians): 1.60x\n"}
+,{"stream_name":"stdout","time":3951.283661643,"data":"[gpu0]   greedy tokens identical: 128/128\n"}
+,{"stream_name":"stdout","time":3951.283666769,"data":"[gpu0]   BENCH OK\n"}
+,{"stream_name":"stdout","time":3951.293312198,"data":"[gpu0 04:03:56] \u003e\u003e\u003e e_27b_drift (limit 4800s)\n"}
+,{"stream_name":"stdout","time":4519.902865108,"data":"[gpu0 04:13:25] \u003c\u003c\u003c e_27b_drift: PASS (exit 0, 569 s)\n"}
+,{"stream_name":"stdout","time":4519.905384847,"data":"[gpu0]       64   0.13%  0.13%  0.15%  0.17%  0.20%  0.22%  0.23%  0.22%  0.24%  0.34%  0.39%  0.45%  0.53%\n"}
+,{"stream_name":"stdout","time":4519.905406219,"data":"[gpu0]       80   0.11%  0.10%  0.11%  0.11%  0.12%  0.13%  0.13%  0.13%  0.15%  0.27%  0.35%  0.95%  2.61%\n"}
+,{"stream_name":"stdout","time":4519.905411414,"data":"[gpu0]       95   0.09%  0.12%  0.12%  0.12%  0.15%  0.15%  0.15%  0.17%  0.23%  0.34%  0.46%  0.60%  0.80%\n"}
+,{"stream_name":"stdout","time":4519.905417628,"data":"[gpu0]      106   0.13%  0.12%  0.13%  0.16%  0.20%  0.21%  0.21%  0.20%  0.22%  0.32%  0.38%  0.44%  0.54%\n"}
+,{"stream_name":"stdout","time":4519.911488858,"data":"[gpu0 04:13:25] \u003e\u003e\u003e e_27b_tie (limit 3600s)\n"}
+,{"stream_name":"stdout","time":4520.205685284,"data":"[gpu0 04:13:25] \u003c\u003c\u003c e_27b_tie: PASS (exit 0, 0 s)\n"}
+,{"stream_name":"stdout","time":4520.208044697,"data":"[gpu0]   no divergence\n"}
+,{"stream_name":"stdout","time":4520.211029054,"data":"[4518 s] GPU 0 lane done; waiting for the GPU 1 lane\n"}
+,{"stream_name":"stdout","time":5545.853328915,"data":"0, 300 MHz, 405 MHz, 36, 9.17 W, 0x0000000000000001\n"}
+,{"stream_name":"stdout","time":5545.893540938,"data":"1, 300 MHz, 405 MHz, 41, 9.47 W, 0x0000000000000001\n"}
+,{"stream_name":"stdout","time":5545.908316947,"data":"got /tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf: 2.56 GB in 20 s\n"}
+,{"stream_name":"stdout","time":5545.908334818,"data":"got /tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf: 2.68 GB in 17 s\n"}
+,{"stream_name":"stdout","time":5545.908340116,"data":"got /tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf: 7.63 GB in 64 s\n"}
+,{"stream_name":"stdout","time":5583.700780363,"data":"manifest: /kaggle/working/v5/manifest.json (tree hash 20922f3958516dd0, git 497b73fbf3224e58b18d34206f068f94646554c3, 80 files, 4 models)\n"}
+,{"stream_name":"stdout","time":5583.72044735,"data":"\n"}
+,{"stream_name":"stdout","time":5583.720486282,"data":"================ GPU 1 lane log ================\n"}
+,{"stream_name":"stdout","time":5583.721733913,"data":"[gpu1 02:59:02] \u003e\u003e\u003e f_tune (limit 7200s)\n"}
+,{"stream_name":"stdout","time":5583.721753964,"data":"[gpu1 04:00:19] \u003c\u003c\u003c f_tune: FAIL (exit 1, 3677 s)\n"}
+,{"stream_name":"stdout","time":5583.721758,"data":"[gpu1]     RESULT SPEED MTP Q4: TTFT 2048 s: old median 5.93, new median 5.84, paired speed-up median 1.016x (min 1.014, max 1.016, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.721777358,"data":"[gpu1]     RESULT SPEED MTP Q4: decode after 2048 tok/s: old median 109.53, new median 109.47, paired speed-up median 1.001x (min 0.998, max 1.002, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.721783064,"data":"[gpu1]   -- stages: build:PASS sass:PASS tune_test:PASS q2_bench:PASS q8_bench:FAIL(exit 1) tune_check:FAIL(exit 124)\n"}
+,{"stream_name":"stdout","time":5583.721800577,"data":"[gpu1]   RESULT: FAIL (see stages)\n"}
+,{"stream_name":"stdout","time":5583.721805327,"data":"[gpu1 04:00:19] \u003e\u003e\u003e g_t4_knobs (limit 3600s)\n"}
+,{"stream_name":"stdout","time":5583.721809259,"data":"[gpu1 04:04:00] \u003c\u003c\u003c g_t4_knobs: PASS (exit 0, 221 s)\n"}
+,{"stream_name":"stdout","time":5583.721813809,"data":"[gpu1]   pre_pf16_r4         934.90 ms prompt      +10.7% vs default  ids DIFFER  \n"}
+,{"stream_name":"stdout","time":5583.721818293,"data":"[gpu1]   pre_pf16_wr1        769.20 ms prompt       -8.9% vs default  ids DIFFER  \n"}
+,{"stream_name":"stdout","time":5583.721822431,"data":"[gpu1]   pre_pf16_wr2        724.25 ms prompt      -14.2% vs default  ids same  \n"}
+,{"stream_name":"stdout","time":5583.721826524,"data":"[gpu1]   pre_pf8             937.28 ms prompt      +11.0% vs default  ids DIFFER  \n"}
+,{"stream_name":"stdout","time":5583.721830377,"data":"[gpu1 04:04:00] \u003e\u003e\u003e h_multi (limit 3000s)\n"}
+,{"stream_name":"stdout","time":5583.72183454,"data":"[gpu1 04:09:24] \u003c\u003c\u003c h_multi: PASS (exit 0, 324 s)\n"}
+,{"stream_name":"stdout","time":5583.721838247,"data":"[gpu1]         k_q2g16w4_set     8 col ok  (worst 1.2e-04)   2682.7 us/pass  335.34 us per column-token   106.6 GB/s\n"}
+,{"stream_name":"stdout","time":5583.721842914,"data":"[gpu1]           vs k_q2c4_set: 1.68x the pass time for 2.00x the columns\n"}
+,{"stream_name":"stdout","time":5583.721847011,"data":"[gpu1]   ALL OK\n"}
+,{"stream_name":"stdout","time":5583.72185127,"data":"[gpu1]   RESULT: PASS (rc 0)\n"}
+,{"stream_name":"stdout","time":5583.721855469,"data":"[gpu1 04:09:24] \u003e\u003e\u003e i_serve (limit 5400s)\n"}
+,{"stream_name":"stdout","time":5583.721859423,"data":"[gpu1 04:30:31] \u003c\u003c\u003c i_serve: FAIL (exit 1, 1266 s)\n"}
+,{"stream_name":"stdout","time":5583.721864177,"data":"[gpu1]   needle ~8000                 8010        24.81         7.93      89.7       46.6         6/6\n"}
+,{"stream_name":"stdout","time":5583.721868947,"data":"[gpu1]   needle ~15000               14890        49.14        15.26      80.4       44.8         6/6\n"}
+,{"stream_name":"stdout","time":5583.721873698,"data":"[gpu1]   needle ~30000               29639       112.22        32.69      64.1       40.3         6/6\n"}
+,{"stream_name":"stdout","time":5583.721878282,"data":"[gpu1]   RESULT: FAIL (10 stages, 1 failed; 30 checks passed, 1 failed)   full log: /tmp/llmasm-lane1/bonsai/serve_runs/20261207T0409Z/run.log\n"}
+,{"stream_name":"stdout","time":5583.722061477,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837498729,"data":"# Kaggle T4 bundle v5 report\n"}
+,{"stream_name":"stdout","time":5583.837519862,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837524028,"data":"- Commit 497b73fbf3224e58b18d34206f068f94646554c3 (HEAD), tree hash 20922f3958516dd0, manifest 2026-12-07T04:30:31Z\n"}
+,{"stream_name":"stdout","time":5583.837528264,"data":"- GPU 0, Tesla T4, 00000000:00:04.0, 580.178.04, 90.04.A7.00.01, 15360 MiB, 1590 MHz, 5001 MHz, 70.00 W, 36\n"}
+,{"stream_name":"stdout","time":5583.8375324,"data":"- GPU 1, Tesla T4, 00000000:00:05.0, 580.178.04, 90.04.A7.00.01, 15360 MiB, 1590 MHz, 5001 MHz, 70.00 W, 41\n"}
+,{"stream_name":"stdout","time":5583.837536238,"data":"- Model Qwen3-0.6B-Q8_0.gguf: 0.64 GB, sha256 9465e63a22add535, unknown\n"}
+,{"stream_name":"stdout","time":5583.837539905,"data":"- Model Ternary-Bonsai-2-27B-Q2_0.gguf: 7.63 GB, sha256 4f99aed01b8a877e, prism-ml/Ternary-Bonsai-2-27B-gguf@839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-Q2_0.gguf\n"}
+,{"stream_name":"stdout","time":5583.837543927,"data":"- Model Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf: 2.68 GB, sha256 c79fcdfaf6b7bf47, prism-ml/Ternary-Bonsai-2-9B-gguf@82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf\n"}
+,{"stream_name":"stdout","time":5583.837556142,"data":"- Model Ternary-Bonsai-2-9B-Q2_0.gguf: 2.56 GB, sha256 1f884aa56aacd2bb, prism-ml/Ternary-Bonsai-2-9B-gguf@82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-Q2_0.gguf\n"}
+,{"stream_name":"stdout","time":5583.837559996,"data":"- Experiments: 10 PASS, 4 FAIL\n"}
+,{"stream_name":"stdout","time":5583.837563598,"data":"- Id checks over all experiments (each counted once, as the tools printed them; suite summaries are the tools' own totals): 73 exact, 15 near-tie, 9 genuine\n"}
+,{"stream_name":"stdout","time":5583.837567512,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837570763,"data":"| Lane | Experiment | Status | Time | Exact | Near-tie | Genuine | Note |\n"}
+,{"stream_name":"stdout","time":5583.837574294,"data":"|---|---|---|---|---|---|---|---|\n"}
+,{"stream_name":"stdout","time":5583.837577727,"data":"| gpu0 | a_qwen3 | PASS | 42 min | 0 | 1 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837581012,"data":"| gpu0 | b_9b_bench | PASS | 1 min | 3 | 1 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837584512,"data":"| gpu0 | c_9b_mtp | FAIL | 0 min | 3 | 1 | 3 |  |\n"}
+,{"stream_name":"stdout","time":5583.837588032,"data":"| gpu0 | c_9b_mtp_langs | FAIL | 0 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837591514,"data":"| gpu0 | d_9b_drift | PASS | 3 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837594895,"data":"| gpu0 | d_9b_tie | PASS | 1 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837598313,"data":"| gpu0 | e_27b_bench | PASS | 2 min | 3 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837601804,"data":"| gpu0 | e_27b_drift | PASS | 9 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837605175,"data":"| gpu0 | e_27b_layers | PASS | 14 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837608517,"data":"| gpu0 | e_27b_tie | PASS | 0 min | 1 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837611621,"data":"| gpu1 | f_tune | FAIL | 61 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.83761486,"data":"| gpu1 | g_t4_knobs | PASS | 3 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837618116,"data":"| gpu1 | h_multi | PASS | 5 min | 0 | 0 | 0 |  |\n"}
+,{"stream_name":"stdout","time":5583.837621389,"data":"| gpu1 | i_serve | FAIL | 21 min | 63 | 12 | 6 |  |\n"}
+,{"stream_name":"stdout","time":5583.837624696,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837629817,"data":"The 27B layer check (e_27b_layers) covers token 0 only, layer by layer; the multi-position checks are d_9b_drift and e_27b_drift.\n"}
+,{"stream_name":"stdout","time":5583.837633489,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837636761,"data":"## gpu0 / a_qwen3: PASS\n"}
+,{"stream_name":"stdout","time":5583.837640301,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837643419,"data":"`SKIP_REF=1 bash kaggle/v5/a_qwen3.sh`\n"}
+,{"stream_name":"stdout","time":5583.837646979,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837649982,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837653306,"data":"== build llama.cpp b12021 for sm_75 in the background\n"}
+,{"stream_name":"stdout","time":5583.837656911,"data":"== waiting for the llama.cpp build\n"}
+,{"stream_name":"stdout","time":5583.837660212,"data":"[qwen3] prompt 13 tokens: 510.00 ms (25.5 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":5583.837663739,"data":"[qwen3] decode 128 tokens: 465.41 ms (275.03 tok/s, 3636.0 us/token)\n"}
+,{"stream_name":"stdout","time":5583.837667167,"data":"[qwen3] prompt 13 tokens: 42.76 ms (304.0 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":5583.837675694,"data":"[qwen3] decode 128 tokens: 460.34 ms (278.05 tok/s, 3596.4 us/token)\n"}
+,{"stream_name":"stdout","time":5583.837679219,"data":"[qwen3] prompt 13 tokens: 42.78 ms (303.9 tok/s, token by token)\n"}
+,{"stream_name":"stdout","time":5583.837682589,"data":"[qwen3] decode 128 tokens: 460.45 ms (277.99 tok/s, 3597.2 us/token)\n"}
+,{"stream_name":"stdout","time":5583.837685998,"data":"llama run 0: 128 tokens, 154.39 tok/s (warm-up)\n"}
+,{"stream_name":"stdout","time":5583.837689361,"data":"llama run 1: 128 tokens, 163.34 tok/s\n"}
+,{"stream_name":"stdout","time":5583.837692767,"data":"llama run 2: 128 tokens, 164.19 tok/s\n"}
+,{"stream_name":"stdout","time":5583.83769609,"data":"llama run 3: 128 tokens, 160.50 tok/s\n"}
+,{"stream_name":"stdout","time":5583.837699406,"data":"[qwen3] decode 128 tokens: 461.41 ms (277.41 tok/s, 3604.8 us/token)\n"}
+,{"stream_name":"stdout","time":5583.837702979,"data":"== summary, steady-state decode tok/s (cold first run and llama warm-up excluded)\n"}
+,{"stream_name":"stdout","time":5583.837706383,"data":"llama.cpp CUDA : median 163.3, min 160.5, max 164.2 (n=3)\n"}
+,{"stream_name":"stdout","time":5583.837709883,"data":"speed-up (medians): 1.70x\n"}
+,{"stream_name":"stdout","time":5583.837713226,"data":"== greedy ids vs llama.cpp (near-tie aware)\n"}
+,{"stream_name":"stdout","time":5583.837716575,"data":"greedy tokens identical for 8/128, then a near-tie at position 8: ours 879 = llama.cpp's runner-up, top-2 gap 0.0441 nats (\u003c 0.1); later tokens diverge as expected\n"}
+,{"stream_name":"stdout","time":5583.837720687,"data":"== llama.cpp greedy text\n"}
+,{"stream_name":"stdout","time":5583.837724006,"data":"== fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)\n"}
+,{"stream_name":"stdout","time":5583.837727461,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837730704,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837733847,"data":"## gpu0 / b_9b_bench: PASS\n"}
+,{"stream_name":"stdout","time":5583.837737129,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837744052,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf ROUNDS=3 RUNS=3 LLAMA_BIN=/tmp/k3/llama.cpp/build/bin bash bonsai/bench_bonsai.sh`\n"}
+,{"stream_name":"stdout","time":5583.837747629,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837750712,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837753946,"data":"[bonsai] weights uploaded in 1.8 s (2.55 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.837757262,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837760659,"data":"llama-server ready after 2.575759879 s\n"}
+,{"stream_name":"stdout","time":5583.837763925,"data":"[bonsai] weights uploaded in 1.8 s (2.55 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.837767232,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837770466,"data":"llama-server ready after 2.589977731 s\n"}
+,{"stream_name":"stdout","time":5583.837773734,"data":"[bonsai] weights uploaded in 1.9 s (2.55 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.837776981,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837780201,"data":"llama-server ready after 2.586312757 s\n"}
+,{"stream_name":"stdout","time":5583.837784558,"data":"no-CUDA engine : median 82.77, min 82.50, max 83.08 (n=9)\n"}
+,{"stream_name":"stdout","time":5583.837788005,"data":"llama.cpp CUDA : median 49.43, min 49.23, max 49.61 (n=9)\n"}
+,{"stream_name":"stdout","time":5583.837791339,"data":"speed-up (medians): 1.67x\n"}
+,{"stream_name":"stdout","time":5583.837794616,"data":"greedy tokens identical for 32/128, then a near-tie at position 32: ours 9338 = llama.cpp's runner-up, top-2 gap 0.0577 nats (\u003c 0.1); later tokens diverge as expected\n"}
+,{"stream_name":"stdout","time":5583.837802897,"data":"BENCH OK\n"}
+,{"stream_name":"stdout","time":5583.837806236,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837809589,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837812766,"data":"## gpu0 / c_9b_mtp: FAIL\n"}
+,{"stream_name":"stdout","time":5583.83781597,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837818976,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf CONFIGS=1:0 2:0 2:32768 RUNS=3 LLAMA_BIN=/tmp/k3/llama.cpp/build/bin bash bonsai/run_mtp.sh`\n"}
+,{"stream_name":"stdout","time":5583.837822722,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837825788,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837828841,"data":"=== one-token engine (reference) ===\n"}
+,{"stream_name":"stdout","time":5583.837832111,"data":"one-token decode: median 82.38 tok/s\n"}
+,{"stream_name":"stdout","time":5583.837835403,"data":"one-token vs llama.cpp: greedy tokens identical for 32/128, then a near-tie at position 32: ours 9338 = llama.cpp's runner-up, top-2 gap 0.0577 nats (\u003c 0.1); later tokens diverge as expected\n"}
+,{"stream_name":"stdout","time":5583.837839192,"data":"[bonsai] MTP accepted tokens per decode pass: 1:5 2:63 3:0 4:0, mean 1.926; draft acceptance 92.6%\n"}
+,{"stream_name":"stdout","time":5583.83784271,"data":"[bonsai] MTP accepted tokens per decode pass: 1:5 2:63 3:0 4:0, mean 1.926; draft acceptance 92.6%\n"}
+,{"stream_name":"stdout","time":5583.837846392,"data":"[bonsai] MTP accepted tokens per decode pass: 1:5 2:63 3:0 4:0, mean 1.926; draft acceptance 92.6%\n"}
+,{"stream_name":"stdout","time":5583.837849789,"data":"[bonsai] MTP accepted tokens per decode pass: 1:5 2:63 3:0 4:0, mean 1.926; draft acceptance 92.6%\n"}
+,{"stream_name":"stdout","time":5583.837853259,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837856699,"data":"MTP ND=1 DV=0: mean 1.926; draft acceptance 92.6%\n"}
+,{"stream_name":"stdout","time":5583.837859934,"data":"MTP ND=1 DV=0: median 122.48 tok/s vs one-token 82.38 (1.49x); ids identical to the one-token engine for 32/128 tokens\n"}
+,{"stream_name":"stdout","time":5583.837863426,"data":"MTP ND=1 DV=0 vs llama.cpp: MISMATCH at position 102: ours 11751, llama.cpp 9338 (runner-up 11751, gap 0.6234 nats)\n"}
+,{"stream_name":"stdout","time":5583.837866976,"data":"MTP ND=1 output differs from both the one-token engine and llama.cpp\n"}
+,{"stream_name":"stdout","time":5583.837870305,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837873817,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837877157,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837880474,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837884007,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837889153,"data":"MTP ND=2 DV=0: mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837892518,"data":"MTP ND=2 DV=0: median 130.04 tok/s vs one-token 82.38 (1.58x); ids identical to the one-token engine for 32/128 tokens\n"}
+,{"stream_name":"stdout","time":5583.837895982,"data":"MTP ND=2 DV=0 vs llama.cpp: MISMATCH at position 102: ours 11751, llama.cpp 9338 (runner-up 11751, gap 0.6234 nats)\n"}
+,{"stream_name":"stdout","time":5583.837903961,"data":"MTP ND=2 output differs from both the one-token engine and llama.cpp\n"}
+,{"stream_name":"stdout","time":5583.837907412,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837910829,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837914261,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837917634,"data":"[bonsai] MTP accepted tokens per decode pass: 1:3 2:3 3:41 4:0, mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837921116,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.837924276,"data":"MTP ND=2 DV=32768: mean 2.809; draft acceptance 90.4%\n"}
+,{"stream_name":"stdout","time":5583.837929295,"data":"MTP ND=2 DV=32768: median 146.32 tok/s vs one-token 82.38 (1.78x); ids identical to the one-token engine for 32/128 tokens\n"}
+,{"stream_name":"stdout","time":5583.837932825,"data":"MTP ND=2 DV=32768 vs llama.cpp: MISMATCH at position 102: ours 11751, llama.cpp 9338 (runner-up 11751, gap 0.6234 nats)\n"}
+,{"stream_name":"stdout","time":5583.837936449,"data":"MTP ND=2 output differs from both the one-token engine and llama.cpp\n"}
+,{"stream_name":"stdout","time":5583.837940047,"data":"MTP FAILED\n"}
+,{"stream_name":"stdout","time":5583.837943284,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.83794654,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837949691,"data":"## gpu0 / c_9b_mtp_langs: FAIL\n"}
+,{"stream_name":"stdout","time":5583.837953088,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837957111,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf bash bonsai/run_mtp_prompts.sh`\n"}
+,{"stream_name":"stdout","time":5583.837960766,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837963926,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837966932,"data":"##### code\n"}
+,{"stream_name":"stdout","time":5583.837970164,"data":"##### french\n"}
+,{"stream_name":"stdout","time":5583.837973464,"data":"##### chinese\n"}
+,{"stream_name":"stdout","time":5583.837976586,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.837980422,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837983718,"data":"## gpu0 / d_9b_drift: PASS\n"}
+,{"stream_name":"stdout","time":5583.837988442,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837991729,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf THREADS=2 bash bonsai/drift_check.sh`\n"}
+,{"stream_name":"stdout","time":5583.837995241,"data":"\n"}
+,{"stream_name":"stdout","time":5583.837998354,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838001659,"data":"GPU dumps done at positions: 24 48 64 80 95 106\n"}
+,{"stream_name":"stdout","time":5583.838005229,"data":"GPU vs fp32 reference: relative L2 error of x after layer\n"}
+,{"stream_name":"stdout","time":5583.838008716,"data":"GPU vs fp32 reference with int8-emulated activations: relative L2 error of x after layer\n"}
+,{"stream_name":"stdout","time":5583.838012234,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838015501,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838018684,"data":"## gpu0 / d_9b_tie: PASS\n"}
+,{"stream_name":"stdout","time":5583.838021804,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838024915,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf THREADS=2 bash bonsai/tie_check.sh`\n"}
+,{"stream_name":"stdout","time":5583.838033492,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838036822,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838039981,"data":"first difference after 37 tokens: ours,llama = 9338,11751\n"}
+,{"stream_name":"stdout","time":5583.838043265,"data":"fp32 reference at position 36: top-5 11751 (-1.3813), 9338 (-1.4190), 6924 (-1.7078), 524 (-3.0296), 1076 (-3.0332)\n"}
+,{"stream_name":"stdout","time":5583.83804662,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838049844,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838053052,"data":"## gpu0 / e_27b_bench: PASS\n"}
+,{"stream_name":"stdout","time":5583.838056477,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838060831,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf ROUNDS=2 RUNS=3 LLAMA_BIN=/tmp/k3/llama.cpp/build/bin bash bonsai/bench_bonsai.sh`\n"}
+,{"stream_name":"stdout","time":5583.838064476,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838067554,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838070699,"data":"[bonsai] weights uploaded in 11.1 s (7.66 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.838074242,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.83807767,"data":"llama-server ready after 4.143324455 s\n"}
+,{"stream_name":"stdout","time":5583.838080994,"data":"[bonsai] weights uploaded in 5.9 s (7.66 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.838084419,"data":"[bonsai] 4 runs, token ids identical in every run\n"}
+,{"stream_name":"stdout","time":5583.838087741,"data":"llama-server ready after 3.612632999 s\n"}
+,{"stream_name":"stdout","time":5583.838120978,"data":"no-CUDA engine : median 26.84, min 26.69, max 27.00 (n=6)\n"}
+,{"stream_name":"stdout","time":5583.838125176,"data":"llama.cpp CUDA : median 16.73, min 16.39, max 17.22 (n=6)\n"}
+,{"stream_name":"stdout","time":5583.838128799,"data":"speed-up (medians): 1.60x\n"}
+,{"stream_name":"stdout","time":5583.838131998,"data":"greedy tokens identical: 128/128\n"}
+,{"stream_name":"stdout","time":5583.838135281,"data":"BENCH OK\n"}
+,{"stream_name":"stdout","time":5583.838138423,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838141517,"data":"\n"}
+,{"stream_name":"stdout","time":5583.83814451,"data":"## gpu0 / e_27b_drift: PASS\n"}
+,{"stream_name":"stdout","time":5583.838147664,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838150783,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf THREADS=2 bash bonsai/drift_check.sh`\n"}
+,{"stream_name":"stdout","time":5583.838154224,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838157196,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838160307,"data":"GPU dumps done at positions: 24 48 64 80 95 106\n"}
+,{"stream_name":"stdout","time":5583.838163987,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838167035,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838170226,"data":"## gpu0 / e_27b_layers: PASS\n"}
+,{"stream_name":"stdout","time":5583.838173709,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838176833,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf CHECK=1 OMP_NUM_THREADS=2 bash bonsai/run_27b.sh`\n"}
+,{"stream_name":"stdout","time":5583.838180418,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838183522,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838186804,"data":"[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda\n"}
+,{"stream_name":"stdout","time":5583.838190264,"data":"[bonsai] weights uploaded in 10.3 s (7.66 GB on the GPU)\n"}
+,{"stream_name":"stdout","time":5583.838199644,"data":"worst layer rel err 0.0078 (tolerance 0.01)\n"}
+,{"stream_name":"stdout","time":5583.838203136,"data":"LAYERS OK\n"}
+,{"stream_name":"stdout","time":5583.838206162,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838209188,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838212348,"data":"## gpu0 / e_27b_tie: PASS\n"}
+,{"stream_name":"stdout","time":5583.838215644,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838218789,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf THREADS=2 bash bonsai/tie_check.sh`\n"}
+,{"stream_name":"stdout","time":5583.838222093,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838225495,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.83822866,"data":"no divergence\n"}
+,{"stream_name":"stdout","time":5583.838231984,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838235332,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838238622,"data":"## gpu1 / f_tune: FAIL\n"}
+,{"stream_name":"stdout","time":5583.838241887,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838245081,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf PHASES=ABCQM LONG=512,8000,16000,30000 M_LONG=8000 CTX=32768 bash bonsai/run_tune.sh`\n"}
+,{"stream_name":"stdout","time":5583.838248734,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838251874,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838254984,"data":"STAGE build: PASS\n"}
+,{"stream_name":"stdout","time":5583.838258056,"data":"kernel                     thr  regs  smem B local B CTAs/SM occupancy limit  spills\n"}
+,{"stream_name":"stdout","time":5583.838261415,"data":"kernel                     thr  regs  smem B local B CTAs/SM occupancy limit  spills\n"}
+,{"stream_name":"stdout","time":5583.838264673,"data":"static SASS instruction mix (instructions in the kernel body, not executed counts):\n"}
+,{"stream_name":"stdout","time":5583.838267869,"data":"STAGE sass: PASS\n"}
+,{"stream_name":"stdout","time":5583.838271337,"data":"STAGE tune_test: PASS\n"}
+,{"stream_name":"stdout","time":5583.838274559,"data":"== 3. q2_bench (real tensors; GEMV occupancy + GEMM tile sweep)\n"}
+,{"stream_name":"stdout","time":5583.838277931,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838281075,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838284348,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838289311,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838292721,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838298062,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838301305,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838305049,"data":"    k_q2c4_r2      skipped: spills registers on this GPU\n"}
+,{"stream_name":"stdout","time":5583.838308487,"data":"ALL OK\n"}
+,{"stream_name":"stdout","time":5583.838311774,"data":"STAGE q2_bench: PASS\n"}
+,{"stream_name":"stdout","time":5583.838315034,"data":"SOME CHECKS FAILED\n"}
+,{"stream_name":"stdout","time":5583.838318216,"data":"STAGE q8_bench: FAIL(exit 1)\n"}
+,{"stream_name":"stdout","time":5583.838321454,"data":"== 4. tune_check (toggles: correctness, speed, profiles)\n"}
+,{"stream_name":"stdout","time":5583.838324566,"data":"INFO ACCEPT MTP layer Q4 (on defaults): 2K prompt: 32/34 vs new 32/32\n"}
+,{"stream_name":"stdout","time":5583.838344282,"data":"INFO ACCEPT MTP layer Q4 (on defaults): story: 23/48 vs new 24/50\n"}
+,{"stream_name":"stdout","time":5583.838358988,"data":"INFO ACCEPT MTP layer Q4 (on defaults): code: 26/44 vs new 24/48\n"}
+,{"stream_name":"stdout","time":5583.838362332,"data":"INFO ACCEPT MTP layer Q4 (on defaults): French: 24/50 vs new 25/48\n"}
+,{"stream_name":"stdout","time":5583.838365659,"data":"INFO ACCEPT MTP layer Q4 (on defaults): Chinese: 17/60 vs new 17/60\n"}
+,{"stream_name":"stdout","time":5583.838368653,"data":"INFO ACCEPT MTP layer Q4 (on defaults): tool JSON: 30/36 vs new 30/36\n"}
+,{"stream_name":"stdout","time":5583.838372046,"data":"INFO ACCEPT MTP layer Q4 (on defaults): prose: 21/52 vs new 20/54\n"}
+,{"stream_name":"stdout","time":5583.838375286,"data":"INFO ACCEPT MTP layer Q4 (on defaults): length 15: 30/38 vs new 29/38\n"}
+,{"stream_name":"stdout","time":5583.838378497,"data":"INFO ACCEPT MTP layer Q4 (on defaults): length 16: 29/38 vs new 28/38\n"}
+,{"stream_name":"stdout","time":5583.838381781,"data":"INFO ACCEPT MTP layer Q4 (on defaults): length 17: 28/38 vs new 29/38\n"}
+,{"stream_name":"stdout","time":5583.838385029,"data":"INFO ACCEPT MTP layer Q4 (on defaults): length 33: 28/40 vs new 28/40\n"}
+,{"stream_name":"stdout","time":5583.838388402,"data":"INFO ACCEPT MTP layer Q4 (on defaults): 4K mixed code/French/Chinese (2726 tok): 27/42 vs new 28/42\n"}
+,{"stream_name":"stdout","time":5583.838391797,"data":"INFO ACCEPT MTP layer Q4 (on defaults): 8K notes (8000 tok): 29/38 vs new 29/38\n"}
+,{"stream_name":"stdout","time":5583.838396094,"data":"RESULT ALL NEW (defaults) vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/562 vs old path 342/568 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 3/48); prose (identical for 12/48); length 16 (identical for 47/48)]\n"}
+,{"stream_name":"stdout","time":5583.838400372,"data":"RESULT decode prep cols3 alone vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/560 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 3/48); Chinese (identical for 6/48); prose (identical for 12/48); length 16 (identical for 47/48)]\n"}
+,{"stream_name":"stdout","time":5583.83840432,"data":"RESULT fused conv+DeltaNet alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568\n"}
+,{"stream_name":"stdout","time":5583.838408854,"data":"RESULT tiled decode attention alone vs old path: 11 of 13 exact, 2 near-tie, 0 genuine; MTP drafts accepted 340/566 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 20/48)]\n"}
+,{"stream_name":"stdout","time":5583.838412842,"data":"RESULT tiled prefill attention alone vs old path: 11 of 13 exact, 1 near-tie, 1 genuine; MTP drafts accepted 342/564 vs old path 342/568 [near-tie: prose (identical for 41/48)] [GENUINE: French (identical for 20/48)]\n"}
+,{"stream_name":"stdout","time":5583.838416746,"data":"RESULT MTP draft head on the picked column alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568\n"}
+,{"stream_name":"stdout","time":5583.838420331,"data":"RESULT trunk mat-vec hb (on defaults) vs new path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 340/568 vs new path 343/562 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 28/48); prose (identical for 12/48); length 16 (identical for 47/48)]\n"}
+,{"stream_name":"stdout","time":5583.838424255,"data":"RESULT MTP draft head on all columns (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562\n"}
+,{"stream_name":"stdout","time":5583.838427882,"data":"RESULT MTP Q8 rows/warp 4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562\n"}
+,{"stream_name":"stdout","time":5583.838436278,"data":"RESULT MTP Q8 rows/warp 8 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562\n"}
+,{"stream_name":"stdout","time":5583.838440106,"data":"RESULT MTP layer Q4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 344/558 vs new path 343/562\n"}
+,{"stream_name":"stdout","time":5583.838443624,"data":"RESULT CORRECTNESS: 124 exact, 18 near-tie splits, 1 genuine disagreements\n"}
+,{"stream_name":"stdout","time":5583.838446949,"data":"== B. speed, interleaved A/B: 5 rounds (\u003e= 24K tokens: 3), paired medians\n"}
+,{"stream_name":"stdout","time":5583.838450731,"data":"SPEED round 1: decode short tok/s old 91.32 new 98.06; TTFT 2048 s old 6.11 new 5.88; decode after 2048 tok/s old 103.22 new 110.66; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 109.89 new 117.38; TTFT 8000 s old 29.08 new 24.42; decode after 8000 tok/s old 74.25 new 87.77; TTFT 16000 s old 70.47 new 53.02; decode after 16000 tok/s old 66.84 new 82.24; TTFT 30000 s old 175.01 new 113.42; decode after 30000 tok/s old 49.89 new 64.71\n"}
+,{"stream_name":"stdout","time":5583.838458201,"data":"SPEED round 2: decode short tok/s old 90.45 new 97.71; TTFT 2048 s old 6.15 new 5.89; decode after 2048 tok/s old 103.31 new 111.01; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.82 new 117.62; TTFT 8000 s old 28.68 new 24.37; decode after 8000 tok/s old 74.93 new 87.86; TTFT 16000 s old 70.13 new 53.08; decode after 16000 tok/s old 67.24 new 81.75; TTFT 30000 s old 173.84 new 113.32; decode after 30000 tok/s old 49.89 new 64.78\n"}
+,{"stream_name":"stdout","time":5583.838462906,"data":"SPEED round 3: decode short tok/s old 90.33 new 97.88; TTFT 2048 s old 6.14 new 5.89; decode after 2048 tok/s old 103.08 new 110.47; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.96 new 117.10; TTFT 8000 s old 28.70 new 24.41; decode after 8000 tok/s old 74.89 new 87.62; TTFT 16000 s old 70.14 new 52.99; decode after 16000 tok/s old 66.77 new 82.68; TTFT 30000 s old 173.92 new 113.35; decode after 30000 tok/s old 49.98 new 64.91\n"}
+,{"stream_name":"stdout","time":5583.838467197,"data":"SPEED round 4: decode short tok/s old 90.63 new 97.72; TTFT 2048 s old 6.14 new 5.90; decode after 2048 tok/s old 103.33 new 110.54; TTFT 512 s old 1.39 new 1.39; decode after 512 tok/s old 110.06 new 117.24; TTFT 8000 s old 28.65 new 24.38; decode after 8000 tok/s old 74.96 new 87.63; TTFT 16000 s old 70.16 new 53.02; decode after 16000 tok/s old 67.24 new 82.47\n"}
+,{"stream_name":"stdout","time":5583.838471824,"data":"SPEED round 5: decode short tok/s old 90.98 new 97.81; TTFT 2048 s old 6.13 new 5.90; decode after 2048 tok/s old 103.70 new 110.29; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 110.64 new 117.10; TTFT 8000 s old 28.71 new 24.39; decode after 8000 tok/s old 74.70 new 87.60; TTFT 16000 s old 70.20 new 53.00; decode after 16000 tok/s old 66.76 new 82.17\n"}
+,{"stream_name":"stdout","time":5583.838475954,"data":"RESULT SPEED decode short tok/s: old median 90.63, new median 97.81, paired speed-up median 1.078x (min 1.074, max 1.084, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838479494,"data":"RESULT SPEED TTFT 2048 s: old median 6.14, new median 5.89, paired speed-up median 1.041x (min 1.038, max 1.044, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838483035,"data":"RESULT SPEED decode after 2048 tok/s: old median 103.31, new median 110.54, paired speed-up median 1.072x (min 1.064, max 1.075, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838487107,"data":"RESULT SPEED TTFT 512 s: old median 1.39, new median 1.38, paired speed-up median 1.002x (min 1.000, max 1.003, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838495055,"data":"RESULT SPEED decode after 512 tok/s: old median 109.96, new median 117.24, paired speed-up median 1.065x (min 1.058, max 1.071, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838498979,"data":"RESULT SPEED TTFT 8000 s: old median 28.70, new median 24.39, paired speed-up median 1.177x (min 1.175, max 1.191, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838502486,"data":"RESULT SPEED decode after 8000 tok/s: old median 74.89, new median 87.63, paired speed-up median 1.173x (min 1.169, max 1.182, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838506092,"data":"RESULT SPEED TTFT 16000 s: old median 70.16, new median 53.02, paired speed-up median 1.324x (min 1.321, max 1.329, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838509707,"data":"RESULT SPEED decode after 16000 tok/s: old median 66.84, new median 82.24, paired speed-up median 1.230x (min 1.216, max 1.238, 5 rounds)\n"}
+,{"stream_name":"stdout","time":5583.838513449,"data":"... 81 more in log.txt\n"}
+,{"stream_name":"stdout","time":5583.838516682,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838519743,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838522836,"data":"## gpu1 / g_t4_knobs: PASS\n"}
+,{"stream_name":"stdout","time":5583.838526227,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838529407,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf OUT=/kaggle/working/v5/gpu1/g_t4_knobs/out bash kaggle/t4_tune.sh`\n"}
+,{"stream_name":"stdout","time":5583.838532844,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838535976,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838539149,"data":"dec_add_r1           75.06 tok/s decode    -7.1% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838542637,"data":"dec_add_r2           80.16 tok/s decode    -0.8% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.8385461,"data":"dec_base             80.78 tok/s decode    +0.0% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838549517,"data":"dec_constinv         80.62 tok/s decode    -0.2% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838552837,"data":"dec_nowfi           100.21 tok/s decode   +24.1% vs default  ids DIFFER  FAIL x2\n"}
+,{"stream_name":"stdout","time":5583.83855634,"data":"dec_prep2_0          76.20 tok/s decode    -5.7% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838559716,"data":"dec_prep2_16         79.95 tok/s decode    -1.0% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838563008,"data":"dec_prep2_4          78.95 tok/s decode    -2.3% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838566234,"data":"dec_spin             80.74 tok/s decode    -0.0% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838569591,"data":"pre_pf0            3885.89 ms prompt     +360.2% vs default  ids DIFFER\n"}
+,{"stream_name":"stdout","time":5583.838572897,"data":"pre_pf16            844.46 ms prompt       +0.0% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838576262,"data":"pre_pf16_g0         843.32 ms prompt       -0.1% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838579726,"data":"pre_pf16_r4         934.90 ms prompt      +10.7% vs default  ids DIFFER\n"}
+,{"stream_name":"stdout","time":5583.838582986,"data":"pre_pf16_wr1        769.20 ms prompt       -8.9% vs default  ids DIFFER\n"}
+,{"stream_name":"stdout","time":5583.838586347,"data":"pre_pf16_wr2        724.25 ms prompt      -14.2% vs default  ids same\n"}
+,{"stream_name":"stdout","time":5583.838590271,"data":"pre_pf8             937.28 ms prompt      +11.0% vs default  ids DIFFER\n"}
+,{"stream_name":"stdout","time":5583.838593725,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838597001,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838604111,"data":"## gpu1 / h_multi: PASS\n"}
+,{"stream_name":"stdout","time":5583.838607461,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838610577,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf bash bonsai/run_multi.sh`\n"}
+,{"stream_name":"stdout","time":5583.838614086,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838617002,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838619961,"data":"selftest: RESULT: PASS\n"}
+,{"stream_name":"stdout","time":5583.838623127,"data":"selftest: deliberate split detected (RESULT: FAIL as expected)\n"}
+,{"stream_name":"stdout","time":5583.838626411,"data":"== multi_bench: 4 prompts (48, 49, 69, 60 tokens), 192 tokens each, agent context 8192; GPU memory before: 769, 15360\n"}
+,{"stream_name":"stdout","time":5583.838629877,"data":"  stock: [serve] weights uploaded in 3.7 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":5583.838633191,"data":"  stock: [serve] buffers 0.76 GB (KV fp16 0.27 GB for 8192 positions, 4 checkpoints of 52.7 MB); total on the GPU 3.30 GB\n"}
+,{"stream_name":"stdout","time":5583.838636722,"data":"  stock: ready in 4.1 s (READY 248320 8192 1 0); GPU memory used/total MiB: 5880, 15360\n"}
+,{"stream_name":"stdout","time":5583.838640051,"data":"  stock prompt 0: 192 tokens, prompt 48 tok, TTFT 365 ms, decode 79.1 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838643331,"data":"  stock prompt 1: 192 tokens, prompt 49 tok, TTFT 137 ms, decode 79.0 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838646762,"data":"  stock prompt 2: 192 tokens, prompt 69 tok, TTFT 196 ms, decode 78.3 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838650046,"data":"  stock prompt 3: 192 tokens, prompt 60 tok, TTFT 189 ms, decode 78.3 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838653436,"data":"== 1b. stock server engine with MTP (2 drafts): the everyday single-agent speed\n"}
+,{"stream_name":"stdout","time":5583.838657142,"data":"  stock+MTP: [serve] weights uploaded in 1.7 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":5583.838660432,"data":"  stock+MTP: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass\n"}
+,{"stream_name":"stdout","time":5583.838663783,"data":"  stock+MTP: [serve] buffers 0.79 GB (KV fp16 0.30 GB for 8192 positions, 4 checkpoints of 52.7 MB); total on the GPU 3.60 GB\n"}
+,{"stream_name":"stdout","time":5583.838667497,"data":"  stock+MTP: ready in 2.0 s (READY 248320 8192 3 1); GPU memory used/total MiB: 8110, 15360\n"}
+,{"stream_name":"stdout","time":5583.838671031,"data":"  stock+MTP prompt 0: 192 tokens, prompt 48 tok, TTFT 348 ms, decode 93.2 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838674471,"data":"  stock+MTP prompt 1: 192 tokens, prompt 49 tok, TTFT 155 ms, decode 117.1 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838677775,"data":"  stock+MTP prompt 2: 192 tokens, prompt 69 tok, TTFT 219 ms, decode 123.1 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838681184,"data":"  stock+MTP prompt 3: 192 tokens, prompt 60 tok, TTFT 209 ms, decode 110.1 tok/s\n"}
+,{"stream_name":"stdout","time":5583.83868475,"data":"== 2. agent engine, 4 slots\n"}
+,{"stream_name":"stdout","time":5583.838687951,"data":"  agents: [serve] weights uploaded in 1.8 s (2.55 GB)\n"}
+,{"stream_name":"stdout","time":5583.838691357,"data":"  agents: [agents] prefix cache: 1 slot of up to 4096 tokens, 0.189 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 1 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096\n"}
+,{"stream_name":"stdout","time":5583.838696053,"data":"  agents: [agents] 4 agents, context 8192 each; shared buffers 0.01 GB; per agent 0.324 GB (DeltaNet/conv state 0.055 in 1 slot, KV fp16 0.268, State 0.001); total on the GPU 4.04 GB (weights 2.55)\n"}
+,{"stream_name":"stdout","time":5583.838703794,"data":"  agents: [agents] pushbuffer 57212 dwords, QMD pool 5095 KiB of 8192; 15 lockstep passes, prefill 16\n"}
+,{"stream_name":"stdout","time":5583.838707406,"data":"  agents: ready in 2.0 s (READY 248320 8192 4 16); GPU memory used/total MiB: 8110, 15360\n"}
+,{"stream_name":"stdout","time":5583.838710776,"data":"  GPU memory with the agent engine loaded (used,total MiB): 8110, 15360\n"}
+,{"stream_name":"stdout","time":5583.838714034,"data":"  alone, prompt 0: wall 2.9 s, 192 tokens = 66.6 tok/s incl. prompts; lockstep 1 agents: 207 passes, 12.8 ms/pass = 78.3 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838717603,"data":"    agent 0 prompt 0 (48 tok): 192 tok, TTFT 437 ms, decode 78.2 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838720953,"data":"  alone, prompt 1: wall 2.6 s, 192 tokens = 74.0 tok/s incl. prompts; lockstep 1 agents: 192 passes, 12.8 ms/pass = 78.1 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838724506,"data":"    agent 0 prompt 1 (49 tok): 192 tok, TTFT 142 ms, decode 77.9 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838727899,"data":"  alone, prompt 2: wall 2.7 s, 192 tokens = 70.8 tok/s incl. prompts; lockstep 1 agents: 196 passes, 12.9 ms/pass = 77.4 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838731351,"data":"    agent 0 prompt 2 (69 tok): 192 tok, TTFT 236 ms, decode 77.3 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838734746,"data":"  alone, prompt 3: wall 2.7 s, 192 tokens = 69.8 tok/s incl. prompts; lockstep 1 agents: 203 passes, 12.9 ms/pass = 77.7 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838738277,"data":"    agent 0 prompt 3 (60 tok): 192 tok, TTFT 278 ms, decode 77.4 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838741557,"data":"  CHECK agent-alone vs stock, prompt 0: exact\n"}
+,{"stream_name":"stdout","time":5583.838744884,"data":"  CHECK agent-alone vs stock, prompt 1: exact\n"}
+,{"stream_name":"stdout","time":5583.838748244,"data":"  CHECK agent-alone vs stock, prompt 2: exact\n"}
+,{"stream_name":"stdout","time":5583.838751506,"data":"  CHECK agent-alone vs stock, prompt 3: exact\n"}
+,{"stream_name":"stdout","time":5583.838754623,"data":"== 3. shared system prompt: 4 agents, prompts 823, 805, 810, 808 tokens, common prefix 777\n"}
+,{"stream_name":"stdout","time":5583.83875802,"data":"  cold (no cache), task 0: wall 5.0 s, 192 tokens = 38.7 tok/s incl. prompts; lockstep 1 agents: 198 passes, 13.4 ms/pass = 74.6 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838761601,"data":"    agent 0 prompt 4 (823 tok): 192 tok, TTFT 2398 ms, decode 74.5 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838765151,"data":"  cold (no cache), task 1: wall 4.9 s, 192 tokens = 39.2 tok/s incl. prompts; lockstep 1 agents: 196 passes, 13.4 ms/pass = 74.7 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838768749,"data":"    agent 0 prompt 5 (805 tok): 192 tok, TTFT 2327 ms, decode 74.6 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838772242,"data":"  cold (no cache), task 2: wall 4.9 s, 192 tokens = 39.0 tok/s incl. prompts; lockstep 1 agents: 201 passes, 13.3 ms/pass = 75.1 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838776339,"data":"    agent 0 prompt 6 (810 tok): 192 tok, TTFT 2376 ms, decode 74.9 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838779643,"data":"  cold (no cache), task 3: wall 4.9 s, 192 tokens = 39.4 tok/s incl. prompts; lockstep 1 agents: 199 passes, 13.3 ms/pass = 75.3 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838783111,"data":"    agent 0 prompt 7 (808 tok): 192 tok, TTFT 2336 ms, decode 75.2 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838786376,"data":"  saver: task 0 alone, snapshot at the prefix: wall 4.9 s, 192 tokens = 39.2 tok/s incl. prompts; lockstep 1 agents: 198 passes, 13.3 ms/pass = 75.4 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.8387935,"data":"    agent 0 prompt 4 (823 tok): 192 tok, TTFT 2358 ms, decode 75.3 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838797102,"data":"  3 agents reusing the prefix: wall 4.4 s, 576 tokens = 130.9 tok/s incl. prompts; lockstep 1 agents: 2 passes, 13.3 ms/pass = 75.2 tok/s total; 2 agents: 3 passes, 16.1 ms/pass = 124.0 tok/s total; 3 agents: 196 passes, 20.6 ms/pass = 145.3 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838800975,"data":"    agent 0 prompt 5 (805 tok): 192 tok, TTFT 367 ms, decode 48.4 tok/s, reused 768 tokens from prefix (3 ms)\n"}
+,{"stream_name":"stdout","time":5583.838804717,"data":"    agent 1 prompt 6 (810 tok): 192 tok, TTFT 470 ms, decode 48.7 tok/s, reused 768 tokens from prefix (3 ms)\n"}
+,{"stream_name":"stdout","time":5583.838808129,"data":"    agent 2 prompt 7 (808 tok): 192 tok, TTFT 429 ms, decode 48.5 tok/s, reused 768 tokens from prefix (3 ms)\n"}
+,{"stream_name":"stdout","time":5583.838811594,"data":"== 4. two-turn conversations: turn 2 continues the agent's own state\n"}
+,{"stream_name":"stdout","time":5583.838814855,"data":"  turn 1 on agents (0, 1): wall 1.3 s, 128 tokens = 95.5 tok/s incl. prompts; lockstep 1 agents: 15 passes, 12.5 ms/pass = 79.9 tok/s total; 2 agents: 64 passes, 14.5 ms/pass = 137.6 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838818611,"data":"    agent 0 prompt 0 (48 tok): 64 tok, TTFT 440 ms, decode 70.5 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838821998,"data":"    agent 1 prompt 1 (49 tok): 64 tok, TTFT 240 ms, decode 68.6 tok/s\n"}
+,{"stream_name":"stdout","time":5583.838825507,"data":"  turn 2 on agents (0, 1): wall 3.2 s, 384 tokens = 119.9 tok/s incl. prompts; lockstep 2 agents: 198 passes, 15.7 ms/pass = 127.4 tok/s total\n"}
+,{"stream_name":"stdout","time":5583.838829054,"data":"    agent 0 prompt 8 (134 tok): 192 tok, TTFT 196 ms, decode 63.5 tok/s, reused 111 tokens from live (0 ms)\n"}
+,{"stream_name":"stdout","time":5583.838832489,"data":"    agent 1 prompt 9 (135 tok): 192 tok, TTFT 196 ms, decode 63.5 tok/s, reused 112 tokens from live (0 ms)\n"}
+,{"stream_name":"stdout","time":5583.838835932,"data":"... 175 more in log.txt\n"}
+,{"stream_name":"stdout","time":5583.838839192,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838842238,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838845331,"data":"## gpu1 / i_serve: FAIL\n"}
+,{"stream_name":"stdout","time":5583.838848211,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838851721,"data":"`MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf AGENT=0 PORT=8299 LPORT=8291 LLAMA_BIN=/tmp/k3/llama.cpp/build/bin bash bonsai/run_serve.sh`\n"}
+,{"stream_name":"stdout","time":5583.83885608,"data":"\n"}
+,{"stream_name":"stdout","time":5583.838859214,"data":"- correctness summary: 21 exact, 4 near-tie, 2 genuine\n"}
+,{"stream_name":"stdout","time":5583.838862317,"data":"- monitor summary: 2 exact, 2 near-tie, 0 genuine\n"}
+,{"stream_name":"stdout","time":5583.838865336,"data":"- reuse alignment summary: 6 exact, 0 near-tie, 0 genuine\n"}
+,{"stream_name":"stdout","time":5583.838868527,"data":"- correctness summary: 21 exact, 4 near-tie, 2 genuine\n"}
+,{"stream_name":"stdout","time":5583.838871798,"data":"- monitor summary: 2 exact, 2 near-tie, 0 genuine\n"}
+,{"stream_name":"stdout","time":5583.838875062,"data":"- reuse alignment summary: 6 exact, 0 near-tie, 0 genuine\n"}
+,{"stream_name":"stdout","time":5583.838878309,"data":"- correctness summary: 21 exact, 4 near-tie, 2 genuine\n"}
+,{"stream_name":"stdout","time":5583.838881551,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.838884621,"data":"STAGE selftest: PASS\n"}
+,{"stream_name":"stdout","time":5583.838891937,"data":"STAGE build: PASS\n"}
+,{"stream_name":"stdout","time":5583.838895225,"data":"reference (bonsai_pascal MTP): [bonsai] run 1: MTP decode: 64 tokens in 36 passes, 766.86 ms = 83.46 tok/s, 21.30 ms per pass\n"}
+,{"stream_name":"stdout","time":5583.838898747,"data":"STAGE reference: PASS\n"}
+,{"stream_name":"stdout","time":5583.838901941,"data":"greedy: 164 prompt tokens in 657 ms (250 tok/s incl. first pass), 64 tokens in 714 ms after the first = 88.3 tok/s, 35 passes, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":5583.838905461,"data":"host-picked: 74.2 tok/s, drafts accepted 30/68\n"}
+,{"stream_name":"stdout","time":5583.838908968,"data":"INFO defaults vs 4-column passes: 9 of 13 prompts token-identical, 2 split at a near-tie: prose (identical for 12/32 after 31 prompt tokens); length 32 (identical for 7/32 after 32 prompt tokens), 2 real differences\n"}
+,{"stream_name":"stdout","time":5583.83891261,"data":"INFO MONITOR defaults vs 4-column passes (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 3/32 after 38 prompt tokens), 0 real\n"}
+,{"stream_name":"stdout","time":5583.838916157,"data":"FAIL defaults vs 4-column passes: no real differences over 13 prompts  2K prompt (identical for 7/32 after 2048 prompt tokens); code (identical for 15/32 after 101 prompt tokens)\n"}
+,{"stream_name":"stdout","time":5583.838919942,"data":"INFO defaults vs fp32 KV: 12 of 13 prompts token-identical, 1 split at a near-tie: length 32 (identical for 7/32 after 32 prompt tokens), 0 real differences\n"}
+,{"stream_name":"stdout","time":5583.838923567,"data":"INFO MONITOR defaults vs fp32 KV (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 28/32 after 38 prompt tokens), 0 real\n"}
+,{"stream_name":"stdout","time":5583.838927169,"data":"PASS serve greedy ids = bonsai_pascal ids (or a near-tie)  first 28 of 64 identical; split at a near-tie\n"}
+,{"stream_name":"stdout","time":5583.838930574,"data":"INFO CORRECTNESS SUMMARY: 21 exact matches, 4 near-tie splits, 2 genuine disagreements (server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)\n"}
+,{"stream_name":"stdout","time":5583.838934534,"data":"INFO MONITOR SUMMARY (French, Chinese; not a pass condition): 2 exact matches, 2 near-tie splits, 0 genuine disagreements\n"}
+,{"stream_name":"stdout","time":5583.838938177,"data":"prompt 2048 tokens cold: defaults (batched prefill, fp16 KV) 5885 ms (348 tok/s); 4-column passes 10541 ms (194 tok/s); fp32 KV 6123 ms (334 tok/s)\n"}
+,{"stream_name":"stdout","time":5583.838941806,"data":"INFO REUSE ALIGNMENT SUMMARY: 6 exact, 0 near-tie splits, 0 genuine disagreements over 6 offsets\n"}
+,{"stream_name":"stdout","time":5583.838945266,"data":"PASS prompt reuse at unaligned offsets = cold (or a near-tie), 6 offsets\n"}
+,{"stream_name":"stdout","time":5583.838948577,"data":"ENGINE CHECKS: SOME FAILED\n"}
+,{"stream_name":"stdout","time":5583.838951761,"data":"STAGE engine-checks: FAIL (exit 1)\n"}
+,{"stream_name":"stdout","time":5583.838955024,"data":"needle 4000 7341-PELICAN 4.084429502487183\n"}
+,{"stream_name":"stdout","time":5583.838958318,"data":"needle 8000 7341-PELICAN 8.366872310638428\n"}
+,{"stream_name":"stdout","time":5583.838961578,"data":"needle 15000 7341-PELICAN 15.818756580352783\n"}
+,{"stream_name":"stdout","time":5583.83896487,"data":"needle 30000 7341-PELICAN 33.48060202598572\n"}
+,{"stream_name":"stdout","time":5583.838968008,"data":"STAGE llama-reference: PASS\n"}
+,{"stream_name":"stdout","time":5583.838971178,"data":"needle 4000 7341-PELICAN 11.443142175674438\n"}
+,{"stream_name":"stdout","time":5583.838974336,"data":"needle 8000 7341-PELICAN 24.915533304214478\n"}
+,{"stream_name":"stdout","time":5583.838981148,"data":"needle 15000 7341-PELICAN 49.264363527297974\n"}
+,{"stream_name":"stdout","time":5583.838984442,"data":"needle 30000 7341-PELICAN 112.39905190467834\n"}
+,{"stream_name":"stdout","time":5583.838987765,"data":"STAGE serve: PASS\n"}
+,{"stream_name":"stdout","time":5583.838990899,"data":"== 3b. serve.py at ctx 49152: needles 45000\n"}
+,{"stream_name":"stdout","time":5583.838994493,"data":"needle 45000 7341-PELICAN 189.3644781112671\n"}
+,{"stream_name":"stdout","time":5583.838997759,"data":"PASS needle ~45000 at ctx 49152: found  prompt 44223 tok in 189.1 s, gen 53.3 tok/s\n"}
+,{"stream_name":"stdout","time":5583.839001071,"data":"STAGE long-context: PASS\n"}
+,{"stream_name":"stdout","time":5583.839004251,"data":"PASS needle at ~4000 tokens found by ours  '7341-PELICAN'\n"}
+,{"stream_name":"stdout","time":5583.839007648,"data":"INFO needle ~4000: llama found ('7341-PELICAN')\n"}
+,{"stream_name":"stdout","time":5583.839010981,"data":"PASS needle at ~8000 tokens found by ours  '7341-PELICAN'\n"}
+,{"stream_name":"stdout","time":5583.839014361,"data":"INFO needle ~8000: llama found ('7341-PELICAN')\n"}
+,{"stream_name":"stdout","time":5583.839017512,"data":"PASS needle at ~15000 tokens found by ours  '7341-PELICAN'\n"}
+,{"stream_name":"stdout","time":5583.839020891,"data":"INFO needle ~15000: llama found ('7341-PELICAN')\n"}
+,{"stream_name":"stdout","time":5583.839024182,"data":"PASS needle at ~30000 tokens found by ours  '7341-PELICAN'\n"}
+,{"stream_name":"stdout","time":5583.839027417,"data":"INFO needle ~30000: llama found ('7341-PELICAN')\n"}
+,{"stream_name":"stdout","time":5583.839030567,"data":"speed (tok/s) and time to first token, our server vs llama-server (same Q2_0 model):\n"}
+,{"stream_name":"stdout","time":5583.83903393,"data":"request                prompt tok  ours TTFT s llama TTFT s  ours gen  llama gen ours accept\n"}
+,{"stream_name":"stdout","time":5583.839037232,"data":"needle ~4000                 3890        11.35         3.81      98.0       47.7         6/6\n"}
+,{"stream_name":"stdout","time":5583.839040651,"data":"needle ~8000                 8010        24.81         7.93      89.7       46.6         6/6\n"}
+,{"stream_name":"stdout","time":5583.839043958,"data":"needle ~15000               14890        49.14        15.26      80.4       44.8         6/6\n"}
+,{"stream_name":"stdout","time":5583.839047088,"data":"needle ~30000               29639       112.22        32.69      64.1       40.3         6/6\n"}
+,{"stream_name":"stdout","time":5583.83905052,"data":"STAGE compare: PASS\n"}
+,{"stream_name":"stdout","time":5583.839054169,"data":"STAGE agent: SKIPPED (AGENT=0)\n"}
+,{"stream_name":"stdout","time":5583.839057585,"data":"INFO fp32 arbiter, 4-column passes, French [near-tie]: defaults pick 7657 (fp32 logprob -1.287, rank 2), other pick 9005 (fp32 logprob -1.240, rank 1); fp32 prefers the other path's pick by 0.047 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.048 / 0.044, other 0.046 / 0.049\n"}
+,{"stream_name":"stdout","time":5583.839062017,"data":"INFO fp32 arbiter, 4-column passes, prose [near-tie]: defaults pick 26814 (fp32 logprob -1.227, rank 1), other pick 26814 (fp32 logprob -1.227, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.039 / 0.040, other 0.035 / 0.037\n"}
+,{"stream_name":"stdout","time":5583.839065877,"data":"INFO fp32 arbiter, 4-column passes, length 32 [near-tie]: defaults pick 8160 (fp32 logprob -0.683, rank 1), other pick 8160 (fp32 logprob -0.683, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.044 / 0.046, other 0.045 / 0.066\n"}
+,{"stream_name":"stdout","time":5583.839073459,"data":"INFO fp32 arbiter, fp32 KV, French [near-tie]: defaults pick 28736 (fp32 logprob -0.963, rank 1), other pick 28736 (fp32 logprob -0.963, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.024 / 0.021, other 0.039 / 0.038\n"}
+,{"stream_name":"stdout","time":5583.839077677,"data":"INFO fp32 arbiter, fp32 KV, length 32 [near-tie]: defaults pick 8160 (fp32 logprob -0.683, rank 1), other pick 90700 (fp32 logprob -0.704, rank 2); fp32 prefers the defaults' pick by 0.021 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.044 / 0.046, other 0.034 / 0.046\n"}
+,{"stream_name":"stdout","time":5583.839081912,"data":"INFO fp32 arbiter, 4-col + fp32 KV (bonsai_pascal stand-in), vs bonsai_pascal [near-tie]: defaults pick 88663 (fp32 logprob -1.819, rank 1), other pick 88663 (fp32 logprob -1.819, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.037 / 0.037, other 0.043 / 0.051\n"}
+,{"stream_name":"stdout","time":5583.839086011,"data":"STAGE fp32-arbiter: PASS\n"}
+,{"stream_name":"stdout","time":5583.839107581,"data":"===== SUMMARY (paste back from here; also in /tmp/llmasm-lane1/bonsai/serve_runs/20261207T0409Z/SUMMARY.txt) =====\n"}
+,{"stream_name":"stdout","time":5583.839115745,"data":"STAGE selftest:PASS\n"}
+,{"stream_name":"stdout","time":5583.839119175,"data":"STAGE build:PASS\n"}
+,{"stream_name":"stdout","time":5583.839122438,"data":"STAGE reference:PASS\n"}
+,{"stream_name":"stdout","time":5583.839125736,"data":"... 54 more in log.txt\n"}
+,{"stream_name":"stdout","time":5583.839128969,"data":"```\n"}
+,{"stream_name":"stdout","time":5583.839132253,"data":"\n"}
+,{"stream_name":"stdout","time":5583.839137531,"data":"REPORT: /kaggle/working/v5/REPORT.md  results: /kaggle/working/v5/results.json\n"}
+,{"stream_name":"stdout","time":5583.85451927,"data":"[5582 s] bundle v5 done\n"}
+,{"stream_name":"stdout","time":5583.855188977,"data":"entry exit code 0\n"}
+,{"stream_name":"stderr","time":5586.752216939,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":5586.752245315,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":5587.321145346,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":5587.321171393,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":5591.569773995,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":5593.002005373,"data":"[NbConvertApp] Writing 1249864 bytes to __results__.html\n"}
+]

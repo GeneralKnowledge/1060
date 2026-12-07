@@ -1,0 +1,101 @@
+0, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W
+1, Tesla T4, 580.178.04, 1590 MHz, 5001 MHz, 70.00 W
+== download model
+-rw-r--r-- 1 root root 639446688 Dec  7 02:58 /tmp/k3/Qwen3-0.6B-Q8_0.gguf
+took 5 s
+== build llama.cpp b12021 for sm_75 in the background
+libcuda for linking: /usr/local/nvidia/lib64/libcuda.so.1
+== build our engine
+== our engine: unit tests (quant kernels under QMD variants, ids/warp probes)
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[unit] regs: k_quant 13, k_swiglu_q 16, k_rmsnorm_q 39; crs 0/0/0
+[unit] k_quant n=2048 baseline bx256 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx128 (16 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx64 (32 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 bx32 (64 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 resume (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 regs32 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 regs64 (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 sequential (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[unit] k_quant n=2048 resume+regs32+seq (8 CTAs)    0 bad elements,   0 bad blocks of 64
+[probe]  1 CTAs x 256  t_ids           0 bad of 256
+[probe]  1 CTAs x 256  t_wmax          0 bad of 256
+[unit] probe t_quant_mem 1 x 256       0 bad elements,   0 bad blocks of 8
+[probe]  1 CTAs x 256  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 1 x 256       0 bad elements,   0 bad blocks of 8
+[probe]  8 CTAs x 256  t_ids           0 bad of 2048
+[probe]  8 CTAs x 256  t_wmax          0 bad of 2048
+[unit] probe t_quant_mem 8 x 256       0 bad elements,   0 bad blocks of 64
+[probe]  8 CTAs x 256  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 8 x 256       0 bad elements,   0 bad blocks of 64
+[probe] 64 CTAs x  32  t_ids           0 bad of 2048
+[probe] 64 CTAs x  32  t_wmax          0 bad of 2048
+[unit] probe t_quant_mem 64 x 32       0 bad elements,   0 bad blocks of 64
+[probe] 64 CTAs x  32  t_quant_dbg amax    0 bad lanes
+[unit] probe t_quant_dbg 64 x 32       0 bad elements,   0 bad blocks of 64
+[unit] k_swiglu_q n=3072 (12 CTAs)     0 bad elements,   0 bad blocks of 96
+[unit] k_rmsnorm_q n=1024 (1 CTA)      0 bad elements,   0 bad blocks of 32
+== waiting for the llama.cpp build
+
+
+LLAMA_BUILD_OK
+prompt: Once upon a time, in a small village by the sea,
+prompt tokens: 12522,5193,264,882,11,304,264,2613,14126,553,279,9396,11
+== our engine: 3 run(s), 128 tokens
+exit 0
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 3.3 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 3.0 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 510.00 ms (25.5 tok/s, token by token)
+[qwen3] decode 128 tokens: 465.41 ms (275.03 tok/s, 3636.0 us/token)
+exit 0
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 0.3 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 42.76 ms (304.0 tok/s, token by token)
+[qwen3] decode 128 tokens: 460.34 ms (278.05 tok/s, 3596.4 us/token)
+exit 0
+[nvt] GPU 0 = /dev/nvidia0, PCI 0000:00:04.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+[qwen3] staging: BAR1 VRAM (write-combined)
+[qwen3] weights uploaded in 0.4 s (staging writes 0.1 s, copy kernel waits 0.1 s, rest 0.2 s)
+[qwen3] token pushbuffer: 284 launches, 1704 dwords; QMD pool 649 KiB
+[qwen3] prompt 13 tokens: 42.78 ms (303.9 tok/s, token by token)
+[qwen3] decode 128 tokens: 460.45 ms (277.99 tok/s, 3597.2 us/token)
+== our text
+ there was a young girl named Lila who lived in a cottage with her mother and father. The village was known for its beautiful gardens and a friendly community. One day, a storm came and the village was flooded. The floodwaters rose quickly and the village was completely submerged. The floodwaters were so high that they could not be easily removed, and the villagers were in danger of drowning. The village had no water supply, and the only way to get water was to use the boats that were used to transport goods and people. The boats were old and had no water tanks, so they were unable to carry water. The villagers were
+
+== llama-bench tg128, CUDA, all layers on GPU
+| model                          |       size |     params | backend    | ngl |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --------------: | -------------------: |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |           tg128 |       208.50 ± 16.87 |
+| qwen3 0.6B Q8_0                | 604.15 MiB |   596.05 M | CUDA       |  99 |   1 |           tg128 |        218.18 ± 0.53 |
+== llama-server, same prompt ids, greedy, 128 tokens (warm-up + 3)
+llama run 0: 128 tokens, 154.39 tok/s (warm-up)
+llama run 1: 128 tokens, 163.34 tok/s
+llama run 2: 128 tokens, 164.19 tok/s
+llama run 3: 128 tokens, 160.50 tok/s
+== our engine again (after llama.cpp)
+[qwen3] decode 128 tokens: 461.41 ms (277.41 tok/s, 3604.8 us/token)
+== summary, steady-state decode tok/s (cold first run and llama warm-up excluded)
+no-CUDA engine : median 278.0, min 277.4, max 278.1 (n=3)
+llama.cpp CUDA : median 163.3, min 160.5, max 164.2 (n=3)
+speed-up (medians): 1.70x
+== greedy ids vs llama.cpp (near-tie aware)
+greedy tokens identical for 8/128, then a near-tie at position 8: ours 879 = llama.cpp's runner-up, top-2 gap 0.0441 nats (< 0.1); later tokens diverge as expected
+== llama.cpp greedy text
+ there was a young girl named Lila. She was known for her kindness and her ability to help others. One day, she decided to start a small business that helped the poor and the elderly. Her business was called "The Heart of Hope," and it was located in the heart of the village. The story continues with Lila's life being filled with kindness and compassion. The story ends with her passing away, leaving behind a legacy of kindness and hope for future generations.
+
+The question is: What is the name of the place where Lila's business was located?
+
+Choices: A. The Seafront Market, B. The Village
+== fp32 teacher-forced check skipped (SKIP_REF; passed on the T4 2026-12-06: 26/29, 3 near-ties)
+0, 1590 MHz, 5000 MHz, 42, 33.35 W
+1, 1305 MHz, 5000 MHz, 76, 67.59 W
+K3 OK

@@ -1,0 +1,7 @@
+##### code
+FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)
+##### french
+FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)
+##### chinese
+FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)
+PROMPTS FAILED

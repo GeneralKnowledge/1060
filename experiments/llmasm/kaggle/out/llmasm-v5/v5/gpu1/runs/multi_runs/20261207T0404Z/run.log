@@ -1,0 +1,341 @@
+== run_multi.sh 2026-12-07T04:04:00Z git  out /tmp/llmasm-lane1/bonsai/multi_runs/20261207T0404Z
+== 0. CPU self-test
+selftest: RESULT: PASS
+selftest: deliberate split detected (RESULT: FAIL as expected)
+== 1. build
+== 2. multi_bench
+== multi_bench: 4 prompts (48, 49, 69, 60 tokens), 192 tokens each, agent context 8192; GPU memory before: 769, 15360
+0, 15360
+== 1. stock server engine, one conversation, MTP off (reference ids)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  stock: [serve] weights uploaded in 3.7 s (2.55 GB)
+  stock: [serve] buffers 0.76 GB (KV fp16 0.27 GB for 8192 positions, 4 checkpoints of 52.7 MB); total on the GPU 3.30 GB
+  stock: ready in 4.1 s (READY 248320 8192 1 0); GPU memory used/total MiB: 5880, 15360
+3299, 15360
+  stock prompt 0: 192 tokens, prompt 48 tok, TTFT 365 ms, decode 79.1 tok/s
+  stock prompt 1: 192 tokens, prompt 49 tok, TTFT 137 ms, decode 79.0 tok/s
+  stock prompt 2: 192 tokens, prompt 69 tok, TTFT 196 ms, decode 78.3 tok/s
+  stock prompt 3: 192 tokens, prompt 60 tok, TTFT 189 ms, decode 78.3 tok/s
+== 1b. stock server engine with MTP (2 drafts): the everyday single-agent speed
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  stock+MTP: [serve] weights uploaded in 1.7 s (2.55 GB)
+  stock+MTP: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  stock+MTP: [serve] buffers 0.79 GB (KV fp16 0.30 GB for 8192 positions, 4 checkpoints of 52.7 MB); total on the GPU 3.60 GB
+  stock+MTP: ready in 2.0 s (READY 248320 8192 3 1); GPU memory used/total MiB: 8110, 15360
+3589, 15360
+  stock+MTP prompt 0: 192 tokens, prompt 48 tok, TTFT 348 ms, decode 93.2 tok/s
+  stock+MTP prompt 1: 192 tokens, prompt 49 tok, TTFT 155 ms, decode 117.1 tok/s
+  stock+MTP prompt 2: 192 tokens, prompt 69 tok, TTFT 219 ms, decode 123.1 tok/s
+  stock+MTP prompt 3: 192 tokens, prompt 60 tok, TTFT 209 ms, decode 110.1 tok/s
+== 2. agent engine, 4 slots
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  agents: [serve] weights uploaded in 1.8 s (2.55 GB)
+  agents: [agents] prefix cache: 1 slot of up to 4096 tokens, 0.189 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 1 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096
+  agents: [agents] 4 agents, context 8192 each; shared buffers 0.01 GB; per agent 0.324 GB (DeltaNet/conv state 0.055 in 1 slot, KV fp16 0.268, State 0.001); total on the GPU 4.04 GB (weights 2.55)
+  agents: [agents] pushbuffer 57212 dwords, QMD pool 5095 KiB of 8192; 15 lockstep passes, prefill 16
+  agents: ready in 2.0 s (READY 248320 8192 4 16); GPU memory used/total MiB: 8110, 15360
+4006, 15360
+  GPU memory with the agent engine loaded (used,total MiB): 8110, 15360
+4006, 15360
+  alone, prompt 0: wall 2.9 s, 192 tokens = 66.6 tok/s incl. prompts; lockstep 1 agents: 207 passes, 12.8 ms/pass = 78.3 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 437 ms, decode 78.2 tok/s
+  alone, prompt 1: wall 2.6 s, 192 tokens = 74.0 tok/s incl. prompts; lockstep 1 agents: 192 passes, 12.8 ms/pass = 78.1 tok/s total
+    agent 0 prompt 1 (49 tok): 192 tok, TTFT 142 ms, decode 77.9 tok/s
+  alone, prompt 2: wall 2.7 s, 192 tokens = 70.8 tok/s incl. prompts; lockstep 1 agents: 196 passes, 12.9 ms/pass = 77.4 tok/s total
+    agent 0 prompt 2 (69 tok): 192 tok, TTFT 236 ms, decode 77.3 tok/s
+  alone, prompt 3: wall 2.7 s, 192 tokens = 69.8 tok/s incl. prompts; lockstep 1 agents: 203 passes, 12.9 ms/pass = 77.7 tok/s total
+    agent 0 prompt 3 (60 tok): 192 tok, TTFT 278 ms, decode 77.4 tok/s
+  CHECK agent-alone vs stock, prompt 0: exact
+  CHECK agent-alone vs stock, prompt 1: exact
+  CHECK agent-alone vs stock, prompt 2: exact
+  CHECK agent-alone vs stock, prompt 3: exact
+== 3. shared system prompt: 4 agents, prompts 823, 805, 810, 808 tokens, common prefix 777
+  cold (no cache), task 0: wall 5.0 s, 192 tokens = 38.7 tok/s incl. prompts; lockstep 1 agents: 198 passes, 13.4 ms/pass = 74.6 tok/s total
+    agent 0 prompt 4 (823 tok): 192 tok, TTFT 2398 ms, decode 74.5 tok/s
+  cold (no cache), task 1: wall 4.9 s, 192 tokens = 39.2 tok/s incl. prompts; lockstep 1 agents: 196 passes, 13.4 ms/pass = 74.7 tok/s total
+    agent 0 prompt 5 (805 tok): 192 tok, TTFT 2327 ms, decode 74.6 tok/s
+  cold (no cache), task 2: wall 4.9 s, 192 tokens = 39.0 tok/s incl. prompts; lockstep 1 agents: 201 passes, 13.3 ms/pass = 75.1 tok/s total
+    agent 0 prompt 6 (810 tok): 192 tok, TTFT 2376 ms, decode 74.9 tok/s
+  cold (no cache), task 3: wall 4.9 s, 192 tokens = 39.4 tok/s incl. prompts; lockstep 1 agents: 199 passes, 13.3 ms/pass = 75.3 tok/s total
+    agent 0 prompt 7 (808 tok): 192 tok, TTFT 2336 ms, decode 75.2 tok/s
+  saver: task 0 alone, snapshot at the prefix: wall 4.9 s, 192 tokens = 39.2 tok/s incl. prompts; lockstep 1 agents: 198 passes, 13.3 ms/pass = 75.4 tok/s total
+    agent 0 prompt 4 (823 tok): 192 tok, TTFT 2358 ms, decode 75.3 tok/s
+  3 agents reusing the prefix: wall 4.4 s, 576 tokens = 130.9 tok/s incl. prompts; lockstep 1 agents: 2 passes, 13.3 ms/pass = 75.2 tok/s total; 2 agents: 3 passes, 16.1 ms/pass = 124.0 tok/s total; 3 agents: 196 passes, 20.6 ms/pass = 145.3 tok/s total
+    agent 0 prompt 5 (805 tok): 192 tok, TTFT 367 ms, decode 48.4 tok/s, reused 768 tokens from prefix (3 ms)
+    agent 1 prompt 6 (810 tok): 192 tok, TTFT 470 ms, decode 48.7 tok/s, reused 768 tokens from prefix (3 ms)
+    agent 2 prompt 7 (808 tok): 192 tok, TTFT 429 ms, decode 48.5 tok/s, reused 768 tokens from prefix (3 ms)
+  CHECK reused prefix vs cold, task 1: exact
+  CHECK reused prefix vs cold, task 2: exact
+  CHECK reused prefix vs cold, task 3: exact
+== 4. two-turn conversations: turn 2 continues the agent's own state
+  turn 1 on agents (0, 1): wall 1.3 s, 128 tokens = 95.5 tok/s incl. prompts; lockstep 1 agents: 15 passes, 12.5 ms/pass = 79.9 tok/s total; 2 agents: 64 passes, 14.5 ms/pass = 137.6 tok/s total
+    agent 0 prompt 0 (48 tok): 64 tok, TTFT 440 ms, decode 70.5 tok/s
+    agent 1 prompt 1 (49 tok): 64 tok, TTFT 240 ms, decode 68.6 tok/s
+  turn 2 on agents (0, 1): wall 3.2 s, 384 tokens = 119.9 tok/s incl. prompts; lockstep 2 agents: 198 passes, 15.7 ms/pass = 127.4 tok/s total
+    agent 0 prompt 8 (134 tok): 192 tok, TTFT 196 ms, decode 63.5 tok/s, reused 111 tokens from live (0 ms)
+    agent 1 prompt 9 (135 tok): 192 tok, TTFT 196 ms, decode 63.5 tok/s, reused 112 tokens from live (0 ms)
+  CHECK turn 2, prompt 0, agents (0, 1): reused 111 tokens from live (expected live 111): ok
+  CHECK turn 2, prompt 1, agents (0, 1): reused 112 tokens from live (expected live 112): ok
+  turn 1 on agents (2, 3): wall 1.3 s, 128 tokens = 95.9 tok/s incl. prompts; lockstep 1 agents: 15 passes, 12.5 ms/pass = 80.0 tok/s total; 2 agents: 64 passes, 14.5 ms/pass = 138.3 tok/s total
+    agent 2 prompt 0 (48 tok): 64 tok, TTFT 439 ms, decode 70.8 tok/s
+    agent 3 prompt 1 (49 tok): 64 tok, TTFT 239 ms, decode 69.0 tok/s
+  turn 2 on agents (2, 3): wall 3.2 s, 384 tokens = 120.3 tok/s incl. prompts; lockstep 2 agents: 198 passes, 15.6 ms/pass = 127.8 tok/s total
+    agent 2 prompt 10 (134 tok): 192 tok, TTFT 195 ms, decode 63.7 tok/s, reused 111 tokens from live (0 ms)
+    agent 3 prompt 11 (135 tok): 192 tok, TTFT 195 ms, decode 63.7 tok/s, reused 112 tokens from live (0 ms)
+  CHECK turn 2, prompt 0, agents (2, 3): reused 111 tokens from live (expected live 111): ok
+  CHECK turn 2, prompt 1, agents (2, 3): reused 112 tokens from live (expected live 112): ok
+  CHECK two-turn flow, prompt 0: agents 0/1 vs 2/3 exact
+  CHECK two-turn flow, prompt 1: agents 0/1 vs 2/3 exact
+  turn 2 cold (no reuse), reference: wall 3.8 s, 384 tokens = 101.6 tok/s incl. prompts; lockstep 1 agents: 1 passes, 13.2 ms/pass = 75.8 tok/s total; 2 agents: 197 passes, 15.6 ms/pass = 128.1 tok/s total
+    agent 0 prompt 8 (134 tok): 192 tok, TTFT 769 ms, decode 63.8 tok/s
+    agent 1 prompt 9 (135 tok): 192 tok, TTFT 785 ms, decode 63.9 tok/s
+  INFO turn 2 continued vs cold, prompt 0: exact
+  INFO turn 2 continued vs cold, prompt 1: exact
+  2 agents: wall 3.3 s, 384 tokens = 116.3 tok/s incl. prompts; lockstep 1 agents: 15 passes, 13.0 ms/pass = 76.8 tok/s total; 2 agents: 192 passes, 15.0 ms/pass = 133.2 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 436 ms, decode 66.8 tok/s
+    agent 1 prompt 1 (49 tok): 192 tok, TTFT 237 ms, decode 66.5 tok/s
+  CHECK 2 agents, prompt 0 vs alone: exact
+  CHECK 2 agents, prompt 1 vs alone: exact
+  3 agents: wall 4.3 s, 576 tokens = 135.2 tok/s incl. prompts; lockstep 1 agents: 10 passes, 12.9 ms/pass = 77.4 tok/s total; 2 agents: 6 passes, 15.5 ms/pass = 128.6 tok/s total; 3 agents: 191 passes, 19.1 ms/pass = 157.2 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 658 ms, decode 53.2 tok/s
+    agent 1 prompt 1 (49 tok): 192 tok, TTFT 362 ms, decode 51.7 tok/s
+    agent 2 prompt 2 (69 tok): 192 tok, TTFT 493 ms, decode 52.5 tok/s
+  CHECK 3 agents, prompt 0 vs alone: exact
+  CHECK 3 agents, prompt 1 vs alone: exact
+  CHECK 3 agents, prompt 2 vs alone: exact
+  4 agents: wall 5.3 s, 768 tokens = 143.9 tok/s incl. prompts; lockstep 1 agents: 4 passes, 12.8 ms/pass = 78.0 tok/s total; 2 agents: 6 passes, 15.8 ms/pass = 126.4 tok/s total; 3 agents: 6 passes, 19.4 ms/pass = 154.9 tok/s total; 4 agents: 191 passes, 23.8 ms/pass = 167.8 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 851 ms, decode 42.7 tok/s
+    agent 1 prompt 1 (49 tok): 192 tok, TTFT 491 ms, decode 41.5 tok/s
+    agent 2 prompt 2 (69 tok): 192 tok, TTFT 646 ms, decode 42.0 tok/s
+    agent 3 prompt 3 (60 tok): 192 tok, TTFT 783 ms, decode 42.4 tok/s
+  CHECK 4 agents, prompt 0 vs alone: exact
+  CHECK 4 agents, prompt 1 vs alone: exact
+  CHECK 4 agents, prompt 2 vs alone: exact
+  CHECK 4 agents, prompt 3 vs alone: exact
+  4 agents, other slots/prompts: wall 5.3 s, 768 tokens = 143.8 tok/s incl. prompts; lockstep 1 agents: 4 passes, 12.9 ms/pass = 77.5 tok/s total; 2 agents: 6 passes, 15.8 ms/pass = 126.4 tok/s total; 3 agents: 6 passes, 19.4 ms/pass = 154.4 tok/s total; 4 agents: 191 passes, 23.8 ms/pass = 167.8 tok/s total
+    agent 3 prompt 0 (48 tok): 192 tok, TTFT 850 ms, decode 42.6 tok/s
+    agent 2 prompt 1 (49 tok): 192 tok, TTFT 493 ms, decode 41.5 tok/s
+    agent 1 prompt 2 (69 tok): 192 tok, TTFT 646 ms, decode 42.0 tok/s
+    agent 0 prompt 3 (60 tok): 192 tok, TTFT 783 ms, decode 42.4 tok/s
+  CHECK 4 agents, other slots/prompts, prompt 0 vs alone: exact
+  CHECK 4 agents, other slots/prompts, prompt 1 vs alone: exact
+  CHECK 4 agents, other slots/prompts, prompt 2 vs alone: exact
+  CHECK 4 agents, other slots/prompts, prompt 3 vs alone: exact
+  staggered (2 start, 2 join after 38 / 76 tokens): wall 5.9 s, 768 tokens = 130.6 tok/s incl. prompts; lockstep 1 agents: 31 passes, 13.1 ms/pass = 76.5 tok/s total; 2 agents: 104 passes, 15.0 ms/pass = 133.1 tok/s total; 3 agents: 37 passes, 19.0 ms/pass = 158.2 tok/s total; 4 agents: 112 passes, 23.9 ms/pass = 167.2 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 433 ms, decode 44.4 tok/s
+    agent 1 prompt 1 (49 tok): 192 tok, TTFT 236 ms, decode 45.2 tok/s
+    agent 2 prompt 2 (69 tok): 192 tok, TTFT 306 ms, decode 45.8 tok/s
+    agent 3 prompt 3 (60 tok): 192 tok, TTFT 442 ms, decode 50.0 tok/s
+  CHECK staggered (2 start, 2 join after 38 / 76 tokens), prompt 0 vs alone: exact
+  CHECK staggered (2 start, 2 join after 38 / 76 tokens), prompt 1 vs alone: exact
+  CHECK staggered (2 start, 2 join after 38 / 76 tokens), prompt 2 vs alone: exact
+  CHECK staggered (2 start, 2 join after 38 / 76 tokens), prompt 3 vs alone: exact
+== agent runs vs alone: 22 exact, 0 split (splits are not classified here)
+RESULT: PASS
+== 2b. A/B: the server's 5-slot DeltaNet ring (BONSAI_AGENT_RING=5) vs the default 1 slot in place: same ids, memory
+== multi_bench: 4 prompts (48, 49, 69, 60 tokens), 192 tokens each, agent context 8192; GPU memory before: 0, 15360
+0, 15360
+== 2. agent engine, 4 slots
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  agents: [serve] weights uploaded in 1.7 s (2.55 GB)
+  agents: [agents] prefix cache: 0 slots of up to 4096 tokens, 0.000 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 5 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096
+  agents: [agents] 4 agents, context 8192 each; shared buffers 0.01 GB; per agent 0.532 GB (DeltaNet/conv state 0.263 in a 5-slot ring, KV fp16 0.268, State 0.001); total on the GPU 4.69 GB (weights 2.55)
+  agents: [agents] pushbuffer 57212 dwords, QMD pool 5095 KiB of 8192; 15 lockstep passes, prefill 16
+  agents: ready in 2.0 s (READY 248320 8192 4 16); GPU memory used/total MiB: 0, 15360
+4616, 15360
+  GPU memory with the agent engine loaded (used,total MiB): 0, 15360
+4616, 15360
+  alone, prompt 0: wall 2.9 s, 192 tokens = 65.6 tok/s incl. prompts; lockstep 1 agents: 207 passes, 12.7 ms/pass = 78.6 tok/s total
+    agent 0 prompt 0 (48 tok): 192 tok, TTFT 492 ms, decode 78.8 tok/s
+  alone, prompt 1: wall 2.6 s, 192 tokens = 74.5 tok/s incl. prompts; lockstep 1 agents: 192 passes, 12.7 ms/pass = 78.8 tok/s total
+    agent 0 prompt 1 (49 tok): 192 tok, TTFT 137 ms, decode 78.6 tok/s
+  alone, prompt 2: wall 2.7 s, 192 tokens = 71.4 tok/s incl. prompts; lockstep 1 agents: 196 passes, 12.8 ms/pass = 78.2 tok/s total
+    agent 0 prompt 2 (69 tok): 192 tok, TTFT 229 ms, decode 78.0 tok/s
+  alone, prompt 3: wall 2.7 s, 192 tokens = 70.4 tok/s incl. prompts; lockstep 1 agents: 203 passes, 12.7 ms/pass = 78.5 tok/s total
+    agent 0 prompt 3 (60 tok): 192 tok, TTFT 272 ms, decode 78.2 tok/s
+  CHECK alone vs ids_ring1.json, prompt 0: exact
+  CHECK alone vs ids_ring1.json, prompt 1: exact
+  CHECK alone vs ids_ring1.json, prompt 2: exact
+  CHECK alone vs ids_ring1.json, prompt 3: exact
+== agent runs vs alone: 0 exact, 0 split (splits are not classified here)
+RESULT: PASS
+== 3. capacity (load only)
+capacity 4 x 16384: nvidia-smi used,total MiB 0, 15360
+5038, 15360
+capacity 4 x 16384: [agents] prefix cache: 1 slot of up to 4096 tokens, 0.189 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 1 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096
+capacity 4 x 16384: [agents] 4 agents, context 16384 each; shared buffers 0.02 GB; per agent 0.592 GB (DeltaNet/conv state 0.055 in 1 slot, KV fp16 0.537, State 0.001); total on the GPU 5.13 GB (weights 2.55)
+capacity 4 x 16384: [agents] pushbuffer 57212 dwords, QMD pool 5095 KiB of 8192; 15 lockstep passes, prefill 16
+capacity 4 x 16384: READY 248320 16384 4 16
+capacity 4 x 32768: nvidia-smi used,total MiB 0, 15360
+7102, 15360
+capacity 4 x 32768: [agents] prefix cache: 1 slot of up to 4096 tokens, 0.189 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 1 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096
+capacity 4 x 32768: [agents] 4 agents, context 32768 each; shared buffers 0.04 GB; per agent 1.129 GB (DeltaNet/conv state 0.055 in 1 slot, KV fp16 1.074, State 0.001); total on the GPU 7.29 GB (weights 2.55)
+capacity 4 x 32768: [agents] pushbuffer 57212 dwords, QMD pool 5095 KiB of 8192; 15 lockstep passes, prefill 16
+capacity 4 x 32768: READY 248320 32768 4 16
+capacity 2 x 32768: nvidia-smi used,total MiB 0, 15360
+4945, 15360
+capacity 2 x 32768: [agents] prefix cache: 1 slot of up to 4096 tokens, 0.189 GB; key model 2556640128/ac46553b3654e6e3 kv16 1 ring 1 pf 16 wr 4 g 1 delta 2 prep 3 att 2 svprep 3 rope 1e+07/64 hb 4096
+capacity 2 x 32768: [agents] 2 agents, context 32768 each; shared buffers 0.04 GB; per agent 1.129 GB (DeltaNet/conv state 0.055 in 1 slot, KV fp16 1.074, State 0.001); total on the GPU 5.03 GB (weights 2.55)
+capacity 2 x 32768: [agents] pushbuffer 26264 dwords, QMD pool 1227 KiB of 8192; 3 lockstep passes, prefill 16
+capacity 2 x 32768: READY 248320 32768 2 16
+== 4. width sweep: k_q2c1..4 vs wider k_q2c5..8 and the GEMMs at 5..16 columns (per pass and per column-token)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+blk.0.attn_qkv.weight      8192 x 4096       9.4 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.69% rel err)
+    width sweep (decode, several agents per weight read):
+      k_q2c1_set        1 col ok  (worst 1.6e-06)    672.6 us/pass  672.60 us per column-token    14.0 GB/s
+      k_q2c2_set        2 col ok  (worst 4.3e-06)    707.0 us/pass  353.51 us per column-token    13.3 GB/s
+      k_q2c3_set        3 col ok  (worst 5.0e-06)    721.7 us/pass  240.55 us per column-token    13.1 GB/s
+      k_q2c4_set        4 col ok  (worst 7.7e-06)    734.9 us/pass  183.73 us per column-token    12.8 GB/s
+      k_q2c5_set_r1     5 col ok  (worst 7.7e-06)    769.9 us/pass  153.98 us per column-token    12.3 GB/s
+        vs k_q2c4_set: 1.05x the pass time for 1.25x the columns
+      k_q2c6_set_r1     6 col ok  (worst 7.7e-06)    389.7 us/pass  64.95 us per column-token    24.2 GB/s
+        vs k_q2c4_set: 0.53x the pass time for 1.50x the columns
+      k_q2c6_set_r4     6 col ok  (worst 7.7e-06)    120.8 us/pass  20.14 us per column-token    78.1 GB/s
+        vs k_q2c4_set: 0.16x the pass time for 1.50x the columns
+      k_q2c8_set_r1     8 col ok  (worst 1.4e-05)    503.0 us/pass  62.88 us per column-token    18.8 GB/s
+        vs k_q2c4_set: 0.68x the pass time for 2.00x the columns
+      k_q2c8_set_r2     8 col ok  (worst 1.4e-05)    269.0 us/pass  33.62 us per column-token    35.1 GB/s
+        vs k_q2c4_set: 0.37x the pass time for 2.00x the columns
+      k_q2c8_set_r4     8 col ok  (worst 1.4e-05)    153.1 us/pass  19.14 us per column-token    61.6 GB/s
+        vs k_q2c4_set: 0.21x the pass time for 2.00x the columns
+      k_q2g8_set        4 col ok  (worst 9.9e-06)     91.1 us/pass  22.78 us per column-token   103.6 GB/s
+        vs k_q2c4_set: 0.12x the pass time for 1.00x the columns
+      k_q2g8_set        5 col ok  (worst 2.2e-05)     97.5 us/pass  19.50 us per column-token    96.8 GB/s
+        vs k_q2c4_set: 0.13x the pass time for 1.25x the columns
+      k_q2g8_set        6 col ok  (worst 2.2e-05)    103.9 us/pass  17.32 us per column-token    90.8 GB/s
+        vs k_q2c4_set: 0.14x the pass time for 1.50x the columns
+      k_q2g8_set        8 col ok  (worst 2.2e-05)    115.7 us/pass  14.46 us per column-token    81.6 GB/s
+        vs k_q2c4_set: 0.16x the pass time for 2.00x the columns
+      k_q2g16w4_set     8 col ok  (worst 2.5e-05)    138.5 us/pass  17.32 us per column-token    68.1 GB/s
+        vs k_q2c4_set: 0.19x the pass time for 2.00x the columns
+      k_q2g16w4_set    12 col ok  (worst 2.5e-05)    162.2 us/pass  13.51 us per column-token    58.2 GB/s
+        vs k_q2c4_set: 0.22x the pass time for 3.00x the columns
+      k_q2g16w4_set    16 col ok  (worst 2.5e-05)    182.5 us/pass  11.41 us per column-token    51.7 GB/s
+        vs k_q2c4_set: 0.25x the pass time for 4.00x the columns
+blk.0.ssm_out.weight       4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.64% rel err)
+    width sweep (decode, several agents per weight read):
+      k_q2c1_set        1 col ok  (worst 8.9e-06)     21.6 us/pass  21.61 us per column-token   218.4 GB/s
+      k_q2c2_set        2 col ok  (worst 8.9e-06)     28.9 us/pass  14.46 us per column-token   163.2 GB/s
+      k_q2c3_set        3 col ok  (worst 8.9e-06)     39.2 us/pass  13.08 us per column-token   120.2 GB/s
+      k_q2c4_set        4 col ok  (worst 1.8e-05)     47.0 us/pass  11.75 us per column-token   100.4 GB/s
+      k_q2c5_set_r1     5 col ok  (worst 1.8e-05)    160.2 us/pass  32.05 us per column-token    29.4 GB/s
+        vs k_q2c4_set: 3.41x the pass time for 1.25x the columns
+      k_q2c6_set_r1     6 col ok  (worst 1.9e-05)    192.0 us/pass  32.00 us per column-token    24.6 GB/s
+        vs k_q2c4_set: 4.08x the pass time for 1.50x the columns
+      k_q2c6_set_r4     6 col ok  (worst 1.9e-05)     65.5 us/pass  10.92 us per column-token    72.0 GB/s
+        vs k_q2c4_set: 1.39x the pass time for 1.50x the columns
+      k_q2c8_set_r1     8 col ok  (worst 1.9e-05)    254.6 us/pass  31.82 us per column-token    18.5 GB/s
+        vs k_q2c4_set: 5.42x the pass time for 2.00x the columns
+      k_q2c8_set_r2     8 col ok  (worst 1.9e-05)    136.6 us/pass  17.08 us per column-token    34.5 GB/s
+        vs k_q2c4_set: 2.91x the pass time for 2.00x the columns
+      k_q2c8_set_r4     8 col ok  (worst 1.9e-05)     85.1 us/pass  10.64 us per column-token    55.4 GB/s
+        vs k_q2c4_set: 1.81x the pass time for 2.00x the columns
+      k_q2g8_set        4 col ok  (worst 1.3e-05)     50.5 us/pass  12.62 us per column-token    93.5 GB/s
+        vs k_q2c4_set: 1.07x the pass time for 1.00x the columns
+      k_q2g8_set        5 col ok  (worst 1.3e-05)     54.4 us/pass  10.88 us per column-token    86.7 GB/s
+        vs k_q2c4_set: 1.16x the pass time for 1.25x the columns
+      k_q2g8_set        6 col ok  (worst 1.3e-05)     56.9 us/pass   9.49 us per column-token    82.9 GB/s
+        vs k_q2c4_set: 1.21x the pass time for 1.50x the columns
+      k_q2g8_set        8 col ok  (worst 1.4e-05)     61.9 us/pass   7.74 us per column-token    76.2 GB/s
+        vs k_q2c4_set: 1.32x the pass time for 2.00x the columns
+      k_q2g16w4_set     8 col ok  (worst 1.9e-05)    121.6 us/pass  15.20 us per column-token    38.8 GB/s
+        vs k_q2c4_set: 2.59x the pass time for 2.00x the columns
+      k_q2g16w4_set    12 col ok  (worst 2.4e-05)    141.8 us/pass  11.82 us per column-token    33.3 GB/s
+        vs k_q2c4_set: 3.02x the pass time for 3.00x the columns
+      k_q2g16w4_set    16 col ok  (worst 2.4e-05)    162.8 us/pass  10.17 us per column-token    29.0 GB/s
+        vs k_q2c4_set: 3.46x the pass time for 4.00x the columns
+blk.0.ffn_gate.weight     12288 x 4096      14.2 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.68% rel err)
+    width sweep (decode, several agents per weight read):
+      k_q2c1_set        1 col ok  (worst 1.8e-05)     72.3 us/pass  72.33 us per column-token   195.7 GB/s
+      k_q2c2_set        2 col ok  (worst 1.8e-05)     68.2 us/pass  34.09 us per column-token   207.6 GB/s
+      k_q2c3_set        3 col ok  (worst 1.8e-05)     94.5 us/pass  31.49 us per column-token   149.9 GB/s
+      k_q2c4_set        4 col ok  (worst 4.2e-05)    120.4 us/pass  30.11 us per column-token   117.5 GB/s
+      k_q2c5_set_r1     5 col ok  (worst 4.2e-05)    466.0 us/pass  93.20 us per column-token    30.4 GB/s
+        vs k_q2c4_set: 3.87x the pass time for 1.25x the columns
+      k_q2c6_set_r1     6 col ok  (worst 4.2e-05)    558.4 us/pass  93.06 us per column-token    25.4 GB/s
+        vs k_q2c4_set: 4.64x the pass time for 1.50x the columns
+      k_q2c6_set_r4     6 col ok  (worst 4.2e-05)    173.1 us/pass  28.84 us per column-token    81.8 GB/s
+        vs k_q2c4_set: 1.44x the pass time for 1.50x the columns
+      k_q2c8_set_r1     8 col ok  (worst 4.2e-05)    737.6 us/pass  92.20 us per column-token    19.2 GB/s
+        vs k_q2c4_set: 6.12x the pass time for 2.00x the columns
+      k_q2c8_set_r2     8 col ok  (worst 4.2e-05)    396.1 us/pass  49.52 us per column-token    35.7 GB/s
+        vs k_q2c4_set: 3.29x the pass time for 2.00x the columns
+      k_q2c8_set_r4     8 col ok  (worst 4.2e-05)    224.9 us/pass  28.12 us per column-token    62.9 GB/s
+        vs k_q2c4_set: 1.87x the pass time for 2.00x the columns
+      k_q2g8_set        4 col ok  (worst 4.7e-05)    118.8 us/pass  29.70 us per column-token   119.2 GB/s
+        vs k_q2c4_set: 0.99x the pass time for 1.00x the columns
+      k_q2g8_set        5 col ok  (worst 4.7e-05)    126.8 us/pass  25.36 us per column-token   111.6 GB/s
+        vs k_q2c4_set: 1.05x the pass time for 1.25x the columns
+      k_q2g8_set        6 col ok  (worst 4.7e-05)    132.2 us/pass  22.04 us per column-token   107.0 GB/s
+        vs k_q2c4_set: 1.10x the pass time for 1.50x the columns
+      k_q2g8_set        8 col ok  (worst 4.7e-05)    147.6 us/pass  18.45 us per column-token    95.9 GB/s
+        vs k_q2c4_set: 1.23x the pass time for 2.00x the columns
+      k_q2g16w4_set     8 col ok  (worst 5.2e-05)    269.8 us/pass  33.73 us per column-token    52.5 GB/s
+        vs k_q2c4_set: 2.24x the pass time for 2.00x the columns
+      k_q2g16w4_set    12 col ok  (worst 5.2e-05)    315.2 us/pass  26.27 us per column-token    44.9 GB/s
+        vs k_q2c4_set: 2.62x the pass time for 3.00x the columns
+      k_q2g16w4_set    16 col ok  (worst 5.2e-05)    345.1 us/pass  21.57 us per column-token    41.0 GB/s
+        vs k_q2c4_set: 2.87x the pass time for 4.00x the columns
+blk.0.ffn_down.weight      4096 x 12288     14.2 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.62% rel err)
+    width sweep (decode, several agents per weight read):
+      k_q2c1_set        1 col ok  (worst 5.5e-07)     66.5 us/pass  66.52 us per column-token   212.8 GB/s
+      k_q2c2_set        2 col ok  (worst 3.6e-06)     91.9 us/pass  45.94 us per column-token   154.1 GB/s
+      k_q2c3_set        3 col ok  (worst 4.4e-06)    128.7 us/pass  42.89 us per column-token   110.0 GB/s
+      k_q2c4_set        4 col ok  (worst 7.3e-06)    167.7 us/pass  41.94 us per column-token    84.4 GB/s
+      k_q2c5_set_r1     5 col ok  (worst 7.3e-06)    681.7 us/pass  136.34 us per column-token    20.8 GB/s
+        vs k_q2c4_set: 4.06x the pass time for 1.25x the columns
+      k_q2c6_set_r1     6 col ok  (worst 7.3e-06)    831.1 us/pass  138.51 us per column-token    17.0 GB/s
+        vs k_q2c4_set: 4.95x the pass time for 1.50x the columns
+      k_q2c6_set_r4     6 col ok  (worst 7.3e-06)    252.8 us/pass  42.13 us per column-token    56.0 GB/s
+        vs k_q2c4_set: 1.51x the pass time for 1.50x the columns
+      k_q2c8_set_r1     8 col ok  (worst 7.3e-06)   1123.4 us/pass  140.42 us per column-token    12.6 GB/s
+        vs k_q2c4_set: 6.70x the pass time for 2.00x the columns
+      k_q2c8_set_r2     8 col ok  (worst 7.3e-06)    579.2 us/pass  72.40 us per column-token    24.4 GB/s
+        vs k_q2c4_set: 3.45x the pass time for 2.00x the columns
+      k_q2c8_set_r4     8 col ok  (worst 7.3e-06)    331.2 us/pass  41.40 us per column-token    42.7 GB/s
+        vs k_q2c4_set: 1.97x the pass time for 2.00x the columns
+      k_q2g8_set        4 col ok  (worst 7.8e-06)    188.4 us/pass  47.11 us per column-token    75.1 GB/s
+        vs k_q2c4_set: 1.12x the pass time for 1.00x the columns
+      k_q2g8_set        5 col ok  (worst 2.5e-05)    200.2 us/pass  40.04 us per column-token    70.7 GB/s
+        vs k_q2c4_set: 1.19x the pass time for 1.25x the columns
+      k_q2g8_set        6 col ok  (worst 2.5e-05)    214.6 us/pass  35.76 us per column-token    66.0 GB/s
+        vs k_q2c4_set: 1.28x the pass time for 1.50x the columns
+      k_q2g8_set        8 col ok  (worst 3.1e-05)    246.0 us/pass  30.75 us per column-token    57.5 GB/s
+        vs k_q2c4_set: 1.47x the pass time for 2.00x the columns
+      k_q2g16w4_set     8 col ok  (worst 2.5e-05)    521.0 us/pass  65.12 us per column-token    27.2 GB/s
+        vs k_q2c4_set: 3.11x the pass time for 2.00x the columns
+      k_q2g16w4_set    12 col ok  (worst 4.2e-05)    595.4 us/pass  49.62 us per column-token    23.8 GB/s
+        vs k_q2c4_set: 3.55x the pass time for 3.00x the columns
+      k_q2g16w4_set    16 col ok  (worst 1.3e-04)    665.1 us/pass  41.57 us per column-token    21.3 GB/s
+        vs k_q2c4_set: 3.96x the pass time for 4.00x the columns
+token_embd.weight        248320 x 4096     286.1 MB  upload 0.31 s  act-quant ok  (int8 act vs fp32: 0.61% rel err)
+    width sweep (decode, several agents per weight read):
+      k_q2c1_set        1 col ok  (worst 6.5e-06)   1116.0 us/pass  1116.05 us per column-token   256.3 GB/s
+      k_q2c2_set        2 col ok  (worst 1.6e-05)   1128.5 us/pass  564.27 us per column-token   253.5 GB/s
+      k_q2c3_set        3 col ok  (worst 1.6e-05)   1214.0 us/pass  404.66 us per column-token   235.6 GB/s
+      k_q2c4_set        4 col ok  (worst 2.4e-05)   1594.4 us/pass  398.60 us per column-token   179.4 GB/s
+      k_q2c5_set_r1     5 col ok  (worst 2.4e-05)   6340.3 us/pass  1268.07 us per column-token    45.1 GB/s
+        vs k_q2c4_set: 3.98x the pass time for 1.25x the columns
+      k_q2c6_set_r1     6 col ok  (worst 2.4e-05)   7457.1 us/pass  1242.85 us per column-token    38.4 GB/s
+        vs k_q2c4_set: 4.68x the pass time for 1.50x the columns
+      k_q2c6_set_r4     6 col ok  (worst 2.4e-05)   2497.0 us/pass  416.16 us per column-token   114.6 GB/s
+        vs k_q2c4_set: 1.57x the pass time for 1.50x the columns
+      k_q2c8_set_r1     8 col ok  (worst 2.4e-05)   9856.5 us/pass  1232.06 us per column-token    29.0 GB/s
+        vs k_q2c4_set: 6.18x the pass time for 2.00x the columns
+      k_q2c8_set_r2     8 col ok  (worst 2.4e-05)   5548.2 us/pass  693.53 us per column-token    51.6 GB/s
+        vs k_q2c4_set: 3.48x the pass time for 2.00x the columns
+      k_q2c8_set_r4     8 col ok  (worst 2.4e-05)   3350.5 us/pass  418.81 us per column-token    85.4 GB/s
+        vs k_q2c4_set: 2.10x the pass time for 2.00x the columns
+      k_q2g8_set        4 col ok  (worst 2.7e-05)   1428.2 us/pass  357.05 us per column-token   200.3 GB/s
+        vs k_q2c4_set: 0.90x the pass time for 1.00x the columns
+      k_q2g8_set        5 col ok  (worst 2.7e-05)   1513.6 us/pass  302.71 us per column-token   189.0 GB/s
+        vs k_q2c4_set: 0.95x the pass time for 1.25x the columns
+      k_q2g8_set        6 col ok  (worst 2.7e-05)   1732.0 us/pass  288.67 us per column-token   165.2 GB/s
+        vs k_q2c4_set: 1.09x the pass time for 1.50x the columns
+      k_q2g8_set        8 col ok  (worst 2.7e-05)   2104.5 us/pass  263.06 us per column-token   135.9 GB/s
+        vs k_q2c4_set: 1.32x the pass time for 2.00x the columns
+      k_q2g16w4_set     8 col ok  (worst 1.2e-04)   2682.7 us/pass  335.34 us per column-token   106.6 GB/s
+        vs k_q2c4_set: 1.68x the pass time for 2.00x the columns
+ALL OK
+RESULT: PASS (rc 0)

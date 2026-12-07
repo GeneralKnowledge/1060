@@ -1,0 +1,141 @@
+STAGE selftest:PASS
+STAGE build:PASS
+STAGE reference:PASS
+STAGE engine-checks:FAIL (exit 1)
+STAGE llama-reference:PASS
+STAGE serve:PASS
+STAGE long-context:PASS
+STAGE compare:PASS
+STAGE agent:SKIPPED (AGENT=0)
+STAGE fp32-arbiter:PASS
+selftest: ALL OK
+reference (bonsai_pascal MTP): [bonsai] run 1: MTP decode: 64 tokens in 36 passes, 766.86 ms = 83.46 tok/s, 21.30 ms per pass
+greedy: 164 prompt tokens in 657 ms (250 tok/s incl. first pass), 64 tokens in 714 ms after the first = 88.3 tok/s, 35 passes, drafts accepted 30/68
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.2 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 602 ms vs reused 161 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 678 ms vs live reuse 50 ms
+INFO defaults vs 4-column passes, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), 4-column passes picks 9403 (gap 5.607 to 43472); largest logit difference over 16 shared top-16 candidates 0.080
+INFO defaults vs 4-column passes, 2K prompt: server defaults picks 74455 (gap 0.009 to 846), 4-column passes picks 74455 (gap 0.004 to 846); largest logit difference over 16 shared top-16 candidates 0.122
+INFO defaults vs 4-column passes, code: server defaults picks 466 (gap 0.079 to 26126), 4-column passes picks 26126 (gap 0.014 to 466); largest logit difference over 16 shared top-16 candidates 0.105
+INFO defaults vs 4-column passes, French: server defaults picks 7657 (gap 0.014 to 9005), 4-column passes picks 9005 (gap 0.049 to 7657); largest logit difference over 16 shared top-16 candidates 0.065
+INFO defaults vs 4-column passes, prose: server defaults picks 26814 (gap 0.003 to 8581), 4-column passes picks 26814 (gap 0.014 to 8581); largest logit difference over 16 shared top-16 candidates 0.050
+INFO defaults vs 4-column passes, length 32: server defaults picks 8160 (gap 0.075 to 90700), 4-column passes picks 8160 (gap 0.007 to 90700); largest logit difference over 16 shared top-16 candidates 0.069
+INFO defaults vs 4-column passes: 9 of 13 prompts token-identical, 2 split at a near-tie: prose (identical for 12/32 after 31 prompt tokens); length 32 (identical for 7/32 after 32 prompt tokens), 2 real differences
+INFO MONITOR defaults vs 4-column passes (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 3/32 after 38 prompt tokens), 0 real
+FAIL defaults vs 4-column passes: no real differences over 13 prompts  2K prompt (identical for 7/32 after 2048 prompt tokens); code (identical for 15/32 after 101 prompt tokens)
+INFO defaults vs fp32 KV, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), fp32 KV picks 9403 (gap 5.562 to 43472); largest logit difference over 16 shared top-16 candidates 0.073
+INFO defaults vs fp32 KV, French: server defaults picks 28736 (gap 0.020 to 181914), fp32 KV picks 28736 (gap 0.031 to 181914); largest logit difference over 16 shared top-16 candidates 0.048
+INFO defaults vs fp32 KV, length 32: server defaults picks 8160 (gap 0.075 to 90700), fp32 KV picks 90700 (gap 0.022 to 8160); largest logit difference over 16 shared top-16 candidates 0.067
+INFO defaults vs fp32 KV: 12 of 13 prompts token-identical, 1 split at a near-tie: length 32 (identical for 7/32 after 32 prompt tokens), 0 real differences
+INFO MONITOR defaults vs fp32 KV (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 28/32 after 38 prompt tokens), 0 real
+PASS defaults vs fp32 KV: no real differences over 13 prompts
+INFO defaults vs 4-col + fp32 KV (bonsai_pascal stand-in), vs bonsai_pascal: server defaults picks 88663 (gap 0.033 to 10679), 4-col + fp32 KV (bonsai_pascal stand-in) picks 88663 (gap 0.082 to 10679); largest logit difference over 16 shared top-16 candidates 0.097
+PASS serve greedy ids = bonsai_pascal ids (or a near-tie)  first 28 of 64 identical; split at a near-tie
+INFO CORRECTNESS SUMMARY: 21 exact matches, 4 near-tie splits, 2 genuine disagreements (server defaults vs 4-column passes, vs fp32 KV, vs bonsai_pascal)
+INFO MONITOR SUMMARY (French, Chinese; not a pass condition): 2 exact matches, 2 near-tie splits, 0 genuine disagreements
+prompt 2048 tokens cold: defaults (batched prefill, fp16 KV) 5885 ms (348 tok/s); 4-column passes 10541 ms (194 tok/s); fp32 KV 6123 ms (334 tok/s)
+INFO reuse offset 100: reuse 100 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 203: reuse 203 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 268: reuse 268 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 270: reuse 270 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 301: reuse 301 (checkpoint) of 366, ids identical 48/48
+INFO reuse offset 333: reuse 333 (checkpoint) of 366, ids identical 48/48
+INFO REUSE ALIGNMENT SUMMARY: 6 exact, 0 near-tie splits, 0 genuine disagreements over 6 offsets
+PASS prompt reuse at unaligned offsets = cold (or a near-tie), 6 offsets
+PASS context limit: one token over the maximum prompt is refused  ERR context: 1020 tokens, max 1019
+PASS context limit: generation from the longest prompt stops at the context end  4 tokens, reason length, cache 1022 of 1024
+PASS context limit: generation stops at the context end, then the engine still works  423 tokens, cache 1022 of 1024
+PASS context limit: a normal request afterwards gives the usual ids  first diff at 16
+ENGINE CHECKS: SOME FAILED
+serve: 04:15:25 engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+serve (long ctx): 04:19:28 engine: [serve] buffers 2.35 GB (KV fp16 1.81 GB for 49152 positions, 4 checkpoints of 52.7 MB); total on the GPU 5.15 GB
+INFO GPU memory used, total at ctx 49152: 0 MiB, 15360 MiB
+INFO GPU memory used, total at ctx 49152: 5069 MiB, 15360 MiB
+PASS needle ~45000 at ctx 49152: found  prompt 44223 tok in 189.1 s, gen 53.3 tok/s
+PASS tokenizer: 10/10 texts tokenize identically
+PASS chat template: 8/8 renderings identical
+INFO greedy chat 0: identical for 292 of 460 chars (llama: ...'like red or yellow. Although violet light scatters' | ours: ...'like red or yellow. Since our eyes are more sensit')
+INFO greedy chat 1: identical for 525 of 525 chars
+INFO greedy chat 2: identical for 430 of 563 chars (llama: ...'y city in the world where you can find a bridge ma' | ours: ...'y city in the world to have a population of over 8')
+PASS needle at ~4000 tokens found by ours  '7341-PELICAN'
+INFO needle ~4000: llama found ('7341-PELICAN')
+PASS needle at ~8000 tokens found by ours  '7341-PELICAN'
+INFO needle ~8000: llama found ('7341-PELICAN')
+PASS needle at ~15000 tokens found by ours  '7341-PELICAN'
+INFO needle ~15000: llama found ('7341-PELICAN')
+PASS needle at ~30000 tokens found by ours  '7341-PELICAN'
+INFO needle ~30000: llama found ('7341-PELICAN')
+PASS streaming = non-streaming text  'The sky appears blue because sunlight is made up of all colo' vs 'The sky appears blue because sunlight is made up of all colo'
+PASS JSON schema: 3/3 replies valid
+PASS request right after a client dropped a stream mid-answer (temperature 0) = chat 0  12 chunks read before the drop; next request 0.8 s
+PASS request right after a client dropped a stream mid-answer (temperature 0.8) = chat 0  12 chunks read before the drop; next request 0.8 s
+INFO multi-turn reuse (cached prompt tokens per turn): [0, 43, 1031]; prompt ms per turn: [208, 2907, 368]
+PASS multi-turn requests reuse the cache  [0, 43, 1031]
+INFO conversation A turn 1: 180 prompt tokens, 0 reused; prompt 570 ms vs 572 ms cold; same reply as cold: True
+INFO conversation B turn 1: 174 prompt tokens, 148 reused; prompt 117 ms vs 539 ms cold; same reply as cold: True
+INFO conversation A turn 2: 280 prompt tokens, 148 reused; prompt 447 ms vs 869 ms cold; same reply as cold: True
+INFO conversation B turn 2: 275 prompt tokens, 148 reused; prompt 416 ms vs 837 ms cold; same reply as cold: True
+INFO conversation B turn 3: 376 prompt tokens, 268 reused; prompt 362 ms vs 1147 ms cold; same reply as cold: True
+PASS interleaved conversations: 5/5 replies identical to a cold run
+PASS interleaved conversations reuse the shared system prompt  system prompt 143 tokens; reused [0, 148, 148, 148, 268]
+PASS a follow-up in the same conversation reuses the previous prompt  268 of previous 275
+PASS seeded sampling is reproducible  'The sky weeps soft silver tears,\nWashing the world' vs 'The sky weeps soft silver tears,\nWashing the world'
+INFO sampled (seed 42): 'The sky weeps soft silver tears,\nWashing the world in gray.'; seed 7: 'Soft fingers tapping on the window pane,\nWashing the world clean in silver rain.'
+SERVER COMPARE: ALL PASS
+INFO fp32 arbiter, 4-column passes, 2K prompt [real]: SKIPPED (prefix 2055 tokens > --max-prefix 600)
+INFO fp32 arbiter, 4-column passes, code [real]: defaults pick 466 (fp32 logprob -0.720, rank 1), other pick 26126 (fp32 logprob -0.734, rank 2); fp32 prefers the defaults' pick by 0.014 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.059 / 0.084, other 0.046 / 0.050
+INFO fp32 arbiter, 4-column passes, French [near-tie]: defaults pick 7657 (fp32 logprob -1.287, rank 2), other pick 9005 (fp32 logprob -1.240, rank 1); fp32 prefers the other path's pick by 0.047 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.048 / 0.044, other 0.046 / 0.049
+INFO fp32 arbiter, 4-column passes, prose [near-tie]: defaults pick 26814 (fp32 logprob -1.227, rank 1), other pick 26814 (fp32 logprob -1.227, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.039 / 0.040, other 0.035 / 0.037
+INFO fp32 arbiter, 4-column passes, length 32 [near-tie]: defaults pick 8160 (fp32 logprob -0.683, rank 1), other pick 8160 (fp32 logprob -0.683, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.044 / 0.046, other 0.045 / 0.066
+INFO fp32 arbiter, fp32 KV, French [near-tie]: defaults pick 28736 (fp32 logprob -0.963, rank 1), other pick 28736 (fp32 logprob -0.963, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.024 / 0.021, other 0.039 / 0.038
+INFO fp32 arbiter, fp32 KV, length 32 [near-tie]: defaults pick 8160 (fp32 logprob -0.683, rank 1), other pick 90700 (fp32 logprob -0.704, rank 2); fp32 prefers the defaults' pick by 0.021 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.044 / 0.046, other 0.034 / 0.046
+INFO fp32 arbiter, 4-col + fp32 KV (bonsai_pascal stand-in), vs bonsai_pascal [near-tie]: defaults pick 88663 (fp32 logprob -1.819, rank 1), other pick 88663 (fp32 logprob -1.819, rank 1); fp32 prefers the other path's pick by 0.000 nats; top-16 logits vs fp32 (max deviation after removing the mean offset / raw): defaults 0.037 / 0.037, other 0.043 / 0.051
+INFO fp32 arbiter summary: fp32 prefers the defaults' pick in 2, the other path's pick in 5, neither in 0 of 7 arbitrated splits (verdicts unchanged)
+selftest: ALL OK
+reference (bonsai_pascal MTP): [bonsai] run 1: MTP decode: 64 tokens in 36 passes, 766.86 ms = 83.46 tok/s, 21.30 ms per pass
+greedy: 164 prompt tokens in 657 ms (250 tok/s incl. first pass), 64 tokens in 714 ms after the first = 88.3 tok/s, 35 passes, drafts accepted 30/68
+PASS repeat request reuses the prompt  reused 163 (checkpoint)
+PASS repeat request: same ids  first diff at 64
+PASS host-picked greedy (top-k candidates path) = GPU greedy  identical for 64/64
+host-picked: 74.2 tok/s, drafts accepted 30/68
+PASS checkpoint reuse  reused 163 (checkpoint); cold 0 (none)
+PASS checkpoint-reuse ids = cold ids  identical for 32/32
+prompt 208 tokens: cold 602 ms vs reused 161 ms
+PASS live-cache reuse  reused 239 of 244 (live)
+PASS live-reuse ids = cold ids  identical for 24/24
+prompt 244 tokens: cold 678 ms vs live reuse 50 ms
+INFO defaults vs 4-column passes, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), 4-column passes picks 9403 (gap 5.607 to 43472); largest logit difference over 16 shared top-16 candidates 0.080
+INFO defaults vs 4-column passes, 2K prompt: server defaults picks 74455 (gap 0.009 to 846), 4-column passes picks 74455 (gap 0.004 to 846); largest logit difference over 16 shared top-16 candidates 0.122
+INFO defaults vs 4-column passes, code: server defaults picks 466 (gap 0.079 to 26126), 4-column passes picks 26126 (gap 0.014 to 466); largest logit difference over 16 shared top-16 candidates 0.105
+INFO defaults vs 4-column passes, French: server defaults picks 7657 (gap 0.014 to 9005), 4-column passes picks 9005 (gap 0.049 to 7657); largest logit difference over 16 shared top-16 candidates 0.065
+INFO defaults vs 4-column passes, prose: server defaults picks 26814 (gap 0.003 to 8581), 4-column passes picks 26814 (gap 0.014 to 8581); largest logit difference over 16 shared top-16 candidates 0.050
+INFO defaults vs 4-column passes, length 32: server defaults picks 8160 (gap 0.075 to 90700), 4-column passes picks 8160 (gap 0.007 to 90700); largest logit difference over 16 shared top-16 candidates 0.069
+INFO defaults vs 4-column passes: 9 of 13 prompts token-identical, 2 split at a near-tie: prose (identical for 12/32 after 31 prompt tokens); length 32 (identical for 7/32 after 32 prompt tokens), 2 real differences
+INFO MONITOR defaults vs 4-column passes (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 3/32 after 38 prompt tokens), 0 real
+FAIL defaults vs 4-column passes: no real differences over 13 prompts  2K prompt (identical for 7/32 after 2048 prompt tokens); code (identical for 15/32 after 101 prompt tokens)
+INFO defaults vs fp32 KV, end of the 2K prompt: server defaults picks 9403 (gap 5.567 to 43472), fp32 KV picks 9403 (gap 5.562 to 43472); largest logit difference over 16 shared top-16 candidates 0.073
+INFO defaults vs fp32 KV, French: server defaults picks 28736 (gap 0.020 to 181914), fp32 KV picks 28736 (gap 0.031 to 181914); largest logit difference over 16 shared top-16 candidates 0.048
+INFO defaults vs fp32 KV, length 32: server defaults picks 8160 (gap 0.075 to 90700), fp32 KV picks 90700 (gap 0.022 to 8160); largest logit difference over 16 shared top-16 candidates 0.067
+INFO defaults vs fp32 KV: 12 of 13 prompts token-identical, 1 split at a near-tie: length 32 (identical for 7/32 after 32 prompt tokens), 0 real differences
+INFO MONITOR defaults vs fp32 KV (French, Chinese; not a pass condition): 1 token-identical, 1 near-tie: French (identical for 28/32 after 38 prompt tokens), 0 real
+PASS defaults vs fp32 KV: no real differences over 13 prompts
+INFO defaults vs 4-col + fp32 KV (bonsai_pascal stand-in), vs bonsai_pascal: server defaults picks 88663 (gap 0.033 to 10679), 4-col + fp32 KV (bonsai_pascal stand-in) picks 88663 (gap 0.082 to 10679); largest logit difference over 16 shared top-16 candidates 0.097
+PASS serve greedy ids = bonsai_pascal ids (or a near-tie)  first 28 of 64 identical; split at a near-tie
+INFO CORRECTNESS SUMMARY: 21 exact matches, 4 near-tie splits, 2 genuine disagreements (server defaults
+speed (tok/s) and time to first token, our server vs llama-server (same Q2_0 model):
+request                prompt tok  ours TTFT s llama TTFT s  ours gen  llama gen ours accept
+chat 0                         23         0.32         0.36     108.4       48.4       46/62
+chat 1                         30         0.13         0.10     130.7       48.3       82/90
+chat 2                         22         0.12         0.10     112.9       48.3      75/104
+needle ~4000                 3890        11.35         3.81      98.0       47.7         6/6
+needle ~8000                 8010        24.81         7.93      89.7       46.6         6/6
+needle ~15000               14890        49.14        15.26      80.4       44.8         6/6
+needle ~30000               29639       112.22        32.69      64.1       40.3         6/6
+RESULT: FAIL (10 stages, 1 failed; 30 checks passed, 1 failed)   full log: /tmp/llmasm-lane1/bonsai/serve_runs/20261207T0409Z/run.log

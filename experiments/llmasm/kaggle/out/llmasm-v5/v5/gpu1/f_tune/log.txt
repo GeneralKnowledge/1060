@@ -1,0 +1,1506 @@
+== run_tune.sh 2026-12-07T02:59:02Z git  out /tmp/llmasm-lane1/bonsai/tune_runs/20261207T0259Z
+Tesla T4, 580.178.04, 0 MiB, 300 MHz, 405 MHz, 9.37 W, 43
+Tesla T4, 580.178.04, 0 MiB, 300 MHz, 405 MHz, 9.47 W, 44
+STAGE build: PASS
+
+== 1. kernel audit (cubin)
+kernel                     thr  regs  smem B local B CTAs/SM occupancy limit  spills
+k_attn_fl16                256    96   15872       0       2       25% regs
+k_attn_fl16_h              256    96   15872       0       2       25% regs
+k_attn_fl64                256   152   35840       0       1       12% regs
+k_attn_fl64_h              256   152   35840       0       1       12% regs
+k_attn_split               256    64   32768       0       3       38% smem
+k_attn_split_h             256    64   32768       0       3       38% smem
+k_cdelta_cols              512    98    9360       0       1       25% regs
+k_cdelta_ip                512    64    9360       0       2       50% regs
+k_conv_cols                256    36       0       0       6       75% regs
+k_delta_cols               512    85    3216       0       1       25% regs
+k_delta_pf                 512    82    3216       0       1       25% regs
+k_delta_pf2                512    82   20624       0       1       25% regs
+k_delta_pf3                128   124   17536       0       4       25% regs
+k_prep_cols               1024    23   16512       0       2      100% regs
+k_prep_cols2              1024    31   16512       0       2      100% regs
+k_prep_cols3              1024    30   16768       0       2      100% regs
+k_q2c3_add                 128   168       0       0       3       19% regs
+k_q2c3_arg                 128   168       0       0       3       19% regs
+k_q2c3_argm                128   168       0       0       3       19% regs
+k_q2c3_r4                  128   168       0       0       3       19% regs
+k_q2c3_set                 128   168       0       0       3       19% regs
+k_q2g16_add                256   109   32768       0       2       25% regs
+k_q2g16_set                256   109   32768       0       2       25% regs
+k_q2g16w2_add              256   111   32768       0       2       25% regs
+k_q2g16w2_set              256   111   32768       0       2       25% regs
+k_q2g16w4_add              256   113   32768       0       2       25% regs
+k_q2g16w4_set              256   113   32768       0       2       25% regs
+k_q2g16w8r1_set            256    67   20480       0       3       38% regs
+k_q2g32w4_set              256   144   40960       0       1       12% regs
+k_q2g32w8r1_set            256    84   40960       0       2       25% regs
+k_q2g8_add                 256    91   16384       0       2       25% regs
+k_q2g8_set                 256    91   16384       0       2       25% regs
+k_q2g8r4_add               256   158   32768       0       1       12% regs
+k_q2g8r4_set               256   158   32768       0       1       12% regs
+k_q8c1_set                 128    64       0       0       8       50% regs
+k_q8c1_set_r4              128    64       0       0       8       50% regs
+k_q8c1_set_r8              128    72       0       0       7       44% regs
+k_q8c3_set                 128    64       0       0       8       50% regs
+k_q8c3_set_r4              128    96       0       0       5       31% regs
+k_q8c3_set_r8              128   168       0       0       3       19% regs
+kernel                     thr  regs  smem B local B CTAs/SM occupancy limit  spills
+k_attn_fl16                256    96   15872       0       2       25% regs
+k_attn_fl16_h              256    96   15872       0       2       25% regs
+k_attn_fl64                256   152   35840       0       1       12% regs
+k_attn_fl64_h              256   152   35840       0       1       12% regs
+k_attn_split               256    64   32768       0       3       38% smem
+k_attn_split_h             256    64   32768       0       3       38% smem
+k_cdelta_cols              512    98    9360       0       1       25% regs
+k_cdelta_ip                512    64    9360       0       2       50% regs
+k_conv_cols                256    36       0       0       6       75% regs
+k_delta_cols               512    85    3216       0       1       25% regs
+k_delta_pf                 512    82    3216       0       1       25% regs
+k_delta_pf2                512    82   20624       0       1       25% regs
+k_delta_pf3                128   124   17536       0       4       25% regs
+k_prep_cols               1024    23   16512       0       2      100% regs
+k_prep_cols2              1024    31   16512       0       2      100% regs
+k_prep_cols3              1024    30   16768       0       2      100% regs
+k_q2c3_add                 128   168       0       0       3       19% regs
+k_q2c3_arg                 128   168       0       0       3       19% regs
+k_q2c3_argm                128   168       0       0       3       19% regs
+k_q2c3_r4                  128   168       0       0       3       19% regs
+k_q2c3_set                 128   168       0       0       3       19% regs
+k_q2g16_add                256   109   32768       0       2       25% regs
+k_q2g16_set                256   109   32768       0       2       25% regs
+k_q2g16w2_add              256   111   32768       0       2       25% regs
+k_q2g16w2_set              256   111   32768       0       2       25% regs
+k_q2g16w4_add              256   113   32768       0       2       25% regs
+k_q2g16w4_set              256   113   32768       0       2       25% regs
+k_q2g16w8r1_set            256    67   20480       0       3       38% regs
+k_q2g32w4_set              256   144   40960       0       1       12% regs
+k_q2g32w8r1_set            256    84   40960       0       2       25% regs
+k_q2g8_add                 256    91   16384       0       2       25% regs
+k_q2g8_set                 256    91   16384       0       2       25% regs
+k_q2g8r4_add               256   158   32768       0       1       12% regs
+k_q2g8r4_set               256   158   32768       0       1       12% regs
+k_q8c1_set                 128    64       0       0       8       50% regs
+k_q8c1_set_r4              128    64       0       0       8       50% regs
+k_q8c1_set_r8              128    72       0       0       7       44% regs
+k_q8c3_set                 128    64       0       0       8       50% regs
+k_q8c3_set_r4              128    96       0       0       5       31% regs
+k_q8c3_set_r8              128   168       0       0       3       19% regs
+
+static SASS instruction mix (instructions in the kernel body, not executed counts):
+kernel                       IDP4A      FFMA      FADD      FMUL   I2F/F2I       LDS       STS    LDG/LD       STG LOP/SHF/P IADD/XMAD      SHFL  BAR/SYNC branch/ot  IDP4A %
+k_attn_fl16                      0       147        71        61        20        62        25        10         6       107       309         0         4       443     0.0%
+k_attn_fl16_h                    0       147        71        61        20        62        25         6         6       106       304         0         4       488     0.0%
+k_attn_fl64                      0       451       167       205        56       102        37         6        24       171       533         0         4       873     0.0%
+k_attn_fl64_h                    0       451       167       205        56       102        37         4        24       170       535         0         4       895     0.0%
+k_attn_split                     0       224       167        24        64       182        24        11        17       230      1003         0         3       999     0.0%
+k_attn_split_h                   0       224       167        24        64       182        24        11        17       230       997         0         3      1048     0.0%
+k_cdelta_cols                    0       126        69        65         5        41        15        49        48       105       190         0        16       191     0.0%
+k_cdelta_ip                      0       126        69        65         5        41        15        49        48       109       123         0        16       181     0.0%
+k_conv_cols                      0        15         5        15         0         0         0        10        20        13       109         0         0        41     0.0%
+k_delta_cols                     0       111        64        50         5        38        10        43        33        87       101         0        15       126     0.0%
+k_delta_pf                       0       111        64        50         5        38        10        43        33        81        93         0        15       134     0.0%
+k_delta_pf2                      0       187        62        54         5        35        13       147        33        89       185         0         4       292     0.0%
+k_delta_pf3                      0       186        49        48         5        34        12       145        33        68       130         0         3       259     0.0%
+k_prep_cols                      0         3        14        12         6         7         8         6         3        43       101         0         5       106     0.0%
+k_prep_cols2                     0         3        69        18        14        13         8         8         5        94       217         0         4       200     0.0%
+k_prep_cols3                     0         9       258        54         9        21        33        30        12       207       241         0         5       488     0.0%
+k_q2c3_add                     192        36        84         0        24         0         0        38        12       184        76         0         0        49    27.6%
+k_q2c3_arg                     192        36       116         0        24         0         0        26        12       211       135         0         0       362    17.2%
+k_q2c3_argm                    192        36       116         0        24         0         0        26        12       211       135         0         0       362    17.2%
+k_q2c3_r4                      192        36        72         0        24         0         0        26        12       184        76         0         0        49    28.6%
+k_q2c3_set                     192        36        72         0        24         0         0        26        12       184        76         0         0        49    28.6%
+k_q2g16_add                   1024       256       137         0         0       200        34        15         1       165        71         0         4       304    46.3%
+k_q2g16_set                   1024       256       136         0         0       200        34        14         1       165        71         0         4       304    46.4%
+k_q2g16w2_add                 1024       256       133         0         0       196        34        15         1       168        72         0         4       308    46.3%
+k_q2g16w2_set                 1024       256       132         0         0       196        34        14         1       168        72         0         4       308    46.4%
+k_q2g16w4_add                 1024       256       131         0         0       194        34        15         1       189        74         0         4       297    46.1%
+k_q2g16w4_set                 1024       256       130         0         0       194        34        14         1       189        74         0         4       297    46.2%
+k_q2g16w8r1_set                512       128        65         0         0       193        18         8         1        99        57         0         4       281    37.5%
+k_q2g32w4_set                 2048       512       260         0         0       388        66        14         2       233        90         0         6       550    49.1%
+k_q2g32w8r1_set               1024       256       130         0         0       386        34         8         2       159        71         0         6       503    39.7%
+k_q2g8_add                     512       128        73         0         0       104        18        15         1       184        76         0         4       238    37.8%
+k_q2g8_set                     512       128        72         0         0       104        18        14         1       184        76         0         4       238    37.9%
+k_q2g8r4_add                  1024       256       137         0         0       104        34        27         1       298       102         0         4       230    46.2%
+k_q2g8r4_set                  1024       256       136         0         0       104        34        26         1       298       102         0         4       230    46.2%
+k_q8c1_set                      48         6        10         6         6         0         0        27         2        29        62         0         0        46    19.8%
+k_q8c1_set_r4                   32         4        20         4         4         0         0        15         4        22        65         0         0        49    14.6%
+k_q8c1_set_r8                   64         8        40         8         8         0         0        27         8        52        97         0         0        59    17.3%
+k_q8c3_set                      48         6        30         6         6         0         0        15         6        37        50         0         0        39    19.8%
+k_q8c3_set_r4                   96        12        60        12        12         0         0        21        12        71        70         0         0        46    23.3%
+k_q8c3_set_r8                  192        24       120        24        24         0         0        33        24       135       114         0         0        78    25.0%
+STAGE sass: PASS
+
+== 2. tune_test (new kernels vs old, random 9B-shaped data)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+PASS conv+DeltaNet T 1 grouped 0 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1534 us, fused 1538 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 1 grouped 1 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 3064 us, fused 1592 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 2 grouped 0 ring 1: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1633 us, fused 1647 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 2 grouped 1 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1746 us, fused 1676 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 3 grouped 0 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1922 us, fused 1958 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 3 grouped 1 ring 0: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1944 us, fused 1933 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 4 grouped 0 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2059 us, fused 2170 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 4 grouped 1 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2192 us, fused 2093 us (host clock, one pass incl. submit)
+PASS decode prep n  4096 rmsnorm: k_prep_cols  140.6 us, k_prep_cols3   81.8 us (1.72x); int8 codes off by one 0 of 12288, more 0; scales worst 3.5e-07
+PASS decode prep n  4096: k_prep_cols  127.8 us, k_prep_cols3   72.8 us (1.75x); int8 codes off by one 0 of 12288, more 0; scales worst 0.0e+00
+PASS decode prep n 12288 swiglu: k_prep_cols  128.0 us, k_prep_cols3   76.7 us (1.67x); int8 codes off by one 0 of 36864, more 0; scales worst 3.4e-07
+PASS attention fp32 KV T 16 pos     0: split    222.2 us  tiled    141.7 us  (1.57x)  worst diff 2.7e-07 of max |out| 0.870
+PASS attention fp32 KV T 16 pos     5: split    238.6 us  tiled    149.7 us  (1.59x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos   250: split    909.9 us  tiled    855.5 us  (1.06x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos  1000: split   2144.4 us  tiled   1503.2 us  (1.43x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos  4000: split   8072.7 us  tiled    680.9 us  (11.86x)  worst diff 3.4e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos 16000: split   6643.9 us  tiled   2127.0 us  (3.12x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 30000: split  11215.2 us  tiled   3727.0 us  (3.01x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 45000: split  16879.4 us  tiled   5644.3 us  (2.99x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 60000: split  22460.1 us  tiled   7574.9 us  (2.97x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp32 KV T  3 pos     0: split     21.9 us  tiled     27.7 us  (0.79x)  worst diff 2.1e-07 of max |out| 0.870
+PASS attention fp32 KV T  3 pos   300: split    192.0 us  tiled    146.8 us  (1.31x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp32 KV T  3 pos  4000: split    391.9 us  tiled    230.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp32 KV T  3 pos 16000: split   1320.2 us  tiled    777.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.871
+PASS attention fp32 KV T  3 pos 30000: split   2361.8 us  tiled   1405.0 us  (1.68x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp32 KV T  3 pos 45000: split   3749.4 us  tiled   2118.5 us  (1.77x)  worst diff 3.4e-07 of max |out| 0.872
+PASS attention fp32 KV T  3 pos 60000: split   4994.1 us  tiled   2918.9 us  (1.71x)  worst diff 4.1e-07 of max |out| 0.872
+PASS attention fp16 KV T 16 pos     0: split     86.2 us  tiled     60.0 us  (1.44x)  worst diff 3.9e-07 of max |out| 0.870
+PASS attention fp16 KV T 16 pos     5: split     82.8 us  tiled     53.5 us  (1.55x)  worst diff 2.4e-07 of max |out| 0.873
+PASS attention fp16 KV T 16 pos   250: split    272.4 us  tiled    227.7 us  (1.20x)  worst diff 4.1e-07 of max |out| 0.878
+PASS attention fp16 KV T 16 pos  1000: split    480.6 us  tiled    276.4 us  (1.74x)  worst diff 3.4e-07 of max |out| 0.877
+PASS attention fp16 KV T 16 pos  4000: split   1501.8 us  tiled    562.4 us  (2.67x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp16 KV T 16 pos 16000: split   5906.5 us  tiled   2023.7 us  (2.92x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 30000: split  10942.9 us  tiled   3594.9 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 45000: split  16512.6 us  tiled   5433.3 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 60000: split  21862.0 us  tiled   7283.8 us  (3.00x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T  3 pos     0: split     19.2 us  tiled     27.4 us  (0.70x)  worst diff 2.1e-07 of max |out| 0.870
+PASS attention fp16 KV T  3 pos   300: split    182.1 us  tiled    129.1 us  (1.41x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp16 KV T  3 pos  4000: split    384.3 us  tiled    188.6 us  (2.04x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp16 KV T  3 pos 16000: split   1286.5 us  tiled    624.9 us  (2.06x)  worst diff 2.7e-07 of max |out| 0.871
+PASS attention fp16 KV T  3 pos 30000: split   2373.6 us  tiled   1087.6 us  (2.18x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp16 KV T  3 pos 45000: split   3732.6 us  tiled   1694.4 us  (2.20x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp16 KV T  3 pos 60000: split   5069.9 us  tiled   2284.6 us  (2.22x)  worst diff 2.7e-07 of max |out| 0.872
+TUNE KERNEL TESTS: ALL PASS
+STAGE tune_test: PASS
+
+== 3. q2_bench (real tensors; GEMV occupancy + GEMM tile sweep)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+blk.0.attn_qkv.weight      8192 x 4096       9.4 MB  upload 0.02 s  act-quant ok  (int8 act vs fp32: 0.69% rel err)
+    k_q2_r1  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     47.3 us   199.6 GB/s
+    k_q2_r2  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     41.2 us   229.3 GB/s
+    k_q2_r4  ok  (worst rel err 5.7e-05 at row 737: gpu 0.000386 ref 0.000386)     43.0 us   219.3 GB/s
+    k_q2c1_r4      1 col ok  (worst 1.5e-05)     40.7 us  = 1.00x one column, 40.68 us per column-token   232.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 2.2e-05)     42.3 us  = 1.04x one column, 21.13 us per column-token   223.3 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.2e-05)     47.1 us  = 1.16x one column, 15.70 us per column-token   200.4 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.2e-05)     46.3 us  = 1.14x one column, 15.42 us per column-token   203.9 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 1.4e-05)     46.0 us  = 1.13x one column, 15.35 us per column-token   205.0 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 1.4e-05)     47.1 us  = 1.16x one column, 15.69 us per column-token   200.5 GB/s
+    k_q2g16_set        16 col ok  (worst 1.6e-05)    138.1 us   8.63 us per column-token    68.3 GB/s weights   971.9 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.4e-05)     96.1 us  19.22 us per column-token    98.2 GB/s weights   436.6 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.4e-05)     75.7 us   9.46 us per column-token   124.7 GB/s weights   886.8 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 9.0e-06)    141.9 us   8.87 us per column-token    66.5 GB/s weights   945.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.4e-05)     83.2 us  10.40 us per column-token   113.4 GB/s weights   806.6 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 9.0e-06)     84.8 us  10.60 us per column-token   111.3 GB/s weights   791.2 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.9e-05)    132.4 us   8.28 us per column-token    71.3 GB/s weights  1013.7 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 9.0e-06)    135.1 us   8.44 us per column-token    69.8 GB/s weights   993.4 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 3.4e-05)    119.6 us   7.48 us per column-token    78.9 GB/s weights  1122.1 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.1e-05)    123.2 us   7.70 us per column-token    76.6 GB/s weights  1089.9 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 3.4e-05)     78.8 us  15.76 us per column-token   119.7 GB/s weights   532.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 5.3e-05)    168.5 us  10.53 us per column-token    56.0 GB/s weights   796.3 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.4e-05)    422.8 us  13.21 us per column-token    22.3 GB/s weights   635.0 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 5.3e-05)    598.5 us  18.70 us per column-token    15.8 GB/s weights   448.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 3.4e-05)    387.2 us  19.36 us per column-token    24.4 GB/s weights   433.3 G dp4a/s
+blk.0.attn_gate.weight     4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.70% rel err)
+    k_q2_r1  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     50.2 us    94.0 GB/s
+    k_q2_r2  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     33.8 us   139.6 GB/s
+    k_q2_r4  ok  (worst rel err 9.5e-05 at row 2662: gpu -0.000207 ref -0.000208)     26.1 us   181.0 GB/s
+    k_q2c1_r4      1 col ok  (worst 3.5e-06)     23.5 us  = 1.00x one column, 23.53 us per column-token   200.6 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.7e-06)     34.2 us  = 1.45x one column, 17.10 us per column-token   138.0 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.4e-05)     48.0 us  = 2.04x one column, 16.01 us per column-token    98.2 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.4e-05)     47.3 us  = 2.01x one column, 15.76 us per column-token    99.8 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 2.2e-05)     32.7 us  = 1.39x one column, 10.90 us per column-token   144.3 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 2.2e-05)     45.7 us  = 1.94x one column, 15.24 us per column-token   103.2 GB/s
+    k_q2g16_set        16 col ok  (worst 1.3e-05)    156.3 us   9.77 us per column-token    30.2 GB/s weights   429.2 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.3e-05)    114.0 us  22.80 us per column-token    41.4 GB/s weights   183.9 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.3e-05)     93.8 us  11.73 us per column-token    50.3 GB/s weights   357.6 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 1.3e-05)    172.5 us  10.78 us per column-token    27.4 GB/s weights   389.1 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.3e-05)     93.8 us  11.72 us per column-token    50.3 GB/s weights   357.8 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 1.3e-05)     93.8 us  11.73 us per column-token    50.3 GB/s weights   357.6 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.5e-05)    152.2 us   9.51 us per column-token    31.0 GB/s weights   441.0 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 4.9e-06)    155.3 us   9.71 us per column-token    30.4 GB/s weights   432.0 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 3.2e-05)    247.7 us  15.48 us per column-token    19.1 GB/s weights   271.0 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.6e-05)    252.0 us  15.75 us per column-token    18.7 GB/s weights   266.3 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 3.2e-05)    170.5 us  34.11 us per column-token    27.7 GB/s weights   123.0 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 2.1e-05)    348.0 us  21.75 us per column-token    13.6 GB/s weights   192.8 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.2e-05)    502.4 us  15.70 us per column-token     9.4 GB/s weights   267.2 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 2.3e-05)    697.4 us  21.79 us per column-token     6.8 GB/s weights   192.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 3.2e-05)    463.5 us  23.18 us per column-token    10.2 GB/s weights   181.0 G dp4a/s
+blk.0.ssm_out.weight       4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.56% rel err)
+    k_q2_r1  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     58.1 us    81.2 GB/s
+    k_q2_r2  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     38.6 us   122.2 GB/s
+    k_q2_r4  ok  (worst rel err 2.6e-05 at row 2137: gpu -0.001851 ref -0.001851)     28.7 us   164.3 GB/s
+    k_q2c1_r4      1 col ok  (worst 2.8e-05)     26.0 us  = 1.00x one column, 26.00 us per column-token   181.5 GB/s
+    k_q2c2_r4      2 col ok  (worst 2.8e-05)     39.9 us  = 1.53x one column, 19.93 us per column-token   118.4 GB/s
+    k_q2c3_r4      3 col ok  (worst 2.8e-05)     55.7 us  = 2.14x one column, 18.57 us per column-token    84.7 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 2.8e-05)     54.2 us  = 2.08x one column, 18.06 us per column-token    87.1 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 9.2e-06)     38.4 us  = 1.48x one column, 12.81 us per column-token   122.8 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 9.2e-06)     53.4 us  = 2.05x one column, 17.80 us per column-token    88.4 GB/s
+    k_q2g16_set        16 col ok  (worst 8.2e-06)    175.7 us  10.98 us per column-token    26.8 GB/s weights   381.8 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 8.0e-06)    117.1 us  23.43 us per column-token    40.3 GB/s weights   179.0 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 8.3e-06)     96.4 us  12.05 us per column-token    48.9 GB/s weights   348.0 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 4.3e-06)    177.2 us  11.08 us per column-token    26.6 GB/s weights   378.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 8.3e-06)     96.8 us  12.10 us per column-token    48.7 GB/s weights   346.5 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 2.5e-06)     95.5 us  11.93 us per column-token    49.4 GB/s weights   351.5 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.5e-05)    155.7 us   9.73 us per column-token    30.3 GB/s weights   430.9 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.2e-05)    157.6 us   9.85 us per column-token    29.9 GB/s weights   425.7 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 1.9e-05)    246.2 us  15.39 us per column-token    19.2 GB/s weights   272.6 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.5e-05)    250.6 us  15.66 us per column-token    18.8 GB/s weights   267.8 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 1.7e-05)    169.0 us  33.80 us per column-token    27.9 GB/s weights   124.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 2.0e-05)    349.8 us  21.86 us per column-token    13.5 GB/s weights   191.8 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 1.9e-05)    481.2 us  15.04 us per column-token     9.8 GB/s weights   278.9 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 2.0e-05)    666.7 us  20.83 us per column-token     7.1 GB/s weights   201.3 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 1.9e-05)    443.7 us  22.19 us per column-token    10.6 GB/s weights   189.0 G dp4a/s
+blk.0.ffn_gate.weight     12288 x 4096      14.2 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+    k_q2_r1  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)    161.4 us    87.7 GB/s
+    k_q2_r2  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)     93.8 us   150.9 GB/s
+    k_q2_r4  ok  (worst rel err 2.8e-05 at row 8585: gpu -0.000474 ref -0.000474)     68.1 us   208.0 GB/s
+    k_q2c1_r4      1 col ok  (worst 5.4e-05)     64.4 us  = 1.00x one column, 64.36 us per column-token   220.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.4e-05)     99.8 us  = 1.55x one column, 49.92 us per column-token   141.8 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.4e-05)    142.2 us  = 2.21x one column, 47.40 us per column-token    99.6 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.4e-05)    142.0 us  = 2.21x one column, 47.33 us per column-token    99.7 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 2.3e-05)     91.6 us  = 1.42x one column, 30.54 us per column-token   154.5 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 2.3e-05)    142.0 us  = 2.21x one column, 47.35 us per column-token    99.7 GB/s
+    k_q2g16_set        16 col ok  (worst 1.5e-05)    689.1 us  43.07 us per column-token    20.5 GB/s weights   292.2 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.5e-05)    470.7 us  94.14 us per column-token    30.1 GB/s weights   133.7 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.5e-05)    372.2 us  46.52 us per column-token    38.0 GB/s weights   270.5 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 5.3e-06)    694.0 us  43.38 us per column-token    20.4 GB/s weights   290.1 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.5e-05)    444.4 us  55.55 us per column-token    31.9 GB/s weights   226.5 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 4.3e-06)    445.9 us  55.73 us per column-token    31.7 GB/s weights   225.8 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.9e-05)    765.5 us  47.84 us per column-token    18.5 GB/s weights   263.0 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 9.1e-06)    782.8 us  48.92 us per column-token    18.1 GB/s weights   257.2 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.2e-05)    963.2 us  60.20 us per column-token    14.7 GB/s weights   209.0 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.4e-05)    986.8 us  61.67 us per column-token    14.3 GB/s weights   204.0 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 2.2e-05)    639.3 us  127.86 us per column-token    22.1 GB/s weights    98.4 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 3.0e-05)   1378.9 us  86.18 us per column-token    10.3 GB/s weights   146.0 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 3.1e-05)   1347.0 us  42.09 us per column-token    10.5 GB/s weights   298.9 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 3.0e-05)   1920.3 us  60.01 us per column-token     7.4 GB/s weights   209.7 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 2.2e-05)    993.3 us  49.66 us per column-token    14.3 GB/s weights   253.4 G dp4a/s
+blk.0.ffn_down.weight      4096 x 12288     14.2 MB  upload 0.04 s  act-quant ok  (int8 act vs fp32: 0.64% rel err)
+    k_q2_r1  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)    179.0 us    79.1 GB/s
+    k_q2_r2  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)    102.3 us   138.4 GB/s
+    k_q2_r4  ok  (worst rel err 5.6e-05 at row 2979: gpu -0.000585 ref -0.000585)     73.6 us   192.4 GB/s
+    k_q2c1_r4      1 col ok  (worst 8.7e-06)     67.7 us  = 1.00x one column, 67.74 us per column-token   209.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 1.7e-05)    110.9 us  = 1.64x one column, 55.43 us per column-token   127.7 GB/s
+    k_q2c3_r4      3 col ok  (worst 1.9e-05)    156.4 us  = 2.31x one column, 52.14 us per column-token    90.5 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 1.9e-05)    155.9 us  = 2.30x one column, 51.96 us per column-token    90.8 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 5.5e-05)    106.5 us  = 1.57x one column, 35.51 us per column-token   132.9 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 5.5e-05)    148.1 us  = 2.19x one column, 49.38 us per column-token    95.6 GB/s
+    k_q2g16_set        16 col ok  (worst 2.6e-05)   1906.8 us  119.17 us per column-token     7.4 GB/s weights   105.6 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.3e-05)   1147.2 us  229.45 us per column-token    12.3 GB/s weights    54.8 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.6e-05)    293.1 us  36.64 us per column-token    48.3 GB/s weights   343.4 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 1.2e-05)    541.7 us  33.86 us per column-token    26.1 GB/s weights   371.6 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.6e-05)    291.3 us  36.41 us per column-token    48.6 GB/s weights   345.6 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 1.2e-05)    291.0 us  36.38 us per column-token    48.6 GB/s weights   345.9 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 2.6e-05)    487.7 us  30.48 us per column-token    29.0 GB/s weights   412.8 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.4e-05)    488.8 us  30.55 us per column-token    29.0 GB/s weights   411.9 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.5e-05)    798.3 us  49.89 us per column-token    17.7 GB/s weights   252.2 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 2.4e-05)    713.2 us  44.58 us per column-token    19.8 GB/s weights   282.3 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 2.4e-05)    491.5 us  98.30 us per column-token    28.8 GB/s weights   128.0 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 4.7e-05)   1008.6 us  63.04 us per column-token    14.0 GB/s weights   199.6 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 6.5e-05)   1048.0 us  32.75 us per column-token    13.5 GB/s weights   384.2 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 4.7e-05)   1414.2 us  44.19 us per column-token    10.0 GB/s weights   284.7 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 6.5e-05)    681.5 us  34.07 us per column-token    20.8 GB/s weights   369.3 G dp4a/s
+blk.3.attn_q.weight        8192 x 4096       9.4 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.62% rel err)
+    k_q2_r1  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     49.7 us   190.0 GB/s
+    k_q2_r2  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     41.4 us   227.9 GB/s
+    k_q2_r4  ok  (worst rel err 6.5e-05 at row 1929: gpu -0.001412 ref -0.001412)     41.8 us   225.9 GB/s
+    k_q2c1_r4      1 col ok  (worst 1.1e-05)     42.3 us  = 1.00x one column, 42.33 us per column-token   223.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 1.2e-05)     43.2 us  = 1.02x one column, 21.59 us per column-token   218.6 GB/s
+    k_q2c3_r4      3 col ok  (worst 1.2e-05)     47.3 us  = 1.12x one column, 15.75 us per column-token   199.7 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 1.2e-05)     47.0 us  = 1.11x one column, 15.66 us per column-token   200.9 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 1.7e-05)     46.1 us  = 1.09x one column, 15.37 us per column-token   204.6 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 1.7e-05)     48.5 us  = 1.14x one column, 16.15 us per column-token   194.8 GB/s
+    k_q2g16_set        16 col ok  (worst 1.2e-05)    148.8 us   9.30 us per column-token    63.4 GB/s weights   902.1 G dp4a/s
+    k_q2g16_set         5 col ok  (worst 1.1e-05)    101.8 us  20.36 us per column-token    92.7 GB/s weights   412.0 G dp4a/s
+    k_q2g8_set          8 col ok  (worst 1.1e-05)     82.0 us  10.26 us per column-token   115.0 GB/s weights   818.0 G dp4a/s
+    k_q2g16_add        16 col ok  (worst 6.7e-06)    150.1 us   9.38 us per column-token    62.9 GB/s weights   893.9 G dp4a/s
+    k_q2g8r4_set        8 col ok  (worst 1.1e-05)     88.2 us  11.03 us per column-token   107.0 GB/s weights   760.7 G dp4a/s
+    k_q2g8r4_add        8 col ok  (worst 6.7e-06)     90.8 us  11.34 us per column-token   104.0 GB/s weights   739.4 G dp4a/s
+    k_q2g16w2_set      16 col ok  (worst 1.8e-05)    141.5 us   8.85 us per column-token    66.7 GB/s weights   948.3 G dp4a/s
+    k_q2g16w2_add      16 col ok  (worst 1.1e-05)    144.1 us   9.00 us per column-token    65.5 GB/s weights   931.7 G dp4a/s
+    k_q2g16w4_set      16 col ok  (worst 2.6e-05)    129.7 us   8.11 us per column-token    72.7 GB/s weights  1034.5 G dp4a/s
+    k_q2g16w4_add      16 col ok  (worst 1.2e-05)    131.2 us   8.20 us per column-token    71.9 GB/s weights  1022.7 G dp4a/s
+    k_q2g16w4_set       5 col ok  (worst 1.3e-05)     85.9 us  17.19 us per column-token   109.8 GB/s weights   488.1 G dp4a/s
+    k_q2g16w8r1_set    16 col ok  (worst 3.4e-05)    179.0 us  11.19 us per column-token    52.7 GB/s weights   749.9 G dp4a/s
+    k_q2g32w4_set      32 col ok  (worst 2.6e-05)    486.6 us  15.21 us per column-token    19.4 GB/s weights   551.6 G dp4a/s
+    k_q2g32w8r1_set    32 col ok  (worst 3.4e-05)    687.4 us  21.48 us per column-token    13.7 GB/s weights   390.5 G dp4a/s
+    k_q2g32w4_set      20 col ok  (worst 2.6e-05)    445.0 us  22.25 us per column-token    21.2 GB/s weights   377.0 G dp4a/s
+output.weight            248320 x 4096     286.1 MB  upload 0.28 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+    k_q2_r1  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   5141.3 us    55.6 GB/s
+    k_q2_r2  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   1158.9 us   246.8 GB/s
+    k_q2_r4  ok  (worst rel err 5.8e-05 at row 139755: gpu -0.000059 ref -0.000059)   1142.3 us   250.4 GB/s
+    k_q2c1_r4      1 col ok  (worst 3.2e-05)   1111.2 us  = 1.00x one column, 1111.16 us per column-token   257.4 GB/s
+    k_q2c2_r4      2 col ok  (worst 4.8e-05)   1128.7 us  = 1.02x one column, 564.35 us per column-token   253.4 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.2e-05)   1365.1 us  = 1.23x one column, 455.02 us per column-token   209.6 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.2e-05)   1371.2 us  = 1.23x one column, 457.08 us per column-token   208.6 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 3.9e-05)   1209.5 us  = 1.09x one column, 403.18 us per column-token   236.5 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 3.9e-05)   1792.3 us  = 1.61x one column, 597.42 us per column-token   159.6 GB/s
+token_embd.weight        248320 x 4096     286.1 MB  upload 0.19 s  act-quant ok  (int8 act vs fp32: 0.59% rel err)
+    k_q2_r1  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1785.3 us   160.2 GB/s
+    k_q2_r2  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1119.2 us   255.6 GB/s
+    k_q2_r4  ok  (worst rel err 5.7e-05 at row 10276: gpu -0.000089 ref -0.000089)   1141.1 us   250.7 GB/s
+    k_q2c1_r4      1 col ok  (worst 5.3e-05)   1112.9 us  = 1.00x one column, 1112.93 us per column-token   257.0 GB/s
+    k_q2c2_r4      2 col ok  (worst 5.3e-05)   1130.6 us  = 1.02x one column, 565.32 us per column-token   253.0 GB/s
+    k_q2c3_r4      3 col ok  (worst 5.3e-05)   1297.7 us  = 1.17x one column, 432.55 us per column-token   220.4 GB/s
+    k_q2c4_r2      skipped: spills registers on this GPU
+    k_q2c3_set     3 col ok  (worst 5.3e-05)   1342.5 us  = 1.21x one column, 447.51 us per column-token   213.1 GB/s
+    k_q2c3_set_hb  3 col ok  (worst 7.0e-05)   1209.0 us  = 1.09x one column, 403.00 us per column-token   236.6 GB/s
+    k_q2c3_set_hb2 3 col ok  (worst 7.0e-05)   1533.5 us  = 1.38x one column, 511.16 us per column-token   186.5 GB/s
+ALL OK
+STAGE q2_bench: PASS
+
+== 3b. q8_bench (MTP layer Q8_0 mat-vecs, rows per warp 2/4/8, 9B shapes, random data)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+eh (2D -> D)     4096 x 8192     35.7 MB
+    1 col  ok  (R2 vs CPU 2.7e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   137.4 us  259.5 GB/s  R4   142.8 us  249.6 GB/s slower 0.962x  R8   139.7 us  255.2 GB/s slower 0.983x
+    3 col  ok  (R2 vs CPU 2.7e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   142.8 us  249.6 GB/s  R4   143.0 us  249.3 GB/s slower 0.999x  R8   148.2 us  240.6 GB/s slower 0.964x
+    1 col  Q4 BAD (vs CPU 3.7e-01 of sum|terms|)     79.8 us  236.5 GB/s
+    3 col  Q4 BAD (vs CPU 4.4e-01 of sum|terms|)     93.4 us  202.1 GB/s
+qkv             10240 x 4096     44.6 MB
+    1 col  ok  (R2 vs CPU 3.5e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   169.8 us  262.5 GB/s  R4   184.5 us  241.5 GB/s slower 0.920x  R8   179.1 us  248.9 GB/s slower 0.948x
+    3 col  ok  (R2 vs CPU 5.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   171.7 us  259.5 GB/s  R4   176.6 us  252.3 GB/s slower 0.972x  R8   173.6 us  256.6 GB/s slower 0.989x
+    1 col  Q4 BAD (vs CPU 6.1e-01 of sum|terms|)     97.2 us  242.7 GB/s
+    3 col  Q4 BAD (vs CPU 6.5e-01 of sum|terms|)    109.5 us  215.4 GB/s
+wo               4096 x 4096     17.8 MB
+    1 col  ok  (R2 vs CPU 3.0e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2    70.6 us  252.3 GB/s  R4    76.5 us  233.0 GB/s slower 0.924x  R8    72.3 us  246.5 GB/s slower 0.977x
+    3 col  ok  (R2 vs CPU 4.1e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2    73.4 us  242.8 GB/s  R4    74.4 us  239.6 GB/s slower 0.987x  R8    76.2 us  233.9 GB/s slower 0.963x
+    1 col  Q4 BAD (vs CPU 5.3e-01 of sum|terms|)     41.4 us  227.8 GB/s
+    3 col  Q4 BAD (vs CPU 5.6e-01 of sum|terms|)     48.3 us  195.4 GB/s
+gate+up         24576 x 4096    107.0 MB
+    1 col  ok  (R2 vs CPU 3.9e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   403.7 us  265.0 GB/s  R4   539.3 us  198.3 GB/s slower 0.748x  R8   431.3 us  248.0 GB/s slower 0.936x
+    3 col  ok  (R2 vs CPU 4.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   403.1 us  265.3 GB/s  R4   408.1 us  262.1 GB/s slower 0.988x  R8   407.3 us  262.6 GB/s slower 0.990x
+    1 col  Q4 BAD (vs CPU 6.6e-01 of sum|terms|)    224.6 us  252.1 GB/s
+    3 col  Q4 BAD (vs CPU 6.6e-01 of sum|terms|)    254.3 us  222.6 GB/s
+down             4096 x 12288    53.5 MB
+    1 col  ok  (R2 vs CPU 2.4e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   204.0 us  262.2 GB/s  R4   211.9 us  252.4 GB/s slower 0.963x  R8   209.2 us  255.7 GB/s slower 0.975x
+    3 col  ok  (R2 vs CPU 2.6e-08 of sum|terms|; R4 , R8  bit-identical to R2)  R2   213.9 us  250.0 GB/s  R4   217.2 us  246.2 GB/s slower 0.985x  R8   221.1 us  241.9 GB/s slower 0.967x
+    1 col  Q4 BAD (vs CPU 3.3e-01 of sum|terms|)    119.5 us  236.9 GB/s
+    3 col  Q4 BAD (vs CPU 3.6e-01 of sum|terms|)    141.2 us  200.5 GB/s
+MTP layer total, 1 col: R2 985.4 us  R4 1155.0 us (0.853x)  R8 1031.5 us (0.955x)
+MTP layer total, 3 col: R2 1005.0 us  R4 1019.3 us (0.986x)  R8 1026.5 us (0.979x)
+MTP layer total, 1 col: Q8 R2 985.4 us  Q4 562.5 us (1.752x)
+MTP layer total, 3 col: Q8 R2 1005.0 us  Q4 646.8 us (1.554x)
+SOME CHECKS FAILED
+STAGE q8_bench: FAIL(exit 1)
+
+== 4. tune_check (toggles: correctness, speed, profiles)
+== A. correctness: 13 prompts x 48 greedy tokens per config
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet fused, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention tiled, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29060 dwords, QMD pool 1576 KiB of 8192
+engine ready in 3.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec hb (half block per lane), MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.2 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.4 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 4.0 s: READY 248320 32768 3 1
+INFO ACCEPT MTP layer Q4 (on defaults): 2K prompt: 32/34 vs new 32/32
+INFO ACCEPT MTP layer Q4 (on defaults): story: 23/48 vs new 24/50
+INFO ACCEPT MTP layer Q4 (on defaults): code: 26/44 vs new 24/48
+INFO ACCEPT MTP layer Q4 (on defaults): French: 24/50 vs new 25/48
+INFO ACCEPT MTP layer Q4 (on defaults): Chinese: 17/60 vs new 17/60
+INFO ACCEPT MTP layer Q4 (on defaults): tool JSON: 30/36 vs new 30/36
+INFO ACCEPT MTP layer Q4 (on defaults): prose: 21/52 vs new 20/54
+INFO ACCEPT MTP layer Q4 (on defaults): length 15: 30/38 vs new 29/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 16: 29/38 vs new 28/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 17: 28/38 vs new 29/38
+INFO ACCEPT MTP layer Q4 (on defaults): length 33: 28/40 vs new 28/40
+INFO ACCEPT MTP layer Q4 (on defaults): 4K mixed code/French/Chinese (2726 tok): 27/42 vs new 28/42
+INFO ACCEPT MTP layer Q4 (on defaults): 8K notes (8000 tok): 29/38 vs new 29/38
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+INFO ALL NEW (defaults) vs old path, story: ALL NEW (defaults) picks 19177 (gap 0.050 to 20413), old path picks 19177 (gap 0.015 to 20413); largest logit difference over 16 shared top-16 candidates 0.088
+INFO ALL NEW (defaults) vs old path, code: ALL NEW (defaults) picks 51586 (gap 0.003 to 424), old path picks 51586 (gap 0.009 to 424); largest logit difference over 16 shared top-16 candidates 0.074
+INFO ALL NEW (defaults) vs old path, French: ALL NEW (defaults) picks 7657 (gap 0.014 to 9005), old path picks 9005 (gap 0.063 to 7657); largest logit difference over 16 shared top-16 candidates 0.048
+INFO ALL NEW (defaults) vs old path, prose: ALL NEW (defaults) picks 26814 (gap 0.003 to 8581), old path picks 26814 (gap 0.007 to 8581); largest logit difference over 16 shared top-16 candidates 0.054
+INFO ALL NEW (defaults) vs old path, length 16: ALL NEW (defaults) picks 1066 (gap 0.014 to 1018), old path picks 1018 (gap 0.018 to 1066); largest logit difference over 16 shared top-16 candidates 0.087
+INFO decode prep cols3 alone vs old path, story: decode prep cols3 alone picks 5888 (gap 0.028 to 6213), old path picks 6213 (gap 0.004 to 5888); largest logit difference over 16 shared top-16 candidates 0.066
+INFO decode prep cols3 alone vs old path, French: decode prep cols3 alone picks 7657 (gap 0.013 to 9005), old path picks 9005 (gap 0.063 to 7657); largest logit difference over 16 shared top-16 candidates 0.063
+INFO decode prep cols3 alone vs old path, Chinese: decode prep cols3 alone picks 96139 (gap 0.024 to 104802), old path picks 96139 (gap 0.014 to 104802); largest logit difference over 16 shared top-16 candidates 0.044
+INFO decode prep cols3 alone vs old path, prose: decode prep cols3 alone picks 26814 (gap 0.015 to 8581), old path picks 26814 (gap 0.007 to 8581); largest logit difference over 16 shared top-16 candidates 0.046
+INFO decode prep cols3 alone vs old path, length 16: decode prep cols3 alone picks 1018 (gap 0.038 to 1066), old path picks 1018 (gap 0.018 to 1066); largest logit difference over 16 shared top-16 candidates 0.057
+INFO tiled decode attention alone vs old path, story: tiled decode attention alone picks 5888 (gap 0.021 to 6213), old path picks 6213 (gap 0.004 to 5888); largest logit difference over 16 shared top-16 candidates 0.095
+INFO tiled decode attention alone vs old path, French: tiled decode attention alone picks 25763 (gap 0.067 to 629), old path picks 629 (gap 0.005 to 25763); largest logit difference over 16 shared top-16 candidates 0.064
+INFO tiled prefill attention alone vs old path, French: tiled prefill attention alone picks 629 (gap 0.175 to 25763), old path picks 629 (gap 0.005 to 25763); largest logit difference over 16 shared top-16 candidates 0.196
+INFO tiled prefill attention alone vs old path, prose: tiled prefill attention alone picks 44495 (gap 0.007 to 4588), old path picks 44495 (gap 0.008 to 4588); largest logit difference over 16 shared top-16 candidates 0.054
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+INFO trunk mat-vec hb (on defaults) vs new path, story: trunk mat-vec hb (on defaults) picks 19177 (gap 0.046 to 20413), new path picks 19177 (gap 0.050 to 20413); largest logit difference over 16 shared top-16 candidates 0.060
+INFO trunk mat-vec hb (on defaults) vs new path, code: trunk mat-vec hb (on defaults) picks 51586 (gap 0.014 to 424), new path picks 51586 (gap 0.003 to 424); largest logit difference over 16 shared top-16 candidates 0.053
+INFO trunk mat-vec hb (on defaults) vs new path, French: trunk mat-vec hb (on defaults) picks 28736 (gap 0.068 to 181914), new path picks 28736 (gap 0.020 to 181914); largest logit difference over 16 shared top-16 candidates 0.033
+INFO trunk mat-vec hb (on defaults) vs new path, prose: trunk mat-vec hb (on defaults) picks 26814 (gap 0.033 to 8581), new path picks 26814 (gap 0.003 to 8581); largest logit difference over 16 shared top-16 candidates 0.039
+INFO trunk mat-vec hb (on defaults) vs new path, length 16: trunk mat-vec hb (on defaults) picks 1018 (gap 0.027 to 1066), new path picks 1066 (gap 0.014 to 1018); largest logit difference over 16 shared top-16 candidates 0.081
+RESULT ALL NEW (defaults) vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/562 vs old path 342/568 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 3/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT decode prep cols3 alone vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/560 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 3/48); Chinese (identical for 6/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT fused conv+DeltaNet alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+RESULT tiled decode attention alone vs old path: 11 of 13 exact, 2 near-tie, 0 genuine; MTP drafts accepted 340/566 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 20/48)]
+RESULT tiled prefill attention alone vs old path: 11 of 13 exact, 1 near-tie, 1 genuine; MTP drafts accepted 342/564 vs old path 342/568 [near-tie: prose (identical for 41/48)] [GENUINE: French (identical for 20/48)]
+RESULT MTP draft head on the picked column alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+RESULT trunk mat-vec hb (on defaults) vs new path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 340/568 vs new path 343/562 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 28/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+RESULT MTP draft head on all columns (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP Q8 rows/warp 4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP Q8 rows/warp 8 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+RESULT MTP layer Q4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 344/558 vs new path 343/562
+RESULT CORRECTNESS: 124 exact, 18 near-tie splits, 1 genuine disagreements
+== B. speed, interleaved A/B: 5 rounds (>= 24K tokens: 3), paired medians
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+SPEED round 1: decode short tok/s old 91.32 new 98.06; TTFT 2048 s old 6.11 new 5.88; decode after 2048 tok/s old 103.22 new 110.66; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 109.89 new 117.38; TTFT 8000 s old 29.08 new 24.42; decode after 8000 tok/s old 74.25 new 87.77; TTFT 16000 s old 70.47 new 53.02; decode after 16000 tok/s old 66.84 new 82.24; TTFT 30000 s old 175.01 new 113.42; decode after 30000 tok/s old 49.89 new 64.71
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+SPEED round 2: decode short tok/s old 90.45 new 97.71; TTFT 2048 s old 6.15 new 5.89; decode after 2048 tok/s old 103.31 new 111.01; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.82 new 117.62; TTFT 8000 s old 28.68 new 24.37; decode after 8000 tok/s old 74.93 new 87.86; TTFT 16000 s old 70.13 new 53.08; decode after 16000 tok/s old 67.24 new 81.75; TTFT 30000 s old 173.84 new 113.32; decode after 30000 tok/s old 49.89 new 64.78
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.5 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.9 s: READY 248320 32768 3 1
+SPEED round 3: decode short tok/s old 90.33 new 97.88; TTFT 2048 s old 6.14 new 5.89; decode after 2048 tok/s old 103.08 new 110.47; TTFT 512 s old 1.39 new 1.38; decode after 512 tok/s old 109.96 new 117.10; TTFT 8000 s old 28.70 new 24.41; decode after 8000 tok/s old 74.89 new 87.62; TTFT 16000 s old 70.14 new 52.99; decode after 16000 tok/s old 66.77 new 82.68; TTFT 30000 s old 173.92 new 113.35; decode after 30000 tok/s old 49.98 new 64.91
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED round 4: decode short tok/s old 90.63 new 97.72; TTFT 2048 s old 6.14 new 5.90; decode after 2048 tok/s old 103.33 new 110.54; TTFT 512 s old 1.39 new 1.39; decode after 512 tok/s old 110.06 new 117.24; TTFT 8000 s old 28.65 new 24.38; decode after 8000 tok/s old 74.96 new 87.63; TTFT 16000 s old 70.16 new 53.02; decode after 16000 tok/s old 67.24 new 82.47
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.6 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols, conv+DeltaNet separate, decode attention split, prefill attention split, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 29054 dwords, QMD pool 1575 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED round 5: decode short tok/s old 90.98 new 97.81; TTFT 2048 s old 6.13 new 5.90; decode after 2048 tok/s old 103.70 new 110.29; TTFT 512 s old 1.38 new 1.38; decode after 512 tok/s old 110.64 new 117.10; TTFT 8000 s old 28.71 new 24.39; decode after 8000 tok/s old 74.70 new 87.60; TTFT 16000 s old 70.20 new 53.00; decode after 16000 tok/s old 66.76 new 82.17
+RESULT SPEED decode short tok/s: old median 90.63, new median 97.81, paired speed-up median 1.078x (min 1.074, max 1.084, 5 rounds)
+RESULT SPEED TTFT 2048 s: old median 6.14, new median 5.89, paired speed-up median 1.041x (min 1.038, max 1.044, 5 rounds)
+RESULT SPEED decode after 2048 tok/s: old median 103.31, new median 110.54, paired speed-up median 1.072x (min 1.064, max 1.075, 5 rounds)
+RESULT SPEED TTFT 512 s: old median 1.39, new median 1.38, paired speed-up median 1.002x (min 1.000, max 1.003, 5 rounds)
+RESULT SPEED decode after 512 tok/s: old median 109.96, new median 117.24, paired speed-up median 1.065x (min 1.058, max 1.071, 5 rounds)
+RESULT SPEED TTFT 8000 s: old median 28.70, new median 24.39, paired speed-up median 1.177x (min 1.175, max 1.191, 5 rounds)
+RESULT SPEED decode after 8000 tok/s: old median 74.89, new median 87.63, paired speed-up median 1.173x (min 1.169, max 1.182, 5 rounds)
+RESULT SPEED TTFT 16000 s: old median 70.16, new median 53.02, paired speed-up median 1.324x (min 1.321, max 1.329, 5 rounds)
+RESULT SPEED decode after 16000 tok/s: old median 66.84, new median 82.24, paired speed-up median 1.230x (min 1.216, max 1.238, 5 rounds)
+RESULT SPEED TTFT 30000 s: old median 173.92, new median 113.35, paired speed-up median 1.534x (min 1.534, max 1.543, 3 rounds)
+RESULT SPEED decode after 30000 tok/s: old median 49.89, new median 64.78, paired speed-up median 1.299x (min 1.297, max 1.299, 3 rounds)
+== M. MTP pick vs defaults, ND 2, interleaved A/B: 5 rounds
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.5 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 1: decode short tok/s old 95.46 new 97.23; TTFT 2048 s old 5.88 new 5.92; decode after 2048 tok/s old 108.10 new 110.38; TTFT 8000 s old 24.40 new 24.41; decode after 8000 tok/s old 85.31 new 87.59
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.3 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 2: decode short tok/s old 95.15 new 97.59; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 108.09 new 110.65; TTFT 8000 s old 24.39 new 24.37; decode after 8000 tok/s old 85.76 new 87.71
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.2 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.6 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 3: decode short tok/s old 95.16 new 97.65; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 107.44 new 110.47; TTFT 8000 s old 24.40 new 24.38; decode after 8000 tok/s old 85.45 new 87.47
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.3 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.7 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 4: decode short tok/s old 95.04 new 97.68; TTFT 2048 s old 5.89 new 5.90; decode after 2048 tok/s old 108.10 new 110.29; TTFT 8000 s old 24.34 new 24.40; decode after 8000 tok/s old 85.90 new 87.38
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28334 dwords, QMD pool 1485 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP pick ND 2: round 5: decode short tok/s old 95.04 new 97.13; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 107.97 new 110.17; TTFT 8000 s old 24.41 new 24.38; decode after 8000 tok/s old 85.33 new 87.60
+RESULT SPEED MTP pick ND 2: decode short tok/s: old median 95.15, new median 97.59, paired speed-up median 1.026x (min 1.019, max 1.028, 5 rounds)
+RESULT SPEED MTP pick ND 2: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.994, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 2: decode after 2048 tok/s: old median 108.09, new median 110.38, paired speed-up median 1.021x (min 1.020, max 1.028, 5 rounds)
+RESULT SPEED MTP pick ND 2: TTFT 8000 s: old median 24.40, new median 24.38, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 2: decode after 8000 tok/s: old median 85.45, new median 87.59, paired speed-up median 1.024x (min 1.017, max 1.027, 5 rounds)
+== M. MTP pick vs defaults, ND 1, interleaved A/B: 5 rounds
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 2 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 1: decode short tok/s old 107.44 new 107.90; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 109.01 new 110.17; TTFT 8000 s old 24.39 new 24.36; decode after 8000 tok/s old 95.60 new 96.44
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 2: decode short tok/s old 106.94 new 107.81; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 109.20 new 110.04; TTFT 8000 s old 24.41 new 24.39; decode after 8000 tok/s old 95.57 new 95.93
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 3: decode short tok/s old 107.09 new 108.21; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 109.30 new 109.80; TTFT 8000 s old 24.35 new 24.41; decode after 8000 tok/s old 95.69 new 96.20
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 4: decode short tok/s old 107.53 new 107.98; TTFT 2048 s old 5.89 new 5.90; decode after 2048 tok/s old 109.09 new 110.04; TTFT 8000 s old 24.38 new 24.34; decode after 8000 tok/s old 95.31 new 96.57
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head all columns, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28214 dwords, QMD pool 1470 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 2 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 1 draft per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28220 dwords, QMD pool 1471 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 2 1
+SPEED MTP pick ND 1: round 5: decode short tok/s old 107.28 new 107.66; TTFT 2048 s old 5.90 new 5.90; decode after 2048 tok/s old 108.91 new 110.24; TTFT 8000 s old 24.40 new 24.36; decode after 8000 tok/s old 95.21 new 96.19
+RESULT SPEED MTP pick ND 1: decode short tok/s: old median 107.28, new median 107.90, paired speed-up median 1.004x (min 1.003, max 1.010, 5 rounds)
+RESULT SPEED MTP pick ND 1: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 1: decode after 2048 tok/s: old median 109.09, new median 110.04, paired speed-up median 1.009x (min 1.005, max 1.012, 5 rounds)
+RESULT SPEED MTP pick ND 1: TTFT 8000 s: old median 24.39, new median 24.36, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+RESULT SPEED MTP pick ND 1: decode after 8000 tok/s: old median 95.57, new median 96.20, paired speed-up median 1.009x (min 1.004, max 1.013, 5 rounds)
+== Q. MTP Q8 rows/warp 4 vs 2, interleaved A/B: 5 rounds
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 1: decode short tok/s old 97.41 new 97.30; TTFT 2048 s old 5.91 new 5.90; decode after 2048 tok/s old 110.46 new 110.28
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 2: decode short tok/s old 97.35 new 97.06; TTFT 2048 s old 5.93 new 5.91; decode after 2048 tok/s old 109.80 new 109.25
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 3: decode short tok/s old 96.75 new 96.52; TTFT 2048 s old 5.94 new 5.93; decode after 2048 tok/s old 109.24 new 108.79
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 4: decode short tok/s old 97.26 new 96.65; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 110.02 new 109.30
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 4 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+SPEED MTP Q8 R4: round 5: decode short tok/s old 97.12 new 97.01; TTFT 2048 s old 5.92 new 5.92; decode after 2048 tok/s old 109.99 new 109.84
+RESULT SPEED MTP Q8 R4: decode short tok/s: old median 97.26, new median 97.01, paired speed-up median 0.998x (min 0.994, max 0.999, 5 rounds)
+RESULT SPEED MTP Q8 R4: TTFT 2048 s: old median 5.93, new median 5.92, paired speed-up median 1.002x (min 0.999, max 1.004, 5 rounds)
+RESULT SPEED MTP Q8 R4: decode after 2048 tok/s: old median 109.99, new median 109.30, paired speed-up median 0.996x (min 0.993, max 0.999, 5 rounds)
+== Q. MTP Q8 rows/warp 8 vs 2, interleaved A/B: 5 rounds
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 1: decode short tok/s old 96.96 new 97.39; TTFT 2048 s old 5.93 new 5.94; decode after 2048 tok/s old 109.97 new 109.99
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 2: decode short tok/s old 96.92 new 97.13; TTFT 2048 s old 5.93 new 5.94; decode after 2048 tok/s old 109.45 new 109.98
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 3: decode short tok/s old 97.04 new 97.30; TTFT 2048 s old 5.92 new 5.93; decode after 2048 tok/s old 110.14 new 110.19
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.0 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 4: decode short tok/s old 97.24 new 97.24; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 109.86 new 109.83
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, 8 rows/warp
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+SPEED MTP Q8 R8: round 5: decode short tok/s old 97.01 new 97.55; TTFT 2048 s old 5.93 new 5.93; decode after 2048 tok/s old 109.35 new 109.77
+RESULT SPEED MTP Q8 R8: decode short tok/s: old median 97.01, new median 97.30, paired speed-up median 1.003x (min 1.000, max 1.006, 5 rounds)
+RESULT SPEED MTP Q8 R8: TTFT 2048 s: old median 5.93, new median 5.93, paired speed-up median 0.998x (min 0.998, max 1.000, 5 rounds)
+RESULT SPEED MTP Q8 R8: decode after 2048 tok/s: old median 109.86, new median 109.98, paired speed-up median 1.000x (min 1.000, max 1.005, 5 rounds)
+== Q. MTP layer Q4 vs Q8 (defaults), interleaved A/B: 5 rounds
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.1 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.8 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 1: decode short tok/s old 96.96 new 102.66; TTFT 2048 s old 5.92 new 5.83; decode after 2048 tok/s old 109.53 new 109.64
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.0 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.9 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 2: decode short tok/s old 97.20 new 102.68; TTFT 2048 s old 5.93 new 5.85; decode after 2048 tok/s old 109.65 new 109.42
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.8 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.3 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 3: decode short tok/s old 96.93 new 102.60; TTFT 2048 s old 5.94 new 5.84; decode after 2048 tok/s old 109.29 new 109.46
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 3.2 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.1 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 4: decode short tok/s old 97.28 new 102.74; TTFT 2048 s old 5.93 new 5.84; decode after 2048 tok/s old 109.23 new 109.47
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.3 s: READY 248320 32768 3 1
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 1.7 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.14 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q4_0 (requantized)
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.41 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 28340 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.8 s: READY 248320 32768 3 1
+SPEED MTP Q4: round 5: decode short tok/s old 97.13 new 102.56; TTFT 2048 s old 5.92 new 5.84; decode after 2048 tok/s old 109.76 new 109.55
+RESULT SPEED MTP Q4: decode short tok/s: old median 97.13, new median 102.66, paired speed-up median 1.056x (min 1.056, max 1.059, 5 rounds)
+RESULT SPEED MTP Q4: TTFT 2048 s: old median 5.93, new median 5.84, paired speed-up median 1.016x (min 1.014, max 1.016, 5 rounds)
+RESULT SPEED MTP Q4: decode after 2048 tok/s: old median 109.53, new median 109.47, paired speed-up median 1.001x (min 0.998, max 1.002, 5 rounds)
+== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)
+[nvt] GPU 1 = /dev/nvidia1, PCI 0000:00:05.0
+  engine: [serve] 32 layers, D 4096, F 12288, attn 16/4, vocab 248320, max_ctx 32768
+  engine: [nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+  engine: [serve] weights uploaded in 2.0 s (2.55 GB)
+  engine: [serve] MTP layer uploaded (0.26 GB), 2 drafts per pass
+  engine: [serve] tuning: prep cols3, conv+DeltaNet fused, decode attention tiled, prefill attention tiled, trunk mat-vec default, MTP draft head picked column, MTP layer Q8_0, profiling on
+  engine: [serve] buffers 1.72 GB (KV fp16 1.21 GB for 32768 positions, 4 checkpoints of 52.7 MB); total on the GPU 4.53 GB
+  engine: [serve] prefill pass of 16 tokens: 331 trunk launches
+  engine: [serve] pushbuffer 30200 dwords, QMD pool 1486 KiB of 8192
+engine ready in 2.4 s: READY 248320 32768 3 1
+-- profile new, after a 2048-token prompt
+STAGE tune_check: FAIL(exit 124)
+
+================ SUMMARY (/tmp/llmasm-lane1/bonsai/tune_runs/20261207T0259Z)
+-- occupancy (hot kernels)
+  k_attn_fl16                256    96   15872       0       2       25% regs
+  k_attn_fl16_h              256    96   15872       0       2       25% regs
+  k_attn_fl64                256   152   35840       0       1       12% regs
+  k_attn_fl64_h              256   152   35840       0       1       12% regs
+  k_attn_split               256    64   32768       0       3       38% smem
+  k_attn_split_h             256    64   32768       0       3       38% smem
+  k_cdelta_cols              512    98    9360       0       1       25% regs
+  k_cdelta_ip                512    64    9360       0       2       50% regs
+  k_conv_cols                256    36       0       0       6       75% regs
+  k_delta_cols               512    85    3216       0       1       25% regs
+  k_delta_pf                 512    82    3216       0       1       25% regs
+  k_delta_pf2                512    82   20624       0       1       25% regs
+  k_delta_pf3                128   124   17536       0       4       25% regs
+  k_prep_cols               1024    23   16512       0       2      100% regs
+  k_prep_cols2              1024    31   16512       0       2      100% regs
+  k_prep_cols3              1024    30   16768       0       2      100% regs
+  k_q2c3_add                 128   168       0       0       3       19% regs
+  k_q2c3_arg                 128   168       0       0       3       19% regs
+  k_q2c3_argm                128   168       0       0       3       19% regs
+  k_q2c3_r4                  128   168       0       0       3       19% regs
+  k_q2c3_set                 128   168       0       0       3       19% regs
+  k_q2g16_add                256   109   32768       0       2       25% regs
+  k_q2g16_set                256   109   32768       0       2       25% regs
+  k_q2g16w2_add              256   111   32768       0       2       25% regs
+  k_q2g16w2_set              256   111   32768       0       2       25% regs
+  k_q2g16w4_add              256   113   32768       0       2       25% regs
+  k_q2g16w4_set              256   113   32768       0       2       25% regs
+  k_q2g16w8r1_set            256    67   20480       0       3       38% regs
+  k_q2g32w4_set              256   144   40960       0       1       12% regs
+  k_q2g32w8r1_set            256    84   40960       0       2       25% regs
+  k_q2g8_add                 256    91   16384       0       2       25% regs
+  k_q2g8_set                 256    91   16384       0       2       25% regs
+  k_q2g8r4_add               256   158   32768       0       1       12% regs
+  k_q2g8r4_set               256   158   32768       0       1       12% regs
+  k_q8c1_set                 128    64       0       0       8       50% regs
+  k_q8c1_set_r4              128    64       0       0       8       50% regs
+  k_q8c1_set_r8              128    72       0       0       7       44% regs
+  k_q8c3_set                 128    64       0       0       8       50% regs
+  k_q8c3_set_r4              128    96       0       0       5       31% regs
+  k_q8c3_set_r8              128   168       0       0       3       19% regs
+-- SASS mix
+  k_attn_fl16                256    96   15872       0       2       25% regs
+  k_attn_fl16_h              256    96   15872       0       2       25% regs
+  k_attn_fl64                256   152   35840       0       1       12% regs
+  k_attn_fl64_h              256   152   35840       0       1       12% regs
+  k_attn_split               256    64   32768       0       3       38% smem
+  k_attn_split_h             256    64   32768       0       3       38% smem
+  k_q2c3_set                 128   168       0       0       3       19% regs
+  k_q2g16w4_set              256   113   32768       0       2       25% regs
+  k_q2g16w8r1_set            256    67   20480       0       3       38% regs
+  k_q2g32w4_set              256   144   40960       0       1       12% regs
+  k_q2g32w8r1_set            256    84   40960       0       2       25% regs
+  k_attn_fl16                      0       147        71        61        20        62        25        10         6       107       309         0         4       443     0.0%
+  k_attn_fl16_h                    0       147        71        61        20        62        25         6         6       106       304         0         4       488     0.0%
+  k_attn_fl64                      0       451       167       205        56       102        37         6        24       171       533         0         4       873     0.0%
+  k_attn_fl64_h                    0       451       167       205        56       102        37         4        24       170       535         0         4       895     0.0%
+  k_attn_split                     0       224       167        24        64       182        24        11        17       230      1003         0         3       999     0.0%
+  k_attn_split_h                   0       224       167        24        64       182        24        11        17       230       997         0         3      1048     0.0%
+  k_q2c3_set                     192        36        72         0        24         0         0        26        12       184        76         0         0        49    28.6%
+  k_q2g16w4_set                 1024       256       130         0         0       194        34        14         1       189        74         0         4       297    46.2%
+  k_q2g16w8r1_set                512       128        65         0         0       193        18         8         1        99        57         0         4       281    37.5%
+  k_q2g32w4_set                 2048       512       260         0         0       388        66        14         2       233        90         0         6       550    49.1%
+  k_q2g32w8r1_set               1024       256       130         0         0       386        34         8         2       159        71         0         6       503    39.7%
+-- tune_test
+  PASS conv+DeltaNet T 1 grouped 0 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1534 us, fused 1538 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 1 grouped 1 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 3064 us, fused 1592 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 2 grouped 0 ring 1: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1633 us, fused 1647 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 2 grouped 1 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1746 us, fused 1676 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 3 grouped 0 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1922 us, fused 1958 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 3 grouped 1 ring 0: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1944 us, fused 1933 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 4 grouped 0 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2059 us, fused 2170 us (host clock, one pass incl. submit)
+  PASS conv+DeltaNet T 4 grouped 1 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2192 us, fused 2093 us (host clock, one pass incl. submit)
+  PASS decode prep n  4096 rmsnorm: k_prep_cols  140.6 us, k_prep_cols3   81.8 us (1.72x); int8 codes off by one 0 of 12288, more 0; scales worst 3.5e-07
+  PASS decode prep n  4096: k_prep_cols  127.8 us, k_prep_cols3   72.8 us (1.75x); int8 codes off by one 0 of 12288, more 0; scales worst 0.0e+00
+  PASS decode prep n 12288 swiglu: k_prep_cols  128.0 us, k_prep_cols3   76.7 us (1.67x); int8 codes off by one 0 of 36864, more 0; scales worst 3.4e-07
+  PASS attention fp32 KV T 16 pos     0: split    222.2 us  tiled    141.7 us  (1.57x)  worst diff 2.7e-07 of max |out| 0.870
+  PASS attention fp32 KV T 16 pos     5: split    238.6 us  tiled    149.7 us  (1.59x)  worst diff 3.4e-07 of max |out| 0.874
+  PASS attention fp32 KV T 16 pos   250: split    909.9 us  tiled    855.5 us  (1.06x)  worst diff 4.1e-07 of max |out| 0.877
+  PASS attention fp32 KV T 16 pos  1000: split   2144.4 us  tiled   1503.2 us  (1.43x)  worst diff 4.1e-07 of max |out| 0.877
+  PASS attention fp32 KV T 16 pos  4000: split   8072.7 us  tiled    680.9 us  (11.86x)  worst diff 3.4e-07 of max |out| 0.877
+  PASS attention fp32 KV T 16 pos 16000: split   6643.9 us  tiled   2127.0 us  (3.12x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp32 KV T 16 pos 30000: split  11215.2 us  tiled   3727.0 us  (3.01x)  worst diff 3.4e-07 of max |out| 0.874
+  PASS attention fp32 KV T 16 pos 45000: split  16879.4 us  tiled   5644.3 us  (2.99x)  worst diff 3.4e-07 of max |out| 0.874
+  PASS attention fp32 KV T 16 pos 60000: split  22460.1 us  tiled   7574.9 us  (2.97x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp32 KV T  3 pos     0: split     21.9 us  tiled     27.7 us  (0.79x)  worst diff 2.1e-07 of max |out| 0.870
+  PASS attention fp32 KV T  3 pos   300: split    192.0 us  tiled    146.8 us  (1.31x)  worst diff 2.7e-07 of max |out| 0.873
+  PASS attention fp32 KV T  3 pos  4000: split    391.9 us  tiled    230.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.873
+  PASS attention fp32 KV T  3 pos 16000: split   1320.2 us  tiled    777.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.871
+  PASS attention fp32 KV T  3 pos 30000: split   2361.8 us  tiled   1405.0 us  (1.68x)  worst diff 2.7e-07 of max |out| 0.872
+  PASS attention fp32 KV T  3 pos 45000: split   3749.4 us  tiled   2118.5 us  (1.77x)  worst diff 3.4e-07 of max |out| 0.872
+  PASS attention fp32 KV T  3 pos 60000: split   4994.1 us  tiled   2918.9 us  (1.71x)  worst diff 4.1e-07 of max |out| 0.872
+  PASS attention fp16 KV T 16 pos     0: split     86.2 us  tiled     60.0 us  (1.44x)  worst diff 3.9e-07 of max |out| 0.870
+  PASS attention fp16 KV T 16 pos     5: split     82.8 us  tiled     53.5 us  (1.55x)  worst diff 2.4e-07 of max |out| 0.873
+  PASS attention fp16 KV T 16 pos   250: split    272.4 us  tiled    227.7 us  (1.20x)  worst diff 4.1e-07 of max |out| 0.878
+  PASS attention fp16 KV T 16 pos  1000: split    480.6 us  tiled    276.4 us  (1.74x)  worst diff 3.4e-07 of max |out| 0.877
+  PASS attention fp16 KV T 16 pos  4000: split   1501.8 us  tiled    562.4 us  (2.67x)  worst diff 4.1e-07 of max |out| 0.877
+  PASS attention fp16 KV T 16 pos 16000: split   5906.5 us  tiled   2023.7 us  (2.92x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp16 KV T 16 pos 30000: split  10942.9 us  tiled   3594.9 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp16 KV T 16 pos 45000: split  16512.6 us  tiled   5433.3 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp16 KV T 16 pos 60000: split  21862.0 us  tiled   7283.8 us  (3.00x)  worst diff 4.1e-07 of max |out| 0.874
+  PASS attention fp16 KV T  3 pos     0: split     19.2 us  tiled     27.4 us  (0.70x)  worst diff 2.1e-07 of max |out| 0.870
+  PASS attention fp16 KV T  3 pos   300: split    182.1 us  tiled    129.1 us  (1.41x)  worst diff 2.7e-07 of max |out| 0.873
+  PASS attention fp16 KV T  3 pos  4000: split    384.3 us  tiled    188.6 us  (2.04x)  worst diff 2.7e-07 of max |out| 0.873
+  PASS attention fp16 KV T  3 pos 16000: split   1286.5 us  tiled    624.9 us  (2.06x)  worst diff 2.7e-07 of max |out| 0.871
+-- q2_bench sweep
+  blk.0.attn_qkv.weight      8192 x 4096       9.4 MB  upload 0.02 s  act-quant ok  (int8 act vs fp32: 0.69% rel err)
+      k_q2c3_r4      3 col ok  (worst 2.2e-05)     47.1 us  = 1.16x one column, 15.70 us per column-token   200.4 GB/s
+      k_q2c3_set     3 col ok  (worst 2.2e-05)     46.3 us  = 1.14x one column, 15.42 us per column-token   203.9 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 1.4e-05)     46.0 us  = 1.13x one column, 15.35 us per column-token   205.0 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 1.4e-05)     47.1 us  = 1.16x one column, 15.69 us per column-token   200.5 GB/s
+      k_q2g16w4_set      16 col ok  (worst 3.4e-05)    119.6 us   7.48 us per column-token    78.9 GB/s weights  1122.1 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 3.4e-05)     78.8 us  15.76 us per column-token   119.7 GB/s weights   532.1 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 5.3e-05)    168.5 us  10.53 us per column-token    56.0 GB/s weights   796.3 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 3.4e-05)    422.8 us  13.21 us per column-token    22.3 GB/s weights   635.0 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 5.3e-05)    598.5 us  18.70 us per column-token    15.8 GB/s weights   448.5 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 3.4e-05)    387.2 us  19.36 us per column-token    24.4 GB/s weights   433.3 G dp4a/s
+  blk.0.attn_gate.weight     4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.70% rel err)
+      k_q2c3_r4      3 col ok  (worst 2.4e-05)     48.0 us  = 2.04x one column, 16.01 us per column-token    98.2 GB/s
+      k_q2c3_set     3 col ok  (worst 2.4e-05)     47.3 us  = 2.01x one column, 15.76 us per column-token    99.8 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 2.2e-05)     32.7 us  = 1.39x one column, 10.90 us per column-token   144.3 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 2.2e-05)     45.7 us  = 1.94x one column, 15.24 us per column-token   103.2 GB/s
+      k_q2g16w4_set      16 col ok  (worst 3.2e-05)    247.7 us  15.48 us per column-token    19.1 GB/s weights   271.0 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 3.2e-05)    170.5 us  34.11 us per column-token    27.7 GB/s weights   123.0 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 2.1e-05)    348.0 us  21.75 us per column-token    13.6 GB/s weights   192.8 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 3.2e-05)    502.4 us  15.70 us per column-token     9.4 GB/s weights   267.2 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 2.3e-05)    697.4 us  21.79 us per column-token     6.8 GB/s weights   192.5 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 3.2e-05)    463.5 us  23.18 us per column-token    10.2 GB/s weights   181.0 G dp4a/s
+  blk.0.ssm_out.weight       4096 x 4096       4.7 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.56% rel err)
+      k_q2c3_r4      3 col ok  (worst 2.8e-05)     55.7 us  = 2.14x one column, 18.57 us per column-token    84.7 GB/s
+      k_q2c3_set     3 col ok  (worst 2.8e-05)     54.2 us  = 2.08x one column, 18.06 us per column-token    87.1 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 9.2e-06)     38.4 us  = 1.48x one column, 12.81 us per column-token   122.8 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 9.2e-06)     53.4 us  = 2.05x one column, 17.80 us per column-token    88.4 GB/s
+      k_q2g16w4_set      16 col ok  (worst 1.9e-05)    246.2 us  15.39 us per column-token    19.2 GB/s weights   272.6 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 1.7e-05)    169.0 us  33.80 us per column-token    27.9 GB/s weights   124.1 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 2.0e-05)    349.8 us  21.86 us per column-token    13.5 GB/s weights   191.8 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 1.9e-05)    481.2 us  15.04 us per column-token     9.8 GB/s weights   278.9 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 2.0e-05)    666.7 us  20.83 us per column-token     7.1 GB/s weights   201.3 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 1.9e-05)    443.7 us  22.19 us per column-token    10.6 GB/s weights   189.0 G dp4a/s
+  blk.0.ffn_gate.weight     12288 x 4096      14.2 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+      k_q2c3_r4      3 col ok  (worst 5.4e-05)    142.2 us  = 2.21x one column, 47.40 us per column-token    99.6 GB/s
+      k_q2c3_set     3 col ok  (worst 5.4e-05)    142.0 us  = 2.21x one column, 47.33 us per column-token    99.7 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 2.3e-05)     91.6 us  = 1.42x one column, 30.54 us per column-token   154.5 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 2.3e-05)    142.0 us  = 2.21x one column, 47.35 us per column-token    99.7 GB/s
+      k_q2g16w4_set      16 col ok  (worst 2.2e-05)    963.2 us  60.20 us per column-token    14.7 GB/s weights   209.0 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 2.2e-05)    639.3 us  127.86 us per column-token    22.1 GB/s weights    98.4 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 3.0e-05)   1378.9 us  86.18 us per column-token    10.3 GB/s weights   146.0 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 3.1e-05)   1347.0 us  42.09 us per column-token    10.5 GB/s weights   298.9 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 3.0e-05)   1920.3 us  60.01 us per column-token     7.4 GB/s weights   209.7 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 2.2e-05)    993.3 us  49.66 us per column-token    14.3 GB/s weights   253.4 G dp4a/s
+  blk.0.ffn_down.weight      4096 x 12288     14.2 MB  upload 0.04 s  act-quant ok  (int8 act vs fp32: 0.64% rel err)
+      k_q2c3_r4      3 col ok  (worst 1.9e-05)    156.4 us  = 2.31x one column, 52.14 us per column-token    90.5 GB/s
+      k_q2c3_set     3 col ok  (worst 1.9e-05)    155.9 us  = 2.30x one column, 51.96 us per column-token    90.8 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 5.5e-05)    106.5 us  = 1.57x one column, 35.51 us per column-token   132.9 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 5.5e-05)    148.1 us  = 2.19x one column, 49.38 us per column-token    95.6 GB/s
+      k_q2g16w4_set      16 col ok  (worst 2.5e-05)    798.3 us  49.89 us per column-token    17.7 GB/s weights   252.2 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 2.4e-05)    491.5 us  98.30 us per column-token    28.8 GB/s weights   128.0 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 4.7e-05)   1008.6 us  63.04 us per column-token    14.0 GB/s weights   199.6 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 6.5e-05)   1048.0 us  32.75 us per column-token    13.5 GB/s weights   384.2 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 4.7e-05)   1414.2 us  44.19 us per column-token    10.0 GB/s weights   284.7 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 6.5e-05)    681.5 us  34.07 us per column-token    20.8 GB/s weights   369.3 G dp4a/s
+  blk.3.attn_q.weight        8192 x 4096       9.4 MB  upload 0.01 s  act-quant ok  (int8 act vs fp32: 0.62% rel err)
+      k_q2c3_r4      3 col ok  (worst 1.2e-05)     47.3 us  = 1.12x one column, 15.75 us per column-token   199.7 GB/s
+      k_q2c3_set     3 col ok  (worst 1.2e-05)     47.0 us  = 1.11x one column, 15.66 us per column-token   200.9 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 1.7e-05)     46.1 us  = 1.09x one column, 15.37 us per column-token   204.6 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 1.7e-05)     48.5 us  = 1.14x one column, 16.15 us per column-token   194.8 GB/s
+      k_q2g16w4_set      16 col ok  (worst 2.6e-05)    129.7 us   8.11 us per column-token    72.7 GB/s weights  1034.5 G dp4a/s
+      k_q2g16w4_set       5 col ok  (worst 1.3e-05)     85.9 us  17.19 us per column-token   109.8 GB/s weights   488.1 G dp4a/s
+      k_q2g16w8r1_set    16 col ok  (worst 3.4e-05)    179.0 us  11.19 us per column-token    52.7 GB/s weights   749.9 G dp4a/s
+      k_q2g32w4_set      32 col ok  (worst 2.6e-05)    486.6 us  15.21 us per column-token    19.4 GB/s weights   551.6 G dp4a/s
+      k_q2g32w8r1_set    32 col ok  (worst 3.4e-05)    687.4 us  21.48 us per column-token    13.7 GB/s weights   390.5 G dp4a/s
+      k_q2g32w4_set      20 col ok  (worst 2.6e-05)    445.0 us  22.25 us per column-token    21.2 GB/s weights   377.0 G dp4a/s
+  output.weight            248320 x 4096     286.1 MB  upload 0.28 s  act-quant ok  (int8 act vs fp32: 0.65% rel err)
+      k_q2c3_r4      3 col ok  (worst 5.2e-05)   1365.1 us  = 1.23x one column, 455.02 us per column-token   209.6 GB/s
+      k_q2c3_set     3 col ok  (worst 5.2e-05)   1371.2 us  = 1.23x one column, 457.08 us per column-token   208.6 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 3.9e-05)   1209.5 us  = 1.09x one column, 403.18 us per column-token   236.5 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 3.9e-05)   1792.3 us  = 1.61x one column, 597.42 us per column-token   159.6 GB/s
+  token_embd.weight        248320 x 4096     286.1 MB  upload 0.19 s  act-quant ok  (int8 act vs fp32: 0.59% rel err)
+      k_q2c3_r4      3 col ok  (worst 5.3e-05)   1297.7 us  = 1.17x one column, 432.55 us per column-token   220.4 GB/s
+      k_q2c3_set     3 col ok  (worst 5.3e-05)   1342.5 us  = 1.21x one column, 447.51 us per column-token   213.1 GB/s
+      k_q2c3_set_hb  3 col ok  (worst 7.0e-05)   1209.0 us  = 1.09x one column, 403.00 us per column-token   236.6 GB/s
+      k_q2c3_set_hb2 3 col ok  (worst 7.0e-05)   1533.5 us  = 1.38x one column, 511.16 us per column-token   186.5 GB/s
+  ALL OK
+-- tune_check
+  RESULT ALL NEW (defaults) vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/562 vs old path 342/568 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 3/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+  RESULT decode prep cols3 alone vs old path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 343/560 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 3/48); Chinese (identical for 6/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+  RESULT fused conv+DeltaNet alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+  RESULT tiled decode attention alone vs old path: 11 of 13 exact, 2 near-tie, 0 genuine; MTP drafts accepted 340/566 vs old path 342/568 [near-tie: story (identical for 3/48); French (identical for 20/48)]
+  RESULT tiled prefill attention alone vs old path: 11 of 13 exact, 1 near-tie, 1 genuine; MTP drafts accepted 342/564 vs old path 342/568 [near-tie: prose (identical for 41/48)] [GENUINE: French (identical for 20/48)]
+  RESULT MTP draft head on the picked column alone vs old path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 342/568 vs old path 342/568
+  RESULT trunk mat-vec hb (on defaults) vs new path: 8 of 13 exact, 5 near-tie, 0 genuine; MTP drafts accepted 340/568 vs new path 343/562 [near-tie: story (identical for 23/48); code (identical for 41/48); French (identical for 28/48); prose (identical for 12/48); length 16 (identical for 47/48)]
+  RESULT MTP draft head on all columns (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+  RESULT MTP Q8 rows/warp 4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+  RESULT MTP Q8 rows/warp 8 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 343/562 vs new path 343/562
+  RESULT MTP layer Q4 (on defaults) vs new path: 13 of 13 exact, 0 near-tie, 0 genuine; MTP drafts accepted 344/558 vs new path 343/562
+  RESULT CORRECTNESS: 124 exact, 18 near-tie splits, 1 genuine disagreements
+  RESULT SPEED decode short tok/s: old median 90.63, new median 97.81, paired speed-up median 1.078x (min 1.074, max 1.084, 5 rounds)
+  RESULT SPEED TTFT 2048 s: old median 6.14, new median 5.89, paired speed-up median 1.041x (min 1.038, max 1.044, 5 rounds)
+  RESULT SPEED decode after 2048 tok/s: old median 103.31, new median 110.54, paired speed-up median 1.072x (min 1.064, max 1.075, 5 rounds)
+  RESULT SPEED TTFT 512 s: old median 1.39, new median 1.38, paired speed-up median 1.002x (min 1.000, max 1.003, 5 rounds)
+  RESULT SPEED decode after 512 tok/s: old median 109.96, new median 117.24, paired speed-up median 1.065x (min 1.058, max 1.071, 5 rounds)
+  RESULT SPEED TTFT 8000 s: old median 28.70, new median 24.39, paired speed-up median 1.177x (min 1.175, max 1.191, 5 rounds)
+  RESULT SPEED decode after 8000 tok/s: old median 74.89, new median 87.63, paired speed-up median 1.173x (min 1.169, max 1.182, 5 rounds)
+  RESULT SPEED TTFT 16000 s: old median 70.16, new median 53.02, paired speed-up median 1.324x (min 1.321, max 1.329, 5 rounds)
+  RESULT SPEED decode after 16000 tok/s: old median 66.84, new median 82.24, paired speed-up median 1.230x (min 1.216, max 1.238, 5 rounds)
+  RESULT SPEED TTFT 30000 s: old median 173.92, new median 113.35, paired speed-up median 1.534x (min 1.534, max 1.543, 3 rounds)
+  RESULT SPEED decode after 30000 tok/s: old median 49.89, new median 64.78, paired speed-up median 1.299x (min 1.297, max 1.299, 3 rounds)
+  RESULT SPEED MTP pick ND 2: decode short tok/s: old median 95.15, new median 97.59, paired speed-up median 1.026x (min 1.019, max 1.028, 5 rounds)
+  RESULT SPEED MTP pick ND 2: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.994, max 1.001, 5 rounds)
+  RESULT SPEED MTP pick ND 2: decode after 2048 tok/s: old median 108.09, new median 110.38, paired speed-up median 1.021x (min 1.020, max 1.028, 5 rounds)
+  RESULT SPEED MTP pick ND 2: TTFT 8000 s: old median 24.40, new median 24.38, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+  RESULT SPEED MTP pick ND 2: decode after 8000 tok/s: old median 85.45, new median 87.59, paired speed-up median 1.024x (min 1.017, max 1.027, 5 rounds)
+  RESULT SPEED MTP pick ND 1: decode short tok/s: old median 107.28, new median 107.90, paired speed-up median 1.004x (min 1.003, max 1.010, 5 rounds)
+  RESULT SPEED MTP pick ND 1: TTFT 2048 s: old median 5.90, new median 5.90, paired speed-up median 1.000x (min 0.998, max 1.001, 5 rounds)
+  RESULT SPEED MTP pick ND 1: decode after 2048 tok/s: old median 109.09, new median 110.04, paired speed-up median 1.009x (min 1.005, max 1.012, 5 rounds)
+  RESULT SPEED MTP pick ND 1: TTFT 8000 s: old median 24.39, new median 24.36, paired speed-up median 1.001x (min 0.998, max 1.001, 5 rounds)
+  RESULT SPEED MTP pick ND 1: decode after 8000 tok/s: old median 95.57, new median 96.20, paired speed-up median 1.009x (min 1.004, max 1.013, 5 rounds)
+  RESULT SPEED MTP Q8 R4: decode short tok/s: old median 97.26, new median 97.01, paired speed-up median 0.998x (min 0.994, max 0.999, 5 rounds)
+  RESULT SPEED MTP Q8 R4: TTFT 2048 s: old median 5.93, new median 5.92, paired speed-up median 1.002x (min 0.999, max 1.004, 5 rounds)
+  RESULT SPEED MTP Q8 R4: decode after 2048 tok/s: old median 109.99, new median 109.30, paired speed-up median 0.996x (min 0.993, max 0.999, 5 rounds)
+  RESULT SPEED MTP Q8 R8: decode short tok/s: old median 97.01, new median 97.30, paired speed-up median 1.003x (min 1.000, max 1.006, 5 rounds)
+  RESULT SPEED MTP Q8 R8: TTFT 2048 s: old median 5.93, new median 5.93, paired speed-up median 0.998x (min 0.998, max 1.000, 5 rounds)
+  RESULT SPEED MTP Q8 R8: decode after 2048 tok/s: old median 109.86, new median 109.98, paired speed-up median 1.000x (min 1.000, max 1.005, 5 rounds)
+  RESULT SPEED MTP Q4: decode short tok/s: old median 97.13, new median 102.66, paired speed-up median 1.056x (min 1.056, max 1.059, 5 rounds)
+  RESULT SPEED MTP Q4: TTFT 2048 s: old median 5.93, new median 5.84, paired speed-up median 1.016x (min 1.014, max 1.016, 5 rounds)
+  RESULT SPEED MTP Q4: decode after 2048 tok/s: old median 109.53, new median 109.47, paired speed-up median 1.001x (min 0.998, max 1.002, 5 rounds)
+-- stages: build:PASS sass:PASS tune_test:PASS q2_bench:PASS q8_bench:FAIL(exit 1) tune_check:FAIL(exit 124)
+RESULT: FAIL (see stages)

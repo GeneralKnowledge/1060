@@ -1,0 +1,6 @@
+downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-Q2_0.gguf
+got /tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf: 2.56 GB in 20 s
+downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf
+got /tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf: 2.68 GB in 17 s
+downloading https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-Q2_0.gguf
+got /tmp/k3/models/Ternary-Bonsai-2-27B-Q2_0.gguf: 7.63 GB in 64 s

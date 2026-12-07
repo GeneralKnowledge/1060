@@ -1,0 +1,15 @@
+{
+ "name": "f_tune",
+ "lane": "gpu1",
+ "status": "FAIL",
+ "exit": 1,
+ "start": 1796612342,
+ "end": 1796616019,
+ "seconds": 3677,
+ "limit_s": 7200,
+ "note": "",
+ "hashes_before": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "hashes_after": "f5952262c3b238c1 pascal/nvp.h;2a5434ee0359f4d4 bonsai/bonsai_kernels.cubin;c7ba435ccd63343f pascal/qwen3_kernels.cubin;",
+ "env": "MODEL=/tmp/k3/models/Ternary-Bonsai-2-9B-Q2_0.gguf MTP=/tmp/k3/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf PHASES=ABCQM LONG=512,8000,16000,30000 M_LONG=8000 CTX=32768",
+ "cmd": "bash bonsai/run_tune.sh"
+}

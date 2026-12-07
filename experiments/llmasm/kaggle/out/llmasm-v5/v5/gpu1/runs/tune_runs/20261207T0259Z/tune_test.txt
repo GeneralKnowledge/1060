@@ -1,0 +1,45 @@
+[nvt] GPU ready: driver 580.178.04, Turing compute class 0xc5c0, doorbell token 0xb, no libcuda
+PASS conv+DeltaNet T 1 grouped 0 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1534 us, fused 1538 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 1 grouped 1 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 3064 us, fused 1592 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 2 grouped 0 ring 1: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1633 us, fused 1647 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 2 grouped 1 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1746 us, fused 1676 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 3 grouped 0 ring 4: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1922 us, fused 1958 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 3 grouped 1 ring 0: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 1944 us, fused 1933 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 4 grouped 0 ring 2: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2059 us, fused 2170 us (host clock, one pass incl. submit)
+PASS conv+DeltaNet T 4 grouped 1 ring 3: bit-identical outputs (0 differ), conv slots (0 differ), state slots (0 differ); separate 2192 us, fused 2093 us (host clock, one pass incl. submit)
+PASS decode prep n  4096 rmsnorm: k_prep_cols  140.6 us, k_prep_cols3   81.8 us (1.72x); int8 codes off by one 0 of 12288, more 0; scales worst 3.5e-07
+PASS decode prep n  4096: k_prep_cols  127.8 us, k_prep_cols3   72.8 us (1.75x); int8 codes off by one 0 of 12288, more 0; scales worst 0.0e+00
+PASS decode prep n 12288 swiglu: k_prep_cols  128.0 us, k_prep_cols3   76.7 us (1.67x); int8 codes off by one 0 of 36864, more 0; scales worst 3.4e-07
+PASS attention fp32 KV T 16 pos     0: split    222.2 us  tiled    141.7 us  (1.57x)  worst diff 2.7e-07 of max |out| 0.870
+PASS attention fp32 KV T 16 pos     5: split    238.6 us  tiled    149.7 us  (1.59x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos   250: split    909.9 us  tiled    855.5 us  (1.06x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos  1000: split   2144.4 us  tiled   1503.2 us  (1.43x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos  4000: split   8072.7 us  tiled    680.9 us  (11.86x)  worst diff 3.4e-07 of max |out| 0.877
+PASS attention fp32 KV T 16 pos 16000: split   6643.9 us  tiled   2127.0 us  (3.12x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 30000: split  11215.2 us  tiled   3727.0 us  (3.01x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 45000: split  16879.4 us  tiled   5644.3 us  (2.99x)  worst diff 3.4e-07 of max |out| 0.874
+PASS attention fp32 KV T 16 pos 60000: split  22460.1 us  tiled   7574.9 us  (2.97x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp32 KV T  3 pos     0: split     21.9 us  tiled     27.7 us  (0.79x)  worst diff 2.1e-07 of max |out| 0.870
+PASS attention fp32 KV T  3 pos   300: split    192.0 us  tiled    146.8 us  (1.31x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp32 KV T  3 pos  4000: split    391.9 us  tiled    230.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp32 KV T  3 pos 16000: split   1320.2 us  tiled    777.3 us  (1.70x)  worst diff 2.7e-07 of max |out| 0.871
+PASS attention fp32 KV T  3 pos 30000: split   2361.8 us  tiled   1405.0 us  (1.68x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp32 KV T  3 pos 45000: split   3749.4 us  tiled   2118.5 us  (1.77x)  worst diff 3.4e-07 of max |out| 0.872
+PASS attention fp32 KV T  3 pos 60000: split   4994.1 us  tiled   2918.9 us  (1.71x)  worst diff 4.1e-07 of max |out| 0.872
+PASS attention fp16 KV T 16 pos     0: split     86.2 us  tiled     60.0 us  (1.44x)  worst diff 3.9e-07 of max |out| 0.870
+PASS attention fp16 KV T 16 pos     5: split     82.8 us  tiled     53.5 us  (1.55x)  worst diff 2.4e-07 of max |out| 0.873
+PASS attention fp16 KV T 16 pos   250: split    272.4 us  tiled    227.7 us  (1.20x)  worst diff 4.1e-07 of max |out| 0.878
+PASS attention fp16 KV T 16 pos  1000: split    480.6 us  tiled    276.4 us  (1.74x)  worst diff 3.4e-07 of max |out| 0.877
+PASS attention fp16 KV T 16 pos  4000: split   1501.8 us  tiled    562.4 us  (2.67x)  worst diff 4.1e-07 of max |out| 0.877
+PASS attention fp16 KV T 16 pos 16000: split   5906.5 us  tiled   2023.7 us  (2.92x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 30000: split  10942.9 us  tiled   3594.9 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 45000: split  16512.6 us  tiled   5433.3 us  (3.04x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T 16 pos 60000: split  21862.0 us  tiled   7283.8 us  (3.00x)  worst diff 4.1e-07 of max |out| 0.874
+PASS attention fp16 KV T  3 pos     0: split     19.2 us  tiled     27.4 us  (0.70x)  worst diff 2.1e-07 of max |out| 0.870
+PASS attention fp16 KV T  3 pos   300: split    182.1 us  tiled    129.1 us  (1.41x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp16 KV T  3 pos  4000: split    384.3 us  tiled    188.6 us  (2.04x)  worst diff 2.7e-07 of max |out| 0.873
+PASS attention fp16 KV T  3 pos 16000: split   1286.5 us  tiled    624.9 us  (2.06x)  worst diff 2.7e-07 of max |out| 0.871
+PASS attention fp16 KV T  3 pos 30000: split   2373.6 us  tiled   1087.6 us  (2.18x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp16 KV T  3 pos 45000: split   3732.6 us  tiled   1694.4 us  (2.20x)  worst diff 2.7e-07 of max |out| 0.872
+PASS attention fp16 KV T  3 pos 60000: split   5069.9 us  tiled   2284.6 us  (2.22x)  worst diff 2.7e-07 of max |out| 0.872
+TUNE KERNEL TESTS: ALL PASS

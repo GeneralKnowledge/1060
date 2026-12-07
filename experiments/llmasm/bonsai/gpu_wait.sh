@@ -11,7 +11,7 @@ gpu_busy() {
   return 1
 }
 gpu_wait() {
-  [ -n "$FORCE" ] && return 0
+  [ -n "${FORCE:-}" ] && return 0
   local waited=0 max=${GPU_WAIT_MAX:-900}
   while gpu_busy >/tmp/gpu_wait_$$.txt; do
     [ $waited = 0 ] && { echo "GPU busy, waiting (up to ${max}s):"; cat /tmp/gpu_wait_$$.txt; }

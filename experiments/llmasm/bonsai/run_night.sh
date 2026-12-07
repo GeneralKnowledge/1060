@@ -27,7 +27,7 @@
 #             and repeated requests: where the HTTP-level agent text differences come from                    (~8 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
-#   (PARTS="httpsplit join prof prefix fuse modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
+#   (PARTS="httpsplit join prof prefix fuse paged prepchain modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
 #   matvec27  run_matvec27.sh: 27B ternary mat-vec k_ptq1d_* (BONSAI_PTQ1_DYN=1) bench + serve checks, ~/k6/out (~12 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail

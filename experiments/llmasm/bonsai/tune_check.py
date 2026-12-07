@@ -169,6 +169,7 @@ def main():
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prep chain (on defaults)", dict(NEW, BONSAI_PREP_CHAIN="1"), "new"))   # bit-identical by construction
+        cfgs.append(("prep chain 2, no L2 weight prefetch (on defaults)", dict(NEW, BONSAI_PREP_CHAIN="2"), "new"))   # bit-identical by construction
         cfgs.append(("prefill attention V staged (on defaults)", dict(NEW, BONSAI_PF_ATT="3"), "new"))   # bit-identical by construction
         if a.a_only:
             import re

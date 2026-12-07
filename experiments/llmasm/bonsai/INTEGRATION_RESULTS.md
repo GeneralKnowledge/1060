@@ -91,7 +91,7 @@ the GPU's FP32 peak; its stalls are the lever: `BONSAI_PF_ATT=3` (V through shar
 second bundle) removes the per-position dependent V load; if that pays, the next step is the same for the Q/K slices.
 The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is the larger target.
 
-## 5. Second overnight bundle (queued 2026-12-07, `PARTS="httpsplit join prof prefix fuse modes attv matvec27" ./run_night.sh`)
+## 5. Second overnight bundle (queued 2026-12-07, `PARTS="httpsplit join prof prefix fuse paged prepchain modes attv matvec27" ./run_night.sh`)
 
 - **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
   from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
@@ -102,6 +102,8 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
 - **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).
 - **modes**: autotune agents stage only (1, 2, 3, 4, 8, 16 agents + a join test) -> single / throughput / interactive
   modes in the profile; `serve.py --mode`. See AUTOTUNE.md "Workload modes".
+- **paged** (jwfxb5 757225a, fixed small-pool wait test) and **prepchain** (p14psn e2ab4aa: activations back
+  through L1, `BONSAI_PREP_CHAIN=2` = no L2 weight prefetch; ids + A/B of 1 and 2, MTP-tail thread).
 - **httpsplit**: `http_split_check.py`: plain vs --agents 4 vs --agents 4 without checkpoints/prefix cache vs
   --agents 1, each prompt fresh and repeated, texts vs plain fresh (~8 min).
 - **join, prof, prefix, fuse**: multi-agent thread (chunked/adaptive prefill with decode priority, per-pass profile,

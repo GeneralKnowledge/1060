@@ -83,9 +83,9 @@ def main():
     finally:
         os.environ.clear(); os.environ.update(old)
     print(f"== prof_bench: {N} agents x {a.ctx}; GPU memory {E.mem}", flush=True)
-    ws = [w for w in (1, 2, 4, 8, 12, 16) if w <= N]
+    ws = [w for w in (1, 2, 3, 4, 8, 12, 16) if w <= N]
     cfgs = [("mat-vec", "AGEMM 5 0", [w for w in ws if w <= 4]),
-            ("GEMM exact width (8-col tiles <= 8, 16-col above)", "AGEMM 1 0", [w for w in ws if w >= 4]),
+            ("GEMM exact width (8-col tiles <= 8, 16-col above)", "AGEMM 1 0", [w for w in ws if w >= 2]),
             ("GEMM 16-col tiles (padded to 9+)", "AGEMM 1 9", [w for w in ws if w >= 4])]
     rows = []
     for label, cmd, wl in cfgs:

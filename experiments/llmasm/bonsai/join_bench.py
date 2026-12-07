@@ -12,7 +12,8 @@ Half the agents (short questions) start and generate --long-gen tokens; the othe
 Configurations: chunk 16 / 32 / 64 / 128 prompt tokens per joiner between lockstep passes, every joiner each
 iteration (each) or only the longest-waiting one (fifo, decode priority), fused passes (16 - w prompt
 tokens inside the lockstep pass), and adaptive chunks (as many prefill passes as fit 40 / 80 ms between
-lockstep passes, by the engine's running estimate). Uniform kernels (AGEMM 1 16), so every configuration must give the same ids
+lockstep passes, by the engine's running estimate; 40 / 80 / 150 / 300 ms), and fused + a budget (the oldest
+joiner rides in the lockstep pass, the others get separate passes worth 80 / 150 ms). Uniform kernels (AGEMM 1 16), so every configuration must give the same ids
 as "chunk 16 each" (today's behaviour): exact.
 Per run: aggregate tok/s including all prompt tokens; the running agents' decode rate before the first join
 and while joiners are being admitted (slowdown); joiner TTFT min / median / max; admission window (first join
@@ -28,11 +29,14 @@ sys.path.insert(0, HERE)
 import multi_bench as mb   # noqa: E402
 import scale_bench as sb   # noqa: E402
 
-CONFIGS = [("chunk 16 each", "ACHUNK 16 each", 0), ("chunk 32 each", "ACHUNK 32 each", 0), ("chunk 64 each", "ACHUNK 64 each", 0),
-           ("chunk 128 each", "ACHUNK 128 each", 0), ("chunk 16 fifo", "ACHUNK 16 fifo", 0), ("chunk 32 fifo", "ACHUNK 32 fifo", 0),
+# 2026-12-07 run 1 (488a83a): chunk 32 each, chunk 16 / 32 fifo and adaptive 40 ms fifo dropped (no new information:
+# each ~ the other chunk sizes, fifo / adaptive 40 ~ adaptive 80)
+CONFIGS = [("chunk 16 each", "ACHUNK 16 each", 0), ("chunk 64 each", "ACHUNK 64 each", 0), ("chunk 128 each", "ACHUNK 128 each", 0),
            ("chunk 64 fifo", "ACHUNK 64 fifo", 0), ("chunk 128 fifo", "ACHUNK 128 fifo", 0), ("fused 16-w", "ACHUNK 16 each", 1),
-           ("adaptive 40ms fifo", "ACHUNK auto 40 fifo", 0), ("adaptive 80ms fifo", "ACHUNK auto 80 fifo", 0)]
-BURST = ["chunk 16 each", "chunk 64 each", "chunk 64 fifo", "chunk 128 fifo", "fused 16-w", "adaptive 80ms fifo"]
+           ("adaptive 80ms fifo", "ACHUNK auto 80 fifo", 0), ("adaptive 150ms fifo", "ACHUNK auto 150 fifo", 0),
+           ("adaptive 300ms fifo", "ACHUNK auto 300 fifo", 0), ("fused + 80ms", "ACHUNK auto 80 fifo", 1), ("fused + 150ms", "ACHUNK auto 150 fifo", 1)]
+BURST = ["chunk 16 each", "chunk 64 each", "fused 16-w", "adaptive 80ms fifo", "adaptive 150ms fifo", "adaptive 300ms fifo",
+         "fused + 80ms", "fused + 150ms"]
 
 
 def measure(E, dec, joi, ntok_prompt, ngen):
@@ -93,7 +97,7 @@ def main():
         for label, cmd, fuse in want:
             if sc == "burst" and label not in BURST:
                 continue
-            E.cmd("ACHUNK 16 each"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}")
+            E.cmd("ACHUNK 16 each"); E.cmd("ACHUNK auto 0"); E.cmd(cmd); E.cmd(f"AFUSE {fuse}")
             got, _ = E.go(scen[sc], f"{sc}, {label}", G, gens=gens)
             m = measure(E, dec, joi, ntok_prompt, ngen)
             rows.append((sc, label, m))

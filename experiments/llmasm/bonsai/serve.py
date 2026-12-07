@@ -38,6 +38,10 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# BONSAI_JSON_GREEDY=1 (opt-in until the laptop A/B): greedy requests with a JSON schema use GEN C (argmax per
+# column + adaptive drafts) instead of GEN S (top-64 candidates of every column, fixed 2 drafts). Same tokens by
+# construction: the host's greedy pick is the first schema-valid candidate in logit order, i.e. the argmax when valid.
+JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "0") == "1"
 TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 
 
@@ -1008,6 +1012,8 @@ class Server:
             raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context is {eng.ctx}")
         max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - eng.T - 4)
         mode = "S" if (rq.temperature > 0 or rq.schema is not None) else "G"
+        if mode == "S" and rq.temperature <= 0 and JSON_GREEDY:
+            mode = "C"   # greedy + schema: the engine sends argmaxes only, candidates when argmax 0 breaks the schema
         # checkpoint at the last "<|im_start|>" (start of the assistant header): the next turn's prompt
         # shares at least that prefix even when the template re-renders this turn differently
         ims = tok.special.get("<|im_start|>")
@@ -1038,6 +1044,24 @@ class Server:
                         if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
                             eng.send("STOP")
                             stop_sent = True
+                    continue
+                if ln.startswith("A"):   # GEN C pass: "A Tc argmax.. drafts.."
+                    f = [int(x) for x in ln.split()[1:]]
+                    tc, amax, drafts = f[0], f[1:1 + f[0]], f[1 + f[0]:]
+                    if D.finished:
+                        eng.send("X")
+                        continue
+                    picks = []
+                    for c in range(tc):
+                        t = D.choose([(amax[c], 0.0)])
+                        if t is None:   # column 0: let the engine send candidates; later columns: the next pass redoes it
+                            break
+                        picks.append(t)
+                        if D.accept(t):
+                            break
+                        if c + 1 >= tc or t != drafts[c]:
+                            break
+                    eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)) if picks else "W")
                     continue
                 if ln.startswith("S"):
                     drafts = [int(x) for x in ln.split()[2:]]

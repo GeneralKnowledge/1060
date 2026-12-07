@@ -124,6 +124,7 @@ run_eval() {  # tag model bin [env...]
     sleep 20
     local avail; avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
     echo "$(date -u +%H:%M:%S) MemAvailable ${avail} MiB" >> "$OUT/mem_$tag.log"
+    [ "$avail" -lt 800 ] && { ps -eo rss=,comm= --sort=-rss | head -6 | awk '{printf "   %6d MiB %s\n", $1/1024, $2}'; grep -E '^(Cached|Shmem|Mlocked|AnonPages):' /proc/meminfo; } >> "$OUT/mem_$tag.log"
     if [ "$avail" -lt 300 ]; then log "WATCHDOG: MemAvailable ${avail} MiB < 300, stopping $tag"; pkill -TERM -P $P; kill $P; fi
   done
   wait $P; local rc=$?

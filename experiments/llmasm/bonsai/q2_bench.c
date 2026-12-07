@@ -275,6 +275,41 @@ int main(int argc, char **argv) {
                 free(init);
             }
             (void)t16;
+            // ---- bit-identical GEMM variants (prefill linear part, tune thread 2026-12-07): every output of
+            // each variant must equal k_q2g16w4_{set,add}'s bit for bit (same K split and step order); timed
+            // interleaved with the baseline, median of GROUNDS rounds ----
+            if (getenv("GEMM_ID")) {
+                struct { const char *base, *k; int add, rpc; } iv[] = {
+                    {"k_q2g16w4_set", "k_q2g16w4i_set", 0, 256}, {"k_q2g16w4_set", "k_q2g16w4r1_set", 0, 128},
+                    {"k_q2g16w4_set", "k_q2g16w4r1i_set", 0, 128}, {"k_q2g16w4_add", "k_q2g16w4r1_add", 1, 128},
+                    {"k_q2g16w4_add", "k_q2g16w4r1i_add", 1, 128}};
+                int gr = getenv("GROUNDS") ? atoi(getenv("GROUNDS")) : 5; if (gr > 32) gr = 32;
+                float *yb = malloc((u64)16 * rows * 4), *yv = malloc((u64)16 * rows * 4), *init = malloc((u64)16 * rows * 4);
+                for (u64 i = 0; i < (u64)16 * rows; i++) init[i] = 0.25f * (float)((i % 13) - 6);
+                for (int v = 0; v < (int)(sizeof iv / sizeof *iv); v++) {
+                    params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, 16);
+                    u32 gb2 = (u32)((rows + 255) / 256), gv2 = (u32)((rows + iv[v].rpc - 1) / iv[v].rpc);
+                    copy_to_gpu(Y, init, (u64)16 * rows * 4); launch(iv[v].base, gb2, 256, &p); run_now(0, 5.0); gpu_read(yb, Y, (u64)16 * rows * 4);
+                    copy_to_gpu(Y, init, (u64)16 * rows * 4); launch(iv[v].k, gv2, 256, &p); run_now(0, 5.0); gpu_read(yv, Y, (u64)16 * rows * 4);
+                    u64 diff = 0; for (u64 i = 0; i < (u64)16 * rows; i++) diff += memcmp(&yb[i], &yv[i], 4) != 0;
+                    if (diff) all_ok = 0;
+                    double tb[32], tv[32], rt[32];
+                    for (int rd = 0; rd <= gr; rd++)   // round 0 untimed
+                        for (int o = 0; o < 2; o++) {
+                            int isv = (rd & 1) ? !o : o;
+                            QP.used = 0;
+                            for (int i = 0; i < reps; i++) launch(isv ? iv[v].k : iv[v].base, isv ? gv2 : gb2, 256, &p);
+                            double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps;
+                            if (rd) { if (isv) tv[rd - 1] = dt; else tb[rd - 1] = dt; }
+                        }
+                    for (int i = 0; i < gr; i++) rt[i] = tb[i] / tv[i];
+                    for (int i = 0; i < gr; i++) for (int j = i + 1; j < gr; j++) { if (rt[j] < rt[i]) { double t = rt[i]; rt[i] = rt[j]; rt[j] = t; }
+                        if (tb[j] < tb[i]) { double t = tb[i]; tb[i] = tb[j]; tb[j] = t; } if (tv[j] < tv[i]) { double t = tv[i]; tv[i] = tv[j]; tv[j] = t; } }
+                    printf("    GEMMID %-18s vs %-14s %s (%llu of %llu outputs differ)  %7.1f vs %7.1f us  %.3fx (min %.3f max %.3f)\n", iv[v].k, iv[v].base,
+                           diff ? "NOT IDENTICAL" : "bit-identical", (unsigned long long)diff, (unsigned long long)16 * rows, tv[gr / 2] * 1e6, tb[gr / 2] * 1e6, rt[gr / 2], rt[0], rt[gr - 1]);
+                }
+                free(yb); free(yv); free(init);
+            }
             free(gq); free(gf); free(gx); free(gref);
         }
         // ---- WIDTH=1: decode width sweep for several agents per weight read (multi_agent.h): the mat-vecs

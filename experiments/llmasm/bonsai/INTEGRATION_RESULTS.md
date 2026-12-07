@@ -76,3 +76,13 @@ stalls the lockstep passes (chunked prefill alongside decode is the next lever).
 | Autotune 65K context restored and used | next bundle, part "autotune" (+ autotune_verify.py) |
 | Where 30K prompt time goes | next bundle, part "profile" |
 | BONSAI_PREP_CHAIN, paged K/V for agents, 27B MTP (opt-in toggles) | next bundle, parts "prepchain", "paged", "mtp27" |
+
+## 5. Second overnight bundle (queued 2026-12-07, `PARTS="attv matvec27" ./run_night.sh`)
+
+- **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
+  from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
+  memory in 8-row chunks (coalesced, all loads of a chunk in flight). Same values, same order: bit-identical to
+  `PF_ATT=2` by construction (127 registers, no spills, 2 CTAs/SM, all other kernels byte-identical). Opt-in until the
+  TTFT A/B is in. Expected gain is bounded: attention is ~46 s of the 148.5 s 30K TTFT (fit 3.44 ms·N + 5.15e-8·N² s),
+  so even a 1.5x faster attention saves ~15 s; the linear part (GEMM, DeltaNet) is the larger lever.
+- **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).

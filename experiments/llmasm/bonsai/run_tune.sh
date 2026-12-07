@@ -68,7 +68,7 @@ msgs = [{"role": "user", "content": "Here is a short story opening. Continue it 
 print(",".join(map(str, tok.encode(serve.render_fallback(msgs, enable_thinking=False)))))' "$MODEL")
 [ -n "$TOKS" ] || { stage tune_check "FAIL(tokenize)"; }
 if [ -n "$TOKS" ]; then
-  timeout ${TC_TIMEOUT:-3600} python3 "$HERE/tune_check.py" --model "$MODEL" --mtp "$MTP" --toks "$TOKS" --ctx "${CTX:-32768}" --long "$LONG" --m-long "${M_LONG-8000}" --prof-keys "${PROF_KEYS:-new,old}" --phases "$PHASES" --a-only "${A_ONLY:-}" | tee "$OUT/tune_check.txt"
+  timeout ${TC_TIMEOUT:-3600} python3 "$HERE/tune_check.py" --model "$MODEL" --mtp "$MTP" --toks "$TOKS" --ctx "${CTX:-32768}" --rounds "${ROUNDS:-5}" --f-long "${F_LONG-16000}" --long "$LONG" --m-long "${M_LONG-8000}" --prof-keys "${PROF_KEYS:-new,old}" --phases "$PHASES" --a-only "${A_ONLY:-}" | tee "$OUT/tune_check.txt"
   rc_stage tune_check $?   # read right after the pipeline (an earlier version read the status of a [ test here)
 fi
 journalctl -k --since "@$journal_since" --no-pager 2>/dev/null | grep -i xid | head -5 | sed 's/^/XID: /'
@@ -76,8 +76,8 @@ journalctl -k --since "@$journal_since" --no-pager 2>/dev/null | grep -i xid | h
 echo; echo "================ SUMMARY ($OUT)"
 echo "-- occupancy (hot kernels)"; grep -E '^k_' "$OUT/audit.txt" | sed 's/^/  /'
 [ -f "$OUT/sass_mix.txt" ] && { echo "-- SASS mix"; grep -E '^k_q2c3_set |^k_q2g16w4_set|^k_q2g32|^k_q2g16w8|^k_attn_(split|fl)' "$OUT/sass_mix.txt" | sed 's/^/  /'; }
-[ -f "$OUT/tune_test.txt" ] && { echo "-- tune_test"; grep -E 'attention|prep|DeltaNet|TUNE KERNEL' "$OUT/tune_test.txt" | sed 's/^/  /' | head -40; }
-[ -f "$OUT/q2_bench.txt" ] && { echo "-- q2_bench sweep"; grep -E '^[a-z].*\.weight|k_q2c3_(r4|set)|k_q2g16w4_set|k_q2g16w8r1|k_q2g32|lb3|ALL OK|FAIL' "$OUT/q2_bench.txt" | sed 's/^/  /'; }
+[ -f "$OUT/tune_test.txt" ] && { echo "-- tune_test"; grep -E 'attention|prep|DeltaNet|coarse|TUNE KERNEL' "$OUT/tune_test.txt" | sed 's/^/  /' | head -40; }
+[ -f "$OUT/q2_bench.txt" ] && { echo "-- q2_bench sweep"; grep -E '^[a-z].*\.weight|k_q2c3_(r4|set)|k_q2g16w4_set|k_q2g16w8r1|k_q2g32|lb3|COARSE|coarse|ALL OK|FAIL' "$OUT/q2_bench.txt" | sed 's/^/  /'; }
 [ -f "$OUT/tune_check.txt" ] && { echo "-- tune_check"; grep -E '^RESULT|^  engine: \[prof\] (decode|prefill)|FAIL|TUNE CHECK' "$OUT/tune_check.txt" | sed 's/^/  /'; }
 echo "-- stages: ${STAGES[*]}"
 case "${STAGES[*]}" in *FAIL*) echo "RESULT: FAIL (see stages)"; exit 1;; *) echo "RESULT: DONE";; esac

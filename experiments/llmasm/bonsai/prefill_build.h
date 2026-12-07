@@ -40,6 +40,10 @@ typedef struct {
     int att_ver;                                       // 2: k_attn_fl64[_h] (tiled, K/V read once per pass); 3: k_attn_fl64v[_h] (same, V via shared memory); else k_attn_split[_h]
     u64 kv_bt, kv_blk;                                 // != 0: paged K/V (multi_agent.h BONSAI_AGENT_PAGED): the sequence's block table
                                                        // (32-position blocks, kv_blk rows each); kcs / vcs = this layer's K / V in block 0
+    int pf_scale;                                      // LOSSY toggle BONSAI_PF_SCALE (tune thread 2026-12-07): 0 / 32 = one activation scale per
+                                                       // 32 (default); 64 / 4096 = per 64 / per 4096-chunk (k_prep_cols3c*), and the GEMM sums 64
+                                                       // weights per scale (k_q2g16w4c) unless pf_scale_gemm32
+    int pf_scale_gemm32;                               // 1: coarse scales but the per-32 GEMM (isolates the quantization change from the GEMM's order)
     int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused
                                                        // prefill + decode passes: each column's result does not depend on T)
 } pf_ctx_t;
@@ -67,7 +71,9 @@ static int pf_launch(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p)
 }
 // prep of T columns of width n (stride in floats between columns), optional RMSNorm weight w (then
 // hn_out gets the normed values), optional swiglu over [gate | up]
+static int pf_coarse;   // the last pf_prep wrote coarse (>= 64) activation scales: k_q2g16w4c may consume them
 static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu) {
+    pf_coarse = 0;
     u32 u = c->HB ? c->HB : 32, ch = 0;
     for (u32 k = u; k <= 4096 && k <= n; k += u) if (n % k == 0) ch = k;
     if (!ch) DIE("prefill prep for width %u", n);
@@ -75,7 +81,9 @@ static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_
     P_u64(&p, w ? hn_out : 0); P_u32(&p, n); P_u32(&p, ch); P_u32(&p, c->HB); P_f32(&p, c->eps); P_u32(&p, swiglu);
     if (w && ch != n) return pf_launch("k_prep_cols_n", n / ch, T, 1024, 0, &p);   // RMSNorm wider than one chunk (27B: D 5120)
     if (c->prep_ver != 2 && c->HB == 4096 && ch == 4096) {   // 64 x 64 FWHT version (prefill_kernels.cuh)
-        P_u32(&p, 1); return pf_launch("k_prep_cols3", n / ch, T, 1024, 0, &p);
+        P_u32(&p, 1);
+        if (c->pf_scale == 64 || c->pf_scale == 4096) { pf_coarse = 1; return pf_launch(c->pf_scale == 64 ? "k_prep_cols3c64" : "k_prep_cols3c4k", n / ch, T, 1024, 0, &p); }
+        return pf_launch("k_prep_cols3", n / ch, T, 1024, 0, &p);
     }
     u32 g = opt_prep2_g(ch, c->HB);
     if (g && c->prep_g) { u32 R = c->HB / 64; if (R % c->prep_g || (ch / c->prep_g) % 32) DIE("prefill prep: G %d", c->prep_g); g = c->prep_g; }
@@ -100,6 +108,7 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (c->g16 && c->wr != 4) DIE("prefill GEMM: g16 needs wr 4");
     if (c->g16) T = 16;   // (T only picks the kernel below; the launch passes the real column count)
     if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
+    if (T > 8 && c->wr == 4 && pf_coarse && !c->pf_scale_gemm32) return pf_launch(add ? "k_q2g16w4c_add" : "k_q2g16w4c_set", (m->rows + 255) / 256, 1, 256, 0, &p);
     if (T > 8 && c->wr == 4) return pf_launch(add ? "k_q2g16w4_add" : "k_q2g16w4_set", (m->rows + 255) / 256, 1, 256, 0, &p);
     return pf_launch(T > 8 ? (add ? "k_q2g16_add" : "k_q2g16_set") : (add ? "k_q2g8_add" : "k_q2g8_set"), (m->rows + 63) / 64, 1, 256, 0, &p);
 }

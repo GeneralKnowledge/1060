@@ -989,8 +989,10 @@ int main(int argc, char **argv) {
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", 0), .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
+        if (PC.pf_scale && PC.pf_scale != 32)
+            fprintf(stderr, "[serve] LOSSY: prefill activation scale per %d (BONSAI_PF_SCALE), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = Z(sz[0]); PC.hn = Z(sz[1]); PC.xq = Z(sz[2]); PC.xf = Z(sz[3]); PC.big = Z(sz[4]);

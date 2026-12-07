@@ -6,6 +6,7 @@
 //   2. decode prep: k_prep_cols3 vs k_prep_cols (int8 codes may differ by one where rounding ties move)
 //   3. fused conv + DeltaNet (k_cdelta_cols) vs k_conv_cols + k_delta_cols: outputs and every state slot
 //      written must be bit-identical
+//   5. coarse-scale prefill prep (BONSAI_PF_SCALE 64 / 4096, lossy) vs k_prep_cols3: shared scales, sums, half-step bounds
 //   4. prefill DeltaNet v4 (k_delta_pre4 + k_delta_pf4) vs k_delta_pf2: bit-identical outputs and state; time of v2 / v3 / v4
 // Usage: tune_test bonsai_kernels.cubin   (REPS=n timing repeats, default 20)
 #include "../pascal/nvp.h"
@@ -298,6 +299,58 @@ static int test_delta_pf(int reps) {
     return ok;
 }
 
+// ---- 5. coarse-scale prefill prep (lossy toggle BONSAI_PF_SCALE): k_prep_cols3c64 / c4k vs k_prep_cols3 on the same input:
+// the group shares d (pair / whole chunk), d = the group's largest per-32 d, xf.y = d * sum of the group-32's codes, and every
+// dequantized value within half a step of each path's of the per-32 path's value
+static int test_prep_coarse(void) {
+    int ok = 1;
+    const u32 T = 3, n = 4096;
+    float *signs = malloc(n * 4); for (u32 i = 0; i < n; i++) signs[i] = frand() > 0 ? 1.f : -1.f;
+    float *w = malloc(n * 4); for (u32 i = 0; i < n; i++) w[i] = 1.f + frand();
+    u64 sg = upf(signs, n), wv = upf(w, n);
+    float *x = malloc((u64)T * n * 4); fill(x, (u64)T * n, 3.f);
+    for (u64 i = 0; i < (u64)T * n; i += 97) x[i] *= 20.f;   // outliers, so group maxima differ
+    u64 xv = upf(x, (u64)T * n), xq = galloc((u64)T * n), xf = galloc((u64)T * n / 32 * 8), hn = galloc((u64)T * n * 4);
+    int8_t *q[3]; float *f[3]; double tt[3];
+    const char *ks[3] = {"k_prep_cols3", "k_prep_cols3c64", "k_prep_cols3c4k"};
+    for (int v = 0; v < 3; v++) {
+        q[v] = malloc((u64)T * n); f[v] = malloc((u64)T * n / 4);
+        params_t p = {0}; P_u64(&p, xv); P_u32(&p, n); P_u64(&p, wv); P_u64(&p, sg); P_u64(&p, xq); P_u64(&p, xf);
+        P_u64(&p, hn); P_u32(&p, n); P_u32(&p, 4096); P_u32(&p, 4096); P_f32(&p, 1e-6f); P_u32(&p, 0); P_u32(&p, 1);
+        L(ks[v], n / 4096, T, 1024, &p); run_now(10.0);
+        for (int r = 0; r < 20; r++) L(ks[v], n / 4096, T, 1024, &p);
+        double t0 = now_s(); run_now(10.0); tt[v] = (now_s() - t0) / 20;
+        get(q[v], xq, (u64)T * n); get(f[v], xf, (u64)T * n / 32 * 8);
+    }
+    for (int v = 1; v < 3; v++) {
+        u32 G = v == 1 ? 64 : 4096; u64 bad_d = 0, bad_y = 0, bad_v = 0; double rms32 = 0, rmsc = 0, rmsx = 0;
+        for (u32 c = 0; c < T; c++) for (u32 b = 0; b < n / 32; b++) {
+            u64 fb = ((u64)c * (n / 32) + b) * 2, g0 = ((u64)c * (n / 32) + b / (G / 32) * (G / 32)) * 2;
+            float d = f[v][fb], d32 = f[0][fb];
+            float dmax = 0; for (u32 k = 0; k < G / 32; k++) dmax = fmaxf(dmax, f[0][g0 + 2 * k]);
+            if (d != f[v][g0] || fabsf(d - dmax) > 1e-6f * dmax) bad_d++;
+            long sq = 0;
+            for (u32 i = 0; i < 32; i++) {
+                u64 e = (u64)b * 32 + i, idx = (u64)c * n + (e & ~15ull) + (e & 3) * 4 + ((e & 15) >> 2);
+                sq += q[v][idx];
+                double a = (double)d * q[v][idx], a32 = (double)d32 * q[0][idx];
+                if (fabs(a - a32) > 0.5 * (d + d32) * 1.001 + 1e-6) bad_v++;
+                rmsx += a32 * a32; rmsc += (a - a32) * (a - a32); rms32 += 0.25 * d32 * d32 / 3.0;   // per-32 step^2 / 12
+            }
+            if (fabsf(f[v][fb + 1] - d * (float)sq) > 1e-5f * (fabsf(d * (float)sq) + d)) bad_y++;
+        }
+        int good = !bad_d && !bad_y && !bad_v;
+        ok &= good;
+        printf("%s coarse prep per %u (%s): shared scale wrong %llu, xf.y wrong %llu, values off by more than half a step %llu; RMS change vs per-32 %.2e "
+               "of RMS %.2e; time %.1f us vs k_prep_cols3 %.1f us\n", good ? "PASS" : "FAIL", G, ks[v], (unsigned long long)bad_d, (unsigned long long)bad_y,
+               (unsigned long long)bad_v, sqrt(rmsc / ((double)T * n)), sqrt(rmsx / ((double)T * n)), tt[v] * 1e6, tt[0] * 1e6);
+        (void)rms32;
+    }
+    for (int v = 0; v < 3; v++) { free(q[v]); free(f[v]); }
+    free(signs); free(w); free(x);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: %s bonsai_kernels.cubin\n", argv[0]); return 2; }
     int reps = getenv("REPS") ? atoi(getenv("REPS")) : 20;
@@ -317,6 +370,7 @@ int main(int argc, char **argv) {
     if (!getenv("SKIP_DELTA")) ok &= test_cdelta();
     if (!getenv("SKIP_DPF")) ok &= test_delta_pf(reps);
     if (!getenv("SKIP_PREP")) ok &= test_prep();
+    if (!getenv("SKIP_COARSE")) ok &= test_prep_coarse();
     if (!getenv("SKIP_ATT")) ok &= test_attention(reps);
     printf("%s\n", ok ? "TUNE KERNEL TESTS: ALL PASS" : "TUNE KERNEL TESTS: SOME FAILED");
     return ok ? 0 : 1;

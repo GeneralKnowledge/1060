@@ -12,7 +12,9 @@ Toggles (bonsai_serve.c, old path kept):
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
 B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
 C profiles (PROF after 2K and 8K prompts, new and old),
-D prefill DeltaNet v4 (default) vs v2 (BONSAI_PF_DELTA=2, bit-identical by construction): TTFT A/B.
+D prefill DeltaNet v4 (default) vs v2 (BONSAI_PF_DELTA=2, bit-identical by construction): TTFT A/B,
+S LOSSY prefill activation scale per 64 (BONSAI_PF_SCALE=64) vs per 32: TTFT A/B,
+F fidelity of coarser prefill scales: next-token logits after prompts vs the default and vs the one-token path.
 """
 import argparse
 import os
@@ -137,6 +139,58 @@ def ab_rounds(a, cfg, lens, prompts, P, summary, label=""):
         print("RESULT " + line, flush=True); summary.append(line)
 
 
+def fidelity(a, suite, LP, summary):
+    """phase F: how far coarser prefill activation scales move the next-token distribution at the end of a prompt.
+    Every probe is a cold prompt; the top-64 logits after it are compared between configurations. Yardstick: the
+    one-token path (BONSAI_PREFILL=0, the decode kernels with per-32 scales, no GEMM) against the default batched
+    prefill, a difference already accepted (near-ties) when batched prefill became the default."""
+    import math
+    probes = [(nm, t) for nm, t in suite if len(t) <= 9000]
+    probes += [(f"2K prefix {k}", LP[:k]) for k in (512, 1024, 1536)]
+    big = [(f"notes {n}", notes_prompt(a.model, n)) for n in (int(x) for x in a.f_long.split(",") if x.strip())]
+    cfgs = [("default (per 32)", NEW, True), ("one-token path (PREFILL=0)", dict(NEW, BONSAI_PREFILL="0"), False),
+            ("scale per 64", dict(NEW, BONSAI_PF_SCALE="64"), True), ("scale per 64, per-32 GEMM", dict(NEW, BONSAI_PF_SCALE="64", BONSAI_PF_SCALE_GEMM32="1"), True),
+            ("scale per 4096 (reference only)", dict(NEW, BONSAI_PF_SCALE="4096"), True)]
+    print(f"== F. fidelity: {len(probes)} prompts (+ {len(big)} long, batched configurations only), top-64 next-token logits per configuration", flush=True)
+    got = {}
+    for label, env, do_big in cfgs:
+        def run(label=label, env=env, do_big=do_big):
+            e = eng(a, env)
+            for nm, t in probes + (big if do_big else []):
+                CUR["what"] = f"fidelity {label}: {nm} ({len(t)} tokens)"
+                got[(label, nm)] = sc.probe(e, t)
+            quit_(e)
+        guard(f"fidelity {label}", run)
+
+    def cmp(ca, cb):   # KL(a || b) over a's top-64 (both renormalised there), top-1 same, largest |logit diff| over a's top 16
+        ids = sorted(ca, key=lambda i: -ca[i])
+        lo = min(cb.values())
+        la = [ca[i] for i in ids]; lb = [cb.get(i, lo) for i in ids]
+        ma, mb = max(la), max(lb)
+        pa = [math.exp(x - ma) for x in la]; pb = [math.exp(x - mb) for x in lb]
+        za, zb = sum(pa), sum(pb)
+        kl = sum(p / za * (math.log(p / za) - math.log(max(q / zb, 1e-30))) for p, q in zip(pa, pb))
+        top_a = ids[0]; top_b = max(cb, key=lambda i: cb[i])
+        dmax = max(abs(ca[i] - cb[i]) for i in ids[:16] if i in cb) if any(i in cb for i in ids[:16]) else float("nan")
+        gap = la[0] - la[1]
+        return kl, top_a == top_b, dmax, gap
+
+    names = [nm for nm, _ in probes]
+    for ref in ("default (per 32)", "one-token path (PREFILL=0)"):
+        for label, _, do_big in cfgs:
+            if label == ref: continue
+            nms = names + ([nm for nm, _ in big] if do_big and ref.startswith("default") else [])
+            rows = [(nm, cmp(got[(ref, nm)], got[(label, nm)])) for nm in nms if (ref, nm) in got and (label, nm) in got]
+            if not rows: continue
+            for nm, (kl, same, dm, gap) in rows:
+                print(f"INFO FIDELITY {label} vs {ref}: {nm}: KL {kl:.2e}, top-1 {'same' if same else 'DIFFERENT'} (ref gap {gap:.3f}), max |logit diff| top-16 {dm:.3f}", flush=True)
+            kls = sorted(r[1][0] for r in rows); dms = sorted(r[1][2] for r in rows)
+            nsame = sum(r[1][1] for r in rows)
+            line = (f"FIDELITY {label} vs {ref}: {len(rows)} prompts, top-1 same {nsame}/{len(rows)}, KL median {statistics.median(kls):.2e} "
+                    f"max {kls[-1]:.2e}, max |logit diff| median {statistics.median(dms):.3f} max {dms[-1]:.3f}")
+            print("RESULT " + line, flush=True); summary.append(line)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -151,6 +205,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
     ap.add_argument("--prof-keys", default="new,old", help="phase C: which paths to profile (new, old)")
     ap.add_argument("--m-long", default="8000", help="phase M: prompt lengths besides 2048 (comma list, empty = 2K only)")
+    ap.add_argument("--f-long", default="16000", help="phase F: long prompts probed with the batched configurations only")
     ap.add_argument("--long-rounds", type=int, default=3, help="rounds for prompts >= 24K tokens (each ~6 min per round)")
     a = ap.parse_args()
     P = [int(x) for x in a.toks.split(",")]
@@ -171,6 +226,7 @@ def main():
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
         cfgs.append(("prefill DeltaNet v2 (PF_DELTA=2, on defaults)", dict(NEW, BONSAI_PF_DELTA="2"), "new"))   # bit-identical by construction
+        cfgs.append(("LOSSY prefill activation scale per 64 (PF_SCALE=64, on defaults)", dict(NEW, BONSAI_PF_SCALE="64"), "new"))   # output changes on purpose
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -298,6 +354,17 @@ def main():
             dprompts[n] = notes_prompt(a.model, n)
         print(f"== D. prefill DeltaNet v4 vs v2, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
         ab_rounds(a, {"old": dict(NEW, BONSAI_PF_DELTA="2"), "new": NEW}, dlens, dprompts, P, summary, label="prefill DeltaNet v4: ")
+
+    if "S" in a.phases:   # LOSSY prefill activation scales per 64 (k_prep_cols3c64 + k_q2g16w4c) vs defaults: TTFT
+        slens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
+        sprompts = {2048: LP}
+        for n in slens[1:]:
+            sprompts[n] = notes_prompt(a.model, n)
+        print(f"== S. prefill activation scale per 64 vs per 32, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
+        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_SCALE="64")}, slens, sprompts, P, summary, label="prefill scale 64: ")
+
+    if "F" in a.phases:
+        fidelity(a, suite, LP, summary)
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

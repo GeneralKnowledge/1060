@@ -330,7 +330,7 @@ int main(int argc, char **argv) {
             .kc = kc, .vc = vc, .kv_layer_bytes = kvl, .out_norm = out_norm, .hout = 0, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .nogemm = getenv("BONSAI_PF_NOGEMM") != NULL,
             .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", 0), .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // WR 4 / prep G 1: 2026-12-06 A/B -86 / -84 ms of 1086
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         nvp_vram_tag("prefill bufs");
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);

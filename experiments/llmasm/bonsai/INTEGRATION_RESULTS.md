@@ -1,0 +1,78 @@
+# Integration results, 2026-12-06/07 (PR #28, branch claude/project-thread-gkdu7e)
+
+GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer), unless stated.
+Full logs stay on the laptop; the run directories are given for each table. These numbers were relayed from the laptop
+runs; the tables below copy them, nothing here is estimated unless marked **projected**.
+
+## 1. The 9B table: fork vs ours (run_table.sh at ad574a3, `table_runs/20261206T2357Z`, 20 min, RESULT PASS, 0 Xid)
+
+Same client-side measurement for both servers (`table_bench.py`): 4 chat prompts, greedy, thinking off, 256 tokens,
+3 interleaved rounds (order rotated), median of round medians. Fork = PrismML fork llama-server build
+`prism-d7b289683`, `-ngl 99 -fa 1`. Ours = `serve.py --profile off`, ctx 8192 for decode rows.
+
+| Row | Total tok/s | Per conversation tok/s | Measured where |
+|---|---|---|---|
+| Prism fork (llama.cpp), plain | 31.5 | 31.5 | HTTP |
+| Fork + MTP, 1 draft | 57.9 | 57.9 | HTTP |
+| Fork + MTP, 2 drafts (daily setup) | 67.7 | 67.7 | HTTP |
+| Fork, 4 parallel slots, 3 / 4 conversations | 63.1 / 64.9 | 21.3 / 16.3 | HTTP |
+| Our engine, plain decode | 56.3 | 56.3 | HTTP |
+| Our server, MTP 1 draft (4-bit MTP layer) | **77.9** | 77.9 | HTTP |
+| Our server, MTP 2 drafts | 76.5 | 76.5 | HTTP |
+| Throughput mode, 2 / 3 / 4 agents (stage 1, before the agent table) | 87.8 / 98.7 / 98.4 | 46.6 / 35.4 / 25.9 | HTTP |
+
+| Time to first token (fresh prompt, max_tokens 1) | Fork | Ours (MTP 1 draft) |
+|---|---|---|
+| ~232 tokens (median of 9) | 0.88 s (fork + MTP: 0.95 s) | 0.87 s (plain: 0.82 s) |
+| ~30K tokens (one sample each, ctx 32768) | **131.6 s** | 148.5 s |
+
+Output identity (greedy): ours MTP 1 and 2 drafts = ours plain 12/12 texts. Fork MTP = fork plain only 3/12.
+Throughput-mode agents vs ours plain: 2 of the 4 prompts differ, at the same characters (51, 618) at every
+concurrency including 1 agent, so deterministic, not a concurrency effect. **Open: not yet classified as near-tie or
+genuine.** `agent_split_probe.py` (top-64 logits of both engines at the first split, serve_check near-tie rule) is in
+the next laptop bundle; until its result is recorded here, this item stays open. Rule: exact is the goal, a near-tie
+(both top-2 gaps < 0.1 nats, logits within 0.1, picks in each other's top 2) is accepted, a genuine split is a failure.
+
+30K note: our 148.5 s matches the earlier 147.8 s. The earlier llama-server 204 s (run_serve.sh) was a different
+binary and flag set (no `-fa`); with the fork build and flash attention the fork is 13% faster than us at 30K.
+Work on it: `prefill_profile.py` (next bundle) measures where the 30K prompt's time goes.
+
+## 2. 8 and 16 agents (run_night.sh at bbde8c8, `night_runs/20261207T0018Z`, part "scale", RESULT PASS, 0 Xid)
+
+Agent table (one launch per pass for the per-agent kernels) + GEMM trunk above 4 agents (jwfxb5 6c428c1).
+Measured by `scale_bench.py` against the engine (not through the HTTP server, unlike the table above).
+
+| Agents | Decode tok/s total | Per conversation | Notes |
+|---|---|---|---|
+| 1 (default policy) | 55 | 55 | |
+| 8 (default policy) | **170** | ~21 | was **projected** 130-140 |
+| 8 (uniform 16-column GEMM reference) | 146 | ~18 | same kernels for every pass width |
+| 16 x 4K context | **207** | ~13 | 77 ms per lockstep pass; was **projected** ~170 |
+| 16, staggered joins with long prompts | 46 (incl. prompt processing) | | joiners' TTFT 14-20 s; running agents slow while a joiner prefills |
+
+Takeaway: decode scales to 207 tok/s on one 1060, but heavy joining traffic is limited by prompt processing that
+stalls the lockstep passes (chunked prefill alongside decode is the next lever).
+
+## 3. Other parts of the night bundle (same run)
+
+- **4-bit MTP layer (tune run 8, PHASES=Q, M_LONG=8000):** decode 1.077x short prompts, 1.111x after 8K, TTFT 1.016x
+  vs the Q8 layer. Stays default.
+- **Multi-agent server, stage 1 (serve.py --agents 4 vs the default server):** PASS; 4 together = each alone;
+  93 tok/s wall; answers vs default server 14 exact / 2 differ (prompt B1 at char 51, the same split as section 1).
+- **27B (PTQ1_0) server (run_serve27.sh, STAGES ref serve serve2):** A/B identical, decode 16.7 tok/s, prompt-reuse
+  TTFT 635 ms, peak VRAM 5895 / 6144 MiB.
+- **Autotune (QUICK):** throughput stage picks 3 agents x 28416 context = 115.2 tok/s, ids exact; BONSAI_ND=1 +11.9%.
+  **Bug:** the profile's ctx came out 32768 instead of 65280/65536. Cause: the engine-cap probe (`999999`) was
+  below the new 4095*256 cap, so it was accepted, the cap read failed and the fit fell back to 32768. Fixed in
+  73ede13 (probe 99999999). **Not validated yet:** the next bundle's autotune part runs with `--max-ctx 65536 --fill
+  65536` and `autotune_verify.py` checks selected = 65536, full-context fill, saved profile = this run, and a fresh
+  `serve.py --profile auto` starting its engine at that ctx and answering.
+
+## 4. Still open
+
+| Item | Where it is checked |
+|---|---|
+| Agent-vs-default splits: near-tie or genuine | next bundle, part "probe" |
+| Autotune 65K context restored and used | next bundle, part "autotune" (+ autotune_verify.py) |
+| Where 30K prompt time goes | next bundle, part "profile" |
+| BONSAI_PREP_CHAIN, paged K/V for agents, 27B MTP (opt-in toggles) | next bundle, parts "prepchain", "paged", "mtp27" |

@@ -7,7 +7,8 @@
 #   tune      run_tune.sh SKIP_TEST=1 SKIP_Q2=1 PHASES=Q M_LONG=8000: Q4 MTP confirmation             (~12-15 min)
 #   stage1    run_multi.sh step 5 only: serve.py --agents 4 vs the default server                      (~20-25 min)
 #             (its step 2, multi_bench at 4 agents, is the same as scale's step 2, so it is skipped here)
-#   autotune  run_autotune.sh QUICK=1 EXTRA="--max-ctx 65536"                                           (~15 min)
+#   autotune  run_autotune.sh QUICK=1 EXTRA="--max-ctx 65536 --fill 65536" (fit check fills the whole context),
+#             then autotune_verify.py: selected = 65536, filled, saved profile = this run, serve.py uses it  (~25-30 min)
 # More parts (PARTS="probe profile autotune prepchain paged mtp27" = the 2026-12-07 follow-up bundle):
 #   probe     agent_split_probe.py: agent vs default greedy splits on the table prompts, near-tie or genuine   (~6 min)
 #   profile   prefill_profile.py: TTFT 2K-30K + per-kernel prefill pass profile at each depth (ours-nd1)       (~8 min)
@@ -61,7 +62,10 @@ for p in $PARTS; do
     27b)      part 27b 25 env -u MODEL STAGES="ref serve serve2" ${MODEL27:+MODEL="$MODEL27"} bash ./run_serve27.sh ;;
     tune)     part tune 30 env SKIP_TEST=1 SKIP_Q2=1 PHASES=Q M_LONG=8000 bash ./run_tune.sh ;;
     stage1)   part stage1 40 env FROM_STEP=3 SKIP_CAPACITY=1 SKIP_WIDTH=1 bash ./run_multi.sh ;;
-    autotune) part autotune 30 env QUICK=1 EXTRA="--max-ctx 65536" bash ./run_autotune.sh ;;
+    autotune) part autotune 50 bash -c 'QUICK=1 EXTRA="--max-ctx 65536 --fill 65536" ./run_autotune.sh; d=$(ls -td autotune_runs/*/ | head -1);
+                 echo "== verify the 65536 context: selected, filled, saved, used by serve.py ($d)";
+                 python3 ./autotune_verify.py --run "$d" --want 65536 --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" \
+                     --mtp "${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}"' ;;
     probe)    part probe 20 python3 ./agent_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     profile)  part profile 25 python3 ./prefill_profile.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" \
                  --mtp "${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}" ;;
@@ -81,7 +85,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- 27b";      grep -E "RESULT|exact|near-tie|genuine|tok/s|TTFT|peak VRAM|FAIL|max_ctx auto" "$OUT/27b.log" 2>/dev/null | tail -25
   echo; echo "-- tune";     grep -E "^RESULT|STAGE|exact|ACCEPT|1\.[0-9]+x|0\.[0-9]+x|FAIL" "$OUT/tune.log" 2>/dev/null | tail -20
   echo; echo "-- stage1";   grep -E "^(RESULT|PASS|FAIL|INFO)|tok/s" "$OUT/stage1.log" 2>/dev/null | tail -30
-  echo; echo "-- autotune"; grep -E "RESULT|->|profile|ctx|tok/s|NEW KNOB" "$OUT/autotune.log" 2>/dev/null | tail -20
+  echo; echo "-- autotune"; grep -E "RESULT|->|profile|ctx|tok/s|NEW KNOB|^CHECK" "$OUT/autotune.log" 2>/dev/null | tail -30
   echo; echo "-- probe";    grep -E "^(INFO|SPLIT|RESULT|FAIL)|template" "$OUT/probe.log" 2>/dev/null | tail -20
   echo; echo "-- profile";  grep -E "^(INFO|PROFILE|RESULT|FAIL|WARN)" "$OUT/profile.log" 2>/dev/null | tail -45
   echo; echo "-- prepchain"; grep -E "^RESULT|STAGE|exact|near-tie|genuine|prep chain|[01]\.[0-9]+x|FAIL|SUMMARY" "$OUT/prepchain.log" 2>/dev/null | tail -25

@@ -145,6 +145,7 @@ class Eng(mb.Agents):
             fmt = lambda v: f"{statistics.mean(v):.1f}" if v else "-"
             print(f"    join agent {ag} ({len(mb.TOKS[pi])}-token prompt): TTFT {rec[ag]['ttft']:.0f} ms; running agents' decode "
                   f"{fmt(bef)} tok/s before, {fmt(dur)} while it prefilled", flush=True)
+        self.last = dict(times=times, started=started, wall=wall, t0=T0, rec=rec)   # for join_bench
         return {pi: ids[ag] for ag, pi, _ in jobs}, rec
 
 

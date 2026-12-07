@@ -49,6 +49,8 @@
 // Env: BONSAI_AGENTS 1..16, BONSAI_AGENT_CTX (8192), BONSAI_PREFIX_SLOTS (1) / BONSAI_PREFIX_CTX (4096),
 // BONSAI_AGENT_CKPT (1: a turn-boundary checkpoint slot per agent, ~50 MB each; 0 off), BONSAI_AGENT_PICK_MS (100),
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
+// BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
+// BONSAI_AGENT_FIFO (0; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
 // BONSAI_AGENT_FUSE (0; 1 = a joining agent's prompt shares the generating agents' passes: chunks of 16 - w
 // prompt tokens in the same 16-column GEMM pass; command AFUSE [0|1] -> "OK fuse on passes tokens ms"),
 // BONSAI_AGENT_PAGED (0; 1 = paged K/V: 32-position blocks from one pool, reserved per request, shared prefix blocks,
@@ -127,6 +129,12 @@ static u64 PG_KC[64], PG_VC[64], pg_clock; static u64 pg_reclaimed;
 // 8-column GEMM up to 8) their columns move to the 16-column GEMM during a join: near-tie splits possible, as
 // that policy already has between agent counts. Built just before it runs (the combinations of width, chunk
 // and agent are too many to prebuild), in the pushbuffer / QMD room after the static segments.
+// prefill chunks (BONSAI_AGENT_CHUNK, command ACHUNK n [each|fifo]): prompt tokens a joining agent gets per
+// main-loop iteration (a multiple of PF: n / PF prefill passes back to back), with one lockstep pass of the
+// generating agents between chunks. each (default): every joining agent gets a chunk per iteration; fifo: only
+// the one that waited longest (decode priority). 16 + each = the behaviour without this setting. Only the
+// scheduling changes, not which positions a prefill pass covers, so ids are the same.
+static u32 MA_CHUNK = 16; static int MA_FIFO;
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
 static u32 ma_cslots_n(void) { return MA_RING == 1 ? 2 : NRING; }
@@ -606,6 +614,11 @@ static void ma_command(char *ln) {
         char *q = ln + 6; int n = strtol(q, &q, 10), pd = strtol(q, &q, 10);
         MA_GEMM_MIN = n < 1 ? 1 : n; MA_GEMM_PAD = ma_pad(pd);
         printf("OK GEMM decode from %d agents, at least %d columns\n", MA_GEMM_MIN, MA_GEMM_PAD); fflush(stdout);
+    } else if (!strncmp(ln, "ACHUNK", 6)) {   // ACHUNK n [each|fifo]: prompt tokens per joining agent per iteration
+        char *q = ln + 6; long n = strtol(q, &q, 10); while (*q == ' ') q++;
+        if (n > 0 && PF && n % PF == 0) MA_CHUNK = n; else if (n) printf("ERR ACHUNK: a multiple of %u\n", PF);
+        if (!strncmp(q, "fifo", 4)) MA_FIFO = 1; else if (!strncmp(q, "each", 4)) MA_FIFO = 0;
+        printf("OK chunk %u %s\n", MA_CHUNK, MA_FIFO ? "fifo" : "each"); fflush(stdout);
     } else if (!strncmp(ln, "AFUSE", 5)) {   // AFUSE [0|1]: fused prefill + decode passes off / on; "OK fuse on passes tokens ms"
         int v = ln[5] ? atoi(ln + 5) : -1;
         if (v == 0 || v == 1) { if (v && !DYN_QP) printf("ERR fused passes unavailable\n"); else MA_FUSE = v; }
@@ -727,6 +740,8 @@ static int ma_main(void) {
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
+    MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 0);
+    if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
     if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     if (MA_PAGED) {
@@ -862,7 +877,12 @@ static int ma_main(void) {
             }
         }
         if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
-            for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a]) && !AG[a].wend) ma_pf_pass(&AG[a], a);
+            int pf1 = -1;   // fifo: the prompt that waited longest
+            if (MA_FIFO) for (int a = 0; a < NA; a++) if (ma_needs_pf(&AG[a]) && !AG[a].wend && (pf1 < 0 || AG[a].t0 < AG[pf1].t0)) pf1 = a;
+            for (int a = 0; a < NA; a++) {
+                if (MA_FIFO && a != pf1) continue;
+                for (u32 k = 0; k < MA_CHUNK / (PF ? PF : 1) && ma_needs_pf(&AG[a]) && !AG[a].wend; k++) ma_pf_pass(&AG[a], a);
+            }
             w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
         }
         if (!w) continue;

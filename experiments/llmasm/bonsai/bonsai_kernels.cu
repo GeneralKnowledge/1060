@@ -152,8 +152,9 @@ GEMV_Q2(k_q2_add_r1, 1, 1)   // 1.6 waves of 256 CTAs; fewer rows per warp = mor
         for (int c = 0; c < NC; c++) { \
             const int4 *xq = (const int4 *)(xq8 + (size_t)c * K); \
             const float2 *f = xf + (size_t)c * (K / 32); \
-            int4 x0 = xq[b * 4], x1 = xq[b * 4 + 1], x2 = xq[b * 4 + 2], x3 = xq[b * 4 + 3]; \
-            float2 f0 = f[b * 2], f1 = f[b * 2 + 1]; \
+            int4 x0 = WAIT ? __ldcg(xq + b * 4) : xq[b * 4], x1 = WAIT ? __ldcg(xq + b * 4 + 1) : xq[b * 4 + 1], \
+                 x2 = WAIT ? __ldcg(xq + b * 4 + 2) : xq[b * 4 + 2], x3 = WAIT ? __ldcg(xq + b * 4 + 3) : xq[b * 4 + 3]; \
+            float2 f0 = WAIT ? __ldcg(f + b * 2) : f[b * 2], f1 = WAIT ? __ldcg(f + b * 2 + 1) : f[b * 2 + 1]; \
             _Pragma("unroll") \
             for (int r = 0; r < R; r++) { \
                 int s0 = dot16(w[r].y, x1, dot16(w[r].x, x0, 0)); \
@@ -163,13 +164,33 @@ GEMV_Q2(k_q2_add_r1, 1, 1)   // 1.6 waves of 256 CTAs; fewer rows per warp = mor
         }
 // UNR (tune thread, decode GEMV audit): 0 = the compiler's choice of unrolling for the block loop (the
 // default), 1 / 2 = #pragma unroll 1 / 2 there (measured statically: more registers, not fewer; unused).
-template <int R, int NC, int MODE, bool HM = false, int UNR = 0>
+// WAIT (tune thread, BONSAI_PREP_CHAIN): the launch follows its prep kernel with no WAIT_FOR_IDLE between them.
+// Each warp first prefetches its rows' weights into L2, then the CTA waits for the prep CTAs' flags
+// (wf[i] == *epoch, i < nw; see k_prep_cols3_sig) and reads the activations past L1 (ld.global.cg).
+// Arithmetic unchanged, so y is bit-identical to the plain kernel.
+template <int R, int NC, int MODE, bool HM = false, int UNR = 0, bool WAIT = false>
 __device__ __forceinline__ void gemv_q2_cols(const uint4 *qs, const __half *d, const int8_t *xq8, const float2 *xf,
-                                             float *y, int rows, int K, int split = 0, int tail0 = 0) {
+                                             float *y, int rows, int K, int split = 0, int tail0 = 0,
+                                             const unsigned *epoch = nullptr, const unsigned *wf = nullptr, int nw = 0) {
     int row0 = (blockIdx.x * 4 + (threadIdx.x >> 5)) * R;
     int lane = threadIdx.x & 31;
-    if (row0 >= rows) return;
+    if (!WAIT && row0 >= rows) return;
     int nb = K / 64;
+    if (WAIT) {
+        if (row0 < rows)
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                int row = min(row0 + r, rows - 1);
+                for (int b = lane; b < nb; b += 32) asm volatile("prefetch.global.L2 [%0];" :: "l"(qs + (size_t)row * nb + b));
+            }
+        if ((int)threadIdx.x < nw) {
+            unsigned e = *(volatile const unsigned *)epoch;
+            long long t0 = clock64();   // safety: give up after ~2 s (wrong output, caught by the checks) rather than hang the GPU
+            while (*(volatile const unsigned *)(wf + threadIdx.x) != e && clock64() - t0 < 3000000000ll) { }
+        }
+        __syncthreads();
+        if (row0 >= rows) return;
+    }
     float acc[NC][R];
     #pragma unroll
     for (int c = 0; c < NC; c++)

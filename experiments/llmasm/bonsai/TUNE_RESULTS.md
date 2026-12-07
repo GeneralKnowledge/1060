@@ -14,6 +14,8 @@ Review artifact for PR #24 (merged into `claude/project-thread-09vybx`). The raw
 | 5 | 640776d, `PHASES=AH A_ONLY=hb` | build, sass, tune_check PASS | hb toggle end to end |
 | 6 | 9237a59, `PHASES=AM A_ONLY=pick` | build, sass, tune_check PASS, no faults | MTP draft head on the picked column |
 | 7 | 7ccb409, `PHASES=AQM A_ONLY='Q8\|Q4' M_LONG=8000` | tune_check PASS, no faults; q8_bench FAIL (bench bug, see below) | MTP layer mat-vecs, pick at 8K |
+| 8 | 5fa104c (night bundle), `PHASES=AP` | tune_check PASS | prep chain, activations via ld.global.cg |
+| 9 | 488a83a, `PHASES=AP` | tune_check PASS | prep chain fixed (L1 loads), with / without L2 prefetch |
 
 - **Hardware and model:** GTX 1060 Max-Q 6 GB (sm_61), driver 550.163.01, laptop on the 130 W charger.
 - **Model:** Ternary-Bonsai-2-9B Q2_0, with MTP from the PQ2_0-MTP-Q8_0 GGUF (ND 2). ctx 32768, fp16 KV.
@@ -146,6 +148,25 @@ The MTP layer (Q8_0, ~258 MB at the 9B shapes) is read twice per decode step at 
     drafts are right); the bench is fixed and re-run in run 8.
   - **Default since run 7** (keep-only-gains rule): `BONSAI_MTP_Q4=1`; `BONSAI_MTP_Q4=0` restores Q8_0. Run 8 confirms with the fixed
     unit check and an 8K A/B.
+
+## Decode prep chained into the mat-vec (runs 8-9, removed)
+
+Asked for as "fold the norm into the mat-vec". The decode prep (RMSNorm / swiglu, signs, 4096-point Hadamard, int8) needs the
+whole vector for every output, so a literal fusion would redo the transform in every 16-row mat-vec CTA. Tried instead:
+`BONSAI_PREP_CHAIN` launched the prep (`k_prep_cols3_sig`) and the mat-vec (`k_q2c*_w`) back to back without a WAIT_FOR_IDLE,
+synchronised by per-CTA epoch flags, the waiting CTAs prefetching their weights into L2. Arithmetic unchanged.
+
+| run | variant | correctness | decode short | after 2K | after 8K |
+|---|---|---|---|---|---|
+| 8 | activations via ld.global.cg | 13/13 exact | 0.749x | 0.754x | 0.783x |
+| 9 | L1 loads + L2 weight prefetch | 13/13 exact | 0.943x | 0.944x | 0.952x |
+| 9 | L1 loads, no prefetch | 13/13 exact | 1.006x | 1.005x | 1.004x |
+
+TTFT 1.000x throughout; drafts 344/554 on every path. Lessons: the mat-vecs depend on L1 hits for the activation vector (every
+CTA re-reads it per row group), and an L2 prefetch of the weights costs more than it hides. The best variant gains 0.5%, within
+noise, against a spin-wait on the GPU, so the toggle, its kernels and `nvp_no_wfi_next` were removed (keep-only-gains rule).
+The prep's share of decode is therefore not recoverable this way; a smaller Hadamard or a prep spread over more SMs would be
+the next things to try.
 
 ## Speed: single measurement (`tune_check` phase B, run 2, superseded by the table above)
 

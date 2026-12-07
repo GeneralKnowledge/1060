@@ -372,19 +372,6 @@ extern "C" __global__ void __launch_bounds__(1024) k_prep_cols3(const float *x, 
     __shared__ float red[32];
     prep_cols3_body(x, in_stride, w, signs, xq, xf, hn, n, eps, swiglu, s, red);
 }
-// BONSAI_PREP_CHAIN (tune thread): the same prep, then each CTA publishes wf[cta] = *epoch after its stores
-// (threadfence), so the following k_q2c*_w mat-vec can be launched without a WAIT_FOR_IDLE in between.
-extern "C" __global__ void __launch_bounds__(1024) k_prep_cols3_sig(const float *x, int in_stride, const float *w, const float *signs,
-        int8_t *xq, float2 *xf, float *hn, int n, int chunk, int B, float eps, int swiglu, int G, const unsigned *epoch, unsigned *wf) {
-    __shared__ float s[64 * 65];
-    __shared__ float red[32];
-    prep_cols3_body(x, in_stride, w, signs, xq, xf, hn, n, eps, swiglu, s, red);
-    __threadfence();
-    __syncthreads();
-    if (threadIdx.x == 0) *(volatile unsigned *)(wf + blockIdx.y * gridDim.x + blockIdx.x) = *(volatile const unsigned *)epoch;
-}
-// one thread: a new epoch for the chained prep -> mat-vec pairs of the segment that starts with it
-extern "C" __global__ void k_chain_epoch(unsigned *epoch) { if (threadIdx.x == 0) *epoch += 1; }
 
 // ---- DeltaNet v3 for prefill: each head's value columns split over 4 CTAs (grid NVH * 4, block 128),
 // state slice [128 k][32 v] in registers (thread = k-group g of 32 x value column j), so a 16-token pass

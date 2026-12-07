@@ -105,7 +105,6 @@ NOT_TUNED = {
     "BONSAI_AGENT_KV_MB": "agent engine: paged K/V pool size (memory, not speed)",
     "BONSAI_AGENT_MARGIN_MB": "agent engine: VRAM admission margin (memory, not speed)",
     "BONSAI_AGENT_PAGED": "agent engine: paged K/V (opt-in, A/B in run_paged.sh)",
-    "BONSAI_PREP_CHAIN": "opt-in decode prep chain, A/B in run_tune.sh phase P (lands in KNOBS if it wins)",
     "BONSAI_AGENT_CHUNK": "agent engine: prefill chunk per joiner (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_FIFO": "agent engine: chunk policy each/fifo (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_CHUNK_MS": "agent engine: adaptive prefill chunk budget (run_join.sh compares; pass via --agent-env)",

@@ -482,10 +482,7 @@ static int g_qmd_resume = 0, g_qmd_regs_min = 16, g_qmd_seq = 0;
 typedef struct { u8 *mem; u64 va; u32 used, cap; } qpool_t;
 #define C1C0_WAIT_FOR_IDLE 0x110
 
-// append a launch (and a WAIT_FOR_IDLE so the next launch sees its results). nvp_no_wfi_next = 1 leaves the
-// WAIT_FOR_IDLE out once: the next launch may then start while this one runs, so it must synchronise on its
-// own (bonsai BONSAI_PREP_CHAIN: per-CTA flags).
-static int nvp_no_wfi_next;
+// append a launch (and a WAIT_FOR_IDLE so the next launch sees its results)
 static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k, u32 gx, u32 gy, u32 bx, u32 dyn_shmem,
                        const void *params, u32 psize) {
     if (qp->used + 768 > qp->cap) DIE("QMD pool full");
@@ -538,7 +535,6 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     (void)m;
     pb_mthd(b, 1, C1C0_SEND_PCAS_A, 1); pb_push(b, (u32)(qmd_va >> 8));
     pb_mthd(b, 1, C1C0_SEND_SIGNALING_PCAS_B, 1); pb_push(b, 3);
-    if (nvp_no_wfi_next) { nvp_no_wfi_next = 0; return; }
     pb_mthd(b, 1, C1C0_WAIT_FOR_IDLE, 1); pb_push(b, 0);
 }
 

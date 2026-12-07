@@ -344,6 +344,7 @@ class Template:
 class JsonState:
     """Character-level pushdown checker: is the text so far a prefix of a JSON value matching the schema?
     Supports object (properties in schema order, required), string (maxLength, enum/const), number, integer,
+    enum/const of numbers, booleans, null (alone or mixed with strings: exact JSON spelling),
     boolean, null, array (items), enum of strings, and untyped values. Whitespace between tokens is capped."""
     WS_MAX = 20
 
@@ -408,6 +409,15 @@ class JsonState:
         return not any(p in req for p in props[f["idx"]:])
 
     def _start_value(self, c, s):
+        if ("enum" in s or "const" in s) and self._kinds(s) is None:
+            vals = s["enum"] if "enum" in s else [s["const"]]
+            if not any(isinstance(v, (list, dict)) for v in vals):
+                opts = [json.dumps(v, ensure_ascii=False) for v in vals]
+                if not any(o.startswith(c) for o in opts):
+                    return False
+                self.stack[-1] = {"t": "E", "buf": c, "opts": opts}
+                self._enum_check_end()
+                return True
         kinds = self._kinds(s)
         ok = lambda k: kinds is None or k in kinds  # noqa: E731
         if c == '"' and ok("string"):
@@ -503,6 +513,18 @@ class JsonState:
             if self.done:
                 return False   # top-level number followed by a char
             return self.feed(c)
+        if t == "E":
+            b = f["buf"] + c
+            if any(o.startswith(b) for o in f["opts"]):
+                f["buf"] = b
+                self._enum_check_end()
+                return True
+            if f["buf"] not in f["opts"]:
+                return False
+            self._value_done()
+            if self.done:
+                return False
+            return self.feed(c)
         if t == "L":
             if f["rem"] and c == f["rem"][0]:
                 f["rem"] = f["rem"][1:]
@@ -559,6 +581,13 @@ class JsonState:
                 return self.feed(c)
             return False
         return False
+
+    def _enum_check_end(self):
+        f = self.stack[-1]
+        if f["buf"] in f["opts"] and not any(o != f["buf"] and o.startswith(f["buf"]) for o in f["opts"]):
+            if not f["buf"][-1].isdigit():
+                self._value_done()
+                self.ws = 0
 
     @staticmethod
     def _str_len_ok(f):

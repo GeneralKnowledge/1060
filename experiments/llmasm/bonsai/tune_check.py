@@ -200,8 +200,9 @@ def main():
     ap.add_argument("--toks", required=True, help="comma-separated prompt ids (the engine-check story prompt)")
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", default="16000,30000", help="TTFT lengths beyond 2K ('' skips)")
-    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long), D prefill DeltaNet v4 (BONSAI_PF_DELTA=4) vs v2 speed (2K + --long), T Turing tensor-core prefill GEMM (BONSAI_PF_MMA) vs dp4a speed (2K + --long)")
+    ap.add_argument("--phases", default="ABC", help="A correctness, B old/new speed, C profiles, H trunk mat-vec hb vs defaults speed, M MTP draft-head pick vs defaults speed (ND 2 and 1), Q MTP layer Q4 vs Q8 speed, V prefill attention with V staged (BONSAI_PF_ATT=3) vs defaults speed (2K + --long), D prefill DeltaNet v4 (BONSAI_PF_DELTA=4) vs v2 speed (2K + --long), T Turing tensor-core prefill GEMM (BONSAI_PF_MMA) vs dp4a speed (2K + --long), W wider prefill passes 32 / 64 vs 16 on tensor cores (2K + --long)")
     ap.add_argument("--mma", action="store_true", help="phase A: add the Turing tensor-core prefill GEMM configurations (BONSAI_PF_MMA)")
+    ap.add_argument("--w-variants", default="32,64", help="phase W: BONSAI_PREFILL pass widths to A/B against 16 (tensor cores)")
     ap.add_argument("--mma-variants", default="1,2", help="phase T: BONSAI_PF_MMA values to A/B against the dp4a GEMM")
     ap.add_argument("--a-only", default="", help="phase A: only configurations whose label matches this regex")
     ap.add_argument("--rounds", type=int, default=5, help="interleaved old/new rounds (phase B)")
@@ -232,6 +233,8 @@ def main():
         if a.mma:   # Turing only (the engine refuses BONSAI_PF_MMA on the Pascal runtime): must be bit-identical
             cfgs.append(("prefill GEMM on tensor cores (PF_MMA=1, on defaults)", dict(NEW, BONSAI_PF_MMA="1"), "new"))
             cfgs.append(("prefill GEMM on tensor cores, 64-row CTAs (PF_MMA=2, on defaults)", dict(NEW, BONSAI_PF_MMA="2"), "new"))
+            for w in (32, 64):   # wider passes: per-column GEMM / DeltaNet results unchanged; the prompt tail takes other pass widths
+                cfgs.append((f"prefill passes of {w} on tensor cores (PREFILL={w}, PF_MMA=1, on defaults)", dict(NEW, BONSAI_PF_MMA="1", BONSAI_PREFILL=str(w)), "new"))
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -376,6 +379,16 @@ def main():
         for v in a.mma_variants.split(","):
             print(f"== T. prefill GEMM tensor cores (PF_MMA={v}) vs dp4a, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
             ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_MMA=v)}, tlens, tprompts, P, summary, label=f"prefill tensor cores PF_MMA={v}: ")
+
+    if "W" in a.phases:   # Turing: wider prefill passes (one weight read per 32 / 64 tokens) vs 16-token passes, both on tensor cores
+        wlens = [2048] + [int(x) for x in a.long.split(",") if x.strip()]
+        wprompts = {2048: LP}
+        for n in wlens[1:]:
+            wprompts[n] = notes_prompt(a.model, n)
+        base16 = dict(NEW, BONSAI_PF_MMA="1")
+        for w in a.w_variants.split(","):
+            print(f"== W. prefill passes of {w} vs 16 (tensor cores), interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
+            ab_rounds(a, {"old": base16, "new": dict(base16, BONSAI_PREFILL=w)}, wlens, wprompts, P, summary, label=f"prefill passes of {w}: ")
 
     if "F" in a.phases:
         fidelity(a, suite, LP, summary)

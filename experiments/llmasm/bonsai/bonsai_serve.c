@@ -207,7 +207,7 @@ static u64 KC[64], VC[64];
 static u64 xT, hnT, xqT, xfT, bigT, cvT, attT, qT, cslots, sslots, kvl, pml, pacc;
 static u64 hT, eT, catT, xm, xq8, xs8, hmT, hc, mkc, mvc, logits, zin, st_va;
 static int KV16;   // BONSAI_KV=16 (default): K/V cache in fp16; 32 = fp32
-static pf_ctx_t PC; static u32 PF; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
+static pf_ctx_t PC; static u32 PF, PFW[3], NPFW; static u64 hpf;   // BONSAI_PREFILL=T (default 16): prompt passes of T columns through the dp4a GEMM
 static u32 *info; static u64 info_va; static float *cand; static u64 cand_va; static u32 *hostin; static u64 hostin_va;
 #define TOPK 32
 static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
@@ -418,7 +418,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+static seg_t S_PF[TMAX + 1], S_PFB[3], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
 static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
@@ -451,32 +451,34 @@ static void build_segments(void) {
         if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // the pass applied any pending update
         seg_end(&S_PF[t]);
     }
-    if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+    // batched prefill passes of W prompt columns (W = PF, then 32 / 16 below it when PF > 16: the prompt tail that does not
+    // fill a PF pass still goes in wide passes): state in place in slot `ring`, KV, then MTP KV in groups of 4
+    for (int wi = 0; wi < NPFW; wi++) { u32 W = PFW[wi];
         int r0_pf = sv_n;
-        S_PFB = seg_begin();
-        if (sv_n >= 0) pf_rec_n = 0;
+        S_PFB[wi] = seg_begin();
+        if (sv_n >= 0 && wi == 0) pf_rec_n = 0;
         if (PM) {   // apply the pending draft-column update, then conv slot = pos & 3
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, sslots); P_u64(&p, (u64)NVH * 128 * 128); P_u64(&p, pendb); P_u64(&p, (u64)NVH * PM_PEND);
             LA("k_delta_commit", NVH, NREC, 512, 0, &p);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, NCS); LA("k_sv_ring_mod", 1, 1, 32, 0, &p);
         } else if (IP) { p = (params_t){0}; P_u64(&p, st_va); LA("k_sv_ring_par", 1, 1, 32, 0, &p); }   // conv slot = pos & 1
-        int nl = pf_emit_pass(&PC, PF);
+        int nl = pf_emit_pass(&PC, W);
         if (pf_rec_n >= 0) {   // the pass builder records its own launches: merge them into the profile list
             if (pf_rec_n >= PF_REC_MAX) DIE("profile: too many prefill launches");
             for (int i = 0; i < pf_rec_n && sv_n < SV_REC_MAX; i++) { sv_lb[sv_n] = pf_rec_lb[i]; sv_nm[sv_n++] = pf_rec_name[i]; }
             pf_rec_n = -1;
         }
-        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
-        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
-            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, W); P_u32(&p, W); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        else for (u32 c0 = 0; c0 < W; c0 += TMAX) {
+            u32 tc = W - c0 < TMAX ? W - c0 : TMAX;
             kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
             emit_mtp(0, tc, 1);
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == W ? W : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         }
-        seg_end(&S_PFB); pr_mark("prefill pass", S_PFB, r0_pf);
-        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
+        seg_end(&S_PFB[wi]); if (wi == 0) pr_mark("prefill pass", S_PFB[wi], r0_pf);
+        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", W, nl);
     }
     r0 = sv_n; S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK); pr_mark("decode trunk", S_TRUNK, r0);
     r0 = sv_n; S_HEADG = seg_begin();
@@ -661,12 +663,18 @@ static void cmd_gen(char *args) {
     u32 pre0 = live_n;
     // prompt passes: every position before the last prompt token
     while (live_n + 1 < np) {
-        if (PF && live_n + PF + 1 <= np) {   // a batched pass, unless a checkpoint falls strictly inside it
-            int inside = 0; for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] < live_n + PF) inside = 1;
-            if (!inside) {
-                u32 pb = live_n;
-                sub(S_PFB); sem_submit_wait("prefill pass");
-                if (info[0] != pb || info[2] != pb + PF || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + PF, ring);
+        int wsel = -1;   // the widest batched pass that fits, unless a checkpoint falls strictly inside it
+        for (int wi = 0; wi < NPFW && wsel < 0; wi++) {
+            u32 W = PFW[wi];
+            if (live_n + W + 1 > np) continue;
+            int inside = 0; for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] < live_n + W) inside = 1;
+            if (!inside) wsel = wi;
+        }
+        {
+            if (wsel >= 0) {
+                u32 pb = live_n, W = PFW[wsel];
+                sub(S_PFB[wsel]); sem_submit_wait("prefill pass");
+                if (info[0] != pb || info[2] != pb + W || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + W, ring);
                 live_n = info[2]; PEND = 0;
                 for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
                 for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
@@ -973,8 +981,10 @@ int main(int argc, char **argv) {
     { const char *kv = getenv("BONSAI_KV"); int b = kv && *kv ? atoi(kv) : 16; if (b != 16 && b != 32) DIE("BONSAI_KV=%d: 16 or 32", b); KV16 = b == 16; }
     if (L - NREC > 64) DIE("too many attention layers");
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
-    if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
+    if (PF > 64) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 64 (over 16: one weight read per pass only with BONSAI_PF_MMA, else 16-column GEMM slices)", PF);
     if (PF <= TMAXR) PF = 0;   // no gain over the 4-column prompt passes
+    NPFW = 0; if (PF) { PFW[NPFW++] = PF; if (PF > 32) PFW[NPFW++] = 32; if (PF > 16) PFW[NPFW++] = 16; }
+    for (u32 i = 0; i < NPFW; i++) if (IP && (PFW[i] % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens", PFW[i], NCS);
     if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
     // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups

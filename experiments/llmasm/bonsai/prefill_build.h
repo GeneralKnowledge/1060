@@ -106,8 +106,23 @@ static int pf_mma(void) {
 }
 static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (m->K % 128) DIE("prefill GEMM: K %u not a multiple of 128", m->K);
-    if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
+    if (T > 64 || (c->r4 && T > 8) || (T > 16 && (m->type == PTQ1_TYPE || c->g16))) DIE("prefill GEMM: T %u too large", T);
     if (c->nogemm) return 0;
+    if (T > 16) {   // wider passes (Kaggle v7): one weight read for 32 / 64 columns on tensor cores, else 16-column slices
+        params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, m->d); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
+        P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
+        if (pf_mma() && T <= 32) return pf_launch(add ? "k_q2m32_add" : "k_q2m32_set", (m->rows + 63) / 64, 1, 256, 0, &p);
+        if (pf_mma()) return pf_launch(add ? "k_q2m64_add" : "k_q2m64_set", (m->rows + 63) / 64, 1, 256, 0, &p);
+        // no tensor cores: the 16-column GEMM on column slices (activations at xq + c K, scales at xf + c K / 32 float2,
+        // outputs at y + c rows); each column's result is the same as in a 16-column pass
+        int n = 0;
+        for (u32 c0 = 0; c0 < T; c0 += 16) {
+            u32 tc = T - c0 < 16 ? T - c0 : 16;
+            pf_ctx_t cs = *c; cs.xq = c->xq + (u64)c0 * m->K; cs.xf = c->xf + (u64)c0 * (m->K / 32) * 8;
+            n += pf_gemm(&cs, tc, m, y + (u64)c0 * m->rows * 4, add);
+        }
+        return n;
+    }
     if (m->type == PTQ1_TYPE) {   // ptq1_kernels.cuh gemm_ptq1: rows per CTA = 32 R WR of the variant
         const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : "k_ptq1g16w4") : "k_ptq1g8w4";
         u32 rpc = strstr(g, "w8") ? 256 : strstr(g, "w2") ? 64 : strstr(g, "r2w4") ? 256 : 128;
@@ -160,11 +175,21 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             if (c->delta_ver == 1 || c->delta_ver == 2) n += pf_launch(c->delta_ver == 1 ? "k_delta_pf" : "k_delta_pf2", c->NVH, 1, 512, 0, &p);
             else if (c->delta_ver == 4) {   // state-free work for all (head, token) pairs first (beta / decay into the free q buffer,
                                             // normed q / k over cv in place), then one 256-thread CTA per head (bit-identical to v2)
-                if (c->NVH % 4 || T > 16) DIE("prefill DeltaNet v4: NVH %u (needs a multiple of 4), T %u", c->NVH, T);
+                if (c->NVH % 4 || T > 64) DIE("prefill DeltaNet v4: NVH %u (needs a multiple of 4), T %u", c->NVH, T);
                 params_t p0 = {0}; P_u64(&p0, c->cv); P_u32(&p0, c->CC); P_u64(&p0, c->hn); P_u64(&p0, y->wb); P_u64(&p0, y->wa); P_u64(&p0, y->dt);
                 P_u64(&p0, y->a); P_u64(&p0, c->q); P_u32(&p0, c->D); P_u32(&p0, c->NKH); P_f32(&p0, c->eps); P_u32(&p0, T);
                 n += pf_launch("k_delta_pre4", c->NVH / 4, (T + 3) / 4, 128, 0, &p0);
-                P_u64(&p, c->q); n += pf_launch("k_delta_pf4", c->NVH, 1, 256, 0, &p);
+                if (T <= 16) { P_u64(&p, c->q); n += pf_launch("k_delta_pf4", c->NVH, 1, 256, 0, &p); }
+                else for (u32 c0 = 0; c0 < T; c0 += 16) {   // the scan in 16-token pieces, state carried in place: the same
+                    u32 tc = T - c0 < 16 ? T - c0 : 16;      // per-token operations as one pass (k_delta_pf4 holds 16 tokens)
+                    params_t pc = {0}; P_u64(&pc, c->ring ? c->st_va : 0); P_u64(&pc, c->S_slot_floats); P_u64(&pc, c->cv + (u64)c0 * c->CC * 4);
+                    P_u32(&pc, c->CC); P_u64(&pc, c->hn + (u64)c0 * c->D * 4);
+                    P_u64(&pc, y->wb); P_u64(&pc, y->wa); P_u64(&pc, y->dt); P_u64(&pc, y->a); P_u64(&pc, c->S0 + ri * c->S_layer_stride);
+                    P_u64(&pc, c->big + (u64)c->CC * 4 + (u64)c0 * R * 4); P_u32(&pc, R); P_u64(&pc, y->nw); P_u64(&pc, c->att + (u64)c0 * c->NVH * 128 * 4);
+                    P_u32(&pc, c->D); P_u32(&pc, c->NKH); P_u32(&pc, c->grouped); P_f32(&pc, c->eps); P_u32(&pc, tc);
+                    P_u64(&pc, c->q + (u64)c0 * 2 * c->NVH * 4);
+                    n += pf_launch("k_delta_pf4", c->NVH, 1, 256, 0, &pc);
+                }
             } else {
                 n += pf_launch("k_delta_pf3", c->NVH * 4, 1, 128, 0, &p);
                 p = (params_t){0}; P_u64(&p, c->big + (u64)c->CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c->att);

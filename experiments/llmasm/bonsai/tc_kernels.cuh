@@ -22,11 +22,12 @@
 //   C: row g, tokens 2t and 2t + 1.
 // Activations are staged per 1024-weight chunk in shared memory as in k_q2g16w4, with the per-token stride
 // padded by 16 bytes so the 8 tokens of a B fragment fall in different banks.
-template <int MODE, int RT>
+template <int MODE, int RT, int TT = 16, int CH = 1024>
 __device__ __forceinline__ void gemm_q2_mma(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                             float *y, int rows, int K, int nc) {
 #if __CUDA_ARCH__ >= 750
-    const int TT = 16, NW = 8, CH = 1024, KW = 2, WR = NW / KW, GR = 8 * RT * WR, SXS = CH / 16 + 1;
+    const int NW = 8, KW = 2, WR = NW / KW, GR = 8 * RT * WR, SXS = CH / 16 + 1, NS = CH / 128 / KW, NCT = TT / 8;
+    static_assert(CH % 256 == 0 && TT % 8 == 0, "chunk = whole step pairs, tokens = whole 8-token tiles");
     const int SM_STAGE = TT * SXS * 4 + (CH / 32) * TT * 2, SM_RED = NW * 8 * RT * TT;
     __shared__ __align__(16) float smem[SM_STAGE > SM_RED ? SM_STAGE : SM_RED];
     int4 *sx = (int4 *)smem;                                 // [TT][SXS] (int4 units)
@@ -37,11 +38,11 @@ __device__ __forceinline__ void gemm_q2_mma(const uint4 *qs, const __half *d, co
     int rowc[RT];
     #pragma unroll
     for (int rt = 0; rt < RT; rt++) rowc[rt] = min(blockIdx.x * GR + wr * 8 * RT + rt * 8 + g, rows - 1);   // clamp; dropped at the end
-    float acc[RT][2][2];                                     // [row tile][token tile][token 2t + i]
+    float acc[RT][NCT][2];                                   // [row tile][token tile][token 2t + i]
     #pragma unroll
     for (int rt = 0; rt < RT; rt++)
         #pragma unroll
-        for (int ct = 0; ct < 2; ct++) { acc[rt][ct][0] = 0.f; acc[rt][ct][1] = 0.f; }
+        for (int ct = 0; ct < NCT; ct++) { acc[rt][ct][0] = 0.f; acc[rt][ct][1] = 0.f; }
     uint4 wn[RT][2]; __half2 dn[RT];
     int pp = kw;
     #define MMA_LOADW(P) do { _Pragma("unroll") for (int rt = 0; rt < RT; rt++) { if ((P) * 2 < nb) { \
@@ -61,33 +62,33 @@ __device__ __forceinline__ void gemm_q2_mma(const uint4 *qs, const __half *d, co
         }
         __syncthreads();
         #pragma unroll 1
-        for (int s = 0; s < WR; s++) {                       // WR = (CH / 128) / KW steps of this warp per chunk
+        for (int s = 0; s < NS; s++) {                       // NS = (CH / 128) / KW steps of this warp per chunk
             bool active = pp * 2 < nb;
             uint4 w[RT][2]; float dw[RT][2];
             #pragma unroll
             for (int rt = 0; rt < RT; rt++) { w[rt][0] = wn[rt][0]; w[rt][1] = wn[rt][1]; dw[rt][0] = __low2float(dn[rt]); dw[rt][1] = __high2float(dn[rt]); }
-            int pnext = (s + 1 < WR) ? pp + KW : pp - KW * (WR - 1) + CH / 128;
+            int pnext = (s + 1 < NS) ? pp + KW : pp - KW * (NS - 1) + CH / 128;
             int kl = pp * 128 - k0;
             MMA_LOADW(pnext);
             if (active) {
                 #pragma unroll
                 for (int h = 0; h < 4; h++) {
                     int q16 = (kl + h * 32) >> 4, q32 = (kl + h * 32) >> 5;
-                    int bx[2][2];                            // [token tile][k-chunk]
+                    int bx[NCT][2];                          // [token tile][k-chunk]
                     #pragma unroll
-                    for (int ct = 0; ct < 2; ct++) {
+                    for (int ct = 0; ct < NCT; ct++) {
                         const int *xr = (const int *)(sx + (ct * 8 + g) * SXS + q16);
                         bx[ct][0] = xr[t]; bx[ct][1] = xr[4 + t];
                     }
-                    float2 f[2][2];
+                    float2 f[NCT][2];
                     #pragma unroll
-                    for (int ct = 0; ct < 2; ct++) { f[ct][0] = sf[(ct * 8 + 2 * t) * (CH / 32) + q32]; f[ct][1] = sf[(ct * 8 + 2 * t + 1) * (CH / 32) + q32]; }
+                    for (int ct = 0; ct < NCT; ct++) { f[ct][0] = sf[(ct * 8 + 2 * t) * (CH / 32) + q32]; f[ct][1] = sf[(ct * 8 + 2 * t + 1) * (CH / 32) + q32]; }
                     #pragma unroll
                     for (int rt = 0; rt < RT; rt++) {
                         uint32_t a = (h & 1) ? w[rt][h >> 1].z : w[rt][h >> 1].x, b = (h & 1) ? w[rt][h >> 1].w : w[rt][h >> 1].y;
                         int a0 = (int)((a >> (2 * t)) & 0x03030303u), a1 = (int)((b >> (2 * t)) & 0x03030303u);
                         #pragma unroll
-                        for (int ct = 0; ct < 2; ct++) {
+                        for (int ct = 0; ct < NCT; ct++) {
                             int c0 = 0, c1 = 0;
                             asm volatile("mma.sync.aligned.m8n8k16.row.col.s32.s8.s8.s32 {%0, %1}, {%2}, {%3}, {%0, %1};"
                                          : "+r"(c0), "+r"(c1) : "r"(a0), "r"(bx[ct][0]));
@@ -111,7 +112,7 @@ __device__ __forceinline__ void gemm_q2_mma(const uint4 *qs, const __half *d, co
     #pragma unroll
     for (int rt = 0; rt < RT; rt++)
         #pragma unroll
-        for (int ct = 0; ct < 2; ct++) { red[warp][rt * 8 + g][ct * 8 + 2 * t] = acc[rt][ct][0]; red[warp][rt * 8 + g][ct * 8 + 2 * t + 1] = acc[rt][ct][1]; }
+        for (int ct = 0; ct < NCT; ct++) { red[warp][rt * 8 + g][ct * 8 + 2 * t] = acc[rt][ct][0]; red[warp][rt * 8 + g][ct * 8 + 2 * t + 1] = acc[rt][ct][1]; }
     __syncthreads();
     for (int i = threadIdx.x; i < WR * 8 * RT * TT; i += blockDim.x) {
         int c = i % TT, rest = i / TT, rl = rest % (8 * RT), gw = rest / (8 * RT);
@@ -131,5 +132,15 @@ __device__ __forceinline__ void gemm_q2_mma(const uint4 *qs, const __half *d, co
 #define GEMM_Q2_MMA(NAME, MODE, RT) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
 { gemm_q2_mma<MODE, RT>(qs, d, xq, xf, y, rows, K, nc); }
+// wider passes (v7, BONSAI_PREFILL 32 / 64 with BONSAI_PF_MMA): TT tokens per weight read. Each column's result is the
+// same as k_q2g16w4's: a warp still takes the 128-weight steps of its parity (kw) in increasing order whatever the
+// chunk size (CH / 128 steps per chunk, split over the 2 K-warps), and the per-column arithmetic does not depend on
+// the other columns. CH 512 for 64 tokens keeps the static shared memory under 48 KB.
+#define GEMM_Q2_MMAW(NAME, MODE, RT, TT, CH) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_q2_mma<MODE, RT, TT, CH>(qs, d, xq, xf, y, rows, K, nc); }
 GEMM_Q2_MMA(k_q2m16_set, 0, 4) GEMM_Q2_MMA(k_q2m16_add, 1, 4)   // 128 rows per CTA
 GEMM_Q2_MMA(k_q2m16r2_set, 0, 2) GEMM_Q2_MMA(k_q2m16r2_add, 1, 2)   // 64 rows per CTA (more CTAs for narrow matrices)
+GEMM_Q2_MMAW(k_q2m32_set, 0, 2, 32, 1024) GEMM_Q2_MMAW(k_q2m32_add, 1, 2, 32, 1024)   // 64 rows per CTA
+GEMM_Q2_MMAW(k_q2m64_set, 0, 2, 64, 512)  GEMM_Q2_MMAW(k_q2m64_add, 1, 2, 64, 512)    // 64 rows per CTA
+GEMM_Q2_MMAW(k_q2m32r4_set, 0, 4, 32, 1024) GEMM_Q2_MMAW(k_q2m32r4_add, 1, 4, 32, 1024)   // 128 rows per CTA

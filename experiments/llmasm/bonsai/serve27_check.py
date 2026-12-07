@@ -153,6 +153,7 @@ def main():
     ap.add_argument("--ngen", type=int, default=48)
     ap.add_argument("--long", type=int, default=0, help="long-prompt tokens (0 = skip; capped to the context)")
     ap.add_argument("--ck", action="store_true", help="checkpoint restore check (needs BONSAI_NCK >= 1)")
+    ap.add_argument("--prof", action="store_true", help="at the end: PROF (per-kernel GPU times of the decode and prefill passes; needs BONSAI_SV_PROFILE=1)")
     ap.add_argument("--log", default="serve27_engine.log"); ap.add_argument("--json", default="")
     a = ap.parse_args()
     tok = serve.Tokenizer(serve.gguf_meta(a.model))
@@ -162,7 +163,7 @@ def main():
     R = {"ctx": E.ctx, "load_s": round(E.load_s, 1), "env": {k: v for k, v in os.environ.items() if k.startswith("BONSAI_")}}
     print(f"[check] engine ready in {E.load_s:.0f} s, max_ctx {E.ctx}, env {R['env'] or '(defaults)'}")
     for ln in E.startup:
-        if any(s in ln for s in ("max_ctx auto", "buffers", "tuning", "MTP layer", "RECONCILIATION", "   ", "vram ", "arena", "kv cache", "uploaded", "upload:", "prefill pass")):
+        if any(s in ln for s in ("startup", "max_ctx auto", "buffers", "tuning", "MTP layer", "RECONCILIATION", "   ", "vram ", "arena", "kv cache", "uploaded", "upload:", "prefill pass")):
             print("  " + ln)
     # A: host-greedy (S mode) with gaps
     reuse, how = E.seq(P)
@@ -225,6 +226,18 @@ def main():
         R["D"] = dict(dD, n=len(L), found=found, text=txt)
         print(f"[check] D  long prompt {len(L)} tokens (ctx {E.ctx}): TTFT {pre_s:.1f} s ({len(L) / pre_s:.1f} tok/s), decode at depth "
               f"{1000 * (len(ids_d) - 1) / max(dD['decode_ms'], 1):.2f} tok/s; needle {'FOUND' if found else 'NOT found'}: {txt[:80]!r}")
+    if a.prof:
+        E.send("PROF")
+        R["prof"] = []
+        while True:
+            ln = E.p.stdout.readline()
+            if not ln:
+                break
+            ln = ln.rstrip("\n"); E.log.write(ln + "\n")
+            if ln.startswith("[prof]"):
+                print("  " + ln); R["prof"].append(ln)
+            if ln.startswith("OK prof") or ln.startswith("ERR"):
+                print("  " + ln); break
     E.quit()
     if a.json:
         json.dump(R, open(a.json, "w"), indent=1)

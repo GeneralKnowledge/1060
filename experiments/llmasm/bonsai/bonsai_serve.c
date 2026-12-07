@@ -822,6 +822,7 @@ int main(int argc, char **argv) {
                                     "env: BONSAI_MTP=<PQ2_0-MTP gguf> BONSAI_ND=1|2 BONSAI_NCK=checkpoints (4)\n", argv[0]); return 2; }
     // protocol on stdout; route the driver layer's progress lines there too (they start with '[')
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
+    double T_START = now_s(), T_INIT = 0, T_EMB = 0, T_W = 0, T_MTP = 0, T_BUF = 0;   // start-up phases (printed before READY)
     // 32K default for Q2_0 (up to 48K fits the 6 GB 1060, fp16 KV, 2026-12-06); PTQ1_0 (27B) and "auto": the
     // largest context the VRAM left after everything else holds (BONSAI_VRAM_RESERVE_MB kept free, default 64)
     MAXCTX = argc > 3 && strcmp(argv[3], "auto") ? (u32)atoi(argv[3]) : 0;
@@ -887,9 +888,9 @@ int main(int argc, char **argv) {
     if (HB && explicit_signs && (!SIGNS_FOR(D) || !SIGNS_FOR(F))) DIE("missing sign vector for width %u or %u", D, F);
 
     nvp_vram_tag("weights");
-    double t0 = now_s();
+    double t0 = now_s(); T_INIT = t0;
     if (WT == PTQ1_TYPE) {   // embedding table in host RAM; the head is a repacked VRAM copy (tied) or output.weight
-        E = ptq1_embedding(emb, V, D);
+        E = ptq1_embedding(emb, V, D); T_EMB = now_s();
         OUT = alloc_mat(V, D); upload_q2(outw ? outw : emb, &OUT, 0);
     } else {
         E = alloc_mat(V, D); upload_q2(emb, &E, 0);
@@ -919,6 +920,7 @@ int main(int argc, char **argv) {
         y->gu = alloc_mat(2 * F, D); upload_q2(need("blk.%d.ffn_gate.weight", l), &y->gu, 0); upload_q2(need("blk.%d.ffn_up.weight", l), &y->gu, F);
         y->down = alloc_mat(D, F); upload_q2(need("blk.%d.ffn_down.weight", l), &y->down, 0);
     }
+    T_W = now_s();
     printf("[serve] weights uploaded in %.1f s (%.2f GB); light upload %s, host RSS now %.2f GB\n", now_s() - t0, BYTES / 1e9, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
     if (WT == PTQ1_TYPE) printf("[serve] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s\n", UP_T_CPU, UP_T_GPU);
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {
@@ -969,6 +971,7 @@ int main(int argc, char **argv) {
         MT.shn = shn ? upload_f32(shn) : out_norm;
         printf("[serve] MTP layer uploaded (%.2f GB), %u draft%s per pass\n", (BYTES - b0) / 1e9, ND, ND > 1 ? "s" : "");
     }
+    T_MTP = now_s();
     // ---- buffers ----
     BIG = 2 * F; if (CC + DIN > BIG) BIG = CC + DIN; if (QR > BIG) BIG = QR;
     NREC = 0; for (u32 l = 0; l < L; l++) NREC += Ly[l].rec;
@@ -1104,7 +1107,11 @@ int main(int argc, char **argv) {
                (unsigned long long)(kv_tok / (L - NREC + (MTP ? 1 : 0))), KV16 ? 16 : 32, (double)kvl * 2 * (L - NREC) / 1048576.0);
     }
     write_state(1, 0, 0);
+    T_BUF = now_s();
     build_segments();
+    { double e = now_s();
+      printf("[serve] startup %.1f s: open+GPU init %.1f, embedding %.1f, weights %.1f, MTP %.1f, buffers+context %.1f, pushbuffer %.1f\n",
+             e - T_START, T_INIT - T_START, T_EMB ? T_EMB - T_INIT : 0, T_W - (T_EMB ? T_EMB : T_INIT), T_MTP - T_W, T_BUF - T_MTP, e - T_BUF); }
     printf("READY %u %u %u %u\n", V, MAXCTX, T, MTP); fflush(stdout);
     for (;;) {
         char *ln = line_get(-1);

@@ -247,7 +247,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     if (SV_PREP == 3 && HB == 4096 && c == 4096) { P_u32(&p, 1); LA("k_prep_cols3", n / c, Tc, 1024, 0, &p); return; }
     LA("k_prep_cols", n / c, Tc, 1024, 0, &p);
 }
-static int PTQ1_VEC;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
+static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
 static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
@@ -273,7 +273,7 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
         }
         if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
             if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
-            if (PTQ1_VEC) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
+            if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
         }
         if (argm) arg = 1;
@@ -950,7 +950,8 @@ int main(int argc, char **argv) {
     // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
     PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
     PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
-    PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);
+    PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
+    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;

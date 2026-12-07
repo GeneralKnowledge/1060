@@ -438,7 +438,12 @@ static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < 
 static volatile u64 *pr_ts; static u64 pr_ts_va; static u32 pr_ts0, pr_tslen;
 static void seg_end(seg_t *s) { s->b = PB.n; }
 static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }
+// GPU busy / idle accounting (agent mode's ASCHED): time inside sem_submit_wait = a submitted pass running; time
+// between two of them while SW_PENDING (an agent has work it could run) = host-side gap, the GPU sits idle
+static double SW_BUSY, SW_IDLE, SW_GAPMAX, SW_LAST; static int SW_PENDING;
 static void sem_submit_wait(const char *what) {
+    double sw_t = now_s();
+    if (SW_PENDING && SW_LAST > 0) { double g = sw_t - SW_LAST; SW_IDLE += g; if (g > SW_GAPMAX) SW_GAPMAX = g; }
     u32 save = PB.n; PB.n = SEMR; pb_sem_release(&PB, SEM_VA, ++SEQ); u32 e = PB.n; PB.n = save;
     wmb(); nvp_submit(&PB, SEMR, e);
     // spin briefly, then poll every 50 us: a pass takes ~10-30 ms, and a core spinning for the whole
@@ -449,6 +454,7 @@ static void sem_submit_wait(const char *what) {
         if (dt > 60.0) nvp_wait(SEM, SEQ, 0.0, what);   // reports the timeout and exits
         if (dt > 2e-4) usleep(50);
     }
+    SW_LAST = now_s(); SW_BUSY += SW_LAST - sw_t;
 }
 // decode tail: MTP over the Tc columns (draft 1 for the next pass), optionally the chained step (draft 2), accept
 static void emit_tail(u32 Tc, int chain) {

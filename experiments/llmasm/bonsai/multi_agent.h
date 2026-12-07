@@ -42,6 +42,13 @@
 //   when an agent finishes:   "A a DONE n_gen reason n_prompt prompt_ms decode_ms passes"
 //                             (prompt_ms = start .. first token, as the server's DONE)
 //   ASTAT                     -> "STAT passes active_passes[1..N] pass_ms_sum[1..N]" (lockstep passes by width)
+//   ASCHED                    -> "OK sched policy p itl ms wall ms busy ms idle ms gapmax ms dec_pass n dec_tok n dec_ms ms pf_pass n
+//                             pf_tok n pf_ms ms pf_long n pf_short n kv_gb x dec_gbs x used n shared n prefix n free n total n bypass n":
+//                             GPU busy (a pass running) / idle while work was ready, decode weight + K/V bytes per decode-GPU second,
+//                             paged blocks in use / shared by several owners / held by prefix entries. ASCHED R resets;
+//                             ASCHED P 0|1 [itl [cmin [cmax]]] scheduler; ASCHED A <ms> admission bypass; ASCHED S <short_tok> <long_pct>
+//   PPIN n [0|1]              pin / unpin the prefix entry of n tokens (0: all): a pinned shared context (a context
+//                             generation) is never evicted for room; PLIST -> "OK prefix n:pinned:last_use ..."
 //   QUIT
 //   AGEMM n [p]               lockstep passes of n or more agents use the GEMM trunk (1: always) -> "OK ...";
 //                             p: GEMM passes are at least p columns wide (padding columns compute nothing per
@@ -164,6 +171,23 @@ static int MA_FUSE_MIN = 1;
 // boundary of the prompt, so its last tokens ran other kernels: near-tie splits, 5/8 exact in the 2026-12-07 run.)
 static int MA_FUSE; static u32 DYN_PB, DYN_QP; static u64 fu_passes, fu_tok; static double fu_ms;
 static int ma_nwide(void) { return NA > 8 ? NA : 9; }
+// work-conserving scheduler (BONSAI_AGENT_SCHED=1 or command ASCHED P 1, opt-in; thread "Keep the GPU busy with mixed 64K
+// agents", 2026-12-07). Scheduling only: which prefill pass runs when, never what a pass computes, so ids are unchanged.
+//  - inter-token target (BONSAI_AGENT_ITL_MS, 250): while agents generate, the prefill passes between two lockstep passes
+//    fill the target minus the running decode-pass time, clamped to BONSAI_AGENT_CHUNK_MIN..MAX tokens (16..128) per
+//    iteration; with nobody generating, CHUNK_MAX back to back (the GPU never waits for a decode that is not there).
+//  - two prefill classes: short (<= BONSAI_AGENT_SHORT_TOK prompt tokens left, 2048) go fewest-left first, long go oldest
+//    first; when both wait, long prompts get at least BONSAI_AGENT_LONG_PCT (50) % of the prefill passes, so short tasks
+//    jump ahead without starving a long one (SRF, which starved it, gave it one pass per iteration).
+//  - fused passes are not used under this policy (the interactive picks run FUSE=0 anyway).
+// admission bypass (BONSAI_AGENT_ADMIT_AGE_MS, command ASCHED A <ms>; 0 = strict oldest-first as before): a waiting request
+// that fits may start ahead of an older one that does not, until the older one has waited <ms>; from then on nobody
+// passes it, so the blocks that come free collect for it.
+static int MA_SCHED; static double MA_ITL_MS = 250, dec_ms_ema, MA_ADMIT_AGE_MS; static u32 MA_CMIN = 16, MA_CMAX = 128, MA_SHORT_TOK = 2048, MA_LONG_PCT = 50;
+static void ma_sched_report(void); static void ma_sched_reset(void);
+static u64 sc_long, sc_short;   // prefill passes given to each class while both waited
+// counters (ASCHED): passes / tokens by kind, decode GPU time, K/V positions read by decode columns, prefill by class
+static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss_pf_pass, ss_pf_tok, ss_kv_pos, ss_pf_long, ss_pf_short, ss_bypass;
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
 // S_GM[w]) and agent 0's prefill passes run from the same pushbuffer, split at every launch with a GPU timestamp
 // in between (as the server's PROF): same kernels and arguments, so the same ids, only serialised. Per segment:
@@ -217,7 +241,7 @@ static u64 ma_s_bytes(void) { return (u64)NREC * ma_sslots_n() * NVH * 128 * 128
 // reference anyway). Identity: the engine key (model file size + hash of the GGUF metadata, which holds the
 // tokenizer, + every setting that changes the numbers: KV precision, prefill width and kernel versions,
 // state layout, rope) and the exact tokens. Only with the 1-slot state layout.
-typedef struct { u64 kc[64], vc[64], cs, ss; u32 n, *toks; u64 used; char key[192]; u32 *blocks; } pfx_t;   // blocks: paged K/V (shared)
+typedef struct { u64 kc[64], vc[64], cs, ss; u32 n, *toks; u64 used; char key[192]; u32 *blocks; int pin; } pfx_t;   // blocks: paged K/V (shared); pin: PPIN (never evicted)
 static pfx_t *PX; static int NPX; static u32 PX_CTX; static u64 px_clock; static char MA_KEY[192];
 static void gpu_copy(u64 src, u64 dst, u64 n) {   // scratch launch (after the pushbuffer is built: PB.n = 0 first)
     if (n % 16) DIE("gpu_copy: %llu bytes", (unsigned long long)n);
@@ -274,7 +298,7 @@ static int pg_reclaim(u32 need, const agent_t *keep) {
         for (int a = 0; a < NA; a++) { agent_t *B = &AG[a]; if (B != keep && B->state == 0 && B->nb && (!v || B->lru < v->lru)) v = B; }
         if (v) { pg_trunc(v, 0); v->live = 0; v->ck_n = 0; pg_reclaimed++; continue; }
         pfx_t *e = NULL;
-        for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].blocks && (!e || PX[i].used < e->used)) e = &PX[i];
+        for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].blocks && !PX[i].pin && (!e || PX[i].used < e->used)) e = &PX[i];
         if (!e) return 0;
         for (u32 k = 0; k < e->n / 32; k++) pg_put(e->blocks[k]);
         e->used = 0; e->n = 0;
@@ -294,7 +318,8 @@ static int pg_reserve(agent_t *A, u32 upto) {
 static pfx_t *px_save(agent_t *A, u32 n) {
     if (!NPX || n == 0 || n > PX_CTX) return NULL;
     for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].n == n && !strcmp(PX[i].key, MA_KEY) && !memcmp(PX[i].toks, A->toks, 4ull * n)) { PX[i].used = ++px_clock; return &PX[i]; }
-    int v = 0; for (int i = 1; i < NPX; i++) if (PX[i].used < PX[v].used) v = i;
+    int v = -1; for (int i = 0; i < NPX; i++) if (!PX[i].pin && (v < 0 || PX[i].used < PX[v].used)) v = i;
+    if (v < 0) { printf("[agents] prefix of %u tokens not saved: every slot is pinned (PPIN)\n", n); return NULL; }
     pfx_t *e = &PX[v];
     e->used = 0;   // invalid while it is rewritten
     if (MA_PAGED) pg_px_take(e, A, n);
@@ -482,7 +507,10 @@ static void ma_follow_release(agent_t *B, pfx_t *e) {   // B reached its save po
         agent_t *F = &AG[f];
         if (F->state != 5 || F->follow != (int)(B - AG)) continue;
         F->follow = -1; F->state = 2;
-        if (!e || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) continue;   // compute it after all
+        if (!e || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) {   // compute it after all
+            if (MA_PAGED) { u32 upto = F->np + F->max_new + 1; if (upto > F->ctx) upto = F->ctx; if (!pg_reserve(F, upto)) F->state = 4; }
+            continue;
+        }
         px_xfer(e, F, e->n, 0); e->used = ++px_clock; F->pos = e->n;
         if (MA_PAGED) {   // share the entry's blocks, then reserve the rest of the request again
             pg_trunc(F, 0);
@@ -533,12 +561,14 @@ static void ma_gen(char *args) {
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
     A->state = 2;   // its prompt goes through the main loop: one batched prefill pass per iteration, between lockstep passes
     if (A->max_new == 0) { ma_finish(A, a, "length"); fflush(stdout); return; }
-    if (MA_PAGED) {
+    // a follower (state 5) reserves when the leader saved the prefix (ma_follow_release), sharing its blocks: reserving
+    // the whole request now would count the shared prefix twice (a 64K shared context could never be followed)
+    ma_follow_check(A, a);
+    if (MA_PAGED && A->state == 2) {
         u32 upto = A->np + A->max_new + 1; if (upto > A->ctx) upto = A->ctx;
         if ((upto + 31) / 32 > NBLK) { A->state = 0; printf("A %d ERR the request needs %u K/V blocks, the pool has %u\n", a, (upto + 31) / 32, NBLK); }
         else if (!pg_reserve(A, upto)) { A->state = 4; printf("[agents] agent %d waits for K/V blocks (%u needed, %u free)\n", a, A->target - A->nb, nfree); }
     }
-    ma_follow_check(A, a);
     fflush(stdout);
 }
 
@@ -579,9 +609,11 @@ static void ma_pf_pass(agent_t *A, int a) {
     int odd = MA_RING == 1 && (pb & 1);
     if (odd) ma_conv_par(A, 1);
     wmb();   // block-table writes (paged K/V) before the GPU reads them
+    double tq = now_s();
     if (mp_left && A == &AG[0]) mp_run(21, A->pf); else { sub(A->pf); sem_submit_wait("agent prefill pass"); }
     if (A->info[0] != pb || A->info[2] != pb + PF) DIE("agent %d prefill: pos %u -> %u, expected %u -> %u", a, A->info[0], A->info[2], pb, pb + PF);
     A->pos = A->info[2];
+    ss_pf_pass++; ss_pf_tok += PF; ss_pf_ms += (now_s() - tq) * 1e3;
     if (odd) ma_conv_par(A, 0);
     ma_reached(A);
 }
@@ -680,7 +712,7 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     double tp = now_s();
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
-    fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3;
+    fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
     if (w) { ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3; }
     if (P->info[0] != pb || P->info[2] != pb + T) DIE("agent %d fused prefill: pos %u -> %u, expected %u -> %u", pa, P->info[0], P->info[2], pb, pb + T);
     P->pos = pb + T;
@@ -776,10 +808,31 @@ static void ma_command(char *ln) {
     } else if (!strncmp(ln, "AKV", 3)) {   // paged K/V: free blocks, pool, waiting requests, cached conversations reclaimed so far
         int wt = 0; for (int a = 0; a < NA; a++) wt += AG[a].state == 4;
         printf("OK kv %u %u %d %llu\n", MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0, wt, (unsigned long long)pg_reclaimed); fflush(stdout);
+    } else if (!strncmp(ln, "ASCHED", 6)) {   // ASCHED: counters; ASCHED R: reset; ASCHED P 0|1 [itl_ms [cmin [cmax]]]; ASCHED A <ms>; ASCHED S <short_tok> <long_pct>
+        char *q = ln + 6; while (*q == ' ') q++;
+        if (*q == 'R') { ma_sched_reset(); printf("OK sched reset\n"); }
+        else if (*q == 'P') {
+            q++; MA_SCHED = strtol(q, &q, 10) != 0; double v = strtod(q, &q); if (v > 0) MA_ITL_MS = v;
+            long c0 = strtol(q, &q, 10), c1 = strtol(q, &q, 10);
+            if (c0 > 0 && PF && c0 % PF == 0) MA_CMIN = c0;
+            if (c1 > 0 && PF && c1 % PF == 0 && c1 >= (long)MA_CMIN) MA_CMAX = c1;
+            printf("OK sched policy %d itl %.0f chunk %u..%u\n", MA_SCHED, MA_ITL_MS, MA_CMIN, MA_CMAX);
+        } else if (*q == 'A') { MA_ADMIT_AGE_MS = strtod(q + 1, &q); printf("OK admit bypass %.0f ms\n", MA_ADMIT_AGE_MS); }
+        else if (*q == 'S') { q++; long a1 = strtol(q, &q, 10), a2 = strtol(q, &q, 10); if (a1 > 0) MA_SHORT_TOK = a1; if (a2 >= 0 && a2 <= 100) MA_LONG_PCT = a2; printf("OK classes short %u long %u%%\n", MA_SHORT_TOK, MA_LONG_PCT); }
+        else ma_sched_report();
+        fflush(stdout);
+    } else if (!strncmp(ln, "PPIN", 4)) {   // PPIN n [0|1]: pin (1, default) / unpin prefix entries of n tokens (0: every stored entry)
+        char *q = ln + 4; u32 n = strtoul(q, &q, 10); while (*q == ' ') q++;
+        int pin = *q ? atoi(q) != 0 : 1;
+        int k = 0; for (int i = 0; i < NPX; i++) if (PX[i].used && (!n || PX[i].n == n)) { PX[i].pin = pin; k++; }
+        printf("OK pin %d %d\n", pin, k); fflush(stdout);
+    } else if (!strncmp(ln, "PLIST", 5)) {   // prefix entries: n:pinned:last-use
+        printf("OK prefix"); for (int i = 0; i < NPX; i++) if (PX[i].used) printf(" %u:%d:%llu", PX[i].n, PX[i].pin, (unsigned long long)PX[i].used);
+        printf("\n"); fflush(stdout);
     } else if (!strncmp(ln, "PCLEAR", 6)) {
         for (int i = 0; i < NPX; i++) {
             if (MA_PAGED && PX[i].used && PX[i].blocks) for (u32 k = 0; k < PX[i].n / 32; k++) pg_put(PX[i].blocks[k]);
-            PX[i].used = 0; PX[i].n = 0;
+            PX[i].used = 0; PX[i].n = 0; PX[i].pin = 0;
         }
         printf("OK prefix cache cleared\n"); fflush(stdout);
     } else if (!strncmp(ln, "QUIT", 4)) exit(0);
@@ -805,8 +858,57 @@ static void ma_admit(void) {
             if (!pg_reserve(A, upto)) DIE("agent %d: %u K/V blocks needed, none can be freed (%u free)", ai, A->target - A->nb, nfree);
         }
         if (A->state == 4 && A->nb >= A->target) { A->state = 2; printf("[agents] agent %d got its K/V blocks (%u free)\n", ai, nfree); }
-        else return;   // the oldest waits: keep the order
+        else break;   // the oldest waits: keep the order
     }
+    // bypass (MA_ADMIT_AGE_MS): younger waiting requests that fit start now, while the oldest has waited less than the limit
+    if (MA_ADMIT_AGE_MS <= 0) return;
+    agent_t *O = NULL; for (int a = 0; a < NA; a++) if (AG[a].state == 4 && (!O || AG[a].t0 < O->t0)) O = &AG[a];
+    if (!O || (now_s() - O->t0) * 1e3 >= MA_ADMIT_AGE_MS) return;
+    for (int a = 0; a < NA; a++) {
+        agent_t *B = &AG[a];
+        if (B == O || B->state != 4) continue;
+        u32 upto = B->np + B->max_new + 1; if (upto > B->ctx) upto = B->ctx;
+        u32 t = (upto + 31) / 32; if (t > MAXB) t = MAXB;
+        if (t > B->nb && t - B->nb > nfree) continue;   // only free blocks: a bypass never reclaims cached conversations
+        if (pg_reserve(B, upto)) { B->state = 2; ss_bypass++; printf("[agents] agent %d got its K/V blocks ahead of agent %d (%u free)\n", a, (int)(O - AG), nfree); }
+    }
+}
+// work-conserving prefill (MA_SCHED): the joiner for the next prefill pass, by class share; -1 none
+static int ma_wc_pick(void) {
+    int s = -1, l = -1;
+    for (int a = 0; a < NA; a++) {
+        const agent_t *A = &AG[a];
+        if (!ma_needs_pf(A) || A->wend) continue;
+        u32 left = A->np - A->pos;
+        if (left <= MA_SHORT_TOK) { if (s < 0 || left < AG[s].np - AG[s].pos || (left == AG[s].np - AG[s].pos && A->t0 < AG[s].t0)) s = a; }
+        else if (l < 0 || A->t0 < AG[l].t0) l = a;
+    }
+    if (s < 0 || l < 0) { sc_long = sc_short = 0; return s >= 0 ? s : l; }   // one class waits: it gets everything, no credit banked
+    // long's share: sc_long / (sc_long + sc_short) >= LONG_PCT %
+    if (sc_long * 100 < (u64)MA_LONG_PCT * (sc_long + sc_short + 1)) { sc_long++; return l; }
+    sc_short++; return s;
+}
+static void ma_sched_report(void) {
+    u64 used = 0, shared = 0, pfxb = 0;
+    if (MA_PAGED) {
+        for (u32 b = 0; b < NBLK; b++) { used += bref[b] > 0; shared += bref[b] > 1; }
+        static uint8_t *mk; if (!mk) mk = malloc(NBLK); memset(mk, 0, NBLK);
+        for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].blocks) for (u32 k = 0; k < PX[i].n / 32; k++) if (!mk[PX[i].blocks[k]]) { mk[PX[i].blocks[k]] = 1; pfxb++; }
+    }
+    double wall = (now_s() - ss_t0) * 1e3;
+    // weights read once per lockstep pass; K/V: every decode column reads its whole context (pos x bytes per position)
+    double kvpos_b = (double)(L - NREC) * 2 * KV * HD * 2;
+    double gbs = ss_dec_ms > 0 ? ((double)ss_dec_pass * BYTES + ss_kv_pos * kvpos_b) / (ss_dec_ms * 1e6) : 0;
+    printf("OK sched policy %d itl %.0f wall %.1f busy %.1f idle %.1f gapmax %.2f dec_pass %llu dec_tok %llu dec_ms %.1f pf_pass %llu pf_tok %llu "
+           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu\n",
+           MA_SCHED, MA_ITL_MS, wall, SW_BUSY * 1e3, SW_IDLE * 1e3, SW_GAPMAX * 1e3, (unsigned long long)ss_dec_pass, (unsigned long long)ss_dec_tok, ss_dec_ms,
+           (unsigned long long)ss_pf_pass, (unsigned long long)ss_pf_tok, ss_pf_ms, (unsigned long long)ss_pf_long, (unsigned long long)ss_pf_short,
+           ss_kv_pos * kvpos_b / 1e9, gbs, (unsigned long long)used, (unsigned long long)shared, (unsigned long long)pfxb, MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0,
+           (unsigned long long)ss_bypass);
+}
+static void ma_sched_reset(void) {
+    ss_t0 = now_s(); SW_BUSY = SW_IDLE = SW_GAPMAX = 0; SW_LAST = 0;
+    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0;
 }
 
 // VRAM of the agent engine for na agents of actx context (everything it allocates after the weights); with
@@ -899,6 +1001,12 @@ static int ma_main(void) {
         if (getenv("BONSAI_AGENT_FUSE") && *getenv("BONSAI_AGENT_FUSE")) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2|4, BONSAI_PF_ATT 2|3, BONSAI_PF_WR 4");
         MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2|4 / PF_ATT 2|3 / PF_WR 4\n");
     }
+    MA_SCHED = opt_env("BONSAI_AGENT_SCHED", 0);
+    MA_ITL_MS = opt_env("BONSAI_AGENT_ITL_MS", 250); MA_ADMIT_AGE_MS = opt_env("BONSAI_AGENT_ADMIT_AGE_MS", 0);
+    MA_CMIN = opt_env("BONSAI_AGENT_CHUNK_MIN", 16); MA_CMAX = opt_env("BONSAI_AGENT_CHUNK_MAX", 128);
+    MA_SHORT_TOK = opt_env("BONSAI_AGENT_SHORT_TOK", 2048); MA_LONG_PCT = opt_env("BONSAI_AGENT_LONG_PCT", 50);
+    if (PF && (MA_CMIN < PF || MA_CMIN % PF || MA_CMAX < MA_CMIN || MA_CMAX % PF)) DIE("BONSAI_AGENT_CHUNK_MIN/MAX=%u/%u: multiples of %u, min <= max", MA_CMIN, MA_CMAX, PF);
+    if (MA_LONG_PCT > 100) DIE("BONSAI_AGENT_LONG_PCT=%u: 0..100", MA_LONG_PCT);
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
@@ -1027,6 +1135,7 @@ static int ma_main(void) {
     printf("[agents] pushbuffer %u dwords, QMD pool %u KiB of %u (mat-vec passes %u KiB, GEMM passes %u KiB); prefill %u; GEMM decode from %d agents\n",
            PB.n, QP.used >> 10, QP.cap >> 10, (q1 - q0) >> 10, (QP.used - q1) >> 10, PF, MA_GEMM_MIN);
     PB.n = 0;
+    ma_sched_reset();
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
     for (;;) {
@@ -1037,6 +1146,7 @@ static int ma_main(void) {
         if (!ln) pick_fresh = 0;
         if (ln) { ma_command(ln); continue; }   // drain all pending commands before the next pass
         if (MA_PAGED) ma_admit();
+        { int r = 0; for (int a = 0; a < NA; a++) r |= AG[a].state == 2; SW_PENDING = r; if (!r) SW_LAST = 0; }   // GPU idle counts only while work is ready
         int ag[MA_MAX], w = 0;
         for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
         int fused = 0;
@@ -1047,6 +1157,7 @@ static int ma_main(void) {
                 int wa = -1; for (int a = 0; a < NA; a++) if (AG[a].wend && ma_needs_pf(&AG[a])) wa = a;
                 if (wa < 0) { int s = ma_next_joiner(NULL, 0); if (s >= 0) { P = &AG[s]; pa = s; } }
             }
+            if (MA_SCHED && P && !P->wend) P = NULL;   // work-conserving policy: separate passes (a started window finishes)
             if (P && (P->wend || (w >= 1 && w >= MA_FUSE_MIN && w <= 14))) {
                 int f = w <= 14 ? w : 0;   // too wide to share a pass: finish the window on its own
                 ma_fused_pass(ag, f, P, pa);
@@ -1073,7 +1184,22 @@ static int ma_main(void) {
                 }
             }
         }
-        if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
+        if (!fused && MA_SCHED) {   // work-conserving: prefill passes to fill the inter-token target, by class share
+            u32 n = MA_CMAX / (PF ? PF : 1);
+            if (w) {
+                double room = MA_ITL_MS - dec_ms_ema;
+                u32 k = pf_ms_ema > 0 && room > 0 ? (u32)(room / pf_ms_ema) : 0;
+                u32 lo = MA_CMIN / (PF ? PF : 1); n = k < lo ? lo : k > n ? n : k;
+            }
+            for (u32 k = 0; k < n; k++) {
+                int a = ma_wc_pick(); if (a < 0) break;
+                int lng = AG[a].np - AG[a].pos > MA_SHORT_TOK;
+                double t = now_s(); ma_pf_pass(&AG[a], a); t = (now_s() - t) * 1e3;
+                pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t;
+                if (lng) ss_pf_long++; else ss_pf_short++;
+            }
+            w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
+        } else if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
             int pf1 = -1;   // fifo: the prompt that waited longest (SRF: a short one first, the oldest gets one pass too)
             if (MA_FIFO) pf1 = ma_next_joiner(NULL, 0);
             if (MA_FIFO && MA_SRF) {
@@ -1107,7 +1233,9 @@ static int ma_main(void) {
         if (gemm) sub(S_GM[wg]); else { sub(S_MV[w]); if (hc) sub(S_HC[w]); }
         sem_submit_wait("lockstep pass");
         }
-        ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3;
+        double dm = (now_s() - tp) * 1e3;
+        ma_passes_w[w]++; ma_ms_w[w] += dm;
+        ss_dec_pass++; ss_dec_ms += dm; dec_ms_ema = dec_ms_ema > 0 ? 0.7 * dec_ms_ema + 0.3 * dm : dm;
         }
         for (int col = 0; col < w; col++) {
             int a = ag[col];
@@ -1116,7 +1244,9 @@ static int ma_main(void) {
             if (pb != A->pos) DIE("agent %d: pass at pos %u, expected %u", a, pb, A->pos);
             A->pos = A->info[2];
             ma_reached(A);
+            ss_kv_pos += pb + 1;
             if (pb + 1 < A->np) continue;   // still inside the prompt
+            ss_dec_tok++;
             A->passes++;
             if (!A->t_first) A->t_first = now_s();
             if (A->pick) {   // candidates of its column to the host; it sits out until APICK

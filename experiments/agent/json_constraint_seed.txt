@@ -271,3 +271,4 @@ class Constraint:
         return c
 
 
+# ------------------------------------------------------------------ reasoning / content split

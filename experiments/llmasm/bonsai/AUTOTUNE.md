@@ -136,3 +136,8 @@ The join test (per agent count, same engine start): n - 1 agents decode, then on
 logged: joiner TTFT, running agents' tok/s in the 3 s before and during the join, longest pause between two
 tokens of a running agent. Until chunked prefill lands, a join stalls the others for the whole prompt, so
 interactive mode is expected to pick a small count; re-run after chunked prefill.
+
+8 and 16 agents (2026-12-07): above 4 agents the trunk is the GEMM and ids can differ from one agent at top-2 swaps.
+`wide_split_probe.py` classified them (16: all near-tie; 8: two just past the 0.1 logit line); the user accepted them,
+so `--agent-split-ok 8,16` is the default ('' = exact only). `--modes-only` re-runs just the agent stage and rewrites
+the modes of the existing profile (fit, knobs and ctx stay).

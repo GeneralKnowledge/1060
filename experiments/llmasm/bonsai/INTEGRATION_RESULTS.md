@@ -157,4 +157,5 @@ Host-picked runs (candidates from the real decoded states), first differing pick
 The two "genuine" splits are swaps of the same two top candidates with small gaps on both sides; only the
 largest logit difference (0.101, 0.111) is past 0.1, the same kind as the 8 tune splits recorded outside the rule
 on 2026-12-06. They come from the GEMM trunk above 4 agents (rounding order), not a wrong result. Whether 8/16
-agents may be picked by autotune (`--agent-split-ok 8,16`) is the user's call; until then modes keep 3 agents.
+agents may be picked by autotune (`--agent-split-ok 8,16`) was the user's call: **accepted 2026-12-07 08:15Z**, now
+the autotune default. `autotune.py --modes-only` (run_night part "modeslive") refreshes the live profile's modes.

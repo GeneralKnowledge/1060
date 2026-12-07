@@ -776,7 +776,10 @@ def main():
     ap.add_argument("--min-agent-ctx", type=int, default=8192, help="smallest context per agent worth recommending")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")
-    ap.add_argument("--agent-split-ok", default="", help="agent counts whose id differences wide_split_probe.py classified as near-ties only (comma list)")
+    ap.add_argument("--agent-split-ok", default="8,16", help="agent counts whose id differences vs one agent are accepted (comma list; '' = exact only). "
+                    "Default 8,16: user decision 2026-12-07 08:15Z after wide_split_probe.py (job 8: GEMM-trunk splits are top-2 swaps, "
+                    "16 agents all near-tie, 8 agents 2 just past the 0.1 logit line)")
+    ap.add_argument("--modes-only", action="store_true", help="re-run only the agent stage and rewrite the modes of this machine's existing profile")
     ap.add_argument("--no-join", action="store_true", help="skip the join test (interactive mode is then not chosen)")
     ap.add_argument("--min-agent-rate", type=float, default=12.0, help="interactive mode: decode tok/s each conversation must keep")
     ap.add_argument("--max-join-ttft", type=float, default=8.0, help="interactive mode: newcomer's time to first token (s), prompt of min-agent-ctx/2 tokens")
@@ -836,6 +839,22 @@ def main():
 
     T = Tuner(a, P, out)
     t_start = time.time()
+    if a.modes_only:   # refresh the agent stage + modes of this machine's existing profile; nothing else changes
+        prof, ppath = tune_key.load_profile(a.model, a.mtp, g)
+        if prof is None:
+            log(f"--modes-only: no profile at {ppath}: run a full autotune first")
+            return 1
+        T.ctx = int(prof.get("ctx") or 32768)
+        agents = tune_agents(T, a, P, {k: str(v) for k, v in (prof.get("env") or {}).items()})
+        prof["throughput"], prof["modes"] = agents, modes_of(T.ctx, prof.get("env") or {}, agents)
+        prof["modes_updated_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        prof["modes_engine_git"] = git
+        for p in (ppath, os.path.join(out, "profile.json")):
+            with open(p, "w") as fh:
+                json.dump(prof, fh, indent=1)
+        write_report(out, prof, a)
+        log(f"\nprofile updated (agent stage + modes only): {ppath}\nAUTOTUNE DONE (modes only) in {round((time.time() - t_start) / 60, 1)} min")
+        return 0
     # 2. fit
     fit = {"ctx": a.ctx or 32768, "skipped": True} if (a.no_fit or a.ctx) else fit_context(T, a, P, out)
     T.ctx = fit["ctx"]

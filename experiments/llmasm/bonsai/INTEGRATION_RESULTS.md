@@ -96,7 +96,7 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
 - **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
   from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
   memory in 8-row chunks (coalesced, all loads of a chunk in flight). Same values, same order: bit-identical to
-  `PF_ATT=2` by construction (127 registers, no spills, 2 CTAs/SM, all other kernels byte-identical). Opt-in until the
+  `PF_ATT=2` by construction (127 registers, no spills, 2 CTAs/SM, all other kernels byte-identical). (Was opt-in until the
   TTFT A/B is in. Expected gain is bounded: attention is ~46 s of the 148.5 s 30K TTFT (fit 3.44 ms·N + 5.15e-8·N² s),
   so even a 1.5x faster attention saves ~15 s; the linear part (GEMM, DeltaNet) is the larger lever.
 - **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).
@@ -108,3 +108,33 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
   --agents 1, each prompt fresh and repeated, texts vs plain fresh (~8 min).
 - **join, prof, prefix, fuse**: multi-agent thread (chunked/adaptive prefill with decode priority, per-pass profile,
   shared system prompt in flight, fused passes), all opt-in, merged from jwfxb5 up to 0dc6911.
+
+## 6. Second bundle results (488a83a, `night_runs/20261207T0318Z`, 98 min, all 10 parts PASS, 0 Xid)
+
+- **attv:** 13/13 ids exact; kernel bit-identical (tune_test); TTFT 2K 1.006x, 16K 1.028x, 30K **1.046x** (148.26 -> 141.70 s),
+  decode unchanged. Identical output and faster, so **`BONSAI_PF_ATT=3` is now the default** in single-conversation
+  serving (2 and 1 revert); agent mode keeps 2 (its fused passes need it).
+- **modes (autotune agents stage, chunked joins = engine default):** VRAM 2677 MiB shared + 103 MiB per agent + 34.9 MiB
+  per 1K tokens per agent.
+
+  | agents x ctx | total decode | incl. prompts | per agent | ids = alone | join TTFT (4K prompt) | running agents before -> during join | longest freeze |
+  |---|---:|---:|---:|---|---:|---|---:|
+  | 1 x 90880 | 58.3 | 46.5 | 58.3 | yes | - | - | - |
+  | 2 x 44032 | 98.3 | 66.1 | 49.8 | yes | 4.83 s | 58.5 -> 16.4 | 0.08 s |
+  | 3 x 28160 | 114.8 | 78.0 | 38.4 | yes | 5.14 s | 49.4 -> 15.4 | 0.08 s |
+  | 4 x 20480 | 113.4 | 80.5 | 28.7 | yes | 5.64 s | 38.4 -> 14.1 | 0.09 s |
+  | 8 x 8704 | 181.4 | 115.7 | 22.8 | NO | 6.77 s | 24.3 -> 11.8 | 0.10 s |
+  | 16 x 2816 | 227.2 | 135.5 | 14.3 | NO | 8.90 s | 14.8 -> 8.9 | 0.13 s |
+
+  Picked: single = one conversation (ctx 32768); throughput = interactive = 3 x 28160. Chunked joins keep running
+  conversations moving (longest pause 0.08-0.13 s) but at about a third of their speed while a 4K prompt joins.
+  8 and 16 agents are excluded only by the exact-ids gate: above 4 agents the trunk switches to the GEMM, whose
+  splits have not been classified (near-tie vs genuine) at that width. Until they are, the tuner will not pick them.
+- **httpsplit:** plain serve.py 8/8 consistent; serve.py --agents 4 / --agents 4 without checkpoints or prefix cache /
+  --agents 1 all differ from plain on one prompt only (p1, char 51: 'from typing' vs 'from datetime'), fresh and
+  repeated. Width, checkpoints and prefix cache are therefore not the cause. Since the agent engine equals a
+  default engine fed a plain SEQ (probe 4/4), the remaining difference is the plain server's own checkpoint
+  positions in SEQ (second and last `<|im_start|>`): its prompt passes break there instead of every 16 tokens.
+  `ck_split_probe.py` (third bundle) tests exactly that and classifies the split (near-tie rule).
+- 27B `BONSAI_PTQ1_DYN` R=8: +3.9%, exact -> default on o1hwaf 5e9566b (merged). Prep chain: best variant 1.005x
+  (noise) -> removed on p14psn dcdea28 (merged; remaining kernels byte-identical).

@@ -64,7 +64,7 @@ cannot be silently left out of tuning again. Knobs the engine in this checkout d
 | `BONSAI_MTP_PICK` draft head on the picked column | 1 | 0 | decode (full mode) |
 | `BONSAI_SV_PREP`, `BONSAI_FUSE_DELTA`, `BONSAI_SV_ATT` decode kernels | 3, 1, 2 | 1, 0, 1 | decode (full mode) |
 | `BONSAI_SV_GEMV` half-block mat-vecs | off | hb | decode (full mode) |
-| `BONSAI_PF_ATT` prefill attention | 2 | 1 | prefill (full mode) |
+| `BONSAI_PF_ATT` prefill attention | 3 | 2, 1 | prefill (full mode) |
 | `NVP_L1` L1 caching | 1 | 0 | decode + prefill |
 | `BONSAI_AGENTS` x `BONSAI_AGENT_CTX` | - | 1-4 agents, context that fits | total tok/s (throughput stage) |
 | `BONSAI_DRAFT_VOCAB` | off | 32768, 65536 | **opt-in only** (`--knobs`) |

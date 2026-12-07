@@ -7,7 +7,7 @@ Toggles (bonsai_serve.c, old path kept):
   BONSAI_SV_PREP     3 = k_prep_cols3 (new default), 1 = k_prep_cols (old)
   BONSAI_FUSE_DELTA  1 = k_cdelta_cols (new default), 0 = k_conv_cols + k_delta_cols (old)
   BONSAI_SV_ATT      2 = tiled decode attention (new default), 1 = k_attn_split (old)
-  BONSAI_PF_ATT      2 = tiled prefill attention (new default), 1 = k_attn_split (old)
+  BONSAI_PF_ATT      3 = tiled prefill attention with V staged (default), 2 = tiled, 1 = k_attn_split (old)
 
 Phases: A correctness (prompt suite; each new toggle alone on the old path, all new),
 B speed, interleaved A/B rounds with paired medians (decode tok/s; cold TTFT at 2K / 16K / 30K, decode after them),
@@ -24,7 +24,7 @@ sys.path.insert(0, HERE)
 import serve_check as sc  # noqa: E402
 
 OLD = {"BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
-NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "2", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
+NEW = {"BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "3", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
 TOGGLE_NAMES = {"BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
                 "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention",
                 "BONSAI_MTP_PICK": "MTP draft head on the picked column", "BONSAI_MTP_Q4": "MTP layer Q4"}
@@ -168,7 +168,7 @@ def main():
         cfgs.append(("trunk mat-vec hb (on defaults)", dict(NEW, BONSAI_SV_GEMV="hb"), "new"))
         cfgs.append(("MTP draft head on all columns (on defaults)", dict(NEW, BONSAI_MTP_PICK="0"), "new"))
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
-        cfgs.append(("prefill attention V staged (on defaults)", dict(NEW, BONSAI_PF_ATT="3"), "new"))   # bit-identical by construction
+        cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -287,7 +287,7 @@ def main():
         for n in plens[1:]:
             vprompts[n] = notes_prompt(a.model, n)
         print(f"== V. prefill attention V staged vs defaults, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
-        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_ATT="3")}, plens, vprompts, P, summary, label="attention V staged: ")
+        ab_rounds(a, {"old": dict(NEW, BONSAI_PF_ATT="2"), "new": NEW}, plens, vprompts, P, summary, label="attention V staged: ")
 
     if "C" in a.phases:
         print("== C. per-kernel GPU profiles (PROF: 3 runs, medians; [prof] lines)", flush=True)

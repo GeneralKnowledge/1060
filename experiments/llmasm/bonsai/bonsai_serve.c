@@ -221,8 +221,9 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //                   and acceptance may change (run 7: 344/554 vs 342/560); default 1, 0 = Q8_0
 //   BONSAI_MTP_PICK 1|0 MTP draft head only for the column that will be accepted (1 column instead of T); default 1 (0 = all T columns)
 //   BONSAI_SV_ATT=2 (default) decode attention k_attn_fl16[_h] (tiled); 1 = k_attn_split[_h]
-//   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h];
-//   3 = k_attn_fl64v[_h] (V rows staged in shared memory per 8-row chunk, bit-identical to 2; opt-in until measured)
+//   BONSAI_PF_ATT=3 (default) prefill attention k_attn_fl64v[_h]: K/V read once per pass, V rows staged in shared memory
+//   per 8-row chunk (bit-identical to 2; laptop bundle 2: TTFT 30K 1.046x, 16K 1.028x, 13/13 exact); 2 = k_attn_fl64[_h];
+//   1 = k_attn_split[_h]. Agent mode (multi_agent.h) keeps 2 (fused passes need it).
 static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
 #define SV_REC_MAX 32768   // agent mode records every lockstep segment (BONSAI_AGENT_PROFILE)
@@ -976,7 +977,7 @@ int main(int argc, char **argv) {
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // the pipeline thread's measured defaults
-            .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 2), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
+            .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);
         PC.xT = Z(sz[0]); PC.hn = Z(sz[1]); PC.xq = Z(sz[2]); PC.xf = Z(sz[3]); PC.big = Z(sz[4]);

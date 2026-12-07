@@ -120,3 +120,19 @@ less, most of all French and Chinese, which gained most from ND=1 (+18%, +20%), 
 gained least (+5%). So the margin the bench measured disappears on ordinary chats. The report now prints draft acceptance and
 GPU ms per pass for both settings, so the next run will show this directly. DRAFT_VOCAB (cheaper draft head) would
 shift the balance back toward 2 drafts on English/code, but it hurts French/Chinese and stays opt-in.
+
+## Workload modes (2026-12-07)
+
+One agent count is not right for every workload, so the profile now holds three modes and `serve.py --mode`
+picks one (`--agents N` still overrides the count; profiles without `modes` keep working):
+
+| mode | what it optimises | how the tuner picks it |
+|---|---|---|
+| `single` (default) | one person's response latency | one conversation, MTP drafts, tuned env, fitted context |
+| `throughput` | total decode tok/s (batch jobs) | the agent count (1,2,3,4,8,16 where the context fits, `--agent-counts`) with the most total decode tok/s, ids exact vs alone |
+| `interactive` | total tok/s without starving conversations | the most total decode among counts where each conversation keeps >= `--min-agent-rate` (12) tok/s, a newcomer with a `min-agent-ctx/2`-token prompt gets its first token within `--max-join-ttft` (8 s), and running conversations never pause more than `--max-freeze` (3 s) while it joins; none -> one conversation at a time |
+
+The join test (per agent count, same engine start): n - 1 agents decode, then one joins with a long prompt;
+logged: joiner TTFT, running agents' tok/s in the 3 s before and during the join, longest pause between two
+tokens of a running agent. Until chunked prefill lands, a join stalls the others for the whole prompt, so
+interactive mode is expected to pick a small count; re-run after chunked prefill.

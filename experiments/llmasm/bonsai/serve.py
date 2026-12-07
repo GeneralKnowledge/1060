@@ -1372,6 +1372,8 @@ def apply_profile(args):
         if args.profile == "auto":
             log(f"profile: none for this GPU/driver/model ({os.path.basename(path) if path else '?'}); engine defaults. "
                 "Run autotune.py to make one.")
+        if args.mode != "single" and not args.agents:
+            log(f"--mode {args.mode}: no profile, so one conversation at a time (give --agents N, or run autotune.py)")
     else:
         env = {k: str(v) for k, v in prof.get("env", {}).items()}
         nd = env.pop("BONSAI_ND", None)
@@ -1384,6 +1386,21 @@ def apply_profile(args):
                 args.nd = int(nd)
         if args.ctx is None and prof.get("ctx"):
             args.ctx = int(prof["ctx"])
+        md = (prof.get("modes") or {}).get(args.mode) if args.mode else None
+        if args.mode in ("throughput", "interactive") and not args.agents:
+            if md is None and args.mode == "throughput" and (prof.get("throughput") or {}).get("recommended"):
+                b = prof["throughput"]["recommended"]   # profiles made before modes existed
+                md = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"]}
+            if md is None:
+                log(f"profile: no {args.mode} mode in it (re-run autotune.py); one conversation at a time")
+            elif md.get("agents"):
+                args.agents = int(md["agents"])
+                if args.agent_ctx is None:
+                    args.agent_ctx = int(md["agent_ctx"])
+                log(f"profile: {args.mode} mode: {args.agents} agents x {args.agent_ctx} tokens"
+                    + (f" ({md['decode_tok_s']} tok/s total, {md.get('per_agent_tok_s')} each when tuned)" if md.get("decode_tok_s") else ""))
+            else:
+                log(f"profile: {args.mode} mode = one conversation at a time ({md.get('why', '')})")
         git = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
         tuned_on = prof.get("machine", {}).get("engine_git", "")
         log(f"profile: {path}: ctx {args.ctx}, nd {nd or 'default'}, env {applied or '(none)'}"
@@ -1392,6 +1409,8 @@ def apply_profile(args):
         args.nd = 2
     if args.ctx is None:
         args.ctx = 32768
+    if args.agent_ctx is None:
+        args.agent_ctx = 8192
 
 
 def main():
@@ -1407,7 +1426,11 @@ def main():
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
     ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..16) conversations decoded together on one copy of "
                     "the weights (no MTP; judge by total tok/s). 0 (default): one conversation at a time, MTP if --mtp")
-    ap.add_argument("--agent-ctx", type=int, default=8192, help="throughput mode: context per agent (all reserved at start)")
+    ap.add_argument("--agent-ctx", type=int, default=None, help="throughput mode: context per agent (all reserved at start; default: profile mode, else 8192)")
+    ap.add_argument("--mode", choices=("single", "throughput", "interactive"), default="single",
+                    help="workload profile from autotune.py: single = one conversation at a time, lowest latency (MTP); throughput = the "
+                    "agent count with the most total tok/s (batch jobs); interactive = the most total tok/s that keeps each conversation "
+                    "readable and joins short. --agents N overrides the mode's agent count")
     ap.add_argument("--agent-queue", type=int, default=64, help="throughput mode: requests that may wait for a free agent (more: HTTP 503)")
     ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()

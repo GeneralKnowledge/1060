@@ -19,6 +19,8 @@
 # Second follow-up bundle (PARTS="attv matvec27"):
 #   attv      run_tune.sh SKIP_BENCH=1 PHASES=AV A_ONLY=staged: tune_test (BONSAI_PF_ATT=3 kernel bit-identical to the
 #             tiled one, timed 0-60K) + ids vs defaults + interleaved TTFT A/B at 2K/16K/30K                (~35-40 min)
+#   modes     autotune.py agents stage only (no knob tuning, profile written under the run dir, the live profile is
+#             untouched): agent counts 1,2,3,4,8,16 + join test -> single / throughput / interactive modes  (~15-20 min)
 #   matvec27  run_matvec27.sh: 27B ternary mat-vec k_ptq1d_* (BONSAI_PTQ1_DYN=1) bench + serve checks, ~/k6/out (~12 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail
@@ -77,6 +79,7 @@ for p in $PARTS; do
     paged)    part paged 30 bash ./run_paged.sh ;;
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
+    modes)    part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm" bash ./run_autotune.sh ;;
     matvec27) part matvec27 25 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_matvec27.sh ;;
     *) echo "unknown part $p"; SUM+=("$p: unknown part") ;;
   esac
@@ -96,6 +99,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- profile";  grep -E "^(INFO|PROFILE|RESULT|FAIL|WARN)" "$OUT/profile.log" 2>/dev/null | tail -45
   echo; echo "-- prepchain"; grep -E "^RESULT|STAGE|exact|near-tie|genuine|prep chain|[01]\.[0-9]+x|FAIL|SUMMARY" "$OUT/prepchain.log" 2>/dev/null | tail -25
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
+  echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- matvec27 (tail 80 -> 27B thread)"; tail -80 "$OUT/matvec27.log" 2>/dev/null
   echo; echo "-- paged (tail 80 -> multi-agent thread)"; tail -80 "$OUT/paged.log" 2>/dev/null
   echo; echo "-- mtp27 (tail 80 -> 27B thread)"; tail -80 "$OUT/mtp27.log" 2>/dev/null

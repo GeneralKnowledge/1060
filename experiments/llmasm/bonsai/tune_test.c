@@ -52,7 +52,7 @@ static uint16_t f2h(float f) {   // round to nearest even, finite normal range o
 struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestc[4]; u32 ring, vtok[4], nacc;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
-               u64 prompt_va, out_va; };
+               u64 prompt_va, out_va; u32 pend, pad_; };
 static u64 st_va; static struct State *hst;
 static void set_state(u32 pos, u32 ring) {
     u64 pva = hst->prompt_va, ova = hst->out_va;

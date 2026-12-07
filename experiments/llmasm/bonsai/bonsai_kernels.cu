@@ -36,6 +36,8 @@ struct State {   // host mirror in bonsai_pascal.c / bonsai_serve.c: keep identi
     // token arrays: device memory of max_ctx + 16 entries each, allocated by the host (no compile-time context limit)
     uint32_t *prompt;
     uint32_t *out;         // out[pos] = token chosen after position pos
+    uint32_t pend;         // 27B MTP (mtp27_kernels.cuh): the last pass's draft column was accepted, its DeltaNet update is pending
+    uint32_t pad_;
 };
 #define NRING 5
 
@@ -1184,3 +1186,5 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 #include "tune_kernels.cuh"
 // several agents decoded in lockstep over one weight read (thread "Run several 9B agents on one GPU")
 #include "multi_kernels.cuh"
+// 27B (PTQ1_0) with MTP in one DeltaNet slot: deferred update of the draft column (thread "Make the 27B practical")
+#include "mtp27_kernels.cuh"

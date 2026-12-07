@@ -62,8 +62,12 @@ class Eng(mb.Agents):
             if not ln.startswith("["):
                 raise SystemExit(f"{s} -> {ln}")
 
-    def go(self, jobs, label, G):
-        """jobs: [(agent, prompt index, join_after)] join_after = None or (agent, n tokens). Returns ids, records."""
+    def go(self, jobs, label, G, extra=None):
+        """jobs: [(agent, prompt index, join_after)] join_after = None or (agent, n tokens). Returns ids, records.
+        extra: {prompt index: text added to its ASEQ (e.g. "K 640")}; self.how[prompt index] = where its reuse came from."""
+        extra = extra or {}
+        if not hasattr(self, "how"):
+            self.how = {}
         s0 = self.stat()
         T0 = time.time()
         ids = {ag: [] for ag, _, _ in jobs}
@@ -74,10 +78,11 @@ class Eng(mb.Agents):
         def start(group):
             for ag, pi in group:
                 t = mb.TOKS[pi]
-                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}")
+                self.e.send(f"ASEQ {ag} {len(t)} {','.join(map(str, t))}" + (f" {extra[pi]}" if pi in extra else ""))
                 while True:
                     ln = self.e.rd()
                     if ln.startswith("OK"):
+                        self.how[pi] = ln.split()[-1]
                         break
                     if ln.startswith("A "):
                         handle(ln)

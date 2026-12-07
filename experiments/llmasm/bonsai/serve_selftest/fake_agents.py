@@ -31,6 +31,8 @@ if not NA:
             out(f"DONE {n} length {len(seq)} 5.0 {n * 1.0:.3f} {n} 0 0 {len(s)}")
         elif ln.startswith("QUIT"): sys.exit(0)
 ag = [dict(state=0) for _ in range(NA)]; passes = [0] * NA; ms = [0.0] * NA
+PAGED = os.environ.get("BONSAI_AGENT_PAGED") == "1"; SMALL = PAGED and os.environ.get("BONSAI_AGENT_KV_MB"); PFX = []; WAITS = [0]
+if PAGED: out("[agents] paged K/V: fake pool")
 out("[agents] fake"); out(f"READY 50000 8192 {NA} 16")
 while True:
     active = [i for i in range(NA) if ag[i]["state"] == 2]
@@ -40,11 +42,16 @@ while True:
         if f[0] == "ASEQ":
             a = int(f[1]); new = [int(x) for x in f[3].split(",")]; old = ag[a].get("seq", []) if ag[a].get("live") else []
             live = len(old) - 1 if old and len(new) > len(old) - 1 and new[:len(old) - 1] == old[:-1] and new[len(old) - 1] == old[-1] else 0
-            ag[a] = dict(state=1, seq=new, np=len(new)); out(f"OK {a} {live} 0.0 {'live' if live else 'none'}")
+            how = "live" if live else "none"
+            if not live and PFX and new[:len(PFX)] == PFX and len(new) > len(PFX): live, how = len(PFX), "prefix"
+            if "K" in f[4:]: PFX[:] = new[:int(f[f.index("K", 4) + 1])]
+            ag[a] = dict(state=1, seq=new, np=len(new)); out(f"OK {a} {live} 0.0 {how}")
         elif f[0] == "AGEN":
             a = int(f[1]); ag[a].update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0)
+            if SMALL and sum(x["state"] == 2 for x in ag) > 2: ag[a]["state"] = 4; WAITS[0] += 1; out(f"[agents] agent {a} waits for K/V blocks (9 needed, 0 free)")
         elif f[0] == "PCLEAR": out("OK prefix cache cleared")
         elif f[0] == "AGEMM": out("OK GEMM decode")
+        elif f[0] == "AKV": out(f"OK kv {64 if PAGED else 0} {64 if PAGED else 0} {sum(x['state'] == 4 for x in ag)} 0")
         elif f[0] == "ASTAT": out("STAT " + " ".join(map(str, passes)) + " " + " ".join(f"{m:.1f}" for m in ms))
         elif f[0] == "QUIT": sys.exit(0)
         continue
@@ -57,3 +64,5 @@ while True:
         out(f"A {a} T {tok}")
         if A["n"] >= A["max"]:
             out(f"A {a} DONE {A['n']} length {A['np']} {(A['tf'] - A['t0']) * 1e3:.3f} {(time.time() - A['tf']) * 1e3:.3f} {A['n']}"); A["state"] = 0; A["live"] = 1
+            w = [i for i in range(NA) if ag[i]["state"] == 4]
+            if w: ag[w[0]]["state"] = 2

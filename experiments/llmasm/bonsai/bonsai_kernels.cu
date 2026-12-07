@@ -755,7 +755,8 @@ __device__ __forceinline__ float4 kv_get4(const __half *p) {
 }
 template <typename KT>
 __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, int qkv_stride, const float *qn,
-        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta, int c) {   // c: column (blockIdx.y)
+        const float *kn, float *q, KT *kc, KT *vc, int H, int KV, int n_rot, float eps, float theta, int c,   // c: column (blockIdx.y)
+        const uint32_t *bt = nullptr, size_t blk = 0) {   // bt != 0: paged K/V (32-position blocks, blk rows per block)
     __shared__ float buf[256], r32[32];
     const int HD = 256;
     int h = blockIdx.x, t = threadIdx.x;
@@ -779,7 +780,7 @@ __device__ __forceinline__ void qk_rope_cols(const State *st, const float *qkv, 
     }
     if (isq) q[(size_t)c * H * HD + h * HD + t] = o;
     else {
-        size_t base = ((size_t)pos * KV + kh) * HD;
+        size_t base = bt ? ((size_t)bt[pos >> 5] * blk + (size_t)((pos & 31) * KV + kh)) * HD : ((size_t)pos * KV + kh) * HD;
         kv_put(kc + base + t, o);
         kv_put(vc + base + t, qkv[H * 2 * HD + KV * HD + kh * HD + t]);
     }
@@ -790,6 +791,9 @@ extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols(const State *st
 extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_h(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta)
 { qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y); }
+extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_hp(const State *st, const float *qkv, int qkv_stride, const float *qn,
+        const float *kn, float *q, __half *kc, __half *vc, int H, int KV, int n_rot, float eps, float theta, const uint32_t *bt, size_t blk)
+{ qk_rope_cols<__half>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, blockIdx.y, bt, blk); }
 
 // attention for query head blockIdx.x of column blockIdx.y over positions 0..pos+c, times sigmoid(gate)
 extern "C" __global__ void __launch_bounds__(256) k_attn_cols(const State *st, const float *q, const float *qkv, int qkv_stride,

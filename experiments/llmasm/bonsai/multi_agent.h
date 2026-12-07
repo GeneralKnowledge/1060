@@ -49,6 +49,8 @@
 // Env: BONSAI_AGENTS 1..16, BONSAI_AGENT_CTX (8192), BONSAI_PREFIX_SLOTS (1) / BONSAI_PREFIX_CTX (4096),
 // BONSAI_AGENT_CKPT (1: a turn-boundary checkpoint slot per agent, ~50 MB each; 0 off), BONSAI_AGENT_PICK_MS (100),
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
+// BONSAI_AGENT_FOLLOW (0; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
+// waits for it instead of computing it too; command AFOLLOW 0|1),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
 // BONSAI_AGENT_FIFO (0; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
 // BONSAI_AGENT_FUSE (0; 1 = a joining agent's prompt shares the generating agents' passes: chunks of 16 - w
@@ -89,6 +91,7 @@ typedef struct {
     // paged K/V (BONSAI_AGENT_PAGED): block table (BAR-mapped VRAM, bt_va for the GPU; bth = host copy), blocks held,
     // target = blocks its current request reserved (state 4: waiting for that many), last use (reclaim order)
     u32 *bt, *bth, nb, target; u64 bt_va, lru;
+    int follow;           // state 5 (BONSAI_AGENT_FOLLOW): waits for agent `follow` to save the prefix both prompts start with
     u32 wend;             // fused passes (BONSAI_AGENT_FUSE): end of the prefill window it is in (0 = none)
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
@@ -264,9 +267,9 @@ static int pg_reserve(agent_t *A, u32 upto) {
     return 1;
 }
 
-static void px_save(agent_t *A, u32 n) {
-    if (!NPX || n == 0 || n > PX_CTX) return;
-    for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].n == n && !strcmp(PX[i].key, MA_KEY) && !memcmp(PX[i].toks, A->toks, 4ull * n)) { PX[i].used = ++px_clock; return; }
+static pfx_t *px_save(agent_t *A, u32 n) {
+    if (!NPX || n == 0 || n > PX_CTX) return NULL;
+    for (int i = 0; i < NPX; i++) if (PX[i].used && PX[i].n == n && !strcmp(PX[i].key, MA_KEY) && !memcmp(PX[i].toks, A->toks, 4ull * n)) { PX[i].used = ++px_clock; return &PX[i]; }
     int v = 0; for (int i = 1; i < NPX; i++) if (PX[i].used < PX[v].used) v = i;
     pfx_t *e = &PX[v];
     e->used = 0;   // invalid while it is rewritten
@@ -274,6 +277,7 @@ static void px_save(agent_t *A, u32 n) {
     px_xfer(e, A, n, 1);
     memcpy(e->toks, A->toks, 4ull * n); e->n = n; snprintf(e->key, sizeof e->key, "%s", MA_KEY); e->used = ++px_clock;
     printf("[agents] prefix of %u tokens saved (slot %d)\n", n, v);
+    return e;
 }
 
 // turn-boundary checkpoint: the state at position pos. Valid while the agent's K/V [0, ck_n) are untouched,
@@ -283,8 +287,9 @@ static void ma_ck_save(agent_t *A) {
     gpu_copy(A->cslots, A->ck_cs, ma_conv_bytes()); gpu_copy(A->sslots, A->ck_ss, ma_s_bytes());
     A->ck_n = A->pos; A->ck_at = 0;
 }
+static void ma_follow_release(agent_t *B, pfx_t *e);
 static void ma_reached(agent_t *A) {   // between passes: KV [0, pos) and state at pos
-    if (A->save_at && A->pos == A->save_at) px_save(A, A->pos);
+    if (A->save_at && A->pos == A->save_at) ma_follow_release(A, px_save(A, A->pos));
     if (A->ck_at && A->pos == A->ck_at) ma_ck_save(A);
 }
 
@@ -443,10 +448,49 @@ static void ma_seq(char *args) {
     printf("OK %d %u %.1f %s\n", a, A->pos, (now_s() - t0) * 1e3, how); fflush(stdout);   // reused tokens, ms, from where
 }
 
+// shared system prompt in flight (BONSAI_AGENT_FOLLOW=1, command AFOLLOW 0|1; opt-in): an agent whose prompt starts
+// with the prefix another agent is still prefilling (and will save, ASEQ ... K) waits (state 5) instead of
+// computing the same positions, then starts from the saved entry exactly as ASEQ would have ("prefix" reuse,
+// exact vs computing it). Leader stops or cannot save: the followers compute it themselves.
+static int MA_FOLLOW;
+static void ma_follow_release(agent_t *B, pfx_t *e) {   // B reached its save point (e = the entry, or NULL), or stopped
+    for (int f = 0; f < NA; f++) {
+        agent_t *F = &AG[f];
+        if (F->state != 5 || F->follow != (int)(B - AG)) continue;
+        F->follow = -1; F->state = 2;
+        if (!e || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) continue;   // compute it after all
+        px_xfer(e, F, e->n, 0); e->used = ++px_clock; F->pos = e->n;
+        if (MA_PAGED) {   // share the entry's blocks, then reserve the rest of the request again
+            pg_trunc(F, 0);
+            for (u32 k = 0; k < e->n / 32; k++) { pg_set(F, k, e->blocks[k]); bref[e->blocks[k]]++; }
+            F->nb = e->n / 32; F->lru = ++pg_clock;
+            u32 upto = F->np + F->max_new + 1; if (upto > F->ctx) upto = F->ctx;
+            if (!pg_reserve(F, upto)) F->state = 4;
+        }
+        if (F->save_at && F->save_at <= F->pos) F->save_at = 0;
+        if (F->ck_at && F->ck_at <= F->pos) F->ck_at = 0;
+        ma_write_state(F);
+        printf("[agents] agent %d took the %u-token prefix agent %d saved\n", f, e->n, (int)(B - AG));
+    }
+}
+static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that is about to save A's prefix
+    if (!MA_FOLLOW || A->state != 2) return;
+    int best = -1; u32 bn = 0;
+    for (int b = 0; b < NA; b++) {
+        agent_t *B = &AG[b];
+        if (b == a || B->state != 2 || B->follow >= 0 || !B->save_at || B->save_at <= B->pos || B->save_at <= A->pos) continue;
+        if (B->save_at >= A->np || B->save_at > PX_CTX || memcmp(A->toks, B->toks, 4ull * B->save_at)) continue;
+        if (B->save_at > bn) { bn = B->save_at; best = b; }
+    }
+    if (best < 0) return;
+    A->state = 5; A->follow = best;
+    printf("[agents] agent %d waits for agent %d's %u-token prefix\n", a, best, bn);
+}
 static void ma_finish(agent_t *A, int a, const char *reason) {
     double t1 = now_s(); if (!A->t_first) A->t_first = t1;
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
-    A->state = 0;
+    A->state = 0; A->follow = -1;
+    ma_follow_release(A, NULL);   // its followers compute the prefix themselves
     // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
     // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
     A->live = A->pos >= A->np ? A->pos : 0;
@@ -470,6 +514,7 @@ static void ma_gen(char *args) {
         if ((upto + 31) / 32 > NBLK) { A->state = 0; printf("A %d ERR the request needs %u K/V blocks, the pool has %u\n", a, (upto + 31) / 32, NBLK); }
         else if (!pg_reserve(A, upto)) { A->state = 4; printf("[agents] agent %d waits for K/V blocks (%u needed, %u free)\n", a, A->target - A->nb, nfree); }
     }
+    ma_follow_check(A, a);
     fflush(stdout);
 }
 
@@ -659,6 +704,9 @@ static void ma_command(char *ln) {
         else if (ln[5]) { mp_reset(); mp_left = atoi(ln + 5); printf("OK profiling %d passes\n", mp_left); }
         else { mp_report(); printf("OK prof\n"); }
         fflush(stdout);
+    } else if (!strncmp(ln, "AFOLLOW", 7)) {   // AFOLLOW 0|1: wait for a shared prefix another agent is computing
+        if (ln[7]) MA_FOLLOW = atoi(ln + 7) != 0;
+        printf("OK follow %d\n", MA_FOLLOW); fflush(stdout);
     } else if (!strncmp(ln, "ACHUNK", 6)) {   // ACHUNK n [each|fifo]: prompt tokens per joining agent per iteration
         char *q = ln + 6; long n = strtol(q, &q, 10); while (*q == ' ') q++;
         if (n > 0 && PF && n % PF == 0) MA_CHUNK = n; else if (n) printf("ERR ACHUNK: a multiple of %u\n", PF);
@@ -785,6 +833,7 @@ static int ma_main(void) {
     PX_CTX &= ~7u;   // K/V bytes of n positions a multiple of 16
     PX = calloc(NPX > 0 ? NPX : 1, sizeof(pfx_t));
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 0);
+    MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 0);
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
     if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
@@ -853,7 +902,7 @@ static int ma_main(void) {
         A->ctx = actx; A->ns = NS; A->nc = ma_cslots_n(); A->nsl = ma_sslots_n();
         for (u32 i = 0; i < L - NREC && !MA_PAGED; i++) { A->kc[i] = A->kv + 2 * KVL * i; A->vc[i] = A->kc[i] + KVL; }
         A->info = infos + 32 * a; A->info_va = (u64)(uintptr_t)A->info;
-        A->toks = calloc(actx + 16, 4);
+        A->toks = calloc(actx + 16, 4); A->follow = -1;
         A->cs = calloc((size_t)ma_nc * 2, 4);
     }
     for (int i = 0; i < NPX; i++) PX[i].toks = calloc(PX_CTX + 16, 4);
@@ -919,7 +968,7 @@ static int ma_main(void) {
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
     for (;;) {
-        int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if (AG[a].state == 2 || AG[a].state == 4) any = 1; if (AG[a].state == 3) pw = 1; }
+        int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if (AG[a].state == 2 || AG[a].state == 4 || AG[a].state == 5) any = 1; if (AG[a].state == 3) pw = 1; }
         // an agent that just got its candidates: give the host a moment (once per pass), so it does not miss
         // the next pass; a host that takes longer does not hold the other agents up again
         char *ln = line_get(!any ? -1 : pw && pick_fresh ? MA_PICK_MS : 0);

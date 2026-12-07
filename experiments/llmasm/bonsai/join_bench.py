@@ -75,6 +75,8 @@ def main():
     ap.add_argument("--long-gen", type=int, default=512)
     ap.add_argument("--configs", default="", help="comma-separated labels to run (default all)")
     ap.add_argument("--scenarios", default="staggered,burst,cold")
+    ap.add_argument("--dump-ids", default="", help="write every run's ids (json) here")
+    ap.add_argument("--ref-ids", default="", help="compare every run's ids with this dump (e.g. another kernel setting): exact")
     ap.add_argument("--engine", default="")
     a = ap.parse_args()
     N, G, LG = a.agents, a.gen, a.long_gen
@@ -98,6 +100,8 @@ def main():
     E = sb.Eng(a)
     E.cmd("AGEMM 1 16")
     bad, rows, base = 0, [], {}
+    import json
+    dump, refd = {}, (json.load(open(a.ref_ids)) if a.ref_ids else None)
     for sc in a.scenarios.split(","):
         print(f"== {sc} joins", flush=True)
         for label, cmd, fuse, *win in want:
@@ -107,6 +111,12 @@ def main():
             got, _ = E.go(scen[sc], f"{sc}, {label}", G, gens=gens)
             m = measure(E, [] if sc == "cold" else dec, joi, sum(len(P[j]) for j in joi) if sc == "cold" else ntok_prompt, G * len(joi) if sc == "cold" else ngen)
             rows.append((sc, label, m))
+            dump[f"{sc}|{label}"] = {str(k): v for k, v in got.items()}
+            if refd is not None and f"{sc}|{label}" in refd:
+                r = refd[f"{sc}|{label}"]
+                sp = [k for k, v in got.items() if mb.first_split(v, r[str(k)]) is not None]
+                print(f"  CHECK {sc} {label} vs --ref-ids: {len(got) - len(sp)}/{len(got)} exact", flush=True)
+                bad += len(sp)
             if sc not in base:
                 base[sc] = (label, got)
             else:
@@ -117,6 +127,8 @@ def main():
                 print(f"  CHECK {sc} {label}: {len(got) - len(sp)}/{len(got)} exact vs {bl}", flush=True)
                 bad += len(sp)
     E.cmd("ACHUNK 16 each"); E.cmd("AFUSE 0"); E.cmd("AFUSEWIN 1")
+    if a.dump_ids:
+        json.dump(dump, open(a.dump_ids, "w"))
     print(f"  GPU memory at the end (used,total MiB): {mb.gpu_mem()}", flush=True)
     E.e.quit()
     print("== summary (tok/s; slowdown = running agents' decode rate while joiners are admitted vs before the first join)")

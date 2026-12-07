@@ -605,13 +605,13 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
             P_u64(&p, y->wb); P_u64(&p, y->wa); P_u64(&p, y->dt); P_u64(&p, y->a); P_u64(&p, P->sslots + ri * c.S_layer_stride);
             P_u64(&p, bg + (u64)CC * 4); P_u32(&p, R); P_u64(&p, y->nw); P_u64(&p, c.att + (u64)w * DIN * 4); P_u32(&p, D); P_u32(&p, NKH);
             P_u32(&p, grouped); P_f32(&p, eps); P_u32(&p, T);
-            if (c.delta_ver != 2) DIE("fused pass: BONSAI_PF_DELTA must be 2");
+            if (c.delta_ver != 2 && c.delta_ver != 4) DIE("fused pass: BONSAI_PF_DELTA must be 2 or 4");   // v4 is bit-identical to v2 (tune run 11): the pass keeps v2
             LA("k_delta_pf2", NVH, 1, 512, 0, &p);
             pf_prep(&c, n, c.att, DIN, 0, 0, DIN, 0);
             ri++;
         } else {
             if (y->in.rows != QR) DIE("fused pass: attention in-proj rows %u, expected %u", y->in.rows, QR);
-            if (c.att_ver != 2) DIE("fused pass: BONSAI_PF_ATT must be 2");
+            if (c.att_ver != 2 && c.att_ver != 3) DIE("fused pass: BONSAI_PF_ATT must be 2 or 3");
             if (w) mt_att(w, ai, y, c.big, c.q, c.att);
             u64 bg = c.big + (u64)w * QR * 4, qo = c.q + (u64)w * H * HD * 4;
             u64 kcl = MA_PAGED ? PG_KC[ai] : P->kc[ai], vcl = MA_PAGED ? PG_VC[ai] : P->vc[ai];
@@ -624,7 +624,7 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
             p = (params_t){0}; P_u64(&p, P->st); P_u64(&p, qo); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, pm); P_u64(&p, pa);
             P_u32(&p, H); P_u32(&p, KV); P_u32(&p, T); P_u32(&p, NS);
             if (MA_PAGED) { P_u64(&p, P->bt_va); P_u64(&p, BLK_ROWS); }
-            LA(MA_PAGED ? "k_attn_fl64_hp" : "k_attn_fl64_h", KV, NS * ng2, 256, 0, &p);
+            LA(MA_PAGED ? (c.att_ver == 3 ? "k_attn_fl64v_hp" : "k_attn_fl64_hp") : (c.att_ver == 3 ? "k_attn_fl64v_h" : "k_attn_fl64_h"), KV, NS * ng2, 256, 0, &p);
             p = (params_t){0}; P_u64(&p, P->st); P_u64(&p, pm); P_u64(&p, pa); P_u64(&p, bg); P_u32(&p, QR); P_u64(&p, c.att + (u64)w * H * HD * 4);
             P_u32(&p, H); P_u32(&p, NS); LA("k_attn_combine", H, T, 256, 0, &p);
             pf_prep(&c, n, c.att, H * HD, 0, 0, H * HD, 0);
@@ -867,7 +867,7 @@ static int ma_main(void) {
         .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
         .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
         .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-        .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 2) };
+        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3) };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
     for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
     NB = (V + 4095) / 4096; ma_nc = NB * TOPK;   // candidate buffers, as the server's sampled path
     if (ma_nc > 4096) DIE("vocab %u too large for the candidate buffers", V);
@@ -883,9 +883,9 @@ static int ma_main(void) {
     MA_SRF = opt_env("BONSAI_AGENT_SRF", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 1);   // fifo default with the fused + 150 ms default (the measured config)
     if (PF && (MA_CHUNK < PF || MA_CHUNK % PF)) DIE("BONSAI_AGENT_CHUNK=%u: a multiple of %u", MA_CHUNK, PF);
-    if ((PC.delta_ver != 2 || PC.att_ver != 2 || PC.wr != 4) && MA_FUSE) {
-        if (getenv("BONSAI_AGENT_FUSE") && *getenv("BONSAI_AGENT_FUSE")) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2, BONSAI_PF_ATT 2, BONSAI_PF_WR 4");
-        MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2 / PF_ATT 2 / PF_WR 4\n");
+    if ((!(PC.delta_ver == 2 || PC.delta_ver == 4) || !(PC.att_ver == 2 || PC.att_ver == 3) || PC.wr != 4) && MA_FUSE) {
+        if (getenv("BONSAI_AGENT_FUSE") && *getenv("BONSAI_AGENT_FUSE")) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2|4, BONSAI_PF_ATT 2|3, BONSAI_PF_WR 4");
+        MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2|4 / PF_ATT 2|3 / PF_WR 4\n");
     }
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     if (MA_PAGED) {

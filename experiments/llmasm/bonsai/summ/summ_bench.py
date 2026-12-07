@@ -33,12 +33,12 @@ FINAL_TASK = ("Write a summary of the whole story in 350-500 words of plain pros
               "and end with one sentence on the moral of the story. Only include what the story says.")
 SINGLE_PROMPT = "Here is a complete story.\n\n<story>\n{text}\n</story>\n\n" + FINAL_TASK
 MAP_PROMPT = ("Here is part {i} of {k} of a story (the parts are consecutive; you only see this one).\n\n<part>\n{text}\n"
-              "</part>\n\nSummarise what happens in this part in 120-200 words of plain prose: the events in order, who "
-              "is involved (with names), and any detail that looks important for the rest of the story. Only include "
-              "what this part says.")
+              "</part>\n\nSummarise what happens in this part in 60-100 words (3 to 5 sentences) of plain prose: the main "
+              "events in order and who is involved (with names). Only include what this part says.")
 REDUCE_PROMPT = ("Below are summaries of the {k} consecutive parts of one story, in order. Together they cover the "
-                 "whole story.\n\n{parts}\n\n" + FINAL_TASK)
-SINGLE_MAX, MAP_MAX, REDUCE_MAX = 900, 400, 900
+                 "whole story.\n\n{parts}\n\nUsing them, write one connected summary in your own words; do not copy the part "
+                 "summaries, and give every part its share so the ending is included. " + FINAL_TASK)
+SINGLE_MAX, MAP_MAX, REDUCE_MAX = 900, 200, 900
 
 # Plot points of The Little Merchants; a point counts as covered if every group has at least one match.
 FACTS = [
@@ -101,7 +101,7 @@ def stream(url, content, max_tokens, role, timeout=3600):
     try:
         req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body(content, max_tokens)).encode(),
                                      headers={"Content-Type": "application/json"})
-        first = last = None; text = []; usage = None; timings = None; chunks_n = 0
+        first = last = None; text = []; usage = None; timings = None; chunks_n = 0; finish = None
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             for raw in resp:
                 ln = raw.decode("utf-8", "replace").strip()
@@ -114,6 +114,7 @@ def stream(url, content, max_tokens, role, timeout=3600):
                 usage = j.get("usage") or usage
                 timings = j.get("timings") or timings
                 for ch in j.get("choices") or []:
+                    finish = ch.get("finish_reason") or finish
                     delta = ch.get("delta") or {}
                     piece = (delta.get("content") or "") + (delta.get("reasoning_content") or "")
                     if piece:
@@ -123,7 +124,7 @@ def stream(url, content, max_tokens, role, timeout=3600):
             n = timings.get("predicted_n")
         r.update(ok=first is not None, first=first, last=last, end=time.time(), ttft=(first - r["t0"]) if first else None,
                  n=n or chunks_n, prompt_tokens=(usage or {}).get("prompt_tokens") or (timings or {}).get("prompt_n"),
-                 text="".join(text), server_timings=timings)
+                 text="".join(text), server_timings=timings, finish=finish)
         if first and last and r["n"] > 1 and last > first:
             r["rate"] = (r["n"] - 1) / (last - first)
     except Exception as e:
@@ -156,7 +157,9 @@ def cmd_run(a):
     ok = all(c.get("ok") for c in calls)
     rec = {"label": a.label, "mode": a.mode, "parts": a.parts if a.mode == "split" else 1, "round": a.round, "ok": ok,
            "wall": t1 - t0, "t0": t0, "calls": calls, "final": final.get("text", ""),
-           "final_ttft": final.get("ttft"), "final_ttft_from_start": (final["first"] - t0) if final.get("first") else None}
+           "final_ttft": final.get("ttft"), "final_cut": final.get("finish") == "length"
+           or (final.get("n") or 0) >= (SINGLE_MAX if a.mode == "single" else REDUCE_MAX),
+           "maps_cut": sum(c.get("finish") == "length" for c in calls[:-1]) if a.mode == "split" else 0, "final_ttft_from_start": (final["first"] - t0) if final.get("first") else None}
     gen = [c for c in calls if c.get("ok")]
     rec["gen_tokens"] = sum(c["n"] for c in gen)
     rec["prompt_tokens"] = sum(c.get("prompt_tokens") or 0 for c in gen)
@@ -174,6 +177,7 @@ def cmd_run(a):
     bad = [c.get("error") for c in calls if not c.get("ok")]
     print(f"{a.label} round {a.round}: wall {rec['wall']:.1f} s, final TTFT {rec['final_ttft'] or 0:.1f} s, "
           f"{rec['prompt_tokens']} prompt + {rec['gen_tokens']} generated tokens, final {len(rec['final'].split())} words"
+          + (" (FINAL CUT AT THE TOKEN CAP)" if rec["final_cut"] else "") + (f", {rec['maps_cut']} part summaries cut" if rec["maps_cut"] else "")
           + (f"; {len(bad)} FAILED: {bad[:2]}" if bad else ""))
     return 0 if ok else 1
 
@@ -195,8 +199,8 @@ def cmd_report(a):
     fmt = lambda v, d=1: "-" if v is None else f"{v:.{d}f}"
     out = ["## Speed (median over rounds; wall = start -> last token of the final summary)\n",
            "| config | rounds | wall s | final-answer TTFT s | prompt tok | generated tok | gen tok/s over wall | "
-           "map: total tok/s, per-agent tok/s, TTFT med/max s | final words |",
-           "|---|---|---|---|---|---|---|---|---|"]
+           "map: total tok/s, per-agent tok/s, TTFT med/max s | final words | final cut at cap |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
     for lab in labels:
         rs = [r for r in recs if r["label"] == lab]
         okr = [r for r in rs if r["ok"]]
@@ -209,7 +213,7 @@ def cmd_report(a):
                   f"{fmt(med([r['map_ttft_max'] for r in okr if r.get('map_ttft_max')]))}")
         out.append(f"| {lab} | {len(okr)}/{len(rs)} | {fmt(w)} | {fmt(med([r['final_ttft_from_start'] for r in okr if r.get('final_ttft_from_start')]))} | "
                    f"{fin['prompt_tokens']} | {fin['gen_tokens']} | {fmt(fin['gen_tokens'] / w if w else None)} | {mp} | "
-                   f"{len(fin['final'].split())} |")
+                   f"{len(fin['final'].split())} | {'YES' if fin.get('final_cut') else 'no'}{(', ' + str(fin['maps_cut']) + ' parts cut') if fin.get('maps_cut') else ''} |")
     out += ["\n## Fact checklist (automatic keyword coverage of 26 plot points; read SUMMARIES.md for the real judgement)\n",
             "| plot point | " + " | ".join(labels) + " |", "|---|" + "---|" * len(labels)]
     firsts = {lab: next((r for r in recs if r["label"] == lab and r["ok"]), None) for lab in labels}

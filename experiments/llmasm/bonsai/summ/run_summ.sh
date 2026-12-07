@@ -7,6 +7,8 @@
 #   fork-single   PrismML fork llama-server, Q2_0, one conversation, whole text (how most people run it)
 #   fork-mtp      the same with the PQ2_0-MTP model and 2 MTP drafts (our daily fork setup)
 #   ours-single   serve.py, one conversation, MTP, settings from the laptop's autotune profile (else --nd 1)
+#   ours-s32      ours-single with prompt activation scales per 32 (BONSAI_PF_SCALE=32, the pre-10:23Z default):
+#                 does the per-64 default change long-prompt summaries?
 #   fork-split8   fork llama-server -np 8: 8 parts summarised at once, then one reduce request
 #   ours-split8   serve.py --mode throughput (the profile's agent setup, e.g. 16 x 16K paged; else --agents 8):
 #                 the same 8-part split on our multi-agent engine
@@ -51,6 +53,8 @@ start() {
     fork-split*) GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MODEL" -ngl 99 -fa 1 -np $PARTS -c $((ACTX * PARTS)) --jinja --host 127.0.0.1 --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-single) if [ $PROF = yes ]; then python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --port $PORT > "$log" 2>&1 & SP=$!
                  else python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx $CTX --port $PORT > "$log" 2>&1 & SP=$!; fi ;;
+    ours-s32)    if [ $PROF = yes ]; then BONSAI_PF_SCALE=32 python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --port $PORT > "$log" 2>&1 & SP=$!
+                 else BONSAI_PF_SCALE=32 python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --nd 1 --profile off --ctx $CTX --port $PORT > "$log" 2>&1 & SP=$!; fi ;;
     ours-split*) if [ $PROF = yes ]; then python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --mode throughput --port $PORT > "$log" 2>&1 & SP=$!
                  else python3 "$B/serve.py" --model "$MODEL" --profile off --agents $PARTS --agent-ctx $ACTX --port $PORT > "$log" 2>&1 & SP=$!; fi ;;
   esac
@@ -60,7 +64,7 @@ start() {
   echo "[$(ts)] FAIL $cfg did not start:"; tail -8 "$log"; stop; return 1
 }
 
-CFGS="fork-single fork-mtp ours-single fork-split$PARTS ours-split$PARTS"
+CFGS="fork-single fork-mtp ours-single ours-s32 fork-split$PARTS ours-split$PARTS"
 [ -n "$ONLY" ] && CFGS="$ONLY"
 read -ra C <<< "$CFGS"; N=${#C[@]}; FAILS=0
 for r in $(seq 1 $ROUNDS); do

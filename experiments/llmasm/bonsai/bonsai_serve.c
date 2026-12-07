@@ -219,7 +219,7 @@ static u32 NB;   // 4096-row chunks of the vocabulary for k_topk_partial
 //   BONSAI_PF_ATT=2 (default) prefill attention k_attn_fl64[_h]: K/V read once per pass; 1 = k_attn_split[_h]
 static int SV_PREP = 3, FUSE_DELTA = 1, SV_ATT = 2, SV_HB = 0, MTP_PICK = 1;
 // launch recorder for profiling (BONSAI_SV_PROFILE=1, PROF command): pushbuffer offset and kernel name per launch
-#define SV_REC_MAX 8192
+#define SV_REC_MAX 32768   // agent mode records every lockstep segment (BONSAI_AGENT_PROFILE)
 static u32 sv_lb[SV_REC_MAX]; static const char *sv_nm[SV_REC_MAX]; static int sv_n = -1;   // -1 = off
 static const char *sv_intern(const char *k) {   // names outlive the callers' stack buffers
     static char *tab[512]; static int n;

@@ -58,7 +58,9 @@ static void pf_buffer_sizes(const pf_ctx_t *c, u32 Tmax, u64 sz[9]) {
 // launch recorder for the prefill profile (BONSAI_PF_PROFILE): pushbuffer offset before each launch
 #define PF_REC_MAX 4096
 static u32 pf_rec_lb[PF_REC_MAX + 1]; static const char *pf_rec_name[PF_REC_MAX]; static int pf_rec_n = -1;   // -1 = off
+static void (*pf_launch_hook)(const char *k);   // != 0: called before every launch (agent-mode profile records names + offsets)
 static int pf_launch(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p) {
+    if (pf_launch_hook) pf_launch_hook(k);
     if (pf_rec_n >= 0 && pf_rec_n < PF_REC_MAX) { pf_rec_lb[pf_rec_n] = PB.n; pf_rec_name[pf_rec_n++] = k; }
     nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p->b, p->n); return 1;
 }

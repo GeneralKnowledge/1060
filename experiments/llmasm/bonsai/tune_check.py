@@ -26,9 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import serve_check as sc  # noqa: E402
 
-OLD = {"BONSAI_PF_DELTA": "2", "BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
-NEW = {"BONSAI_PF_DELTA": "4", "BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "3", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
-TOGGLE_NAMES = {"BONSAI_PF_DELTA": "prefill DeltaNet v4", "BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
+OLD = {"BONSAI_PF_SCALE": "32", "BONSAI_PF_DELTA": "2", "BONSAI_SV_PREP": "1", "BONSAI_FUSE_DELTA": "0", "BONSAI_SV_ATT": "1", "BONSAI_PF_ATT": "1", "BONSAI_MTP_PICK": "0", "BONSAI_MTP_Q4": "0"}
+NEW = {"BONSAI_PF_SCALE": "64", "BONSAI_PF_DELTA": "4", "BONSAI_SV_PREP": "3", "BONSAI_FUSE_DELTA": "1", "BONSAI_SV_ATT": "2", "BONSAI_PF_ATT": "3", "BONSAI_MTP_PICK": "1", "BONSAI_MTP_Q4": "1"}
+TOGGLE_NAMES = {"BONSAI_PF_SCALE": "LOSSY prefill scale per 64", "BONSAI_PF_DELTA": "prefill DeltaNet v4", "BONSAI_SV_PREP": "decode prep cols3", "BONSAI_FUSE_DELTA": "fused conv+DeltaNet",
                 "BONSAI_SV_ATT": "tiled decode attention", "BONSAI_PF_ATT": "tiled prefill attention",
                 "BONSAI_MTP_PICK": "MTP draft head on the picked column", "BONSAI_MTP_Q4": "MTP layer Q4"}
 
@@ -148,7 +148,7 @@ def fidelity(a, suite, LP, summary):
     probes = [(nm, t) for nm, t in suite if len(t) <= 9000]
     probes += [(f"2K prefix {k}", LP[:k]) for k in (512, 1024, 1536)]
     big = [(f"notes {n}", notes_prompt(a.model, n)) for n in (int(x) for x in a.f_long.split(",") if x.strip())]
-    cfgs = [("default (per 32)", NEW, True), ("one-token path (PREFILL=0)", dict(NEW, BONSAI_PREFILL="0"), False),
+    cfgs = [("default (per 32)", dict(NEW, BONSAI_PF_SCALE="32"), True), ("one-token path (PREFILL=0)", dict(NEW, BONSAI_PF_SCALE="32", BONSAI_PREFILL="0"), False),
             ("scale per 64", dict(NEW, BONSAI_PF_SCALE="64"), True), ("scale per 64, per-32 GEMM", dict(NEW, BONSAI_PF_SCALE="64", BONSAI_PF_SCALE_GEMM32="1"), True),
             ("scale per 4096 (reference only)", dict(NEW, BONSAI_PF_SCALE="4096"), True)]
     print(f"== F. fidelity: {len(probes)} prompts (+ {len(big)} long, batched configurations only), top-64 next-token logits per configuration", flush=True)
@@ -226,7 +226,7 @@ def main():
         cfgs.append(("MTP layer Q8 (on defaults)", dict(NEW, BONSAI_MTP_Q4="0"), "new"))   # output identical, acceptance may change
         cfgs.append(("prefill attention without V staging (PF_ATT=2, on defaults)", dict(NEW, BONSAI_PF_ATT="2"), "new"))   # bit-identical by construction
         cfgs.append(("prefill DeltaNet v2 (PF_DELTA=2, on defaults)", dict(NEW, BONSAI_PF_DELTA="2"), "new"))   # bit-identical by construction
-        cfgs.append(("LOSSY prefill activation scale per 64 (PF_SCALE=64, on defaults)", dict(NEW, BONSAI_PF_SCALE="64"), "new"))   # output changes on purpose
+        cfgs.append(("LOSSY prefill activation scale per 32 (PF_SCALE=32, on defaults)", dict(NEW, BONSAI_PF_SCALE="32"), "new"))   # output changes on purpose
         if a.a_only:
             import re
             cfgs = [c for c in cfgs if re.search(a.a_only, c[0])]
@@ -361,7 +361,7 @@ def main():
         for n in slens[1:]:
             sprompts[n] = notes_prompt(a.model, n)
         print(f"== S. prefill activation scale per 64 vs per 32, interleaved A/B: {a.rounds} rounds ({a.long_rounds} for >= 24K)", flush=True)
-        ab_rounds(a, {"old": NEW, "new": dict(NEW, BONSAI_PF_SCALE="64")}, slens, sprompts, P, summary, label="prefill scale 64: ")
+        ab_rounds(a, {"old": dict(NEW, BONSAI_PF_SCALE="32"), "new": NEW}, slens, sprompts, P, summary, label="prefill scale 64: ")
 
     if "F" in a.phases:
         fidelity(a, suite, LP, summary)

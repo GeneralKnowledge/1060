@@ -157,10 +157,14 @@ def turns(R, a, agents, user, gen, until, max_frac, start_at=None, tag=""):
     return recs, hist
 
 
-def gaps(R, agents, t0, t1):
+def gaps(R, recs, t0, t1):
+    """longest pause between two tokens of one turn (a running generation; the wait for the next turn's first
+    token is TTFT, not a pause)"""
     g = 0.0
-    for i in agents:
-        ts = [t for t in R.gen[i] if t0 <= t <= t1]
+    for r in recs:
+        if "end" not in r:
+            continue
+        ts = [t for t in R.gen[r["agent"]] if r["t"] <= t <= r["end"] and t0 <= t <= t1]
         g = max([g] + [y - x for x, y in zip(ts, ts[1:])])
     return round(g, 2)
 
@@ -190,15 +194,23 @@ def s1(R, a):
     per = [sum(1 for t in R.gen[i] if t0 <= t <= t1) for i in range(R.n)]
     w, still = waits(R, t0, t1)
     kv = [k for k in R.kv[k0:] if k[2] > 0]   # contiguous K/V: AKV reports no pool
+    # the per-agent share (pool / agents) is an admission/capacity bound, not resident K/V: count waits of requests
+    # whose whole reservation (prompt + gen) was within that share
+    share = R.pool[1] // R.n if R.pool else None
+    wsets = [(t, ag) for t, k, ag in R.events if k == "wait" and t0 <= t <= t1]
+    def req_at(ag, t):
+        c = [r for r in recs if r["agent"] == ag and r["t"] <= t + 1.0]
+        return max(c, key=lambda r: r["t"]) if c else None
+    within = sum(1 for t, ag in wsets if share and (lambda r: r and r["prompt"] + a.gen <= share)(req_at(ag, t)))
     res = {"seconds": round(t1 - t0), "turns": len(recs), "ttft_p50": pct(tt, 50), "ttft_p95": pct(tt, 95), "ttft_max": pct(tt, 100),
            "decode_tok_s": round(sum(per) / (t1 - t0), 1), "tokens_min": min(per), "tokens_max": max(per), "jain": jain(per),
-           "max_gap_s": gaps(R, range(R.n), t0, t1), "waited": len(w) + still, "wait_p95_s": pct(w, 95), "wait_max_s": pct(w, 100),
+           "max_gap_s": gaps(R, recs, t0, t1), "waited": len(w) + still, "wait_p95_s": pct(w, 95), "wait_max_s": pct(w, 100),
            "free_min": min((k[1] for k in kv), default=None), "pool_blocks": kv[0][2] if kv else None,
            "s_at_zero_free": sum(1 for k in kv if k[1] == 0), "max_waiting": max((k[3] for k in kv), default=None),
            "reclaimed": (kv[-1][4] - kv[0][4]) if kv else None,
            "reuse": {k: sum(1 for r in recs if r["kind"] == k) for k in sorted({r["kind"] for r in recs})},
            "ttft_after_reclaim_max": pct([r["ttft"] for r in recs if r["kind"] == "none" and r["prompt"] > a.turn_tokens + 64 and "ttft" in r], 100),
-           "longest_history": max(len(h) for h in hist.values())}
+           "longest_history": max(len(h) for h in hist.values()), "share_tokens": share, "waits_within_share": within}
     log(f"    {res}")
     if kv:
         step = max(1, len(kv) // 12)
@@ -232,7 +244,7 @@ def s2(R, a):
     w, still = waits(R, th, t1)
     res = {"short_ttft_before_p50": pct(b, 50), "short_ttft_before_p95": pct(b, 95), "short_ttft_during_p50": pct(d, 50),
            "short_ttft_during_p95": pct(d, 95), "short_ttft_during_max": pct(d, 100), "hog_ttft_s": hog_ttft,
-           "short_max_gap_s": gaps(R, short, th, t1), "waited_during": len(w) + still, "wait_max_s": pct(w, 100)}
+           "short_max_gap_s": gaps(R, rec_h, th, t1), "waited_during": len(w) + still, "wait_max_s": pct(w, 100)}
     log(f"    {res}")
     return res
 
@@ -241,6 +253,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--configs", default="16:16384:paged,16:8192:paged,8:32768:paged,8:8704:contiguous")
+    ap.add_argument("--scenarios", default="s1,s2")
     ap.add_argument("--turn-tokens", type=int, default=1024)
     ap.add_argument("--gen", type=int, default=128)
     ap.add_argument("--s1-seconds", type=int, default=240)
@@ -251,11 +264,12 @@ def main():
     log(f"pool_pressure: configs {a.configs}; text {len(a.text)} tokens")
     rows = []
     for spec in a.configs.split(","):
-        n, ctx, kv = spec.split(":"); n, ctx = int(n), int(ctx)
+        f = spec.split(":"); n, ctx, kv = int(f[0]), int(f[1]), f[2]   # n:ctx:paged|contiguous[:K=V+K=V]
+        xenv = dict(x.split("=", 1) for x in f[3].split("+")) if len(f) > 3 and f[3] else {}
         log(f"\n== {n} agents x {ctx} ({kv} K/V)")
         R, env = None, None
         for extra in ({}, {"BONSAI_AGENT_CKPT": "0"}, {"BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "0"}):
-            env = {**({"BONSAI_AGENT_PAGED": "1"} if kv == "paged" else {}), **extra}
+            env = {**({"BONSAI_AGENT_PAGED": "1"} if kv == "paged" else {}), **xenv, **extra}
             try:
                 R = Run(a, n, ctx, env)
                 break
@@ -268,8 +282,10 @@ def main():
         log(f"  env {env}; pool {R.pool[1] if R.pool else '-'} tokens" + (f" = {R.pool[1] // n} per agent when all are long" if R.pool else ""))
         row = {"cfg": spec, "env": env, "pool_tokens": R.pool[1] if R.pool else None}
         try:
-            row["s1"] = s1(R, a)
-            row["s2"] = s2(R, a)
+            if "s1" in a.scenarios:
+                row["s1"] = s1(R, a)
+            if "s2" in a.scenarios:
+                row["s2"] = s2(R, a)
         except (at.EngineDied, AssertionError) as ex:
             row["error"] = str(ex)[:200]
             log(f"  FAILED {row['error']}")
@@ -284,17 +300,18 @@ def main():
         "longest pause s | waited (p95 / max s) | free blocks min, s at 0 | reuse | S2 short TTFT p95 before / during s | S2 hog TTFT s |")
     log("|---|---|---:|---|---:|---|---:|---|---|---|---|---|")
     for r in rows:
-        if "s1" not in r:
+        if "s1" not in r and "s2" not in r:
             log(f"| {r['cfg']} | {r.get('error', '-')} |")
             continue
-        s, h = r["s1"], r.get("s2") or {}
+        s, h = r.get("s1") or {}, r.get("s2") or {}
         pt = r.get("pool_tokens")
         n = int(r["cfg"].split(":")[0])
-        log(f"| {r['cfg']} | {pt} ({pt // n if pt else '-'}) | {s['turns']} | {s['ttft_p50']} / {s['ttft_p95']} / {s['ttft_max']} | {s['decode_tok_s']} | "
-            f"{s['tokens_min']}-{s['tokens_max']} ({s['jain']}) | {s['max_gap_s']} | {s['waited']} ({s['wait_p95_s']} / {s['wait_max_s']}) | "
-            f"{s['free_min']}, {s['s_at_zero_free']} | {s['reuse']} | {h.get('short_ttft_before_p95')} / {h.get('short_ttft_during_p95')} | {h.get('hog_ttft_s')} |"
+        g = lambda k: s.get(k, "-")
+        log(f"| {r['cfg']} | {pt} ({pt // n if pt else '-'}) | {g('turns')} | {g('ttft_p50')} / {g('ttft_p95')} / {g('ttft_max')} | {g('decode_tok_s')} | "
+            f"{g('tokens_min')}-{g('tokens_max')} ({g('jain')}) | {g('max_gap_s')} | {g('waited')} ({g('wait_p95_s')} / {g('wait_max_s')}) | "
+            f"{g('free_min')}, {g('s_at_zero_free')} | {g('reuse')} | {h.get('short_ttft_before_p95')} / {h.get('short_ttft_during_p95')} | {h.get('hog_ttft_s')} |"
             + (f" ERROR {r['error']}" if r.get("error") else ""))
-    log("\nRESULT: DONE" if all("s1" in r for r in rows) else "\nRESULT: PARTIAL (a configuration did not start or failed)")
+    log("\nRESULT: DONE" if all(("s1" in r or "s2" in r) and not r.get("error") for r in rows) else "\nRESULT: PARTIAL (a configuration did not start or failed)")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,13 @@ Throughput mode (--agents N, 1..16, opt-in): N requests run at once, decoded tog
 weights (no MTP). Each request takes a free agent (preferring the one whose last conversation it continues, so
 only the new tokens are processed); system prompts are snapshotted in a shared prefix cache. Judge it by total
 tok/s across requests: one request alone is as fast as the default path without MTP.
+K/V memory in throughput mode comes in two layouts. Contiguous (default): every agent owns K/V for its whole
+--agent-ctx from the start, so any agent can always grow to --agent-ctx, and agents x context is bounded by VRAM.
+Paged (BONSAI_AGENT_PAGED=1, which `--mode` sets when the profile picked it): agents share one pool of 32-token
+blocks; --agent-ctx is then the most one conversation may use, a request reserves prompt + max_tokens blocks when
+it starts (a running generation never loses its K/V), and if the pool is short the request waits, oldest first,
+while idle agents' cached conversations are freed (their next turn re-reads its history). The engine's log line
+"paged K/V: ... pool N blocks = T tokens" gives the pool; T / agents is what each gets when all are long at once.
 """
 import argparse
 import codecs
@@ -711,8 +718,11 @@ class AgentEngine:
     """Throughput mode (--agents N): bonsai_serve with BONSAI_AGENTS=N runs N conversations in lockstep over one
     copy of the weights (multi_agent.h). Each request takes a free agent for its whole generation; a request
     prefers the free agent whose last conversation its prompt continues (the engine then processes only the new
-    tokens). All memory (every agent's state + KV, the prefix cache) is reserved when the engine starts, so a
-    request is admitted only onto an agent that already owns its memory; the rest wait in a bounded queue."""
+    tokens). Agent state and the prefix cache are reserved when the engine starts. K/V: contiguous (default) =
+    every agent's full --agent-ctx reserved at start, so a request is admitted only onto an agent that already
+    owns its memory; paged (BONSAI_AGENT_PAGED=1) = one shared block pool, a request reserves prompt + max_tokens
+    when it starts and may wait inside the engine for blocks (it shows as a longer time to first token). Requests
+    beyond the free agents wait in a bounded queue here."""
     def __init__(self, args):
         self.args = args
         self.proc = None
@@ -1430,7 +1440,8 @@ def main():
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
     ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..16) conversations decoded together on one copy of "
                     "the weights (no MTP; judge by total tok/s). 0 (default): one conversation at a time, MTP if --mtp")
-    ap.add_argument("--agent-ctx", type=int, default=None, help="throughput mode: context per agent (all reserved at start; default: profile mode, else 8192)")
+    ap.add_argument("--agent-ctx", type=int, default=None, help="throughput mode: context per agent (default: profile mode, else 8192). Contiguous K/V reserves it for every agent "
+                    "at start; with paged K/V (BONSAI_AGENT_PAGED=1) it is the most one conversation may use and the agents share one pool")
     ap.add_argument("--mode", choices=("single", "throughput", "interactive"), default="single",
                     help="workload profile from autotune.py: single = one conversation at a time, lowest latency (MTP); throughput = the "
                     "agent count with the most total tok/s (batch jobs); interactive = the most total tok/s that keeps each conversation "

@@ -76,6 +76,11 @@ Join variant `BONSAI_AGENT_FUSE=0` (separate 16-token prompt passes under the 15
 | 8 x 8704 | contiguous | 176.9 | near-tie (GEMM trunk) | 5.5 s | 23.4 -> 8.8 | 0.15 s |
 | 8 x 32768 | paged | 176.2 | near-tie (GEMM trunk) | 5.51 s | 23.2 -> 8.8 | |
 
+Job 27 (42846ac) repeated this: FUSE=0 joins 4.12 / 4.33 / 4.69 s at 2 / 3 / 4 agents (exact) and 5.34 / 5.35 s at
+8 x 8704 / 8 x 32K paged. The opt-in `BONSAI_AGENT_FUSE_TOPUP=1` joined 5-10% faster, but it failed the multi-agent
+thread's exactness check (5/8), so it is not a join variant until fixed. Since job 27 the agent engine's prefill
+passes use PF_DELTA 4 / PF_ATT 3 (jwfxb5 5dd2010): ids exact vs 2/2, aggregate +2-3%, join TTFT ~1 s lower.
+
 Same totals, exact output at 2-4 agents, joins 35-40% faster. The cost: running conversations slow further while
 someone joins (9-11 tok/s instead of 16-21).
 

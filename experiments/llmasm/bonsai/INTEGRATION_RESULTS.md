@@ -72,7 +72,7 @@ stalls the lockstep passes (chunked prefill alongside decode is the next lever).
 
 | Item | Result | Status |
 |---|---|---|
-| Agent-vs-default splits (agent_split_probe.py) | 4/4 prompts exact: the agent engine's greedy ids equal the default engine's | **closed** (the earlier HTTP-level text differences were not engine splits) |
+| Agent-vs-default splits (agent_split_probe.py) | 4/4 prompts exact at the engine level: the agent engine's greedy ids equal the default engine's | engine **closed**; the table's HTTP-level text differences (serve.py --agents 4 vs plain serve.py, chars 51/618 on 2 prompts) are therefore in the serving path (prompt reuse, prefix cache, checkpoints or width), not the kernels: **still open**, `http_split_check.py` (second bundle, part "httpsplit") isolates which |
 | Autotune 65K context (autotune_verify.py) | requested 65536, selected 65536, filled 65472 tokens in 442.5 s, profile persisted, the next `serve.py --profile auto` start used it; ND=1 +11.7% (65.3 -> 72.9 tok/s), ids identical; throughput mode 3 x 28416 = 115.2 tok/s | **closed**: the 73ede13 fix is validated |
 | Where 30K prompt time goes (prefill_profile.py) | TTFT(N) = 3.381 ms·N + 51.36 ns·N²; 29 963 tokens: 147.4 s; attention = 49% of a prefill pass at that depth | measured (see below) |
 | BONSAI_PREP_CHAIN=1 | 13/13 exact but **0.75x** (slower) | stays off |
@@ -91,7 +91,7 @@ the GPU's FP32 peak; its stalls are the lever: `BONSAI_PF_ATT=3` (V through shar
 second bundle) removes the per-position dependent V load; if that pays, the next step is the same for the Q/K slices.
 The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is the larger target.
 
-## 5. Second overnight bundle (queued 2026-12-07, `PARTS="join prof prefix fuse modes attv matvec27" ./run_night.sh`)
+## 5. Second overnight bundle (queued 2026-12-07, `PARTS="httpsplit join prof prefix fuse modes attv matvec27" ./run_night.sh`)
 
 - **attv**: `BONSAI_PF_ATT=3` prefill attention (`k_attn_fl64v*`). The tiled kernel's P·V loop loaded every V row
   from global memory in each of the 8 warps, one dependent load per position. The new kernel stages V in shared
@@ -102,5 +102,7 @@ The linear part (3.381 ms/token: GEMM + DeltaNet) is ~101 s of the 147 s and is 
 - **matvec27**: 27B thread's `run_matvec27.sh` (k_ptq1d_*, `BONSAI_PTQ1_DYN=1`, bit-identical; merged fa6a320).
 - **modes**: autotune agents stage only (1, 2, 3, 4, 8, 16 agents + a join test) -> single / throughput / interactive
   modes in the profile; `serve.py --mode`. See AUTOTUNE.md "Workload modes".
+- **httpsplit**: `http_split_check.py`: plain vs --agents 4 vs --agents 4 without checkpoints/prefix cache vs
+  --agents 1, each prompt fresh and repeated, texts vs plain fresh (~8 min).
 - **join, prof, prefix, fuse**: multi-agent thread (chunked/adaptive prefill with decode priority, per-pass profile,
   shared system prompt in flight, fused passes), all opt-in, merged from jwfxb5 up to 0dc6911.

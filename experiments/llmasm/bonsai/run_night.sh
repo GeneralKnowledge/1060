@@ -23,9 +23,11 @@
 #             untouched): agent counts 1,2,3,4,8,16 + join test -> single / throughput / interactive modes  (~15-20 min)
 #   join      run_join.sh: 16 agents, joins under load, prefill chunk 16-128 each/fifo + fused (multi-agent thread) (~15-20 min)
 #   fuse      run_fuse.sh: fused prefill+decode passes (BONSAI_AGENT_FUSE=1) (multi-agent thread)         (~10-15 min)
+#   httpsplit http_split_check.py: serve.py plain vs --agents 4 (with/without ckpt + prefix cache) vs --agents 1, fresh
+#             and repeated requests: where the HTTP-level agent text differences come from                    (~8 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
-#   (PARTS="join prof prefix fuse modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
+#   (PARTS="httpsplit join prof prefix fuse modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
 #   matvec27  run_matvec27.sh: 27B ternary mat-vec k_ptq1d_* (BONSAI_PTQ1_DYN=1) bench + serve checks, ~/k6/out (~12 min)
 # Env: PARTS ("scale 27b tune stage1 autotune"), MODEL / MTP (9B files, passed on), MODEL27 (27B GGUF).
 set -o pipefail
@@ -85,6 +87,7 @@ for p in $PARTS; do
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
     modes)    part modes 40 env BONSAI_PROFILE_DIR="$OUT/profiles" QUICK=1 EXTRA="--knobs NONE --no-fit --ctx 32768 --no-depth --no-confirm ${MODES_AGENT_ENV:+--agent-env $MODES_AGENT_ENV}" bash ./run_autotune.sh ;;
+    httpsplit) part httpsplit 20 python3 ./http_split_check.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     join)     part join 30 bash ./run_join.sh ;;
     fuse)     part fuse 25 bash ./run_fuse.sh ;;
     prof)     part prof 35 bash ./run_prof.sh ;;
@@ -109,6 +112,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- prepchain"; grep -E "^RESULT|STAGE|exact|near-tie|genuine|prep chain|[01]\.[0-9]+x|FAIL|SUMMARY" "$OUT/prepchain.log" 2>/dev/null | tail -25
   echo; echo "-- attv";     grep -E "^RESULT|STAGE|V-staged|exact|near-tie|genuine|attention V staged|FAIL|SUMMARY" "$OUT/attv.log" 2>/dev/null | tail -45
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
+  echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- join (tail 40 -> multi-agent thread)"; tail -40 "$OUT/join.log" 2>/dev/null
   echo; echo "-- prof (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prof.log" 2>/dev/null
   echo; echo "-- prefix (tail 40 -> multi-agent thread)"; tail -40 "$OUT/prefix.log" 2>/dev/null

@@ -989,7 +989,7 @@ int main(int argc, char **argv) {
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 2), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // the pipeline thread's measured defaults
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
         u64 sz[9]; pf_buffer_sizes(&PC, PF, sz);

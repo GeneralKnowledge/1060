@@ -62,7 +62,7 @@ KNOBS = [
               "multi-column decode never reads BONSAI_PREP2 or BONSAI_ADD_R, so those are not decode knobs here)"),
     dict(name="BONSAI_PF_PREP", default="3", cands=["2"], quick=[], workload="prefill", needs="pf",
          what="prefill prep kernel version"),
-    dict(name="BONSAI_PF_DELTA", default="2", cands=["1", "3", "4"], quick=[], workload="prefill", needs="pf",
+    dict(name="BONSAI_PF_DELTA", default="4", cands=["2", "1", "3"], quick=[], workload="prefill", needs="pf",
          what="prefill DeltaNet kernel version"),
     dict(name="BONSAI_MTP_PICK", default="1", cands=["0"], quick=[], workload="decode", needs="mtp",
          what="MTP draft head on the accepted column only (0 = all columns)"),

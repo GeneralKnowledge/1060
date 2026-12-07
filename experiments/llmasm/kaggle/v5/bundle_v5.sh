@@ -108,7 +108,7 @@ lane1() {
   export LANE=gpu1 TREE=$L1 CUDA_VISIBLE_DEVICES=1 NVP_GPU=1
   . "$ROOT/kaggle/v5/exp.sh"
   if need 60 $Q9 $MTPF; then
-    run f_tune 7200 MODEL=$Q9 MTP=$MTPF PHASES=ABCQM LONG=512,8000,16000,30000 M_LONG=8000 CTX=32768 \
+    run f_tune 9600 TC_TIMEOUT=8400 MODEL=$Q9 MTP=$MTPF PHASES=ABCQM LONG=512,8000,16000,30000 M_LONG=8000 CTX=32768 \
       -- bash bonsai/run_tune.sh
     collect tune_runs
     run g_t4_knobs 3600 MODEL=$Q9 OUT=$RES/gpu1/g_t4_knobs/out -- bash kaggle/t4_tune.sh
@@ -138,7 +138,7 @@ if need 60 $Q9; then
   if need 30 $MTPF; then
     run c_9b_mtp 2400 MODEL=$Q9 MTP=$MTPF CONFIGS="1:0 2:0 2:32768" RUNS=3 "${LB[@]}" -- bash bonsai/run_mtp.sh
     cp bonsai/mtp_base.log bonsai/mtp_llama.json "$RES/gpu0/c_9b_mtp/" 2>/dev/null
-    run c_9b_mtp_langs 2400 MODEL=$Q9 MTP=$MTPF -- bash bonsai/run_mtp_prompts.sh
+    run c_9b_mtp_langs 2400 MODEL=$Q9 MTP=$MTPF "${LB[@]}" -- bash bonsai/run_mtp_prompts.sh   # LLAMA_BIN: llama-tokenize for the prompts
   else skip c_9b_mtp "MTP download failed"; skip c_9b_mtp_langs "MTP download failed"; fi
   # both need c_9b_mtp's mtp_base.log (+ mtp_llama.json); they fail with "run run_mtp.sh first" otherwise
   run d_9b_drift 3600 MODEL=$Q9 THREADS=2 -- bash bonsai/drift_check.sh

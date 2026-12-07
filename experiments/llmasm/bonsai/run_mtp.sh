@@ -22,6 +22,9 @@ if [ -n "$PROMPT" ]; then   # llama-tokenize if built, else llama-server's /toke
       python3 -c 'import json,sys; print(",".join(str(t) for t in json.load(sys.stdin)["tokens"]))')
     kill $TPID 2>/dev/null; wait $TPID 2>/dev/null
   fi
+  # last resort: serve.py's own tokenizer (checked 10/10 against llama.cpp in run_serve.sh)
+  [ -n "$TOKS" ] && echo "tokenizer: llama.cpp" || { TOKS=$(cd "$HERE" && python3 -c 'import sys, serve
+print(",".join(map(str, serve.Tokenizer(serve.gguf_meta(sys.argv[1])).encode(sys.argv[2]))))' "$MODEL" "$PROMPT" 2>/dev/null) && [ -n "$TOKS" ] && echo "tokenizer: serve.py (no llama-tokenize / llama-server)"; }
   [ -n "$TOKS" ] || { echo "FAIL: tokenizing the prompt failed (no llama-tokenize, llama-server /tokenize failed)"; exit 1; }
   echo "prompt ($(echo "$TOKS" | tr ',' '\n' | wc -l) tokens): ${PROMPT:0:60}"
 fi
@@ -56,6 +59,26 @@ for cfg in $CONFIGS; do
   echo "MTP ND=$nd DV=$dv: $(grep -m1 'accepted tokens' "$HERE/mtp_nd${nd}_dv$dv$LOGTAG.log" | sed 's/.*mean/mean/')"
   echo "MTP ND=$nd DV=$dv: median $TPS tok/s vs one-token $BASE_TPS ($(python3 -c "print('%.2fx' % ($TPS / $BASE_TPS))" 2>/dev/null)); ids identical to the one-token engine for ${SAME% *}/${SAME#* } tokens"
   OK=0; [ "${SAME% *}" = "${SAME#* }" ] && OK=1
+  # MTP verifies 2-3 columns per pass, so its sums run in another order than the one-token engine's: at a
+  # near-tie the two engines can legitimately pick different tokens. The split counts as a near-tie only if
+  # llama.cpp agrees with both up to it, its top 2 there are exactly the two picks, and their gap is < 0.1 nats
+  # (T4 bundle v5: one-token and MTP split at position 32, gap 0.058; continuations then differ as expected)
+  if [ $OK = 0 ] && [ -f "$HERE/mtp_llama$LOGTAG.json" ]; then
+    TIE=$(python3 - "$IDS" "$BASE_IDS" "$HERE/mtp_llama$LOGTAG.json" <<'PY'
+import json, sys
+m = sys.argv[1].split(","); b = sys.argv[2].split(",")
+pr = json.load(open(sys.argv[3])).get("completion_probabilities", [])
+ref = [str(x["id"]) for x in pr]
+p = next((i for i, (x, y) in enumerate(zip(m, b)) if x != y), None)
+if p is None or p >= len(ref) or m[:p] != ref[:p]: print("no"); sys.exit()
+tops = pr[p].get("top_logprobs") or []
+if len(tops) < 2: print("no"); sys.exit()
+gap = tops[0]["logprob"] - tops[1]["logprob"]
+print(f"yes {p} {gap:.4f}" if {m[p], b[p]} == {str(tops[0]["id"]), str(tops[1]["id"])} and gap < 0.1 else f"no {p} {gap:.4f}")
+PY
+)
+    case "$TIE" in yes*) set -- $TIE; echo "MTP ND=$nd DV=$dv vs one-token: near-tie split at position $2 (llama.cpp top-2 gap $3 nats; both picks are its top 2), later tokens diverge as expected"; OK=1;; esac
+  fi
   if [ -f "$HERE/mtp_llama$LOGTAG.json" ]; then
     echo -n "MTP ND=$nd DV=$dv vs llama.cpp: "; python3 "$HERE/compare_ids.py" "$IDS" "$HERE/mtp_llama$LOGTAG.json" | tail -1 && OK=1
   fi

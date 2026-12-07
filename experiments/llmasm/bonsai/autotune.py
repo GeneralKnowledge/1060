@@ -117,7 +117,7 @@ NOT_TUNED = {
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
-    "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)", "BONSAI_AGENT_FUSE_WIN": "agent mode fused window (join_bench)", "BONSAI_AGENT_FUSE_MIN": "agent mode fused-pass threshold (join_bench)",
+    "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)", "BONSAI_AGENT_FUSE_WIN": "agent mode fused window (join_bench)", "BONSAI_AGENT_FUSE_MIN": "agent mode fused-pass threshold (join_bench)", "BONSAI_AGENT_FUSE_TOPUP": "join variant (--join-variants)",
     "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
 }
 
@@ -838,7 +838,7 @@ def main():
     ap.add_argument("--paged-configs", default="16:16384,16:8192,8:32768",
                     help="agents:context pairs the throughput/modes stage also tries with paged K/V (BONSAI_AGENT_PAGED=1; '' = none). "
                          "If one does not start, it is retried without checkpoints, then without the prefix cache")
-    ap.add_argument("--join-variants", default="BONSAI_AGENT_FUSE=0",
+    ap.add_argument("--join-variants", default="BONSAI_AGENT_FUSE=0,BONSAI_AGENT_FUSE_TOPUP=1",
                     help="join-scheduler settings also tried (comma list of K=V+K=V) for configs that meet the capacity rule; '' = none")
     ap.add_argument("--agent-counts", default="1,2,3,4,8,16", help="agent counts the throughput stage measures (each where its context fits)")
     ap.add_argument("--agent-env", default="", help="comma list VAR=value for every agent-engine start (e.g. BONSAI_AGENT_CHUNK=64); saved with the modes")

@@ -31,6 +31,7 @@
 #   poolpress pool_pressure.py: paged K/V pool under correlated demand (16x16K, 16x8K, 8x32K paged, 8x8704 contiguous:
 #             all agents growing at once, two hogs vs short turns; TTFT tails, waits, fairness, free blocks) (~30-35 min)
 #   srf       pool_pressure.py S2 only: BONSAI_AGENT_SRF=2048 (short joiners first) vs oldest first, 8x32K paged / 8x8704 (~20-25 min)
+#   fusesplit wide_split_probe.py at widths 2,3,4 (256 tokens): default (fused joins) vs BONSAI_AGENT_FUSE=0 control (~15 min)
 #   prof      run_prof.sh: agent engine profile (BONSAI_AGENT_PROFILE), where a pass's time goes, 1-16 agents (multi-agent)
 #   prefix    run_prefix.sh: shared system prompt in flight (BONSAI_AGENT_FOLLOW=1) (multi-agent thread)
 #   (PARTS="httpsplit join prof prefix fuse paged modes attv matvec27" = the full second bundle; MODES_AGENT_ENV="BONSAI_AGENT_CHUNK=64,..." for modes)
@@ -95,6 +96,8 @@ for p in $PARTS; do
     poolpress) part poolpress 50 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     srf)      part srf 40 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" --scenarios s2 \
                 --configs "8:32768:paged,8:32768:paged:BONSAI_AGENT_SRF=2048,8:8704:contiguous,8:8704:contiguous:BONSAI_AGENT_SRF=2048" ;;
+    fusesplit) M="${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}"   # 2-4 agents: fused join passes (decoders on the GEMM) vs fusion off
+              part fusesplit 30 bash -c "python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256 && echo '== control: BONSAI_AGENT_FUSE=0' && BONSAI_AGENT_FUSE=0 python3 ./wide_split_probe.py --model '$M' --widths 2,3,4 --gen 256" ;;
     widesplit) part widesplit 25 python3 ./wide_split_probe.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     modes)    # 8/16 agents count when this run's widesplit part found near-ties only
               SOK=; grep -q "^RESULT: PASS" "$OUT/widesplit.log" 2>/dev/null && SOK="--agent-split-ok $(grep -o '^SPLIT SUMMARY [0-9]*' "$OUT/widesplit.log" | awk '{print $3}' | paste -sd,)"
@@ -126,6 +129,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- modeslive"; grep -E "^  paged [0-9]+ agents" "$OUT/modeslive.log" 2>/dev/null; sed -n '/^## Throughput mode/,$p' "$OUT/modeslive.log" 2>/dev/null | head -40; grep -E "^RESULT|profile updated" "$OUT/modeslive.log" 2>/dev/null
   echo; echo "-- poolpress (shared K/V pool under correlated demand)"; grep -E "^  (env|does not)|^    \{|pool free blocks|^\|" "$OUT/poolpress.log" 2>/dev/null | head -60; grep -E "^RESULT" "$OUT/poolpress.log" 2>/dev/null
   echo; echo "-- srf (short prompts first vs oldest first, S2 hog)"; grep -E "^  (env|does not)|^    \{|^\|" "$OUT/srf.log" 2>/dev/null | head -30; grep -E "^RESULT" "$OUT/srf.log" 2>/dev/null
+  echo; echo "-- fusesplit (2-4 agents: default fused joins, then control FUSE=0)"; grep -E "^(SPLIT|RESULT|== control)" "$OUT/fusesplit.log" 2>/dev/null | head -40
   echo; echo "-- modes";    sed -n '/^## Throughput mode/,$p' "$OUT/modes.log" 2>/dev/null | head -40; grep -E "^RESULT" "$OUT/modes.log" 2>/dev/null
   echo; echo "-- httpsplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/httpsplit.log" 2>/dev/null
   echo; echo "-- widesplit"; grep -E "^(INFO|SPLIT|RESULT|FAIL)" "$OUT/widesplit.log" 2>/dev/null | tail -30

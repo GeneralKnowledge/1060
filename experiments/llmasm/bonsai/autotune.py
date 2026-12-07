@@ -112,6 +112,7 @@ NOT_TUNED = {
     "BONSAI_AGENT_PROFILE": "agent engine: profiler (diagnostics, not speed)",
     "BONSAI_UPLOAD_PIPE": "27B load path (opt-in, run_start27.sh), not a speed knob for serving",
     "BONSAI_PTQ1_VEC": "27B (PTQ1_0) only: vectorised shared-memory loads, opt-in (run_matvec27.sh)",
+    "BONSAI_PTQ1_VEC2": "27B (PTQ1_0) only: 2-column vector kernel (MTP), default on (o1hwaf bb379bd)",
     "BONSAI_AGENT_FUSE": "agent engine: fused prefill+decode passes, opt-in (run_fuse.sh; pass via --agent-env)",
     "BONSAI_PTQ1_DYN": "27B (PTQ1_0) only: mat-vec staging sized to K, A/B in run_matvec27.sh",
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",

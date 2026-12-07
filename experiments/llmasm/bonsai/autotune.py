@@ -219,10 +219,12 @@ class EngineDied(Exception):
 
 
 def engine_cap(model, mtp):
-    """the engine's own max_ctx limit, from its argument check (no GPU work happens before it)"""
+    """the engine's own max_ctx limit, from its argument check (no GPU work happens before it). The probe value must
+    stay above the cap: since 6e2c6fc the cap is 4095 * 256 = 1048320, so the old probe 999999 passed the check and
+    the tuner fell back to 32768 (laptop run 20261207T0018Z)"""
     exe = os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve")
     try:
-        r = subprocess.run([exe, model, os.path.join(HERE, "bonsai_kernels.cubin"), "999999"], capture_output=True,
+        r = subprocess.run([exe, model, os.path.join(HERE, "bonsai_kernels.cubin"), "99999999"], capture_output=True,
                            text=True, timeout=30, stdin=subprocess.DEVNULL)
         m = re.search(r"max_ctx \d+: \d+ \.\. (\d+)", r.stdout + r.stderr)
         if m:

@@ -80,7 +80,9 @@ code tasks that both finished, at 3.0x the speed (56.2 vs 18.6 tok/s), 4.2x with
 - **An autotuner** picks context size, draft count and kernel variants per GPU, driver and model, and only accepts a
   setting whose output matches the defaults.
 
-[docs/how-it-works.md](docs/how-it-works.md) explains each part.
+[docs/how-it-works.md](docs/how-it-works.md) explains each part, and [docs/techniques.md](docs/techniques.md) lists
+every technique with its measured effect, whether it keeps output identical, whether it carries over to newer
+GPUs, and the closest prior work.
 
 ## Quick start
 
@@ -115,7 +117,7 @@ generation ([docs/gpu-generations.md](docs/gpu-generations.md)).
 | `engine/cpu/` | llm.asm's CPU engine vs llama.cpp on the CPU (side check) |
 | `server/` | How to run and configure the server |
 | `bench/` | How to reproduce every headline number, and result summaries |
-| `docs/` | How it works, results with sources, correctness, negative results, porting notes, GPU generations |
+| `docs/` | How it works, the techniques list, results with sources, correctness, negative results, porting notes, GPU generations |
 
 ## Status and limits
 

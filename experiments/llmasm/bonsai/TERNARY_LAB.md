@@ -44,7 +44,7 @@ Lane instructions per 128 weights per row (SASS between first and last dot/looku
 
 Occupancy: A/B/E are limited by staging, C/D by the 33.5 KB table (2 CTAs = 16 warps per SM, 25%).
 
-## What I expect (to be replaced by the laptop numbers)
+## Expectation before the run (kept for the record)
 
 - The LUT does not beat dp4a on Pascal: dp4a already does 4 multiply-adds in one instruction, while a lookup needs
   index extraction, an address and a load for the same 4 weights, and ternary needs two lookups (P and N).
@@ -82,6 +82,36 @@ work (E). CPUs with byte shuffles -> activation tables (T-MAC, bitnet.cpp). Mult
 Metal kernel lab (ixOS PR 541), after checking what packed integer dot the Apple GPU family really has and what the
 compiler emits; same weights, activations, per-32 scales, float order and bit-exactness requirement.
 
-## Results
+## Results (laptop, 243b230, 2026-12-08 ~18:45Z; FAILS=0)
 
-Pending the laptop run.
+All checks pass: A equals the CPU integer reference, and B, C, D, E are bit-identical to A on every tensor.
+Median us per call (3 rounds, alternating order), time relative to A_r8 in brackets.
+
+| 9B tensor | A_r8 (GB/s) | A_r4 | B_r8 / B_r4 | E_r8 / E_r4 | C best (rows/table) | D best |
+|---|---|---|---|---|---|---|
+| ffn_gate 12288x4096 | 87.8 (125) | 84.9 (0.97) | 1.10 / 1.09 | 1.09 / 1.03 | 185 us (32) 2.1x | 199 (32) 2.3x |
+| ffn_up | 82.2 | 79.3 (0.97) | 1.13 / 1.10 | 1.13 / 1.06 | 168 (32) 2.0x | 174 (32) 2.1x |
+| ffn_down 4096x12288 | 87.5 | 85.3 (0.98) | 1.19 / 1.13 | 1.29 / 1.09 | 159 (32) 1.8x | 182 (32) 2.1x |
+| attn_qkv | 56.6 (130) | 54.2 (0.96) | 1.15 / 1.11 | 1.15 / 1.06 | 107 (32) 1.9x | 115 (32) 2.0x |
+| ssm_out | 31.4 | 30.2 (0.96) | 1.26 / 1.15 | 1.15 / 1.07 | 63 (32) 2.0x | 67 (32) 2.1x |
+| attn_k (small) | 10.3 | 10.3 | 1.00 / 1.03 | 1.02 / **0.77** | 18.1 1.8x | 18.1 1.8x |
+
+27B (A/B/E only): ffn_gate A_r8 137.1 us (142 GB/s), A_r4 134.9, B 155.9/155.1, E 157.3/152.0; ffn_up similar;
+ffn_down A_r8 178.6 (109 GB/s, 37% occupancy), A_r4 173.7, B 184.0/207.2, E 204.6/199.2.
+D's table build: 2.6 us per activation (warm). Amortisation sweep C/D: best at 32 rows per table; 8 rows pays the
+build, 128 rows doubles the registers and loses (C r16 2.4x+ slower than A).
+
+### Reading
+
+- **Nothing beats A at one column.** The decode mat-vec now reads 125-142 GB/s (most of what this GPU sustains), so
+  it is bandwidth-bound: E halves the instructions but reads 21% more bytes and loses 3-9% (E_r4), i.e. E itself
+  streams ~145-150 GB/s. At batch 1 on Pascal, bytes per token is the binding cost, and PTQ1_0's 1.75 bpw is
+  already within 10% of the ternary entropy floor (1.585 bpw).
+- **LUTs lose 1.8-2.3x** at their best: ~1.6x the instructions plus 25% occupancy (33.5 KB table per CTA).
+  Table build is negligible (2.6 us); amortising it over more rows does not help because the lookups themselves
+  cost more than dp4a.
+- **Free lead:** A_r4 is 2-4% faster than the engine's A_r8 on every 9B matrix, bit-identical for the 9B (K/128 a
+  multiple of 32). Earlier end-to-end runs (before the shift-add fix) had r4 slower, so it needs an e2e check.
+- **Where instruction cuts can still pay:** several columns per weight read (agents, MTP drafts, prefill). There
+  the bytes are shared and the per-block decode is the issue cost (PTQ1 prefill GEMM is ~20% slower than Q2 for
+  this reason). E would trade 21% more weight VRAM for that.

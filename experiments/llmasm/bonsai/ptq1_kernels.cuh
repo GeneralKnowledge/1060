@@ -505,6 +505,74 @@ extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *
 GEMV_PTQ1V(k_ptq1v_r4, 1, 4, 0) GEMV_PTQ1V(k_ptq1v_add, 1, 4, 1) GEMV_PTQ1V(k_ptq1v_argc, 1, 4, 3) GEMV_PTQ1V(k_ptq1v_argm, 1, 4, 4)
 GEMV_PTQ1V(k_ptq1v_r8, 1, 8, 0) GEMV_PTQ1V(k_ptq1v_add_r8, 1, 8, 1)
 GEMV_PTQ1V(k_ptq1vc2_set, 2, 4, 0) GEMV_PTQ1V(k_ptq1vc2_add, 2, 4, 1) GEMV_PTQ1V(k_ptq1vc2_arg, 2, 4, 3)
+// Phased staging (3-4 columns with K too large for 48 KiB, 9B ffn_down K 12288): blocks [b0, b0 + nbp) of every column
+// are staged, every lane processes its (row, block) items of that range, then the next range. A lane's blocks of a row
+// are the same set as in gemv_ptq1v and still come in increasing order (the ranges increase), so every accumulation
+// happens in the same order: bit-identical per column to k_ptq1vc2 / k_ptq1d. nbp = PTQ1VP_NBP(nb, NC) (host: same).
+#define PTQ1VP_MAXB(NC) (49152 / (4 * (NC) * 44))
+#define PTQ1VP_NBP(nb, NC) (((nb) + ((nb) + PTQ1VP_MAXB(NC) - 1) / PTQ1VP_MAXB(NC) - 1) / (((nb) + PTQ1VP_MAXB(NC) - 1) / PTQ1VP_MAXB(NC)))
+template <int NC, int R, int MODE>
+__device__ __forceinline__ void gemv_ptq1vp(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+    extern __shared__ uint4 dsh4[];
+    uint32_t *dsh = (uint32_t *)dsh4;
+    const int nb = K >> 7, nbp = PTQ1VP_NBP(nb, NC), cw = PTQ1V_CW(nbp);
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int row0 = (blockIdx.x * PTQ1_NW + warp) * R;
+    const int nr = row0 >= rows ? 0 : rows - row0 < R ? rows - row0 : R;
+    float acc[NC][R];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c)
+        #pragma unroll
+        for (int r = 0; r < R; ++r) acc[c][r] = 0.f;
+    const uint32_t *base = W + (size_t)(row0 < rows ? row0 : 0) * nb * 7;
+    const uint32_t *xw = (const uint32_t *)xq;
+    for (int b0 = 0; b0 < nb; b0 += nbp) {
+        const int nbr = nb - b0 < nbp ? nb - b0 : nbp;
+        __syncthreads();
+        for (int i = threadIdx.x; i < NC * nbr * 32; i += blockDim.x) {
+            int c = i / (nbr * 32), r = i - c * nbr * 32, b = r >> 5, j = r & 31;
+            dsh[c * cw + b * 44 + j] = __ldg(xw + (size_t)c * nb * 32 + (size_t)(b0 + b) * 32 + j);
+        }
+        for (int i = threadIdx.x; i < NC * nbr * 4; i += blockDim.x) {
+            int c = i / (nbr * 4), r = i - c * nbr * 4, b = r >> 2, k = r & 3;
+            float2 f = __ldg(xf + (size_t)c * nb * 4 + (size_t)(b0 + b) * 4 + k);
+            uint32_t *o = dsh + c * cw + b * 44;
+            o[32 + k] = __float_as_uint(f.x);
+            o[36 + k] = __float_as_uint(f.y);
+        }
+        __syncthreads();
+        int b = lane, r = 0;
+        while (b >= nb) { b -= nb; ++r; }
+        for (int i = lane; i < nr * nb; i += 32) {
+            if (b >= b0 && b < b0 + nbr) {
+                float v[NC];
+                ptq1_blockv<NC>(base + (size_t)i * 7, dsh + (b - b0) * 44, cw, v);
+                #pragma unroll
+                for (int rr = 0; rr < R; ++rr) if (rr == r) {
+                    #pragma unroll
+                    for (int c = 0; c < NC; ++c) acc[c][rr] += v[c];
+                }
+            }
+            b += 32;
+            while (b >= nb) { b -= nb; ++r; }
+        }
+    }
+    #pragma unroll
+    for (int rr = 0; rr < R; ++rr) {
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) {
+            float a = warp_sum(acc[c][rr]);
+            if (lane == 0 && rr < nr) {
+                if (MODE == 0) y[(size_t)c * rows + row0 + rr] = a;
+                else y[(size_t)c * rows + row0 + rr] += a;
+            }
+        }
+    }
+}
+#define GEMV_PTQ1VP(NAME, NC, R, MODE) \
+extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1vp<NC, R, MODE>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1VP(k_ptq1vp3_set, 3, 4, 0) GEMV_PTQ1VP(k_ptq1vp3_add, 3, 4, 1) GEMV_PTQ1VP(k_ptq1vp4_set, 4, 4, 0) GEMV_PTQ1VP(k_ptq1vp4_add, 4, 4, 1)
 // 3 and 4 columns (agent mat-vec passes, multi_agent.h ma_gemvc): per column the same arithmetic as k_ptq1vc2 / k_ptq1d,
 // so an agent's ids do not depend on the pass width; dynamic shared 4 * NC * 44 * (K / 128) <= 48 KiB (9B: K 4096, not ffn_down)
 GEMV_PTQ1V(k_ptq1vc3_set, 3, 4, 0) GEMV_PTQ1V(k_ptq1vc3_add, 3, 4, 1) GEMV_PTQ1V(k_ptq1vc4_set, 4, 4, 0) GEMV_PTQ1V(k_ptq1vc4_add, 4, 4, 1)

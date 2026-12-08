@@ -177,8 +177,19 @@ sub-ternary) and on a kernel that runs it fast on the 1060, which is the next st
 A caution from the first real format: post-training LittleBit-2 on a middle 9B FFN matrix (blk.16.ffn_gate)
 has weight error 0.79 at 0.55 bpw and 0.75 at 0.7 bpw (no fitting), well above the 0.5 noise used for this
 map. So without training, LittleBit on Bonsai would do more damage than the table above, and the lossless size
-with its factors as side information (2.07 bpw) is worse than the codes' own entropy (1.83 bpw). The GPU
-timing of those factors against our Q2_0 kernel is `run_gpu_lb9b.sh` (laptop, a few minutes).
+with its factors as side information (2.07 bpw) is worse than the codes' own entropy (1.83 bpw). GPU timing on the GTX 1060, same 12288 x 4096 matrix (`run_gpu_lb9b.sh`, median us):
+
+| kernel | bytes | 1 column | 4 columns | 8 columns |
+|---|---:|---:|---:|---:|
+| our engine, Q2_0 (2.25 bpw) | 14.16 MB | 97.2 | 346 | 256 (GEMM) |
+| LittleBit 0.55 bpw, dp4a | 3.48 MB | 90.4 | 197 | 369 |
+| LittleBit 0.70 bpw, dp4a | 4.46 MB | 114.1 | 262 | 514 |
+| cuBLAS, folded fp32 at rank 1664 | | 684 | 714 | 843 |
+
+With 4x fewer bytes, LittleBit at 0.55 bpw is only 7% faster than our Q2_0 kernel for one token: it reads at
+~38 GB/s against Q2_0's ~146 GB/s, so it is compute-bound on the 1060, not memory-bound. At 0.7 bpw, and at
+8 columns, it is slower. So a below-ternary format here would buy VRAM, not speed. With the quality cost
+above, it is only worth pursuing for fitting a bigger model, and only with training.
 
 ## What this says about the question
 

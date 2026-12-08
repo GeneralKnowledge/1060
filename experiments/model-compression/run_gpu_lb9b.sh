@@ -41,6 +41,7 @@ echo "engine rows: $(grep -c engine_bench "$OUT/gpu.jsonl")"
 if [[ -n "$NVCC" ]] && $NVCC -O3 -std=c++17 -arch=sm_61 $CCBIN -o "$OUT/littlebit_bench" "$LB/littlebit_bench.cu" -lcublas; then
     for f in "$OUT"/lb-*.lbf; do timeout 600 "$OUT/littlebit_bench" --factors "$f" >> "$OUT/gpu.jsonl" || { echo "littlebit_bench $f exit $?"; fails=$((fails+1)); }; done
 else echo "littlebit_bench build FAILED or no nvcc"; fails=$((fails+1)); fi
+sed -i -E 's/: *-?(NaN|nan|inf|-inf)([,}])/: null\2/g' "$OUT/gpu.jsonl"   # bare NaN breaks the report parser
 python3 "$LB/lbprep.py" report "$OUT/prepare.jsonl" "$OUT/gpu.jsonl" --out "$OUT/results.md" > /dev/null
 cat "$OUT/results.md"
 echo "FAILURES: $fails"

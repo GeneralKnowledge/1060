@@ -191,11 +191,12 @@ int main(int argc, char **argv) {
             for (u64 r = 0; r < rows; r++) diff[v] += memcmp(&yv[v][r], &yv[ref_v][r], 4) != 0;
             if (diff[v]) all_ok = 0;
         }
-        // ---- timing: rounds with alternating order
-        double tm[NV][16]; int nr = rounds > 16 ? 16 : rounds;
+        // ---- timing: rounds with alternating order (SKIP_SINGLE=1: only the multi-column section below)
+        double tm[NV][16]; int nr = getenv("SKIP_SINGLE") ? 1 : rounds > 16 ? 16 : rounds;
         for (int rd = 0; rd < nr; rd++) for (int vi = 0; vi < NV; vi++) {
             int v = rd & 1 ? NV - 1 - vi : vi;
             if (!run[v]) continue;
+            if (getenv("SKIP_SINGLE") && v) { tm[v][rd] = 0; continue; }
             const var_t *V = &VARS[v];
             u64 w = V->lay == 0 ? WA : V->lay == 1 ? WB : V->lay == 2 ? WC : WE;
             u32 gx = (u32)((rows + 8 * V->R - 1) / (8 * V->R)), shb = V->lut ? 0 : 4 * (u32)(nb * 41 + ((nb + 31) / 32) * 16 + 1 + nb * 4);
@@ -207,7 +208,7 @@ int main(int argc, char **argv) {
         double med[NV];
         for (int v = 0; v < NV; v++) if (run[v]) { qsort(tm[v], nr, sizeof(double), cmpd); med[v] = tm[v][nr / 2]; }
         for (int v = 0; v < NV; v++) {
-            if (!run[v]) continue;
+            if (!run[v] || (getenv("SKIP_SINGLE") && v)) continue;
             const var_t *V = &VARS[v]; const kern_t *k = mod_get(&M, V->name);
             u32 shb = V->lut ? 0 : 4 * (u32)(nb * 41 + ((nb + 31) / 32) * 16 + 1 + nb * 4);
             int cps = ctas_per_sm(k, shb);
@@ -221,6 +222,57 @@ int main(int argc, char **argv) {
         if (lut_ok) {
             printf("  k_tl_build (D tables, once per activation, %u chunk(s) of 33 KB): %.1f us\n", nch, tbuild * 1e6);
             for (int v = 0; v < NV; v++) if (VARS[v].lut == 2) printf("  D+build %-10s %8.1f us  %.3fx A_r8\n", VARS[v].name, (med[v] + tbuild) * 1e6, (med[v] + tbuild) / med[0]);
+        }
+        // ---- multi-column: NC columns share each weight read; every column bit-identical to k_tl_a_r8 on that column alone
+        if (lut_ok && !getenv("NO_MULTI")) {
+            const int MC = 8;
+            u64 XQC = nvp_vram((u64)MC * K + 4096), XFC = nvp_vram((u64)MC * K / 32 * 8 + 4096), YC = nvp_vram((u64)MC * rows * 4 + 4096);
+            float *yr = malloc((u64)MC * rows * 4 + 16), *yc = malloc((u64)MC * rows * 4 + 16);
+            for (int c = 0; c < MC; c++) {
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; x[i] = a * (1 + 3 * ((i + 5 * c) % 89 == 0)); }
+                copy_to_gpu(X, x, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQC + (u64)c * K); P_u64(&p, XFC + (u64)c * K / 32 * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)((K + 255) / 256), 256, 0, &p); run_now(5.0);
+                p = (params_t){0}; P_u64(&p, WA); P_u64(&p, WD); P_u64(&p, XQC + (u64)c * K); P_u64(&p, XFC + (u64)c * K / 32 * 8); P_u64(&p, TAB); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                u32 shb = 4 * (u32)(nb * 41 + ((nb + 31) / 32) * 16 + 1 + nb * 4);
+                launch("k_tl_a_r8", (u32)((rows + 63) / 64), 256, shb, &p); run_now(5.0);
+                gpu_read(yr + (u64)c * rows, Y, (rows * 4 + 15) & ~15ull);
+            }
+            const char *mk[] = {"k_tl_am1_r4", "k_tl_em1_r4", "k_tl_fm1_r4", "k_tl_am2_r4", "k_tl_em2_r4", "k_tl_fm2_r4",
+                                "k_tl_am4_r2", "k_tl_em4_r2", "k_tl_fm4_r2", "k_tl_am4_r4", "k_tl_em4_r4", "k_tl_fm4_r4",
+                                "k_tl_am8_r1", "k_tl_em8_r1", "k_tl_fm8_r1", "k_tl_am8_r2", "k_tl_em8_r2", "k_tl_fm8_r2"};
+            const int mnc[] = {1, 1, 1, 2, 2, 2, 4, 4, 4, 4, 4, 4, 8, 8, 8, 8, 8, 8}, mr[] = {4, 4, 4, 4, 4, 4, 2, 2, 2, 4, 4, 4, 1, 1, 1, 2, 2, 2};
+            const int NMK = 18; double mt[18][16]; u64 mdiff[18];
+            for (int v = 0; v < NMK; v++) {
+                u64 w = mk[v][5] == 'a' ? WA : WE;
+                params_t p = {0}; P_u64(&p, w); P_u64(&p, WD); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, TAB); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                launch(mk[v], (u32)((rows + 8 * mr[v] - 1) / (8 * mr[v])), 256, 0, &p); run_now(5.0);
+                gpu_read(yc, YC, ((u64)mnc[v] * rows * 4 + 15) & ~15ull);
+                mdiff[v] = 0; for (u64 i = 0; i < (u64)mnc[v] * rows; i++) mdiff[v] += memcmp(&yc[i], &yr[i], 4) != 0;
+                if (mdiff[v]) all_ok = 0;
+            }
+            int mrounds = rounds > 16 ? 16 : rounds;
+            for (int rd = 0; rd < mrounds; rd++) for (int vi = 0; vi < NMK; vi++) {
+                int v = rd & 1 ? NMK - 1 - vi : vi;
+                u64 w = mk[v][5] == 'a' ? WA : WE;
+                params_t p = {0}; P_u64(&p, w); P_u64(&p, WD); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, TAB); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                QP.used = 0;
+                for (int i = 0; i < reps; i++) launch(mk[v], (u32)((rows + 8 * mr[v] - 1) / (8 * mr[v])), 256, 0, &p);
+                double ts = now_s(); run_now(60.0); mt[v][rd] = (now_s() - ts) / reps;
+            }
+            printf("  multi-column (columns share each weight read; check = every column bit-identical to k_tl_a_r8 alone)\n");
+            double mmed[18];
+            for (int v = 0; v < NMK; v++) { qsort(mt[v], mrounds, sizeof(double), cmpd); mmed[v] = mt[v][mrounds / 2]; }
+            for (int v = 0; v < NMK; v++) {
+                const kern_t *k = mod_get(&M, mk[v]); int cps = ctas_per_sm(k, 0);
+                double mb = (mk[v][5] == 'a' ? nblk * 28.0 : nblk * 34.0) / 1e6;
+                int a0 = v - (v % 3);   // the A kernel of the same (columns, R)
+                printf("  %-12s cols %d  regs %3u  occ %3d%%  %s  %8.1f us  %7.1f us/col  %6.1f GB/s  vs A same cols %.3fx  vs %d x A_r8 %.3fx\n",
+                       mk[v], mnc[v], k->regs, cps * 8 * 100 / 64, mdiff[v] ? "BAD" : "ok ", mmed[v] * 1e6, mmed[v] * 1e6 / mnc[v], mb / 1e3 / mmed[v],
+                       mmed[v] / mmed[a0], mnc[v], mmed[v] / (mnc[v] * med[0]));
+                if (mdiff[v]) printf("      %llu values differ in bits\n", (unsigned long long)mdiff[v]);
+            }
+            free(yr); free(yc);
         }
         for (int v = 0; v < NV; v++) free(yv[v]);
         free(la); free(lb); free(lc); free(le); free(wd); free(x); free(xq); free(xf); free(ref);

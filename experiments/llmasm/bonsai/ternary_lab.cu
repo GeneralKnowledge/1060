@@ -352,3 +352,148 @@ extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *
     for (unsigned long long i = blockIdx.x * (unsigned long long)blockDim.x + threadIdx.x; i < n16; i += (unsigned long long)gridDim.x * blockDim.x)
         dst[i] = src[i];
 }
+
+// ------------------------------------------------------------------------------------------------
+// Multi-column A vs E (2026-12-08, second run): NC activation columns share every weight read (agents, MTP drafts,
+// small prefill tiles). The weights of a block are decoded ONCE (A: base-3 decode; E: one AND per code word and plane)
+// and feed one dp4a per column. Per column the integer sums, the float tail and the per-row order are A's, so column c
+// is bit-identical to k_tl_a_r* on activation c alone. Activations are staged per chunk of 32 blocks (NC columns x
+// 32 blocks x 40 words, stride 41: lane l reads its block's words conflict-free), so K/128 must be a multiple of 32.
+// Output y[c * rows + row]. V 0 = A, 2 = E (masked planes), 3 = F (E's bytes, shift + mask shared by the columns).
+#define TL_MCW (32 * 41 + 1)
+template <int V, int NC>
+__device__ __forceinline__ void tl_block_mc(const uint32_t *wp, const uint16_t *wd, int bi, const uint32_t *y0, float *o) {
+    int s[NC][4];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) { s[c][0] = 0; s[c][1] = 0; s[c][2] = 0; s[c][3] = 0; }
+    float dw;
+    if (V == 0) {
+        uint32_t w[7];
+        #pragma unroll
+        for (int j = 0; j < 7; ++j) w[j] = __ldg(wp + j);
+        #pragma unroll
+        for (int g = 0; g < 4; ++g) {
+            uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
+            #pragma unroll
+            for (int t = 0; t < 5; ++t) {
+                uint32_t a = mul3(lo), b = mul3(hi);
+                lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
+                int q = (int)__byte_perm(a, b, 0x7531);
+                const int e = t * 16 + 4 * g;
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)y0[c * TL_MCW + (e >> 2)], s[c][e >> 5]);
+            }
+        }
+        #pragma unroll
+        for (int g = 0; g < 2; ++g) {
+            uint32_t lo = __byte_perm(w[4 + g], 0, 0x4140), hi = __byte_perm(w[4 + g], 0, 0x4342);
+            #pragma unroll
+            for (int t = 0; t < 5; ++t) {
+                uint32_t a = mul3(lo), b = mul3(hi);
+                lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
+                int q = (int)__byte_perm(a, b, 0x7531);
+                const int e = 80 + t * 8 + 4 * g;
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)y0[c * TL_MCW + (e >> 2)], s[c][e >> 5]);
+            }
+        }
+        {
+            uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
+            #pragma unroll
+            for (int t = 0; t < 4; t += 2) {
+                uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+                uint32_t b = mul3(v); v = b & 0x00ff00ffu;
+                int q = (int)__byte_perm(a, b, 0x7531);
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)y0[c * TL_MCW + 30 + t / 2], s[c][3]);
+            }
+        }
+        dw = tl_h2f((uint16_t)(w[6] >> 16));
+    } else if (V == 3) {   // F: E's layout read Q2_0-style, (c >> 2t) & 0x03030303 (shared by all columns), one accumulator per column
+        uint4 c0 = __ldg((const uint4 *)wp), c1 = __ldg((const uint4 *)wp + 1);
+        const uint32_t C[8] = {c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w};
+        #pragma unroll
+        for (int m = 0; m < 8; ++m)
+            #pragma unroll
+            for (int t = 0; t < 4; ++t) {
+                const uint32_t q = (C[m] >> (2 * t)) & 0x03030303u;
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][m >> 1] = __dp4a((int)q, (int)y0[c * TL_MCW + 4 * m + t], s[c][m >> 1]);
+            }
+        dw = tl_h2f(__ldg(wd + bi));
+    } else {
+        uint4 c0 = __ldg((const uint4 *)wp), c1 = __ldg((const uint4 *)wp + 1);
+        const uint32_t C[8] = {c0.x, c0.y, c0.z, c0.w, c1.x, c1.y, c1.z, c1.w};
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) {
+            int a[NC][4];
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) { a[c][0] = 0; a[c][1] = 0; a[c][2] = 0; a[c][3] = 0; }
+            #pragma unroll
+            for (int h = 0; h < 2; ++h) {
+                const int m = 2 * k + h;
+                #pragma unroll
+                for (int t = 0; t < 4; ++t) {
+                    const uint32_t q = C[m] & (0x03030303u << (2 * t));
+                    #pragma unroll
+                    for (int c = 0; c < NC; ++c) a[c][t] = dp4a_us(q, y0[c * TL_MCW + 4 * m + t], a[c][t]);
+                }
+            }
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][k] = a[c][0] + (a[c][1] >> 2) + (a[c][2] >> 4) + (a[c][3] >> 6);
+        }
+        dw = tl_h2f(__ldg(wd + bi));
+    }
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) o[c] = tl_tail(y0 + c * TL_MCW, s[c], dw);
+}
+template <int V, int NC, int R>
+__device__ __forceinline__ void tl_gemv_mc(const uint32_t *W, const uint16_t *WD, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+    __shared__ uint32_t S[NC * TL_MCW];
+    const int WPB = V == 0 ? 7 : 8;
+    const int nb = K >> 7, nch = nb >> 5;
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int row0 = (blockIdx.x * TL_NW + warp) * R;
+    const int nr = row0 >= rows ? 0 : rows - row0 < R ? rows - row0 : R;
+    const uint32_t *xw = (const uint32_t *)xq;
+    float acc[NC][R];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c)
+        #pragma unroll
+        for (int r = 0; r < R; ++r) acc[c][r] = 0.f;
+    for (int ch = 0; ch < nch; ++ch) {
+        if (ch) __syncthreads();
+        for (int i = threadIdx.x; i < NC * 32 * 32; i += blockDim.x) {   // column c, block l, word j
+            const int c = i >> 10, l = (i >> 5) & 31, j = i & 31;
+            S[c * TL_MCW + l * 41 + j] = __ldg(xw + (size_t)c * nb * 32 + (size_t)(ch * 32 + l) * 32 + j);
+        }
+        for (int i = threadIdx.x; i < NC * 32 * 4; i += blockDim.x) {
+            const int c = i >> 7, l = (i >> 2) & 31, k = i & 3;
+            float2 f = __ldg(xf + (size_t)c * nb * 4 + (size_t)(ch * 32 + l) * 4 + k);
+            S[c * TL_MCW + l * 41 + 32 + k] = __float_as_uint(f.x);
+            S[c * TL_MCW + l * 41 + 36 + k] = __float_as_uint(f.y);
+        }
+        __syncthreads();
+        #pragma unroll
+        for (int rr = 0; rr < R; ++rr) if (rr < nr) {
+            const int bi = (row0 + rr) * nb + ch * 32 + lane;
+            float v[NC];
+            tl_block_mc<V, NC>(W + (size_t)bi * WPB, WD, bi, S + lane * 41, v);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) acc[c][rr] += v[c];
+        }
+    }
+    #pragma unroll
+    for (int rr = 0; rr < R; ++rr)
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) {
+            float a = warp_sum(acc[c][rr]);
+            if (lane == 0 && rr < nr) y[(size_t)c * rows + row0 + rr] = a;
+        }
+}
+#define TL_MC(NAME, V, NC, R) \
+extern "C" __global__ void __launch_bounds__(TL_NW * 32) NAME(const uint32_t *w, const uint16_t *wd, const int8_t *xq, const float2 *xf, \
+    const uint32_t *tab, float *y, int rows, int K) { tl_gemv_mc<V, NC, R>(w, wd, xq, xf, y, rows, K); }
+TL_MC(k_tl_am1_r4, 0, 1, 4) TL_MC(k_tl_am2_r4, 0, 2, 4) TL_MC(k_tl_am4_r2, 0, 4, 2) TL_MC(k_tl_am4_r4, 0, 4, 4) TL_MC(k_tl_am8_r1, 0, 8, 1) TL_MC(k_tl_am8_r2, 0, 8, 2)
+TL_MC(k_tl_em1_r4, 2, 1, 4) TL_MC(k_tl_em2_r4, 2, 2, 4) TL_MC(k_tl_em4_r2, 2, 4, 2) TL_MC(k_tl_em4_r4, 2, 4, 4) TL_MC(k_tl_em8_r1, 2, 8, 1) TL_MC(k_tl_em8_r2, 2, 8, 2)
+TL_MC(k_tl_fm1_r4, 3, 1, 4) TL_MC(k_tl_fm2_r4, 3, 2, 4) TL_MC(k_tl_fm4_r2, 3, 4, 2) TL_MC(k_tl_fm4_r4, 3, 4, 4) TL_MC(k_tl_fm8_r1, 3, 8, 1) TL_MC(k_tl_fm8_r2, 3, 8, 2)

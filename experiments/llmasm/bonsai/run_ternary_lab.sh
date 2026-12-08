@@ -4,6 +4,7 @@
 # per activation), E 2-bit codes in dp4a shape. Every variant must be BIT-identical to A.
 #   M9P (9B PTQ1_0 repack GGUF)   M27 (27B PTQ1_0 GGUF, optional: A/B/E only, its K/128 is not a multiple of 32)
 #   OUT=dir   REPS=40   ROUNDS=3
+#   SKIP_SINGLE=1: only the multi-column section (A vs E vs F at 1/2/4/8 columns sharing each weight read; 9B only)
 # About 5-8 minutes, GPU only (no sudo). Output: $OUT/SUMMARY.md. Exit = number of failed steps.
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,9 +23,9 @@ S="$OUT/SUMMARY.md"
 
 echo "== 9B (blk.0 FFN gate/up/down, DeltaNet qkv/out, attention k) =="
 gpu_wait
-REPS=${REPS:-40} ROUNDS=${ROUNDS:-3} timeout 900 ./ternary_lab "$M9P" ternary_lab.cubin > "$OUT/lab9b.txt" 2>&1 || fail "ternary_lab 9B exit $?"
+REPS=${REPS:-40} ROUNDS=${ROUNDS:-3} timeout 900 ./ternary_lab "$M9P" ternary_lab.cubin ${TENSORS9:-} > "$OUT/lab9b.txt" 2>&1 || fail "ternary_lab 9B exit $?"
 { echo "## 9B"; echo '```'; cat "$OUT/lab9b.txt"; echo '```'; } >> "$S"
-if [ -f "$M27" ]; then
+if [ -f "$M27" ] && [ -z "${SKIP_SINGLE:-}" ]; then
   echo "== 27B (blk.0 FFN) =="
   gpu_wait
   REPS=${REPS:-40} ROUNDS=${ROUNDS:-3} timeout 900 ./ternary_lab "$M27" ternary_lab.cubin blk.0.ffn_gate.weight blk.0.ffn_up.weight blk.0.ffn_down.weight > "$OUT/lab27b.txt" 2>&1 || fail "ternary_lab 27B exit $?"

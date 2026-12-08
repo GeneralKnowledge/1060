@@ -50,6 +50,15 @@ k = next((j for j, (x, y) in enumerate(zip(a, b)) if x != y), None)
 print(f"ids: identical {len(a)}/{len(a)}" if k is None and len(a) == len(b) else f"ids: first split at position {k} of {len(a)} (q2 {a[k]}, ptq1 {b[k]})")
 EOF
 done
+echo "--- context capacity: bonsai_serve max_ctx auto (KV fills the free VRAM) for each format, then QUIT"
+gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_serve" "$ENG/bonsai_serve.c" -lm -lpthread || echo "bonsai_serve build FAILED"
+for f in q2:$M9 ptq1:$P9; do
+    tag=${f%%:*}; m=${f#*:}
+    gpu_wait
+    echo QUIT | timeout 600 "$ENG/bonsai_serve" "$m" "$ENG/bonsai_kernels.cubin" auto 2>&1 | tr "\r" "\n" > "$OUT/serve_auto_$tag.log"
+    echo "$tag: $(grep -E 'max_ctx auto:|kv cache:|^READY' "$OUT/serve_auto_$tag.log" | tr '\n' ' ')"
+    grep -iE "DIE|error|fault" "$OUT/serve_auto_$tag.log" | head -3
+done
 echo "--- kernel GB/s on 9B tensors (PTQ1_0 repack vs Q2_0)"
 MODEL="$P9" timeout 600 "$ENG/run_ptq1_bench.sh" blk.0.ffn_down.weight blk.0.ffn_gate.weight blk.3.attn_q.weight output.weight 2>&1 | grep -E "^\S|k_ptq1_r4 |k_ptq1_r8 " | head -20
 MODEL="$M9" timeout 300 "$ENG/run_q2_bench.sh" blk.0.ffn_down.weight blk.0.ffn_gate.weight blk.3.attn_q.weight output.weight 2>&1 | grep -E "^\S|k_q2_r4 " | head -20

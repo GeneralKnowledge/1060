@@ -200,4 +200,4 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
   reference prefers the PTQ1_0 token by 0.75 nats.
 - Agents vs alone (mixed widths, multi_bench): 15 of 22 runs exact with `k_ptq1ra3/ra4` (11 with `k_ptq1g8w4`); the rest
   split outside these mat-vecs. Uniform-kernel runs (8 agents): 8/8 exact.
-- Not done: no 8-bit KV cache (fp16 default, fp32 option); the remaining 9B prompt-time gap is the base-3 unpacking.
+- 8-bit KV cache: separate draft PR #33 (lossy, opt-in). Not done: the remaining 9B prompt-time gap is the base-3 unpacking.

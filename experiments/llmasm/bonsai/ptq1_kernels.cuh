@@ -345,6 +345,11 @@ extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *
 GEMV_PTQ1N(k_ptq1c2_set, 2, 4, 0)
 GEMV_PTQ1N(k_ptq1c2_add, 2, 4, 1)
 GEMV_PTQ1N(k_ptq1c2_arg, 2, 4, 3)
+// 3 and 4 columns, same template (2026-12-08: the c2 verify beat vc2 by 6% on the 9B MTP pass; 3 columns = adaptive
+// MTP's 2-draft pass, 3-4 = agent passes): per column the arithmetic of k_ptq1c2 / k_ptq1d. Dynamic shared
+// 4 * NC * PTQ1C2_CW(K / 128) <= 48 KiB: 3 columns K <= 12288 (9B ffn_down fits), 4 columns K <= 9216.
+GEMV_PTQ1N(k_ptq1c3_set, 3, 4, 0) GEMV_PTQ1N(k_ptq1c3_add, 3, 4, 1) GEMV_PTQ1N(k_ptq1c3_arg, 3, 4, 3)
+GEMV_PTQ1N(k_ptq1c4_set, 4, 4, 0) GEMV_PTQ1N(k_ptq1c4_add, 4, 4, 1)
 // one column with staging sized to K (BONSAI_PTQ1_DYN=1): the static 26 KB of gemv_ptq1 (sized for K 20480) caps
 // it at 3 CTAs per SM; K 5120 needs 6.7 KB. Same arithmetic as k_ptq1_r4 / _r8 (bit-identical output).
 GEMV_PTQ1N(k_ptq1d_r4, 1, 4, 0) GEMV_PTQ1N(k_ptq1d_add, 1, 4, 1) GEMV_PTQ1N(k_ptq1d_argc, 1, 4, 3) GEMV_PTQ1N(k_ptq1d_argm, 1, 4, 4)

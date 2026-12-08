@@ -249,6 +249,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
 }
 static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
 static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
+static int PTQ1_C34;   // BONSAI_PTQ1_C34=1: 3-4 column passes on k_ptq1c3 / c4 (decode-style, per-column = k_ptq1c2 / d) where they fit
 static int PTQ1_DEC, PTQ1_SMALL;   // BONSAI_PTQ1_DEC=t (telescoping decode, k_ptq1t_*), BONSAI_PTQ1_SMALL=rows (r1 below); both bit-identical, opt-in
 static u64 PTQ1_SCR;   // PTQ1_0 + MTP: logits of a 3-4 column head pass (4 x V floats), then k_amax_cols
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
@@ -284,6 +285,13 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
             if (PTQ1_DEC == 1) { LA(arg ? "k_ptq1tc2_arg" : add ? "k_ptq1tc2_add" : "k_ptq1tc2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return; }
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
+        }
+        if ((Tc == 3 || Tc == 4) && PTQ1_C34 && !argm && !(arg && Tc == 4) && 4ull * Tc * cw <= 49152) {   // decode-style 3-4 columns (k_ptq1c3 / c4)
+            char k[24]; snprintf(k, sizeof k, "k_ptq1c%u_%s", Tc, arg ? "arg" : add ? "add" : "set");
+            static char names[6][24]; static int nn; const char *kn = 0;   // interned (the profiler keeps the pointer)
+            for (int i = 0; i < nn; i++) if (!strcmp(names[i], k)) kn = names[i];
+            if (!kn) { strcpy(names[nn], k); kn = names[nn++]; }
+            LA(kn, (m.rows + 31) / 32, 1, 256, 4 * Tc * cw, &p); return;
         }
         if (argm) arg = 1;
         if (Tc > 8 || (arg && Tc > 4)) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
@@ -1010,7 +1018,9 @@ int main(int argc, char **argv) {
     { const char *d = getenv("BONSAI_PTQ1_DEC"); PTQ1_DEC = d && *d == 't'; }
     PTQ1_SMALL = opt_env("BONSAI_PTQ1_SMALL", 0);
     PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
-    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
+    // two columns (MTP verify pass): vc2 for the 27B (21.54 -> 22.33 tok/s), c2 for the 9B (2026-12-08 mtp run: 69.3 -> 73.4 tok/s); both bit-identical
+    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", D > 4096 ? 1 : 0);
+    PTQ1_C34 = opt_env("BONSAI_PTQ1_C34", 0);
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
@@ -1020,7 +1030,9 @@ int main(int argc, char **argv) {
     if (MTP && WT == PTQ1_TYPE && TW_DRAFT.rows != V) DIE("BONSAI_DRAFT_VOCAB: not supported for PTQ1_0 models");
     if (WT == PTQ1_TYPE && TW_HEAD.rows != V) DIE("BONSAI_HEAD_VOCAB: not supported for PTQ1_0 models");
     {   // recurrent state layout (see NRING)
-        int rg = opt_env("BONSAI_SV_RING", WT == PTQ1_TYPE ? 1 : NRING);
+        // PTQ1_0: one slot (27B memory); the 9B with MTP takes the ring = adaptive 1-2 drafts (2026-12-08 mtp run: 73.4 one-slot
+        // one draft -> 80.5 tok/s ring adaptive, ~200 MB more DeltaNet state)
+        int rg = opt_env("BONSAI_SV_RING", WT == PTQ1_TYPE && !(MTP && D <= 4096) ? 1 : NRING);
         if (rg != 1 && rg != NRING) DIE("BONSAI_SV_RING=%d: 1 (one slot in place) or %d (ring)", rg, NRING);
         if (rg == 1 && MTP && WT != PTQ1_TYPE) DIE("BONSAI_SV_RING=1: MTP needs the %d-slot ring (the deferred one-slot path is PTQ1_0 only)", NRING);
         IP = rg == 1; PM = IP && MTP; NCS = PM ? 4 : IP ? 2 : NRING; NSS = IP ? 1 : NRING; TMAXR = IP ? 1 : TMAX;

@@ -57,6 +57,29 @@ Occupancy: A/B/E are limited by staging, C/D by the 33.5 KB table (2 CTAs = 16 w
   1/3 with no repeats beyond chance, 2026-12-06), register-held tables via warp shuffles (a shuffle per lookup is
   dearer than a conflict-free LDS).
 
+## Prior art and what carries over (2026-12-08 review)
+
+- **RSR, ICML 2025** (Dehghankar et al., arXiv 2411.06360): Four-Russians in the transposed orientation. Per block of
+  k output rows, inputs are bucketed by their k-bit weight pattern (rows sorted offline, permutation + 2^k segment
+  bounds stored), each bucket summed once, then a 2^k x k pattern product (RSR++: O(2^k)). Ternary = two binary
+  matrices. Cost ~n^2/log n adds. Baselines are plain C++, NumPy, PyTorch (fp, cuBLAS); no low-bit SIMD/dp4a kernel.
+  Fit with our engine: exact (integer), but each 32-input sub-block has its own activation scale, so every bucket
+  pass must restart every 32 inputs to keep the float tail exact. That caps the reuse at 32 inputs per 2^k-entry
+  reduction (k <= 4-5 useful), where the dp4a path already costs ~1 instruction per 4 weights; the permutation
+  indices also add log2(K) bits per input per k rows. Not built for now; it would need one activation scale per
+  long vector (a lossy engine change, parked by the identical-output rule).
+- **T-MAC / bitnet.cpp TL1/TL2**: activation tables (TL2: 3 weights -> 4-bit index + sign bit, 1.67 bpw) read with
+  pshufb / tbl, i.e. 16-32 lookups per instruction. This is variant C/D; GPUs have no in-register shuffle table
+  (PRMT selects from 8 bytes), so each lookup is a shared load plus address work.
+- **Tritium** (software project, results 2026-08-25): {pos, neg} u64 masks per 64 weights, exact i32 accumulation,
+  bit-identical across oracle, SIMD and RTL. Same representation as B (and E's byte count).
+
+Portable principle being tested: the cheapest exact primitive for "sum 4 selected int8 values" differs by target.
+GPUs with a 4-way int8 dot (Pascal+, AMD dot4) -> pre-shape the weights so the dot instruction is fed with minimal
+work (E). CPUs with byte shuffles -> activation tables (T-MAC, bitnet.cpp). Multiplier-free hardware -> planes
+(Tritium). Targets with neither (e.g. a GPU without packed int8 dot) are where C/D could win; the iPhone Metal
+kernel lab is the natural second architecture for the same five variants.
+
 ## Results
 
 Pending the laptop run.

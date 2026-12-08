@@ -250,6 +250,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
 static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
 static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
 static int PTQ1_DEC, PTQ1_SMALL;   // BONSAI_PTQ1_DEC=t (telescoping decode, k_ptq1t_*), BONSAI_PTQ1_SMALL=rows (r1 below); both bit-identical, opt-in
+static u64 PTQ1_SCR;   // PTQ1_0 + MTP: logits of a 3-4 column head pass (4 x V floats), then k_amax_cols
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
     if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
@@ -285,7 +286,15 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
         }
         if (argm) arg = 1;
-        if (arg || Tc > 8) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        if (Tc > 8 || (arg && Tc > 4)) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        if (arg) {   // 3-4 columns (adaptive MTP drafts on the slot ring): GEMM into a scratch, then a per-column argmax
+            if (!PTQ1_SCR || m.rows > V) DIE("PTQ1_0 %u-column arg pass: no scratch (MTP only)", Tc);
+            u64 scratch = PTQ1_SCR;
+            p.n = 0; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, scratch); P_u32(&p, m.rows); P_u32(&p, m.K); P_u32(&p, Tc);
+            LA("k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p);
+            params_t q = {0}; P_u64(&q, scratch); P_u32(&q, m.rows); P_u64(&q, y);
+            LA("k_amax_cols", 64, Tc, 256, 0, &q); return;
+        }
         P_u32(&p, Tc); LA(add ? "k_ptq1g8w4_add" : "k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p); return;
     }
     char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_HB && m.rows < 65536 && (!strcmp(kind, "set") || !strcmp(kind, "add")) ? "_hb" : "");
@@ -1040,6 +1049,7 @@ int main(int argc, char **argv) {
     #define Z(n) (vb += (n), zalloc(n))
     nvp_vram_tag("activations");
     xT = Z((u64)TMAX * D * 4); hnT = Z((u64)TMAX * D * 4); xqT = Z((u64)TMAX * BIG); xfT = Z((u64)TMAX * (BIG / 32) * 8 + 16);
+    if (WT == PTQ1_TYPE && MTP && !PM) PTQ1_SCR = Z((u64)4 * V * 4);   // 3-4 column argmax head passes (adaptive drafts)
     bigT = Z((u64)TMAX * BIG * 4); cvT = Z((u64)TMAX * CC * 4); attT = Z((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = Z((u64)TMAX * H * HD * 4);
     nvp_vram_tag("DeltaNet state");
     cslots = Z((u64)NREC * NCS * 3 * CC * 4); sslots = Z((u64)NREC * NSS * NVH * 128 * 128 * 4);

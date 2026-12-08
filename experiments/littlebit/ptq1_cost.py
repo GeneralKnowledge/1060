@@ -50,13 +50,14 @@ CONFIGS = {
     "h2c64": ("ptq1", {"BONSAI_PF_SCALE": "64", "BONSAI_PF_PTQ1G": "k_ptq1h16r2w4c"}),
     # MTP (2026-12-08, user order step 5): the 9B's Q8_0 MTP layer (MTP9 = its gguf) on each format; ring 1 = the
     # one-slot DeltaNet state with deferred rollback (PTQ1_0 default, one draft), ring 5 = the slot ring (Q2_0 default)
-    "q2_mtp1": ("q2", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1"}),
-    "q2_mtp2": ("q2", {"BONSAI_MTP": MTP9, "BONSAI_ND": "2"}),
+    # (BONSAI_ND only counts with BONSAI_ND_ADAPT=0; adaptive = 1 or 2 drafts per pass, the Q2_0 server default)
+    "q2_mtp1": ("q2", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_ND_ADAPT": "0"}),
+    "q2_mtpa": ("q2", {"BONSAI_MTP": MTP9}),
     "mtp1": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1"}),
-    "mtp1_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_SV_RING": "5"}),
-    "mtp2_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "2", "BONSAI_SV_RING": "5"}),
+    "mtp1_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_ND_ADAPT": "0", "BONSAI_SV_RING": "5"}),
+    "mtpa_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_SV_RING": "5"}),
 }
-LOSSY = {"c64", "h1", "h2", "h2c64", "mtp2_r5"}   # not expected to give dyn's ids bit for bit
+LOSSY = {"c64", "h1", "h2", "h2c64", "mtpa_r5"}   # not expected to give dyn's ids bit for bit
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
 

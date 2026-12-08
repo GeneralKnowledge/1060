@@ -145,3 +145,35 @@ Occupancy: 1 col 100%, 2 cols 75%, 4 cols 50%, 8 cols 25% (123-128 registers, 42
   hardware-aware selection framing: the same integer sums can be fed through whatever primitive a target has.
 - Lead handed on: A with 4 rows per warp was 2-4% faster than the engine's 8 at one column (bit-identical on 9B
   shapes); needs an end-to-end check in the PTQ1_0 thread.
+
+## Activation reuse across columns: exact row-per-lane kernels (2026-12-08 evening)
+
+Problem: agent / MTP passes with 2-4 columns must stay bit-identical to solo decode, so the engine uses lane-per-block
+mat-vecs (c2, vc3, vc4, vp3/vp4) whose lanes each read their own activations; at 4 columns they ran 1.37x slower than
+the non-exact GEMM (g8w4), and 4 agents ran 73.9 tok/s exact vs 96 with the GEMM.
+
+Idea: lane = row, all lanes of a warp on the same block, activations staged per 32-block chunk in shared memory and read
+as broadcasts, each block decoded once for all columns. Bit-identical to solo decode (k_ptq1d_r8) because the kernel
+replays the reference's float order exactly: each lane-sum acc_l (blocks l, l+32, l+64 in order) is a register "leaf",
+and the 32 leaves are combined in the xor-butterfly's tree (pairs l, l^16 first); with KS warps splitting K the class
+trees are merged in the same order ((T0+T4)+(T2+T6))+((T1+T5)+(T3+T7)). Python-checked (4000 random trials), and the
+laptop bench checks every column's bits. Kernels: `k_ptq1rs{NC}k{KS}` (row-tiled weights) and `k_ptq1rsn{NC}k8`
+(the engine's own layout: no second weight copy). `width_bench.c` / `run_width.sh`.
+
+Laptop run 3 (3480b6a), us per pass, 9B; "exact" = every column bit-identical to solo:
+
+| matrix | W=2 c2 / rsn2 / rs2 | W=3 vc3 / rsn3 / rs3 | W=4 vc4 (vp4) / **rsn4k8** / ~g8w4 | W=8 rsn8k8 / ~g8w4 |
+|---|---|---|---|---|
+| ffn_gate | 118 / 128 / 101 | 186 / 161 / 137 | 245 / **173** / 180 | 260 / 264 |
+| ffn_up | 114 / 125 / 101 | 179 / 152 / 128 | 231 / **161** / 165 | 229 / 239 |
+| ffn_down | 138 / 132 / 97 | 216 BAD / 156 / 123 | 347 BAD / **156** / 183 | 232 / 260 |
+| attn_qkv | 77 / 89 / 71 | 116 / 105 / 90 | 149 / **111** / 117 | 164 / 167 |
+| ssm_out | 41 / 54 / 45 | 61 / 59 / 54 | 80 / **63** / 65 | 94 / 94 |
+
+(~g8w4 = the non-exact GEMM; rs* need the row-tiled copy; solo d_r8 ~85 us on ffn_gate.)
+
+- At 4 columns the exact `rsn4k8` is 0.63x the engine's exact path on these five matrices (1052 -> 664 us) and slightly
+  faster than the non-exact GEMM, on the same weights. At 8 columns `rsn8k8` is exact and matches g8w4.
+- At 2 columns the engine layout version loses to c2; the tiled version wins (0.74-0.87x) but would need a second copy.
+- Found on the way: the engine's `k_ptq1vp3/vp4` (9B ffn_down at 3-4 agents) are not bit-identical to solo (7357 / 9800
+  values differ): FMA contraction differs because the row add is predicated. Reported to the PTQ1_0 thread.

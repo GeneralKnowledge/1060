@@ -223,9 +223,66 @@ __device__ __forceinline__ void ptq1_blockn(const uint32_t *wp, const uint32_t *
         o[c] = dw * acc;
     }
 }
+// ---- telescoping decode (k_ptq1t_*, BONSAI_PTQ1_DEC=t): the masked decode above spends, per 4 weights, 2 x (v*3),
+// 2 x (& 0x00ff00ff), 1 PRMT, 1 dp4a. Without the masks, a 16-bit lane holds A_t = v * 3^t (v <= 255, t <= 5:
+// <= 61965, no carry into the next lane) and F_t = A_t >> 8 (byte 1 of the lane) satisfies
+// F_t = 3 F_(t-1) + trit_t, so sum_t trit_t x_t = sum_t F_t x_t - 3 sum_t F_(t-1) x_t: two dp4a per step
+// (F bytes are unsigned, up to 242: dp4a.u32.s32) and no masks. The integer sums s[k] are exactly the masked
+// decode's, so the float tail and the outputs are bit-identical to k_ptq1d_* / k_ptq1_*.
+__device__ __forceinline__ int dp4a_us(uint32_t a, uint32_t b, int c) {
+    int d; asm("dp4a.u32.s32 %0, %1, %2, %3;" : "=r"(d) : "r"(a), "r"(b), "r"(c)); return d;
+}
+template <int NC>
+__device__ __forceinline__ void ptq1_blockt(const uint32_t *wp, const uint32_t *y0, int cw, float *o) {
+    uint32_t w[7];
+    #pragma unroll
+    for (int j = 0; j < 7; ++j) w[j] = __ldg(wp + j);
+    int s[NC][4], u[NC][4];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c)
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) { s[c][k] = 0; u[c][k] = 0; }
+    #pragma unroll
+    for (int g = 0; g < 6; ++g) {
+        uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342), p = 0;
+        #pragma unroll
+        for (int t = 0; t < 5; ++t) {
+            lo *= 3; hi *= 3;
+            uint32_t q = __byte_perm(lo, hi, 0x7531);
+            const int e = g < 4 ? t * 16 + 4 * g : 80 + t * 8 + 4 * (g - 4);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) {
+                uint32_t x = y0[c * cw + (e >> 2)];
+                s[c][e >> 5] = dp4a_us(q, x, s[c][e >> 5]);
+                if (t) u[c][e >> 5] = dp4a_us(p, x, u[c][e >> 5]);
+            }
+            p = q;
+        }
+    }
+    {
+        uint32_t a0 = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
+        uint32_t a1 = a0 * 3, a2 = a1 * 3, a3 = a2 * 3, a4 = a3 * 3;
+        uint32_t q0 = __byte_perm(a1, a2, 0x7531), p0 = __byte_perm(a0, a1, 0x7531);
+        uint32_t q1 = __byte_perm(a3, a4, 0x7531), p1 = __byte_perm(a2, a3, 0x7531);
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) {
+            uint32_t x0 = y0[c * cw + 30], x1 = y0[c * cw + 31];
+            s[c][3] = dp4a_us(q0, x0, s[c][3]); u[c][3] = dp4a_us(p0, x0, u[c][3]);
+            s[c][3] = dp4a_us(q1, x1, s[c][3]); u[c][3] = dp4a_us(p1, x1, u[c][3]);
+        }
+    }
+    float dw = __half2float(__ushort_as_half((unsigned short)(w[6] >> 16)));
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) {
+        float acc = 0.f;
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) acc += __uint_as_float(y0[c * cw + 32 + k]) * (float)(s[c][k] - 3 * u[c][k]) - __uint_as_float(y0[c * cw + 36 + k]);
+        o[c] = dw * acc;
+    }
+}
 // NC columns (1 or 2) from one decode of the trits. MODE 0: y[c * rows + r] = (Wx_c)_r, 1: +=, 3: argmax of
 // column c into ((State *)y)->bestc[c], 4: (NC 1) into ->bestm[0]
-template <int NC, int R, int MODE>
+template <int NC, int R, int MODE, int DEC = 0>
 __device__ __forceinline__ void gemv_ptq1n(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
     extern __shared__ uint32_t dsh[];
     const int nb = K >> 7, cw = PTQ1C2_CW(nb);
@@ -244,7 +301,8 @@ __device__ __forceinline__ void gemv_ptq1n(const uint32_t *W, const int8_t *xq, 
     while (b >= nb) { b -= nb; ++r; }
     for (int i = lane; i < nr * nb; i += 32) {
         float v[NC];
-        ptq1_blockn<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
+        if (DEC) ptq1_blockt<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
+        else ptq1_blockn<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
         #pragma unroll
         for (int rr = 0; rr < R; ++rr) if (rr == r) {
             #pragma unroll
@@ -283,6 +341,22 @@ GEMV_PTQ1N(k_ptq1c2_arg, 2, 4, 3)
 GEMV_PTQ1N(k_ptq1d_r4, 1, 4, 0) GEMV_PTQ1N(k_ptq1d_add, 1, 4, 1) GEMV_PTQ1N(k_ptq1d_argc, 1, 4, 3) GEMV_PTQ1N(k_ptq1d_argm, 1, 4, 4)
 GEMV_PTQ1N(k_ptq1d_r8, 1, 8, 0) GEMV_PTQ1N(k_ptq1d_add_r8, 1, 8, 1)
 GEMV_PTQ1N(k_ptq1d_r2, 1, 2, 0)
+// one row per warp (R = 1): 8 rows per CTA, for the small 9B mat-vecs (attention k / v: 1024 rows -> 16 CTAs at R = 8,
+// fewer than the 10 SMs x 8 CTAs the GPU holds). Same arithmetic, bit-identical.
+GEMV_PTQ1N(k_ptq1d_r1, 1, 1, 0) GEMV_PTQ1N(k_ptq1d_add_r1, 1, 1, 1)
+// telescoping decode (ptq1_blockt): same launch geometry and shared staging as k_ptq1d_* / k_ptq1c2_*, bit-identical;
+// min 8 CTAs of 256 per SM = 32 registers (without the hint _r8 took 38 -> 75% occupancy)
+#define GEMV_PTQ1T(NAME, NC, R, MODE) \
+extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32, 8) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1n<NC, R, MODE, 1>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1T(k_ptq1t_r4, 1, 4, 0) GEMV_PTQ1T(k_ptq1t_add, 1, 4, 1) GEMV_PTQ1T(k_ptq1t_argc, 1, 4, 3) GEMV_PTQ1T(k_ptq1t_argm, 1, 4, 4)
+GEMV_PTQ1T(k_ptq1t_r8, 1, 8, 0) GEMV_PTQ1T(k_ptq1t_add_r8, 1, 8, 1)
+GEMV_PTQ1T(k_ptq1t_r2, 1, 2, 0) GEMV_PTQ1T(k_ptq1t_r1, 1, 1, 0) GEMV_PTQ1T(k_ptq1t_add_r1, 1, 1, 1)
+// 2 columns: default register allocation (48 regs; a min-blocks hint of 1 gave 62)
+#define GEMV_PTQ1TC2(NAME, MODE) \
+extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1n<2, 4, MODE, 1>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1TC2(k_ptq1tc2_set, 0) GEMV_PTQ1TC2(k_ptq1tc2_add, 1) GEMV_PTQ1TC2(k_ptq1tc2_arg, 3)
 
 // ------------------------------------------------------------------------------------------------
 // Vector-load variant (BONSAI_PTQ1_VEC=1): the staged activations of a block are 40 CONTIGUOUS words at a 16-byte

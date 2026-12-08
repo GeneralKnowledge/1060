@@ -146,11 +146,13 @@ int main(int argc, char **argv) {
         // column 1 = a second one, each compared with k_ptq1_r4 on that activation alone.
         if (K <= 17408) {
             u32 nbk = (u32)nb, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;
-            const char *dv[] = {"k_ptq1d_r2", "k_ptq1d_r4", "k_ptq1d_r8", "k_ptq1v_r4", "k_ptq1v_r8"}, *dref[] = {"k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8", "k_ptq1_r4", "k_ptq1_r8"};
-            const int dr[] = {2, 4, 8, 4, 8}; u32 cwv = nbk * 44;   // k_ptq1v_*: vector-load staging (PTQ1V_CW)
+            // k_ptq1t_*: telescoping decode (no masks), k_ptq1[dt]_r1: one row per warp (small 9B mat-vecs)
+            const char *dv[] = {"k_ptq1d_r2", "k_ptq1d_r4", "k_ptq1d_r8", "k_ptq1v_r4", "k_ptq1v_r8", "k_ptq1d_r1", "k_ptq1t_r1", "k_ptq1t_r2", "k_ptq1t_r4", "k_ptq1t_r8"},
+                       *dref[] = {"k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8", "k_ptq1_r4", "k_ptq1_r8", "k_ptq1_r1", "k_ptq1_r1", "k_ptq1_r2", "k_ptq1_r4", "k_ptq1_r8"};
+            const int dr[] = {2, 4, 8, 4, 8, 1, 1, 2, 4, 8}, ndv = 10; u32 cwv = nbk * 44;   // k_ptq1v_*: vector-load staging (PTQ1V_CW)
             float *yr = malloc(rows * 4 + 16), *y2 = malloc(2 * rows * 4 + 16);
-            for (int v = 0; v < 5; v++) {
-                u32 shb = v >= 3 ? 4 * cwv : 4 * cw;
+            for (int v = 0; v < ndv; v++) {
+                u32 shb = v == 3 || v == 4 ? 4 * cwv : 4 * cw;
                 u32 gx = (u32)((rows + 8 * dr[v] - 1) / (8 * dr[v]));
                 params_t p = {0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 launch(dref[v], gx, 256, &p); run_now(0, 5.0); gpu_read(yr, Y, (rows * 4 + 15) & ~15ull);
@@ -176,8 +178,8 @@ int main(int argc, char **argv) {
                 launch("k_ptq1_r4", gx, 256, &p); run_now(0, 5.0); gpu_read(yr1, Y, (rows * 4 + 15) & ~15ull);
                 p = (params_t){0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 launch("k_ptq1_r4", gx, 256, &p); run_now(0, 5.0); gpu_read(yr, Y, (rows * 4 + 15) & ~15ull);
-                for (int cv = 0; cv < 2; cv++) {
-                const char *kn = cv ? "k_ptq1vc2_set" : "k_ptq1c2_set"; u32 shb = cv ? 8 * cwv : 8 * cw;
+                for (int cv = 0; cv < 3; cv++) {
+                const char *kn = cv == 1 ? "k_ptq1vc2_set" : cv == 2 ? "k_ptq1tc2_set" : "k_ptq1c2_set"; u32 shb = cv == 1 ? 8 * cwv : 8 * cw;
                 p = (params_t){0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 nvp_launch(&PB, &QP, &M, mod_get(&M, kn), gx, 1, 256, shb, p.b, p.n); run_now(0, 5.0);
                 gpu_read(y2, YC, (2 * rows * 4 + 15) & ~15ull);

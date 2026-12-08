@@ -35,6 +35,8 @@ CONFIGS = [
     ("old r4", "k_ptq1_r4", "k_ptq1_add", 256, 32, lambda K: 0),
     ("old r8", "k_ptq1_r8", "k_ptq1_add_r8", 256, 64, lambda K: 0),
     ("vec r8", "k_ptq1v_r8", "k_ptq1v_add_r8", 256, 64, dyn_v),
+    ("tel r8", "k_ptq1t_r8", "k_ptq1t_add_r8", 256, 64, dyn_d),
+    ("tel r1 (small)", "k_ptq1t_r1", "k_ptq1t_add_r1", 256, 8, dyn_d),
 ]
 ADD_ROLES = ("ffn_down", "ssm_out", "attn_output")   # mat-vecs that add into the residual
 

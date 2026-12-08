@@ -249,6 +249,7 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
 }
 static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
 static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
+static int PTQ1_DEC, PTQ1_SMALL;   // BONSAI_PTQ1_DEC=t (telescoping decode, k_ptq1t_*), BONSAI_PTQ1_SMALL=rows (r1 below); both bit-identical, opt-in
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
     if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
@@ -262,8 +263,14 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * 44 * nbk, &p); return;
         }
         if (Tc == 1 && PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
-            const char *k = argm ? "k_ptq1d_argm" : arg ? "k_ptq1d_argc" : add ? (PTQ1_R8 ? "k_ptq1d_add_r8" : "k_ptq1d_add") : (PTQ1_R8 ? "k_ptq1d_r8" : "k_ptq1d_r4");
-            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            // BONSAI_PTQ1_DEC=t: telescoping decode k_ptq1t_* (no masks, bit-identical); BONSAI_PTQ1_SMALL=n: mat-vecs
+            // with fewer than n rows use one row per warp (_r1: 8x the CTAs of _r8), so small ones fill the 10 SMs
+            const int t = PTQ1_DEC == 1, r1 = !arg && !argm && m.rows < PTQ1_SMALL;
+            const char *k = argm ? (t ? "k_ptq1t_argm" : "k_ptq1d_argm") : arg ? (t ? "k_ptq1t_argc" : "k_ptq1d_argc")
+                : r1 ? (add ? (t ? "k_ptq1t_add_r1" : "k_ptq1d_add_r1") : (t ? "k_ptq1t_r1" : "k_ptq1d_r1"))
+                : add ? (PTQ1_R8 ? (t ? "k_ptq1t_add_r8" : "k_ptq1d_add_r8") : (t ? "k_ptq1t_add" : "k_ptq1d_add"))
+                : (PTQ1_R8 ? (t ? "k_ptq1t_r8" : "k_ptq1d_r8") : (t ? "k_ptq1t_r4" : "k_ptq1d_r4"));
+            u32 rpc = r1 ? 8 : !arg && !argm && PTQ1_R8 ? 64 : 32;
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * cw, &p); return;
         }
         if (Tc == 1) {
@@ -274,6 +281,7 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
         if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
             if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
             if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
+            if (PTQ1_DEC == 1) { LA(arg ? "k_ptq1tc2_arg" : add ? "k_ptq1tc2_add" : "k_ptq1tc2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return; }
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
         }
         if (argm) arg = 1;
@@ -1002,6 +1010,8 @@ int main(int argc, char **argv) {
     // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
     PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
     PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
+    { const char *d = getenv("BONSAI_PTQ1_DEC"); PTQ1_DEC = d && *d == 't'; }
+    PTQ1_SMALL = opt_env("BONSAI_PTQ1_SMALL", 0);
     PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
     PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;

@@ -32,7 +32,7 @@ def parse(path, rx, ptq1):
 def main():
     p = parse(sys.argv[1], P1, True)
     q = parse(sys.argv[2], Q2, False)
-    pk = ["k_ptq1d_r8", "k_ptq1d_r4", "k_ptq1_r4", "k_ptq1_r8", "k_ptq1v_r8"]
+    pk = ["k_ptq1d_r8", "k_ptq1d_r4", "k_ptq1d_r1", "k_ptq1t_r8", "k_ptq1t_r4", "k_ptq1t_r1", "k_ptq1_r4", "k_ptq1v_r8"]
     print(f"{'tensor':26s} {'rows x K':>13s} {'Q2 MB':>6s} {'P1 MB':>6s} {'q2c1 us':>8s} " + " ".join(f"{k[2:]:>9s}" for k in pk)
           + f"  {'best':>10s} {'best/q2':>7s} {'GB/s q2|best':>13s}")
     tot_q, tot_b, tot_d = 0, 0, 0

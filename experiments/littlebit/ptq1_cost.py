@@ -34,6 +34,11 @@ CONFIGS = {
     "dyn_r4": ("ptq1", {"BONSAI_PTQ1_DYN": "1", "BONSAI_PTQ1_R": "4"}),
     "old_r4": ("ptq1", {"BONSAI_PTQ1_DYN": "0", "BONSAI_PTQ1_R": "4"}),
     "vec": ("ptq1", {"BONSAI_PTQ1_VEC": "1"}),
+    # 2026-12-08 decode work (bit-identical, opt-in): telescoping decode, one row per warp below n rows
+    "tel": ("ptq1", {"BONSAI_PTQ1_DEC": "t"}),
+    "s2k": ("ptq1", {"BONSAI_PTQ1_SMALL": "2048"}),
+    "tel_s2k": ("ptq1", {"BONSAI_PTQ1_DEC": "t", "BONSAI_PTQ1_SMALL": "2048"}),
+    "tel_s8k": ("ptq1", {"BONSAI_PTQ1_DEC": "t", "BONSAI_PTQ1_SMALL": "8192"}),
 }
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
@@ -174,6 +179,9 @@ def main():
         if base and cfg != "q2":
             ex = sum(r["ids"][i] == base["ids"][i] for i in r["ids"])
             same = f"  ids = q2 on {ex}/{len(r['ids'])} prompts"
+            if "dyn" in res and cfg != "dyn" and CONFIGS[cfg][0] == "ptq1":   # bit-identical kernels: must equal dyn exactly
+                exd = sum(r["ids"][i] == res["dyn"]["ids"][i] for i in r["ids"])
+                same += f", = dyn on {exd}/{len(r['ids'])}" + ("" if exd == len(r["ids"]) else "  MISMATCH (expected bit-identical)")
         print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  pass {r['pass_us']} us GPU{same}")
     print("\n== GPU time per decode pass by group (us) ==")
     gnames = ["weights", "prep", "deltanet", "attention", "other"]

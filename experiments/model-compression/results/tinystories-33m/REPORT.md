@@ -146,6 +146,10 @@ Compact storage round trip: saved WITHOUT the identity columns (272.97 MB vs 274
 | lb0.55 | all | 4.73 | 0.54 | 2288.352 | 6.6837 | 0.042 | 0/20 | 0.00 |
 | lb0.3 | blocks | 161.83 | 0.29 | 13061.684 | 8.3607 | 0.007 | 0/20 | 0.00 |
 | hyb0.55+t | blocks | 168.94 | 2.30 | 83.678 | 3.2427 | 0.248 | 0/20 | 0.01 |
+| trim+fp32 | all | 175.93 | 20.54 | 3.558 | 0.0043 | 0.998 | 20/20 | 1.00 |
+| trim+int8 | all | 44.18 | 5.15 | 3.560 | 0.0051 | 0.985 | 12/20 | 0.77 |
+| trim+q4_0 | all | 24.86 | 2.89 | 3.805 | 0.0907 | 0.873 | 0/20 | 0.19 |
+| trim+q3 | all | 19.36 | 2.25 | 5.765 | 0.5237 | 0.708 | 0/20 | 0.06 |
 
 <details><summary>fp16 / blocks</summary>
 
@@ -384,6 +388,46 @@ Compact storage round trip: saved WITHOUT the identity columns (272.97 MB vs 274
 > Anna and Ben are twins. They were in a big room room room room.  . They did not.  .  .  .  .  .  "It was so pretty.   "It was so pretty
 
 > Lily and Ben were very happy. They hugged the door door.  They never never never, the dead one ever again.   The end. Until.  .  .  .  .  .  .  .
+
+</details>
+
+<details><summary>trim+fp32 / all</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
+
+> Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.  One day, they find a new toy in the
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben went to the park
+
+</details>
+
+<details><summary>trim+int8 / all</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
+
+> Anna and Ben are twins. They like to play with their toys in their room. They have many toys, but their favorite is a big red car. The car can make sounds and move by itself. Anna and Ben take turns to drive the car around the room.
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben saw a big truck
+
+</details>
+
+<details><summary>trim+q4_0 / all</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. They could play on the swings, the slide and the seesaw. They were very happy.  But when they got to the park, they saw a big dog. The dog was brown and furry. It
+
+> Anna and Ben are twins. They like to play with their toys in their room. One day, they find a big box in the corner. They open the box and see many colorful things inside. They see a ball, a doll, a car, a book,
+
+> Lily and Ben were very happy. They thanked the man and ran to the swings. They pushed each other and laughed. They had a lot of fun.  But then, they saw a big dog. The dog was barking and running towards them. Lily and Ben were
+
+</details>
+
+<details><summary>trim+q3 / all</summary>
+
+> Lily and Tom were going to the park with Mom. It was very hot and sunny. It was a week that they liked to play in the water. It was summer a few days ago. It was hot, too, too, but not too hot. It was summer for the flowers and
+
+> Anna and Ben are twins. They like to play and read. But they also like to sleep. But Mom and Dad say it is no, and they have to do it.  One day, Mom and Dad have to go to work. They have to go
+
+> Lily and Ben were very happy. They thanked their mom and thanked their uncle. They ran to the park with their new toys. They played and laughed and laughed. They thanked their uncle for the best birthday ever. They thanked their uncle for the best birthday ever. They thanked
 
 </details>
 

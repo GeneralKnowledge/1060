@@ -1,9 +1,9 @@
 # Results: how much of TinyStories-33M's stored information is necessary?
 
-Status 2026-12-08. Everything below is measured on cloud CPU with the numpy engine (`tsmodel.py`). Final
+Status 2026-12-08 (33M and 8M complete). Everything below is measured on cloud CPU with the numpy engine (`tsmodel.py`). Final
 numbers are on held-out TinyStories validation text: 32 x 512 = 16,352 tokens, plus 20 greedy stories of
 48 tokens. Allocations were chosen on a separate calibration split of 4 x 512 tokens. Full tables are in
-`results/tinystories-33m/REPORT.md`. TinyStories-8M is in progress.
+`results/tinystories-33m/REPORT.md` and `results/tinystories-8m/REPORT.md`.
 
 Reference: the fp32 checkpoint, PPL 3.566. The "33M" label counts the non-vocabulary parameters (29.9M). The
 tied vocabulary matrix adds 38.6M more, so the model holds 68.5M weights, and **56% of them are the
@@ -76,8 +76,18 @@ Post-training ternary and LittleBit destroy the model, as expected. Bonsai is te
 
 **Vocabulary:** only 18,313 of the 50,257 tokens occur in 100 MB of training text. The reference model puts
 1.2e-4 of its probability on all the others combined, and 1 of 16,352 eval tokens falls outside. Dropping
-those rows removes 64% of the embedding (25M weights, 36% of the model) almost for free. The vocab-trim rows
-of the ladder are queued.
+those rows removes 64% of the embedding (25M weights, 36% of the model). Dropped tokens read as a zero
+vector and get a floor logit, so nothing is silently renormalised. The cost is almost nothing:
+
+| | full vocab | trimmed vocab |
+|---|---|---|
+| fp32 | 274 MB, PPL 3.566 | **176 MB, PPL 3.558, 20/20 stories identical** |
+| int8 | 68.8 MB, PPL 3.569 | **44.2 MB, PPL 3.560** |
+| Q4_0 | 38.7 MB, PPL 3.814 | **24.9 MB, PPL 3.805** |
+| 3-bit | 30.1 MB, PPL 5.77 | 19.4 MB, PPL 5.77 |
+
+The trimmed model is slightly *better* than the original (PPL 3.558): the probability it no longer wastes on
+never-seen tokens goes to real ones. This is the single largest "free" saving found.
 
 ## 4. Sensitivity-guided mixed precision
 
@@ -102,6 +112,20 @@ Per-matrix map (each matrix compressed alone, 8 formats, calibration split), the
 - At 5.5 bpw the mixed model has the better KL but a slightly worse PPL than uniform: the calibration proxy
   (KL) is not the same as the target.
 
+## 5. TinyStories-8M: same pattern, less slack
+
+8M = hidden 256, 8 layers; 6.8M non-vocabulary weights + 12.9M vocabulary (**65% embedding**). Reference PPL 4.145.
+
+- Lossless: 27.0 bits/weight; gauge symmetry 0.33%, compact file reloads bit-exact, logits bit-exact.
+- Uniform Q4_0: KL 0.27 vs 0.087 for 33M. **The smaller model is ~3x more fragile per bit**, so there is less
+  spare precision per weight in a narrower network.
+- Mixed vs uniform on held-out text: 2.5 bpw PPL **35 vs 7,794**; 3.5 bpw **13.9 vs 19.8**; 4.5 bpw **5.28 vs 5.36**;
+  5.5 bpw 4.38 vs 4.36 (uniform slightly better again).
+- Vocab trim: trim + int8 = 11.7 MB at PPL 4.154 (vs 39 MB fp16 at 4.144). Trim + Q4_0 = 6.6 MB at the quality of
+  full-vocab Q4_0 (11.2 MB).
+- Structure: the narrower model has *more* low-rank structure in attention (q/k at 1/16 params: 0.29-0.42 vs
+  0.11 shuffled) and in the embedding/positions (0.38 / 0.67). MLPs are still near chance.
+
 ## What this says about the question
 
 For this model, almost nothing can be removed losslessly. That holds even for "exact" structure: no exact low
@@ -113,9 +137,10 @@ belongs to trained formats (Bonsai's ternary, LittleBit QAT).
 
 ## Next
 
-1. TinyStories-8M: same ladder, to see whether the pattern holds at a smaller width (running).
-2. Vocab trim combined with the mixed allocation (the biggest remaining lever for small models; also
-   relevant to Bonsai, whose 248K-token embedding + output head are ~22% of the 9B).
+1. Vocab trim combined with the mixed allocation (both levers together; untested so far). For Bonsai, whose
+   248K-token embedding + output head are ~22% of the 9B, the same trim needs the token set of the
+   intended use (it is multilingual), so it is a deployment choice, not a free win.
+2. Low-rank + residual for the embedding/position matrices, where real structure exists.
 3. Sensitivity map on Bonsai-9B (DeltaNet vs attention separately), in the "below ternary" direction.
 4. A GPU kernel only for a representation that earns it. The current candidate is low-rank + residual for
    the embedding/output head, which has real structure and dominates small models.

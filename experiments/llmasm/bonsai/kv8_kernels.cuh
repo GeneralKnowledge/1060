@@ -63,16 +63,59 @@ template <int B> __device__ __forceinline__ void kq_ld8(const uint8_t *row, int 
     }
 }
 
-// = k_qk_rope_cols (grid (H + KV, T), block 256): Q as before (rotated if rk), K / V quantized
+// one K or V row (this thread's value xv) -> codes + scale(s); all 256 threads of the CTA call it
 template <int B>
+__device__ __forceinline__ void kq_put_row(float xv, const float *cf, int rot, const float *stv, int ng, int lm, float *sc, uint8_t *dst,
+                                           const float *cb, float *buf, float *r32, int kh, size_t row) {
+    const int HD = 256, L = 1 << B;
+    int t = threadIdx.x, lane = t & 31;
+    if (cf) xv /= cf[kh * HD + t];
+    if (rot) xv = kq_fwht(xv, buf, false);
+    float s;
+    if (stv) s = stv[kh];
+    else if (ng == 1) {
+        if (lm) s = sqrtf(block_sum(xv * xv, r32) / 256.f);
+        else s = block_max(fabsf(xv), r32);
+    } else {   // ng == 8: one warp = one group of 32
+        if (lm) s = sqrtf(warp_sum(xv * xv) / 32.f);
+        else s = warp_max(fabsf(xv));
+    }
+    if (!stv) {
+        if (!lm) s /= B == 8 ? 127.f : (L - 1) * 0.5f;
+        if (!(s > 0.f)) s = 1.f;
+    }
+    int g = ng == 1 ? 0 : t >> 5;
+    if (ng == 1 ? t == 0 : lane == 0) sc[row * ng + g] = s;
+    float y = xv / s;
+    if constexpr (B == 8) {
+        dst[t] = (uint8_t)(int8_t)max(-127, min(127, __float2int_rn(y)));
+    } else {
+        int code;
+        if (!lm) code = max(0, min(L - 1, __float2int_rn(y + (L - 1) * 0.5f)));
+        else { code = 0; for (int i = 1; i < L; i++) code += y > 0.5f * (cb[i - 1] + cb[i]); }
+        if constexpr (B == 4) {
+            int nb = __shfl_down_sync(0xffffffffu, code, 1);
+            if (!(t & 1)) dst[t >> 1] = (uint8_t)(code | (nb << 4));
+        } else {
+            int lo = code & 3;
+            int l1 = __shfl_down_sync(0xffffffffu, lo, 1), l2 = __shfl_down_sync(0xffffffffu, lo, 2), l3 = __shfl_down_sync(0xffffffffu, lo, 3);
+            if (!(t & 3)) dst[t >> 2] = (uint8_t)(lo | (l1 << 2) | (l2 << 4) | (l3 << 6));
+            unsigned hb = __ballot_sync(0xffffffffu, code >> 2);
+            if (!(t & 7)) dst[64 + (t >> 3)] = (uint8_t)(hb >> lane);
+        }
+    }
+}
+// = k_qk_rope_cols (grid (H + KV, T), block 256): Q as before (rotated if rk), K (BK bits) / V (BV bits) quantized.
+// cbg: the levels of the narrower width when it is below 8 (one codebook: mixed widths are 8 + 4 or 8 + 3)
+template <int BK, int BV>
 __device__ __forceinline__ void qk_rope_kq(const State *st, const float *qkv, int qkv_stride, const float *qn,
         const float *kn, float *q, uint8_t *kc, uint8_t *vc, int H, int KV, int n_rot, float eps, float theta,
         float *ksc, float *vsc, const float *kcf, const float *vcf, const float *kst, const float *vst,
         const float *cbg, int ngk, int ngv, int lm, int rk, int rv) {
     __shared__ float buf[256], r32[32], cb[16];
-    const int HD = 256, L = 1 << B, RB = KQ<B>::RB;
-    int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y, lane = t & 31;
-    if (B < 8 && t < L) cb[t] = cbg[t];
+    const int HD = 256;
+    int h = blockIdx.x, t = threadIdx.x, c = blockIdx.y;
+    if ((BK < 8 || BV < 8) && t < 16) cb[t] = cbg[t];
     uint32_t pos = st->pos + c;
     qkv += (size_t)c * qkv_stride;
     bool isq = h < H;
@@ -97,67 +140,26 @@ __device__ __forceinline__ void qk_rope_kq(const State *st, const float *qkv, in
         return;
     }
     size_t row = (size_t)pos * KV + kh;
-    float x[2] = { o, qkv[H * 2 * HD + KV * HD + kh * HD + t] };
-    const float *cf[2] = { kcf, vcf }, *stv[2] = { kst, vst };
-    float *sc[2] = { ksc, vsc };
-    uint8_t *dst[2] = { kc + row * RB, vc + row * RB };
-    int rot[2] = { rk, rv }, ngs[2] = { ngk, ngv };
-    #pragma unroll
-    for (int kv = 0; kv < 2; kv++) {
-        float xv = x[kv];
-        int ng = ngs[kv];
-        if (cf[kv]) xv /= cf[kv][kh * HD + t];
-        if (rot[kv]) xv = kq_fwht(xv, buf, false);
-        float s;
-        if (stv[kv]) s = stv[kv][kh];
-        else if (ng == 1) {
-            if (lm) s = sqrtf(block_sum(xv * xv, r32) / 256.f);
-            else s = block_max(fabsf(xv), r32);
-        } else {   // ng == 8: one warp = one group of 32
-            if (lm) s = sqrtf(warp_sum(xv * xv) / 32.f);
-            else s = warp_max(fabsf(xv));
-        }
-        if (!stv[kv]) {
-            if (!lm) s /= B == 8 ? 127.f : (L - 1) * 0.5f;
-            if (!(s > 0.f)) s = 1.f;
-        }
-        int g = ng == 1 ? 0 : t >> 5;
-        if (ng == 1 ? t == 0 : lane == 0) sc[kv][row * ng + g] = s;
-        float y = xv / s;
-        if constexpr (B == 8) {
-            dst[kv][t] = (uint8_t)(int8_t)max(-127, min(127, __float2int_rn(y)));
-        } else {
-            int code;
-            if (!lm) code = max(0, min(L - 1, __float2int_rn(y + (L - 1) * 0.5f)));
-            else { code = 0; for (int i = 1; i < L; i++) code += y > 0.5f * (cb[i - 1] + cb[i]); }
-            if constexpr (B == 4) {
-                int nb = __shfl_down_sync(0xffffffffu, code, 1);
-                if (!(t & 1)) dst[kv][t >> 1] = (uint8_t)(code | (nb << 4));
-            } else {
-                int lo = code & 3;
-                int l1 = __shfl_down_sync(0xffffffffu, lo, 1), l2 = __shfl_down_sync(0xffffffffu, lo, 2), l3 = __shfl_down_sync(0xffffffffu, lo, 3);
-                if (!(t & 3)) dst[kv][t >> 2] = (uint8_t)(lo | (l1 << 2) | (l2 << 4) | (l3 << 6));
-                unsigned hb = __ballot_sync(0xffffffffu, code >> 2);
-                if (!(t & 7)) dst[kv][64 + (t >> 3)] = (uint8_t)(hb >> lane);
-            }
-        }
-    }
+    float vx = qkv[H * 2 * HD + KV * HD + kh * HD + t];
+    kq_put_row<BK>(o, kcf, rk, kst, ngk, BK == 8 ? 0 : lm, ksc, kc + row * KQ<BK>::RB, cb, buf, r32, kh, row);
+    kq_put_row<BV>(vx, vcf, rv, vst, ngv, BV == 8 ? 0 : lm, vsc, vc + row * KQ<BV>::RB, cb, buf, r32, kh, row);
 }
-#define ROPE_KQ(B) \
-extern "C" __global__ void __launch_bounds__(256) k_qk_rope_cols_kq##B(const State *st, const float *qkv, int qkv_stride, const float *qn, \
+#define ROPE_KQ(NAME, BK, BV) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const State *st, const float *qkv, int qkv_stride, const float *qn, \
         const float *kn, float *q, uint8_t *kc, uint8_t *vc, int H, int KV, int n_rot, float eps, float theta, \
         float *ksc, float *vsc, const float *kcf, const float *vcf, const float *kst, const float *vst, const float *cb, int ngk, int ngv, int lm, int rk, int rv) \
-{ qk_rope_kq<B>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, ksc, vsc, kcf, vcf, kst, vst, cb, ngk, ngv, lm, rk, rv); }
-ROPE_KQ(8) ROPE_KQ(4) ROPE_KQ(3)
+{ qk_rope_kq<BK, BV>(st, qkv, qkv_stride, qn, kn, q, kc, vc, H, KV, n_rot, eps, theta, ksc, vsc, kcf, vcf, kst, vst, cb, ngk, ngv, lm, rk, rv); }
+ROPE_KQ(k_qk_rope_cols_kq8, 8, 8) ROPE_KQ(k_qk_rope_cols_kq4, 4, 4) ROPE_KQ(k_qk_rope_cols_kq3, 3, 3)
+ROPE_KQ(k_qk_rope_cols_kq84, 8, 4) ROPE_KQ(k_qk_rope_cols_kq83, 8, 3)   // K 8 bits, V 4 / 3 bits
 
 // = attn_fl (tune_kernels.cuh) over a quantized cache, contiguous layout only. Dequantization: K in the staging
 // (codes * group scale; the K slice of FL_DK = 32 dims is one group when NG = 8), cf of K folded into the query;
 // V: codes * group scale of the lane's 8 dims (staged per sub-tile in sVs), cf of V applied to the output.
-template <int B, int MR, int VS>
+template <int BK, int BV, int MR, int VS>
 __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, const uint8_t *kc, const uint8_t *vc, float2 *pml, float *pacc,
                                            int H, int KV, int T, int NS, unsigned by,
                                            const float *ksc, const float *vsc, const float *kcf, const float *vcf, const float *cbg, int ngk, int ngv) {
-    const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8, RB = KQ<B>::RB;
+    const int HD = 256, RG = MR / 4, PGN = 256 / RG, PP = FL_PT / PGN, RPW = MR / 8, RBK = KQ<BK>::RB, RBV = KQ<BV>::RB;
     __shared__ __align__(16) float sQ[MR][FL_DK + 4];
     __shared__ __align__(16) float sK[FL_PT][FL_DK + 4];
     __shared__ float sS[MR][FL_PT + 1];
@@ -165,7 +167,7 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
     __shared__ float sVs[FL_PT][8];
     __shared__ float cb[16];
     int kvh = blockIdx.x, s = by % NS, t = threadIdx.x, w = t >> 5, lane = t & 31;
-    if (B < 8 && t < (1 << B)) cb[t] = cbg[t];
+    if ((BK < 8 || BV < 8) && t < 16) cb[t] = cbg[t];
     int G = H / KV, cpg = MR / G, cb0 = (by / NS) * cpg;
     if (cb0 >= T) return;
     int ncg = min(cpg, T - cb0) * G;
@@ -211,7 +213,7 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
                 float o[8];
                 if (p < plen) {
                     size_t row = (size_t)(j0 + sub0 + p) * KV + kvh;
-                    kq_ld8<B>(kc + row * RB, d0 + part * 8, cb, o);
+                    kq_ld8<BK>(kc + row * RBK, d0 + part * 8, cb, o);
                     float gs = ksc[row * ngk + (ngk == 1 ? 0 : d0 / 32)];
                     #pragma unroll
                     for (int k = 0; k < 8; k++) o[k] *= gs;
@@ -266,7 +268,7 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
         if constexpr (!VS) {
             for (int p = 0; p < plen; p++) {
                 float v[8];
-                kq_ld8<B>(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * RB, lane * 8, cb, v);
+                kq_ld8<BV>(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * RBV, lane * 8, cb, v);
                 float vs = sVs[p][vg];
                 #pragma unroll
                 for (int i = 0; i < RPW; i++) {
@@ -276,15 +278,15 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
                 }
             }
         } else {
-            static_assert(B == 8, "V staging: 8-bit rows only");
-            constexpr int VP = FL_VB / RB, U4R = RB / 16, NU = VP * U4R / 256;   // 16 rows per chunk, one uint4 per thread
+            static_assert(BV == 8, "V staging: 8-bit rows only");
+            constexpr int VP = FL_VB / RBV, U4R = RBV / 16, NU = VP * U4R / 256;   // 16 rows per chunk, one uint4 per thread
             __shared__ __align__(16) uint4 sV[VP * U4R];
             for (int c0 = 0; c0 < plen; c0 += VP) {
                 uint4 pre[NU];
                 #pragma unroll
                 for (int u = 0; u < NU; u++) {
                     int i = t + 256 * u, p = c0 + i / U4R;
-                    pre[u] = p < plen ? ((const uint4 *)(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * RB))[i % U4R] : make_uint4(0u, 0u, 0u, 0u);
+                    pre[u] = p < plen ? ((const uint4 *)(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * RBV))[i % U4R] : make_uint4(0u, 0u, 0u, 0u);
                 }
                 __syncthreads();
                 #pragma unroll
@@ -293,7 +295,7 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
                 int pe = min(VP, plen - c0);
                 for (int pp = 0; pp < pe; pp++) {
                     float v[8];
-                    kq_ld8<B>((const uint8_t *)&sV[pp * U4R], lane * 8, cb, v);
+                    kq_ld8<BV>((const uint8_t *)&sV[pp * U4R], lane * 8, cb, v);
                     float vs = sVs[c0 + pp][vg];
                     #pragma unroll
                     for (int i = 0; i < RPW; i++) {
@@ -330,13 +332,15 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
 #ifndef KQ_MB64
 #define KQ_MB64 2
 #endif
-#define ATTN_FLKQ(NAME, B, MR, VS) \
-extern "C" __global__ void __launch_bounds__(256, MR == 16 ? KQ_MB16 : B == 4 ? 1 : KQ_MB64) NAME(const State *st, const float *q, const uint8_t *kc, const uint8_t *vc, float2 *pml, float *pacc, \
+#define ATTN_FLKQ(NAME, BK, BV, MR, VS) \
+extern "C" __global__ void __launch_bounds__(256, MR == 16 ? KQ_MB16 : (BK == 4 || BV == 4) ? 1 : KQ_MB64) NAME(const State *st, const float *q, const uint8_t *kc, const uint8_t *vc, float2 *pml, float *pacc, \
         int H, int KV, int T, int NS, const float *ksc, const float *vsc, const float *kcf, const float *vcf, const float *cb, int ngk, int ngv) \
-{ attn_fl_kq<B, MR, VS>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, ksc, vsc, kcf, vcf, cb, ngk, ngv); }
-ATTN_FLKQ(k_attn_fl16_kq8, 8, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq8, 8, 64, 0)  ATTN_FLKQ(k_attn_fl64v_kq8, 8, 64, 1)
-ATTN_FLKQ(k_attn_fl16_kq4, 4, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq4, 4, 64, 0)
-ATTN_FLKQ(k_attn_fl16_kq3, 3, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq3, 3, 64, 0)
+{ attn_fl_kq<BK, BV, MR, VS>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, ksc, vsc, kcf, vcf, cb, ngk, ngv); }
+ATTN_FLKQ(k_attn_fl16_kq8, 8, 8, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq8, 8, 8, 64, 0)  ATTN_FLKQ(k_attn_fl64v_kq8, 8, 8, 64, 1)
+ATTN_FLKQ(k_attn_fl16_kq4, 4, 4, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq4, 4, 4, 64, 0)
+ATTN_FLKQ(k_attn_fl16_kq3, 3, 3, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq3, 3, 3, 64, 0)
+ATTN_FLKQ(k_attn_fl16_kq84, 8, 4, 16, 0) ATTN_FLKQ(k_attn_fl64_kq84, 8, 4, 64, 0)   // K 8 bits, V 4 / 3 bits
+ATTN_FLKQ(k_attn_fl16_kq83, 8, 3, 16, 0) ATTN_FLKQ(k_attn_fl64_kq83, 8, 3, 64, 0)
 
 // = k_attn_combine, plus the inverse V rotation (rv) before the gate. grid (H, T), block 256
 extern "C" __global__ void __launch_bounds__(256) k_attn_combine_kq(const State *st, const float2 *pml, const float *pacc,

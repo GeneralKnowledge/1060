@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 V, NA, KV, HD = 248320, 9, 4, 256
 bits = int(os.environ.get("BONSAI_KV", "16") or 16)
 pert = {16: 0.0, 32: 0.0, 8: 0.02, 4: 0.08, 3: 0.2}.get(bits, 0)
-ctx = 65536 if bits == 16 else 131072
+ctx = 131072 if bits == 16 else 262144
 print(f"[serve] max_ctx auto: {ctx} positions (fake)")
 print(f"[serve] kv cache: ctx {ctx} x 9 attention layers x {2 * KV * HD * 2 if bits == 16 else 2 * KV * (HD * bits // 8 + 4)} B/position (fake)")
 print(f"READY {V} {ctx} 1 0", flush=True)

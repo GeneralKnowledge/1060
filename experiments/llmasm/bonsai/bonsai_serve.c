@@ -1148,8 +1148,8 @@ int main(int argc, char **argv) {
     // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
     // per attention layer i (MTP last): cache bytes per position of K (= V) and of the K / V scales (kv8.h; 0 when not quantized)
     u32 nkv = L - NREC + (MTP ? 1 : 0);
-    u64 kbl[65], sbk[65], sbv[65], kv_tok = 0;
-    for (u32 i = 0; i < nkv; i++) { kq_bpp(i, &kbl[i], &sbk[i], &sbv[i], KV16); kv_tok += 2 * kbl[i] + sbk[i] + sbv[i]; }
+    u64 kbl[65], vbl[65], sbk[65], sbv[65], kv_tok = 0;
+    for (u32 i = 0; i < nkv; i++) { kq_bpp(i, &kbl[i], &vbl[i], &sbk[i], &sbv[i], KV16); kv_tok += kbl[i] + vbl[i] + sbk[i] + sbv[i]; }
     u64 att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;
     if (!MAXCTX) {
         // auto (2026-12-06 laptop: sizing from nvidia-smi alone left ~15 MiB too little and the 32 per-layer KV
@@ -1167,7 +1167,7 @@ int main(int argc, char **argv) {
         #define AL(x) (((x) + A4 - 1) & ~(A4 - 1))
         for (; c >= 256; c -= 256, tried++) {
             u64 ns = c / ATT_S_HOST; sz = 0;
-            for (u32 i = 0; i < nkv; i++) sz += 2 * AL(c * kbl[i]) + AL(c * sbk[i]) + AL(c * sbv[i]);
+            for (u32 i = 0; i < nkv; i++) sz += AL(c * kbl[i]) + AL(c * vbl[i]) + AL(c * sbk[i]) + AL(c * sbv[i]);
             sz += AL((u64)TA * H * ns * 8) + AL((u64)TA * H * ns * HD * 4) + 2 * AL(4 * (c + 16));
             nvp_vram_tag("KV cache");
             va = gpu_alloc(sz, 0, 0, 0, 0, NULL);
@@ -1181,7 +1181,7 @@ int main(int argc, char **argv) {
         u64 o = va;
         for (u32 i = 0; i < nkv; i++) {
             u64 *kc_ = i < L - NREC ? &KC[i] : &mkc, *vc_ = i < L - NREC ? &VC[i] : &mvc;
-            *kc_ = o; o += AL(MAXCTX * kbl[i]); *vc_ = o; o += AL(MAXCTX * kbl[i]);
+            *kc_ = o; o += AL(MAXCTX * kbl[i]); *vc_ = o; o += AL(MAXCTX * vbl[i]);
             if (sbk[i]) { KQ[i].ksc = o; o += AL(MAXCTX * sbk[i]); KQ[i].vsc = o; o += AL(MAXCTX * sbv[i]); }
         }
         pml = o; o += AL((u64)TA * H * NS * 8); pacc = o; o += AL((u64)TA * H * NS * HD * 4);
@@ -1193,7 +1193,7 @@ int main(int argc, char **argv) {
     nvp_vram_tag("KV cache");
     for (u32 i = 0; i < nkv; i++) {   // one allocation per layer and side
         u64 *kc_ = i < L - NREC ? &KC[i] : &mkc, *vc_ = i < L - NREC ? &VC[i] : &mvc;
-        *kc_ = Z((u64)MAXCTX * kbl[i]); *vc_ = Z((u64)MAXCTX * kbl[i]);
+        *kc_ = Z((u64)MAXCTX * kbl[i]); *vc_ = Z((u64)MAXCTX * vbl[i]);
         if (sbk[i]) { KQ[i].ksc = Z((u64)MAXCTX * sbk[i]); KQ[i].vsc = Z((u64)MAXCTX * sbv[i]); }
     }
     nvp_vram_tag("attention partials");
@@ -1202,7 +1202,7 @@ int main(int argc, char **argv) {
     seq = calloc(MAXCTX + 16, 4);
     hst->prompt_va = Z(4ull * (MAXCTX + 16)); hst->out_va = Z(4ull * (MAXCTX + 16));
     }
-    kvl = 0; for (u32 i = 0; i < nkv; i++) kvl += (u64)MAXCTX * (2 * kbl[i] + sbk[i] + sbv[i]);   // all K/V bytes (incl. MTP, scales)
+    kvl = 0; for (u32 i = 0; i < nkv; i++) kvl += (u64)MAXCTX * (kbl[i] + vbl[i] + sbk[i] + sbv[i]);   // all K/V bytes (incl. MTP, scales)
     PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
     printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB, recurrent state %s %.1f MB); total on the GPU %.2f GB\n",
            vb / 1e9, KQB ? KQB : KV16 ? 16 : 32, kvl / 1e9, MAXCTX, NCK, ck_bytes / 1e6,

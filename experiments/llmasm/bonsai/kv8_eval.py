@@ -28,7 +28,7 @@ sys.path.insert(0, HERE)
 import serve  # noqa: E402  (tokenizer)
 
 IM_END = 248046
-ENV_SHORT = {"KV": "BONSAI_KV", "K": "BONSAI_KVQ_K", "V": "BONSAI_KVQ_V", "CAL": "BONSAI_KVQ_CAL", "LAYERS": "BONSAI_KVQ_LAYERS",
+ENV_SHORT = {"KV": "BONSAI_KV", "VB": "BONSAI_KV_V", "K": "BONSAI_KVQ_K", "V": "BONSAI_KVQ_V", "CAL": "BONSAI_KVQ_CAL", "LAYERS": "BONSAI_KVQ_LAYERS",
              "MARGIN": "BONSAI_KVQ_MARGIN"}
 
 
@@ -418,13 +418,15 @@ def cmd_sim(a):
     rows = []
     for c in a.configs:
         name, env = parse_config(c)
-        bits = int(env.get("BONSAI_KV", 16))
-        if bits not in (8, 4, 3):
+        kbits = int(env.get("BONSAI_KV", 16))
+        if kbits not in (8, 4, 3):
             continue
+        vbits = int(env.get("BONSAI_KV_V", kbits))
         dump = os.path.join(a.dir, f"dump_{name}_{a.doc}.bin")
         eng = read_dump(dump)[0] if os.path.exists(dump) else None
         for l in range(ref.shape[0]):
             for kv, side in ((0, "K"), (1, "V")):
+                bits = vbits if kv else kbits
                 spec = env.get("BONSAI_KVQ_" + side, "tok" if bits == 8 else "g32").replace(",", "+")
                 if cal is None and any(k in spec.split("+") for k in ("tensor", "head", "chan", "tokchan")):
                     continue
@@ -472,6 +474,23 @@ def copyable(ids, i, n=4):
     return False
 
 
+def _w(x):
+    return [w.strip('".,;:!?“”‘’\'()[]_*-').lower() for w in x.split() if w.strip('".,;:!?“”‘’\'()[]_*-')]
+
+
+def recall_words(want, got):
+    """longest run of the expected continuation's words, from its start, found anywhere in the answer (the model
+    often repeats the given opening first, or adds quotes / ellipses)"""
+    w, g = _w(want), _w(got)
+    best = 0
+    for st in range(len(g)):
+        k = 0
+        while k < len(w) and st + k < len(g) and g[st + k] == w[k]:
+            k += 1
+        best = max(best, k)
+    return best
+
+
 def cmd_report(a):
     import math
     R = {}
@@ -487,7 +506,7 @@ def cmd_report(a):
            "agreement with fp16, approx KL (fp16's top-64), NLL change on copyable vs other tokens; greedy: first",
            "divergence from fp16 (and fp16's top-2 gap there: < 0.1 = near-tie); QA: answers containing the expected",
            "string; speed: decode tok/s (MTP off) and cold prompt time. K/V bytes per position from the engine log.", ""]
-    hdr = "| config | doc@N | NLL | PPL Δ% | top-1 agree | KL~ | ΔNLL copyable (n) | ΔNLL other | greedy diverge @ (gap) | QA ok | recall words | tok/s | prompt s |"
+    hdr = "| config | doc@N | NLL | PPL Δ% (95% CI) | top-1 agree | top-1 agree, gap ≥ 0.1 (n) | KL~ | ΔNLL copyable (n) | ΔNLL other | greedy diverge @ (gap) | QA ok | recall words | tok/s | prompt s |"
     out += [hdr, "|" + "---|" * hdr.count("|")[:-1] if False else "|" + "|".join(["---"] * (hdr.count("|") - 1)) + "|"]
     for name, j in R.items():
         for key, t in j["tasks"].items():
@@ -499,6 +518,11 @@ def cmd_report(a):
                 n_q = sum(nll(x) for x in s[:m]) / m
                 n_b = sum(nll(x) for x in b[:m]) / m
                 agree = sum(s[i][3][0][0] == b[i][3][0][0] for i in range(m)) / m
+                clear = [i for i in range(m) if len(b[i][3]) > 1 and b[i][3][0][1] - b[i][3][1][1] >= 0.1]   # fp16's top-2 gap >= 0.1
+                agree_c = sum(s[i][3][0][0] == b[i][3][0][0] for i in clear) / max(1, len(clear))
+                dns = [nll(s[i]) - nll(b[i]) for i in range(m)]
+                mu = sum(dns) / m
+                se = (sum((x - mu) ** 2 for x in dns) / max(1, m - 1) / m) ** 0.5
                 kl = sum(kl_top(b[i][3], s[i][3], b[i][2], s[i][2]) for i in range(m)) / m
                 doc_ids = DOC_IDS.get(key)
                 cp, oth = [], []
@@ -511,10 +535,11 @@ def cmd_report(a):
                 for i in range(m):
                     dn = nll(s[i]) - nll(b[i])
                     (cp if doc_ids is not None and copyable(doc_ids, N + 1 + i) else oth).append(dn)
-                row += [f"{n_q:.4f}", f"{(math.exp(n_q - n_b) - 1) * 100:+.2f}", f"{agree * 100:.1f}%", f"{kl:.4f}",
+                row += [f"{n_q:.4f}", f"{(math.exp(n_q - n_b) - 1) * 100:+.2f} ({(math.exp(mu - 2 * se) - 1) * 100:+.2f}..{(math.exp(mu + 2 * se) - 1) * 100:+.2f})",
+                        f"{agree * 100:.1f}%", f"{agree_c * 100:.1f}% ({len(clear)})", f"{kl:.4f}",
                         (f"{sum(cp) / len(cp):+.4f} ({len(cp)})" if cp else "-"), (f"{sum(oth) / len(oth):+.4f}" if oth else "-")]
             else:
-                row += ["-"] * 6
+                row += ["-"] * 7
             if "greedy" in t and "greedy" in bt:
                 g, gb = t["greedy"], bt["greedy"]
                 dv = next((i for i in range(min(len(g), len(gb))) if g[i][0] != gb[i][0]), None)
@@ -530,13 +555,7 @@ def cmd_report(a):
                 ok = [q for q in t["qa"] if q["type"] != "recall"]
                 okn = sum(q["answer"].lower() in q["text"].lower() for q in ok)
                 rec = [q for q in t["qa"] if q["type"] == "recall"]
-                rw = []
-                for q in rec:
-                    want, got = q["answer"].split(), re.sub(r'^[\s"“]+', "", q["text"]).split()
-                    k = 0
-                    while k < min(len(want), len(got)) and want[k].strip('".,;:!?“”') == got[k].strip('".,;:!?“”'):
-                        k += 1
-                    rw.append(str(k))
+                rw = [str(recall_words(q["answer"], q["text"])) for q in rec]
                 row += [f"{okn}/{len(ok)}", "/".join(rw) or "-"]
             else:
                 row += ["-", "-"]

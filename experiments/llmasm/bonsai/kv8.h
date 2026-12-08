@@ -4,6 +4,7 @@
 //
 // Env (read by kq_config, before any allocation):
 //   BONSAI_KV=8|4|3          bits per K/V value
+//   BONSAI_KV_V=4|3          V bits when K has 8 (mixed K 8 bits / V 4 or 3 bits); default = BONSAI_KV
 //   BONSAI_KVQ_K, BONSAI_KVQ_V  scale scheme of K / V, a comma list: one of
 //       tok      dynamic scale per (token, KV head) row of 256 values (default for 8 bits)
 //       g32      dynamic scale per 32 values (default for 4 and 3 bits)
@@ -19,15 +20,18 @@
 // Commands: LSE 1|0 (host-sampled passes also print "Z c lse" per column and, after P, "Y c logit" of each pick),
 //   KVDUMP path n (dequantized K / V of every attention layer, positions 0..n-1, fp16 file; header below).
 
-static int KQB;                       // 0 = off, else 8 / 4 / 3
+static int KQB, KQBV;                 // 0 = off, else K bits 8 / 4 / 3, V bits (= KQB, or 4 / 3 under 8-bit K)
 typedef struct { int on, ngk, ngv; u64 ksc, vsc, kcf, vcf, kst, vst; } kq_layer_t;
 static kq_layer_t KQ[65];             // per attention layer (index L - NREC = the MTP layer)
 static struct { int g32, stat, chan, tokchan, rot, lm; const char *spec; } KQS[2];   // K, V scheme
-static u64 KQ_CB; static float KQ_CBH[16];
+static u64 KQ_CB; static float KQ_CBH[16]; static int KQ_LM;
 static int KQ_LSE; static u64 KQ_LSEBUF;
 
 static int kq_rb(void) { return 256 * KQB / 8; }
+static int kq_rbv(void) { return 256 * KQBV / 8; }
+static const char *kq_suffix(void) { static char b[8]; if (KQB == KQBV) snprintf(b, sizeof b, "%d", KQB); else snprintf(b, sizeof b, "%d%d", KQB, KQBV); return b; }
 static void kq_parse(int kv, const char *s) {
+    int bits = kv ? KQBV : KQB;
     KQS[kv].spec = s;
     char b[128]; snprintf(b, sizeof b, "%s", s);
     int base = 0;
@@ -43,9 +47,9 @@ static void kq_parse(int kv, const char *s) {
         else DIE("BONSAI_KVQ_%c=%s: unknown item %s", kv ? 'V' : 'K', s, t);
     }
     if (!base) DIE("BONSAI_KVQ_%c=%s: needs a scale (tok, g32, tensor, head, chan, tokchan)", kv ? 'V' : 'K', s);
-    if ((KQS[kv].stat || KQS[kv].chan) && (KQB != 8 || KQS[kv].g32)) DIE("BONSAI_KVQ_%c=%s: static scales need 8 bits, one scale per row", kv ? 'V' : 'K', s);
+    if ((KQS[kv].stat || KQS[kv].chan) && (bits != 8 || KQS[kv].g32)) DIE("BONSAI_KVQ_%c=%s: static scales need 8 bits, one scale per row", kv ? 'V' : 'K', s);
     if ((KQS[kv].chan || KQS[kv].tokchan) && KQS[kv].rot) DIE("BONSAI_KVQ_%c=%s: per-channel factors and rotation do not combine", kv ? 'V' : 'K', s);
-    if (KQS[kv].lm && KQB == 8) DIE("BONSAI_KVQ_%c=%s: lm (Lloyd-Max levels) is for 4 / 3 bits", kv ? 'V' : 'K', s);
+    if (KQS[kv].lm && bits == 8) DIE("BONSAI_KVQ_%c=%s: lm (Lloyd-Max levels) is for 4 / 3 bits", kv ? 'V' : 'K', s);
     if (KQS[kv].lm && (KQS[kv].stat || KQS[kv].chan)) DIE("BONSAI_KVQ_%c=%s: lm needs dynamic scales", kv ? 'V' : 'K', s);
 }
 // per-channel absmax from the calibration file: cal[layer][kv][kh * HD + d]
@@ -74,9 +78,11 @@ static void kq_config(u32 nattn) {   // nattn: attention layers incl. the MTP la
     const char *b = getenv("BONSAI_KV");
     KQB = b && *b ? atoi(b) : 0;
     if (KQB != 8 && KQB != 4 && KQB != 3) { KQB = 0; return; }
+    { const char *bv = getenv("BONSAI_KV_V"); KQBV = bv && *bv ? atoi(bv) : KQB; }
+    if (KQBV != KQB && !(KQB == 8 && (KQBV == 4 || KQBV == 3))) DIE("BONSAI_KV_V=%d with BONSAI_KV=%d: mixed widths are K 8 bits with V 4 or 3", KQBV, KQB);
     if (HD != 256) DIE("BONSAI_KV=%d: head dim %u (kernels assume 256)", KQB, HD);
-    const char *ks = getenv("BONSAI_KVQ_K"), *vs = getenv("BONSAI_KVQ_V"), *def = KQB == 8 ? "tok" : "g32";
-    kq_parse(0, ks && *ks ? ks : def); kq_parse(1, vs && *vs ? vs : def);
+    const char *ks = getenv("BONSAI_KVQ_K"), *vs = getenv("BONSAI_KVQ_V");
+    kq_parse(0, ks && *ks ? ks : KQB == 8 ? "tok" : "g32"); kq_parse(1, vs && *vs ? vs : KQBV == 8 ? "tok" : "g32");
     int need_cal = 0; for (int i = 0; i < 2; i++) need_cal |= KQS[i].stat || KQS[i].chan || KQS[i].tokchan;
     const char *cal = getenv("BONSAI_KVQ_CAL");
     if (need_cal) { if (!cal || !*cal) DIE("BONSAI_KVQ_K/V %s / %s need BONSAI_KVQ_CAL", KQS[0].spec, KQS[1].spec); kq_load_cal(cal, nattn); }
@@ -86,12 +92,15 @@ static void kq_config(u32 nattn) {   // nattn: attention layers incl. the MTP la
     for (u32 i = 0; i < nattn; i++) sel[i] = !ly || !*ly;
     if (ly && *ly) { char bb[256]; snprintf(bb, sizeof bb, "%s", ly); for (char *t = strtok(bb, ","); t; t = strtok(NULL, ",")) { if (t[0] == 'm') sel[nattn - 1] = 1; else { u32 i = atoi(t); if (i < nattn) sel[i] = 1; } } }
     // codebook (4 / 3 bits)
-    u32 Lv = 1u << KQB;
+    int bcb = KQB < 8 ? KQB : KQBV;   // the codebook's width (the narrower side below 8 bits)
+    int lmcb = KQB < 8 ? KQS[0].lm : KQS[1].lm;
+    u32 Lv = 1u << bcb;
     static const float lm3[8] = {-2.1520f, -1.3440f, -0.7560f, -0.2451f, 0.2451f, 0.7560f, 1.3440f, 2.1520f};
     static const float lm4[16] = {-2.7326f, -2.0691f, -1.6181f, -1.2563f, -0.9424f, -0.6568f, -0.3881f, -0.1284f,
                                   0.1284f, 0.3881f, 0.6568f, 0.9424f, 1.2563f, 1.6181f, 2.0691f, 2.7326f};
     if (KQS[0].lm != KQS[1].lm && KQB < 8) DIE("BONSAI_KVQ_K/V: lm for both or neither (one codebook)");
-    for (u32 c = 0; c < 16; c++) KQ_CBH[c] = KQB == 3 && KQS[0].lm ? (c < 8 ? lm3[c] : 0) : KQB == 4 && KQS[0].lm ? lm4[c] : c < Lv ? (float)c - (Lv - 1) * 0.5f : 0.f;
+    for (u32 c = 0; c < 16; c++) KQ_CBH[c] = bcb == 3 && lmcb ? (c < 8 ? lm3[c] : 0) : bcb == 4 && lmcb ? lm4[c] : c < Lv ? (float)c - (Lv - 1) * 0.5f : 0.f;
+    KQ_LM = lmcb;
     KQ_CB = kq_upload_f(KQ_CBH, 16);
     float *tmp = malloc(KV * HD * 4);
     for (u32 i = 0; i < nattn; i++) {
@@ -127,13 +136,13 @@ static void kq_config(u32 nattn) {   // nattn: attention layers incl. the MTP la
         }
     }
     free(tmp);
-    printf("[kvq] K/V cache %d-bit (LOSSY, opt-in): K %s, V %s, codebook %s, layers %s%s\n", KQB, KQS[0].spec, KQS[1].spec,
-           KQB == 8 ? "int8" : KQS[0].lm ? "Lloyd-Max" : "uniform", ly && *ly ? ly : "all", MTP ? " (incl. MTP layer)" : "");
+    printf("[kvq] K/V cache K %d-bit, V %d-bit (LOSSY, opt-in): K %s, V %s, codebook %s, layers %s%s\n", KQB, KQBV, KQS[0].spec, KQS[1].spec,
+           KQB == 8 && KQBV == 8 ? "int8" : lmcb ? "Lloyd-Max" : "uniform", ly && *ly ? ly : "all", MTP ? " (incl. MTP layer)" : "");
 }
 // bytes per position of one layer's K (= V) cache and of its K (= V... per side) scales
-static void kq_bpp(u32 i, u64 *kb, u64 *sbk, u64 *sbv, int kv16) {
-    if (KQB && KQ[i].on) { *kb = (u64)KV * kq_rb(); *sbk = (u64)KV * KQ[i].ngk * 4; *sbv = (u64)KV * KQ[i].ngv * 4; }
-    else { *kb = (u64)KV * HD * (kv16 ? 2 : 4); *sbk = *sbv = 0; }
+static void kq_bpp(u32 i, u64 *kb, u64 *vb, u64 *sbk, u64 *sbv, int kv16) {   // cache bytes per position: K, V, K scales, V scales
+    if (KQB && KQ[i].on) { *kb = (u64)KV * kq_rb(); *vb = (u64)KV * kq_rbv(); *sbk = (u64)KV * KQ[i].ngk * 4; *sbv = (u64)KV * KQ[i].ngv * 4; }
+    else { *kb = *vb = (u64)KV * HD * (kv16 ? 2 : 4); *sbk = *sbv = 0; }
 }
 static void kq_check_runtime(int agents, int sv_att, int pf_att, int pf) {
     if (!KQB) return;
@@ -143,18 +152,18 @@ static void kq_check_runtime(int agents, int sv_att, int pf_att, int pf) {
 }
 // K/V write of Tc columns of attention layer li (q, k, v from the qkv buffer `big` with row stride qr)
 static void kq_rope(void (*la)(const char *, u32, u32, u32, u32, params_t *), u32 li, u64 big, u32 qr, u64 qn, u64 kn, u64 q, u64 kcl, u64 vcl, u32 Tc) {
-    kq_layer_t *y = &KQ[li]; char k[40]; snprintf(k, sizeof k, "k_qk_rope_cols_kq%d", KQB);
+    kq_layer_t *y = &KQ[li]; char k[40]; snprintf(k, sizeof k, "k_qk_rope_cols_kq%s", kq_suffix());
     params_t p = {0}; P_u64(&p, st_va); P_u64(&p, big); P_u32(&p, qr); P_u64(&p, qn); P_u64(&p, kn); P_u64(&p, q);
     P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
     P_u64(&p, y->ksc); P_u64(&p, y->vsc); P_u64(&p, y->kcf); P_u64(&p, y->vcf); P_u64(&p, y->kst); P_u64(&p, y->vst);
-    P_u64(&p, KQ_CB); P_u32(&p, y->ngk); P_u32(&p, y->ngv); P_u32(&p, KQS[0].lm); P_u32(&p, KQS[0].rot); P_u32(&p, KQS[1].rot);
+    P_u64(&p, KQ_CB); P_u32(&p, y->ngk); P_u32(&p, y->ngv); P_u32(&p, KQ_LM); P_u32(&p, KQS[0].rot); P_u32(&p, KQS[1].rot);
     la(k, H + KV, Tc, 256, 0, &p);
 }
 // attention + combine over the quantized cache; mr 16 (decode) or 64 (prefill), vs: V staging (8 bits only)
 static void kq_attn(void (*la)(const char *, u32, u32, u32, u32, params_t *), u32 li, u64 q, u64 kcl, u64 vcl, u64 pml_, u64 pacc_,
                     u64 big, u32 qr, u64 att, u32 Tc, u32 ns, u32 mr, int vs) {
     kq_layer_t *y = &KQ[li]; char k[40];
-    snprintf(k, sizeof k, "k_attn_fl%u%s_kq%d", mr, vs && KQB == 8 ? "v" : "", KQB);
+    snprintf(k, sizeof k, "k_attn_fl%u%s_kq%s", mr, vs && KQB == 8 && KQBV == 8 ? "v" : "", kq_suffix());
     u32 G = H / KV, cpg = mr / G, ng = (Tc + cpg - 1) / cpg;
     params_t p = {0}; P_u64(&p, st_va); P_u64(&p, q); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, pml_); P_u64(&p, pacc_);
     P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, ns);
@@ -177,11 +186,11 @@ static void kq_fwht_inv_h(float *x) {   // inverse of kq_fwht: x = s * (H y) / 1
     for (int h = 1; h < 256; h <<= 1) for (int i = 0; i < 256; i++) if (!(i & h)) { float a = x[i], b = x[i + h]; x[i] = a + b; x[i + h] = a - b; }
     for (int i = 0; i < 256; i++) x[i] = x[i] * 0.0625f * kq_sign_h(i);
 }
-static void kq_decode_row(const u8 *row, const float *sc, int ng, const float *cf, int rot, float *o) {
+static void kq_decode_row(int bits, const u8 *row, const float *sc, int ng, const float *cf, int rot, float *o) {
     for (int e = 0; e < 256; e++) {
         float v;
-        if (KQB == 8) v = (float)(int8_t)row[e];
-        else if (KQB == 4) v = KQ_CBH[(row[e / 2] >> (4 * (e & 1))) & 15];
+        if (bits == 8) v = (float)(int8_t)row[e];
+        else if (bits == 4) v = KQ_CBH[(row[e / 2] >> (4 * (e & 1))) & 15];
         else v = KQ_CBH[((row[e / 4] >> (2 * (e & 3))) & 3) | (((row[64 + e / 8] >> (e & 7)) & 1) << 2)];
         o[e] = v * sc[ng == 1 ? 0 : e / 32];
     }
@@ -192,7 +201,7 @@ static void cmd_kvdump(char *args, u32 nattn, const u64 *kc, const u64 *vc, int 
     char path[512]; u32 n = 0;
     if (sscanf(args, "%511s %u", path, &n) != 2 || !n || n > MAXCTX) { printf("ERR KVDUMP path n\n"); fflush(stdout); return; }
     FILE *f = fopen(path, "wb"); if (!f) { printf("ERR KVDUMP open %s\n", path); fflush(stdout); return; }
-    u32 hdr[5] = {nattn, KV, HD, n, KQB ? (u32)KQB : kv16 ? 16u : 32u};
+    u32 hdr[5] = {nattn, KV, HD, n, KQB ? (u32)(KQB * 100 + KQBV) : kv16 ? 16u : 32u};
     fwrite("KVDUMP1\n", 1, 8, f); fwrite(hdr, 4, 5, f);
     u64 rows = (u64)n * KV, CH = 4096;   // rows per chunk
     u8 *raw = malloc(CH * HD * 4 + 64); float *sc = malloc(CH * 8 * 4 + 64), *o = malloc(HD * 4); uint16_t *out = malloc(CH * HD * 2);
@@ -201,13 +210,13 @@ static void cmd_kvdump(char *args, u32 nattn, const u64 *kc, const u64 *vc, int 
         kq_layer_t *y = &KQ[i]; int q8 = KQB && y->on, ng = kv ? y->ngv : y->ngk;
         u64 cfv = kv ? y->vcf : y->kcf; int rot = KQS[kv].rot;
         if (q8 && cfv) { PB.n = 0; gpu_read(cfh, cfv, ((u64)KV * HD * 4 + 15) & ~15ull); }
-        u64 rb = q8 ? (u64)kq_rb() : (u64)HD * (kv16 ? 2 : 4);
+        u64 rb = q8 ? (u64)(kv ? kq_rbv() : kq_rb()) : (u64)HD * (kv16 ? 2 : 4);
         for (u64 r0 = 0; r0 < rows; r0 += CH) {
             u64 nr = rows - r0 < CH ? rows - r0 : CH;
             PB.n = 0; gpu_read(raw, (kv ? vc[i] : kc[i]) + r0 * rb, (nr * rb + 15) & ~15ull);
             if (q8) { PB.n = 0; gpu_read(sc, (kv ? y->vsc : y->ksc) + r0 * ng * 4, (nr * ng * 4 + 15) & ~15ull); }
             for (u64 r = 0; r < nr; r++) {
-                if (q8) kq_decode_row(raw + r * rb, sc + r * ng, ng, cfv ? cfh + ((r0 + r) % KV) * HD : NULL, rot, o);
+                if (q8) kq_decode_row(kv ? KQBV : KQB, raw + r * rb, sc + r * ng, ng, cfv ? cfh + ((r0 + r) % KV) * HD : NULL, rot, o);
                 else if (kv16) { for (u32 e = 0; e < HD; e++) out[r * HD + e] = ((uint16_t *)raw)[r * HD + e]; continue; }
                 else memcpy(o, raw + r * rb, HD * 4);
                 for (u32 e = 0; e < HD; e++) out[r * HD + e] = kq_f2h(o[e]);

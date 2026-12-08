@@ -58,6 +58,7 @@ CONFIGS = {
     "mtpa_c34": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_C34": "1"}),   # + 3-column passes on k_ptq1c3
     "mtpa_c3s": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_C34": "2"}),   # k_ptq1c3 for set only, g8w4 for add and the head
     "dyn_c34": ("ptq1", {"BONSAI_PTQ1_C34": "1"}),
+    "mtpa_rs": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_RS": "1"}),   # 3-column pass on the lab's k_ptq1ra3
     "mtp1_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_ND_ADAPT": "0", "BONSAI_SV_RING": "5"}),
     "mtpa_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_SV_RING": "5"}),
     # 2-column verify kernel: k_ptq1c2_* (BONSAI_PTQ1_VEC2=0, decode-style staging) instead of k_ptq1vc2_*; slot ring without MTP
@@ -66,7 +67,7 @@ CONFIGS = {
     "mtpa_r5_c2": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_SV_RING": "5", "BONSAI_PTQ1_VEC2": "0"}),
     "dyn_r5": ("ptq1", {"BONSAI_SV_RING": "5"}),
 }
-LOSSY = {"c64", "h1", "h2", "h2c64", "mtpa_r5", "mtpa_r5_c2", "mtp1_r5", "dyn_r5", "mtpa", "mtpa_c34", "mtpa_c3s"}   # ring 5: 4-column prompt passes (T<=8 GEMM)   # not expected to give dyn's ids bit for bit
+LOSSY = {"c64", "h1", "h2", "h2c64", "mtpa_r5", "mtpa_r5_c2", "mtp1_r5", "dyn_r5", "mtpa", "mtpa_c34", "mtpa_c3s", "mtpa_rs"}   # ring 5: 4-column prompt passes (T<=8 GEMM)   # not expected to give dyn's ids bit for bit
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
 

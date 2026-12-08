@@ -28,6 +28,10 @@ same score as the unchanged code. No coder change was merged.
   off-task edits by the tool agent (fixed with a role guard), context overflow at 12K (13.7K prompt), and replies that
   stopped mid-thought without a JSON action.
 
+A fourth run (`json_arrays`, 2 agents × 24K, 30 min), already running when the pause came: hidden 5/15. Coder c0
+started only at 461 s (both agent slots busy loading/surveying), its change failed the tests and was not merged; the
+27B used READ twice and never issued a second coder task (7 turns, 2518 prompt tokens in 1009 s).
+
 ## Lessons
 
 1. **RAM is a cliff, not a slope.** The 27B touches ~5.4 GB of weights per token; with ~4.5-4.9 GB of page cache

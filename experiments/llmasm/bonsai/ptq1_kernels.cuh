@@ -167,6 +167,11 @@ __device__ __forceinline__ void ptq1n_stage(uint32_t *sh, const int8_t *xq, cons
     }
     __syncthreads();
 }
+// x * 3 as shift + add (ISCADD): the compiler emits "x * 3" on sm_61 as two XMADs (16-bit multiplies), which made
+// up ~140 of the ~720 SASS instructions of k_ptq1d_r8 per block (cost run 2026-12-08, Q2_0 kernels have none)
+__device__ __forceinline__ uint32_t mul3(uint32_t x) {
+    uint32_t r; asm("{ .reg .u32 t; shl.b32 t, %1, 1; add.u32 %0, t, %1; }" : "=r"(r) : "r"(x)); return r;
+}
 // one 128-block against NC columns' staged activations (y0 = column 0's 40 words of this block, column c at
 // y0 + c * cw); o[c] = d_w * sum of column c (the arithmetic of ptq1_block per column)
 template <int NC>
@@ -182,7 +187,7 @@ __device__ __forceinline__ void ptq1_blockn(const uint32_t *wp, const uint32_t *
         uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = t * 16 + 4 * g;
@@ -195,7 +200,7 @@ __device__ __forceinline__ void ptq1_blockn(const uint32_t *wp, const uint32_t *
         uint32_t lo = __byte_perm(w[4 + g], 0, 0x4140), hi = __byte_perm(w[4 + g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = 80 + t * 8 + 4 * g;
@@ -207,8 +212,8 @@ __device__ __forceinline__ void ptq1_blockn(const uint32_t *wp, const uint32_t *
         uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
         #pragma unroll
         for (int t = 0; t < 4; t += 2) {
-            uint32_t a = v * 3; v = a & 0x00ff00ffu;
-            uint32_t b = v * 3; v = b & 0x00ff00ffu;
+            uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+            uint32_t b = mul3(v); v = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             #pragma unroll
             for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)y0[c * cw + 30 + t / 2], s[c][3]);
@@ -247,7 +252,7 @@ __device__ __forceinline__ void ptq1_blockt(const uint32_t *wp, const uint32_t *
         uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342), p = 0;
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            lo *= 3; hi *= 3;
+            lo = mul3(lo); hi = mul3(hi);
             uint32_t q = __byte_perm(lo, hi, 0x7531);
             const int e = g < 4 ? t * 16 + 4 * g : 80 + t * 8 + 4 * (g - 4);
             #pragma unroll
@@ -261,7 +266,7 @@ __device__ __forceinline__ void ptq1_blockt(const uint32_t *wp, const uint32_t *
     }
     {
         uint32_t a0 = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
-        uint32_t a1 = a0 * 3, a2 = a1 * 3, a3 = a2 * 3, a4 = a3 * 3;
+        uint32_t a1 = mul3(a0), a2 = mul3(a1), a3 = mul3(a2), a4 = mul3(a3);
         uint32_t q0 = __byte_perm(a1, a2, 0x7531), p0 = __byte_perm(a0, a1, 0x7531);
         uint32_t q1 = __byte_perm(a3, a4, 0x7531), p1 = __byte_perm(a2, a3, 0x7531);
         #pragma unroll
@@ -296,20 +301,24 @@ __device__ __forceinline__ void gemv_ptq1n(const uint32_t *W, const int8_t *xq, 
     for (int c = 0; c < NC; ++c)
         #pragma unroll
         for (int r = 0; r < R; ++r) acc[c][r] = 0.f;
-    const uint32_t *base = W + (size_t)row0 * nb * 7;
+    // running weight pointer and staging offset (no per-block 64-bit multiply / b * 41: those were XMADs on sm_61)
+    const uint32_t *wp = W + (size_t)row0 * nb * 7 + lane * 7;
     int b = lane, r = 0;
     while (b >= nb) { b -= nb; ++r; }
+    int so = b * 41 + (b >> 5) * 16;
     for (int i = lane; i < nr * nb; i += 32) {
         float v[NC];
-        if (DEC) ptq1_blockt<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
-        else ptq1_blockn<NC>(base + (size_t)i * 7, dsh + b * 41 + (b >> 5) * 16, cw, v);
+        if (DEC) ptq1_blockt<NC>(wp, dsh + so, cw, v);
+        else ptq1_blockn<NC>(wp, dsh + so, cw, v);
         #pragma unroll
         for (int rr = 0; rr < R; ++rr) if (rr == r) {
             #pragma unroll
             for (int c = 0; c < NC; ++c) acc[c][rr] += v[c];
         }
+        wp += 32 * 7;
         b += 32;
-        while (b >= nb) { b -= nb; ++r; }
+        if (b >= nb) { do { b -= nb; ++r; } while (b >= nb); so = b * 41 + (b >> 5) * 16; }
+        else so += 32 * 41 + 16;
     }
     #pragma unroll
     for (int rr = 0; rr < R; ++rr) {

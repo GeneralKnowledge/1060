@@ -1,6 +1,6 @@
 #!/bin/bash
 # Where the 9B PTQ1_0 decode gap comes from (user review 2026-12-08 10:03Z: isolate the cost before any kernel rewrite).
-#   M9Q2 / M9P (model paths)   OUT=dir   NGEN=128   ROUNDS=4   CONFIGS=q2,dyn,tel,s2k,tel_s2k,tel_s8k
+#   M9Q2 / M9P (model paths)   OUT=dir   NGEN=128   ROUNDS=4   CONFIGS=q2,dyn,tel,s2k,tel_s2k
 # Sections (SUMMARY.md):
 #   audit   ACTUAL occupancy per 9B tensor role as launched (occ_table.py: 256/128 threads + dynamic staging, grid waves),
 #           plus the static cubin audit (registers / smem / spills)
@@ -19,7 +19,7 @@ FORCE=${FORCE:-}
 M9Q2=${M9Q2:-$MD/Ternary-Bonsai-2-9B-Q2_0.gguf}
 M9P=${M9P:-$MD/Ternary-Bonsai-2-9B-PTQ1_0-repack.gguf}
 OUT=${OUT:-$HOME/littlebit-runs/cost-$(date -u +%Y%m%dT%H%M%SZ)}
-NGEN=${NGEN:-128}; ROUNDS=${ROUNDS:-4}; CONFIGS=${CONFIGS:-q2,dyn,tel,s2k,tel_s2k,tel_s8k}
+NGEN=${NGEN:-128}; ROUNDS=${ROUNDS:-4}; CONFIGS=${CONFIGS:-q2,dyn,tel,s2k,tel_s2k}
 TENSORS="blk.0.attn_qkv.weight blk.0.attn_gate.weight blk.0.ssm_out.weight blk.0.ffn_gate.weight blk.0.ffn_up.weight
  blk.0.ffn_down.weight blk.3.attn_q.weight blk.3.attn_k.weight blk.3.attn_v.weight blk.3.attn_output.weight output.weight"
 mkdir -p "$OUT"

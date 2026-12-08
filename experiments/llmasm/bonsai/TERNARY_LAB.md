@@ -177,3 +177,23 @@ Laptop run 3 (3480b6a), us per pass, 9B; "exact" = every column bit-identical to
 - At 2 columns the engine layout version loses to c2; the tiled version wins (0.74-0.87x) but would need a second copy.
 - Found on the way: the engine's `k_ptq1vp3/vp4` (9B ffn_down at 3-4 agents) are not bit-identical to solo (7357 / 9800
   values differ): FMA contraction differs because the row add is predicated. Reported to the PTQ1_0 thread.
+
+### In agent mode (laptop A/B 2026-12-08, agentsrs-20261208T201736Z, 9B PTQ1_0)
+
+`BONSAI_AGENT_PTQ1_RS` sends PTQ1_0 agent passes to `k_ptq1ra3/ra4/ra8` (the rsn kernels with add mode and a runtime
+column count), inside the existing `ma_gemvc` dispatcher. Baseline = the default T <= 8 GEMM `k_ptq1g8w4`.
+
+| | default (GEMM) | RS |
+|---|---|---|
+| 3 agents tok/s | 83.3 | 85.8 (+3.0%) |
+| 4 agents tok/s | 96.8 | 99.7 (+3.0%) |
+| 4 agents, 8-agent server (scale) | 96.9 | 99.8 |
+| width 5 / 6 / 7 / 8 pass ms | 47.8 / 57.6 / 68.0 / 51.4 | 53.4 / 60.3 / 68.7 / 52.7 |
+| 8 agents tok/s | 42.0 | 41.6 |
+| multi_bench agents vs alone, exact / split | 11 / 11 | 15 / 7 |
+| scale uniform-kernel exactness | 8/8 | 8/8 |
+
+End to end the gain at 3-4 agents is +3%, not the kernel's 0.63x: that 0.63x was against the per-column-exact vc3/vc4
+path, while the default is already the GEMM (the lab put rsn4 at ~0.95x of it, and mat-vecs are only part of a pass).
+The remaining splits come from outside the mat-vecs (2-agent passes on the exact c2 kernel split at the same token).
+At 5-7 columns ra8 loses (it computes all 8 columns), at 8 it ties. Default: RS=1 = widths 3-4 only; 2 = also 5-8.

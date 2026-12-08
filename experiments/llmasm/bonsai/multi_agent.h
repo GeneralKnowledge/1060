@@ -360,16 +360,18 @@ static void mt_accept(int gemm) {
 // found the same split classes either way, widths 2-3 near-ties, one borderline zh split at width 4 in both); =1: one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
 // else column pairs (2 + 1 / 2 + 2 launches of vc2 / d, weights read twice); 3 = k_ptq1vp3 / vp4 phased staging there
 // (NOT exact on the laptop, kept for study); 2 = pairs everywhere; 0 = the T <= 8
-// GEMM k_ptq1g8w4 (other float order: splits vs alone)
+// GEMM k_ptq1g8w4 (other float order: splits vs alone). BONSAI_AGENT_PTQ1_RS (below, default 1) is checked first.
 static int MA_PTQ1_PAIRS = 0;
-// BONSAI_AGENT_PTQ1_RS=1 (opt-in, ternary lab thread 2026-12-08): PTQ1_0 passes of 3-8 columns on the exact row-per-lane
-// kernels k_ptq1ra3 / ra4 / ra8 (ptq1_kernels.cuh gemv_ptq1rs: activation chunk staged once in shared memory for all
-// columns, each lane one row; per column bit-identical to k_ptq1d_r8 / k_ptq1d_add_r8 alone, so an agent's ids do not
-// depend on how many agents run). Widths 3-4 replace the mat-vec pass kernels, 5-8 the T <= 8 GEMM; K % 4096 != 0 or
-// wider passes keep the old kernels. Lab (width_bench, 9B, 4 columns): 0.63x the per-column-exact kernels, ~0.95x g8w4.
-static int MA_PTQ1_RS = 0;
+// BONSAI_AGENT_PTQ1_RS (ternary lab thread 2026-12-08): PTQ1_0 passes on the exact row-per-lane kernels k_ptq1ra3 / ra4 /
+// ra8 (ptq1_kernels.cuh gemv_ptq1rs: activation chunk staged once in shared memory for all columns, each lane one row; per
+// column bit-identical to k_ptq1d_r8 / k_ptq1d_add_r8 alone, no weight copy). K % 4096 != 0 keeps the old kernels.
+// 1 (DEFAULT since 2026-12-08, user rule "if it wins end to end"): widths 3-4 (instead of the T <= 8 GEMM). Laptop A/B
+// (agentsrs-20261208T201736Z, 9B): 4 agents 96.8 -> 99.7 tok/s, 3 agents 83.3 -> 85.8, mixed-width multi_bench splits vs
+// alone 11 -> 7 of 22 (the rest come from outside the mat-vecs: 2-agent c2 passes split at the same token).
+// 2: also widths 5-8 on ra8 (instead of g8w4): slower at 5-7 (w5 47.8 -> 53.4 ms, ra8 computes all 8 columns), equal at 8. 0: off.
+static int MA_PTQ1_RS = 1;
 static int ma_ptq1_rs(const mat_t *m, u64 xq, u64 xf, u64 y, u32 w, int add) {
-    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > 8 || m->K % 4096) return 0;
+    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > (MA_PTQ1_RS >= 2 ? 8u : 4u) || m->K % 4096) return 0;
     static const char *nm[2][3] = {{"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra8_set"}, {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra8_add"}};
     params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, w);
     LA(nm[add ? 1 : 0][w == 3 ? 0 : w == 4 ? 1 : 2], (m->rows + 31) / 32, 1, 256, 0, &p);
@@ -908,7 +910,7 @@ static int ma_main(void) {
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
     if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
     MA_RING = 1;
-    MA_PTQ1_RS = opt_env("BONSAI_AGENT_PTQ1_RS", 0);   // opt-in: exact 3-8 column kernels (see ma_ptq1_rs)
+    MA_PTQ1_RS = opt_env("BONSAI_AGENT_PTQ1_RS", 1);   // default 1: exact 3-4 column kernels; 2 = also 5-8; 0 = GEMM (see ma_ptq1_rs)
     MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 0);   // default 0 (user card 2026-12-08 18:49Z + split probe 18:52Z: the exact kernels split as often, so the faster GEMM)
     if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;

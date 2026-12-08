@@ -22,10 +22,11 @@ for m in "$M9Q2" "$M9P"; do [ -f "$m" ] || { echo "RESULT: FAIL (missing $m)"; e
 WT=$HOME/ptq1-agents-wt
 git -C "$REPO" worktree remove --force "$WT" 2>/dev/null; rm -rf "$WT"
 git -C "$REPO" fetch -q origin claude/project-thread-qoga3z || { echo "RESULT: FAIL (fetch qoga3z)"; exit 1; }
+QG=$(git -C "$REPO" rev-parse FETCH_HEAD)   # FETCH_HEAD is per worktree: resolve it here, not in $WT
 git -C "$REPO" worktree add -q --detach "$WT" HEAD || { echo "RESULT: FAIL (worktree)"; exit 1; }
-git -C "$WT" -c user.name=runner -c user.email=runner@localhost merge -q --no-edit FETCH_HEAD || { echo "RESULT: FAIL (merge qoga3z)"; exit 1; }
+git -C "$WT" -c user.name=runner -c user.email=runner@localhost merge -q --no-edit "$QG" || { echo "RESULT: FAIL (merge qoga3z)"; exit 1; }
 B="$WT/experiments/llmasm/bonsai"
-echo "== run_ptq1_agents.sh $(date -u +%FT%TZ) head $(git -C "$REPO" rev-parse --short HEAD) + qoga3z $(git -C "$REPO" rev-parse --short FETCH_HEAD) = $(git -C "$WT" rev-parse --short HEAD); parts: $PARTS; out $OUT"
+echo "== run_ptq1_agents.sh $(date -u +%FT%TZ) head $(git -C "$REPO" rev-parse --short HEAD) + qoga3z ${QG:0:7} = $(git -C "$WT" rev-parse --short HEAD); parts: $PARTS; out $OUT"
 . "$B/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$B/bonsai_serve" "$B/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 cd "$B" || exit 1

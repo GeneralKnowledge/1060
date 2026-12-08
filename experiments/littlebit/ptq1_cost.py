@@ -28,6 +28,7 @@ import serve27_check as sc  # noqa: E402
 
 PROMPTS = ["The capital of France is", "def fibonacci(n):",
            "Q: A shop sells pens at 3 for 2 pounds. How much do 12 pens cost? A:"]
+MTP9 = os.environ.get("MTP9", os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf"))
 CONFIGS = {
     "q2": ("q2", {}),
     "dyn": ("ptq1", {"BONSAI_PTQ1_DYN": "1", "BONSAI_PTQ1_R": "8"}),
@@ -47,8 +48,15 @@ CONFIGS = {
     "h1": ("ptq1", {"BONSAI_PF_PTQ1G": "k_ptq1h16r1w4"}),
     "h2": ("ptq1", {"BONSAI_PF_PTQ1G": "k_ptq1h16r2w4"}),
     "h2c64": ("ptq1", {"BONSAI_PF_SCALE": "64", "BONSAI_PF_PTQ1G": "k_ptq1h16r2w4c"}),
+    # MTP (2026-12-08, user order step 5): the 9B's Q8_0 MTP layer (MTP9 = its gguf) on each format; ring 1 = the
+    # one-slot DeltaNet state with deferred rollback (PTQ1_0 default, one draft), ring 5 = the slot ring (Q2_0 default)
+    "q2_mtp1": ("q2", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1"}),
+    "q2_mtp2": ("q2", {"BONSAI_MTP": MTP9, "BONSAI_ND": "2"}),
+    "mtp1": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1"}),
+    "mtp1_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_SV_RING": "5"}),
+    "mtp2_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "2", "BONSAI_SV_RING": "5"}),
 }
-LOSSY = {"c64", "h1", "h2", "h2c64"}   # not expected to give dyn's ids bit for bit
+LOSSY = {"c64", "h1", "h2", "h2c64", "mtp2_r5"}   # not expected to give dyn's ids bit for bit
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
 
@@ -130,6 +138,7 @@ def main():
     tps, ids, meta = {c: [] for c in cfgs}, {c: {} for c in cfgs}, {}
     pms = {c: [] for c in cfgs}   # prompt (prefill) ms per GEN
     pmp = {c: {} for c in cfgs}   # ... per prompt
+    acc = {}   # MTP configs: [drafted, accepted] over all generations
     # rounds alternate the configuration order (forward, reversed, ...) so clock / temperature drift over the run
     # does not favour whichever configuration runs first; one engine start per (round, configuration); the
     # profile and the split classification run in round 0 only
@@ -146,6 +155,8 @@ def main():
                 out, _, d = E.gen("G", a.ngen)
                 tps[cfg].append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
                 pms[cfg].append(d["prompt_ms"])
+                if d.get("drafted"):
+                    acc.setdefault(cfg, [0, 0]); acc[cfg][0] += d["drafted"]; acc[cfg][1] += d["accepted"]
                 pmp[cfg].setdefault(i, []).append(d["prompt_ms"])
                 ids[cfg].setdefault(i, out)
                 if ids[cfg][i] != out:
@@ -186,11 +197,12 @@ def main():
                         prompt_ms=round(statistics.median(pms[cfg]), 1),
                         prompt_ms_by_prompt={i: [round(statistics.median(v), 1), len(ptoks[i])] for i, v in pmp[cfg].items()},
                         pass_us=dec["us"] if dec else None, groups=groups,
+                        accept=round(100.0 * acc[cfg][1] / acc[cfg][0], 1) if cfg in acc else None,
                         kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids[cfg])
         emit(dict(kind="config", **{k: v for k, v in res[cfg].items() if k != "ids"}))
 
     # ---- report ----
-    print("\n== end-to-end decode (one agent, no MTP, ctx %s, %d tokens x %d prompts x %d rounds) ==" % (a.ctx, a.ngen, len(PROMPTS), a.rounds))
+    print("\n== end-to-end decode (one agent, ctx %s, %d tokens x %d prompts x %d rounds) ==" % (a.ctx, a.ngen, len(PROMPTS), a.rounds))
     base = res.get("q2")
     for cfg, r in res.items():
         rel = f"  {r['tok_s'] / base['tok_s']:.3f}x q2" if base and cfg != "q2" else ""
@@ -203,6 +215,7 @@ def main():
             same += f", = dyn on {exd}/{len(r['ids'])}" + ("" if exd == len(r["ids"]) else "  MISMATCH (expected bit-identical)")
             if not base:
                 rel = f"  {r['tok_s'] / res['dyn']['tok_s']:.3f}x dyn"
+        if r.get("accept") is not None: same += f"  MTP drafts accepted {r['accept']}%"
         print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  prompt {r['prompt_ms']} ms  pass {r['pass_us']} us GPU{same}")
     print("\n== prompt (prefill + first token) ms per prompt, median over rounds [ms, prompt tokens] ==")
     for cfg, r in res.items():

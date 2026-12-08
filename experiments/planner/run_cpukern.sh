@@ -38,6 +38,15 @@ for P in $PARTS; do case $P in
             if [ $v = 0 ]; then PP=64; else PP=64,256; fi
             GGML_PTQ1_GEMM=$v timeout 1200 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p $PP -n 16 -r 1 2>&1 | grep -E "^\|" || FAILS=$((FAILS + 1))
           done ;;
+  clean)  echo; echo "===== [$(ts)] F clean warm A/B: nothing else running, 27B file read into the page cache first, 4 interleaved runs"
+          pgrep -l -x 'bonsai_serve|llama-server|llama-bench|cc1|cc1plus' && echo "WARNING: other heavy processes running"
+          t0=$(date +%s); cat "$MODEL27" > /dev/null; echo "warm read $(( $(date +%s) - t0 )) s"; free -m | sed -n 2,3p
+          for v in 1 0 1 0; do
+            m0=$(awk '/^pgmajfault/{print $2}' /proc/vmstat)
+            echo "-- GGML_PTQ1_GEMM=$v"
+            GGML_PTQ1_GEMM=$v timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 128 -n 16 -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
+            echo "   major faults during run: $(( $(awk '/^pgmajfault/{print $2}' /proc/vmstat) - m0 )); $(free -m | awk '/Mem:/{print "avail " $7 " MiB"}')"
+          done ;;
   same)   echo; echo "===== [$(ts)] D identical text check (llama-server, greedy, 24 tokens)"
           for v in 0 1; do
             GGML_PTQ1_GEMM=$v "$B/bin/llama-server" -m "$MODEL27" -ngl 0 -t 6 -c 2048 -np 1 --host 127.0.0.1 --port 8096 > "$OUT/same_$v.log" 2>&1 & SP=$!

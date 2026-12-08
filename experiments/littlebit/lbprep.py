@@ -66,6 +66,7 @@ class Gguf:
                 key = self._str(f)
                 (vtype,) = struct.unpack("<I", f.read(4))
                 self.kv[key] = self._value(f, vtype)
+            self.kv_end = f.tell()  # header + KV bytes, copied verbatim by ternary_repack.py
             for _ in range(n_tensors):
                 name = self._str(f)
                 (n_dims,) = struct.unpack("<I", f.read(4))
@@ -166,8 +167,14 @@ def ptq1_0_encode(w: np.ndarray) -> np.ndarray:
     x = w.reshape(out, inp // PTQ1_0_BLOCK, PTQ1_0_BLOCK).astype(np.float32)
     d = np.abs(x).max(axis=-1)
     idv = np.where(d > 0, 1.0 / np.where(d > 0, d, 1), 0).astype(np.float32)
-    xi = (np.floor(np.abs(x * idv[..., None]) + 0.5) * np.sign(x)).astype(np.int32) + 1
-    res = np.zeros(x.shape[:-1] + (PTQ1_0_BYTES,), dtype=np.uint8)
+    xi = (np.floor(np.abs(x * idv[..., None]) + 0.5) * np.sign(x)).astype(np.int32)
+    return ptq1_0_pack(xi, d.astype(np.float16))
+
+
+def ptq1_0_pack(codes: np.ndarray, d16: np.ndarray) -> np.ndarray:
+    """codes (..., 128) in -1..1, d16 (...,) float16 -> (..., 28) uint8 PTQ1_0 blocks."""
+    xi = codes.astype(np.int32) + 1
+    res = np.zeros(xi.shape[:-1] + (PTQ1_0_BYTES,), dtype=np.uint8)
 
     def pack(vals):  # vals: (..., k, c) -> (..., c) base-3 bytes, ceil-scaled
         q = np.zeros(vals.shape[:-2] + vals.shape[-1:], dtype=np.uint16)
@@ -180,7 +187,7 @@ def ptq1_0_encode(w: np.ndarray) -> np.ndarray:
     res[..., 0:16] = pack(xi[..., 0:80].reshape(*xi.shape[:-1], 5, 16))
     res[..., 16:24] = pack(xi[..., 80:120].reshape(*xi.shape[:-1], 5, 8))
     res[..., 24:26] = pack(xi[..., 120:128].reshape(*xi.shape[:-1], 4, 2))
-    res[..., 26:28] = d.astype(np.float16)[..., None].view(np.uint8)
+    res[..., 26:28] = np.ascontiguousarray(d16.astype(np.float16))[..., None].view(np.uint8)
     return res
 
 

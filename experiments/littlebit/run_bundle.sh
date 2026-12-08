@@ -1,5 +1,6 @@
 #!/bin/bash
-# LittleBit vs our ternary formats: one combined laptop run (CPU + GPU), 27B and 9B, about 30-40 min.
+# LittleBit vs our ternary formats: one combined laptop run (CPU + GPU), 27B and 9B, about 45-55 min.
+# Part repack9b first: lossless 9B Q2_0 -> PTQ1_0 (1.75 bpw) run in our engine (run_9b_ptq1.sh, ~10-15 min).
 #
 #   cd ~/1060-lb && git fetch -q origin claude/project-thread-0fny9m && git checkout -q --detach FETCH_HEAD
 #   experiments/littlebit/run_bundle.sh            # prints SUMMARY.md at the end
@@ -24,7 +25,7 @@ M9=${M9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 OUT=${LB_OUT:-$HOME/littlebit-runs/$(date -u +%Y%m%dT%H%M%SZ)}
 FIT=${LB_FIT_STEPS:-0}
 TH=${LB_THREADS:-2}
-PARTS=${PARTS:-"27b 9b"}
+PARTS=${PARTS:-"repack9b 27b 9b"}
 mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 echo "littlebit bundle $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null) -> $OUT"
@@ -59,6 +60,10 @@ if [[ -n "$LLAMA" ]]; then
 else echo "no fork checkout with shared libggml found (set LLAMA=...): fork reference skipped"; fi
 
 for part in $PARTS; do
+    if [[ $part == repack9b ]]; then   # lossless 9B Q2_0 -> PTQ1_0 in our engine (run_9b_ptq1.sh)
+        OUT="$OUT/repack9b" M9="$M9" "$HERE/run_9b_ptq1.sh" 2>&1 | tee "$OUT/repack9b.txt" | grep -vE "^\s*$"
+        continue
+    fi
     case $part in 27b) M=$M27; EB=ptq1;; 9b) M=$M9; EB=q2;; *) echo "unknown part $part"; continue;; esac
     D="$OUT/$part"; mkdir -p "$D"
     echo; echo "=== $part: $M"
@@ -103,6 +108,7 @@ done
 {
     echo "# LittleBit bundle $(date -u +%FT%TZ), commit $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null)"
     nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null
+    [[ -f "$OUT/repack9b.txt" ]] && { echo; echo "## 9B lossless repack (Q2_0 -> PTQ1_0) in our engine"; echo '```'; cat "$OUT/repack9b.txt"; echo '```'; }
     for part in $PARTS; do [[ -f "$OUT/$part/results.md" ]] && { echo; echo "## $part"; cat "$OUT/$part/results.md"; }; done
     echo; echo "## problems"; grep -E "FAILED|BAD|exit [1-9]|skipped|busy|Xid" "$OUT/run.log" || echo none
 } > "$OUT/SUMMARY.md"

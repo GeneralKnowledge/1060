@@ -10,6 +10,10 @@
 >   the PrismML fork's `ggml_mul_mat` stays as an optional reference.
 > - One combined laptop run: `run_bundle.sh` (27B + 9B, CPU then GPU, about 30-40 min). `run.sh` (ixOS `forge queue`
 >   version) is kept for reference.
+> - **Lossless 9B repack (`ternary_repack.py`, `run_9b_ptq1.sh`):** Bonsai uses one scale per 128 weights and only
+>   -1/0/+1, so its Q2_0 file (2.25 bpw) converts exactly to PTQ1_0 (1.75 bpw, ~2.0 GB instead of 2.56), which our
+>   engine already runs for the 27B. The converter refuses unless every tensor is exact and re-decodes every slice
+>   bit for bit. `run_9b_ptq1.sh` runs both files in the engine: tok/s, peak VRAM, first id split.
 > - Entropy-coded weights are a size bound, not a kernel: decoding them inside a mat-vec is much slower than
 >   PTQ1_0's fixed-rate decode. They would mainly cut disk/load size unless a fast decoder is designed.
 

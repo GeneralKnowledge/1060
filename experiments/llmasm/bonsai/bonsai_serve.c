@@ -1061,7 +1061,7 @@ int main(int argc, char **argv) {
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE ? 32 : 64),   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts) */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE && D != 4096 ? 32 : 64),   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts); PTQ1_0: 9B (D 4096) too, the 27B stays per-32 */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
         if (PC.pf_scale && PC.pf_scale != 32)
             fprintf(stderr, "[serve] prefill activation scale per %d (lossy vs per 32; BONSAI_PF_SCALE=32 reverts), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");

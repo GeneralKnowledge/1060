@@ -95,7 +95,9 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
     if (c->nogemm) return 0;
     if (m->type == PTQ1_TYPE) {   // ptq1_kernels.cuh gemm_ptq1: rows per CTA = 32 R WR of the variant
-        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : pf_coarse && !c->pf_scale_gemm32 ? "k_ptq1g16w4c" : "k_ptq1g16w4") : "k_ptq1g8w4";
+        // default T > 8: half-block GEMM, 2 rows per lane (hgemm run 2026-12-08: 9B 1024-token prompt 4.18 -> 3.93 s per-32,
+        // 3.63 s per-64; 27B 512 tokens 7.19 -> 6.74 s). BONSAI_PF_PTQ1G=k_ptq1g16w4 reverts to the full-block GEMM.
+        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : pf_coarse && !c->pf_scale_gemm32 ? "k_ptq1h16r2w4c" : "k_ptq1h16r2w4") : "k_ptq1g8w4";
         u32 rpc = strstr(g, "w8") ? 256 : strstr(g, "w2") ? 64 : strstr(g, "r2w4") ? 256 : 128;
         // interned name: the profiler (sv_nm) keeps the pointer, a stack buffer showed up as an unnamed kernel
         static char names[16][48]; static int nn; char k0[48]; snprintf(k0, sizeof k0, "%s_%s", g, add ? "add" : "set");

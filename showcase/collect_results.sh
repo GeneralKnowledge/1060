@@ -22,21 +22,25 @@ RUNS="
 20261207T1101Z  1c Qwen3.5-9B vs Bonsai-9B
 "
 found=0; missing=""
+# one pass over $HOME for every run directory (a find per run id took ~8 min on the laptop)
+INDEX=$(find "$HOME" -maxdepth 8 -type d -name '20261*' -not -path '*/.git/*' 2>/dev/null)
+tilde() { local p="$1"; [ "${p#"$HOME"}" != "$p" ] && p='~'"${p#"$HOME"}"; printf '%s' "$p"; }   # literal ~, never expanded
 while read -r id sec what; do
   [ -n "$id" ] || continue
-  d=$(find "$HOME" -maxdepth 8 -type d -name "$id*" -not -path '*/.git/*' 2>/dev/null | head -1)
+  d=$(grep -m1 "/$id[^/]*\$" <<< "$INDEX")
   if [ -z "$d" ]; then missing="$missing $id"; continue; fi
   mkdir -p "$DEST/$id"
   find "$d" -maxdepth 2 -type f \( -name 'SUMMARY*' -o -name 'TABLE.md' -o -name 'report.md' -o -name 'SPEED.md' -o -name '*.json' \) -size -200k \
     -exec cp {} "$DEST/$id/" \;
   sed -i "s#$HOME#~#g" "$DEST/$id"/* 2>/dev/null
-  printf 'Section %s of docs/results.md: %s\nCollected from %s\n' "$sec" "$what" "${d/#$HOME/~}" > "$DEST/$id/SOURCE.txt"
+  printf 'Section %s of docs/results.md: %s\nCollected from %s\n' "$sec" "$what" "$(tilde "$d")" > "$DEST/$id/SOURCE.txt"
   found=$((found + 1)); echo "collected $id ($what): $(ls "$DEST/$id" | wc -l) files"
 done <<< "$RUNS"
 # summary benchmark runs (13:40Z v2 and 14:25Z QA on 2026-12-07)
-for d in $(find "$HOME" -maxdepth 8 -type d -path '*summ_runs/20261207T1[34]*' 2>/dev/null); do
+for d in $(grep -E 'summ_runs/20261207T1[34][^/]*$' <<< "$INDEX"); do
   id=summ-$(basename "$d"); mkdir -p "$DEST/$id"; cp "$d"/SUMMARY*.md "$d"/SUMMARIES.md "$DEST/$id/" 2>/dev/null
   sed -i "s#$HOME#~#g" "$DEST/$id"/* 2>/dev/null; echo "collected $id"; found=$((found + 1))
 done
 echo "collected $found runs into $DEST"; [ -n "$missing" ] && echo "not found:$missing"
+if grep -rlF "$HOME" "$DEST" >/dev/null 2>&1; then echo "PRIVACY: home path left in:"; grep -rlF "$HOME" "$DEST"; exit 1; fi
 du -sh "$DEST"

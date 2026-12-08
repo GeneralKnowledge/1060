@@ -1,7 +1,7 @@
 #!/bin/bash
 # LittleBit vs our ternary formats: one combined laptop run (CPU + GPU), 27B and 9B, about 75-90 min in all.
 # Part family first: lossless Q2_0 -> PTQ1_0 for Bonsai 4B/9B/27B in our engine (run_ptq1_family.sh, ~40-50 min).
-# PARTS=family runs only that.
+# PARTS=family runs only that. Part compat (~10-20 min, CPU): PTQ1_0 compatibility classes for every local GGUF.
 #
 #   cd ~/1060-lb && git fetch -q origin claude/project-thread-0fny9m && git checkout -q --detach FETCH_HEAD
 #   experiments/littlebit/run_bundle.sh            # prints SUMMARY.md at the end
@@ -61,6 +61,17 @@ if [[ -n "$LLAMA" ]]; then
 else echo "no fork checkout with shared libggml found (set LLAMA=...): fork reference skipped"; fi
 
 for part in $PARTS; do
+    if [[ $part == compat ]]; then   # PTQ1_0 compatibility survey of every local GGUF (CPU only, writes no models)
+        mkdir -p "$OUT/compat"
+        export GGUF_PY=${GGUF_PY:-$(ls -d $HOME/1060/backends/*/gguf-py $HOME/1060/backends/*/*/gguf-py 2>/dev/null | head -1)}
+        for m in $(ls -S $HOME/1060/models/*.gguf 2>/dev/null | grep -viE 'mmproj|repack' | tac); do
+            echo "--- $(basename "$m")"
+            nice -n 19 python3 "$HERE/ptq1_compat.py" "$m" --json "$OUT/compat/$(basename "$m" .gguf).jsonl" \
+                > "$OUT/compat/$(basename "$m" .gguf).txt" 2>&1 || echo "compat FAILED on $m"
+            grep -v '^{' "$OUT/compat/$(basename "$m" .gguf).txt" | tail -8
+        done 2>&1 | tee "$OUT/compat.txt"
+        continue
+    fi
     if [[ $part == family ]]; then   # lossless Q2_0 -> PTQ1_0 for 4B/9B/27B in our engine (run_ptq1_family.sh)
         OUT="$OUT/family" "$HERE/run_ptq1_family.sh" 2>&1 | tee "$OUT/family.txt" | grep -vE "^\s*$"
         continue
@@ -109,6 +120,7 @@ done
 {
     echo "# LittleBit bundle $(date -u +%FT%TZ), commit $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null)"
     nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null
+    [[ -f "$OUT/compat.txt" ]] && { echo; echo "## PTQ1_0 compatibility of every local model"; echo '```'; cat "$OUT/compat.txt"; echo '```'; }
     [[ -f "$OUT/family.txt" ]] && { echo; echo "## Lossless Q2_0 -> PTQ1_0 across the Bonsai family, in our engine"; echo '```'; cat "$OUT/family.txt"; echo '```'; }
     for part in $PARTS; do [[ -f "$OUT/$part/results.md" ]] && { echo; echo "## $part"; cat "$OUT/$part/results.md"; }; done
     echo; echo "## problems"; grep -E "FAILED|BAD|exit [1-9]|skipped|busy|Xid" "$OUT/run.log" || echo none

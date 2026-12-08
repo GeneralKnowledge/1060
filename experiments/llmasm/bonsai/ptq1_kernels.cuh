@@ -345,6 +345,11 @@ extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *
 GEMV_PTQ1N(k_ptq1c2_set, 2, 4, 0)
 GEMV_PTQ1N(k_ptq1c2_add, 2, 4, 1)
 GEMV_PTQ1N(k_ptq1c2_arg, 2, 4, 3)
+// 3 and 4 columns, same template (2026-12-08: the c2 verify beat vc2 by 6% on the 9B MTP pass; 3 columns = adaptive
+// MTP's 2-draft pass, 3-4 = agent passes): per column the arithmetic of k_ptq1c2 / k_ptq1d. Dynamic shared
+// 4 * NC * PTQ1C2_CW(K / 128) <= 48 KiB: 3 columns K <= 12288 (9B ffn_down fits), 4 columns K <= 9216.
+GEMV_PTQ1N(k_ptq1c3_set, 3, 4, 0) GEMV_PTQ1N(k_ptq1c3_add, 3, 4, 1) GEMV_PTQ1N(k_ptq1c3_arg, 3, 4, 3)
+GEMV_PTQ1N(k_ptq1c4_set, 4, 4, 0) GEMV_PTQ1N(k_ptq1c4_add, 4, 4, 1)
 // one column with staging sized to K (BONSAI_PTQ1_DYN=1): the static 26 KB of gemv_ptq1 (sized for K 20480) caps
 // it at 3 CTAs per SM; K 5120 needs 6.7 KB. Same arithmetic as k_ptq1_r4 / _r8 (bit-identical output).
 GEMV_PTQ1N(k_ptq1d_r4, 1, 4, 0) GEMV_PTQ1N(k_ptq1d_add, 1, 4, 1) GEMV_PTQ1N(k_ptq1d_argc, 1, 4, 3) GEMV_PTQ1N(k_ptq1d_argm, 1, 4, 4)
@@ -1356,8 +1361,10 @@ __device__ __forceinline__ void ptq1rs_block(const uint32_t *wt, const uint32_t 
         o[c] = dw * acc;
     }
 }
-template <int NC, int KS, bool TILED = true>
-__device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+// MODE 0 set / 1 add (y = y + r, as k_ptq1d_add_r8); ncol < NC: only columns < ncol are stored (agent passes of 5-7
+// columns on the 8-column kernel; the other columns compute on whatever the buffers hold and are dropped)
+template <int NC, int KS, bool TILED = true, int MODE = 0>
+__device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int ncol = NC) {
     constexpr int M = 32 / KS, G = 8 / KS;
     __shared__ __align__(16) uint32_t S[NC * 32 * 40];
     __shared__ float red[KS > 1 ? KS * G * 32 * NC : 1];
@@ -1406,7 +1413,10 @@ __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq,
     if (KS == 1) {
         if (live && row < rows) {
             #pragma unroll
-            for (int c = 0; c < NC; ++c) y[(size_t)c * rows + row] = A[0][c];
+            for (int c = 0; c < NC; ++c) if (c < ncol) {
+                if (MODE) y[(size_t)c * rows + row] = y[(size_t)c * rows + row] + A[0][c];
+                else y[(size_t)c * rows + row] = A[0][c];
+            }
         }
     } else {
         #pragma unroll
@@ -1420,7 +1430,10 @@ __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq,
                 if (KS == 2) r = RTT(0) + RTT(1);
                 else if (KS == 4) r = (RTT(0) + RTT(2)) + (RTT(1) + RTT(3));
                 else r = ((RTT(0) + RTT(4)) + (RTT(2) + RTT(6))) + ((RTT(1) + RTT(5)) + (RTT(3) + RTT(7)));
-                y[(size_t)c * rows + row] = r;
+                if (c < ncol) {
+                    if (MODE) y[(size_t)c * rows + row] = y[(size_t)c * rows + row] + r;
+                    else y[(size_t)c * rows + row] = r;
+                }
             }
             #undef RTT
         }
@@ -1447,3 +1460,15 @@ extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const 
 { gemv_ptq1rs<NC, KS, false>(w, xq, xf, y, rows, K); }
 GEMV_PTQ1RSN0(k_ptq1rsn1k8_set, 1, 8) GEMV_PTQ1RSN0(k_ptq1rsn2k8_set, 2, 8) GEMV_PTQ1RSN(k_ptq1rsn3k8_set, 3, 8, 1)
 GEMV_PTQ1RSN(k_ptq1rsn4k8_set, 4, 8, 1) GEMV_PTQ1RSN0(k_ptq1rsn8k8_set, 8, 8)
+// agent mode (multi_agent.h BONSAI_AGENT_PTQ1_RS=1): 3-4 column passes and 5-8 column passes (ncol <= 8) on the engine layout,
+// set and add; each column bit-identical to k_ptq1d_r8 / k_ptq1d_add_r8 alone (needs K % 4096 == 0)
+// grid ceil(rows / 32), block 256, no dynamic shared memory
+#define GEMV_PTQ1RA(NAME, NC, MODE, MINB) \
+extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int ncol) \
+{ gemv_ptq1rs<NC, 8, false, MODE>(w, xq, xf, y, rows, K, ncol); }
+GEMV_PTQ1RA(k_ptq1ra3_set, 3, 0, 1) GEMV_PTQ1RA(k_ptq1ra3_add, 3, 1, 1)
+GEMV_PTQ1RA(k_ptq1ra4_set, 4, 0, 1) GEMV_PTQ1RA(k_ptq1ra4_add, 4, 1, 1)
+#define GEMV_PTQ1RA0(NAME, NC, MODE) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int ncol) \
+{ gemv_ptq1rs<NC, 8, false, MODE>(w, xq, xf, y, rows, K, ncol); }
+GEMV_PTQ1RA0(k_ptq1ra8_set, 8, 0) GEMV_PTQ1RA0(k_ptq1ra8_add, 8, 1)

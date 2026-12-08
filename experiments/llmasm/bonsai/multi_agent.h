@@ -356,20 +356,37 @@ static void mt_accept(int gemm) {
 }
 // PTQ1_0 mat-vec of w <= 4 columns: the 1- and 2-column kernels are bit-identical per column (k_ptq1d / k_ptq1vc2); so an
 // agent's ids do not depend on how many agents run, widths 3-4 use kernels with the same per-column arithmetic.
-// BONSAI_AGENT_PTQ1_PAIRS=1 (default): one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
-// else k_ptq1vp3 / vp4 (phased staging); 2 = column pairs (2 + 1 / 2 + 2 launches, weights read twice); 0 = the T <= 8
+// BONSAI_AGENT_PTQ1_PAIRS=0 (default since 2026-12-08: the T <= 8 GEMM, ~96 vs 74 tok/s at 4 agents; wide_split_probe
+// found the same split classes either way, widths 2-3 near-ties, one borderline zh split at width 4 in both); =1: one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
+// else column pairs (2 + 1 / 2 + 2 launches of vc2 / d, weights read twice); 3 = k_ptq1vp3 / vp4 phased staging there
+// (NOT exact on the laptop, kept for study); 2 = pairs everywhere; 0 = the T <= 8
 // GEMM k_ptq1g8w4 (other float order: splits vs alone)
-static int MA_PTQ1_PAIRS = 1;
+static int MA_PTQ1_PAIRS = 0;
+// BONSAI_AGENT_PTQ1_RS=1 (opt-in, ternary lab thread 2026-12-08): PTQ1_0 passes of 3-8 columns on the exact row-per-lane
+// kernels k_ptq1ra3 / ra4 / ra8 (ptq1_kernels.cuh gemv_ptq1rs: activation chunk staged once in shared memory for all
+// columns, each lane one row; per column bit-identical to k_ptq1d_r8 / k_ptq1d_add_r8 alone, so an agent's ids do not
+// depend on how many agents run). Widths 3-4 replace the mat-vec pass kernels, 5-8 the T <= 8 GEMM; K % 4096 != 0 or
+// wider passes keep the old kernels. Lab (width_bench, 9B, 4 columns): 0.63x the per-column-exact kernels, ~0.95x g8w4.
+static int MA_PTQ1_RS = 0;
+static int ma_ptq1_rs(const mat_t *m, u64 xq, u64 xf, u64 y, u32 w, int add) {
+    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > 8 || m->K % 4096) return 0;
+    static const char *nm[2][3] = {{"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra8_set"}, {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra8_add"}};
+    params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, w);
+    LA(nm[add ? 1 : 0][w == 3 ? 0 : w == 4 ? 1 : 2], (m->rows + 31) / 32, 1, 256, 0, &p);
+    return 1;
+}
 static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {
+    if ((!strcmp(kind, "set") || !strcmp(kind, "add")) && ma_ptq1_rs(&m, xqT, xfT, y, w, !strcmp(kind, "add"))) return;
     if (m.type != PTQ1_TYPE || w <= 2 || !MA_PTQ1_PAIRS) { gemvc(kind, m, y, w); return; }
     int add = !strcmp(kind, "add");
     if (!add && strcmp(kind, "set")) DIE("PTQ1_0 column pairs: kind %s", kind);
-    if (MA_PTQ1_PAIRS == 1 && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
+    if ((MA_PTQ1_PAIRS == 1 || MA_PTQ1_PAIRS == 3) && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
         params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
         LA(w == 3 ? (add ? "k_ptq1vc3_add" : "k_ptq1vc3_set") : (add ? "k_ptq1vc4_add" : "k_ptq1vc4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * (m.K / 128), &p);
         return;
     }
-    if (MA_PTQ1_PAIRS == 1) {   // staging too large (9B ffn_down): phased staging k_ptq1vp3 / vp4, same per-column arithmetic
+    if (MA_PTQ1_PAIRS == 3) {   // staging too large (9B ffn_down): phased staging k_ptq1vp3 / vp4 (opt-in: the 18:4xZ laptop run
+        // split like the GEMM, 11/22 vs 15/22 with pairs, at the same speed; same block order, so likely FMA contraction)
         u32 nb = m.K / 128, mx = 49152 / (4 * w * 44), ph = (nb + mx - 1) / mx, nbp = (nb + ph - 1) / ph;   // = PTQ1VP_NBP
         params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
         LA(w == 3 ? (add ? "k_ptq1vp3_add" : "k_ptq1vp3_set") : (add ? "k_ptq1vp4_add" : "k_ptq1vp4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * nbp, &p);
@@ -410,6 +427,11 @@ static void ma_emit_mv(u32 w) {
 }
 // a lockstep pass of width w <= 16 with the prefill GEMMs (pf_prep / pf_gemm on the prefill buffers); the head
 // writes the logits and k_topk_partial the candidates of every column (argmax = best of the chunk bests)
+static int ma_pf_gemm(pf_ctx_t *c, u32 w, const mat_t *m, u64 y, int add) {
+    if (ma_ptq1_rs(m, c->xq, c->xf, y, w, add)) return 1;
+    return pf_gemm(c, w, m, y, add);
+}
+#define pf_gemm ma_pf_gemm   // (ma_emit_gemm only)
 static void ma_emit_gemm(u32 w) {
     pf_ctx_t *c = &PC;
     mt_tokens(w, c->xT);
@@ -431,6 +453,7 @@ static void ma_emit_gemm(u32 w) {
     params_t p = {0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
     mt_accept(1);
 }
+#undef pf_gemm
 
 static void ma_write_state(agent_t *A) {   // header + whole prompt; pos A->pos, ring 0
     memset(hst, 0, sizeof *hst); hst->prompt_va = A->pva; hst->out_va = A->ova;
@@ -885,7 +908,8 @@ static int ma_main(void) {
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
     if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
     MA_RING = 1;
-    MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 1);
+    MA_PTQ1_RS = opt_env("BONSAI_AGENT_PTQ1_RS", 0);   // opt-in: exact 3-8 column kernels (see ma_ptq1_rs)
+    MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 0);   // default 0 (user card 2026-12-08 18:49Z + split probe 18:52Z: the exact kernels split as often, so the faster GEMM)
     if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# JSON-format (response_format json_schema) replies, greedy: GEN S (today) vs GEN C (BONSAI_JSON_GREEDY=1: argmax per
+# JSON-format (response_format json_schema) replies, greedy: GEN S (BONSAI_JSON_GREEDY=0) vs GEN C (default since 2026-12-08: argmax per
 # column + adaptive drafts) on our server, the same requests without a schema, and the PrismML fork llama-server
 # (PQ2_0-MTP, 2 drafts) with the schema. C must give the same texts as S. ~15 min.
 #   ./run_json.sh            # SKIP_FORK=1 to leave the fork out
@@ -14,7 +14,7 @@ OUT="$HERE/json_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"; J="$OUT/runs.js
 exec > >(tee -a "$OUT/run.log") 2>&1
 echo "== run_json.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) out $OUT"
 source "$HERE/gpu_wait.sh"; gpu_wait
-bash "$HERE/serve_selftest/run.sh" | tail -1 && BONSAI_JSON_GREEDY=1 bash "$HERE/serve_selftest/run.sh" | tail -1 || { echo "RESULT: FAIL (selftest)"; exit 1; }
+BONSAI_JSON_GREEDY=0 bash "$HERE/serve_selftest/run.sh" | tail -1 && BONSAI_JSON_GREEDY=1 bash "$HERE/serve_selftest/run.sh" | tail -1 || { echo "RESULT: FAIL (selftest)"; exit 1; }
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 FAILS=0
 stop() {

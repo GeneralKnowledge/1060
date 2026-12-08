@@ -38,10 +38,12 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# BONSAI_JSON_GREEDY=1 (opt-in until the laptop A/B): greedy requests with a JSON schema use GEN C (argmax per
-# column + adaptive drafts) instead of GEN S (top-64 candidates of every column, fixed 2 drafts). Same tokens by
-# construction: the host's greedy pick is the first schema-valid candidate in logit order, i.e. the argmax when valid.
-JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "0") == "1"
+# Greedy requests with a JSON schema use GEN C (argmax per column + adaptive drafts) instead of GEN S (top-64
+# candidates of every column, fixed 2 drafts). Same tokens by construction: the host's greedy pick is the first
+# schema-valid candidate in logit order, i.e. the argmax when valid. Default since the 2026-12-08 A/B
+# (json_runs/20261208T0247Z, db47f3c): 6/6 texts identical to GEN S, 73.2 vs 61.2 tok/s (= no schema 73.2;
+# fork llama-server 59.4). BONSAI_JSON_GREEDY=0 reverts to GEN S.
+JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "1") == "1"
 JSON_DEBUG = int(os.environ.get("BONSAI_JSON_DEBUG") or 0)
 TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 

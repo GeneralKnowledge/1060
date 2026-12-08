@@ -348,9 +348,7 @@ static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
 }
 static void mt_tokens(u32 w, u64 x) {   // each column's input token -> its embedding in column j of x
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, ma_tok); LA("k_mt_tokens", 1, 1, 32, 0, &p);
-    p = (params_t){0}; P_u64(&p, ma_tok); P_u64(&p, E.qs); P_u64(&p, E.d);
-    P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0);
-    LA("k_embed_cols", 1, w, 1024, 0, &p);
+    embed(ma_tok, x, w);   // Q2_0 k_embed_cols, PTQ1_0 k_embed_ptq1_cols (rows in host RAM)
 }
 static void mt_accept(int gemm) {
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, bst_va); P_u64(&p, ma_cand_va); P_u32(&p, NB); P_u32(&p, TOPK); P_u32(&p, gemm);
@@ -373,6 +371,12 @@ static void ma_emit_mv(u32 w) {
         gemvc("add", y->down, xT, w);
     }
     prepc(xT, D, out_norm, D, 0, w);
+    if (OUT.type == PTQ1_TYPE && w > 2) {   // PTQ1_0 head: argmax kernels for 1-2 columns only (as the server's MTP pass), wider = logits + candidates (as the GEMM pass)
+        gemvc("set", OUT, ma_logits, w);
+        params_t p = {0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
+        mt_accept(1);
+        return;
+    }
     gemvc("arg", OUT, bst_va, w);
     mt_accept(0);
 }
@@ -593,8 +597,7 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
     params_t p;
     if (w) mt_tokens(w, c.xT);
     p = (params_t){0}; P_u64(&p, P->st); P_u64(&p, c.tok); P_u32(&p, T); LA("k_pf_tokens", 1, 1, 64, 0, &p);
-    p = (params_t){0}; P_u64(&p, c.tok); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
-    P_u64(&p, c.xT + (u64)w * D * 4); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LA("k_embed_cols", 1, T, 1024, 0, &p);
+    embed(c.tok, c.xT + (u64)w * D * 4, T);
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         const layer_t *y = &Ly[l];
@@ -878,7 +881,7 @@ static int ma_main(void) {
         .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
         .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
         .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3) };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
+        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
     for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
     NB = (V + 4095) / 4096; ma_nc = NB * TOPK;   // candidate buffers, as the server's sampled path
     if (ma_nc > 4096) DIE("vocab %u too large for the candidate buffers", V);

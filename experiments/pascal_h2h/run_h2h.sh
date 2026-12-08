@@ -5,7 +5,9 @@
 #
 #   build   clone buun at BASE, git am patches 0001-0004 of llama-cpp-pascal at PASCAL_COMMIT (0005 = server
 #           retention, does not apply at any base we found and is not needed here), cmake with their Pascal flags.
-#           + cuda120-compat.patch (the laptop's CUDA 12.0 declares the bf16 bit-cast intrinsics for sm_80+ only).
+#           + cuda120-compat.patch / cuda120-compat2.patch (the laptop's CUDA 12.0 declares several bf16 intrinsics
+#           for sm_80+ device code only; FLA cubin symbols moved out of an anonymous namespace). A configured tree
+#           from an earlier attempt is reused (only the compat patches are added; make rebuilds what they touch).
 #           make -k: a failing build lists every error at once. Skipped when $WORK/buun/build-pascal/bin/llama-bench exists (FORCE_BUILD=1 rebuilds). ~35-50 min at -j2.
 #   tests   their numerical tests: test-ptq1-pascal, test-gdn-chunk-pascal, test-turbo3-native
 #   fit     llama-fit-params (no weights loaded): GPU layers at ctx 5376 with f16 KV (the layer count every 27B
@@ -55,17 +57,26 @@ if has build; then
   if [ -x "$BIN/llama-bench" ] && [ -z "${FORCE_BUILD:-}" ]; then echo "build: reusing $BIN"
   else
     mark "build start"
-    [ -d "$SRC/.git" ] || git clone -q --filter=blob:none "$BUUN_URL" "$SRC" || { fail "clone buun"; exit 99; }
-    [ -d "$WORK/pascal/.git" ] || git clone -q "$PASCAL_URL" "$WORK/pascal" || { fail "clone llama-cpp-pascal"; exit 99; }
-    git -C "$WORK/pascal" fetch -q origin && git -C "$WORK/pascal" checkout -q "$PASCAL_COMMIT" || { fail "pascal commit"; exit 99; }
-    ( cd "$SRC" && git am --abort >/dev/null 2>&1; git fetch -q origin && git checkout -q -f -B h2h "$BASE" &&
-      git -c user.name=h2h -c user.email=h2h@localhost am -q --3way "$WORK"/pascal/patches/000[1-4]*.patch &&
-      git apply "$HERE/cuda120-compat.patch" ) || { fail "patches do not apply"; exit 99; }
-    rm -rf "$BLD"
-    CUDACXX=$NVCC CUDAHOSTCXX=$HOSTCXX cmake -S "$SRC" -B "$BLD" -DGGML_CUDA=ON -DCMAKE_CUDA_COMPILER=$NVCC \
-      -DCMAKE_CUDA_HOST_COMPILER=$HOSTCXX -DCMAKE_CUDA_ARCHITECTURES=61 -DCMAKE_BUILD_TYPE=Release \
-      -DGGML_CUDA_FA=ON -DGGML_CUDA_TURBO_FA=ON -DGGML_CUDA_FA_ALL_QUANTS=OFF \
-      '-DGGML_CUDA_FA_QUANTS=q4_0-q4_0;q8_0-q8_0;f16-f16;bf16-bf16' -DLLAMA_CURL=OFF > "$OUT/cmake.log" 2>&1 || { tail -30 "$OUT/cmake.log"; fail "cmake"; exit 99; }
+    applyp() {   # apply a compat patch unless already applied (keeps file times, so make rebuilds only what it touches)
+      if git -C "$SRC" apply -R --check "$1" 2>/dev/null; then echo "already applied: $(basename "$1")"
+      else git -C "$SRC" apply "$1" || { fail "compat patch $(basename "$1")"; exit 99; }; fi; }
+    if [ -f "$BLD/CMakeCache.txt" ] && git -C "$SRC" log --format=%s -6 | grep -q "per-layer q8_0 cache pinning" && [ -z "${FORCE_BUILD:-}" ]; then
+      echo "build: incremental (patched tree and configured build dir from an earlier attempt)"
+      applyp "$HERE/cuda120-compat.patch"; applyp "$HERE/cuda120-compat2.patch"
+    else
+      [ -d "$SRC/.git" ] || git clone -q --filter=blob:none "$BUUN_URL" "$SRC" || { fail "clone buun"; exit 99; }
+      [ -d "$WORK/pascal/.git" ] || git clone -q "$PASCAL_URL" "$WORK/pascal" || { fail "clone llama-cpp-pascal"; exit 99; }
+      git -C "$WORK/pascal" fetch -q origin && git -C "$WORK/pascal" checkout -q "$PASCAL_COMMIT" || { fail "pascal commit"; exit 99; }
+      ( cd "$SRC" && git am --abort >/dev/null 2>&1; git fetch -q origin && git checkout -q -f -B h2h "$BASE" &&
+        git -c user.name=h2h -c user.email=h2h@localhost am -q --3way "$WORK"/pascal/patches/000[1-4]*.patch &&
+        git apply "$HERE/cuda120-compat.patch" ) || { fail "patches do not apply"; exit 99; }
+      rm -rf "$BLD"
+      CUDACXX=$NVCC CUDAHOSTCXX=$HOSTCXX cmake -S "$SRC" -B "$BLD" -DGGML_CUDA=ON -DCMAKE_CUDA_COMPILER=$NVCC \
+        -DCMAKE_CUDA_HOST_COMPILER=$HOSTCXX -DCMAKE_CUDA_ARCHITECTURES=61 -DCMAKE_BUILD_TYPE=Release \
+        -DGGML_CUDA_FA=ON -DGGML_CUDA_TURBO_FA=ON -DGGML_CUDA_FA_ALL_QUANTS=OFF \
+        '-DGGML_CUDA_FA_QUANTS=q4_0-q4_0;q8_0-q8_0;f16-f16;bf16-bf16' -DLLAMA_CURL=OFF > "$OUT/cmake.log" 2>&1 || { tail -30 "$OUT/cmake.log"; fail "cmake"; exit 99; }
+      applyp "$HERE/cuda120-compat2.patch"
+    fi
     ( time cmake --build "$BLD" -j "$JOBS" --target llama-bench llama-perplexity llama-fit-params \
         test-turbo3-native test-ptq1-pascal test-gdn-chunk-pascal -- -k ) > "$OUT/build.log" 2>&1 ||
       { grep -E "error|Error" "$OUT/build.log" | sort | uniq -c | sort -rn | head -40; fail "build"; exit 99; }

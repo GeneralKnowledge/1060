@@ -1,0 +1,88 @@
+diff --git a/ggml/src/ggml-cuda/bf16-compat-cuda120.cuh b/ggml/src/ggml-cuda/bf16-compat-cuda120.cuh
+new file mode 100644
+index 000000000..9b21f9e9d
+--- /dev/null
++++ b/ggml/src/ggml-cuda/bf16-compat-cuda120.cuh
+@@ -0,0 +1,16 @@
++#pragma once
++// CUDA < 12.2 (the 1060 laptop's 12.0) declares these bf16x2 intrinsics for sm_80+ device code only.
++// Bit-exact replacements for older device targets (h2h head-to-head build compat, GeneralKnowledge/1060).
++#include <cuda_bf16.h>
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800 && CUDART_VERSION < 12020
++static __device__ __forceinline__ float2 ggml_compat_bf1622f2(const __nv_bfloat162 x) { return make_float2(__low2float(x), __high2float(x)); }
++static __device__ __forceinline__ __nv_bfloat162 ggml_compat_f22bf162(const float2 x) { return __floats2bfloat162_rn(x.x, x.y); }
++static __device__ __forceinline__ __nv_bfloat162 ggml_compat_halves2bf162(const __nv_bfloat16 a, const __nv_bfloat16 b) {
++    __nv_bfloat162_raw r; r.x = __nv_bfloat16_raw(a).x; r.y = __nv_bfloat16_raw(b).x; return __nv_bfloat162(r);
++}
++static __device__ __forceinline__ __nv_bfloat162 ggml_compat_bf162bf162(const __nv_bfloat16 a) { return ggml_compat_halves2bf162(a, a); }
++#define __bfloat1622float2 ggml_compat_bf1622f2
++#define __float22bfloat162_rn ggml_compat_f22bf162
++#define __halves2bfloat162 ggml_compat_halves2bf162
++#define __bfloat162bfloat162 ggml_compat_bf162bf162
++#endif
+diff --git a/ggml/src/ggml-cuda/gated_delta_net_fla_ptx.cu b/ggml/src/ggml-cuda/gated_delta_net_fla_ptx.cu
+index 67e496fb1..7476efdc6 100644
+--- a/ggml/src/ggml-cuda/gated_delta_net_fla_ptx.cu
++++ b/ggml/src/ggml-cuda/gated_delta_net_fla_ptx.cu
+@@ -9,8 +9,6 @@
+ #include <mutex>
+ #include <string>
+ 
+-namespace {
+-
+ #if defined(GGML_CUDA_GDN_FLA_EMBEDDED)
+ extern "C" {
+ extern const unsigned char _binary_sm120_chunk_local_cumsum_scalar_kernel_cubin_start[];
+@@ -34,6 +32,8 @@ extern const unsigned char _binary_chunk_fwd_kernel_o_cubin_start[];
+ }
+ #endif
+ 
++namespace {
++
+ constexpr int GDN_H  = 48;
+ constexpr int GDN_HK = 16;
+ constexpr int GDN_D  = 128;
+diff --git a/ggml/src/ggml-cuda/humming-fp8-block.cu b/ggml/src/ggml-cuda/humming-fp8-block.cu
+index ea098e137..e189c336b 100644
+--- a/ggml/src/ggml-cuda/humming-fp8-block.cu
++++ b/ggml/src/ggml-cuda/humming-fp8-block.cu
+@@ -1,4 +1,5 @@
+ #include "humming-fp8-block.cuh"
++#include "bf16-compat-cuda120.cuh"
+ 
+ #if !defined(GGML_USE_HIP)
+ 
+diff --git a/ggml/src/ggml-cuda/humming-fp8.cu b/ggml/src/ggml-cuda/humming-fp8.cu
+index 5050389f3..9ea5672e6 100644
+--- a/ggml/src/ggml-cuda/humming-fp8.cu
++++ b/ggml/src/ggml-cuda/humming-fp8.cu
+@@ -1,4 +1,5 @@
+ #include "humming-fp8.cuh"
++#include "bf16-compat-cuda120.cuh"
+ #include "unary.cuh"
+ 
+ #if !defined(GGML_USE_HIP)
+diff --git a/ggml/src/ggml-cuda/humming-vendor/include/humming/datatype/base_conversion.cuh b/ggml/src/ggml-cuda/humming-vendor/include/humming/datatype/base_conversion.cuh
+index ad74028a8..fc25223e9 100644
+--- a/ggml/src/ggml-cuda/humming-vendor/include/humming/datatype/base_conversion.cuh
++++ b/ggml/src/ggml-cuda/humming-vendor/include/humming/datatype/base_conversion.cuh
+@@ -3,6 +3,7 @@
+ #include <cuda_bf16.h>
+ #include <cuda_fp16.h>
+ #include <cuda_fp8.h>
++#include "../../../../bf16-compat-cuda120.cuh"
+ #include <humming/datatype/dtypes.cuh>
+ #include <humming/utils/all.cuh>
+ 
+diff --git a/ggml/src/ggml-cuda/int8-channel.cu b/ggml/src/ggml-cuda/int8-channel.cu
+index ed3f74699..424e3400a 100644
+--- a/ggml/src/ggml-cuda/int8-channel.cu
++++ b/ggml/src/ggml-cuda/int8-channel.cu
+@@ -2,6 +2,7 @@
+ #include "humming-fp8.cuh"
+ #include "mmvq.cuh"
+ #include "unary.cuh"
++#include "bf16-compat-cuda120.cuh"
+ 
+ #if !defined(GGML_USE_HIP)
+ 

@@ -48,6 +48,8 @@ static float h2f(uint16_t h) {
 }
 #define SLOT(e) (((e) & ~15ull) + ((e) & 3) * 4 + (((e) & 15) >> 2))
 
+static int has_kernel(const char *name) { for (int i = 0; i < M.n; i++) if (!strcmp(M.k[i].name, name)) return 1; return 0; }
+
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s model.gguf bonsai_kernels.cubin [tensor ...]\n", argv[0]); return 2; }
     if (!ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
@@ -152,6 +154,7 @@ int main(int argc, char **argv) {
             const int dr[] = {2, 4, 8, 4, 8, 1, 1, 2, 4, 8}, ndv = 10; u32 cwv = nbk * 44;   // k_ptq1v_*: vector-load staging (PTQ1V_CW)
             float *yr = malloc(rows * 4 + 16), *y2 = malloc(2 * rows * 4 + 16);
             for (int v = 0; v < ndv; v++) {
+                if (!has_kernel(dv[v]) || !has_kernel(dref[v])) { printf("    %-12s not in this cubin, skipped\n", dv[v]); continue; }
                 u32 shb = v == 3 || v == 4 ? 4 * cwv : 4 * cw;
                 u32 gx = (u32)((rows + 8 * dr[v] - 1) / (8 * dr[v]));
                 params_t p = {0}; P_u64(&p, W); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
@@ -180,6 +183,7 @@ int main(int argc, char **argv) {
                 launch("k_ptq1_r4", gx, 256, &p); run_now(0, 5.0); gpu_read(yr, Y, (rows * 4 + 15) & ~15ull);
                 for (int cv = 0; cv < 3; cv++) {
                 const char *kn = cv == 1 ? "k_ptq1vc2_set" : cv == 2 ? "k_ptq1tc2_set" : "k_ptq1c2_set"; u32 shb = cv == 1 ? 8 * cwv : 8 * cw;
+                if (!has_kernel(kn)) { printf("    %-12s not in this cubin, skipped\n", kn); continue; }
                 p = (params_t){0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 nvp_launch(&PB, &QP, &M, mod_get(&M, kn), gx, 1, 256, shb, p.b, p.n); run_now(0, 5.0);
                 gpu_read(y2, YC, (2 * rows * 4 + 15) & ~15ull);

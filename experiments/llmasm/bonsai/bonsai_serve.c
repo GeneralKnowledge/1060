@@ -909,7 +909,9 @@ int main(int argc, char **argv) {
     WT = need("blk.%d.ffn_down.weight", 0)->type;
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
-    if (!MAXCTX && WT != PTQ1_TYPE && !(argc > 3)) MAXCTX = 32768;
+    const int agents_mode = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS");
+    // agent mode sets its own context (BONSAI_AGENT_CTX, ma_main); PTQ1_0 has no default here (auto context, later), so give it Q2_0's
+    if (!MAXCTX && (WT != PTQ1_TYPE || agents_mode) && !(argc > 3)) MAXCTX = 32768;
     if (MAXCTX) {
         if (MAXCTX < 256 || MAXCTX > 4095u * 256) DIE("max_ctx %u: 256 .. %u", MAXCTX, 4095u * 256);   // grid y limit; otherwise VRAM is the limit
         MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
@@ -1001,7 +1003,7 @@ int main(int argc, char **argv) {
     PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
     PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
-        if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context");
+        if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
     }
     const char *mtp_path = getenv("BONSAI_MTP");

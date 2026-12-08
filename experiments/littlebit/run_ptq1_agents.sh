@@ -9,7 +9,7 @@
 #           default-policy speed, joins/fairness, VRAM
 #   shared  shared_ctx_bench --parts fill,scale: one 64K shared context, 16/12/8 agents (paged pool = free VRAM, so
 #           the PTQ1_0 file's ~560 MB saving shows up as pool blocks), exactness of agents 0-3 vs alone, tok/s, TTFT
-# Env: M9Q2 / M9P (models), PARTS ("multi scale shared"), GEN (128), SHARED (65536), OUT. ~50-60 min with all parts.
+# Env: M9Q2 / M9P (models), PARTS ("multi scale shared"), FORMATS ("q2 ptq1"), GEN (128), SHARED (65536), OUT. ~50-60 min with all parts.
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
 MD=${MD:-$HOME/1060/models}
 M9Q2=${M9Q2:-$MD/Ternary-Bonsai-2-9B-Q2_0.gguf}
@@ -32,7 +32,7 @@ gcc -O2 -Wall -Wno-unused-function -o "$B/bonsai_serve" "$B/bonsai_serve.c" -lm 
 cd "$B" || exit 1
 RC=0
 for part in $PARTS; do
-  for fm in q2 ptq1; do
+  for fm in ${FORMATS:-q2 ptq1}; do
     M=$M9Q2; [ $fm = ptq1 ] && M=$M9P
     L="$OUT/$part-$fm.log"; echo; echo "== $part $fm ($(basename "$M")) $(date -u +%TZ)"
     case $part in

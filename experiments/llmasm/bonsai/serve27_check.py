@@ -210,6 +210,8 @@ def main():
     # must equal a fresh run of the same prompt after RESET
     if a.ck:
         k = len(P) // 2 | 1
+        # RESET first: otherwise P restores from E's checkpoint at len(P) - 1, which is past k, so k is never saved
+        E.send("RESET"); E.line()
         E.seq(P, ck=str(k)); E.gen("G", 8)
         Y = P[:k] + tok.encode(" (A side note: list three practical consequences of cheap printing for ordinary readers, "
                                 "each in one short sentence, before going on.)", add_bos=False) + P[k:k + 20]

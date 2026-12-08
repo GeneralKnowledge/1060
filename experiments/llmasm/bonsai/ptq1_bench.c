@@ -259,6 +259,52 @@ int main(int argc, char **argv) {
                 }
             }
             free(cq); free(cf); free(gref);
+            // ---- coarse (per-64) activation scales, as BONSAI_PF_SCALE=64 writes them (k_prep_cols3c64): the per-32
+            // kernel and the k_ptq1g16*c kernels on the same input vs a CPU reference of the quantized sum ----
+            if (!getenv("NO_COARSE")) {
+                const int NC2 = 16; srand(777);
+                int8_t *gq = malloc((u64)NC2 * K); float *gf = malloc((u64)NC2 * (K / 32) * 8 + 16), *xs = malloc((u64)NC2 * K * 4);
+                for (int c = 0; c < NC2; c++) for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; xs[(u64)c * K + i] = a * (1 + 2 * ((i + c) % 89 == 0)); }
+                for (int c = 0; c < NC2; c++) for (u64 g0 = 0; g0 < K; g0 += 64) {
+                    float am = 0; for (int i = 0; i < 64; i++) am = fmaxf(am, fabsf(xs[(u64)c * K + g0 + i]));
+                    float dq = am / 127.f, inv = dq > 0.f ? 1.f / dq : 0.f;
+                    for (int h = 0; h < 2; h++) {
+                        int sm = 0;
+                        for (int i = 0; i < 32; i++) { u64 e = g0 + h * 32 + i; int q = (int)rintf(xs[(u64)c * K + e] * inv); sm += q; gq[(u64)c * K + SLOT(e)] = (int8_t)q; }
+                        gf[((u64)c * (K / 32) + g0 / 32 + h) * 2] = dq; gf[((u64)c * (K / 32) + g0 / 32 + h) * 2 + 1] = dq * (float)sm;
+                    }
+                }
+                copy_to_gpu(XQC, gq, ((u64)NC2 * K + 15) & ~15ull); copy_to_gpu(XFC, gf, ((u64)NC2 * (K / 32) * 8 + 15) & ~15ull);
+                double *cref = calloc((u64)NC2 * rows, 8); double rms = 0; u64 nrm = 0;
+                for (u64 r = 0; r < rows; r += gstep) for (u64 b = 0; b < nb; b++) {
+                    const u8 *blk = src + r * rb + b * PTQ1_BLOCK_BYTES; double dw = h2f(*(const uint16_t *)(blk + 26));
+                    uint8_t tr[128]; ptq1_block_trits(blk, tr);
+                    for (int c = 0; c < NC2; c++) for (int k = 0; k < 4; k++) {
+                        long sm = 0; for (int i = 0; i < 32; i++) { u64 e = b * 128 + k * 32 + i; sm += (long)tr[k * 32 + i] * gq[(u64)c * K + SLOT(e)]; }
+                        const float *ff = gf + ((u64)c * (K / 32) + b * 4 + k) * 2;
+                        cref[(u64)c * rows + r] += dw * ff[0] * (double)sm - dw * ff[1];
+                    }
+                }
+                for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) { double g = cref[(u64)c * rows + r]; rms += g * g; nrm++; }
+                rms = sqrt(rms / (nrm ? nrm : 1));
+                const char *ck[] = {"k_ptq1g16w4_set", "k_ptq1g16w4c_set", "k_ptq1g16r2w4c_set"}; const u32 crpc[] = {128, 128, 256}; double t0c = 0;
+                for (int v = 0; v < 3; v++) {
+                    if (!has_kernel(ck[v])) { printf("    coarse x64 %-20s not in this cubin, skipped\n", ck[v]); continue; }
+                    params_t p = {0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)NC2);
+                    u32 gx2 = (u32)((rows + crpc[v] - 1) / crpc[v]);
+                    launch(ck[v], gx2, 256, &p); run_now(0, 5.0);
+                    gpu_read(yc, YC, ((u64)NC2 * rows * 4 + 15) & ~15ull);
+                    double worst = 0;
+                    for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) { u64 i = (u64)c * rows + r; double e = fabs(yc[i] - cref[i]) / (1e-3 + 0.01 * rms + fabs(cref[i])); if (e > worst) worst = e; }
+                    QP.used = 0; int greps = reps / 3 + 1;
+                    for (int i = 0; i < greps; i++) launch(ck[v], gx2, 256, &p);
+                    double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / greps;
+                    if (!v) t0c = dt;
+                    int ok = worst < 1e-4; if (!ok) all_ok = 0;
+                    printf("    coarse x64 %-20s 16 col %s (worst %.1e)  %8.1f us  %.3fx the per-32 kernel  %6.1f GB/s\n", ck[v], ok ? "ok " : "BAD", worst, dt * 1e6, t0c / dt, gb / dt);
+                }
+                free(gq); free(gf); free(xs); free(cref);
+            }
         }
         free(buf); free(x); free(xq); free(xf); free(ref);
     }

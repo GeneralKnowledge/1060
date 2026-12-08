@@ -41,7 +41,10 @@ CONFIGS = {
     "tel_s8k": ("ptq1", {"BONSAI_PTQ1_DEC": "t", "BONSAI_PTQ1_SMALL": "8192"}),
     # default kernels from the cubin given by --cubin-old (e.g. before a kernel change): must give dyn's ids
     "dyn_old": ("ptq1", {}),
+    # LOSSY prefill: per-64 activation scales + k_ptq1g16w4c (what Q2_0 9B uses by default since 2026-12-07)
+    "c64": ("ptq1", {"BONSAI_PF_SCALE": "64"}),
 }
+LOSSY = {"c64"}   # not expected to give dyn's ids
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
 
@@ -191,7 +194,7 @@ def main():
         if base and cfg != "q2":
             ex = sum(r["ids"][i] == base["ids"][i] for i in r["ids"])
             same = f"  ids = q2 on {ex}/{len(r['ids'])} prompts"
-        if "dyn" in res and cfg != "dyn" and CONFIGS[cfg][0] == "ptq1":   # bit-identical kernels: must equal dyn exactly
+        if "dyn" in res and cfg != "dyn" and CONFIGS[cfg][0] == "ptq1" and cfg not in LOSSY:   # bit-identical kernels: must equal dyn exactly
             exd = sum(r["ids"][i] == res["dyn"]["ids"][i] for i in r["ids"])
             same += f", = dyn on {exd}/{len(r['ids'])}" + ("" if exd == len(r["ids"]) else "  MISMATCH (expected bit-identical)")
             if not base:

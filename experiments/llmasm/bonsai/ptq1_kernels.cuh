@@ -617,7 +617,7 @@ __device__ __forceinline__ void ptq1_decode32(const uint32_t w[7], int q[32]) {
     }
 }
 
-template <int TT, int MODE, int R, int WR>
+template <int TT, int MODE, int R, int WR, bool C64 = false>
 __device__ __forceinline__ void gemm_ptq1(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;
     // staging: TT * 1024 B of codes + TT * 32 float2; reduction: NW * R * TT * 32 floats (the larger one)
@@ -671,6 +671,21 @@ __device__ __forceinline__ void gemm_ptq1(const uint32_t *W, const int8_t *xq, c
                             const int4 *xp = sx + c * (CH / 16) + (kl >> 4);
                             const float2 *fp = sf + c * (CH / 32) + (kl >> 5);
                             float blk = 0.f;
+                            if (C64) {   // per-64 activation scales (k_prep_cols3c64): one int sum per 64 weights, the pair shares f.x
+                                #pragma unroll
+                                for (int hh = 0; hh < 2; hh++) {
+                                    int4 x0 = xp[4 * hh], x1 = xp[4 * hh + 1], x2 = xp[4 * hh + 2], x3 = xp[4 * hh + 3];
+                                    const int *qq = q[r] + 16 * hh;
+                                    int sm = __dp4a(qq[0], x0.x, 0x4B400000);
+                                    sm = __dp4a(qq[1], x0.y, sm); sm = __dp4a(qq[2], x0.z, sm); sm = __dp4a(qq[3], x0.w, sm);
+                                    sm = __dp4a(qq[4], x1.x, sm); sm = __dp4a(qq[5], x1.y, sm); sm = __dp4a(qq[6], x1.z, sm); sm = __dp4a(qq[7], x1.w, sm);
+                                    sm = __dp4a(qq[8], x2.x, sm); sm = __dp4a(qq[9], x2.y, sm); sm = __dp4a(qq[10], x2.z, sm); sm = __dp4a(qq[11], x2.w, sm);
+                                    sm = __dp4a(qq[12], x3.x, sm); sm = __dp4a(qq[13], x3.y, sm); sm = __dp4a(qq[14], x3.z, sm); sm = __dp4a(qq[15], x3.w, sm);
+                                    float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);   // |sum| <= 64 * 2 * 127 < 2^22
+                                    float4 f = *(const float4 *)(fp + 2 * hh);
+                                    blk += f.x * fs - (f.y + f.w);
+                                }
+                            } else
                             #pragma unroll
                             for (int k = 0; k < 4; k++) {
                                 int4 x0 = xp[2 * k], x1 = xp[2 * k + 1];
@@ -721,6 +736,12 @@ GEMM_PTQ1(k_ptq1g16w8_set, 16, 0, 1, 8) GEMM_PTQ1(k_ptq1g16w8_add, 16, 1, 1, 8)
 GEMM_PTQ1(k_ptq1g16w2_set, 16, 0, 1, 2) GEMM_PTQ1(k_ptq1g16w2_add, 16, 1, 1, 2)
 GEMM_PTQ1(k_ptq1g16r2w4_set, 16, 0, 2, 4) GEMM_PTQ1(k_ptq1g16r2w4_add, 16, 1, 2, 4)
 GEMM_PTQ1(k_ptq1g8w4_set, 8, 0, 1, 4) GEMM_PTQ1(k_ptq1g8w4_add, 8, 1, 1, 4)
+// per-64 activation scales (LOSSY prefill toggle BONSAI_PF_SCALE=64, as k_q2g16w4c for Q2_0): half the float work per column
+#define GEMM_PTQ1C(NAME, TT, MODE, R, WR) \
+extern "C" __global__ void __launch_bounds__(256, 3 - R) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_ptq1<TT, MODE, R, WR, true>(w, xq, xf, y, rows, K, nc); }
+GEMM_PTQ1C(k_ptq1g16w4c_set, 16, 0, 1, 4) GEMM_PTQ1C(k_ptq1g16w4c_add, 16, 1, 1, 4)
+GEMM_PTQ1C(k_ptq1g16r2w4c_set, 16, 0, 2, 4) GEMM_PTQ1C(k_ptq1g16r2w4c_add, 16, 1, 2, 4)   // R 2 (256 rows per CTA): bench variant
 
 // (2026-12-07: a sub-block-outer variant k_ptq1gk16r{1,2}w4 was bit-identical but 20-32% SLOWER on the laptop
 // (run_gemm27.sh, 14c3667): fewer registers did not help; removed, see git history.)

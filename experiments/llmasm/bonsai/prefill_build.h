@@ -95,7 +95,7 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
     if (c->nogemm) return 0;
     if (m->type == PTQ1_TYPE) {   // ptq1_kernels.cuh gemm_ptq1: rows per CTA = 32 R WR of the variant
-        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : "k_ptq1g16w4") : "k_ptq1g8w4";
+        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : pf_coarse && !c->pf_scale_gemm32 ? "k_ptq1g16w4c" : "k_ptq1g16w4") : "k_ptq1g8w4";
         u32 rpc = strstr(g, "w8") ? 256 : strstr(g, "w2") ? 64 : strstr(g, "r2w4") ? 256 : 128;
         char k[48]; snprintf(k, sizeof k, "%s_%s", g, add ? "add" : "set");
         params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);

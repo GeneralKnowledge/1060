@@ -16,9 +16,9 @@ Naming: the checkpoint's label counts roughly the non-vocabulary parameters (29.
 | pos | 1.57M | 2.3% |
 | small | 0.03M | 0.0% |
 
-Reference (numpy fp32): PPL 3.566 on 16352 tokens; prefill 573 tok/s, decode 117 tok/s (CPU numpy).
+Reference (numpy fp32): PPL 3.566 on 16352 tokens; prefill 524 tok/s, decode 132 tok/s (CPU numpy).
 Vocabulary: 1455 of 50257 tokens appear in the eval text; reference puts 3.02e-02 probability on the rest.
-Training text sample: 18311 distinct tokens; the reference puts 3.70e-02 probability outside them, and 226 eval tokens fall outside.
+Training text sample: 18313 distinct tokens; the reference puts 1.19e-04 probability outside them, and 1 eval tokens fall outside.
 
 ## Lossless (bit-exact, round trips verified)
 
@@ -125,6 +125,27 @@ Compact storage round trip: saved WITHOUT the identity columns (272.97 MB vs 274
 | fp16 | blocks | 217.43 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
 | fp16 | embed | 196.86 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
 | fp16 | all | 137.09 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
+| int8 | blocks | 189.18 | 8.02 | 3.570 | 0.0007 | 0.987 | 12/20 | 0.76 |
+| int8 | embed | 158.36 | 8.02 | 3.566 | 0.0001 | 0.996 | 19/20 | 0.97 |
+| int8 | all | 68.77 | 8.02 | 3.569 | 0.0009 | 0.986 | 12/20 | 0.77 |
+| q4_0 | blocks | 176.74 | 4.50 | 3.752 | 0.0706 | 0.888 | 1/20 | 0.23 |
+| q4_0 | embed | 141.38 | 4.50 | 3.612 | 0.0126 | 0.949 | 2/20 | 0.44 |
+| q4_0 | all | 38.65 | 4.50 | 3.814 | 0.0871 | 0.873 | 0/20 | 0.19 |
+| q3 | blocks | 173.20 | 3.50 | 5.195 | 0.4109 | 0.737 | 0/20 | 0.08 |
+| q3 | embed | 136.55 | 3.50 | 3.771 | 0.0656 | 0.889 | 0/20 | 0.20 |
+| q3 | all | 30.09 | 3.50 | 5.772 | 0.5217 | 0.708 | 0/20 | 0.06 |
+| q2 | blocks | 169.66 | 2.50 | 119.896 | 3.6401 | 0.226 | 0/20 | 0.01 |
+| q2 | embed | 131.73 | 2.50 | 5.056 | 0.4081 | 0.735 | 0/20 | 0.09 |
+| q2 | all | 21.53 | 2.50 | 434.984 | 4.8982 | 0.148 | 0/20 | 0.00 |
+| ternary | blocks | 167.00 | 1.75 | 665.828 | 5.3029 | 0.117 | 0/20 | 0.00 |
+| ternary | embed | 128.11 | 1.75 | 5.647 | 0.5971 | 0.673 | 0/20 | 0.06 |
+| ternary | all | 15.11 | 1.75 | 894.842 | 5.6422 | 0.095 | 0/20 | 0.00 |
+| lb0.7 | blocks | 163.21 | 0.68 | 1975.066 | 6.4624 | 0.041 | 0/20 | 0.00 |
+| lb0.55 | blocks | 162.75 | 0.55 | 10059.795 | 8.0939 | 0.013 | 0/20 | 0.00 |
+| lb0.55 | embed | 122.22 | 0.53 | 569.638 | 5.3061 | 0.083 | 0/20 | 0.00 |
+| lb0.55 | all | 4.73 | 0.54 | 2288.352 | 6.6837 | 0.042 | 0/20 | 0.00 |
+| lb0.3 | blocks | 161.83 | 0.29 | 13061.684 | 8.3607 | 0.007 | 0/20 | 0.00 |
+| hyb0.55+t | blocks | 168.94 | 2.30 | 83.678 | 3.2427 | 0.248 | 0/20 | 0.01 |
 
 <details><summary>fp16 / blocks</summary>
 
@@ -156,6 +177,246 @@ Compact storage round trip: saved WITHOUT the identity columns (272.97 MB vs 274
 
 </details>
 
+<details><summary>int8 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
+
+> Anna and Ben are twins. They like to play with their toys in their room. But sometimes they fight over the same toy. One day, they both want to play with the red car.  "Give me the car!" Anna says.  "No
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben saw a big truck
+
+</details>
+
+<details><summary>int8 / embed</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
+
+> Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.  One day, they find a new toy in the
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben went to the park
+
+</details>
+
+<details><summary>int8 / all</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
+
+> Anna and Ben are twins. They like to play with their toys in their room. They have many toys, but their favorite is a big red car. The car can make sounds and move by itself. Anna and Ben take turns to drive the car around the room.
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben saw a big truck
+
+</details>
+
+<details><summary>q4_0 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. They could play on the swings, slide and see the ducks. They were very happy.  But when they got to the park, they saw a big sign. The sign said "Park closed for repairs".
+
+> Anna and Ben are twins. They like to play with their toys in their room. One day, they find a big box in the corner. They open the box and see many things inside. They see books, clothes, a hat, a scarf, and a pair
+
+> Lily and Ben were very happy. They thanked the man and ran to the swings. They pushed each other and laughed. They had a lot of fun.  But then, they saw a big dog. The dog was barking and running towards them. Lily and Ben were
+
+</details>
+
+<details><summary>q4_0 / embed</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  When they got to the park, Mom gave them a basket. She said
+
+> Anna and Ben are twins. They like to play with their toys in their room. But sometimes they fight over the same toy. One day, they both want to play with the red car.  "Give me the car!" Anna says.  "No
+
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, their mom said, "Lily
+
+</details>
+
+<details><summary>q4_0 / all</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. They could play on the swings, the slide and the seesaw. They were very happy.  But when they got to the park, they saw a big dog. The dog was brown and furry. It
+
+> Anna and Ben are twins. They like to play with their toys in their room. One day, they find a big box in the corner. They open the box and see many colorful things inside. They see a ball, a doll, a car, a book,
+
+> Lily and Ben were very happy. They thanked the man and ran to the swings. They pushed each other and laughed. They had a lot of fun.  But then, they saw a big dog. The dog was barking and running towards them. Lily and Ben were
+
+</details>
+
+<details><summary>q3 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom. It was very hot and they were very sweaty. They got in the car and put their things in the car. Mom drove them to the park. It was not so hot and not to be in the carcoco.  At
+
+> Anna and Ben are twins. They like to play in the park. They have many toys: cars, dolls, balls, books. But their favorite place to play. They have a big slide, a swing, a sandbox, and a swing. They take turns to
+
+> Lily and Ben were very happy. They had a big box of toys. They had many toys: dolls, cars, books, and books. They liked to play with them. But they also liked to look at the books. They had many books about different things. 
+
+</details>
+
+<details><summary>q3 / embed</summary>
+
+> Lily and Tom were going to the park with Mom. They liked the park. They liked to play on the swings, the slide and the sandbox. They also liked to feed the ducks and the squirrels.  "Mom, can we feed the ducks?" Lily asked.  "
+
+> Anna and Ben are twins. They like to play with their toys in the living room. They have a big box of toys with cars, dolls, blocks and books. They share their toys and have fun.  One day, Mom says, "It's time
+
+> Lily and Ben were very happy. They thanked the man and ran to the swings. They had a lot of fun. They forgot about the time.  The man watched them and smiled. He was glad they were happy. He was glad they were friends. He was
+
+</details>
+
+<details><summary>q3 / all</summary>
+
+> Lily and Tom were going to the park with Mom. It was very hot and sunny. It was a week that they liked to play in the water. It was summer a few days ago. It was hot, too, too, but not too hot. It was summer for the flowers and
+
+> Anna and Ben are twins. They like to play and read. But they also like to sleep. But Mom and Dad say it is no, and they have to do it.  One day, Mom and Dad have to go to work. They have to go
+
+> Lily and Ben were very happy. They thanked their mom and thanked their uncle. They ran to the park with their new toys. They played and laughed and laughed. They thanked their uncle for the best birthday ever. They thanked their uncle for the best birthday ever. They thanked
+
+</details>
+
+<details><summary>q2 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom. The next day, Lily, too too,. They had a big cold box, and someuff, and a lot of money that said, " for the new room and for the first things was a big, soft bed for the warm
+
+> Anna and Ben are twins. " for the big red bird, " for the kind,,, " for the kind,,, and a new sc  for the soft, wigs and a big, cold, gave their land grow and cold the other one for
+
+> Lily and Ben were very happy. " " for the bird, " for the bird's kind, " for the bird's kind, the little bird with the colorful feathers and a big bird the bird the little bird the bird the same thing gave the other friend the bird the
+
+</details>
+
+<details><summary>q2 / embed</summary>
+
+> Lily and Tom were going to the park with Mom. They liked to play on the swings and slide and see the ducks. Mom said, "You can choose one thing to take at the park: the slide or the swings or the ball. Choose what you want to take."  L
+
+> Anna and Ben are twins. They like to play together. They have a big toy that can shoot. They think it is a toy that can shoot.  One day, they are thirsty. They want to drink some water. They go to the kitchen. They
+
+> Lily and Ben were very happy. They had made a new friend. They had a new friend. They had a new hope. 
+
+</details>
+
+<details><summary>q2 / all</summary>
+
+> Lily and Tom were going to the park with Mom. ' the " the kite or saw the new friend had no new give! When two was the new friend, it the new friend fell the the the two the two the two the person- the two their friend, the " the new
+
+> Anna and Ben are twins. the their " their stomach, for the ' ' ' ' ' " " " left a! " " " left left a ' " left left the " in your " " " " " " the " " " " " " " "
+
+> Lily and Ben were very happy. " " for for the cat. the kus was the the the other cat wets the other can had the other will the mean papir sand that the ground the the ground the p p p prothe the the new boy
+
+</details>
+
+<details><summary>ternary / blocks</summary>
+
+> Lily and Tom were going to the park with Mom. They said your I am Your Your Your Your Your Your Your Your Your Your Your Your Your Your Your's's's's's's's's's's's's's's's's's's's's and its's's's's's's
+
+> Anna and Ben are twins.   her in heaven in left them every night- to three three.                                 
+
+> Lily and Ben were very happy. The girl's girl had her her her her her her most her her her life life, her life, her life, healed her life, healed and had                 
+
+</details>
+
+<details><summary>ternary / embed</summary>
+
+> Lily and Tom were going to the park with Mom. They loved the park. They liked to play on the swings, the slide and the sandbox. They also liked the park, but they had to be careful not to be scared. They had their bikes, helmets and their bells. They also
+
+> Anna and Ben are twins. They like to play with their toy cars. They have a big box of cars and a small box of cars. They also have a box of cars that they can fit on their room. They have red cars, red cars, blue cars
+
+> Lily and Ben were very happy. They were going to play with the big slide. They ran to the slide and the swings and the sandbox. They saw other children and made new friends. They had a lot of fun. They played together until it was time to go home
+
+</details>
+
+<details><summary>ternary / all</summary>
+
+> Lily and Tom were going to the park with Mom. They did it it it three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three
+
+> Anna and Ben are twins. I was and painted very herringsrings. They did the very very very.            They was. They was. They said. They said. They said. They said. They said
+
+> Lily and Ben were very happy. The little little said to he.   O little little was so. They said the so it too too his very the very very very very little.                
+
+</details>
+
+<details><summary>lb0.7 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom.................................................
+
+> Anna and Ben are twins.................................................
+
+> Lily and Ben were very happy.................................................
+
+</details>
+
+<details><summary>lb0.55 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom.................................................
+
+> Anna and Ben are twins.................................................
+
+> Lily and Ben were very happy.................................................
+
+</details>
+
+<details><summary>lb0.55 / embed</summary>
+
+> Lily and Tom were going to the park with Mom.................................................
+
+> Anna and Ben are twins.................................................
+
+> Lily and Ben were very happy.................................................
+
+</details>
+
+<details><summary>lb0.55 / all</summary>
+
+> Lily and Tom were going to the park with Mom.................................................
+
+> Anna and Ben are twins.................................................
+
+> Lily and Ben were very happy.................................................
+
+</details>
+
+<details><summary>lb0.3 / blocks</summary>
+
+> Lily and Tom were going to the park with Mom.................................................
+
+> Anna and Ben are twins.................................................
+
+> Lily and Ben were very happy.................................................
+
+</details>
+
+<details><summary>hyb0.55+t / blocks</summary>
+
+> Lily and Tom were going to the park with Mom.  �� in the park.  “But we“But I ? I ? I just . I just . I just ! I just� it� .
+
+> Anna and Ben are twins. They were in a big room room room room.  . They did not.  .  .  .  .  .  "It was so pretty.   "It was so pretty
+
+> Lily and Ben were very happy. They hugged the door door.  They never never never, the dead one ever again.   The end. Until.  .  .  .  .  .  .  .
+
+</details>
+
+## Structure probe (energy captured, real / shuffled; parameter budget 1/16 of dense)
+
+| matrix | low-rank | Toeplitz | block-circ 32 | Kronecker | block dictionary | TT r16 | top-25% 16x16 blocks |
+|---|---|---|---|---|---|---|---|
+| transformer.wte.weight [50240, 768] | 0.277 / 0.075 | 0.001 / 0.001 | 0.030 / 0.031 | 0.219 / 0.111 | 0.167 / 0.063 | - | 0.363 / 0.288 |
+| transformer.wpe.weight [2048, 768] | 0.574 / 0.105 | 0.002 / 0.002 | 0.030 / 0.031 | 0.439 / 0.111 | 0.445 / 0.081 | 0.458 / 0.035 | 0.549 / 0.300 |
+| transformer.h.0.attn.attention.q_proj.weight [768, 768] | 0.156 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.117 / 0.112 | 0.093 / 0.091 | 0.058 / 0.051 | 0.327 / 0.281 |
+| transformer.h.0.attn.attention.k_proj.weight [768, 768] | 0.235 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.117 / 0.113 | 0.093 / 0.091 | 0.057 / 0.052 | 0.324 / 0.280 |
+| transformer.h.0.attn.attention.v_proj.weight [768, 768] | 0.128 / 0.112 | 0.003 / 0.003 | 0.031 / 0.031 | 0.113 / 0.113 | 0.091 / 0.091 | 0.053 / 0.052 | 0.296 / 0.280 |
+| transformer.h.0.attn.attention.out_proj.weight [768, 768] | 0.105 / 0.112 | 0.003 / 0.003 | 0.030 / 0.031 | 0.114 / 0.113 | 0.092 / 0.091 | 0.054 / 0.051 | 0.298 / 0.281 |
+| transformer.h.0.mlp.c_fc.weight [3072, 768] | 0.243 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.136 / 0.113 | 0.099 / 0.076 | 0.057 / 0.024 | 0.285 / 0.280 |
+| transformer.h.0.mlp.c_proj.weight [768, 3072] | 0.124 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.113 / 0.112 | 0.077 / 0.077 | 0.024 / 0.024 | 0.286 / 0.281 |
+| transformer.h.1.attn.attention.q_proj.weight [768, 768] | 0.177 / 0.112 | 0.002 / 0.003 | 0.031 / 0.031 | 0.118 / 0.113 | 0.093 / 0.091 | 0.056 / 0.052 | 0.333 / 0.280 |
+| transformer.h.1.attn.attention.k_proj.weight [768, 768] | 0.226 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.133 / 0.113 | 0.104 / 0.092 | 0.067 / 0.052 | 0.365 / 0.298 |
+| transformer.h.1.attn.attention.v_proj.weight [768, 768] | 0.159 / 0.112 | 0.003 / 0.003 | 0.031 / 0.031 | 0.115 / 0.113 | 0.092 / 0.091 | 0.055 / 0.051 | 0.312 / 0.280 |
+| transformer.h.1.attn.attention.out_proj.weight [768, 768] | 0.174 / 0.113 | 0.003 / 0.003 | 0.031 / 0.032 | 0.115 / 0.113 | 0.092 / 0.091 | 0.056 / 0.052 | 0.303 / 0.283 |
+| transformer.h.1.mlp.c_fc.weight [3072, 768] | 0.205 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.126 / 0.112 | 0.090 / 0.077 | 0.045 / 0.024 | 0.284 / 0.280 |
+| transformer.h.1.mlp.c_proj.weight [768, 3072] | 0.132 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.113 / 0.112 | 0.077 / 0.077 | 0.024 / 0.024 | 0.283 / 0.280 |
+| transformer.h.2.attn.attention.q_proj.weight [768, 768] | 0.189 / 0.112 | 0.003 / 0.003 | 0.031 / 0.031 | 0.114 / 0.113 | 0.091 / 0.091 | 0.054 / 0.052 | 0.306 / 0.279 |
+| transformer.h.2.attn.attention.k_proj.weight [768, 768] | 0.255 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.131 / 0.113 | 0.104 / 0.091 | 0.072 / 0.052 | 0.347 / 0.299 |
+| transformer.h.2.attn.attention.v_proj.weight [768, 768] | 0.147 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.114 / 0.112 | 0.091 / 0.091 | 0.053 / 0.052 | 0.301 / 0.281 |
+| transformer.h.2.attn.attention.out_proj.weight [768, 768] | 0.147 / 0.113 | 0.003 / 0.002 | 0.031 / 0.032 | 0.115 / 0.112 | 0.092 / 0.091 | 0.054 / 0.052 | 0.307 / 0.280 |
+| transformer.h.2.mlp.c_fc.weight [3072, 768] | 0.198 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.121 / 0.113 | 0.086 / 0.076 | 0.038 / 0.024 | 0.280 / 0.279 |
+| transformer.h.2.mlp.c_proj.weight [768, 3072] | 0.126 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.112 / 0.112 | 0.077 / 0.077 | 0.024 / 0.024 | 0.280 / 0.279 |
+| transformer.h.3.attn.attention.q_proj.weight [768, 768] | 0.203 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.114 / 0.113 | 0.091 / 0.091 | 0.054 / 0.052 | 0.308 / 0.279 |
+| transformer.h.3.attn.attention.k_proj.weight [768, 768] | 0.263 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.126 / 0.113 | 0.101 / 0.091 | 0.068 / 0.052 | 0.334 / 0.296 |
+| transformer.h.3.attn.attention.v_proj.weight [768, 768] | 0.163 / 0.113 | 0.003 / 0.003 | 0.031 / 0.031 | 0.118 / 0.113 | 0.093 / 0.091 | 0.058 / 0.052 | 0.343 / 0.281 |
+| transformer.h.3.attn.attention.out_proj.weight [768, 768] | 0.140 / 0.113 | 0.003 / 0.003 | 0.032 / 0.032 | 0.117 / 0.113 | 0.094 / 0.091 | 0.057 / 0.052 | 0.334 / 0.281 |
+| transformer.h.3.mlp.c_fc.weight [3072, 768] | 0.188 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.121 / 0.112 | 0.085 / 0.076 | 0.038 / 0.024 | 0.282 / 0.279 |
+| transformer.h.3.mlp.c_proj.weight [768, 3072] | 0.157 / 0.102 | 0.002 / 0.002 | 0.031 / 0.031 | 0.113 / 0.112 | 0.079 / 0.077 | 0.026 / 0.024 | 0.287 / 0.282 |
 
 ## Sensitivity map (KL to reference when ONLY this matrix is compressed)
 

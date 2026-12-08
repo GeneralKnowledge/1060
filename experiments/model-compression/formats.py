@@ -393,7 +393,7 @@ class TrimmedVocab:
         return r
 
 
-def fp32_op(w):
+def fp32_op(w, **_):
     return Deq(w, 32 * w.size)
 
 

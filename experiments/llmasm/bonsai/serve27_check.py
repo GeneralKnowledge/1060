@@ -205,6 +205,23 @@ def main():
         ids_e, _, dE = E.gen("G", a.ngen)
         R["E"] = dict(dE, reuse=reuse, how=how, same_as_A=ids_e == ids_s)
         print(f"[check] E  checkpoint restore: reuse {reuse} ({how}); ids {'IDENTICAL to A' if ids_e == ids_s else 'DIFFER from A'}")
+    # F: what an agent conversation does: a checkpoint requested mid-prompt (odd position, like an assistant header),
+    # then a new prompt that shares only that prefix and adds ~60 tokens (batched prefill after the restore); its ids
+    # must equal a fresh run of the same prompt after RESET
+    if a.ck:
+        k = len(P) // 2 | 1
+        E.seq(P, ck=str(k)); E.gen("G", 8)
+        Y = P[:k] + tok.encode(" (A side note: list three practical consequences of cheap printing for ordinary readers, "
+                                "each in one short sentence, before going on.)", add_bos=False) + P[k:k + 20]
+        reuse, how = E.seq(Y)
+        ids_f, _, dF = E.gen("G", 32)
+        E.send("RESET"); E.line()
+        E.seq(Y)
+        ids_fr, _, _ = E.gen("G", 32)
+        okF = how == "checkpoint" and reuse == k and ids_f == ids_fr
+        R["F"] = dict(dF, reuse=reuse, how=how, k=k, n=len(Y), same_as_fresh=ids_f == ids_fr)
+        print(f"[check] F  mid-prompt checkpoint (pos {k}) + {len(Y) - k} new tokens: reuse {reuse} ({how}); ids "
+              f"{'IDENTICAL to a fresh run' if ids_f == ids_fr else 'DIFFER from a fresh run'}; TTFT {dF['prompt_ms']:.0f} ms -> {'PASS' if okF else 'FAIL'}")
     # D: long prompt with a needle
     if a.long:
         n = min(a.long, E.ctx - 128)

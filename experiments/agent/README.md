@@ -42,3 +42,13 @@ accept any value today, and a string+null enum crashes). The agent gets an `edit
 unique snippet) and reads files with line numbers. It runs first on our no-CUDA engine (`serve.py`, daily
 single-chat setup: Q2_0 + 4-bit MTP, tuned profile, 32K), then on the PrismML fork llama-server (PQ2_0-MTP,
 2 drafts), up to 8 min per task. `report.py RUN_DIR --diffs` prints what each model changed.
+
+### The 27B on the same tasks (`run_codebase27.sh`)
+
+Bonsai-27B PTQ1_0 on our engine holds only ~5.9K tokens (what is left of the 6 GB after the weights), so it cannot
+take the 9B's 12-15K prompts. The run uses the harness's small-context options: `--ctx-budget auto` (every prompt
+fits the server's `n_ctx` minus the reply; when it would not, older results are shortened and the oldest steps
+dropped, in one go, so later steps only append) and `--read-lines 120` (reads show at most 120 lines, ranges such as
+`json_constraint.py:121-240`). The engine keeps its state checkpoints in pinned host RAM (`BONSAI_CK_HOST=1
+BONSAI_NCK=3`, checked first by `serve27_check.py --ck`), so each step re-processes only the newest reply and result.
+The 9B then runs again with the same budget, so the comparison is the model, not the context.

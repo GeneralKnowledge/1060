@@ -256,8 +256,21 @@ def apply_edit(text, old, new):
                   + near)
 
 
+RANGE = re.compile(r"^(.*?)(?::| +)(\d+)\s*-\s*(\d+)$")
+
+
+def split_range(path):
+    """"file.py:120-200" (or "file.py 120-200") -> ("file.py", (120, 200)); anything else -> (path, None)"""
+    m = RANGE.match(path.strip())
+    if m and m.group(1).endswith(".py"):
+        return m.group(1), (int(m.group(2)), int(m.group(3)))
+    return path, None
+
+
 def act(ws, a):
     kind, path = a["action"], a.get("path", "")
+    if kind in ("edit", "write"):
+        path = split_range(path)[0]
     if kind == "write":
         p = safe_path(ws, path)
         p.write_text(a.get("content", ""))
@@ -273,11 +286,24 @@ def act(ws, a):
         p.write_text(new_text)
         return f"Edited {path}{how}."
     if kind == "read":
+        path, rng = split_range(path)
         p = safe_path(ws, path)
         if not p.is_file():
             return f"No file {path}."
         if a.get("_numbered"):
-            return "\n".join(f"{i + 1:4d}  {ln}" for i, ln in enumerate(p.read_text().splitlines()))
+            lines = p.read_text().splitlines()
+            cap = a.get("_maxlines") or 0
+            if not rng and not cap:
+                return "\n".join(f"{i + 1:4d}  {ln}" for i, ln in enumerate(lines))
+            lo, hi = rng or (1, len(lines))
+            lo = min(max(lo, 1), max(len(lines), 1))
+            hi = min(max(hi, lo), len(lines))
+            if cap and hi - lo + 1 > cap:
+                hi = lo + cap - 1
+            body = "\n".join(f"{i + 1:4d}  {lines[i]}" for i in range(lo - 1, hi))
+            more = (f"\n(lines {lo}-{hi} of {len(lines)}; read {path}:{hi + 1}-{min(hi + cap, len(lines)) if cap else len(lines)} for more)"
+                    if hi < len(lines) or lo > 1 else "")
+            return body + more
         return tail(p.read_text(), 3000)
     if kind == "run":
         try:
@@ -309,12 +335,17 @@ def hidden_score(ws, task):
             "hidden_tail": tail(out, 600)}
 
 
+READ_LINES = 0   # --read-lines: most lines one numbered read shows (0: the whole file)
 KEEP_RECENT = 8  # messages at the end of the conversation that stay in full
 
 
-def compact(history):
+def compact(history, shorten_before=None):
     """Save context: older full copies of a file the agent rewrote become a note, and tool results
-    (test output, file reads) older than the last KEEP_RECENT messages are cut to their first lines."""
+    (test output, file reads) older than the last KEEP_RECENT messages are cut to their first lines.
+    shorten_before: cut the tool results before this index instead (budget mode keeps it fixed between
+    compactions, so the prompt only grows at the end and the server can reuse its cached prefix)."""
+    if shorten_before is None:
+        shorten_before = len(history) - KEEP_RECENT
     last_write = {}
     for i, m in enumerate(history):
         if m["role"] == "assistant" and m.get("_action", {}).get("action") == "write":
@@ -325,13 +356,69 @@ def compact(history):
         if a and a.get("action") == "write" and last_write.get(a["path"]) != i:
             short = dict(a, content=f"<{len(a['content'].splitlines())} lines, since replaced>")
             out.append({"role": "assistant", "content": json.dumps(short)})
-        elif (m["role"] == "user" and i >= 2 and i < len(history) - KEEP_RECENT
+        elif (m["role"] == "user" and i >= 2 and i < shorten_before
               and len(m["content"].splitlines()) > 4):
             lines = m["content"].splitlines()
             out.append({"role": "user", "content": "\n".join(lines[:3] + [f"<{len(lines) - 3} older lines dropped>"])})
         else:
             out.append({"role": m["role"], "content": m["content"]})
     return out
+
+
+class Budget:
+    """--ctx-budget: keep every prompt under `tokens` (counted by the server's own template and tokenizer) for
+    models whose context is small (27B on the 1060: ~5.9K). Compaction is sticky: when a prompt would not fit,
+    older results are shortened and, if that is not enough, the oldest steps are dropped, down to `target` of
+    the budget; then later steps only append, so a server that checkpoints at the last assistant header
+    re-processes just the newest reply and result each step instead of the whole prompt."""
+
+    def __init__(self, tokens, target=0.75, keep=4):
+        self.tokens, self.target, self.keep = tokens, target, keep
+
+    def count(self, msgs):
+        req = lambda path, body: post_to(path, body)
+        prompt = req("/apply-template", {"messages": msgs, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
+        return len(req("/tokenize", {"content": prompt, "add_special": False, "parse_special": True})["tokens"])
+
+    def view(self, history, rec):
+        st = rec.setdefault("_budget", {"cut": 2, "drop": 0})
+        msgs = self.render(history, st)
+        n = self.count(msgs)
+        if n <= self.tokens:
+            rec["budget_max"] = max(rec.get("budget_max", 0), n)
+            return msgs
+        rec["compactions"] = rec.get("compactions", 0) + 1
+        goal = int(self.tokens * self.target)
+        st["cut"] = max(st["cut"], len(history) - self.keep)
+        msgs = self.render(history, st); n = self.count(msgs)
+        # drop the oldest whole steps (assistant action + its result) until it fits, keeping the last two messages
+        while n > goal and 2 + 2 * (st["drop"] + 1) <= len(history) - 2:
+            st["drop"] += 1
+            msgs = self.render(history, st); n = self.count(msgs)
+        if n > goal:   # still too big: shorten everything but the newest result
+            st["cut"] = len(history) - 1
+            msgs = self.render(history, st); n = self.count(msgs)
+        rec["budget_max"] = max(rec.get("budget_max", 0), n)
+        return msgs
+
+    @staticmethod
+    def render(history, st):
+        msgs = compact(history, shorten_before=st["cut"])
+        d = st["drop"]
+        if d:
+            gone = [m["_action"]["action"] + (f" {m['_action'].get('path')}" if m["_action"].get("path") else "")
+                    for m in history[2:2 + 2 * d] if m.get("_action")]
+            note = (f"\n\n(Context is short: {d} earlier steps were removed ({', '.join(gone[-12:])}). "
+                    "The files hold all changes so far; read them again if you need to.)")
+            msgs = msgs[:1] + [dict(msgs[1], content=msgs[1]["content"] + note)] + msgs[2 + 2 * d:]
+        return msgs
+
+
+def post_to(path, body, timeout=120):
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
 
 
 TEST_SYSTEM = """You write unittest tests for a Python task, before anyone writes the code. Only the Python 3
@@ -361,13 +448,14 @@ Never repeat an action that just failed the same way."""
 
 
 def agent_loop(model, ws, history, rec, steps, label, locked_tests=False, stop_after_test_write=False):
+    budget = getattr(model, "budget", None)
     """Run up to `steps` actions. Returns how it ended: done, tests_written, steps, time or a server error."""
     for _ in range(steps):
         if time.time() > rec.get("deadline", float("inf")):
             return "time"
         rec["steps"] += 1
         try:
-            text, finish, tm = model(compact(history))
+            text, finish, tm = model(budget.view(history, rec) if budget else compact(history))
         except urllib.error.HTTPError as e:
             return f"server error {e.code}: {e.read()[:200]!r}"
         rec["gen_tokens"] += tm.get("predicted_n") or 0
@@ -384,7 +472,7 @@ def agent_loop(model, ws, history, rec, steps, label, locked_tests=False, stop_a
             continue
         rec["actions"].append(a["action"] + (f" {a['path']}" if a.get("path") else ""))
         if a["action"] == "read" and rec.get("numbered"):
-            a = dict(a, _numbered=True)
+            a = dict(a, _numbered=True, _maxlines=rec.get("read_lines") or 0)
         history.append({"role": "assistant", "content": json.dumps({k: v for k, v in a.items() if not k.startswith("_")}),
                         "_action": a})
         if a["action"] == "done" and not stop_after_test_write:
@@ -435,6 +523,7 @@ def run_task(model, task, max_steps, log, tests_first=False, max_task_s=None, gi
             for name, text in task["files"]().items():
                 (ws / name).write_text(text)
             rec["numbered"] = True
+            rec["read_lines"] = READ_LINES
             h = [{"role": "system", "content": EDIT_SYSTEM}, {"role": "user", "content": f"{task['spec']}\n\n{files_line(ws)}"}]
             rec["finished"] = agent_loop(model, ws, h, rec, max_steps, task["id"])
             transcripts.append(h)
@@ -462,6 +551,8 @@ def run_task(model, task, max_steps, log, tests_first=False, max_task_s=None, gi
             transcripts.append(h)
         rec["wall_s"] = round(time.time() - t0, 1)
         rec.pop("deadline", None)
+        if "_budget" in rec:
+            rec["budget_state"] = rec.pop("_budget")
         if rec.get("t_predicted_ms"):
             rec["gen_tok_s"] = round(rec["gen_tokens"] / rec["t_predicted_ms"] * 1000, 1)
         if rec.get("t_draft_n"):
@@ -495,10 +586,21 @@ def main():
     ap.add_argument("--server-args", default=" ".join(RT))
     ap.add_argument("--server-cmd", help="start this server instead of llama-server (e.g. our serve.py); "
                     "{model} and {port} are filled in; it must answer /health and /v1/chat/completions")
+    ap.add_argument("--ctx-budget", help="keep each prompt under this many tokens (sticky compaction, see Budget); "
+                    "'auto' = the server's n_ctx (GET /props) minus --max-tokens minus 64")
+    ap.add_argument("--read-lines", type=int, default=0, help="codebase tasks: a read shows at most this many lines and "
+                    "accepts a range (file.py:120-200); 0 = whole file (default)")
     ap.add_argument("--fake", action="store_true", help="scripted reference solutions, no model")
     ap.add_argument("--tests-first", action="store_true",
                     help="write the tests from the task first, then the code against locked tests")
     a = ap.parse_args()
+    global READ_LINES, EDIT_SYSTEM
+    if a.read_lines:
+        READ_LINES = a.read_lines
+        EDIT_SYSTEM = EDIT_SYSTEM.replace(
+            "- read: show the file `path` with line numbers.",
+            f"- read: show the file `path` with line numbers, at most {a.read_lines} lines at a time; `path` may end with a\n"
+            "  line range to read, e.g. \"json_constraint.py:120-200\".")
     tasks = [t for t in ALL_TASKS if (t["id"] in a.tasks if a.tasks else t in TASKS)]
     if a.tasks:  # keep the order given on the command line
         tasks.sort(key=lambda t: a.tasks.index(t["id"]))
@@ -523,8 +625,22 @@ def main():
             recs = []
             try:
                 load_s = wait_ready(proc) if proc else 0
+                budget = None
+                if a.ctx_budget and not a.fake:
+                    n_ctx = None
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/props", timeout=10) as r:
+                            n_ctx = json.loads(r.read()).get("n_ctx")
+                    except Exception as e:   # noqa: BLE001
+                        print(f"[{tag}] /props failed: {e}", flush=True)
+                    bt = (int(n_ctx) - a.max_tokens - 64) if a.ctx_budget == "auto" else int(a.ctx_budget)
+                    if n_ctx and bt + a.max_tokens > int(n_ctx):
+                        bt = int(n_ctx) - a.max_tokens - 64
+                    budget = Budget(bt)
+                    print(f"[{tag}] server context {n_ctx}, prompt budget {bt} tokens, replies up to {a.max_tokens}", flush=True)
                 for task in tasks:
                     model = FakeModel(task, a.tests_first and not a.given_tests, given=a.given_tests) if a.fake else ServerModel(a.think, a.max_tokens, EDIT_SCHEMA if task.get("files") else ACTION_SCHEMA)
+                    model.budget = budget if not a.fake else None
                     print(f"[{tag}] {task['id']}", flush=True)
                     rec = run_task(model, task, a.max_steps, log, a.tests_first, a.max_task_s, a.given_tests)
                     rec["model"] = tag
@@ -565,6 +681,11 @@ def main():
                                        sum(r.get("t_draft_n", 0) for r in recs), 3)
                                  if sum(r.get("t_draft_n", 0) for r in recs) else None),
                 "load_s": round(load_s, 1), "wall_s": round(time.time() - t0, 1),
+                "ctx_budget": budget.tokens if budget else None,
+                "budget_max_prompt": max((r.get("budget_max", 0) for r in recs), default=0),
+                "compactions": sum(r.get("compactions", 0) for r in recs),
+                "prompt_tokens_processed": sum(r.get("t_prompt_n", 0) for r in recs),
+                "prompt_s": round(sum(r.get("t_prompt_ms", 0) for r in recs) / 1000, 1),
             }
             print(tag, json.dumps(summary[tag]), flush=True)
             (out / "summary.json").write_text(json.dumps(summary, indent=2))  # after each model

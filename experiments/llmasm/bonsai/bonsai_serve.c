@@ -1148,7 +1148,20 @@ int main(int argc, char **argv) {
     ck_bytes = (u64)NREC * (3ull * CC * 4 + (u64)NVH * 128 * 128 * 4);
     CK = calloc(NCK ? NCK : 1, sizeof(ck_t));
     nvp_vram_tag("checkpoints");
-    for (int i = 0; i < NCK; i++) CK[i].va = Z(ck_bytes);
+    // BONSAI_CK_HOST=1: checkpoints in pinned host RAM (GPU-mapped, copied by the same k_copy over PCIe) instead of
+    // VRAM, so the 27B can keep checkpoints (150 MiB each) without giving up ~2.3K positions of context per checkpoint
+    int ck_host = getenv("BONSAI_CK_HOST") && atoi(getenv("BONSAI_CK_HOST"));
+    for (int i = 0; i < NCK; i++) {
+        if (!ck_host) { CK[i].va = Z(ck_bytes); continue; }
+        u64 hsz = (ck_bytes + 0xfff) & ~0xfffull, hva = 0;
+        for (int tr = 0; tr < 4 && !hva; tr++) {   // like the pinned embedding: reclaim page cache and retry
+            hva = gpu_alloc(hsz, 1, 1, 0, 0, NULL);
+            if (!hva) { u64 z = hsz * (tr + 1); u8 *q = malloc(z); if (q) { for (u64 j = 0; j < z; j += 4096) q[j] = 1; free(q); } }
+        }
+        if (!hva) DIE("BONSAI_CK_HOST: pinned host memory for checkpoint %d (%llu MiB) unavailable", i, (unsigned long long)(hsz >> 20));
+        memset((void *)(uintptr_t)hva, 0, hsz); CK[i].va = hva;
+    }
+    if (NCK) printf("[serve] checkpoints: %d x %.0f MiB in %s\n", NCK, ck_bytes / 1048576.0, ck_host ? "pinned host RAM (BONSAI_CK_HOST)" : "VRAM");
     nvp_vram_tag("other");
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);

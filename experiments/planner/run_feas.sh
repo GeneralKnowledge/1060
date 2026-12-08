@@ -24,7 +24,7 @@ MODEL9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 FORK=${FORK:-$(ls -d $HOME/1060/backends/builds/prism-d7b289683/build/bin $HOME/1060/backends/builds/prism-d7b289683/bin 2>/dev/null | head -1)}
 SRC=${SRC:-$([ -f $HOME/1060/backends/src/prism-llama.cpp/CMakeLists.txt ] && echo $HOME/1060/backends/src/prism-llama.cpp)}
 CPUB=$HOME/1060/backends/builds/prism-cpu-native
-T27=${T27:-5}; CTX27=${CTX27:-4096}; GEN27=${GEN27:-160}; GUARD_MIB=${GUARD_MIB:-250}; BUILD_CPU=${BUILD_CPU:-1}
+T27=${T27:-5}; UB27=${UB27:-512}; CTX27=${CTX27:-4096}; GEN27=${GEN27:-160}; GUARD_MIB=${GUARD_MIB:-250}; BUILD_CPU=${BUILD_CPU:-1}
 PHASES=${PHASES:-"bench alone nine both relay"}
 P27=8097; P9=8098; U27=http://127.0.0.1:$P27; U9=http://127.0.0.1:$P9
 OUT="$HERE/feas_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"; J="$OUT/results.jsonl"; PH="$OUT/phase"
@@ -86,9 +86,9 @@ run27() { if [ -n "$GPUHIDE" ]; then CUDA_VISIBLE_DEVICES= "$@"; else "$@"; fi; 
 
 FAILS=0
 start27() {
-  stop27; echo "[$(ts)] starting 27B llama-server on CPU, -t $T27 -c $CTX27 (27B $(cached "$MODEL27") cached)"
+  stop27; echo "[$(ts)] starting 27B llama-server on CPU, -t $T27 -c $CTX27 -ub $UB27 (27B $(cached "$MODEL27") cached)"
   local t0=$(date +%s.%N)
-  run27 "$BIN/llama-server" -m "$MODEL27" -ngl 0 -t $T27 -c $CTX27 -np 1 --jinja --host 127.0.0.1 --port $P27 \
+  run27 "$BIN/llama-server" -m "$MODEL27" -ngl 0 -t $T27 -c $CTX27 -ub $UB27 -np 1 --jinja --host 127.0.0.1 --port $P27 \
         > "$OUT/server27_$(date +%H%M%S).log" 2>&1 & SP27=$!
   for i in $(seq 1 1200); do curl -sf $U27/health >/dev/null && break; kill -0 $SP27 2>/dev/null || break; sleep 0.5; done
   if curl -sf $U27/health >/dev/null; then

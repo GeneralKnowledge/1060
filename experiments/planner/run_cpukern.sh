@@ -44,12 +44,12 @@ for P in $PARTS; do case $P in
           for v in 1 0 1 0; do
             m0=$(awk '/^pgmajfault/{print $2}' /proc/vmstat)
             echo "-- GGML_PTQ1_GEMM=$v"
-            GGML_PTQ1_GEMM=$v timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 128 -n 16 -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
+            GGML_PTQ1_GEMM=$v timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 128 -n 16 -ub ${UB:-64} -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
             echo "   major faults during run: $(( $(awk '/^pgmajfault/{print $2}' /proc/vmstat) - m0 )); $(free -m | awk '/Mem:/{print "avail " $7 " MiB"}')"
           done ;;
   ramaudit) echo; echo "===== [$(ts)] H RAM audit: who uses memory, and the 27B with a smaller compute buffer"
           grep -E "MemTotal|MemFree|MemAvailable|^Cached|Buffers|AnonPages|Shmem:|SwapTotal|SwapFree|Mlocked" /proc/meminfo
-          echo "-- top processes by RSS (MiB)"; ps -eo rss,comm,args --sort=-rss | head -16 | awk 'NR==1{print; next}{printf "%6d %s\n", $1/1024, substr($0, index($0,$2), 110)}'
+          echo "-- top processes by RSS (MiB; names only, never command lines: they can hold tokens)"; ps -eo rss=,comm= --sort=-rss | head -15 | awk '{printf "%6d %s\n", $1/1024, $2}'
           echo "-- tmux sessions: $(tmux ls 2>/dev/null | cut -d: -f1 | tr '\n' ' ')"
           echo "-- per-token working set of the 27B (all but token_embd): ~5395 MiB"
           cat "$MODEL27" > /dev/null
@@ -91,7 +91,7 @@ PY
           done
           cmp -s "$OUT/same_0.txt" "$OUT/same_1.txt" && echo "SAME: identical text" || { echo "SAME: TEXT DIFFERS"; FAILS=$((FAILS + 1)); } ;;
   feas)   echo; echo "===== [$(ts)] E feasibility rerun with the patched build (-t 4, both + relay)"
-          FORK="$B/bin" BUILD_CPU=0 T27=4 PHASES="both relay" "$HERE/run_feas.sh" > /dev/null 2>&1
+          FORK="$B/bin" BUILD_CPU=0 UB27=${UB:-64} T27=4 PHASES="both relay" "$HERE/run_feas.sh" > /dev/null 2>&1
           d=$(ls -td "$HERE"/feas_runs/*/ | head -1); cat "$d/SUMMARY.md"
           grep -E "^(PLAN|RELAY|LOAD|RESULT|MEMORY)" "$d/run.log" | tail -30
           grep -q "RESULT: PASS" "$d/run.log" || FAILS=$((FAILS + 1)) ;;

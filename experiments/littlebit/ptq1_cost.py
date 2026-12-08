@@ -118,6 +118,7 @@ def main():
 
     cfgs = a.configs.split(",")
     tps, ids, meta = {c: [] for c in cfgs}, {c: {} for c in cfgs}, {}
+    pms = {c: [] for c in cfgs}   # prompt (prefill) ms per GEN
     # rounds alternate the configuration order (forward, reversed, ...) so clock / temperature drift over the run
     # does not favour whichever configuration runs first; one engine start per (round, configuration); the
     # profile and the split classification run in round 0 only
@@ -133,6 +134,7 @@ def main():
                 E.seq(t)
                 out, _, d = E.gen("G", a.ngen)
                 tps[cfg].append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
+                pms[cfg].append(d["prompt_ms"])
                 ids[cfg].setdefault(i, out)
                 if ids[cfg][i] != out:
                     print(f"  NOTE {cfg} round {r} prompt {i}: ids differ from round 0 (non-deterministic?)", flush=True)
@@ -169,6 +171,7 @@ def main():
         per_round = [round(statistics.median(tps[cfg][j:j + len(ptoks)]), 2) for j in range(0, len(tps[cfg]), len(ptoks))]
         res[cfg] = dict(cfg=cfg, model=os.path.basename(model), env=env, load_s=round(meta[cfg]["load_s"], 1),
                         tok_s=round(statistics.median(tps[cfg]), 2), tok_s_rounds=per_round, tok_s_all=[round(x, 2) for x in tps[cfg]],
+                        prompt_ms=round(statistics.median(pms[cfg]), 1),
                         pass_us=dec["us"] if dec else None, groups=groups,
                         kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids[cfg])
         emit(dict(kind="config", **{k: v for k, v in res[cfg].items() if k != "ids"}))
@@ -187,7 +190,7 @@ def main():
             same += f", = dyn on {exd}/{len(r['ids'])}" + ("" if exd == len(r["ids"]) else "  MISMATCH (expected bit-identical)")
             if not base:
                 rel = f"  {r['tok_s'] / res['dyn']['tok_s']:.3f}x dyn"
-        print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  pass {r['pass_us']} us GPU{same}")
+        print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  prompt {r['prompt_ms']} ms  pass {r['pass_us']} us GPU{same}")
     print("\n== GPU time per decode pass by group (us) ==")
     gnames = ["weights", "prep", "deltanet", "attention", "other"]
     print("  %-8s " % "" + " ".join(f"{g:>10s}" for g in gnames))

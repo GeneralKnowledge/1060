@@ -24,6 +24,11 @@
 #define PTQ1_MAXK (PTQ1_MAXG * 32 * 128)
 #define PTQ1_GW (40 * 33)              // shared words per group
 
+// x * 3 as shift + add (ISCADD): the compiler emits "x * 3" on sm_61 as two XMADs (16-bit multiplies), which made
+// up ~140 of the ~720 SASS instructions of k_ptq1d_r8 per block (cost run 2026-12-08, Q2_0 kernels have none)
+__device__ __forceinline__ uint32_t mul3(uint32_t x) {
+    uint32_t r; asm("{ .reg .u32 t; shl.b32 t, %1, 1; add.u32 %0, t, %1; }" : "=r"(r) : "r"(x)); return r;
+}
 __device__ __forceinline__ void ptq1_stage(uint32_t *sh, const int8_t *xq, const float2 *xf, int nb) {
     const uint32_t *xw = (const uint32_t *)xq;
     for (int i = threadIdx.x; i < nb * 32; i += blockDim.x) {
@@ -166,11 +171,6 @@ __device__ __forceinline__ void ptq1n_stage(uint32_t *sh, const int8_t *xq, cons
         o[36 + k] = __float_as_uint(f.y);
     }
     __syncthreads();
-}
-// x * 3 as shift + add (ISCADD): the compiler emits "x * 3" on sm_61 as two XMADs (16-bit multiplies), which made
-// up ~140 of the ~720 SASS instructions of k_ptq1d_r8 per block (cost run 2026-12-08, Q2_0 kernels have none)
-__device__ __forceinline__ uint32_t mul3(uint32_t x) {
-    uint32_t r; asm("{ .reg .u32 t; shl.b32 t, %1, 1; add.u32 %0, t, %1; }" : "=r"(r) : "r"(x)); return r;
 }
 // one 128-block against NC columns' staged activations (y0 = column 0's 40 words of this block, column c at
 // y0 + c * cw); o[c] = d_w * sum of column c (the arithmetic of ptq1_block per column)
@@ -409,7 +409,7 @@ __device__ __forceinline__ void ptq1_blockv(const uint32_t *wp, const uint32_t *
         uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = t * 16 + 4 * g;
@@ -422,7 +422,7 @@ __device__ __forceinline__ void ptq1_blockv(const uint32_t *wp, const uint32_t *
         uint32_t lo = __byte_perm(w[4 + g], 0, 0x4140), hi = __byte_perm(w[4 + g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             const int e = 80 + t * 8 + 4 * g;
@@ -434,8 +434,8 @@ __device__ __forceinline__ void ptq1_blockv(const uint32_t *wp, const uint32_t *
         uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
         #pragma unroll
         for (int t = 0; t < 4; t += 2) {
-            uint32_t a = v * 3; v = a & 0x00ff00ffu;
-            uint32_t b = v * 3; v = b & 0x00ff00ffu;
+            uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+            uint32_t b = mul3(v); v = b & 0x00ff00ffu;
             int q = (int)__byte_perm(a, b, 0x7531);
             #pragma unroll
             for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)YV(c, 30 + t / 2), s[c][3]);
@@ -591,7 +591,7 @@ __device__ __forceinline__ void ptq1_decode32(const uint32_t w[7], int q[32]) {
         uint32_t lo = __byte_perm(w[g], 0, 0x4140), hi = __byte_perm(w[g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             q[4 * t + g] = (int)__byte_perm(a, b, 0x7531);          // position t*16 + 4g -> word 4t + g
         }
@@ -601,7 +601,7 @@ __device__ __forceinline__ void ptq1_decode32(const uint32_t w[7], int q[32]) {
         uint32_t lo = __byte_perm(w[4 + g], 0, 0x4140), hi = __byte_perm(w[4 + g], 0, 0x4342);
         #pragma unroll
         for (int t = 0; t < 5; ++t) {
-            uint32_t a = lo * 3, b = hi * 3;
+            uint32_t a = mul3(lo), b = mul3(hi);
             lo = a & 0x00ff00ffu; hi = b & 0x00ff00ffu;
             q[20 + 2 * t + g] = (int)__byte_perm(a, b, 0x7531);     // position 80 + t*8 + 4g -> word 20 + 2t + g
         }
@@ -610,8 +610,8 @@ __device__ __forceinline__ void ptq1_decode32(const uint32_t w[7], int q[32]) {
         uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
         #pragma unroll
         for (int t = 0; t < 4; t += 2) {
-            uint32_t a = v * 3; v = a & 0x00ff00ffu;
-            uint32_t b = v * 3; v = b & 0x00ff00ffu;
+            uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+            uint32_t b = mul3(v); v = b & 0x00ff00ffu;
             q[30 + t / 2] = (int)__byte_perm(a, b, 0x7531);         // positions 120.. -> words 30, 31
         }
     }

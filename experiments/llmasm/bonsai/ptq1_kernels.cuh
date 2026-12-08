@@ -1281,3 +1281,153 @@ GEMV_PTQ1RT(k_ptq1rt1k1_set, 1, 1) GEMV_PTQ1RT(k_ptq1rt1k2_set, 1, 2) GEMV_PTQ1R
 GEMV_PTQ1RT(k_ptq1rt2k2_set, 2, 2) GEMV_PTQ1RT(k_ptq1rt2k4_set, 2, 4)
 GEMV_PTQ1RT(k_ptq1rt4k2_set, 4, 2) GEMV_PTQ1RT(k_ptq1rt4k4_set, 4, 4)
 GEMV_PTQ1RT(k_ptq1rt8k2_set, 8, 2) GEMV_PTQ1RT(k_ptq1rt8k4_set, 8, 4)
+
+// v2 (k_ptq1rs*): same exact order as k_ptq1rt*, but the activations of the current 32-block chunk are staged in shared
+// memory (broadcast LDS instead of uniform global loads) and each warp class keeps its M = 32 / KS leaf sums in registers
+// (chunk-outer: leaf l adds blocks l, l+32, l+64 in increasing order as the reference does); the class tree over its
+// leaves (pairs m, m + M/2 first = lanes l, l^16) and the class merge run at the end. Staging: column c, block l of the
+// chunk at (c * 32 + l) * 40 words: 32 activation words, then 4 x {d, d*sum q}.
+template <int NC>
+__device__ __forceinline__ void ptq1rs_block(const uint32_t *wt, const uint32_t *sx, float *o) {
+    uint32_t w[7];
+    #pragma unroll
+    for (int j = 0; j < 7; ++j) w[j] = __ldg(wt + j * 32);
+    int s[NC][4];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) { s[c][0] = 0; s[c][1] = 0; s[c][2] = 0; s[c][3] = 0; }
+    uint32_t lo[6], hi[6];
+    #pragma unroll
+    for (int g = 0; g < 6; ++g) { lo[g] = __byte_perm(w[g], 0, 0x4140); hi[g] = __byte_perm(w[g], 0, 0x4342); }
+    #pragma unroll
+    for (int t = 0; t < 5; ++t) {
+        uint4 xv[NC];
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) xv[c] = ((const uint4 *)(sx + c * 32 * 40))[t];
+        #pragma unroll
+        for (int g = 0; g < 4; ++g) {
+            uint32_t a = mul3(lo[g]), bb = mul3(hi[g]);
+            lo[g] = a & 0x00ff00ffu; hi[g] = bb & 0x00ff00ffu;
+            int q = (int)__byte_perm(a, bb, 0x7531);
+            const int e = t * 16 + 4 * g;
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)u4c(xv[c], g), s[c][e >> 5]);
+        }
+    }
+    #pragma unroll
+    for (int tp = 0; tp < 3; ++tp) {
+        uint4 xv[NC];
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) xv[c] = ((const uint4 *)(sx + c * 32 * 40))[5 + tp];
+        #pragma unroll
+        for (int h = 0; h < 2; ++h) {
+            const int t = 2 * tp + h;
+            if (t < 5) {
+                #pragma unroll
+                for (int g = 0; g < 2; ++g) {
+                    uint32_t a = mul3(lo[4 + g]), bb = mul3(hi[4 + g]);
+                    lo[4 + g] = a & 0x00ff00ffu; hi[4 + g] = bb & 0x00ff00ffu;
+                    int q = (int)__byte_perm(a, bb, 0x7531);
+                    const int e = 80 + t * 8 + 4 * g;
+                    #pragma unroll
+                    for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)u4c(xv[c], 2 * h + g), s[c][e >> 5]);
+                }
+            }
+        }
+        if (tp == 2) {
+            uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
+            #pragma unroll
+            for (int t = 0; t < 4; t += 2) {
+                uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+                uint32_t bb = mul3(v); v = bb & 0x00ff00ffu;
+                int q = (int)__byte_perm(a, bb, 0x7531);
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)u4c(xv[c], 2 + t / 2), s[c][3]);
+            }
+        }
+    }
+    float dw = __half2float(__ushort_as_half((unsigned short)(w[6] >> 16)));
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) {
+        const float4 f01 = ((const float4 *)(sx + c * 32 * 40 + 32))[0], f23 = ((const float4 *)(sx + c * 32 * 40 + 32))[1];
+        const float fd[4] = {f01.x, f01.z, f23.x, f23.z}, fs[4] = {f01.y, f01.w, f23.y, f23.w};
+        float acc = 0.f;
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) acc += fd[k] * (float)s[c][k] - fs[k];
+        o[c] = dw * acc;
+    }
+}
+template <int NC, int KS>
+__device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+    constexpr int M = 32 / KS, G = 8 / KS;
+    __shared__ __align__(16) uint32_t S[NC * 32 * 40];
+    __shared__ float red[KS > 1 ? KS * G * 32 * NC : 1];
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, g = warp / KS, cls = warp % KS;
+    const int nb = K >> 7, nj = nb >> 5;
+    const int tile = blockIdx.x * G + g, row = tile * 32 + lane;
+    const bool live = tile * 32 < rows;
+    const uint32_t *xw = (const uint32_t *)xq;
+    const uint32_t *wt = W + (size_t)(live ? tile : 0) * nb * 7 * 32 + lane;
+    float A[M][NC];
+    #pragma unroll
+    for (int m = 0; m < M; ++m)
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) A[m][c] = 0.f;
+    for (int j = 0; j < nj; ++j) {
+        if (j) __syncthreads();
+        for (int i = threadIdx.x; i < NC * 32 * 8; i += blockDim.x) {   // uint4 units: column c, block l, quarter q of 32 words
+            const int c = i >> 8, l = (i >> 3) & 31, q = i & 7;
+            ((uint4 *)S)[(c * 32 + l) * 10 + q] = __ldg((const uint4 *)(xw + (size_t)c * nb * 32 + (size_t)(32 * j + l) * 32) + q);
+        }
+        for (int i = threadIdx.x; i < NC * 32 * 2; i += blockDim.x) {   // float4 = 2 x {d, d*sum}
+            const int c = i >> 6, l = (i >> 1) & 31, q = i & 1;
+            ((float4 *)S)[(c * 32 + l) * 10 + 8 + q] = __ldg((const float4 *)(xf + (size_t)c * nb * 4 + (size_t)(32 * j + l) * 4) + q);
+        }
+        __syncthreads();
+        if (live) {
+            #pragma unroll
+            for (int m = 0; m < M; ++m) {
+                const int l = cls + KS * m;
+                float v[NC];
+                ptq1rs_block<NC>(wt + (size_t)(32 * j + l) * 7 * 32, S + l * 40, v);
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) A[m][c] += v[c];
+            }
+        }
+    }
+    // class tree over leaves m (lane bit 4 = top bit of m pairs first)
+    #pragma unroll
+    for (int h = M / 2; h >= 1; h >>= 1)
+        #pragma unroll
+        for (int m = 0; m < h; ++m)
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) A[m][c] = A[m][c] + A[m + h][c];
+    if (KS == 1) {
+        if (live && row < rows) {
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) y[(size_t)c * rows + row] = A[0][c];
+        }
+    } else {
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) red[(cls * G * 32 + g * 32 + lane) * NC + c] = A[0][c];
+        __syncthreads();
+        if (cls == 0 && live && row < rows) {
+            #define RTT(k) red[(((k) % KS) * G * 32 + g * 32 + lane) * NC + c]
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) {
+                float r;
+                if (KS == 2) r = RTT(0) + RTT(1);
+                else if (KS == 4) r = (RTT(0) + RTT(2)) + (RTT(1) + RTT(3));
+                else r = ((RTT(0) + RTT(4)) + (RTT(2) + RTT(6))) + ((RTT(1) + RTT(5)) + (RTT(3) + RTT(7)));
+                y[(size_t)c * rows + row] = r;
+            }
+            #undef RTT
+        }
+    }
+}
+#define GEMV_PTQ1RS(NAME, NC, KS) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1rs<NC, KS>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1RS(k_ptq1rs1k4_set, 1, 4) GEMV_PTQ1RS(k_ptq1rs1k8_set, 1, 8)
+GEMV_PTQ1RS(k_ptq1rs2k4_set, 2, 4) GEMV_PTQ1RS(k_ptq1rs2k8_set, 2, 8)
+GEMV_PTQ1RS(k_ptq1rs4k4_set, 4, 4)   // (4 columns x KS 8 spilled 16 bytes with ptxas 12.6: left out)
+GEMV_PTQ1RS(k_ptq1rs8k8_set, 8, 8)

@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
             gpu_read(yr + (u64)c * rows, Y, (rows * 4 + 15) & ~15ull);
         }
         // kernel list per width
-        wk_t kv[40]; int nk = 0;
+        wk_t kv[48]; int nk = 0;
         #define ADD(NM, W_, EX, TL, GM, GX, SH) do { if (has_kernel(NM)) { wk_t *k_ = &kv[nk++]; snprintf(k_->name, sizeof k_->name, "%s", NM); \
             k_->W = W_; k_->exact = EX; k_->tiled = TL; k_->gemm = GM; k_->gx = GX; k_->shb = SH; } } while (0)
         ADD("k_ptq1d_r8", 1, 1, 0, 0, (u32)((rows + 63) / 64), 4 * cw);
@@ -111,10 +111,14 @@ int main(int argc, char **argv) {
         ADD("k_ptq1rt1k1_set", 1, 1, 1, 0, (u32)((rows + 255) / 256), 0);
         ADD("k_ptq1rt1k2_set", 1, 1, 1, 0, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1rt1k4_set", 1, 1, 1, 0, (u32)((rows + 63) / 64), 0);
+        ADD("k_ptq1rs1k4_set", 1, 1, 1, 0, (u32)((rows + 63) / 64), 0);
+        ADD("k_ptq1rs1k8_set", 1, 1, 1, 0, (u32)((rows + 31) / 32), 0);
         if (8 * cw <= 49152) ADD("k_ptq1c2_set", 2, 1, 0, 0, (u32)((rows + 31) / 32), 8 * cw);
         if (8 * 44 * nb <= 49152) ADD("k_ptq1vc2_set", 2, 1, 0, 0, (u32)((rows + 31) / 32), (u32)(8 * 44 * nb));
         ADD("k_ptq1rt2k2_set", 2, 1, 1, 0, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1rt2k4_set", 2, 1, 1, 0, (u32)((rows + 63) / 64), 0);
+        ADD("k_ptq1rs2k4_set", 2, 1, 1, 0, (u32)((rows + 63) / 64), 0);
+        ADD("k_ptq1rs2k8_set", 2, 1, 1, 0, (u32)((rows + 31) / 32), 0);
         for (int w = 3; w <= 4; w++) {
             char nm[40];
             if (4ull * w * 44 * nb <= 49152) { snprintf(nm, sizeof nm, "k_ptq1vc%d_set", w); ADD(nm, w, 1, 0, 0, (u32)((rows + 31) / 32), (u32)(4 * w * 44 * nb)); }
@@ -123,13 +127,15 @@ int main(int argc, char **argv) {
         }
         ADD("k_ptq1rt4k2_set", 4, 1, 1, 0, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1rt4k4_set", 4, 1, 1, 0, (u32)((rows + 63) / 64), 0);
+        ADD("k_ptq1rs4k4_set", 4, 1, 1, 0, (u32)((rows + 63) / 64), 0);
         ADD("k_ptq1g8w4_set", 2, 0, 0, 1, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1g8w4_set", 4, 0, 0, 1, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1g8w4_set", 8, 0, 0, 1, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1h16r2w4_set", 8, 0, 0, 1, (u32)((rows + 255) / 256), 0);
         ADD("k_ptq1rt8k2_set", 8, 1, 1, 0, (u32)((rows + 127) / 128), 0);
         ADD("k_ptq1rt8k4_set", 8, 1, 1, 0, (u32)((rows + 63) / 64), 0);
-        u64 nd[40]; double rd[40], tm[40][16];
+        ADD("k_ptq1rs8k8_set", 8, 1, 1, 0, (u32)((rows + 31) / 32), 0);
+        u64 nd[48]; double rd[48], tm[48][16];
         for (int v = 0; v < nk; v++) {
             params_t p = {0}; P_u64(&p, kv[v].tiled ? WT : WA); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
             if (kv[v].gemm) P_u32(&p, (u32)kv[v].W);
@@ -151,7 +157,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < reps; i++) launch(kv[v].name, kv[v].gx, kv[v].shb, &p);
             double ts = now_s(); run_now(60.0); tm[v][r] = (now_s() - ts) / reps;
         }
-        double med[40];
+        double med[48];
         for (int v = 0; v < nk; v++) { qsort(tm[v], rounds, sizeof(double), cmpd); med[v] = tm[v][rounds / 2]; }
         double mb = nblk * 28.0 / 1e6;
         printf("\n%-24s %llu rows x K %llu (%.1f MB). Reference per column: k_ptq1d_r8 alone = %.1f us\n", t->name,

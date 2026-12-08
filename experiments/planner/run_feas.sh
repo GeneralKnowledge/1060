@@ -22,7 +22,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; BON="$HERE/../llmasm/bonsai"
 MODEL27=${MODEL27:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
 MODEL9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 FORK=${FORK:-$(ls -d $HOME/1060/backends/builds/prism-d7b289683/build/bin $HOME/1060/backends/builds/prism-d7b289683/bin 2>/dev/null | head -1)}
-SRC=${SRC:-$(cd "$FORK/../.." 2>/dev/null && [ -f CMakeLists.txt ] && pwd || (cd "$FORK/.." 2>/dev/null && [ -f CMakeLists.txt ] && pwd))}
+SRC=${SRC:-$([ -f $HOME/1060/backends/src/prism-llama.cpp/CMakeLists.txt ] && echo $HOME/1060/backends/src/prism-llama.cpp)}
 CPUB=$HOME/1060/backends/builds/prism-cpu-native
 T27=${T27:-5}; CTX27=${CTX27:-4096}; GEN27=${GEN27:-160}; GUARD_MIB=${GUARD_MIB:-250}; BUILD_CPU=${BUILD_CPU:-1}
 PHASES=${PHASES:-"bench alone nine both relay"}

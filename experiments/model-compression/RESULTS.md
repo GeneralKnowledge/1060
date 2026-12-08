@@ -1,0 +1,121 @@
+# Results: how much of TinyStories-33M's stored information is necessary?
+
+Status 2026-12-08. Everything below is measured on cloud CPU with the numpy engine (`tsmodel.py`). Final
+numbers are on held-out TinyStories validation text: 32 x 512 = 16,352 tokens, plus 20 greedy stories of
+48 tokens. Allocations were chosen on a separate calibration split of 4 x 512 tokens. Full tables are in
+`results/tinystories-33m/REPORT.md`. TinyStories-8M is in progress.
+
+Reference: the fp32 checkpoint, PPL 3.566. The "33M" label counts the non-vocabulary parameters (29.9M). The
+tied vocabulary matrix adds 38.6M more, so the model holds 68.5M weights, and **56% of them are the
+embedding**.
+
+## 1. Lossless: very little
+
+| finding | measured |
+|---|---|
+| Entropy coding of the fp32 weights (byte-shuffled + zstd, round trip verified) | 32 -> **27.15 bits/weight** (15% smaller) |
+| Weights exactly representable in fp16 / bf16 | **0%** for every tensor |
+| Exact low rank | none: every matrix has full numerical rank at fp32 tolerance (q/k: 767 of 768) |
+| Low-rank predictor + exact residual | **worse** than coding W alone at every rank tried (r=48: 29-30 bits vs 27.2) |
+| Duplicated or derivable data in the file | 16.8 MB of attention-mask buffers, regenerated bit-exactly from the config |
+| Attention gauge symmetry (exactly equivalent rewrite) | 0.43% of the weights need not be stored; compact file reloads **bit-exact**, logits bit-exact, direct execution (identity part as a gather) KL 1e-6, 20/20 stories identical |
+| MLP neuron order (permutation symmetry) | 15 KiB in total: negligible |
+
+Conclusion: trained fp32 weights are close to incompressible noise in their low mantissa bits. Bit-exact
+storage cannot get far below ~27 bits per weight. The real redundancy is in *precision the function does
+not need*, which only a lossy method can remove.
+
+## 2. Structure: only low-rank, and only weakly
+
+Energy captured at 1/16 of the dense parameter count, real matrix vs the same values shuffled (`structure.py`):
+
+| matrix | low-rank | Kronecker | block dictionary | Toeplitz | block-circulant 32 | tensor train r16 |
+|---|---|---|---|---|---|---|
+| embedding wte | **0.28** / 0.08 | **0.22** / 0.11 | **0.17** / 0.06 | 0.00 / 0.00 | 0.03 / 0.03 | - |
+| positions wpe | **0.57** / 0.11 | **0.44** / 0.11 | **0.45** / 0.08 | 0.00 / 0.00 | 0.03 / 0.03 | **0.46** / 0.04 |
+| attention k_proj (typical) | 0.23-0.26 / 0.11 | 0.12-0.13 / 0.11 | 0.10 / 0.09 | 0.00 | 0.03 / 0.03 | 0.07 / 0.05 |
+| attention q/v/out | 0.11-0.20 / 0.11 | ~chance | ~chance | 0.00 | chance | ~chance |
+| MLP c_fc / c_proj | 0.19-0.24 / 0.10, 0.12-0.16 / 0.10 | ~chance | ~chance | 0.00 | chance | ~chance |
+| Bonsai-9B (7 matrices, DeltaNet + attention) | 0.14-0.23 / 0.10-0.11 | chance | chance | 0.00 | chance | - |
+
+- Toeplitz and circulant structure is absent everywhere. That includes TinyStories, which has no Hadamard
+  rotation, so the absence is not just an artefact of Bonsai's rotations.
+- The transformer blocks hold almost nothing beyond weak low-rank structure (keys most, value/out least).
+- The embedding and especially the position table are genuinely structured: low-rank, Kronecker and
+  block-dictionary fits all clearly beat the shuffled control.
+- So "structured + residual" can only build on low-rank in the blocks. Post-training, a LittleBit-0.55 +
+  ternary-residual hybrid at 2.3 bpw (PPL 84) beats plain 2.5-bpw RTN (PPL 120) and ternary at 1.75 (PPL 666).
+  The structured part helps the residual, but every one of these is unusable without training.
+
+## 3. Lossy, controlled
+
+Uniform formats, whole model (embedding included):
+
+| format | MB | PPL | KL | top-1 agree | stories identical |
+|---|---:|---:|---:|---:|---:|
+| fp32 file | 291 (274 weights) | 3.566 | 0 | 1 | 20/20 |
+| fp16 | 137 | 3.566 | 0.0000 | 1.000 | 20/20 |
+| int8 per row | 68.8 | 3.569 | 0.0009 | 0.986 | 12/20 |
+| Q4_0 (4.5 bpw) | 38.7 | 3.814 | 0.087 | 0.873 | 0/20 |
+| 3-bit (3.5 bpw) | 30.1 | 5.77 | 0.52 | 0.708 | 0/20 |
+| 2-bit (2.5 bpw) | 21.5 | 435 | 4.9 | 0.148 | 0/20 |
+| ternary PTQ1_0 layout (1.75 bpw) | 15.1 | 895 | 5.6 | 0.095 | 0/20 |
+| LittleBit 0.55 (post-training) | 4.7 | 2288 | 6.7 | 0.042 | 0/20 |
+
+Post-training ternary and LittleBit destroy the model, as expected. Bonsai is ternary only because it was
+*trained* ternary, and LittleBit needs quantisation-aware training. These rows are the "no training" floor.
+
+**The embedding tolerates far more than the blocks** (KL when only that part is compressed):
+
+| format | embedding only | blocks only |
+|---|---:|---:|
+| Q4_0 | 0.013 | 0.071 |
+| 3-bit | 0.066 | 0.41 |
+| 2-bit | 0.41 | 3.6 |
+| ternary | 0.60 | 5.3 |
+
+**Vocabulary:** only 18,313 of the 50,257 tokens occur in 100 MB of training text. The reference model puts
+1.2e-4 of its probability on all the others combined, and 1 of 16,352 eval tokens falls outside. Dropping
+those rows removes 64% of the embedding (25M weights, 36% of the model) almost for free. The vocab-trim rows
+of the ladder are queued.
+
+## 4. Sensitivity-guided mixed precision
+
+Per-matrix map (each matrix compressed alone, 8 formats, calibration split), then a budgeted allocation
+(Lagrangian + greedy fill). Each allocation was validated as a complete model on held-out text:
+
+| budget (bpw) | mixed PPL | uniform PPL | mixed KL | uniform KL |
+|---:|---:|---:|---:|---:|
+| 2.5 | **8.38** | 435 | **1.00** | 4.90 |
+| 3.0 | 6.09 | - | 0.68 | - |
+| 3.5 | **5.32** | 5.77 | **0.46** | 0.52 |
+| 4.0 | 3.92 | - | 0.12 | - |
+| 4.5 | 3.80 | 3.81 | **0.076** | 0.087 |
+| 5.5 | 3.63 | **3.61** | **0.016** | 0.022 |
+
+- The win is large where uniform compression collapses (2.5 bpw: PPL 8 vs 435) and small at 4.5+ bpw.
+- Every allocation squeezes the embedding hardest (ternary or 2-3 bit) and spends the saved bits on attention
+  (q5/q6/int8). The MLP stays at the budget's middle format.
+- The sum of single-matrix KLs predicts the full-model KL well at small errors (0.072 vs 0.076) and
+  underestimates it at large errors (0.88 vs 1.00). Interactions matter most when compression is aggressive,
+  which is the regime where validating the complete model is essential.
+- At 5.5 bpw the mixed model has the better KL but a slightly worse PPL than uniform: the calibration proxy
+  (KL) is not the same as the target.
+
+## What this says about the question
+
+For this model, almost nothing can be removed losslessly. That holds even for "exact" structure: no exact low
+rank, no exact half precision, and only tiny symmetries. Nearly all of the removable information is
+**precision the function doesn't use**, and it is spread very unevenly: the vocabulary matrix (unused tokens,
+low-rank and dictionary structure) can lose far more than the blocks, and attention needs more than the MLP.
+Going below ~3 bits per weight without training is not possible with any structure found here. That regime
+belongs to trained formats (Bonsai's ternary, LittleBit QAT).
+
+## Next
+
+1. TinyStories-8M: same ladder, to see whether the pattern holds at a smaller width (running).
+2. Vocab trim combined with the mixed allocation (the biggest remaining lever for small models; also
+   relevant to Bonsai, whose 248K-token embedding + output head are ~22% of the 9B).
+3. Sensitivity map on Bonsai-9B (DeltaNet vs attention separately), in the "below ternary" direction.
+4. A GPU kernel only for a representation that earns it. The current candidate is low-rank + residual for
+   the embedding/output head, which has real structure and dominates small models.

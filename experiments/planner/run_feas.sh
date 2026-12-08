@@ -122,13 +122,13 @@ for P in $PHASES; do case $P in
          echo "27B page cache after the 9B load: $(cached "$MODEL27")"
          python3 "$HERE/feas_probe.py" load --url $U9 --out "$J" --label 9b-alone-27b-idle --conc 4 --seconds 45 || FAILS=$((FAILS + 1)) ;;
   both)  phase 5-both
-         { [ -n "$SP27" ] || start27; } && { [ -n "$SP9" ] || start9; } || continue
+         { [ -n "$SP9" ] || start9; } && { [ -n "$SP27" ] || start27; } || continue   # 9B first: its file read evicts the 27B pages
          python3 "$HERE/feas_probe.py" load --url $U9 --out "$J" --label 9b-while-27b-decodes --conc 4 --seconds 110 &
          LP=$!; sleep 2
          python3 "$HERE/feas_probe.py" plan --url $U27 --out "$J" --label 27b-while-9b-x4 --gen 128 --grammar || FAILS=$((FAILS + 1))
          wait $LP || FAILS=$((FAILS + 1)) ;;
   relay) phase 6-relay
-         { [ -n "$SP27" ] || start27; } && { [ -n "$SP9" ] || start9; } || continue
+         { [ -n "$SP9" ] || start9; } && { [ -n "$SP27" ] || start27; } || continue   # 9B first: its file read evicts the 27B pages
          python3 "$HERE/feas_probe.py" plan --url $U27 --out "$J" --label 27b-relay-to-9b --gen $GEN27 --grammar --relay-url $U9 || FAILS=$((FAILS + 1)) ;;
 esac; done
 phase 7-end

@@ -356,11 +356,12 @@ static void mt_accept(int gemm) {
 }
 // PTQ1_0 mat-vec of w <= 4 columns: the 1- and 2-column kernels are bit-identical per column (k_ptq1d / k_ptq1vc2); so an
 // agent's ids do not depend on how many agents run, widths 3-4 use kernels with the same per-column arithmetic.
-// BONSAI_AGENT_PTQ1_PAIRS=1 (default): one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
+// BONSAI_AGENT_PTQ1_PAIRS=0 (default since 2026-12-08: the T <= 8 GEMM, ~96 vs 74 tok/s at 4 agents; wide_split_probe
+// found the same split classes either way, widths 2-3 near-ties, one borderline zh split at width 4 in both); =1: one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
 // else column pairs (2 + 1 / 2 + 2 launches of vc2 / d, weights read twice); 3 = k_ptq1vp3 / vp4 phased staging there
 // (NOT exact on the laptop, kept for study); 2 = pairs everywhere; 0 = the T <= 8
 // GEMM k_ptq1g8w4 (other float order: splits vs alone)
-static int MA_PTQ1_PAIRS = 1;
+static int MA_PTQ1_PAIRS = 0;
 static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {
     if (m.type != PTQ1_TYPE || w <= 2 || !MA_PTQ1_PAIRS) { gemvc(kind, m, y, w); return; }
     int add = !strcmp(kind, "add");
@@ -887,7 +888,7 @@ static int ma_main(void) {
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
     if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
     MA_RING = 1;
-    MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 1);
+    MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 0);   // default 0 (user card 2026-12-08 18:49Z + split probe 18:52Z: the exact kernels split as often, so the faster GEMM)
     if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;

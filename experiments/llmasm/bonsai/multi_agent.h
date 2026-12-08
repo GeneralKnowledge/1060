@@ -357,19 +357,21 @@ static void mt_accept(int gemm) {
 // PTQ1_0 mat-vec of w <= 4 columns: the 1- and 2-column kernels are bit-identical per column (k_ptq1d / k_ptq1vc2); so an
 // agent's ids do not depend on how many agents run, widths 3-4 use kernels with the same per-column arithmetic.
 // BONSAI_AGENT_PTQ1_PAIRS=1 (default): one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
-// else k_ptq1vp3 / vp4 (phased staging); 2 = column pairs (2 + 1 / 2 + 2 launches, weights read twice); 0 = the T <= 8
+// else column pairs (2 + 1 / 2 + 2 launches of vc2 / d, weights read twice); 3 = k_ptq1vp3 / vp4 phased staging there
+// (NOT exact on the laptop, kept for study); 2 = pairs everywhere; 0 = the T <= 8
 // GEMM k_ptq1g8w4 (other float order: splits vs alone)
 static int MA_PTQ1_PAIRS = 1;
 static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {
     if (m.type != PTQ1_TYPE || w <= 2 || !MA_PTQ1_PAIRS) { gemvc(kind, m, y, w); return; }
     int add = !strcmp(kind, "add");
     if (!add && strcmp(kind, "set")) DIE("PTQ1_0 column pairs: kind %s", kind);
-    if (MA_PTQ1_PAIRS == 1 && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
+    if ((MA_PTQ1_PAIRS == 1 || MA_PTQ1_PAIRS == 3) && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
         params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
         LA(w == 3 ? (add ? "k_ptq1vc3_add" : "k_ptq1vc3_set") : (add ? "k_ptq1vc4_add" : "k_ptq1vc4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * (m.K / 128), &p);
         return;
     }
-    if (MA_PTQ1_PAIRS == 1) {   // staging too large (9B ffn_down): phased staging k_ptq1vp3 / vp4, same per-column arithmetic
+    if (MA_PTQ1_PAIRS == 3) {   // staging too large (9B ffn_down): phased staging k_ptq1vp3 / vp4 (opt-in: the 18:4xZ laptop run
+        // split like the GEMM, 11/22 vs 15/22 with pairs, at the same speed; same block order, so likely FMA contraction)
         u32 nb = m.K / 128, mx = 49152 / (4 * w * 44), ph = (nb + mx - 1) / mx, nbp = (nb + ph - 1) / ph;   // = PTQ1VP_NBP
         params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
         LA(w == 3 ? (add ? "k_ptq1vp3_add" : "k_ptq1vp3_set") : (add ? "k_ptq1vp4_add" : "k_ptq1vp4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * nbp, &p);

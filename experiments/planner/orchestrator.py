@@ -30,7 +30,7 @@ TASKS = {t["id"]: t for t in CODEBASE_TASKS}
 GBNF = r'''
 root    ::= event+
 event   ::= "{\"ev\":\"" evtype "\",\"id\":\"" id "\"" deps? cancel? to? ",\"text\":\"" text "\"}\n"
-evtype  ::= "PLAN" | "HYPOTHESIS" | "TASK" | "VERIFY" | "REVISE" | "WAIT" | "COMPLETE"
+evtype  ::= "PLAN" | "HYPOTHESIS" | "TASK" | "VERIFY" | "READ" | "REVISE" | "WAIT" | "COMPLETE"
 deps    ::= ",\"after\":[" ( "\"" id "\"" ( ",\"" id "\"" )* )? "]"
 cancel  ::= ",\"cancel\":[" "\"" id "\"" ( ",\"" id "\"" )* "]"
 to      ::= ",\"to\":\"" ( "coder" | "tool" | "verifier" ) "\""
@@ -42,17 +42,20 @@ PLANNER_SYSTEM = """You are the senior engineer and planner of a coding team. Fa
 - tool: reads code and runs things, reports findings (changes are discarded)
 - coder: edits the code in its own copy; its change is merged only if the existing tests pass
 - verifier: independently checks a claim or a merged change by writing and running tests (changes discarded)
-You do not see the code yourself; workers report EVIDENCE to you between your turns. Write ONLY JSON lines, one event per line:
+You get an outline of the code (classes, functions, line numbers), not the code: reading code is slow for you, and the
+workers read it. Workers report EVIDENCE to you between your turns. Write ONLY JSON lines, one event per line:
 {"ev":"PLAN","id":"p1","text":"<goal>"}
 {"ev":"TASK","id":"t1","to":"tool","text":"<one concrete job, name files and functions>"}
 {"ev":"TASK","id":"t2","after":["t1"],"to":"coder","text":"<exact change to make>"}
 {"ev":"VERIFY","id":"v1","after":["t2"],"to":"verifier","text":"<what to test>"}
 {"ev":"HYPOTHESIS","id":"h1","text":"<explanation>"}
+{"ev":"READ","id":"r1","text":"<file> <function or Class.method>"}  (rare: shows you up to 40 lines; costs you minutes)
 {"ev":"REVISE","id":"r1","cancel":["t2"],"text":"<why>"}
 {"ev":"WAIT","id":"w1","text":"<what evidence you need>"}
 {"ev":"COMPLETE","id":"c1","text":"<why the goal is met>"}
 Rules: line 1 is the PLAN, line 2 a TASK that can start now. Keep tasks small and concrete; split big changes into several coder tasks.
-Use WAIT when you need evidence before deciding. Write COMPLETE only after a merged change passed a VERIFY."""
+Do not wait for verbatim code: once you know which functions change, give a coder TASK at once. Use WAIT only while
+workers are running. Write COMPLETE only after a merged change passed a VERIFY."""
 
 ROLE_NOTE = {
     "tool": "You are the TOOL agent: investigate (read, run, test) and report facts. Do not change files; your copy is thrown away.",
@@ -63,7 +66,7 @@ ROLE_NOTE = {
 }
 
 REPORT_SCHEMA = {"type": "object",
-                 "properties": {"kind": {"enum": ["fact", "done", "error", "question"]}, "text": {"type": "string", "maxLength": 400}},
+                 "properties": {"kind": {"enum": ["fact", "done", "error", "question"]}, "text": {"type": "string", "maxLength": 700}},
                  "required": ["kind", "text"]}
 
 
@@ -121,6 +124,51 @@ class Project:
                 (self.ws / n).write_text(t)
             self.merges += 1
         return "merged", diff
+
+
+def outline(files):
+    """Classes and functions with line ranges: what the planner gets instead of the code."""
+    import ast
+    out = []
+    for n, t in sorted(files.items()):
+        if not n.endswith(".py"):
+            continue
+        out.append(f"{n} ({len(t.splitlines())} lines)")
+        try:
+            tree = ast.parse(t)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                out.append(f"  {'class' if isinstance(node, ast.ClassDef) else 'def'} {node.name}  L{node.lineno}-{node.end_lineno}")
+                if isinstance(node, ast.ClassDef):
+                    out += [f"    {m.name}  L{m.lineno}-{m.end_lineno}" for m in node.body if isinstance(m, ast.FunctionDef)]
+    return "\n".join(out)
+
+
+def read_code(files, what, max_lines=40):
+    """'file.py Class.method' or 'file.py func' or 'file.py 120-150' -> numbered source, at most max_lines."""
+    import ast
+    words = what.replace(":", " ").split()
+    fn = next((w for w in words if w in files), None) or next((n for n in files if n.endswith(".py") and not n.startswith("test")), None)
+    t = files.get(fn, ""); lines = t.splitlines()
+    rest = [w for w in words if w != fn]
+    lo, hi = 1, min(len(lines), max_lines)
+    m = re.search(r"(\d+)\s*-\s*(\d+)", what)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+    elif rest:
+        name = rest[0].split(".")
+        try:
+            tree = ast.parse(t)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name[-1]:
+                    lo, hi = node.lineno, node.end_lineno
+                    break
+        except SyntaxError:
+            pass
+    hi = min(hi, lo + max_lines - 1, len(lines))
+    return f"{fn} L{lo}-{hi}:\n" + "\n".join(f"{i:4d} {lines[i - 1]}" for i in range(lo, hi + 1))
 
 
 # --------------------------------------------------------------------------- workers
@@ -186,17 +234,25 @@ class Worker:
         report = {"kind": "error", "text": f"ended: {end}"}
         if end != "cancelled":
             try:
-                hr = AB.compact(h) + [{"role": "user", "content": f"REPORT {tid}: tests {tests}, {merge}. In at most 300 characters, "
+                hr = AB.compact(h) + [{"role": "user", "content": f"REPORT {tid}: tests {tests}, {merge}. In at most 500 characters, "
                                        "report to the planner what you found or changed (functions, line numbers, test results), "
                                        "or the question that blocks you."}]
-                txt, _, _ = self.model(role, REPORT_SCHEMA)(hr) if (self.a.fake or self.a.fake_workers) else AB.ServerModel(False, 300, REPORT_SCHEMA)(hr)
-                report = json.loads(txt)
+                txt, _, _ = self.model(role, REPORT_SCHEMA)(hr) if (self.a.fake or self.a.fake_workers) else AB.ServerModel(False, 400, REPORT_SCHEMA)(hr)
+                try:
+                    report = json.loads(txt)
+                except ValueError:
+                    report = {"kind": "fact", "text": txt}
             except Exception as e:  # noqa: BLE001
                 report = {"kind": "error", "text": f"no report ({e!r}); ended: {end}; last actions {rec['actions'][-4:]}"}
         e = {"ev": "EVIDENCE", "for": tid, "from": role, "kind": report.get("kind"), "tests": tests, "merge": merge,
-             "text": re.sub(r"\s+", " ", report.get("text", ""))[:400]}
+             "text": re.sub(r"\s+", " ", report.get("text", ""))[:700]}
         self.log(**e, end=end, steps=rec["steps"], invalid=rec["invalid"], wall=round(time.time() - t0, 1),
                  gen_tokens=rec["gen_tokens"], actions=rec["actions"][-12:], diff=diff[:4000])
+        try:
+            wd = Path(self.a.out) / "workers"; wd.mkdir(exist_ok=True)
+            (wd / f"{tid}.json").write_text(json.dumps([{"role": m["role"], "content": m["content"]} for m in h], indent=1))
+        except OSError:
+            pass
         self.results[tid] = e
         self.evq.put(e)
         shutil.rmtree(ws, ignore_errors=True)
@@ -279,10 +335,11 @@ class LlamaPlanner:
 
     def stream(self, messages, stop_flag):
         body = {"messages": messages, "temperature": 0, "max_tokens": self.max_tokens, "stream": True, "grammar": GBNF,
-                "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, "timings_per_token": False}
+                "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}, "timings_per_token": True}
         req = urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         self.stats["turns"] += 1
         resp = urllib.request.urlopen(req, timeout=3600)
+        last = None
         try:
             for raw in resp:
                 ln = raw.decode("utf-8", "replace").strip()
@@ -294,8 +351,7 @@ class LlamaPlanner:
                 j = json.loads(d)
                 tm = j.get("timings")
                 if tm:
-                    for k in ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms"):
-                        self.stats[k] += tm.get(k) or 0
+                    last = tm
                 for ch in j.get("choices") or []:
                     p = (ch.get("delta") or {}).get("content") or ""
                     if p:
@@ -304,12 +360,24 @@ class LlamaPlanner:
                     return            # closing the connection makes llama-server stop this generation
         finally:
             resp.close()
+            if last:
+                for k in ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms"):
+                    self.stats[k] += last.get(k) or 0
+                self.stats["last_turn"] = {k: last.get(k) for k in ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms", "cache_n")}
+
+    def warm(self):
+        """Prefill the system prompt once before the run (a long-running planner always has it cached)."""
+        body = {"messages": [{"role": "system", "content": PLANNER_SYSTEM}, {"role": "user", "content": "ready?"}],
+                "max_tokens": 1, "temperature": 0, "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}}
+        t = time.time()
+        urllib.request.urlopen(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(body).encode(),
+                                                      {"Content-Type": "application/json"}), timeout=3600).read()
+        return round(time.time() - t, 1)
 
 
-def plan_loop(a, task, planner, disp, results, evq, log, deadline):
+def plan_loop(a, task, planner, disp, results, evq, log, deadline, project):
     msgs = [{"role": "system", "content": PLANNER_SYSTEM},
-            {"role": "user", "content": f"Goal:\n{task['spec']}\n\nProject files: json_constraint.py (the checker), "
-                                        "test_json_constraint.py (tests of what already works)."}]
+            {"role": "user", "content": f"Goal:\n{task['spec']}\n\nCode outline:\n{outline(project.snapshot())}"}]
     seen_ids = set(); new_ev = []; completed = None; waiting = False
     while time.time() < deadline and not completed:
         while True:                                                     # evidence that arrived since the last turn
@@ -352,6 +420,10 @@ def plan_loop(a, task, planner, disp, results, evq, log, deadline):
                 log(**{**ev, "src": "27B", "turn_s": round(time.time() - t_turn, 1)})
                 if ev["ev"] in ("TASK", "VERIFY"):
                     disp.submit(ev)
+                elif ev["ev"] == "READ":
+                    code = read_code(project.snapshot(), ev.get("text", ""))
+                    evq.put({"ev": "EVIDENCE", "for": ev["id"], "from": "orchestrator", "kind": "fact", "text": code})
+                    log(ev="READ_DONE", id=ev["id"], lines=code.count("\n"))
                 elif ev["ev"] == "REVISE" and ev.get("cancel"):
                     disp.cancel(ev["cancel"])
                 elif ev["ev"] == "WAIT":
@@ -383,6 +455,7 @@ def main():
     ap.add_argument("--planner-max-tokens", type=int, default=200, help="tokens per planner turn")
     ap.add_argument("--max-s", type=float, default=1200, help="time limit for the whole task")
     ap.add_argument("--no-orient", action="store_true", help="do not start a survey worker at t=0")
+    ap.add_argument("--no-warm", action="store_true", help="do not prefill the planner's system prompt before the run")
     ap.add_argument("--fake", action="store_true")
     ap.add_argument("--fake-workers", action="store_true", help="real 27B planner, scripted workers (planner-side check)")
     ap.add_argument("--out", required=True)
@@ -396,12 +469,14 @@ def main():
     worker = Worker(a, task, project, log, results, evq)
     disp = Dispatcher(a, worker, log)
     planner = FakePlanner() if a.fake else LlamaPlanner(a.planner_url, a.planner_max_tokens)
+    if not a.fake and not a.no_warm:
+        log(ev="WARM", s=planner.warm())
     t0 = time.time(); deadline = t0 + a.max_s
     log(ev="START_RUN", task=a.task, workers=a.workers, fake=a.fake)
     if not a.no_orient:
         disp.submit({"ev": "TASK", "id": "o1", "to": "tool", "text": "Survey the code for the overall goal: read the files and "
                      "report which functions and line numbers must change and what the existing tests cover. Do not change files."})
-    completed, msgs = plan_loop(a, task, planner, disp, results, evq, log, deadline)
+    completed, msgs = plan_loop(a, task, planner, disp, results, evq, log, deadline, project)
     # let running workers finish (their merges count) up to the deadline + one worker limit
     end_by = max(deadline, time.time()) + (0 if completed else 0)
     while disp.busy() and time.time() < end_by + 5:

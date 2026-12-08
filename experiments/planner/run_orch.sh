@@ -57,5 +57,15 @@ s = json.load(open(f"{out}/summary.json"))
 print("SUMMARY", json.dumps({k: v for k, v in s.items() if k != 'hidden_tail'}))
 print("hidden tests tail:", s["hidden_tail"][-400:])
 PY
+echo "-- invalid worker replies (first 3, 200 chars each):"
+python3 - "$OUT" <<'PY'
+import json, glob, sys
+n = 0
+for f in sorted(glob.glob(f"{sys.argv[1]}/workers/*.json")):
+    h = json.load(open(f))
+    for i, m in enumerate(h):
+        if m["role"] == "user" and m["content"].startswith("That was not one valid JSON action") and n < 3:
+            print(f"  {f.rsplit('/', 1)[1]}: {h[i - 1]['content'][:200]!r} -> {m['content'][:80]!r}"); n += 1
+PY
 tail -1 "$OUT/orch.log"
 echo "[$(ts)] done in $(( ($(date +%s) - START) / 60 )) min; out $OUT"

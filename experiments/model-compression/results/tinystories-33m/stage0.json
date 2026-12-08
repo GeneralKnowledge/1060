@@ -1,0 +1,296 @@
+{
+ "file": "pytorch_model.bin",
+ "file_bytes": 290854321,
+ "dtypes": [
+  "bool",
+  "float32"
+ ],
+ "params_stored": 68514048,
+ "params_unique": 68514048,
+ "buffer_bytes_in_file": 16777232,
+ "duplicate_tensors": [
+  [
+   "transformer.h.0.attn.attention.bias",
+   "transformer.h.2.attn.attention.bias"
+  ],
+  [
+   "transformer.h.0.attn.attention.masked_bias",
+   "transformer.h.1.attn.attention.masked_bias",
+   "transformer.h.2.attn.attention.masked_bias",
+   "transformer.h.3.attn.attention.masked_bias"
+  ],
+  [
+   "transformer.h.1.attn.attention.bias",
+   "transformer.h.3.attn.attention.bias"
+  ]
+ ],
+ "params_by_part": {
+  "embed": 38597376,
+  "pos": 1572864,
+  "small": 32256,
+  "attn": 9437184,
+  "mlp": 18874368
+ },
+ "tensors": {
+  "transformer.wte.weight": [
+   50257,
+   768
+  ],
+  "transformer.wpe.weight": [
+   2048,
+   768
+  ],
+  "transformer.h.0.ln_1.weight": [
+   768
+  ],
+  "transformer.h.0.ln_1.bias": [
+   768
+  ],
+  "transformer.h.0.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.0.attn.attention.masked_bias": [],
+  "transformer.h.0.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.0.ln_2.weight": [
+   768
+  ],
+  "transformer.h.0.ln_2.bias": [
+   768
+  ],
+  "transformer.h.0.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.0.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.0.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.0.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.1.ln_1.weight": [
+   768
+  ],
+  "transformer.h.1.ln_1.bias": [
+   768
+  ],
+  "transformer.h.1.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.1.attn.attention.masked_bias": [],
+  "transformer.h.1.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.1.ln_2.weight": [
+   768
+  ],
+  "transformer.h.1.ln_2.bias": [
+   768
+  ],
+  "transformer.h.1.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.1.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.1.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.1.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.2.ln_1.weight": [
+   768
+  ],
+  "transformer.h.2.ln_1.bias": [
+   768
+  ],
+  "transformer.h.2.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.2.attn.attention.masked_bias": [],
+  "transformer.h.2.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.2.ln_2.weight": [
+   768
+  ],
+  "transformer.h.2.ln_2.bias": [
+   768
+  ],
+  "transformer.h.2.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.2.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.2.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.2.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.3.ln_1.weight": [
+   768
+  ],
+  "transformer.h.3.ln_1.bias": [
+   768
+  ],
+  "transformer.h.3.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.3.attn.attention.masked_bias": [],
+  "transformer.h.3.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.3.ln_2.weight": [
+   768
+  ],
+  "transformer.h.3.ln_2.bias": [
+   768
+  ],
+  "transformer.h.3.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.3.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.3.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.3.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.ln_f.weight": [
+   768
+  ],
+  "transformer.ln_f.bias": [
+   768
+  ]
+ },
+ "config": {
+  "hidden": 768,
+  "layers": 4,
+  "heads": 16,
+  "vocab": 50257,
+  "inner": 3072,
+  "attention": [
+   "global",
+   "local",
+   "global",
+   "local"
+  ]
+ },
+ "reference": {
+  "ppl": 3.7161290676143377,
+  "nll": 1.3126825532909194,
+  "tokens": 4088,
+  "stories": [
+   "One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.\n\nLily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the",
+   "One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.\n\nAs Tim got closer, he heard a tiny voice",
+   "Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.\n\nOne day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,",
+   "Once upon a time, there was a little train named Toot. Toot loved to go on adventures and explore new places. One day, Toot decided to go on a big adventure and see what was out there.\n\nAs Toot was chugging along, he saw a big, scary",
+   "Once upon a time, there was a little girl named Mia. She loved to play with her toys and her friends. One day, Mia found a big, round ball in her room. She was very happy and wanted to play with it.\n\nMia's mom told her, \"Be careful",
+   "Once upon a time, there was a little bunny named Fluffy. Fluffy loved to hop around in the grass and eat carrots. One day, Fluffy saw a big, scary dog. Fluffy was scared and didn't know what to do. \n\nSuddenly, Fluffy saw a kind girl",
+   "Once upon a time, there was a little bug named Buzz. Buzz loved to crawl around and explore the world. One day, Buzz saw a big, shiny rock and wanted to crawl on it. But the rock was too high up and Buzz couldn't reach it.\n\nBuzz asked his friend,",
+   "Once upon a time, there was a little boy named Timmy. Timmy loved to play outside in the park. One day, he saw a big, red ball and he wanted to play with it. But the ball was stuck in a tree. Timmy tried to reach it, but he couldn't",
+   "Once upon a time, there was a little girl named Lily who loved flowers. She had a garden where she planted many different kinds of flowers. One day, she saw a beautiful flower that she had never seen before. She wanted to pick it, but her mom told her not to because it was not nice to take",
+   "Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red apple on the ground. She picked it up and took a bite. It was so juicy and delicious!\n\nSuddenly, she heard a loud noise"
+  ],
+  "prefill_tok_s": 522.198803203764,
+  "decode_tok_s": 110.9979359968393,
+  "eval_seconds": 16.67851161956787
+ },
+ "token_usage": {
+  "distinct_tokens_in_eval": 633,
+  "vocab": 50257,
+  "ref_prob_mass_on_unseen_tokens": 0.05042040522755521
+ }
+}

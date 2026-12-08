@@ -47,6 +47,18 @@ for P in $PARTS; do case $P in
             GGML_PTQ1_GEMM=$v timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 128 -n 16 -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
             echo "   major faults during run: $(( $(awk '/^pgmajfault/{print $2}' /proc/vmstat) - m0 )); $(free -m | awk '/Mem:/{print "avail " $7 " MiB"}')"
           done ;;
+  ramaudit) echo; echo "===== [$(ts)] H RAM audit: who uses memory, and the 27B with a smaller compute buffer"
+          grep -E "MemTotal|MemFree|MemAvailable|^Cached|Buffers|AnonPages|Shmem:|SwapTotal|SwapFree|Mlocked" /proc/meminfo
+          echo "-- top processes by RSS (MiB)"; ps -eo rss,comm,args --sort=-rss | head -16 | awk 'NR==1{print; next}{printf "%6d %s\n", $1/1024, substr($0, index($0,$2), 110)}'
+          echo "-- tmux sessions: $(tmux ls 2>/dev/null | cut -d: -f1 | tr '\n' ' ')"
+          echo "-- per-token working set of the 27B (all but token_embd): ~5395 MiB"
+          cat "$MODEL27" > /dev/null
+          for ub in 512 64; do
+            m0=$(awk '/^pgmajfault/{print $2}' /proc/vmstat)
+            echo "-- GEMM=1 -ub $ub"
+            GGML_PTQ1_GEMM=1 timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 64 -n 16 -ub $ub -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
+            echo "   major faults: $(( $(awk '/^pgmajfault/{print $2}' /proc/vmstat) - m0 ))"
+          done ;;
   ram9)   echo; echo "===== [$(ts)] G RAM used by the 9B side (serve.py --agents 4 --agent-ctx 4096), idle after load"
           M9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}; BON="$HERE/../llmasm/bonsai"
           gcc -O2 -Wall -Wno-unused-function -o "$BON/bonsai_serve" "$BON/bonsai_serve.c" -lm || { FAILS=$((FAILS + 1)); continue; }

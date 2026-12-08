@@ -1,0 +1,35 @@
+# Sources for the standalone showcase repo. export.sh reads this file.
+#
+#   ref   <alias> <branch> <pinned commit>
+#   copy  <alias> <path in source repo> <path in new repo> [exclude glob ...]
+#
+# Everything is read from the pinned commits with `git archive`, never from the working tree, so the export is
+# reproducible. To refresh the snapshot, move a pin to a newer commit and re-run export.sh.
+
+ref engine claude/project-thread-gkdu7e 28fce71
+ref kaggle claude/project-thread-8mzqqd 3c4bf92
+ref summ   claude/project-thread-ufuwog 9b468ce
+
+# Driver layer (no libcuda), first engine (Qwen3-0.6B) and the probes
+copy engine experiments/llmasm/pascal engine/pascal
+# Bonsai 9B / 27B engines, kernels, server, autotune, checks and benchmark scripts (one runnable directory: the
+# scripts find bonsai_serve, the cubin and each other next to themselves)
+copy engine experiments/llmasm/bonsai engine/bonsai tweaks_data
+# CPU-side comparison tools (llm.asm's own CPU engine vs llama.cpp)
+copy engine experiments/llmasm/bench.py engine/cpu/bench.py
+copy engine experiments/llmasm/gguf2asmbin.py engine/cpu/gguf2asmbin.py
+# Turing (Kaggle T4) driver layer and probes; the T4 bundle tooling stays in the lab repo
+copy kaggle experiments/llmasm/kaggle/nvt.h engine/turing/nvt.h
+copy kaggle experiments/llmasm/kaggle/tprobe.c engine/turing/tprobe.c
+copy kaggle experiments/llmasm/kaggle/rmprobe.c engine/turing/rmprobe.c
+copy kaggle experiments/llmasm/kaggle/smoke.ptx engine/turing/smoke.ptx
+copy kaggle experiments/llmasm/kaggle/ids.ptx engine/turing/ids.ptx
+copy kaggle experiments/llmasm/kaggle/spill_scan.py engine/turing/spill_scan.py
+# Long-text summary benchmark (public-domain text: Maria Edgeworth, "The Little Merchants")
+copy summ experiments/llmasm/bonsai/summ engine/bonsai/summ
+# Docs kept in one place in the lab repo, copied (links fixed by export.sh)
+copy engine experiments/llmasm/pascal/PORTING_NOTES.md docs/porting-notes.md
+copy engine experiments/llmasm/GPU_GENERATIONS.md docs/gpu-generations.md
+copy kaggle experiments/llmasm/kaggle/README.md docs/lab-notes/kaggle-t4.md
+copy engine hetero/GPU_AUDIT.md docs/lab-notes/gpu-audit.md
+copy engine hetero/stage1/PREFILL.md docs/lab-notes/prefill.md

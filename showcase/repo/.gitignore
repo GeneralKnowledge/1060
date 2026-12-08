@@ -1,0 +1,22 @@
+# host binaries (make all)
+engine/pascal/probe
+engine/pascal/qwen3_pascal
+engine/bonsai/bonsai_pascal
+engine/bonsai/bonsai_serve
+engine/bonsai/q2_bench
+engine/bonsai/q8_bench
+engine/bonsai/ptq1_bench
+engine/bonsai/load_bench
+engine/bonsai/tune_test
+engine/turing/tprobe
+engine/turing/rmprobe
+# NVRTC side output of `make cubin`
+engine/bonsai/bonsai_kernels.ptx
+engine/pascal/qwen3_kernels.ptx
+# run output
+*.log
+*_runs/
+__pycache__/
+.nvrtc/
+# model files never go in the repo
+*.gguf

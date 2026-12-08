@@ -97,7 +97,11 @@ def parse(where: str) -> tuple[dict, list[dict]]:
             n *= d
         bw, bb = BLOCK.get(ty, (0, 0))
         ts.append({"name": name, "dims": dims, "type": ty, "tname": TYPE_NAMES.get(ty, str(ty)), "weights": n,
-                   "bytes": n // bw * bb if bw else None})
+                   "bytes": n // bw * bb if bw else None, "offset": off})
+    align = int(kv.get("general.alignment", 32))
+    data_start = (pos + align - 1) // align * align
+    for t in ts:
+        t["abs_offset"] = data_start + t["offset"]
     return kv, ts
 
 

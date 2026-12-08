@@ -8,6 +8,7 @@ already runs for the 27B. The repack refuses (and changes nothing) unless every 
 representable exactly; afterwards every converted tensor is decoded again and compared bit for bit.
 
     python3 ternary_repack.py IN-Q2_0.gguf OUT-PTQ1_0.gguf [--check-only]
+    python3 ternary_repack.py --verify IN-Q2_0.gguf OUT-PTQ1_0.gguf   (independent whole-file check)
 
 All other tensors and all metadata are copied unchanged. Streams tensors in row slices (RAM < 1 GB).
 """
@@ -46,7 +47,48 @@ def lb_d16(raw: np.ndarray, out: int, inp: int) -> np.ndarray:
     return np.asarray(raw).reshape(out, inp // 64, 18)[..., 0:2].copy().view(np.uint16)[..., 0]
 
 
+def verify(src: str, dst: str) -> int:
+    """Independent whole-file check: same metadata, same tensor list; converted tensors decode to the
+    same values bit for bit; every other tensor's bytes identical."""
+    a, b = lb.Gguf(src), lb.Gguf(dst)
+    if a.kv != b.kv or [t["name"] for t in a.tensors] != [t["name"] for t in b.tensors]:
+        print("VERIFY FAILED: metadata or tensor list differs")
+        return 1
+    ma, mb = np.memmap(src, dtype=np.uint8, mode="r"), np.memmap(dst, dtype=np.uint8, mode="r")
+    nconv = nsame = 0
+    for ta, tb in zip(a.tensors, b.tensors):
+        if ta["dims"] != tb["dims"]:
+            print(f"VERIFY FAILED: {ta['name']} shape differs"); return 1
+        if ta["type"] == Q2:
+            if tb["type"] != PTQ:
+                print(f"VERIFY FAILED: {ta['name']} not converted"); return 1
+            out, inp = lb.ptq1_0_shape(ta)
+            step = max(1, (1 << 24) // inp)
+            for r0 in range(0, out, step):
+                r1 = min(out, r0 + step)
+                ra = ma[a.data_start + ta["offset"] + r0 * (inp // 64 * 18): a.data_start + ta["offset"] + r1 * (inp // 64 * 18)]
+                rb = mb[b.data_start + tb["offset"] + r0 * (inp // 128 * 28): b.data_start + tb["offset"] + r1 * (inp // 128 * 28)]
+                ca, da = lb.ternary_decode(ra, Q2, r1 - r0, inp)
+                cb, db = lb.ternary_decode(rb, PTQ, r1 - r0, inp)
+                va = (ca.astype(np.float32) * da[..., None]).reshape(-1)
+                vb = (cb.astype(np.float32) * db[..., None]).reshape(-1)
+                if not np.array_equal(va + 0.0, vb + 0.0):   # +0.0 folds -0 into 0
+                    print(f"VERIFY FAILED: {ta['name']} rows {r0}..{r1} values differ"); return 1
+            nconv += 1
+        else:
+            n = min(ta["nbytes_padded"], tb["nbytes_padded"])
+            exact = lb.tensor_bytes(ta["type"], *lb.ptq1_0_shape(ta)) if ta["type"] in lb.TERNARY_TYPES else n
+            n = min(n, exact)
+            if tb["type"] != ta["type"] or not np.array_equal(ma[a.data_start + ta["offset"]:][:n], mb[b.data_start + tb["offset"]:][:n]):
+                print(f"VERIFY FAILED: {ta['name']} bytes differ"); return 1
+            nsame += 1
+    print(f"VERIFY OK: {nconv} converted tensors decode to identical values, {nsame} other tensors byte-identical, metadata identical")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) >= 4 and sys.argv[1] == "--verify":
+        return verify(sys.argv[2], sys.argv[3])
     if len(sys.argv) < 3:
         print(__doc__)
         return 2

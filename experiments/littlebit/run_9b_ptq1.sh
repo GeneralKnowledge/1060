@@ -17,6 +17,7 @@ echo "=== 9B lossless repack: $M9 -> $P9"
 if [ ! -f "$P9" ]; then
     nice -n 19 python3 "$HERE/ternary_repack.py" "$M9" "$P9" || { echo "repack FAILED (not lossless or error)"; exit 1; }
 else echo "using existing $P9"; fi
+nice -n 19 python3 "$HERE/ternary_repack.py" --verify "$M9" "$P9" || { echo "VERIFY FAILED: not running the engine on it"; exit 1; }
 ls -l "$M9" "$P9"
 . "$ENG/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_pascal" "$ENG/bonsai_pascal.c" -lm || exit 1

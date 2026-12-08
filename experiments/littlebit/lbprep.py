@@ -223,8 +223,8 @@ def tensor_bytes(ttype: int, out: int, inp: int) -> int:
 
 def entropy_bits(sym: np.ndarray, ctx: np.ndarray | None = None, nctx: int = 1, nsym: int = 4) -> float:
     """Empirical (conditional) entropy in bits per symbol; sym in 0..nsym-1, ctx in 0..nctx-1."""
-    sym = sym.reshape(-1).astype(np.int64)
-    key = sym if ctx is None else ctx.reshape(-1).astype(np.int64) * nsym + sym
+    sym = sym.reshape(-1).astype(np.int32)  # int32: half the RAM of int64 on 89M-weight layers
+    key = sym if ctx is None else ctx.reshape(-1).astype(np.int32) * nsym + sym
     cnt = np.bincount(key, minlength=nctx * nsym).reshape(nctx, nsym).astype(np.float64)
     tot = cnt.sum(axis=1, keepdims=True)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -247,10 +247,10 @@ def residual_bits(codes: np.ndarray, d: np.ndarray, approx: np.ndarray, bins: in
     out = codes.shape[0]
     bs = codes.shape[-1]
     a = approx.reshape(out, -1, bs) / np.where(d > 0, d, 1)[..., None]
-    b = np.clip(np.floor((a + 2.0) * (bins / 4.0)), 0, bins - 1).astype(np.int64)
-    c = (codes + 1).astype(np.int64)
+    b = np.clip(np.floor((a + 2.0) * (bins / 4.0)), 0, bins - 1).astype(np.uint8)
     exact = np.clip(np.rint(a), -1, 1).astype(np.int8)
-    return {"res_bits": entropy_bits(c, b, bins), "codes_exact": float(np.mean(exact == codes))}
+    del a
+    return {"res_bits": entropy_bits((codes + 1).astype(np.uint8), b, bins), "codes_exact": float(np.mean(exact == codes))}
 
 
 # ------------------------------------------------------------ LittleBit ----

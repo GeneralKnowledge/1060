@@ -67,6 +67,8 @@ for part in $PARTS; do
     python3 "$HERE/lbprep.py" list --model "$M" | tee "$D/model-list.txt"
     nice -n 19 python3 "$HERE/lbprep.py" entropy --model "$M" --every 8 > "$D/entropy.jsonl" || echo "entropy FAILED"
     tail -1 "$D/entropy.jsonl"
+    AV=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+    [[ $AV -lt 3500 ]] && { echo "only $AV MB RAM available; prepare needs ~3 GB on a 27B FFN layer: skipped"; continue; }
     OMP_NUM_THREADS=$TH OPENBLAS_NUM_THREADS=$TH MKL_NUM_THREADS=$TH nice -n 19 \
         python3 "$HERE/lbprep.py" prepare --model "$M" --out "$D" --itq yes --fit-steps "$FIT" > /dev/null \
         || { echo "prepare FAILED"; continue; }

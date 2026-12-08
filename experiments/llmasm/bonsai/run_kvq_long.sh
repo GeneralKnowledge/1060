@@ -1,9 +1,10 @@
 #!/bin/bash
-# Quantized K/V cache vs fp16 on the 9B, long contexts (run 2, ~2 h; no sudo, no downloads). Thread "Test 8-bit KV
+# Quantized K/V cache vs fp16 on the 9B, long contexts (run 2, ~2 h 15 min; no sudo, no downloads). Thread "Test 8-bit KV
 # cache quality on the 9B". LOSSY formats, opt-in only; fp16 stays the default.
 #   stage 64: fp16, q8rot (run 1's best), K 8-bit / V 4-bit mixes (the 256K candidates), q4lm:
 #             prose @ 8K (teacher-forced 1024-token window) and @ 64K (window 1024, greedy 128, needles at 5 depths,
-#             2-hop facts, verbatim recall, decode speed)
+#             2-hop facts, verbatim recall, decode speed); a second book (prose2, The Fair Maid of Perth) @ 32K, window 1024
+#             (the PPL check on another long document)
 #   stage 120: fp16 + q8rot + the better K8/V4 mix (by 64K KL): prose @ 120K (same tasks)
 # Env: MODEL, STAGES ("64 120"), N_LONG (122880), OUT, SERVE (CPU self-test: kvq_selftest/fake_serve.sh)
 set -o pipefail
@@ -22,7 +23,7 @@ EV="python3 $HERE/kv8_eval.py --model $MODEL --serve $SERVE"
 CFG=("fp16:" "q8rot:KV=8,K=tok+rot,V=tok+rot" "k8v4rot:KV=8,VB=4,K=tok+rot,V=g32+rot" "k8v4lm:KV=8,VB=4,K=tok+rot,V=g32+lm+rot"
      "q4lm:KV=4,K=g32+lm+rot,V=g32+lm+rot")
 if [[ " $STAGES " == *" 64 "* ]]; then
-  P64="prose@8192:tf;prose@65536:tf+greedy+qa+speed"
+  P64="prose@8192:tf;prose2@32768:tf;prose@65536:tf+greedy+qa+speed"
   echo; echo "== stage 64: ${#CFG[@]} configs, $P64"
   mkdir -p "$OUT/64"
   $EV --out "$OUT/64" run --plan "$P64" --window 1024 --configs "${CFG[@]}"
@@ -56,4 +57,6 @@ EOF
   $EV --dir "$OUT/120" report --plan "$P120" --window 1024 > /dev/null
   head -30 "$OUT/120/SUMMARY.md"
 fi
-echo; echo "== done $(date -u +%FT%TZ); summaries: $OUT/64/SUMMARY.md $OUT/120/SUMMARY.md"
+# one table per config across N (this run + run 1's 8K / 32K dirs), and cold prefill by context
+$EV trend --dirs $(ls -d "$HERE"/kvq_runs/2026*/A "$HERE"/kvq_runs/2026*/B 2>/dev/null) "$OUT/64" "$OUT/120" --out-md "$OUT/TREND.md" > /dev/null
+echo; echo "== done $(date -u +%FT%TZ); summaries: $OUT/64/SUMMARY.md $OUT/120/SUMMARY.md $OUT/TREND.md"

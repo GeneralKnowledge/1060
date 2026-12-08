@@ -191,7 +191,7 @@ class Doc:
         self.kind, self.N = kind, N
         text = corpus(kind)
         head = tok.encode(HEAD)
-        if kind == "code":
+        if kind.startswith("code"):
             ids = head + tok.encode(text, special=False)
             self.ids, self.qa = ids[:N + extra], []
             return
@@ -491,78 +491,119 @@ def recall_words(want, got):
     return best
 
 
-def cmd_report(a):
+def block_ci(dns, block=128, n_boot=2000, seed=1):
+    """95% interval of the mean NLL difference by a moving-block bootstrap (adjacent tokens are correlated, so
+    resampling single tokens would be too optimistic): resample whole blocks of `block` consecutive positions"""
+    import random
+    m = len(dns)
+    if m < 2 * block:
+        block = max(1, m // 4)
+    starts = list(range(0, m - block + 1))
+    nb = max(1, m // block)
+    rng = random.Random(seed)
+    means = []
+    for _ in range(n_boot):
+        tot = 0.0
+        for _ in range(nb):
+            st = rng.choice(starts)
+            tot += sum(dns[st:st + block])
+        means.append(tot / (nb * block))
+    means.sort()
+    return means[int(0.025 * n_boot)], means[int(0.975 * n_boot) - 1]
+
+
+def task_metrics(t, bt, key):
+    """metrics of one config's task vs fp16's same task (raw numbers)"""
     import math
+    r = {}
+    if "tf" in t and "tf" in bt:
+        s, b = t["tf"]["steps"], bt["tf"]["steps"]
+        m = min(len(s), len(b))
+        n_q = sum(nll(x) for x in s[:m]) / m
+        n_b = sum(nll(x) for x in b[:m]) / m
+        clear = [i for i in range(m) if len(b[i][3]) > 1 and b[i][3][0][1] - b[i][3][1][1] >= 0.1]   # fp16's top-2 gap >= 0.1
+        dns = [nll(s[i]) - nll(b[i]) for i in range(m)]
+        lo, hi = block_ci(dns)
+        N = int(key.split("@")[1])
+        if key not in DOC_IDS and TOK is not None:
+            try:
+                DOC_IDS[key] = Doc(TOK, key.split("@")[0], N, m + 2).ids
+            except Exception:
+                DOC_IDS[key] = None
+        doc_ids = DOC_IDS.get(key)
+        cp, oth = [], []
+        for i in range(m):
+            (cp if doc_ids is not None and copyable(doc_ids, N + 1 + i) else oth).append(dns[i])
+        r.update(W=m, nll=n_q, ppl=(math.exp(n_q - n_b) - 1) * 100, ppl_lo=(math.exp(lo) - 1) * 100, ppl_hi=(math.exp(hi) - 1) * 100,
+                 agree=sum(s[i][3][0][0] == b[i][3][0][0] for i in range(m)) / m * 100,
+                 agree_c=sum(s[i][3][0][0] == b[i][3][0][0] for i in clear) / max(1, len(clear)) * 100, n_clear=len(clear),
+                 kl=sum(kl_top(b[i][3], s[i][3], b[i][2], s[i][2]) for i in range(m)) / m,
+                 d_cp=(sum(cp) / len(cp)) if cp else None, n_cp=len(cp), d_oth=(sum(oth) / len(oth)) if oth else None)
+    if "greedy" in t and "greedy" in bt:
+        g, gb = t["greedy"], bt["greedy"]
+        dv = next((i for i in range(min(len(g), len(gb))) if g[i][0] != gb[i][0]), None)
+        r["greedy_n"] = min(len(g), len(gb))
+        if dv is not None:
+            top = gb[dv][1]
+            r["div"], r["div_gap"] = dv, top[0][1] - dict(top).get(g[dv][0], top[-1][1])
+    if "qa" in t:
+        ok = [q for q in t["qa"] if q["type"] != "recall"]
+        r["qa_ok"] = sum(q["answer"].lower() in q["text"].lower() for q in ok)
+        r["qa_n"] = len(ok)
+        if "qa" in bt:   # items fp16 answered right that this config did not
+            bok = {(q["type"], q["depth"]): q["answer"].lower() in q["text"].lower() for q in bt["qa"]}
+            r["qa_new_miss"] = [f"{q['type']}@{q['depth']}" for q in ok if bok.get((q["type"], q["depth"])) and q["answer"].lower() not in q["text"].lower()]
+        r["recall"] = [recall_words(q["answer"], q["text"]) for q in t["qa"] if q["type"] == "recall"]
+    if t.get("speed"):
+        r["tok_s"] = t["speed"]["tok_s"]
+    if "tf" in t:
+        r["prompt_s"] = t["tf"]["prompt_ms"] / 1e3
+    return r
+
+
+def fmt_row(name, key, r):
+    f = lambda k, fm: (fm.format(r[k]) if r.get(k) is not None else "-")
+    row = [name, key]
+    if "nll" in r:
+        row += [f"{r['nll']:.4f}", f"{r['ppl']:+.2f} ({r['ppl_lo']:+.2f}..{r['ppl_hi']:+.2f})", f"{r['agree']:.1f}%",
+                f"{r['agree_c']:.1f}% ({r['n_clear']})", f"{r['kl']:.4f}", (f"{r['d_cp']:+.4f} ({r['n_cp']})" if r["d_cp"] is not None else "-"),
+                f("d_oth", "{:+.4f}")]
+    else:
+        row += ["-"] * 7
+    row.append((f"{r['div']} ({r['div_gap']:.3f})" if "div" in r else f"none/{r['greedy_n']}") if "greedy_n" in r else "-")
+    row += [f"{r['qa_ok']}/{r['qa_n']}" + (f" new miss: {','.join(r['qa_new_miss'])}" if r.get("qa_new_miss") else "") if "qa_ok" in r else "-",
+            "/".join(map(str, r["recall"])) if r.get("recall") else "-", f("tok_s", "{}"), f("prompt_s", "{:.1f}")]
+    return "| " + " | ".join(row) + " |"
+
+
+HDR = ("| config | doc@N | NLL | PPL Δ% (95% block-bootstrap CI) | top-1 agree | top-1 agree, gap ≥ 0.1 (n) | KL~ | ΔNLL copyable (n) | ΔNLL other "
+       "| greedy diverge @ (gap) | QA ok | recall words | tok/s | prompt s |")
+
+
+def load_dir(d):
     R = {}
-    for f in sorted(os.listdir(a.dir)):
+    for f in sorted(os.listdir(d)):
         if f.endswith(".json") and not f.startswith("sim_"):
-            j = json.load(open(os.path.join(a.dir, f)))
+            j = json.load(open(os.path.join(d, f)))
             R[j["name"]] = j
+    return R
+
+
+def cmd_report(a):
+    R = load_dir(a.dir)
     base = R.get("fp16")
     if not base:
         raise SystemExit("no fp16.json")
     out = [f"# Quantized K/V cache vs fp16 ({a.dir})", "",
-           "Per config and document@N: teacher-forced window (W tokens after N): mean NLL and relative PPL change, top-1",
-           "agreement with fp16, approx KL (fp16's top-64), NLL change on copyable vs other tokens; greedy: first",
-           "divergence from fp16 (and fp16's top-2 gap there: < 0.1 = near-tie); QA: answers containing the expected",
-           "string; speed: decode tok/s (MTP off) and cold prompt time. K/V bytes per position from the engine log.", ""]
-    hdr = "| config | doc@N | NLL | PPL Δ% (95% CI) | top-1 agree | top-1 agree, gap ≥ 0.1 (n) | KL~ | ΔNLL copyable (n) | ΔNLL other | greedy diverge @ (gap) | QA ok | recall words | tok/s | prompt s |"
-    out += [hdr, "|" + "---|" * hdr.count("|")[:-1] if False else "|" + "|".join(["---"] * (hdr.count("|") - 1)) + "|"]
+           "Per config and document@N: teacher-forced window (W tokens after N): mean NLL and relative PPL change with a",
+           "95% moving-block bootstrap interval (128-token blocks), top-1 agreement with fp16 (all, and where fp16's top-2",
+           "gap >= 0.1), approx KL (fp16's top-64), NLL change on copyable vs other tokens; greedy: first divergence from",
+           "fp16 (fp16's gap there: < 0.1 = near-tie); QA: answers containing the expected string (new misses = right in",
+           "fp16, wrong here); recall: words of the passage continuation reproduced; decode tok/s (MTP off), cold prompt s.", ""]
+    out += [HDR, "|" + "|".join(["---"] * (HDR.count("|") - 1)) + "|"]
     for name, j in R.items():
         for key, t in j["tasks"].items():
-            bt = base["tasks"].get(key, {})
-            row = [name, key]
-            if "tf" in t and "tf" in bt:
-                s, b = t["tf"]["steps"], bt["tf"]["steps"]
-                m = min(len(s), len(b))
-                n_q = sum(nll(x) for x in s[:m]) / m
-                n_b = sum(nll(x) for x in b[:m]) / m
-                agree = sum(s[i][3][0][0] == b[i][3][0][0] for i in range(m)) / m
-                clear = [i for i in range(m) if len(b[i][3]) > 1 and b[i][3][0][1] - b[i][3][1][1] >= 0.1]   # fp16's top-2 gap >= 0.1
-                agree_c = sum(s[i][3][0][0] == b[i][3][0][0] for i in clear) / max(1, len(clear))
-                dns = [nll(s[i]) - nll(b[i]) for i in range(m)]
-                mu = sum(dns) / m
-                se = (sum((x - mu) ** 2 for x in dns) / max(1, m - 1) / m) ** 0.5
-                kl = sum(kl_top(b[i][3], s[i][3], b[i][2], s[i][2]) for i in range(m)) / m
-                doc_ids = DOC_IDS.get(key)
-                cp, oth = [], []
-                if doc_ids is None:
-                    ids = [x[0] for x in b]
-                    ctxs = ids
-                else:
-                    ctxs = doc_ids
-                N = int(key.split("@")[1])
-                for i in range(m):
-                    dn = nll(s[i]) - nll(b[i])
-                    (cp if doc_ids is not None and copyable(doc_ids, N + 1 + i) else oth).append(dn)
-                row += [f"{n_q:.4f}", f"{(math.exp(n_q - n_b) - 1) * 100:+.2f} ({(math.exp(mu - 2 * se) - 1) * 100:+.2f}..{(math.exp(mu + 2 * se) - 1) * 100:+.2f})",
-                        f"{agree * 100:.1f}%", f"{agree_c * 100:.1f}% ({len(clear)})", f"{kl:.4f}",
-                        (f"{sum(cp) / len(cp):+.4f} ({len(cp)})" if cp else "-"), (f"{sum(oth) / len(oth):+.4f}" if oth else "-")]
-            else:
-                row += ["-"] * 7
-            if "greedy" in t and "greedy" in bt:
-                g, gb = t["greedy"], bt["greedy"]
-                dv = next((i for i in range(min(len(g), len(gb))) if g[i][0] != gb[i][0]), None)
-                if dv is None:
-                    row.append(f"none/{min(len(g), len(gb))}")
-                else:
-                    top = gb[dv][1]
-                    gap = top[0][1] - dict(top).get(g[dv][0], top[-1][1])
-                    row.append(f"{dv} ({gap:.3f})")
-            else:
-                row.append("-")
-            if "qa" in t:
-                ok = [q for q in t["qa"] if q["type"] != "recall"]
-                okn = sum(q["answer"].lower() in q["text"].lower() for q in ok)
-                rec = [q for q in t["qa"] if q["type"] == "recall"]
-                rw = [str(recall_words(q["answer"], q["text"])) for q in rec]
-                row += [f"{okn}/{len(ok)}", "/".join(rw) or "-"]
-            else:
-                row += ["-", "-"]
-            sp = t.get("speed")
-            row.append(f"{sp['tok_s']}" if sp else "-")
-            row.append(f"{t['tf']['prompt_ms'] / 1e3:.1f}" if "tf" in t else "-")
-            out.append("| " + " | ".join(row) + " |")
+            out.append(fmt_row(name, key, task_metrics(t, base["tasks"].get(key, {}), key)))
     out += ["", "## Engine memory lines", ""]
     for name, j in R.items():
         for ln in j.get("log", []):
@@ -592,11 +633,51 @@ def cmd_report(a):
 
 
 DOC_IDS = {}
+TOK = None
+
+
+def cmd_trend(a):
+    """one table per config across context lengths (several run dirs), plus fp16's prompt-time scaling"""
+    rows = {}
+    pre = {}
+    for d in a.dirs:
+        if not os.path.isdir(d):
+            continue
+        R = load_dir(d)
+        base = R.get("fp16")
+        if not base:
+            continue
+        for name, j in R.items():
+            for key, t in j["tasks"].items():
+                if "skipped" in t:
+                    continue
+                r = task_metrics(t, base["tasks"].get(key, {}), key)
+                rows.setdefault(name, []).append((key, int(key.split("@")[1]), os.path.basename(d.rstrip("/")), r))
+                if "prompt_s" in r:
+                    pre.setdefault(key, {})[name] = r["prompt_s"]
+    out = ["# Quantized K/V cache vs fp16 across context lengths", "",
+           "Same metrics as SUMMARY.md, one block per config ordered by N, to show whether the differences grow with",
+           "context (PPL, KL, top-1, greedy divergence margin, retrieval misses fp16 does not have) and how cold prefill",
+           "scales.", ""]
+    for name in sorted(rows, key=lambda n: (n != "fp16", n)):
+        out += [f"## {name}", "", HDR.replace("| config |", "| run |"), "|" + "|".join(["---"] * (HDR.count("|") - 1)) + "|"]
+        for key, N, run, r in sorted(rows[name], key=lambda x: (x[0].split("@")[0], x[1])):
+            out.append(fmt_row(run, key, r))
+        out.append("")
+    out += ["## Cold prefill (s) by context", "", "| doc@N | " + " | ".join(sorted(rows)) + " | fp16 s per 1K tokens |",
+            "|" + "---|" * (len(rows) + 2)]
+    for key in sorted(pre, key=lambda k: (k.split("@")[0], int(k.split("@")[1]))):
+        N = int(key.split("@")[1])
+        fp = pre[key].get("fp16")
+        out.append(f"| {key} | " + " | ".join(f"{pre[key][n]:.1f}" if n in pre[key] else "-" for n in sorted(rows)) +
+                   (f" | {fp / (N / 1024):.2f} |" if fp else " | - |"))
+    open(a.out_md, "w").write("\n".join(out) + "\n")
+    print("\n".join(out))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["calib", "run", "sim", "report"])
+    ap.add_argument("cmd", choices=["calib", "run", "sim", "report", "trend"])
     ap.add_argument("--model", default=os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-PTQ1_0-repack.gguf"))
     ap.add_argument("--cubin", default=os.path.join(HERE, "bonsai_kernels.cubin"))
     ap.add_argument("--serve", default=os.path.join(HERE, "bonsai_serve"))
@@ -615,6 +696,8 @@ def main():
     ap.add_argument("--doc", default="prose2048")
     ap.add_argument("--sim-doc", default=None)
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--dirs", nargs="*", default=[])
+    ap.add_argument("--out-md", default="TREND.md")
     a = ap.parse_args()
     if a.cmd == "run":
         cmd_run(a)
@@ -623,14 +706,10 @@ def main():
     elif a.cmd == "sim":
         cmd_sim(a)
     else:
-        if a.model and os.path.exists(a.model):   # document ids for the copyable-token split
-            tok = serve.Tokenizer(serve.gguf_meta(a.model))
-            for item in (a.plan or "").split(";"):
-                kn = item.partition(":")[0]
-                kind, _, N = kn.partition("@")
-                if kind and N:
-                    DOC_IDS[kn] = Doc(tok, kind, int(N), a.window + 2).ids
-        cmd_report(a)
+        global TOK
+        if a.model and os.path.exists(a.model):   # document ids for the copyable-token split (built per doc@N on use)
+            TOK = serve.Tokenizer(serve.gguf_meta(a.model))
+        cmd_trend(a) if a.cmd == "trend" else cmd_report(a)
 
 
 if __name__ == "__main__":

@@ -9,11 +9,13 @@ representable exactly; afterwards every converted tensor is decoded again and co
 
     python3 ternary_repack.py IN-Q2_0.gguf OUT-PTQ1_0.gguf [--check-only]
     python3 ternary_repack.py --verify IN-Q2_0.gguf OUT-PTQ1_0.gguf   (independent whole-file check)
+    python3 ternary_repack.py --survey IN.gguf   (per-tensor eligibility and coverage; writes nothing)
 
 All other tensors and all metadata are copied unchanged. Streams tensors in row slices (RAM < 1 GB).
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 import sys
@@ -51,25 +53,29 @@ def verify(src: str, dst: str) -> int:
     """Independent whole-file check: same metadata, same tensor list; converted tensors decode to the
     same values bit for bit; every other tensor's bytes identical."""
     a, b = lb.Gguf(src), lb.Gguf(dst)
-    if a.kv != b.kv or [t["name"] for t in a.tensors] != [t["name"] for t in b.tensors]:
-        print("VERIFY FAILED: metadata or tensor list differs")
+    if [t["name"] for t in a.tensors] != [t["name"] for t in b.tensors]:
+        print("VERIFY FAILED: tensor list differs")
+        return 1
+    kv_same = a.kv == b.kv
+    if not kv_same and "--values-only" not in sys.argv:
+        print("VERIFY FAILED: metadata differs (pass --values-only to compare two independently made files)")
         return 1
     ma, mb = np.memmap(src, dtype=np.uint8, mode="r"), np.memmap(dst, dtype=np.uint8, mode="r")
     nconv = nsame = 0
     for ta, tb in zip(a.tensors, b.tensors):
         if ta["dims"] != tb["dims"]:
             print(f"VERIFY FAILED: {ta['name']} shape differs"); return 1
-        if ta["type"] == Q2:
-            if tb["type"] != PTQ:
-                print(f"VERIFY FAILED: {ta['name']} not converted"); return 1
+        if ta["type"] in lb.TERNARY_TYPES and tb["type"] in lb.TERNARY_TYPES:   # Q2_0 or PTQ1_0 on either side
             out, inp = lb.ptq1_0_shape(ta)
             step = max(1, (1 << 24) // inp)
+            pa = lb.tensor_bytes(ta["type"], 1, inp)
+            pb = lb.tensor_bytes(tb["type"], 1, inp)
             for r0 in range(0, out, step):
                 r1 = min(out, r0 + step)
-                ra = ma[a.data_start + ta["offset"] + r0 * (inp // 64 * 18): a.data_start + ta["offset"] + r1 * (inp // 64 * 18)]
-                rb = mb[b.data_start + tb["offset"] + r0 * (inp // 128 * 28): b.data_start + tb["offset"] + r1 * (inp // 128 * 28)]
-                ca, da = lb.ternary_decode(ra, Q2, r1 - r0, inp)
-                cb, db = lb.ternary_decode(rb, PTQ, r1 - r0, inp)
+                ra = ma[a.data_start + ta["offset"] + r0 * pa: a.data_start + ta["offset"] + r1 * pa]
+                rb = mb[b.data_start + tb["offset"] + r0 * pb: b.data_start + tb["offset"] + r1 * pb]
+                ca, da = lb.ternary_decode(ra, ta["type"], r1 - r0, inp)
+                cb, db = lb.ternary_decode(rb, tb["type"], r1 - r0, inp)
                 va = (ca.astype(np.float32) * da[..., None]).reshape(-1)
                 vb = (cb.astype(np.float32) * db[..., None]).reshape(-1)
                 if not np.array_equal(va + 0.0, vb + 0.0):   # +0.0 folds -0 into 0
@@ -82,11 +88,61 @@ def verify(src: str, dst: str) -> int:
             if tb["type"] != ta["type"] or not np.array_equal(ma[a.data_start + ta["offset"]:][:n], mb[b.data_start + tb["offset"]:][:n]):
                 print(f"VERIFY FAILED: {ta['name']} bytes differ"); return 1
             nsame += 1
-    print(f"VERIFY OK: {nconv} converted tensors decode to identical values, {nsame} other tensors byte-identical, metadata identical")
+    print(f"VERIFY OK: {nconv} ternary tensors decode to identical values, {nsame} other tensors byte-identical, "
+          f"metadata {'identical' if kv_same else 'differs (not compared)'}")
     return 0
 
 
+def survey(src: str) -> int:
+    """Check every tensor without writing anything: which Q2_0 tensors convert exactly, which are refused
+    and why, and what share of the file they are. Prints a summary line and one JSON line."""
+    g = lb.Gguf(src)
+    mm = np.memmap(src, dtype=np.uint8, mode="r")
+    size = os.path.getsize(src)
+    by_type: dict[int, list] = {}
+    conv, refused = [], []
+    q2_bytes = new_bytes = 0
+    t0 = time.time()
+    for t in g.tensors:
+        by_type.setdefault(t["type"], []).append(t["name"])
+        if t["type"] != Q2:
+            continue
+        if len(t["dims"]) != 2 or lb.ptq1_0_shape(t)[1] % 128:
+            refused.append((t["name"], "row not a multiple of 128"))
+            continue
+        out, inp = lb.ptq1_0_shape(t)
+        base, rpb, step, why = g.data_start + t["offset"], inp // 64 * 18, max(1, (1 << 24) // inp), ""
+        for r0 in range(0, out, step):
+            r1 = min(out, r0 + step)
+            blocks, why = q2_to_ptq1(mm[base + r0 * rpb: base + r1 * rpb], r1 - r0, inp)
+            if blocks is None:
+                break
+        if blocks is None:
+            refused.append((t["name"], why))
+            continue
+        conv.append(t["name"])
+        q2_bytes += out * inp // 64 * 18
+        new_bytes += out * inp // 128 * 28
+    for name, why in refused:
+        print(f"  refused: {name}: {why}")
+    types = {str(k): len(v) for k, v in sorted(by_type.items())}
+    rep = {"tool": "repack_survey", "file": os.path.basename(src), "file_bytes": size, "tensors": len(g.tensors),
+           "tensors_by_type": types, "q2_tensors": len(by_type.get(Q2, [])), "converted": len(conv),
+           "refused": len(refused), "q2_bytes_converted": q2_bytes, "ptq1_bytes": new_bytes,
+           "share_of_file_converted": q2_bytes / size, "weight_saving": 1 - new_bytes / q2_bytes if q2_bytes else 0,
+           "file_bytes_after": size - q2_bytes + new_bytes, "seconds": round(time.time() - t0)}
+    print(f"{rep['file']}: {rep['tensors']} tensors (by GGUF type {types}); Q2_0 {rep['q2_tensors']}: "
+          f"{rep['converted']} convert exactly, {rep['refused']} refused; converted tensors = "
+          f"{100*rep['share_of_file_converted']:.1f}% of the file; their bytes {q2_bytes/1e9:.3f} -> {new_bytes/1e9:.3f} GB "
+          f"(-{100*rep['weight_saving']:.1f}%); file {size/1e9:.3f} -> {rep['file_bytes_after']/1e9:.3f} GB "
+          f"(-{100*(1-rep['file_bytes_after']/size):.1f}%)")
+    print(json.dumps(rep))
+    return 0 if not refused else 3
+
+
 def main() -> int:
+    if len(sys.argv) >= 3 and sys.argv[1] == "--survey":
+        return survey(sys.argv[2])
     if len(sys.argv) >= 4 and sys.argv[1] == "--verify":
         return verify(sys.argv[2], sys.argv[3])
     if len(sys.argv) < 3:

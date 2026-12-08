@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; BON="$HERE/../llmasm/bonsai"
 MODEL27=${MODEL27:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
 MODEL9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 BIN=${BIN:-$HOME/1060/backends/builds/prism-ptq1cpu/bin}
-TASK=${TASK:-json_enums}; MAX_S=${MAX_S:-1200}; AGENTS=${AGENTS:-4}; ACTX=${ACTX:-12288}
+TASK=${TASK:-json_arrays}; MAX_S=${MAX_S:-1800}; AGENTS=${AGENTS:-2}; ACTX=${ACTX:-24576}
 P27=8097; P9=8098
 OUT="$HERE/orch_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"; PH="$OUT/phase"
 exec > >(tee -a "$OUT/run.log") 2>&1
@@ -30,7 +30,7 @@ trap cleanup EXIT
 echo load > "$PH"
 python3 "$HERE/feas_probe.py" mon --out "$OUT/mon.jsonl" --phase-file "$PH" --guard-mib 250 --guard-kill llama-server & MONP=$!
 up() { for i in $(seq 1 1200); do curl -sf http://127.0.0.1:$1/health >/dev/null && return 0; kill -0 $2 2>/dev/null || return 1; sleep 0.5; done; return 1; }
-for ctx in $ACTX 8192; do
+for ctx in $ACTX 16384; do
   echo "[$(ts)] 9B: serve.py --agents $AGENTS --agent-ctx $ctx"
   python3 "$BON/serve.py" --model "$MODEL9" --profile off --agents $AGENTS --agent-ctx $ctx --port $P9 > "$OUT/server9.log" 2>&1 & SP9=$!
   up $P9 $SP9 && break

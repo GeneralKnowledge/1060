@@ -1,5 +1,5 @@
 #!/bin/bash
-# 27B check of the PTQ1_0 mat-vec change d4cfd2b (x*3 as shift+add, running pointers in k_ptq1d_* / k_ptq1c2_*),
+# 27B check of the PTQ1_0 kernel changes d4cfd2b + 1d69137 (mat-vecs, MTP 2-column, prefill GEMM) (x*3 as shift+add, running pointers in k_ptq1d_* / k_ptq1c2_*),
 # before it is used by default for the 27B as well:
 #   kernel  ptq1_bench on the 27B PTQ1_0 tensors: k_ptq1d_* and the 2-column MTP kernel k_ptq1c2_set must be
 #           bit-identical to the untouched k_ptq1_r* reference; GB/s per tensor
@@ -28,8 +28,12 @@ gpu_wait
 NO_GEMM=1 REPS=20 timeout 1200 ./ptq1_bench "$M27P" bonsai_kernels.cubin blk.0.attn_qkv.weight blk.0.ssm_out.weight blk.0.ffn_gate.weight \
     blk.0.ffn_down.weight blk.3.attn_q.weight blk.3.attn_k.weight blk.3.attn_output.weight output.weight > "$OUT/ptq1_bench.txt" 2>&1 || fail "ptq1_bench exit $?"
 grep -q "ALL OK" "$OUT/ptq1_bench.txt" || fail "ptq1_bench checks"
+# prefill GEMM (k_ptq1g*, changed in 1d69137) against the CPU reference, two tensors
+REPS=10 timeout 900 ./ptq1_bench "$M27P" bonsai_kernels.cubin blk.0.ssm_out.weight blk.3.attn_k.weight > "$OUT/ptq1_bench_gemm.txt" 2>&1 || fail "ptq1_bench gemm exit $?"
+grep -q "ALL OK" "$OUT/ptq1_bench_gemm.txt" || fail "ptq1_bench gemm checks"
 { echo; echo "## kernel (27B tensors; d/c2 must be bit-identical to k_ptq1_r*)"; echo '```'
-  grep -E '^\S+\.weight|k_ptq1_r4 |k_ptq1_r8 |k_ptq1d_r4|k_ptq1d_r8|k_ptq1c2_set|BAD|ALL OK|FAILED' "$OUT/ptq1_bench.txt"; echo '```'; } >> "$S"
+  grep -E '^\S+\.weight|k_ptq1_r4 |k_ptq1_r8 |k_ptq1d_r4|k_ptq1d_r8|k_ptq1c2_set|BAD|ALL OK|FAILED' "$OUT/ptq1_bench.txt"
+  echo "-- prefill GEMM --"; grep -E '^\S+\.weight|k_ptq1g|BAD|ALL OK|FAILED' "$OUT/ptq1_bench_gemm.txt"; echo '```'; } >> "$S"
 gpu_wait
 timeout 3000 python3 "$HERE/ptq1_cost.py" --q2 "$M27P" --ptq1 "$M27P" --cubin bonsai_kernels.cubin --cubin-old "$OUT/old.cubin" \
     --configs dyn,dyn_old --ngen "$NGEN" --rounds "$ROUNDS" --ctx "$CTX" --out "$OUT" --json "$OUT/cost.jsonl" > "$OUT/cost.txt" 2>&1 || fail "ptq1_cost exit $?"

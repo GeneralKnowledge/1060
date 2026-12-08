@@ -106,7 +106,7 @@ build, 128 rows doubles the registers and loses (C r16 2.4x+ slower than A).
 - **Nothing beats A at one column.** The decode mat-vec now reads 125-142 GB/s (most of what this GPU sustains), so
   it is bandwidth-bound: E halves the instructions but reads 21% more bytes and loses 3-9% (E_r4), i.e. E itself
   streams ~145-150 GB/s. At batch 1 on Pascal, bytes per token is the binding cost, and PTQ1_0's 1.75 bpw is
-  already within 10% of the ternary entropy floor (1.585 bpw).
+  within 3% of the floor (log2 3 = 1.585 bpw + the fp16 scale = 1.71 bpw).
 - **LUTs lose 1.8-2.3x** at their best: ~1.6x the instructions plus 25% occupancy (33.5 KB table per CTA).
   Table build is negligible (2.6 us); amortising it over more rows does not help because the lookups themselves
   cost more than dp4a.

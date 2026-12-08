@@ -134,7 +134,15 @@ while True:
             else:
                 drafts = [target[g + c - 1] if g + c - 1 < len(target) and rng.random() < 0.8 else JUNK for c in range(1, T)]
                 full = False
-                while True:
+                r = None
+                if mode == "C":   # argmax per column; in JSON mode column 0's argmax sometimes breaks the schema
+                    am = [target[g + c] if g + c < len(target) else END for c in range(T)]
+                    if json_mode and rng.random() < 0.3: am[0] = JUNK
+                    w("A %d %s %s" % (T, " ".join(map(str, am)), " ".join(map(str, drafts))))
+                    r = rd()
+                    assert r[0] in "PWX", r
+                    if r == "W": r = None
+                while r is None or r == "W":
                     w("S %d %s" % (T, " ".join(map(str, drafts))))
                     for c in range(T):
                         corr = target[g + c] if g + c < len(target) else END

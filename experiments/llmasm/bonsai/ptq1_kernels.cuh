@@ -1287,11 +1287,11 @@ GEMV_PTQ1RT(k_ptq1rt8k2_set, 8, 2) GEMV_PTQ1RT(k_ptq1rt8k4_set, 8, 4)
 // (chunk-outer: leaf l adds blocks l, l+32, l+64 in increasing order as the reference does); the class tree over its
 // leaves (pairs m, m + M/2 first = lanes l, l^16) and the class merge run at the end. Staging: column c, block l of the
 // chunk at (c * 32 + l) * 40 words: 32 activation words, then 4 x {d, d*sum q}.
-template <int NC>
+template <int NC, int WS = 32>
 __device__ __forceinline__ void ptq1rs_block(const uint32_t *wt, const uint32_t *sx, float *o) {
     uint32_t w[7];
     #pragma unroll
-    for (int j = 0; j < 7; ++j) w[j] = __ldg(wt + j * 32);
+    for (int j = 0; j < 7; ++j) w[j] = __ldg(wt + j * WS);
     int s[NC][4];
     #pragma unroll
     for (int c = 0; c < NC; ++c) { s[c][0] = 0; s[c][1] = 0; s[c][2] = 0; s[c][3] = 0; }
@@ -1356,7 +1356,7 @@ __device__ __forceinline__ void ptq1rs_block(const uint32_t *wt, const uint32_t 
         o[c] = dw * acc;
     }
 }
-template <int NC, int KS>
+template <int NC, int KS, bool TILED = true>
 __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
     constexpr int M = 32 / KS, G = 8 / KS;
     __shared__ __align__(16) uint32_t S[NC * 32 * 40];
@@ -1366,7 +1366,9 @@ __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq,
     const int tile = blockIdx.x * G + g, row = tile * 32 + lane;
     const bool live = tile * 32 < rows;
     const uint32_t *xw = (const uint32_t *)xq;
-    const uint32_t *wt = W + (size_t)(live ? tile : 0) * nb * 7 * 32 + lane;
+    // TILED: row-tiled layout (coalesced 128-byte warp loads); else the engine's own row-major layout (row = lane: each lane
+    // reads its own 28-byte block, like the GEMMs do), so no second copy of the weights is needed
+    const uint32_t *wt = TILED ? W + (size_t)(live ? tile : 0) * nb * 7 * 32 + lane : W + (size_t)(live && row < rows ? row : 0) * nb * 7;
     float A[M][NC];
     #pragma unroll
     for (int m = 0; m < M; ++m)
@@ -1388,7 +1390,7 @@ __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq,
             for (int m = 0; m < M; ++m) {
                 const int l = cls + KS * m;
                 float v[NC];
-                ptq1rs_block<NC>(wt + (size_t)(32 * j + l) * 7 * 32, S + l * 40, v);
+                ptq1rs_block<NC, TILED ? 32 : 1>(wt + (size_t)(32 * j + l) * 7 * (TILED ? 32 : 1), S + l * 40, v);
                 #pragma unroll
                 for (int c = 0; c < NC; ++c) A[m][c] += v[c];
             }
@@ -1427,7 +1429,21 @@ __device__ __forceinline__ void gemv_ptq1rs(const uint32_t *W, const int8_t *xq,
 #define GEMV_PTQ1RS(NAME, NC, KS) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
 { gemv_ptq1rs<NC, KS>(w, xq, xf, y, rows, K); }
+#define GEMV_PTQ1RSN(NAME, NC, KS, MINB) \
+extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1rs<NC, KS, false>(w, xq, xf, y, rows, K); }
+#define GEMV_PTQ1RSB(NAME, NC, KS, MINB) \
+extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1rs<NC, KS>(w, xq, xf, y, rows, K); }
 GEMV_PTQ1RS(k_ptq1rs1k4_set, 1, 4) GEMV_PTQ1RS(k_ptq1rs1k8_set, 1, 8)
 GEMV_PTQ1RS(k_ptq1rs2k4_set, 2, 4) GEMV_PTQ1RS(k_ptq1rs2k8_set, 2, 8)
-GEMV_PTQ1RS(k_ptq1rs4k4_set, 4, 4)   // (4 columns x KS 8 spilled 16 bytes with ptxas 12.6: left out)
+GEMV_PTQ1RS(k_ptq1rs4k4_set, 4, 4)
 GEMV_PTQ1RS(k_ptq1rs8k8_set, 8, 8)
+GEMV_PTQ1RSB(k_ptq1rs3k8_set, 3, 8, 1) GEMV_PTQ1RSB(k_ptq1rs4k8_set, 4, 8, 1)
+// engine layout (no tiled copy): 1/2/3/4/8 columns, KS 8
+// (min-blocks 1 only where the default allocation spilled: 3 / 4 columns; it raises registers elsewhere)
+#define GEMV_PTQ1RSN0(NAME, NC, KS) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1rs<NC, KS, false>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1RSN0(k_ptq1rsn1k8_set, 1, 8) GEMV_PTQ1RSN0(k_ptq1rsn2k8_set, 2, 8) GEMV_PTQ1RSN(k_ptq1rsn3k8_set, 3, 8, 1)
+GEMV_PTQ1RSN(k_ptq1rsn4k8_set, 4, 8, 1) GEMV_PTQ1RSN0(k_ptq1rsn8k8_set, 8, 8)

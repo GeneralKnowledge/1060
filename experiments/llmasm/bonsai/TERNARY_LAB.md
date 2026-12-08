@@ -63,8 +63,9 @@ Occupancy: A/B/E are limited by staging, C/D by the 33.5 KB table (2 CTAs = 16 w
   k output rows, inputs are bucketed by their k-bit weight pattern (rows sorted offline, permutation + 2^k segment
   bounds stored), each bucket summed once, then a 2^k x k pattern product (RSR++: O(2^k)). Ternary = two binary
   matrices. Cost ~n^2/log n adds. Baselines are plain C++, NumPy, PyTorch (fp, cuBLAS); no low-bit SIMD/dp4a kernel.
-  Fit with our engine: exact (integer), but each 32-input sub-block has its own activation scale, so every bucket
-  pass must restart every 32 inputs to keep the float tail exact. That caps the reuse at 32 inputs per 2^k-entry
+  Fit with our engine: exact (integer), but each 32-input sub-block has its own activation scale, so to preserve our
+  current computation exactly every bucket pass must restart every 32 inputs (a constraint of exact preservation, not
+  of RSR itself). That caps the reuse at 32 inputs per 2^k-entry
   reduction (k <= 4-5 useful), where the dp4a path already costs ~1 instruction per 4 weights; the permutation
   indices also add log2(K) bits per input per k rows. Not built for now; it would need one activation scale per
   long vector (a lossy engine change, parked by the identical-output rule).
@@ -77,8 +78,9 @@ Occupancy: A/B/E are limited by staging, C/D by the 33.5 KB table (2 CTAs = 16 w
 Portable principle being tested: the cheapest exact primitive for "sum 4 selected int8 values" differs by target.
 GPUs with a 4-way int8 dot (Pascal+, AMD dot4) -> pre-shape the weights so the dot instruction is fed with minimal
 work (E). CPUs with byte shuffles -> activation tables (T-MAC, bitnet.cpp). Multiplier-free hardware -> planes
-(Tritium). Targets with neither (e.g. a GPU without packed int8 dot) are where C/D could win; the iPhone Metal
-kernel lab is the natural second architecture for the same five variants.
+(Tritium). Targets with neither (e.g. a GPU without packed int8 dot) are where C/D could win. Second architecture: the iPhone
+Metal kernel lab (ixOS PR 541), after checking what packed integer dot the Apple GPU family really has and what the
+compiler emits; same weights, activations, per-32 scales, float order and bit-exactness requirement.
 
 ## Results
 

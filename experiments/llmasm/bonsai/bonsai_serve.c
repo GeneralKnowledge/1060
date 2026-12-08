@@ -781,7 +781,7 @@ static void cmd_gen(char *args) {
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
         double tpass = 0;
-        if (ada) {
+        if (ada && mode == 'G') {   // GEN C adapts too, in its own branch below
             double ta = now_s();
             sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); sem_submit_wait("decode pass");
             tpass = (now_s() - ta) * 1e3;

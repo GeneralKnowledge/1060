@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""ptq1_cost.py - where the 9B PTQ1_0 decode gap comes from, end to end in bonsai_serve (no MTP, one agent).
+
+Engine configurations (each one engine start, BONSAI_SV_PROFILE=1):
+  q2       Q2_0 file, default kernels (k_q2c1_*)
+  dyn      PTQ1_0 repack, default kernels (BONSAI_PTQ1_DYN=1, R=8: k_ptq1d_r8)
+  dyn_r4   PTQ1_0, BONSAI_PTQ1_DYN=1 BONSAI_PTQ1_R=4 (k_ptq1d_r4)
+  old_r4   PTQ1_0, BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 (k_ptq1_r4, the kernel bonsai_pascal used in the family A/B)
+  vec      PTQ1_0, BONSAI_PTQ1_VEC=1 (k_ptq1v_*)
+Per configuration: ROUNDS x 3 prompts, GEN G NGEN tokens (GPU argmax) -> decode tok/s (median), then PROF after a
+prompt (per-kernel GPU time of one decode pass, median of 3). Every PTQ1_0 configuration must give the q2 ids
+exactly in GEN G only if the kernels sum in the same order; they do not (different kernels), so ids are compared
+and any split is classified separately (section "split"), never folded into the speed numbers.
+
+Split classification (q2 and dyn only): GEN S (host greedy, top-64 logits per pass) on the same prompts, so each
+position has its top-1/top-2 gap in BOTH engines: exact / near-tie (gap < 0.1 nats in either engine at the first
+difference) / genuine. JSON lines go to --json.
+
+    ptq1_cost.py --q2 9B-Q2_0.gguf --ptq1 9B-PTQ1_0-repack.gguf --cubin bonsai_kernels.cubin [--configs ...]
+"""
+import argparse, json, os, re, statistics, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ENG = os.path.join(HERE, "..", "llmasm", "bonsai")
+sys.path.insert(0, ENG)
+import serve  # noqa: E402
+import serve27_check as sc  # noqa: E402
+
+PROMPTS = ["The capital of France is", "def fibonacci(n):",
+           "Q: A shop sells pens at 3 for 2 pounds. How much do 12 pens cost? A:"]
+CONFIGS = {
+    "q2": ("q2", {}),
+    "dyn": ("ptq1", {"BONSAI_PTQ1_DYN": "1", "BONSAI_PTQ1_R": "8"}),
+    "dyn_r4": ("ptq1", {"BONSAI_PTQ1_DYN": "1", "BONSAI_PTQ1_R": "4"}),
+    "old_r4": ("ptq1", {"BONSAI_PTQ1_DYN": "0", "BONSAI_PTQ1_R": "4"}),
+    "vec": ("ptq1", {"BONSAI_PTQ1_VEC": "1"}),
+}
+PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
+SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
+
+
+def start(exe, model, cubin, ctx, env, log):
+    old = dict(os.environ)
+    for k in ("BONSAI_MTP", "BONSAI_AGENTS"):
+        os.environ.pop(k, None)
+    os.environ.update(env)
+    os.environ["BONSAI_SV_PROFILE"] = "1"
+    try:
+        return sc.Engine(exe, model, cubin, ctx, log)
+    finally:
+        os.environ.clear(); os.environ.update(old)
+
+
+def prof(E):
+    """PROF lines are '[' lines that Engine.line() skips after READY: read the raw pipe instead"""
+    E.send("PROF")
+    segs, cur = [], None
+    while True:
+        ln = E.p.stdout.readline()
+        if not ln:
+            raise SystemExit("engine exited during PROF")
+        ln = ln.rstrip("\n"); E.log.write(ln + "\n")
+        if ln.startswith("OK prof"):
+            return segs
+        if ln.startswith("ERR"):
+            raise SystemExit(ln)
+        m = SEG_RE.match(ln)
+        if m:
+            cur = dict(seg=m[1], launches=int(m[2]), us=int(m[3]), k={}); segs.append(cur); continue
+        m = PROF_RE.match(ln)
+        if m and cur:
+            cur["k"][m[1]] = dict(n=int(m[2]), us=int(m[3]), pct=float(m[4]), per=float(m[5]))
+
+
+def group(k):
+    if k.startswith(("k_ptq1", "k_q2c", "k_q2_", "k_q2g")):
+        return "weights"
+    if k.startswith("k_prep"):
+        return "prep"
+    if k.startswith(("k_cdelta", "k_delta", "k_conv")):
+        return "deltanet"
+    if k.startswith(("k_qk_rope", "k_attn")):
+        return "attention"
+    return "other"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--q2", required=True); ap.add_argument("--ptq1", required=True); ap.add_argument("--cubin", required=True)
+    ap.add_argument("--exe", default=os.path.join(ENG, "bonsai_serve"))
+    ap.add_argument("--configs", default="q2,dyn,dyn_r4,old_r4,vec")
+    ap.add_argument("--ngen", type=int, default=128); ap.add_argument("--rounds", type=int, default=2)
+    ap.add_argument("--ctx", default="4096"); ap.add_argument("--out", default=".")
+    ap.add_argument("--json")
+    ap.add_argument("--fake-tokens", action="store_true", help="test only: prompts as byte ids (models without a tokenizer)")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    if a.fake_tokens:
+        ptoks = [list(p.encode()) for p in PROMPTS]
+    else:
+        tok = serve.Tokenizer(serve.gguf_meta(a.q2))
+        ptoks = [tok.encode(p) for p in PROMPTS]
+    jf = open(a.json, "a") if a.json else None
+    res, split = {}, {}
+
+    def emit(d):
+        print("JSON " + json.dumps(d), flush=True)
+        if jf:
+            jf.write(json.dumps(d) + "\n"); jf.flush()
+
+    for cfg in a.configs.split(","):
+        which, env = CONFIGS[cfg]
+        model = a.q2 if which == "q2" else a.ptq1
+        E = start(a.exe, model, a.cubin, a.ctx, env, os.path.join(a.out, f"cost_{cfg}.log"))
+        tps, ids = [], {}
+        for r in range(a.rounds):
+            for i, t in enumerate(ptoks):
+                E.send("RESET"); E.line()
+                E.seq(t)
+                out, _, d = E.gen("G", a.ngen)
+                tps.append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
+                ids.setdefault(i, out)
+        E.send("RESET"); E.line()
+        E.seq(ptoks[2])
+        E.gen("G", 8)
+        segs = prof(E)
+        if cfg in ("q2", "dyn"):
+            for i, t in enumerate(ptoks):
+                E.send("RESET"); E.line()
+                E.seq(t)
+                out, gaps, _ = E.gen("S", a.ngen)
+                split.setdefault(cfg, {})[i] = (out, gaps)
+        E.quit()
+        dsegs = [s for s in segs if s["seg"].startswith("decode") and "tail" not in s["seg"]]   # trunk + greedy head
+        dec = None
+        if dsegs:
+            dec = dict(us=sum(s["us"] for s in dsegs), k={})
+            for s in dsegs:
+                for k, v in s["k"].items():
+                    if k in dec["k"]:
+                        w = dec["k"][k]; w["n"] += v["n"]; w["us"] += v["us"]; w["per"] = w["us"] / w["n"]
+                    else:
+                        dec["k"][k] = dict(v)
+            for v in dec["k"].values():
+                v["pct"] = 100.0 * v["us"] / dec["us"]
+        groups = {}
+        if dec:
+            for k, v in dec["k"].items():
+                groups[group(k)] = groups.get(group(k), 0) + v["us"]
+        res[cfg] = dict(cfg=cfg, model=os.path.basename(model), env=env, load_s=round(E.load_s, 1),
+                        tok_s=round(statistics.median(tps), 2), tok_s_all=[round(x, 2) for x in tps],
+                        pass_us=dec["us"] if dec else None, groups=groups,
+                        kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids)
+        emit(dict(kind="config", **{k: v for k, v in res[cfg].items() if k != "ids"}))
+
+    # ---- report ----
+    print("\n== end-to-end decode (one agent, no MTP, ctx %s, %d tokens x %d prompts x %d rounds) ==" % (a.ctx, a.ngen, len(PROMPTS), a.rounds))
+    base = res.get("q2")
+    for cfg, r in res.items():
+        rel = f"  {r['tok_s'] / base['tok_s']:.3f}x q2" if base and cfg != "q2" else ""
+        same = ""
+        if base and cfg != "q2":
+            ex = sum(r["ids"][i] == base["ids"][i] for i in r["ids"])
+            same = f"  ids = q2 on {ex}/{len(r['ids'])} prompts"
+        print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  pass {r['pass_us']} us GPU{same}")
+    print("\n== GPU time per decode pass by group (us) ==")
+    gnames = ["weights", "prep", "deltanet", "attention", "other"]
+    print("  %-8s " % "" + " ".join(f"{g:>10s}" for g in gnames))
+    for cfg, r in res.items():
+        print("  %-8s " % cfg + " ".join(f"{r['groups'].get(g, 0):10d}" for g in gnames))
+    print("\n== weight kernels per decode pass ==")
+    for cfg, r in res.items():
+        for k, v in sorted(r["kernels"].items(), key=lambda kv: -kv[1]["us"]):
+            if group(k) == "weights":
+                print(f"  {cfg:8s} {k:22s} x{v['n']:4d} {v['us']:7d} us {v['pct']:5.1f}% {v['per']:8.1f} us/launch")
+
+    if "q2" in split and "dyn" in split:
+        print("\n== split classification, q2 vs dyn (GEN S, host greedy; near-tie = gap < %.1f nats in either engine) ==" % sc.TIE)
+        counts = {}
+        for i in split["q2"]:
+            (ia, ga), (ib, gb) = split["q2"][i], split["dyn"][i]
+            d = next((j for j, (x, y) in enumerate(zip(ia, ib)) if x != y), None)
+            if d is None and len(ia) == len(ib):
+                kind, msg = "exact", f"EXACT {len(ia)} tokens"
+            elif d is None:
+                kind, msg = "short", f"length {len(ia)} vs {len(ib)}"
+            else:
+                g1 = ga[d] if d < len(ga) else 99; g2 = gb[d] if d < len(gb) else 99
+                kind = "near-tie" if min(g1, g2) < sc.TIE else "genuine"
+                msg = f"{kind.upper()} at token {d}: q2 {ia[d]} (gap {g1:.3f}), ptq1 {ib[d]} (gap {g2:.3f})"
+            counts[kind] = counts.get(kind, 0) + 1
+            gg = [r["ids"][i] == split[c][i][0] for c, r in res.items() if c in split]
+            print(f"  prompt {i}: {msg}   (GEN S = GEN G ids: {all(gg)})")
+            emit(dict(kind="split", prompt=i, cls=kind, msg=msg))
+        print("  totals: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

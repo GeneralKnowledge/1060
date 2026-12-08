@@ -59,16 +59,31 @@ dl_bg() { ( dl "$1" || touch "$MD/$(basename "$1").fail" ) & }
 LC=/tmp/llama.cpp
 REL=$(curl -sf https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | python3 -c 'import json,sys
 d=json.load(sys.stdin); print(d["tag_name"] if d.get("published_at","")>="2026-12-04" else "")' 2>/dev/null)
-build() {   # build REF
-  rm -rf "$LC"; git clone -q --depth 1 ${1:+--branch "$1"} https://github.com/ggml-org/llama.cpp "$LC" || return 1
+# Kaggle's CUDA 13 toolkit has no libcuda link stub where CMake looks ("Target ggml-cuda links to
+# CUDA::cuda_driver but the target was not found", run 1 here and the llm.asm qwen3 run): give CMake a
+# directory with a libcuda.so, the toolkit stub if there is one, else the driver's (same fix as kaggle/qwen3_entry.sh).
+CUDALIB=/tmp/cudalib; mkdir -p $CUDALIB
+for f in /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/targets/x86_64-linux/lib/stubs/libcuda.so \
+         $(ldconfig -p | awk '/libcuda\.so(\.1)? /{print $NF}') /usr/local/nvidia/lib64/libcuda.so.1 /usr/lib/x86_64-linux-gnu/libcuda.so.1; do
+  [ -e "$f" ] && { ln -sf "$f" $CUDALIB/libcuda.so; echo "libcuda for linking: $f"; break; }
+done
+[ -e $CUDALIB/libcuda.so ] || { echo "no libcuda found; candidates:"; find / -name 'libcuda.so*' -not -path '/proc/*' 2>/dev/null | head; }
+build() {   # build REF; logs go to cmake_<ref>.log / build_<ref>.log
+  local tag=${1:-master}
+  rm -rf "$LC"
+  for t in 1 2 3; do git -c advice.detachedHead=false clone -q --depth 1 ${1:+--branch "$1"} https://github.com/ggml-org/llama.cpp "$LC" && break; sleep $((t * 15)); done
+  [ -d "$LC/.git" ] || { el "clone of $tag failed"; return 1; }
+  grep -rqil qwen4 "$LC/src" || { el "$tag has no Qwen4 code in src/"; return 1; }
   cmake -S "$LC" -B "$LC/build" -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF \
-        -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF -DCMAKE_BUILD_TYPE=Release > "$W/cmake.log" 2>&1 || return 1
-  cmake --build "$LC/build" -j"$(nproc)" --target llama-server llama-bench > "$W/build.log" 2>&1
+        -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF -DCMAKE_BUILD_TYPE=Release \
+        -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB > "$W/cmake_$tag.log" 2>&1 \
+    || { el "cmake for $tag failed"; tail -25 "$W/cmake_$tag.log"; return 1; }
+  LIBRARY_PATH=$CUDALIB${LIBRARY_PATH:+:$LIBRARY_PATH} cmake --build "$LC/build" -j"$(nproc)" --target llama-server llama-bench > "$W/build_$tag.log" 2>&1 \
+    || { el "build of $tag failed"; grep -E -m 20 'error' "$W/build_$tag.log"; tail -15 "$W/build_$tag.log"; return 1; }
 }
 el "building llama.cpp ${REL:-master}"
 if ! build "$REL"; then
-  tail -30 "$W/build.log" "$W/cmake.log" 2>/dev/null
-  if [ -n "$REL" ]; then el "build of $REL failed; trying master"; build "" || { tail -40 "$W/build.log"; el "FATAL: llama.cpp build failed"; exit 1; }
+  if [ -n "$REL" ]; then el "trying master"; build "" || { el "FATAL: llama.cpp build failed"; exit 1; }
   else el "FATAL: llama.cpp build failed"; exit 1; fi
 fi
 BIN=$LC/build/bin

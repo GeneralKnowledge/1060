@@ -17,7 +17,7 @@ def load(d, mode):
 def main():
     d = sys.argv[1]
     L = []
-    lay, rol, mat = load(d, "layers"), load(d, "roles"), load(d, "matrices")
+    lay, rol, mat, alc = load(d, "layers"), load(d, "roles"), load(d, "matrices"), load(d, "alloc")
     eps = (lay or rol or mat)[0]["eps"]
     L.append("# Bonsai-9B sensitivity map\n")
     L.append(f"Each job adds Gaussian noise with relative Frobenius norm {eps} to the named matrices (Bonsai's stored, "
@@ -79,6 +79,17 @@ def main():
                 marks.pop(0)
         L.append("\nSummed single-matrix KL is only a proxy (TinyStories showed it underestimates the full-model KL "
                  "when errors are large); any allocation must be validated as a complete model.")
+    if alc:
+        import re
+        L.append("\n### Validated: the cheapest share perturbed together as one complete model\n")
+        L.append("| share | matrices | weights (B) | summed single KL | measured KL | measured / summed | top-1 |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|")
+        for r in alc:
+            sh = re.search(r"cheapest (\d+)%", r["job"]).group(1)
+            pred = float(re.search(r"single KL ([0-9.]+)", r["job"]).group(1))
+            L.append(f"| {sh}% | {len(r['matrices'])} | {r['params'] / 1e9:.2f} | {pred:.3f} | {r['kl']:.3f} | "
+                     f"{r['kl'] / pred:.2f} | {r['top1']:.3f} |")
+        L.append("")
     print("\n".join(L))
 
 

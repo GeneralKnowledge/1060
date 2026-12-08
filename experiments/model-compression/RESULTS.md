@@ -138,6 +138,42 @@ Per-matrix map (each matrix compressed alone, 8 formats, calibration split), the
 - Structure: the narrower model has *more* low-rank structure in attention (q/k at 1/16 params: 0.29-0.42 vs
   0.11 shuffled) and in the embedding/positions (0.38 / 0.67). MLPs are still near chance.
 
+## 6. Bonsai-9B sensitivity map (exploratory)
+
+`bonsai_sens.py` runs Bonsai-9B (Q2_0, Qwen3.5 hybrid: 24 DeltaNet + 8 attention layers) in numpy, checked
+against the engine's reference to <= 6e-5 per layer. It perturbs a matrix (or group) with Gaussian noise of
+relative size 0.5, runs the model from that layer on cached inputs, and measures KL and top-1 agreement to the
+unperturbed model. Noise is a stand-in for "push this matrix below ternary", not a real format, and the text
+is small (2 x 96 tokens, a story and some code), so treat this as a map of where to look, not a measured
+allocation. Full tables: [results/bonsai-9b/SENSITIVITY.md](results/bonsai-9b/SENSITIVITY.md).
+
+- **Depth: U-shape.** Layer 0 is by far the most sensitive (whole-layer KL 0.40), layers 1-7 0.03-0.09, the
+  middle and late layers ~0.015-0.02, layer 31 rises again (0.05).
+- **Attention vs DeltaNet:** attention layers are more sensitive (median whole-layer KL 0.028 vs 0.018).
+  Per weight, attention's v/out/k projections cost 3-8x more KL than the FFN and DeltaNet projections
+  (~6-8e-5 KL per million weights), which are the cheap bulk of the model.
+- **Roles:** ffn_down is the most sensitive role per layer; attn_k the least. Hot spots: layer 3 attn_v,
+  layer 31 ffn_up/ffn_down, layer 0 attn_gate and ssm_out, layer 2 ffn_down.
+- **Interactions:** in layer 0, perturbing the whole layer costs 11.3x the sum of its matrices one at a time;
+  layers 1-3 1.5-1.8x; middle and late layers are close to additive (1.0-1.1x).
+- **Combined allocation, validated as complete models** (cheapest-per-weight matrices first):
+
+  | share of block weights | weights (B) | summed single KL | measured KL | ratio | top-1 |
+  |---:|---:|---:|---:|---:|---:|
+  | 25% | 1.73 | 0.086 | 0.097 | 1.12 | 0.854 |
+  | 50% | 3.47 | 0.199 | 0.292 | 1.47 | 0.755 |
+  | 75% | 5.22 | 0.347 | 0.595 | 1.72 | 0.599 |
+  | 90% | 6.24 | 0.469 | 1.115 | 2.38 | 0.505 |
+
+  As in TinyStories, the summed single-matrix KL is a good guide for small changes and underestimates more
+  as more of the model changes. A quarter of the block weights can take this much damage for ~0.1 KL; past
+  half, the errors compound.
+
+What it means for a mixed Bonsai: protect layer 0 (and the first few layers), the last layer and the
+attention v/out/k projections; the FFN and DeltaNet projections of the middle layers are where a
+below-ternary format would go first. Whether that pays off depends on a real format (LittleBit or a trained
+sub-ternary) and on a kernel that runs it fast on the 1060, which is the next step.
+
 ## What this says about the question
 
 For this model, almost nothing can be removed losslessly. That holds even for "exact" structure: no exact low
@@ -151,7 +187,7 @@ belongs to trained formats (Bonsai's ternary, LittleBit QAT).
 
 Per Reuben's review (2026-12-08): no new compression algorithms for now.
 
-1. **Bonsai-9B sensitivity map across the whole network** (every layer, DeltaNet and attention separately,
-   early/middle/late, then every matrix): `bonsai_sens.py`, see `results/bonsai-9b/`.
+1. ~~Bonsai-9B sensitivity map across the whole network~~ done, section 6. Wider text (more tokens,
+   more domains) would firm it up and is cheap to rerun.
 2. Test the best mixed allocation on the GTX 1060: storage savings count only if the representation
    executes efficiently in our Pascal kernels.

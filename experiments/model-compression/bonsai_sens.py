@@ -39,11 +39,20 @@ class Batched:
         self.R = ref_mod
         self.q = ref_mod.Qwen35(path)
         self.override = {}   # name -> dense fp32 weight replacing the stored one
+        self.noise = {}      # name -> (seed, scale): Gaussian noise regenerated on use (no dense copies held)
 
     # ------------------------------------------------------------ primitives
     _LUT = (np.stack([(np.arange(256) >> (2 * s)) & 3 for s in range(4)], 1) - 1).astype(np.float32)
 
     def W(self, name, rows=None):
+        if name not in self.noise:
+            return self._W(name, rows)
+        w = self._W(name)
+        seed, scale = self.noise[name]
+        w = w + scale * np.random.default_rng(seed).standard_normal(w.shape, dtype=np.float32)
+        return w if rows is None else w[rows[0]:rows[1]]
+
+    def _W(self, name, rows=None):
         """dequantised weight; Q2_0 through a byte lookup table (same values as ref_qwen35's decoder)"""
         if name in self.override:
             return self.override[name] if rows is None else self.override[name][rows[0]:rows[1]]
@@ -218,7 +227,9 @@ def main():
     ap.add_argument("--text", nargs="+", required=True, help="one file per sequence")
     ap.add_argument("--seq", type=int, default=96)
     ap.add_argument("--eps", type=float, default=0.5)
-    ap.add_argument("--mode", choices=["check", "layers", "roles", "matrices"], default="layers")
+    ap.add_argument("--mode", choices=["check", "layers", "roles", "matrices", "alloc"], default="layers")
+    ap.add_argument("--shares", type=float, nargs="+", default=[0.25, 0.5],
+                    help="alloc mode: perturb together the cheapest share of block weights (from sens_matrices)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
@@ -279,6 +290,22 @@ def main():
                 sel = [m for m in mats if m[2] == r and depth(m[0], q.L) == d]
                 if sel:
                     jobs.append((f"{r} {d} ({len(sel)} layers)", min(m[0] for m in sel), sel))
+    elif args.mode == "alloc":
+        sm = [json.loads(x) for x in open(os.path.join(args.out, "sens_matrices.jsonl"))]
+        sm.sort(key=lambda r: r["kl"] / r["params"])
+        tot = sum(r["params"] for r in sm)
+        bym = {m[1]: m for m in mats}
+        jobs = []
+        for share in args.shares:
+            acc, sel, pred = 0, [], 0.0
+            for r in sm:
+                if acc >= share * tot:
+                    break
+                acc += r["params"]
+                pred += r["kl"]
+                sel.append(bym[r["matrices"][0]])
+            jobs.append((f"cheapest {share:.0%} of block weights (sum of single KL {pred:.3f})",
+                         min(m[0] for m in sel), sel))
     else:
         jobs = [(m[1], m[0], [m]) for m in mats]
 
@@ -291,13 +318,15 @@ def main():
             if name in done:
                 continue
             t0 = time.time()
-            model.override = {}
+            model.override, model.noise = {}, {}
             out_err = []
             for (l, mname, role) in sel:
                 W = model.W(mname)
-                N = rng.standard_normal(W.shape, dtype=np.float32)
-                N *= args.eps * np.linalg.norm(W) / np.linalg.norm(N)
-                model.override[mname] = W + N
+                seed = int(rng.integers(2**63))
+                N = np.random.default_rng(seed).standard_normal(W.shape, dtype=np.float32)
+                scale = args.eps * np.linalg.norm(W) / np.linalg.norm(N)
+                N *= scale
+                model.noise[mname] = (seed, scale)
                 xin = model.prep(mname, np.random.default_rng(1).standard_normal((8, W.shape[1]), dtype=np.float32))
                 out_err.append(float(np.linalg.norm(xin @ N.T) / np.linalg.norm(xin @ W.T)))
             lp = model.logprobs(model.run_from(l0, xs[l0]))
@@ -311,7 +340,7 @@ def main():
             f.write(json.dumps(row) + "\n")
             f.flush()
             log(f"{name}: KL {kl:.4f} top1 {top1:.3f} [{row['seconds']:.0f}s]")
-    model.override = {}
+    model.override, model.noise = {}, {}
 
 
 if __name__ == "__main__":

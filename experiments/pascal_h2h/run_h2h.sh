@@ -5,7 +5,8 @@
 #
 #   build   clone buun at BASE, git am patches 0001-0004 of llama-cpp-pascal at PASCAL_COMMIT (0005 = server
 #           retention, does not apply at any base we found and is not needed here), cmake with their Pascal flags.
-#           Skipped when $WORK/buun/build-pascal/bin/llama-bench exists (FORCE_BUILD=1 rebuilds). ~35-50 min at -j2.
+#           + cuda120-compat.patch (the laptop's CUDA 12.0 declares the bf16 bit-cast intrinsics for sm_80+ only).
+#           make -k: a failing build lists every error at once. Skipped when $WORK/buun/build-pascal/bin/llama-bench exists (FORCE_BUILD=1 rebuilds). ~35-50 min at -j2.
 #   tests   their numerical tests: test-ptq1-pascal, test-gdn-chunk-pascal, test-turbo3-native
 #   fit     llama-fit-params (no weights loaded): GPU layers at ctx 5376 with f16 KV (the layer count every 27B
 #           llama-bench / perplexity run uses), and the largest context per KV type with ALL layers on the GPU
@@ -58,14 +59,16 @@ if has build; then
     [ -d "$WORK/pascal/.git" ] || git clone -q "$PASCAL_URL" "$WORK/pascal" || { fail "clone llama-cpp-pascal"; exit 99; }
     git -C "$WORK/pascal" fetch -q origin && git -C "$WORK/pascal" checkout -q "$PASCAL_COMMIT" || { fail "pascal commit"; exit 99; }
     ( cd "$SRC" && git am --abort >/dev/null 2>&1; git fetch -q origin && git checkout -q -f -B h2h "$BASE" &&
-      git -c user.name=h2h -c user.email=h2h@localhost am -q --3way "$WORK"/pascal/patches/000[1-4]*.patch ) || { fail "patches do not apply"; exit 99; }
+      git -c user.name=h2h -c user.email=h2h@localhost am -q --3way "$WORK"/pascal/patches/000[1-4]*.patch &&
+      git apply "$HERE/cuda120-compat.patch" ) || { fail "patches do not apply"; exit 99; }
     rm -rf "$BLD"
     CUDACXX=$NVCC CUDAHOSTCXX=$HOSTCXX cmake -S "$SRC" -B "$BLD" -DGGML_CUDA=ON -DCMAKE_CUDA_COMPILER=$NVCC \
       -DCMAKE_CUDA_HOST_COMPILER=$HOSTCXX -DCMAKE_CUDA_ARCHITECTURES=61 -DCMAKE_BUILD_TYPE=Release \
       -DGGML_CUDA_FA=ON -DGGML_CUDA_TURBO_FA=ON -DGGML_CUDA_FA_ALL_QUANTS=OFF \
       '-DGGML_CUDA_FA_QUANTS=q4_0-q4_0;q8_0-q8_0;f16-f16;bf16-bf16' -DLLAMA_CURL=OFF > "$OUT/cmake.log" 2>&1 || { tail -30 "$OUT/cmake.log"; fail "cmake"; exit 99; }
     ( time cmake --build "$BLD" -j "$JOBS" --target llama-bench llama-perplexity llama-fit-params \
-        test-turbo3-native test-ptq1-pascal test-gdn-chunk-pascal ) > "$OUT/build.log" 2>&1 || { tail -40 "$OUT/build.log"; fail "build"; exit 99; }
+        test-turbo3-native test-ptq1-pascal test-gdn-chunk-pascal -- -k ) > "$OUT/build.log" 2>&1 ||
+      { grep -E "error|Error" "$OUT/build.log" | sort | uniq -c | sort -rn | head -40; fail "build"; exit 99; }
     mark "build end"
   fi
   { sec "Build"; echo "- tree: $(git -C "$SRC" log --oneline -5 | tr '\n' ';')"

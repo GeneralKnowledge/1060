@@ -1,0 +1,20 @@
+diff --git a/ggml/src/ggml-cuda/vendors/cuda.h b/ggml/src/ggml-cuda/vendors/cuda.h
+index 323c98019..73044ecc7 100644
+--- a/ggml/src/ggml-cuda/vendors/cuda.h
++++ b/ggml/src/ggml-cuda/vendors/cuda.h
+@@ -6,6 +6,15 @@
+ #include <cuda_bf16.h>
+ #include <cuda_fp16.h>
+ 
++// CUDA < 12.2 (e.g. the 1060 laptop's 12.0): the bf16 bit-cast intrinsics are declared for sm_80+ device code only.
++// Bit-exact replacements through __nv_bfloat16_raw (h2h head-to-head build compat, GeneralKnowledge/1060).
++#if CUDART_VERSION < 12020
++static __host__ __device__ __forceinline__ __nv_bfloat16 ggml_compat_u2bf(unsigned short u) { __nv_bfloat16_raw r; r.x = u; return __nv_bfloat16(r); }
++static __host__ __device__ __forceinline__ unsigned short ggml_compat_bf2u(__nv_bfloat16 b) { return __nv_bfloat16_raw(b).x; }
++#define __ushort_as_bfloat16 ggml_compat_u2bf
++#define __bfloat16_as_ushort ggml_compat_bf2u
++#endif
++
+ #ifdef GGML_USE_NCCL
+ #include <nccl.h>
+ #endif // GGML_USE_NCCL

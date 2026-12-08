@@ -7,7 +7,7 @@ Engine configurations (each one engine start, BONSAI_SV_PROFILE=1):
   dyn_r4   PTQ1_0, BONSAI_PTQ1_DYN=1 BONSAI_PTQ1_R=4 (k_ptq1d_r4)
   old_r4   PTQ1_0, BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 (k_ptq1_r4, the kernel bonsai_pascal used in the family A/B)
   vec      PTQ1_0, BONSAI_PTQ1_VEC=1 (k_ptq1v_*)
-Per configuration: ROUNDS x 3 prompts, GEN G NGEN tokens (GPU argmax) -> decode tok/s (median), then PROF after a
+Per configuration: ROUNDS x 3 prompts (rounds alternate the configuration order), GEN G NGEN tokens (GPU argmax) -> decode tok/s (median), then PROF after a
 prompt (per-kernel GPU time of one decode pass, median of 3). Every PTQ1_0 configuration must give the q2 ids
 exactly in GEN G only if the kernels sum in the same order; they do not (different kernels), so ids are compared
 and any split is classified separately (section "split"), never folded into the speed numbers.
@@ -108,29 +108,40 @@ def main():
         if jf:
             jf.write(json.dumps(d) + "\n"); jf.flush()
 
-    for cfg in a.configs.split(","):
-        which, env = CONFIGS[cfg]
-        model = a.q2 if which == "q2" else a.ptq1
-        E = start(a.exe, model, a.cubin, a.ctx, env, os.path.join(a.out, f"cost_{cfg}.log"))
-        tps, ids = [], {}
-        for r in range(a.rounds):
+    cfgs = a.configs.split(",")
+    tps, ids, meta = {c: [] for c in cfgs}, {c: {} for c in cfgs}, {}
+    # rounds alternate the configuration order (forward, reversed, ...) so clock / temperature drift over the run
+    # does not favour whichever configuration runs first; one engine start per (round, configuration); the
+    # profile and the split classification run in round 0 only
+    for r in range(a.rounds):
+        order = cfgs if r % 2 == 0 else cfgs[::-1]
+        print(f"round {r}: " + " ".join(order), flush=True)
+        for cfg in order:
+            which, env = CONFIGS[cfg]
+            model = a.q2 if which == "q2" else a.ptq1
+            E = start(a.exe, model, a.cubin, a.ctx, env, os.path.join(a.out, f"cost_{cfg}_r{r}.log"))
             for i, t in enumerate(ptoks):
                 E.send("RESET"); E.line()
                 E.seq(t)
                 out, _, d = E.gen("G", a.ngen)
-                tps.append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
-                ids.setdefault(i, out)
-        E.send("RESET"); E.line()
-        E.seq(ptoks[2])
-        E.gen("G", 8)
-        segs = prof(E)
-        if cfg in ("q2", "dyn"):
-            for i, t in enumerate(ptoks):
+                tps[cfg].append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
+                ids[cfg].setdefault(i, out)
+                if ids[cfg][i] != out:
+                    print(f"  NOTE {cfg} round {r} prompt {i}: ids differ from round 0 (non-deterministic?)", flush=True)
+            if r == 0:
                 E.send("RESET"); E.line()
-                E.seq(t)
-                out, gaps, _ = E.gen("S", a.ngen)
-                split.setdefault(cfg, {})[i] = (out, gaps)
-        E.quit()
+                E.seq(ptoks[2])
+                E.gen("G", 8)
+                meta[cfg] = dict(segs=prof(E), model=model, env=env, load_s=E.load_s)
+                if cfg in ("q2", "dyn"):
+                    for i, t in enumerate(ptoks):
+                        E.send("RESET"); E.line()
+                        E.seq(t)
+                        out, gaps, _ = E.gen("S", a.ngen)
+                        split.setdefault(cfg, {})[i] = (out, gaps)
+            E.quit()
+    for cfg in cfgs:
+        segs, model, env = meta[cfg]["segs"], meta[cfg]["model"], meta[cfg]["env"]
         dsegs = [s for s in segs if s["seg"].startswith("decode") and "tail" not in s["seg"]]   # trunk + greedy head
         dec = None
         if dsegs:
@@ -147,10 +158,11 @@ def main():
         if dec:
             for k, v in dec["k"].items():
                 groups[group(k)] = groups.get(group(k), 0) + v["us"]
-        res[cfg] = dict(cfg=cfg, model=os.path.basename(model), env=env, load_s=round(E.load_s, 1),
-                        tok_s=round(statistics.median(tps), 2), tok_s_all=[round(x, 2) for x in tps],
+        per_round = [round(statistics.median(tps[cfg][j:j + len(ptoks)]), 2) for j in range(0, len(tps[cfg]), len(ptoks))]
+        res[cfg] = dict(cfg=cfg, model=os.path.basename(model), env=env, load_s=round(meta[cfg]["load_s"], 1),
+                        tok_s=round(statistics.median(tps[cfg]), 2), tok_s_rounds=per_round, tok_s_all=[round(x, 2) for x in tps[cfg]],
                         pass_us=dec["us"] if dec else None, groups=groups,
-                        kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids)
+                        kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids[cfg])
         emit(dict(kind="config", **{k: v for k, v in res[cfg].items() if k != "ids"}))
 
     # ---- report ----
@@ -162,7 +174,7 @@ def main():
         if base and cfg != "q2":
             ex = sum(r["ids"][i] == base["ids"][i] for i in r["ids"])
             same = f"  ids = q2 on {ex}/{len(r['ids'])} prompts"
-        print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  pass {r['pass_us']} us GPU{same}")
+        print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  pass {r['pass_us']} us GPU{same}")
     print("\n== GPU time per decode pass by group (us) ==")
     gnames = ["weights", "prep", "deltanet", "attention", "other"]
     print("  %-8s " % "" + " ".join(f"{g:>10s}" for g in gnames))

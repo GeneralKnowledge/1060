@@ -25,7 +25,7 @@ evtype ::= "PLAN" | "HYPOTHESIS" | "TASK" | "TOOL_REQUEST" | "REVISE" | "VERIFY"
 deps   ::= ",\"after\":[" ( "\"" id "\"" ( ",\"" id "\"" )* )? "]"
 to     ::= ",\"to\":\"" ( "orchestrator" | "coder" | "tool" | "verifier" ) "\""
 id     ::= [a-z0-9] [a-z0-9]? [a-z0-9]? [a-z0-9]? [a-z0-9]? [a-z0-9]?
-text   ::= [^"\\\n\x00-\x1f] [^"\\\n\x00-\x1f]*
+text   ::= [^"\\\n\x00-\x1f]{1,120}
 '''
 
 SYSTEM = (
@@ -39,7 +39,8 @@ SYSTEM = (
     '{"ev":"VERIFY","id":"v1","after":["t2"],"to":"verifier","text":"<test that proves it>"}\n'
     '{"ev":"COMPLETE","id":"c1","text":"<done when>"}\n'
     "Event types: PLAN, HYPOTHESIS, TASK, TOOL_REQUEST, REVISE, VERIFY, COMPLETE. Roles: orchestrator, coder, tool, verifier. "
-    "First emit the PLAN and the first TASKs that can run now, then hypotheses and dependent tasks."
+    "Line 1 is the PLAN. Line 2 MUST be a TASK a worker can start right now. Keep every text under 120 characters. "
+    "Then more TASKs, hypotheses and dependent tasks."
 )
 
 TASK = (

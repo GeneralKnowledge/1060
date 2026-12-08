@@ -1925,11 +1925,21 @@
   "max_block_cond": 25.27969548314568,
   "median_block_cond": 11.665261950043533,
   "mlp_permutation_bits_total": 124656.6556202208,
-  "ppl": 3.7161285363338137,
-  "kl": 3.2043055601117523e-06,
-  "top1_agree": 1.0,
-  "greedy_identical": "10/10",
+  "ppl": 3.5660340907773374,
+  "kl": 1.0542177447699572e-06,
+  "top1_agree": 0.99981689453125,
+  "greedy_identical": "20/20",
   "greedy_prefix_frac": 1.0,
-  "total_params": 85291268
+  "total_params": 68514048,
+  "compact_file_bytes": 272970838,
+  "dense_fp32_bytes": 274056192,
+  "reload_bit_exact": true,
+  "reload_logits_bit_exact": true,
+  "direct_exec": {
+   "ppl": 3.566034025777598,
+   "kl": 1.0542235444884999e-06,
+   "top1_agree": 0.99981689453125,
+   "greedy_identical": "20/20"
+  }
  }
 }

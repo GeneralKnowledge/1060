@@ -128,6 +128,8 @@ def test_end_to_end():
         fp16 = [r for r in rows if r["format"] == "fp16" and r["parts"] == "all"][0]
         assert fp16["top1_agree"] > 0.95, fp16
         assert fp16["kl"] < 1e-3, fp16  # catches dropped biases
+        g = json.load(open(d + "/r/lossless.json"))["gauge"]
+        assert g["reload_bit_exact"] and g["reload_logits_bit_exact"], g
     print("ladder end to end: ok")
 
 

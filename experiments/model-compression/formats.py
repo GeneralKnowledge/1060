@@ -183,6 +183,7 @@ def gauge_canonical(state: dict, cfg) -> tuple[dict, dict]:
     hd = cfg.hidden // cfg.heads
     saved = 0
     conds = []
+    cols_all = {}
     for i in range(cfg.layers):
         p = f"transformer.h.{i}.attn.attention."
         q = st[p + "q_proj.weight"].astype(np.float64).copy()
@@ -192,6 +193,7 @@ def gauge_canonical(state: dict, cfg) -> tuple[dict, dict]:
         for h in range(cfg.heads):
             sl = slice(h * hd, (h + 1) * hd)
             cols = _pivot_cols(q[sl], hd)
+            cols_all[(i, "q", h)] = cols
             blk = q[sl][:, cols]
             conds.append(float(np.linalg.cond(blk)))
             A = np.linalg.inv(blk)
@@ -199,6 +201,7 @@ def gauge_canonical(state: dict, cfg) -> tuple[dict, dict]:
             q[sl][:, cols] = np.eye(hd)  # exact identity: these are not stored
             k[sl] = np.linalg.inv(A).T @ k[sl]
             cols = _pivot_cols(v[sl], hd)
+            cols_all[(i, "v", h)] = cols
             blk = v[sl][:, cols]
             conds.append(float(np.linalg.cond(blk)))
             B = np.linalg.inv(blk)
@@ -211,6 +214,7 @@ def gauge_canonical(state: dict, cfg) -> tuple[dict, dict]:
         st[p + "v_proj.weight"] = v.astype(np.float32)
         st[p + "out_proj.weight"] = o.astype(np.float32)
     mlp_perm_bits = cfg.layers * sum(math.log2(j) for j in range(2, cfg.inner + 1))
+    st["_gauge_cols"] = cols_all
     return st, {"params_not_stored": saved, "max_block_cond": max(conds),
                 "median_block_cond": float(np.median(conds)),
                 "mlp_permutation_bits_total": mlp_perm_bits}
@@ -258,6 +262,19 @@ def fmt_q4(w, g=32):
     inv = np.where(d == 0, 0, 1 / np.where(d == 0, 1, d))
     q = np.clip(np.round(x * inv + 8), 0, 15) - 8
     return Deq((q * d).reshape(w.shape), 4 * w.size + 16 * w.size // g)
+
+
+def fmt_qasym(w, b, g=64):
+    """b-bit asymmetric RTN per group of g (scale + min in fp16): b + 32/g bpw.
+    Like llama.cpp Q4_1/Q5_1, without k-quant search: a plain baseline."""
+    x = _groups(w, g)
+    lo = x.min(-1, keepdims=True)
+    hi = x.max(-1, keepdims=True)
+    d = ((hi - lo) / (2 ** b - 1)).astype(np.float16).astype(np.float32)
+    lo = lo.astype(np.float16).astype(np.float32)
+    inv = np.where(d == 0, 0, 1 / np.where(d == 0, 1, d))
+    q = np.clip(np.round((x - lo) * inv), 0, 2 ** b - 1)
+    return Deq((q * d + lo).reshape(w.shape), b * w.size + 32 * w.size // g)
 
 
 def ternary_codes(w, g=128):
@@ -335,7 +352,11 @@ FORMATS = {
     "fp16": lambda w, **k: fmt_fp16(w),
     "bf16": lambda w, **k: fmt_bf16(w),
     "int8": lambda w, **k: fmt_int8(w),
+    "q6": lambda w, **k: fmt_qasym(w, 6),
+    "q5": lambda w, **k: fmt_qasym(w, 5),
     "q4_0": lambda w, **k: fmt_q4(w),
+    "q3": lambda w, **k: fmt_qasym(w, 3),
+    "q2": lambda w, **k: fmt_qasym(w, 2),
     "ternary": lambda w, **k: fmt_ternary(w),
     "lb0.7": lambda w, **k: fmt_littlebit(w, 0.7, **k),
     "lb0.55": lambda w, **k: fmt_littlebit(w, 0.55, **k),
@@ -374,3 +395,62 @@ class TrimmedVocab:
 
 def fp32_op(w):
     return Deq(w, 32 * w.size)
+
+
+# ---------------------------------------------------------------- gauge: compact storage
+
+def gauge_save(path, g_state, cfg):
+    """Write the gauge-canonical model WITHOUT the identity columns of q_proj/v_proj.
+    Stored per head: the hd x (hidden-hd) remainder and the hd column indices."""
+    hd = cfg.hidden // cfg.heads
+    cols = g_state["_gauge_cols"]
+    out = {}
+    for k, v in g_state.items():
+        if k == "_gauge_cols" or k.endswith("attn.attention.bias") or k.endswith("masked_bias"):
+            continue
+        out[k] = v
+    for (i, which, h), c in cols.items():
+        name = f"transformer.h.{i}.attn.attention.{which}_proj.weight"
+        out.pop(name, None)
+        w = g_state[name][h * hd:(h + 1) * hd]
+        rest = np.setdiff1d(np.arange(cfg.hidden), c)
+        out[f"gauge.{i}.{which}.{h}.cols"] = c.astype(np.int16)
+        out[f"gauge.{i}.{which}.{h}.rest"] = np.ascontiguousarray(w[:, rest])
+    np.savez(path, **out)
+
+
+def gauge_load(path, cfg):
+    """Rebuild the full state (identity columns re-inserted exactly)."""
+    hd = cfg.hidden // cfg.heads
+    z = np.load(path)
+    st = {k: z[k] for k in z.files if not k.startswith("gauge.")}
+    mats = {}
+    for i in range(cfg.layers):
+        for which in ("q", "v"):
+            w = np.zeros((cfg.hidden, cfg.hidden), np.float32)
+            for h in range(cfg.heads):
+                c = z[f"gauge.{i}.{which}.{h}.cols"].astype(np.int64)
+                rest = np.setdiff1d(np.arange(cfg.hidden), c)
+                blk = np.zeros((hd, cfg.hidden), np.float32)
+                blk[:, c] = np.eye(hd, dtype=np.float32)
+                blk[:, rest] = z[f"gauge.{i}.{which}.{h}.rest"]
+                w[h * hd:(h + 1) * hd] = blk
+            st[f"transformer.h.{i}.attn.attention.{which}_proj.weight"] = w
+            mats[(i, which)] = None
+    return st
+
+
+class GaugeHeadOp:
+    """Executes a gauge-canonical q/v projection without its identity columns:
+    y_h = x[:, cols_h] + x[:, rest_h] @ R_h^T (the identity part is a gather, no multiply)."""
+
+    def __init__(self, z, i, which, cfg):
+        self.hd = cfg.hidden // cfg.heads
+        self.parts = []
+        for h in range(cfg.heads):
+            c = z[f"gauge.{i}.{which}.{h}.cols"].astype(np.int64)
+            rest = np.setdiff1d(np.arange(cfg.hidden), c)
+            self.parts.append((c, rest, np.ascontiguousarray(z[f"gauge.{i}.{which}.{h}.rest"].T)))
+
+    def apply(self, x):
+        return np.concatenate([x[:, c] + x[:, r] @ rt for c, r, rt in self.parts], axis=1)

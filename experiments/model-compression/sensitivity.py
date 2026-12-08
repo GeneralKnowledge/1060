@@ -24,7 +24,7 @@ import formats
 import ladder
 import tsmodel as tm
 
-OPTIONS = ["fp16", "int8", "q4_0", "ternary", "lb0.55"]
+OPTIONS = ["fp16", "int8", "q6", "q5", "q4_0", "q3", "q2", "ternary", "lb0.55"]
 
 
 def kl_on(model, chunks, ref_lp):
@@ -57,7 +57,24 @@ def allocate(sens, names, sizes, budget_bits, fixed_bits):
             lo = mid
         else:
             hi = mid
-    return pick(hi)
+    choice, bits = pick(hi)
+    # the Lagrangian leaves a gap (choices are discrete): spend what is left greedily,
+    # best KL reduction per extra bit first
+    while True:
+        best = None
+        for k in names:
+            cur = sens[k][choice[k]]
+            for o, r in sens[k].items():
+                extra = r["bits"] - cur["bits"]
+                gain = cur["kl"] - r["kl"]
+                if extra > 0 and gain > 0 and bits + extra <= budget_bits:
+                    if best is None or gain / extra > best[0]:
+                        best = (gain / extra, k, o, extra)
+        if best is None:
+            return choice, bits
+        _, k, o, extra = best
+        choice[k] = o
+        bits += extra
 
 
 def main():
@@ -65,20 +82,25 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--data")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--chunks", type=int, default=8)
+    ap.add_argument("--chunks", type=int, default=32)
     ap.add_argument("--seq", type=int, default=512)
-    ap.add_argument("--prompts", type=int, default=10)
-    ap.add_argument("--calib-chunks", type=int, default=2)
+    ap.add_argument("--prompts", type=int, default=20)
+    ap.add_argument("--calib-chunks", type=int, default=4)
     ap.add_argument("--options", nargs="+", default=OPTIONS)
     ap.add_argument("--fit-steps", type=int, default=30)
-    ap.add_argument("--budgets", nargs="+", default=["ternary", "q4_0", "2.5"],
+    ap.add_argument("--budgets", nargs="+", default=["q2", "q3", "q4_0", "q5", "3.0"],
                     help="uniform format names (budget = that format everywhere) or bpw numbers")
+    ap.add_argument("--alloc-out", default="allocation.json")
     args = ap.parse_args()
     cfg = tm.load_config(args.model)
     state = tm.load_state(args.model)
     chunks, prompts, tok = ladder.load_tokens(args, cfg)
     ref = ladder.load_ref(args)
-    calib, calib_ref = chunks[: args.calib_chunks], ref["lp"][: args.calib_chunks]
+    # calibration text is disjoint from the eval text: allocations are chosen on calib,
+    # and every reported number is on the held-out eval split
+    calib, _, _ = ladder.load_tokens(args, cfg, split="calib")
+    base = tm.GPTNeo(cfg, state)
+    calib_ref = [tm.log_softmax(base.forward(c)).astype(np.float32) for c in calib]
     names = [k for k in tm.matrix_names(cfg)]
     sizes = {k: int(state[k].size) for k in names}
     small_bits = 32 * sum(v.size for k, v in state.items() if v.ndim == 1 and tm.part_of(k) == "small")
@@ -114,7 +136,8 @@ def main():
         else:
             budget = small_bits + float(b) * total_w
             uniform = None
-        choice, bits = allocate(sens, names, sizes, budget, small_bits)
+        avail = {k: {o: v for o, v in sens[k].items() if o in args.options} for k in names}
+        choice, bits = allocate(avail, names, sizes, budget, small_bits)
         cfgs = [("mixed", choice)] + ([("uniform", uniform)] if uniform else [])
         for label, ch in cfgs:
             model = tm.GPTNeo(cfg, state, {k: ops[(k, o)] for k, o in ch.items()})
@@ -130,7 +153,7 @@ def main():
             ladder.log(f"budget {b} {label}: {used / 8e6:.2f} MB ({row['bpw']:.2f} bpw) PPL {res['ppl']:.3f} "
                        f"KL {res['kl']:.4f} (pred {row['predicted_kl_sum']:.4f}) top1 {res['top1_agree']:.3f} "
                        f"greedy {res['greedy_identical']}")
-    with open(os.path.join(args.out, "allocation.json"), "w") as f:
+    with open(os.path.join(args.out, args.alloc_out), "w") as f:
         json.dump(results, f, indent=1)
 
 

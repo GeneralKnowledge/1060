@@ -32,28 +32,42 @@ def log(msg):
 
 # ---------------------------------------------------------------- data
 
-def load_tokens(args, cfg):
-    """Returns (eval chunks (n, seq), prompts list[list[int]], tokenizer or None)."""
+def load_tokens(args, cfg, split="eval"):
+    """Returns (chunks (n, seq), prompts list[list[int]], tokenizer or None).
+
+    Disjoint splits of the validation stories, in file order:
+      eval   - the first stories (args.chunks x args.seq tokens)
+      calib  - stories after eval + a 50-story gap (args.calib_chunks chunks), used only to
+               choose allocations, so final numbers are on held-out text
+      prompts for greedy stories come after both."""
     rng = np.random.default_rng(0)
+    n_calib = getattr(args, "calib_chunks", 2)
     if args.data is None:  # synthetic run (tests): random ids
-        ids = rng.integers(0, cfg.vocab, size=args.chunks * args.seq + 400)
-        chunks = ids[: args.chunks * args.seq].reshape(args.chunks, args.seq)
+        ids = rng.integers(0, cfg.vocab, size=(args.chunks + n_calib) * args.seq + 400)
+        a = args.chunks * args.seq
+        if split == "calib":
+            return ids[a: a + n_calib * args.seq].reshape(n_calib, args.seq), [], None
+        chunks = ids[:a].reshape(args.chunks, args.seq)
         prompts = [list(ids[-400 + 20 * i: -400 + 20 * i + 12]) for i in range(args.prompts)]
         return chunks, prompts, None
     tok = tm.load_tokenizer(args.model)
     with open(args.data, encoding="utf-8") as f:
-        text = f.read(8_000_000)
+        text = f.read(12_000_000)
     stories = [s.strip() for s in text.split("<|endoftext|>") if len(s.strip()) > 200]
-    ids = []
-    k = 0
-    while len(ids) < args.chunks * args.seq:
-        ids += tok.encode(stories[k]).ids + [EOS]
-        k += 1
-    chunks = np.array(ids[: args.chunks * args.seq]).reshape(args.chunks, args.seq)
+
+    def take(k, n):
+        ids = []
+        while len(ids) < n * args.seq:
+            ids += tok.encode(stories[k]).ids + [EOS]
+            k += 1
+        return np.array(ids[: n * args.seq]).reshape(n, args.seq), k
+    chunks, k = take(0, args.chunks)
+    calib, k2 = take(k + 50, n_calib)
+    if split == "calib":
+        return calib, [], tok
     prompts = []
-    for s in stories[k + 10: k + 10 + args.prompts]:  # stories not in the eval chunks
-        first = s.split(".")[0] + "."
-        prompts.append(tok.encode(first).ids)
+    for s in stories[k2 + 50: k2 + 50 + args.prompts]:
+        prompts.append(tok.encode(s.split(".")[0] + ".").ids)
     return chunks, prompts, tok
 
 
@@ -157,6 +171,14 @@ def stage0(args, cfg, state, chunks, prompts, tok):
     info = breakdown(cfg, state, tm.stored_file(args.model))
     info["reference"] = {k: v for k, v in ref.items() if k not in ("lp", "gens")}
     info["token_usage"] = token_usage(chunks, cfg.vocab, ref["lp"])
+    if args.trim_counts:
+        cnt = np.load(args.trim_counts)
+        seen = cnt > 0
+        mass = float(np.mean([np.exp(lp[:, ~seen].astype(np.float64)).sum(-1).mean() for lp in ref["lp"]]))
+        info["token_usage"].update({"training_text_counts": args.trim_counts,
+                                    "distinct_tokens_in_training_text": int(seen.sum()),
+                                    "ref_prob_mass_outside_training_vocab": mass,
+                                    "eval_tokens_outside_training_vocab": int(np.sum(~seen[chunks]))})
     np.save(os.path.join(args.out, "ref_lp.npy"), np.stack(ref["lp"]).astype(np.float16))
     with open(os.path.join(args.out, "ref_gens.json"), "w") as f:
         json.dump(ref["gens"], f)
@@ -230,12 +252,30 @@ def stage_lossless(args, cfg, state, chunks, prompts, tok, ref):
     out["lowrank_predictor"] = pred
     log("lossless: attention gauge rewrite (exactly equivalent in exact arithmetic)")
     g_state, g = formats.gauge_canonical(state, cfg)
-    res = evaluate(tm.GPTNeo(cfg, g_state), chunks, prompts, ref=ref, tok=tok)
+    g_plain = {k: v for k, v in g_state.items() if k != "_gauge_cols"}
+    res = evaluate(tm.GPTNeo(cfg, g_plain),
+                   chunks, prompts, ref=ref, tok=tok)
     g.update({k: res[k] for k in ("ppl", "kl", "top1_agree", "greedy_identical", "greedy_prefix_frac")})
     g["total_params"] = int(sum(v.size for k, v in state.items() if tm.part_of(k) != "buffer"))
+    # compact storage round trip: save without identity columns, reload, compare
+    gpath = os.path.join(args.out, "gauge_compact.npz")
+    formats.gauge_save(gpath, g_state, cfg)
+    back = formats.gauge_load(gpath, cfg)
+    g["compact_file_bytes"] = os.path.getsize(gpath)
+    g["dense_fp32_bytes"] = int(4 * g["total_params"])
+    g["reload_bit_exact"] = all(np.array_equal(back[k], g_plain[k]) for k in back)
+    m_mem, m_back = tm.GPTNeo(cfg, g_plain), tm.GPTNeo(cfg, back)
+    g["reload_logits_bit_exact"] = bool(all(np.array_equal(m_mem.forward(c), m_back.forward(c)) for c in chunks[:2]))
+    z = np.load(gpath)
+    direct = {f"transformer.h.{i}.attn.attention.{w}_proj.weight": formats.GaugeHeadOp(z, i, w, cfg)
+              for i in range(cfg.layers) for w in ("q", "v")}
+    rd = evaluate(tm.GPTNeo(cfg, back, direct), chunks, prompts, ref=ref, tok=tok)
+    g["direct_exec"] = {k: rd[k] for k in ("ppl", "kl", "top1_agree", "greedy_identical")}
+    os.remove(gpath)
     out["gauge"] = g
     log(f"  gauge: {g['params_not_stored']} params not stored, KL {g['kl']:.2e}, "
-        f"greedy {g['greedy_identical']}")
+        f"greedy {g['greedy_identical']}; compact reload bit-exact {g['reload_bit_exact']}, "
+        f"logits {g['reload_logits_bit_exact']}; direct execution KL {g['direct_exec']['kl']:.2e}")
     dump(args, "lossless.json", out)
 
 
@@ -263,7 +303,7 @@ def stage_lossy(args, cfg, state, chunks, prompts, tok, ref):
         if True:
             if (fmt, parts) in done:
                 continue
-            if fmt.startswith(("lb", "hyb")) and parts in ("embed", "all") and "embed" not in args.lb_embed:
+            if fmt.startswith(("lb", "hyb")) and parts in ("embed", "all") and fmt not in args.lb_embed:
                 continue
             log(f"lossy: {fmt} on {parts}")
             t0 = time.time()
@@ -314,14 +354,15 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", help="TinyStories validation text (omit for a synthetic run)")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--chunks", type=int, default=8)
+    ap.add_argument("--chunks", type=int, default=32)
+    ap.add_argument("--calib-chunks", type=int, default=4)
     ap.add_argument("--seq", type=int, default=512)
-    ap.add_argument("--prompts", type=int, default=10)
+    ap.add_argument("--prompts", type=int, default=20)
     ap.add_argument("--coder", default="zstd")
     ap.add_argument("--formats", nargs="+", default=list(formats.FORMATS))
     ap.add_argument("--parts", nargs="+", default=["blocks", "embed", "all"])
-    ap.add_argument("--lb-embed", nargs="*", default=["embed"],
-                    help="also run LittleBit on the embedding (slowest: vocab x hidden)")
+    ap.add_argument("--lb-embed", nargs="*", default=["lb0.55", "hyb0.55+t"],
+                    help="LittleBit formats also run on the embedding (slowest: vocab x hidden)")
     ap.add_argument("--fit-steps", type=int, default=30)
     ap.add_argument("--timing", action="store_true")
     ap.add_argument("--trim-counts", help="token counts .npy from training text (enables vocab-trim configs)")

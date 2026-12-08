@@ -28,6 +28,11 @@ def write(out):
                      f"(see lossless: derivable from the config, so 0 bits needed).\n")
         if s0["duplicate_tensors"]:
             L.append(f"Exact duplicate tensors (stored twice): {s0['duplicate_tensors']}\n")
+        nonemb = sum(v for k, v in s0["params_by_part"].items() if k not in ("embed",))
+        L.append(f"Naming: the checkpoint's label counts roughly the non-vocabulary parameters "
+                 f"({nonemb / 1e6:.1f}M here: blocks + positions + norms); the vocabulary matrix (tied, stored once) adds "
+                 f"{s0['params_by_part'].get('embed', 0) / 1e6:.1f}M. 'Stored' = every array in the file except buffers; "
+                 f"'unique' = after removing exact duplicates.\n")
         L.append("| part | params | share |\n|---|---:|---:|")
         for k, v in sorted(s0["params_by_part"].items(), key=lambda kv: -kv[1]):
             L.append(f"| {k} | {v / 1e6:.2f}M | {100 * v / tot:.1f}% |")
@@ -36,7 +41,11 @@ def write(out):
                  f"prefill {r.get('prefill_tok_s', 0):.0f} tok/s, decode {r.get('decode_tok_s', 0):.0f} tok/s (CPU numpy).")
         u = s0["token_usage"]
         L.append(f"Vocabulary: {u['distinct_tokens_in_eval']} of {u['vocab']} tokens appear in the eval text; "
-                 f"reference puts {u['ref_prob_mass_on_unseen_tokens']:.2e} probability on the rest.\n")
+                 f"reference puts {u['ref_prob_mass_on_unseen_tokens']:.2e} probability on the rest.")
+        if "distinct_tokens_in_training_text" in u:
+            L.append(f"Training text sample: {u['distinct_tokens_in_training_text']} distinct tokens; the reference puts "
+                     f"{u['ref_prob_mass_outside_training_vocab']:.2e} probability outside them, and "
+                     f"{u['eval_tokens_outside_training_vocab']} eval tokens fall outside.\n")
     if ll:
         L.append("## Lossless (bit-exact, round trips verified)\n")
         L.append(f"Whole model, unique tensors: {ll['bits_per_param_shuffled']:.2f} bits/param "
@@ -71,6 +80,12 @@ def write(out):
                  f"top-1 {g['top1_agree']:.4f}, greedy identical {g['greedy_identical']}; "
                  f"worst block condition number {g['max_block_cond']:.0f}. "
                  f"MLP neuron order is another {g['mlp_permutation_bits_total'] / 8 / 1024:.1f} KiB of pure symmetry.\n")
+        if "compact_file_bytes" in g:
+            de = g["direct_exec"]
+            L.append(f"Compact storage round trip: saved WITHOUT the identity columns ({g['compact_file_bytes'] / 1e6:.2f} MB "
+                     f"vs {g['dense_fp32_bytes'] / 1e6:.2f} MB dense fp32), reloaded: weights bit-exact {g['reload_bit_exact']}, "
+                     f"logits bit-exact {g['reload_logits_bit_exact']}. Executed directly (identity part as a gather, never "
+                     f"rebuilt): KL {de['kl']:.2e}, top-1 {de['top1_agree']:.4f}, greedy identical {de['greedy_identical']}.\n")
     if lossy:
         L.append("## Lossy ladder\n")
         L.append("| format | parts | MB total | bpw (compressed parts) | PPL | KL | top-1 agree | greedy identical | prefix agree |")

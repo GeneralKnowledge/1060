@@ -1,10 +1,12 @@
-# Compression ladder: /tmp/mc/runs/33m
+# Compression ladder: /tmp/mc/runs/v2-33m
 
 File pytorch_model.bin 290.9 MB, dtypes ['bool', 'float32'], 68.51M params stored, 68.51M unique.
 
 The file also stores 16.8 MB of attention-mask buffers (see lossless: derivable from the config, so 0 bits needed).
 
 Exact duplicate tensors (stored twice): [['transformer.h.0.attn.attention.bias', 'transformer.h.2.attn.attention.bias'], ['transformer.h.0.attn.attention.masked_bias', 'transformer.h.1.attn.attention.masked_bias', 'transformer.h.2.attn.attention.masked_bias', 'transformer.h.3.attn.attention.masked_bias'], ['transformer.h.1.attn.attention.bias', 'transformer.h.3.attn.attention.bias']]
+
+Naming: the checkpoint's label counts roughly the non-vocabulary parameters (29.9M here: blocks + positions + norms); the vocabulary matrix (tied, stored once) adds 38.6M. 'Stored' = every array in the file except buffers; 'unique' = after removing exact duplicates.
 
 | part | params | share |
 |---|---:|---:|
@@ -14,8 +16,9 @@ Exact duplicate tensors (stored twice): [['transformer.h.0.attn.attention.bias',
 | pos | 1.57M | 2.3% |
 | small | 0.03M | 0.0% |
 
-Reference (numpy fp32): PPL 3.716 on 4088 tokens; prefill 522 tok/s, decode 111 tok/s (CPU numpy).
-Vocabulary: 633 of 50257 tokens appear in the eval text; reference puts 5.04e-02 probability on the rest.
+Reference (numpy fp32): PPL 3.566 on 16352 tokens; prefill 573 tok/s, decode 117 tok/s (CPU numpy).
+Vocabulary: 1455 of 50257 tokens appear in the eval text; reference puts 3.02e-02 probability on the rest.
+Training text sample: 18311 distinct tokens; the reference puts 3.70e-02 probability outside them, and 226 eval tokens fall outside.
 
 ## Lossless (bit-exact, round trips verified)
 
@@ -111,186 +114,97 @@ Low-rank predictor + exact residual (bits/param; rank 0 = coding W alone):
 - transformer.h.3.mlp.c_fc.weight: r=0: 27.16, r=48: 29.25, r=192: 32.58, r=384: 37.12
 - transformer.h.3.mlp.c_proj.weight: r=0: 27.16, r=48: 29.33, r=192: 32.62, r=384: 37.14
 
-Attention gauge rewrite (exactly equivalent in exact arithmetic): 294912 of 85291268 params need not be stored (0.35%); measured fp32 drift: KL 3.20e-06, top-1 1.0000, greedy identical 10/10; worst block condition number 25. MLP neuron order is another 15.2 KiB of pure symmetry.
+Attention gauge rewrite (exactly equivalent in exact arithmetic): 294912 of 68514048 params need not be stored (0.43%); measured fp32 drift: KL 1.05e-06, top-1 0.9998, greedy identical 20/20; worst block condition number 25. MLP neuron order is another 15.2 KiB of pure symmetry.
+
+Compact storage round trip: saved WITHOUT the identity columns (272.97 MB vs 274.06 MB dense fp32), reloaded: weights bit-exact True, logits bit-exact True. Executed directly (identity part as a gather, never rebuilt): KL 1.05e-06, top-1 0.9998, greedy identical 20/20.
 
 ## Lossy ladder
 
 | format | parts | MB total | bpw (compressed parts) | PPL | KL | top-1 agree | greedy identical | prefix agree |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| fp16 | blocks | 217.43 | 16.00 | 3.716 | 0.0000 | 1.000 | 9/10 | 0.96 |
-| fp16 | embed | 196.86 | 16.00 | 3.716 | 0.0000 | 1.000 | 10/10 | 1.00 |
-| fp16 | all | 137.09 | 16.00 | 3.716 | 0.0000 | 1.000 | 9/10 | 0.96 |
-| bf16 | blocks | 217.43 | 16.00 | 3.717 | 0.0000 | 0.998 | 8/10 | 0.86 |
-| bf16 | embed | 196.86 | 16.00 | 3.716 | 0.0000 | 0.999 | 9/10 | 0.96 |
-| bf16 | all | 137.09 | 16.00 | 3.718 | 0.0000 | 0.997 | 9/10 | 0.96 |
-| int8 | blocks | 189.18 | 8.02 | 3.720 | 0.0007 | 0.990 | 6/10 | 0.68 |
-| int8 | embed | 158.36 | 8.02 | 3.716 | 0.0001 | 0.996 | 8/10 | 0.87 |
-| int8 | all | 68.77 | 8.02 | 3.720 | 0.0008 | 0.986 | 6/10 | 0.68 |
-| q4_0 | blocks | 176.74 | 4.50 | 3.886 | 0.0669 | 0.888 | 0/10 | 0.12 |
-| q4_0 | embed | 141.38 | 4.50 | 3.767 | 0.0121 | 0.949 | 1/10 | 0.36 |
-| q4_0 | all | 38.65 | 4.50 | 3.954 | 0.0842 | 0.873 | 0/10 | 0.14 |
-| ternary | blocks | 167.00 | 1.75 | 588.997 | 5.1317 | 0.125 | 0/10 | 0.01 |
-| ternary | embed | 128.11 | 1.75 | 5.773 | 0.5910 | 0.682 | 0/10 | 0.03 |
-| ternary | all | 15.11 | 1.75 | 784.550 | 5.4723 | 0.106 | 0/10 | 0.00 |
-| lb0.7 | blocks | 163.21 | 0.68 | 1708.310 | 6.3005 | 0.042 | 0/10 | 0.00 |
+| fp16 | blocks | 217.43 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
+| fp16 | embed | 196.86 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
+| fp16 | all | 137.09 | 16.00 | 3.566 | 0.0000 | 1.000 | 20/20 | 1.00 |
 
 <details><summary>fp16 / blocks</summary>
 
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
 
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
+> Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.  One day, they find a new toy in the
 
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben went to the park
 
 </details>
 
 <details><summary>fp16 / embed</summary>
 
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
 
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
+> Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.  One day, they find a new toy in the
 
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben went to the park
 
 </details>
 
 <details><summary>fp16 / all</summary>
 
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
+> Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.  But when they got to the park, they saw a lot of fog.
 
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
+> Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.  One day, they find a new toy in the
 
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
-
-</details>
-
-<details><summary>bf16 / blocks</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
-
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
+> Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.  One day, Lily and Ben went to the park
 
 </details>
 
-<details><summary>bf16 / embed</summary>
 
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
+## Sensitivity map (KL to reference when ONLY this matrix is compressed)
 
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
+| matrix | fp16 | int8 | q6 | q5 | q4_0 | q3 | q2 | ternary | lb0.55 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wte.weight | 0.0000 | 0.0001 | 0.0007 | 0.0030 | 0.0120 | 0.0618 | 0.3968 | 0.5570 | 5.4572 |
+| wpe.weight | 0.0000 | 0.0000 | 0.0001 | 0.0004 | 0.0016 | 0.0082 | 0.0528 | 0.1654 | 0.0638 |
+| h.0.attn.attention.q_proj.weight | 0.0000 | 0.0000 | 0.0000 | 0.0002 | 0.0006 | 0.0029 | 0.0168 | 0.0553 | 2.5598 |
+| h.0.attn.attention.k_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0002 | 0.0009 | 0.0045 | 0.0268 | 0.0790 | 1.3093 |
+| h.0.attn.attention.v_proj.weight | 0.0000 | 0.0001 | 0.0004 | 0.0013 | 0.0053 | 0.0290 | 0.1548 | 0.2442 | 2.1308 |
+| h.0.attn.attention.out_proj.weight | 0.0000 | 0.0001 | 0.0004 | 0.0015 | 0.0055 | 0.0278 | 0.1788 | 0.4683 | 5.9006 |
+| h.0.mlp.c_fc.weight | 0.0000 | 0.0000 | 0.0002 | 0.0009 | 0.0036 | 0.0186 | 0.1096 | 0.1517 | 0.6112 |
+| h.0.mlp.c_proj.weight | 0.0000 | 0.0001 | 0.0003 | 0.0012 | 0.0048 | 0.0213 | 0.1299 | 0.2742 | 1.5164 |
+| h.1.attn.attention.q_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0002 | 0.0009 | 0.0050 | 0.0265 | 0.0466 | 0.2064 |
+| h.1.attn.attention.k_proj.weight | 0.0000 | 0.0000 | 0.0000 | 0.0002 | 0.0009 | 0.0035 | 0.0225 | 0.1321 | 0.1280 |
+| h.1.attn.attention.v_proj.weight | 0.0000 | 0.0001 | 0.0004 | 0.0018 | 0.0071 | 0.0335 | 0.2283 | 0.1184 | 0.2663 |
+| h.1.attn.attention.out_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0004 | 0.0015 | 0.0084 | 0.0428 | 0.0531 | 0.2196 |
+| h.1.mlp.c_fc.weight | 0.0000 | 0.0000 | 0.0003 | 0.0012 | 0.0045 | 0.0278 | 0.1529 | 0.1418 | 0.5323 |
+| h.1.mlp.c_proj.weight | 0.0000 | 0.0000 | 0.0002 | 0.0008 | 0.0031 | 0.0154 | 0.0842 | 0.1080 | 0.3993 |
+| h.2.attn.attention.q_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0002 | 0.0010 | 0.0042 | 0.0238 | 0.0288 | 0.1416 |
+| h.2.attn.attention.k_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0002 | 0.0009 | 0.0042 | 0.0266 | 0.1332 | 0.1069 |
+| h.2.attn.attention.v_proj.weight | 0.0000 | 0.0000 | 0.0003 | 0.0014 | 0.0053 | 0.0273 | 0.1657 | 0.0926 | 0.2101 |
+| h.2.attn.attention.out_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0003 | 0.0013 | 0.0067 | 0.0370 | 0.0497 | 0.2235 |
+| h.2.mlp.c_fc.weight | 0.0000 | 0.0000 | 0.0003 | 0.0011 | 0.0049 | 0.0244 | 0.1411 | 0.1274 | 0.3515 |
+| h.2.mlp.c_proj.weight | 0.0000 | 0.0000 | 0.0002 | 0.0007 | 0.0027 | 0.0141 | 0.0783 | 0.0910 | 0.3262 |
+| h.3.attn.attention.q_proj.weight | 0.0000 | 0.0000 | 0.0000 | 0.0002 | 0.0008 | 0.0044 | 0.0234 | 0.0267 | 0.1417 |
+| h.3.attn.attention.k_proj.weight | 0.0000 | 0.0000 | 0.0000 | 0.0002 | 0.0008 | 0.0039 | 0.0234 | 0.0993 | 0.1274 |
+| h.3.attn.attention.v_proj.weight | 0.0000 | 0.0000 | 0.0003 | 0.0011 | 0.0042 | 0.0184 | 0.1058 | 0.0847 | 0.2499 |
+| h.3.attn.attention.out_proj.weight | 0.0000 | 0.0000 | 0.0001 | 0.0003 | 0.0012 | 0.0064 | 0.0350 | 0.0477 | 0.2557 |
+| h.3.mlp.c_fc.weight | 0.0000 | 0.0000 | 0.0003 | 0.0010 | 0.0043 | 0.0208 | 0.1224 | 0.1547 | 0.6963 |
+| h.3.mlp.c_proj.weight | 0.0000 | 0.0000 | 0.0002 | 0.0007 | 0.0025 | 0.0125 | 0.0705 | 0.0894 | 0.2935 |
 
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
+## Budgeted mixed allocation vs uniform (full eval, complete models)
 
-</details>
-
-<details><summary>bf16 / all</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
-
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
-
-</details>
-
-<details><summary>int8 / blocks</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play outside with her friends. She put on her shoes and ran to the park.  At the park, Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to play too.
-
-> One day, a little boy named Tim went for a walk. He saw a big, red ball in the park. Tim wanted to play with the ball, but it was too high for him to reach. He felt sad.  Then, a kind girl named Sue saw Tim. She asked,
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
-
-</details>
-
-<details><summary>int8 / embed</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play with her friends. She put on her shoes and ran outside.  Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to join them. She ran fast and caught the
-
-> One day, a little boy named Tim went for a walk. He saw a big tree with a hole in it. Tim thought it was a secret place. He wanted to see what was inside. So, he went closer to the tree.  As Tim got closer, he heard a tiny voice
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
-
-</details>
-
-<details><summary>int8 / all</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play outside with her friends. She put on her shoes and ran to the park.  At the park, Lily saw her friends playing a game. They were trying to catch a ball. Lily wanted to play too.
-
-> One day, a little boy named Tim went for a walk. He saw a big, red ball in the park. Tim wanted to play with the ball, but it was too high for him to reach. He felt sad.  Then, a kind girl named Sue saw Tim. She asked,
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food and build their home.  One day, a little girl named Lily came to the ants. She saw the ants working hard and wanted to help. She asked the ants,
-
-</details>
-
-<details><summary>q4_0 / blocks</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play outside. She put on her shoes and ran to the park.  At the park, Lily saw a big slide. She wanted to slide down it. She climbed up the steps and sat at the top. She
-
-> One day, a little boy named Tim went for a walk. He saw a big, red ball in the park. Tim wanted to play with the ball, so he ran to it. He kicked the ball and it went very far away. Tim was happy and laughed.  A little girl named
-
-> Once upon a time, there was a big line of ants. They were all walking in a line. The ants were very busy. They were going to the same place.  The ants were very busy. They were walking and walking. They were very busy.  Then, the ants saw
-
-</details>
-
-<details><summary>q4_0 / embed</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play outside with her friends. She put on her shoes and ran to the park.  At the park, Lily saw her friends playing with a ball. She wanted to join them, but she was shy. Her friends
-
-> One day, a little boy named Tim went for a walk. He saw a big tree and wanted to climb it. He put his foot on the tree and started to climb. As he climbed higher, he saw a little bird. The bird was scared and flew away.  Tim kept climbing until
-
-> Once upon a time, there was a big line of ants. They were all very busy. They worked together to carry food to their home. One day, a little girl came to the ants and said, "I want to carry food too!" The ants were happy to have a friend to help them
-
-</details>
-
-<details><summary>q4_0 / all</summary>
-
-> One sunny day, a little girl named Lily felt excited. She wanted to play outside. She put on her shoes and went outside.  Lily saw her friend Tom. Tom was playing with a ball. Lily asked, "Can I play with you?" Tom said, "Yes, let
-
-> One day, a little boy named Tim went for a walk. He saw a big tree and wanted to climb it. Tim was very happy when he got to the top. He looked around and saw a big, red ball.  Tim wanted to play with the ball, but he was too small
-
-> Once upon a time, there was a big line of ants. They were all very busy. They wanted to find food, but they couldn't find any. They were very sad.  Then, a little ant named Andy came along. He saw the ants and wanted to help. He said,
-
-</details>
-
-<details><summary>ternary / blocks</summary>
-
-> One sunny day, a little girl named Lily felt excited. She went her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her her
-
-> One day, a little boy named Tim went for a walk.                                                
-
-> Once upon a time, there was a big line of ants.  Until, the little one one one best best time one one one best best best one one one one one one one one one wet one one, and a for a and a yellow, yellow and yellow and yellow, and a yellow
-
-</details>
-
-<details><summary>ternary / embed</summary>
-
-> One sunny day, a little girl named Lily felt excited. She was ready to play with the big dog. They ran and ran around the park. They played together until the sun went down. They were so happy. They played together until it was time to go home. They said goodbye with big
-
-> One day, a little boy named Tim went for a walk. He was very excited. He was so excited to explore the world around him. He was so happy to explore and learn about the world around him. He was so happy that he was so lucky.   The end. 
-
-> Once upon a time, there was a big line of ants. They were all so busy, so they had to work all day. They were so busy, that they didn't have time to play.   One day, the little ant had a surprise. He was so busy, he didn
-
-</details>
-
-<details><summary>ternary / all</summary>
-
-> One sunny day, a little girl named Lily felt excited.  LL, too, too of   , too of , too too of , too too, too too too too too, too too too, too too too too too too too too too too, too too
-
-> One day, a little boy named Tim went for a walk.   The, too too, too too, in his. They, too too. They, in in in in in in in in in two three three, on two, in his three, in his     
-
-> Once upon a time, there was a big line of ants.    ButBut very very very, very very very very happy and in in the very yellow, very yellow, very very very yellow, very yellow, very very yellow, very yellow.        
-
-</details>
-
-<details><summary>lb0.7 / blocks</summary>
-
-> One sunny day, a little girl named Lily felt excited.................................................
-
-> One day, a little boy named Tim went for a walk.................................................
-
-> Once upon a time, there was a big line of ants.................................................
-
-</details>
-
+| budget | kind | MB | bpw | PPL | KL (measured) | KL (sum of single-matrix) | top-1 | greedy identical |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| q2 | mixed | 21.50 | 2.50 | 8.382 | 1.0016 | 0.8784 | 0.577 | 0/20 |
+| q2 | uniform | 21.53 | 2.50 | 434.984 | 4.8982 | 2.4767 | 0.148 | 0/20 |
+| 3.0 | mixed | 25.75 | 2.99 | 6.091 | 0.6797 | 0.6071 | 0.648 | 0/20 |
+| q3 | mixed | 30.03 | 3.49 | 5.318 | 0.4630 | 0.4379 | 0.716 | 0/20 |
+| q3 | uniform | 30.09 | 3.50 | 5.772 | 0.5217 | 0.4149 | 0.708 | 0/20 |
+| 4.0 | mixed | 34.34 | 4.00 | 3.915 | 0.1183 | 0.1094 | 0.853 | 0/20 |
+| q4_0 | mixed | 38.63 | 4.50 | 3.795 | 0.0755 | 0.0719 | 0.881 | 0/20 |
+| q4_0 | uniform | 38.65 | 4.50 | 3.814 | 0.0871 | 0.0824 | 0.873 | 0/20 |
+| q5 | mixed | 47.13 | 5.49 | 3.626 | 0.0156 | 0.0147 | 0.946 | 1/20 |
+| q5 | uniform | 47.21 | 5.50 | 3.613 | 0.0219 | 0.0208 | 0.939 | 2/20 |
+- budget q2 mixed choice: q3 x19, q4_0 x5, ternary x2; wte.weight=ternary, wpe.weight=q3
+- budget 3.0 mixed choice: q4_0 x20, q5 x5, ternary x1; wte.weight=ternary, wpe.weight=q4_0
+- budget q3 mixed choice: q4_0 x16, q6 x5, q5 x4, q2 x1; wte.weight=q2, wpe.weight=q4_0
+- budget 4.0 mixed choice: q4_0 x20, q5 x3, q6 x2, q3 x1; wte.weight=q3, wpe.weight=q4_0
+- budget q4_0 mixed choice: q5 x15, q6 x9, q3 x1, int8 x1; wte.weight=q3, wpe.weight=q5
+- budget q5 mixed choice: q6 x16, int8 x9, q4_0 x1; wte.weight=q4_0, wpe.weight=q6

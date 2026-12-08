@@ -873,7 +873,9 @@ __device__ __forceinline__ void ptq1_half1(const uint32_t (&wn)[R][7], const uin
 template <int TT, int MODE, int R, int WR, bool C64>
 __device__ __forceinline__ void gemm_ptq1h(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;
-    __shared__ __align__(16) float smem[(NW * R * TT * 32) > (TT * 320) ? (NW * R * TT * 32) : (TT * 320)];
+    // NH: the cross-warp reduction in NH column slices when one pass would not fit 48 KiB (TT 32, R 2)
+    constexpr int NH = NW * R * TT * 32 * 4 > 40960 ? 2 : 1, TTH = TT / NH;
+    __shared__ __align__(16) float smem[(NW * R * TTH * 32) > (TT * 320) ? (NW * R * TTH * 32) : (TT * 320)];
     int4 *sx = (int4 *)smem;
     float2 *sf = (float2 *)(smem + CH * TT / 4);
     int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
@@ -959,16 +961,18 @@ __device__ __forceinline__ void gemm_ptq1h(const uint32_t *W, const int8_t *xq, 
         }
     }
     #undef PTQ1H_LOADW
+    #pragma unroll
+    for (int h = 0; h < NH; h++) {
     __syncthreads();
-    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    float (*red)[R * TTH][32] = (float (*)[R * TTH][32])smem;
     #pragma unroll
     for (int r = 0; r < R; r++)
         #pragma unroll
-        for (int c = 0; c < TT; c++)
-            red[warp][r * TT + c][lane] = acc[r][c];
+        for (int c = 0; c < TTH; c++)
+            red[warp][r * TTH + c][lane] = acc[r][h * TTH + c];
     __syncthreads();
-    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
-        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+    for (int i = threadIdx.x; i < WR * R * TTH * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * TTH), g = rest / (R * TTH), r = rc / TTH, c = h * TTH + rc % TTH;
         int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
         if (row < rows && c < nc) {
             float v = 0.f;
@@ -978,6 +982,7 @@ __device__ __forceinline__ void gemm_ptq1h(const uint32_t *W, const int8_t *xq, 
             else y[(size_t)c * rows + row] += v;
         }
     }
+    }
 }
 #define GEMM_PTQ1H(NAME, TT, MODE, R, WR, C, MINB) \
 extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
@@ -986,6 +991,11 @@ extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, 
 GEMM_PTQ1H(k_ptq1h16r1w4_set, 16, 0, 1, 4, false, 3) GEMM_PTQ1H(k_ptq1h16r1w4_add, 16, 1, 1, 4, false, 3)
 GEMM_PTQ1H(k_ptq1h16r2w4_set, 16, 0, 2, 4, false, 2) GEMM_PTQ1H(k_ptq1h16r2w4_add, 16, 1, 2, 4, false, 2)
 GEMM_PTQ1H(k_ptq1h16r2w4c_set, 16, 0, 2, 4, true, 2) GEMM_PTQ1H(k_ptq1h16r2w4c_add, 16, 1, 2, 4, true, 2)
+// 32-token tiles (2026-12-08, user: decode each block once for a larger token tile, no expanded copy): one decode per
+// (row, block) feeds 32 tokens instead of 16. Needs 32-token prompt passes in the engine; kernel A/B in ptq1_bench first.
+GEMM_PTQ1H(k_ptq1h32r1w4_set, 32, 0, 1, 4, false, 2) GEMM_PTQ1H(k_ptq1h32r1w4_add, 32, 1, 1, 4, false, 2)
+GEMM_PTQ1H(k_ptq1h32r2w4_set, 32, 0, 2, 4, false, 1) GEMM_PTQ1H(k_ptq1h32r2w4_add, 32, 1, 2, 4, false, 1)
+GEMM_PTQ1H(k_ptq1h32r2w2_set, 32, 0, 2, 2, false, 1) GEMM_PTQ1H(k_ptq1h32r2w2_add, 32, 1, 2, 2, false, 1)
 
 // (2026-12-07: a sub-block-outer variant k_ptq1gk16r{1,2}w4 was bit-identical but 20-32% SLOWER on the laptop
 // (run_gemm27.sh, 14c3667): fewer registers did not help; removed, see git history.)

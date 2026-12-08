@@ -73,10 +73,11 @@ int main(int argc, char **argv) {
 
     u64 Y = nvp_vram(4 << 20), X = nvp_vram(1 << 17), XQ = nvp_vram(1 << 17), XF = nvp_vram(1 << 16);
     // GEMM test (k_ptq1g*, prefill): GT columns quantized one by one into XQC + c*K / XFC + c*K/32 float2
-    const int GT_ = 16; u64 XQC = nvp_vram(1 << 19), XFC = nvp_vram(1 << 17), YC = nvp_vram(8 << 20);
+    const int GT_ = 32; u64 XQC = nvp_vram(1 << 20), XFC = nvp_vram(1 << 18), YC = nvp_vram(8 << 20);
     float *yc = malloc(8 << 20);
-    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4", "k_ptq1h16r1w4", "k_ptq1h16r2w4"}; const int grpc[] = {128, 256, 64, 256, 128, 128, 256};
-    const int ngvar = 7;   // h*: half-block GEMM (not bit-identical to g16w4: checked against the CPU reference only)
+    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4", "k_ptq1h16r1w4", "k_ptq1h16r2w4",
+                          "k_ptq1h32r1w4", "k_ptq1h32r2w4", "k_ptq1h32r2w2"}; const int grpc[] = {128, 256, 64, 256, 128, 128, 256, 128, 256, 128};
+    const int ngvar = 10;   // h32*: 32-token tiles (T = 32; compare tok/s-equiv with h16r2w4 at T = 16)   // h*: half-block GEMM (not bit-identical to g16w4: checked against the CPU reference only)
     float *ygref[2] = {malloc(8 << 20), malloc(8 << 20)};   // k_ptq1g16w4 output at T = 16 / 5: the gk variants must match it bit for bit
     const char *gonly = getenv("GEMM_ONLY");   // run only this GEMM variant (plus the default)
     float *y = malloc(4 << 20);
@@ -227,10 +228,10 @@ int main(int argc, char **argv) {
                 }
             }
             for (int v = 0; v < ngvar; v++) {
-                if (gonly && strcmp(gonly, gvar[v]) && v) continue;
+                if (gonly && !strstr(gonly, gvar[v]) && v) continue;   // GEMM_ONLY: one name or a comma list
                 { char kn0[48]; snprintf(kn0, sizeof kn0, "%s_set", gvar[v]); if (!has_kernel(kn0)) { printf("    %-16s not in this cubin, skipped\n", gvar[v]); continue; } }
                 for (int tc = 0; tc < 2; tc++) {
-                    int T = tc ? 5 : (v == 4 ? 8 : 16);
+                    int T = tc ? (v >= 7 ? 21 : 5) : (v == 4 ? 8 : v >= 7 ? 32 : 16);
                     char kn[48]; snprintf(kn, sizeof kn, "%s_set", gvar[v]);
                     u32 gx = (u32)((rows + grpc[v] - 1) / grpc[v]);
                     params_t p = {0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)T);

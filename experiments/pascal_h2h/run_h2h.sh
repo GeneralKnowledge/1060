@@ -21,6 +21,7 @@
 #   kld     27B quality of their paths vs their own f16-KV defaults (llama-perplexity, ctx 1024 x 4 chunks,
 #           repository text): MMQ off (is their prompt kernel output-identical?), q8_0 KV, turbo4 KV, turbo3 KV
 # About 1.5 h with the build (~45 min at -j2), ~55 min without (PARTS without build).
+# Follow-up parts (not default): ours27k (27B decode at depth only), kld9 (9B quality incl. their MMQ on/off identity).
 # Env: PARTS ("build tests fit theirs ours kld"), MD, WORK (~/h2h), OUT, JOBS (2), M27, M9, R (llama-bench reps, 2).
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
@@ -154,7 +155,7 @@ if has ours; then
       grep -o '"tok_s_all": \[[^]]*\]' "$OUT/ours_$1.json" | tail -1; echo '```'; } >> "$S"
   }
   run_ours 27b_1k "$M27" 1024 4096 $R
-  run_ours 27b_4k "$M27" 4096 5376 1
+  run_ours 27b_4k "$M27" 4096 5120 1
   [ -f "$M9" ] && run_ours 9b_1k "$M9" 1024 4096 $R
   for m in 27 9; do
     M=$([ $m = 27 ] && echo "$M27" || echo "$M9"); [ -f "$M" ] || continue
@@ -186,6 +187,37 @@ if has kld && [ -x "$BIN/llama-perplexity" ]; then
     ppl q8_0 "" -ctk q8_0 -ctv q8_0 $K
     ppl turbo4 "" -ctk turbo4 -ctv turbo4 $K
     ppl turbo3 "" -ctk turbo3 -ctv turbo3 $K
+  fi
+  rm -f "$BASEL"
+fi
+if has ours27k; then
+  gcc -O2 -Wall -Wno-unused-function -o "$ENG/bonsai_serve" "$ENG/bonsai_serve.c" -lm -lpthread || fail "bonsai_serve build"
+  sec "Ours: 27B decode after a 4096-token prompt (ctx 5120)"
+  gpu_wait; mark "ours 27b_4k"
+  timeout 2400 python3 "$LB/ptq1_cost.py" --q2 "$M27" --ptq1 "$M27" --cubin "$ENG/bonsai_kernels.cubin" --configs dyn \
+      --rounds 1 --ngen 128 --long 4096 --ctx 5120 --out "$OUT/ours_27b_4k" --json "$OUT/ours_27b_4k.json" > "$OUT/ours_27b_4k.txt" 2>&1 || fail "ours 27b_4k exit $?"
+  { echo '```'; sed -n '/^== end-to-end/,/^== GPU time/p' "$OUT/ours_27b_4k.txt" | grep -v '^== GPU'
+    grep -o '"tok_s_all": \[[^]]*\]' "$OUT/ours_27b_4k.json" | tail -1; echo '```'; } >> "$S"
+fi
+if has kld9 && [ -x "$BIN/llama-perplexity" ] && [ -f "$M9" ]; then
+  sec "Quality, 9B fully on GPU, vs their f16-KV defaults (llama-perplexity ctx 1024 x 4 chunks, repository text)"
+  CORP="$OUT/corpus.txt"
+  find "$REPO/experiments/llmasm" "$REPO/docs" -name '*.md' 2>/dev/null | sort | xargs cat > "$CORP"
+  BASEL="$WORK/kld9_base.bin"; rm -f "$BASEL"
+  ppl9() {
+    local name=$1 envs=$2; shift 2
+    gpu_wait; mark "kld9 $name"
+    env $envs timeout 3600 "$BIN/llama-perplexity" -m "$M9" -f "$CORP" -c 1024 --chunks 4 -b 1024 -ub 512 -ngl 99 -fa on -t 6 "$@" > "$OUT/kld9_$name.log" 2>&1 || fail "perplexity 9B $name exit $?"
+    { echo; echo "### $name ($envs $*)"; echo '```'
+      grep -E 'Final estimate|Mean PPL|Mean +KLD|Maximum KLD|99\.9%  KLD|Median +KLD|Same top p|RMS' "$OUT/kld9_$name.log" | head -12; echo '```'; } >> "$S"
+  }
+  ppl9 base "" -ctk f16 -ctv f16 --save-all-logits "$BASEL"
+  if [ -s "$BASEL" ]; then
+    K="--kl-divergence --kl-divergence-base $BASEL"
+    ppl9 base_again "" -ctk f16 -ctv f16 $K
+    ppl9 mmq_off "GGML_CUDA_PTQ1_PASCAL_MMQ=off" -ctk f16 -ctv f16 $K
+    ppl9 q8_0 "" -ctk q8_0 -ctv q8_0 $K
+    ppl9 turbo3 "" -ctk turbo3 -ctv turbo3 $K
   fi
   rm -f "$BASEL"
 fi

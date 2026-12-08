@@ -14,7 +14,7 @@
 //   RESET, QUIT
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2; only with BONSAI_ND_ADAPT=0, else 1 or 2 per pass adaptively), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
-// BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32),
+// BONSAI_KV=16 K/V cache in fp16 (default; 32 = fp32; 8 / 4 / 3 = quantized, LOSSY, opt-in: kv8.h),
 // BONSAI_AGENTS=N (1..4, opt-in): several conversations in lockstep over one weight read, own protocol (multi_agent.h),
 // BONSAI_PREFILL=16 prompt passes of 16 tokens through the dp4a GEMM (default; 0 = 4-token passes: 2.3x slower
 // prompts, token-identical to bonsai_pascal; batched output differs only at near-ties, user decision 2026-12-06).
@@ -343,8 +343,14 @@ static void embed(u64 toks, u64 out, u32 Tc) {
     params_t p = {0}; P_u64(&p, toks); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
     P_u64(&p, out); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LA("k_embed_cols", 1, Tc, 1024, 0, &p);
 }
-// gated attention of Tc columns at st->pos + c over a KV cache, split over ATT_S-position chunks
-static void attention(u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
+#include "kv8.h"   // BONSAI_KV=8|4|3: quantized K/V cache (LOSSY, opt-in)
+// gated attention of Tc columns at st->pos + c over a KV cache, split over ATT_S-position chunks (li: attention layer, L - NREC = MTP)
+static void attention(u32 li, u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
+    if (KQB && KQ[li].on) {
+        kq_rope(LA, li, bigT, QR, qkn_q, qkn_k, qT, kcl, vcl, Tc);
+        kq_attn(LA, li, qT, kcl, vcl, pml, pacc, bigT, QR, attT, Tc, NS, 16, 0);
+        return;
+    }
     params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, qkn_q); P_u64(&p, qkn_k); P_u64(&p, qT);
     P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
     LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
@@ -390,7 +396,7 @@ static void emit_trunk(u32 Tc) {
             natt = DIN;
             ri++;
         } else {
-            attention(KC[ai], VC[ai], y->qn, y->kn, Tc);
+            attention(ai, KC[ai], VC[ai], y->qn, y->kn, Tc);
             natt = H * HD;
             ai++;
         }
@@ -415,13 +421,14 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     gemv8("set", MT.eh, xm, Tc);
     q8prep(xm, D, MT.an, D, 0, Tc);
     gemv8("set", MT.qkv, bigT, Tc);
+    if (kv_only && KQB && KQ[L - NREC].on) { kq_rope(LA, L - NREC, bigT, QR, MT.qn, MT.kn, qT, mkc, mvc, Tc); return; }
     if (kv_only) {
         params_t q = {0}; P_u64(&q, st_va); P_u64(&q, bigT); P_u32(&q, QR); P_u64(&q, MT.qn); P_u64(&q, MT.kn); P_u64(&q, qT);
         P_u64(&q, mkc); P_u64(&q, mvc); P_u32(&q, H); P_u32(&q, KV); P_u32(&q, NROT); P_f32(&q, eps); P_f32(&q, theta);
         LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &q);
         return;
     }
-    attention(mkc, mvc, MT.qn, MT.kn, Tc);
+    attention(L - NREC, mkc, mvc, MT.qn, MT.kn, Tc);
     q8prep(attT, H * HD, 0, H * HD, 0, Tc);
     gemv8("add", MT.wo, xm, Tc);
     q8prep(xm, D, MT.pn, D, 0, Tc);
@@ -776,6 +783,7 @@ static void cmd_gen(char *args) {
                     }
                     puts(obuf);
                 }
+                if (KQ_LSE) { kq_lse(logits, T, V); for (u32 c = 0; c < T; c++) printf("Z %u %.6f\n", c, KQ_LSEV[c]); }
                 puts("E"); fflush(stdout);
                 char *ln = line_get(-1);
                 if (ln[0] == 'W') { want_all = 1; continue; }
@@ -786,6 +794,7 @@ static void cmd_gen(char *args) {
                 for (u32 i = 0; i < n; i++) hostin[i] = strtoul(q, &q, 10);
                 for (u32 i = n; i < 4; i++) hostin[i] = 0;
                 hostin[4] = n; wmb(); decided = n;
+                if (KQ_LSE) { for (u32 i = 0; i < n; i++) printf("Y %u %.6f\n", i, kq_logit(logits, i, V, hostin[i])); fflush(stdout); }
                 break;
             }
             if (abort_) { reason = "stop"; break; }
@@ -1024,6 +1033,7 @@ int main(int argc, char **argv) {
     PTQ1_C34 = opt_env("BONSAI_PTQ1_C34", 0);
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
+        { const char *kb = getenv("BONSAI_KV"); if (kb && (atoi(kb) == 8 || atoi(kb) == 4 || atoi(kb) == 3)) DIE("BONSAI_KV=%s: not in agent mode", kb); }
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
     }
     const char *mtp_path = getenv("BONSAI_MTP");
@@ -1067,7 +1077,9 @@ int main(int argc, char **argv) {
     nvp_vram_tag("DeltaNet state");
     cslots = Z((u64)NREC * NCS * 3 * CC * 4); sslots = Z((u64)NREC * NSS * NVH * 128 * 128 * 4);
     if (PM) pendb = Z((u64)NREC * NVH * PM_PEND * 4);
-    { const char *kv = getenv("BONSAI_KV"); int b = kv && *kv ? atoi(kv) : 16; if (b != 16 && b != 32) DIE("BONSAI_KV=%d: 16 or 32", b); KV16 = b == 16; }
+    { const char *kv = getenv("BONSAI_KV"); int b = kv && *kv ? atoi(kv) : 16; if (b != 16 && b != 32 && b != 8 && b != 4 && b != 3) DIE("BONSAI_KV=%d: 16, 32, or (LOSSY) 8 / 4 / 3", b); KV16 = b != 32; }
+    if (L - NREC + 1 > 64) DIE("too many attention layers");
+    kq_config(L - NREC + (MTP ? 1 : 0));   // BONSAI_KV=8|4|3 (kv8.h); KV16 stays set for the layers it leaves in fp16
     if (L - NREC > 64) DIE("too many attention layers");
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
@@ -1084,7 +1096,7 @@ int main(int argc, char **argv) {
             .conv0 = cslots, .conv_layer_stride = (u64)NCS * 3 * CC * 4, .S0 = sslots, .S_layer_stride = (u64)NSS * NVH * 128 * 128 * 4,
             // ring: in place at slot st->ring; one-slot mode: conv slot st->ring (= pos & 1, k_sv_ring_par), DeltaNet slot 0
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
-            .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
+            .kcs = KC, .vcs = VC, .kv16 = KV16, .kq_emit = KQB ? kq_pf_emit : NULL, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE && D != 4096 ? 32 : 64),   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts); PTQ1_0: 9B (D 4096) too, the 27B stays per-32 */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
@@ -1111,6 +1123,7 @@ int main(int argc, char **argv) {
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 16 % GQ ? 1 : 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
+    kq_check_runtime(0, SV_ATT, PF ? PC.att_ver : 0, PF);
     if (SV_ATT == 2 && 16 % GQ) DIE("BONSAI_SV_ATT=2: tiled decode attention needs 16 %% (H / KV) == 0 (H / KV = %u)", GQ);
     if (PF && PC.att_ver >= 2 && 64 % GQ) DIE("BONSAI_PF_ATT=%u: tiled prefill attention needs 64 %% (H / KV) == 0 (H / KV = %u)", PC.att_ver, GQ);
     if (PF && PC.att_ver > 3) DIE("BONSAI_PF_ATT=%u: 1, 2 or 3", PC.att_ver);
@@ -1133,8 +1146,11 @@ int main(int argc, char **argv) {
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     PC.st_va = st_va;
     // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
-    u64 kv_tok = (u64)(L - NREC + (MTP ? 1 : 0)) * 2 * KV * HD * (KV16 ? 2 : 4), att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;
+    // per attention layer i (MTP last): cache bytes per position of K (= V) and of the K / V scales (kv8.h; 0 when not quantized)
     u32 nkv = L - NREC + (MTP ? 1 : 0);
+    u64 kbl[65], sbk[65], sbv[65], kv_tok = 0;
+    for (u32 i = 0; i < nkv; i++) { kq_bpp(i, &kbl[i], &sbk[i], &sbv[i], KV16); kv_tok += 2 * kbl[i] + sbk[i] + sbv[i]; }
+    u64 att_tok = (u64)TA * H * (8 + HD * 4) / ATT_S_HOST;
     if (!MAXCTX) {
         // auto (2026-12-06 laptop: sizing from nvidia-smi alone left ~15 MiB too little and the 32 per-layer KV
         // allocations failed part-way): estimate from nvidia-smi, then ONE allocation holding every
@@ -1150,8 +1166,9 @@ int main(int argc, char **argv) {
         u64 A4 = 4096, va = 0, sz = 0, tried = 0;
         #define AL(x) (((x) + A4 - 1) & ~(A4 - 1))
         for (; c >= 256; c -= 256, tried++) {
-            u64 kl = c * KV * HD * (KV16 ? 2 : 4), ns = c / ATT_S_HOST;
-            sz = AL(kl) * 2 * nkv + AL((u64)TA * H * ns * 8) + AL((u64)TA * H * ns * HD * 4) + 2 * AL(4 * (c + 16));
+            u64 ns = c / ATT_S_HOST; sz = 0;
+            for (u32 i = 0; i < nkv; i++) sz += 2 * AL(c * kbl[i]) + AL(c * sbk[i]) + AL(c * sbv[i]);
+            sz += AL((u64)TA * H * ns * 8) + AL((u64)TA * H * ns * HD * 4) + 2 * AL(4 * (c + 16));
             nvp_vram_tag("KV cache");
             va = gpu_alloc(sz, 0, 0, 0, 0, NULL);
             if (va) break;
@@ -1161,34 +1178,39 @@ int main(int argc, char **argv) {
         printf("[serve] max_ctx auto: %u positions (%.0f of %.0f MiB used before the KV cache, %llu MiB kept free, %.1f KiB per position; %llu smaller tries)\n",
                MAXCTX, used, tot, (unsigned long long)reserve, (kv_tok + att_tok) / 1024.0, (unsigned long long)tried);
         PB.n = 0; zero_gpu(va, sz & ~15ull);
-        kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
         u64 o = va;
-        for (u32 i = 0; i < L - NREC; i++) { KC[i] = o; o += AL(kvl); VC[i] = o; o += AL(kvl); }
-        if (MTP) { mkc = o; o += AL(kvl); mvc = o; o += AL(kvl); }
+        for (u32 i = 0; i < nkv; i++) {
+            u64 *kc_ = i < L - NREC ? &KC[i] : &mkc, *vc_ = i < L - NREC ? &VC[i] : &mvc;
+            *kc_ = o; o += AL(MAXCTX * kbl[i]); *vc_ = o; o += AL(MAXCTX * kbl[i]);
+            if (sbk[i]) { KQ[i].ksc = o; o += AL(MAXCTX * sbk[i]); KQ[i].vsc = o; o += AL(MAXCTX * sbv[i]); }
+        }
         pml = o; o += AL((u64)TA * H * NS * 8); pacc = o; o += AL((u64)TA * H * NS * HD * 4);
         hst->prompt_va = o; o += AL(4ull * (MAXCTX + 16)); hst->out_va = o; o += AL(4ull * (MAXCTX + 16));
         #undef AL
         nvp_vram_tag("other");
         seq = calloc(MAXCTX + 16, 4);
     } else {
-    kvl = (u64)MAXCTX * KV * HD * (KV16 ? 2 : 4);
     nvp_vram_tag("KV cache");
-    for (u32 i = 0; i < L - NREC; i++) { KC[i] = Z(kvl); VC[i] = Z(kvl); }   // one allocation per layer
-    if (MTP) { mkc = Z(kvl); mvc = Z(kvl); }
+    for (u32 i = 0; i < nkv; i++) {   // one allocation per layer and side
+        u64 *kc_ = i < L - NREC ? &KC[i] : &mkc, *vc_ = i < L - NREC ? &VC[i] : &mvc;
+        *kc_ = Z((u64)MAXCTX * kbl[i]); *vc_ = Z((u64)MAXCTX * kbl[i]);
+        if (sbk[i]) { KQ[i].ksc = Z((u64)MAXCTX * sbk[i]); KQ[i].vsc = Z((u64)MAXCTX * sbv[i]); }
+    }
     nvp_vram_tag("attention partials");
     pml = Z((u64)TA * H * NS * 8); pacc = Z((u64)TA * H * NS * HD * 4);
     nvp_vram_tag("other");
     seq = calloc(MAXCTX + 16, 4);
     hst->prompt_va = Z(4ull * (MAXCTX + 16)); hst->out_va = Z(4ull * (MAXCTX + 16));
     }
+    kvl = 0; for (u32 i = 0; i < nkv; i++) kvl += (u64)MAXCTX * (2 * kbl[i] + sbk[i] + sbv[i]);   // all K/V bytes (incl. MTP, scales)
     PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
     printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB, recurrent state %s %.1f MB); total on the GPU %.2f GB\n",
-           vb / 1e9, KV16 ? 16 : 32, (kvl * 2 * (L - NREC + (MTP ? 1 : 0))) / 1e9, MAXCTX, NCK, ck_bytes / 1e6,
+           vb / 1e9, KQB ? KQB : KV16 ? 16 : 32, kvl / 1e9, MAXCTX, NCK, ck_bytes / 1e6,
            IP ? "1 slot in place" : "5-slot ring", NREC * (NCS * 3.0 * CC * 4 + NSS * (double)NVH * 128 * 128 * 4) / 1e6, (vb + BYTES) / 1e9);
     if (smi0 >= 0) {
         vram_reconcile("serve", smi0, smi_ctx);
-        printf("[serve] kv cache: ctx %u x %u attention layers x %llu B/position (fp%d) = %.1f MiB\n", MAXCTX, L - NREC,
-               (unsigned long long)(kv_tok / (L - NREC + (MTP ? 1 : 0))), KV16 ? 16 : 32, (double)kvl * 2 * (L - NREC) / 1048576.0);
+        printf("[serve] kv cache: ctx %u x %u attention layers x %llu B/position (%d-bit%s) = %.1f MiB\n", MAXCTX, nkv,
+               (unsigned long long)(kv_tok / nkv), KQB ? KQB : KV16 ? 16 : 32, KQB ? ", incl. scales" : "", (double)kvl / 1048576.0);
     }
     write_state(1, 0, 0);
     T_BUF = now_s();
@@ -1205,6 +1227,8 @@ int main(int argc, char **argv) {
         else if (!strncmp(ln, "RESET", 5)) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("OK 0 reset\n"); fflush(stdout); }
         else if (!strncmp(ln, "QUIT", 4)) break;
         else if (!strncmp(ln, "PROF", 4)) cmd_prof();
+        else if (!strncmp(ln, "LSE ", 4)) { KQ_LSE = atoi(ln + 4); printf("OK lse %d\n", KQ_LSE); fflush(stdout); }
+        else if (!strncmp(ln, "KVDUMP ", 7)) { u64 kcs[65], vcs[65]; for (u32 i = 0; i < nkv; i++) { kcs[i] = i < L - NREC ? KC[i] : mkc; vcs[i] = i < L - NREC ? VC[i] : mvc; } cmd_kvdump(ln + 7, nkv, kcs, vcs, KV16); }
         else if (ln[0]) { printf("ERR unknown command\n"); fflush(stdout); }
     }
     return 0;

@@ -44,6 +44,8 @@ typedef struct {
                                                        // 32; 64 / 4096 = per 64 / per 4096-chunk (k_prep_cols3c*), and the GEMM sums 64
                                                        // weights per scale (k_q2g16w4c) unless pf_scale_gemm32
     int pf_scale_gemm32;                               // 1: coarse scales but the per-32 GEMM (isolates the quantization change from the GEMM's order)
+    int (*kq_emit)(const void *c, u32 ai, u32 T, u64 qn, u64 kn, u64 kcl, u64 vcl);   // != 0: emits attention layer ai itself when its K/V cache is
+                                                       // quantized (bonsai_serve kv8.h, BONSAI_KV=8|4|3) and returns the launch count, else 0
     int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused
                                                        // prefill + decode passes: each column's result does not depend on T)
 } pf_ctx_t;
@@ -163,6 +165,9 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             ri++;
         } else {
             u64 kcl = c->kcs ? c->kcs[ai] : c->kc + ai * c->kv_layer_bytes, vcl = c->vcs ? c->vcs[ai] : c->vc + ai * c->kv_layer_bytes;
+            int kqn = c->kq_emit ? c->kq_emit(c, ai, T, y->qn, y->kn, kcl, vcl) : 0;   // quantized K/V layer (bonsai_serve kv8.h): rope + attention + combine
+            if (kqn) n += kqn;
+            else {
             p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, y->qn); P_u64(&p, y->kn); P_u64(&p, c->q);
             P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, c->NROT); P_f32(&p, c->eps); P_f32(&p, c->theta);
             if (c->kv16 && !c->att_ns) DIE("prefill: fp16 KV needs the split attention");
@@ -187,6 +192,7 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             } else {
             p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->q); P_u64(&p, c->big); P_u32(&p, QR); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, c->att);
             P_u32(&p, c->H); P_u32(&p, c->KV); n += pf_launch("k_attn_cols", c->H, T, 256, c->max_ctx * 4, &p);
+            }
             }
             n += pf_prep(c, T, c->att, c->H * c->HD, 0, 0, c->H * c->HD, 0);
             ai++;

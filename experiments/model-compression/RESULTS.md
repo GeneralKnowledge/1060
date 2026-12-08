@@ -177,7 +177,10 @@ sub-ternary) and on a kernel that runs it fast on the 1060, which is the next st
 A caution from the first real format: post-training LittleBit-2 on a middle 9B FFN matrix (blk.16.ffn_gate)
 has weight error 0.79 at 0.55 bpw and 0.75 at 0.7 bpw (no fitting), well above the 0.5 noise used for this
 map. So without training, LittleBit on Bonsai would do more damage than the table above, and the lossless size
-with its factors as side information (2.07 bpw) is worse than the codes' own entropy (1.83 bpw). GPU timing on the GTX 1060, same 12288 x 4096 matrix (`run_gpu_lb9b.sh`, median us):
+with its factors as side information (2.07 bpw) is worse than the codes' own entropy (1.83 bpw).
+
+GPU timing on the GTX 1060, same 12288 x 4096 matrix (`run_gpu_lb9b.sh`, median us):
+
 
 | kernel | bytes | 1 column | 4 columns | 8 columns |
 |---|---:|---:|---:|---:|

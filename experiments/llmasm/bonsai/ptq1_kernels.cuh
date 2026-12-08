@@ -505,6 +505,9 @@ extern "C" __global__ void __launch_bounds__(PTQ1_NW * 32) NAME(const uint32_t *
 GEMV_PTQ1V(k_ptq1v_r4, 1, 4, 0) GEMV_PTQ1V(k_ptq1v_add, 1, 4, 1) GEMV_PTQ1V(k_ptq1v_argc, 1, 4, 3) GEMV_PTQ1V(k_ptq1v_argm, 1, 4, 4)
 GEMV_PTQ1V(k_ptq1v_r8, 1, 8, 0) GEMV_PTQ1V(k_ptq1v_add_r8, 1, 8, 1)
 GEMV_PTQ1V(k_ptq1vc2_set, 2, 4, 0) GEMV_PTQ1V(k_ptq1vc2_add, 2, 4, 1) GEMV_PTQ1V(k_ptq1vc2_arg, 2, 4, 3)
+// 3 and 4 columns (agent mat-vec passes, multi_agent.h ma_gemvc): per column the same arithmetic as k_ptq1vc2 / k_ptq1d,
+// so an agent's ids do not depend on the pass width; dynamic shared 4 * NC * 44 * (K / 128) <= 48 KiB (9B: K 4096, not ffn_down)
+GEMV_PTQ1V(k_ptq1vc3_set, 3, 4, 0) GEMV_PTQ1V(k_ptq1vc3_add, 3, 4, 1) GEMV_PTQ1V(k_ptq1vc4_set, 4, 4, 0) GEMV_PTQ1V(k_ptq1vc4_add, 4, 4, 1)
 
 // k_prep_n: k_prep for an RMSNorm prep whose width n is larger than one CTA's chunk (27B: D = 5120).
 // Each CTA recomputes the sum of squares over all n (n floats from L2: cheap), then does its chunk

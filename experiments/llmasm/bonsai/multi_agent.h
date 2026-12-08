@@ -356,11 +356,18 @@ static void mt_accept(int gemm) {
 }
 // PTQ1_0 mat-vec of w <= 4 columns: the 1- and 2-column kernels are bit-identical per column (k_ptq1d / k_ptq1vc2), the
 // 3-4 column one is the T <= 8 GEMM (other float order). BONSAI_AGENT_PTQ1_PAIRS=1 (default): widths 3-4 run as column
-// pairs (2 + 1 / 2 + 2 launches, weights read twice) so an agent's ids do not depend on how many agents run; 0 = one GEMM
+// one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down), else column pairs (2 + 1 / 2 + 2
+// launches, weights read twice), so an agent's ids do not depend on how many agents run; 2 = pairs only; 0 = one GEMM
 static int MA_PTQ1_PAIRS = 1;
 static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {
     if (m.type != PTQ1_TYPE || w <= 2 || !MA_PTQ1_PAIRS) { gemvc(kind, m, y, w); return; }
-    if (strcmp(kind, "set") && strcmp(kind, "add")) DIE("PTQ1_0 column pairs: kind %s", kind);
+    int add = !strcmp(kind, "add");
+    if (!add && strcmp(kind, "set")) DIE("PTQ1_0 column pairs: kind %s", kind);
+    if (MA_PTQ1_PAIRS == 1 && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        LA(w == 3 ? (add ? "k_ptq1vc3_add" : "k_ptq1vc3_set") : (add ? "k_ptq1vc4_add" : "k_ptq1vc4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * (m.K / 128), &p);
+        return;
+    }
     u64 q0 = xqT, f0 = xfT;
     for (u32 c = 0; c < w; c += 2) {   // column c of the staged activations at xq + c K, xf + c (K / 32) float2; y column-major
         xqT = q0 + (u64)c * m.K; xfT = f0 + (u64)c * (m.K / 32) * 8;

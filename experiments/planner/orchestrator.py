@@ -35,7 +35,7 @@ deps    ::= ",\"after\":[" ( "\"" id "\"" ( ",\"" id "\"" )* )? "]"
 cancel  ::= ",\"cancel\":[" "\"" id "\"" ( ",\"" id "\"" )* "]"
 to      ::= ",\"to\":\"" ( "coder" | "tool" | "verifier" ) "\""
 id      ::= [a-z0-9] [a-z0-9]? [a-z0-9]? [a-z0-9]? [a-z0-9]? [a-z0-9]?
-text    ::= [^"\\\n\x00-\x1f]{1,200}
+text    ::= [^"\\\n\x00-\x1f]{1,160}
 '''
 
 PLANNER_SYSTEM = """You are the senior engineer and planner of a coding team. Fast worker agents act on each line you write while you keep thinking:
@@ -53,6 +53,8 @@ workers read it. Workers report EVIDENCE to you between your turns. Write ONLY J
 {"ev":"REVISE","id":"r1","cancel":["t2"],"text":"<why>"}
 {"ev":"WAIT","id":"w1","text":"<what evidence you need>"}
 {"ev":"COMPLETE","id":"c1","text":"<why the goal is met>"}
+When you start, coder c0 is already making a first attempt at the whole goal and tool o1 is surveying the code.
+Your job: break the goal into the cases it needs, direct targeted fixes and tests, judge the evidence, and verify.
 Rules: line 1 is the PLAN, line 2 a TASK that can start now. Keep tasks small and concrete; split big changes into several coder tasks.
 Do not wait for verbatim code: once you know which functions change, give a coder TASK at once. Use WAIT only while
 workers are running. Write COMPLETE only after a merged change passed a VERIFY."""
@@ -64,6 +66,28 @@ ROLE_NOTE = {
     "verifier": "You are the VERIFIER agent: check the claim independently. Write a new test file test_verify_*.py for it, "
                 "run test, and report what passes and fails. Do not change the code under test; your copy is thrown away.",
 }
+
+# The 9B sometimes writes a whole made-up file into "content" after a read: cap the free strings so a reply always ends
+# as valid JSON (the engine's JSON checker enforces maxLength).
+WORKER_SCHEMA = json.loads(json.dumps(AB.EDIT_SCHEMA))
+WORKER_SCHEMA["properties"]["old"]["maxLength"] = 1500
+WORKER_SCHEMA["properties"]["content"]["maxLength"] = 2500
+
+_role = threading.local()
+_act0 = AB.act
+
+
+def _guarded_act(ws, a):
+    """tool and verifier agents may not change existing project files (verifiers may add test_verify_* files)."""
+    role = getattr(_role, "v", "coder")
+    if role != "coder" and a.get("action") in ("edit", "write"):
+        name = Path(a.get("path", "")).name
+        if not (role == "verifier" and name.startswith("test_verify")):
+            return f"Refused: as the {role} agent you do not change {name or 'files'}. Investigate and report."
+    return _act0(ws, a)
+
+
+AB.act = _guarded_act
 
 REPORT_SCHEMA = {"type": "object",
                  "properties": {"kind": {"enum": ["fact", "done", "error", "question"]}, "text": {"type": "string", "maxLength": 700}},
@@ -213,11 +237,12 @@ class Worker:
         evid = "\n".join(f"- {e['for']} ({e['from']}): {e['text']}" for e in self.results.values() if e.get("text"))[-2500:]
         user = (f"Overall goal of the team:\n{self.task['spec']}\n\nEvidence so far:\n{evid or '- none yet'}\n\n"
                 f"YOUR TASK ({tid}): {ev['text']}\n\n{AB.files_line(ws)}")
-        h = [{"role": "system", "content": AB.EDIT_SYSTEM + "\n\n" + ROLE_NOTE[role]}, {"role": "user", "content": user}]
+        h = [{"role": "system", "content": AB.EDIT_SYSTEM + "\nFor read, run, test and done leave `old` and `content` empty.\n\n" + ROLE_NOTE[role]}, {"role": "user", "content": user}]
         self.log(ev="START", id=tid, role=role)
         t0 = time.time()
         try:
-            end = AB.agent_loop(self.model(role, AB.EDIT_SCHEMA), ws, h, rec, self.a.worker_steps, f"{tid}/{role}")
+            _role.v = role
+            end = AB.agent_loop(self.model(role, WORKER_SCHEMA), ws, h, rec, self.a.worker_steps, f"{tid}/{role}")
         except Exception as e:  # noqa: BLE001
             end = f"error {e!r}"
         if rec.get("deadline") == 0:
@@ -234,7 +259,7 @@ class Worker:
         report = {"kind": "error", "text": f"ended: {end}"}
         if end != "cancelled":
             try:
-                hr = AB.compact(h) + [{"role": "user", "content": f"REPORT {tid}: tests {tests}, {merge}. In at most 500 characters, "
+                hr = AB.compact(h) + [{"role": "user", "content": f"REPORT {tid}: tests {tests}, {merge}. In at most 350 characters, "
                                        "report to the planner what you found or changed (functions, line numbers, test results), "
                                        "or the question that blocks you."}]
                 txt, _, _ = self.model(role, REPORT_SCHEMA)(hr) if (self.a.fake or self.a.fake_workers) else AB.ServerModel(False, 400, REPORT_SCHEMA)(hr)
@@ -245,7 +270,7 @@ class Worker:
             except Exception as e:  # noqa: BLE001
                 report = {"kind": "error", "text": f"no report ({e!r}); ended: {end}; last actions {rec['actions'][-4:]}"}
         e = {"ev": "EVIDENCE", "for": tid, "from": role, "kind": report.get("kind"), "tests": tests, "merge": merge,
-             "text": re.sub(r"\s+", " ", report.get("text", ""))[:700]}
+             "text": re.sub(r"\s+", " ", report.get("text", ""))[:400]}
         self.log(**e, end=end, steps=rec["steps"], invalid=rec["invalid"], wall=round(time.time() - t0, 1),
                  gen_tokens=rec["gen_tokens"], actions=rec["actions"][-12:], diff=diff[:4000])
         try:
@@ -378,7 +403,7 @@ class LlamaPlanner:
 def plan_loop(a, task, planner, disp, results, evq, log, deadline, project):
     msgs = [{"role": "system", "content": PLANNER_SYSTEM},
             {"role": "user", "content": f"Goal:\n{task['spec']}\n\nCode outline:\n{outline(project.snapshot())}"}]
-    seen_ids = set(); new_ev = []; completed = None; waiting = False
+    seen_ids = set(); new_ev = []; completed = None; waiting = False; coder_sent = [False]
     while time.time() < deadline and not completed:
         while True:                                                     # evidence that arrived since the last turn
             try:
@@ -393,6 +418,9 @@ def plan_loop(a, task, planner, disp, results, evq, log, deadline, project):
                     new_ev.append(evq.get(timeout=max(1, min(60, deadline - time.time()))))
                 except queue.Empty:
                     continue
+        n_turns = sum(1 for m in msgs if m["role"] == "assistant")
+        if n_turns >= 2 and not any(e.get("from") == "coder" for e in results.values()) and not coder_sent[0]:
+            new_ev.append({"ev": "NOTE", "text": "No coder TASK yet. Assign one now: name the function(s) from the outline and the change."})
         if len(msgs) > 2:                                               # not the first turn: feed evidence back
             msgs.append({"role": "user", "content": "\n".join(json.dumps(e) for e in new_ev) if new_ev
                          else '{"ev":"NOTE","text":"no new evidence yet; continue, or WAIT"}'})
@@ -419,6 +447,7 @@ def plan_loop(a, task, planner, disp, results, evq, log, deadline, project):
                 done_lines.append(json.dumps(ev, separators=(",", ":")))
                 log(**{**ev, "src": "27B", "turn_s": round(time.time() - t_turn, 1)})
                 if ev["ev"] in ("TASK", "VERIFY"):
+                    coder_sent[0] |= ev.get("to") == "coder" and ev["ev"] == "TASK"
                     disp.submit(ev)
                 elif ev["ev"] == "READ":
                     code = read_code(project.snapshot(), ev.get("text", ""))
@@ -452,9 +481,10 @@ def main():
     ap.add_argument("--worker-steps", type=int, default=12)
     ap.add_argument("--worker-s", type=float, default=300, help="time limit per worker task")
     ap.add_argument("--worker-max-tokens", type=int, default=2000)
-    ap.add_argument("--planner-max-tokens", type=int, default=200, help="tokens per planner turn")
+    ap.add_argument("--planner-max-tokens", type=int, default=150, help="tokens per planner turn")
     ap.add_argument("--max-s", type=float, default=1200, help="time limit for the whole task")
     ap.add_argument("--no-orient", action="store_true", help="do not start a survey worker at t=0")
+    ap.add_argument("--no-first-try", action="store_true", help="do not start a coder on the whole goal at t=0")
     ap.add_argument("--no-warm", action="store_true", help="do not prefill the planner's system prompt before the run")
     ap.add_argument("--fake", action="store_true")
     ap.add_argument("--fake-workers", action="store_true", help="real 27B planner, scripted workers (planner-side check)")
@@ -473,6 +503,9 @@ def main():
         log(ev="WARM", s=planner.warm())
     t0 = time.time(); deadline = t0 + a.max_s
     log(ev="START_RUN", task=a.task, workers=a.workers, fake=a.fake)
+    if not a.no_first_try:
+        disp.submit({"ev": "TASK", "id": "c0", "to": "coder", "text": "First attempt at the whole goal: read the code, make the "
+                     "change, add tests for it, and make all tests pass."})
     if not a.no_orient:
         disp.submit({"ev": "TASK", "id": "o1", "to": "tool", "text": "Survey the code for the overall goal: read the files and "
                      "report which functions and line numbers must change and what the existing tests cover. Do not change files."})

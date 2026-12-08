@@ -56,7 +56,7 @@ CONFIGS = {
     "mtp1": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_SV_RING": "1"}),
     "mtpa": ("ptq1", {"BONSAI_MTP": MTP9}),   # the 9B PTQ1_0 default with MTP since 2026-12-08: slot ring, adaptive, c2 verify
     "mtpa_c34": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_C34": "1"}),   # + 3-column passes on k_ptq1c3
-    "mtpa_c3s": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_C34": "2"}),   # k_ptq1c3 for set / arg only, g8w4 for add
+    "mtpa_c3s": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_PTQ1_C34": "2"}),   # k_ptq1c3 for set only, g8w4 for add and the head
     "dyn_c34": ("ptq1", {"BONSAI_PTQ1_C34": "1"}),
     "mtp1_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_ND": "1", "BONSAI_ND_ADAPT": "0", "BONSAI_SV_RING": "5"}),
     "mtpa_r5": ("ptq1", {"BONSAI_MTP": MTP9, "BONSAI_SV_RING": "5"}),

@@ -115,3 +115,33 @@ build, 128 rows doubles the registers and loses (C r16 2.4x+ slower than A).
 - **Where instruction cuts can still pay:** several columns per weight read (agents, MTP drafts, prefill). There
   the bytes are shared and the per-block decode is the issue cost (PTQ1 prefill GEMM is ~20% slower than Q2 for
   this reason). E would trade 21% more weight VRAM for that.
+
+### Multi-column run (9d87ed2, 2026-12-08 ~18:52Z; ALL OK, every column bit-identical to one-column A)
+
+F = E's 34-byte layout read Q2_0-style ((c >> 2t) & 0x03030303 shared by all columns, one accumulator per column).
+Total us (per column) for A | E | F; GPU started warm (810 MHz), so compare within the table only.
+
+| 9B tensor | 1 col | 2 cols (r4) | 4 cols (r4) | 8 cols (r2) |
+|---|---|---|---|---|
+| ffn_gate | 87.8 / 90.9 / 90.2 | 115.8 / 112.4 / **107.3** (0.93) | 201.5 / 201.6 / **195.9** (0.97) | 631.6 / 632.3 / 632.2 |
+| ffn_up | 90.2 / 89.8 / 90.0 | 115.1 / 112.5 / **107.3** (0.93) | 198.2 / 196.6 / **191.8** (0.97) | 530.0 / 530.1 / 529.5 |
+| ffn_down | 93.3 / 92.4 / 89.8 | 118.0 / 120.8 / **114.8** (0.97) | 207.3 / 210.3 / **198.6** (0.96) | 520.8 / 520.9 / 515.8 |
+| attn_qkv | 64.2 / 62.5 / 62.0 | 81.5 / 81.6 / 78.6 (0.96) | 138.8 / 139.9 / 136.5 | 387.2 / 387.6 / 385.3 |
+| ssm_out | 38.6 / 36.1 / 35.3 | 50.5 / 49.8 / 46.4 (0.92) | 81.7 / 79.4 / 75.9 (0.93) | 193.4 / 195.4 / 187.9 |
+
+Occupancy: 1 col 100%, 2 cols 75%, 4 cols 50%, 8 cols 25% (123-128 registers, 42 KB staging).
+
+### Conclusion of the lab
+
+- The weight representation buys at most 3-8% (F at 2-4 columns), for 21% more weight VRAM. Under the user's
+  metrics (active-weight VRAM and bytes per token count too) that is not worth a second format: **PTQ1_0 (A) stays**
+  on Pascal for decode and agents.
+- What actually limits several columns here is per-column work: each lane loads its own activations (one shared load
+  per 4 weights per column) and runs one dp4a per 4 weights per column. 2 columns cost 1.3x one column, 4 columns
+  2.3x, 8 columns 6-7x (register pressure). The lever for agents / MTP / prefill is activation reuse in the kernel
+  structure (register tiles, broadcast loads), which the engine's GEMM and agent kernels already work on, not the
+  weight encoding.
+- Exactness held everywhere (5 single-column representations, 3 multi-column ones, 9B and 27B), which supports the
+  hardware-aware selection framing: the same integer sums can be fed through whatever primitive a target has.
+- Lead handed on: A with 4 rows per warp was 2-4% faster than the engine's 8 at one column (bit-identical on 9B
+  shapes); needs an end-to-end check in the PTQ1_0 thread.

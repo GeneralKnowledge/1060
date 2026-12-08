@@ -2,7 +2,12 @@
 
 Status 2026-12-08 (33M and 8M complete). Everything below is measured on cloud CPU with the numpy engine (`tsmodel.py`). Final
 numbers are on held-out TinyStories validation text: 32 x 512 = 16,352 tokens, plus 20 greedy stories of
-48 tokens. Allocations were chosen on a separate calibration split of 4 x 512 tokens. Full tables are in
+48 tokens. Allocations were chosen on a separate calibration split of 4 x 512 tokens.
+
+**Scope of the evidence.** This is an exploratory evaluation: one narrow domain (children's stories), 16K
+tokens and 20 stories. It is enough to rank representations and see large effects. Small differences
+(for example PPL 3.80 vs 3.81) are within what a bigger or different evaluation could reverse. It does not
+support general model-quality claims. Full tables are in
 `results/tinystories-33m/REPORT.md` and `results/tinystories-8m/REPORT.md`.
 
 Reference: the fp32 checkpoint, PPL 3.566. The "33M" label counts the non-vocabulary parameters (29.9M). The
@@ -13,7 +18,7 @@ embedding**.
 
 | finding | measured |
 |---|---|
-| Entropy coding of the fp32 weights (byte-shuffled + zstd, round trip verified) | 32 -> **27.15 bits/weight** (15% smaller) |
+| One lossless coder: byte-shuffle + zstd level 12 (round trip verified) | 32 -> **27.15 bits/weight** (15% smaller) |
 | Weights exactly representable in fp16 / bf16 | **0%** for every tensor |
 | Exact low rank | none: every matrix has full numerical rank at fp32 tolerance (q/k: 767 of 768) |
 | Low-rank predictor + exact residual | **worse** than coding W alone at every rank tried (r=48: 29-30 bits vs 27.2) |
@@ -21,8 +26,11 @@ embedding**.
 | Attention gauge symmetry (exactly equivalent rewrite) | 0.43% of the weights need not be stored; compact file reloads **bit-exact**, logits bit-exact, direct execution (identity part as a gather) KL 1e-6, 20/20 stories identical |
 | MLP neuron order (permutation symmetry) | 15 KiB in total: negligible |
 
-Conclusion: trained fp32 weights are close to incompressible noise in their low mantissa bits. Bit-exact
-storage cannot get far below ~27 bits per weight. The real redundancy is in *precision the function does
+Conclusion: the low mantissa bits of trained fp32 weights behave like noise to this coder. 27.15 bits is
+what one general-purpose pipeline achieved, **not a proven lower bound**: a coder built for float weights
+(context modelling across exponent and mantissa, or neighbouring weights as context) could do somewhat
+better. The order-0 field entropies in the report (exponent ~2.6 bits) point the same way. Nothing measured
+here suggests bit-exact storage can get near half precision, though. The real redundancy is in *precision the function does
 not need*, which only a lossy method can remove.
 
 ## 2. Structure: only low-rank, and only weakly
@@ -87,7 +95,11 @@ vector and get a floor logit, so nothing is silently renormalised. The cost is a
 | 3-bit | 30.1 MB, PPL 5.77 | 19.4 MB, PPL 5.77 |
 
 The trimmed model is slightly *better* than the original (PPL 3.558): the probability it no longer wastes on
-never-seen tokens goes to real ones. This is the single largest "free" saving found.
+never-seen tokens goes to real ones. This is the single largest "free" saving found, **but it is free only
+because TinyStories is a narrow domain**. The kept token set comes from the training text of one domain.
+A model used for anything else, especially a multilingual one like Bonsai, would lose real tokens. For
+Bonsai this is a deployment choice that needs the intended use's token set and its own evaluation, not
+something to assume.
 
 ## 4. Sensitivity-guided mixed precision
 
@@ -137,10 +149,9 @@ belongs to trained formats (Bonsai's ternary, LittleBit QAT).
 
 ## Next
 
-1. Vocab trim combined with the mixed allocation (both levers together; untested so far). For Bonsai, whose
-   248K-token embedding + output head are ~22% of the 9B, the same trim needs the token set of the
-   intended use (it is multilingual), so it is a deployment choice, not a free win.
-2. Low-rank + residual for the embedding/position matrices, where real structure exists.
-3. Sensitivity map on Bonsai-9B (DeltaNet vs attention separately), in the "below ternary" direction.
-4. A GPU kernel only for a representation that earns it. The current candidate is low-rank + residual for
-   the embedding/output head, which has real structure and dominates small models.
+Per Reuben's review (2026-12-08): no new compression algorithms for now.
+
+1. **Bonsai-9B sensitivity map across the whole network** (every layer, DeltaNet and attention separately,
+   early/middle/late, then every matrix): `bonsai_sens.py`, see `results/bonsai-9b/`.
+2. Test the best mixed allocation on the GTX 1060: storage savings count only if the representation
+   executes efficiently in our Pascal kernels.

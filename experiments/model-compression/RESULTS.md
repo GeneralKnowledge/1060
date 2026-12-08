@@ -174,6 +174,12 @@ attention v/out/k projections; the FFN and DeltaNet projections of the middle la
 below-ternary format would go first. Whether that pays off depends on a real format (LittleBit or a trained
 sub-ternary) and on a kernel that runs it fast on the 1060, which is the next step.
 
+A caution from the first real format: post-training LittleBit-2 on a middle 9B FFN matrix (blk.16.ffn_gate)
+has weight error 0.79 at 0.55 bpw and 0.75 at 0.7 bpw (no fitting), well above the 0.5 noise used for this
+map. So without training, LittleBit on Bonsai would do more damage than the table above, and the lossless size
+with its factors as side information (2.07 bpw) is worse than the codes' own entropy (1.83 bpw). The GPU
+timing of those factors against our Q2_0 kernel is `run_gpu_lb9b.sh` (laptop, a few minutes).
+
 ## What this says about the question
 
 For this model, almost nothing can be removed losslessly. That holds even for "exact" structure: no exact low

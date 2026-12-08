@@ -1,0 +1,50 @@
+This project builds on the work of others. Thank you.
+
+llm.asm
+  https://github.com/alesha-pro/llm.asm
+  Copyright (c) 2026 Alexey Fateev (alesha-pro), MIT License.
+  The way this engine drives the GPU (direct /dev/nvidia* RM and UVM ioctls, hand-built launch descriptors and
+  command buffers, no libcuda) follows llm.asm's Ampere/Ada GPU path (00-engine/kernels/sm86/dense/nvrm.asm).
+  engine/pascal/probe.c and nvp.h are a C port of that approach to Pascal and driver 550, and
+  engine/turing/nvt.h to Turing and driver 580. engine/cpu/ uses llm.asm's own exporter and CPU engine as a
+  comparison. llm.asm's MIT license text:
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Bonsai models, Q2_0 / PQ2_0 / PTQ1_0 formats and prism.hadamard (PrismML)
+  https://huggingface.co/prism-ml
+  The Ternary-Bonsai-2 models (Apache-2.0) are PrismML's. This engine reads their GGUF files and implements
+  their formats and the prism.hadamard weight rotation from the published files and PrismML's llama.cpp fork.
+  No model weights are included in this repository.
+
+llama.cpp / ggml
+  https://github.com/ggml-org/llama.cpp, MIT License.
+  GGUF file format, the Q8_0 / Q4_0 block layouts (the MTP layer's Q4_0 requantisation follows ggml's
+  quantize_row_q4_0 rule), and the reference every result here is compared against. No llama.cpp source code
+  is included.
+
+Qwen (Alibaba)
+  Qwen3 and Qwen3.5 architectures; Bonsai-2 is built on Qwen3.5.
+
+Benchmark data
+  engine/bonsai/summ/little_merchants.txt: Maria Edgeworth, "The Little Merchants" (1801), public domain.
+
+NVIDIA
+  Class numbers, method and launch-descriptor layouts were checked against NVIDIA's open-gpu-doc headers and the
+  open-gpu-kernel-modules sources. No NVIDIA code is included.

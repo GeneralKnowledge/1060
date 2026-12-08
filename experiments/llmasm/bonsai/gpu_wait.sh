@@ -6,7 +6,7 @@ gpu_busy() {
   apps=$(nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader 2>/dev/null)
   # match the process name (comm, max 15 chars), not the command line: a script called run_q2_bench.sh
   # (or this shell's own subshells) must not count as a GPU job
-  others=$(pgrep -l '^(bonsai_pascal|bonsai_serve|q2_bench|qwen3_pascal|tprobe|ptq1_bench|ternary_lab|llama-.*|test-backend-.*)$')
+  others=$(pgrep -l '^(bonsai_pascal|bonsai_serve|q2_bench|qwen3_pascal|tprobe|ptq1_bench|ternary_lab|width_bench|llama-.*|test-backend-.*)$')
   [ -n "$apps$others" ] && { echo "$apps"; echo "$others"; return 0; }
   return 1
 }

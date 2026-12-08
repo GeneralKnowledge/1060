@@ -1121,3 +1121,163 @@ extern "C" __global__ void __launch_bounds__(256) k_hash_words(const uint32_t *p
     for (int o = 16; o; o >>= 1) h ^= __shfl_xor_sync(0xffffffffu, h, o);
     if ((threadIdx.x & 31) == 0) atomicXor(out, h);
 }
+
+// ------------------------------------------------------------------------------------------------
+// Row-per-lane PTQ1_0 mat-vec, bit-identical to the lane-per-block kernels (k_ptq1d_* / vc2 / vc3 / vc4) per column
+// (ternary lab, thread "Cut GPU work per token for ternary Bonsai", 2026-12-08). LAB ONLY: nothing in the engine calls it.
+// Why: in the lane-per-block kernels every lane reads its own block's activations, so shared-memory traffic grows with
+// columns x rows (at 4 columns it is the limit). Here lane = row and all lanes of a warp work on the SAME block, so the
+// activation loads are warp-uniform (one broadcast per warp) and each block is decoded once for NC columns.
+// Exactness: the reference adds, per row, lane l's blocks l, l+32, l+64, ... into acc_l (0.f first) and then reduces the 32
+// acc_l with the xor butterfly 16, 8, 4, 2, 1 of which lane 0's value is stored. That value is a fixed binary tree over
+// l whose lowest level pairs l with l^16. This kernel computes each acc_l the same way and evaluates the same tree
+// sequentially: leaves visited in bit-reversed order with one register per tree level (merge on carry). With KS warps
+// splitting K (warp class c holds the leaves l = c mod KS), the class trees are merged at the end in the butterfly's order
+// (KS 2: T0+T1; 4: (T0+T2)+(T1+T3)). Needs K/128 a multiple of 32 (every 9B matrix) and rows a multiple of 32.
+// Weights in the ROW-TILED layout (same 28-byte blocks, reordered): word j of block b of row 32T+l at
+// ((T * nb + b) * 7 + j) * 32 + l, so each warp load is one coalesced 128-byte line.
+// grid = ceil(rows / (32 * 8 / KS)), block 256, no dynamic shared memory; y[c * rows + row].
+template <int NC>
+__device__ __forceinline__ void ptq1rt_block(const uint32_t *wt, const int8_t *xq, const float2 *xf, int K, int b, float *o) {
+    uint32_t w[7];
+    #pragma unroll
+    for (int j = 0; j < 7; ++j) w[j] = __ldg(wt + j * 32);
+    int s[NC][4];
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) { s[c][0] = 0; s[c][1] = 0; s[c][2] = 0; s[c][3] = 0; }
+    uint32_t lo[6], hi[6];
+    #pragma unroll
+    for (int g = 0; g < 6; ++g) { lo[g] = __byte_perm(w[g], 0, 0x4140); hi[g] = __byte_perm(w[g], 0, 0x4342); }
+    #pragma unroll
+    for (int t = 0; t < 5; ++t) {   // words 0-3, step t: activation words 4t .. 4t+3 (one broadcast uint4 per column)
+        uint4 xv[NC];
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) xv[c] = __ldg((const uint4 *)(xq + (size_t)c * K + (size_t)b * 128) + t);
+        #pragma unroll
+        for (int g = 0; g < 4; ++g) {
+            uint32_t a = mul3(lo[g]), bb = mul3(hi[g]);
+            lo[g] = a & 0x00ff00ffu; hi[g] = bb & 0x00ff00ffu;
+            int q = (int)__byte_perm(a, bb, 0x7531);
+            const int e = t * 16 + 4 * g;
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)u4c(xv[c], g), s[c][e >> 5]);
+        }
+    }
+    #pragma unroll
+    for (int tp = 0; tp < 3; ++tp) {   // activation words 20+4tp .. 23+4tp: words 4-5 at steps 2tp, 2tp+1 (tp 2: step 4 + word 6)
+        uint4 xv[NC];
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) xv[c] = __ldg((const uint4 *)(xq + (size_t)c * K + (size_t)b * 128) + 5 + tp);
+        #pragma unroll
+        for (int h = 0; h < 2; ++h) {
+            const int t = 2 * tp + h;
+            if (t < 5) {
+                #pragma unroll
+                for (int g = 0; g < 2; ++g) {
+                    uint32_t a = mul3(lo[4 + g]), bb = mul3(hi[4 + g]);
+                    lo[4 + g] = a & 0x00ff00ffu; hi[4 + g] = bb & 0x00ff00ffu;
+                    int q = (int)__byte_perm(a, bb, 0x7531);
+                    const int e = 80 + t * 8 + 4 * g;
+                    #pragma unroll
+                    for (int c = 0; c < NC; ++c) s[c][e >> 5] = __dp4a(q, (int)u4c(xv[c], 2 * h + g), s[c][e >> 5]);
+                }
+            }
+        }
+        if (tp == 2) {   // word 6: activation words 30, 31 (components 2, 3)
+            uint32_t v = (w[6] & 0xffu) | (((w[6] >> 8) & 0xffu) << 16);
+            #pragma unroll
+            for (int t = 0; t < 4; t += 2) {
+                uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+                uint32_t bb = mul3(v); v = bb & 0x00ff00ffu;
+                int q = (int)__byte_perm(a, bb, 0x7531);
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) s[c][3] = __dp4a(q, (int)u4c(xv[c], 2 + t / 2), s[c][3]);
+            }
+        }
+    }
+    float dw = __half2float(__ushort_as_half((unsigned short)(w[6] >> 16)));
+    #pragma unroll
+    for (int c = 0; c < NC; ++c) {
+        const float4 f01 = __ldg((const float4 *)(xf + (size_t)c * (K >> 5) + (size_t)b * 4));
+        const float4 f23 = __ldg((const float4 *)(xf + (size_t)c * (K >> 5) + (size_t)b * 4) + 1);
+        const float fd[4] = {f01.x, f01.z, f23.x, f23.z}, fs[4] = {f01.y, f01.w, f23.y, f23.w};
+        float acc = 0.f;
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) acc += fd[k] * (float)s[c][k] - fs[k];
+        o[c] = dw * acc;
+    }
+}
+__device__ __forceinline__ int ptq1rt_rev(int p, int bits) { return (int)(__brev((uint32_t)p) >> (32 - bits)); }
+template <int NC, int KS>
+__device__ __forceinline__ void gemv_ptq1rt(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K) {
+    constexpr int LB = KS == 1 ? 5 : KS == 2 ? 4 : KS == 4 ? 3 : 2;   // tree levels inside one warp class
+    constexpr int G = 8 / KS;                                         // row groups (of 32) per CTA
+    __shared__ float red[KS > 1 ? KS * G * 32 * NC : 1];
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, g = warp / KS, cls = warp % KS;
+    const int nb = K >> 7, nj = nb >> 5;
+    const int tile = blockIdx.x * G + g, row = tile * 32 + lane;
+    const bool live = tile * 32 < rows;
+    float L[LB][NC], acc[NC];
+    if (live) {
+        const uint32_t *wt = W + (size_t)tile * nb * 7 * 32 + lane;
+        #pragma unroll 1
+        for (int p = 0; p < (1 << LB); ++p) {
+            const int l = cls + KS * ptq1rt_rev(p, LB);
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) acc[c] = 0.f;
+            #pragma unroll 1
+            for (int j = 0; j < nj; ++j) {
+                const int b = l + 32 * j;
+                float v[NC];
+                ptq1rt_block<NC>(wt + (size_t)b * 7 * 32, xq, xf, K, b, v);
+                #pragma unroll
+                for (int c = 0; c < NC; ++c) acc[c] += v[c];
+            }
+            // push leaf p: merge with the stored left subtree for every trailing 1 bit of p (warp-uniform branches)
+            bool carry = true;   // static register indices (a break here put L in local memory)
+            #pragma unroll
+            for (int k = 0; k < LB; ++k) {
+                if (carry) {
+                    if ((p >> k) & 1) {
+                        #pragma unroll
+                        for (int c = 0; c < NC; ++c) acc[c] = L[k][c] + acc[c];
+                    } else {
+                        #pragma unroll
+                        for (int c = 0; c < NC; ++c) L[k][c] = acc[c];
+                        carry = false;
+                    }
+                }
+            }
+        }
+    }
+    // after p = 2^LB - 1 acc holds the class total
+    if (KS == 1) {
+        if (live && row < rows) {
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) y[(size_t)c * rows + row] = acc[c];
+        }
+    } else {
+        #pragma unroll
+        for (int c = 0; c < NC; ++c) red[(cls * G * 32 + g * 32 + lane) * NC + c] = acc[c];
+        __syncthreads();
+        if (cls == 0 && live && row < rows) {
+            #define RTT(k) red[(((k) % KS) * G * 32 + g * 32 + lane) * NC + c]
+            #pragma unroll
+            for (int c = 0; c < NC; ++c) {
+                float r;
+                if (KS == 2) r = RTT(0) + RTT(1);
+                else if (KS == 4) r = (RTT(0) + RTT(2)) + (RTT(1) + RTT(3));
+                else r = ((RTT(0) + RTT(4)) + (RTT(2) + RTT(6))) + ((RTT(1) + RTT(5)) + (RTT(3) + RTT(7)));
+                y[(size_t)c * rows + row] = r;
+            }
+            #undef RTT
+        }
+    }
+}
+#define GEMV_PTQ1RT(NAME, NC, KS) \
+extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K) \
+{ gemv_ptq1rt<NC, KS>(w, xq, xf, y, rows, K); }
+GEMV_PTQ1RT(k_ptq1rt1k1_set, 1, 1) GEMV_PTQ1RT(k_ptq1rt1k2_set, 1, 2) GEMV_PTQ1RT(k_ptq1rt1k4_set, 1, 4)
+GEMV_PTQ1RT(k_ptq1rt2k2_set, 2, 2) GEMV_PTQ1RT(k_ptq1rt2k4_set, 2, 4)
+GEMV_PTQ1RT(k_ptq1rt4k2_set, 4, 2) GEMV_PTQ1RT(k_ptq1rt4k4_set, 4, 4)
+GEMV_PTQ1RT(k_ptq1rt8k2_set, 8, 2) GEMV_PTQ1RT(k_ptq1rt8k4_set, 8, 4)

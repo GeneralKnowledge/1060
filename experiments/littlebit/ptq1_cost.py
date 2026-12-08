@@ -100,6 +100,7 @@ def main():
     ap.add_argument("--ctx", default="4096"); ap.add_argument("--out", default=".")
     ap.add_argument("--json")
     ap.add_argument("--cubin-old", help="cubin for the dyn_old configuration")
+    ap.add_argument("--long", type=int, default=0, help="add a prompt of this many tokens (repository text): prefill time")
     ap.add_argument("--fake-tokens", action="store_true", help="test only: prompts as byte ids (models without a tokenizer)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -108,6 +109,8 @@ def main():
     else:
         tok = serve.Tokenizer(serve.gguf_meta(a.q2))
         ptoks = [tok.encode(p) for p in PROMPTS]
+        if a.long:
+            ptoks.append(tok.encode(sc.filler(tok, a.long))[:a.long])
     jf = open(a.json, "a") if a.json else None
     res, split = {}, {}
 
@@ -119,6 +122,7 @@ def main():
     cfgs = a.configs.split(",")
     tps, ids, meta = {c: [] for c in cfgs}, {c: {} for c in cfgs}, {}
     pms = {c: [] for c in cfgs}   # prompt (prefill) ms per GEN
+    pmp = {c: {} for c in cfgs}   # ... per prompt
     # rounds alternate the configuration order (forward, reversed, ...) so clock / temperature drift over the run
     # does not favour whichever configuration runs first; one engine start per (round, configuration); the
     # profile and the split classification run in round 0 only
@@ -135,6 +139,7 @@ def main():
                 out, _, d = E.gen("G", a.ngen)
                 tps[cfg].append(d["n"] / (d["decode_ms"] / 1e3) if d["decode_ms"] > 0 else 0)
                 pms[cfg].append(d["prompt_ms"])
+                pmp[cfg].setdefault(i, []).append(d["prompt_ms"])
                 ids[cfg].setdefault(i, out)
                 if ids[cfg][i] != out:
                     print(f"  NOTE {cfg} round {r} prompt {i}: ids differ from round 0 (non-deterministic?)", flush=True)
@@ -172,6 +177,7 @@ def main():
         res[cfg] = dict(cfg=cfg, model=os.path.basename(model), env=env, load_s=round(meta[cfg]["load_s"], 1),
                         tok_s=round(statistics.median(tps[cfg]), 2), tok_s_rounds=per_round, tok_s_all=[round(x, 2) for x in tps[cfg]],
                         prompt_ms=round(statistics.median(pms[cfg]), 1),
+                        prompt_ms_by_prompt={i: [round(statistics.median(v), 1), len(ptoks[i])] for i, v in pmp[cfg].items()},
                         pass_us=dec["us"] if dec else None, groups=groups,
                         kernels={k: v for k, v in (dec["k"].items() if dec else [])}, ids=ids[cfg])
         emit(dict(kind="config", **{k: v for k, v in res[cfg].items() if k != "ids"}))
@@ -191,6 +197,9 @@ def main():
             if not base:
                 rel = f"  {r['tok_s'] / res['dyn']['tok_s']:.3f}x dyn"
         print(f"  {cfg:8s} {r['tok_s']:7.2f} tok/s{rel}  per round {r['tok_s_rounds']}  prompt {r['prompt_ms']} ms  pass {r['pass_us']} us GPU{same}")
+    print("\n== prompt (prefill + first token) ms per prompt, median over rounds [ms, prompt tokens] ==")
+    for cfg, r in res.items():
+        print(f"  {cfg:8s} " + "  ".join(f"p{i}: {v[0]} ms ({v[1]} tok)" for i, v in r["prompt_ms_by_prompt"].items()))
     print("\n== GPU time per decode pass by group (us) ==")
     gnames = ["weights", "prep", "deltanet", "attention", "other"]
     print("  %-8s " % "" + " ".join(f"{g:>10s}" for g in gnames))

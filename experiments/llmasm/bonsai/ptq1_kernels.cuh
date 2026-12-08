@@ -743,6 +743,174 @@ extern "C" __global__ void __launch_bounds__(256, 3 - R) NAME(const uint32_t *w,
 GEMM_PTQ1C(k_ptq1g16w4c_set, 16, 0, 1, 4) GEMM_PTQ1C(k_ptq1g16w4c_add, 16, 1, 1, 4)
 GEMM_PTQ1C(k_ptq1g16r2w4c_set, 16, 0, 2, 4) GEMM_PTQ1C(k_ptq1g16r2w4c_add, 16, 1, 2, 4)   // R 2 (256 rows per CTA): bench variant
 
+// ---- half-block prefill GEMM (gemm_ptq1h, 2026-12-08 prompt-speed work) ----
+// The 128-block is decoded in two halves of 64 positions: half 0 = steps t 0..3 of words 0-3 (positions t*16 + 4g,
+// q words 0..15), half 1 = step 4 of words 0-3 (positions 64..79) + words 4-5 + word 6 (positions 80..127, q words
+// 16..31); the lo/hi state of words 0-3 carries over. Only 16 decoded words per row are live at a time, so R = 2 rows
+// per lane fit in the registers: the staged activations (LDS) and the scales are read once for two rows, as gemm_q2.
+// Per half and column: acc = fma(d_w, half sum, acc) (C64: one int sum per half; else two per-32 sums), so results
+// agree with gemm_ptq1 to float rounding, not bit for bit. Same staging, K split, reduction and grid as gemm_ptq1.
+template <int R>
+__device__ __forceinline__ void ptq1_half0(const uint32_t (&wn)[R][7], uint32_t (&lo)[R][4], uint32_t (&hi)[R][4], int (&q)[R][16]) {
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int g = 0; g < 4; ++g) {
+            uint32_t l = __byte_perm(wn[r][g], 0, 0x4140), h = __byte_perm(wn[r][g], 0, 0x4342);
+            #pragma unroll
+            for (int t = 0; t < 4; ++t) {
+                uint32_t a = mul3(l), b = mul3(h);
+                l = a & 0x00ff00ffu; h = b & 0x00ff00ffu;
+                q[r][4 * t + g] = (int)__byte_perm(a, b, 0x7531);
+            }
+            lo[r][g] = l; hi[r][g] = h;
+        }
+}
+template <int R>
+__device__ __forceinline__ void ptq1_half1(const uint32_t (&wn)[R][7], const uint32_t (&lo)[R][4], const uint32_t (&hi)[R][4], int (&q)[R][16]) {
+    #pragma unroll
+    for (int r = 0; r < R; r++) {
+        #pragma unroll
+        for (int g = 0; g < 4; ++g) {
+            uint32_t a = mul3(lo[r][g]), b = mul3(hi[r][g]);
+            q[r][g] = (int)__byte_perm(a, b, 0x7531);                   // positions 64 + 4g -> word 16 + g
+        }
+        #pragma unroll
+        for (int g = 0; g < 2; ++g) {
+            uint32_t l = __byte_perm(wn[r][4 + g], 0, 0x4140), h = __byte_perm(wn[r][4 + g], 0, 0x4342);
+            #pragma unroll
+            for (int t = 0; t < 5; ++t) {
+                uint32_t a = mul3(l), b = mul3(h);
+                l = a & 0x00ff00ffu; h = b & 0x00ff00ffu;
+                q[r][4 + 2 * t + g] = (int)__byte_perm(a, b, 0x7531);     // position 80 + t*8 + 4g -> word 20 + 2t + g
+            }
+        }
+        uint32_t v = (wn[r][6] & 0xffu) | (((wn[r][6] >> 8) & 0xffu) << 16);
+        #pragma unroll
+        for (int t = 0; t < 4; t += 2) {
+            uint32_t a = mul3(v); v = a & 0x00ff00ffu;
+            uint32_t b = mul3(v); v = b & 0x00ff00ffu;
+            q[r][14 + t / 2] = (int)__byte_perm(a, b, 0x7531);             // words 30, 31
+        }
+    }
+}
+template <int TT, int MODE, int R, int WR, bool C64>
+__device__ __forceinline__ void gemm_ptq1h(const uint32_t *W, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) {
+    const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;
+    __shared__ __align__(16) float smem[(NW * R * TT * 32) > (TT * 320) ? (NW * R * TT * 32) : (TT * 320)];
+    int4 *sx = (int4 *)smem;
+    float2 *sf = (float2 *)(smem + CH * TT / 4);
+    int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, wr = warp / KW, kw = warp % KW;
+    const int nb = K >> 7;
+    int rbase = blockIdx.x * GR + wr * 32 * R + lane * R;
+    int rowc[R];
+    #pragma unroll
+    for (int r = 0; r < R; r++) rowc[r] = min(rbase + r, rows - 1);
+    float acc[R][TT];
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++) acc[r][c] = 0.f;
+    uint32_t wn[R][7];
+    int pp = kw;
+    #define PTQ1H_LOADW(P) do { _Pragma("unroll") for (int r = 0; r < R; r++) { if ((P) < nb) { \
+        const uint32_t *wp = W + ((size_t)rowc[r] * nb + (P)) * 7; \
+        _Pragma("unroll") for (int j = 0; j < 7; j++) wn[r][j] = __ldg(wp + j); } } } while (0)
+    PTQ1H_LOADW(pp);
+    for (int k0 = 0; k0 < K; k0 += CH) {
+        int kc = min(CH, K - k0);
+        __syncthreads();
+        for (int i = threadIdx.x; i < TT * (CH / 16); i += blockDim.x) {
+            int c = i / (CH / 16), j = i % (CH / 16);
+            sx[i] = (c < nc && j * 16 < kc) ? __ldg((const int4 *)(xq + (size_t)c * K + k0) + j) : make_int4(0, 0, 0, 0);
+        }
+        for (int i = threadIdx.x; i < TT * (CH / 32); i += blockDim.x) {
+            int c = i / (CH / 32), j = i % (CH / 32);
+            sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
+        }
+        __syncthreads();
+        #pragma unroll 1
+        for (int s = 0; s < WR; s++) {
+            bool active = pp < nb;
+            uint32_t w6[R][7], lo[R][4], hi[R][4]; float dw[R];
+            #pragma unroll
+            for (int r = 0; r < R; r++) {
+                #pragma unroll
+                for (int j = 0; j < 7; j++) w6[r][j] = wn[r][j];
+                dw[r] = __half2float(__ushort_as_half((unsigned short)(wn[r][6] >> 16)));
+            }
+            int pnext = (s + 1 < WR) ? pp + KW : pp - KW * (WR - 1) + CH / 128;
+            int kl = pp * 128 - k0;
+            PTQ1H_LOADW(pnext);
+            if (active) {
+                #pragma unroll
+                for (int hh = 0; hh < 2; hh++) {
+                    int q[R][16];
+                    if (hh == 0) ptq1_half0<R>(w6, lo, hi, q); else ptq1_half1<R>(w6, lo, hi, q);
+                    #pragma unroll
+                    for (int c = 0; c < TT; c++) {
+                        if (c < nc) {
+                            const int4 *xp = sx + c * (CH / 16) + (kl >> 4) + 4 * hh;
+                            const float2 *fp = sf + c * (CH / 32) + (kl >> 5) + 2 * hh;
+                            int4 x0 = xp[0], x1 = xp[1], x2 = xp[2], x3 = xp[3];
+                            float4 f = *(const float4 *)fp;
+                            #pragma unroll
+                            for (int r = 0; r < R; r++) {
+                                if (C64) {
+                                    int sm = __dp4a(q[r][0], x0.x, 0x4B400000);
+                                    sm = __dp4a(q[r][1], x0.y, sm); sm = __dp4a(q[r][2], x0.z, sm); sm = __dp4a(q[r][3], x0.w, sm);
+                                    sm = __dp4a(q[r][4], x1.x, sm); sm = __dp4a(q[r][5], x1.y, sm); sm = __dp4a(q[r][6], x1.z, sm); sm = __dp4a(q[r][7], x1.w, sm);
+                                    sm = __dp4a(q[r][8], x2.x, sm); sm = __dp4a(q[r][9], x2.y, sm); sm = __dp4a(q[r][10], x2.z, sm); sm = __dp4a(q[r][11], x2.w, sm);
+                                    sm = __dp4a(q[r][12], x3.x, sm); sm = __dp4a(q[r][13], x3.y, sm); sm = __dp4a(q[r][14], x3.z, sm); sm = __dp4a(q[r][15], x3.w, sm);
+                                    float fs = __fadd_rn(__int_as_float(sm), -12582912.0f);
+                                    acc[r][c] = fmaf(dw[r], f.x * fs - (f.y + f.w), acc[r][c]);
+                                } else {
+                                    int sa = __dp4a(q[r][0], x0.x, 0x4B400000);
+                                    sa = __dp4a(q[r][1], x0.y, sa); sa = __dp4a(q[r][2], x0.z, sa); sa = __dp4a(q[r][3], x0.w, sa);
+                                    sa = __dp4a(q[r][4], x1.x, sa); sa = __dp4a(q[r][5], x1.y, sa); sa = __dp4a(q[r][6], x1.z, sa); sa = __dp4a(q[r][7], x1.w, sa);
+                                    int sb = __dp4a(q[r][8], x2.x, 0x4B400000);
+                                    sb = __dp4a(q[r][9], x2.y, sb); sb = __dp4a(q[r][10], x2.z, sb); sb = __dp4a(q[r][11], x2.w, sb);
+                                    sb = __dp4a(q[r][12], x3.x, sb); sb = __dp4a(q[r][13], x3.y, sb); sb = __dp4a(q[r][14], x3.z, sb); sb = __dp4a(q[r][15], x3.w, sb);
+                                    float fa = __fadd_rn(__int_as_float(sa), -12582912.0f), fb = __fadd_rn(__int_as_float(sb), -12582912.0f);
+                                    acc[r][c] = fmaf(dw[r], (f.x * fa - f.y) + (f.z * fb - f.w), acc[r][c]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            pp = pnext;
+        }
+    }
+    #undef PTQ1H_LOADW
+    __syncthreads();
+    float (*red)[R * TT][32] = (float (*)[R * TT][32])smem;
+    #pragma unroll
+    for (int r = 0; r < R; r++)
+        #pragma unroll
+        for (int c = 0; c < TT; c++)
+            red[warp][r * TT + c][lane] = acc[r][c];
+    __syncthreads();
+    for (int i = threadIdx.x; i < WR * R * TT * 32; i += blockDim.x) {
+        int ln = i & 31, rest = i >> 5, rc = rest % (R * TT), g = rest / (R * TT), r = rc / TT, c = rc % TT;
+        int row = blockIdx.x * GR + g * 32 * R + ln * R + r;
+        if (row < rows && c < nc) {
+            float v = 0.f;
+            #pragma unroll
+            for (int w2 = 0; w2 < KW; w2++) v += red[g * KW + w2][rc][ln];
+            if (MODE == 0) y[(size_t)c * rows + row] = v;
+            else y[(size_t)c * rows + row] += v;
+        }
+    }
+}
+#define GEMM_PTQ1H(NAME, TT, MODE, R, WR, C, MINB) \
+extern "C" __global__ void __launch_bounds__(256, MINB) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_ptq1h<TT, MODE, R, WR, C>(w, xq, xf, y, rows, K, nc); }
+// grid = ceil(rows / (32 R WR)). h1 = 1 row per lane (fewer registers than k_ptq1g16w4), h2 = 2 rows per lane.
+GEMM_PTQ1H(k_ptq1h16r1w4_set, 16, 0, 1, 4, false, 3) GEMM_PTQ1H(k_ptq1h16r1w4_add, 16, 1, 1, 4, false, 3)
+GEMM_PTQ1H(k_ptq1h16r2w4_set, 16, 0, 2, 4, false, 2) GEMM_PTQ1H(k_ptq1h16r2w4_add, 16, 1, 2, 4, false, 2)
+GEMM_PTQ1H(k_ptq1h16r2w4c_set, 16, 0, 2, 4, true, 2) GEMM_PTQ1H(k_ptq1h16r2w4c_add, 16, 1, 2, 4, true, 2)
+
 // (2026-12-07: a sub-block-outer variant k_ptq1gk16r{1,2}w4 was bit-identical but 20-32% SLOWER on the laptop
 // (run_gemm27.sh, 14c3667): fewer registers did not help; removed, see git history.)
 

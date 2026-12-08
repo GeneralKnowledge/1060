@@ -43,8 +43,12 @@ CONFIGS = {
     "dyn_old": ("ptq1", {}),
     # LOSSY prefill: per-64 activation scales + k_ptq1g16w4c (what Q2_0 9B uses by default since 2026-12-07)
     "c64": ("ptq1", {"BONSAI_PF_SCALE": "64"}),
+    # half-block prefill GEMMs (float order differs from k_ptq1g16w4: near-ties possible in the ids)
+    "h1": ("ptq1", {"BONSAI_PF_PTQ1G": "k_ptq1h16r1w4"}),
+    "h2": ("ptq1", {"BONSAI_PF_PTQ1G": "k_ptq1h16r2w4"}),
+    "h2c64": ("ptq1", {"BONSAI_PF_SCALE": "64", "BONSAI_PF_PTQ1G": "k_ptq1h16r2w4c"}),
 }
-LOSSY = {"c64"}   # not expected to give dyn's ids
+LOSSY = {"c64", "h1", "h2", "h2c64"}   # not expected to give dyn's ids bit for bit
 PROF_RE = re.compile(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+(\d+) us\s+([\d.]+)%\s+([\d.]+) us/launch")
 SEG_RE = re.compile(r"\[prof\] (.+?): (\d+) launches, (\d+) us on the GPU")
 

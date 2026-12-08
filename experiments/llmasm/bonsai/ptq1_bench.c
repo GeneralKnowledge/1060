@@ -75,7 +75,8 @@ int main(int argc, char **argv) {
     // GEMM test (k_ptq1g*, prefill): GT columns quantized one by one into XQC + c*K / XFC + c*K/32 float2
     const int GT_ = 16; u64 XQC = nvp_vram(1 << 19), XFC = nvp_vram(1 << 17), YC = nvp_vram(8 << 20);
     float *yc = malloc(8 << 20);
-    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4"}; const int grpc[] = {128, 256, 64, 256, 128};
+    const char *gvar[] = {"k_ptq1g16w4", "k_ptq1g16w8", "k_ptq1g16w2", "k_ptq1g16r2w4", "k_ptq1g8w4", "k_ptq1h16r1w4", "k_ptq1h16r2w4"}; const int grpc[] = {128, 256, 64, 256, 128, 128, 256};
+    const int ngvar = 7;   // h*: half-block GEMM (not bit-identical to g16w4: checked against the CPU reference only)
     float *ygref[2] = {malloc(8 << 20), malloc(8 << 20)};   // k_ptq1g16w4 output at T = 16 / 5: the gk variants must match it bit for bit
     const char *gonly = getenv("GEMM_ONLY");   // run only this GEMM variant (plus the default)
     float *y = malloc(4 << 20);
@@ -225,8 +226,9 @@ int main(int argc, char **argv) {
                     }
                 }
             }
-            for (int v = 0; v < 5; v++) {
+            for (int v = 0; v < ngvar; v++) {
                 if (gonly && strcmp(gonly, gvar[v]) && v) continue;
+                { char kn0[48]; snprintf(kn0, sizeof kn0, "%s_set", gvar[v]); if (!has_kernel(kn0)) { printf("    %-16s not in this cubin, skipped\n", gvar[v]); continue; } }
                 for (int tc = 0; tc < 2; tc++) {
                     int T = tc ? 5 : (v == 4 ? 8 : 16);
                     char kn[48]; snprintf(kn, sizeof kn, "%s_set", gvar[v]);
@@ -236,7 +238,7 @@ int main(int argc, char **argv) {
                     gpu_read(yc, YC, ((u64)T * rows * 4 + 15) & ~15ull);
                     u64 nbit = 0;
                     if (v == 0) memcpy(ygref[tc], yc, (u64)T * rows * 4);
-                    else if (v >= 5) for (u64 i = 0; i < (u64)T * rows; i++) nbit += memcmp(&yc[i], &ygref[tc][i], 4) != 0;
+                    else if (0) for (u64 i = 0; i < (u64)T * rows; i++) nbit += memcmp(&yc[i], &ygref[tc][i], 4) != 0;
                     double worst = 0; u64 wr = 0; int wc = 0;
                     for (u64 r = 0; r < rows; r += gstep) for (int c = 0; c < T; c++) {
                         double ref1 = gref[r * GT_ + c], e = fabs(yc[(u64)c * rows + r] - ref1) / (1e-3 + fabs(ref1));
@@ -253,7 +255,7 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < greps; i++) launch(kn, gx, 256, &p);
                     double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / greps;
                     int ok = worst < 5e-4 && worst2 < 1e-5 && !nbit; if (!ok) all_ok = 0;
-                    if (v >= 5) printf("    %-16s T=%-2d %llu values differ in bits from k_ptq1g16w4\n", gvar[v], T, (unsigned long long)nbit);
+                    if (0) printf("    %-16s T=%-2d %llu values differ in bits from k_ptq1g16w4\n", gvar[v], T, (unsigned long long)nbit);
                     printf("    %-16s T=%-2d %s (worst rel err %.1e at row %llu col %d; add %.1e)  %8.1f us  %6.1f GB/s  %7.0f tok/s-equiv\n", gvar[v], T, ok ? "ok " : "BAD",
                            worst, (unsigned long long)wr, wc, worst2, dt * 1e6, gb / dt, T / dt);
                 }
@@ -287,8 +289,8 @@ int main(int argc, char **argv) {
                 }
                 for (int c = 0; c < NC2; c++) for (u64 r = 0; r < rows; r += gstep) { double g = cref[(u64)c * rows + r]; rms += g * g; nrm++; }
                 rms = sqrt(rms / (nrm ? nrm : 1));
-                const char *ck[] = {"k_ptq1g16w4_set", "k_ptq1g16w4c_set", "k_ptq1g16r2w4c_set"}; const u32 crpc[] = {128, 128, 256}; double t0c = 0;
-                for (int v = 0; v < 3; v++) {
+                const char *ck[] = {"k_ptq1g16w4_set", "k_ptq1g16w4c_set", "k_ptq1g16r2w4c_set", "k_ptq1h16r2w4_set", "k_ptq1h16r2w4c_set"}; const u32 crpc[] = {128, 128, 256, 256, 256}; double t0c = 0;
+                for (int v = 0; v < 5; v++) {
                     if (!has_kernel(ck[v])) { printf("    coarse x64 %-20s not in this cubin, skipped\n", ck[v]); continue; }
                     params_t p = {0}; P_u64(&p, W); P_u64(&p, XQC); P_u64(&p, XFC); P_u64(&p, YC); P_u32(&p, (u32)rows); P_u32(&p, (u32)K); P_u32(&p, (u32)NC2);
                     u32 gx2 = (u32)((rows + crpc[v] - 1) / crpc[v]);

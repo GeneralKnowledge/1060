@@ -47,6 +47,16 @@ for P in $PARTS; do case $P in
             GGML_PTQ1_GEMM=$v timeout 900 "$B/bin/llama-bench" -m "$MODEL27" -ngl 0 -t 6 -p 128 -n 16 -r 1 2>&1 | grep -E "^\| .*(pp|tg)" || FAILS=$((FAILS + 1))
             echo "   major faults during run: $(( $(awk '/^pgmajfault/{print $2}' /proc/vmstat) - m0 )); $(free -m | awk '/Mem:/{print "avail " $7 " MiB"}')"
           done ;;
+  ram9)   echo; echo "===== [$(ts)] G RAM used by the 9B side (serve.py --agents 4 --agent-ctx 4096), idle after load"
+          M9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}; BON="$HERE/../llmasm/bonsai"
+          gcc -O2 -Wall -Wno-unused-function -o "$BON/bonsai_serve" "$BON/bonsai_serve.c" -lm || { FAILS=$((FAILS + 1)); continue; }
+          python3 "$BON/serve.py" --model "$M9" --profile off --agents 4 --agent-ctx 4096 --port 8095 > "$OUT/ram9.log" 2>&1 & SP=$!
+          for i in $(seq 1 900); do curl -sf http://127.0.0.1:8095/health >/dev/null && break; kill -0 $SP 2>/dev/null || break; sleep 1; done
+          sleep 5; free -m | sed -n 2,3p
+          for p in $(pgrep -f "serve.py --model $M9") $(pgrep -x bonsai_serve); do
+            echo "   $(cat /proc/$p/comm) pid $p: $(grep -E 'VmHWM|RssAnon|RssFile|RssShmem' /proc/$p/status | tr -s ' \n' ' ')"
+          done
+          pkill -TERM -P $SP 2>/dev/null; kill $SP 2>/dev/null; wait $SP 2>/dev/null ;;
   same)   echo; echo "===== [$(ts)] D identical text check (llama-server, greedy, 24 tokens)"
           for v in 0 1; do
             GGML_PTQ1_GEMM=$v "$B/bin/llama-server" -m "$MODEL27" -ngl 0 -t 6 -c 2048 -np 1 --host 127.0.0.1 --port 8096 > "$OUT/same_$v.log" 2>&1 & SP=$!

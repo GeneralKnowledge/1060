@@ -348,13 +348,58 @@ static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
 }
 static void mt_tokens(u32 w, u64 x) {   // each column's input token -> its embedding in column j of x
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, ma_tok); LA("k_mt_tokens", 1, 1, 32, 0, &p);
-    p = (params_t){0}; P_u64(&p, ma_tok); P_u64(&p, E.qs); P_u64(&p, E.d);
-    P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0); P_u64(&p, x); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0);
-    LA("k_embed_cols", 1, w, 1024, 0, &p);
+    embed(ma_tok, x, w);   // Q2_0 k_embed_cols, PTQ1_0 k_embed_ptq1_cols (rows in host RAM)
 }
 static void mt_accept(int gemm) {
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, bst_va); P_u64(&p, ma_cand_va); P_u32(&p, NB); P_u32(&p, TOPK); P_u32(&p, gemm);
     LA("k_mb_accept_t", 1, 1, 32, 0, &p);
+}
+// PTQ1_0 mat-vec of w <= 4 columns: the 1- and 2-column kernels are bit-identical per column (k_ptq1d / k_ptq1vc2); so an
+// agent's ids do not depend on how many agents run, widths 3-4 use kernels with the same per-column arithmetic.
+// BONSAI_AGENT_PTQ1_PAIRS=0 (default since 2026-12-08: the T <= 8 GEMM, ~96 vs 74 tok/s at 4 agents; wide_split_probe
+// found the same split classes either way, widths 2-3 near-ties, one borderline zh split at width 4 in both); =1: one k_ptq1vc3 / vc4 launch where the staging fits 48 KiB (9B: all but ffn_down),
+// else column pairs (2 + 1 / 2 + 2 launches of vc2 / d, weights read twice); 3 = k_ptq1vp3 / vp4 phased staging there
+// (NOT exact on the laptop, kept for study); 2 = pairs everywhere; 0 = the T <= 8
+// GEMM k_ptq1g8w4 (other float order: splits vs alone). BONSAI_AGENT_PTQ1_RS (below, default 1) is checked first.
+static int MA_PTQ1_PAIRS = 0;
+// BONSAI_AGENT_PTQ1_RS (ternary lab thread 2026-12-08): PTQ1_0 passes on the exact row-per-lane kernels k_ptq1ra3 / ra4 /
+// ra8 (ptq1_kernels.cuh gemv_ptq1rs: activation chunk staged once in shared memory for all columns, each lane one row; per
+// column bit-identical to k_ptq1d_r8 / k_ptq1d_add_r8 alone, no weight copy). K % 4096 != 0 keeps the old kernels.
+// 1 (DEFAULT since 2026-12-08, user rule "if it wins end to end"): widths 3-4 (instead of the T <= 8 GEMM). Laptop A/B
+// (agentsrs-20261208T201736Z, 9B): 4 agents 96.8 -> 99.7 tok/s, 3 agents 83.3 -> 85.8, mixed-width multi_bench splits vs
+// alone 11 -> 7 of 22 (the rest come from outside the mat-vecs: 2-agent c2 passes split at the same token).
+// 2: also widths 5-8 on ra8 (instead of g8w4): slower at 5-7 (w5 47.8 -> 53.4 ms, ra8 computes all 8 columns), equal at 8. 0: off.
+static int MA_PTQ1_RS = 1;
+static int ma_ptq1_rs(const mat_t *m, u64 xq, u64 xf, u64 y, u32 w, int add) {
+    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > (MA_PTQ1_RS >= 2 ? 8u : 4u) || m->K % 4096) return 0;
+    static const char *nm[2][3] = {{"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra8_set"}, {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra8_add"}};
+    params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, w);
+    LA(nm[add ? 1 : 0][w == 3 ? 0 : w == 4 ? 1 : 2], (m->rows + 31) / 32, 1, 256, 0, &p);
+    return 1;
+}
+static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {
+    if ((!strcmp(kind, "set") || !strcmp(kind, "add")) && ma_ptq1_rs(&m, xqT, xfT, y, w, !strcmp(kind, "add"))) return;
+    if (m.type != PTQ1_TYPE || w <= 2 || !MA_PTQ1_PAIRS) { gemvc(kind, m, y, w); return; }
+    int add = !strcmp(kind, "add");
+    if (!add && strcmp(kind, "set")) DIE("PTQ1_0 column pairs: kind %s", kind);
+    if ((MA_PTQ1_PAIRS == 1 || MA_PTQ1_PAIRS == 3) && 4ull * w * 44 * (m.K / 128) <= 49152) {   // one launch, 3-4 columns (k_ptq1vc3 / vc4), same per-column arithmetic
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        LA(w == 3 ? (add ? "k_ptq1vc3_add" : "k_ptq1vc3_set") : (add ? "k_ptq1vc4_add" : "k_ptq1vc4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * (m.K / 128), &p);
+        return;
+    }
+    if (MA_PTQ1_PAIRS == 3) {   // staging too large (9B ffn_down): phased staging k_ptq1vp3 / vp4 (opt-in: the 18:4xZ laptop run
+        // split like the GEMM, 11/22 vs 15/22 with pairs, at the same speed; same block order, so likely FMA contraction)
+        u32 nb = m.K / 128, mx = 49152 / (4 * w * 44), ph = (nb + mx - 1) / mx, nbp = (nb + ph - 1) / ph;   // = PTQ1VP_NBP
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        LA(w == 3 ? (add ? "k_ptq1vp3_add" : "k_ptq1vp3_set") : (add ? "k_ptq1vp4_add" : "k_ptq1vp4_set"), (m.rows + 31) / 32, 1, 256, 4 * w * 44 * nbp, &p);
+        return;
+    }
+    u64 q0 = xqT, f0 = xfT;
+    for (u32 c = 0; c < w; c += 2) {   // column c of the staged activations at xq + c K, xf + c (K / 32) float2; y column-major
+        xqT = q0 + (u64)c * m.K; xfT = f0 + (u64)c * (m.K / 32) * 8;
+        gemvc(kind, m, y + (u64)c * m.rows * 4, w - c < 2 ? w - c : 2);
+    }
+    xqT = q0; xfT = f0;
 }
 // a lockstep pass of width w <= 4 with the decode mat-vecs (k_q2c{w}): the shared trunk, the agents' parts per table
 static void ma_emit_mv(u32 w) {
@@ -363,21 +408,32 @@ static void ma_emit_mv(u32 w) {
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
         prepc(xT, D, y->an, D, 0, w);
-        gemvc("set", y->in, bigT, w);
+        ma_gemvc("set", y->in, bigT, w);
         if (y->rec) { mt_rec(w, ri++, y, bigT, hnT, attT); prepc(attT, DIN, 0, DIN, 0, w); }
         else { mt_att(w, ai++, y, bigT, qT, attT); prepc(attT, H * HD, 0, H * HD, 0, w); }
-        gemvc("add", y->out, xT, w);
+        ma_gemvc("add", y->out, xT, w);
         prepc(xT, D, y->pn, D, 0, w);
-        gemvc("set", y->gu, bigT, w);
+        ma_gemvc("set", y->gu, bigT, w);
         prepc(bigT, 2 * F, 0, F, 1, w);
-        gemvc("add", y->down, xT, w);
+        ma_gemvc("add", y->down, xT, w);
     }
     prepc(xT, D, out_norm, D, 0, w);
+    if (OUT.type == PTQ1_TYPE && w > 2) {   // PTQ1_0 head: argmax kernels for 1-2 columns only (as the server's MTP pass), wider = logits + candidates (as the GEMM pass)
+        ma_gemvc("set", OUT, ma_logits, w);
+        params_t p = {0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
+        mt_accept(1);
+        return;
+    }
     gemvc("arg", OUT, bst_va, w);
     mt_accept(0);
 }
 // a lockstep pass of width w <= 16 with the prefill GEMMs (pf_prep / pf_gemm on the prefill buffers); the head
 // writes the logits and k_topk_partial the candidates of every column (argmax = best of the chunk bests)
+static int ma_pf_gemm(pf_ctx_t *c, u32 w, const mat_t *m, u64 y, int add) {
+    if (ma_ptq1_rs(m, c->xq, c->xf, y, w, add)) return 1;
+    return pf_gemm(c, w, m, y, add);
+}
+#define pf_gemm ma_pf_gemm   // (ma_emit_gemm only)
 static void ma_emit_gemm(u32 w) {
     pf_ctx_t *c = &PC;
     mt_tokens(w, c->xT);
@@ -399,6 +455,7 @@ static void ma_emit_gemm(u32 w) {
     params_t p = {0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
     mt_accept(1);
 }
+#undef pf_gemm
 
 static void ma_write_state(agent_t *A) {   // header + whole prompt; pos A->pos, ring 0
     memset(hst, 0, sizeof *hst); hst->prompt_va = A->pva; hst->out_va = A->ova;
@@ -593,8 +650,7 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
     params_t p;
     if (w) mt_tokens(w, c.xT);
     p = (params_t){0}; P_u64(&p, P->st); P_u64(&p, c.tok); P_u32(&p, T); LA("k_pf_tokens", 1, 1, 64, 0, &p);
-    p = (params_t){0}; P_u64(&p, c.tok); P_u64(&p, E.qs); P_u64(&p, E.d); P_u64(&p, emb_inverse ? SIGNS_FOR(D) : 0);
-    P_u64(&p, c.xT + (u64)w * D * 4); P_u32(&p, D); P_u32(&p, emb_inverse ? HB : 0); LA("k_embed_cols", 1, T, 1024, 0, &p);
+    embed(c.tok, c.xT + (u64)w * D * 4, T);
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         const layer_t *y = &Ly[l];
@@ -854,6 +910,8 @@ static int ma_main(void) {
     { const char *kv = getenv("BONSAI_KV"); if (kv && *kv && atoi(kv) != 16) DIE("agent mode keeps K/V in fp16"); }
     if (opt_env("BONSAI_AGENT_RING", 1) != 1) DIE("BONSAI_AGENT_RING: only 1 (one DeltaNet slot in place) since the agent table; the 5-slot ring A/B was run 2026-12-06 (identical ids)");
     MA_RING = 1;
+    MA_PTQ1_RS = opt_env("BONSAI_AGENT_PTQ1_RS", 1);   // default 1: exact 3-4 column kernels; 2 = also 5-8; 0 = GEMM (see ma_ptq1_rs)
+    MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 0);   // default 0 (user card 2026-12-08 18:49Z + split probe 18:52Z: the exact kernels split as often, so the faster GEMM)
     if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
@@ -878,7 +936,7 @@ static int ma_main(void) {
         .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
         .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
         .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3) };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
+        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
     for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
     NB = (V + 4095) / 4096; ma_nc = NB * TOPK;   // candidate buffers, as the server's sampled path
     if (ma_nc > 4096) DIE("vocab %u too large for the candidate buffers", V);
@@ -999,7 +1057,7 @@ static int ma_main(void) {
     for (int w = 1; w <= NA && w <= 4; w++) { mp_j0[w] = sv_n; S_MV[w] = seg_begin(); ma_emit_mv(w); seg_end(&S_MV[w]); mp_n[w] = sv_n - mp_j0[w]; }
     for (int w = 1; w <= 4 && w <= NA; w++) {   // host-picked candidates after a mat-vec pass (the head's input columns are still prepared)
         S_HC[w] = seg_begin();
-        gemvc("set", OUT, ma_logits, w);
+        ma_gemvc("set", OUT, ma_logits, w);
         p = (params_t){0}; P_u64(&p, ma_logits); P_u32(&p, V); P_u32(&p, TOPK); P_u64(&p, ma_cand_va); LA("k_topk_partial", NB, w, 1024, 0, &p);
         seg_end(&S_HC[w]);
     }

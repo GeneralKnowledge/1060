@@ -249,6 +249,11 @@ static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
 }
 static int PTQ1_VEC, PTQ1_VEC2;   // BONSAI_PTQ1_VEC=1: k_ptq1v_* / k_ptq1vc2_* (128-bit shared loads of the staged activations; bit-identical)
 static int PTQ1_DYN;   // BONSAI_PTQ1_DYN=1 (default): one-column mat-vecs k_ptq1d_* (staging sized to K; bit-identical)
+static int PTQ1_RS;    // BONSAI_PTQ1_RS=1 (default): server 3-4 column passes (adaptive MTP's 2-draft pass) on k_ptq1ra3 / ra4 (exact per column)
+static int PTQ1_C34;   // BONSAI_PTQ1_C34=1: 3-4 column passes on k_ptq1c3 / c4 (decode-style, per-column = k_ptq1c2 / d) where they fit;
+                      // 2 = only the "set" ones (laptop 19:24Z: c3_set 215 vs g8w4 244 us, c3_add 165 vs 121, c3_arg head 2.9 ms)
+static int PTQ1_DEC, PTQ1_SMALL;   // BONSAI_PTQ1_DEC=t (telescoping decode, k_ptq1t_*), BONSAI_PTQ1_SMALL=rows (r1 below); both bit-identical, opt-in
+static u64 PTQ1_SCR;   // PTQ1_0 + MTP: logits of a 3-4 column head pass (4 x V floats), then k_amax_cols
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
 static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
     if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
@@ -262,8 +267,14 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * 44 * nbk, &p); return;
         }
         if (Tc == 1 && PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
-            const char *k = argm ? "k_ptq1d_argm" : arg ? "k_ptq1d_argc" : add ? (PTQ1_R8 ? "k_ptq1d_add_r8" : "k_ptq1d_add") : (PTQ1_R8 ? "k_ptq1d_r8" : "k_ptq1d_r4");
-            u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
+            // BONSAI_PTQ1_DEC=t: telescoping decode k_ptq1t_* (no masks, bit-identical); BONSAI_PTQ1_SMALL=n: mat-vecs
+            // with fewer than n rows use one row per warp (_r1: 8x the CTAs of _r8), so small ones fill the 10 SMs
+            const int t = PTQ1_DEC == 1, r1 = !arg && !argm && m.rows < PTQ1_SMALL;
+            const char *k = argm ? (t ? "k_ptq1t_argm" : "k_ptq1d_argm") : arg ? (t ? "k_ptq1t_argc" : "k_ptq1d_argc")
+                : r1 ? (add ? (t ? "k_ptq1t_add_r1" : "k_ptq1d_add_r1") : (t ? "k_ptq1t_r1" : "k_ptq1d_r1"))
+                : add ? (PTQ1_R8 ? (t ? "k_ptq1t_add_r8" : "k_ptq1d_add_r8") : (t ? "k_ptq1t_add" : "k_ptq1d_add"))
+                : (PTQ1_R8 ? (t ? "k_ptq1t_r8" : "k_ptq1d_r8") : (t ? "k_ptq1t_r4" : "k_ptq1d_r4"));
+            u32 rpc = r1 ? 8 : !arg && !argm && PTQ1_R8 ? 64 : 32;
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * cw, &p); return;
         }
         if (Tc == 1) {
@@ -274,10 +285,33 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
         if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
             if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
             if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
+            if (PTQ1_DEC == 1) { LA(arg ? "k_ptq1tc2_arg" : add ? "k_ptq1tc2_add" : "k_ptq1tc2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return; }
             LA(arg ? "k_ptq1c2_arg" : add ? "k_ptq1c2_add" : "k_ptq1c2_set", (m.rows + 31) / 32, 1, 256, 8 * cw, &p); return;
         }
+        if ((Tc == 3 || Tc == 4) && PTQ1_RS && !argm && m.K % 4096 == 0 && (!arg || PTQ1_SCR)) {   // exact column-reuse kernels (ternary lab, k_ptq1ra3 / ra4)
+            u64 yo = arg ? PTQ1_SCR : y;
+            p.n = 0; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, yo); P_u32(&p, m.rows); P_u32(&p, m.K); P_u32(&p, Tc);
+            LA(Tc == 3 ? (add ? "k_ptq1ra3_add" : "k_ptq1ra3_set") : (add ? "k_ptq1ra4_add" : "k_ptq1ra4_set"), (m.rows + 31) / 32, 1, 256, 0, &p);
+            if (arg) { params_t q = {0}; P_u64(&q, PTQ1_SCR); P_u32(&q, m.rows); P_u64(&q, y); LA("k_amax_cols", 64, Tc, 256, 0, &q); }
+            return;
+        }
+        if ((Tc == 3 || Tc == 4) && PTQ1_C34 && !(PTQ1_C34 == 2 && (add || arg)) && !argm && !(arg && Tc == 4) && 4ull * Tc * cw <= 49152) {   // decode-style 3-4 columns (k_ptq1c3 / c4)
+            char k[24]; snprintf(k, sizeof k, "k_ptq1c%u_%s", Tc, arg ? "arg" : add ? "add" : "set");
+            static char names[6][24]; static int nn; const char *kn = 0;   // interned (the profiler keeps the pointer)
+            for (int i = 0; i < nn; i++) if (!strcmp(names[i], k)) kn = names[i];
+            if (!kn) { strcpy(names[nn], k); kn = names[nn++]; }
+            LA(kn, (m.rows + 31) / 32, 1, 256, 4 * Tc * cw, &p); return;
+        }
         if (argm) arg = 1;
-        if (arg || Tc > 8) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        if (Tc > 8 || (arg && Tc > 4)) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        if (arg) {   // 3-4 columns (adaptive MTP drafts on the slot ring): GEMM into a scratch, then a per-column argmax
+            if (!PTQ1_SCR || m.rows > V) DIE("PTQ1_0 %u-column arg pass: no scratch (MTP only)", Tc);
+            u64 scratch = PTQ1_SCR;
+            p.n = 0; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, scratch); P_u32(&p, m.rows); P_u32(&p, m.K); P_u32(&p, Tc);
+            LA("k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p);
+            params_t q = {0}; P_u64(&q, scratch); P_u32(&q, m.rows); P_u64(&q, y);
+            LA("k_amax_cols", 64, Tc, 256, 0, &q); return;
+        }
         P_u32(&p, Tc); LA(add ? "k_ptq1g8w4_add" : "k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p); return;
     }
     char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s%s", Tc, kind, SV_HB && m.rows < 65536 && (!strcmp(kind, "set") || !strcmp(kind, "add")) ? "_hb" : "");
@@ -901,7 +935,9 @@ int main(int argc, char **argv) {
     WT = need("blk.%d.ffn_down.weight", 0)->type;
     if (WT != 42 && WT != PTQ1_TYPE) DIE("matmul weight type %u: only Q2_0 (42) and PTQ1_0 (143) are supported", WT);
     if (WT == PTQ1_TYPE && !ptq1_init_tables()) DIE("PTQ1_0 encode tables incomplete");
-    if (!MAXCTX && WT != PTQ1_TYPE && !(argc > 3)) MAXCTX = 32768;
+    const int agents_mode = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS");
+    // agent mode sets its own context (BONSAI_AGENT_CTX, ma_main); PTQ1_0 has no default here (auto context, later), so give it Q2_0's
+    if (!MAXCTX && (WT != PTQ1_TYPE || agents_mode) && !(argc > 3)) MAXCTX = 32768;
     if (MAXCTX) {
         if (MAXCTX < 256 || MAXCTX > 4095u * 256) DIE("max_ctx %u: 256 .. %u", MAXCTX, 4095u * 256);   // grid y limit; otherwise VRAM is the limit
         MAXCTX = (MAXCTX + 255) & ~255u; NS = MAXCTX / ATT_S_HOST;
@@ -984,8 +1020,19 @@ int main(int argc, char **argv) {
     T_W = now_s();
     printf("[serve] weights uploaded in %.1f s (%.2f GB); light upload %s, host RSS now %.2f GB\n", now_s() - t0, BYTES / 1e9, LIGHT ? "on" : "off", rss_kb() / 1048576.0);
     if (WT == PTQ1_TYPE) printf("[serve] upload: PTQ1 read+repack %.1f s, copies to the GPU %.1f s\n", UP_T_CPU, UP_T_GPU);
-    if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {
-        if (WT == PTQ1_TYPE || !MAXCTX) DIE("BONSAI_AGENTS: Q2_0 models with a given context only");
+    // one-column PTQ1_0 mat-vecs: default k_ptq1d_* with 8 rows per warp (laptop 2026-12-07 run_matvec27: 27B decode
+    // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
+    PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
+    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
+    { const char *d = getenv("BONSAI_PTQ1_DEC"); PTQ1_DEC = d && *d == 't'; }
+    PTQ1_SMALL = opt_env("BONSAI_PTQ1_SMALL", 0);
+    PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
+    // two columns (MTP verify pass): vc2 for the 27B (21.54 -> 22.33 tok/s), c2 for the 9B (2026-12-08 mtp run: 69.3 -> 73.4 tok/s); both bit-identical
+    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", D > 4096 ? 1 : 0);
+    PTQ1_C34 = opt_env("BONSAI_PTQ1_C34", 0);
+    PTQ1_RS = opt_env("BONSAI_PTQ1_RS", 1);   // default since 2026-12-08 (laptop A/B mtp-20261208T210510Z: 9B MTP 80.9 -> 83.9 tok/s, exact per column); 0 = g8w4
+    if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
+        if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
     }
     const char *mtp_path = getenv("BONSAI_MTP");
@@ -993,17 +1040,13 @@ int main(int argc, char **argv) {
     if (MTP && WT == PTQ1_TYPE && TW_DRAFT.rows != V) DIE("BONSAI_DRAFT_VOCAB: not supported for PTQ1_0 models");
     if (WT == PTQ1_TYPE && TW_HEAD.rows != V) DIE("BONSAI_HEAD_VOCAB: not supported for PTQ1_0 models");
     {   // recurrent state layout (see NRING)
-        int rg = opt_env("BONSAI_SV_RING", WT == PTQ1_TYPE ? 1 : NRING);
+        // PTQ1_0: one slot (27B memory); the 9B with MTP takes the ring = adaptive 1-2 drafts (2026-12-08 mtp run: 73.4 one-slot
+        // one draft -> 80.5 tok/s ring adaptive, ~200 MB more DeltaNet state)
+        int rg = opt_env("BONSAI_SV_RING", WT == PTQ1_TYPE && !(MTP && D <= 4096) ? 1 : NRING);
         if (rg != 1 && rg != NRING) DIE("BONSAI_SV_RING=%d: 1 (one slot in place) or %d (ring)", rg, NRING);
         if (rg == 1 && MTP && WT != PTQ1_TYPE) DIE("BONSAI_SV_RING=1: MTP needs the %d-slot ring (the deferred one-slot path is PTQ1_0 only)", NRING);
         IP = rg == 1; PM = IP && MTP; NCS = PM ? 4 : IP ? 2 : NRING; NSS = IP ? 1 : NRING; TMAXR = IP ? 1 : TMAX;
     }
-    // one-column PTQ1_0 mat-vecs: default k_ptq1d_* with 8 rows per warp (laptop 2026-12-07 run_matvec27: 27B decode
-    // 17.15 -> 17.82 tok/s, ids identical); BONSAI_PTQ1_DYN=0 BONSAI_PTQ1_R=4 = the old k_ptq1_r4 path
-    PTQ1_R8 = opt_env("BONSAI_PTQ1_R", 8) == 8;
-    PTQ1_DYN = opt_env("BONSAI_PTQ1_DYN", 1);
-    PTQ1_VEC = opt_env("BONSAI_PTQ1_VEC", 0);   // one column: no gain on the laptop (17.84 vs 17.89 tok/s), stays off
-    PTQ1_VEC2 = opt_env("BONSAI_PTQ1_VEC2", 1);  // two columns (27B MTP pass): 21.54 -> 22.33 tok/s, ids identical; 0 = k_ptq1c2_*
     ND = MTP ? (getenv("BONSAI_ND") ? atoi(getenv("BONSAI_ND")) : PM ? 1 : 2) : 0;
     if (PM && ND != 1) DIE("BONSAI_ND=%u: the one-slot MTP path (27B) runs one draft per pass", ND);
     T = 1 + ND;
@@ -1028,6 +1071,7 @@ int main(int argc, char **argv) {
     #define Z(n) (vb += (n), zalloc(n))
     nvp_vram_tag("activations");
     xT = Z((u64)TMAX * D * 4); hnT = Z((u64)TMAX * D * 4); xqT = Z((u64)TMAX * BIG); xfT = Z((u64)TMAX * (BIG / 32) * 8 + 16);
+    if (WT == PTQ1_TYPE && MTP && !PM) PTQ1_SCR = Z((u64)4 * V * 4);   // 3-4 column argmax head passes (adaptive drafts)
     bigT = Z((u64)TMAX * BIG * 4); cvT = Z((u64)TMAX * CC * 4); attT = Z((u64)TMAX * (DIN > H * HD ? DIN : H * HD) * 4); qT = Z((u64)TMAX * H * HD * 4);
     nvp_vram_tag("DeltaNet state");
     cslots = Z((u64)NREC * NCS * 3 * CC * 4); sslots = Z((u64)NREC * NSS * NVH * 128 * 128 * 4);
@@ -1051,7 +1095,7 @@ int main(int argc, char **argv) {
             .ring = 1, .conv_slot_floats = 3ull * CC, .S_slot_floats = IP ? 0 : (u64)NVH * 128 * 128,
             .kcs = KC, .vcs = VC, .kv16 = KV16, .skip = TW_NSKIP ? TW_SKIP : NULL,
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE ? 32 : 64),   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts) */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
+            .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE && D != 4096 ? 32 : 64),   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts); PTQ1_0: 9B (D 4096) too, the 27B stays per-32 */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // tune thread: tiled prefill attention
         if (PC.pf_scale && PC.pf_scale != 32)
             fprintf(stderr, "[serve] prefill activation scale per %d (lossy vs per 32; BONSAI_PF_SCALE=32 reverts), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");

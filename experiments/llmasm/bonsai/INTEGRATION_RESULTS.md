@@ -200,4 +200,12 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
   reference prefers the PTQ1_0 token by 0.75 nats.
 - Agents vs alone (mixed widths, multi_bench): 15 of 22 runs exact with `k_ptq1ra3/ra4` (11 with `k_ptq1g8w4`); the rest
   split outside these mat-vecs. Uniform-kernel runs (8 agents): 8/8 exact.
+- Those splits classified (final-20261209T012128Z, wide_split_probe on multi_bench's 4 prompts, widths 2-4, 256 tokens,
+  engine logits at each split): all numeric. No state problems: alone on another agent slot = alone, every width run
+  twice gave identical ids. PTQ1_0: one three-way near-tie at prompt 0 token 110 at every width (top-2 gaps 0.040 /
+  0.019, logits within 0.078; the agents' pick is the third candidate, so the strict two-way rule calls it genuine),
+  plus near-ties at width 3 (token 202) and 4 (token 25). Q2_0 control: all near-ties.
+- Prompt GEMM with 32-token tiles (each block decoded once for 32 tokens; ptq1_bench, test cubin): 0.87-0.97x of the
+  best 16-token kernel per role (2 rows per lane: 0.39-0.47x, register-bound). Not used. Per token, activation loads
+  and dp4a cost more than the base-3 decode, so a larger tile does not close the 9B prompt gap.
 - 8-bit KV cache: separate draft PR #33 (lossy, opt-in). Not done: the remaining 9B prompt-time gap is the base-3 unpacking.

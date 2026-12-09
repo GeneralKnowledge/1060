@@ -465,7 +465,7 @@ def kl_top(p_top, q_top, lse_p, lse_q):
 
 def copyable(ids, i, n=4):
     """target ids[i] is predictable by copying: the n tokens before it occurred earlier followed by the same token"""
-    if i < n:
+    if i < n or i >= len(ids):
         return False
     key = tuple(ids[i - n:i])
     for j in range(n, i - n):
@@ -531,6 +531,8 @@ def task_metrics(t, bt, key):
             except Exception:
                 DOC_IDS[key] = None
         doc_ids = DOC_IDS.get(key)
+        if doc_ids is not None and len(doc_ids) < N + 1 + m:   # rebuilt doc shorter than the scored window: skip the copyable split
+            doc_ids = None
         cp, oth = [], []
         for i in range(m):
             (cp if doc_ids is not None and copyable(doc_ids, N + 1 + i) else oth).append(dns[i])

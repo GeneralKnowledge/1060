@@ -117,6 +117,8 @@ class Session:
                              gate=self.gate) if a.vision_bin else None
         self.voice = Voice(a.kokoro_model, a.kokoro_voices, voice=a.voice) if a.kokoro_model else None
         self.no_memory = a.no_memory
+        if self.hearing and os.environ.get("MM_WARM", "1") == "1":   # load (and download) Whisper now, not on the first question
+            threading.Thread(target=self.hearing.warm, daemon=True).start()
 
     def _messages(self, user_text, query):
         sys_msg = SYSTEM
@@ -234,7 +236,8 @@ def add_common(ap):
     ap.add_argument("--vision-bin", default=e("MM_VISION_BIN", ""), help="llama-mtmd-cli path ('' = no vision)")
     ap.add_argument("--vision-model", default=e("MM_VISION_MODEL", ""))
     ap.add_argument("--vision-mmproj", default=e("MM_VISION_MMPROJ", ""))
-    ap.add_argument("--vision-device", choices=("cpu", "gpu"), default=e("MM_VISION_DEVICE", "cpu"))
+    ap.add_argument("--vision-device", choices=("cpu", "gpu"), default=e("MM_VISION_DEVICE", "gpu"),
+                    help="gpu (default since the 2026-12-12 laptop run showed no effect on the 9B) falls back to cpu")
     ap.add_argument("--kokoro-model", default=e("MM_KOKORO_MODEL", ""), help="kokoro .onnx ('' = no voice)")
     ap.add_argument("--kokoro-voices", default=e("MM_KOKORO_VOICES", ""))
     ap.add_argument("--voice", default=e("MM_VOICE", "af_heart"))

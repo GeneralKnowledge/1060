@@ -44,7 +44,7 @@ first sentence is heard before the reply is finished.
 0.6-1.9 s and transcribed Kokoro's voice word for word (small.en is ~2x slower, same result on this test).
 A watcher thread frees it after 2 minutes without speech.
 
-**Vision runs as a one-shot process per picture** (llama.cpp `llama-mtmd-cli`, SmolVLM-500M Q8_0 + mmproj,
+**Vision runs as a one-shot process per picture, on the GPU by default** (gate permitting) (llama.cpp `llama-mtmd-cli`, SmolVLM-500M Q8_0 + mmproj,
 545 MB, Apache-2.0). Nothing stays loaded between pictures. On the CPU a picture takes ~6-8 s (cloud). On the
 GPU it should take well under a second, but only if a CUDA process can share the GPU with our no-CUDA engine:
 that is the open question `run_mm.sh` stage B answers.
@@ -97,7 +97,20 @@ the cloud, 6.5 s after the memory update was moved behind the reply. Streaming a
 first milestone-2 change. In `assistant.py script` runs, `first_audio_s` is when the first sentence finished
 synthesising, not when anyone heard it.
 
-**Laptop (9B):** not run yet. `run_mm.sh` gives: 9B VRAM at ctx 8K; the same 4 turns with the 9B (plumbing and
+**Laptop, 2026-12-12 (a1028c8, 9B at ctx 8K):** overall PASS.
+- 9B up in 29.9 s, 3430 MiB VRAM. Peaks during the conversation: VRAM 3654 MiB, RAM 2472 of 7782 MiB, swap 150 MiB.
+- A (vision on CPU): plumbing PASS, 9B checks 3/4. Turns 2-4: first sentence of speech ready 2.3-3.0 s after
+  the question. Turn 1 was cold: Whisper 37.3 s (first download and load) and CPU vision 18.4 s (model read off
+  the HDD), so its first audio came at 57.7 s. Turn 3 missed "42": the CPU description never mentioned the sign.
+  8 facts kept (7 extracted by the 9B, 1 explicit).
+- B (vision on the GPU beside the 9B): PASS. 1.7-2.3 s per picture (CPU 6.0 s warm), and it mentioned the sign;
+  VRAM peak 4448 MiB. The 9B was untouched: 70.2 tok/s median before and after, identical greedy text, VRAM back
+  to 3430 MiB, both GPU runs really on the GPU.
+- Nothing listens on port 9000, so the bundled CPU Kokoro is the one in use.
+- Changes after the run: vision defaults to the GPU through the gate (falls back to CPU), Whisper loads at
+  startup instead of on the first question.
+
+**Earlier plan for this run:** `run_mm.sh` gives: 9B VRAM at ctx 8K; the same 4 turns with the 9B (plumbing and
 the 9B's own fact extraction reported separately); RAM, swap and VRAM peaks with all CPU specialists active;
 a read-only look for an existing Kokoro service on port 9000; and stage B, vision on the GPU beside the resident
 9B: vision time and VRAM peak, and the 9B's greedy text (must be identical), median tok/s (must not drop more

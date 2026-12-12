@@ -54,6 +54,11 @@ class Hearing:
                 self.watcher.start()
         return self.m
 
+    def warm(self):
+        with self.lock:
+            self._model()
+            self.last_use = time.time()
+
     def _watch(self):
         while True:
             time.sleep(min(10.0, max(0.05, self.idle_s / 4)))

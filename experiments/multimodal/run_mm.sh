@@ -108,7 +108,7 @@ $PY "$HERE/make_fixtures.py" "$OUT/fx" --kokoro-model "$MM_KOKORO_MODEL" --kokor
     [ "${v:-0}" -gt $peak_v ] && peak_v=$v; [ "$r" -gt $peak_r ] && peak_r=$r
     echo "VRAM used peak $peak_v MiB (9B alone $VR9); RAM used peak $peak_r of $(free -m | awk '/Mem:/{print $2}') MiB, swap used $(free -m | awk '/Swap:/{print $3}') MiB" > "$OUT/mem.txt"
     sleep 0.5; done ) & MPID=$!
-MM_STATE="$OUT/stateA" MM_VISION_DEVICE=cpu $PY "$HERE/assistant.py" script "$OUT/fx/turns.json" --outdir "$OUT/A" --fresh \
+MM_STATE="$OUT/stateA" MM_VISION_DEVICE=cpu MM_WARM=0 $PY "$HERE/assistant.py" script "$OUT/fx/turns.json" --outdir "$OUT/A" --fresh \
   > "$OUT/A.jsonl" 2> "$OUT/A.err"; rc=$?
 kill $MPID 2>/dev/null; MPID=
 [ $rc = 0 ] || tail -20 "$OUT/A.err"

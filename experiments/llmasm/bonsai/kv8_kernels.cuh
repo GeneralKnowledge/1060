@@ -265,7 +265,35 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
             #pragma unroll
             for (int k = 0; k < 8; k++) acc_o[i][k] *= c;
         }
-        if constexpr (!VS) {
+        if constexpr (!VS && BV < 8) {
+            // 4 / 3-bit V: decode each row once per CTA into shared memory (reusing sK, idle in this phase), not once
+            // per warp: warp w decodes row c0 + w (the same lane * 8 dims it reads back), so the codebook lookups and
+            // the global row loads drop 8x. Values and the per-row FMA order are unchanged (bit-identical output).
+            static_assert(FL_PT * (FL_DK + 4) >= 8 * 256, "V row staging reuses sK");
+            float *sVd = &sK[0][0];
+            for (int c0 = 0; c0 < plen; c0 += 8) {
+                __syncthreads();                // the previous chunk's readers (or the QK phase's sK readers) are done
+                if (c0 + w < plen) {
+                    float v[8];
+                    kq_ld8<BV>(vc + ((size_t)(j0 + sub0 + c0 + w) * KV + kvh) * RBV, lane * 8, cb, v);
+                    *(float4 *)&sVd[w * 256 + lane * 8] = make_float4(v[0], v[1], v[2], v[3]);
+                    *(float4 *)&sVd[w * 256 + lane * 8 + 4] = make_float4(v[4], v[5], v[6], v[7]);
+                }
+                __syncthreads();
+                int pe = min(8, plen - c0);
+                for (int pp = 0; pp < pe; pp++) {
+                    float4 a = *(const float4 *)&sVd[pp * 256 + lane * 8], b = *(const float4 *)&sVd[pp * 256 + lane * 8 + 4];
+                    float v[8] = {a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w};
+                    float vs = sVs[c0 + pp][vg];
+                    #pragma unroll
+                    for (int i = 0; i < RPW; i++) {
+                        float pr = sS[w * RPW + i][c0 + pp] * vs;
+                        #pragma unroll
+                        for (int k = 0; k < 8; k++) acc_o[i][k] += pr * v[k];
+                    }
+                }
+            }
+        } else if constexpr (!VS) {
             for (int p = 0; p < plen; p++) {
                 float v[8];
                 kq_ld8<BV>(vc + ((size_t)(j0 + sub0 + p) * KV + kvh) * RBV, lane * 8, cb, v);
@@ -333,7 +361,7 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
 #define KQ_MB64 2
 #endif
 #define ATTN_FLKQ(NAME, BK, BV, MR, VS) \
-extern "C" __global__ void __launch_bounds__(256, MR == 16 ? KQ_MB16 : (BK == 4 || BV == 4) ? 1 : KQ_MB64) NAME(const State *st, const float *q, const uint8_t *kc, const uint8_t *vc, float2 *pml, float *pacc, \
+extern "C" __global__ void __launch_bounds__(256, MR == 16 ? KQ_MB16 : BK == 4 ? 1 : KQ_MB64) NAME(const State *st, const float *q, const uint8_t *kc, const uint8_t *vc, float2 *pml, float *pacc, \
         int H, int KV, int T, int NS, const float *ksc, const float *vsc, const float *kcf, const float *vcf, const float *cb, int ngk, int ngv) \
 { attn_fl_kq<BK, BV, MR, VS>(st, q, kc, vc, pml, pacc, H, KV, T, NS, blockIdx.y, ksc, vsc, kcf, vcf, cb, ngk, ngv); }
 ATTN_FLKQ(k_attn_fl16_kq8, 8, 8, 16, 0)  ATTN_FLKQ(k_attn_fl64_kq8, 8, 8, 64, 0)  ATTN_FLKQ(k_attn_fl64v_kq8, 8, 8, 64, 1)

@@ -189,3 +189,41 @@ conversation is probably still going), **cold** (probably over: reconstructible 
   is memory callbacks (+0.1 engagement when it knows the person) and research-backed own-initiative posts.
 - The "enjoyment index" is therefore a statement about these assumptions. Whether people enjoy the entity needs the
   live trial (5-15 people) the shared-chat thread is preparing.
+
+## 7. Before integration: refinements and next experiments (user review 2026-12-12 22:05Z)
+
+Framing: EAS manages the **continuity of an entity**, not only GPU time for requests. It is the policy layer of a
+persistent multi-agent inference system; shared-tile attention (ic3som) is a candidate execution layer, host-RAM
+parking the capacity layer. Kept absolutely: entity / activity manager / scheduler / engine separation, thoughts vs
+posts, two independent budgets (talk and compute).
+
+**State value.** Replace the eviction price `T_rebuild x P(alive)` with the benefit of keeping a state where it is:
+`C_state = P(alive) x (T_rebuild - T_restore)`, with `T_restore` per tier (GPU-resident 0, host RAM, storage) and
+**measured** state sizes per context length and architecture (K/V grows with context; recurrent state is fixed per
+model), not a fixed 180 MB for a 4K conversation. The same number compares GPU residency, host RAM and later storage.
+
+**Refinements (no redesign):**
+
+| Area | Refinement |
+|---|---|
+| State management | explicit tiers: GPU-resident, host-resident, cold, reconstructible |
+| Shared execution | execution width is a scheduler-visible resource, distinct from slot count: resident conversations (in VRAM) vs active (in inference) vs shared execution width (reusing the same GPU data tiles) |
+| Cancellation | define what a cancel means mid-kernel and mid external tool call (finish the pass, then stop; tool effects reported, not rolled back: effect_status) |
+| Research | track downstream usefulness (output used, changed a decision, superseded, worth generating), not research tokens; at 8x only 14% of research rounds were later shared and engaged with |
+| Fairness | background never delays interactive work but must make progress when spare capacity exists (step 3 has a 60 s starvation bound; make it a stated guarantee) |
+
+Long-term objective (to test, not yet implemented): maximise useful tokens per GPU memory byte transferred, subject to
+interactive latency, state preservation, VRAM, host RAM and per-class compute budgets.
+
+Layers: persistent entity (identity, memory, goals, social awareness) -> activity manager (agenda, activities, talk and
+compute budgets) -> adaptive scheduler (priority, deadlines, state value, memory tiers, execution width) -> memory tiers
+(VRAM: active states and shared tiles; RAM: parked states; storage: archive and cold state) -> shared-compute engine
+(attention, FFN/GEMM, MTP, multi-agent decode).
+
+**Next experiments, after tonight's approved laptop queue (not added to it):**
+1. *State tier*: real GPU <-> RAM parking across context sizes: state size, GPU->host and host->GPU latency, bandwidth
+   under concurrent inference, pinned-memory pressure, whether transfers stall decoding, bit-identical output after
+   restore.
+2. *Adaptive width*: execution widths 1, 2, 4, 8, 16 under mixed interactive/background arrivals.
+3. *Joint scheduling*: state-aware admission + shared-tile execution vs the current scheduler: do they reinforce each
+   other or only add up?

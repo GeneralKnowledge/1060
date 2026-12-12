@@ -18,8 +18,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE_DIR = os.environ.get("BONSAI_PROFILE_DIR") or os.path.expanduser("~/.local/share/bonsai/profiles")
 
 
-def gpu_info(index=0):
+def gpu_info(index=None):
     """name, driver, total MiB, compute capability of GPU `index` from nvidia-smi ({} if there is none)"""
+    if index is None:   # the GPU the engine uses (NVP_GPU, e.g. lane 1 on a two-GPU Kaggle machine)
+        index = int(os.environ.get("NVP_GPU", "0") or 0)
     q = "name,driver_version,memory.total,memory.used,pci.bus_id,compute_cap"
     for fields in (q, q.rsplit(",", 1)[0]):   # older drivers have no compute_cap field
         try:

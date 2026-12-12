@@ -1185,3 +1185,5 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 #include "mtp27_kernels.cuh"
 // 8-bit K/V cache, LOSSY and opt-in (BONSAI_KV=8; thread "Test 8-bit KV cache quality on the 9B")
 #include "kv8_kernels.cuh"
+// Turing int8 tensor-core prefill GEMM (Kaggle thread, BONSAI_PF_MMA; sm_75+ only, a trap on sm_6x)
+#include "tc_kernels.cuh"

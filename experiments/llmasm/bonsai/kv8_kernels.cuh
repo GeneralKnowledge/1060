@@ -369,6 +369,12 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
 // min CTAs per SM: without it the compiler held fl16 to 64 registers and spilled (nvp.h refuses spilling kernels);
 // with 1 it took 91-98 (fl16) / 144-146 (fl64) registers. These keep 3 / 2 CTAs per SM without spills (kernel_audit.py;
 // fl64 4-bit spills at 2, so it keeps 1).
+// Turing (sm_75, Kaggle T4): the 2-3 CTA/SM register caps make these kernels spill (LDL/STL), which nvt.h refuses;
+// min-blocks 1 there. sm_61 keeps its caps, so its code is unchanged.
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 750
+#define KQ_MB16 1
+#define KQ_MB64 1
+#endif
 #ifndef KQ_MB16
 #define KQ_MB16 3
 #endif

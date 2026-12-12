@@ -61,7 +61,8 @@ fi
 if has 27b; then
   echo; echo "== 27b (8-bit KV: context + fidelity)"
   if [ -f "$M27" ]; then
-    python3 "$HERE/kv8_eval.py" --model "$M27" --serve "$HERE/bonsai_serve" --out "$OUT/fid27" run --plan "prose@2048:tf+greedy" --window 256 \
+    # bundle 1 (20261212T2257Z): kv8_eval's default 2 checkpoints left 27B fp16 only 1024 positions -> no checkpoints here
+    BONSAI_NCK=${NCK27:-0} python3 "$HERE/kv8_eval.py" --model "$M27" --serve "$HERE/bonsai_serve" --out "$OUT/fid27" run --plan "prose@2048:tf+greedy" --window 256 \
       --configs "fp16:" "q8rot:$Q8"
     STAGES+=("27b:$?")
     python3 "$HERE/kv8_eval.py" --dir "$OUT/fid27" report --plan "prose@2048:tf+greedy" --window 256 > /dev/null

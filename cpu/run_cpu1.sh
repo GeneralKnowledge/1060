@@ -9,12 +9,13 @@
 # memory bandwidth + kernel GB/s, 4 speed (pp128/tg64, engines interleaved, ROUNDS rounds) + thread sweep,
 # 5 load time + peak RSS, 6 quality (GSM8K first N_GSM + N_CODE code tasks, greedy, thinking off) with token
 # identity vs the fork.  Never touches the GPU (CUDA_VISIBLE_DEVICES= , CPU-only builds).  Between phases it waits
-# (max 2 min) for the CPU package to cool below 70 C; temperatures go to temps.csv, maxima per phase to SUMMARY.md.
+# (COOL_MAX_S, default 2 min) for the CPU to cool below COOL_C (70 C); SKIP_QUALITY=1 skips phase 6; temperatures go to temps.csv, maxima per phase to SUMMARY.md.
 # Results: ~/cpu-track/runs/cpu1-<time>/SUMMARY.md
 set -uo pipefail
 export CUDA_VISIBLE_DEVICES=
 HERE=$(cd "$(dirname "$0")" && pwd)
 THREADS=${THREADS:-6}; N_GSM=${N_GSM:-20}; N_CODE=${N_CODE:-10}; ROUNDS=${ROUNDS:-3}
+COOL_C=${COOL_C:-70}; COOL_MAX_S=${COOL_MAX_S:-120}; SKIP_QUALITY=${SKIP_QUALITY:-0}
 BASE=${CPU_TRACK_DIR:-$HOME/cpu-track}
 MODELS=${MODELS:-$HOME/1060/models}
 OUT=$BASE/runs/cpu1-$(date -u +%Y%m%dT%H%M%SZ)
@@ -41,7 +42,7 @@ trap 'kill $TEMPS_PID 2>/dev/null' EXIT
 phase() { echo "$1" > "$PHASE_FILE"; echo; echo "== $1  ($(date -u +%H:%M:%SZ), $(temp_now) C)"; }
 cooldown() {
   local i=0
-  while [ "$(temp_now)" -ge 70 ] && [ $i -lt 60 ]; do sleep 2; i=$((i + 1)); done
+  while [ "$(temp_now)" -ge "$COOL_C" ] && [ $i -lt $((COOL_MAX_S / 2)) ]; do sleep 2; i=$((i + 1)); done
   [ $i -gt 0 ] && echo "   (cooled $((i * 2)) s to $(temp_now) C)"
   return 0
 }
@@ -140,12 +141,15 @@ done
 cooldown
 
 phase quality
+[ "$SKIP_QUALITY" = 1 ] && echo "   skipped (SKIP_QUALITY=1)"
+[ "$SKIP_QUALITY" = 1 ] || {
 DATA=$HERE/data
 python3 "$HERE/tools/cpu_eval.py" --out "$OUT/eval" --data "$DATA" --ternc "$TERNC" --model-pq2 "$PQ2" \
   --threads "$THREADS" --n-gsm "$N_GSM" --n-code "$N_CODE" --max-tokens 512 \
   --engine "fork_pq2=server:$PRB/llama-server:$PQ2" --engine ternc_q2t=ternc:q2t --engine ternc_t1=ternc:t1 \
   --engine "up_q2=server:$UPB/llama-server:$Q2G64" --engine "fork_ptq1=server:$PRB/llama-server:$PTQ1" \
   || echo "FAIL: quality phase"
+}
 
 phase done
 python3 "$HERE/tools/summarize.py" "$OUT" > "$OUT/SUMMARY.md"

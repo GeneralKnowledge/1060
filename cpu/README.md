@@ -51,5 +51,5 @@ identical to each other. The laptop run is the real result (different memory ban
 ### Not yet
 - Mixed precision needs a non-ternary base (Qwen3-1.7B): step 1b, with group-32 int formats so weights stay identical
   to llama.cpp's.
-- Load: weights are repacked at load (peak RSS = file mapping + copy); a pre-tiled cache file would make load ~mmap.
+- Load: first load repacks and writes MODEL.gguf.ternc-q2t|t1; later loads mmap it (--no-cache to skip). KV pages are committed only when used.
 - MTP / concept prediction only after this layer is settled.

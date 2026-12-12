@@ -36,6 +36,48 @@ typedef struct {
 
 static size_t tb_bytes(int fmt) { return fmt == FMT_Q2T ? Q2T_TB : T1_TB; }
 
+// ---- pre-tiled weight cache (MODEL.gguf.ternc-q2t|t1): later loads mmap it, so peak RSS = weights only ----
+#define CACHE_HDR 4096
+static struct { const uint8_t *map; size_t size, off; int idx, n, nfmt; uint8_t fmts[2048]; Mat *mats[2048]; } C;
+static size_t al64(size_t x) { return (x + 63) / 64 * 64; }
+typedef struct { char magic[8]; uint64_t src_size; int64_t src_mtime; int32_t fmt, nmats; } CacheHdr;
+
+static void cache_open(const char *cpath, const char *src, int fmt) {
+    struct stat ss; if (stat(src, &ss)) return;
+    int fd = open(cpath, O_RDONLY); if (fd < 0) return;
+    struct stat cs; fstat(fd, &cs);
+    CacheHdr h;
+    if (cs.st_size < CACHE_HDR || pread(fd, &h, sizeof h, 0) != sizeof h || memcmp(h.magic, "TERNC01", 8) ||
+        h.src_size != (uint64_t)ss.st_size || h.src_mtime != (int64_t)ss.st_mtime || h.fmt != fmt || h.nmats > 2048) {
+        close(fd); return;
+    }
+    if (pread(fd, C.fmts, h.nmats, sizeof h) != h.nmats) { close(fd); return; }
+    void *m = mmap(NULL, cs.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
+    close(fd);
+    if (m == MAP_FAILED) return;
+    C.map = m; C.size = cs.st_size; C.off = CACHE_HDR; C.nfmt = h.nmats;
+}
+
+static void cache_write(const char *cpath, const char *src, int fmt) {
+    struct stat ss; if (stat(src, &ss)) return;
+    char tmp[4200]; snprintf(tmp, sizeof tmp, "%s.part", cpath);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) { fprintf(stderr, "note: cannot write weight cache %s\n", cpath); return; }
+    uint8_t *hdr = calloc(1, CACHE_HDR);
+    CacheHdr h = {"TERNC01", (uint64_t)ss.st_size, (int64_t)ss.st_mtime, fmt, C.n};
+    memcpy(hdr, &h, sizeof h);
+    for (int i = 0; i < C.n; i++) hdr[sizeof h + i] = (uint8_t)C.mats[i]->fmt;
+    int ok = fwrite(hdr, 1, CACHE_HDR, f) == CACHE_HDR;
+    static const uint8_t zero[64];
+    for (int i = 0; i < C.n && ok; i++) {
+        Mat *m = C.mats[i]; size_t b = (size_t)m->nt * m->nb * tb_bytes(m->fmt);
+        ok = fwrite(m->w, 1, b, f) == b && fwrite(zero, 1, al64(b) - b, f) == al64(b) - b;
+    }
+    free(hdr);
+    if (fclose(f) || !ok) { unlink(tmp); fprintf(stderr, "note: weight cache write failed\n"); return; }
+    rename(tmp, cpath);
+}
+
 // Pack `rows` PQ2_0 rows (concatenated from up to 3 tensors) into a tile Mat.
 static void pack_mat(Mat *m, const GTensor **src, int nsrc, int fmt, size_t *wb) {
     int cols = (int)src[0]->ne[0], rows = 0;
@@ -44,6 +86,14 @@ static void pack_mat(Mat *m, const GTensor **src, int nsrc, int fmt, size_t *wb)
             fprintf(stderr, "tensor %s: need PQ2_0 (type 142), got type %u\n", src[i]->name, src[i]->type); exit(1);
         }
         rows += (int)src[i]->ne[1];
+    }
+    if (C.map) {  // mmap the pre-tiled copy
+        if (C.idx >= C.nfmt) { fprintf(stderr, "weight cache: too few matrices\n"); exit(1); }
+        m->fmt = C.fmts[C.idx++]; m->rows = rows; m->cols = cols; m->nb = cols / 128; m->nt = (rows + 7) / 8;
+        size_t bytes = (size_t)m->nt * m->nb * tb_bytes(m->fmt);
+        if (C.off + bytes > C.size) { fprintf(stderr, "weight cache truncated\n"); exit(1); }
+        m->w = (uint8_t *)C.map + C.off; C.off += al64(bytes); *wb += bytes;
+        return;
     }
     const uint8_t *pq;
     uint8_t *tmp = NULL;
@@ -69,6 +119,7 @@ static void pack_mat(Mat *m, const GTensor **src, int nsrc, int fmt, size_t *wb)
         free(m->w); pack_mat(m, src, nsrc, FMT_Q2T, wb); free(tmp); return;
     }
     *wb += bytes;
+    if (C.n < 2048) C.mats[C.n++] = m;
     free(tmp);
 }
 
@@ -104,7 +155,11 @@ static float corr_dim(int n_dims, int n_ctx_orig, float n_rot, float base) {
     return n_dims * logf(n_ctx_orig / (n_rot * 2 * (float)M_PI)) / (2 * logf(base));
 }
 
+static int g_use_cache = 1;
 static void load(Model *M, const char *path, int fmt, int ctx) {
+    char cpath[4096];
+    snprintf(cpath, sizeof cpath, "%s.ternc-%s", path, fmt == FMT_T1 ? "t1" : "q2t");
+    if (g_use_cache) cache_open(cpath, path, fmt);
     GGUF g;
     if (gguf_open(&g, path)) exit(1);
     char arch[32] = "";
@@ -160,11 +215,14 @@ static void load(Model *M, const char *path, int fmt, int ctx) {
         snprintf(nm[0], 96, "blk.%d.attn_q_norm.weight", l); y->q_norm = f32_tensor(&g, nm[0]);
         snprintf(nm[0], 96, "blk.%d.attn_k_norm.weight", l); y->k_norm = f32_tensor(&g, nm[0]);
     }
+    if (g_use_cache && !C.map) cache_write(cpath, path, fmt);
     munmap((void *)g.map, g.size);
     free(g.kv); free(g.t);
     size_t kvn = (size_t)M->L * ctx * M->HKV * M->HD;
-    M->kc = aligned_alloc(64, kvn * 2); M->vc = aligned_alloc(64, kvn * 2);
-    memset(M->kc, 0, kvn * 2); memset(M->vc, 0, kvn * 2);
+    // anonymous mappings: pages are only committed once a position is written (RSS grows with used context)
+    M->kc = mmap(NULL, kvn * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    M->vc = mmap(NULL, kvn * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (M->kc == MAP_FAILED || M->vc == MAP_FAILED) { perror("kv mmap"); exit(1); }
 }
 
 // ---------------- forward ----------------
@@ -403,6 +461,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(a, "--stop")) { nstop = parse_ids(v, stops, 16); i++; }
         else if (!strcmp(a, "--gaps")) gaps = 1;
+        else if (!strcmp(a, "--no-cache")) g_use_cache = 0;
         else if (!strcmp(a, "--batch-file")) i++;
         else { fprintf(stderr, "unknown option %s\n", a); return 2; }
     }

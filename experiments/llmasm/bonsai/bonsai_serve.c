@@ -981,7 +981,9 @@ int main(int argc, char **argv) {
         // at run time: 24 MiB of QMDs
         u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_MTP") && *getenv("BONSAI_MTP") ? 12u << 20 : 8u << 20;   // MTP: adaptive drafts (default) prebuild extra pass shapes
         LV = getenv("BONSAI_LV") && atoi(getenv("BONSAI_LV")) == 1;
+        LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
+        if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;

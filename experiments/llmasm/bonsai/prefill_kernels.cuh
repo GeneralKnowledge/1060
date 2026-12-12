@@ -204,6 +204,14 @@ GEMM_Q2S(k_q2g4w4_set, 4, 2, 4, 1, false)     GEMM_Q2S(k_q2g4w4s_set, 4, 2, 4, 1
 GEMM_Q2S(k_q2g4w4s_set_mb2, 4, 2, 4, 2, true) GEMM_Q2S(k_q2g4w4s_set_mb3, 4, 2, 4, 3, true)
 GEMM_Q2S(k_q2g6w4s_set, 6, 2, 4, 1, true)
 GEMM_Q2S(k_q2g6w4s_set_mb3, 6, 2, 4, 3, true)   // (g8 mb3 and g4 mb4 spill: left out)
+// verify-pass wiring (BONSAI_LV_NARROW=1, lv_bench.h): add mode and the per-64 (C64) arithmetic of k_q2g16w4c, so a
+// narrow verify pass is bit-identical to the 16-column one with the engine's prompt scales (per 64 by default)
+#define GEMM_Q2N(NAME, TT, MODE, C64) \
+extern "C" __global__ void __launch_bounds__(256, 2) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_q2<TT, MODE, 2, 4, C64, true>(qs, d, xq, xf, y, rows, K, nc); }
+GEMM_Q2N(k_q2g4w4s_add, 4, 1, false)  GEMM_Q2N(k_q2g4w4sc_set, 4, 0, true)  GEMM_Q2N(k_q2g4w4sc_add, 4, 1, true)
+GEMM_Q2N(k_q2g6w4s_add, 6, 1, false)  GEMM_Q2N(k_q2g6w4sc_set, 6, 0, true)  GEMM_Q2N(k_q2g6w4sc_add, 6, 1, true)
+GEMM_Q2N(k_q2g8w4s_add, 8, 1, false)  GEMM_Q2N(k_q2g8w4sc_set, 8, 0, true)  GEMM_Q2N(k_q2g8w4sc_add, 8, 1, true)
 #endif
 // (removed 2026-12-07, tune thread) bit-identical variants of k_q2g16w4 keeping its K split and step order:
 // split dp4a chain 0.986-1.000x, R 1 (63 regs, 4 CTAs/SM) 0.89-0.97x, both 0.85-0.91x per kernel; TTFT 0.99x /

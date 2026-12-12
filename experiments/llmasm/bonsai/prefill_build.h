@@ -46,6 +46,8 @@ typedef struct {
     int pf_scale_gemm32;                               // 1: coarse scales but the per-32 GEMM (isolates the quantization change from the GEMM's order)
     int g16;                                           // 1: the 16-column GEMM (k_q2g16w4 with wr 4) also for T <= 8 (agent mode's fused
                                                        // prefill + decode passes: each column's result does not depend on T)
+    int narrow;                                        // Track A verify test (BONSAI_LV_NARROW, TEST cubin q2width_test.cubin only): with g16, Q2_0
+                                                       // T <= 8 uses the 4 / 6 / 8-column tiles of the same arithmetic (k_q2g{4,6,8}w4s[c]), bit-identical
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -113,6 +115,13 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
     if (c->r4) return pf_launch(add ? "k_q2g8r4_add" : "k_q2g8r4_set", (m->rows + 127) / 128, 1, 256, 0, &p);
     if (c->g16 && c->wr != 4) DIE("prefill GEMM: g16 needs wr 4");
+    if (c->narrow && c->g16 && T <= 8) {   // same per-column sums as the g16 kernel below, narrower tile (fewer registers, less staging)
+        static const char *nk[3][2][2] = {{{"k_q2g4w4s_set", "k_q2g4w4s_add"}, {"k_q2g4w4sc_set", "k_q2g4w4sc_add"}},
+                                          {{"k_q2g6w4s_set", "k_q2g6w4s_add"}, {"k_q2g6w4sc_set", "k_q2g6w4sc_add"}},
+                                          {{"k_q2g8w4s_set", "k_q2g8w4s_add"}, {"k_q2g8w4sc_set", "k_q2g8w4sc_add"}}};
+        int coarse = pf_coarse && !c->pf_scale_gemm32;
+        return pf_launch(nk[T <= 4 ? 0 : T <= 6 ? 1 : 2][coarse][add != 0], (m->rows + 255) / 256, 1, 256, 0, &p);
+    }
     if (c->g16) T = 16;   // (T only picks the kernel below; the launch passes the real column count)
     if (T > 8 && c->wr == 2) return pf_launch(add ? "k_q2g16w2_add" : "k_q2g16w2_set", (m->rows + 127) / 128, 1, 256, 0, &p);
     if (T > 8 && c->wr == 4 && pf_coarse && !c->pf_scale_gemm32) return pf_launch(add ? "k_q2g16w4c_add" : "k_q2g16w4c_set", (m->rows + 255) / 256, 1, 256, 0, &p);

@@ -42,7 +42,7 @@ def prompts(tok, tmpl, long_target):
 class Engine:
     def __init__(self, a):
         env = dict(os.environ, BONSAI_LV="1", BONSAI_MTP=a.mtp)
-        cmd = [os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(a.ctx)]
+        cmd = [os.path.join(HERE, "bonsai_serve"), a.model, os.path.join(HERE, getattr(a, "cubin", None) or "bonsai_kernels.cubin"), str(a.ctx)]
         print("starting:", " ".join(cmd), flush=True)
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
         self.log = open(a.log, "a")
@@ -118,6 +118,9 @@ def cmd_run(a):
             m = re.search(r"state slot ([\d.]+) MiB, free VRAM (-?[\d.]+) MiB -> ring of up to (-?\d+) slots", l)
             if m:
                 rec.update(slot_mib=float(m[1]), free_mib=float(m[2]), ring_fit=int(m[3]))
+            m = re.search(r"NARROW k (\d+) cols (\d+) verify_ms ([\d.]+) g16_ms ([\d.]+) same_as_g16 (\d+)/\d+ match (\d+)/\d+", l)
+            if m:
+                rec.setdefault("narrow", {})[m[1]] = dict(cols=int(m[2]), ms=float(m[3]), g16_ms=float(m[4]), same=int(m[5]), match=int(m[6]))
             if "differs from the reference" in l:
                 rec.setdefault("mismatch", []).append(l.split("] ", 1)[1])
         rec.update(verify={str(k): x for k, x in v.items()}, rollback=rb)
@@ -314,6 +317,54 @@ def cmd_profreport(a):
     return 0
 
 
+# ---- narrow-tile verify (Track A, 2026-12-12, BONSAI_LV_NARROW=1 with the test cubin) ----
+# tokens per pass with k drafts from our MTP head's conditional acceptance (fork draft log 2026-12-07: d1 0.84, d2 0.75,
+# d3 0.70 measured; d4+ = 0.70, EXTRAPOLATED)
+ACC = [0.84, 0.75, 0.70]
+
+
+def tokens_per_pass(k):
+    t, p = 1.0, 1.0
+    for d in range(k):
+        p *= ACC[d] if d < len(ACC) else ACC[-1]
+        t += p
+    return t
+
+
+def cmd_narrowreport(a):
+    recs = [json.loads(l) for l in open(a.runs) if l.strip()]
+    out = ["# Narrow-tile verify pass vs the 16-column verify pass (Bonsai-9B, GTX 1060, BONSAI_LV_NARROW=1)", "",
+           "Whole verify pass (embed, trunk, DeltaNet, attention, head GEMM, argmax), host wall-clock medians. "
+           "'same' = columns whose argmax equals the 16-column pass (must be all: same arithmetic). "
+           "'match' = leading columns equal to the decode path's tokens (a shortfall is a near-tie or a real difference).", ""]
+    ok = True
+    out.append("| prompt | k | cols | g16 ms | narrow ms | saved | same | match |\n|---|---|---|---|---|---|---|---|")
+    for r in recs:
+        for k, x in sorted(r.get("narrow", {}).items(), key=lambda kv: int(kv[0])):
+            ok &= x["same"] == x["cols"]
+            out.append(f"| {r['prompt']} | {k} | {x['cols']} | {x['g16_ms']:.2f} | {x['ms']:.2f} | {x['g16_ms'] - x['ms']:.2f} | {x['same']}/{x['cols']} | {x['match']}/{x['cols']} |")
+    out.append("")
+    mtp = [r["mtp_ms_per_token"] for r in recs if "mtp_ms_per_token" in r and not r["prompt"].startswith("long")]
+    base = statistics.median(mtp) if mtp else None
+    if base:
+        out.append(f"## Against adaptive MTP (short prompts, measured {base:.2f} ms/token = {1000 / base:.1f} tok/s)\n")
+        out.append(f"Model (NOT measured end to end): ms/token = (narrow verify ms + k x {a.draft_ms:.1f} ms per chained draft + (k + 1) x {a.ring_ms:.1f} ms ring state write) / tokens per pass. "
+                   "Tokens per pass use measured acceptance for depths 1-3 and extrapolate depth 4+. No multi-draft serve loop exists yet.\n")
+        out.append("| k | median narrow ms | tokens/pass | modelled ms/token | vs adaptive MTP |\n|---|---|---|---|---|")
+        ks = sorted({int(k) for r in recs for k in r.get("narrow", {})})
+        for k in ks:
+            v = [r["narrow"][str(k)]["ms"] for r in recs if str(k) in r.get("narrow", {}) and not r["prompt"].startswith("long")]
+            if not v:
+                continue
+            c = statistics.median(v); tp = tokens_per_pass(k); mt = (c + k * a.draft_ms + (k + 1) * a.ring_ms) / tp
+            out.append(f"| {k} | {c:.2f} | {tp:.2f}{' (extrap.)' if k > 3 else ''} | {mt:.2f} | {base / mt:.3f}x |")
+        out.append("")
+    ok &= any(r.get("narrow") for r in recs)
+    out.append("RESULT: " + ("PASS (narrow ids identical to g16 in every column)" if ok else "FAIL (a narrow column differs from g16)"))
+    print("\n".join(out))
+    return 0 if ok else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -322,15 +373,16 @@ def main():
     r.add_argument("--out", required=True); r.add_argument("--log", default="/dev/null")
     r.add_argument("--ks", default="1,2,3,4,8,12,16,32"); r.add_argument("--reps", type=int, default=5)
     r.add_argument("--gen", type=int, default=96); r.add_argument("--long", type=int, default=8000)
-    r.add_argument("--ctx", type=int, default=16384)
+    r.add_argument("--ctx", type=int, default=16384); r.add_argument("--cubin", default="bonsai_kernels.cubin")
     p = sp.add_parser("report"); p.add_argument("runs")
+    n = sp.add_parser("narrowreport"); n.add_argument("runs"); n.add_argument("--draft-ms", type=float, default=2.0); n.add_argument("--ring-ms", type=float, default=0.3)
     q = sp.add_parser("prof")
     q.add_argument("--model", required=True); q.add_argument("--mtp", required=True)
     q.add_argument("--out", required=True); q.add_argument("--log", default="/dev/null")
     q.add_argument("--long", type=int, default=0); q.add_argument("--ctx", type=int, default=16384)
     q = sp.add_parser("profreport"); q.add_argument("runs")
     a = ap.parse_args()
-    return {"run": cmd_run, "report": cmd_report, "prof": cmd_prof, "profreport": cmd_profreport}[a.cmd](a)
+    return {"run": cmd_run, "report": cmd_report, "prof": cmd_prof, "profreport": cmd_profreport, "narrowreport": cmd_narrowreport}[a.cmd](a)
 
 
 if __name__ == "__main__":

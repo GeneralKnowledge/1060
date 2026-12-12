@@ -113,9 +113,11 @@ int main(int argc, char **argv) {
         for (int add = 0; add < 2; add++)
             for (int c = 0; c < MC; c++) {
                 copy_to_gpu(Y, y0, (ny * 4 + 15) & ~15ull);
-                params_t p = {0}; P_u64(&p, WA); P_u64(&p, XQC + (u64)c * K); P_u64(&p, XFC + (u64)c * K / 32 * 8); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                // column c's own output slot (Y + c * rows): for add, its own base values y0[c * rows ...]
+                u64 yc = Y + (u64)c * rows * 4;
+                params_t p = {0}; P_u64(&p, WA); P_u64(&p, XQC + (u64)c * K); P_u64(&p, XFC + (u64)c * K / 32 * 8); P_u64(&p, yc); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                 launch(add ? "k_ptq1d_add_r8" : "k_ptq1d_r8", (u32)((rows + 63) / 64), 4 * cw, &p); run_now(5.0);
-                gpu_read((add ? ya : ys) + (u64)c * rows, Y, (rows * 4 + 15) & ~15ull);
+                gpu_read((add ? ya : ys) + (u64)c * rows, yc, (rows * 4 + 15) & ~15ull);
             }
         rk_t kv[160]; int nk = 0;
         static const char *var[] = {"", "_m1", "_m2", "_m3"};

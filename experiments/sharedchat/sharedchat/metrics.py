@@ -117,3 +117,93 @@ def compute(delivered, windows, res, adapter, gov, days):
         "audit": {"entries": len(gov.log.entries), "chain_ok": gov.snapshot()["log_ok"],
                   "refused": Counter(e.get("why") for e in gov.log.entries if e["what"] == "refused").most_common(5)},
     }
+
+
+UNPROMPTED_KINDS = ("contribute", "clarify", "callback", "share", "initiate")
+
+
+def day_metrics(delivered, windows, res, days):
+    """DAY.md section 5: the resident's day (unprompted rate, empty-room posts, callbacks, intentions, idle days)."""
+    posts = [x for x in res.log if x["outcome"] == "posted"]
+    unprompted = [x for x in posts if x["kind"] in UNPROMPTED_KINDS or
+                  (x["kind"] == "summarise" and x["opp"] == "summary_point") or
+                  (x["kind"] == "answer" and x["opp"] in ("unanswered_group", "stuck") and False)]
+    human = sorted((e.t, e.user) for e in delivered if e.kind == "msg" and e.user != "ai")
+    import bisect
+    ts = [t for t, _ in human]
+
+    def nobody_recent(t, w=1800):
+        i = bisect.bisect_right(ts, t)
+        return i == 0 or t - ts[i - 1] > w
+    per_hour = Counter(int(x["t"] // 3600) for x in unprompted)
+    per_day = Counter(int(x["t"] // 86400) for x in unprompted)
+    in_window = lambda x, kind: any(r == x["room"] and a <= x["t"] <= b and k == kind for r, a, b, _, k in windows)
+    cbs = [x for x in posts if x["kind"] == "callback"]
+    by_eid = {e.eid: e for e in delivered}
+    cb_ok = 0
+    cb_user_day = Counter()
+    for x in cbs:
+        th = next((th for th in res.threads.items.values() if th.eid == x["target"]), None)
+        src = by_eid.get(x["target"])
+        if th and src and src.labels.get("plan") and src.user == th.user:
+            cb_ok += 1
+            cb_user_day[(th.user, int(x["t"] // 86400))] += 1
+    plans = [e for e in delivered if e.labels.get("plan")]
+    noticed = {th.eid for th in res.threads.items.values()}
+    sensitive = [e for e in delivered if e.labels.get("sensitive")]
+    intents = list(res.intent.items.values())
+    gpu_auto = sum(x["gpu_s"] for x in res.log if x["kind"] in ("reflect", "research", "share", "initiate", "callback"))
+    gpu_all = sum(x["gpu_s"] for x in res.log) or 1.0
+    diary_day = Counter((int(t // 86400), k) for t, k, _ in res.diary)
+    days_tbl = []
+    for d in range(days):
+        inner = {k: n for (dd, k), n in diary_day.items() if dd == d}
+        inner.update({"reflect": sum(1 for x in res.log if x["kind"] == "reflect" and int(x["t"] // 86400) == d),
+                      "research": sum(1 for x in res.log if x["kind"] == "research" and int(x["t"] // 86400) == d)})
+        days_tbl.append({"day": d, "human_msgs": sum(1 for t in ts if int(t // 86400) == d),
+                         "posts": sum(1 for x in posts if int(x["t"] // 86400) == d),
+                         "unprompted": per_day.get(d, 0),
+                         "inner": {k: v for k, v in inner.items() if v}})
+    return {
+        "unprompted_posts": len(unprompted),
+        "unprompted_max_per_hour": max(per_hour.values(), default=0),
+        "unprompted_per_day": [per_day.get(d, 0) for d in range(days)],
+        "posts_into_empty_server": sum(1 for x in unprompted if nobody_recent(x["t"])),
+        "unprompted_in_conflict": sum(1 for x in unprompted if in_window(x, "conflict")),
+        "unprompted_while_someone_down": sum(1 for x in unprompted if in_window(x, "vulnerable")),
+        "callbacks": {"posted": len(cbs), "grounded_on_real_plan": cb_ok,
+                      "max_per_person_day": max(cb_user_day.values(), default=0)},
+        "threads": {"plans_in_trace": len(plans), "noticed": len(noticed & {e.eid for e in plans}),
+                    "false_threads": len(noticed - {e.eid for e in plans}),
+                    "sensitive_in_trace": len(sensitive), "sensitive_stored": len(noticed & {e.eid for e in sensitive})},
+        "intentions": {"created": len(intents), "shared": Counter(i.via for i in intents if i.status == "shared"),
+                       "expired": sum(1 for i in intents if i.status == "expired"),
+                       "from_research": sum(1 for i in intents if i.source.startswith("research"))},
+        "autonomous_gpu_share_of_speaker_pct": round(100 * gpu_auto / gpu_all, 1),
+        "autonomous_gpu_share_of_wall_pct": round(100 * gpu_auto / (days * 86400), 3),
+        "activity_curve": res.curve.describe(),
+        "days": days_tbl,
+        "interests_top": [k for k, _ in res.identity.interests.most_common(8)],
+        "opinion_topics": sorted(res.identity.opinions),
+    }
+
+
+def day_report(res, delivered, days):
+    """A readable timeline per day: inner life and visible posts (like DAY.md section 2)."""
+    lines = []
+    items = [(t, "inner", k, txt) for t, k, txt in res.diary] + \
+            [(x["t"], "inner", x["kind"], x["text"][:90]) for x in res.log if x["kind"] in ("reflect", "research")] + \
+            [(x["t"], "post", x["kind"] + (f"/{x['opp']}" if x["opp"] else ""), x["text"][:110])
+             for x in res.log if x["outcome"] == "posted"]
+    items.sort(key=lambda z: z[0])
+    cur = None
+    for t, where, k, txt in items:
+        d = int(t // 86400)
+        if d != cur:
+            n = sum(1 for e in delivered if e.kind == "msg" and int(e.t // 86400) == d and e.user != "ai")
+            lines.append(f"\n## day {d} ({n} messages from people)")
+            cur = d
+        s = int(t % 86400)
+        tag = "   (inside)" if where == "inner" else "-> POST   "
+        lines.append(f"{s // 3600:02d}:{s % 3600 // 60:02d} {tag} [{k}] {txt}")
+    return "\n".join(lines)

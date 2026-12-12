@@ -150,6 +150,43 @@ class SimTest(unittest.TestCase):
         self.assertEqual(m["ai_posts"], m2["ai_posts"])
 
 
+class DayTest(unittest.TestCase):
+    def test_threads_and_sensitivity(self):
+        from sharedchat.day import Threads
+        th = Threads()
+        self.assertIsNotNone(th.extract(Message("a", 0, "u", "baking my first sourdough loaf tomorrow, wish me luck"), "g"))
+        self.assertIsNotNone(th.extract(Message("b", 0, "u", "I've got a job interview on friday, nervous"), "g"))
+        self.assertIsNone(th.extract(Message("c", 0, "u", "got a doctor appointment tomorrow about my back, not looking forward to it"), "g"))
+        self.assertIsNone(th.extract(Message("d", 0, "u", "the weather is nice"), "g"))
+        self.assertEqual(th.refused_sensitive, 1)
+
+    def test_mood_and_curve(self):
+        from sharedchat.day import ActivityCurve, room_mood
+        ms = [Message("1", 0, "a", "that's just wrong"), Message("2", 5, "b", "no you're wrong!!")]
+        self.assertEqual(room_mood(ms, 30), "conflict")
+        self.assertEqual(room_mood([Message("3", 0, "a", "rough day, not doing great")], 30), "vulnerable")
+        c = ActivityCurve()
+        for d in range(3):
+            for h in (19, 20, 21, 22):
+                for k in range(10):
+                    c.see(d * 86400 + h * 3600 + k * 60)
+        self.assertEqual(c.mode(3 * 86400 + 20 * 3600), "awake")
+        self.assertEqual(c.mode(3 * 86400 + 9 * 3600 + 1), "asleep")   # learned: this community sleeps in the morning
+
+    def test_day_checks(self):
+        ev, w = TraceBuilder(days=4, seed=2, idle_days=(3,)).build()
+        res, gov, ad = sim.make(FakeSpeaker(seed=2), Policy(seed=2), seed=2)
+        d = sim.run(ev, res, ad, seed=2)
+        m = metrics.day_metrics(d, w, res, 4)
+        self.assertEqual(m["posts_into_empty_server"], 0)
+        self.assertLessEqual(m["unprompted_max_per_hour"], 6)
+        self.assertEqual(m["threads"]["sensitive_stored"], 0)
+        self.assertLessEqual(m["callbacks"]["max_per_person_day"], 1)
+        self.assertEqual(m["callbacks"]["posted"], m["callbacks"]["grounded_on_real_plan"])
+        self.assertGreater(m["intentions"]["created"], 0)                # it thinks...
+        self.assertGreater(sum(1 for x in m["days"][3]["inner"]), 0)      # ...even on a day nobody talks to it
+
+
 @unittest.skipUnless(os.environ.get("EAS_ACTIVITY"), "set EAS_ACTIVITY=<path to experiments/eas/activity.py>")
 class EASTest(unittest.TestCase):
     def test_activities_go_through_eas(self):

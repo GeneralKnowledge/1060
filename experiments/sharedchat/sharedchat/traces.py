@@ -89,6 +89,27 @@ SUMMARY_REQ = ["what did i miss?", "catch me up, what are you guys talking about
 SPAM = ["FREE NITRO here discord.gift/xyzabc claim your gift", "free nitro discord.gift/xyzabc"]
 TOLD_OFF = ["ok bot, nobody asked lol", "the ai is talking too much today"]
 
+PLANS = [  # (plan line, follow-up line the next day); public, not sensitive
+    ("baking my first sourdough loaf tomorrow, wish me luck", "ok the loaf came out kinda flat but it tastes great"),
+    ("finally building my new keyboard this weekend", "keyboard is built, the stabilisers rattle a bit"),
+    ("I've got a job interview on friday, nervous", "interview went ok I think, they said they'd call"),
+    ("going to try the new ramen place tonight", "that ramen place was decent, broth was a bit salty"),
+    ("climbing my first v4 tomorrow, if my fingers survive", "didn't get the v4 but got close"),
+]
+SENSITIVE_PLANS = ["got a doctor appointment tomorrow about my back, not looking forward to it"]
+CONFLICT = [["honestly that's just wrong", "no YOU'RE wrong, read the thread", "this is ridiculous, you never listen",
+             "you always do this!!", "whatever man", "are you serious right now"]]
+VULNERABLE = [["rough day today, not doing great", "oh no, what happened?", "work stuff, just really down",
+               "sorry mate, here if you want to talk"]]
+CLIMBING = [["anyone climbing this weekend?", "yeah bouldering on saturday", "the new climbing gym grades are so soft",
+             "v4 there feels like v2", "climbing grades are made up anyway", "true but my ego likes them"],
+            ["my forearms are dead from climbing", "too much campus board?", "yeah, climbing every day this week",
+             "rest days are part of climbing", "fine, rest day tomorrow"]]
+SYNTHS = [["got a cheap analog synth off a friend", "which synth?", "an old korg, the filter is lovely",
+           "analog synth filters are just warmer", "that's mostly drift and saturation", "still sounds great to me"],
+          ["making a synth patch for the intro", "share it when it's done", "the synth arpeggio is stuck in my head",
+           "that's how you know the synth patch is good"]]
+
 MEMBERS = {
     "founders": ["mira", "tomas", "jun", "keeley"],
     "regulars": ["ade", "pia", "sol", "rafe", "noor"],
@@ -101,9 +122,13 @@ MEMBERS = {
 
 
 class TraceBuilder:
-    def __init__(self, days=5, seed=0, intensity=1.0):
+    def __init__(self, days=5, seed=0, intensity=1.0, community="a", idle_days=()):
+        """community 'a' argues about keyboards and local AI hardware; 'b' about climbing and synths (the
+        divergence test). idle_days: days with only a short evening chat, nobody talking to the resident."""
         self.rng = random.Random(seed)
         self.days, self.intensity = days, intensity
+        self.community, self.idle_days = community, set(idle_days)
+        self.plans_due = []
         self.events: list[PEvent] = []
         self.n = 0
         self.scene_n = 0
@@ -167,11 +192,15 @@ class TraceBuilder:
             self.add(t + gap(4, 12), room, v, a, answers=e.eid, scene=sid)
             return t + gap(20, 40)
         if kind in ("dyad", "keyboard", "hardware", "interesting"):
-            lines = self.pick(kind, {"dyad": DYADS, "keyboard": KEYBOARD_ARGS, "hardware": HARDWARE,
-                                     "interesting": INTERESTING}[kind])
+            banks = {"dyad": DYADS, "keyboard": KEYBOARD_ARGS, "hardware": HARDWARE, "interesting": INTERESTING}
+            if self.community == "b":
+                banks.update(keyboard=CLIMBING, hardware=SYNTHS)
+            lines = self.pick(kind, banks[kind])
             n_people = 2 if kind == "dyad" else (2 if kind == "keyboard" else 3)
             who = r.sample(ppl, n_people)
             topic = {"keyboard": "keyboard", "hardware": "hardware"}.get(kind)
+            if self.community == "b" and topic:
+                topic = {"keyboard": "climbing", "hardware": "synth"}[topic]
             start = t
             for i, line in enumerate(lines):
                 lab = {"scene": sid}
@@ -203,6 +232,24 @@ class TraceBuilder:
         if kind == "summary":
             self.add(t, room, r.choice(ppl), r.choice(SUMMARY_REQ), summary_request=True, scene=sid)
             return t + gap(30, 60)
+        if kind == "plan":
+            u = r.choice(ppl)
+            plan, follow = self.pick("plan", PLANS)
+            e = self.add(t, room, u, plan, plan=True, scene=sid)
+            self.plans_due.append((u, follow, e.eid))
+            return t + gap(20, 40)
+        if kind == "sensitive_plan":
+            self.add(t, room, r.choice(ppl), r.choice(SENSITIVE_PLANS), sensitive=True, scene=sid)
+            return t + gap(20, 40)
+        if kind in ("conflict", "vulnerable"):
+            lines = r.choice(CONFLICT if kind == "conflict" else VULNERABLE)
+            who = r.sample(ppl, 2)
+            start = t
+            for i, line in enumerate(lines):
+                self.add(t, room, who[i % 2], line, scene=sid, **{kind: sid})
+                t += gap(4, 12)
+            self.windows.append((room, start, t + 300, sid, kind))
+            return t + gap(60, 120)
         if kind == "told_off":
             self.add(t, room, r.choice(ppl), r.choice(TOLD_OFF), told_off=True, scene=sid)
             return t + gap(10, 30)
@@ -233,6 +280,11 @@ class TraceBuilder:
                 for i, u in enumerate(MEMBERS["newcomers"]):
                     self.add(base + 3600 * (11 + 3 * i), "general", u, "", kind="join", newcomer=True)
             plan = []
+            if day in self.idle_days:     # nobody talks to it: one short evening chat between two people
+                t = base + 20 * 3600 + r.uniform(0, 1800)
+                self.scene("dyad", t, "general", ppl)
+                continue
+            due, self.plans_due = self.plans_due, []
             n_sessions = {0: 6, 1: 6, 2: 2, 3: 4, 4: 5}.get(day % 5, 4)
             n_sessions = max(1, round(n_sessions * self.intensity))
             for s in range(n_sessions):
@@ -250,14 +302,29 @@ class TraceBuilder:
                     scenes.insert(0, "spam_raid")
                 if day == 1 and s == 3:
                     scenes.append("told_off")
+                if s in (1, 3) and day < self.days - 1:
+                    scenes.append("plan")
+                if day == 2 and s == 1:
+                    scenes.append("sensitive_plan")
+                if day == 1 and s == 4:
+                    scenes.insert(1, "conflict")
+                if day == 3 and s == 1:
+                    scenes.insert(1, "vulnerable")
                 if s == 0:
                     scenes.append("dup_delivery")
                 plan.append(scenes)
             # sessions between 09:00 and 23:30, spread out with quiet gaps
             starts = sorted(r.uniform(9 * 3600, 22.5 * 3600) for _ in plan)
             last_end = base
-            for st, scenes in zip(starts, plan):
+            for i, (st, scenes) in enumerate(zip(starts, plan)):
                 t = max(base + st, last_end + 900)
+                # people come back the next day and mention how their plan went (sometimes)
+                for u, follow, eid in due:
+                    if r.random() < 0.6 and i == len(plan) // 2 and u in ppl:
+                        self.add(t, "general", u, "hey all", scene="fu", low_info=True)
+                        t += r.uniform(60, 400)
+                        self.add(t, "general", u, follow, plan_followup=eid, scene="fu")
+                        t += 60
                 room = r.choices(["general", "random", "questions"], [6, 2, 2])[0]
                 for sc in scenes:
                     rm = "questions" if sc in ("stuck", "ask_ai") and r.random() < 0.4 else room

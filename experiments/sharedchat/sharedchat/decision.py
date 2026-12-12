@@ -29,7 +29,10 @@ BASE_P = {
     "ordinary": 0.03,
 }
 DIRECT = {"direct_question", "summary_request"}
-ACTION = {"direct_question": "answer", "summary_request": "summarise", "stuck": "answer", "unanswered_group": "answer",
+BASE_P.update({"callback": 0.35, "relevance": 0.25, "person": 0.15, "lull": 0.05})   # the day's opportunities (DAY.md)
+UNPROMPTED_QUIET = ("ordinary", "interesting", "summary_point", "person", "lull")
+ACTION = {"callback": "callback", "relevance": "share", "person": "share", "lull": "share",
+          "direct_question": "answer", "summary_request": "summarise", "stuck": "answer", "unanswered_group": "answer",
           "interesting": "contribute", "summary_point": "summarise", "ordinary": "contribute", "confusion": "clarify"}
 BASE_P["confusion"] = 0.30
 
@@ -41,6 +44,7 @@ class Opportunity:
     target: str | None = None    # message id the contribution is about
     topic: list = field(default_factory=list)
     note: str = ""
+    ref: object = None           # the thread / intention behind a day opportunity
 
 
 @dataclass
@@ -55,7 +59,7 @@ class Decision:
 
     @property
     def speaks(self):
-        return self.action in ("answer", "contribute", "summarise", "clarify")
+        return self.action in ("answer", "contribute", "summarise", "clarify", "callback", "share")
 
 
 @dataclass
@@ -84,6 +88,9 @@ class DecisionEngine:
         self.calls: list[float] = []
         self.busy_until = -1.0                # speaker in flight
         self.stats = {"stage_a": 0, "stage_b": 0, "rolls": 0}
+        self.extra = None      # callable(now, paused) -> [Opportunity]: the resident's day (callbacks, intentions)
+        self.mood = None       # callable(now) -> quiet|banter|focused|conflict|vulnerable
+        self.present = None    # callable(now) -> set of people around (anyone at all, server-wide)
 
     # ------------------------------------------------------------ Stage A
     def opportunities(self, now: float, paused: bool) -> list[Opportunity]:
@@ -101,6 +108,8 @@ class DecisionEngine:
                 out.append(Opportunity("stuck", f"q:{q.eid}", q.eid, q.kw, q.text))
             elif paused and now - q.t >= pol.group_wait_s and not q.conversational:
                 out.append(Opportunity("unanswered_group", f"q:{q.eid}", q.eid, q.kw, q.text))
+        if self.extra:
+            out += self.extra(now, paused)
         if not paused:
             return out
         # topic momentum: several people building on the same thing the AI hasn't touched
@@ -132,8 +141,15 @@ class DecisionEngine:
             return 0.0, f, "cooldown"
         if not direct and not paused:
             return 0.0, f, "no_pause"
-        if op.kind in ("ordinary", "interesting", "summary_point") and now - o.last_msg_t < 30:
+        if op.kind in UNPROMPTED_QUIET and now - o.last_msg_t < 30:
             return 0.0, f, "no_pause"
+        if not direct and self.present is not None and not self.present(now):
+            return 0.0, f, "nobody_here"
+        mood = self.mood(now) if self.mood else None
+        if not direct and mood == "conflict":
+            return 0.0, f, "conflict"
+        if not direct and mood == "vulnerable" and op.kind not in ("stuck", "unanswered_group"):
+            return 0.0, f, "someone_is_down"
         if op.kind == "direct_question":
             q = next((q for q in o.questions if q.eid == op.target), None)
             others = [u for u in o.active_people(now, 120) if q and u != q.user]
@@ -156,6 +172,23 @@ class DecisionEngine:
             if k != "base":
                 p *= v
         return min(0.98, p), f, None
+
+    def decide_ops(self, ops, now) -> Decision | None:
+        """Stage B for opportunities found outside the room's own event flow (server-level initiative checks)."""
+        for op in ops:
+            if op.key in self.rolled:
+                continue
+            p, f, block = self.score(op, now, paused=True)
+            if block:
+                continue
+            self.rolled.add(op.key)
+            roll = self.rng.random()
+            self.stats["rolls"] += 1
+            if roll < p:
+                self.calls.append(now)
+                return Decision(now, ACTION[op.kind], op.kind, op, p, roll, f)
+            return Decision(now, "follow", "chose_silence", op, p, roll, f)
+        return None
 
     def decide(self, ev: Event) -> Decision:
         now, o = ev.t, self.obs

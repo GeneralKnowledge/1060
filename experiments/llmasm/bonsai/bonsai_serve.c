@@ -450,6 +450,7 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
 }
 
 static void emit_tail(u32 Tc, int chain);
+static void lv_build(void);   // lv_bench.h (BONSAI_LV=1 only)
 // ---- pushbuffer segments ----
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
@@ -561,6 +562,7 @@ static void build_segments(void) {
                 S_TAILV[t - 2][c] = seg_begin(); emit_tail(t, c); seg_end(&S_TAILV[t - 2][c]);
             }
     }
+    lv_build();   // BONSAI_LV=1: long-verify segments (NCM bridge B0); nothing without it
     if (sv_n >= 0) {   // timestamp releases for the profile: one per launch of the largest segment, + 1
         int mx = 0; for (int i = 0; i < pr_n; i++) if (pr_seg[i][1] - pr_seg[i][0] > mx) mx = pr_seg[i][1] - pr_seg[i][0];
         pr_ts = nvp_sys(((u64)(mx + 2) * 16 + 4095) & ~4095ull); pr_ts_va = (u64)(uintptr_t)pr_ts;
@@ -884,6 +886,9 @@ static void cmd_seq(char *args) {
     printf("OK %u %s\n", reuse, how); fflush(stdout);
 }
 
+// BONSAI_LV=1: long-verify mode + LVB cost benchmark for the NCM-to-LLM bridge (opt-in, lv_bench.h)
+#include "lv_bench.h"
+
 // BONSAI_AGENTS=N: several conversations decoded in lockstep over one copy of the weights (opt-in)
 #include "multi_agent.h"
 
@@ -974,6 +979,8 @@ int main(int argc, char **argv) {
     {   // agent mode (multi_agent.h) holds up to 16 prefill passes + 21 lockstep passes + room for a fused pass built
         // at run time: 24 MiB of QMDs
         u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_MTP") && *getenv("BONSAI_MTP") ? 12u << 20 : 8u << 20;   // MTP: adaptive drafts (default) prebuild extra pass shapes
+        LV = getenv("BONSAI_LV") && atoi(getenv("BONSAI_LV")) == 1;
+        if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -1105,6 +1112,7 @@ int main(int argc, char **argv) {
         PC.cv = Z(sz[5]); PC.att = Z(sz[6]); PC.q = Z(sz[7]); PC.tok = Z(sz[8]);
         if (MTP) { hpf = Z((u64)PF * D * 4); PC.hout = hpf; }
     }
+    lv_alloc();   // BONSAI_LV=1 only
     nvp_vram_tag("other");
     if (MTP) {
         u32 K8 = 2 * D > F ? 2 * D : F;
@@ -1214,6 +1222,7 @@ int main(int argc, char **argv) {
         else if (!strncmp(ln, "RESET", 5)) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("OK 0 reset\n"); fflush(stdout); }
         else if (!strncmp(ln, "QUIT", 4)) break;
         else if (!strncmp(ln, "PROF", 4)) cmd_prof();
+        else if (!strncmp(ln, "LVB", 3)) cmd_lvb(ln + 3);
         else if (ln[0]) { printf("ERR unknown command\n"); fflush(stdout); }
     }
     return 0;

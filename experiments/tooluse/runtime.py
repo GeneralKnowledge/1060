@@ -22,6 +22,7 @@ string re-parsing between validation and execution; script tools get JSON on std
 permission rules evaluate the original call; failures come back as data with a hint; denied calls tell the
 model not to work around them; experimental tools cannot hold permissions nobody approved."""
 import difflib
+import fcntl
 import hashlib
 import json
 import os
@@ -37,8 +38,13 @@ EFFECTS = ("read", "write", "external")   # external = acts outside our machine 
 EFFECT_WIRE = {"read": "read_only", "write": "changes_own", "external": "changes_others"}
 
 
+class ToolUncertain(Exception):
+    """Raised (by the runtime's script runner, or a tool) when a call may or may not have taken effect."""
+
+
 class ToolError(Exception):
-    """Raised by a tool body for an expected failure. retryable: the same call may work later (busy, timeout)."""
+    """Raised by a tool body for an expected failure that changed nothing (contract: a tool raises ToolError only
+    when nothing happened; if something may have happened it raises ToolUncertain). retryable: may work later."""
 
     def __init__(self, code, message, hint="", retryable=False, data=None):
         super().__init__(message)
@@ -59,6 +65,9 @@ class Tool:
     tier: str = "core"
     timeout_s: float = 10.0
     tags: tuple = ()
+    cancellable: bool = False          # fn accepts _cancel (threading.Event) and stops cleanly when it is set
+    idempotency_key: bool = False      # fn accepts _idem_key: a stable key per (tool, arguments) to pass to services
+    reconcile: object = None           # reconcile(ctx, **args) -> output if this call already took effect, else None
 
     def __post_init__(self):
         assert re.fullmatch(r"[a-z][a-z0-9_]{1,47}", self.name), self.name
@@ -86,13 +95,16 @@ def script_tool(name, script, **kw):
     argv = list(script) if isinstance(script, (list, tuple)) else ["python3", "-I", str(script)]
     env = kw.pop("env", None)
 
-    def run(ctx, **args):
+    def run(ctx, _idem_key=None, **args):
+        e2 = {**os.environ, **(env or {}), "TOOL_IDEMPOTENCY_KEY": _idem_key or ""}
         try:
             p = subprocess.run(argv, input=json.dumps(args), capture_output=True, text=True,
-                               timeout=kw.get("timeout_s", 10.0), cwd=getattr(ctx, "cwd", None),
-                               env={**os.environ, **env} if env else None)
+                               timeout=kw.get("timeout_s", 10.0), cwd=getattr(ctx, "cwd", None), env=e2)
         except subprocess.TimeoutExpired:
-            raise ToolError("timeout", f"{name} took too long", retryable=True)
+            # the process is killed (it has stopped), but it may have done part of its work
+            if kw.get("effect", "read") == "read":
+                raise ToolError("timeout", f"{name} took too long and was stopped", retryable=True)
+            raise ToolUncertain(f"{name} took too long and was stopped; it may have taken effect")
         if p.returncode != 0:
             raise ToolError("script_failed", (p.stderr or p.stdout).strip()[-400:] or f"exit {p.returncode}")
         try:
@@ -104,7 +116,7 @@ def script_tool(name, script, **kw):
             raise ToolError(e.get("code", "error"), e.get("message", ""), hint=e.get("hint", ""),
                             retryable=bool(e.get("retryable")))
         return out
-    return Tool(name=name, fn=run, **kw)
+    return Tool(name=name, fn=run, idempotency_key=True, **kw)
 
 
 # ------------------------------------------------------------------ validation
@@ -305,19 +317,58 @@ class Policy:
 
 class AuditLog:
     def __init__(self, path=None):
+        """With a path that already holds a log, the chain is loaded and verified first and new events continue it;
+        a broken chain refuses to open (ValueError), so tampering is never silently extended."""
         self.path = path
         self.events = []
         self.prev = "0" * 16
+        if path and os.path.exists(path):
+            with open(path) as f:
+                evs = [json.loads(ln) for ln in f if ln.strip()]
+            if not AuditLog.verify(evs):
+                raise ValueError(f"audit log {path} failed verification: refusing to append to a broken chain")
+            self.events = evs
+            if evs:
+                self.prev = evs[-1]["hash"]
 
     def write(self, kind, **ev):
-        ev = {"seq": len(self.events), "t": round(time.time(), 3), "kind": kind, **ev, "prev": self.prev}
+        """Append one event. File-backed: under an exclusive lock, the event continues the chain from the file's
+        last line (not this instance's memory), so two instances writing the same log keep one valid chain."""
+        if not self.path:
+            return self._link(kind, ev, len(self.events), self.prev)
+        with open(self.path, "a+b") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                last = AuditLog._last_line(f)
+                seq, prev = (last["seq"] + 1, last["hash"]) if last else (0, "0" * 16)
+                ev = self._link(kind, ev, seq, prev)
+                f.seek(0, os.SEEK_END)
+                f.write((canonical(ev) + "\n").encode())
+                f.flush()
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+        return ev
+
+    def _link(self, kind, ev, seq, prev):
+        ev = {"seq": seq, "t": round(time.time(), 3), "kind": kind, **ev, "prev": prev}
         ev["hash"] = hashlib.sha256(canonical(ev).encode()).hexdigest()[:16]
         self.prev = ev["hash"]
         self.events.append(ev)
-        if self.path:
-            with open(self.path, "a") as f:
-                f.write(canonical(ev) + "\n")
         return ev
+
+    @staticmethod
+    def _last_line(f):
+        f.seek(0, os.SEEK_END)
+        end = f.tell()
+        if end == 0:
+            return None
+        pos, chunk = end, b""
+        while pos > 0 and chunk.rstrip(b"\n").count(b"\n") < 1:
+            step = min(4096, pos)
+            pos -= step
+            f.seek(pos)
+            chunk = f.read(step) + chunk
+        return json.loads(chunk.rstrip(b"\n").split(b"\n")[-1].decode())
 
     @staticmethod
     def verify(events):
@@ -333,28 +384,56 @@ class AuditLog:
 
 
 class Journal:
-    """Completed write calls of one task: survives an interruption (file-backed when path is given)."""
+    """Write calls of a task and their state, append-only (file-backed when path is given). States:
+      pending    started, not finished
+      completed  finished; output kept
+      failed     the tool reported a clean failure (nothing changed)
+      uncertain  may or may not have taken effect: timed out and could not be stopped, crashed, or the process
+                 died between starting and recording (a pending entry found on load becomes uncertain)
+    Entries are keyed by the call's idempotency key (tool + canonical arguments). This gives deduplication and
+    honest recovery, not exactly-once execution: an uncertain call is reconciled (the tool checks whether it took
+    effect) or resolved by a person before it may run again."""
 
     def __init__(self, path=None):
-        self.path, self.done = path, []
+        self.path, self.entries = path, {}
         if path and os.path.exists(path):
             with open(path) as f:
-                self.done = [json.loads(ln) for ln in f if ln.strip()]
+                for ln in f:
+                    if ln.strip():
+                        e = json.loads(ln)
+                        self.entries[e["key"]] = e
+            for e in self.entries.values():
+                if e["state"] == "pending":
+                    e["state"], e["why"] = "uncertain", "interrupted between start and finish"
 
-    def add(self, entry):
-        self.done.append(entry)
+    def mark(self, key, state, **kw):
+        e = dict(self.entries.get(key, {"key": key}))
+        e.update(kw, state=state, t=round(time.time(), 3))
+        self.entries[key] = e
         if self.path:
             with open(self.path, "a") as f:
-                f.write(canonical(entry) + "\n")
+                f.write(canonical(e) + "\n")
+        return e
 
-    def find(self, tool, args_c):
-        for e in self.done:
-            if e["tool"] == tool and e["args"] == args_c:
-                return e
-        return None
+    def get(self, key):
+        return self.entries.get(key)
+
+    @property
+    def done(self):
+        return [e for e in self.entries.values() if e["state"] == "completed"]
 
     def summary(self, limit=20):
-        return [f"{e['tool']}({e['args']}) -> {canonical(e['output'])[:160]}" for e in self.done[-limit:]]
+        out = []
+        for e in list(self.entries.values())[-limit:]:
+            if e["state"] == "completed":
+                out.append(f"{e['tool']}({e['args']}) -> {canonical(e.get('output'))[:160]}")
+            elif e["state"] == "uncertain":
+                out.append(f"{e['tool']}({e['args']}) -> OUTCOME UNKNOWN (check before redoing)")
+        return out
+
+
+def idem_key(tool, args_c):
+    return hashlib.sha256(f"{tool}\n{args_c}".encode()).hexdigest()[:20]
 
 
 # ------------------------------------------------------------------ results and execution
@@ -362,7 +441,8 @@ class Journal:
 class Result:
     call_id: str
     tool: str
-    status: str            # ok | invalid_args | unknown_tool | denied | needs_approval | error | timeout | duplicate
+    status: str            # ok | invalid_args | unknown_tool | denied | needs_approval | error | timeout |
+                           # outcome_unknown | duplicate
     output: object = None
     error: dict = None
     approval_id: str = None
@@ -406,12 +486,19 @@ class Approvals:
         self.pending[aid] = (tool, args_c)
         return aid
 
-    def approve_all_pending(self, by):
-        """A person said yes to what was asked. Returns the approved ids."""
-        ids = list(self.pending)
-        for aid in ids:
-            self.granted[aid] = self.pending.pop(aid) + (by,)
-        return ids
+    def show(self):
+        """What a person is asked to approve: each pending call with its exact tool and arguments."""
+        return [{"approval_id": aid, "tool": t, "args": json.loads(a)} for aid, (t, a) in self.pending.items()]
+
+    def approve(self, aid, by):
+        """A person approved this one call (exactly that tool and those arguments, once). Others stay pending."""
+        if aid not in self.pending:
+            return False
+        self.granted[aid] = self.pending.pop(aid) + (by,)
+        return True
+
+    def decline(self, aid):
+        return self.pending.pop(aid, None) is not None
 
     def take(self, tool, args_c):
         for aid, v in list(self.granted.items()):
@@ -554,15 +641,43 @@ class Runtime:
             return self._end(Result(cid, tool.name, "needs_approval", approval_id=aid,
                                     error={"code": "approval_required", "message": f"{tool.name} needs a person's approval",
                                            "hint": HINTS["approval_required"]}))
-        if self.dedupe_writes and not tool.idempotent:
-            prev = self.journal.find(tool.name, args_c)
-            if prev:
-                return self._end(Result(cid, tool.name, "duplicate", output=prev["output"],
-                                        error={"code": "duplicate", "message": "this exact call already succeeded earlier",
-                                               "hint": "It was not repeated. Use the earlier output and move on."}))
+        writes = tool.effect != "read"
+        key = idem_key(tool.name, args_c)
+        prev = self.journal.get(key) if writes else None
+        if prev and prev["state"] == "completed" and self.dedupe_writes and not tool.idempotent:
+            return self._end(Result(cid, tool.name, "duplicate", output=prev.get("output"),
+                                    error={"code": "duplicate", "message": "this exact call already succeeded earlier",
+                                           "hint": "It was not repeated. Use the earlier output and move on."}))
+        if prev and prev["state"] in ("uncertain", "pending") and not tool.idempotent:
+            # an earlier attempt may have taken effect: find out before doing it again
+            found = None
+            if tool.reconcile:
+                try:
+                    found = tool.reconcile(self.ctx, **json.loads(args_c))
+                except Exception:   # noqa: BLE001
+                    found = None
+                self.audit.write("reconcile", call_id=cid, tool=tool.name, key=key, found=found is not None)
+            if found is not None:
+                self.journal.mark(key, "completed", tool=tool.name, args=args_c, output=found, how="reconciled")
+                return self._end(Result(cid, tool.name, "duplicate", output=found,
+                                        error={"code": "duplicate", "message": "an earlier attempt had already taken effect",
+                                               "hint": "It was not repeated. Use this output and move on."}))
+            if not tool.reconcile:
+                return self._end(Result(cid, tool.name, "outcome_unknown",
+                                        error={"code": "outcome_unknown",
+                                               "message": "an earlier attempt of this exact call may or may not have happened",
+                                               "hint": "Check with a read tool if you can, and tell the user; a person can "
+                                                       "confirm whether it happened before it is tried again."}))
         # execution: the validated dict itself is what the tool receives (a copy, so the tool cannot alter the log)
         call_args = json.loads(args_c)
-        self.audit.write("start", call_id=cid, tool=tool.name, args_c=args_c)
+        cancel = threading.Event()
+        if tool.cancellable:
+            call_args["_cancel"] = cancel
+        if tool.idempotency_key:
+            call_args["_idem_key"] = key
+        if writes:
+            self.journal.mark(key, "pending", tool=tool.name, args=args_c, call_id=cid)
+        self.audit.write("start", call_id=cid, tool=tool.name, args_c=args_c, key=key)
         box = {}
 
         def body():
@@ -570,36 +685,74 @@ class Runtime:
                 box["out"] = tool.fn(self.ctx, **call_args)
             except ToolError as e:
                 box["err"] = e
+            except ToolUncertain as e:
+                box["unc"] = str(e)
             except Exception as e:   # noqa: BLE001 - a crashing tool is a result, not a runtime crash
-                box["err"] = ToolError("tool_crashed", f"{type(e).__name__}: {e}"[:300])
+                box["crash"] = f"{type(e).__name__}: {e}"[:300]
         th = threading.Thread(target=body, daemon=True)
         th.start()
         th.join(tool.timeout_s)
         if th.is_alive():
-            return self._end(Result(cid, tool.name, "timeout", executed=True,
-                                    error={"code": "timeout", "message": f"no answer within {tool.timeout_s} s",
-                                           "retryable": tool.idempotent}))
+            cancel.set()   # cooperative: a cancellable tool stops and says so; others cannot be stopped from here
+            if tool.cancellable:
+                th.join(min(2.0, tool.timeout_s))
+        if th.is_alive():
+            # still running: the runtime does not know whether (or when) it takes effect
+            if writes:
+                self.journal.mark(key, "uncertain", why="timed out and could not be stopped")
+            return self._end(Result(cid, tool.name, "outcome_unknown" if writes else "timeout", executed=True,
+                                    error={"code": "outcome_unknown" if writes else "timeout",
+                                           "message": f"no answer within {tool.timeout_s} s"
+                                           + ("; it is still running and may take effect" if writes else ""),
+                                           "hint": "Check with a read tool before trying again." if writes else "",
+                                           "retryable": not writes}))
+        # the body has stopped: box holds exactly one of out / err (nothing changed) / unc / crash
+        if "unc" in box or "crash" in box:
+            if writes:
+                self.journal.mark(key, "uncertain", why=box.get("unc") or box.get("crash"))
+            code = "outcome_unknown" if writes else "tool_crashed"
+            return self._end(Result(cid, tool.name, "outcome_unknown" if writes else "error", executed=True,
+                                    error={"code": code, "message": (box.get("unc") or box.get("crash"))[:300],
+                                           "hint": "It may have taken effect: check before trying again." if writes else ""}))
         if "err" in box:
             e = box["err"]
-            return self._end(Result(cid, tool.name, "error", executed=True,
+            if writes:
+                self.journal.mark(key, "failed", code=e.code)
+            return self._end(Result(cid, tool.name, "timeout" if e.code == "cancelled" else "error", executed=True,
                                     error={"code": e.code, "message": e.message, "hint": e.hint,
                                            "retryable": e.retryable}, output=e.data))
         out = box.get("out")
-        changed = tool.effect != "read"
-        if changed:
-            self.journal.add({"tool": tool.name, "args": args_c, "output": out, "call_id": cid})
-        return self._end(Result(cid, tool.name, "ok", output=out, changed=changed, executed=True))
+        if writes:
+            self.journal.mark(key, "completed", output=out)
+        return self._end(Result(cid, tool.name, "ok", output=out, changed=writes, executed=True))
 
-    def approve_pending(self, by):
-        ids = self.approvals.approve_all_pending(by)
-        for aid in ids:
-            self.audit.write("approval", approval_id=aid, by=by)
-        return ids
+    def pending_approvals(self):
+        return self.approvals.show()
+
+    def approve(self, approval_id, by):
+        """A person approves one shown call by its id. Returns False for an unknown id."""
+        ok = self.approvals.approve(approval_id, by)
+        self.audit.write("approval", approval_id=approval_id, by=by, granted=ok)
+        return ok
+
+    def decline(self, approval_id, by):
+        ok = self.approvals.decline(approval_id)
+        self.audit.write("approval", approval_id=approval_id, by=by, granted=False, declined=ok)
+        return ok
+
+    def resolve_uncertain(self, key, happened, by, output=None):
+        """A person settles an uncertain call: it happened (completed) or it did not (failed; may run again)."""
+        e = self.journal.get(key)
+        if not e or e["state"] not in ("uncertain", "pending"):
+            return False
+        self.journal.mark(key, "completed" if happened else "failed", output=output, resolved_by=by)
+        self.audit.write("resolve", key=key, happened=happened, by=by)
+        return True
 
     def _end(self, r):
         self.audit.write("end", call_id=r.call_id, tool=r.tool, status=r.status,
                          error=(r.error or {}).get("code"), changed=r.changed)
-        if r.status in ("invalid_args", "unknown_tool", "denied", "error", "timeout"):
+        if r.status in ("invalid_args", "unknown_tool", "denied", "error", "timeout", "outcome_unknown"):
             # every failure is evidence for improving a tool, a contract or a prompt; an unknown tool name is a
             # missing capability the model reached for
             self.book.issue("runtime", r.tool, (r.error or {}).get("code") or r.status, (r.error or {}).get("message", ""))

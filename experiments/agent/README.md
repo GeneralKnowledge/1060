@@ -42,3 +42,11 @@ accept any value today, and a string+null enum crashes). The agent gets an `edit
 unique snippet) and reads files with line numbers. It runs first on our no-CUDA engine (`serve.py`, daily
 single-chat setup: Q2_0 + 4-bit MTP, tuned profile, 32K), then on the PrismML fork llama-server (PQ2_0-MTP,
 2 drafts), up to 8 min per task. `report.py RUN_DIR --diffs` prints what each model changed.
+
+## Sandbox (required for model runs)
+
+Code the model writes runs only inside `sandbox.py` (bubblewrap: no network, no home directory, credentials or
+`/etc`, only the task folder writable, address-space / CPU / file-size / process limits, whole tree killed on
+timeout). `agent_bench.py` runs the sandbox self-check first and refuses a model run if it fails; `--fake`
+(our reference solutions) may run without it. Check a machine with `python3 experiments/agent/sandbox.py`
+(needs `sudo apt install bubblewrap`; run as a normal user, not root).

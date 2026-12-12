@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bonsai tool-use benchmark on the laptop: Bonsai-9B served by OUR no-CUDA engine (serve.py, Q2_0 trunk + MTP,
-# tuned profile), 40 scenarios in 10 categories (selection, arguments, no-tool, multi-step, parallel, recovery,
+# tuned profile), 40 scenarios in 10 categories (selection, arguments, no-tool, multi-step, batched, recovery,
 # stateful, discovery, permission, long-running) through the governed runtime, in several reply formats:
 #   native  Bonsai's own chat-template tool format (<tool_call><function=..>), tools in the request
 #   schema  one JSON action per reply, JSON-schema constrained

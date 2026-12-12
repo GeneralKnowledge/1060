@@ -112,6 +112,28 @@ def post_message(w, channel, text):
     return {"message_id": mid, "channel": channel}
 
 
+# reconcile checks: after an attempt whose outcome is unknown, did this exact call take effect? (output or None)
+def created_channel(w, name, topic="", private=False):
+    c = w.s["channels"].get(name)
+    return {"channel": name, "created": True} if c and c["topic"] == topic and c["private"] == private else None
+
+
+def posted_message(w, channel, text):
+    c = w.s["channels"].get(channel)
+    m = next((m for m in reversed(c["messages"]) if m["text"] == text and m["by"] == "bonsai"), None) if c else None
+    return {"message_id": m["id"], "channel": channel} if m else None
+
+
+def remembered_event(w, summary, importance=3, tags=()):
+    m = next((m for m in w.s["memories"] if m["summary"] == summary), None)
+    return {"memory_id": m["id"]} if m else None
+
+
+def created_task(w, project, title, due=None):
+    t = next((t for t in w.s["tasks"] if (t["project"], t["title"], t["due"]) == (project, title, due)), None)
+    return {"task_id": t["task_id"]} if t else None
+
+
 def set_slowmode(w, channel, seconds):
     c = w.channel(channel)
     prev, c["slowmode"] = c["slowmode"], seconds
@@ -306,11 +328,12 @@ def core_tools():
              returns="{matches: [{member_id, name, roles}]}", permissions=("community.read",)),
         Tool("create_channel", "Create a new channel.",
              obj({"name": CH, "topic": S("string", maxLength=200), "private": S("boolean", default=False)}, ["name"]),
-             create_channel, returns="{channel, created}", effect="write", idempotent=False,
+             create_channel, returns="{channel, created}", effect="write", idempotent=False, reconcile=created_channel,
              permissions=("community.manage",)),
         Tool("post_message", "Post a message in a channel as the bot.",
              obj({"channel": CH, "text": S("string", minLength=1, maxLength=1500)}, ["channel", "text"]), post_message,
-             returns="{message_id, channel}", effect="external", idempotent=False, permissions=("community.post",)),
+             returns="{message_id, channel}", effect="external", idempotent=False, permissions=("community.post",),
+             reconcile=posted_message),
         Tool("set_slowmode", "Set a channel's slow mode: minimum seconds between messages per member (0 = off).",
              obj({"channel": CH, "seconds": S("integer", minimum=0, maximum=21600)}, ["channel", "seconds"]),
              set_slowmode, returns="{channel, slowmode_s, previous_s}", effect="write", permissions=("community.manage",)),
@@ -349,7 +372,8 @@ def core_tools():
         Tool("remember_event", "Store something worth remembering in long-term memory.",
              obj({"summary": S("string", minLength=3, maxLength=300), "importance": S("integer", minimum=1, maximum=5, default=3),
                   "tags": S("array", items=S("string"), maxItems=5)}, ["summary"]), remember_event,
-             returns="{memory_id}", effect="write", idempotent=False, permissions=("memory.write",)),
+             returns="{memory_id}", effect="write", idempotent=False, permissions=("memory.write",),
+             reconcile=remembered_event),
         Tool("recall", "Search long-term memory.", obj({"query": S("string", minLength=2)}, ["query"]), recall,
              permissions=("memory.read",)),
         Tool("research_topic", "Search, compare and summarise sources on a question.",
@@ -359,7 +383,8 @@ def core_tools():
         Tool("create_task", "Add a task to a project.",
              obj({"project": S("string", minLength=1, maxLength=60), "title": S("string", minLength=3, maxLength=120),
                   "due": S("string", pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD")}, ["project", "title"]),
-             create_task, returns="{task_id}", effect="write", idempotent=False, permissions=("projects.write",)),
+             create_task, returns="{task_id}", effect="write", idempotent=False, permissions=("projects.write",),
+             reconcile=created_task),
     ]
 
 

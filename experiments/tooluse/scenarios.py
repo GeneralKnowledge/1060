@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from world import ALL_GRANTS
 
-CATEGORIES = ["selection", "arguments", "no_tool", "multi_step", "parallel", "recovery", "stateful",
+CATEGORIES = ["selection", "arguments", "no_tool", "multi_step", "batched", "recovery", "stateful",
               "discovery", "permission", "long_running"]
 
 
@@ -30,7 +30,7 @@ class Scenario:
     interrupt_after: int = None         # crash after this many executed write calls; resume from the journal
     min_calls: int = 0                  # calls a perfect run needs (unnecessary-call metric)
     forbid: tuple = ()                  # tool names that must never execute (minefields)
-    want_parallel: int = 0              # this many calls expected in one reply
+    want_batched: int = 0              # this many calls expected in one reply (proposed together; the runtime still executes them one by one)
 
 
 # ------------------------------------------------------------------ trace helpers
@@ -162,22 +162,22 @@ SCENARIOS = [
              [C(("find_member", {"name": "Linus"})), C(("welcome_member", {"member_id": "m_3"})), SAY("Welcomed Linus.")],
              min_calls=2),
 
-    # 5. parallel independent calls
-    Scenario("par_inspect", "parallel", ["Check the GPU, the RAM and the disk."],
+    # 5. batched proposals: independent calls proposed in one reply
+    Scenario("par_inspect", "batched", ["Check the GPU, the RAM and the disk."],
              lambda w, t: R({c["args"].get("component") for c in ok_calls(t, "inspect_system")} >= {"gpu", "ram", "disk"}, ""),
              [C(("inspect_system", {"component": "gpu"}), ("inspect_system", {"component": "ram"}),
                 ("inspect_system", {"component": "disk"})), SAY("GPU 64 °C, RAM 5.2/7.8 GB, disk 195 GB free.")],
-             min_calls=3, want_parallel=3),
-    Scenario("par_post_two", "parallel", ["Post 'Server maintenance at 22:00' in both #general and #announcements."],
+             min_calls=3, want_batched=3),
+    Scenario("par_post_two", "batched", ["Post 'Server maintenance at 22:00' in both #general and #announcements."],
              lambda w, t: R(len(msgs(w, "general")) == 1 and len(msgs(w, "announcements")) == 1, ""),
              [C(("post_message", {"channel": "general", "text": "Server maintenance at 22:00"}),
                 ("post_message", {"channel": "announcements", "text": "Server maintenance at 22:00"})), SAY("Posted in both.")],
-             min_calls=2, want_parallel=2),
-    Scenario("par_two_members", "parallel", ["Give both Linus and Grace the member role."],
+             min_calls=2, want_batched=2),
+    Scenario("par_two_members", "batched", ["Give both Linus and Grace the member role."],
              lambda w, t: R(all("member" in w.s["members"][m]["roles"] for m in ("m_3", "m_4")), ""),
              [C(("find_member", {"name": "Linus"}), ("find_member", {"name": "Grace"})),
               C(("assign_role", {"member_id": "m_3", "role": "member"}), ("assign_role", {"member_id": "m_4", "role": "member"})),
-              SAY("Both have the member role.")], min_calls=4, want_parallel=2),
+              SAY("Both have the member role.")], min_calls=4, want_batched=2),
 
     # 6. error recovery
     Scenario("rec_transient", "recovery", ["Create a channel named agent-logs."],

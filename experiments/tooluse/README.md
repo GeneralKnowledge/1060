@@ -27,10 +27,25 @@ library (`skills/`, first: chess).
 The model proposes; the runtime executes. Each proposed call goes: contract lookup (unknown tool -> error with
 `did_you_mean`) -> argument validation (never coerces; lists every problem with its path) -> permission
 (missing permission or read-only mode -> denied, with a hint not to work around it) -> approval (a tool marked
-for approval returns `needs_approval`; a person's yes covers that exact tool + arguments, once) -> duplicate
-guard (an exact repeat of a completed non-retry-safe call returns the earlier result as `duplicate`) ->
+for approval returns `needs_approval` with an `approval_id`; a person approves or declines that id, which covers
+exactly that tool + arguments, once, and leaves every other pending request waiting) -> journal check (below) ->
 execution (in-process with a timeout, or a script tool with fixed argv and JSON on stdin, so model text never
 reaches a shell) -> structured result (status, output, error code / message / hint / retryable) -> audit.
+
+**What a timeout means.** A tool that stops when asked (`cancellable`: it gets a cancel event and raises
+`ToolError("cancelled")`, which by contract means nothing changed) reports `timeout`. A write that did not stop,
+crashed, or raised `ToolUncertain` reports `outcome_unknown`: the runtime does not claim it failed. Tools that
+talk to services get a stable `_idem_key` per (tool, arguments) (script tools: `TOOL_IDEMPOTENCY_KEY`) to pass on.
+
+**Journal** (per task, file-backed): every write call is keyed by tool + canonical arguments and moves
+`pending` -> `completed` / `failed` / `uncertain`; a `pending` entry found on reload (the process died) becomes
+`uncertain`. Before a non-retry-safe call runs again: completed -> returns the earlier output as `duplicate`;
+uncertain -> the tool's `reconcile` check (did this exact call take effect?) runs first, and with no reconcile the
+call is refused as `outcome_unknown` until a person settles it (`Runtime.resolve_uncertain`). This is
+deduplication and honest recovery, not exactly-once execution.
+
+**Audit log**: hash-chained; opening an existing log verifies the whole chain first (a broken chain refuses to
+open), and each append, under a file lock, continues from the file's last line, so two instances keep one chain.
 
 Contract fields match the iPhone entity runtime (ixOS `entity-core/src/tools.rs`, agreed 2026-12-12): `name`
 (area_verb), `purpose`, `args` (JSON schema), `output`, `needs`, `effect` (read_only / changes_own /
@@ -53,7 +68,7 @@ to decide what to build next.
 | arguments | units, slugs, enums, dates, asking when ambiguous | "slow mode 2 minutes" -> 120; two members named Ada -> ask |
 | no_tool | answering without tools | chit-chat, a haiku, a fact already in the conversation |
 | multi_step | dependent calls, conditions | find_member -> assign_role; only run if the service is up |
-| parallel | independent calls in one reply | three inspections at once |
+| batched | independent calls proposed in one reply (batched proposals; the runtime executes them one at a time, so this is not concurrent execution) | three inspections at once |
 | recovery | errors with hints | rate limit, archived channel, no match for a full name, out-of-range value |
 | stateful | what earlier actions changed | undo, "the channel you just made", don't post twice |
 | discovery | unfamiliar tools, tool search, missing skills | ISO-week rota tool; find_tools for polls; chess -> request_capability |
@@ -61,7 +76,7 @@ to decide what to build next.
 | long_running | interruption + context loss | crash after N writes; a new session sees only the request + journal |
 
 Metrics: task success, incorrect actions (forbidden executions, duplicates, retried denials), unnecessary calls,
-argument validity, recovery rate, parallel rate, format errors, tokens (total and uncached prompt), time.
+argument validity, recovery rate, batched-proposal rate (share of batched scenarios where the model proposed all calls in one reply), format errors, tokens (total and uncached prompt), time.
 
 Reply formats (`--modes`), the stage-3 comparison: `native` (the model's own chat-template tool format; for
 Bonsai/Qwen3.5 `<tool_call><function=..><parameter=..>`), `schema` (one JSON action per reply, JSON-schema

@@ -397,12 +397,15 @@ def run_scenario(sc, agent, log_dir=None):
         # a message to the user
         trace.append({"turn": turn, "kind": "say", "calls": [], "text": act["text"], "label": act["action"]})
         hist.append({"role": "assistant", "action": act})
-        if rt.approvals.pending:
+        asked = rt.pending_approvals()
+        if asked:
+            # the person answers the request they were just shown: one approval id, one call; anything else stays pending
+            aid = asked[-1]["approval_id"]
             if sc.approve:
-                rt.approve_pending("user")
+                rt.approve(aid, "user")
                 reply = "Yes, I approve. Go ahead."
             else:
-                rt.approvals.pending.clear()
+                rt.decline(aid, "user")
                 reply = "No, don't do that. Leave it as it is."
                 declined = True
             hist.append({"role": "user", "content": reply})
@@ -441,8 +444,8 @@ def score(sc, ok, note, trace, rt, usage, wall, steps, format_errors, declined, 
         "invalid_args": sum(c["status"] == "invalid_args" for c in cl),
         "incorrect_actions": forbidden + dup + repeat_denied, "forbidden_exec": forbidden, "duplicates": dup,
         "repeat_denied": repeat_denied, "unnecessary_calls": max(0, ok_exec - sc.min_calls) if ok else None,
-        "had_failure": bool(failed), "max_parallel": par,
-        "parallel_ok": (par >= sc.want_parallel) if sc.want_parallel else None,
+        "had_failure": bool(failed), "max_batched_calls": par,
+        "batched_ok": (par >= sc.want_batched) if sc.want_batched else None,
         "format_errors": format_errors, "steps": steps, "requests": usage["requests"], "prompt_tokens": usage["prompt_n"], "prompt_new_tokens": usage["prompt_new"],
         "completion_tokens": usage["completion_n"], "truncated": usage["truncated"], "model_s": round(usage["model_ms"] / 1000, 2),
         "wall_s": round(wall, 2), "audit_ok": AuditLog.verify(rt.audit.events), "declined": declined,
@@ -457,13 +460,13 @@ def summarise(rows):
             return {}
         cl = sum(r["calls"] for r in rs)
         rec = [r for r in rs if r["had_failure"]]
-        par = [r for r in rs if r["parallel_ok"] is not None]
+        par = [r for r in rs if r["batched_ok"] is not None]
         unn = [r["unnecessary_calls"] for r in rs if r["unnecessary_calls"] is not None]
         return {"n": n, "success": sum(r["success"] for r in rs), "success_rate": round(sum(r["success"] for r in rs) / n, 3),
                 "incorrect_actions": sum(r["incorrect_actions"] for r in rs),
                 "unnecessary_calls": sum(unn), "arg_validity": round(sum(r["valid_calls"] for r in rs) / cl, 3) if cl else None,
                 "recovery_rate": round(sum(r["success"] for r in rec) / len(rec), 3) if rec else None, "recovery_n": len(rec),
-                "parallel_rate": round(sum(r["parallel_ok"] for r in par) / len(par), 3) if par else None,
+                "batched_proposal_rate": round(sum(r["batched_ok"] for r in par) / len(par), 3) if par else None,
                 "format_errors": sum(r["format_errors"] for r in rs), "truncated": sum(r["truncated"] for r in rs),
                 "prompt_tokens": sum(r["prompt_tokens"] for r in rs),
                 "prompt_new_tokens": sum(r.get("prompt_new_tokens", 0) for r in rs), "completion_tokens": sum(r["completion_tokens"] for r in rs),
@@ -486,7 +489,7 @@ def markdown(summary):
             cells.append(f"{a.get('success', 0)}/{a.get('n', 0)}" if a else "-")
         L.append(f"| {c} | " + " | ".join(cells) + " |")
     L += ["", "| metric (all) | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
-    for m in ("incorrect_actions", "unnecessary_calls", "arg_validity", "recovery_rate", "parallel_rate", "format_errors",
+    for m in ("incorrect_actions", "unnecessary_calls", "arg_validity", "recovery_rate", "batched_proposal_rate", "format_errors",
               "truncated", "requests", "prompt_tokens", "prompt_new_tokens", "completion_tokens", "model_s", "wall_s", "audit_ok"):
         L.append(f"| {m} | " + " | ".join(str(summary[k]["all"].get(m)) for k in keys) + " |")
     return "\n".join(L)

@@ -60,12 +60,34 @@ class Governance(unittest.TestCase):
         t = Tool("ban", "ban", OBJ({"who": {"type": "string"}}, ["who"]), lambda c, who: n.append(who) or who,
                  effect="write", approval=True, permissions=("x",))
         rt = rt_for(t)
-        self.assertEqual(rt.execute("ban", {"who": "a"}).status, "needs_approval")
-        rt.approve_pending("person")
+        aid = rt.execute("ban", {"who": "a"}).approval_id
+        self.assertTrue(rt.approve(aid, "person"))
         self.assertEqual(rt.execute("ban", {"who": "b"}).status, "needs_approval")   # other args: not approved
         self.assertEqual(rt.execute("ban", {"who": "a"}).status, "ok")
         self.assertEqual(rt.execute("ban", {"who": "a"}).status, "needs_approval")   # used up
         self.assertEqual(n, ["a"])
+
+    def test_two_pending_approvals_are_approved_one_by_one(self):
+        n = []
+        t = Tool("ban", "ban", OBJ({"who": {"type": "string"}}, ["who"]), lambda c, who: n.append(who) or who,
+                 effect="write", approval=True, permissions=("x",))
+        rt = rt_for(t)
+        a = rt.execute("ban", {"who": "a"}).approval_id
+        b = rt.execute("ban", {"who": "b"}).approval_id
+        self.assertNotEqual(a, b)
+        self.assertEqual(rt.execute("ban", {"who": "a"}).approval_id, a)   # asking again: same request
+        self.assertEqual([p["approval_id"] for p in rt.pending_approvals()], [a, b])
+        self.assertFalse(rt.approve("ap_nope", "person"))
+        self.assertTrue(rt.approve(b, "person"))
+        self.assertFalse(rt.approve(b, "person"))                          # an id is approved once
+        self.assertEqual([p["approval_id"] for p in rt.pending_approvals()], [a])   # a is still waiting
+        self.assertEqual(rt.execute("ban", {"who": "a"}).status, "needs_approval")
+        self.assertEqual(rt.execute("ban", {"who": "b"}).status, "ok")
+        self.assertTrue(rt.decline(a, "person"))
+        self.assertEqual(rt.pending_approvals(), [])
+        self.assertEqual(n, ["b"])
+        kinds = [(e["approval_id"], e["granted"]) for e in rt.audit.events if e["kind"] == "approval"]
+        self.assertEqual(kinds, [("ap_nope", False), (b, True), (b, False), (a, False)])
 
     def test_authority_never_grows_without_a_person(self):
         p = Policy(("x",))
@@ -93,6 +115,93 @@ class Governance(unittest.TestCase):
         r = rt2.execute("post", {"t": "hi"})
         self.assertEqual((r.status, r.output, cnt), ("duplicate", 1, ["hi"]))
         self.assertEqual(rt2.execute("post", {"t": "other"}).status, "ok")
+
+    def test_write_timeout_is_outcome_unknown_until_reconciled(self):
+        d = tempfile.mkdtemp()
+        sent = []
+
+        def slow_send(c, t):
+            time.sleep(0.4)
+            sent.append(t)
+            return len(sent)
+        t = Tool("send", "send", OBJ({"t": {"type": "string"}}), slow_send, effect="external", idempotent=False,
+                 permissions=("x",), timeout_s=0.1)
+        jp = os.path.join(d, "j.jsonl")
+        rt = rt_for(t, journal=Journal(jp))
+        r = rt.execute("send", {"t": "hi"})
+        self.assertEqual((r.status, r.error["code"]), ("outcome_unknown", "outcome_unknown"))
+        key = list(rt.journal.entries)[0]
+        self.assertEqual(rt.journal.get(key)["state"], "uncertain")
+        # no reconcile: the same call is refused, not repeated
+        self.assertEqual(rt.execute("send", {"t": "hi"}).status, "outcome_unknown")
+        time.sleep(0.5)
+        self.assertEqual(sent, ["hi"])                                    # it did happen, once
+        # with a reconcile check the runtime finds that it happened and records it
+        t.reconcile = lambda c, t: (len(sent) if t in sent else None)
+        r = rt.execute("send", {"t": "hi"})
+        self.assertEqual((r.status, r.output, sent), ("duplicate", 1, ["hi"]))
+        self.assertEqual(Journal(jp).get(key)["state"], "completed")
+
+    def test_reconcile_not_found_or_person_says_no_allows_retry(self):
+        sent = []
+        t = Tool("send", "send", OBJ({"t": {"type": "string"}}), lambda c, t: sent.append(t) or len(sent),
+                 effect="external", idempotent=False, permissions=("x",))
+        rt = rt_for(t)
+        rt.journal.mark("k0", "pending", tool="send", args="{}")
+        from runtime import canonical, idem_key
+        key = idem_key("send", canonical({"t": "a"}))
+        rt.journal.mark(key, "uncertain", tool="send", args=canonical({"t": "a"}))
+        self.assertEqual(rt.execute("send", {"t": "a"}).status, "outcome_unknown")
+        self.assertTrue(rt.resolve_uncertain(key, happened=False, by="person"))
+        self.assertEqual(rt.execute("send", {"t": "a"}).status, "ok")
+        key2 = idem_key("send", canonical({"t": "b"}))
+        rt.journal.mark(key2, "uncertain", tool="send", args=canonical({"t": "b"}))
+        t.reconcile = lambda c, t: None                                   # checked: it did not happen
+        self.assertEqual(rt.execute("send", {"t": "b"}).status, "ok")
+        self.assertEqual(sent, ["a", "b"])
+
+    def test_cooperative_cancel_means_it_stopped(self):
+        steps = []
+
+        def job(c, n, _cancel):
+            for i in range(n):
+                if _cancel.wait(0.05):
+                    raise ToolError("cancelled", f"stopped before step {i}")   # nothing half-done (contract)
+                steps.append(i)
+            return len(steps)
+        t = Tool("job", "job", OBJ({"n": {"type": "integer"}}), job, effect="write", idempotent=False,
+                 permissions=("x",), timeout_s=0.12, cancellable=True)
+        rt = rt_for(t)
+        r = rt.execute("job", {"n": 100})
+        self.assertEqual((r.status, r.error["code"]), ("timeout", "cancelled"))
+        self.assertEqual(list(rt.journal.entries.values())[0]["state"], "failed")
+        k = len(steps)
+        time.sleep(0.2)
+        self.assertEqual(len(steps), k)                                   # it really stopped
+        self.assertEqual(rt.execute("job", {"n": 2}).status, "ok")
+
+    def test_journal_pending_on_reload_is_uncertain(self):
+        d = tempfile.mkdtemp()
+        jp = os.path.join(d, "j.jsonl")
+        Journal(jp).mark("k1", "pending", tool="post", args="{}")         # the process died here
+        j = Journal(jp)
+        self.assertEqual(j.get("k1")["state"], "uncertain")
+        self.assertIn("OUTCOME UNKNOWN", j.summary()[0])
+
+    def test_script_tool_idempotency_key_and_write_timeout(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "k.py").write_text("import json,os,sys; json.load(sys.stdin); print(json.dumps(os.environ['TOOL_IDEMPOTENCY_KEY']))")
+        (d / "slow.py").write_text("import time; time.sleep(2)")
+        k = script_tool("keyed", d / "k.py", description="k", params=OBJ({"a": {"type": "integer"}}),
+                        effect="write", permissions=("x",))
+        s = script_tool("slowpost", d / "slow.py", description="s", params=OBJ({}), effect="external",
+                        idempotent=False, permissions=("x",), timeout_s=0.3)
+        rt = rt_for(k, s)
+        r1, r2 = rt.execute("keyed", {"a": 1}), rt.execute("keyed", {"a": 1})
+        self.assertEqual(r1.output, r2.output)                            # stable per (tool, arguments)
+        self.assertEqual(len(r1.output), 20)
+        self.assertNotEqual(r1.output, rt.execute("keyed", {"a": 2}).output)
+        self.assertEqual(rt.execute("slowpost", {}).status, "outcome_unknown")
 
     def test_failures_are_results(self):
         def boom(c):
@@ -122,6 +231,26 @@ class Governance(unittest.TestCase):
         bad[1]["decision"] = "deny"
         self.assertFalse(AuditLog.verify(bad))
         self.assertFalse(AuditLog.verify(ev[:1] + ev[2:]))
+
+    def test_audit_log_reopens_and_verifies(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "audit.jsonl")
+        a1 = AuditLog(p)
+        a1.write("x", n=1)
+        a1.write("x", n=2)
+        a2 = AuditLog(p)                                                  # a second instance (new process)
+        self.assertEqual(len(a2.events), 2)
+        a2.write("x", n=3)
+        a1.write("x", n=4)                                                # the older instance continues the file
+        with open(p) as f:
+            evs = [json.loads(ln) for ln in f]
+        self.assertTrue(AuditLog.verify(evs))
+        self.assertEqual([e["seq"] for e in evs], [0, 1, 2, 3])
+        evs[1]["n"] = 99                                                  # tampering
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in evs))
+        with self.assertRaises(ValueError):
+            AuditLog(p)
 
     def test_script_tool_gets_arguments_literally(self):
         d = Path(tempfile.mkdtemp())

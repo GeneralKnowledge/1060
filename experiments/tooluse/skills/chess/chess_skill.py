@@ -26,14 +26,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openings  # noqa: E402
 
 STYLES = {
+    # defend: bonus for answering the opponent's threat with a named defence; principle: bonus per opening principle
+    # followed in the first 12 moves (develop, castle, centre, no early queen trips, don't move a piece twice);
     # not_best: the engine's own top move pays this, so a human-looking alternative wins near-ties; tactic: bonus for a
     # named tactic (fork, pin, discovered attack, double check, sacrifice); book: bonus for staying in a named opening
     # or attack line; hunt: bonus for a line that wins the piece being hunted; whim: random 0..whim per move;
     # pawn: bonus (centipawns) for a pawn move; trap: weight of a trap's value; tolerance: how much worse than the
     # engine's best a stylish move may be; safe: below this evaluation (losing) the style is switched off
-    "pawns_and_traps": {"whim": 25, "hunt": 45, "tactic": 35, "book": 40, "not_best": 15, "pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
-    "trappy": {"whim": 25, "hunt": 30, "tactic": 45, "book": 40, "not_best": 15, "pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
-    "pawn_storm": {"whim": 25, "hunt": 30, "tactic": 25, "book": 30, "not_best": 15, "pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
+    "pawns_and_traps": {"defend": 35, "principle": 15, "whim": 25, "hunt": 45, "tactic": 35, "book": 40, "not_best": 15, "pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
+    "trappy": {"defend": 35, "principle": 15, "whim": 25, "hunt": 30, "tactic": 45, "book": 40, "not_best": 15, "pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
+    "pawn_storm": {"defend": 30, "principle": 10, "whim": 25, "hunt": 30, "tactic": 25, "book": 30, "not_best": 15, "pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
     "balanced": {"pawn": 0, "trap": 0.0, "tolerance": 0, "safe": -100000},
 }
 THINK_S = float(os.environ.get("CHESS_THINK_S", "0.25"))   # main search per bot move
@@ -193,6 +195,8 @@ def tactics(b, m, me):
     pinned_before = {sq for sq, p in b.piece_map().items() if p.color != me and b.is_pinned(not me, sq)}
     bb = b.copy()
     bb.push(m)
+    if bb.is_checkmate():
+        return ["checkmate"]
     if len(bb.checkers()) >= 2:
         out.append("double check")
     hit = [sq for sq in bb.attacks(m.to_square) if (p := bb.piece_at(sq)) and p.color != me
@@ -212,6 +216,87 @@ def tactics(b, m, me):
     if not b.is_capture(m) and moved != chess.PAWN and bb.is_attacked_by(not me, m.to_square) \
             and not bb.is_attacked_by(me, m.to_square) and VALUE[moved] >= 3:
         out.append(f"{NAMES[moved]} sacrifice")
+    return out
+
+
+def threat(eng, b, me):
+    """What the opponent threatens if we did nothing (null move), as a human would ask 'what is he up to?'.
+    -> {by_sq, target_sq, piece, kind} or None"""
+    import chess
+    import chess.engine
+    if b.is_check():
+        c = list(b.checkers())
+        return {"kind": "check", "by_sq": c[0], "target_sq": b.king(me), "piece": chess.KING} if c else None
+    nb = b.copy()
+    nb.push(chess.Move.null())
+    try:
+        info = eng.analyse(nb, chess.engine.Limit(time=PROBE_S * 2))
+    except Exception:   # noqa: BLE001 - null-move positions the engine refuses
+        return None
+    pv = info.get("pv") or []
+    if not pv:
+        return None
+    t = pv[0]
+    sc = info["score"].pov(not me)
+    if sc.is_mate() and sc.mate() > 0:
+        return {"kind": "mate", "by_sq": t.from_square, "target_sq": nb.king(me), "piece": chess.KING}
+    if nb.is_capture(t) and (pt := nb.piece_type_at(t.to_square)) and VALUE[pt] >= 3 and \
+            (not nb.is_attacked_by(me, t.to_square) or VALUE[nb.piece_type_at(t.from_square)] < VALUE[pt]):
+        return {"kind": "attack", "by_sq": t.from_square, "target_sq": t.to_square, "piece": pt}
+    return None
+
+
+def defence(b, m, me, th):
+    """The named defence a move uses against a threat (None if it ignores it)."""
+    import chess
+    if not th:
+        return None
+    bb = b.copy()
+    bb.push(m)
+    tname = NAMES[th["piece"]]
+    attacker = NAMES.get(b.piece_type_at(th["by_sq"]), "piece")
+    if th["kind"] == "check":
+        if m.to_square == th["by_sq"]:
+            return f"takes the checking {attacker}"
+        if b.piece_type_at(m.from_square) == chess.KING:
+            return "steps out of check"
+        return "blocks the check"
+    if m.to_square == th["by_sq"]:
+        return f"takes the attacking {attacker}"
+    if b.is_castling(m):
+        return "castles to safety"
+    if m.from_square == th["target_sq"]:
+        return f"moves the {tname} out of danger"
+    if th["kind"] == "attack" and bb.piece_at(th["target_sq"]) and bb.is_attacked_by(me, th["target_sq"]) \
+            and len(bb.attackers(me, th["target_sq"])) > len(b.attackers(me, th["target_sq"])):
+        return f"defends the {tname}"
+    if th["by_sq"] in chess.SquareSet(chess.between(th["by_sq"], th["target_sq"])) or \
+            m.to_square in chess.SquareSet(chess.between(th["by_sq"], th["target_sq"])):
+        return "blocks the attack"
+    if bb.is_check() or any((p := bb.piece_at(q)) and p.color != me and VALUE[p.piece_type] >= 5 for q in bb.attacks(m.to_square)):
+        return "counter-attacks"
+    return None
+
+
+def principles(b, m, me, sans, uci):
+    """Opening principles a move follows (first 12 moves only)."""
+    import chess
+    if len(sans) >= 24:
+        return []
+    out, pt = [], b.piece_type_at(m.from_square)
+    back = 0 if me == chess.WHITE else 7
+    if pt in (chess.KNIGHT, chess.BISHOP) and chess.square_rank(m.from_square) == back:
+        out.append("develops a piece")
+    if b.is_castling(m):
+        out.append("castles")
+    if m.to_square in (chess.D4, chess.E4, chess.D5, chess.E5) and pt in (chess.PAWN, chess.KNIGHT):
+        out.append("takes the centre")
+    if pt == chess.QUEEN and len(sans) < 12 and not b.is_capture(m):
+        out.append("-early queen")
+    mine = [u for i, u in enumerate(uci) if (i % 2 == 0) == (me == chess.WHITE)]
+    if pt not in (chess.PAWN, chess.KING) and not b.is_capture(m) and len(sans) < 16 and \
+            any(chess.Move.from_uci(x).to_square == m.from_square for x in mine):
+        out.append("-moves a piece twice")
     return out
 
 
@@ -244,6 +329,7 @@ def bot_move(g, b):
         styled = st["tolerance"] > 0 and best > st["safe"]
         scored = []
         plan, hunt_seen = g.get("plan"), False
+        th = threat(eng, b, me) if styled else None
         for m, s, pv in cands:
             loss = best - s
             if loss > st["tolerance"] and m != best_move:
@@ -273,6 +359,16 @@ def bot_move(g, b):
                 if bl:
                     bonus += st["book"]
                     reasons.append(f"book: {bl}")
+            if styled and th and st.get("defend"):
+                dn = defence(b, m, me, th)
+                if dn:
+                    bonus += st["defend"]
+                    reasons.append(dn)
+            if styled and st.get("principle"):
+                for pr in principles(b, m, me, sans, g["uci"]):
+                    bonus += -st["principle"] if pr.startswith("-") else st["principle"]
+                    if not pr.startswith("-"):
+                        reasons.append(pr)
             if styled and m == best_move:
                 bonus -= st.get("not_best", 0)
             if styled:
@@ -308,7 +404,11 @@ def bot_move(g, b):
             "cost_of_style_cp": best - s, "style_reasons": reasons or (["engine's choice"] if m == best_move else []),
             "engine_top_move": m == best_move,
             "traps_set": traps, "expected_line": " ".join(line), "style_active": styled,
-            "plan": plan_facts(g, plan_status) if plan_status else None}
+            "plan": plan_facts(g, plan_status) if plan_status else None,
+            "threat_faced": (f"their {NAMES.get(b.piece_type_at(th['by_sq']), 'piece')} on {chess.square_name(th['by_sq'])} "
+                             + ("was giving check" if th["kind"] == "check" else "threatened mate" if th["kind"] == "mate"
+                                else f"was after the {NAMES[th['piece']]} on {chess.square_name(th['target_sq'])}"))
+            if th else None}
 
 
 def opponent_review(g, b_before, move):

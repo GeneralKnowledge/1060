@@ -97,6 +97,12 @@ model does the talking.
   position is worse than -1.2 the style switches off and it plays the best move. A trap = a tempting reply (a
   capture, or a check) that is not the opponent's best and gains at least 2 pawns; if the opponent plays it the
   result says `fell_into_trap`.
+- Defending like a person (user, 2026-12-12): before choosing, it asks "what is the opponent threatening?" (a null
+  move: what would they play if we passed: check, mate threat, or winning a piece), and favours moves that answer
+  with a named defence: takes the attacker, moves the piece out of danger, defends it, blocks the attack or the
+  check, steps out of check, castles to safety, counter-attacks. In the first 12 moves it also follows opening
+  principles (develop pieces, castle, take the centre; no early queen trips, no moving a piece twice). The facts
+  carry `threat_faced` ("their bishop on g5 was after the queen on d8") so the model can explain the defence.
 - The hunt (user, 2026-12-12): like a human it picks a piece to go after (one its intended line wins), keeps
   following that piece, favours moves whose line wins it, and gives up after 3 moves without a way. The facts
   carry `plan` (target, status new / hunting / captured / gave_up, `taunt_idea`, pieces taken so far) so the model

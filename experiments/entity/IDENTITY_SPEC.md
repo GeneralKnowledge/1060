@@ -5,7 +5,11 @@ beliefs kept apart from claims, and Commonplace as the entity's window on the wo
 [EVOLUTION_LAB.md](EVOLUTION_LAB.md), the Entity Evolution Lab that tests a population of personalities. Thread "Specify the entity's identity and personality". Branch `claude/project-thread-a2qqwr`
 (on the integration contracts branch `xbco12`), `experiments/entity/`. Copy: `/mnt/project-files/entity/identity-spec.md`.
 
-This is a specification, not a build. Nothing here changes an engine, a default, the resident simulation or a
+**L1 status (2026-12-12 late):** the Self Model runtime in this spec now exists as a Python reference
+(`selfmodel/`) with the Lab harness (`lab/`), cloud only, fake speaker. Results, acceptance tests and findings:
+[L1_RESULTS.md](L1_RESULTS.md). Everything below that isn't listed there is still design.
+
+This was written as a specification, not a build. Nothing here changes an engine, a default, the resident simulation or a
 running application. The draft contract `identity/0.1` and its fixtures (section 10) are checked with the existing
 contracts validator; there is no runtime yet.
 
@@ -446,7 +450,10 @@ Every model-driven reflection returns JSON only, validated by the runtime:
 }
 ```
 
-Ops: `create`, `strengthen`, `weaken`, `revise` (opinion), `set` (style, relationship), `retire`. The runtime
+Ops: `create`, `strengthen`, `weaken` (temperament: the current value), `revise` (opinion, belief; temperament: the
+set point), `set` (style, relationship), `retire`; runtime-only `decay`; owner-only `lock`, `unlock`, `revert`, `reset`.
+Each proposal may carry a `change_id`; the runtime applies a given id once (retries return the first record). One
+proposal is one transaction: item version, change record, audit record and counters commit together or not at all. The runtime
 outcome is `applied`, `clipped` (rate limit), `held` (needs owner or more evidence), or `rejected` with a reason.
 Every outcome is a change record (`chg_…`) in the audit chain.
 
@@ -724,6 +731,7 @@ laptop run.
 | # | Question | My recommendation |
 |---|---|---|
 | Q1 | **Names** (and pronouns): the production resident's, and whether Lab entities get names | you name the production one; Lab entities get neutral generated handles so names don't bias the judges |
+| Q2b | **Steady one-sided experience** (found in L1): should a set point respond to a steady signal (people always laugh), or only to a change against its usual experience? | baseline-relative for set points, absolute for the current value |
 | Q2 | **How fast traits may change** | the rates in 6.2 (weekly ±0.03 with a 30-day pull back; set points ±0.05 per 90 days). In the Lab, the rate is itself a variable (slow / spec / fast) |
 | Q3 | **What humans can veto or edit** | owner: view, lock, edit, revert, reset; members: see their own relationship notes and ask it to forget; nobody edits it from chat |
 | Q4 | **One individual or several**: is the Discord resident the same entity as the iPhone companion? | one identity, laptop-owned, with scoped memories per place |

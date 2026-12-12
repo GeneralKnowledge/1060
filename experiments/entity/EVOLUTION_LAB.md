@@ -4,7 +4,7 @@ Draft 1, 2026-12-12, from the user's proposal (22:53Z). Companion to [IDENTITY_S
 specifies the Self Model these experiments test. Branch `claude/project-thread-a2qqwr`, `experiments/entity/`.
 Copy: `/mnt/project-files/entity/evolution-lab.md`.
 
-**This is a design proposal. None of these runs has happened.** Cost figures in section 7 are estimates from the
+**L1 is built (cloud only, fake speaker): see [L1_RESULTS.md](L1_RESULTS.md).** None of the experiments A–F has run. Cost figures in section 7 are estimates from the
 engine's measured throughput, not measurements of the Lab.
 
 **The question.** Given memory, varied experiences, information and time, does a relatively simple entity develop
@@ -229,7 +229,7 @@ minutes of GPU per simulated day.
 
 | Stage | What | Where | Rough time |
 |---|---|---|---|
-| L1 | harness, control adapter, Self Model v1 (P1 of the spec), fake speaker; all plumbing tests | cloud | no laptop |
+| L1 | harness, control adapter, Self Model v1 (P1 of the spec), fake speaker; all plumbing tests | cloud | **done** 2026-12-12, 30/30 tests; stopped for review |
 | L2 | world: 30-day community profiles; synthetic stories; Commonplace exporter + one snapshot fetch | cloud + laptop (fetch, ~5 min) | short |
 | L3 | **A quick**: 15 configurations + control on one frozen 1-day trace (~40 decision moments each), no evolution | laptop, 9B | ~30–40 min |
 | L4 | **B + C quick**: 7 days, 1 seed, 4 experience streams + diets | laptop | ~1 h |

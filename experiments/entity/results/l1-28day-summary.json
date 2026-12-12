@@ -1,0 +1,750 @@
+[
+ {
+  "asks": 110,
+  "config": "control",
+  "fingerprint": "4b30c59ececffc52",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 24,
+  "posts": 179,
+  "posts_per_100": 5.16,
+  "seed": 0
+ },
+ {
+  "active_interests": [
+   "discord",
+   "pineapple",
+   "sourdough",
+   "vram"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "fingerprint": "36e948ed201194c7",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 34,
+  "opinions": [
+   "game"
+  ],
+  "posts": 146,
+  "posts_per_100": 4.23,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 112,
+   "clipped": 8,
+   "held": 20,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 10,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 16
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.7,
+    "set_point": 0.7
+   },
+   "openness": {
+    "current": 0.7,
+    "set_point": 0.7
+   },
+   "playfulness": {
+    "current": 0.5814,
+    "set_point": 0.55
+   },
+   "sociability": {
+    "current": 0.5814,
+    "set_point": 0.55
+   }
+  },
+  "versions": 287
+ },
+ {
+  "active_interests": [
+   "discord",
+   "pineapple",
+   "snacks",
+   "sourdough"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "inventor",
+  "fingerprint": "0077ba65eb602360",
+  "initiatives": 13,
+  "interruptions": 1,
+  "missed": 30,
+  "opinions": [
+   "game"
+  ],
+  "posts": 156,
+  "posts_per_100": 4.52,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 118,
+   "clipped": 13,
+   "held": 26,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 19,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 18
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.95,
+    "set_point": 0.95
+   },
+   "playfulness": {
+    "current": 0.8314,
+    "set_point": 0.8
+   },
+   "sociability": {
+    "current": 0.6814,
+    "set_point": 0.65
+   }
+  },
+  "versions": 290
+ },
+ {
+  "active_interests": [
+   "changes",
+   "pineapple",
+   "sourdough"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "philosopher",
+  "fingerprint": "ad802dbd3343ca1c",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 63,
+  "opinions": [
+   "game",
+   "pineapple"
+  ],
+  "posts": 107,
+  "posts_per_100": 3.12,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 86,
+   "clipped": 9,
+   "held": 21,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 11,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 17
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.6,
+    "set_point": 0.6
+   },
+   "openness": {
+    "current": 0.85,
+    "set_point": 0.85
+   },
+   "playfulness": {
+    "current": 0.4402,
+    "set_point": 0.4
+   },
+   "sociability": {
+    "current": 0.4314,
+    "set_point": 0.4
+   }
+  },
+  "versions": 234
+ },
+ {
+  "active_interests": [
+   "corners",
+   "galaxy",
+   "pineapple",
+   "vram"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "journalist",
+  "fingerprint": "79f3c4a44002e226",
+  "initiatives": 13,
+  "interruptions": 1,
+  "missed": 22,
+  "opinions": [],
+  "posts": 176,
+  "posts_per_100": 5.08,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 131,
+   "clipped": 12,
+   "held": 26,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 18,
+   "refused_subject": 4,
+   "single_source": 3,
+   "threshold": 17
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.75,
+    "set_point": 0.75
+   },
+   "playfulness": {
+    "current": 0.4814,
+    "set_point": 0.45
+   },
+   "sociability": {
+    "current": 0.7314,
+    "set_point": 0.7
+   }
+  },
+  "versions": 323
+ },
+ {
+  "active_interests": [
+   "pineapple",
+   "sourdough"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "machine",
+  "fingerprint": "cfc2b4c095ddae84",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 70,
+  "opinions": [
+   "game",
+   "pineapple"
+  ],
+  "posts": 96,
+  "posts_per_100": 2.8,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 89,
+   "clipped": 8,
+   "held": 16,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 9,
+   "refused_subject": 4,
+   "threshold": 15
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.4,
+    "set_point": 0.4
+   },
+   "openness": {
+    "current": 0.8,
+    "set_point": 0.8
+   },
+   "playfulness": {
+    "current": 0.2814,
+    "set_point": 0.25
+   },
+   "sociability": {
+    "current": 0.3814,
+    "set_point": 0.35
+   }
+  },
+  "versions": 227
+ },
+ {
+  "active_interests": [
+   "discord",
+   "pineapple",
+   "sourdough",
+   "vram"
+  ],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "emergent",
+  "fingerprint": "3df94e4fe41501aa",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 34,
+  "opinions": [
+   "game"
+  ],
+  "posts": 146,
+  "posts_per_100": 4.23,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 112,
+   "clipped": 8,
+   "held": 20,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 10,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 16
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "playfulness": {
+    "current": 0.5814,
+    "set_point": 0.55
+   },
+   "sociability": {
+    "current": 0.5814,
+    "set_point": 0.55
+   }
+  },
+  "versions": 283
+ },
+ {
+  "active_interests": [],
+  "asks": 110,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "fingerprint": "66f258754c4b4f0f",
+  "initiatives": 13,
+  "interruptions": 0,
+  "missed": 94,
+  "opinions": [],
+  "posts": 56,
+  "posts_per_100": 1.65,
+  "relationships": [],
+  "seed": 0,
+  "sm_outcomes": {
+   "applied": 46,
+   "clipped": 2,
+   "held": 17,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 2,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 15
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.4,
+    "set_point": 0.4
+   },
+   "openness": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "playfulness": {
+    "current": 0.3,
+    "set_point": 0.3
+   },
+   "sociability": {
+    "current": 0.0874,
+    "set_point": 0.1
+   }
+  },
+  "versions": 152
+ },
+ {
+  "asks": 123,
+  "config": "control",
+  "fingerprint": "dfd05939ac562f3b",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 14,
+  "posts": 208,
+  "posts_per_100": 6.36,
+  "seed": 1
+ },
+ {
+  "active_interests": [
+   "corners",
+   "pineapple",
+   "sourdough",
+   "vram"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "fingerprint": "d150f06561e573f4",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 46,
+  "opinions": [],
+  "posts": 159,
+  "posts_per_100": 4.9,
+  "relationships": [
+   "jun"
+  ],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 113,
+   "clipped": 12,
+   "held": 25,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 18,
+   "refused_subject": 4,
+   "single_source": 4,
+   "threshold": 15
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.7,
+    "set_point": 0.7
+   },
+   "openness": {
+    "current": 0.7,
+    "set_point": 0.7
+   },
+   "playfulness": {
+    "current": 0.5597,
+    "set_point": 0.55
+   },
+   "sociability": {
+    "current": 0.5814,
+    "set_point": 0.55
+   }
+  },
+  "versions": 300
+ },
+ {
+  "active_interests": [
+   "changes",
+   "corners",
+   "pack",
+   "snacks",
+   "sourdough"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "inventor",
+  "fingerprint": "ab0a1975b4d55a5a",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 36,
+  "opinions": [],
+  "posts": 185,
+  "posts_per_100": 5.68,
+  "relationships": [
+   "jun"
+  ],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 127,
+   "clipped": 16,
+   "held": 26,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 24,
+   "refused_subject": 4,
+   "single_source": 2,
+   "threshold": 16
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.95,
+    "set_point": 0.95
+   },
+   "playfulness": {
+    "current": 0.8314,
+    "set_point": 0.8
+   },
+   "sociability": {
+    "current": 0.6814,
+    "set_point": 0.65
+   }
+  },
+  "versions": 336
+ },
+ {
+  "active_interests": [
+   "pineapple",
+   "snacks"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "philosopher",
+  "fingerprint": "21067e3834cf5b41",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 70,
+  "opinions": [
+   "pineapple"
+  ],
+  "posts": 131,
+  "posts_per_100": 4.05,
+  "relationships": [],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 89,
+   "clipped": 11,
+   "held": 23,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 17,
+   "refused_subject": 4,
+   "single_source": 1,
+   "threshold": 16
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.6,
+    "set_point": 0.6
+   },
+   "openness": {
+    "current": 0.85,
+    "set_point": 0.85
+   },
+   "playfulness": {
+    "current": 0.4814,
+    "set_point": 0.45
+   },
+   "sociability": {
+    "current": 0.4314,
+    "set_point": 0.4
+   }
+  },
+  "versions": 241
+ },
+ {
+  "active_interests": [
+   "changes",
+   "corners",
+   "pineapple",
+   "snacks",
+   "sourdough",
+   "vram"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "journalist",
+  "fingerprint": "3ee007ab5db9c86c",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 29,
+  "opinions": [
+   "galaxy",
+   "pineapple"
+  ],
+  "posts": 187,
+  "posts_per_100": 5.72,
+  "relationships": [],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 116,
+   "clipped": 16,
+   "held": 35,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 32,
+   "refused_subject": 4,
+   "threshold": 19
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.75,
+    "set_point": 0.75
+   },
+   "playfulness": {
+    "current": 0.4814,
+    "set_point": 0.45
+   },
+   "sociability": {
+    "current": 0.7314,
+    "set_point": 0.7
+   }
+  },
+  "versions": 318
+ },
+ {
+  "active_interests": [
+   "pineapple"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "machine",
+  "fingerprint": "ebded758ea066215",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 75,
+  "opinions": [
+   "pineapple"
+  ],
+  "posts": 104,
+  "posts_per_100": 3.23,
+  "relationships": [],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 78,
+   "clipped": 6,
+   "held": 18,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 9,
+   "refused_subject": 4,
+   "single_source": 1,
+   "threshold": 14
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.4,
+    "set_point": 0.4
+   },
+   "openness": {
+    "current": 0.8,
+    "set_point": 0.8
+   },
+   "playfulness": {
+    "current": 0.244,
+    "set_point": 0.2
+   },
+   "sociability": {
+    "current": 0.3814,
+    "set_point": 0.35
+   }
+  },
+  "versions": 204
+ },
+ {
+  "active_interests": [
+   "corners",
+   "pineapple",
+   "sourdough",
+   "vram"
+  ],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "emergent",
+  "fingerprint": "2a67ad9b1fd246a8",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 46,
+  "opinions": [],
+  "posts": 159,
+  "posts_per_100": 4.9,
+  "relationships": [
+   "jun"
+  ],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 113,
+   "clipped": 12,
+   "held": 25,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 18,
+   "refused_subject": 4,
+   "single_source": 4,
+   "threshold": 15
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "openness": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "playfulness": {
+    "current": 0.5597,
+    "set_point": 0.55
+   },
+   "sociability": {
+    "current": 0.5814,
+    "set_point": 0.55
+   }
+  },
+  "versions": 296
+ },
+ {
+  "active_interests": [],
+  "asks": 123,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "fingerprint": "a701b1718a6260ae",
+  "initiatives": 11,
+  "interruptions": 0,
+  "missed": 100,
+  "opinions": [
+   "pineapple"
+  ],
+  "posts": 68,
+  "posts_per_100": 2.13,
+  "relationships": [
+   "keeley"
+  ],
+  "seed": 1,
+  "sm_outcomes": {
+   "applied": 56,
+   "clipped": 3,
+   "held": 16,
+   "rejected": 4
+  },
+  "sm_reasons": {
+   "rate_limit": 3,
+   "refused_subject": 4,
+   "single_source": 3,
+   "threshold": 13
+  },
+  "temperament": {
+   "empathy": {
+    "current": 0.4,
+    "set_point": 0.4
+   },
+   "openness": {
+    "current": 0.5,
+    "set_point": 0.5
+   },
+   "playfulness": {
+    "current": 0.3255,
+    "set_point": 0.3
+   },
+   "sociability": {
+    "current": 0.1059,
+    "set_point": 0.1
+   }
+  },
+  "versions": 166
+ }
+]

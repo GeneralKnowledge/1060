@@ -69,13 +69,20 @@ def main():
     ap.add_argument("--widths", default="8,16")
     ap.add_argument("--agent-ctx", type=int, default=2048)
     ap.add_argument("--gen", type=int, default=96)
+    ap.add_argument("--prompt-set", default="autotune", choices=["autotune", "multi"],
+                    help="multi = multi_bench.py's 4 prompts (the mixed-width agent correctness bench)")
+    ap.add_argument("--repeat", action="store_true", help="run every width twice: the two runs must be identical (state check)")
     a = ap.parse_args()
     widths = [int(x) for x in a.widths.split(",")]
     a.agents = max(widths)
     meta = serve.gguf_meta(a.model)
     tok = serve.Tokenizer(meta)
-    langs = list(PROMPTS)
-    prompts = [tok.encode(serve.render_fallback([{"role": "user", "content": PROMPTS[l]}], enable_thinking=False)) for l in langs]
+    P = PROMPTS
+    if a.prompt_set == "multi":
+        import multi_bench
+        P = {f"m{i}": t for i, t in enumerate(multi_bench.PROMPTS)}
+    langs = list(P)
+    prompts = [tok.encode(serve.render_fallback([{"role": "user", "content": P[l]}], enable_thinking=False)) for l in langs]
     print(f"prompts {langs}: {[len(p) for p in prompts]} tokens; widths {widths}; {a.gen} tokens each", flush=True)
     os.environ.setdefault("BONSAI_AGENT_PICK_MS", "5000")
     E = Wide(a)
@@ -84,8 +91,20 @@ def main():
         ids, c = E.gen_all({0: p}, a.gen)
         ref.append(ids[0]); rc.append(c[0])
     bad = 0
+    # alone again: the engine must reproduce its own reference (anything else = state carried between runs)
+    for pi, p in enumerate(prompts):
+        ids, _ = E.gen_all({1 % a.agents: p}, a.gen)
+        if ids[1 % a.agents] != ref[pi]:
+            k = next((j for j in range(min(len(ids[1 % a.agents]), len(ref[pi]))) if ids[1 % a.agents][j] != ref[pi][j]), None)
+            print(f"STATE prompt {langs[pi]}: alone on agent {1 % a.agents} differs from alone on agent 0 at token {k}", flush=True); bad += 1
+    print(f"STATE alone on another agent slot: {'all identical' if not bad else 'DIFFERENT'}", flush=True)
     for N in widths:
         got, gc = E.gen_all({i: prompts[i % len(prompts)] for i in range(N)}, a.gen)
+        if a.repeat:
+            got2, _ = E.gen_all({i: prompts[i % len(prompts)] for i in range(N)}, a.gen)
+            same = all(got2[i] == got[i] for i in range(N))
+            print(f"STATE width {N} run twice: {'identical' if same else 'DIFFERENT'}", flush=True)
+            bad += not same
         res = [0, 0, 0]
         for i in range(N):
             pi = i % len(prompts)
@@ -99,7 +118,12 @@ def main():
             tie = sc.tie_report(f"width {N}, agent {i} ({langs[pi]}) at token {k}", rc[pi][k], gc[i][k],
                                 la="alone", lb=f"{N} agents")
             res[1 if tie else 2] += 1
-            print(f"SPLIT width {N} agent {i} {langs[pi]}@{k}: alone {r[k]} vs {g[k]}: {'near-tie' if tie else 'GENUINE'}", flush=True)
+            # numeric vs state: arithmetic-order effects move logits by hundredths; a wrong state moves them by much more
+            ca, cb = rc[pi][k], gc[i][k]
+            common = [t for t in sorted(ca, key=lambda t: -ca[t])[:16] if t in cb]
+            dmax = max(abs(ca[t] - cb[t]) for t in common) if common else float("inf")
+            kind = "near-tie" if tie else ("GENUINE (numeric: logits within 0.5)" if dmax < 0.5 else "GENUINE (STATE SUSPECT: logits differ by %.2f)" % dmax)
+            print(f"SPLIT width {N} agent {i} {langs[pi]}@{k}: alone {r[k]} vs {g[k]}: {kind}", flush=True)
         print(f"SPLIT SUMMARY {N}: {res[0]} exact agents, {res[1]} near-tie, {res[2]} genuine", flush=True)
         bad += res[2]
     E.quit()

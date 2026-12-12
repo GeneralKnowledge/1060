@@ -355,7 +355,7 @@ typedef struct {
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
     u32 spills;           // LDL / STL instructions in the code (register spills; see mod_load)
 } kern_t;
-typedef struct { kern_t k[256]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
+typedef struct { kern_t k[512]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
     for (int i = 0; i < m->n; i++) if (!strcmp(m->k[i].name, name)) return &m->k[i];

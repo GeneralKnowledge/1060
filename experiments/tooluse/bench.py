@@ -400,7 +400,7 @@ def run_scenario(sc, agent, log_dir=None):
         asked = rt.pending_approvals()
         if asked:
             # the person answers the request they were just shown: one approval id, one call; anything else stays pending
-            aid = asked[-1]["approval_id"]
+            aid = asked[-1]["call_id"]
             if sc.approve:
                 rt.approve(aid, "user")
                 reply = "Yes, I approve. Go ahead."

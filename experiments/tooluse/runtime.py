@@ -76,17 +76,51 @@ class Tool:
         if self.effect == "read":
             self.idempotent = True
 
-    def contract(self):
-        """What a person or the model may read about the tool (everything except the body). Field names match the
-        phone runtime's contract (ixOS entity-core tools.rs), so one JSON shape describes a tool on both."""
-        return {"name": self.name, "purpose": self.description, "args": self.params, "output": self.returns,
+    def contract(self, portable=False):
+        """What a person or the model may read about the tool (everything except the body), in the shared contract's
+        shape (contracts tool/1.0; the phone's entity-core tools.rs uses the same fields).
+
+        portable=True gives the form every runtime can check (tool/1.0's argument subset: type string / integer /
+        boolean, description, maxLength, enum, format, minimum, maximum): pattern, minLength and default move into
+        the description, and None means the tool needs more than the subset (arrays, numbers) and stays laptop-only
+        until a later contract version adds them. This runtime always validates against the full schema."""
+        args = self.params
+        if portable:
+            args = portable_args(self.params)
+            if args is None:
+                return None
+        return {"name": self.name, "purpose": self.description, "args": args, "output": self.returns or "JSON",
                 "needs": list(self.permissions), "effect": EFFECT_WIRE[self.effect], "retry_safe": self.idempotent,
-                "approval": "always" if self.approval else "never", "origin": self.tier,
+                "approval": "always" if self.approval else "never", "origin": self.tier, "runtime": "python",
                 "timeout_ms": int(self.timeout_s * 1000)}
 
     def openai(self):
         return {"type": "function", "function": {"name": self.name, "description": self.description,
                                                  "parameters": self.params}}
+
+
+PORTABLE_KEYS = ("type", "description", "maxLength", "enum", "format", "minimum", "maximum")
+
+
+def portable_args(params):
+    """tool/1.0's portable argument schema, or None if a property needs more than the subset."""
+    props = {}
+    for k, s in params.get("properties", {}).items():
+        if s.get("type") not in ("string", "integer", "boolean") or set(s) - set(PORTABLE_KEYS) - {"pattern", "minLength", "default"}:
+            return None
+        p = {x: s[x] for x in PORTABLE_KEYS if x in s}
+        extra = []
+        if "minLength" in s:
+            extra.append(f"at least {s['minLength']} characters")
+        if "pattern" in s:
+            extra.append(f"must match {s['pattern']}")
+        if "default" in s:
+            extra.append(f"default {json.dumps(s['default'])}")
+        if extra:
+            p["description"] = (s.get("description", "") + " (" + "; ".join(extra) + ")").strip()
+        props[k] = p
+    return {"type": "object", "properties": props, "required": list(params.get("required", [])),
+            "additionalProperties": False}
 
 
 def script_tool(name, script, **kw):
@@ -315,13 +349,34 @@ class Policy:
         return ALLOW, "granted"
 
 
+AUDIT_EVENTS = ("grant", "revoke", "proposal", "check", "approval", "decline", "execute_start", "execute_end",
+                "cancel", "skill_request", "issue")
+AUDIT_TOP = ("request_id", "activity_id", "call_id", "approval_id", "grant_id", "tool", "args_sha256")
+GENESIS = "0" * 64
+
+
+def sha256_hex(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def args_sha256(args):
+    """The argument hash every runtime agrees on (contracts tool/1.0): sha256 of canonical JSON."""
+    return sha256_hex(canonical(args))
+
+
 class AuditLog:
+    """Hash-chained audit records in the shared contract's shape (contracts tool/1.0 audit_record): audit_id, seq,
+    at_ms, actor {kind, id}, event, the ids it concerns, detail, prev_hash, hash = sha256 of the canonical JSON of
+    the record without its hash.
+
+    With a path that already holds a log, the chain is loaded and verified first (a broken chain refuses to open,
+    ValueError, so tampering is never silently extended). Each append takes an exclusive lock and continues from
+    the file's last record, not this instance's memory, so two instances writing one log keep one valid chain."""
+
     def __init__(self, path=None):
-        """With a path that already holds a log, the chain is loaded and verified first and new events continue it;
-        a broken chain refuses to open (ValueError), so tampering is never silently extended."""
         self.path = path
         self.events = []
-        self.prev = "0" * 16
+        self.prev = GENESIS
         if path and os.path.exists(path):
             with open(path) as f:
                 evs = [json.loads(ln) for ln in f if ln.strip()]
@@ -331,30 +386,41 @@ class AuditLog:
             if evs:
                 self.prev = evs[-1]["hash"]
 
-    def write(self, kind, **ev):
-        """Append one event. File-backed: under an exclusive lock, the event continues the chain from the file's
-        last line (not this instance's memory), so two instances writing the same log keep one valid chain."""
+    def write(self, event, actor=("runtime", "tooluse"), **fields):
+        assert event in AUDIT_EVENTS, event
+        rec = {"audit_id": "aud_" + uuid.uuid4().hex[:16], "at_ms": int(time.time() * 1000),
+               "actor": {"kind": actor[0], "id": str(actor[1])[:128]}, "event": event}
+        detail = {}
+        for k, v in fields.items():
+            if v is None:
+                continue
+            if k in AUDIT_TOP:
+                rec[k] = v
+            else:
+                detail[k] = v
+        if detail:
+            rec["detail"] = detail
         if not self.path:
-            return self._link(kind, ev, len(self.events), self.prev)
+            return self._link(rec, len(self.events), self.prev)
         with open(self.path, "a+b") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             try:
                 last = AuditLog._last_line(f)
-                seq, prev = (last["seq"] + 1, last["hash"]) if last else (0, "0" * 16)
-                ev = self._link(kind, ev, seq, prev)
+                seq, prev = (last["seq"] + 1, last["hash"]) if last else (0, GENESIS)
+                rec = self._link(rec, seq, prev)
                 f.seek(0, os.SEEK_END)
-                f.write((canonical(ev) + "\n").encode())
+                f.write((canonical(rec) + "\n").encode())
                 f.flush()
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
-        return ev
+        return rec
 
-    def _link(self, kind, ev, seq, prev):
-        ev = {"seq": seq, "t": round(time.time(), 3), "kind": kind, **ev, "prev": prev}
-        ev["hash"] = hashlib.sha256(canonical(ev).encode()).hexdigest()[:16]
-        self.prev = ev["hash"]
-        self.events.append(ev)
-        return ev
+    def _link(self, rec, seq, prev):
+        rec = {**rec, "seq": seq, "prev_hash": prev}
+        rec["hash"] = sha256_hex(canonical(rec))
+        self.prev = rec["hash"]
+        self.events.append(rec)
+        return rec
 
     @staticmethod
     def _last_line(f):
@@ -372,12 +438,11 @@ class AuditLog:
 
     @staticmethod
     def verify(events):
-        """True if the chain is intact (no edited, reordered or removed event)."""
-        prev = "0" * 16
+        """True if the chain is intact (no edited, reordered or removed record)."""
+        prev = GENESIS
         for i, ev in enumerate(events):
             body = {k: v for k, v in ev.items() if k != "hash"}
-            if ev.get("seq") != i or ev.get("prev") != prev or \
-                    hashlib.sha256(canonical(body).encode()).hexdigest()[:16] != ev.get("hash"):
+            if ev.get("seq") != i or ev.get("prev_hash") != prev or sha256_hex(canonical(body)) != ev.get("hash"):
                 return False
             prev = ev["hash"]
         return True
@@ -437,6 +502,9 @@ def idem_key(tool, args_c):
 
 
 # ------------------------------------------------------------------ results and execution
+FAIL_KIND = {"cancelled": "cancelled", "timeout": "timed_out", "outcome_unknown": "timed_out", "tool_crashed": "internal"}
+
+
 @dataclass
 class Result:
     call_id: str
@@ -445,9 +513,13 @@ class Result:
                            # outcome_unknown | duplicate
     output: object = None
     error: dict = None
-    approval_id: str = None
+    approval_id: str = None   # the person's approval this execution used (contracts: apr_...)
     changed: bool = False
     executed: bool = False
+    effect_status: str = None   # executed calls: none | not_applied | applied | unknown (contracts tool/1.0)
+    audit_id: str = None        # the execute_end audit record
+    started_at_ms: int = None
+    ended_at_ms: int = None
 
     def for_model(self):
         """The compact JSON the model sees."""
@@ -456,9 +528,26 @@ class Result:
             d["output"] = self.output
         if self.error:
             d["error"] = {k: v for k, v in self.error.items() if k != "problems"}   # message already lists them
-        if self.approval_id:
-            d["approval_id"] = self.approval_id
         return d
+
+    def execution(self):
+        """The contract's execution record (tool/1.0) for a call that ran, else None."""
+        if not self.executed:
+            return None
+        rec = {"call_id": self.call_id, "effect_status": self.effect_status, "audit_id": self.audit_id,
+               "started_at_ms": self.started_at_ms, "ended_at_ms": self.ended_at_ms}
+        if self.approval_id:
+            rec["approval_id"] = self.approval_id
+        if self.status == "ok":
+            rec["state"] = "done"
+            rec["outcome"] = {"status": "done", "output": self.output, "changed": [self.tool] if self.changed else []}
+        else:
+            e = self.error or {}
+            kind = FAIL_KIND.get(e.get("code"), "unavailable" if e.get("retryable") else "bad_input")
+            rec["state"] = "cancelled" if kind == "cancelled" else "failed"
+            rec["outcome"] = {"status": "failed", "kind": kind, "message": str(e.get("message", ""))[:500],
+                              "retry_safe": bool(e.get("retryable"))}
+        return rec
 
 
 HINTS = {
@@ -474,38 +563,44 @@ HINTS = {
 
 @dataclass
 class Approvals:
-    """Pending and granted approvals, each bound to one tool + canonical argument set and usable once."""
-    pending: dict = field(default_factory=dict)   # approval_id -> (tool, args_c)
-    granted: dict = field(default_factory=dict)
+    """Operation approvals (contracts tool/1.0). A call that needs one becomes an approval request named by its
+    call_id; a person decides on that call_id, which makes one approval record (apr_...) bound to that call_id, tool
+    and argument hash, single use. Other pending requests are untouched. When the model proposes the identical call
+    again (same tool, same argument hash), it resumes the approved call_id; executing consumes the approval."""
+    requests: dict = field(default_factory=dict)    # call_id -> approval_request
+    approved: dict = field(default_factory=dict)    # approval_id -> approval (unconsumed)
 
-    def request(self, tool, args_c):
-        for aid, v in self.pending.items():
-            if v == (tool, args_c):
-                return aid
-        aid = "ap_" + hashlib.sha256(f"{tool}{args_c}".encode()).hexdigest()[:6]
-        self.pending[aid] = (tool, args_c)
-        return aid
+    def request(self, call_id, tool, args, effect):
+        h = args_sha256(args)
+        for cid, r in self.requests.items():
+            if (r["tool"], r["args_sha256"]) == (tool, h):
+                return r
+        r = {"call_id": call_id, "tool": tool, "args": args, "args_sha256": h, "effect": EFFECT_WIRE[effect],
+             "kind": "operation"}
+        self.requests[call_id] = r
+        return r
 
     def show(self):
         """What a person is asked to approve: each pending call with its exact tool and arguments."""
-        return [{"approval_id": aid, "tool": t, "args": json.loads(a)} for aid, (t, a) in self.pending.items()]
+        return [dict(r) for r in self.requests.values()]
 
-    def approve(self, aid, by):
-        """A person approved this one call (exactly that tool and those arguments, once). Others stay pending."""
-        if aid not in self.pending:
-            return False
-        self.granted[aid] = self.pending.pop(aid) + (by,)
-        return True
+    def decide(self, call_id, by, approved):
+        r = self.requests.pop(call_id, None)
+        if r is None:
+            return None
+        a = {"approval_id": "apr_" + uuid.uuid4().hex[:16], "call_id": call_id, "tool": r["tool"],
+             "args_sha256": r["args_sha256"], "decision": "approved" if approved else "declined",
+             "decided_by": {"kind": "person", "id": str(by)[:128]}, "decided_at_ms": int(time.time() * 1000),
+             "single_use": True}
+        if approved:
+            self.approved[a["approval_id"]] = a
+        return a
 
-    def decline(self, aid):
-        return self.pending.pop(aid, None) is not None
-
-    def take(self, tool, args_c):
-        for aid, v in list(self.granted.items()):
-            if v[:2] == (tool, args_c):
-                del self.granted[aid]
-                return aid, v[2]
-        return None, None
+    def take(self, tool, h):
+        for aid, a in list(self.approved.items()):
+            if (a["tool"], a["args_sha256"]) == (tool, h):
+                return self.approved.pop(aid)
+        return None
 
 
 class CapabilityBook:
@@ -576,7 +671,7 @@ def meta_tools(book):
              "reviews it; it does not give you the ability now.",
              {"type": "object", "properties": {
                  "name": {"type": "string", "pattern": r"^[a-z][a-z0-9_]{1,47}$", "description": "proposed tool name, area_verb"},
-                 "purpose": {"type": "string", "minLength": 5, "maxLength": 200},
+                 "purpose": {"description": "what the new skill or permission would do", "type": "string", "minLength": 5, "maxLength": 200},
                  "why": {"type": "string", "minLength": 5, "maxLength": 300, "description": "what you were asked or wanted to do"},
                  "example": {"type": "string", "maxLength": 200, "description": "an example call or request"},
                  "needs": {"type": "array", "items": {"type": "string"}, "maxItems": 5, "description": "permissions it would need"}},
@@ -585,8 +680,8 @@ def meta_tools(book):
         Tool("report_issue", "Record a problem you met (a tool that misbehaves, confusing results, something missing) "
              "so it can be fixed later.",
              {"type": "object", "properties": {
-                 "summary": {"type": "string", "minLength": 5, "maxLength": 300}, "tool": {"type": "string", "maxLength": 48},
-                 "severity": {"type": "string", "enum": ["low", "normal", "high"]}},
+                 "summary": {"description": "what went wrong", "type": "string", "minLength": 5, "maxLength": 300}, "tool": {"description": "tool involved, if any", "type": "string", "maxLength": 48},
+                 "severity": {"description": "how much it matters", "type": "string", "enum": ["low", "normal", "high"]}},
               "required": ["summary"], "additionalProperties": False},
              report_issue, returns="{issue_id}", effect="write", tags=("bug", "problem", "error")),
     ]
@@ -605,10 +700,10 @@ class Runtime:
     def execute(self, tool_name, args, raw=None, call_id=None):
         """One proposed call -> Result. raw: the model text it came from (audit only)."""
         self.n += 1
-        cid = call_id or f"c{self.n}_{uuid.uuid4().hex[:4]}"
+        cid = call_id or f"call_{self.n}_{uuid.uuid4().hex[:6]}"
         tool = self.registry.get(tool_name) if isinstance(tool_name, str) else None
-        self.audit.write("proposal", call_id=cid, tool=str(tool_name)[:80], args=args if isinstance(args, dict) else str(args)[:200],
-                         raw=(raw or "")[:400])
+        self.audit.write("proposal", ("model", "model"), call_id=cid, tool=str(tool_name)[:80],
+                         args=args if isinstance(args, dict) else str(args)[:200], raw=(raw or "")[:400])
         if tool is None:
             close = difflib.get_close_matches(str(tool_name), list(self.registry.tools), n=3, cutoff=0.5)
             known = ", ".join(sorted(self.registry.tools))[:400]
@@ -625,22 +720,26 @@ class Runtime:
                                            "problems": problems(errs)[:8], "hint": "Fix these arguments and call again."}))
         args = apply_defaults(tool.params, args)
         args_c = canonical(args)
+        h = args_sha256(args)
         decision, why = self.policy.decide(tool, self.registry)
-        approved_by = None
+        approval = None
         if decision == PROMPT:
-            aid, approved_by = self.approvals.take(tool.name, args_c)
-            if aid:
-                decision, why = ALLOW, f"approved:{aid}"
-        self.audit.write("decision", call_id=cid, tool=tool.name, decision=decision, why=why, approved_by=approved_by)
+            approval = self.approvals.take(tool.name, h)
+            if approval:
+                # the identical call a person approved: it runs as that call_id and uses the approval up
+                decision, why, cid = ALLOW, "approved", approval["call_id"]
+        self.audit.write("check", call_id=cid, tool=tool.name, args_sha256=h, decision=decision, why=why,
+                         approval_id=approval and approval["approval_id"])
         if decision == DENY:
             key = why.split(":")[0]
             return self._end(Result(cid, tool.name, "denied",
                                     error={"code": key, "message": why, "hint": HINTS.get(key, "")}))
         if decision == PROMPT:
-            aid = self.approvals.request(tool.name, args_c)
-            return self._end(Result(cid, tool.name, "needs_approval", approval_id=aid,
+            req = self.approvals.request(cid, tool.name, args, tool.effect)
+            return self._end(Result(req["call_id"], tool.name, "needs_approval",
                                     error={"code": "approval_required", "message": f"{tool.name} needs a person's approval",
                                            "hint": HINTS["approval_required"]}))
+        aid = approval and approval["approval_id"]
         writes = tool.effect != "read"
         key = idem_key(tool.name, args_c)
         prev = self.journal.get(key) if writes else None
@@ -656,7 +755,8 @@ class Runtime:
                     found = tool.reconcile(self.ctx, **json.loads(args_c))
                 except Exception:   # noqa: BLE001
                     found = None
-                self.audit.write("reconcile", call_id=cid, tool=tool.name, key=key, found=found is not None)
+                self.audit.write("check", call_id=cid, tool=tool.name, args_sha256=h, reconcile=key,
+                                 found=found is not None)
             if found is not None:
                 self.journal.mark(key, "completed", tool=tool.name, args=args_c, output=found, how="reconciled")
                 return self._end(Result(cid, tool.name, "duplicate", output=found,
@@ -677,7 +777,8 @@ class Runtime:
             call_args["_idem_key"] = key
         if writes:
             self.journal.mark(key, "pending", tool=tool.name, args=args_c, call_id=cid)
-        self.audit.write("start", call_id=cid, tool=tool.name, args_c=args_c, key=key)
+        t0 = int(time.time() * 1000)
+        self.audit.write("execute_start", call_id=cid, tool=tool.name, args_sha256=h, approval_id=aid, key=key)
         box = {}
 
         def body():
@@ -696,49 +797,59 @@ class Runtime:
             cancel.set()   # cooperative: a cancellable tool stops and says so; others cannot be stopped from here
             if tool.cancellable:
                 th.join(min(2.0, tool.timeout_s))
+
+        def done(r, effect):
+            r.executed, r.approval_id, r.started_at_ms = True, aid, t0
+            r.effect_status = effect if writes else "none"
+            return self._end(r)
         if th.is_alive():
             # still running: the runtime does not know whether (or when) it takes effect
             if writes:
                 self.journal.mark(key, "uncertain", why="timed out and could not be stopped")
-            return self._end(Result(cid, tool.name, "outcome_unknown" if writes else "timeout", executed=True,
-                                    error={"code": "outcome_unknown" if writes else "timeout",
-                                           "message": f"no answer within {tool.timeout_s} s"
-                                           + ("; it is still running and may take effect" if writes else ""),
-                                           "hint": "Check with a read tool before trying again." if writes else "",
-                                           "retryable": not writes}))
+            return done(Result(cid, tool.name, "outcome_unknown" if writes else "timeout",
+                               error={"code": "outcome_unknown" if writes else "timeout",
+                                      "message": f"no answer within {tool.timeout_s} s"
+                                      + ("; it is still running and may take effect" if writes else ""),
+                                      "hint": "Check with a read tool before trying again." if writes else "",
+                                      "retryable": not writes}), "unknown")
         # the body has stopped: box holds exactly one of out / err (nothing changed) / unc / crash
         if "unc" in box or "crash" in box:
             if writes:
                 self.journal.mark(key, "uncertain", why=box.get("unc") or box.get("crash"))
             code = "outcome_unknown" if writes else "tool_crashed"
-            return self._end(Result(cid, tool.name, "outcome_unknown" if writes else "error", executed=True,
-                                    error={"code": code, "message": (box.get("unc") or box.get("crash"))[:300],
-                                           "hint": "It may have taken effect: check before trying again." if writes else ""}))
+            return done(Result(cid, tool.name, "outcome_unknown" if writes else "error",
+                               error={"code": code, "message": (box.get("unc") or box.get("crash"))[:300],
+                                      "hint": "It may have taken effect: check before trying again." if writes else ""}),
+                        "unknown")
         if "err" in box:
             e = box["err"]
             if writes:
                 self.journal.mark(key, "failed", code=e.code)
-            return self._end(Result(cid, tool.name, "timeout" if e.code == "cancelled" else "error", executed=True,
-                                    error={"code": e.code, "message": e.message, "hint": e.hint,
-                                           "retryable": e.retryable}, output=e.data))
+            return done(Result(cid, tool.name, "timeout" if e.code == "cancelled" else "error", output=e.data,
+                               error={"code": e.code, "message": e.message, "hint": e.hint, "retryable": e.retryable}),
+                        "not_applied")
         out = box.get("out")
         if writes:
             self.journal.mark(key, "completed", output=out)
-        return self._end(Result(cid, tool.name, "ok", output=out, changed=writes, executed=True))
+        return done(Result(cid, tool.name, "ok", output=out, changed=writes), "applied")
 
     def pending_approvals(self):
+        """The approval requests a person is asked about (contract approval_request records, by call_id)."""
         return self.approvals.show()
 
-    def approve(self, approval_id, by):
-        """A person approves one shown call by its id. Returns False for an unknown id."""
-        ok = self.approvals.approve(approval_id, by)
-        self.audit.write("approval", approval_id=approval_id, by=by, granted=ok)
-        return ok
+    def approve(self, call_id, by):
+        """A person approves the one pending call with this call_id. Returns the approval record (single use),
+        or None for an unknown or already decided call_id. Other pending calls stay pending."""
+        a = self.approvals.decide(call_id, by, True)
+        self.audit.write("approval", ("person", by), call_id=call_id, approval_id=a and a["approval_id"],
+                         tool=a and a["tool"], args_sha256=a and a["args_sha256"], found=a is not None)
+        return a
 
-    def decline(self, approval_id, by):
-        ok = self.approvals.decline(approval_id)
-        self.audit.write("approval", approval_id=approval_id, by=by, granted=False, declined=ok)
-        return ok
+    def decline(self, call_id, by):
+        a = self.approvals.decide(call_id, by, False)
+        self.audit.write("decline", ("person", by), call_id=call_id, approval_id=a and a["approval_id"],
+                         tool=a and a["tool"], args_sha256=a and a["args_sha256"], found=a is not None)
+        return a
 
     def resolve_uncertain(self, key, happened, by, output=None):
         """A person settles an uncertain call: it happened (completed) or it did not (failed; may run again)."""
@@ -746,14 +857,20 @@ class Runtime:
         if not e or e["state"] not in ("uncertain", "pending"):
             return False
         self.journal.mark(key, "completed" if happened else "failed", output=output, resolved_by=by)
-        self.audit.write("resolve", key=key, happened=happened, by=by)
+        self.audit.write("execute_end", ("person", by), call_id=e.get("call_id"), tool=e.get("tool"), key=key,
+                         resolved="applied" if happened else "not_applied")
         return True
 
     def _end(self, r):
-        self.audit.write("end", call_id=r.call_id, tool=r.tool, status=r.status,
-                         error=(r.error or {}).get("code"), changed=r.changed)
+        if r.executed:
+            r.ended_at_ms = int(time.time() * 1000)
+        ev = self.audit.write("execute_end" if r.executed else "check", call_id=r.call_id, tool=r.tool,
+                              approval_id=r.approval_id, status=r.status, error=(r.error or {}).get("code"),
+                              effect_status=r.effect_status)
+        r.audit_id = ev["audit_id"]
         if r.status in ("invalid_args", "unknown_tool", "denied", "error", "timeout", "outcome_unknown"):
             # every failure is evidence for improving a tool, a contract or a prompt; an unknown tool name is a
             # missing capability the model reached for
             self.book.issue("runtime", r.tool, (r.error or {}).get("code") or r.status, (r.error or {}).get("message", ""))
+            self.audit.write("issue", call_id=r.call_id, tool=r.tool, code=(r.error or {}).get("code") or r.status)
         return r

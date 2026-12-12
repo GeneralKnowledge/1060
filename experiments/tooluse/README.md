@@ -27,8 +27,9 @@ library (`skills/`, first: chess).
 The model proposes; the runtime executes. Each proposed call goes: contract lookup (unknown tool -> error with
 `did_you_mean`) -> argument validation (never coerces; lists every problem with its path) -> permission
 (missing permission or read-only mode -> denied, with a hint not to work around it) -> approval (a tool marked
-for approval returns `needs_approval` with an `approval_id`; a person approves or declines that id, which covers
-exactly that tool + arguments, once, and leaves every other pending request waiting) -> journal check (below) ->
+for approval returns `needs_approval` for its `call_id`; a person approves or declines that call, which creates one
+approval record (`apr_...`) bound to that call_id, tool and argument hash, used once, and leaves every other pending
+request waiting; when the model repeats the identical call it runs as the approved call_id) -> journal check (below) ->
 execution (in-process with a timeout, or a script tool with fixed argv and JSON on stdin, so model text never
 reaches a shell) -> structured result (status, output, error code / message / hint / retryable) -> audit.
 
@@ -43,6 +44,13 @@ talk to services get a stable `_idem_key` per (tool, arguments) (script tools: `
 uncertain -> the tool's `reconcile` check (did this exact call take effect?) runs first, and with no reconcile the
 call is refused as `outcome_unknown` until a person settles it (`Runtime.resolve_uncertain`). This is
 deduplication and honest recovery, not exactly-once execution.
+
+**Shared contract** (tool/1.0, `experiments/contracts`, PR 40): audit records, approval requests, approvals and
+execution records (`Result.execution()`, with `effect_status` none / not_applied / applied / unknown) use the
+contract's shapes and ids (`call_`, `apr_`, `aud_`, sha256 of canonical JSON). `Tool.contract(portable=True)` is the
+form every runtime can check (pattern / minLength / default move into the description); 5 tools need arrays or
+numbers and stay laptop-only until a later version. `test_contracts.py` checks all of it (skipped without the
+contracts folder).
 
 **Audit log**: hash-chained; opening an existing log verifies the whole chain first (a broken chain refuses to
 open), and each append, under a file lock, continues from the file's last line, so two instances keep one chain.

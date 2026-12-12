@@ -60,8 +60,8 @@ class Governance(unittest.TestCase):
         t = Tool("ban", "ban", OBJ({"who": {"type": "string"}}, ["who"]), lambda c, who: n.append(who) or who,
                  effect="write", approval=True, permissions=("x",))
         rt = rt_for(t)
-        aid = rt.execute("ban", {"who": "a"}).approval_id
-        self.assertTrue(rt.approve(aid, "person"))
+        cid = rt.execute("ban", {"who": "a"}).call_id
+        self.assertTrue(rt.approve(cid, "person"))
         self.assertEqual(rt.execute("ban", {"who": "b"}).status, "needs_approval")   # other args: not approved
         self.assertEqual(rt.execute("ban", {"who": "a"}).status, "ok")
         self.assertEqual(rt.execute("ban", {"who": "a"}).status, "needs_approval")   # used up
@@ -72,22 +72,26 @@ class Governance(unittest.TestCase):
         t = Tool("ban", "ban", OBJ({"who": {"type": "string"}}, ["who"]), lambda c, who: n.append(who) or who,
                  effect="write", approval=True, permissions=("x",))
         rt = rt_for(t)
-        a = rt.execute("ban", {"who": "a"}).approval_id
-        b = rt.execute("ban", {"who": "b"}).approval_id
+        a = rt.execute("ban", {"who": "a"}).call_id
+        b = rt.execute("ban", {"who": "b"}).call_id
         self.assertNotEqual(a, b)
-        self.assertEqual(rt.execute("ban", {"who": "a"}).approval_id, a)   # asking again: same request
-        self.assertEqual([p["approval_id"] for p in rt.pending_approvals()], [a, b])
-        self.assertFalse(rt.approve("ap_nope", "person"))
-        self.assertTrue(rt.approve(b, "person"))
-        self.assertFalse(rt.approve(b, "person"))                          # an id is approved once
-        self.assertEqual([p["approval_id"] for p in rt.pending_approvals()], [a])   # a is still waiting
+        self.assertEqual(rt.execute("ban", {"who": "a"}).call_id, a)       # asking again: the same pending call
+        self.assertEqual([p["call_id"] for p in rt.pending_approvals()], [a, b])
+        self.assertIsNone(rt.approve("call_nope", "person"))
+        ap = rt.approve(b, "person")
+        self.assertEqual((ap["call_id"], ap["decision"], ap["single_use"]), (b, "approved", True))
+        self.assertTrue(ap["approval_id"].startswith("apr_"))
+        self.assertIsNone(rt.approve(b, "person"))                          # a call is decided once
+        self.assertEqual([p["call_id"] for p in rt.pending_approvals()], [a])   # a is still waiting
         self.assertEqual(rt.execute("ban", {"who": "a"}).status, "needs_approval")
-        self.assertEqual(rt.execute("ban", {"who": "b"}).status, "ok")
-        self.assertTrue(rt.decline(a, "person"))
-        self.assertEqual(rt.pending_approvals(), [])
+        r = rt.execute("ban", {"who": "b"})                                 # the model repeats b: it runs as call b
+        self.assertEqual((r.status, r.call_id, r.approval_id), ("ok", b, ap["approval_id"]))
+        self.assertEqual(rt.execute("ban", {"who": "b"}).status, "needs_approval")   # used up: a new ban needs a new yes
+        self.assertEqual(rt.decline(a, "person")["decision"], "declined")
+        self.assertEqual(rt.pending_approvals(), [rt.approvals.requests[k] for k in rt.approvals.requests])
         self.assertEqual(n, ["b"])
-        kinds = [(e["approval_id"], e["granted"]) for e in rt.audit.events if e["kind"] == "approval"]
-        self.assertEqual(kinds, [("ap_nope", False), (b, True), (b, False), (a, False)])
+        ev = [(e["event"], e.get("call_id")) for e in rt.audit.events if e["event"] in ("approval", "decline")]
+        self.assertEqual(ev, [("approval", "call_nope"), ("approval", b), ("approval", b), ("decline", a)])
 
     def test_authority_never_grows_without_a_person(self):
         p = Policy(("x",))
@@ -225,10 +229,12 @@ class Governance(unittest.TestCase):
         rt.execute("missing", {})
         ev = rt.audit.events
         self.assertTrue(AuditLog.verify(ev))
-        kinds = [e["kind"] for e in ev]
-        self.assertEqual(kinds[:4], ["proposal", "decision", "start", "end"])
+        kinds = [e["event"] for e in ev]
+        self.assertEqual(kinds[:4], ["proposal", "check", "execute_start", "execute_end"])
+        self.assertEqual(ev[0]["actor"]["kind"], "model")
+        self.assertEqual(len(ev[0]["hash"]), 64)
         bad = [dict(e) for e in ev]
-        bad[1]["decision"] = "deny"
+        bad[1]["detail"] = {**bad[1]["detail"], "decision": "deny"}
         self.assertFalse(AuditLog.verify(bad))
         self.assertFalse(AuditLog.verify(ev[:1] + ev[2:]))
 
@@ -236,17 +242,17 @@ class Governance(unittest.TestCase):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "audit.jsonl")
         a1 = AuditLog(p)
-        a1.write("x", n=1)
-        a1.write("x", n=2)
+        a1.write("issue", n=1)
+        a1.write("issue", n=2)
         a2 = AuditLog(p)                                                  # a second instance (new process)
         self.assertEqual(len(a2.events), 2)
-        a2.write("x", n=3)
-        a1.write("x", n=4)                                                # the older instance continues the file
+        a2.write("issue", n=3)
+        a1.write("issue", n=4)                                                # the older instance continues the file
         with open(p) as f:
             evs = [json.loads(ln) for ln in f]
         self.assertTrue(AuditLog.verify(evs))
         self.assertEqual([e["seq"] for e in evs], [0, 1, 2, 3])
-        evs[1]["n"] = 99                                                  # tampering
+        evs[1]["detail"]["n"] = 99                                               # tampering
         with open(p, "w") as f:
             f.write("".join(json.dumps(e) + "\n" for e in evs))
         with self.assertRaises(ValueError):

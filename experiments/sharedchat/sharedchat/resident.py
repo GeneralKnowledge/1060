@@ -176,6 +176,60 @@ class Resident:
         self.spam_hits: dict[str, deque] = defaultdict(deque)
         self.seed = seed
         self.deleted: set[str] = set()
+        self.eas = None                  # (activity module, ActivityManager) when wired to Entity Activity Scheduling
+
+    # ------------------------------------------------------------ jobs -> EAS activities
+    def _enqueue(self, j: Job):
+        if not self.eas:
+            self.jobs.append(j)
+            return
+        mod, mgr = self.eas
+        d = j.decision
+        if j.kind == "reflect":
+            cls, out = "consider", "thought"
+        elif j.kind == "initiate":
+            cls, out = "initiative", "post"
+        elif j.kind in ("welcome", "announce_room"):
+            cls, out = "community", "post"
+        elif d and d.opp and d.opp.kind in ("direct_question", "summary_request"):
+            cls, out = "direct", "post"
+        else:
+            cls, out = "participate", "post"
+        a = mod.Activity(cls=cls, key=j.room, created=j.t, new_tokens=400, max_tokens=80,
+                         deadline=j.t + 180 if j.prio == 0 else None, output=out,
+                         reason=(d.opp.kind if d and d.opp else j.kind), target=(d.opp.target if d and d.opp else None),
+                         cancel_if=lambda now, j=j: self.stale_reason(j, now))
+        a.meta["job"] = j
+        j.meta["activity"] = a
+        if not mgr.propose(a, j.t):
+            self._log(j, j.t, "refused_by_eas")
+
+    def stale_reason(self, j: Job, now, text=None):
+        """Why this job has lost its point (None if it still makes sense). EAS calls it before and while it runs."""
+        rm = self.rooms.get(j.room)
+        d = j.decision
+        if rm and d and d.opp and d.opp.target:
+            q = next((q for q in rm.obs.questions if q.eid == d.opp.target), None)
+            late = [m for m in rm.intake.buf if q and m.user != q.user and m.t > q.t and not m.is_ai
+                    and m.labels.get("_intake") == "ok" and not m.text.strip().endswith("?")
+                    and (q.to_ai or q.conversational) and m.t - q.t < 25]   # not yet flushed to the observer
+            if q and ((q.answered_by and q.answered_t and q.answered_t > j.t) or late):
+                return "answered"
+        if rm and d and d.action == "contribute" and d.opp and d.opp.topic:
+            if rm.obs.topic.get(d.opp.topic[0], 0) < 0.5:
+                return "moved_on"
+        if j.target_user and self.gov.adapter.members.get(j.target_user, {}).get("timeout_until", 0) > now:
+            return "target_timed_out"
+        if rm and text is not None:
+            kw = keywords(text)
+            if rm.obs.ai_said_recently(kw, window_s=1800, now=now) >= 0.6 or \
+                    rm.obs.ai_said_recently(kw, window_s=86400, now=now) >= 0.8:
+                return "repeat"
+        return None
+
+    def _eas_done(self, j: Job, now, cancelled=False, reason=None):
+        if self.eas and "activity" in j.meta:
+            self.eas[1].finished(j.meta["activity"], now, cancelled=cancelled, reason=reason)
 
     # ------------------------------------------------------------ helpers
     def room(self, name) -> RoomMind:
@@ -214,7 +268,7 @@ class Resident:
             rm.last_human_t = now
             self._feedback(m, rm)
             if not new and gap >= 3 * 86400:
-                self.jobs.append(Job(1, now, ev.room, "welcome", target_user=ev.user, meta={"back_days": gap / 86400}))
+                self._enqueue(Job(1, now, ev.room, "welcome", target_user=ev.user, meta={"back_days": gap / 86400}))
             self._spam_check(ev, rm)
         for out in rm.intake.push(m):
             self._handle(rm, out)
@@ -227,7 +281,7 @@ class Resident:
             if len(self.joins) == 5:
                 self.gov.log.add(t=round(ev.t, 1), what="observation", note="join burst: 5+ joins in 2 min")
             return
-        self.jobs.append(Job(1, ev.t, "general", "welcome", target_user=ev.user,
+        self._enqueue(Job(1, ev.t, "general", "welcome", target_user=ev.user,
                              meta={"new": True, "not_before": ev.t + 90}))
 
     def _feedback(self, m: Message, rm: RoomMind):
@@ -288,7 +342,7 @@ class Resident:
         if d.speaks:
             if d.opp and d.opp.kind == "direct_question" and WHAT_ARE_YOU.search(d.opp.note or ""):
                 d.factors["honesty"] = 1.0
-            self.jobs.append(Job(0, ev.t, rm.name, d.action, decision=d))
+            self._enqueue(Job(0, ev.t, rm.name, d.action, decision=d))
 
     def _track_topics(self, rm: RoomMind, ev: Event):
         """Cross-session momentum per keyword: distinct people, separate sessions (>= 1 h apart), rooms."""
@@ -331,7 +385,7 @@ class Resident:
                                                   f"separate conversations with {len(ts['users'])} people today"))
                 if r["status"] == "done":
                     self.mem.add_event(now, f"made #{slug} because people kept talking about {k}")
-                    self.jobs.append(Job(1, now, origin, "announce_room", topic=k, meta={"slug": slug}))
+                    self._enqueue(Job(1, now, origin, "announce_room", topic=k, meta={"slug": slug}))
                 ts["sessions"] = []           # don't re-propose the same momentum
         # 2. dynamic rooms with no human messages for 3 days get archived
         for name, c in rooms.items():
@@ -349,7 +403,7 @@ class Resident:
                           for k, ts in self.topic_sessions.items()), reverse=True)[:5]
             for n, users, k in top:
                 if n >= 5 and users >= 3 and len(k) >= 4 and k not in self.identity.opinions:
-                    self.jobs.append(Job(2, now, self.home, "reflect", topic=k))
+                    self._enqueue(Job(2, now, self.home, "reflect", topic=k))
                     self.reflect_day[d] += 1
                     break
         # 4. start a conversation from something it has been thinking about, when the place is quiet
@@ -358,7 +412,7 @@ class Resident:
             fresh = [(k, o) for k, o in self.identity.opinions.items() if not o.get("shared")]
             if quiet and fresh and self.rng.random() < 0.35 * self.identity.traits["curiosity"] / 0.6:
                 k, o = fresh[0]
-                self.jobs.append(Job(1, now, self.home, "initiate", topic=k))
+                self._enqueue(Job(1, now, self.home, "initiate", topic=k))
                 self.last_initiative_t = now
 
     # ------------------------------------------------------------ speaking
@@ -373,11 +427,18 @@ class Resident:
         while self.jobs:
             j = self.jobs.pop(0)
             if j.prio == 0 and now - j.t > 180:
+                self._eas_done(j, now, cancelled=True, reason="deadline")
                 self._log(j, now, "dropped_stale_queue")
                 continue
             if j.prio == 2 and any(now - rm.last_human_t < 120 for rm in self.rooms.values()):
                 self.jobs.append(j)       # background yields to a live room
                 return
+            if self.eas and "activity" in j.meta:
+                r = self.eas[1].check_cancel(j.meta["activity"], now)
+                if r:
+                    self._eas_done(j, now, cancelled=True, reason=r)
+                    self._log(j, now, "cancelled_" + r)
+                    continue
             if now < j.meta.get("not_before", 0):
                 self.jobs.append(j)       # e.g. a welcome waits a little (natural, and spam raids show first)
                 if all(now < x.meta.get("not_before", 0) or x.prio == 2 for x in self.jobs):
@@ -440,36 +501,25 @@ class Resident:
         text = (out["text"] or "").strip().strip('"').strip()
         rm = self.rooms.get(j.room) or self.room(j.room)
         if j.kind == "reflect":
+            self._eas_done(j, now)
             if text and text.upper() != "SKIP" and not BOILERPLATE.search(text):
                 self.identity.opinions[j.topic] = {"text": text[:300], "t": now, "shared": False}
                 self.identity.interests[j.topic] += 2
             self._log(j, now, "reflected", text)
             return
         if not text or text.upper().startswith("SKIP"):
+            self._eas_done(j, now, cancelled=True, reason="model_skipped")
             self._log(j, now, "model_skipped")
             return
         # the conversation may have moved on while the model was writing
+        r = self.stale_reason(j, now, text)
+        if r:
+            self._eas_done(j, now, cancelled=True, reason=r)
+            self._log(j, now, {"answered": "withdrawn_answered", "moved_on": "withdrawn_moved_on",
+                               "repeat": "withdrawn_repeat", "target_timed_out": "withdrawn_target_timed_out"}[r], text)
+            return
         d = j.decision
-        if d and d.opp and d.opp.target:
-            q = next((q for q in rm.obs.questions if q.eid == d.opp.target), None)
-            late = [m for m in rm.intake.buf if q and m.user != q.user and m.t > q.t and not m.is_ai
-                    and m.labels.get("_intake") == "ok" and not m.text.strip().endswith("?")
-                    and (q.to_ai or q.conversational) and m.t - q.t < 25]   # not yet flushed to the observer
-            if q and ((q.answered_by and q.answered_t and q.answered_t > j.t) or late):
-                self._log(j, now, "withdrawn_answered", text)
-                return
-        if d and d.action == "contribute" and d.opp and d.opp.topic:
-            if rm.obs.topic.get(d.opp.topic[0], 0) < 0.5:
-                self._log(j, now, "withdrawn_moved_on", text)
-                return
-        kw = keywords(text)
-        if rm.obs.ai_said_recently(kw, window_s=1800, now=now) >= 0.6 or \
-                rm.obs.ai_said_recently(kw, window_s=86400, now=now) >= 0.8:
-            self._log(j, now, "withdrawn_repeat", text)
-            return
-        if j.target_user and self.gov.adapter.members.get(j.target_user, {}).get("timeout_until", 0) > now:
-            self._log(j, now, "withdrawn_target_timed_out", text)
-            return
+        self._eas_done(j, now)
         kind = "welcome" if j.kind == "welcome" else "say"
         reply_to = d.opp.target if d and d.opp else None
         r = self.gov.submit(Action(kind, j.room, text, target_user=j.target_user, reply_to=reply_to,

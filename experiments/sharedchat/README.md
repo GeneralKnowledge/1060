@@ -145,6 +145,19 @@ speaker test is `run_resident_9b.sh` on the laptop.
   archive is in memory, inside each room's intake, and `CommunityMemory` is a small working set: people, lore, and
   ids of the original messages. The plan is to back both with `memstore.Store`: one conversation per room for
   `append`, and items for people and lore through `publish`.
+- **Entity Activity Scheduling** (branch `ek8nr5`, `experiments/eas/activity.py`, PR #38) sits between the
+  resident and the scheduler. With `run_sim.py --eas <path to activity.py>`, every job becomes an EAS `Activity`:
+  - direct answers are class `direct`;
+  - unprompted posts after the die are `participate`;
+  - welcomes and room announcements are `community`;
+  - conversation starts are `initiative` with output `post`;
+  - reflection is `consider` with output `thought`.
+
+  The state key is the room. Answers get a 180 s deadline. `cancel_if` is `Resident.stale_reason`: someone
+  answered, the topic moved on, the target was timed out, or the post would repeat. `ActivityManager.propose`
+  applies the EAS budgets and can refuse an activity. Spam moderation stays a CPU governance action with no
+  activity. In the cloud check (5 days, seed 0) it gave 30 posts against 31 without EAS. It also cancelled the
+  spammer's welcome before running it, which saves a model call.
 - **Self-organising scheduler** (branch `qzjcry`) owns GPU scheduling. The resident's queue only orders its own
   work (answers, then initiatives, then reflection). It hands the server one request at a time, and background
   reflection yields whenever a room is live.

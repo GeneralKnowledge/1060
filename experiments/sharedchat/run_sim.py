@@ -24,9 +24,14 @@ def one(args, scale, out_prefix=None):
     sp = OpenAISpeaker(args.url, max_tokens=args.max_tokens) if args.speaker == "openai" else FakeSpeaker(seed=args.seed)
     res, gov, ad = sim.make(sp, Policy(scale=scale, seed=args.seed), seed=args.seed)
     res.identity.traits["talkativeness"] = scale      # the knob: talkativeness is what Policy.scale follows
+    if args.eas:
+        from sharedchat import eas_bridge
+        eas_bridge.attach(res, args.eas)
     delivered = sim.run(events, res, ad, seed=args.seed)
     m = metrics.compute(delivered, windows, res, ad, gov, args.days)
     m["scale"] = scale
+    if args.eas:
+        m["eas_counts"] = res.eas[1].counts
     if out_prefix:
         with open(out_prefix + ".transcript.txt", "w") as f:
             items = [(e.t, e.room, e.user, e.text or f"[{e.kind}]") for e in delivered] + \
@@ -77,6 +82,7 @@ def main():
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--sweep", default="")
     ap.add_argument("--out", default="", help="prefix for transcript / audit log / identity files")
+    ap.add_argument("--eas", default="", help="path to the EAS thread's experiments/eas/activity.py: activities go through its ActivityManager")
     ap.add_argument("--seeds", type=int, default=1, help="with --sweep: mean over seeds 0..N-1 (a table)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()

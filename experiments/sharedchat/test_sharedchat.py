@@ -150,5 +150,18 @@ class SimTest(unittest.TestCase):
         self.assertEqual(m["ai_posts"], m2["ai_posts"])
 
 
+@unittest.skipUnless(os.environ.get("EAS_ACTIVITY"), "set EAS_ACTIVITY=<path to experiments/eas/activity.py>")
+class EASTest(unittest.TestCase):
+    def test_activities_go_through_eas(self):
+        from sharedchat import eas_bridge
+        ev, w = TraceBuilder(days=2, seed=1).build()
+        res, gov, ad = sim.make(FakeSpeaker(seed=1), Policy(seed=1), seed=1)
+        mgr = eas_bridge.attach(res, os.environ["EAS_ACTIVITY"])
+        sim.run(ev, res, ad, seed=1)
+        self.assertGreater(mgr.counts.get("submitted_direct", 0), 0)
+        self.assertGreater(mgr.counts.get("done_consider", 0) + mgr.counts.get("submitted_community", 0), 0)
+        self.assertFalse(mgr.live)                     # every accepted activity finished or was cancelled
+
+
 if __name__ == "__main__":
     unittest.main()

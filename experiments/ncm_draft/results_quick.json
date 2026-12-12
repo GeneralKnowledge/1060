@@ -1,0 +1,213 @@
+{
+ "args": {
+  "data": "/tmp/data.pt",
+  "out": "/tmp/quick.json",
+  "B": 8,
+  "W": 16,
+  "d": 256,
+  "c": 128,
+  "K": 1024,
+  "lens": [
+   1,
+   2,
+   4,
+   8,
+   8
+  ],
+  "ncm_layers": 2,
+  "ncm_ff": 1024,
+  "plain_layers": 2,
+  "plain_ff": 1024,
+  "match": true,
+  "steps": 1000,
+  "tok_steps": 2000,
+  "bs": 128,
+  "lr": 0.001,
+  "gamma": 0.8,
+  "corrupt": 0.1,
+  "level_w": null,
+  "min_count": 1,
+  "dv": 32768,
+  "eval_n": 4000,
+  "threads": 4,
+  "only": "plain,ncm",
+  "seed": 0
+ },
+ "data": {
+  "train": 51887,
+  "test": 8522,
+  "vocab": 34118,
+  "test_oov": 0.03485097363591194,
+  "gen_seconds": 2306.9032752513885
+ },
+ "heads": {
+  "oracle_roundtrip": {
+   "tau@1": 1.8892,
+   "tau@2": 2.693,
+   "tau@3": 3.4237,
+   "tau@4": 4.0903,
+   "tau@5": 4.6957,
+   "tau@6": 5.2545,
+   "tau@7": 5.7712,
+   "tau@8": 6.2465,
+   "mean_accepted@B": 5.2465,
+   "pos_acc": [
+    0.8892,
+    0.886,
+    0.896,
+    0.8925,
+    0.8928,
+    0.893,
+    0.8917,
+    0.8863
+   ],
+   "first_draft_acc": 0.8892,
+   "n_anchors": 4000,
+   "note": "tokenizer round trip of the true block (upper bound for ncm)"
+  },
+  "oracle_levels1": {
+   "tau@8": 1.083,
+   "pos_acc": [
+    0.0772,
+    0.0945,
+    0.1138,
+    0.1077,
+    0.1002,
+    0.1065,
+    0.0897,
+    0.073
+   ],
+   "first_draft_acc": 0.0772
+  },
+  "oracle_levels2": {
+   "tau@8": 1.1338,
+   "pos_acc": [
+    0.1265,
+    0.189,
+    0.1832,
+    0.1332,
+    0.1322,
+    0.1857,
+    0.1748,
+    0.1198
+   ],
+   "first_draft_acc": 0.1265
+  },
+  "oracle_levels3": {
+   "tau@8": 1.3537,
+   "pos_acc": [
+    0.3375,
+    0.3147,
+    0.3405,
+    0.3135,
+    0.3408,
+    0.314,
+    0.3503,
+    0.3045
+   ],
+   "first_draft_acc": 0.3375
+  },
+  "oracle_levels4": {
+   "tau@8": 4.9655,
+   "pos_acc": [
+    0.8123,
+    0.8127,
+    0.8115,
+    0.8085,
+    0.8108,
+    0.8125,
+    0.816,
+    0.8073
+   ],
+   "first_draft_acc": 0.8123
+  },
+  "ncm": {
+   "tau@1": 1.064,
+   "tau@2": 1.0658,
+   "tau@3": 1.0658,
+   "tau@4": 1.0658,
+   "tau@5": 1.0658,
+   "tau@6": 1.0658,
+   "tau@7": 1.0658,
+   "tau@8": 1.0658,
+   "mean_accepted@B": 0.0658,
+   "pos_acc": [
+    0.064,
+    0.061,
+    0.061,
+    0.0472,
+    0.0492,
+    0.0417,
+    0.04,
+    0.0358
+   ],
+   "first_draft_acc": 0.064,
+   "n_anchors": 4000,
+   "params_draft_time": 4226816,
+   "fp16_mb": 8.06,
+   "params_tokenizer_encoder": 347008,
+   "train_seconds": 344.4,
+   "tokenizer_train_seconds": 971.5,
+   "passes_per_draft": 5,
+   "latency_ms_cpu1": 58.953
+  },
+  "plain_same_backbone": {
+   "tau@1": 1.3837,
+   "tau@2": 1.5415,
+   "tau@3": 1.6018,
+   "tau@4": 1.62,
+   "tau@5": 1.624,
+   "tau@6": 1.6245,
+   "tau@7": 1.6245,
+   "tau@8": 1.6245,
+   "mean_accepted@B": 0.6245,
+   "pos_acc": [
+    0.3837,
+    0.2362,
+    0.1593,
+    0.1088,
+    0.088,
+    0.072,
+    0.056,
+    0.0562
+   ],
+   "first_draft_acc": 0.3837,
+   "n_anchors": 4000,
+   "params_draft_time": 3430912,
+   "fp16_mb": 6.54,
+   "ff": 1024,
+   "train_seconds": 556.0,
+   "passes_per_draft": 1,
+   "latency_ms_cpu1": 43.071
+  },
+  "plain_matched": {
+   "tau@1": 1.3932,
+   "tau@2": 1.5617,
+   "tau@3": 1.633,
+   "tau@4": 1.656,
+   "tau@5": 1.6645,
+   "tau@6": 1.6668,
+   "tau@7": 1.6668,
+   "tau@8": 1.6668,
+   "mean_accepted@B": 0.6668,
+   "pos_acc": [
+    0.3932,
+    0.2555,
+    0.1685,
+    0.1187,
+    0.0957,
+    0.0812,
+    0.0662,
+    0.0617
+   ],
+   "first_draft_acc": 0.3932,
+   "n_anchors": 4000,
+   "params_draft_time": 4226062,
+   "fp16_mb": 8.06,
+   "ff": 1799,
+   "train_seconds": 579.4,
+   "passes_per_draft": 1,
+   "latency_ms_cpu1": 44.748
+  }
+ }
+}

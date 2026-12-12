@@ -29,7 +29,7 @@ EOS = 151645
 
 # ---------------------------------------------------------------- data
 class Data:
-    def __init__(self, path, B, W, test_frac, seed, min_count):
+    def __init__(self, path, B, W, test_frac, seed, min_count, dv):
         d = torch.load(path, weights_only=False)
         recs = d["records"]
         g = torch.Generator().manual_seed(seed)
@@ -61,6 +61,9 @@ class Data:
         tr = self.anchors["train"]
         tgt = self.ids[(tr[:, None] + 2 + torch.arange(B)).flatten()]
         cnt = torch.bincount(tgt, minlength=self.embed.shape[0])
+        # draft vocab = first `dv` token ids (BPE ids ~ frequency order; our engine trims the same way, DV=32768)
+        # plus every token seen as a training target
+        cnt[:dv] += min_count
         vocab = torch.nonzero(cnt >= min_count).flatten()
         self.vocab = vocab
         self.v2d = torch.full((self.embed.shape[0],), -1, dtype=torch.long)
@@ -158,6 +161,7 @@ class ConceptTokenizer(nn.Module):
         self.enc_pos = nn.Parameter(torch.randn(B, c) * 0.02)
         self.enc = nn.TransformerEncoderLayer(c, 4, 4 * c, 0.0, batch_first=True, norm_first=True)
         self.enc_out = nn.Linear(c, c)
+        self.z_norm = nn.LayerNorm(c, elementwise_affine=False)   # keeps latents at unit scale (stable VQ)
         self.books = nn.Parameter(torch.randn(len(a.lens), a.K, c) * 0.1)
         self.dec_pos = nn.Parameter(torch.randn(B, c) * 0.02)
         self.dec = nn.TransformerEncoderLayer(c, 4, 4 * c, 0.0, batch_first=True, norm_first=True)
@@ -172,7 +176,7 @@ class ConceptTokenizer(nn.Module):
 
     def encode(self, tokens):
         x = self.enc_in(self.emb[tokens]) + self.enc_pos
-        return self.enc_out(self.enc(x))
+        return self.z_norm(self.enc_out(self.enc(x)))
 
     def quantize(self, z):
         r, zhat, codes, vq = z, torch.zeros_like(z), [], 0.0
@@ -230,11 +234,14 @@ class NCMHead(nn.Module):
         self.level_emb = nn.Parameter(torch.randn(self.nl, a.d) * 0.02)
         self.code_proj = nn.Linear(a.d, a.c)
         self.code_bias = nn.Parameter(torch.zeros(self.nl, a.K))
+        self.temp = nn.Parameter(torch.zeros(()))
         self.register_buffer("emb", data.embed.clone(), persistent=False)
 
     def level_logits(self, h, k):
         x = self.code_proj(self.tokz.down(h, k))                  # [b, lens[k], c]
-        return x @ self.tokz.books[k].detach().T + self.code_bias[k]
+        book = self.tokz.books[k].detach()
+        # logits = -squared distance to each code (what the tokenizer's argmin uses), learned temperature
+        return -(x.pow(2).sum(-1, keepdim=True) - 2 * x @ book.T + book.pow(2).sum(-1)) * self.temp.exp() + self.code_bias[k]
 
     def train_logits(self, ctx, pad, anchor, codes, corrupt):
         """Teacher-forced: all levels in one batched call (levels stacked along batch)."""
@@ -265,6 +272,83 @@ class NCMHead(nn.Module):
             idx = self.level_logits(h, k).argmax(-1)
             z = z + self.tokz.up(self.tokz.books[k][idx], k)
         return self.tokz.decode(z).argmax(-1)
+
+
+class Hybrid(nn.Module):
+    """Option B, the softer use of NCM: a plain DFlash-style token head, guided by the block's coarse concept
+    codes (the first `m` tokenizer levels).
+      cond: pass 1 predicts the coarse codes (all coarse levels at once), pass 2 drafts tokens through the LM head
+            conditioned on the predicted coarse reconstruction. Trained teacher-forced (true codes, corrupted).
+      aux:  one pass; coarse-code prediction is only an auxiliary training loss (no inference cost)."""
+    def __init__(self, a, data, tokz, mode):
+        super().__init__()
+        fdim, hdim = data.feats.shape[1], data.embed.shape[1]
+        self.tokz, self.mode, self.m = tokz, mode, a.hybrid_levels
+        self.bb = Backbone(fdim, hdim, a.d, a.plain_layers, a.plain_ff, a.B, a.W)
+        self.head = TiedHead(a.d, data.embed, data.norm, data.vocab)
+        self.code_proj = nn.Linear(a.d, a.c)
+        self.code_bias = nn.Parameter(torch.zeros(self.m, a.K))
+        self.temp = nn.Parameter(torch.zeros(()))
+        if mode == "cond":
+            self.rec_proj = nn.Linear(a.c, a.d)
+            self.pass_emb = nn.Parameter(torch.randn(2, a.d) * 0.02)
+        self.register_buffer("emb", data.embed.clone(), persistent=False)
+
+    level_logits = NCMHead.level_logits
+
+    def coarse_z(self, codes):
+        z = torch.zeros(codes[0].shape[0], self.tokz.B, self.tokz.c)
+        for k in range(self.m):
+            z = z + self.tokz.up(self.tokz.books[k][codes[k]].detach(), k)
+        return z
+
+    def train_out(self, ctx, pad, anc, codes, corrupt):
+        b = ctx.shape[0]
+        mem, ae = self.bb.memory(ctx), self.emb[anc]
+        if self.mode == "aux":
+            h = self.bb(mem, pad, ae)
+            return self.head(h), [self.level_logits(h, k) for k in range(self.m)]
+        cond = [c.clone() for c in codes[: self.m]]
+        for k in range(self.m):
+            msk = torch.rand(cond[k].shape) < corrupt
+            cond[k][msk] = torch.randint(self.tokz.books.shape[1], (int(msk.sum()),))
+        ex = torch.cat([self.pass_emb[0].expand(b, self.tokz.B, -1),
+                        self.rec_proj(self.coarse_z(cond)) + self.pass_emb[1]])
+        h = self.bb(mem.repeat(2, 1, 1), pad.repeat(2, 1), ae.repeat(2, 1), ex)
+        h1, h2 = h.split(b)
+        return self.head(h2), [self.level_logits(h1, k) for k in range(self.m)]
+
+    def draft(self, ctx, pad, anc):
+        mem, ae = self.bb.memory(ctx), self.emb[anc]
+        if self.mode == "aux":
+            return self.head(self.bb(mem, pad, ae)).argmax(-1)
+        h1 = self.bb(mem, pad, ae, self.pass_emb[0])
+        codes = [self.level_logits(h1, k).argmax(-1) for k in range(self.m)]
+        h2 = self.bb(mem, pad, ae, self.rec_proj(self.coarse_z(codes)) + self.pass_emb[1])
+        return self.head(h2).argmax(-1)
+
+
+def train_hybrid(m, data, a):
+    params = [p for n, p in m.named_parameters() if not n.startswith("tokz.")]
+    opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.01)
+    w = wts(a.B, a.gamma)
+    tr = data.anchors["train"]
+    t0 = time.time()
+    for s in range(a.steps):
+        lr_sched(opt, s, a)
+        idx = tr[torch.randint(len(tr), (a.bs,))]
+        ctx, pad, anc, tgt, dt, ok = data.batch(idx)
+        codes = codes_of(m.tokz, data, idx)
+        lg, clg = m.train_out(ctx, pad, anc, codes, a.corrupt)
+        tl = (F.cross_entropy(lg.flatten(0, 1), dt.flatten(), ignore_index=-1, reduction="none")
+              .view(a.bs, a.B) * w).mean()
+        cl = sum(F.cross_entropy(x.flatten(0, 1), c.flatten()) for x, c in zip(clg, codes)) / m.m
+        loss = tl + a.code_w * cl
+        opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(params, 1.0); opt.step()
+        if s % 200 == 0 or s == a.steps - 1:
+            print(f"[hybrid {m.mode}] step {s} token {tl.item():.3f} code {cl.item():.3f} {time.time() - t0:.0f}s",
+                  flush=True)
+    return time.time() - t0
 
 
 # ---------------------------------------------------------------- train / eval
@@ -328,7 +412,7 @@ def train_tokenizer(tz, data, a):
         if s % 100 == 99 and s < a.tok_steps * 0.8:
             n = tz.reset_dead(z.detach())
         if s % 200 == 0 or s == a.tok_steps - 1:
-            print(f"[tokenizer] step {s} rec {rec.item():.3f} vq {float(vq):.3f} {time.time() - t0:.0f}s", flush=True)
+            print(f"[tokenizer] step {s} rec {rec.item():.3f} vq {float(vq):.3f} acc {float((lg.argmax(-1) == data.v2d[tgt]).float().mean()):.3f} {time.time() - t0:.0f}s", flush=True)
     return time.time() - t0
 
 
@@ -435,16 +519,21 @@ def main():
     ap.add_argument("--corrupt", type=float, default=0.1)
     ap.add_argument("--level-w", default="")
     ap.add_argument("--min-count", type=int, default=1)
+    ap.add_argument("--dv", type=int, default=32768)
     ap.add_argument("--eval-n", type=int, default=0)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--only", default="plain,ncm")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--hybrid-levels", type=int, default=2, help="coarse tokenizer levels the hybrid head uses")
+    ap.add_argument("--code-w", type=float, default=0.3)
+    ap.add_argument("--save-tok", default="")
+    ap.add_argument("--load-tok", default="")
     a = ap.parse_args()
     a.lens = [int(x) for x in a.lens.split(",")]
     a.level_w = [float(x) for x in a.level_w.split(",")] if a.level_w else None
     torch.manual_seed(a.seed)
     torch.set_num_threads(a.threads); a_threads = a.threads
-    data = Data(a.data, a.B, a.W, 0.15, a.seed, a.min_count)
+    data = Data(a.data, a.B, a.W, 0.15, a.seed, a.min_count, a.dv)
     print(f"[data] train anchors {len(data.anchors['train'])}, test anchors {len(data.anchors['test'])}, "
           f"draft vocab {len(data.vocab)}, test OOV {data.test_oov:.4f}", flush=True)
     out = dict(args=vars(a), data=dict(train=len(data.anchors["train"]), test=len(data.anchors["test"]),
@@ -453,9 +542,14 @@ def main():
     only = a.only.split(",")
     variants = []
 
-    if "ncm" in only:
+    if any(x in only for x in ("ncm", "hybrid_cond", "hybrid_aux")):
         tz = ConceptTokenizer(a, data)
-        tt = train_tokenizer(tz, data, a)
+        if a.load_tok:
+            tz.load_state_dict(torch.load(a.load_tok)); tt = 0.0
+        else:
+            tt = train_tokenizer(tz, data, a)
+            if a.save_tok:
+                torch.save(tz.state_dict(), a.save_tok)
         tz.eval()
         # oracle: tokenizer round trip of the true block
         def oracle(ctx, pad, anc, tgt):
@@ -471,6 +565,25 @@ def main():
                 return tz.decode(tz.embed_codes(codes, u)).argmax(-1)
             out["heads"][f"oracle_levels{upto}"] = {k: v for k, v in evaluate(partial, data, a, a.eval_n).items()
                                                     if k in ("tau@8", "first_draft_acc", "pos_acc")}
+    for mode in ("cond", "aux"):
+        if f"hybrid_{mode}" not in only:
+            continue
+        m = Hybrid(a, data, tz, mode)
+        th = train_hybrid(m, data, a)
+        m.eval()
+        r = evaluate(lambda c, p, an, t: m.draft(c, p, an), data, a, a.eval_n)
+        mods = [m.bb, m.head.proj, m.code_proj] + ([m.rec_proj] if mode == "cond" else [])
+        pc = count(mods) + (m.pass_emb.numel() + m.code_bias.numel() + m.temp.numel()
+                            + tz.books[: m.m].numel() if mode == "cond" else 0)
+        if mode == "aux":
+            pc = count([m.bb, m.head.proj])     # code head is training-only
+        r.update(params_draft_time=pc, fp16_mb=round(pc * 2 / 2**20, 2), train_seconds=round(th, 1),
+                 tokenizer_train_seconds=round(tt, 1), passes_per_draft=2 if mode == "cond" else 1,
+                 latency_ms_cpu1=latency(lambda c, p, an, t: m.draft(c, p, an), data))
+        out["heads"][f"hybrid_{mode}"] = r
+        print(f"[hybrid_{mode}]", json.dumps(r), flush=True)
+
+    if "ncm" in only:
         m = NCMHead(a, data, tz)
         tn = train_ncm(m, data, a)
         m.eval()

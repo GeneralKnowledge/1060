@@ -90,11 +90,17 @@ model does the talking.
 
 - `chess_new_game`, `chess_move`, `chess_state`, `chess_resign`: script tools over `chess_skill.py`, origin
   community, permission `games.play` (a person grants it; the demo shows the call denied before the grant).
-- Style: Stockfish's top 6 moves (multipv); a move within the style's tolerance of the best (90 cp for
-  `pawns_and_traps`) gets a bonus for being a pawn move and for setting a trap; when the position is worse than
-  -1.2 the style switches off and it plays the best move. A trap = a tempting reply (a capture, or a check) that
-  is not the opponent's best and gains us at least 2 pawns; it is recorded, and if the opponent then plays it the
+- Style (human-like, not perfect): Stockfish's top 8 moves (multipv); among moves within the style's tolerance of the
+  best (90 cp for `pawns_and_traps`), bonuses decide: pawn moves, setting traps, named tactics (fork, pin,
+  discovered attack, double check, piece sacrifice), staying in a named opening or attack line, and winning the
+  piece it is hunting; the engine's own top move pays a small penalty, and a per-move whim adds variety. When the
+  position is worse than -1.2 the style switches off and it plays the best move. A trap = a tempting reply (a
+  capture, or a check) that is not the opponent's best and gains at least 2 pawns; if the opponent plays it the
   result says `fell_into_trap`.
+- The hunt (user, 2026-12-12): like a human it picks a piece to go after (one its intended line wins), keeps
+  following that piece, favours moves whose line wins it, and gives up after 3 moves without a way. The facts
+  carry `plan` (target, status new / hunting / captured / gave_up, `taunt_idea`, pieces taken so far) so the model
+  can taunt ("your knight on e5 isn't safe") and gloat when it lands.
 - Facts for the commentary: opening name and idea (46-line book, with notes on famous trap openings), the
   opponent's move quality (best / good / inaccuracy / mistake / blunder, and the better move), the bot's move,
   why (style reasons, traps set, cost of style in centipawns), the expected line, the board, material, status.

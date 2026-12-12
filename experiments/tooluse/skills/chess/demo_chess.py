@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent.parent))
 from runtime import Policy, Registry, Runtime  # noqa: E402
 from tool import chess_tools  # noqa: E402
 
-PERSONA = """You are Bonsai, playing chess in a Discord channel as yourself. Your style: push pawns whenever you sensibly can, always look for traps, and still play to win. Write ONE short Discord message (2-4 sentences) about the last two moves, using only the facts given: name the opening if there is one, say if the opponent's move was good or a mistake and why (better_was), explain your move and its idea (style_reasons, traps_set, expected_line) in plain words, and add a bit of playful personality. Never invent moves or evaluations that are not in the facts. These are your moves: talk about them as your own play and your own ideas. Do not reveal the trap move itself if you set one; hint at it."""
+PERSONA = """You are Bonsai, playing chess in a Discord channel as yourself. Your style: push pawns whenever you sensibly can, always look for traps, and still play to win. Write ONE short Discord message (2-4 sentences) about the last two moves, using only the facts given: name the opening if there is one, say if the opponent's move was good or a mistake and why (better_was), explain your move and its idea (style_reasons, traps_set, expected_line) in plain words, and add a bit of playful personality. Never invent moves or evaluations that are not in the facts. These are your moves: talk about them as your own play and your own ideas. If the facts have a plan (a piece you are hunting), taunt about it like a cheeky human player, following its taunt_idea and status; count the pieces you have taken. Do not reveal the trap move itself if you set one; hint at it."""
 
 
 def chat(url, facts):
@@ -64,10 +64,14 @@ def main():
         if mv is None:
             mv = "?"
         r = rt.execute("chess_move", {"game_id": gid, "move": mv})
-        if r.status != "ok":   # the scripted move is illegal in this game: pick a legal one from the hint
-            legal = r.error.get("hint", "").replace("Legal moves: ", "").split(", ")
-            mv = rng.choice([m for m in legal if m])
+        if r.status != "ok":   # the scripted move is illegal in this game: a random legal one instead
+            import chess
+            b = chess.Board(st["game"]["fen"])
+            mv = b.san(rng.choice(list(b.legal_moves)))
             r = rt.execute("chess_move", {"game_id": gid, "move": mv})
+        if r.status != "ok":
+            print("move failed:", r.error)
+            break
         o = r.output
         facts = {k: o.get(k) for k in ("opponent_move", "bot_move", "result")}
         facts["opening"] = o["game"]["opening"]
@@ -78,7 +82,8 @@ def main():
         print(f"\n--- {o['game']['moves']}")
         print(f"facts: opp {facts['opponent_move']['move']} ({facts['opponent_move']['quality']}"
               f"{', trap!' if facts['opponent_move']['fell_into_trap'] else ''}); bot {facts.get('bot_move', {}).get('move')} "
-              f"{facts.get('bot_move', {}).get('style_reasons')} traps {facts.get('bot_move', {}).get('traps_set')}")
+              f"{facts.get('bot_move', {}).get('style_reasons')} traps {facts.get('bot_move', {}).get('traps_set')} "
+              f"plan {(facts.get('bot_move') or {}).get('plan')}")
         print(f"bonsai: {msg}")
         if o.get("result"):
             print("result:", o["result"])

@@ -26,11 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openings  # noqa: E402
 
 STYLES = {
+    # not_best: the engine's own top move pays this, so a human-looking alternative wins near-ties; tactic: bonus for a
+    # named tactic (fork, pin, discovered attack, double check, sacrifice); book: bonus for staying in a named opening
+    # or attack line; hunt: bonus for a line that wins the piece being hunted; whim: random 0..whim per move;
     # pawn: bonus (centipawns) for a pawn move; trap: weight of a trap's value; tolerance: how much worse than the
     # engine's best a stylish move may be; safe: below this evaluation (losing) the style is switched off
-    "pawns_and_traps": {"whim": 25, "pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
-    "trappy": {"whim": 25, "pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
-    "pawn_storm": {"whim": 25, "pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
+    "pawns_and_traps": {"whim": 25, "hunt": 45, "tactic": 35, "book": 40, "not_best": 15, "pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
+    "trappy": {"whim": 25, "hunt": 30, "tactic": 45, "book": 40, "not_best": 15, "pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
+    "pawn_storm": {"whim": 25, "hunt": 30, "tactic": 25, "book": 30, "not_best": 15, "pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
     "balanced": {"pawn": 0, "trap": 0.0, "tolerance": 0, "safe": -100000},
 }
 THINK_S = float(os.environ.get("CHESS_THINK_S", "0.25"))   # main search per bot move
@@ -142,6 +145,86 @@ def judge(loss):
             else "mistake" if loss <= 250 else "blunder")
 
 
+NAMES = {1: "pawn", 2: "knight", 3: "bishop", 4: "rook", 5: "queen", 6: "king"}
+VALUE = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
+
+
+def pv_captures(b, pv, me, plies=7):
+    """Opponent pieces the bot captures along a line: [(ply, square the piece stands on NOW, piece_type)].
+    Pieces are followed through the line, so a piece that moves before it is taken is named by where it is now."""
+    import chess
+    bb, out = b.copy(), []
+    now = {sq: sq for sq, p in bb.piece_map().items() if p.color != me}   # current square -> square at the start
+    for i, x in enumerate(pv[:plies]):
+        if bb.turn == me and bb.is_capture(x):
+            sq = x.to_square
+            if bb.is_en_passant(x):
+                sq = x.to_square + (-8 if me == chess.WHITE else 8)
+            if sq in now:
+                out.append((i, now.pop(sq), bb.piece_type_at(sq) or chess.PAWN))
+        elif bb.turn != me and x.from_square in now:
+            now[x.to_square] = now.pop(x.from_square)
+        bb.push(x)
+    return out
+
+
+def plan_facts(g, status):
+    """What the model can taunt with: the piece being hunted and how the hunt goes."""
+    import chess
+    p = g.get("plan") or g.get("last_plan")
+    if not p:
+        return None
+    ideas = {"new": f"Announce you're coming for their {NAMES[p['piece']]}.",
+             "hunting": f"Remind them their {NAMES[p['piece']]} still isn't safe.",
+             "captured": f"Gloat: you took the {NAMES[p['piece']]} you promised.",
+             "escaped": f"Their {NAMES[p['piece']]} ran; say you're still after it.",
+             "gave_up": f"Admit the {NAMES[p['piece']]} got away, for now."}
+    return {"target": NAMES[p["piece"]], "square": chess.square_name(p["square"]), "status": status,
+            "moves_hunting": len(g["uci"]) // 2 - p["since"] // 2, "taunt_idea": ideas[status],
+            "pieces_taken_so_far": len(g.get("taken", []))}
+
+
+def tactics(b, m, me):
+    """Named tactics a move makes (what a human would call it). b: position before the move."""
+    import chess
+    out = []
+    moved = b.piece_type_at(m.from_square)
+    before_att = {sq: b.attackers(me, sq) for sq, p in b.piece_map().items() if p.color != me}
+    pinned_before = {sq for sq, p in b.piece_map().items() if p.color != me and b.is_pinned(not me, sq)}
+    bb = b.copy()
+    bb.push(m)
+    if len(bb.checkers()) >= 2:
+        out.append("double check")
+    hit = [sq for sq in bb.attacks(m.to_square) if (p := bb.piece_at(sq)) and p.color != me
+           and (VALUE[p.piece_type] >= 3 or p.piece_type == chess.KING)]
+    if len(hit) >= 2 and moved != chess.KING:
+        out.append(f"fork: {NAMES[moved]} hits " + " and ".join(NAMES[bb.piece_type_at(q)] for q in hit[:3]))
+    for sq, p in bb.piece_map().items():
+        if p.color != me and sq not in pinned_before and bb.is_pinned(not me, sq) and VALUE[p.piece_type] >= 3:
+            out.append(f"pin on the {NAMES[p.piece_type]}")
+            break
+    for sq, p in bb.piece_map().items():   # a piece that did not move now attacks something big
+        if p.color != me and VALUE[p.piece_type] >= 5:
+            new = {a for a in bb.attackers(me, sq) if a != m.to_square} - set(before_att.get(sq, ()))
+            if new:
+                out.append(f"discovered attack on the {NAMES[p.piece_type]}")
+                break
+    if not b.is_capture(m) and moved != chess.PAWN and bb.is_attacked_by(not me, m.to_square) \
+            and not bb.is_attacked_by(me, m.to_square) and VALUE[moved] >= 3:
+        out.append(f"{NAMES[moved]} sacrifice")
+    return out
+
+
+def book_line(sans_after):
+    """A named opening or attack line the game is still following after this move."""
+    best = None
+    for n, line, _ in openings.OPENINGS:
+        ms = line.split()
+        if len(ms) >= len(sans_after) and ms[:len(sans_after)] == sans_after and (best is None or len(ms) < len(best[1])):
+            best = (n, ms)
+    return best[0] if best else None
+
+
 def bot_move(g, b):
     """Engine analysis, then the style's choice among near-best moves. -> facts about the move"""
     import chess
@@ -149,12 +232,18 @@ def bot_move(g, b):
     me = b.turn
     st = STYLES[g["style"]]
     whim = random.Random(f"{g['game_id']}:{len(g['uci'])}")
+    sans, bb0 = [], chess.Board()
+    for u in g["uci"]:
+        mv0 = chess.Move.from_uci(u)
+        sans.append(bb0.san(mv0))
+        bb0.push(mv0)
     with chess.engine.SimpleEngine.popen_uci(engine_path()) as eng:
-        infos = eng.analyse(b, chess.engine.Limit(time=THINK_S), multipv=6)
+        infos = eng.analyse(b, chess.engine.Limit(time=THINK_S), multipv=8)
         cands = [(i["pv"][0], cp(i["score"], me), i["pv"]) for i in infos if i.get("pv")]
         best_move, best, best_pv = cands[0]
         styled = st["tolerance"] > 0 and best > st["safe"]
         scored = []
+        plan, hunt_seen = g.get("plan"), False
         for m, s, pv in cands:
             loss = best - s
             if loss > st["tolerance"] and m != best_move:
@@ -170,11 +259,45 @@ def bot_move(g, b):
                 if tv:
                     bonus += st["trap"] * tv / 6
                     reasons.append("sets a trap")
+            if styled and plan and any(sq == plan["square"] for _, sq, _ in pv_captures(b, pv, me)):
+                bonus += st.get("hunt", 0)
+                reasons.append(f"goes after the {NAMES[plan['piece']]}")
+                hunt_seen = True
+            if styled and st.get("tactic"):
+                tk = tactics(b, m, me)
+                if tk:
+                    bonus += st["tactic"]
+                    reasons += tk
+            if styled and st.get("book") and len(sans) < 16:
+                bl = book_line(sans + [b.san(m)])
+                if bl:
+                    bonus += st["book"]
+                    reasons.append(f"book: {bl}")
+            if styled and m == best_move:
+                bonus -= st.get("not_best", 0)
             if styled:
                 bonus += whim.uniform(0, st.get("whim", 0))   # character, not a fixed table: varies per game
             scored.append((s + bonus - (0 if m == best_move else 0.1), m, s, pv, reasons, traps))
         scored.sort(key=lambda x: -x[0])
         _, m, s, pv, reasons, traps = scored[0]
+    # the hunt: a human-like intention that spans moves (user, 2026-12-12)
+    plan_status = None
+    if b.is_capture(m):
+        g.setdefault("taken", []).append(NAMES[b.piece_type_at(m.to_square) or 1])
+    if plan and b.is_capture(m) and m.to_square == plan["square"]:
+        g["last_plan"], g["plan"], plan_status = plan, None, "captured"
+    elif plan:
+        plan["misses"] = 0 if hunt_seen else plan["misses"] + 1
+        plan_status = "hunting"
+        if plan["misses"] >= 3:
+            g["last_plan"], g["plan"], plan_status = plan, None, "gave_up"
+    if not g.get("plan") and plan_status != "captured" and styled:
+        # a piece the bot wins later in its intended line (not the one it takes right now)
+        targets = [(VALUE[pt], -i, sq, pt) for i, sq, pt in pv_captures(b, pv, me, plies=9) if i >= 2 and VALUE[pt] >= 3]
+        if targets:
+            v, _, sq, pt = max(targets)
+            g["plan"] = {"square": sq, "piece": pt, "since": len(g["uci"]), "misses": 0}
+            plan_status = "new" if plan_status != "gave_up" else plan_status
     san = b.san(m)
     line = []
     bb = b.copy()
@@ -183,7 +306,9 @@ def bot_move(g, b):
         bb.push(x)
     return {"move": san, "uci": m.uci(), "eval_cp": s, "engine_best": b.san(best_move), "engine_best_eval_cp": best,
             "cost_of_style_cp": best - s, "style_reasons": reasons or (["engine's choice"] if m == best_move else []),
-            "traps_set": traps, "expected_line": " ".join(line), "style_active": styled}
+            "engine_top_move": m == best_move,
+            "traps_set": traps, "expected_line": " ".join(line), "style_active": styled,
+            "plan": plan_facts(g, plan_status) if plan_status else None}
 
 
 def opponent_review(g, b_before, move):
@@ -278,6 +403,10 @@ def op_move(a):
         raise SkillError("illegal_move", f"{a['move']!r} is not a legal move here",
                          f"Legal moves: {', '.join(legal[:40])}")
     review = opponent_review(g, b, mv)
+    p = g.get("plan")
+    if p and mv.from_square == p["square"]:   # the hunted piece moved: follow it
+        p["square"] = mv.to_square
+        review["moved_hunted_piece"] = NAMES[p["piece"]]
     g["uci"].append(mv.uci())
     b.push(mv)
     out = {"opponent_move": review}

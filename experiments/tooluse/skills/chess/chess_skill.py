@@ -17,6 +17,7 @@ Needs python-chess (pip install chess) and Stockfish ($STOCKFISH, or stockfish o
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import time
@@ -81,8 +82,14 @@ def load(gid):
     return json.loads(p.read_text())
 
 
+def voice_path(opponent):
+    return games_dir() / ("voice_" + re.sub(r"[^A-Za-z0-9_-]", "_", opponent or "anyone")[:40] + ".json")
+
+
 def save(g):
     (games_dir() / f"{g['game_id']}.json").write_text(json.dumps(g, indent=1))
+    # which lines this opponent has already heard, so the next game does not start with the same ones
+    voice_path(g.get("opponent")).write_text(json.dumps(g.get("said", {})))
 
 
 def cp(score, colour):
@@ -396,6 +403,7 @@ def bot_move(g, b):
             g["plan"] = {"square": sq, "piece": pt, "since": len(g["uci"]), "misses": 0}
             plan_status = "new" if plan_status != "gave_up" else plan_status
     taken = NAMES[b.piece_type_at(m.to_square) or 1] if b.is_capture(m) else None
+    warning = pick_warning(g, b, m, traps, styled, whim)
     san = b.san(m)
     line = []
     bb = b.copy()
@@ -405,7 +413,7 @@ def bot_move(g, b):
     return {"move": san, "uci": m.uci(), "eval_cp": s, "engine_best": b.san(best_move), "engine_best_eval_cp": best,
             "cost_of_style_cp": best - s, "style_reasons": reasons or (["engine's choice"] if m == best_move else []),
             "engine_top_move": m == best_move,
-            "traps_set": traps, "expected_line": " ".join(line), "style_active": styled,
+            "traps_set": traps, "expected_line": " ".join(line), "style_active": styled, "warning": warning,
             "plan": plan_facts(g, plan_status) if plan_status else None, "taken": taken,
             "threat_parts": {"kind": th["kind"], "attacker": NAMES.get(b.piece_type_at(th["by_sq"]), "piece"),
                              "target": NAMES[th["piece"]], "tsq": chess.square_name(th["target_sq"])} if th else None,
@@ -413,6 +421,41 @@ def bot_move(g, b):
                              + ("was giving check" if th["kind"] == "check" else "threatened mate" if th["kind"] == "mate"
                                 else f"was after the {NAMES[th['piece']]} on {chess.square_name(th['target_sq'])}"))
             if th else None}
+
+
+WARN = {"chance": 0.3, "kinds": {"best": 0.4, "second": 0.3, "random": 0.3}}
+
+
+def pick_warning(g, b, m, traps, styled, rng):
+    """Now and then the bot tells the opponent not to play a move, as a person would (user, 2026-12-12). The move
+    is their best reply (reverse psychology), their second best, or any legal move (a bluff); after a trap it is
+    the bait. The opponent cannot tell which. -> {"move", "kind"} or None; the kind stays in the game file."""
+    import chess
+    import chess.engine
+    if not styled or len(g["uci"]) < 4 or rng.random() > WARN["chance"]:
+        g["warning"] = None
+        return None
+    b2 = b.copy()
+    b2.push(m)
+    if b2.is_game_over():
+        g["warning"] = None
+        return None
+    bait = next((t[3:t.index("?")] for t in traps if t.startswith("if ") and "?" in t), None)
+    if bait:
+        kind, mv = "trap", bait
+    else:
+        kind = rng.choices(list(WARN["kinds"]), weights=list(WARN["kinds"].values()))[0]
+        if kind == "random":
+            mv = b2.san(rng.choice(list(b2.legal_moves)))
+        else:
+            with chess.engine.SimpleEngine.popen_uci(engine_path()) as eng:
+                infos = eng.analyse(b2, chess.engine.Limit(time=PROBE_S * 3), multipv=2)
+            pvs = [i["pv"][0] for i in infos if i.get("pv")]
+            if kind == "second" and len(pvs) < 2:
+                kind = "best"
+            mv = b2.san(pvs[0 if kind == "best" else 1])
+    g["warning"] = {"move": mv, "kind": kind}
+    return {"move": mv, "kind": kind}
 
 
 def opponent_review(g, b_before, move):
@@ -430,8 +473,11 @@ def opponent_review(g, b_before, move):
     san = b_before.san(move)
     loss = 0 if best_san == san else max(0, best - after)   # their move was the engine's: search noise is not a mistake
     sprung = [t for t in g.get("open_traps", []) if t.startswith(f"if {san}?")]
+    w = g.get("warning")
     return {"move": san, "quality": judge(loss), "loss_cp": loss, "better_was": best_san if loss > 50 else None,
-            "fell_into_trap": sprung[0] if sprung else None}
+            "fell_into_trap": sprung[0] if sprung else None,
+            "warning": ({"move": w["move"], "kind": w["kind"], "played": san.rstrip("+#") == w["move"].rstrip("+#")}
+                        if w else None)}
 
 
 def status(b):
@@ -473,6 +519,9 @@ def op_new_game(a):
         raise SkillError("bad_style", f"unknown style {style!r}", f"one of {sorted(STYLES)}")
     g = {"game_id": f"g{int(time.time() * 1000) % 10 ** 9}", "opponent": a["opponent"], "bot_colour": colour,
          "style": style, "channel": a.get("channel"), "uci": [], "open_traps": [], "result": None}
+    vp = voice_path(a["opponent"])
+    if vp.exists():
+        g["said"] = json.loads(vp.read_text())
     b = board_of(g)
     out = {}
     if colour == "white":
@@ -509,6 +558,7 @@ def op_move(a):
         raise SkillError("illegal_move", f"{a['move']!r} is not a legal move here",
                          f"Legal moves: {', '.join(legal[:40])}")
     review = opponent_review(g, b, mv)
+    g["warning"] = None
     p = g.get("plan")
     if p and mv.from_square == p["square"]:   # the hunted piece moved: follow it
         p["square"] = mv.to_square

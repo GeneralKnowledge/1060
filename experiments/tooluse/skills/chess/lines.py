@@ -5,7 +5,11 @@ and readable with no model at all. The model's only job is flair: it may rephras
 in its own voice, and the result is checked against the draft (see `accept_flair`); if the model drops a fact,
 the draft is posted as is.
 
-Slots: {move} our move, {their} their move, {better} their better move, {piece} {square} hunted piece,
+Variety without generation: each key has several lines, drawn from a shuffle bag (a line comes back only after all
+the others for that key were used), the bag is remembered across games with the same opponent, and ordinary
+comments are skipped at random so the bot does not narrate every move.
+
+Slots: {move} our move, {x} a move it warns about, {their} their move, {better} their better move, {piece} {square} hunted piece,
 {attacker} {target} {tsq} a threat, {opening} {idea}, {n} pieces taken, {name} opponent's name."""
 import random
 import re
@@ -27,7 +31,8 @@ LINES = {
 
     # their move
     "their_best": ["{their}, the right move.", "{their}. Solid. I'd have played that too.", "{their}, good, you saw it."],
-    "their_good": ["{their}, fair enough.", "{their}. Reasonable.", "{their}, okay, I see what you're doing."],
+    "their_good": ["{their}, fair enough.", "{their}. Reasonable.", "{their}, okay, I see what you're doing.",
+                   "{their}. Sensible.", "{their}, alright."],
     "their_inaccuracy": ["{their}? Hmm, {better} was a bit stronger.", "{their}, not the most precise; {better} was better.",
                          "{their}. I'd have gone {better}, but alright."],
     "their_mistake": ["{their}? That's a mistake. {better} was the move.", "Ooh, {their}. You'll regret that; {better} was needed.",
@@ -51,7 +56,8 @@ LINES = {
     "def_counter": ["I answer with a counter-attack: {move}!", "{move}. Two can play at that game.", "{move}! Your turn to worry."],
 
     # our move
-    "move_plain": ["I play {move}.", "{move}.", "My move: {move}.", "I'll go {move}."],
+    "move_plain": ["I play {move}.", "{move}.", "My move: {move}.", "I'll go {move}.", "{move}, your turn.",
+                   "Let's try {move}.", "{move}. Over to you.", "Hmm... {move}."],
     "move_pawn": ["{move}, another pawn forward. You know me.", "{move}. Pawns first, always.",
                   "{move}: my pawns are coming.", "{move}, pushing pawns like I promised."],
     "move_book": ["{move}, keeping to the {opening}.", "{move}, straight out of the {opening}.", "{move}: textbook {opening}."],
@@ -67,6 +73,23 @@ LINES = {
                 "{move}. The {sac} is a gift... or is it?"],
     "tac_mate": ["{move}#. Checkmate!", "{move}, and that's mate."],
     "take": ["{move}, taking your {taken}.", "{move}, and your {taken} is mine.", "{move}. Thank you for the {taken}."],
+
+    # "don't play X" (user, 2026-12-12): X is their best reply, second best, or a random move (bluff); the
+    # opponent cannot tell which, so all three use the same lines. After a trap, X is the bait.
+    "warn": ["Whatever you do, don't play {x}.", "I really wouldn't play {x} if I were you.", "{x} would be a mistake. Just saying.",
+             "Don't even think about {x}.", "If you play {x}, you'll regret it.", "Careful: {x} loses. Probably.",
+             "A friendly tip: stay away from {x}.", "I'm hoping you don't see {x}... wait, forget I said that."],
+    "warn_bait": ["Please don't play {x}.", "Go on, {x}. I dare you.", "Whatever you do, don't play {x}. Definitely not.",
+                  "{x} looks tempting, doesn't it?", "I'd hate it if you played {x}. Really."],
+    "warn_ignored_best": ["{their} anyway! Brave, and annoyingly correct.", "You played {their} anyway. Fine, it was actually good.",
+                          "{their}, ignoring my advice. Good call, sadly.", "So you didn't trust me about {their}. Smart."],
+    "warn_ignored_second": ["{their} despite my warning. Not bad, actually.", "{their}! You don't scare easily.",
+                            "You went {their} anyway. It's playable, I'll give you that."],
+    "warn_ignored_random": ["{their} anyway. Honestly, I was bluffing.", "You called my bluff with {their}.",
+                            "{their}! Fine, it wasn't really a mistake. I just wanted to see what you'd do."],
+    "warn_heeded_best": ["You stayed away from {x}. Good for me: that was your best move.",
+                         "No {x}? Thank you. That was the one I was worried about."],
+    "warn_heeded_random": ["No {x}, then. It was fine, by the way; I was bluffing.", "You listened about {x}. It was harmless. Ha!"],
 
     # the hunt
     "hunt_new": ["I've got my eye on your {piece}.", "Your {piece} on {square} looks lonely. I'm coming for it.",
@@ -90,12 +113,17 @@ SAN_START = re.compile(r"(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|O-
 
 
 def pick(key, rng, used, **slots):
-    """One line for a key, never the same line twice in a row for that key."""
+    """One line for a key from a shuffle bag: every line of the key is used once before any comes back, and the
+    last one is never first in the next round. used: {key: [indices used this round]} (kept in the game)."""
     opts = LINES[key]
-    last = used.get(key)
-    choices = [i for i in range(len(opts)) if i != last] or [0]
-    i = rng.choice(choices)
-    used[key] = i
+    bag = used.get(key)
+    bag = [bag] if isinstance(bag, int) else list(bag or [])   # older games stored only the last index
+    free = [i for i in range(len(opts)) if i not in bag]
+    if not free:
+        bag = bag[-1:]
+        free = [i for i in range(len(opts)) if i not in bag] or [0]
+    i = rng.choice(free)
+    used[key] = bag + [i]
     return opts[i].format(**slots)
 
 
@@ -121,6 +149,12 @@ def compose(facts, game, rng=None):
             parts.append(pick(f"their_{q}", rng, used, their=om["move"], better=better))
         if om.get("fell_into_trap"):
             parts.append(pick("fell_into_trap", rng, used))
+        w = om.get("warning")
+        if w and w["kind"] != "trap":   # a sprung bait is already "fell_into_trap"
+            if w["played"]:
+                parts.append(pick(f"warn_ignored_{w['kind']}", rng, used, their=om["move"]))
+            elif w["kind"] in ("best", "random") and rng.random() < 0.35:   # owning up, now and then
+                parts.append(pick(f"warn_heeded_{w['kind']}", rng, used, x=w["move"]))
     if bm:
         mv, reasons = bm["move"], bm.get("style_reasons") or []
         said_move = False
@@ -171,10 +205,13 @@ def compose(facts, game, rng=None):
                 parts.append(pick(key, rng, used, piece=plan["target"], square=plan["square"]))
             if plan["status"] == "captured" and plan.get("pieces_taken_so_far", 0) >= 3:
                 parts.append(pick("taken_count", rng, used, n=plan["pieces_taken_so_far"]))
+    w = (bm or {}).get("warning")
+    if w and not res:
+        parts.append(pick("warn_bait" if w["kind"] == "trap" else "warn", rng, used, x=w["move"]))
     op = facts.get("opening")
     if op and op.get("name") and op["name"] != game.get("last_opening") and op.get("in_book"):
         game["last_opening"] = op["name"]
-        if len(parts) < 3:
+        if len(parts) < 4:
             parts.append(pick("opening", rng, used, opening=op["name"], idea=op["idea"]))
     elif op and not op.get("in_book") and game.get("last_opening") and not game.get("out_of_book_said"):
         game["out_of_book_said"] = True

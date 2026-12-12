@@ -128,10 +128,16 @@ model does the talking.
 - What it says is pre-written (user, 2026-12-12), not generated on the fly: `lines.py` holds ~150 lines for every
   moment (start, the opponent's move by quality, trap sprung, each threat + named defence, each tactic, captures,
   the hunt announced / ongoing / landed / abandoned, piece count, openings, out of book, win / loss / draw /
-  resignation). `compose()` assembles each `chess_move` result's `message` from them (no repeats in a row, does
-  not comment on every ordinary move), so the bot is correct with no model at all. The model only adds flair:
+  resignation, "don't play X" warnings and their follow-ups). `compose()` assembles each `chess_move` result's
+  `message` from them: lines come from a shuffle bag per key (each used once before any returns, remembered across
+  games with the same opponent in `voice_<name>.json`), and ordinary moves are not always commented on, so the bot is correct with no model at all. The model only adds flair:
   `accept_flair()` keeps its version only if it still names every move, adds no other moves and stays short;
   otherwise the draft is posted.
+- "Don't play X" (user, 2026-12-12): about 3 moves in 10 the bot warns the opponent off a move that is their best
+  reply (reverse psychology), their second best, or a random legal move (a bluff), all in the same words; after
+  setting a trap it names the bait instead ("Go on, Nxe5. I dare you."). Next move it reacts if they played it
+  anyway ("You called my bluff with h4") and sometimes owns up if they didn't. The kind is kept in the game file,
+  never shown.
 - `demo_chess.py --url ...`: plays 8 moves against a greedy scripted opponent; prints each draft and the model's
   flair (and whether the guard accepted it).
 - The bot plays as itself (user, 2026-12-12): the engine works behind the scenes so chess never runs through the

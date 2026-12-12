@@ -1,5 +1,6 @@
 """Chess skill through the runtime (skipped without python-chess or Stockfish).
 python3 -m unittest discover -s experiments/tooluse/skills/chess -p 'test_*.py'"""
+import json
 import os
 import sys
 import tempfile
@@ -65,15 +66,62 @@ class Chess(unittest.TestCase):
         self.assertIn("Nxe5", r.output["message"])   # the pre-written message names their move
 
 
+    def test_warnings_come_and_are_followed_up(self):
+        self.pol.grant("games.play", {"by": "person", "human": True})
+        import chess_skill
+        chess_skill.WARN["chance"] = 1.0
+        try:
+            gid = self.rt.execute("chess_new_game", {"opponent": "Ada", "bot_colour": "black"}).output["game"]["game_id"]
+            seen = []
+            for mv in ["e4", "Nf3", "Bc4", "d3", "O-O", "c3"]:
+                r = self.rt.execute("chess_move", {"game_id": gid, "move": mv})
+                if r.status != "ok":
+                    break
+                w = (r.output.get("bot_move") or {}).get("warning")
+                if w:
+                    seen.append(w)
+                    self.assertIn(w["kind"], {"best", "second", "random", "trap"})
+                    self.assertIn(w["move"], r.output["message"])
+                    self.assertNotIn("kind", json.dumps(r.output["game"]))   # the kind is never shown to the opponent
+            self.assertTrue(seen)
+        finally:
+            chess_skill.WARN["chance"] = 0.3
+
+
 class Lines(unittest.TestCase):
     def test_every_line_formats(self):
         import lines
         slots = dict(name="Ada", move="Nf3", their="e4", better="d4", piece="queen", square="d1", attacker="bishop",
                      target="knight", tsq="f6", opening="Italian Game", idea="x.", n=3, pinned="knight", sac="bishop",
-                     taken="rook")
+                     taken="rook", x="Qh5")
         for k, opts in lines.LINES.items():
             for o in opts:
                 o.format(**slots)
+
+    def test_lines_do_not_repeat_until_all_used(self):
+        import random
+        import lines
+        used, rng = {}, random.Random(1)
+        n = len(lines.LINES["warn"])
+        first = [lines.pick("warn", rng, used, x="Qh5") for _ in range(n)]
+        self.assertEqual(len(set(first)), n)                       # a full round: every line once
+        nxt = lines.pick("warn", rng, used, x="Qh5")
+        self.assertNotEqual(nxt, first[-1])                        # no repeat across the round boundary
+        self.assertEqual(lines.pick("move_plain", random.Random(2), {"move_plain": 3}, move="e4") != "", True)  # old format
+
+    def test_warning_messages(self):
+        import random
+        from lines import compose
+        g = {"game_id": "g1", "uci": ["e2e4"] * 6, "opponent": "Ada", "bot_colour": "black"}
+        f = {"opponent_move": {"move": "Bc4", "quality": "good", "warning": None},
+             "bot_move": {"move": "d6", "style_reasons": [], "warning": {"move": "Qh5", "kind": "random"}}}
+        self.assertIn("Qh5", compose(f, g, random.Random(0)))
+        f = {"opponent_move": {"move": "Qh5", "quality": "good", "warning": {"move": "Qh5", "kind": "random", "played": True}},
+             "bot_move": {"move": "Nf6", "style_reasons": []}}
+        m = compose(f, g, random.Random(0))
+        self.assertTrue(any(k in m.lower() for k in ("bluff", "wasn't really", "wanted to see")), m)
+        f["opponent_move"]["warning"]["kind"] = "trap"                # a sprung bait is told by fell_into_trap
+        self.assertNotIn("bluff", compose(f, g, random.Random(0)).lower())
 
     def test_flair_guard(self):
         from lines import accept_flair

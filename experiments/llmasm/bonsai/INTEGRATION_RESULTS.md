@@ -193,7 +193,9 @@ which hold the run directories. Nothing here changes a default on this branch.
 
 ### 8a. Lossless Q2_0 -> PTQ1_0 repack (PR #32, draft, base = this branch, head 0fny9m 142c1db)
 
-Repacks the Bonsai ternary weights into PrismML's PTQ1_0 layout (1.75 vs 2.25 bits per weight). Weight level: every
+Repacks the Bonsai ternary weights into PrismML's PTQ1_0 layout (1.75 vs 2.25 bits per weight). In short: a
+memory-capacity optimisation with a prompt-time (prefill) penalty, not an across-the-board speed-up; exact weights do
+not guarantee identical generated text (see the splits below). Weight level: every
 ternary tensor exact (4B 201/201, 9B 202/202, 27B 402/402), checked by an independent `--verify`; the 27B repack equals
 PrismML's own PTQ1_0 file value for value. Served path (ad348cf, 0 failed checks):
 

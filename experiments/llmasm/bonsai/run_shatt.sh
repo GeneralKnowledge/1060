@@ -5,7 +5,7 @@
 #      attention output must be BIT-identical to k_attn_tp. GPU time per attention layer, before / after. (~3-5 min)
 #   2  shared_ctx_bench.py --parts fill,scale with SHATT=1, then the same with SHATT=0 (control, same session):
 #      64K shared context, 4/8/16 agents, aggregate tok/s, exact vs alone. (~15 min each)
-#   MODEL (9B Q2_0 GGUF)   OUT=dir   SKIP_E2E=1: step 1 only   REPS=n
+#   MODEL (9B Q2_0 GGUF)   OUT=dir   SKIP_E2E=1: step 1 only   SKIP_KERNEL=1: step 2 only   E2E_MODES ("1 0")   REPS=n
 # GPU only, no sudo. Output: $OUT/SUMMARY.md. Exit = number of failed steps.
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -23,17 +23,17 @@ S="$OUT/SUMMARY.md"
 
 echo "== 1. kernel test =="
 gpu_wait
-REPS=${REPS:-20} timeout 900 ./shatt_test bonsai_kernels.cubin > "$OUT/shatt_test.txt" 2>&1 || fail "shatt_test exit $?"
+if [ -z "${SKIP_KERNEL:-}" ]; then REPS=${REPS:-20} timeout 900 ./shatt_test bonsai_kernels.cubin > "$OUT/shatt_test.txt" 2>&1 || fail "shatt_test exit $?"; else echo "skipped (SKIP_KERNEL=1)" > "$OUT/shatt_test.txt"; fi
 { echo "## 1. Kernel test (one attention layer, 9B shapes, fp16 paged K/V)"; echo '```'; cat "$OUT/shatt_test.txt"; echo '```'; } >> "$S"
-grep -q "ALL PASS" "$OUT/shatt_test.txt" || fail "kernel bit checks"
+[ -z "${SKIP_KERNEL:-}" ] && { grep -q "ALL PASS" "$OUT/shatt_test.txt" || fail "kernel bit checks"; }
 
-if [ -z "${SKIP_E2E:-}" ] && grep -q "ALL PASS" "$OUT/shatt_test.txt"; then
-  for on in 1 0; do
+if [ -z "${SKIP_E2E:-}" ] && { [ -n "${SKIP_KERNEL:-}" ] || grep -q "ALL PASS" "$OUT/shatt_test.txt"; }; then
+  for on in ${E2E_MODES:-1 0}; do
     echo "== 2. shared_ctx_bench fill,scale SHATT=$on =="
     gpu_wait
     BONSAI_AGENT_SHATT=$on timeout 2400 python3 ./shared_ctx_bench.py --model "$MODEL" --parts fill,scale > "$OUT/sharedctx_shatt$on.log" 2>&1 || fail "sharedctx SHATT=$on exit $?"
     { echo; echo "## 2. 64K shared context, BONSAI_AGENT_SHATT=$on"; echo '```'
-      grep -E "^== |\{.exp.|RESULT" "$OUT/sharedctx_shatt$on.log" | cut -c1-700
+      grep -E "^== |\{.exp.|RESULT|shared-tile|SHATT" "$OUT/sharedctx_shatt$on.log" | cut -c1-700
       echo '```'; } >> "$S"
   done
 fi

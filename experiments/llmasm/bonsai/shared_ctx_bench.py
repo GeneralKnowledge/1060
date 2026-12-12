@@ -204,6 +204,8 @@ def main():
     ctx += -ctx % 256
     R = None
     base_env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "4", "BONSAI_AGENT_FUSE": "0"}
+    # autotune.Engine drops BONSAI_* from the caller's environment: pass the shared-tile toggle through explicitly
+    base_env["BONSAI_AGENT_SHATT"] = os.environ.get("BONSAI_AGENT_SHATT", "0")
     for n in map(int, a.agents.split(",")):
         try:
             R = pp.Run(a, n, ctx, base_env)
@@ -214,7 +216,7 @@ def main():
     if R is None:
         log("RESULT: FAIL (engine does not start)")
         return
-    plan = [ln for ln in R.e.lines if "plan:" in ln or "paged K/V:" in ln or "per agent" in ln]
+    plan = [ln for ln in R.e.lines if "plan:" in ln or "paged K/V:" in ln or "per agent" in ln or "shared-tile" in ln or "SHATT" in ln]
     for ln in plan:
         log("  " + ln)
     R.weights_gb = 0.0

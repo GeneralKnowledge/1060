@@ -100,6 +100,10 @@ model does the talking.
   why (style reasons, traps set, cost of style in centipawns), the expected line, the board, material, status.
 - `demo_chess.py --url ...`: plays 8 moves against a greedy scripted opponent; the model writes each Discord
   message from the facts with a persona prompt.
+- Open about the engine (user, 2026-12-12): the engine is how the bot plays without pushing chess through the
+  LLM, not a hidden aid. Every new game returns a `disclosure` line, the persona prompt tells the model to say its
+  moves come from Stockfish whenever it comes up, and the skill only plays its own games: there is no tool that
+  analyses an outside position, so it cannot be used to cheat in someone else's game.
 - Discord itself is the shared-chat agent thread's job; this skill is what it calls.
 
 Limits: trap detection is shallow (0.04 s probes, captures and checks only), so it mostly finds "that piece is

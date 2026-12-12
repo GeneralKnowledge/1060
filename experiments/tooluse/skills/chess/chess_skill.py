@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chess skill: the first tool of the capability library (the entity asked for it with request_capability).
 
-Stockfish finds the good moves; a playing style chooses among the moves that are nearly as good, so the bot
+Stockfish finds the good moves (openly: every new game says so in "disclosure"); a playing style chooses among the moves that are nearly as good, so the bot
 has a character without throwing games away; the skill returns facts (opening, threats, traps set or sprung,
 how good the opponent's move was) and the model turns them into commentary. The model never has to calculate
 chess, it only has to talk about it.
@@ -36,6 +36,11 @@ STYLES = {
 THINK_S = float(os.environ.get("CHESS_THINK_S", "0.25"))   # main search per bot move
 PROBE_S = float(os.environ.get("CHESS_PROBE_S", "0.04"))   # each trap probe
 MATE = 100000
+# Open about the engine (user, 2026-12-12): the engine is how the bot plays without running chess through the LLM,
+# not something to hide or to help anyone cheat with. The skill only plays its own games: there is no operation
+# that analyses a position from somewhere else.
+DISCLOSURE = ("Bonsai plays its moves with the Stockfish chess engine, steered by its playing style; Bonsai explains "
+              "the moves. It only analyses games it is playing itself.")
 
 
 class SkillError(Exception):
@@ -247,7 +252,7 @@ def op_new_game(a):
         out["bot_move"] = bm
         b = board_of(g)
     save(g)
-    return {**out, "game": summary(g, b)}
+    return {**out, "game": summary(g, b), "disclosure": DISCLOSURE}
 
 
 def op_move(a):

@@ -1,4 +1,5 @@
-"""Contracts of the chess skill for the runtime: four script tools over chess_skill.py.
+"""Contracts of the chess skill for the runtime: four script tools over chess_skill.py. They play the bot's own
+games only; no tool analyses an outside position, so the skill cannot be used to cheat in someone else's game.
 
 Origin community (written by us after the entity asked for it), permission games.play, which a person grants
 with Policy.grant(). The skill only changes its own game files; posting moves and commentary to Discord is the
@@ -23,7 +24,8 @@ def chess_tools(timeout_s=30.0, env=None):
     common = dict(tier="community", permissions=("games.play",), timeout_s=timeout_s, env=env, tags=("chess", "game", "play"))
     return [
         script_tool("chess_new_game", ["python3", SCRIPT, "new_game"],
-                    description="Start a chess game against a member. Stockfish plays, in a style: pawns_and_traps "
+                    description="Start a chess game against a member. Your moves come from the Stockfish engine (say "
+                    "so openly; the result's disclosure line is for that), in a style: pawns_and_traps "
                     "(pushes pawns and sets traps but still plays to win), trappy, pawn_storm or balanced. If the bot "
                     "is white it moves first.",
                     params=obj({"opponent": {"type": "string", "minLength": 1, "maxLength": 60},

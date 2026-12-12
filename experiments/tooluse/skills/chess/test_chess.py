@@ -62,6 +62,26 @@ class Chess(unittest.TestCase):
         self.assertEqual(r.output["opponent_move"]["fell_into_trap"], "if Nxe5? then Qg5")
         self.assertIn(r.output["opponent_move"]["quality"], {"mistake", "blunder"})
         self.assertEqual(r.output["game"]["opening"]["name"], "Blackburne Shilling Gambit")
+        self.assertIn("Nxe5", r.output["message"])   # the pre-written message names their move
+
+
+class Lines(unittest.TestCase):
+    def test_every_line_formats(self):
+        import lines
+        slots = dict(name="Ada", move="Nf3", their="e4", better="d4", piece="queen", square="d1", attacker="bishop",
+                     target="knight", tsq="f6", opening="Italian Game", idea="x.", n=3, pinned="knight", sac="bishop",
+                     taken="rook")
+        for k, opts in lines.LINES.items():
+            for o in opts:
+                o.format(**slots)
+
+    def test_flair_guard(self):
+        from lines import accept_flair
+        d = "Bc4, fair enough. d6: my pawns are coming."
+        self.assertTrue(accept_flair(d, "Bc4? Cute. d6, and my pawns march on, as always!", ["Bc4", "d6"]))
+        self.assertFalse(accept_flair(d, "Bc4, fair. My pawns are coming.", ["Bc4", "d6"]))        # dropped our move
+        self.assertFalse(accept_flair(d, "Bc4, fair. d6, then Qh4 next!", ["Bc4", "d6"]))           # invented a move
+        self.assertFalse(accept_flair(d, "", ["Bc4", "d6"]))
 
 
 if __name__ == "__main__":

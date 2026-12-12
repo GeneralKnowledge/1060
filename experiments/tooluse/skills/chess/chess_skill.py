@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lines  # noqa: E402
 import openings  # noqa: E402
 
 STYLES = {
@@ -394,6 +395,7 @@ def bot_move(g, b):
             v, _, sq, pt = max(targets)
             g["plan"] = {"square": sq, "piece": pt, "since": len(g["uci"]), "misses": 0}
             plan_status = "new" if plan_status != "gave_up" else plan_status
+    taken = NAMES[b.piece_type_at(m.to_square) or 1] if b.is_capture(m) else None
     san = b.san(m)
     line = []
     bb = b.copy()
@@ -404,7 +406,9 @@ def bot_move(g, b):
             "cost_of_style_cp": best - s, "style_reasons": reasons or (["engine's choice"] if m == best_move else []),
             "engine_top_move": m == best_move,
             "traps_set": traps, "expected_line": " ".join(line), "style_active": styled,
-            "plan": plan_facts(g, plan_status) if plan_status else None,
+            "plan": plan_facts(g, plan_status) if plan_status else None, "taken": taken,
+            "threat_parts": {"kind": th["kind"], "attacker": NAMES.get(b.piece_type_at(th["by_sq"]), "piece"),
+                             "target": NAMES[th["piece"]], "tsq": chess.square_name(th["target_sq"])} if th else None,
             "threat_faced": (f"their {NAMES.get(b.piece_type_at(th['by_sq']), 'piece')} on {chess.square_name(th['by_sq'])} "
                              + ("was giving check" if th["kind"] == "check" else "threatened mate" if th["kind"] == "mate"
                                 else f"was after the {NAMES[th['piece']]} on {chess.square_name(th['target_sq'])}"))
@@ -423,8 +427,8 @@ def opponent_review(g, b_before, move):
         b = b_before.copy()
         b.push(move)
         after = cp(eng.analyse(b, chess.engine.Limit(time=THINK_S))["score"], me)
-    loss = max(0, best - after)
     san = b_before.san(move)
+    loss = 0 if best_san == san else max(0, best - after)   # their move was the engine's: search noise is not a mistake
     sprung = [t for t in g.get("open_traps", []) if t.startswith(f"if {san}?")]
     return {"move": san, "quality": judge(loss), "loss_cp": loss, "better_was": best_san if loss > 50 else None,
             "fell_into_trap": sprung[0] if sprung else None}
@@ -477,8 +481,10 @@ def op_new_game(a):
         g["open_traps"] = bm["traps_set"]
         out["bot_move"] = bm
         b = board_of(g)
+    res = {**out, "game": summary(g, b)}
+    res["message"] = lines.compose({"kind": "new_game", "bot_move": out.get("bot_move")}, g)
     save(g)
-    return {**out, "game": summary(g, b)}
+    return res
 
 
 def op_move(a):
@@ -519,8 +525,10 @@ def op_move(a):
     st = status(b)
     if st in ("checkmate", "stalemate", "draw"):
         g["result"] = ("bot wins" if b.turn != bot else "opponent wins") if st == "checkmate" else st
+    res = {**out, "game": summary(g, b), "result": g["result"]}
+    res["message"] = lines.compose({**out, "opening": res["game"]["opening"], "result": g["result"]}, g)
     save(g)
-    return {**out, "game": summary(g, b), "result": g["result"]}
+    return res
 
 
 def op_state(a):
@@ -533,8 +541,9 @@ def op_resign(a):
     need_chess()
     g = load(a["game_id"])
     g["result"] = g.get("result") or "opponent resigned"
+    msg = lines.compose({"result": g["result"]}, g)
     save(g)
-    return {"game": summary(g, board_of(g)), "result": g["result"]}
+    return {"game": summary(g, board_of(g)), "result": g["result"], "message": msg}
 
 
 OPS = {"new_game": op_new_game, "move": op_move, "state": op_state, "resign": op_resign}

@@ -75,6 +75,6 @@ fi
 echo; echo "===== PASTE BACK FROM HERE ====="
 echo "run_tooluse $(git -C "$ROOT" rev-parse --short HEAD) modes: $MODES"
 cat "$OUT/SUMMARY.md"; echo; cat "$OUT/report.txt"
-echo; echo "chess skill: $CHESS"; [ -f "$OUT/chess.txt" ] && grep -E '^(---|bonsai:|result:)' "$OUT/chess.txt"
+echo; echo "chess skill: $CHESS"; [ -f "$OUT/chess.txt" ] && grep -E '^(---|draft:|bonsai:|result:)' "$OUT/chess.txt"
 echo "max GPU temp: $(awk -F', ' 'NR>1{gsub(/ /,"",$2); if($2>m)m=$2} END{print m}' "$OUT/gpu.csv") C"
 echo "===== (traces: $OUT/runs.jsonl; server log: $OUT/server.log) ====="

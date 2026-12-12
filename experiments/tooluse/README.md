@@ -110,8 +110,15 @@ model does the talking.
 - Facts for the commentary: opening name and idea (46-line book, with notes on famous trap openings), the
   opponent's move quality (best / good / inaccuracy / mistake / blunder, and the better move), the bot's move,
   why (style reasons, traps set, cost of style in centipawns), the expected line, the board, material, status.
-- `demo_chess.py --url ...`: plays 8 moves against a greedy scripted opponent; the model writes each Discord
-  message from the facts with a persona prompt.
+- What it says is pre-written (user, 2026-12-12), not generated on the fly: `lines.py` holds ~150 lines for every
+  moment (start, the opponent's move by quality, trap sprung, each threat + named defence, each tactic, captures,
+  the hunt announced / ongoing / landed / abandoned, piece count, openings, out of book, win / loss / draw /
+  resignation). `compose()` assembles each `chess_move` result's `message` from them (no repeats in a row, does
+  not comment on every ordinary move), so the bot is correct with no model at all. The model only adds flair:
+  `accept_flair()` keeps its version only if it still names every move, adds no other moves and stays short;
+  otherwise the draft is posted.
+- `demo_chess.py --url ...`: plays 8 moves against a greedy scripted opponent; prints each draft and the model's
+  flair (and whether the guard accepted it).
 - The bot plays as itself (user, 2026-12-12): the engine works behind the scenes so chess never runs through the
   LLM, and the style decides the move, not the engine's top choice (plus a small per-game "whim" so its play
   varies). The persona prompt has the model talk about the moves as its own. The skill plays only its own games:

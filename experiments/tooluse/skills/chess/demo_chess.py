@@ -18,13 +18,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent.parent))
 from runtime import Policy, Registry, Runtime  # noqa: E402
+from lines import accept_flair  # noqa: E402
 from tool import chess_tools  # noqa: E402
 
-PERSONA = """You are Bonsai, playing chess in a Discord channel as yourself. Your style: push pawns whenever you sensibly can, always look for traps, and still play to win. Write ONE short Discord message (2-4 sentences) about the last two moves, using only the facts given: name the opening if there is one, say if the opponent's move was good or a mistake and why (better_was), explain your move and its idea (style_reasons, traps_set, expected_line) in plain words, and add a bit of playful personality. Never invent moves or evaluations that are not in the facts. These are your moves: talk about them as your own play and your own ideas. If the facts have a plan (a piece you are hunting), taunt about it like a cheeky human player, following its taunt_idea and status; count the pieces you have taken. Do not reveal the trap move itself if you set one; hint at it."""
+PERSONA = """You are Bonsai, playing chess in a Discord channel as yourself: cheeky, warm, a bit of a show-off. You get the message you are about to post (already correct). Add your personality: you may reword it lightly and add at most one short aside of your own. Keep every chess move exactly as written and do not mention any other moves, evaluations or engines. Reply with the final message only."""
 
 
-def chat(url, facts):
-    body = {"messages": [{"role": "system", "content": PERSONA}, {"role": "user", "content": json.dumps(facts)}],
+def chat(url, draft):
+    body = {"messages": [{"role": "system", "content": PERSONA}, {"role": "user", "content": draft}],
             "temperature": 0.7, "seed": 1, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False}}
     req = urllib.request.Request(url.rstrip("/") + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -76,15 +77,20 @@ def main():
         facts = {k: o.get(k) for k in ("opponent_move", "bot_move", "result")}
         facts["opening"] = o["game"]["opening"]
         facts["moves"] = o["game"]["moves"]
-        msg, dt = chat(a.url, facts) if a.url else ("(no model)", 0)
-        rec = {"ply": i, "facts": facts, "message": msg, "model_s": round(dt, 1)}
+        draft = o["message"]
+        flair, dt = chat(a.url, draft) if a.url else ("", 0)
+        moves = [x["move"] for x in (facts.get("bot_move"), facts.get("opponent_move")) if x and x["move"] in draft]
+        ok = bool(flair) and accept_flair(draft, flair, moves)
+        msg = flair if ok else draft
+        rec = {"ply": i, "facts": facts, "draft": draft, "flair": flair, "flair_used": ok, "message": msg, "model_s": round(dt, 1)}
         f.write(json.dumps(rec) + "\n")
         print(f"\n--- {o['game']['moves']}")
         print(f"facts: opp {facts['opponent_move']['move']} ({facts['opponent_move']['quality']}"
               f"{', trap!' if facts['opponent_move']['fell_into_trap'] else ''}); bot {facts.get('bot_move', {}).get('move')} "
               f"{facts.get('bot_move', {}).get('style_reasons')} traps {facts.get('bot_move', {}).get('traps_set')} "
               f"plan {(facts.get('bot_move') or {}).get('plan')}")
-        print(f"bonsai: {msg}")
+        print(f"draft:  {draft}")
+        print(f"bonsai: {msg}{'' if ok or not a.url else '   (flair rejected: draft used)'}")
         if o.get("result"):
             print("result:", o["result"])
             break

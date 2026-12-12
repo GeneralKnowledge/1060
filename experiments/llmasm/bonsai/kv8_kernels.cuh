@@ -63,6 +63,18 @@ template <int B> __device__ __forceinline__ void kq_ld8(const uint8_t *row, int 
     }
 }
 
+// kq_ld8 split in two for B = 4 / 3: the raw load (issued early, a chunk ahead) and the codebook decode
+struct KQRaw { uint32_t lo, hi; };
+template <int B> __device__ __forceinline__ KQRaw kq_raw8(const uint8_t *row, int e) {
+    if constexpr (B == 4) return KQRaw{*(const uint32_t *)(row + e / 2), 0u};
+    else return KQRaw{(uint32_t)*(const unsigned short *)(row + e / 4), (uint32_t)row[64 + e / 8]};
+}
+template <int B> __device__ __forceinline__ void kq_dec8(KQRaw r, const float *cb, float *o) {
+    #pragma unroll
+    for (int k = 0; k < 8; k++)
+        o[k] = B == 4 ? cb[(r.lo >> (4 * k)) & 15] : cb[((r.lo >> (2 * k)) & 3) | (((r.hi >> k) & 1) << 2)];
+}
+
 // one K or V row (this thread's value xv) -> codes + scale(s); all 256 threads of the CTA call it
 template <int B>
 __device__ __forceinline__ void kq_put_row(float xv, const float *cf, int rot, const float *stv, int ng, int lm, float *sc, uint8_t *dst,
@@ -271,15 +283,18 @@ __device__ __forceinline__ void attn_fl_kq(const State *st, const float *q, cons
             // the global row loads drop 8x. Values and the per-row FMA order are unchanged (bit-identical output).
             static_assert(FL_PT * (FL_DK + 4) >= 8 * 256, "V row staging reuses sK");
             float *sVd = &sK[0][0];
+            // the raw row bits of the next chunk are loaded before this chunk's FMAs (hides the global load latency)
+            KQRaw nx = w < plen ? kq_raw8<BV>(vc + ((size_t)(j0 + sub0 + w) * KV + kvh) * RBV, lane * 8) : KQRaw{0u, 0u};
             for (int c0 = 0; c0 < plen; c0 += 8) {
                 __syncthreads();                // the previous chunk's readers (or the QK phase's sK readers) are done
                 if (c0 + w < plen) {
                     float v[8];
-                    kq_ld8<BV>(vc + ((size_t)(j0 + sub0 + c0 + w) * KV + kvh) * RBV, lane * 8, cb, v);
+                    kq_dec8<BV>(nx, cb, v);
                     *(float4 *)&sVd[w * 256 + lane * 8] = make_float4(v[0], v[1], v[2], v[3]);
                     *(float4 *)&sVd[w * 256 + lane * 8 + 4] = make_float4(v[4], v[5], v[6], v[7]);
                 }
                 __syncthreads();
+                if (c0 + 8 + w < plen) nx = kq_raw8<BV>(vc + ((size_t)(j0 + sub0 + c0 + 8 + w) * KV + kvh) * RBV, lane * 8);
                 int pe = min(8, plen - c0);
                 for (int pp = 0; pp < pe; pp++) {
                     float4 a = *(const float4 *)&sVd[pp * 256 + lane * 8], b = *(const float4 *)&sVd[pp * 256 + lane * 8 + 4];

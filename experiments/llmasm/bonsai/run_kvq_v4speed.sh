@@ -10,7 +10,7 @@ MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-PTQ1_0-repack.gguf}
 [ -f "$MODEL" ] || { echo "RESULT: FAIL (no 9B model at $MODEL)"; exit 1; }
 OUT=${OUT:-$HERE/kvq_runs/v4speed-$(date -u +%Y%m%dT%H%MZ)}; mkdir -p "$OUT/old" "$OUT/new"
 exec > >(tee -a "$OUT/run.log") 2>&1
-BASE=${BASE:-64fbc50}
+BASE=${BASE:-64fbc50}   # 64fbc50 = before any K8/V4 speed-up; bb3f8be = first step
 echo "== run_kvq_v4speed.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) base $BASE model $MODEL out $OUT"
 . "$HERE/gpu_wait.sh"; gpu_wait
 git -C "$HERE" show "$BASE:experiments/llmasm/bonsai/bonsai_kernels.cubin" > "$OUT/old.cubin" || { echo "RESULT: FAIL (old cubin)"; exit 1; }

@@ -1,20 +1,15 @@
-"""Real-data preparation for MHFP-0 (spec section 2): parquet -> dedup -> tokenise -> doc-disjoint splits -> memmaps.
+"""Real-data preparation for MHFP-0 (spec section 2): parquet -> deterministic dedup -> tokenise -> doc-disjoint splits -> memmaps.
 
-Nothing here downloads. It reads parquet files and a SentencePiece model that are already on disk (on Kaggle, after
-the approved download step) and writes one directory:
-
+Nothing here downloads. It reads parquet files and a SentencePiece model that are already on disk and writes:
   <out>/<split>.tokens.u16   packed tokens, each document followed by EOS
-  <out>/<split>.docs.u32     global document index for every token (EOS belongs to the document it ends)
+  <out>/<split>.docs.u32     global document index for every token (EOS belongs to its document)
   <out>/manifest.json        inputs (SHA-256), tokenizer facts, quotas, counts, seed
 
-Split rule. Documents are ordered by SHA-256(salt + source id), which depends only on the id, never on file or row
-order. Walking that order, the evaluation splits are filled first, each until its token quota is reached, in the
-fixed order of SPLITS; every remaining document goes to train. A document is never cut between splits, so the splits
-are disjoint by construction, and a document's split does not change if other documents are added or removed before it
-in file order (only quota boundaries can move).
-
-Dedup. Exact duplicates by SHA-1 of whitespace-normalised text (data.dedup_documents), first occurrence in file order
-kept. Near-duplicates are not detected (stated limitation).
+Documents are deduplicated by whitespace-normalised text. If identical text occurs under different source ids,
+the canonical row is selected by lexicographically smallest (source id, raw text), independent of parquet order.
+The surviving documents are then ordered by SHA-256(salt + source id), and evaluation splits are filled in the
+fixed order of SPLITS. This makes token and document-id streams byte-identical under input-row shuffling, provided
+the input document set is unchanged. Documents are never cut between splits.
 
 The control pool for A2s (20,000 windows) is its own split, used by no arm for training.
 """
@@ -23,6 +18,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
+import tempfile
 from collections.abc import Iterable, Iterator
 
 import numpy as np
@@ -31,7 +28,7 @@ SALT = "mhfp0-split-v1"
 EOS_ID = 2  # Mistral-7B-v0.1 SentencePiece: unk 0, bos 1, eos 2
 VOCAB = 32000
 
-# (name, quota in tokens). Window quotas are windows x ctx. probe-test size is our choice (spec gives none): 2M tokens.
+# (name, quota in tokens). probe-test size is our choice (spec gives none): 2M tokens.
 CTX = 1024
 SPLITS: tuple[tuple[str, int], ...] = (
     ("val", 5_000_000),
@@ -51,7 +48,7 @@ def sha256_file(path: str, chunk: int = 1 << 22) -> str:
 
 
 def split_key(source_id: str, salt: str = SALT) -> bytes:
-    return hashlib.sha256((salt + "\0" + source_id).encode()).digest()
+    return hashlib.sha256((salt + "\\0" + source_id).encode()).digest()
 
 
 def read_parquet_docs(paths: list[str], id_col: str = "id", text_col: str = "text",
@@ -63,9 +60,62 @@ def read_parquet_docs(paths: list[str], id_col: str = "id", text_col: str = "tex
             yield from zip(b.column(0).to_pylist(), b.column(1).to_pylist())
 
 
+def iter_canonical_docs(paths: list[str], *, max_docs: int | None = None, salt: str = SALT,
+                        stats: dict | None = None) -> Iterator[tuple[str, str]]:
+    """Yield one deterministic representative per normalised-text duplicate, in split-hash order.
+
+    SQLite keeps the dedup index on disk, avoiding a Python set proportional to the corpus size. A duplicate
+    source id may repeat only for the same normalised text. For duplicate text under different ids, the
+    lexicographically smallest (id, raw text) pair wins, making selection independent of row order.
+    """
+    counts = {"docs_read": 0, "duplicates_removed": 0, "empty_removed": 0, "docs_kept": 0}
+    with tempfile.TemporaryDirectory(prefix="mhfp-dedup-") as td:
+        db = sqlite3.connect(os.path.join(td, "dedup.sqlite"))
+        db.execute("PRAGMA journal_mode=OFF")
+        db.execute("PRAGMA synchronous=OFF")
+        db.execute("PRAGMA temp_store=FILE")
+        db.execute("CREATE TABLE docs (text_hash BLOB PRIMARY KEY, norm TEXT NOT NULL, source_id TEXT NOT NULL, raw_text TEXT NOT NULL, split_key BLOB NOT NULL)")
+        db.execute("CREATE TABLE source_ids (source_id TEXT PRIMARY KEY, text_hash BLOB NOT NULL)")
+        for sid0, raw0 in read_parquet_docs(paths):
+            if max_docs is not None and counts["docs_read"] >= max_docs:
+                break
+            counts["docs_read"] += 1
+            if raw0 is None or not str(raw0).strip():
+                counts["empty_removed"] += 1
+                continue
+            if sid0 is None:
+                raise ValueError("source id must not be null")
+            sid, raw = str(sid0), str(raw0)
+            norm = " ".join(raw.split())
+            digest = hashlib.sha1(norm.encode()).digest()
+            prior = db.execute("SELECT text_hash FROM source_ids WHERE source_id=?", (sid,)).fetchone()
+            if prior is not None and prior[0] != digest:
+                raise ValueError(f"duplicate source id with different text: {sid!r}")
+            if prior is None:
+                db.execute("INSERT INTO source_ids VALUES (?, ?)", (sid, digest))
+            old = db.execute("SELECT norm, source_id, raw_text FROM docs WHERE text_hash=?", (digest,)).fetchone()
+            if old is None:
+                db.execute("INSERT INTO docs VALUES (?, ?, ?, ?, ?)",
+                           (digest, norm, sid, raw, split_key(sid, salt)))
+            else:
+                if old[0] != norm:
+                    raise ValueError("SHA-1 collision between different normalised documents")
+                counts["duplicates_removed"] += 1
+                if (sid, raw) < (old[1], old[2]):
+                    db.execute("UPDATE docs SET source_id=?, raw_text=?, split_key=? WHERE text_hash=?",
+                               (sid, raw, split_key(sid, salt), digest))
+        db.commit()
+        counts["docs_kept"] = db.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+        if stats is not None:
+            stats.update(counts)
+        cursor = db.execute("SELECT source_id, raw_text FROM docs ORDER BY split_key, text_hash")
+        for sid, raw in cursor:
+            yield sid, raw
+        db.close()
+
+
 class _Encoder:
     """Picklable wrapper so a multiprocessing pool can load the model once per worker."""
-
     def __init__(self, model_path: str):
         self.model_path = model_path
         self.sp = None
@@ -97,114 +147,92 @@ def _batched(it: Iterable, n: int) -> Iterator[list]:
 
 def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, splits=SPLITS, expect_vocab: int = VOCAB,
             eos_id: int = EOS_ID, max_docs: int | None = None, workers: int = 1, text_batch: int = 512) -> dict:
-    """Build the split memmaps and manifest. Returns the manifest."""
+    """Build split files in deterministic document-hash order, using disk-backed dedup metadata."""
     tok = tokenizer_facts(tokenizer_path)
     if tok["vocab"] != expect_vocab or tok["eos_id"] != eos_id:
         raise ValueError(f"tokenizer mismatch: {tok}")
     os.makedirs(out_dir, exist_ok=True)
-    tmp_tok = os.path.join(out_dir, "_all.tokens.u16")
 
-    # pass 1: dedup + tokenise in file order into one temporary stream; keep (key, offset, length) per document
-    seen, keys, offs, lens = set(), [], [], []
-    n_read = n_dup = n_empty = 0
-    ids_seen: set[str] = set()
+    names = [name for name, _ in splits] + ["train"]
+    handles, paths = {}, {}
+    counts = {name: {"docs": 0, "tokens": 0} for name in names}
+    for name in names:
+        tpath = os.path.join(out_dir, f"{name}.tokens.u16")
+        dpath = os.path.join(out_dir, f"{name}.docs.u32")
+        paths[name] = (tpath, dpath)
+        handles[name] = (open(tpath, "wb"), open(dpath, "wb"))
 
-    def docs():
-        nonlocal n_read, n_dup, n_empty
-        for sid, text in read_parquet_docs(parquet_paths):
-            if max_docs is not None and n_read >= max_docs:
-                return
-            n_read += 1
-            if not text or not text.strip():
-                n_empty += 1
-                continue
-            h = hashlib.sha1(" ".join(text.split()).encode()).digest()
-            if h in seen:
-                n_dup += 1
-                continue
-            seen.add(h)
-            if sid in ids_seen:
-                raise ValueError(f"duplicate source id with different text: {sid!r}")
-            ids_seen.add(sid)
-            yield sid, text
-
+    source_stats = {}
+    docs = iter_canonical_docs(parquet_paths, max_docs=max_docs, stats=source_stats)
+    batches = _batched(docs, text_batch)
     enc = _Encoder(tokenizer_path)
-    pos = 0
-    with open(tmp_tok, "wb") as f:
-        batches = _batched(docs(), text_batch)
-        if workers > 1:
-            import multiprocessing as mp
-            pool = mp.get_context("spawn").Pool(workers)
+    pool = None
+    if workers > 1:
+        import multiprocessing as mp
+        pool = mp.get_context("spawn").Pool(workers)
 
-            def gen():  # bounded look-ahead; results consumed in submission order, so output is order-stable
-                pending = []
-                for b in batches:
-                    pending.append((b, pool.apply_async(enc, ([t for _, t in b],))))
-                    if len(pending) >= 2 * workers:
-                        b0, r0 = pending.pop(0)
-                        yield b0, r0.get()
-                for b0, r0 in pending:
-                    yield b0, r0.get()
-            stream = gen()
-        else:
-            stream = ((b, enc([t for _, t in b])) for b in batches)
-        for b, toks in stream:
-            for (sid, _), t in zip(b, toks):
-                t = list(t) + [eos_id]
-                arr = np.asarray(t, dtype=np.int64)
+    def encoded_batches():
+        if pool is None:
+            for b in batches:
+                yield b, enc([raw for _, raw in b])
+            return
+        pending = []
+        for b in batches:
+            pending.append((b, pool.apply_async(enc, ([raw for _, raw in b],))))
+            if len(pending) >= 2 * workers:
+                b0, r0 = pending.pop(0)
+                yield b0, r0.get()
+        for b0, r0 in pending:
+            yield b0, r0.get()
+
+    filled = {name: 0 for name, _ in splits}
+    si = 0
+    doc_index = 0
+    try:
+        for batch, token_batch in encoded_batches():
+            for (sid, _), token_ids in zip(batch, token_batch):
+                while si < len(splits) and filled[splits[si][0]] >= splits[si][1]:
+                    si += 1
+                name = splits[si][0] if si < len(splits) else "train"
+                arr = np.asarray([*token_ids, eos_id], dtype=np.int64)
                 if arr.max() >= expect_vocab or arr.min() < 0:
                     raise ValueError(f"token id out of range in {sid!r}")
                 if (arr[:-1] == eos_id).any():
                     raise ValueError(f"EOS inside document {sid!r}")
-                f.write(arr.astype(np.uint16).tobytes())
-                keys.append(split_key(sid))
-                offs.append(pos)
-                lens.append(len(t))
-                pos += len(t)
-        if workers > 1:
+                tf, df = handles[name]
+                arr.astype(np.uint16).tofile(tf)
+                np.full(len(arr), doc_index, dtype=np.uint32).tofile(df)
+                counts[name]["docs"] += 1
+                counts[name]["tokens"] += len(arr)
+                if name != "train":
+                    filled[name] += len(arr)
+                doc_index += 1
+    finally:
+        if pool is not None:
             pool.close()
             pool.join()
-    all_tok = np.memmap(tmp_tok, dtype=np.uint16, mode="r", shape=(pos,)) if pos else np.zeros(0, np.uint16)
+        for pair in handles.values():
+            pair[0].close()
+            pair[1].close()
 
-    # pass 2: assign splits in hash order, then write each split in hash order with global doc indices
-    order = sorted(range(len(keys)), key=keys.__getitem__)
-    assign: dict[str, list[int]] = {name: [] for name, _ in splits}
-    assign["train"] = []
-    filled = {name: 0 for name, _ in splits}
-    si = 0
-    for d in order:
-        while si < len(splits) and filled[splits[si][0]] >= splits[si][1]:
-            si += 1
-        name = splits[si][0] if si < len(splits) else "train"
-        assign[name].append(d)
-        if name != "train":
-            filled[name] += lens[d]
-    counts = {}
-    for name, docs_ in assign.items():
-        n_tok = sum(lens[d] for d in docs_)
-        tpath, dpath = (os.path.join(out_dir, f"{name}.{s}") for s in ("tokens.u16", "docs.u32"))
-        t_mm = np.memmap(tpath, dtype=np.uint16, mode="w+", shape=(max(n_tok, 1),))
-        d_mm = np.memmap(dpath, dtype=np.uint32, mode="w+", shape=(max(n_tok, 1),))
-        p = 0
-        for d in docs_:
-            t_mm[p: p + lens[d]] = all_tok[offs[d]: offs[d] + lens[d]]
-            d_mm[p: p + lens[d]] = d  # global index in dedup'd file order: unique across splits
-            p += lens[d]
-        t_mm.flush()
-        d_mm.flush()
-        del t_mm, d_mm
-        counts[name] = {"docs": len(docs_), "tokens": n_tok, "windows": n_tok // CTX,
-                        "sha256_tokens.u16": sha256_file(tpath), "sha256_docs.u32": sha256_file(dpath)}
-    del all_tok
-    os.remove(tmp_tok)
+    # Empty splits still get a one-element backing file so load_split can create a memmap of shape (1,) and slice to 0.
+    for name in names:
+        tpath, dpath = paths[name]
+        if os.path.getsize(tpath) == 0:
+            np.zeros(1, dtype=np.uint16).tofile(tpath)
+            np.zeros(1, dtype=np.uint32).tofile(dpath)
+        counts[name]["windows"] = counts[name]["tokens"] // CTX
+        counts[name]["sha256_tokens.u16"] = sha256_file(tpath)
+        counts[name]["sha256_docs.u32"] = sha256_file(dpath)
 
     manifest = {
-        "version": 1, "salt": SALT, "ctx": CTX,
+        "version": 2, "salt": SALT, "ctx": CTX,
         "inputs": [{"path": os.path.basename(p), "sha256": sha256_file(p), "bytes": os.path.getsize(p)}
                    for p in parquet_paths],
-        "tokenizer": tok, "quotas": [list(q) for q in splits],  # ordered: the fill order matters
-        "docs_read": n_read, "duplicates_removed": n_dup, "empty_removed": n_empty, "docs_kept": len(keys),
-        "max_docs": max_docs, "splits": counts,
+        "tokenizer": tok, "quotas": [list(q) for q in splits],
+        **source_stats, "max_docs": max_docs, "splits": counts,
+        "deduplication": "whitespace-normalised SHA-1; canonical representative is lexicographically smallest (source_id, raw_text)",
+        "document_order": "SHA-256(salt + source_id), then text hash",
         "limitations": ["near-duplicates not detected", "probe_test quota (2M tokens) chosen in P0, not in spec v1.1"],
     }
     with open(os.path.join(out_dir, "manifest.json"), "w") as f:

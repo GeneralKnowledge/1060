@@ -1,0 +1,101 @@
+# PR 36 gate: width-specialised exact PTQ1_0 activation reuse
+
+Stage A and Stage B were run in the cloud on 2026-12-12, compiling for sm_61 with NVRTC 12.6 (pip `nvidia-cuda-nvrtc-cu12==12.6.*`), `--use_fast_math -default-device -std=c++17 --ptxas-options=-v`. Every kernel in a table comes from one compile of that table's source.
+
+The raw ptxas output for the ra kernels is kept in `ptxas_*.txt`. Table columns are parsed from that output and from the cubin. SASS instruction counts are non-NOP instruction words in `.text`; LDL/STL counts use the same opcode test nvp.h uses. CTAs/SM is the GP106 limit set by registers (256-register warp granules), 96 KB of shared memory and 8 CTAs of 256 threads.
+
+## Stage A finding: PR 36 as submitted fails the gate
+
+`k_ptq1ra5_set` with the plain `__launch_bounds__(256)` gets 80 registers, an 8-byte stack and **16 bytes of spill stores/loads (4 LDL/STL)**. ptxas aims at 3 CTAs/SM, which its 30 KB of shared memory would allow. nvp.h refuses any kernel with LDL/STL at launch ("faults on this driver path"), so `BONSAI_AGENT_PTQ1_RS=2` would have died at the first 5-agent PTQ1_0 pass. See `ptxas_pr36_as_submitted.txt`.
+
+**Fix (this commit):** ra5/ra6/ra7 now use min-blocks 1, like ra3/ra4. The result is ra5 at 112–114 registers with no spills and 2 CTAs/SM. ra6 and ra7 compile identically with either bound.
+
+## Engine cubin after the fix (`ptxas_engine_fixed.txt`)
+
+| kernel | launch bounds | regs | static smem B | stack B | spill st/ld B | SASS instr | LDL/STL instr | CTAs/SM | warps/SM |
+|---|---|---|---|---|---|---|---|---|---|
+| k_ptq1ra3_add | (256, 1) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_set | (256, 1) | 96 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra4_add | (256, 1) | 104 | 24576 | 0 | 0/0 | 1968 | 0/0 | 2 | 16 |
+| k_ptq1ra4_set | (256, 1) | 104 | 24576 | 0 | 0/0 | 1956 | 0/0 | 2 | 16 |
+| k_ptq1ra5_add | (256, 1) | 112 | 30720 | 0 | 0/0 | 2214 | 0/0 | 2 | 16 |
+| k_ptq1ra5_set | (256, 1) | 114 | 30720 | 0 | 0/0 | 2208 | 0/0 | 2 | 16 |
+| k_ptq1ra6_add | (256, 1) | 115 | 36864 | 0 | 0/0 | 2484 | 0/0 | 2 | 16 |
+| k_ptq1ra6_set | (256, 1) | 115 | 36864 | 0 | 0/0 | 2472 | 0/0 | 2 | 16 |
+| k_ptq1ra7_add | (256, 1) | 118 | 43008 | 0 | 0/0 | 2736 | 0/0 | 2 | 16 |
+| k_ptq1ra7_set | (256, 1) | 118 | 43008 | 0 | 0/0 | 2724 | 0/0 | 2 | 16 |
+| k_ptq1ra8_add | (256) | 128 | 49152 | 0 | 0/0 | 3000 | 0/0 | 2 | 16 |
+| k_ptq1ra8_set | (256) | 128 | 49152 | 0 | 0/0 | 2976 | 0/0 | 2 | 16 |
+
+There are no spills in any ra kernel. The only spilling kernel in the cubin is the old `k_q2c3_r2`, which was already known.
+
+**Existing kernels vs the committed cubin:** 259 of 262 `.text` sections are byte-identical. The 3 that differ (`k_ptq1ra3_set`, `k_ptq1ra4_add`, `k_ptq1ra8_add`) belong to the gemv_ptq1rs family, which NVRTC 12.6 builds non-deterministically: four back-to-back rebuilds of the unchanged source differed from each other in 1–3 of these kernels. Stage C checks them bit-for-bit against the solo kernels on the GPU.
+
+The committed cubin on the base branch was also stale. The source already had the `k_ptq1h32*` kernels, which this build now includes.
+
+## Stage B: launch bounds (`ra_stageB.cu` / `ra_stageB.cubin`, `ptxas_stageB.txt`)
+
+The `_m1`, `_m2` and `_m3` variants are `__launch_bounds__(256, 1/2/3)`. Unsuffixed kernels are the engine definitions, from the same compile.
+
+| kernel | launch bounds | regs | static smem B | stack B | spill st/ld B | SASS instr | LDL/STL instr | CTAs/SM | warps/SM |
+|---|---|---|---|---|---|---|---|---|---|
+| k_ptq1ra3_add | (256, 1) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_add_m1 | (256, 1) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_add_m2 | (256, 2) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_add_m3 | (256, 3) | 80 | 18432 | 0 | 0/0 | 1710 | 0/0 | 3 | 24 |
+| k_ptq1ra3_set | (256, 1) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_set_m1 | (256, 1) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_set_m2 | (256, 2) | 95 | 18432 | 0 | 0/0 | 1722 | 0/0 | 2 | 16 |
+| k_ptq1ra3_set_m3 | (256, 3) | 80 | 18432 | 0 | 0/0 | 1704 | 0/0 | 3 | 24 |
+| k_ptq1ra4_add | (256, 1) | 104 | 24576 | 0 | 0/0 | 1968 | 0/0 | 2 | 16 |
+| k_ptq1ra4_add_m1 | (256, 1) | 104 | 24576 | 0 | 0/0 | 1968 | 0/0 | 2 | 16 |
+| k_ptq1ra4_add_m2 | (256, 2) | 104 | 24576 | 0 | 0/0 | 1968 | 0/0 | 2 | 16 |
+| k_ptq1ra4_add_m3 | (256, 3) | 80 | 24576 | 32 | 56/56 | 1974 | 14/14 | 3 | 24 |
+| k_ptq1ra4_set | (256, 1) | 103 | 24576 | 0 | 0/0 | 1962 | 0/0 | 2 | 16 |
+| k_ptq1ra4_set_m1 | (256, 1) | 104 | 24576 | 0 | 0/0 | 1956 | 0/0 | 2 | 16 |
+| k_ptq1ra4_set_m2 | (256, 2) | 104 | 24576 | 0 | 0/0 | 1956 | 0/0 | 2 | 16 |
+| k_ptq1ra4_set_m3 | (256, 3) | 80 | 24576 | 32 | 56/56 | 1968 | 14/14 | 3 | 24 |
+| k_ptq1ra5_add | (256, 1) | 114 | 30720 | 0 | 0/0 | 2214 | 0/0 | 2 | 16 |
+| k_ptq1ra5_add_m1 | (256, 1) | 114 | 30720 | 0 | 0/0 | 2214 | 0/0 | 2 | 16 |
+| k_ptq1ra5_add_m2 | (256, 2) | 114 | 30720 | 0 | 0/0 | 2214 | 0/0 | 2 | 16 |
+| k_ptq1ra5_add_m3 | (256, 3) | 80 | 30720 | 32 | 64/64 | 2238 | 16/16 | 3 | 24 |
+| k_ptq1ra5_set | (256, 1) | 114 | 30720 | 0 | 0/0 | 2208 | 0/0 | 2 | 16 |
+| k_ptq1ra5_set_m1 | (256, 1) | 114 | 30720 | 0 | 0/0 | 2208 | 0/0 | 2 | 16 |
+| k_ptq1ra5_set_m2 | (256, 2) | 114 | 30720 | 0 | 0/0 | 2208 | 0/0 | 2 | 16 |
+| k_ptq1ra5_set_m3 | (256, 3) | 80 | 30720 | 32 | 64/64 | 2226 | 16/16 | 3 | 24 |
+| k_ptq1ra6_add | (256, 1) | 115 | 36864 | 0 | 0/0 | 2484 | 0/0 | 2 | 16 |
+| k_ptq1ra6_add_m1 | (256, 1) | 115 | 36864 | 0 | 0/0 | 2484 | 0/0 | 2 | 16 |
+| k_ptq1ra6_add_m2 | (256, 2) | 115 | 36864 | 0 | 0/0 | 2484 | 0/0 | 2 | 16 |
+| k_ptq1ra6_add_m3 | (256, 3) | 80 | 36864 | 96 | 184/184 | 2544 | 46/46 | 2 | 16 |
+| k_ptq1ra6_set | (256, 1) | 115 | 36864 | 0 | 0/0 | 2472 | 0/0 | 2 | 16 |
+| k_ptq1ra6_set_m1 | (256, 1) | 115 | 36864 | 0 | 0/0 | 2472 | 0/0 | 2 | 16 |
+| k_ptq1ra6_set_m2 | (256, 2) | 115 | 36864 | 0 | 0/0 | 2472 | 0/0 | 2 | 16 |
+| k_ptq1ra6_set_m3 | (256, 3) | 80 | 36864 | 96 | 184/184 | 2532 | 46/46 | 2 | 16 |
+| k_ptq1ra7_add | (256, 1) | 118 | 43008 | 0 | 0/0 | 2736 | 0/0 | 2 | 16 |
+| k_ptq1ra7_add_m1 | (256, 1) | 118 | 43008 | 0 | 0/0 | 2742 | 0/0 | 2 | 16 |
+| k_ptq1ra7_add_m2 | (256, 2) | 118 | 43008 | 0 | 0/0 | 2736 | 0/0 | 2 | 16 |
+| k_ptq1ra7_add_m3 | (256, 3) | 80 | 43008 | 48 | 88/88 | 2760 | 22/22 | 2 | 16 |
+| k_ptq1ra7_set | (256, 1) | 116 | 43008 | 0 | 0/0 | 2724 | 0/0 | 2 | 16 |
+| k_ptq1ra7_set_m1 | (256, 1) | 118 | 43008 | 0 | 0/0 | 2724 | 0/0 | 2 | 16 |
+| k_ptq1ra7_set_m2 | (256, 2) | 119 | 43008 | 0 | 0/0 | 2724 | 0/0 | 2 | 16 |
+| k_ptq1ra7_set_m3 | (256, 3) | 80 | 43008 | 48 | 88/88 | 2748 | 22/22 | 2 | 16 |
+| k_ptq1ra8_add | (256) | 128 | 49152 | 0 | 0/0 | 2994 | 0/0 | 2 | 16 |
+| k_ptq1ra8_add_m1 | (256, 1) | 139 | 49152 | 0 | 0/0 | 2994 | 0/0 | 1 | 8 |
+| k_ptq1ra8_add_m2 | (256, 2) | 128 | 49152 | 0 | 0/0 | 2994 | 0/0 | 2 | 16 |
+| k_ptq1ra8_add_m3 | (256, 3) | 80 | 49152 | 128 | 260/256 | 3126 | 64/65 | 2 | 16 |
+| k_ptq1ra8_set | (256) | 128 | 49152 | 0 | 0/0 | 2976 | 0/0 | 2 | 16 |
+| k_ptq1ra8_set_m1 | (256, 1) | 139 | 49152 | 0 | 0/0 | 2976 | 0/0 | 1 | 8 |
+| k_ptq1ra8_set_m2 | (256, 2) | 128 | 49152 | 0 | 0/0 | 2976 | 0/0 | 2 | 16 |
+| k_ptq1ra8_set_m3 | (256, 3) | 80 | 49152 | 128 | 260/256 | 3114 | 64/65 | 2 | 16 |
+
+What this shows:
+- **The smaller shared memory of the 5–7 column kernels does not buy occupancy.** Every width from 4 to 8 holds at 2 CTAs/SM (16 warps) without spills. Getting to 3 CTAs/SM needs 80 registers, and that spills in every width from 4 to 8 (16–65 LDL/STL). For ra6 and ra7, shared memory caps them at 2 CTAs anyway. So the expected gain of ra5/6/7 over the old ra8-with-padding path comes only from **not computing the padding columns** (fewer FMAs and less staging), not from occupancy.
+- **ra8 with min-blocks 1 gets worse:** 139 registers drops it to 1 CTA/SM. The plain bound (128 registers, 2 CTAs) stays.
+- **New lead:** `k_ptq1ra3_*_m3` fits in 80 registers with **no spills**, so it runs at 3 CTAs/SM (24 warps) where the default has 2. ra_bench times it next to the default. It is bit-identical by construction, since it is the same template, but the laptop run checks that.
+
+## Stage C and E (laptop, `run_ra_gate.sh`)
+
+- **Stage C** is `ra_bench.c`. For each tensor it checks every ra kernel (engine and Stage B cubin, set and add, ncol = width, plus ra8 at ncol 5–7 for the old path) against `k_ptq1d_r8` / `k_ptq1d_add_r8` run on each column alone. Each tensor gets 8 columns with 4 activation patterns: random, 50x spikes, an all-zero column and a constant column. The test also checks that padding columns stay untouched. Tensors are the 9B's blk.0 ffn_gate/up/down, attn_qkv and ssm_out, plus blk.3 attn_q and attn_output. Pass means bit-identical. ra_bench also reports GPU µs per launch (median of interleaved rounds), the ratio to w × solo, and the GEMM `k_ptq1g8w4` (RS=0 path, different float order) for reference.
+- **K alignment:** every 9B PTQ1_0 matrix has K = 4096 or 12288, so the `K % 4096` fallback cannot occur on the 9B. ra_bench skips and reports such tensors. In the engine the fallback is the unchanged host check in `ma_ptq1_rs`.
+- **Stage E** runs only if C passes. It is `ra_ab.py`, with RS=0/1/2 interleaved by engine restart (order 0 1 2, then 2 1 0), widths 3–8 and 2 rounds. It records aggregate and per-agent tok/s, ms per pass, inter-token p50/p95, exact vs alone, and VRAM.
+- **Reporting rule (user):** a kernel-level gain is never reported as an inference gain.

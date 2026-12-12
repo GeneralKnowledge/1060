@@ -1,0 +1,192 @@
+ptxas info    : Compiling entry function 'k_ptq1ra8_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_add_m3
+ptxas         .     128 bytes stack frame, 260 bytes spill stores, 256 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 128 bytes cumulative stack size, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_set_m3
+ptxas         .     128 bytes stack frame, 260 bytes spill stores, 256 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 128 bytes cumulative stack size, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 139 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 139 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_add_m3
+ptxas         .     48 bytes stack frame, 88 bytes spill stores, 88 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 48 bytes cumulative stack size, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_set_m3
+ptxas         .     48 bytes stack frame, 88 bytes spill stores, 88 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 48 bytes cumulative stack size, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 118 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 119 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 118 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 118 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_add_m3
+ptxas         .     96 bytes stack frame, 184 bytes spill stores, 184 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 96 bytes cumulative stack size, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_set_m3
+ptxas         .     96 bytes stack frame, 184 bytes spill stores, 184 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 96 bytes cumulative stack size, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_add_m3
+ptxas         .     32 bytes stack frame, 64 bytes spill stores, 64 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 32 bytes cumulative stack size, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_set_m3
+ptxas         .     32 bytes stack frame, 64 bytes spill stores, 64 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 32 bytes cumulative stack size, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_add_m3
+ptxas         .     32 bytes stack frame, 56 bytes spill stores, 56 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 32 bytes cumulative stack size, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_set_m3
+ptxas         .     32 bytes stack frame, 56 bytes spill stores, 56 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 32 bytes cumulative stack size, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_add_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_add_m3
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_set_m3' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_set_m3
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 80 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_add_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_add_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_set_m2' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_set_m2
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_add_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_add_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_set_m1' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_set_m1
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra8_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra8_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 128 registers, used 1 barriers, 49152 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 118 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra7_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra7_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 116 registers, used 1 barriers, 43008 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra6_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra6_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 115 registers, used 1 barriers, 36864 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra5_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra5_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 114 registers, used 1 barriers, 30720 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 104 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra4_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra4_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 103 registers, used 1 barriers, 24576 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_add' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_add
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]
+ptxas info    : Compiling entry function 'k_ptq1ra3_set' for 'sm_61'
+ptxas info    : Function properties for k_ptq1ra3_set
+ptxas         .     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 95 registers, used 1 barriers, 18432 bytes smem, 364 bytes cmem[0]

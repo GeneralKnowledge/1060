@@ -19,7 +19,9 @@ class WidthSpecializedReuseTests(unittest.TestCase):
     def test_every_width_has_set_and_add_kernel(self):
         for width in range(5, 9):
             for mode, suffix in ((0, "set"), (1, "add")):
-                pattern = rf"GEMV_PTQ1RA0\(k_ptq1ra{width}_{suffix},\s*{width},\s*{mode}\)"
+                # 5-7: min-blocks 1 (GEMV_PTQ1RA, Stage A spill fix); 8: plain bound (GEMV_PTQ1RA0)
+                pattern = (rf"GEMV_PTQ1RA\(k_ptq1ra{width}_{suffix},\s*{width},\s*{mode},\s*1\)" if width < 8 else
+                           rf"GEMV_PTQ1RA0\(k_ptq1ra{width}_{suffix},\s*{width},\s*{mode}\)")
                 self.assertRegex(KERNELS, pattern)
 
     def test_dispatch_maps_width_to_matching_kernel(self):

@@ -1,0 +1,120 @@
+"""Checks for the EAS simulation: scheduler mechanics and the behaviours' basic contracts. python3 -m pytest -q"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from activity import Activity, ActivityManager, SocialJudge  # noqa: E402
+from gpu_sim import GPU, Job  # noqa: E402
+import random  # noqa: E402
+import run_sim  # noqa: E402
+
+
+def _drive(gpu, until=60.0):
+    t = 0.0
+    while t < until and gpu.has_work():
+        dt = gpu.step(t, until=until)
+        t += dt if dt > 0 else 0.01
+    return t
+
+
+def test_resident_state_skips_rebuild():
+    g = GPU("eas")
+    done = []
+    g.submit(Job(0, "chan", 3000, 50, 4, done=lambda j, t: done.append(j)))
+    _drive(g)
+    g.submit(Job(1, "chan", 3050, 30, 4, done=lambda j, t: done.append(j)))
+    _drive(g)
+    assert done[0].rebuilt and not done[1].rebuilt
+    assert g.stats["rebuild_tok"] == 3000
+
+
+def test_background_paused_while_interactive_runs():
+    g = GPU("eas")
+    bg = Job(0, "res", 0, 100, 400, prio=4)
+    g.submit(bg)
+    t = 0.0
+    for _ in range(20):
+        t += g.step(t)
+    gen0 = bg.gen
+    fg = Job(t, "chan", 0, 200, 20, prio=0)
+    g.submit(fg)
+    while fg.t_done is None:
+        t += g.step(t)
+    assert bg.gen == gen0          # no background token while the interactive job was running
+    assert g.stats["paused_passes"] > 0
+
+
+def test_fifo_does_not_pause():
+    g = GPU("fifo")
+    bg = Job(0, "res", 0, 100, 400, prio=4)
+    g.submit(bg)
+    t = 0.0
+    for _ in range(20):
+        t += g.step(t)
+    gen0 = bg.gen
+    fg = Job(t, "chan", 0, 200, 20, prio=0)
+    g.submit(fg)
+    while fg.t_done is None:
+        t += g.step(t)
+    assert bg.gen > gen0
+
+
+def test_background_does_not_evict_warm_conversation():
+    g = GPU("eas", slots=2)
+    for k in ("a", "b"):
+        g.submit(Job(0, k, 0, 100, 2, prio=0))
+    t = _drive(g)
+    r = Job(t, "res", 0, 100, 2, prio=4)
+    g.submit(r)
+    g.step(t)
+    assert r.slot is None and set(g.slot_key) == {"a", "b"}
+
+
+def test_cancel_drops_job():
+    g = GPU("eas")
+    flag = [False]
+    j = Job(0, "x", 0, 10, 500, prio=3, cancel=lambda t: flag[0])
+    g.submit(j)
+    t = 0.0
+    for _ in range(5):
+        t += g.step(t)
+    flag[0] = True
+    g.step(t)
+    assert not g.has_work() and g.stats["cancelled"] == 1
+
+
+def test_activity_request_fields():
+    a = Activity("research", "res:gpus", 0.0, 1200, 600)
+    r = a.to_request(0.0)
+    assert r["priority"] == "background" and r["pausable"] and r["class"] == "research"
+    d = Activity("direct", "general", 0.0, 40, 100, deadline=30.0).to_request(0.0)
+    assert d["priority"] == "interactive" and d["deadline_ms"] == 30000 and not d["pausable"]
+    assert Activity("moderation", "c", 0, 1, 1, prio=0).prio == 0   # escalation overrides the class
+
+
+def test_budget_refuses_unprompted_posts():
+    class S:
+        def submit(self, a, now): pass
+        def busy_share(self, now): return 0.0
+        def interactive_waiting(self): return False
+    am = ActivityManager(S(), max_unprompted_per_hour=2)
+    for i in range(2):
+        a = Activity("participate", "c", i, 10, 10)
+        assert am.propose(a, i)
+        am.finished(a, i)
+    assert not am.propose(Activity("participate", "c", 3, 10, 10), 3)
+
+
+def test_judge_defers_in_flow_and_never_over_share():
+    j = SocialJudge(random.Random(0))
+    assert sum(j.decide("stuck", False, 1e9, 0.0)[0] for _ in range(2000)) > 800
+    assert sum(j.decide("stuck", True, 1e9, 0.0)[0] for _ in range(2000)) < 300
+    assert sum(j.decide("agenda", False, 1e9, 0.5)[0] for _ in range(500)) == 0
+
+
+def test_behaviours_run_and_entity_is_quieter():
+    rows = {n: run_sim.run(n, 1, 1.0, hours=2) for n in ("chatbot", "observer", "entity")}
+    assert rows["chatbot"]["posts_per_100"] > 90
+    assert rows["entity"]["posts_per_100"] < 10
+    assert rows["entity"]["thoughts"] > rows["entity"]["thoughts_spoken"]
+    assert rows["entity"]["direct_p50"] < rows["observer"]["direct_p50"]

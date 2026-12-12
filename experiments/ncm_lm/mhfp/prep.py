@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from collections.abc import Iterable, Iterator
 
 import numpy as np
@@ -95,6 +96,63 @@ def _batched(it: Iterable, n: int) -> Iterator[list]:
         yield buf
 
 
+def peak_rss_mib() -> float:
+    """Peak resident memory of this process (and finished children, e.g. tokeniser workers), MiB."""
+    import resource
+    own = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    kids = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return round(max(own, kids) / 1024, 1)  # Linux reports KiB
+
+
+def _norm_hash(text: str) -> bytes:
+    return hashlib.sha1(" ".join(text.split()).encode()).digest()
+
+
+def _canon_key(sid: str, text: str, salt: str = SALT) -> tuple[bytes, bytes]:
+    return split_key(sid, salt), hashlib.sha256(text.encode()).digest()
+
+
+def canonical_documents(parquet_paths: list[str], max_docs: int | None = None, salt: str = SALT):
+    """Pass over the sources: for each normalised text keep the copy with the smallest (split key, raw-text hash).
+
+    Returns ({norm hash: (split key, raw hash)}, counts). Raises if one source id carries two different texts."""
+    canon: dict[bytes, tuple[bytes, bytes]] = {}
+    id_text: dict[str, bytes] = {}
+    n_read = n_empty = 0
+    for sid, text in read_parquet_docs(parquet_paths):
+        if max_docs is not None and n_read >= max_docs:
+            break
+        n_read += 1
+        if not text or not text.strip():
+            n_empty += 1
+            continue
+        h = _norm_hash(text)
+        if id_text.setdefault(sid, h) != h:
+            raise ValueError(f"duplicate source id with different text: {sid!r}")
+        k = _canon_key(sid, text, salt)
+        if h not in canon or k < canon[h]:
+            canon[h] = k
+    n_dup = n_read - n_empty - len(canon)
+    return canon, {"docs_read": n_read, "duplicates_removed": n_dup, "empty_removed": n_empty}
+
+
+def iter_canonical(parquet_paths: list[str], canon: dict, max_docs: int | None = None, salt: str = SALT):
+    """Yield (source id, text) for each canonical document once, in file order."""
+    done: set[bytes] = set()
+    n = 0
+    for sid, text in read_parquet_docs(parquet_paths):
+        if max_docs is not None and n >= max_docs:
+            return
+        n += 1
+        if not text or not text.strip():
+            continue
+        h = _norm_hash(text)
+        if h in done or canon[h] != _canon_key(sid, text, salt):
+            continue
+        done.add(h)
+        yield sid, text
+
+
 def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, splits=SPLITS, expect_vocab: int = VOCAB,
             eos_id: int = EOS_ID, max_docs: int | None = None, workers: int = 1, text_batch: int = 512) -> dict:
     """Build the split memmaps and manifest. Returns the manifest."""
@@ -104,30 +162,15 @@ def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, spli
     os.makedirs(out_dir, exist_ok=True)
     tmp_tok = os.path.join(out_dir, "_all.tokens.u16")
 
-    # pass 1: dedup + tokenise in file order into one temporary stream; keep (key, offset, length) per document
-    seen, keys, offs, lens = set(), [], [], []
-    n_read = n_dup = n_empty = 0
-    ids_seen: set[str] = set()
+    # pass 0: pick one canonical document per normalised text, independent of row order
+    t0 = time.monotonic()
+    canon, stats = canonical_documents(parquet_paths, max_docs)
+    keys, offs, lens = [], [], []
 
     def docs():
-        nonlocal n_read, n_dup, n_empty
-        for sid, text in read_parquet_docs(parquet_paths):
-            if max_docs is not None and n_read >= max_docs:
-                return
-            n_read += 1
-            if not text or not text.strip():
-                n_empty += 1
-                continue
-            h = hashlib.sha1(" ".join(text.split()).encode()).digest()
-            if h in seen:
-                n_dup += 1
-                continue
-            seen.add(h)
-            if sid in ids_seen:
-                raise ValueError(f"duplicate source id with different text: {sid!r}")
-            ids_seen.add(sid)
-            yield sid, text
+        yield from iter_canonical(parquet_paths, canon, max_docs)
 
+    # pass 1: tokenise the canonical documents (file order) into one temporary stream
     enc = _Encoder(tokenizer_path)
     pos = 0
     with open(tmp_tok, "wb") as f:
@@ -166,8 +209,11 @@ def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, spli
             pool.join()
     all_tok = np.memmap(tmp_tok, dtype=np.uint16, mode="r", shape=(pos,)) if pos else np.zeros(0, np.uint16)
 
-    # pass 2: assign splits in hash order, then write each split in hash order with global doc indices
+    # pass 2: assign splits in hash order, then write each split in hash order. The document index stored in
+    # docs.u32 is the rank in hash order, so every output byte is independent of parquet row order.
     order = sorted(range(len(keys)), key=keys.__getitem__)
+    rank = np.empty(len(order), dtype=np.int64)
+    rank[np.asarray(order, dtype=np.int64)] = np.arange(len(order))
     assign: dict[str, list[int]] = {name: [] for name, _ in splits}
     assign["train"] = []
     filled = {name: 0 for name, _ in splits}
@@ -188,7 +234,7 @@ def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, spli
         p = 0
         for d in docs_:
             t_mm[p: p + lens[d]] = all_tok[offs[d]: offs[d] + lens[d]]
-            d_mm[p: p + lens[d]] = d  # global index in dedup'd file order: unique across splits
+            d_mm[p: p + lens[d]] = rank[d]  # unique across splits
             p += lens[d]
         t_mm.flush()
         d_mm.flush()
@@ -203,9 +249,12 @@ def prepare(parquet_paths: list[str], tokenizer_path: str, out_dir: str, *, spli
         "inputs": [{"path": os.path.basename(p), "sha256": sha256_file(p), "bytes": os.path.getsize(p)}
                    for p in parquet_paths],
         "tokenizer": tok, "quotas": [list(q) for q in splits],  # ordered: the fill order matters
-        "docs_read": n_read, "duplicates_removed": n_dup, "empty_removed": n_empty, "docs_kept": len(keys),
-        "max_docs": max_docs, "splits": counts,
-        "limitations": ["near-duplicates not detected", "probe_test quota (2M tokens) chosen in P0, not in spec v1.1"],
+        **stats, "docs_kept": len(keys), "max_docs": max_docs, "splits": counts,
+        "resources": {"peak_rss_mib": peak_rss_mib(), "wall_s": round(time.monotonic() - t0, 1)},
+        "dedup_rule": "exact match of whitespace-normalised text; canonical copy = min (SHA-256(salt+id), "
+                      "SHA-256(raw text)), so the kept copy does not depend on row order",
+        "limitations": ["near-duplicates not detected", "probe_test quota (2M tokens) chosen in P0, not in spec v1.1",
+                        "max_docs takes the first rows in file order, so a capped run depends on row order"],
     }
     with open(os.path.join(out_dir, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)

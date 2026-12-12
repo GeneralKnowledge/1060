@@ -53,26 +53,43 @@ def corpus(tmp_path_factory):
     perm = np.random.default_rng(1).permutation(len(texts))
     shuffled = d / "shuffled.parquet"
     pq.write_table(pa.table({"id": [ids[i] for i in perm], "text": [texts[i] for i in perm]}), shuffled)
-    return {"dir": d, "tok": str(tok), "clean": str(clean), "dups": str(dups), "shuffled": str(shuffled)}
+    # the review's case: the same text under several source ids (exact copies and whitespace variants), plus an
+    # identical row repeated, written in two row orders
+    many_ids, many_texts = list(ids), list(texts)
+    for k in range(40):
+        src = int(rng.integers(len(texts)))
+        variant = texts[src] if k % 2 else texts[src].replace(" ", "  ", 3)
+        many_ids.append(f"<copy-{k}>")
+        many_texts.append(variant)
+    many_ids.append(ids[7])
+    many_texts.append(texts[7])
+    perm2 = np.random.default_rng(2).permutation(len(many_ids))
+    dup_a, dup_b = d / "dupids_a.parquet", d / "dupids_b.parquet"
+    pq.write_table(pa.table({"id": many_ids, "text": many_texts}), dup_a, row_group_size=300)
+    pq.write_table(pa.table({"id": [many_ids[i] for i in perm2], "text": [many_texts[i] for i in perm2]}), dup_b,
+                   row_group_size=300)
+    return {"dir": d, "tok": str(tok), "clean": str(clean), "dups": str(dups), "shuffled": str(shuffled),
+            "dupids_a": str(dup_a), "dupids_b": str(dup_b), "many": (many_ids, many_texts)}
 
 
 def _prep(corpus, src, out, **kw):
     return prepare([corpus[src]], corpus["tok"], str(out), splits=SPLITS, expect_vocab=V, **kw)
 
 
-def _failed(r):
-    return [c["check"] for c in r.checks if not c["ok"]]
+def _failed(r, kind="structural"):
+    return [c["check"] for c in r.checks if not c["ok"] and c["kind"] == kind]
 
 
 def test_prepare_and_validate_against_sources(corpus, tmp_path):
     man = _prep(corpus, "dups", tmp_path / "p")
     assert man["duplicates_removed"] == 2 and man["empty_removed"] == 2 and man["docs_kept"] == 1500
     r = validate(str(tmp_path / "p"), [corpus["dups"]], corpus["tok"], expect_vocab=V, a2s_batches=20)
-    assert _failed(r) == [BUDGET_CHECK], r.text()
+    assert r.ok and _failed(r) == [], r.text()
+    assert not r.capacity_ok and _failed(r, "capacity") == [BUDGET_CHECK]  # toy corpus: valid but too small
     names = [c["check"] for c in r.checks]
     for must in ("splits are document-disjoint", "split assignment reproduces from source ids",
                  "re-tokenised sample equals stored tokens", "dedup reproduces document count",
-                 "A2s: zero target positions share a document with their source",
+                 "A2s (sampled): zero target positions share a document with their source",
                  "A2s: pool and train are document-disjoint"):
         assert must in names
     assert r.stats["windows_with_boundary"] > 0.9  # short documents: almost every window crosses a boundary
@@ -103,6 +120,36 @@ def test_split_membership_ignores_file_order(corpus, tmp_path):
     for name in a["splits"]:
         assert a["splits"][name]["sha256_tokens.u16"] == b["splits"][name]["sha256_tokens.u16"], name
         assert a["splits"][name]["docs"] == b["splits"][name]["docs"]
+
+
+def test_duplicates_under_different_ids_ignore_row_order(corpus, tmp_path):
+    """Same text under several ids, in two row orders: every output file (tokens and document ids) is identical."""
+    a = _prep(corpus, "dupids_a", tmp_path / "a")
+    b = _prep(corpus, "dupids_b", tmp_path / "b")
+    assert a["duplicates_removed"] == b["duplicates_removed"] == 41 and a["docs_kept"] == 1500
+    for name in a["splits"]:
+        assert a["splits"][name] == b["splits"][name], name  # includes sha256 of tokens.u16 and docs.u32
+    for src in ("dupids_a", "dupids_b"):
+        r = validate(str(tmp_path / ("a" if src == "dupids_a" else "b")), [corpus[src]], corpus["tok"],
+                     expect_vocab=V, a2s_batches=5)
+        assert r.ok, r.text()
+
+
+def test_canonical_copy_is_smallest_split_key(corpus, tmp_path):
+    from mhfp.prep import _canon_key, _norm_hash, canonical_documents
+    canon, _ = canonical_documents([corpus["dupids_b"]])
+    ids, texts = corpus["many"]
+    best = {}
+    for sid, t in zip(ids, texts):
+        h, k = _norm_hash(t), _canon_key(sid, t)
+        best[h] = min(best.get(h, k), k)
+    assert canon == best
+
+
+def test_manifest_records_resources(corpus, tmp_path):
+    man = _prep(corpus, "clean", tmp_path / "p")
+    assert man["resources"]["peak_rss_mib"] > 0 and man["resources"]["wall_s"] >= 0
+    assert man["docs_kept"] == 1500
 
 
 def test_tokenizer_mismatch_is_refused(corpus, tmp_path):

@@ -9,7 +9,6 @@ inputs alone.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -20,7 +19,7 @@ import torch
 from .config import ModelConfig, TrainConfig, aux_for_arm
 from .data import WindowStream, choose_partners
 from .flops import train_flops_per_token
-from .prep import CTX, EOS_ID, VOCAB, _Encoder, load_split, read_parquet_docs, sha256_file, split_key
+from .prep import CTX, EOS_ID, VOCAB, _Encoder, canonical_documents, iter_canonical, load_split, sha256_file, split_key
 
 
 class Report:
@@ -28,17 +27,30 @@ class Report:
         self.checks: list[dict] = []
         self.stats: dict = {}
 
-    def check(self, name: str, ok: bool, detail: str = ""):
-        self.checks.append({"check": name, "ok": bool(ok), "detail": detail})
+    def check(self, name: str, ok: bool, detail: str = "", kind: str = "structural"):
+        """kind 'structural': the pipeline is wrong if this fails. kind 'capacity': the data is valid but not enough
+        for the full experiment (e.g. one shard below the train quota); reported separately, never mixed in."""
+        self.checks.append({"check": name, "ok": bool(ok), "detail": detail, "kind": kind})
+
+    def _ok(self, kind):
+        return all(c["ok"] for c in self.checks if c["kind"] == kind)
 
     @property
-    def ok(self) -> bool:
-        return all(c["ok"] for c in self.checks)
+    def ok(self) -> bool:  # structural validity only
+        return self._ok("structural")
+
+    @property
+    def capacity_ok(self) -> bool:
+        return self._ok("capacity")
 
     def text(self) -> str:
-        lines = [f"{'PASS' if c['ok'] else 'FAIL'}  {c['check']}" + (f"  ({c['detail']})" if c["detail"] else "")
-                 for c in self.checks]
-        lines.append(f"OVERALL {'PASS' if self.ok else 'FAIL'}: {sum(c['ok'] for c in self.checks)}/{len(self.checks)}")
+        lines = []
+        for kind in ("structural", "capacity"):
+            cs = [c for c in self.checks if c["kind"] == kind]
+            lines.append(f"== {kind} ==")
+            lines += [f"{'PASS' if c['ok'] else 'FAIL'}  {c['check']}" + (f"  ({c['detail']})" if c["detail"] else "")
+                      for c in cs]
+            lines.append(f"{kind.upper()} {'PASS' if self._ok(kind) else 'FAIL'}: {sum(c['ok'] for c in cs)}/{len(cs)}")
         return "\n".join(lines)
 
 
@@ -56,7 +68,8 @@ def validate(out_dir: str, parquet_paths: list[str] | None = None, tokenizer_pat
     r = Report()
     with open(os.path.join(out_dir, "manifest.json")) as f:
         man = json.load(f)
-    r.stats["manifest"] = {k: man[k] for k in ("docs_read", "duplicates_removed", "empty_removed", "docs_kept")}
+    r.stats["manifest"] = {k: man.get(k) for k in ("docs_read", "duplicates_removed", "empty_removed", "docs_kept",
+                                                     "resources")}
     tok = man["tokenizer"]
     r.check("tokenizer vocab and EOS", tok["vocab"] == expect_vocab and tok["eos_id"] == eos_id,
             f"vocab {tok['vocab']}, eos {tok['eos_id']}, bos {tok['bos_id']} not added")
@@ -96,7 +109,7 @@ def validate(out_dir: str, parquet_paths: list[str] | None = None, tokenizer_pat
     r.check("splits are document-disjoint", not bad, "; ".join(f"{a}/{b}: {n}" for a, b, n in bad))
     for name, quota in man["quotas"]:
         got = man["splits"][name]["tokens"]
-        r.check(f"{name}: quota reached", got >= quota, f"{got:,} of {quota:,} tokens")
+        r.check(f"{name}: quota reached", got >= quota, f"{got:,} of {quota:,} tokens", kind="capacity")
 
     # training budget: equal-FLOP arms must not repeat data (A0 consumes the most tokens)
     m, tc = ModelConfig(), TrainConfig()
@@ -104,7 +117,7 @@ def validate(out_dir: str, parquet_paths: list[str] | None = None, tokenizer_pat
     have = man["splits"].get("train", {}).get("tokens", 0)
     r.stats["train_tokens_needed"] = need
     r.check("train split covers one epoch for every equal-FLOP arm", have >= need["A0"],
-            f"{have:,} train tokens; A0 needs {need['A0']:,}")
+            f"{have:,} train tokens; A0 needs {need['A0']:,}", kind="capacity")
 
     # window statistics on the fixed training order
     if "train" in data and len(data["train"][0]) >= CTX:
@@ -145,8 +158,9 @@ def validate(out_dir: str, parquet_paths: list[str] | None = None, tokenizer_pat
                 used += n_pool
                 rows += micro_batch
             r.stats["a2s_pool_fraction"] = used / max(1, rows)
-            r.check("A2s: zero target positions share a document with their source", overlap == 0 and nb > 0,
-                    f"{nb} micro-batches, pool used for {used}/{rows} rows")
+            r.check("A2s (sampled): zero target positions share a document with their source", overlap == 0 and nb > 0,
+                    f"first {nb} of {len(stream) // micro_batch} training micro-batches, not every window; "
+                    f"pool used for {used}/{rows} rows")
             r.check("A2s: pool and train are document-disjoint", not (id_sets["pool"] & id_sets["train"]))
 
     if parquet_paths and tokenizer_path:
@@ -159,21 +173,11 @@ def _check_sources(r, man, data, lens_by_doc, parquet_paths, tokenizer_path, sam
     got_hashes = [sha256_file(p) for p in parquet_paths]
     r.check("parquet inputs match manifest", got_hashes == [i["sha256"] for i in man["inputs"]])
     r.check("tokenizer file matches manifest", sha256_file(tokenizer_path) == man["tokenizer"]["sha256"])
-    def dedup_pass():  # yields (kept index, source id, text) exactly as prepare() kept them
-        seen, n, k = set(), 0, 0
-        for sid, text in read_parquet_docs(parquet_paths):
-            if man.get("max_docs") is not None and n >= man["max_docs"]:
-                return
-            n += 1
-            if not text or not text.strip():
-                continue
-            h = hashlib.sha1(" ".join(text.split()).encode()).digest()
-            if h not in seen:
-                seen.add(h)
-                yield k, sid, text
-                k += 1
-
-    kept = [sid for _, sid, _ in dedup_pass()]  # ids only; texts are re-read below for the sample
+    canon, counts = canonical_documents(parquet_paths, man.get("max_docs"), man["salt"])
+    r.check("dedup counts reproduce", all(counts[k] == man[k] for k in counts), str(counts))
+    kept_ids = [sid for sid, _ in iter_canonical(parquet_paths, canon, man.get("max_docs"), man["salt"])]
+    order = sorted(range(len(kept_ids)), key=lambda i: split_key(kept_ids[i], man["salt"]))
+    kept = [kept_ids[i] for i in order]  # position = document index stored in docs.u32 (rank in hash order)
     r.check("dedup reproduces document count", len(kept) == man["docs_kept"], f"{len(kept)} kept")
     # where each global doc index lives
     loc = {}
@@ -184,8 +188,9 @@ def _check_sources(r, man, data, lens_by_doc, parquet_paths, tokenizer_path, sam
     rng = np.random.default_rng(seed)
     pick = rng.choice(len(kept), size=min(sample_docs, len(kept)), replace=False)
     enc = _Encoder(tokenizer_path)
-    want = set(pick.tolist())
-    texts = {k: text for k, _, text in dedup_pass() if k in want}
+    want = {kept[int(i)]: int(i) for i in pick}
+    texts = {want[sid]: text for sid, text in iter_canonical(parquet_paths, canon, man.get("max_docs"), man["salt"])
+             if sid in want}
     toks = enc([texts[int(i)] for i in pick])
     mism = 0
     for i, tk in zip(pick, toks):
@@ -194,10 +199,9 @@ def _check_sources(r, man, data, lens_by_doc, parquet_paths, tokenizer_path, sam
         mism += not np.array_equal(stored, np.asarray([*tk, eos_id]))
     r.check("re-tokenised sample equals stored tokens", mism == 0, f"{len(pick) - mism}/{len(pick)} documents")
     # recompute the assignment walk
-    order = sorted(range(len(kept)), key=lambda i: split_key(kept[i], man["salt"]))
     quotas = [tuple(q) for q in man["quotas"]]
     filled, si, wrong = {q: 0 for q, _ in quotas}, 0, 0
-    for d in order:
+    for d in range(len(kept)):  # kept is already in hash order
         while si < len(quotas) and filled[quotas[si][0]] >= quotas[si][1]:
             si += 1
         name = quotas[si][0] if si < len(quotas) else "train"
@@ -216,10 +220,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     r = validate(a.prepared_dir, a.parquet, a.tokenizer)
     print(r.text())
+    if r.ok and not r.capacity_ok:
+        print("Pipeline structurally valid; the data is not enough for the full experiment (capacity checks).")
     print(json.dumps(r.stats, indent=1))
     if a.json:
         with open(a.json, "w") as f:
-            json.dump({"ok": r.ok, "checks": r.checks, "stats": r.stats}, f, indent=1)
+            json.dump({"ok": r.ok, "capacity_ok": r.capacity_ok, "checks": r.checks, "stats": r.stats}, f, indent=1)
     return 0 if r.ok else 1
 
 

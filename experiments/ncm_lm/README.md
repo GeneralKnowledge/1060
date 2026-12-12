@@ -17,7 +17,7 @@ session, spec section 7).
 | `mhfp/validate.py` | Pre-flight checks, no training: EOS and boundaries, disjoint splits, quotas, file hashes, train tokens vs A0 need, window stats, A2s on real windows; with the sources also re-tokenising and split reproduction |
 | `mhfp/train.py` | Run plans (equal-FLOP, A0-tok, A0-rep), AdamW + warmup/cosine, fp16 AMP on CUDA, full-state checkpoints, accounting |
 
-Tests (49, about 10 s on CPU; `test_prep.py` trains a 300-token SentencePiece model and writes parquet locally):
+Tests (52, about 15 s on CPU; `test_prep.py` trains a 300-token SentencePiece model and writes parquet locally):
 
 ```bash
 python -m pytest experiments/ncm_lm/tests -q
@@ -31,9 +31,15 @@ finite losses for every arm; bit-exact resume (A0, A3, A2s) including RNG, data 
 repetition order; the EMA-target variant.
 
 Pipeline checks (`test_prep.py`): dedup (exact and whitespace variants, empty documents), quotas filled without
-cutting documents, byte-identical output on rerun and with 2 tokeniser processes, identical split contents when the
-parquet rows are shuffled, tokenizer mismatch refused, and the validator catching an EOS inside a document, a
+cutting documents, byte-identical output on rerun and with 2 tokeniser processes, byte-identical token and doc-id
+files when the parquet rows are shuffled, including the same text under several source ids (the canonical copy is
+the one with the smallest (SHA-256(salt+id), SHA-256(raw text)); doc ids are ranks in hash order), tokenizer mismatch refused, and the validator catching an EOS inside a document, a
 missing EOS, a document leaking between splits, and a changed file.
+
+The validator separates **structural** checks (the pipeline is wrong if one fails; exit code) from **capacity**
+checks (split quotas, train tokens for A0's ~200M: a single shard can be valid but too small). The A2s overlap check
+is sampled (first 200 micro-batches), not every window. `manifest.json` records peak RSS, wall time and document
+counts, to be reported for the first real shard.
 
 On real data (after approval):
 

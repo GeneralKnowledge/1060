@@ -6,7 +6,7 @@ accumulated progress survive interruptions without reconstruction, and what does
 Each wave: `conv` conversations wake up within 20 s; each gets 3 direct questions 25-40 s apart (100-token answers)
 on a 1500-3500-token history (rebuilt if its state is not resident). Waves every 60 s for 6 minutes. Variants:
 slots (memory: how many states fit), evict policy, host-RAM spill (proposed tier): of an evicted background request
-only ("bg"), or of every evicted conversation state ("all", restored instead of rebuilt, ~20 ms + 2 us/token).
+only ("bg"), or of every evicted conversation state ("all", restored instead of rebuilt, ~7 ms + 4.5 us/token, 2.5 GB host tier).
 
     python3 pause_resume.py
 """

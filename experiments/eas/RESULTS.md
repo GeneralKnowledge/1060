@@ -47,21 +47,24 @@ only matters for the hungry entity: direct p95 6.6 s vs 57.8 s at 8x, with **mor
 |---|---|---|---|---|
 | direct answer p50 / p95 s | 6.3 / 21.7 | 2.2 / 18.2 | 2.2 / 17.5 | 2.1 / 3.2 |
 | interactive TTFT p95 s | 14.7 | 14.6 | 14.8 | 0.8 |
-| history tokens rebuilt | 2.73M | 0.95M | 0.80M | 1.3K |
-| research tokens | 404K | 156K | 66K | 69K |
+| history tokens rebuilt | 2.73M | 0.95M | 0.80M | 5.8K |
+| research tokens | 404K | 156K | 66K | 68K |
 | background tokens recomputed after eviction | 44K | 0.6K | 1.3K | 0.1K |
 
 With 4 slots (entity-busy): cost alone TTFT p95 20.7 s, direct p95 21.1 s, 1.47M tokens rebuilt; cost + spill
-1.2 s, 3.4 s, 1.7K.
+1.2 s, 3.5 s, 14K. With 32 channels on 4 slots, more conversations than the 2.5 GB host tier holds (~15):
+cost alone 16.4 s / 19.2 s / 1.23M rebuilt; cost + spill 9.5 s / 11.0 s / 0.24M. Spill costs here use the
+scheduler thread's laptop estimate (7 ms per state + 4.5 us/token, 32 KiB K/V per token, host tier 2.5 GB);
+the 8-slot spill column above uses the same.
 
 - Pricing state by expected rebuild cost beats age and LRU (fewest rebuilds, best median answer), and it makes
   background work yield when state is scarce (research 404K -> 66K): useful work is maximised **subject to**
   responsiveness, not instead of it.
 - **When protecting every warm state is impossible, no eviction rule helps**: all three leave TTFT p95 at ~15-20 s
   (a 4K-token rebuild). What helps is a cheaper place to keep state: restoring a spilled state from host RAM instead
-  of rebuilding it cuts rebuilt tokens ~600x and brings TTFT p95 back to ~1 s, even with 16 conversations on 4 slots.
-  This rests on an assumed restore cost (20 ms + 2 us/token) and ~1.8 GB of host RAM: the most important thing for
-  the laptop to measure.
+  of rebuilding it cuts rebuilt tokens ~100x and brings TTFT p95 back to ~1 s, even with 16 conversations on 4 slots.
+  The next limit is host RAM: past ~15 parked conversations (2.5 GB on the 8 GB laptop) thrash returns, halved.
+  Feasible with existing engine parts (scheduler thread); restore bandwidth is the thing for the laptop to measure.
 
 ### B. Pause / resume survival
 

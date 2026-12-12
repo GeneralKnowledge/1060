@@ -149,12 +149,15 @@ conversation is probably still going), **cold** (probably over: reconstructible 
 - **When protecting every warm state is impossible** (more live conversations than slots), all three policies
   thrash: requests rebuild 4K-token histories (~14 s each). No eviction rule fixes that; a cheaper tier does.
   **Host-RAM spill** (proposed, `spill="all"`): an evicted state worth keeping (~50 MB DeltaNet + conv, plus its
-  K/V, ~19 KB/token at fp16) is copied to host RAM and restored instead of rebuilt; modelled at 20 ms + 2 us/token
-  over PCIe (an assumption to measure). `spill="bg"` does the same only for a running background request, so an
+  K/V, 32 KiB/token) is copied to a pinned host buffer and restored instead of rebuilt. Feasible with parts the
+  engine already has (pinned GPU-visible host memory from nvp_sys, k_copy between any two GPU addresses; scheduler
+  thread, 21:11Z). Modelled at 7 ms per state + 4.5 us/token (~6-10 GB/s PCIe; a 4K conversation ~25 ms vs ~13 s
+  to rebuild), within a **host-tier budget** of 2.5 GB (the laptop has 8 GB), LRU within it. A spill/restore
+  bandwidth probe goes in the step-3 laptop bundle. `spill="bg"` does the same only for a running background request, so an
   evicted research job keeps its progress.
 - Paused requests keep their slot: pausing is free in the model because the engine pre-allocates per-slot state
   and K/V. On the GPU, memory stays allocated while paused; the real costs to measure are restore time, host RAM
-  (16 x ~110 MB states = ~1.8 GB) and any competing allocation.
+  (a 4K state is ~180 MB, so ~15 parked conversations in 2.5 GB) and any competing allocation.
 
 ## 6. What the simulation assumes (and does not show)
 

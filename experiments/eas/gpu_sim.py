@@ -29,8 +29,12 @@ PASS_COLS = 16
 PF_CHUNK_ALONE = 64    # prompt tokens per prefill-only pass
 COLD_S = 600.0         # "age" policy: a conversation state idle this long may be evicted by background work
 BG_EVICT_MS = 500.0    # "cost" policy: background may evict a state whose expected rebuild cost is below this
-SPILL_MS_FIXED = 20.0  # host-RAM spill / restore of a paused background state (~50 MB DeltaNet + conv over PCIe)
-SPILL_MS_PER_TOK = 0.002   # + its K/V (~19 KB per token at fp16 on the 9B)
+# host-RAM state tier (proposed; scheduler thread's estimate for the laptop's PCIe, ~6-10 GB/s via pinned buffers):
+SPILL_MS_FIXED = 7.0       # ~50 MB conv + DeltaNet state of one 9B slot
+SPILL_MS_PER_TOK = 0.0045  # + its K/V, 32 KiB per token
+STATE_MB = 50.0
+KV_MB_PER_TOK = 32.0 / 1024
+HOST_TIER_MB = 2560.0      # host RAM the laptop (8 GB total) can give parked states
 INTERACTIVE = 2        # priority values < INTERACTIVE are "interactive"; >= are background
 
 
@@ -87,18 +91,18 @@ class Job:
 
 
 class GPU:
-    def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_states=32):
+    def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_mb=HOST_TIER_MB):
         self.mode = mode
         # evict: which resident state a request may displace. "lru": any idle state (least recently used, one-shot
         # first); "age": background may not displace a conversation used in the last COLD_S; "cost": expected
         # rebuild cost = rebuild ms x P(the conversation is still alive), P from its own reuse rhythm.
         self.evict = evict
         # spill (proposed host-RAM state tier): True/"bg" = an evicted running background request keeps its progress
-        # in host RAM; "all" = also every evicted conversation state worth keeping (LRU, up to host_states), restored
+        # in host RAM; "all" = also every evicted conversation state worth keeping (LRU, within host_mb), restored
         # instead of rebuilt when the conversation returns
         self.spill = spill
         self.host = {}                   # key -> tokens of a spilled conversation state (insertion order = LRU)
-        self.host_states = host_states
+        self.host_mb = host_mb
         self.key_gap = {}                # key -> EWMA of seconds between uses
         self.key_last = {}
         # when background decoders are left out of passes: "prefill" = while an interactive job prefills,
@@ -399,5 +403,7 @@ class GPU:
         self.stats["spill_ms"] += ms
         self.host.pop(k, None)
         self.host[k] = self.slot_cost[s]
-        while len(self.host) > self.host_states:
+        mb = lambda tok: STATE_MB + KV_MB_PER_TOK * tok
+        while self.host and sum(mb(t) for t in self.host.values()) > self.host_mb:
             self.host.pop(next(iter(self.host)))
+            self.stats["host_dropped"] = self.stats.get("host_dropped", 0) + 1

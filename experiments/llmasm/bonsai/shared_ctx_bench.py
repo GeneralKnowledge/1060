@@ -103,6 +103,10 @@ def sched(R):
     return {f[i]: float(f[i + 1]) for i in range(2, len(f) - 1, 2)}
 
 
+def d(s0, s1, k):
+    return s1.get(k, 0) - s0.get(k, 0)
+
+
 def window_stats(R, s0, s1, smi, t0, t1, tokens):
     busy = s1["busy"] - s0["busy"]; idle = s1["idle"] - s0["idle"]; wall = (t1 - t0) * 1e3
     dms = s1["dec_ms"] - s0["dec_ms"]; dp = s1["dec_pass"] - s0["dec_pass"]
@@ -111,6 +115,14 @@ def window_stats(R, s0, s1, smi, t0, t1, tokens):
             "useful_tok_per_busy_s": round(tokens / (busy / 1e3), 1) if busy else None,
             "dec_pass_ms": round(dms / dp, 1) if dp else None, "kv_gb_read": round(kv, 2),
             "kv_gb_not_reread": round(s1.get("shatt_gb", 0) - s0.get("shatt_gb", 0), 2),   # BONSAI_AGENT_SHATT=1
+            # in-process config + planner (ASCHED fields; absent in older engines): proves the shared kernel ran
+            "engine_paged": s1.get("paged"), "engine_shatt": s1.get("shatt"),
+            "sh_plans": d(s0, s1, "sh_plans"), "sh_hit": d(s0, s1, "sh_hit"),
+            "sh_cols_mean": round(d(s0, s1, "sh_cols") / d(s0, s1, "sh_hit"), 2) if d(s0, s1, "sh_hit") else 0,
+            "sh_splits_mean": round(d(s0, s1, "sh_splits") / d(s0, s1, "sh_hit"), 1) if d(s0, s1, "sh_hit") else 0,
+            "kv_gb_shared_read_once": round(d(s0, s1, "sh_once_gb"), 2),
+            "kv_gb_actually_read": round(kv - d(s0, s1, "shatt_gb"), 2),
+            "launch_tps_tpx_tp": (d(s0, s1, "tps_launch"), d(s0, s1, "tpx_launch"), d(s0, s1, "tp_launch")),
             "dec_gbs": round(((dp * R.weights_gb) + kv) / (dms / 1e3), 1) if dms else None, **smi.window(t0, t1)}
 
 

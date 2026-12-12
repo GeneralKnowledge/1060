@@ -193,6 +193,9 @@ static u64 sc_long, sc_short;   // prefill passes given to each class while both
 // for the whole run (multi_kernels.cuh). Launches are data-driven (the recorded segments stay valid): sP = 0 when no
 // two consecutive columns share a full split. ss_sh_pos: K / V positions per attention layer not re-read (ASCHED).
 static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
+// planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
+// shared splits, K/V positions read once for a run (shared) per attention layer
+static u64 ss_sh_plans, ss_sh_hit, ss_sh_cols, ss_sh_splits, ss_sh_once;
 // counters (ASCHED): passes / tokens by kind, decode GPU time, K/V positions read by decode columns, prefill by class
 static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss_pf_pass, ss_pf_tok, ss_kv_pos, ss_pf_long, ss_pf_short, ss_bypass;
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -716,6 +719,8 @@ static void ma_shatt_plan(const int *ag, int w) {
     TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin;
     for (u32 j = bc0; j < bc0 + bn; j++) TAB->sk[j] = bP;
     ss_sh_pos += best * ATT_S_HOST;
+    ss_sh_plans++;
+    if (bP) { ss_sh_hit++; ss_sh_cols += bn; ss_sh_splits += bP; ss_sh_once += (u64)bP * ATT_S_HOST; }
 }
 static void ma_table(const int *ag, int w) {   // column j = agent ag[j]
     TAB->W = w;
@@ -937,15 +942,20 @@ static void ma_sched_report(void) {
     double kvpos_b = (double)(L - NREC) * 2 * KV * HD * 2;
     double gbs = ss_dec_ms > 0 ? ((double)ss_dec_pass * BYTES + ss_kv_pos * kvpos_b) / (ss_dec_ms * 1e6) : 0;
     printf("OK sched policy %d itl %.0f wall %.1f busy %.1f idle %.1f gapmax %.2f dec_pass %llu dec_tok %llu dec_ms %.1f pf_pass %llu pf_tok %llu "
-           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f\n",
+           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f paged %d shatt %d sh_plans %llu sh_hit %llu sh_cols %llu sh_splits %llu sh_once_gb %.2f tps_launch %llu tpx_launch %llu tp_launch %llu\n",
            MA_SCHED, MA_ITL_MS, wall, SW_BUSY * 1e3, SW_IDLE * 1e3, SW_GAPMAX * 1e3, (unsigned long long)ss_dec_pass, (unsigned long long)ss_dec_tok, ss_dec_ms,
            (unsigned long long)ss_pf_pass, (unsigned long long)ss_pf_tok, ss_pf_ms, (unsigned long long)ss_pf_long, (unsigned long long)ss_pf_short,
            ss_kv_pos * kvpos_b / 1e9, gbs, (unsigned long long)used, (unsigned long long)shared, (unsigned long long)pfxb, MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0,
-           (unsigned long long)ss_bypass, ss_sh_pos * kvpos_b / 1e9);   // shatt_gb: K/V not re-read thanks to BONSAI_AGENT_SHATT
+           (unsigned long long)ss_bypass, ss_sh_pos * kvpos_b / 1e9,   // shatt_gb: K/V not re-read thanks to BONSAI_AGENT_SHATT
+           MA_PAGED, MA_SHATT, (unsigned long long)ss_sh_plans, (unsigned long long)ss_sh_hit, (unsigned long long)ss_sh_cols,
+           (unsigned long long)ss_sh_splits, ss_sh_once * kvpos_b / 1e9,   // sh_once_gb: shared K/V read once per pass for the run
+           // launches per pass = attention layers (L - NREC): k_attn_tps + k_attn_tpx when SHATT, k_attn_tp otherwise
+           (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0), (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0),
+           (unsigned long long)(MA_PAGED && !MA_SHATT ? ss_dec_pass * (L - NREC) : 0));
 }
 static void ma_sched_reset(void) {
     ss_t0 = now_s(); SW_BUSY = SW_IDLE = SW_GAPMAX = 0; SW_LAST = 0;
-    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0;
+    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0; ss_sh_plans = ss_sh_hit = ss_sh_cols = ss_sh_splits = ss_sh_once = 0;
 }
 
 // VRAM of the agent engine for na agents of actx context (everything it allocates after the weights); with
@@ -1047,7 +1057,8 @@ static int ma_main(void) {
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     MA_SHATT = opt_env("BONSAI_AGENT_SHATT", 0);
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
-    if (MA_SHATT) printf("[agents] shared-tile attention on (k_attn_tps + k_attn_tpx)\n");
+    printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
+           MA_SHATT ? ": shared-tile attention on (k_attn_tps + k_attn_tpx)" : "");
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
         PX_CTX = actx & ~31u;   // prefix entries hold no K/V of their own: any length

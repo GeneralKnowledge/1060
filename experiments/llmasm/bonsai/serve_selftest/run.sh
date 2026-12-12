@@ -6,6 +6,7 @@
 set -o pipefail
 D="$(cd "$(dirname "$0")" && pwd)"; T=$(mktemp -d); PORT=${PORT:-8317}
 python3 "$D/make_gguf.py" "$T/tiny.gguf" >/dev/null || exit 1
+python3 "$D/template_tools.py" ${Q35_TEMPLATE:-} | grep -E '^(PASS|FAIL)' || exit 1
 printf '#!/bin/bash\nexec python3 "%s/fake_engine.py" "$@"\n' "$D" > "$T/fake_serve"; chmod +x "$T/fake_serve"
 BONSAI_SERVE_EXE="$T/fake_serve" python3 "$D/../serve.py" --model "$T/tiny.gguf" --ctx 4096 --max-body-mb 1 --port $PORT ${AGENTS:+--agents $AGENTS} > "$T/server.log" 2>&1 & SP=$!
 for i in $(seq 1 40); do curl -sf http://127.0.0.1:$PORT/health >/dev/null && break; sleep 0.25; done

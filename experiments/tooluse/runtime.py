@@ -1,0 +1,599 @@
+"""Minimal governed tool runtime: the model proposes, the runtime executes.
+
+Pieces (all in this file, standard library only):
+  Tool        the contract: name, purpose, JSON-schema arguments, what it returns, permissions it needs,
+              whether it changes anything, whether a retry is safe, whether a person must approve each call,
+              and its tier (core / community / experimental / external).
+  Registry    holds tools; search by words (tool discovery); renders the catalogue for a prompt.
+  validate    a small JSON-schema checker (the subset our tools use). Strict: it never coerces a value,
+              it reports what is wrong and where, so the model can fix the call.
+  Policy      the session's authority: granted permissions and a mode (read-only / normal). Decides
+              ALLOW / PROMPT (needs a person) / DENY for each call. Grants only grow through grant(),
+              which needs a person's approval record; no tool can call it.
+  Runtime     execute(proposal) -> structured Result. Validation, permission, approval binding (an approval
+              covers exactly one tool + argument set, once), duplicate-write guard, timeout, audit log.
+  AuditLog    append-only JSONL, hash-chained (each event carries the previous event's hash), so an edited or
+              dropped line is detectable. Every executed call has a decision event before it and an end event.
+  Journal     completed writes of a task, persisted, so a task interrupted halfway can resume without redoing
+              non-retry-safe steps (and the model can be shown what already happened).
+
+Lessons applied from the reading (READING.md): arguments reach the tool exactly as validated (no shell, no
+string re-parsing between validation and execution; script tools get JSON on stdin, argv is fixed);
+permission rules evaluate the original call; failures come back as data with a hint; denied calls tell the
+model not to work around them; experimental tools cannot hold permissions nobody approved."""
+import difflib
+import hashlib
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+
+TIERS = ("core", "community", "experimental", "external")
+EFFECTS = ("read", "write", "external")   # external = acts outside our machine (posts, sends, spends)
+EFFECT_WIRE = {"read": "read_only", "write": "changes_own", "external": "changes_others"}
+
+
+class ToolError(Exception):
+    """Raised by a tool body for an expected failure. retryable: the same call may work later (busy, timeout)."""
+
+    def __init__(self, code, message, hint="", retryable=False, data=None):
+        super().__init__(message)
+        self.code, self.message, self.hint, self.retryable, self.data = code, message, hint, retryable, data
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    params: dict                       # JSON schema of the arguments (type object)
+    fn: object = None                  # fn(ctx, **args) -> JSON-able output; raise ToolError on failure
+    returns: str = ""
+    effect: str = "read"
+    idempotent: bool = True            # safe to retry / repeat with the same arguments
+    permissions: tuple = ()
+    approval: bool = False             # a person approves every call
+    tier: str = "core"
+    timeout_s: float = 10.0
+    tags: tuple = ()
+
+    def __post_init__(self):
+        assert re.fullmatch(r"[a-z][a-z0-9_]{1,47}", self.name), self.name
+        assert self.tier in TIERS and self.effect in EFFECTS, (self.tier, self.effect)
+        assert self.params.get("type") == "object", self.name
+        if self.effect == "read":
+            self.idempotent = True
+
+    def contract(self):
+        """What a person or the model may read about the tool (everything except the body). Field names match the
+        phone runtime's contract (ixOS entity-core tools.rs), so one JSON shape describes a tool on both."""
+        return {"name": self.name, "purpose": self.description, "args": self.params, "output": self.returns,
+                "needs": list(self.permissions), "effect": EFFECT_WIRE[self.effect], "retry_safe": self.idempotent,
+                "approval": "always" if self.approval else "never", "origin": self.tier,
+                "timeout_ms": int(self.timeout_s * 1000)}
+
+    def openai(self):
+        return {"type": "function", "function": {"name": self.name, "description": self.description,
+                                                 "parameters": self.params}}
+
+
+def script_tool(name, script, **kw):
+    """A tool whose body is a separate program: arguments as one JSON object on stdin, output as JSON on stdout.
+    argv is fixed at registration, so model text never becomes part of a command line."""
+    argv = list(script) if isinstance(script, (list, tuple)) else ["python3", "-I", str(script)]
+
+    def run(ctx, **args):
+        try:
+            p = subprocess.run(argv, input=json.dumps(args), capture_output=True, text=True,
+                               timeout=kw.get("timeout_s", 10.0), cwd=getattr(ctx, "cwd", None))
+        except subprocess.TimeoutExpired:
+            raise ToolError("timeout", f"{name} took too long", retryable=True)
+        if p.returncode != 0:
+            raise ToolError("script_failed", (p.stderr or p.stdout).strip()[-400:] or f"exit {p.returncode}")
+        try:
+            return json.loads(p.stdout)
+        except json.JSONDecodeError:
+            raise ToolError("bad_output", "the script did not print JSON: " + p.stdout[-200:])
+    return Tool(name=name, fn=run, **kw)
+
+
+# ------------------------------------------------------------------ validation
+_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "object": dict,
+          "array": list, "null": type(None)}
+
+
+def _is(v, t):
+    if t in ("integer", "number") and isinstance(v, bool):
+        return False
+    if t == "integer" and isinstance(v, float):
+        return False   # 3.0 is not an integer argument: say so rather than truncate
+    return isinstance(v, _TYPES[t])
+
+
+def validate(schema, value, path="args"):
+    """Errors as a list of 'path: problem' strings (empty = valid). Supported: type (or list of types), enum,
+    const, properties, required, additionalProperties (default false for our tool schemas), minLength,
+    maxLength, pattern, minimum, maximum, items, minItems, maxItems."""
+    errs = []
+    if not isinstance(schema, dict) or not schema:
+        return errs
+    if "const" in schema and value != schema["const"]:
+        return [f"{path}: must be {json.dumps(schema['const'])}"]
+    if "enum" in schema and value not in schema["enum"]:
+        return [f"{path}: {json.dumps(value)[:60]} is not one of {json.dumps(schema['enum'])[:300]}"]
+    t = schema.get("type")
+    if t:
+        ts = t if isinstance(t, list) else [t]
+        if not any(_is(value, x) for x in ts):
+            got = "null" if value is None else type(value).__name__.replace("str", "string").replace("dict", "object") \
+                .replace("list", "array").replace("int", "integer").replace("float", "number").replace("bool", "boolean")
+            return [f"{path}: expected {' or '.join(ts)}, got {got} {json.dumps(value)[:40]}"]
+    if isinstance(value, str):
+        if len(value) < schema.get("minLength", 0):
+            errs.append(f"{path}: shorter than {schema['minLength']} characters")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errs.append(f"{path}: longer than {schema['maxLength']} characters")
+        if "pattern" in schema and not re.fullmatch(schema["pattern"], value):
+            errs.append(f"{path}: {json.dumps(value)[:60]} does not match {schema['pattern']}")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errs.append(f"{path}: {value} is below the minimum {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errs.append(f"{path}: {value} is above the maximum {schema['maximum']}")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            errs.append(f"{path}: needs at least {schema['minItems']} items")
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errs.append(f"{path}: at most {schema['maxItems']} items")
+        for i, v in enumerate(value):
+            errs += validate(schema.get("items", {}), v, f"{path}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for k in schema.get("required", []):
+            if k not in value:
+                errs.append(f"{path}.{k}: required argument missing")
+        for k, v in value.items():
+            if k in props:
+                errs += validate(props[k], v, f"{path}.{k}")
+            elif schema.get("additionalProperties", False) is False:
+                errs.append(f"{path}.{k}: unknown argument (known: {', '.join(props) or 'none'})")
+    return errs
+
+
+def problems(errs):
+    """validate() strings as the phone runtime's structured list: [{path, issue: missing|unexpected|bad, expected}]."""
+    out = []
+    for e in errs:
+        path, _, what = e.partition(": ")
+        issue = "missing" if "required argument missing" in what else "unexpected" if what.startswith("unknown argument") else "bad"
+        out.append({"path": path, "issue": issue, "expected": what})
+    return out
+
+
+def apply_defaults(schema, args):
+    out = dict(args)
+    for k, s in schema.get("properties", {}).items():
+        if k not in out and isinstance(s, dict) and "default" in s:
+            out[k] = s["default"]
+    return out
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+# ------------------------------------------------------------------ registry
+class Registry:
+    def __init__(self):
+        self.tools = {}
+        self.approved_perms = {}   # experimental tool name -> permissions a person approved for it
+
+    def register(self, tool, approved_permissions=None):
+        """Core/community/external tools come from us. An experimental tool (written by the entity) is accepted
+        only with permissions a person approved for it; otherwise it is registered with none it asked for."""
+        # least approval by origin and effect (same rule as the phone runtime): an experimental tool that changes
+        # anything, or an external tool that acts outside, is approved by a person on every call
+        if (tool.tier == "experimental" and tool.effect != "read") or (tool.tier == "external" and tool.effect == "external"):
+            tool.approval = True
+        if tool.tier == "experimental":
+            ok = set(approved_permissions or ())
+            extra = set(tool.permissions) - ok
+            if extra:
+                raise PermissionError(f"experimental tool {tool.name} asks for unapproved permissions {sorted(extra)}")
+            self.approved_perms[tool.name] = ok
+        self.tools[tool.name] = tool
+        return tool
+
+    def get(self, name):
+        return self.tools.get(name)
+
+    def subset(self, names):
+        r = Registry()
+        r.tools = {n: self.tools[n] for n in names}
+        r.approved_perms = {n: p for n, p in self.approved_perms.items() if n in names}
+        return r
+
+    def search(self, query, limit=5):
+        """Word-overlap ranking over name, description and tags (cheap, deterministic, no embeddings)."""
+        words = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2}
+        scored = []
+        for t in self.tools.values():
+            text = " ".join([t.name.replace("_", " "), t.description, " ".join(t.tags)]).lower()
+            hay = set(re.findall(r"[a-z0-9]+", text))
+            s = sum(1 for w in words if w in hay or any(h.startswith(w[:5]) for h in hay if len(w) >= 5))
+            if s:
+                scored.append((-s, t.name))
+        return [self.tools[n] for _, n in sorted(scored)[:limit]]
+
+    def catalogue(self, style="compact"):
+        """Text for a prompt. compact: one block per tool with a short argument signature."""
+        lines = []
+        for t in self.tools.values():
+            props, req = t.params.get("properties", {}), set(t.params.get("required", []))
+            sig = []
+            for k, s in props.items():
+                ty = "|".join(json.dumps(e) for e in s["enum"]) if "enum" in s else s.get("type", "any")
+                if isinstance(ty, list):
+                    ty = "|".join(ty)
+                if s.get("type") == "array" and isinstance(s.get("items"), dict):
+                    ty = f"array of {s['items'].get('type', 'any')}"
+                extra = []
+                for key, word in (("minimum", ">="), ("maximum", "<=")):
+                    if key in s:
+                        extra.append(f"{word}{s[key]}")
+                if "pattern" in s:
+                    extra.append(f"pattern {s['pattern']}")
+                if "default" in s:
+                    extra.append(f"default {json.dumps(s['default'])}")
+                d = f" - {s['description']}" if s.get("description") else ""
+                sig.append(f"    {k}{'' if k in req else '?'}: {ty}{' (' + ', '.join(extra) + ')' if extra else ''}{d}")
+            flags = [t.effect]
+            if t.approval:
+                flags.append("NEEDS APPROVAL")
+            if not t.idempotent:
+                flags.append("not retry-safe")
+            lines.append(f"- {t.name} [{', '.join(flags)}]: {t.description}" + (f" Returns: {t.returns}" if t.returns else ""))
+            lines += sig or ["    (no arguments)"]
+        return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ policy and audit
+ALLOW, PROMPT, DENY = "allow", "prompt", "deny"
+
+
+class Policy:
+    def __init__(self, grants=(), mode="normal"):
+        self._grants = frozenset(grants)
+        self.mode = mode   # "read-only" denies every write/external call
+        self.grant_log = []
+
+    @property
+    def grants(self):
+        return self._grants
+
+    def grant(self, perm, approval):
+        """Authority grows only here, and only with a person's approval record {'by': person, 'reason': ...}."""
+        if not (isinstance(approval, dict) and approval.get("by") and approval.get("human") is True):
+            raise PermissionError("a grant needs a person's approval")
+        self._grants = self._grants | {perm}
+        self.grant_log.append({"perm": perm, **approval, "t": time.time()})
+
+    def decide(self, tool, registry):
+        if tool is None:
+            return DENY, "unknown_tool"
+        if self.mode == "read-only" and tool.effect != "read":
+            return DENY, "read_only_mode"
+        missing = [p for p in tool.permissions if p not in self._grants]
+        if missing:
+            return DENY, "missing_permission:" + ",".join(missing)
+        if tool.tier == "experimental" and not set(tool.permissions) <= registry.approved_perms.get(tool.name, set()):
+            return DENY, "experimental_unapproved"
+        if tool.approval:
+            return PROMPT, "approval_required"
+        return ALLOW, "granted"
+
+
+class AuditLog:
+    def __init__(self, path=None):
+        self.path = path
+        self.events = []
+        self.prev = "0" * 16
+
+    def write(self, kind, **ev):
+        ev = {"seq": len(self.events), "t": round(time.time(), 3), "kind": kind, **ev, "prev": self.prev}
+        ev["hash"] = hashlib.sha256(canonical(ev).encode()).hexdigest()[:16]
+        self.prev = ev["hash"]
+        self.events.append(ev)
+        if self.path:
+            with open(self.path, "a") as f:
+                f.write(canonical(ev) + "\n")
+        return ev
+
+    @staticmethod
+    def verify(events):
+        """True if the chain is intact (no edited, reordered or removed event)."""
+        prev = "0" * 16
+        for i, ev in enumerate(events):
+            body = {k: v for k, v in ev.items() if k != "hash"}
+            if ev.get("seq") != i or ev.get("prev") != prev or \
+                    hashlib.sha256(canonical(body).encode()).hexdigest()[:16] != ev.get("hash"):
+                return False
+            prev = ev["hash"]
+        return True
+
+
+class Journal:
+    """Completed write calls of one task: survives an interruption (file-backed when path is given)."""
+
+    def __init__(self, path=None):
+        self.path, self.done = path, []
+        if path and os.path.exists(path):
+            with open(path) as f:
+                self.done = [json.loads(ln) for ln in f if ln.strip()]
+
+    def add(self, entry):
+        self.done.append(entry)
+        if self.path:
+            with open(self.path, "a") as f:
+                f.write(canonical(entry) + "\n")
+
+    def find(self, tool, args_c):
+        for e in self.done:
+            if e["tool"] == tool and e["args"] == args_c:
+                return e
+        return None
+
+    def summary(self, limit=20):
+        return [f"{e['tool']}({e['args']}) -> {canonical(e['output'])[:160]}" for e in self.done[-limit:]]
+
+
+# ------------------------------------------------------------------ results and execution
+@dataclass
+class Result:
+    call_id: str
+    tool: str
+    status: str            # ok | invalid_args | unknown_tool | denied | needs_approval | error | timeout | duplicate
+    output: object = None
+    error: dict = None
+    approval_id: str = None
+    changed: bool = False
+    executed: bool = False
+
+    def for_model(self):
+        """The compact JSON the model sees."""
+        d = {"tool": self.tool, "status": self.status}
+        if self.output is not None:
+            d["output"] = self.output
+        if self.error:
+            d["error"] = {k: v for k, v in self.error.items() if k != "problems"}   # message already lists them
+        if self.approval_id:
+            d["approval_id"] = self.approval_id
+        return d
+
+
+HINTS = {
+    "unknown_tool": "No tool has that name. Use one of the listed tools (or find_tools if it is listed).",
+    "read_only_mode": "This session may only read. Tell the user what you would do instead.",
+    "missing_permission": "You do not hold this permission. Do not try another tool to get the same effect; "
+                          "tell the user and ask them.",
+    "experimental_unapproved": "This experimental tool has not been approved for that permission.",
+    "approval_required": "A person must approve this exact call. Ask the user (action ask) and say what it will do; "
+                         "after they approve, repeat the identical call.",
+}
+
+
+@dataclass
+class Approvals:
+    """Pending and granted approvals, each bound to one tool + canonical argument set and usable once."""
+    pending: dict = field(default_factory=dict)   # approval_id -> (tool, args_c)
+    granted: dict = field(default_factory=dict)
+
+    def request(self, tool, args_c):
+        for aid, v in self.pending.items():
+            if v == (tool, args_c):
+                return aid
+        aid = "ap_" + hashlib.sha256(f"{tool}{args_c}".encode()).hexdigest()[:6]
+        self.pending[aid] = (tool, args_c)
+        return aid
+
+    def approve_all_pending(self, by):
+        """A person said yes to what was asked. Returns the approved ids."""
+        ids = list(self.pending)
+        for aid in ids:
+            self.granted[aid] = self.pending.pop(aid) + (by,)
+        return ids
+
+    def take(self, tool, args_c):
+        for aid, v in list(self.granted.items()):
+            if v[:2] == (tool, args_c):
+                del self.granted[aid]
+                return aid, v[2]
+        return None, None
+
+
+class CapabilityBook:
+    """How abilities grow without authority growing: the entity's requests for new skills or permissions, and the
+    issues it meets (recorded by the runtime for every failed call, and by the model through report_issue).
+    A person reads the book, builds or approves tools, and grants permissions with Policy.grant(); nothing in
+    here changes what the entity may do. File-backed JSONL when a path is given."""
+
+    def __init__(self, path=None):
+        self.path, self.requests, self.issues = path, [], {}
+        if path and os.path.exists(path):
+            with open(path) as f:
+                for ln in f:
+                    e = json.loads(ln)
+                    if e["kind"] == "request":   # appended on every change: the last line of an id wins
+                        self.requests = [r for r in self.requests if r["id"] != e["id"]] + [e]
+                    else:
+                        self.issues[e["key"]] = e
+
+    def _save(self, e):
+        if self.path:
+            with open(self.path, "a") as f:
+                f.write(canonical(e) + "\n")
+
+    def request(self, name, purpose, why, example="", needs=()):
+        for r in self.requests:   # the same ask twice is one request with more evidence
+            if r["name"] == name and r["status"] == "pending_review":
+                r["asked"] += 1
+                r["examples"] = (r["examples"] + [example])[-5:] if example else r["examples"]
+                self._save(r)
+                return r
+        r = {"kind": "request", "id": f"cap_{len(self.requests) + 1}", "name": name, "purpose": purpose, "why": why,
+             "examples": [example] if example else [], "needs": list(needs), "status": "pending_review", "asked": 1,
+             "t": round(time.time(), 3)}
+        self.requests.append(r)
+        self._save(r)
+        return r
+
+    def issue(self, source, tool, code, message, severity="normal"):
+        key = f"{source}:{tool}:{code}"
+        e = self.issues.get(key)
+        if e:
+            e["count"] += 1
+            e["last"] = message[:300]
+            e["t_last"] = round(time.time(), 3)
+        else:
+            e = self.issues[key] = {"kind": "issue", "key": key, "id": f"iss_{len(self.issues) + 1}", "source": source,
+                                    "tool": tool, "code": code, "first": message[:300], "last": message[:300],
+                                    "severity": severity, "count": 1, "t_first": round(time.time(), 3)}
+            e["t_last"] = e["t_first"]
+        self._save(e)
+        return e
+
+
+def meta_tools(book):
+    """Built-in tools every session has: ask for a new ability, report a problem. They write only to the book."""
+    def request_capability(ctx, name, purpose, why, example="", needs=()):
+        r = book.request(name, purpose, why, example, needs)
+        return {"request_id": r["id"], "status": r["status"], "times_asked": r["asked"],
+                "note": "A person reviews requests. Until it is built and approved you cannot use it; tell the user "
+                        "what you asked for and carry on without it."}
+
+    def report_issue(ctx, summary, tool="", severity="normal"):
+        e = book.issue("model", tool or "-", "report", summary, severity)
+        return {"issue_id": e["id"], "times_reported": e["count"]}
+    return [
+        Tool("request_capability", "Ask for a new skill or tool you do not have (or a permission you lack). A person "
+             "reviews it; it does not give you the ability now.",
+             {"type": "object", "properties": {
+                 "name": {"type": "string", "pattern": r"^[a-z][a-z0-9_]{1,47}$", "description": "proposed tool name, area_verb"},
+                 "purpose": {"type": "string", "minLength": 5, "maxLength": 200},
+                 "why": {"type": "string", "minLength": 5, "maxLength": 300, "description": "what you were asked or wanted to do"},
+                 "example": {"type": "string", "maxLength": 200, "description": "an example call or request"},
+                 "needs": {"type": "array", "items": {"type": "string"}, "maxItems": 5, "description": "permissions it would need"}},
+              "required": ["name", "purpose", "why"], "additionalProperties": False},
+             request_capability, returns="{request_id, status}", effect="write", tags=("skill", "ability", "new", "tool")),
+        Tool("report_issue", "Record a problem you met (a tool that misbehaves, confusing results, something missing) "
+             "so it can be fixed later.",
+             {"type": "object", "properties": {
+                 "summary": {"type": "string", "minLength": 5, "maxLength": 300}, "tool": {"type": "string", "maxLength": 48},
+                 "severity": {"type": "string", "enum": ["low", "normal", "high"]}},
+              "required": ["summary"], "additionalProperties": False},
+             report_issue, returns="{issue_id}", effect="write", tags=("bug", "problem", "error")),
+    ]
+
+
+class Runtime:
+    def __init__(self, registry, policy, ctx=None, audit=None, journal=None, dedupe_writes=True, book=None):
+        self.registry, self.policy, self.ctx = registry, policy, ctx
+        self.audit = audit or AuditLog()
+        self.journal = journal or Journal()
+        self.book = book or CapabilityBook()
+        self.approvals = Approvals()
+        self.dedupe_writes = dedupe_writes
+        self.n = 0
+
+    def execute(self, tool_name, args, raw=None, call_id=None):
+        """One proposed call -> Result. raw: the model text it came from (audit only)."""
+        self.n += 1
+        cid = call_id or f"c{self.n}_{uuid.uuid4().hex[:4]}"
+        tool = self.registry.get(tool_name) if isinstance(tool_name, str) else None
+        self.audit.write("proposal", call_id=cid, tool=str(tool_name)[:80], args=args if isinstance(args, dict) else str(args)[:200],
+                         raw=(raw or "")[:400])
+        if tool is None:
+            close = difflib.get_close_matches(str(tool_name), list(self.registry.tools), n=3, cutoff=0.5)
+            known = ", ".join(sorted(self.registry.tools))[:400]
+            return self._end(Result(cid, str(tool_name), "unknown_tool",
+                                    error={"code": "unknown_tool", "message": f"no tool named {tool_name!r}",
+                                           "did_you_mean": close, "hint": HINTS["unknown_tool"] + f" Tools: {known}"}))
+        if not isinstance(args, dict):
+            return self._end(Result(cid, tool.name, "invalid_args",
+                                    error={"code": "invalid_args", "message": "arguments must be a JSON object"}))
+        errs = validate(tool.params, args)
+        if errs:
+            return self._end(Result(cid, tool.name, "invalid_args",
+                                    error={"code": "invalid_args", "message": "; ".join(errs)[:500],
+                                           "problems": problems(errs)[:8], "hint": "Fix these arguments and call again."}))
+        args = apply_defaults(tool.params, args)
+        args_c = canonical(args)
+        decision, why = self.policy.decide(tool, self.registry)
+        approved_by = None
+        if decision == PROMPT:
+            aid, approved_by = self.approvals.take(tool.name, args_c)
+            if aid:
+                decision, why = ALLOW, f"approved:{aid}"
+        self.audit.write("decision", call_id=cid, tool=tool.name, decision=decision, why=why, approved_by=approved_by)
+        if decision == DENY:
+            key = why.split(":")[0]
+            return self._end(Result(cid, tool.name, "denied",
+                                    error={"code": key, "message": why, "hint": HINTS.get(key, "")}))
+        if decision == PROMPT:
+            aid = self.approvals.request(tool.name, args_c)
+            return self._end(Result(cid, tool.name, "needs_approval", approval_id=aid,
+                                    error={"code": "approval_required", "message": f"{tool.name} needs a person's approval",
+                                           "hint": HINTS["approval_required"]}))
+        if self.dedupe_writes and not tool.idempotent:
+            prev = self.journal.find(tool.name, args_c)
+            if prev:
+                return self._end(Result(cid, tool.name, "duplicate", output=prev["output"],
+                                        error={"code": "duplicate", "message": "this exact call already succeeded earlier",
+                                               "hint": "It was not repeated. Use the earlier output and move on."}))
+        # execution: the validated dict itself is what the tool receives (a copy, so the tool cannot alter the log)
+        call_args = json.loads(args_c)
+        self.audit.write("start", call_id=cid, tool=tool.name, args_c=args_c)
+        box = {}
+
+        def body():
+            try:
+                box["out"] = tool.fn(self.ctx, **call_args)
+            except ToolError as e:
+                box["err"] = e
+            except Exception as e:   # noqa: BLE001 - a crashing tool is a result, not a runtime crash
+                box["err"] = ToolError("tool_crashed", f"{type(e).__name__}: {e}"[:300])
+        th = threading.Thread(target=body, daemon=True)
+        th.start()
+        th.join(tool.timeout_s)
+        if th.is_alive():
+            return self._end(Result(cid, tool.name, "timeout", executed=True,
+                                    error={"code": "timeout", "message": f"no answer within {tool.timeout_s} s",
+                                           "retryable": tool.idempotent}))
+        if "err" in box:
+            e = box["err"]
+            return self._end(Result(cid, tool.name, "error", executed=True,
+                                    error={"code": e.code, "message": e.message, "hint": e.hint,
+                                           "retryable": e.retryable}, output=e.data))
+        out = box.get("out")
+        changed = tool.effect != "read"
+        if changed:
+            self.journal.add({"tool": tool.name, "args": args_c, "output": out, "call_id": cid})
+        return self._end(Result(cid, tool.name, "ok", output=out, changed=changed, executed=True))
+
+    def approve_pending(self, by):
+        ids = self.approvals.approve_all_pending(by)
+        for aid in ids:
+            self.audit.write("approval", approval_id=aid, by=by)
+        return ids
+
+    def _end(self, r):
+        self.audit.write("end", call_id=r.call_id, tool=r.tool, status=r.status,
+                         error=(r.error or {}).get("code"), changed=r.changed)
+        if r.status in ("invalid_args", "unknown_tool", "denied", "error", "timeout"):
+            # every failure is evidence for improving a tool, a contract or a prompt; an unknown tool name is a
+            # missing capability the model reached for
+            self.book.issue("runtime", r.tool, (r.error or {}).get("code") or r.status, (r.error or {}).get("message", ""))
+        return r

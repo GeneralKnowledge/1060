@@ -283,13 +283,73 @@ class Tokenizer:
         return b"".join(self.token_bytes(t) for t in ids).decode("utf-8", "replace")
 
 
+def template_args(body):
+    """Messages and template kwargs from a request body. "tools" (OpenAI format) goes to the chat template, which
+    renders the model's own tool format; assistant tool_calls with JSON-string arguments become dicts (the Qwen3.5
+    template iterates arguments|items). Output is not parsed server-side: the reply text carries <tool_call> blocks."""
+    kw = dict(body.get("chat_template_kwargs") or {})
+    if body.get("tools"):
+        kw["tools"] = body["tools"]
+    msgs = []
+    for m in body.get("messages") or []:
+        if isinstance(m, dict) and m.get("tool_calls"):
+            m = dict(m)
+            tcs = []
+            for tc in m["tool_calls"]:
+                tc = json.loads(json.dumps(tc))
+                f = tc.get("function", tc)
+                if isinstance(f.get("arguments"), str):
+                    try:
+                        f["arguments"] = json.loads(f["arguments"] or "{}")
+                    except json.JSONDecodeError:
+                        f["arguments"] = {}
+                tcs.append(tc)
+            m["tool_calls"] = tcs
+        msgs.append(m)
+    return msgs, kw
+
+
 # ------------------------------------------------------------------ chat template
 FALLBACK_NOTE = "built-in Qwen ChatML template"
 
 
-def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, **_):
-    """Qwen3-style ChatML: system first, reasoning stripped from earlier assistant turns, thinking switch."""
+FALLBACK_TOOLS = ("\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n"
+                  "<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n"
+                  "<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n"
+                  "</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the "
+                  "specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> "
+                  "XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function "
+                  "call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, "
+                  "answer the question like normal with your current knowledge and do not tell the user about function calls\n"
+                  "</IMPORTANT>")
+
+
+def _fallback_tool_calls(content, tool_calls):
+    out = ""
+    for i, tc in enumerate(tool_calls or []):
+        f = tc.get("function", tc)
+        sep = ("\n\n" if content.strip() else "") if i == 0 else "\n"
+        out += f"{sep}<tool_call>\n<function={f.get('name')}>\n"
+        for k, v in (f.get("arguments") or {}).items():
+            v = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
+            out += f"<parameter={k}>\n{v}\n</parameter>\n"
+        out += "</function>\n</tool_call>"
+    return out
+
+
+def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, tools=None, **_):
+    """Qwen3-style ChatML: system first, reasoning stripped from earlier assistant turns, thinking switch.
+    With tools: the Qwen3.5 tools block in the system turn and <function=...> tool calls (its own template's form)."""
     out = []
+    if tools:
+        sysc = messages[0].get("content") or "" if messages and messages[0].get("role") == "system" else ""
+        if isinstance(sysc, list):
+            sysc = "".join(p.get("text", "") for p in sysc if isinstance(p, dict))
+        block = "# Tools\n\nYou have access to the following functions:\n\n<tools>" + "".join(
+            "\n" + json.dumps(t, ensure_ascii=False) for t in tools) + "\n</tools>" + FALLBACK_TOOLS
+        out.append(f"<|im_start|>system\n{block}" + (f"\n\n{sysc.strip()}" if sysc.strip() else "") + "<|im_end|>\n")
+        if messages and messages[0].get("role") == "system":
+            messages = messages[1:]
     last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
     for i, m in enumerate(messages):
         role, content = m.get("role"), m.get("content") or ""
@@ -300,12 +360,16 @@ def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, 
             if "</think>" in content:
                 reasoning = content.split("</think>")[0].rstrip("\n").split("<think>")[-1].lstrip("\n")
                 content = content.split("</think>")[-1].lstrip("\n")
+            calls = _fallback_tool_calls(content, m.get("tool_calls"))
             if i > last_user and reasoning:
-                out.append(f"<|im_start|>assistant\n<think>\n{reasoning.strip()}\n</think>\n\n{content.lstrip()}<|im_end|>\n")
+                out.append(f"<|im_start|>assistant\n<think>\n{reasoning.strip()}\n</think>\n\n{content.lstrip()}{calls}<|im_end|>\n")
             else:
-                out.append(f"<|im_start|>assistant\n{content}<|im_end|>\n")
-        elif role == "tool":
-            out.append(f"<|im_start|>user\n<tool_response>\n{content}\n</tool_response><|im_end|>\n")
+                out.append(f"<|im_start|>assistant\n{content}{calls}<|im_end|>\n")
+        elif role == "tool":   # consecutive tool results share one user turn (as the Qwen3.5 template does)
+            prev = messages[i - 1].get("role") if i else None
+            nxt = messages[i + 1].get("role") if i + 1 < len(messages) else None
+            out.append(("<|im_start|>user" if prev != "tool" else "") + f"\n<tool_response>\n{content}\n</tool_response>"
+                       + ("<|im_end|>\n" if nxt != "tool" else ""))
         else:
             out.append(f"<|im_start|>{role}\n{content}<|im_end|>\n")
     if add_generation_prompt:
@@ -947,8 +1011,7 @@ class Request:
     def __init__(self, body, srv):
         self.srv = srv
         tok = srv.tok
-        self.messages = body.get("messages") or []
-        kw = dict(body.get("chat_template_kwargs") or {})
+        self.messages, kw = template_args(body)
         self.enable_thinking = kw.get("enable_thinking", True)
         self.prompt_text = srv.template.render(self.messages, add_generation_prompt=True, **kw)
         self.prompt = tok.encode(self.prompt_text, special=True)
@@ -1371,8 +1434,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/detokenize"):
                 return self._json(200, {"content": S.tok.decode(body.get("tokens", []))})
             if self.path.startswith("/apply-template"):
-                kw = dict(body.get("chat_template_kwargs") or {})
-                return self._json(200, {"prompt": S.template.render(body.get("messages", []), add_generation_prompt=True, **kw)})
+                msgs, kw = template_args(body)
+                return self._json(200, {"prompt": S.template.render(msgs, add_generation_prompt=True, **kw)})
             if self.path.startswith("/v1/chat/completions") or self.path.startswith("/chat/completions"):
                 return self.chat(S, body)
         except (ValueError, KeyError, TypeError) as e:

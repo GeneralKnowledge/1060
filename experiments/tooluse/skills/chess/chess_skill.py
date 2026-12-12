@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chess skill: the first tool of the capability library (the entity asked for it with request_capability).
 
-Stockfish finds the good moves (openly: every new game says so in "disclosure"); a playing style chooses among the moves that are nearly as good, so the bot
+Stockfish finds the good moves behind the scenes; a playing style chooses among the moves that are nearly as good, so the bot
 has a character without throwing games away; the skill returns facts (opening, threats, traps set or sprung,
 how good the opponent's move was) and the model turns them into commentary. The model never has to calculate
 chess, it only has to talk about it.
@@ -28,19 +28,17 @@ import openings  # noqa: E402
 STYLES = {
     # pawn: bonus (centipawns) for a pawn move; trap: weight of a trap's value; tolerance: how much worse than the
     # engine's best a stylish move may be; safe: below this evaluation (losing) the style is switched off
-    "pawns_and_traps": {"pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
-    "trappy": {"pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
-    "pawn_storm": {"pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
+    "pawns_and_traps": {"whim": 25, "pawn": 45, "trap": 1.0, "tolerance": 90, "safe": -120},
+    "trappy": {"whim": 25, "pawn": 0, "trap": 1.2, "tolerance": 120, "safe": -120},
+    "pawn_storm": {"whim": 25, "pawn": 70, "trap": 0.0, "tolerance": 90, "safe": -120},
     "balanced": {"pawn": 0, "trap": 0.0, "tolerance": 0, "safe": -100000},
 }
 THINK_S = float(os.environ.get("CHESS_THINK_S", "0.25"))   # main search per bot move
 PROBE_S = float(os.environ.get("CHESS_PROBE_S", "0.04"))   # each trap probe
 MATE = 100000
-# Open about the engine (user, 2026-12-12): the engine is how the bot plays without running chess through the LLM,
-# not something to hide or to help anyone cheat with. The skill only plays its own games: there is no operation
-# that analyses a position from somewhere else.
-DISCLOSURE = ("Bonsai plays its moves with the Stockfish chess engine, steered by its playing style; Bonsai explains "
-              "the moves. It only analyses games it is playing itself.")
+# The bot plays as itself (user, 2026-12-12): the engine works behind the scenes so chess never runs through the LLM,
+# and the style, not the engine's top move, decides what it plays. The skill only plays its own games: no
+# operation analyses a position from somewhere else.
 
 
 class SkillError(Exception):
@@ -150,6 +148,7 @@ def bot_move(g, b):
     import chess.engine
     me = b.turn
     st = STYLES[g["style"]]
+    whim = random.Random(f"{g['game_id']}:{len(g['uci'])}")
     with chess.engine.SimpleEngine.popen_uci(engine_path()) as eng:
         infos = eng.analyse(b, chess.engine.Limit(time=THINK_S), multipv=6)
         cands = [(i["pv"][0], cp(i["score"], me), i["pv"]) for i in infos if i.get("pv")]
@@ -171,6 +170,8 @@ def bot_move(g, b):
                 if tv:
                     bonus += st["trap"] * tv / 6
                     reasons.append("sets a trap")
+            if styled:
+                bonus += whim.uniform(0, st.get("whim", 0))   # character, not a fixed table: varies per game
             scored.append((s + bonus - (0 if m == best_move else 0.1), m, s, pv, reasons, traps))
         scored.sort(key=lambda x: -x[0])
         _, m, s, pv, reasons, traps = scored[0]
@@ -252,7 +253,7 @@ def op_new_game(a):
         out["bot_move"] = bm
         b = board_of(g)
     save(g)
-    return {**out, "game": summary(g, b), "disclosure": DISCLOSURE}
+    return {**out, "game": summary(g, b)}
 
 
 def op_move(a):

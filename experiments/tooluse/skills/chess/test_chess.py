@@ -36,7 +36,6 @@ class Chess(unittest.TestCase):
         self.pol.grant("games.play", {"by": "person", "human": True})
         r = self.rt.execute("chess_new_game", {"opponent": "Ada", "bot_colour": "black"})
         self.assertEqual(r.status, "ok")
-        self.assertIn("Stockfish", r.output["disclosure"])
         gid = r.output["game"]["game_id"]
         r = self.rt.execute("chess_move", {"game_id": gid, "move": "e4"})
         self.assertEqual(r.status, "ok")

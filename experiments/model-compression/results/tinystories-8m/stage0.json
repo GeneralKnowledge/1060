@@ -1,0 +1,530 @@
+{
+ "file": "pytorch_model.bin",
+ "file_bytes": 112405309,
+ "dtypes": [
+  "bool",
+  "float32"
+ ],
+ "params_stored": 19702528,
+ "params_unique": 19702528,
+ "buffer_bytes_in_file": 33554464,
+ "duplicate_tensors": [
+  [
+   "transformer.h.0.attn.attention.bias",
+   "transformer.h.2.attn.attention.bias",
+   "transformer.h.4.attn.attention.bias",
+   "transformer.h.6.attn.attention.bias"
+  ],
+  [
+   "transformer.h.0.attn.attention.masked_bias",
+   "transformer.h.1.attn.attention.masked_bias",
+   "transformer.h.2.attn.attention.masked_bias",
+   "transformer.h.3.attn.attention.masked_bias",
+   "transformer.h.4.attn.attention.masked_bias",
+   "transformer.h.5.attn.attention.masked_bias",
+   "transformer.h.6.attn.attention.masked_bias",
+   "transformer.h.7.attn.attention.masked_bias"
+  ],
+  [
+   "transformer.h.1.attn.attention.bias",
+   "transformer.h.3.attn.attention.bias",
+   "transformer.h.5.attn.attention.bias",
+   "transformer.h.7.attn.attention.bias"
+  ]
+ ],
+ "params_by_part": {
+  "embed": 12865792,
+  "pos": 524288,
+  "small": 20992,
+  "attn": 2097152,
+  "mlp": 4194304
+ },
+ "tensors": {
+  "transformer.wte.weight": [
+   50257,
+   256
+  ],
+  "transformer.wpe.weight": [
+   2048,
+   256
+  ],
+  "transformer.h.0.ln_1.weight": [
+   256
+  ],
+  "transformer.h.0.ln_1.bias": [
+   256
+  ],
+  "transformer.h.0.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.0.attn.attention.masked_bias": [],
+  "transformer.h.0.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.0.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.0.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.0.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.0.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.0.ln_2.weight": [
+   256
+  ],
+  "transformer.h.0.ln_2.bias": [
+   256
+  ],
+  "transformer.h.0.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.0.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.0.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.0.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.1.ln_1.weight": [
+   256
+  ],
+  "transformer.h.1.ln_1.bias": [
+   256
+  ],
+  "transformer.h.1.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.1.attn.attention.masked_bias": [],
+  "transformer.h.1.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.1.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.1.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.1.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.1.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.1.ln_2.weight": [
+   256
+  ],
+  "transformer.h.1.ln_2.bias": [
+   256
+  ],
+  "transformer.h.1.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.1.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.1.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.1.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.2.ln_1.weight": [
+   256
+  ],
+  "transformer.h.2.ln_1.bias": [
+   256
+  ],
+  "transformer.h.2.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.2.attn.attention.masked_bias": [],
+  "transformer.h.2.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.2.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.2.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.2.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.2.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.2.ln_2.weight": [
+   256
+  ],
+  "transformer.h.2.ln_2.bias": [
+   256
+  ],
+  "transformer.h.2.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.2.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.2.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.2.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.3.ln_1.weight": [
+   256
+  ],
+  "transformer.h.3.ln_1.bias": [
+   256
+  ],
+  "transformer.h.3.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.3.attn.attention.masked_bias": [],
+  "transformer.h.3.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.3.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.3.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.3.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.3.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.3.ln_2.weight": [
+   256
+  ],
+  "transformer.h.3.ln_2.bias": [
+   256
+  ],
+  "transformer.h.3.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.3.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.3.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.3.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.4.ln_1.weight": [
+   256
+  ],
+  "transformer.h.4.ln_1.bias": [
+   256
+  ],
+  "transformer.h.4.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.4.attn.attention.masked_bias": [],
+  "transformer.h.4.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.4.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.4.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.4.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.4.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.4.ln_2.weight": [
+   256
+  ],
+  "transformer.h.4.ln_2.bias": [
+   256
+  ],
+  "transformer.h.4.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.4.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.4.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.4.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.5.ln_1.weight": [
+   256
+  ],
+  "transformer.h.5.ln_1.bias": [
+   256
+  ],
+  "transformer.h.5.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.5.attn.attention.masked_bias": [],
+  "transformer.h.5.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.5.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.5.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.5.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.5.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.5.ln_2.weight": [
+   256
+  ],
+  "transformer.h.5.ln_2.bias": [
+   256
+  ],
+  "transformer.h.5.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.5.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.5.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.5.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.6.ln_1.weight": [
+   256
+  ],
+  "transformer.h.6.ln_1.bias": [
+   256
+  ],
+  "transformer.h.6.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.6.attn.attention.masked_bias": [],
+  "transformer.h.6.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.6.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.6.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.6.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.6.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.6.ln_2.weight": [
+   256
+  ],
+  "transformer.h.6.ln_2.bias": [
+   256
+  ],
+  "transformer.h.6.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.6.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.6.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.6.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.h.7.ln_1.weight": [
+   256
+  ],
+  "transformer.h.7.ln_1.bias": [
+   256
+  ],
+  "transformer.h.7.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.7.attn.attention.masked_bias": [],
+  "transformer.h.7.attn.attention.k_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.7.attn.attention.v_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.7.attn.attention.q_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.7.attn.attention.out_proj.weight": [
+   256,
+   256
+  ],
+  "transformer.h.7.attn.attention.out_proj.bias": [
+   256
+  ],
+  "transformer.h.7.ln_2.weight": [
+   256
+  ],
+  "transformer.h.7.ln_2.bias": [
+   256
+  ],
+  "transformer.h.7.mlp.c_fc.weight": [
+   1024,
+   256
+  ],
+  "transformer.h.7.mlp.c_fc.bias": [
+   1024
+  ],
+  "transformer.h.7.mlp.c_proj.weight": [
+   256,
+   1024
+  ],
+  "transformer.h.7.mlp.c_proj.bias": [
+   256
+  ],
+  "transformer.ln_f.weight": [
+   256
+  ],
+  "transformer.ln_f.bias": [
+   256
+  ]
+ },
+ "config": {
+  "hidden": 256,
+  "layers": 8,
+  "heads": 16,
+  "vocab": 50257,
+  "inner": 1024,
+  "attention": [
+   "global",
+   "local",
+   "global",
+   "local",
+   "global",
+   "local",
+   "global",
+   "local"
+  ]
+ },
+ "reference": {
+  "ppl": 4.144637293902623,
+  "nll": 1.421815280271816,
+  "tokens": 16352,
+  "stories": [
+   "Lily and Tom were going to the park with Mom. They were very happy. They liked the park. They liked the swings and the slide and the sandbox. They liked the park. They liked the park. They liked the park. They liked the park. They liked the park. They liked",
+   "Anna and Ben are twins. They like to play with their toys in their room. But sometimes they fight over the toys. One day, they both want to play with the same car. It is a big red car with four wheels and a horn.\n\n\"",
+   "Lily and Ben were very happy. They thanked the man and ran to the swings. They had a lot of fun. They forgot about the dog and the man. They were very happy.\n",
+   "Tom and Anna were bored. They wanted to play with their toys. They looked around the room and saw a big box. They had an idea.\n\n\"Let's make a fort with the box!\" Tom said.\n\n\"OK!\" Anna said.\n",
+   "Tommy was very happy. He had a new toy and he was very excited. He wanted to show it to his friends. He ran to the park and saw his friends. They were playing with a ball. Tommy ran to them and said, \"Look at my",
+   "Lily and Tom were hungry. They wanted to eat some soup. They looked at the soup. It was big and red and smelled good.\n\n\"Can we have some soup, Mom?\" Lily asked.\n\n\"Sure, but only a little bit. It",
+   "Sara liked to help her mom in the kitchen. She liked to stir the soup, cut the bread, and pour the milk. She liked to smell the soup and the cookies. She liked to smell the cookies and the milk. She liked to smell the cookies and the milk.\n\n",
+   "Sam and Ben are best friends. They like to play in the park. They have a big ball and a small bike. They share the ball and the bike. They have fun.\n\nOne day, a big dog comes to the park. The dog is black and",
+   "Sara and Ben were playing with bubbles in the park. They liked to blow bubbles and watch them float in the air. They had a big bottle of bubble soap that they filled with water. They wanted to try it too.\n\n\"Can I have some soap, please?\" Sara asked Ben",
+   "Lily likes to play with her dolls. She has many dolls, but her favorite is Lily. Lily has long hair and a pink dress. Lily likes to brush Lily's hair and make her talk.\n\nOne day, Lily and her mom go to the park. Lily sees",
+   "Tommy likes to play with his rubber ball. He likes to roll it, bounce it, and throw it. He has a lot of fun with his ball.\n\nOne day, he sees a big dog in the park. The dog is brown and furry. It has a long",
+   "Sam and Mia were playing in the park. They liked to run and jump and slide. They saw a big hill with a lot of grass. They wanted to climb the hill and see what was on the other side.\n\n\"Let's go, Sam!\" Mia said. \"",
+   "Lily and Max were best friends. They liked to play in the park every day. They liked to swing, slide and run. But they did not like to share their toys. They always wanted the same toy and the same toy.\n\nOne day, they saw a",
+   "Tim and Lily were friends. They liked to play in the park. One day, they saw a big dog. The dog was black and had a long tail. The dog looked friendly.\n\n\"Hello, dog!\" Tim said. \"Do you want to play",
+   "Tommy was miserable. He wanted to go outside and play, but his mom said no. He was sad and angry. He did not want to go outside. He wanted to play with his toys. He did not want to go outside.\n\nHe saw",
+   "Lily and Max are friends. They like to play in the park. They have a ball, a kite and a kite. They have fun.\n\nOne day, they see a big dog in the park. The dog is brown and furry. It has",
+   "Tom and Sue were excited to go to the park with Mom. They put on their coats and shoes and ran to the car. Mom drove them to the park and parked the car. They saw a big slide, a swing, and a sandbox. They played and played until they were tired.\n\n",
+   "Tim and Kim are twins. They like to play with their toys in their room. But sometimes they fight over the toys. One day, they both want to play with the same car. It is a big red car with four wheels and a horn.\n\n\"",
+   "Lila and Ben were friends who liked to play outside. They had a big yard with a swing, a slide and a sandbox. They also had a dog named Spot who was very friendly and liked to run and bark.\n\nOne day, they decided to play a game of hide and seek",
+   "Tom was a boy who liked to demand things. He wanted to have everything he wanted. One day, he saw a big box in the living room. He thought it was a toy. He opened the box and saw a lot of toys. He was very happy.\n\nHe took"
+  ],
+  "prefill_tok_s": 672.9561118605677,
+  "decode_tok_s": 247.14739579618794,
+  "eval_seconds": 55.39052176475525
+ },
+ "token_usage": {
+  "distinct_tokens_in_eval": 1455,
+  "vocab": 50257,
+  "ref_prob_mass_on_unseen_tokens": 0.03488545542760127,
+  "training_text_counts": "/tmp/mc/data/train-head100MB.txt.counts.npy",
+  "distinct_tokens_in_training_text": 18313,
+  "ref_prob_mass_outside_training_vocab": 0.00011102403813022862,
+  "eval_tokens_outside_training_vocab": 1
+ }
+}

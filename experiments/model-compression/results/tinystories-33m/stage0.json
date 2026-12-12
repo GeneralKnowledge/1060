@@ -1,0 +1,310 @@
+{
+ "file": "pytorch_model.bin",
+ "file_bytes": 290854321,
+ "dtypes": [
+  "bool",
+  "float32"
+ ],
+ "params_stored": 68514048,
+ "params_unique": 68514048,
+ "buffer_bytes_in_file": 16777232,
+ "duplicate_tensors": [
+  [
+   "transformer.h.0.attn.attention.bias",
+   "transformer.h.2.attn.attention.bias"
+  ],
+  [
+   "transformer.h.0.attn.attention.masked_bias",
+   "transformer.h.1.attn.attention.masked_bias",
+   "transformer.h.2.attn.attention.masked_bias",
+   "transformer.h.3.attn.attention.masked_bias"
+  ],
+  [
+   "transformer.h.1.attn.attention.bias",
+   "transformer.h.3.attn.attention.bias"
+  ]
+ ],
+ "params_by_part": {
+  "embed": 38597376,
+  "pos": 1572864,
+  "small": 32256,
+  "attn": 9437184,
+  "mlp": 18874368
+ },
+ "tensors": {
+  "transformer.wte.weight": [
+   50257,
+   768
+  ],
+  "transformer.wpe.weight": [
+   2048,
+   768
+  ],
+  "transformer.h.0.ln_1.weight": [
+   768
+  ],
+  "transformer.h.0.ln_1.bias": [
+   768
+  ],
+  "transformer.h.0.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.0.attn.attention.masked_bias": [],
+  "transformer.h.0.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.0.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.0.ln_2.weight": [
+   768
+  ],
+  "transformer.h.0.ln_2.bias": [
+   768
+  ],
+  "transformer.h.0.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.0.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.0.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.0.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.1.ln_1.weight": [
+   768
+  ],
+  "transformer.h.1.ln_1.bias": [
+   768
+  ],
+  "transformer.h.1.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.1.attn.attention.masked_bias": [],
+  "transformer.h.1.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.1.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.1.ln_2.weight": [
+   768
+  ],
+  "transformer.h.1.ln_2.bias": [
+   768
+  ],
+  "transformer.h.1.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.1.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.1.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.1.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.2.ln_1.weight": [
+   768
+  ],
+  "transformer.h.2.ln_1.bias": [
+   768
+  ],
+  "transformer.h.2.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.2.attn.attention.masked_bias": [],
+  "transformer.h.2.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.2.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.2.ln_2.weight": [
+   768
+  ],
+  "transformer.h.2.ln_2.bias": [
+   768
+  ],
+  "transformer.h.2.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.2.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.2.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.2.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.h.3.ln_1.weight": [
+   768
+  ],
+  "transformer.h.3.ln_1.bias": [
+   768
+  ],
+  "transformer.h.3.attn.attention.bias": [
+   1,
+   1,
+   2048,
+   2048
+  ],
+  "transformer.h.3.attn.attention.masked_bias": [],
+  "transformer.h.3.attn.attention.k_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.v_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.q_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.out_proj.weight": [
+   768,
+   768
+  ],
+  "transformer.h.3.attn.attention.out_proj.bias": [
+   768
+  ],
+  "transformer.h.3.ln_2.weight": [
+   768
+  ],
+  "transformer.h.3.ln_2.bias": [
+   768
+  ],
+  "transformer.h.3.mlp.c_fc.weight": [
+   3072,
+   768
+  ],
+  "transformer.h.3.mlp.c_fc.bias": [
+   3072
+  ],
+  "transformer.h.3.mlp.c_proj.weight": [
+   768,
+   3072
+  ],
+  "transformer.h.3.mlp.c_proj.bias": [
+   768
+  ],
+  "transformer.ln_f.weight": [
+   768
+  ],
+  "transformer.ln_f.bias": [
+   768
+  ]
+ },
+ "config": {
+  "hidden": 768,
+  "layers": 4,
+  "heads": 16,
+  "vocab": 50257,
+  "inner": 3072,
+  "attention": [
+   "global",
+   "local",
+   "global",
+   "local"
+  ]
+ },
+ "reference": {
+  "ppl": 3.566034266033176,
+  "nll": 1.2714541284898955,
+  "tokens": 16352,
+  "stories": [
+   "Lily and Tom were going to the park with Mom. They liked the park. It had swings and slides and a big sandbox. They also liked the park. It had a big slide and a small sandbox.\n\nBut when they got to the park, they saw a lot of fog.",
+   "Anna and Ben are twins. They like to play with their toys in their room. They have a big box of toys with many things inside. They have dolls, cars, blocks, books, and more.\n\nOne day, they find a new toy in the",
+   "Lily and Ben were very happy. They had a new friend. They named him Spot. They played with him every day. They gave him food and water. They taught him tricks. They loved him very much.\n\nOne day, Lily and Ben went to the park",
+   "Tom and Anna were bored. They wanted to play outside. They saw a big hill with a lot of snow. They had an idea.\n\n\"Let's make a snowman!\" Tom said.\n\n\"OK!\" Anna said.\n\nThey rolled big",
+   "Tommy was very happy. He had a new toy car that he loved to play with. He played with it all day long. But then, he accidentally dropped it and it broke. Tommy was very sad.\n\nHis mom saw how sad he was and said",
+   "Lily and Tom were hungry. They wanted to eat something yummy. They saw a big bowl of fruit on the table. It was red and yellow and green. It looked yummy.\n\n\"Can we have some fruit, Mom?\" Lily asked.\n\n",
+   "Sara liked to help her mom in the kitchen. She liked to stir the soup, cut the bread, and taste the cheese. But she did not like to touch the stove. The stove was hot and dangerous. Mom said, \"Sara, stay away from the stove. It can",
+   "Sam and Ben are best friends. They like to play with cars and trucks. They have a big box of toys in their room. One day, they find a new toy in the box. It is a big red fire truck. It has a ladder and a hose.",
+   "Sara and Ben were playing with bubbles in the park. They liked to blow them and watch them fly in the air. Sara had a big bottle of bubble soap and Ben had a small bottle of bubble soap.\n\n\"Can I have some soap, please?\" Sara asked Ben.\n\n",
+   "Lily likes to play with her dolls. She has many dolls, but her favorite is Lily. Lily has long hair and a pink dress. Lily likes to brush Lily's hair and make her look pretty.\n\nOne day, Lily's mom says they have to go to the",
+   "Tommy likes to play with his rubber ball. He throws it, catches it, and bounces it. He has fun with his ball.\n\nOne day, Tommy sees a big dog in the park. The dog is brown and furry. It has a long tail and big ears.",
+   "Sam and Mia were playing in the park. They liked to run and jump and slide. They saw a big hill with a lot of rocks. They wanted to climb the hill and see what was on the other side.\n\n\"Let's go, Sam!\" Mia said. \"",
+   "Lily and Max were best friends. They liked to play in the park and share their toys. One day, they found a big box under a tree. It was brown and had a lock on it.\n\n\"What is in the box?\" Lily asked.\n\n",
+   "Tim and Lily were friends. They liked to play in the park. One day, they saw a big slide. Tim wanted to go on the slide, but Lily was scared.\n\n\"Come on, Lily, it will be fun!\" Tim said. \"I",
+   "Tommy was miserable. He wanted to go outside and play with his friends, but it was raining. He looked out the window and saw the raindrops falling from the sky. He sighed and went to his mom.\n\n\"Mom, can I go outside",
+   "Lily and Max are friends. They like to play in the park. One day, they see a big slide. Lily wants to go on the slide, but Max is scared.\n\n\"Come on, Max, it is fun!\" Lily says. \"You can",
+   "Tom and Sue were excited to go to the park with Mom. They put on their shoes and coats and ran to the car. Mom drove them to the park and parked near the swings.\n\n\"Can we go on the swings, Mom?\" Tom asked.\n\n\"Sure, but be careful",
+   "Tim and Kim are twins. They like to play with their toys in their room. But sometimes they fight over the same toy. One day, they both want to play with the red car.\n\n\"Give me the car!\" Tim says. He tries to grab",
+   "Lila and Ben were friends who liked to play outside. One day, they saw a big hill near their house. They wanted to climb it and see what was on the other side.\n\n\"Let's go, Lila!\" Ben said. \"Maybe we can find something fun!\"\n",
+   "Tom was a boy who liked to demand things. He always wanted more toys, more candy, more attention. He did not like to share or say thank you. He did not listen to his mom or his dad. He did not say sorry or hug. He only said, \"I"
+  ],
+  "prefill_tok_s": 572.7198738517891,
+  "decode_tok_s": 116.99397864900561,
+  "eval_seconds": 54.77747130393982
+ },
+ "token_usage": {
+  "distinct_tokens_in_eval": 1455,
+  "vocab": 50257,
+  "ref_prob_mass_on_unseen_tokens": 0.030181401998081135,
+  "training_text_counts": "/tmp/mc/data/train-head100MB.txt.counts.npy",
+  "distinct_tokens_in_training_text": 18311,
+  "ref_prob_mass_outside_training_vocab": 0.036992666407757814,
+  "eval_tokens_outside_training_vocab": 226
+ }
+}

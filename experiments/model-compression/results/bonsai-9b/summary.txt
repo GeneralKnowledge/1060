@@ -1,0 +1,7 @@
+blk.14.attn_qkv.weight [8192, 4096]  lowrank@1/16 0.205/0.109  toeplitz 0.000/0.000  kron@1/16 0.114/0.109  blockdict@1/16 0.063/0.063  bcirc32 0.031/0.031  block16 top25% 0.315/0.266   (real/shuffled energy captured) [197s]
+blk.14.ssm_out.weight [4096, 4096]  lowrank@1/16 0.203/0.112  toeplitz 0.000/0.000  kron@1/16 0.114/0.112  blockdict@1/16 0.067/0.065  bcirc32 0.031/0.031  block16 top25% 0.282/0.269   (real/shuffled energy captured) [85s]
+blk.14.ffn_down.weight [4096, 12288]  lowrank@1/16 0.160/0.106  toeplitz 0.000/0.000  kron@1/16 0.112/0.112  blockdict@1/16 0.063/0.062  bcirc32 0.031/0.031  block16 top25% 0.276/0.266   (real/shuffled energy captured) [510s]
+blk.15.attn_q.weight [8192, 4096]  lowrank@1/16 0.280/0.109  toeplitz 0.000/0.000  kron@1/16 0.161/0.109  blockdict@1/16 0.100/0.063  bcirc32 0.032/0.031  block16 top25% 0.341/0.271   (real/shuffled energy captured) [177s]
+blk.15.attn_k.weight [1024, 4096]  lowrank@1/16 0.219/0.103  toeplitz 0.001/0.001  kron@1/16 0.120/0.112  blockdict@1/16 0.076/0.072  bcirc32 0.031/0.031  block16 top25% 0.327/0.268   (real/shuffled energy captured) [22s]
+blk.15.attn_output.weight [4096, 4096]  lowrank@1/16 0.226/0.112  toeplitz 0.000/0.000  kron@1/16 0.114/0.112  blockdict@1/16 0.066/0.065  bcirc32 0.031/0.031  block16 top25% 0.279/0.267   (real/shuffled energy captured) [84s]
+blk.15.ffn_up.weight [12288, 4096]  lowrank@1/16 0.142/0.106  toeplitz 0.000/0.000  kron@1/16 0.112/0.112  blockdict@1/16 0.063/0.062  bcirc32 0.031/0.031  block16 top25% 0.275/0.265   (real/shuffled energy captured) [497s]

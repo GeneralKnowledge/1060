@@ -741,6 +741,8 @@ class AgentEngine:
         env["BONSAI_AGENTS"] = str(self.args.agents)
         env["BONSAI_AGENT_CTX"] = str(self.args.agent_ctx)
         env["BONSAI_AGENT_MARGIN_MB"] = str(self.args.vram_margin_mb)   # admission: the engine refuses a plan that leaves less free
+        if getattr(self.args, "agent_policy", False):
+            env["BONSAI_AGENT_POLICY"] = "1"   # priority / rank / deadline / pausing / HRRN prompt order (multi_agent.h MA_POLICY)
         cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.agent_ctx)]
         log(f"starting engine in throughput mode ({self.args.agents} agents, context {self.args.agent_ctx} each):", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
@@ -766,6 +768,12 @@ class AgentEngine:
         self.used = [0] * na
         self.clock = 0
         self.waiting = 0
+        self.wq = []                        # --agent-policy: waiting requests in arrival order (interactive served first)
+        self.slot_conv = [None] * na        # conversation id of each agent's cached state
+        self.slot_t = [0.0] * na            # when each agent's state was last used
+        self.conv_gap = {}                  # conversation -> EWMA of the gap between its uses (s)
+        self.conv_last = {}
+        self.active = {}                    # request_id -> (rq, agent, queue): for POST /v1/cancel
         self.ready = True
         threading.Thread(target=self._reader, args=(self.proc, self.out, self.replies, self.queues), daemon=True).start()
         log(f"engine ready (throughput mode): {na} agents, context {ctx} each, vocab {v}, prefill pass {pf}")
@@ -820,9 +828,98 @@ class AgentEngine:
             raise EngineError("engine exited")
         return r
 
-    def acquire(self, prompt):
+    def _lcp(self, a, prompt):
+        s, n = self.seqs[a], 0
+        for x, y in zip(s, prompt):
+            if x != y:
+                break
+            n += 1
+        return n
+
+    def evict_cost_ms(self, a, now):
+        """expected cost of losing agent a's cached conversation: rebuild tokens x prefill ms per token x P(it comes back),
+        P = exp(-idle / max(120 s, 3 x that conversation's EWMA gap between uses)) (entity-activity-scheduling round 2)"""
+        n = len(self.seqs[a])
+        if not n:
+            return 0.0
+        c = self.slot_conv[a]
+        gap = self.conv_gap.get(c, 0.0) if c is not None else 0.0
+        return n * self.args.agent_rebuild_ms * math.exp(-max(0.0, now - self.slot_t[a]) / max(120.0, 3 * gap))
+
+    def acquire_policy(self, rq):
+        """--agent-policy: interactive requests are served before background ones (FIFO within a class); each takes the
+        free agent with the lowest (cost of the state it destroys - prefill it saves by continuing there). A background
+        request only takes an agent whose state costs <= --agent-bg-evict-ms to lose (or its own conversation), and
+        never while an interactive request waits."""
+        prompt = rq.prompt
+        with self.cv:
+            if not self.free and self.waiting >= self.args.agent_queue:
+                raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
+            self.waiting += 1
+            self.wq.append(rq)
+            try:
+                while True:
+                    if rq.cancelled:
+                        raise Cancelled(rq.request_id)
+                    now = time.time()
+                    first_fg = next((r for r in self.wq if not r.background), None)
+                    mine = (first_fg is rq) if not rq.background else (first_fg is None and next(r for r in self.wq if r.background) is rq)
+                    best = None
+                    if mine and self.free:
+                        for a in self.free:
+                            k = self._lcp(a, prompt)
+                            own = rq.conversation is not None and self.slot_conv[a] == rq.conversation
+                            ev = 0.0 if (own or k >= len(self.seqs[a]) - 1) else self.evict_cost_ms(a, now)
+                            if rq.background and ev > self.args.agent_bg_evict_ms:
+                                continue
+                            score = ev - k * self.args.agent_rebuild_ms
+                            if best is None or score < best[0] or (score == best[0] and self.used[a] < self.used[best[1]]):
+                                best = (score, a)
+                    if best is not None:
+                        break
+                    self.cv.wait(timeout=5.0 if rq.background else None)   # background: the cost of idle states decays with time
+            finally:
+                self.waiting -= 1
+                self.wq.remove(rq)
+                self.cv.notify_all()
+            a = best[1]
+            self.free.remove(a)
+            self.clock += 1
+            self.used[a] = self.clock
+            c = rq.conversation
+            if c is not None:
+                if c in self.conv_last:
+                    g = now - self.conv_last[c]
+                    self.conv_gap[c] = g if c not in self.conv_gap else 0.7 * self.conv_gap[c] + 0.3 * g
+                self.conv_last[c] = now
+            self.slot_conv[a] = c
+            q = self.queues[a]
+            while not q.empty():
+                q.get_nowait()
+            self.active[rq.request_id] = (rq, a, q)
+            return a, q
+
+    def cancel(self, request_id):
+        """POST /v1/cancel: a waiting request leaves the queue; a running one is stopped by its own handler thread
+        (a CANCEL line in its agent's queue), so a late cancel can never stop the agent's next request"""
+        with self.cv:
+            for r in self.wq:
+                if r.request_id == request_id:
+                    r.cancelled = True
+                    self.cv.notify_all()
+                    return "waiting"
+            e = self.active.get(request_id)
+            if e:
+                e[0].cancelled = True
+                e[2].put("CANCEL")
+                return "running"
+        return None
+
+    def acquire(self, prompt, rq=None):
         """A free agent for this prompt (waits while all are busy): the one whose last conversation the prompt
         continues the furthest, else the least recently used."""
+        if rq is not None and getattr(self.args, "agent_policy", False):
+            return self.acquire_policy(rq)
         with self.cv:
             if not self.free and self.waiting >= self.args.agent_queue:
                 raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
@@ -849,11 +946,14 @@ class AgentEngine:
                 q.get_nowait()
             return a, q
 
-    def release(self, a, q):
+    def release(self, a, q, rq=None):
         with self.cv:
+            if rq is not None:
+                self.active.pop(rq.request_id, None)
+            self.slot_t[a] = time.time()
             if q is self.queues[a] and a not in self.free:   # not after a restart (new queues, all agents free)
                 self.free.append(a)
-                self.cv.notify()
+                self.cv.notify_all() if getattr(self.args, "agent_policy", False) else self.cv.notify()
 
     def restart(self):
         self.ready = False
@@ -875,6 +975,10 @@ class AgentEngine:
 
 
 class Overloaded(Exception):
+    pass
+
+
+class Cancelled(Exception):
     pass
 
 
@@ -937,6 +1041,22 @@ class Request:
             self.schema = {"type": "object"}
         if body.get("json_schema"):
             self.schema = body["json_schema"]
+        # scheduling contract (throughput mode with --agent-policy; ignored otherwise): priority interactive|background,
+        # class (label, reported only), rank (lower first), deadline_ms (from arrival), pausable, conversation (id for
+        # state-aware slot choice), request_id (handle for POST /v1/cancel)
+        pr = str(body.get("priority") or "interactive").lower()
+        if pr not in ("interactive", "background"):
+            raise ValueError("priority: interactive or background")
+        self.background = pr == "background"
+        self.klass = str(body.get("class") or "")
+        self.rank = max(0, int(body.get("rank") or 0))
+        dl = body.get("deadline_ms")
+        self.deadline_ms = float(dl) if dl is not None and float(dl) > 0 else 0.0
+        self.pausable = body.get("pausable", True) is not False
+        self.conversation = body.get("conversation")
+        self.request_id = str(body.get("request_id") or "req-%x" % random.getrandbits(48))
+        self.cancelled = False
+        self.t_arrive = time.time()
         # thinking: the template's generation prompt may leave a <think> block open
         tail = self.prompt_text[-40:]
         self.in_think = tail.rstrip().endswith("<think>")
@@ -1076,7 +1196,7 @@ class Server:
         # this answer (templates drop the thinking), so it shares the conversation only up to there
         ck = starts[-1] if starts else 0
         t0 = time.time()
-        a, q = eng.acquire(rq.prompt)
+        a, q = eng.acquire(rq.prompt, rq)
         done = False
         try:
             r = eng.command(f"ASEQ {a} {len(rq.prompt)} {','.join(map(str, rq.prompt))}" + (f" K {save}" if save else "") + (f" C {ck}" if ck else ""))
@@ -1085,13 +1205,24 @@ class Server:
             f = r.split()
             reused, how = int(f[2]), f[4]
             eng.seqs[a] = list(rq.prompt)
-            eng.send(f"AGEN {a} {max_new} {','.join(map(str, self.stop_ids)) or '-'}" + (" S" if pick else ""))
+            fl = ""
+            if getattr(self.args, "agent_policy", False):   # scheduling contract flags (multi_agent.h AGEN)
+                left = rq.deadline_ms - (time.time() - rq.t_arrive) * 1e3 if rq.deadline_ms else 0
+                fl = (" B" if rq.background else "") + ("" if rq.pausable else " N") + (f" R{rq.rank}" if rq.rank else "") + (f" D{max(1.0, left):.0f}" if rq.deadline_ms else "")
+            eng.send(f"AGEN {a} {max_new} {','.join(map(str, self.stop_ids)) or '-'}" + (" S" if pick else "") + fl)
             D = Decode(self, rq, max_new, emit)
             stop_sent = False
             while True:
                 ln = q.get()
                 if ln is None:
                     raise EngineError("engine exited")
+                if ln == "CANCEL":   # POST /v1/cancel
+                    if not stop_sent:
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    if not D.finished:
+                        D.finished, D.reason = True, "cancelled"
+                    continue
                 f = ln.split(" ", 3)
                 kind = f[2]
                 if kind == "T":
@@ -1140,7 +1271,7 @@ class Server:
                             break
                 except Exception:   # noqa: BLE001
                     pass
-            eng.release(a, q)
+            eng.release(a, q, rq)
         D.end(ereason)
         wall = (time.time() - t0) * 1e3
         content, reasoning, reason, n_out = D.result()
@@ -1310,12 +1441,17 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/apply-template"):
                 kw = dict(body.get("chat_template_kwargs") or {})
                 return self._json(200, {"prompt": S.template.render(body.get("messages", []), add_generation_prompt=True, **kw)})
+            if self.path.startswith("/v1/cancel"):   # scheduling contract: cancel a request by its request_id
+                where = S.engine.cancel(str(body.get("request_id", ""))) if S.args.agents else None
+                return self._json(200 if where else 404, {"cancelled": bool(where), "state": where})
             if self.path.startswith("/v1/chat/completions") or self.path.startswith("/chat/completions"):
                 return self.chat(S, body)
         except (ValueError, KeyError, TypeError) as e:
             return self._json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
         except Overloaded as e:
             return self._json(503, {"error": {"message": str(e), "type": "server_busy"}})
+        except Cancelled as e:
+            return self._json(409, {"error": {"message": f"request {e} cancelled while waiting for an agent", "type": "cancelled"}})
         except EngineError as e:
             self._json(500, {"error": {"message": f"engine error: {e}"}})
             S.engine_failed(e)
@@ -1447,6 +1583,11 @@ def main():
                     "agent count with the most total tok/s (batch jobs); interactive = the most total tok/s that keeps each conversation "
                     "readable and joins short. --agents N overrides the mode's agent count")
     ap.add_argument("--agent-queue", type=int, default=64, help="throughput mode: requests that may wait for a free agent (more: HTTP 503)")
+    ap.add_argument("--agent-policy", action="store_true", help="throughput mode: the scheduling contract (opt-in): request fields priority "
+                    "interactive|background, class, rank, deadline_ms, pausable, conversation, request_id (+ POST /v1/cancel); background "
+                    "requests pause while interactive ones run; cost-based agent choice that protects warm conversation state")
+    ap.add_argument("--agent-rebuild-ms", type=float, default=3.5, help="--agent-policy: prefill ms per token, for the cost of rebuilding a lost state")
+    ap.add_argument("--agent-bg-evict-ms", type=float, default=500, help="--agent-policy: a background request may only displace a state that costs at most this to lose")
     ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()
     apply_profile(args)

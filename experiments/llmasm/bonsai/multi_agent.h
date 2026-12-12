@@ -36,6 +36,10 @@
 //                             per generated token "A a C id:logit ..." (best 64 candidates, the first = argmax),
 //                             then the agent waits for "APICK a id" (any id; "AALL a" resends every
 //                             candidate, NB x 32). Passes wait up to BONSAI_AGENT_PICK_MS (100) for picks.
+//                             More flags (used by BONSAI_AGENT_POLICY=1, ignored otherwise): B background, N not pausable,
+//                             R<rank> (lower first), D<ms> deadline from now; e.g. "AGEN 3 256 - B R2"
+//   APOLICY 0|1               the scheduling contract on / off -> "OK policy p" (see MA_POLICY)
+//   ASPILL a ntok             host-RAM state tier probe on idle agent a (see ma_spill_probe) -> "OK spill ..."
 //   ASTOP a                   finish agent a after the current pass (also while it waits for a pick)
 //   AGEN errors:              "A a ERR message"
 //   per pass, per agent that produced a token: "A a T id"
@@ -107,7 +111,10 @@ typedef struct {
     u32 *bt, *bth, nb, target; u64 bt_va, lru;
     int follow;           // state 5 (BONSAI_AGENT_FOLLOW): waits for agent `follow` to save the prefix both prompts start with
     u32 wend;             // fused passes (BONSAI_AGENT_FUSE): end of the prefill window it is in (0 = none)
-    double tq[7], tl_pf;  // telemetry (ATEL): ms of its current request in each class (TL_*), ms of prefill passes it ran
+    double tq[8], tl_pf;  // telemetry (ATEL): ms of its current request in each class (TL_*), ms of prefill passes it ran
+    // scheduling contract (AGEN flags, used by BONSAI_AGENT_POLICY=1): background request, not pausable, rank (lower
+    // first), absolute deadline (0 none), prompt tokens processed engine-wide when it started (HRRN aging)
+    int bg, nopause; u32 rank; double deadline; u64 hr0;
     int tl_c;             // its class at the last telemetry sample
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
@@ -204,16 +211,38 @@ static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss
 //    (the others were in prefill / pick / K/V wait / follow), and prefill time while decode-ready agents waited (stall);
 //  - BONSAI_AGENT_TEL=1 (command ATEL L 0|1): a "[tel] req ..." log line per finished request with its own split.
 // ATEL -> "OK tel key value ..." (lists: width:count:ms,...); ATEL R (and ASCHED R) resets.
-enum { TL_IDLE, TL_PROMPT, TL_PF, TL_READY, TL_PICK, TL_KV, TL_FOLLOW, TL_NC };
-static const char *tl_cn[TL_NC] = { "idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow" };
+enum { TL_IDLE, TL_PROMPT, TL_PF, TL_READY, TL_PICK, TL_KV, TL_FOLLOW, TL_PAUSED, TL_NC };
+static const char *tl_cn[TL_NC] = { "idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow", "paused" };
+// scheduling contract (BONSAI_AGENT_POLICY=1 or command APOLICY 1; opt-in, 2026-12-12, thread "Build a self-organising
+// multi-agent scheduler"; contract from the entity-activity-scheduling and Memory Steward threads). Scheduling only:
+// which agents / prompt positions run in which pass, never what a pass computes.
+//  - AGEN flags: B = background, N = not pausable, R <rank> (lower first), D <ms> = deadline from now.
+//  - Background requests are paused (left out of every pass, state and K/V stay in place, resuming costs nothing) while
+//    any interactive request is prefilling, generating, waiting for a pick or following; a background agent that an
+//    interactive follower waits on is never paused (it computes the prefix both need).
+//  - Prompt order (separate and fused prefill passes): interactive before background; then deadline at risk (left
+//    prefill time x 2 > time left); then rank; then HRRN token aging, ratio = prompt tokens the engine processed since
+//    the request started / prompt tokens it has left (SGLang's token-based HRRN): short prompts go first, and every
+//    waiting prompt's ratio grows, so none starves (unlike SRF); ties: fewer tokens left, then older.
+// Exactness: same as joins today. Pausing changes decode widths, so with the default kernel policy (mat-vec <= 4, GEMM
+// above) near-tie splits are possible; with AGEMM 1 9 ids do not depend on scheduling.
+static int MA_POLICY, ma_fg; static u64 pol_tok;   // ma_fg: an interactive request is active (set each iteration)
+static u64 tl_cls_tok[2], tl_cls_pft[2]; static double tl_cls_ms[2];   // per class (0 interactive, 1 background): decoded, prompt tokens, GPU ms
 static int MA_TEL; static double tl_t0, tl_last, tl_empty, tl_pickw, tl_cmd, tl_adm, tl_pf, tl_fu, tl_dec, tl_stall, tl_narrow_ms, tl_ag[TL_NC];
 static u64 tl_dec_n[MA_MAX + 1], tl_fu_n[MA_MAX + 1], tl_gemm_n, tl_narrow_n, tl_req, tl_kvw, tl_fu_tok[MA_MAX + 1];
 static double tl_dec_ms[MA_MAX + 1], tl_fu_ms[MA_MAX + 1];
 static int ma_needs_pf(const agent_t *A);
+static int ma_paused(const agent_t *A) {   // BONSAI_AGENT_POLICY: a background request sits out while interactive work runs
+    if (!MA_POLICY || !A->bg || A->nopause || !ma_fg || A->state != 2) return 0;
+    int me = (int)(A - AG);
+    for (int b = 0; b < NA; b++) if (AG[b].state == 5 && AG[b].follow == me && !AG[b].bg) return 0;   // it computes an interactive follower's prefix
+    return 1;
+}
+static void ma_fg_update(void) { ma_fg = 0; for (int a = 0; a < NA; a++) { int s = AG[a].state; if (!AG[a].bg && (s == 2 || s == 3 || s == 5)) ma_fg = 1; } }
 static int tl_class(const agent_t *A) {
     switch (A->state) {
     case 0: return TL_IDLE; case 1: return TL_PROMPT; case 3: return TL_PICK; case 4: return TL_KV; case 5: return TL_FOLLOW;
-    default: return ma_needs_pf(A) ? TL_PF : TL_READY;
+    default: return ma_paused(A) ? TL_PAUSED : ma_needs_pf(A) ? TL_PF : TL_READY;
     }
 }
 static void tl_sample(void) {   // the time since the last sample goes to each agent's class at that sample
@@ -225,6 +254,7 @@ static void tl_reset(void) {
     tl_t0 = tl_last = now_s(); tl_empty = tl_pickw = tl_cmd = tl_adm = tl_pf = tl_fu = tl_dec = tl_stall = tl_narrow_ms = 0;
     memset(tl_ag, 0, sizeof tl_ag); memset(tl_dec_n, 0, sizeof tl_dec_n); memset(tl_fu_n, 0, sizeof tl_fu_n); memset(tl_fu_tok, 0, sizeof tl_fu_tok);
     memset(tl_dec_ms, 0, sizeof tl_dec_ms); memset(tl_fu_ms, 0, sizeof tl_fu_ms);
+    memset(tl_cls_tok, 0, sizeof tl_cls_tok); memset(tl_cls_pft, 0, sizeof tl_cls_pft); memset(tl_cls_ms, 0, sizeof tl_cls_ms);
     tl_gemm_n = tl_narrow_n = tl_req = tl_kvw = 0;
     for (int a = 0; a < NA; a++) AG[a].tl_c = tl_class(&AG[a]);
 }
@@ -243,15 +273,17 @@ static void tl_report(void) {
     printf(" fu_w"); k = 0;
     for (int w = 0; w <= NA; w++) if (tl_fu_n[w]) printf("%s%d:%llu:%.1f:%llu", k++ ? "," : " ", w, (unsigned long long)tl_fu_n[w], tl_fu_ms[w], (unsigned long long)tl_fu_tok[w]);
     if (!k) printf(" -");
-    printf(" dec_tok %llu pf_tok %llu pf_pass %llu\n", (unsigned long long)ss_dec_tok, (unsigned long long)ss_pf_tok, (unsigned long long)ss_pf_pass);
+    printf(" dec_tok %llu pf_tok %llu pf_pass %llu policy %d fg_tok %llu bg_tok %llu fg_pf_tok %llu bg_pf_tok %llu fg_gpu_ms %.1f bg_gpu_ms %.1f\n",
+           (unsigned long long)ss_dec_tok, (unsigned long long)ss_pf_tok, (unsigned long long)ss_pf_pass, MA_POLICY,
+           (unsigned long long)tl_cls_tok[0], (unsigned long long)tl_cls_tok[1], (unsigned long long)tl_cls_pft[0], (unsigned long long)tl_cls_pft[1], tl_cls_ms[0], tl_cls_ms[1]);
 }
 static void tl_req_done(agent_t *A, int a, const char *reason) {   // per finished request (BONSAI_AGENT_TEL=1)
     tl_sample(); tl_req++;
     if (A->tq[TL_KV] > 0) tl_kvw++;
     if (!MA_TEL) return;
     double pfq = A->tq[TL_PF] - A->tl_pf; if (pfq < 0) pfq = 0;
-    printf("[tel] req %d np %u gen %u reason %s ms %.1f pf_queue %.1f pf_run %.1f ready %.1f pick %.1f kvwait %.1f follow %.1f\n", a, A->np, A->ngen, reason,
-           (now_s() - A->t0) * 1e3, pfq, A->tl_pf, A->tq[TL_READY], A->tq[TL_PICK], A->tq[TL_KV], A->tq[TL_FOLLOW]);
+    printf("[tel] req %d np %u gen %u reason %s ms %.1f pf_queue %.1f pf_run %.1f ready %.1f pick %.1f kvwait %.1f follow %.1f paused %.1f bg %d\n", a, A->np, A->ngen, reason,
+           (now_s() - A->t0) * 1e3, pfq, A->tl_pf, A->tq[TL_READY], A->tq[TL_PICK], A->tq[TL_KV], A->tq[TL_FOLLOW], A->tq[TL_PAUSED], A->bg);
 }
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
 // S_GM[w]) and agent 0's prefill passes run from the same pushbuffer, split at every launch with a GPU timestamp
@@ -622,8 +654,14 @@ static void ma_gen(char *args) {
     agent_t *A = &AG[a];
     if (A->state != 1) { printf("A %d ERR %s\n", a, A->state ? "already generating" : "no ASEQ yet"); fflush(stdout); return; }
     A->max_new = strtoul(s, &s, 10); A->nstop = parse_list(&s, A->stops, 64); if (A->nstop > 64) A->nstop = 64;
-    while (*s == ' ') s++;
-    A->pick = *s == 'S';
+    A->pick = 0; A->bg = 0; A->nopause = 0; A->rank = 0; A->deadline = 0;
+    for (;;) {   // flags: S (host picks), B (background), N (not pausable), R <rank>, D <deadline ms from now>
+        while (*s == ' ') s++;
+        if (*s == 'S') { A->pick = 1; s++; } else if (*s == 'B') { A->bg = 1; s++; } else if (*s == 'N') { A->nopause = 1; s++; }
+        else if (*s == 'R') { A->rank = strtoul(s + 1, &s, 10); } else if (*s == 'D') { double d = strtod(s + 1, &s); if (d > 0) A->deadline = now_s() + d / 1e3; }
+        else break;
+    }
+    A->hr0 = pol_tok;
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
     tl_sample(); memset(A->tq, 0, sizeof A->tq); A->tl_pf = 0;
     A->state = 2;   // its prompt goes through the main loop: one batched prefill pass per iteration, between lockstep passes
@@ -650,7 +688,30 @@ static int ma_needs_pf(const agent_t *A) {
 }
 // the next joiner to read (prefill) among those not in a fused window, other than `skip`: the oldest, or with
 // BONSAI_AGENT_SRF the one with the fewest prompt tokens left if that is <= MA_SRF. -1: none.
+static int ma_pol_before(const agent_t *A, const agent_t *B) {   // BONSAI_AGENT_POLICY prompt order: A before B?
+    if (A->bg != B->bg) return B->bg;
+    double now = now_s(), pp = pf_ms_ema > 0 ? pf_ms_ema / 1e3 / (PF ? PF : 1) : 0.004;   // s per prompt token (separate passes)
+    u32 la = A->np - A->pos, lb = B->np - B->pos;
+    int ua = A->deadline > 0 && 2 * la * pp > A->deadline - now, ub = B->deadline > 0 && 2 * lb * pp > B->deadline - now;
+    if (ua != ub) return ua;
+    if (ua && A->deadline != B->deadline) return A->deadline < B->deadline;
+    if (A->rank != B->rank) return A->rank < B->rank;
+    double ra = (double)(pol_tok - A->hr0) / (la ? la : 1), rb = (double)(pol_tok - B->hr0) / (lb ? lb : 1);
+    if (ra != rb) return ra > rb;
+    if (la != lb) return la < lb;
+    return A->t0 < B->t0;
+}
+static int ma_pol_joiner(const agent_t *skip) {
+    int o = -1;
+    for (int a = 0; a < NA; a++) {
+        const agent_t *A = &AG[a];
+        if (A == skip || !ma_needs_pf(A) || A->wend || ma_paused(A)) continue;
+        if (o < 0 || ma_pol_before(A, &AG[o])) o = a;
+    }
+    return o;
+}
 static int ma_next_joiner(const agent_t *skip, int oldest_only) {
+    if (MA_POLICY) return ma_pol_joiner(skip);
     int o = -1, s = -1;
     for (int a = 0; a < NA; a++) {
         const agent_t *A = &AG[a];
@@ -684,7 +745,8 @@ static void ma_pf_pass(agent_t *A, int a) {
     A->pos = A->info[2];
     ss_pf_pass++; ss_pf_tok += PF; ss_pf_ms += (now_s() - tq) * 1e3;
     if (odd) ma_conv_par(A, 0);
-    { double d = (now_s() - tl0) * 1e3; tl_pf += d; A->tl_pf += d; for (int b = 0; b < NA; b++) if (AG[b].state == 2 && !ma_needs_pf(&AG[b])) { tl_stall += d; break; } }
+    pol_tok += PF; tl_cls_pft[A->bg] += PF;
+    { double d = (now_s() - tl0) * 1e3; tl_pf += d; A->tl_pf += d; tl_cls_ms[A->bg] += d; for (int b = 0; b < NA; b++) if (AG[b].state == 2 && !ma_needs_pf(&AG[b])) { tl_stall += d; break; } }
     ma_reached(A);
 }
 
@@ -783,7 +845,9 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
     fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
-    { double d = (now_s() - tp) * 1e3; tl_fu += d; tl_fu_n[w]++; tl_fu_ms[w] += d; tl_fu_tok[w] += T; P->tl_pf += d; }
+    { double d = (now_s() - tp) * 1e3; tl_fu += d; tl_fu_n[w]++; tl_fu_ms[w] += d; tl_fu_tok[w] += T; P->tl_pf += d;
+      pol_tok += T; tl_cls_pft[P->bg] += T; u32 n = w + T;
+      tl_cls_ms[P->bg] += d * T / n; for (int j = 0; j < (int)w; j++) { tl_cls_ms[AG[ag[j]].bg] += d / n; tl_cls_tok[AG[ag[j]].bg]++; } }
     if (w) { ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3; }
     if (P->info[0] != pb || P->info[2] != pb + T) DIE("agent %d fused prefill: pos %u -> %u, expected %u -> %u", pa, P->info[0], P->info[2], pb, pb + T);
     P->pos = pb + T;
@@ -825,6 +889,43 @@ static void ma_pick(char *args) {
     ma_took(A, a, t);
 }
 
+// host-RAM state tier probe (command ASPILL, 2026-12-12; asked by the entity-activity-scheduling thread): what it costs to
+// park an agent's recurrent state (conv + DeltaNet slots) and ntok positions of its K/V in pinned host memory and bring
+// them back, instead of rebuilding them by prefill. Copies with k_copy (GPU reads / writes the host pages over PCIe),
+// 3 rounds each way; the round trip is checked byte for byte (state copied out, back in, out again: same bytes).
+// The agent's data ends up unchanged (it is written back with its own bytes).
+static void ma_spill_probe(agent_t *A, u32 nt) {
+    u64 sb = ma_conv_bytes() + ma_s_bytes();
+    if (nt > A->ctx) nt = A->ctx;
+    u64 kvb = (u64)nt * KV * HD * 2;   // one layer's K (or V) for nt positions
+    u64 kvt = kvb * 2 * (L - NREC);
+    static u8 *h1, *h2; static u64 hcap;
+    u64 need = ((sb + kvt + 4095) & ~4095ull);
+    if (need > hcap) { h1 = nvp_sys(need); h2 = nvp_sys(need); hcap = need; }   // (kept: a probe, not a feature)
+    u64 v1 = (u64)(uintptr_t)h1, v2 = (u64)(uintptr_t)h2;
+    double ts[3] = {0}, tr[3] = {0}, ks[3] = {0}, kr[3] = {0};
+    for (int r = 0; r < 3; r++) {
+        double t = now_s(); PB.n = 0; gpu_copy(A->cslots, v1, ma_conv_bytes()); gpu_copy(A->sslots, v1 + ma_conv_bytes(), ma_s_bytes()); ts[r] = (now_s() - t) * 1e3;
+        t = now_s(); PB.n = 0; gpu_copy(v1, A->cslots, ma_conv_bytes()); gpu_copy(v1 + ma_conv_bytes(), A->sslots, ma_s_bytes()); tr[r] = (now_s() - t) * 1e3;
+        if (kvb) {
+            t = now_s(); PB.n = 0;
+            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(A->kc[i], v1 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v1 + sb + 2 * kvb * i + kvb, kvb); }
+            ks[r] = (now_s() - t) * 1e3;
+            t = now_s(); PB.n = 0;
+            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(v1 + sb + 2 * kvb * i, A->kc[i], kvb); gpu_copy(v1 + sb + 2 * kvb * i + kvb, A->vc[i], kvb); }
+            kr[r] = (now_s() - t) * 1e3;
+        }
+    }
+    PB.n = 0; gpu_copy(A->cslots, v2, ma_conv_bytes()); gpu_copy(A->sslots, v2 + ma_conv_bytes(), ma_s_bytes());
+    for (u32 i = 0; i < L - NREC && kvb; i++) { gpu_copy(A->kc[i], v2 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v2 + sb + 2 * kvb * i + kvb, kvb); }
+    int same = !memcmp(h1, h2, sb + kvt);
+    #define MED3(x) (x[0] < x[1] ? (x[1] < x[2] ? x[1] : x[0] < x[2] ? x[2] : x[0]) : (x[0] < x[2] ? x[0] : x[1] < x[2] ? x[2] : x[1]))
+    double s_s = MED3(ts), s_r = MED3(tr), k_s = MED3(ks), k_r = MED3(kr);
+    #undef MED3
+    printf("OK spill state_mb %.1f save_ms %.2f restore_ms %.2f kv_tok %u kv_mb %.1f kv_save_ms %.2f kv_restore_ms %.2f save_gbs %.2f restore_gbs %.2f "
+           "us_per_tok_restore %.2f roundtrip %s\n", sb / 1e6, s_s, s_r, nt, kvt / 1e6, k_s, k_r,
+           (sb + kvt) / 1e6 / (s_s + k_s), (sb + kvt) / 1e6 / (s_r + k_r), nt ? k_r * 1e3 / nt : 0.0, same ? "ok" : "BAD");
+}
 static void ma_command(char *ln) {
     if (!strncmp(ln, "APICK ", 6)) { ma_pick(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "AALL ", 5)) {
@@ -892,6 +993,14 @@ static void ma_command(char *ln) {
         else if (*q == 'S') { q++; long a1 = strtol(q, &q, 10), a2 = strtol(q, &q, 10); if (a1 > 0) MA_SHORT_TOK = a1; if (a2 >= 0 && a2 <= 100) MA_LONG_PCT = a2; printf("OK classes short %u long %u%%\n", MA_SHORT_TOK, MA_LONG_PCT); }
         else ma_sched_report();
         fflush(stdout);
+    } else if (!strncmp(ln, "ASPILL", 6)) {   // ASPILL a ntok: host-RAM state tier probe (idle agent a, contiguous K/V)
+        char *q = ln + 6; int a = strtol(q, &q, 10); u32 nt = strtoul(q, &q, 10);
+        if (a < 0 || a >= NA || AG[a].state != 0 || MA_PAGED) printf("ERR ASPILL a ntok: an idle agent, contiguous K/V\n");
+        else ma_spill_probe(&AG[a], nt);
+        fflush(stdout);
+    } else if (!strncmp(ln, "APOLICY", 7)) {   // APOLICY 0|1: the scheduling contract (priority, rank, deadline, pausing, HRRN)
+        if (ln[7]) MA_POLICY = atoi(ln + 7) != 0;
+        printf("OK policy %d\n", MA_POLICY); fflush(stdout);
     } else if (!strncmp(ln, "ATEL", 4)) {   // ATEL: telemetry; ATEL R: reset; ATEL L 0|1: per-request "[tel] req" lines
         char *q = ln + 4; while (*q == ' ') q++;
         if (*q == 'R') { tl_reset(); printf("OK tel reset\n"); }
@@ -952,6 +1061,7 @@ static void ma_admit(void) {
 }
 // work-conserving prefill (MA_SCHED): the joiner for the next prefill pass, by class share; -1 none
 static int ma_wc_pick(void) {
+    if (MA_POLICY) return ma_pol_joiner(NULL);
     int s = -1, l = -1;
     for (int a = 0; a < NA; a++) {
         const agent_t *A = &AG[a];
@@ -1080,6 +1190,7 @@ static int ma_main(void) {
         MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2|4 / PF_ATT 2|3 / PF_WR 4\n");
     }
     MA_TEL = opt_env("BONSAI_AGENT_TEL", 0);
+    MA_POLICY = opt_env("BONSAI_AGENT_POLICY", 0);
     MA_SCHED = opt_env("BONSAI_AGENT_SCHED", 0);
     MA_ITL_MS = opt_env("BONSAI_AGENT_ITL_MS", 250); MA_ADMIT_AGE_MS = opt_env("BONSAI_AGENT_ADMIT_AGE_MS", 0);
     MA_CMIN = opt_env("BONSAI_AGENT_CHUNK_MIN", 16); MA_CMAX = opt_env("BONSAI_AGENT_CHUNK_MAX", 128);
@@ -1218,7 +1329,8 @@ static int ma_main(void) {
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
     for (;;) {
-        int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if (AG[a].state == 2 || AG[a].state == 4 || AG[a].state == 5) any = 1; if (AG[a].state == 3) pw = 1; }
+        ma_fg_update();   // paused background agents (BONSAI_AGENT_POLICY) are no work to run: block for commands instead of spinning
+        int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if ((AG[a].state == 2 && !ma_paused(&AG[a])) || AG[a].state == 4 || AG[a].state == 5) any = 1; if (AG[a].state == 3) pw = 1; }
         // an agent that just got its candidates: give the host a moment (once per pass), so it does not miss
         // the next pass; a host that takes longer does not hold the other agents up again
         tl_sample();
@@ -1229,8 +1341,9 @@ static int ma_main(void) {
         if (ln) { double tc = now_s(); ma_command(ln); tl_cmd += (now_s() - tc) * 1e3; continue; }   // drain all pending commands before the next pass
         if (MA_PAGED) { double ta = now_s(); ma_admit(); tl_adm += (now_s() - ta) * 1e3; }
         { int r = 0; for (int a = 0; a < NA; a++) r |= AG[a].state == 2; SW_PENDING = r; if (!r) SW_LAST = 0; }   // GPU idle counts only while work is ready
+        ma_fg_update();
         int ag[MA_MAX], w = 0;
-        for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
+        for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a]) && !ma_paused(&AG[a])) ag[w++] = a;
         int fused = 0;
         {   // fused passes (MA_FUSE); an agent inside a fused window (wend) always finishes it with fused passes
             agent_t *P = NULL; int pa = -1;   // the prompt that waited longest (SRF: a short one first); a window in progress wins
@@ -1238,6 +1351,11 @@ static int ma_main(void) {
             if (MA_SRF && MA_FUSE && P && !P->wend) {
                 int wa = -1; for (int a = 0; a < NA; a++) if (AG[a].wend && ma_needs_pf(&AG[a])) wa = a;
                 if (wa < 0) { int s = ma_next_joiner(NULL, 0); if (s >= 0) { P = &AG[s]; pa = s; } }
+            }
+            if (MA_POLICY) {   // a window in progress (not paused) wins, else the contract's order
+                P = NULL; pa = -1;
+                for (int a = 0; a < NA && !P; a++) if (AG[a].wend && ma_needs_pf(&AG[a]) && !ma_paused(&AG[a])) { P = &AG[a]; pa = a; }
+                if (!P && MA_FUSE) { int s = ma_pol_joiner(NULL); if (s >= 0) { P = &AG[s]; pa = s; } }
             }
             if (MA_SCHED && P && !P->wend) P = NULL;   // work-conserving policy: separate passes (a started window finishes)
             if (P && (P->wend || (w >= 1 && w >= MA_FUSE_MIN && w <= 14))) {
@@ -1280,7 +1398,7 @@ static int ma_main(void) {
                 pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t;
                 if (lng) ss_pf_long++; else ss_pf_short++;
             }
-            w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
+            w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a]) && !ma_paused(&AG[a])) ag[w++] = a;
         } else if (!fused) {   // the separate passes, as without fused passes: prefill passes, then everyone ready
             int pf1 = -1;   // fifo: the prompt that waited longest (SRF: a short one first, the oldest gets one pass too)
             if (MA_FIFO) pf1 = ma_next_joiner(NULL, 0);
@@ -1292,6 +1410,7 @@ static int ma_main(void) {
             if (MA_CHUNK_MS > 0 && w) { budget = pf_ms_ema > 0 ? (u32)(MA_CHUNK_MS / pf_ms_ema) : 1; if (!budget) budget = 1; per = budget; }
             for (int a = 0; a < NA; a++) {
                 if (MA_FIFO && a != pf1) continue;
+                if (ma_paused(&AG[a])) continue;
                 for (u32 k = 0; k < per && ma_needs_pf(&AG[a]) && !AG[a].wend; k++) {
                     double t = now_s(); ma_pf_pass(&AG[a], a); t = (now_s() - t) * 1e3;
                     pf_ms_ema = pf_ms_ema > 0 ? 0.8 * pf_ms_ema + 0.2 * t : t;
@@ -1299,7 +1418,7 @@ static int ma_main(void) {
                 }
                 if (MA_CHUNK_MS > 0 && w && !budget) break;   // the iteration's prefill time is used up
             }
-            w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
+            w = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a]) && !ma_paused(&AG[a])) ag[w++] = a;
         }
         if (!w) continue;
         double tp = now_s();
@@ -1319,6 +1438,7 @@ static int ma_main(void) {
         ma_passes_w[w]++; ma_ms_w[w] += dm;
         ss_dec_pass++; ss_dec_ms += dm; dec_ms_ema = dec_ms_ema > 0 ? 0.7 * dec_ms_ema + 0.3 * dm : dm;
         tl_dec += dm; tl_dec_n[w]++; tl_dec_ms[w] += dm; tl_gemm_n += gemm;
+        for (int j = 0; j < w; j++) { tl_cls_ms[AG[ag[j]].bg] += dm / w; tl_cls_tok[AG[ag[j]].bg]++; }
         if (w < tl_live()) { tl_narrow_n++; tl_narrow_ms += dm; }
         }
         for (int col = 0; col < w; col++) {
@@ -1329,7 +1449,7 @@ static int ma_main(void) {
             A->pos = A->info[2];
             ma_reached(A);
             ss_kv_pos += pb + 1;
-            if (pb + 1 < A->np) continue;   // still inside the prompt
+            if (pb + 1 < A->np) { pol_tok++; continue; }   // still inside the prompt
             ss_dec_tok++;
             A->passes++;
             if (!A->t_first) A->t_first = now_s();

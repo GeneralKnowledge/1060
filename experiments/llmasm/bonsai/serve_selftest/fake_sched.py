@@ -24,6 +24,8 @@ CTX = int(os.environ.get("BONSAI_AGENT_CTX") or 8192)
 ENV = lambda k, d: float(os.environ.get("BONSAI_AGENT_" + k) or d)
 FUSE, CHUNK_MS, CHUNK, FIFO = int(ENV("FUSE", 1)), ENV("CHUNK_MS", 150), int(ENV("CHUNK", 16)), int(ENV("FIFO", 1))
 SCHED, SRF, ITL = int(ENV("SCHED", 0)), int(ENV("SRF", 0)), ENV("ITL_MS", 250)
+POLICY = int(ENV("POLICY", 0))   # the scheduling contract: background paused while interactive runs, HRRN prompt order
+POLTOK = [0]
 TEL = [int(ENV("TEL", 0))]
 DEC = {1: 17.5, 2: 20.8, 3: 26.6, 4: 35.8, 5: 38.0, 6: 40.2, 7: 42.6, 8: 45.1}
 PF_MS = 60.0
@@ -59,7 +61,7 @@ def readline(timeout):
     return ln.decode().strip()
 
 
-CL = ["idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow"]
+CL = ["idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow", "paused"]
 
 
 class Tel:
@@ -67,7 +69,8 @@ class Tel:
         self.t0 = self.last = time.time()
         self.p = dict(empty=0.0, pick=0.0, cmd=0.0, admit=0.0, pf=0.0, fused=0.0, dec=0.0, stall=0.0, narrow_ms=0.0)
         self.n = dict(narrow=0, gemm=0, req=0, dec_tok=0, pf_tok=0, pf_pass=0)
-        self.ag = [0.0] * 7
+        self.ag = [0.0] * 8
+        self.cls_tok, self.cls_pft, self.cls_ms = [0, 0], [0, 0], [0.0, 0.0]
         self.dw, self.fw = {}, {}
 
 
@@ -76,11 +79,21 @@ ag = [dict(state=0, seq=[], live=0, c=0) for _ in range(NA)]
 PFX = {}   # saved prefix length -> tokens (saved when the owner passes it)
 
 
+def fg_active():
+    return any(A["state"] == 2 and not A.get("bg") for A in ag)
+
+
+def paused(A):
+    return POLICY and A["state"] == 2 and A.get("bg") and not A.get("nopause") and fg_active()
+
+
 def cls(A):
     if A["state"] == 0:
         return 0
     if A["state"] == 1:
         return 1
+    if paused(A):
+        return 7
     return 2 if A["pf"] > 16 else 3
 
 
@@ -109,7 +122,7 @@ def finish(a, reason):
     if TEL[0]:
         tq = A["tq"]
         out(f"[tel] req {a} np {A['np']} gen {A['n']} reason {reason} ms {(t1 - A['t0']) * 1e3:.1f} pf_queue {max(0, tq[2] - A['pfr']):.1f} "
-            f"pf_run {A['pfr']:.1f} ready {tq[3]:.1f} pick 0.0 kvwait 0.0 follow 0.0")
+            f"pf_run {A['pfr']:.1f} ready {tq[3]:.1f} pick 0.0 kvwait 0.0 follow 0.0 paused {tq[7]:.1f} bg {int(bool(A.get('bg')))}")
     out(f"A {a} DONE {A['n']} {reason} {A['np']} {(tf - A['t0']) * 1e3:.3f} {(t1 - tf) * 1e3:.3f} {A['n']}")
     A.update(state=0, live=1)
 
@@ -126,7 +139,8 @@ def report():
     s += "".join(f" ag_{c}_ms {T.ag[i]:.1f}" for i, c in enumerate(CL))
     s += " dec_w " + (",".join(f"{w}:{k}:{m:.1f}" for w, (k, m) in sorted(T.dw.items())) or "-")
     s += " fu_w " + (",".join(f"{w}:{k}:{m:.1f}:{t}" for w, (k, m, t) in sorted(T.fw.items())) or "-")
-    s += f" dec_tok {n['dec_tok']} pf_tok {n['pf_tok']} pf_pass {n['pf_pass']}"
+    s += f" dec_tok {n['dec_tok']} pf_tok {n['pf_tok']} pf_pass {n['pf_pass']} policy {POLICY}"
+    s += f" fg_tok {T.cls_tok[0]} bg_tok {T.cls_tok[1]} fg_pf_tok {T.cls_pft[0]} bg_pf_tok {T.cls_pft[1]} fg_gpu_ms {T.cls_ms[0]:.1f} bg_gpu_ms {T.cls_ms[1]:.1f}"
     out(s)
 
 
@@ -143,13 +157,15 @@ def command(ln):
             if k > reuse and len(new) > k and new[:k] == toks:
                 reuse, how = k, "prefix"
         save = int(f[f.index("K", 4) + 1]) // 16 * 16 if "K" in f[4:] else 0
-        ag[a] = dict(state=1, seq=new, np=len(new), pos=reuse, live=0, c=1, save=save, tq=[0.0] * 7, pfr=0.0, n=0, tf=0, t0=0)
+        ag[a] = dict(state=1, seq=new, np=len(new), pos=reuse, live=0, c=1, save=save, tq=[0.0] * 8, pfr=0.0, n=0, tf=0, t0=0)
         out(f"OK {a} {reuse} 0.0 {how}")
     elif f[0] == "AGEN":
         a = int(f[1])
         A = ag[a]
         sample()
-        A.update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 7, pfr=0.0)
+        fl = f[4:]
+        A.update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 8, pfr=0.0,
+                 bg="B" in fl, nopause="N" in fl, rank=next((int(x[1:]) for x in fl if x[:1] == "R" and x[1:].isdigit()), 0), hr0=POLTOK[0])
         A["c"] = cls(A)
         if A["max"] == 0:
             finish(a, "length")
@@ -172,6 +188,12 @@ def command(ln):
             out("OK sched reset")
         else:
             out("OK sched policy 0")
+    elif f[0] == "ASPILL":   # host-RAM tier probe: invented numbers (shape of the reply only)
+        nt = int(f[2])
+        out(f"OK spill state_mb 50.3 save_ms 7.00 restore_ms 7.00 kv_tok {nt} kv_mb {nt * 0.0328:.1f} kv_save_ms {nt * 0.0045:.2f} "
+            f"kv_restore_ms {nt * 0.0045:.2f} save_gbs 7.0 restore_gbs 7.0 us_per_tok_restore 4.50 roundtrip ok")
+    elif f[0] == "APOLICY":
+        out(f"OK policy {POLICY}")
     elif f[0] == "AGEMM":
         out("OK GEMM decode")
     elif f[0] == "QUIT":
@@ -181,7 +203,12 @@ def command(ln):
 
 
 def joiners():
-    return [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] > 16]
+    return [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] > 16 and not paused(ag[a])]
+
+
+def pol_key(a):   # interactive first, rank, HRRN (prompt tokens processed since start / tokens left), fewer left, older
+    A = ag[a]
+    return (bool(A.get("bg")), A.get("rank", 0), -(POLTOK[0] - A["hr0"]) / max(1, A["pf"]), A["pf"], A["t0"])
 
 
 def pf_pass(a, tokens, ready):
@@ -189,6 +216,10 @@ def pf_pass(a, tokens, ready):
     ms = gpu(PF_MS if tokens == 16 else PF_MS * tokens / 16)
     A["pf"] -= tokens
     A["pfr"] += ms
+    POLTOK[0] += tokens
+    b = int(bool(A.get("bg")))
+    T.cls_pft[b] += tokens
+    T.cls_ms[b] += ms
     T.p["pf"] += ms
     T.n["pf_tok"] += tokens
     T.n["pf_pass"] += 1
@@ -199,7 +230,7 @@ def pf_pass(a, tokens, ready):
 
 
 def oldest(js):
-    return min(js, key=lambda a: ag[a]["t0"])
+    return min(js, key=pol_key if POLICY else (lambda a: ag[a]["t0"]))
 
 
 def main():
@@ -209,7 +240,7 @@ def main():
     pf_ema = PF_MS * S
     while True:
         sample()
-        busy = any(A["state"] == 2 for A in ag)
+        busy = any(A["state"] == 2 and not paused(A) for A in ag)
         tw = time.time()
         ln = readline(0 if busy else None)
         if not busy:
@@ -219,7 +250,7 @@ def main():
             command(ln)
             T.p["cmd"] += (time.time() - tc) * 1e3
             continue
-        ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16]
+        ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16 and not paused(ag[a])]
         js = joiners()
         fused = 0
         if js and FUSE and not SCHED and ready and len(ready) <= 14:   # fused pass + budget for the other joiners
@@ -228,6 +259,7 @@ def main():
             ms = gpu(dec_ms(16))
             ag[P]["pf"] -= T_
             ag[P]["pfr"] += ms
+            POLTOK[0] += T_
             T.p["fused"] += ms
             T.n["pf_tok"] += T_
             k, m, t = T.fw.get(len(ready), (0, 0.0, 0))
@@ -263,7 +295,7 @@ def main():
                     if ag[a]["pf"] > 16:
                         pf_pass(a, 16, bool(ready))
         if not fused:
-            ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16]
+            ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16 and not paused(ag[a])]
         if not ready:
             continue
         if not fused:
@@ -277,6 +309,8 @@ def main():
                 T.p["narrow_ms"] += ms
         for a in ready:
             A = ag[a]
+            b = int(bool(A.get("bg")))
+            T.cls_ms[b] += (ms / len(ready)) if not fused else 0
             if A["pf"] > 0:   # the last prompt tokens: one per lockstep pass
                 A["pf"] -= 1
                 if A["pf"] > 0:
@@ -285,6 +319,7 @@ def main():
             A["seq"].append(tok)
             A["n"] += 1
             T.n["dec_tok"] += 1
+            T.cls_tok[b] += 1
             if not A["tf"]:
                 A["tf"] = time.time()
             out(f"A {a} T {tok}")

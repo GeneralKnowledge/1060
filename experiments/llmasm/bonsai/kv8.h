@@ -90,7 +90,7 @@ static void kq_config(u32 nattn) {   // nattn: attention layers incl. the MTP la
     // which layers
     int sel[65]; const char *ly = getenv("BONSAI_KVQ_LAYERS");
     for (u32 i = 0; i < nattn; i++) sel[i] = !ly || !*ly;
-    if (ly && *ly) { char bb[256]; snprintf(bb, sizeof bb, "%s", ly); for (char *t = strtok(bb, ","); t; t = strtok(NULL, ",")) { if (t[0] == 'm') sel[nattn - 1] = 1; else { u32 i = atoi(t); if (i < nattn) sel[i] = 1; } } }
+    if (ly && *ly) { char bb[256]; snprintf(bb, sizeof bb, "%s", ly); for (char *t = strtok(bb, ","); t; t = strtok(NULL, ",")) { if (t[0] == 'm') { if (MTP) sel[nattn - 1] = 1; } else { u32 i = atoi(t); if (i < nattn) sel[i] = 1; } } }
     // codebook (4 / 3 bits)
     int bcb = KQB < 8 ? KQB : KQBV;   // the codebook's width (the narrower side below 8 bits)
     int lmcb = KQB < 8 ? KQS[0].lm : KQS[1].lm;

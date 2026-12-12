@@ -1481,4 +1481,7 @@ GEMV_PTQ1RA(k_ptq1ra4_set, 4, 0, 1) GEMV_PTQ1RA(k_ptq1ra4_add, 4, 1, 1)
 #define GEMV_PTQ1RA0(NAME, NC, MODE) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int ncol) \
 { gemv_ptq1rs<NC, 8, false, MODE>(w, xq, xf, y, rows, K, ncol); }
+GEMV_PTQ1RA0(k_ptq1ra5_set, 5, 0) GEMV_PTQ1RA0(k_ptq1ra5_add, 5, 1)
+GEMV_PTQ1RA0(k_ptq1ra6_set, 6, 0) GEMV_PTQ1RA0(k_ptq1ra6_add, 6, 1)
+GEMV_PTQ1RA0(k_ptq1ra7_set, 7, 0) GEMV_PTQ1RA0(k_ptq1ra7_add, 7, 1)
 GEMV_PTQ1RA0(k_ptq1ra8_set, 8, 0) GEMV_PTQ1RA0(k_ptq1ra8_add, 8, 1)

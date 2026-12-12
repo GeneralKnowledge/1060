@@ -1,0 +1,15 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/call_proposal",
+ "valid": true,
+ "value": {
+  "args": {
+   "reason": "spam links",
+   "user": "u_1001"
+  },
+  "call_id": "call_0001",
+  "request_id": "req_a001",
+  "tool": "discord_ban"
+ },
+ "why": "a proposed operation"
+}

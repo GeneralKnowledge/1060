@@ -1,0 +1,171 @@
+{
+ "final_events": [
+  {
+   "event": "queued",
+   "request_id": "req_w001"
+  },
+  {
+   "event": "finished",
+   "finish_reason": "cancelled",
+   "request_id": "req_w001"
+  },
+  {
+   "event": "queued",
+   "request_id": "req_r001"
+  },
+  {
+   "event": "admitted",
+   "request_id": "req_r001"
+  },
+  {
+   "event": "finished",
+   "finish_reason": "cancelled",
+   "request_id": "req_r001"
+  },
+  {
+   "event": "queued",
+   "request_id": "req_p001"
+  },
+  {
+   "event": "admitted",
+   "request_id": "req_p001"
+  },
+  {
+   "event": "paused",
+   "request_id": "req_p001"
+  },
+  {
+   "event": "finished",
+   "finish_reason": "cancelled",
+   "request_id": "req_p001"
+  },
+  {
+   "event": "queued",
+   "request_id": "req_f001"
+  },
+  {
+   "event": "admitted",
+   "request_id": "req_f001"
+  },
+  {
+   "event": "finished",
+   "finish_reason": "length",
+   "request_id": "req_f001"
+  }
+ ],
+ "kind": "cancel",
+ "steps": [
+  {
+   "do": "submit",
+   "request_id": "req_w001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "request_id": "req_w001",
+    "result": "completed",
+    "state_before": "waiting"
+   },
+   "request_id": "req_w001"
+  },
+  {
+   "do": "submit",
+   "request_id": "req_r001"
+  },
+  {
+   "do": "admit",
+   "request_id": "req_r001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "request_id": "req_r001",
+    "result": "accepted",
+    "state_before": "running"
+   },
+   "request_id": "req_r001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "request_id": "req_r001",
+    "result": "accepted",
+    "state_before": "running"
+   },
+   "request_id": "req_r001"
+  },
+  {
+   "do": "boundary",
+   "request_id": "req_r001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "final_reason": "cancelled",
+    "request_id": "req_r001",
+    "result": "too_late",
+    "state_before": "finished"
+   },
+   "request_id": "req_r001"
+  },
+  {
+   "do": "submit",
+   "request_id": "req_p001"
+  },
+  {
+   "do": "admit",
+   "request_id": "req_p001"
+  },
+  {
+   "do": "pause",
+   "request_id": "req_p001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "request_id": "req_p001",
+    "result": "accepted",
+    "state_before": "paused"
+   },
+   "request_id": "req_p001"
+  },
+  {
+   "do": "finish",
+   "reason": "stop",
+   "request_id": "req_p001"
+  },
+  {
+   "do": "submit",
+   "request_id": "req_f001"
+  },
+  {
+   "do": "admit",
+   "request_id": "req_f001"
+  },
+  {
+   "do": "finish",
+   "reason": "length",
+   "request_id": "req_f001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "final_reason": "length",
+    "request_id": "req_f001",
+    "result": "too_late",
+    "state_before": "finished"
+   },
+   "request_id": "req_f001"
+  },
+  {
+   "do": "cancel",
+   "expect": {
+    "request_id": "req_zzzz",
+    "result": "unknown",
+    "state_before": null
+   },
+   "request_id": "req_zzzz"
+  }
+ ],
+ "why": "completed / accepted / too_late / unknown, and exactly one finished event each"
+}

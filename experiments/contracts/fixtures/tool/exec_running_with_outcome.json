@@ -1,0 +1,17 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": false,
+ "value": {
+  "audit_id": "aud_0013",
+  "call_id": "call_0004",
+  "effect_status": "unknown",
+  "outcome": {
+   "changed": [],
+   "output": 1,
+   "status": "done"
+  },
+  "state": "running"
+ },
+ "why": "running has no outcome yet"
+}

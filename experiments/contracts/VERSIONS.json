@@ -1,0 +1,37 @@
+{
+ "contracts": {
+  "activity": {
+   "owner": "scheduler thread (request fields, cancel); EAS thread (activity record)",
+   "sha256": "993a6f82f2eb69a2cd12509a9f6834ec885a007ee26246e384d9a5f9119bb821",
+   "version": "1.0"
+  },
+  "capability": {
+   "owner": "integration thread, with the iPhone entity thread (models.rs)",
+   "sha256": "334e4143ee822be0089c101af4d361d88a773ef31948b12b69cff7527d937474",
+   "version": "1.0"
+  },
+  "common": {
+   "owner": "integration thread",
+   "sha256": "99cb19fa1725e74895e5bbde4bb83981682440e280a52cd606068f7e36f3c53f",
+   "version": "1.0"
+  },
+  "eval": {
+   "owner": "integration thread",
+   "sha256": "712ccd0ad4f0c56ec526daf67474ca8669c38826b742286f2e7fe4b1c248fb13",
+   "version": "1.0"
+  },
+  "memory": {
+   "owner": "Memory Steward thread",
+   "sha256": "a4d3afca0a08b3567d43709f24d649de4c81f8b19289fb6b2c2c28886fe91119",
+   "version": "1.0"
+  },
+  "tool": {
+   "owner": "tool runtime thread, with the iPhone entity thread",
+   "sha256": "a0644fbacb464ce316cdce55d2a9824944ac31f6e30b3c416119227e2e96181e",
+   "stamped_version": "1.0",
+   "version": "1.0"
+  }
+ },
+ "fixtures_owner": "integration thread",
+ "fixtures_sha256": "18ff114d92dbc9906e3ebe0379c9853972271a9f72e2454c77159a8442d4fe1f"
+}

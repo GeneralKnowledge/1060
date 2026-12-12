@@ -1,0 +1,23 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": false,
+ "value": {
+  "approval": "never",
+  "args": {
+   "additionalProperties": false,
+   "properties": {},
+   "required": [],
+   "type": "object"
+  },
+  "effect": "changes_others",
+  "name": "chat_post",
+  "needs": [],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "chat_post (fixture)",
+  "retry_safe": false,
+  "timeout_ms": 10000
+ },
+ "why": "changing what others see with approval never must need a capability a person granted"
+}

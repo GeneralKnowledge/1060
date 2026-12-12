@@ -1,0 +1,13 @@
+{
+ "case": "invalid",
+ "def": "eval.schema.json#/$defs/split",
+ "valid": false,
+ "value": {
+  "baseline_token": 1,
+  "candidate_token": 2,
+  "class": "near_tie",
+  "position": 59,
+  "prompt_id": "fr"
+ },
+ "why": "a split records the measured diff and line"
+}

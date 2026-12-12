@@ -1,0 +1,24 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": true,
+ "value": {
+  "approval_id": "apr_0001",
+  "audit_id": "aud_0009",
+  "call_id": "call_0001",
+  "effect_status": "applied",
+  "ended_at_ms": 1765573206400,
+  "outcome": {
+   "changed": [
+    "u_1001 banned"
+   ],
+   "output": {
+    "banned": "u_1001"
+   },
+   "status": "done"
+  },
+  "started_at_ms": 1765573206000,
+  "state": "done"
+ },
+ "why": "ran and changed something"
+}

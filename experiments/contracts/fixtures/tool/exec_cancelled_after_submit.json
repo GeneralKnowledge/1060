@@ -1,0 +1,19 @@
+{
+ "case": "cancel",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": true,
+ "value": {
+  "approval_id": "apr_0005",
+  "audit_id": "aud_0011",
+  "call_id": "call_0005",
+  "effect_status": "unknown",
+  "outcome": {
+   "kind": "cancelled",
+   "message": "activity cancelled",
+   "retry_safe": false,
+   "status": "failed"
+  },
+  "state": "cancelled"
+ },
+ "why": "scheduler cancel after the post was submitted: the effect is unknown, not rolled back"
+}

@@ -1,0 +1,11 @@
+{
+ "case": "cancel",
+ "def": "activity.schema.json#/$defs/cancel_response",
+ "valid": true,
+ "value": {
+  "request_id": "req_a001",
+  "result": "accepted",
+  "state_before": "running"
+ },
+ "why": "stop delivered; ends at the next pass boundary"
+}

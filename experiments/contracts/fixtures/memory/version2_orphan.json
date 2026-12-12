@@ -1,0 +1,26 @@
+{
+ "case": "invalid",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": false,
+ "value": {
+  "item_id": "mem_0007",
+  "kind": "fact",
+  "provenance": {
+   "app": "multimodal",
+   "created_at_ms": 1765573200000,
+   "device": "laptop",
+   "method": "explicit",
+   "sources": [
+    {
+     "conversation": "discord:general",
+     "ref": "discord:general:1182",
+     "type": "turn"
+    }
+   ]
+  },
+  "status": "active",
+  "text": "x",
+  "version": 2
+ },
+ "why": "a later version must say what it supersedes"
+}

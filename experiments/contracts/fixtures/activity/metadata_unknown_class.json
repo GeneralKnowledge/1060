@@ -1,0 +1,9 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": false,
+ "value": {
+  "class": "direct_interaction"
+ },
+ "why": "one shared class list"
+}

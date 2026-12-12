@@ -1,0 +1,16 @@
+{
+ "case": "valid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": true,
+ "value": {
+  "activity_id": "act_0042",
+  "class": "research",
+  "conversation": "discord:general",
+  "deadline_ms": null,
+  "pausable": true,
+  "priority": "background",
+  "rank": 4,
+  "request_id": "req_eas_42"
+ },
+ "why": "every field"
+}

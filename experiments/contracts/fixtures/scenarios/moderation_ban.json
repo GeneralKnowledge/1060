@@ -1,0 +1,249 @@
+{
+ "kind": "authority",
+ "steps": [
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "capability": "discord_moderate",
+    "error": "not_permitted",
+    "status": "rejected",
+    "target": null
+   },
+   "note": "no permission for the category",
+   "now_ms": 1765573200000
+  },
+  {
+   "do": "grant",
+   "grant": {
+    "audit_id": "aud_mod1",
+    "grant_id": "grant_mod1",
+    "granted_at_ms": 1765573200000,
+    "granted_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "scope": {
+     "capability": "discord_moderate"
+    }
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "permission held, operation still needs a person",
+   "now_ms": 1765573200000
+  },
+  {
+   "approval": {
+    "approval_id": "apr_0001",
+    "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+    "call_id": "call_0001",
+    "decided_at_ms": 1765573201000,
+    "decided_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "decision": "approved",
+    "single_use": true,
+    "tool": "discord_ban"
+   },
+   "do": "approve",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_2002"
+    },
+    "call_id": "call_0002",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "another member: not approved",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0003",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "same arguments, new operation: not approved",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_2002"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "approved call id with changed arguments: not approved",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "approval_id": "apr_0001"
+    },
+    "status": "allowed"
+   },
+   "note": "exactly what was approved",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "execute",
+   "expect": {
+    "covered_by": {
+     "approval_id": "apr_0001"
+    },
+    "status": "executed"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_1001"
+    },
+    "call_id": "call_0001",
+    "tool": "discord_ban"
+   },
+   "do": "execute",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "the approval was used up",
+   "now_ms": 1765573200000
+  },
+  {
+   "approval": {
+    "approval_id": "apr_0002",
+    "args_sha256": "22c3d1c5001680cb1e5ad0687da0cbcce67c1d4d6dabf6b6b25c543652767ba2",
+    "call_id": "call_0002",
+    "decided_at_ms": 1765573201000,
+    "decided_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "decision": "declined",
+    "single_use": true,
+    "tool": "discord_ban"
+   },
+   "do": "approve",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "reason": "spam links",
+     "user": "u_2002"
+    },
+    "call_id": "call_0002",
+    "tool": "discord_ban"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "operation",
+    "status": "pending_approval"
+   },
+   "note": "a declined call stays unapproved",
+   "now_ms": 1765573200000
+  }
+ ],
+ "tools": [
+  {
+   "approval": "always",
+   "args": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "description": "why",
+      "maxLength": 200,
+      "type": "string"
+     },
+     "user": {
+      "description": "member id",
+      "maxLength": 32,
+      "type": "string"
+     }
+    },
+    "required": [
+     "user",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "effect": "changes_others",
+   "name": "discord_ban",
+   "needs": [
+    "discord_moderate"
+   ],
+   "origin": "core",
+   "output": "JSON",
+   "purpose": "discord_ban (fixture)",
+   "retry_safe": false,
+   "timeout_ms": 10000
+  }
+ ],
+ "why": "permission to moderate does not approve a ban; one approved ban approves nothing else"
+}

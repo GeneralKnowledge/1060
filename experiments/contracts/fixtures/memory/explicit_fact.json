@@ -1,0 +1,28 @@
+{
+ "case": "valid",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "contract": "memory/1.0",
+  "item_id": "mem_0001",
+  "kind": "fact",
+  "provenance": {
+   "app": "multimodal",
+   "created_at_ms": 1765573200000,
+   "device": "laptop",
+   "method": "explicit",
+   "sources": [
+    {
+     "conversation": "discord:general",
+     "ref": "discord:general:1182",
+     "type": "turn"
+    }
+   ]
+  },
+  "status": "active",
+  "subject": "cat",
+  "text": "My cat is called Pixel.",
+  "version": 1
+ },
+ "why": "kept verbatim, said in so many words"
+}

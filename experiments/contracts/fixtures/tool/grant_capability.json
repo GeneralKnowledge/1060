@@ -1,0 +1,18 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/permission_grant",
+ "valid": true,
+ "value": {
+  "audit_id": "aud_0001",
+  "grant_id": "grant_mod1",
+  "granted_at_ms": 1765573200000,
+  "granted_by": {
+   "id": "reuben",
+   "kind": "person"
+  },
+  "scope": {
+   "capability": "discord_moderate"
+  }
+ },
+ "why": "permission to moderate (a category)"
+}

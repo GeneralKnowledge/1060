@@ -1,0 +1,14 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": false,
+ "value": {
+  "call_id": "call_0001",
+  "covered_by": {
+   "approval_id": "apr_0001",
+   "grant_id": "grant_mod1"
+  },
+  "status": "allowed"
+ },
+ "why": "exactly one thing covers a call"
+}

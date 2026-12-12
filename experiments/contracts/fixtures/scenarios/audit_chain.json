@@ -1,0 +1,192 @@
+{
+ "chains": [
+  {
+   "first_bad": null,
+   "name": "intact",
+   "records": [
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "at_ms": 1765573200000,
+     "audit_id": "aud_0001",
+     "event": "grant",
+     "grant_id": "grant_mod1",
+     "hash": "43951ca5feaf097385a2ef71ef0a64bfdb5fc3e1d9f6b9b35bebd3fd186b3e79",
+     "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "seq": 0
+    },
+    {
+     "actor": {
+      "id": "bonsai-9b",
+      "kind": "model"
+     },
+     "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+     "at_ms": 1765573200010,
+     "audit_id": "aud_0002",
+     "call_id": "call_0001",
+     "event": "proposal",
+     "hash": "969a144807d35bbd7c975609800a0c00990e97594ae8d679052f98e532a0fe82",
+     "prev_hash": "43951ca5feaf097385a2ef71ef0a64bfdb5fc3e1d9f6b9b35bebd3fd186b3e79",
+     "seq": 1,
+     "tool": "discord_ban"
+    },
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "approval_id": "apr_0001",
+     "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+     "at_ms": 1765573205000,
+     "audit_id": "aud_0003",
+     "call_id": "call_0001",
+     "event": "approval",
+     "hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "prev_hash": "969a144807d35bbd7c975609800a0c00990e97594ae8d679052f98e532a0fe82",
+     "seq": 2
+    },
+    {
+     "actor": {
+      "id": "tooluse",
+      "kind": "runtime"
+     },
+     "approval_id": "apr_0001",
+     "at_ms": 1765573206000,
+     "audit_id": "aud_0004",
+     "call_id": "call_0001",
+     "detail": {
+      "effect_status": "applied",
+      "note": "Grüße"
+     },
+     "event": "execute_end",
+     "hash": "899f913c047ed5ab075d8b80aac09f5eaa9b34cb0350cbdaee22dd73702897cb",
+     "prev_hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "seq": 3
+    }
+   ]
+  },
+  {
+   "first_bad": 2,
+   "name": "edited",
+   "records": [
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "at_ms": 1765573200000,
+     "audit_id": "aud_0001",
+     "event": "grant",
+     "grant_id": "grant_mod1",
+     "hash": "43951ca5feaf097385a2ef71ef0a64bfdb5fc3e1d9f6b9b35bebd3fd186b3e79",
+     "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "seq": 0
+    },
+    {
+     "actor": {
+      "id": "bonsai-9b",
+      "kind": "model"
+     },
+     "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+     "at_ms": 1765573200010,
+     "audit_id": "aud_0002",
+     "call_id": "call_0001",
+     "event": "proposal",
+     "hash": "969a144807d35bbd7c975609800a0c00990e97594ae8d679052f98e532a0fe82",
+     "prev_hash": "43951ca5feaf097385a2ef71ef0a64bfdb5fc3e1d9f6b9b35bebd3fd186b3e79",
+     "seq": 1,
+     "tool": "discord_ban"
+    },
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "approval_id": "apr_0001",
+     "args_sha256": "22c3d1c5001680cb1e5ad0687da0cbcce67c1d4d6dabf6b6b25c543652767ba2",
+     "at_ms": 1765573205000,
+     "audit_id": "aud_0003",
+     "call_id": "call_0001",
+     "event": "approval",
+     "hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "prev_hash": "969a144807d35bbd7c975609800a0c00990e97594ae8d679052f98e532a0fe82",
+     "seq": 2
+    },
+    {
+     "actor": {
+      "id": "tooluse",
+      "kind": "runtime"
+     },
+     "approval_id": "apr_0001",
+     "at_ms": 1765573206000,
+     "audit_id": "aud_0004",
+     "call_id": "call_0001",
+     "detail": {
+      "effect_status": "applied",
+      "note": "Grüße"
+     },
+     "event": "execute_end",
+     "hash": "899f913c047ed5ab075d8b80aac09f5eaa9b34cb0350cbdaee22dd73702897cb",
+     "prev_hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "seq": 3
+    }
+   ]
+  },
+  {
+   "first_bad": 1,
+   "name": "dropped",
+   "records": [
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "at_ms": 1765573200000,
+     "audit_id": "aud_0001",
+     "event": "grant",
+     "grant_id": "grant_mod1",
+     "hash": "43951ca5feaf097385a2ef71ef0a64bfdb5fc3e1d9f6b9b35bebd3fd186b3e79",
+     "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "seq": 0
+    },
+    {
+     "actor": {
+      "id": "reuben",
+      "kind": "person"
+     },
+     "approval_id": "apr_0001",
+     "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+     "at_ms": 1765573205000,
+     "audit_id": "aud_0003",
+     "call_id": "call_0001",
+     "event": "approval",
+     "hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "prev_hash": "969a144807d35bbd7c975609800a0c00990e97594ae8d679052f98e532a0fe82",
+     "seq": 2
+    },
+    {
+     "actor": {
+      "id": "tooluse",
+      "kind": "runtime"
+     },
+     "approval_id": "apr_0001",
+     "at_ms": 1765573206000,
+     "audit_id": "aud_0004",
+     "call_id": "call_0001",
+     "detail": {
+      "effect_status": "applied",
+      "note": "Grüße"
+     },
+     "event": "execute_end",
+     "hash": "899f913c047ed5ab075d8b80aac09f5eaa9b34cb0350cbdaee22dd73702897cb",
+     "prev_hash": "10dcaec2ea8e6e80b636b2f32459e9f737b4863bd6dd0bfcb9498f9d4ed9f19d",
+     "seq": 3
+    }
+   ]
+  }
+ ],
+ "kind": "audit",
+ "why": "an edited or dropped record is detectable"
+}

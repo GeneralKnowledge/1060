@@ -1,0 +1,10 @@
+{
+ "case": "cancel",
+ "def": "activity.schema.json#/$defs/cancel_response",
+ "valid": false,
+ "value": {
+  "cancelled": true,
+  "state": "running"
+ },
+ "why": "qzjcry serve.py's current answer; needs request_id/result/state_before"
+}

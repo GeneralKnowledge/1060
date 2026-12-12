@@ -1,0 +1,27 @@
+{
+ "case": "valid",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "item_id": "mem_0006",
+  "kind": "preference",
+  "provenance": {
+   "app": "multimodal",
+   "created_at_ms": 1765573200000,
+   "device": "laptop",
+   "method": "explicit",
+   "sources": [
+    {
+     "conversation": "discord:general",
+     "ref": "discord:general:1182",
+     "type": "turn"
+    }
+   ]
+  },
+  "status": "active",
+  "supersedes": "mem_0001",
+  "text": "Answers in British English.",
+  "version": 2
+ },
+ "why": "version 2 names what it replaces"
+}

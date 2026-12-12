@@ -1,0 +1,13 @@
+{
+ "case": "invalid",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": false,
+ "value": {
+  "item_id": "mem_0004",
+  "kind": "fact",
+  "status": "active",
+  "text": "x",
+  "version": 1
+ },
+ "why": "provenance is mandatory"
+}

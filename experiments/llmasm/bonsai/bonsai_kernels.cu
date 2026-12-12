@@ -1183,3 +1183,5 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 #include "multi_kernels.cuh"
 // 27B (PTQ1_0) with MTP in one DeltaNet slot: deferred update of the draft column (thread "Make the 27B practical")
 #include "mtp27_kernels.cuh"
+// 8-bit K/V cache, LOSSY and opt-in (BONSAI_KV=8; thread "Test 8-bit KV cache quality on the 9B")
+#include "kv8_kernels.cuh"

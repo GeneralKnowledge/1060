@@ -152,6 +152,12 @@ struct MaTab {
     __half *kv[MT_MAX];    // K/V of attention layer i: kv + i * 2 * kvl (K) and + kvl (V)
     uint32_t *info[MT_MAX];
     uint32_t *bt[MT_MAX];  // paged K/V (BONSAI_AGENT_PAGED): each column's block table (kv[] unused)
+    // shared-tile attention (BONSAI_AGENT_SHATT, paged only): columns [sc0, sc0 + snc) hold the same pool blocks
+    // for the first sP splits of ATT_S positions, all full for each of them; smin = the column of least position.
+    // k_attn_tps computes those splits for all snc columns in one CTA per (KV head, split); k_attn_tpx skips the
+    // splits s < sk[j] that k_attn_tps already wrote for column j. sP = 0: nothing shared (k_attn_tpx = k_attn_tp).
+    uint32_t sk[MT_MAX];
+    uint32_t sc0, snc, sP, smin;
 };
 
 // the column tokens (each agent's next input) for k_embed_cols
@@ -245,4 +251,34 @@ extern "C" __global__ void FL_LB k_attn_tp(const MaTab *tab, const __half *kc, c
     if (j >= (int)tab->W) return;
     attn_fl<__half, 16, 1>(tab->st[j], q + (size_t)j * H * 256, kc, vc, pml + (size_t)j * H * NS, pacc + (size_t)j * H * NS * 256,
                            H, KV, 1, NS, blockIdx.y % NS, tab->bt[j], blk);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Shared-tile attention for agents on one shared context (BONSAI_AGENT_SHATT=1, paged K/V, opt-in).
+// A decode column of k_attn_tp fills 4 of the 16 query rows of attn_fl<__half, 16> (1 column x 4 query heads
+// per KV head), and every column reads its whole context from the pool even where the block tables of several
+// columns name the same blocks. Here the splits whose blocks the run of columns [sc0, sc0 + snc) share go
+// through attn_fl<__half, 64> (the same template as k_attn_fl64_hp: up to 16 columns x 4 heads = 64 rows), so a
+// shared K / V tile is read once per pass for all of them instead of once per column.
+// Exactness: a split's partials (max, sum, acc) per (column, head) depend only on that row's q, the split's
+// K / V and its fixed position range [s * ATT_S, (s + 1) * ATT_S): split boundaries do not depend on the column
+// or its length, and attn_fl does each row's arithmetic in the same order whatever MR (dot products over the
+// same FL_DK slices and float4 steps, softmax over the same 64-position sub-tiles one warp per row, V
+// accumulation over positions in order). Only full splits are shared (the causal mask is all true there), so the
+// partials written here are meant to be bit-identical to k_attn_tp's, and k_attn_combine_t is unchanged.
+// grid (KV, NS): split s = blockIdx.y; s >= sP returns at once.
+extern "C" __global__ void FL_LB k_attn_tps(const MaTab *tab, const __half *kc, const __half *vc, size_t blk, const float *q,
+        float2 *pml, float *pacc, int H, int KV, int NS) {
+    int s = blockIdx.y, c0 = (int)tab->sc0;
+    if (s >= (int)tab->sP) return;
+    attn_fl<__half, 64, 1>(tab->st[tab->smin], q + (size_t)c0 * H * 256, kc, vc, pml + (size_t)c0 * H * NS,
+                           pacc + (size_t)c0 * H * NS * 256, H, KV, (int)tab->snc, NS, s, tab->bt[c0], blk);
+}
+// k_attn_tp without the splits k_attn_tps wrote: grid (KV, NS * width)
+extern "C" __global__ void FL_LB k_attn_tpx(const MaTab *tab, const __half *kc, const __half *vc, size_t blk, const float *q,
+        float2 *pml, float *pacc, int H, int KV, int NS) {
+    int j = blockIdx.y / NS, s = blockIdx.y % NS;
+    if (j >= (int)tab->W || s < (int)tab->sk[j]) return;
+    attn_fl<__half, 16, 1>(tab->st[j], q + (size_t)j * H * 256, kc, vc, pml + (size_t)j * H * NS, pacc + (size_t)j * H * NS * 256,
+                           H, KV, 1, NS, s, tab->bt[j], blk);
 }

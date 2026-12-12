@@ -110,6 +110,7 @@ def window_stats(R, s0, s1, smi, t0, t1, tokens):
     return {"busy_pct": round(100 * busy / wall, 1) if wall else None, "idle_ready_ms": round(idle), "gap_max_ms": s1["gapmax"],
             "useful_tok_per_busy_s": round(tokens / (busy / 1e3), 1) if busy else None,
             "dec_pass_ms": round(dms / dp, 1) if dp else None, "kv_gb_read": round(kv, 2),
+            "kv_gb_not_reread": round(s1.get("shatt_gb", 0) - s0.get("shatt_gb", 0), 2),   # BONSAI_AGENT_SHATT=1
             "dec_gbs": round(((dp * R.weights_gb) + kv) / (dms / 1e3), 1) if dms else None, **smi.window(t0, t1)}
 
 

@@ -468,8 +468,9 @@ static int ND_ADAPT; static double NDA_EMA = 0.80, NDA_A = 0.125, NDA_T2 = 23.5,
 static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
-static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
-static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < 8) { pr_lbl[pr_n] = lbl; pr_s[pr_n] = s; pr_seg[pr_n][0] = r0; pr_seg[pr_n][1] = sv_n; pr_n++; } }
+#define PR_MAX 16   // profiled segments (decode 3 + prefill 1 + BONSAI_LV verify shapes, lv_bench.h)
+static int pr_seg[PR_MAX][2]; static seg_t pr_s[PR_MAX]; static const char *pr_lbl[PR_MAX]; static int pr_n;
+static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < PR_MAX) { pr_lbl[pr_n] = lbl; pr_s[pr_n] = s; pr_seg[pr_n][0] = r0; pr_seg[pr_n][1] = sv_n; pr_n++; } }
 static volatile u64 *pr_ts; static u64 pr_ts_va; static u32 pr_ts0, pr_tslen;
 static void seg_end(seg_t *s) { s->b = PB.n; }
 static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }

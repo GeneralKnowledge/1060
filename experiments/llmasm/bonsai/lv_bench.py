@@ -198,6 +198,122 @@ def cmd_report(a):
     return 0
 
 
+# ---- verify-pass profile (Track A, 2026-12-12): where the ~29 ms fixed cost of a narrow verify pass goes ----
+PGROUPS = [("attention", re.compile(r"^k_(attn|qk_rope)")), ("deltanet+conv", re.compile(r"^k_(delta|conv|gnorm)")),
+           ("trunk gemm", re.compile(r"^k_(q2g|q2c|ptq1g|ptq1h|q4c|q8c)")), ("prep (act quant/norm)", re.compile(r"^k_prep")),
+           ("head argmax", re.compile(r"^k_amax")), ("other", re.compile(r"."))]
+
+
+def parse_prof(lines):
+    """[prof] lines -> {segment: {"total": us, "kernels": {name: (count, us)}}}"""
+    segs, cur = {}, None
+    for l in lines:
+        m = re.match(r"\[prof\] (.+?): (\d+) launches, ([\d.]+) us on the GPU", l)
+        if m:
+            cur = m[1]; segs[cur] = dict(total=float(m[3]), launches=int(m[2]), kernels={}); continue
+        m = re.match(r"\[prof\]\s+(\S+)\s+x\s*(\d+)\s+([\d.]+) us", l)
+        if m and cur:
+            segs[cur]["kernels"][m[1]] = (int(m[2]), float(m[3]))
+    return segs
+
+
+def groups(kern):
+    g = {k: 0.0 for k, _ in PGROUPS}
+    for name, (_, us) in kern.items():
+        g[next(n for n, rx in PGROUPS if rx.match(name))] += us
+    return g
+
+
+def cmd_prof(a):
+    """PROF after a short prompt (and optionally a long one): per-kernel GPU time of the verify passes of 2 / 5 / 9 / 16
+    columns (16-column GEMM, as B0) and of 2 / 5 columns with the narrow 8-column GEMM, plus the default decode
+    segments for comparison. Writes the raw records (jsonl) and prints a summary."""
+    os.environ["BONSAI_SV_PROFILE"] = "1"
+    import serve
+    meta = serve.gguf_meta(a.model)
+    tok, tmpl = serve.Tokenizer(meta), serve.Template(meta)
+    eng = Engine(a)
+    recs = []
+    want = ["table0"] + ([f"long{a.long}"] if a.long else [])
+    for name, ids in prompts(tok, tmpl, a.long):
+        if name not in want:
+            continue
+        print(f"== {name}: {len(ids)} prompt tokens", flush=True)
+        eng.send(f"SEQ {len(ids)} - " + ",".join(map(str, ids)))
+        eng.until(lambda l: l.startswith("OK") or l.startswith("ERR"))
+        eng.send("GEN G 32 -")
+        eng.until(lambda l: l.startswith("DONE") or l.startswith("ERR"))
+        eng.send("PROF")
+        lines = eng.until(lambda l: l.startswith("OK prof") or l.startswith("ERR"))
+        segs = parse_prof(lines)
+        if not any(k.startswith("lv verify") for k in segs):
+            print("   no lv verify segments in the profile (engine without the hook?)", flush=True)
+        rec = dict(prompt=name, prompt_n=len(ids), segs=segs)
+        recs.append(rec)
+        with open(a.out, "a") as f:
+            f.write(json.dumps(rec) + "\n")
+    eng.send("QUIT")
+    try:
+        eng.p.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        eng.p.kill()
+    return 0
+
+
+def cmd_profreport(a):
+    recs = [json.loads(l) for l in open(a.runs) if l.strip()]
+    out = ["# Verify-pass profile: where the fixed cost of a narrow verify pass goes (Bonsai-9B, GTX 1060)", "",
+           "PROF (GPU timestamps after every launch, medians of 3), segments run back to back from the prompt's state. "
+           "g16 = the 16-column GEMM for every width (what B0 timed); g8 = the narrow 8-column GEMM (k_q2g8). "
+           "GPU time only: host submit/wait is not included (B0's wall-clock c(k) is), so the gap between the two is host overhead.", ""]
+    for r in recs:
+        segs = r["segs"]
+        out.append(f"## {r['prompt']} ({r['prompt_n']} prompt tokens)\n")
+        names = [n for n in segs if n.startswith("lv verify")] + [n for n in segs if n.startswith("decode")]
+        gn = [g for g, _ in PGROUPS]
+        out.append("| segment | launches | GPU ms | " + " | ".join(gn) + " |")
+        out.append("|---" * (len(gn) + 3) + "|")
+        for n in names:
+            g = groups({k: tuple(v) for k, v in segs[n]["kernels"].items()})
+            out.append(f"| {n} | {segs[n]['launches']} | {segs[n]['total'] / 1e3:.2f} | " + " | ".join(f"{g[x] / 1e3:.2f}" for x in gn) + " |")
+        out.append("")
+        # fixed + per-column fit over the g16 shapes
+        pts = []
+        for n in names:
+            m = re.match(r"lv verify (\d+) cols g16", n)
+            if m:
+                pts.append((int(m[1]), groups({k: tuple(v) for k, v in segs[n]["kernels"].items()}), segs[n]["total"]))
+        if len(pts) >= 2:
+            def fit(xs):
+                n = len(xs); mx = sum(x for x, _ in xs) / n; my = sum(y for _, y in xs) / n
+                sxx = sum((x - mx) ** 2 for x, _ in xs) or 1
+                b = sum((x - mx) * (y - my) for x, y in xs) / sxx
+                return my - b * mx, b
+            out.append("Linear fit over the g16 shapes (GPU ms = fixed + per column x columns):\n")
+            out.append("| group | fixed ms | per column ms |\n|---|---|---|")
+            for gname in gn:
+                f0, f1 = fit([(c, g[gname] / 1e3) for c, g, _ in pts])
+                out.append(f"| {gname} | {f0:.2f} | {f1:.3f} |")
+            f0, f1 = fit([(c, t / 1e3) for c, _, t in pts])
+            out.append(f"| **total** | **{f0:.2f}** | **{f1:.3f}** |\n")
+        for c in (2, 5):
+            a16, a8 = segs.get(f"lv verify {c} cols g16"), segs.get(f"lv verify {c} cols g8")
+            if a16 and a8:
+                g16 = groups({k: tuple(v) for k, v in a16["kernels"].items()}); g8 = groups({k: tuple(v) for k, v in a8["kernels"].items()})
+                out.append(f"- {c} columns: g16 {a16['total'] / 1e3:.2f} ms vs g8 {a8['total'] / 1e3:.2f} ms "
+                           f"(trunk gemm {g16['trunk gemm'] / 1e3:.2f} vs {g8['trunk gemm'] / 1e3:.2f}): "
+                           f"the 16-wide tile costs {(a16['total'] - a8['total']) / 1e3:.2f} ms at this width.")
+        top = sorted(segs.get("lv verify 5 cols g16", {}).get("kernels", {}).items(), key=lambda kv: -kv[1][1])[:10]
+        if top:
+            out.append("\nTop kernels, 5-column g16 pass (k = 4):\n")
+            out.append("| kernel | launches | ms |\n|---|---|---|")
+            for k, (cnt, us) in top:
+                out.append(f"| {k} | {cnt} | {us / 1e3:.2f} |")
+        out.append("")
+    print("\n".join(out))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -208,8 +324,13 @@ def main():
     r.add_argument("--gen", type=int, default=96); r.add_argument("--long", type=int, default=8000)
     r.add_argument("--ctx", type=int, default=16384)
     p = sp.add_parser("report"); p.add_argument("runs")
+    q = sp.add_parser("prof")
+    q.add_argument("--model", required=True); q.add_argument("--mtp", required=True)
+    q.add_argument("--out", required=True); q.add_argument("--log", default="/dev/null")
+    q.add_argument("--long", type=int, default=0); q.add_argument("--ctx", type=int, default=16384)
+    q = sp.add_parser("profreport"); q.add_argument("runs")
     a = ap.parse_args()
-    return cmd_run(a) if a.cmd == "run" else cmd_report(a)
+    return {"run": cmd_run, "report": cmd_report, "prof": cmd_prof, "profreport": cmd_profreport}[a.cmd](a)
 
 
 if __name__ == "__main__":

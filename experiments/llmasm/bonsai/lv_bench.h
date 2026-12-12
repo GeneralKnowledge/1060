@@ -51,6 +51,26 @@ static void lv_head(const pf_ctx_t *c, u32 t, u32 off) {   // head GEMM over t c
     params_t p = {0}; P_u64(&p, lv_logits); P_u32(&p, V); P_u64(&p, lv_best + (u64)off * 8 - offsetof(struct State, bestc));
     LA("k_amax_cols", 64, t, 256, 0, &p);
 }
+// Verify-pass profile (BONSAI_SV_PROFILE=1 with BONSAI_LV=1; Track A, 2026-12-12): the PROF command also times the
+// verify passes of 2 / 5 / 9 / 16 columns (k = 1 / 4 / 8 / 15 drafts, 16-column GEMM as B0 measured) and, built only
+// while profiling, the same pass of 2 / 5 columns with the narrow 8-column GEMM (g16 0: k_q2g8, no 16-wide tile), so
+// the ~29 ms fixed cost of a narrow verify pass can be split per kernel and the padded-tile share read off. Timing
+// only: the narrow segments are never used for a result. Without profiling nothing here changes.
+static void lv_rec_hook(const char *k) { sv_rec(k); }   // prefill-builder launches go into the profile list in order
+static void lv_emit_verify(pf_ctx_t *c, u32 t, u32 off, seg_t *s, const char *prof_lbl) {
+    params_t p;
+    int prof = prof_lbl && sv_n >= 0, r0 = sv_n;
+    void (*hook)(const char *) = pf_launch_hook;
+    if (prof) pf_launch_hook = lv_rec_hook;
+    c->hout = lv_h;
+    *s = seg_begin();
+    pf_emit_pass(c, t);
+    lv_head(c, t, off);
+    p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, t); LA("k_pf_advance", 1, 1, 32, 0, &p);
+    seg_end(s);
+    if (prof) { pf_launch_hook = hook; pr_mark(prof_lbl, *s, r0); }
+}
+static seg_t LVN[9];   // profile only: narrow-GEMM verify passes
 static void lv_build(void) {   // called inside build_segments (PB.n past the default segments)
     if (!LV) return;
     pf_ctx_t c = PC; c.g16 = 1; c.r4 = 0;
@@ -59,13 +79,16 @@ static void lv_build(void) {   // called inside build_segments (PB.n past the de
     for (u32 o = 0; o < 3; o++)
         for (u32 t = 1; t <= 16; t++) {
             if (o > 0 && t != 16 && t != 1 && t != 2) continue;
-            c.hout = lv_h;
-            LVH[o][t] = seg_begin();
-            pf_emit_pass(&c, t);
-            lv_head(&c, t, 16 * o);
-            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, t); LA("k_pf_advance", 1, 1, 32, 0, &p);
-            seg_end(&LVH[o][t]); LVH_ok[o][t] = 1;
+            const char *lbl = o ? 0 : t == 2 ? "lv verify 2 cols g16" : t == 5 ? "lv verify 5 cols g16" :
+                              t == 9 ? "lv verify 9 cols g16" : t == 16 ? "lv verify 16 cols g16" : 0;
+            lv_emit_verify(&c, t, 16 * o, &LVH[o][t], lbl);
+            LVH_ok[o][t] = 1;
         }
+    if (sv_n >= 0) {   // narrow-GEMM shapes, profile only
+        pf_ctx_t cn = PC; cn.g16 = 0; cn.r4 = 0;
+        lv_emit_verify(&cn, 2, 0, &LVN[2], "lv verify 2 cols g8");
+        lv_emit_verify(&cn, 5, 0, &LVN[5], "lv verify 5 cols g8");
+    }
     c.hout = 0;
     for (u32 t = 1; t <= 16; t++) {
         LVR[t] = seg_begin();

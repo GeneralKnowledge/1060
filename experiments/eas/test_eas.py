@@ -118,3 +118,15 @@ def test_behaviours_run_and_entity_is_quieter():
     assert rows["entity"]["posts_per_100"] < 10
     assert rows["entity"]["thoughts"] > rows["entity"]["thoughts_spoken"]
     assert rows["entity"]["direct_p50"] < rows["observer"]["direct_p50"]
+
+
+def test_cancel_reason_is_returned():
+    class S:
+        def submit(self, a, now): pass
+        def busy_share(self, now): return 0.0
+        def interactive_waiting(self): return False
+    am = ActivityManager(S())
+    a = Activity("participate", "room", 0, 10, 10, cancel_if=lambda t: "answered_by_person" if t > 5 else None)
+    assert am.check_cancel(a, 1) is None and am.check_cancel(a, 6) == "answered_by_person"
+    b = Activity("consider", "room", 0, 10, 10, cancel_if=lambda t: True)
+    assert am.check_cancel(b, 0) == "cancelled"

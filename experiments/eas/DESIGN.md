@@ -97,7 +97,7 @@ shared-chat thread's social decision engine, which replaces it.
 | `class` | no | per-class telemetry (ATEL split) |
 | `rank`, `deadline_ms` | no | order within a priority; HRRN aging can start from rank |
 | `pausable` | no | leave out of passes while interactive work runs; state stays in place |
-| `cancel` | partly: ASTOP per agent | cancel by handle from the client |
+| `cancel` | partly: ASTOP per agent | cancel by handle from the client; on the EAS side `cancel_if(now) -> reason | None`, checked by `ActivityManager.check_cancel` before a request runs and while it runs |
 | state-aware admission | no | **new requirement from the simulation**: background work must not evict a warm conversation state (section 5) |
 
 ## 5. Scheduler rules the simulation supports

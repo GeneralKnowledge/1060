@@ -142,8 +142,9 @@ class _Adapter:
                 a.on_done(a, t)
 
         def cancel(t, a=a):
-            if a.cancel_if and a.cancel_if(t):
-                e.am.finished(a, t, cancelled=True)
+            why = e.am.check_cancel(a, t)
+            if why:
+                e.am.finished(a, t, cancelled=True, reason=why)
                 return True
             return False
         e._job(now, a.key, a.new_tokens, a.max_tokens, a.prio, a.cls, done, deadline=a.deadline, cancel=cancel,

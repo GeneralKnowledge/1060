@@ -49,7 +49,7 @@ class Activity:
     reason: str = ""            # the trigger, for the log and the dashboard
     target: object = None       # the message / item it is about
     prio: float = None          # override (escalation); default from CLASSES
-    cancel_if: object = None    # callable(now) -> True when the activity has lost its point
+    cancel_if: object = None    # callable(now) -> reason str (or True) when the activity has lost its point, else None
     on_done: object = None      # callable(activity, now)
     meta: dict = field(default_factory=dict)
     id: int = field(default_factory=lambda: next(_ids))
@@ -166,9 +166,20 @@ class ActivityManager:
         self.sched.submit(a, now)
         return True
 
-    def finished(self, a, now, cancelled=False):
+    def check_cancel(self, a, now):
+        """Ask the activity's own cancel condition; returns the reason (str) or None. Callers need no observer types."""
+        if a.cancel_if is None:
+            return None
+        r = a.cancel_if(now)
+        if not r:
+            return None
+        return r if isinstance(r, str) else "cancelled"
+
+    def finished(self, a, now, cancelled=False, reason=None):
         self.live.pop(a.id, None)
         self._count(("cancelled_" if cancelled else "done_") + a.cls)
+        if cancelled:
+            self.log.append((now, "cancel", a.cls, reason or "cancelled"))
         if not cancelled and a.output == "post" and a.cls == "participate":
             self.unprompted_t.append(now)
 

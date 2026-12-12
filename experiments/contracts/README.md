@@ -90,7 +90,7 @@ python3 serve_absent_fields.py --baseline origin/claude/project-thread-gkdu7e --
 | qzjcry `serve.py` | Fixed at 9bdc9d2: cancel shape with `too_late`, `req_` ids, contract field checks; `serve_absent_fields.py` passes in all three modes | scheduler |
 | 7nxflw / PR 31 | JSON requests send `GEN C` where gkdu7e sends `GEN S` (responses identical on the fake engine); identical output on the real model must come from PR 31's own run | tool runtime / PR 31 |
 | PR 38 `activity.py` | Request carries `cancel: "eas:<id>"` (refused), `rank` is a float, `est_*` fields are not contract fields, class names differ from the phone's | EAS |
-| PR 39 tool contracts | 2 of 30 conform. 38 arguments lack a description; `pattern`, `minLength`, `default` and arrays are outside the portable v1 subset (laptop-only until a v1.1 adds them to both runtimes); `recall` has no area; 4 `changes_others` tools use `never` (valid only because they need granted capabilities; moderation removals should be `always`) | tool runtime |
+| PR 39 tool contracts | Fixed at 81a5bfd: audit records, single-use approvals, execution records with `effect_status`, descriptions on every argument, `memory_recall`; 31 of 36 tools portable (5 need arrays or numbers, listed laptop-only; v1.1 candidate). Its `test_contracts.py` passes against these schemas | tool runtime |
 | ekibph `memstore.py` | Items have `refs` and versions but no `method` (explicit/inferred/imported), `confidence`, `extractor`, `app` or `device` | Memory Steward |
 | PR 34 `memory.json` | Explicit "remember that" facts and extracted facts are stored alike | multimodal |
 | ixOS entity-core | Conforms (tests/contracts.rs). The phone has no `discord_*` or dotted capabilities, so those tools don't convert, by design | iPhone entity |

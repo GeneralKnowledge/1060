@@ -17,6 +17,8 @@ Policies (--policy-def name=agents:ENV=V,ENV=V adds more, e.g. the aging schedul
   default  N slots, today's defaults: fused passes + 150 ms prefill budget, FIFO joiner
   wc       N slots, the work-conserving scheduler (BONSAI_AGENT_SCHED=1: ITL target, short/long classes)
   srf      N slots, shortest-remaining-first joiners (BONSAI_AGENT_SRF=2048; starves long prompts)
+  eas      N slots, the scheduling contract (BONSAI_AGENT_POLICY=1): background requests (classes long / research) pause
+           while interactive ones run, prompts in HRRN token-aging order; the request manager serves interactive first
 
 Scenarios (times in model seconds; open = arrivals independent of the engine, closed = a client sends its next request
 when the previous one finished; --window W seconds of arrivals, then up to --drain seconds to finish):
@@ -24,10 +26,11 @@ when the previous one finished; --window W seconds of arrivals, then up to --dra
   S2  two requests together (closed, 2 clients in step; 512 + 256)
   S3  continuous stream of short requests (open, Poisson 0.3/s; 128-512 + 64-192); S3c = closed, --clients clients
   S4  mixed short and long (open, Poisson 0.18/s; 80% 256-512 + 64-128, 20% 2-3K + 256-384); S4c = closed
-  S5  long requests (3 closed clients, 3K + 512) with urgent short ones (open, every ~8 s, 256 + 64)
+  S5  long requests (3 closed clients, 3K + 512; background) with urgent short ones (open, every ~5 s, 256 + 64)
   S6  bursts (every 20 s, 6 requests at once; 256-512 + 128-256)
   S7  shared prefix (open, Poisson 0.35/s; one 2K prefix + 64-256 private + 128; snapshot K at the prefix)
   S8  conversations growing together (closed, --clients conversations; each turn = history + 128-256 + 128 generated)
+  S9  hungry entity: 6 closed background research clients (1-2K + 384) + interactive questions (open, every ~4 s, 128-384 + 96)
 
 Per scenario and policy: aggregate generated tok/s (first arrival -> last finish), useful tokens per GPU-second
 (prompt + generated tokens / GPU busy time), TTFT p50/p95 (arrival -> first token, client queue included), queue
@@ -81,7 +84,9 @@ POLICIES = {
     "default": (None, {}),
     "wc": (None, {"BONSAI_AGENT_SCHED": "1"}),
     "srf": (None, {"BONSAI_AGENT_SRF": "2048"}),
+    "eas": (None, {"BONSAI_AGENT_POLICY": "1"}),
 }
+BG_CLASSES = ("long", "research")   # requests of these classes are sent as background (AGEN ... B); only the eas policy acts on it
 
 
 # ---------------------------------------------------------------- engine
@@ -252,7 +257,7 @@ def make_scenarios(a, rnd, V):
 
     s = Scenario("S5", "long requests + urgent short ones")
     s.clients = [fixed_client("long", 3072, 512) for _ in range(3)]
-    poisson(1 / 8 * a.load, lambda t: s.arrivals.append((t, "urgent", toks(256), 64, 0)))
+    poisson(1 / 5 * a.load, lambda t: s.arrivals.append((t, "urgent", toks(256), 64, 0)))
     out["S5"] = s
 
     s = Scenario("S6", "bursts of 6 every 20 s")
@@ -267,6 +272,11 @@ def make_scenarios(a, rnd, V):
     pre = toks(2048)
     poisson(0.35 * a.load, lambda t: s.arrivals.append((t, "shared", pre + toks(U(64, 256)), 128, 2048)))
     out["S7"] = s
+
+    s = Scenario("S9", "hungry entity: background research + questions")
+    s.clients = [("research", lambda prev, r: (toks(U(1024, 2048)), 384, 0)) for _ in range(6)]
+    poisson(0.25 * a.load, lambda t: s.arrivals.append((t, "question", toks(U(128, 384)), 96, 0)))
+    out["S9"] = s
 
     s = Scenario("S8", f"{C} conversations growing together (closed)")
 
@@ -319,6 +329,8 @@ def run_scenario(E, sc, a, rnd, solo):
         client_next(ci, t0)
 
     def dispatch(now):
+        if a.client_prio:   # the request manager serves interactive requests first (as serve.py --agent-policy)
+            pending.sort(key=lambda r: (r.cls in BG_CLASSES, r.arr))
         while pending:
             free = [s for s in range(E.n) if slots[s] is None and s not in waiting_ok]
             if not free:
@@ -336,7 +348,7 @@ def run_scenario(E, sc, a, rnd, solo):
             slots[s] = r
             k = f" K {r.K}" if r.K else ""
             E.tx(f"ASEQ {s} {len(r.toks)} {','.join(map(str, r.toks))}{k}")
-            E.tx(f"AGEN {s} {r.gen} -")
+            E.tx(f"AGEN {s} {r.gen} -" + (" B" if r.cls in BG_CLASSES else ""))
             waiting_ok.append(s)
 
     deadline_hit = False
@@ -482,6 +494,8 @@ def summarise(sc, reqs, pending, tel, t0, ts, solo, deadline_hit):
     tot = sum(ag.values()) or 1
     m["agent_time_pct"] = {k: r2(100 * v / tot, 1) for k, v in ag.items()}
     m["kvwait_req"] = int(tel.get("kvwait_req", 0))
+    if tel.get("bg_tok", 0) or tel.get("bg_pf_tok", 0):
+        m["class_split"] = {k: tel.get(k) for k in ("fg_tok", "bg_tok", "fg_pf_tok", "bg_pf_tok", "fg_gpu_ms", "bg_gpu_ms")}
     m["reclaimed"] = int(tel.get("reclaimed", 0))
     return m
 
@@ -551,7 +565,7 @@ def main():
     ap.add_argument("--load", type=float, default=1.0, help="multiplies the open-loop arrival rates")
     ap.add_argument("--policies", default="single,fixed,default,wc")
     ap.add_argument("--policy-def", action="append", default=[], help="name=agents:ENV=V,ENV=V (agents empty = --agents)")
-    ap.add_argument("--scenarios", default="S1,S2,S3,S3c,S4,S4c,S5,S6,S7,S8")
+    ap.add_argument("--scenarios", default="S1,S2,S3,S3c,S4,S4c,S5,S6,S7,S8,S9")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
@@ -572,6 +586,7 @@ def main():
         n, env = pol[p]
         n = n or a.agents
         log(f"== policy {p}: {n} slot(s) {env}")
+        a.client_prio = env.get("BONSAI_AGENT_POLICY") == "1"
         try:
             E, env_used = start_engine(a, n, env)
         except EngineDied as x:

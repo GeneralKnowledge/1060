@@ -69,7 +69,7 @@ One 2000-in / 4000-out background task (~75 s alone) while waves of conversation
 `results/pause_resume.md`, 10 seeds).
 
 - **Pausing preserves progress completely**: at 8 slots and 2-4 conversations per wave the task is paused 7-10
-  times and loses nothing; it finishes 1.6-4.4x slower than alone, because people go first.
+  times; pausing itself loses nothing. It finishes 1.6x (2 per wave) to 4.4-7.6x (4 per wave) slower than alone, because people go first.
 - It loses work only when it is **evicted** (no free slot for a person): ~1 eviction, ~2.9K tokens recomputed at
   4 conversations per wave. Spilling the background state to host RAM removes that loss entirely.
 - Overload (8 conversations per wave = 24 conversations on 8 slots): every policy collapses (FIFO TTFT p50 543 s);

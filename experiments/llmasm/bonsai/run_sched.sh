@@ -7,7 +7,7 @@
 # ~30-35 min with the defaults; WINDOW=20 POLICIES=single,default,wc ~18-20 min. Log + results: sched_runs/<time>/
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
-OUT="$HERE/sched_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
+OUT="${OUT:-$HERE/sched_runs/$(date -u +%Y%m%dT%H%MZ)}"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 set -o pipefail
 echo "== run_sched.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null) out $OUT"
@@ -19,9 +19,9 @@ FAKE_TIME_SCALE=0.02 timeout 600 python3 "$HERE/agent_scheduler_bench.py" --mode
 echo "selftest: DONE"; rm -rf "$T"
 . "$HERE/gpu_wait.sh"; gpu_wait
 echo "== 1. build"
-gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
+[ -n "$ENGINE" ] || gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 echo "== 2. agent_scheduler_bench"
 timeout 3600 python3 "$HERE/agent_scheduler_bench.py" --model "$MODEL" --agents "${AGENTS:-8}" --ctx "${CTX:-8192}" --window "${WINDOW:-30}" \
-  --drain "${DRAIN:-45}" --policies "${POLICIES:-single,fixed,default,wc}" ${SCENARIOS:+--scenarios $SCENARIOS} --out "$OUT" ${ARGS:-}
+  --drain "${DRAIN:-45}" --policies "${POLICIES:-single,fixed,default,wc}" ${SCENARIOS:+--scenarios $SCENARIOS} --out "$OUT" ${ENGINE:+--engine "$ENGINE"} ${ARGS:-}
 RC=$?
 echo "RESULT: $([ $RC = 0 ] && echo PASS || echo FAIL) (rc $RC, summary $OUT/SUMMARY.txt)"

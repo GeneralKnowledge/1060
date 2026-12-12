@@ -8,7 +8,7 @@
 # Env: MODEL, WINDOW (30), SCENARIOS (S4,S5,S9). Log + results: sched_runs/<time>-step3/
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
-OUT="$HERE/sched_runs/$(date -u +%Y%m%dT%H%MZ)-step3"; mkdir -p "$OUT"
+OUT="${OUT:-$HERE/sched_runs/$(date -u +%Y%m%dT%H%MZ)-step3}"; mkdir -p "$OUT"
 exec > >(tee "$OUT/run.log") 2>&1
 set -o pipefail
 echo "== run_sched3.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null) out $OUT"
@@ -23,10 +23,10 @@ grep -q "0 differ" "$T/o/SUMMARY.txt" || { echo "RESULT: FAIL (bench self-test)"
 rm -rf "$T"
 . "$HERE/gpu_wait.sh"; gpu_wait
 echo "== 1. build"
-gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
+[ -n "$ENGINE" ] || gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 echo "== 2. spill probe"
-timeout 300 python3 "$HERE/spill_probe.py" --model "$MODEL" --out "$OUT"; RC1=$?
+timeout 300 python3 "$HERE/spill_probe.py" --model "$MODEL" --out "$OUT" ${ENGINE:+--engine "$ENGINE"}; RC1=$?
 echo "== 3. default vs eas"
 timeout 2400 python3 "$HERE/agent_scheduler_bench.py" --model "$MODEL" --agents 8 --ctx 8192 --window "${WINDOW:-30}" --drain 45 \
-  --policies default,eas --scenarios "${SCENARIOS:-S4,S5,S9}" --agemm "1 9" --out "$OUT"; RC2=$?
+  --policies default,eas --scenarios "${SCENARIOS:-S4,S5,S9}" --agemm "1 9" --out "$OUT" ${ENGINE:+--engine "$ENGINE"}; RC2=$?
 echo "RESULT: $([ $RC1 = 0 ] && [ $RC2 = 0 ] && echo PASS || echo FAIL) (spill rc $RC1, bench rc $RC2, summary $OUT/SUMMARY.txt)"

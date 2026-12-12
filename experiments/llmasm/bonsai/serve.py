@@ -775,6 +775,7 @@ class AgentEngine:
         self.conv_gap = {}                  # conversation -> EWMA of the gap between its uses (s)
         self.conv_last = {}
         self.active = {}                    # request_id -> (rq, agent, queue): for POST /v1/cancel
+        self.finished = {}                  # request_id -> final reason (recent ones), for too_late
         self.ready = True
         threading.Thread(target=self._reader, args=(self.proc, self.out, self.replies, self.queues), daemon=True).start()
         log(f"engine ready (throughput mode): {na} agents, context {ctx} each, vocab {v}, prefill pass {pf}")
@@ -848,7 +849,18 @@ class AgentEngine:
         return n * self.args.agent_rebuild_ms * math.exp(-max(0.0, now - self.slot_t[a]) / max(120.0, 3 * gap))
 
     def _best_slot(self, rq, now):
-        """(score, agent) of the free agent this request would take, or None if it may take none now"""
+        """(score, agent) of the free agent this request would take, or None if it may take none now. A request without
+        contract metadata takes the agent the plain rule picks (longest common prefix, then least recently used);
+        interactive requests with metadata: longest common prefix, then the cheapest state to lose, then LRU;
+        background: the lowest (cost of the state lost - prefill saved) among states it may displace."""
+        if not rq.background:
+            if not self.free:
+                return None
+            if not rq.has_meta:
+                a = max(self.free, key=lambda a: (self._lcp(a, rq.prompt), -self.used[a]))
+            else:
+                a = min(self.free, key=lambda a: (-self._lcp(a, rq.prompt), self.evict_cost_ms(a, now), self.used[a]))
+            return (0.0, a)
         best = None
         aged = rq.background and now - rq.t_arrive >= self.args.agent_bg_max_wait_s   # starvation bound
         for a in self.free:
@@ -921,20 +933,30 @@ class AgentEngine:
             return a, q
 
     def cancel(self, request_id):
-        """POST /v1/cancel: a waiting request leaves the queue; a running one is stopped by its own handler thread
-        (a CANCEL line in its agent's queue), so a late cancel can never stop the agent's next request"""
+        """POST /v1/cancel (activity/1.0): a waiting request leaves the queue (completed); a running one is stopped by its
+        own handler thread at the next pass (accepted: a CANCEL line in its agent's queue, so a late cancel can never stop
+        the agent's next request); a finished one is too_late (with its final reason); else unknown."""
+        out = {"request_id": request_id}
         with self.cv:
             for r in self.wq:
                 if r.request_id == request_id:
                     r.cancelled = True
                     self.cv.notify_all()
-                    return "waiting"
+                    return dict(out, result="completed", state_before="waiting")
             e = self.active.get(request_id)
             if e:
                 e[0].cancelled = True
                 e[2].put("CANCEL")
-                return "running"
-        return None
+                return dict(out, result="accepted", state_before="running")
+            if request_id in self.finished:
+                return dict(out, result="too_late", state_before="finished", final_reason=self.finished[request_id])
+        return dict(out, result="unknown", state_before=None)
+
+    def note_finished(self, rq, reason):   # remembered (last 4096) so a late cancel answers too_late
+        with self.cv:
+            self.finished[rq.request_id] = reason
+            while len(self.finished) > 4096:
+                self.finished.pop(next(iter(self.finished)))
 
     def acquire(self, prompt, rq=None):
         """A free agent for this prompt (waits while all are busy): the one whose last conversation the prompt
@@ -1032,6 +1054,11 @@ def pick_sampled(cands, temp, top_k, top_p, min_p, rng):
     return cands[-1][0]
 
 
+ACTIVITY_FIELDS = ("priority", "class", "rank", "deadline_ms", "pausable", "conversation", "request_id", "keep", "activity_id")
+ACTIVITY_CLASSES = ("direct", "participate", "mention", "consider", "moderation", "community", "understand", "initiative",
+                    "consolidate", "research", "tool")   # common/1.0 activity_class
+
+
 class Request:
     def __init__(self, body, srv):
         self.srv = srv
@@ -1065,12 +1092,22 @@ class Request:
         # scheduling contract (throughput mode with --agent-policy; ignored otherwise): priority interactive|background,
         # class (label, reported only), rank (lower first), deadline_ms (from arrival), pausable, conversation (id for
         # state-aware slot choice), keep (protect the agent's state afterwards), request_id (handle for POST /v1/cancel)
+        # (activity/1.0 of experiments/contracts on the integration line: field rules checked here, absent fields = the
+        # behaviour without --agent-policy)
+        if "cancel" in body:
+            raise ValueError("cancel is not a request field: cancel with POST /v1/cancel {request_id}")
+        self.has_meta = any(k in body for k in ACTIVITY_FIELDS)
         pr = str(body.get("priority") or "interactive").lower()
         if pr not in ("interactive", "background"):
             raise ValueError("priority: interactive or background")
         self.background = pr == "background"
         self.klass = str(body.get("class") or "")
-        self.rank = max(0, int(body.get("rank") or 0))
+        if self.klass and self.klass not in ACTIVITY_CLASSES:
+            raise ValueError("class: one of " + ", ".join(ACTIVITY_CLASSES))
+        rk = body.get("rank")
+        if rk is not None and (isinstance(rk, bool) or not isinstance(rk, int) or not 0 <= rk <= 9):
+            raise ValueError("rank: an integer 0..9")
+        self.rank = rk or 0
         dl = body.get("deadline_ms")
         self.deadline_ms = float(dl) if dl is not None and float(dl) > 0 else 0.0
         self.pausable = body.get("pausable", True) is not False
@@ -1079,7 +1116,10 @@ class Request:
         # a finished one-shot background job's state costs nothing to lose
         kp = body.get("keep")
         self.keep = bool(kp) if kp is not None else (self.conversation is not None or not self.background)
-        self.request_id = str(body.get("request_id") or "req-%x" % random.getrandbits(48))
+        rid = body.get("request_id")
+        if rid is not None and not (isinstance(rid, str) and re.fullmatch(r"req_[A-Za-z0-9_-]{4,80}", rid)):
+            raise ValueError("request_id: req_ followed by 4-80 of [A-Za-z0-9_-]")
+        self.request_id = rid or "req_%012x" % random.getrandbits(48)
         self.cancelled = False
         self.t_arrive = time.time()
         # thinking: the template's generation prompt may leave a <think> block open
@@ -1297,6 +1337,8 @@ class Server:
                 except Exception:   # noqa: BLE001
                     pass
             eng.release(a, q, rq)
+            if getattr(self.args, "agent_policy", False):
+                eng.note_finished(rq, D.reason if D.finished else ereason)
         D.end(ereason)
         wall = (time.time() - t0) * 1e3
         content, reasoning, reason, n_out = D.result()
@@ -1466,9 +1508,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/apply-template"):
                 kw = dict(body.get("chat_template_kwargs") or {})
                 return self._json(200, {"prompt": S.template.render(body.get("messages", []), add_generation_prompt=True, **kw)})
-            if self.path.startswith("/v1/cancel"):   # scheduling contract: cancel a request by its request_id
-                where = S.engine.cancel(str(body.get("request_id", ""))) if S.args.agents else None
-                return self._json(200 if where else 404, {"cancelled": bool(where), "state": where})
+            if self.path.startswith("/v1/cancel"):   # activity/1.0: cancel a request by its request_id
+                rid = str(body.get("request_id", ""))
+                r = S.engine.cancel(rid) if S.args.agents and getattr(S.args, "agent_policy", False) else \
+                    {"request_id": rid, "result": "unknown", "state_before": None}
+                return self._json(200, r)
             if self.path.startswith("/v1/chat/completions") or self.path.startswith("/chat/completions"):
                 return self.chat(S, body)
         except (ValueError, KeyError, TypeError) as e:
@@ -1476,7 +1520,7 @@ class Handler(BaseHTTPRequestHandler):
         except Overloaded as e:
             return self._json(503, {"error": {"message": str(e), "type": "server_busy"}})
         except Cancelled as e:
-            return self._json(409, {"error": {"message": f"request {e} cancelled while waiting for an agent", "type": "cancelled"}})
+            return self._json(409, {"error": {"message": f"request {e} cancelled while waiting for an agent", "type": "cancelled", "request_id": str(e)}})
         except EngineError as e:
             self._json(500, {"error": {"message": f"engine error: {e}"}})
             S.engine_failed(e)
@@ -1493,6 +1537,8 @@ class Handler(BaseHTTPRequestHandler):
             msg = {"role": "assistant", "content": content}
             if reasoning is not None:
                 msg["reasoning_content"] = reasoning
+            if getattr(S.args, "agent_policy", False):
+                base["request_id"] = rq.request_id   # activity/1.0: always echoed
             return self._json(200, dict(base, object="chat.completion",
                                         choices=[{"index": 0, "message": msg, "finish_reason": reason}],
                                         usage={"prompt_tokens": pn, "completion_tokens": gn, "total_tokens": pn + gn},

@@ -171,3 +171,11 @@ speaker test is `run_resident_9b.sh` on the laptop.
 - Persistence across restarts for memory and rooms. Only the identity is saved now.
 - Several rooms in one conversation, and Twitch.
 - Model-written summaries of long conversations.
+- **Phrase bank for everyday speech.** This is the user's idea, generalised from the chess skill's `lines.py` in
+  PR #39. For frequent moments such as welcomes, welcome-backs, room announcements, acknowledgements and "don't
+  do X" asides, it would keep a bank of pre-written lines with slots. The resident picks a line, varied by
+  weighted random choice and tracked against what it said recently. The 9B adds a little flair when the GPU is
+  free, or the line goes out as it is when the reply needs to be fast. A guard rejects near-repeats, which the
+  same check as the `repeat` stale reason can do. Over time the resident writes new lines into the bank during
+  background reflection, and lines that people engage with are weighted up. The result should be fast replies
+  that don't sound canned and grow with the community.

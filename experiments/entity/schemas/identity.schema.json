@@ -1,0 +1,156 @@
+{
+  "$id": "identity.schema.json",
+  "title": "identity/0.1 (DRAFT): the entity's persistent identity and personality, as versioned records with provenance",
+  "description": "Draft for IDENTITY_SPEC.md section 10. Not in VERSIONS.json until a Python reference and Rust conformance exist. Provenance is memory/1.0's shape. Rate limits, thresholds, evidence existence, scope, locks and the single-source cap are reference-code rules, not schema rules.",
+  "$defs": {
+    "identity_id": {"type": "string", "pattern": "^idn_[A-Za-z0-9_-]{4,80}$", "description": "One identity item version."},
+    "change_id": {"type": "string", "pattern": "^chg_[A-Za-z0-9_-]{4,80}$", "description": "One proposed change and its outcome."},
+    "layer": {"enum": ["core", "value", "temperament", "style", "interest", "opinion", "belief", "question", "goal", "preference", "relationship", "self_story"]},
+    "owner_layer": {"enum": ["core", "value"]},
+    "entity_layer": {"enum": ["temperament", "style", "interest", "opinion", "belief", "question", "goal", "preference", "relationship", "self_story"]},
+    "key": {"type": "string", "minLength": 1, "maxLength": 200},
+    "evidence": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/item_id"},
+      "description": "memory/1.0 item ids (usually kind episode) that justify this version"},
+    "unit": {"type": "number", "minimum": 0, "maximum": 1},
+    "temperament_value": {
+      "type": "object", "additionalProperties": false,
+      "required": ["current", "set_point", "lo", "hi", "low", "high"],
+      "properties": {
+        "current": {"$ref": "#/$defs/unit"}, "set_point": {"$ref": "#/$defs/unit"},
+        "lo": {"$ref": "#/$defs/unit"}, "hi": {"$ref": "#/$defs/unit"},
+        "low": {"type": "string", "minLength": 1, "maxLength": 120, "description": "descriptor the compiler uses at the low band"},
+        "high": {"type": "string", "minLength": 1, "maxLength": 120}
+      }
+    },
+    "interest_value": {
+      "type": "object", "additionalProperties": false, "required": ["strength", "status", "why"],
+      "properties": {
+        "strength": {"$ref": "#/$defs/unit"},
+        "status": {"enum": ["budding", "active", "fading", "dormant"]},
+        "why": {"type": "string", "minLength": 1, "maxLength": 300, "description": "how it got into this, in its own words, grounded in the evidence"},
+        "last_engaged_ms": {"$ref": "common.schema.json#/$defs/time_ms"}
+      }
+    },
+    "opinion_value": {
+      "type": "object", "additionalProperties": false, "required": ["stance", "reasons", "confidence"],
+      "properties": {
+        "stance": {"type": "string", "minLength": 1, "maxLength": 400},
+        "reasons": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+        "confidence": {"$ref": "#/$defs/unit"}
+      }
+    },
+    "belief_value": {
+      "type": "object", "additionalProperties": false, "required": ["proposition", "confidence", "supporting"],
+      "properties": {
+        "proposition": {"type": "string", "minLength": 1, "maxLength": 400, "description": "what it holds, in its own words"},
+        "confidence": {"$ref": "#/$defs/unit"},
+        "supporting": {"type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/item_id"},
+          "description": "memory items of kind claim (attributed) or episode that support it"},
+        "contradicting": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/item_id"}}
+      }
+    },
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "required": ["item_id", "layer", "key", "value", "version", "status", "locked", "provenance"],
+      "properties": {
+        "contract": {"const": "identity/0.1"},
+        "item_id": {"$ref": "#/$defs/identity_id"},
+        "layer": {"$ref": "#/$defs/layer"},
+        "key": {"$ref": "#/$defs/key"},
+        "value": {"type": ["string", "number", "object", "array"]},
+        "scope": {"type": "string", "minLength": 1, "maxLength": 128, "description": "relationship and episode-derived items: where it was learned (app:room, dm, phone)"},
+        "version": {"type": "integer", "minimum": 1},
+        "status": {"enum": ["active", "superseded", "retracted"]},
+        "supersedes": {"$ref": "#/$defs/identity_id"},
+        "superseded_by": {"$ref": "#/$defs/identity_id"},
+        "locked": {"type": "boolean", "description": "owner lock: the runtime rejects every proposal on a locked item"},
+        "provenance": {"$ref": "memory.schema.json#/$defs/provenance"},
+        "evidence": {"$ref": "#/$defs/evidence"},
+        "change_id": {"$ref": "#/$defs/change_id"}
+      },
+      "allOf": [
+        {"anyOf": [
+          {"properties": {"layer": {"$ref": "#/$defs/owner_layer"}, "provenance": {"properties": {"method": {"const": "explicit"}}}}},
+          {"properties": {"layer": {"$ref": "#/$defs/entity_layer"}}}
+        ]},
+        {"anyOf": [
+          {"properties": {"layer": {"const": "temperament"}, "value": {"$ref": "#/$defs/temperament_value"}}},
+          {"properties": {"layer": {"const": "interest"}, "value": {"$ref": "#/$defs/interest_value"}}},
+          {"properties": {"layer": {"const": "opinion"}, "value": {"$ref": "#/$defs/opinion_value"}}},
+          {"properties": {"layer": {"const": "belief"}, "value": {"$ref": "#/$defs/belief_value"}}},
+          {"properties": {"layer": {"enum": ["core", "value", "style", "question", "goal", "preference", "relationship", "self_story"]}}}
+        ]},
+        {"anyOf": [
+          {"properties": {"provenance": {"properties": {"method": {"const": "inferred"}}}}, "required": ["evidence"]},
+          {"properties": {"provenance": {"properties": {"method": {"enum": ["explicit", "imported"]}}}}}
+        ]},
+        {"oneOf": [
+          {"properties": {"status": {"const": "superseded"}}, "required": ["superseded_by"]},
+          {"properties": {"status": {"enum": ["active", "retracted"]}}, "not": {"required": ["superseded_by"]}}
+        ]},
+        {"oneOf": [
+          {"properties": {"version": {"const": 1}}, "not": {"required": ["supersedes"]}},
+          {"properties": {"version": {"minimum": 2}}, "required": ["supersedes"]}
+        ]}
+      ]
+    },
+    "change": {
+      "type": "object", "additionalProperties": false,
+      "required": ["change_id", "layer", "key", "op", "proposer", "proposed_at_ms", "why", "outcome"],
+      "properties": {
+        "contract": {"const": "identity/0.1"},
+        "change_id": {"$ref": "#/$defs/change_id"},
+        "layer": {"$ref": "#/$defs/layer"},
+        "key": {"$ref": "#/$defs/key"},
+        "op": {"enum": ["create", "strengthen", "weaken", "revise", "set", "retire", "lock", "unlock", "revert", "reset"]},
+        "delta": {"type": "number", "minimum": -1, "maximum": 1},
+        "proposed_value": {"type": ["string", "number", "object", "array"]},
+        "proposer": {"$ref": "common.schema.json#/$defs/actor"},
+        "extractor": {"type": "string", "minLength": 1, "maxLength": 128},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "proposed_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "why": {"type": "string", "minLength": 1, "maxLength": 500},
+        "evidence": {"$ref": "#/$defs/evidence"},
+        "confidence": {"$ref": "#/$defs/unit"},
+        "outcome": {"enum": ["applied", "clipped", "held", "rejected"]},
+        "outcome_reason": {"type": "string", "minLength": 1, "maxLength": 300,
+          "description": "which rule clipped, held or rejected it (rate_limit, threshold, single_source, locked, owner_layer, bounds, refused_subject, value_conflict, missing_evidence)"},
+        "applied_delta": {"type": "number", "minimum": -1, "maximum": 1},
+        "result_item_id": {"$ref": "#/$defs/identity_id"},
+        "audit_id": {"$ref": "common.schema.json#/$defs/audit_id"}
+      },
+      "allOf": [
+        {"anyOf": [
+          {"properties": {"proposer": {"properties": {"kind": {"const": "model"}}}},
+           "required": ["evidence", "confidence", "extractor"]},
+          {"properties": {"proposer": {"properties": {"kind": {"enum": ["person", "runtime", "scheduler"]}}}}}
+        ]},
+        {"anyOf": [
+          {"properties": {"layer": {"$ref": "#/$defs/owner_layer"}, "proposer": {"properties": {"kind": {"const": "person"}}}}},
+          {"properties": {"layer": {"$ref": "#/$defs/owner_layer"}, "outcome": {"const": "rejected"}}},
+          {"properties": {"layer": {"$ref": "#/$defs/entity_layer"}}}
+        ]},
+        {"oneOf": [
+          {"properties": {"outcome": {"enum": ["applied", "clipped"]}}, "required": ["result_item_id"]},
+          {"properties": {"outcome": {"enum": ["held", "rejected"]}}, "required": ["outcome_reason"], "not": {"required": ["result_item_id"]}}
+        ]},
+        {"anyOf": [
+          {"properties": {"outcome": {"const": "clipped"}}, "required": ["outcome_reason", "applied_delta"]},
+          {"properties": {"outcome": {"enum": ["applied", "held", "rejected"]}}}
+        ]}
+      ]
+    },
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "entity_id", "version", "taken_at_ms", "items"],
+      "properties": {
+        "contract": {"const": "identity/0.1"},
+        "entity_id": {"type": "string", "pattern": "^ent_[A-Za-z0-9_-]{4,80}$"},
+        "version": {"type": "integer", "minimum": 1, "description": "store version: increments on every applied change"},
+        "taken_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "seed_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}}
+      }
+    }
+  }
+}

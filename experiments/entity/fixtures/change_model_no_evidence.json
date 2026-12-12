@@ -1,0 +1,24 @@
+{
+ "case": "invalid",
+ "def": "identity.schema.json#/$defs/change",
+ "valid": false,
+ "value": {
+  "activity_id": "act_eas_901",
+  "audit_id": "aud_e_0007",
+  "change_id": "chg_0013",
+  "confidence": 0.7,
+  "extractor": "bonsai-9b/reflect-v0",
+  "key": "pascal gpu kernels",
+  "layer": "interest",
+  "op": "create",
+  "outcome": "applied",
+  "proposed_at_ms": 1766098400000,
+  "proposer": {
+   "id": "bonsai-9b",
+   "kind": "model"
+  },
+  "result_item_id": "idn_int_pascal_v1",
+  "why": "Three episodes on two days with four people about 1060 mat-vec speed; it engaged each time."
+ },
+ "why": "a model's proposal must cite episodes"
+}

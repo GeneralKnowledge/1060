@@ -1,0 +1,22 @@
+{
+ "case": "valid",
+ "def": "identity.schema.json#/$defs/change",
+ "valid": true,
+ "value": {
+  "audit_id": "aud_e_0007",
+  "change_id": "chg_0010",
+  "key": "name",
+  "layer": "core",
+  "op": "set",
+  "outcome": "applied",
+  "proposed_at_ms": 1766098400000,
+  "proposed_value": "Pip",
+  "proposer": {
+   "id": "owner",
+   "kind": "person"
+  },
+  "result_item_id": "idn_name_v2",
+  "why": "owner named it"
+ },
+ "why": "only a person changes core"
+}

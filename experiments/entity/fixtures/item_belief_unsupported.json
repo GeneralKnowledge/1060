@@ -1,0 +1,40 @@
+{
+ "case": "invalid",
+ "def": "identity.schema.json#/$defs/item",
+ "valid": false,
+ "value": {
+  "evidence": [
+   "mem_ep_0412"
+  ],
+  "item_id": "idn_bel_x_v1",
+  "key": "x",
+  "layer": "belief",
+  "locked": false,
+  "provenance": {
+   "app": "entity",
+   "confidence": 0.6,
+   "created_at_ms": 1766098400000,
+   "device": "laptop",
+   "extractor": "bonsai-9b/reflect-v0",
+   "method": "inferred",
+   "sources": [
+    {
+     "ref": "mem_ep_0412",
+     "type": "item"
+    },
+    {
+     "ref": "mem_ep_0418",
+     "type": "item"
+    }
+   ]
+  },
+  "status": "active",
+  "value": {
+   "confidence": 0.9,
+   "proposition": "X is true.",
+   "supporting": []
+  },
+  "version": 1
+ },
+ "why": "reading isn't believing: a belief needs at least one supporting claim or episode"
+}

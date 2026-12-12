@@ -1,0 +1,46 @@
+{
+ "case": "valid",
+ "def": "identity.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "evidence": [
+   "mem_claim_0101",
+   "mem_claim_0102"
+  ],
+  "item_id": "idn_bel_hoax_v1",
+  "key": "1060 driver hoax",
+  "layer": "belief",
+  "locked": false,
+  "provenance": {
+   "app": "entity",
+   "confidence": 0.6,
+   "created_at_ms": 1766098400000,
+   "device": "laptop",
+   "extractor": "bonsai-9b/reflect-v0",
+   "method": "inferred",
+   "sources": [
+    {
+     "ref": "mem_ep_0412",
+     "type": "item"
+    },
+    {
+     "ref": "mem_ep_0418",
+     "type": "item"
+    }
+   ]
+  },
+  "status": "active",
+  "value": {
+   "confidence": 0.6,
+   "contradicting": [
+    "mem_claim_0101"
+   ],
+   "proposition": "The 'driver 580 doubles 1060 speed' story is probably false.",
+   "supporting": [
+    "mem_claim_0102"
+   ]
+  },
+  "version": 1
+ },
+ "why": "a belief cites attributed claims for and against"
+}

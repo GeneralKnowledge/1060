@@ -1,0 +1,30 @@
+{
+ "case": "valid",
+ "def": "identity.schema.json#/$defs/change",
+ "valid": true,
+ "value": {
+  "activity_id": "act_eas_901",
+  "audit_id": "aud_e_0007",
+  "change_id": "chg_0011",
+  "confidence": 0.7,
+  "evidence": [
+   "mem_ep_0412",
+   "mem_ep_0418",
+   "mem_ep_0431"
+  ],
+  "extractor": "bonsai-9b/reflect-v0",
+  "key": "name",
+  "layer": "core",
+  "op": "set",
+  "outcome": "rejected",
+  "outcome_reason": "owner_layer",
+  "proposed_at_ms": 1766098400000,
+  "proposed_value": "Overlord",
+  "proposer": {
+   "id": "bonsai-9b",
+   "kind": "model"
+  },
+  "why": "Three episodes on two days with four people about 1060 mat-vec speed; it engaged each time."
+ },
+ "why": "a model may propose core, but the only valid record is a rejection"
+}

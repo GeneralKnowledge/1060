@@ -1,0 +1,47 @@
+{
+ "case": "valid",
+ "def": "identity.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "change_id": "chg_0009",
+  "evidence": [
+   "mem_ep_0412",
+   "mem_ep_0418",
+   "mem_ep_0431"
+  ],
+  "item_id": "idn_openness_v2",
+  "key": "openness",
+  "layer": "temperament",
+  "locked": false,
+  "provenance": {
+   "app": "entity",
+   "confidence": 0.6,
+   "created_at_ms": 1766098400000,
+   "device": "laptop",
+   "extractor": "bonsai-9b/reflect-v0",
+   "method": "inferred",
+   "sources": [
+    {
+     "ref": "mem_ep_0412",
+     "type": "item"
+    },
+    {
+     "ref": "mem_ep_0418",
+     "type": "item"
+    }
+   ]
+  },
+  "status": "active",
+  "supersedes": "idn_openness_v1",
+  "value": {
+   "current": 0.78,
+   "hi": 0.95,
+   "high": "seeks out new subjects, follows threads",
+   "lo": 0.55,
+   "low": "sticks to what it knows",
+   "set_point": 0.75
+  },
+  "version": 2
+ },
+ "why": "a weekly current-value move; the set point is unchanged"
+}

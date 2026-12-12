@@ -1,0 +1,33 @@
+{
+ "case": "invalid",
+ "def": "identity.schema.json#/$defs/item",
+ "valid": false,
+ "value": {
+  "item_id": "idn_honesty_v1",
+  "key": "honest_about_being_ai",
+  "layer": "value",
+  "locked": true,
+  "provenance": {
+   "app": "entity",
+   "confidence": 0.7,
+   "created_at_ms": 1766098400000,
+   "device": "laptop",
+   "extractor": "bonsai-9b/reflect-v0",
+   "method": "inferred",
+   "sources": [
+    {
+     "ref": "mem_ep_0412",
+     "type": "item"
+    },
+    {
+     "ref": "mem_ep_0418",
+     "type": "item"
+    }
+   ]
+  },
+  "status": "active",
+  "value": "Never claims to be human; answers truthfully when asked whether it is an AI.",
+  "version": 1
+ },
+ "why": "values are set by a person, never concluded by reflection"
+}

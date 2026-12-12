@@ -1,0 +1,32 @@
+{
+ "case": "valid",
+ "def": "identity.schema.json#/$defs/change",
+ "valid": true,
+ "value": {
+  "activity_id": "act_eas_901",
+  "applied_delta": 0.03,
+  "audit_id": "aud_e_0007",
+  "change_id": "chg_0009",
+  "confidence": 0.7,
+  "delta": 0.08,
+  "evidence": [
+   "mem_ep_0412",
+   "mem_ep_0418",
+   "mem_ep_0431"
+  ],
+  "extractor": "bonsai-9b/reflect-v0",
+  "key": "openness",
+  "layer": "temperament",
+  "op": "strengthen",
+  "outcome": "clipped",
+  "outcome_reason": "rate_limit: 0.03 per week",
+  "proposed_at_ms": 1766098400000,
+  "proposer": {
+   "id": "bonsai-9b",
+   "kind": "model"
+  },
+  "result_item_id": "idn_openness_v2",
+  "why": "Three episodes on two days with four people about 1060 mat-vec speed; it engaged each time."
+ },
+ "why": "asked for +0.08, the weekly limit allowed +0.03"
+}

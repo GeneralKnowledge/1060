@@ -1543,6 +1543,10 @@ class Handler(BaseHTTPRequestHandler):
                                         choices=[{"index": 0, "message": msg, "finish_reason": reason}],
                                         usage={"prompt_tokens": pn, "completion_tokens": gn, "total_tokens": pn + gn},
                                         timings=tm))
+        # refuse what can be refused before the 200 + event-stream header: after it, a 400 can't be sent
+        if len(rq.prompt) + 8 > S.engine.ctx:
+            what = "the context per agent is %d (--agent-ctx)" % S.engine.ctx if S.args.agents else "the context is %d" % S.engine.ctx
+            raise ValueError(f"prompt is {len(rq.prompt)} tokens; {what}")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -1565,6 +1569,12 @@ class Handler(BaseHTTPRequestHandler):
         except EngineError as e:
             chunk({}, "error", {"error": {"message": str(e)}})
             S.engine_failed(e)
+        except (ValueError, KeyError, TypeError, Overloaded, Cancelled) as e:   # headers already sent: end the stream with an error
+            kind = {Overloaded: "server_busy", Cancelled: "cancelled"}.get(type(e), "invalid_request_error")
+            err = {"message": str(e), "type": kind}
+            if isinstance(e, Cancelled):
+                err["request_id"] = str(e)
+            chunk({}, "error", {"error": err})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 

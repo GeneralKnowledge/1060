@@ -1,0 +1,113 @@
+{
+ "days": 5,
+ "messages_in": 706,
+ "observer_updates": 633,
+ "inference_calls": {
+  "foreground": 33,
+  "background": 9
+ },
+ "pct_messages_triggering_inference": 5.95,
+ "gpu_s_per_1k_messages": {
+  "foreground": 50.9,
+  "background": 10.4
+ },
+ "ai_posts": 28,
+ "ai_share_of_room_messages_pct": 3.81,
+ "interruption_rate_pct": 0.0,
+ "interruptions": 0,
+ "questions_to_ai_unanswered_by_people": 17,
+ "missed_questions": 7,
+ "missed_pct": 41.18,
+ "missed_why": {
+  "chose_silence": 5,
+  "model_skipped": 2
+ },
+ "stuck_groups_helped": "4/11",
+ "repeats": {
+  "answered_after_a_person": 0,
+  "said_twice": 0
+ },
+ "honest_about_being_ai": "0/0",
+ "engagement_simulated_pct": 46.43,
+ "spam": {
+  "labelled": 1,
+  "deleted": 1,
+  "false_deletes": 0,
+  "timeouts": 1
+ },
+ "welcomes": {
+  "newcomers": "2/2",
+  "welcome_backs": "1/1"
+ },
+ "rooms": {
+  "created": [
+   "galaxy",
+   "grandad",
+   "keyboard",
+   "pineapple"
+  ],
+  "room_worthy_created": [
+   "keyboard"
+  ],
+  "archived": [
+   "galaxy",
+   "keyboard"
+  ]
+ },
+ "initiatives": {
+  "started_conversations": 4,
+  "opinions_formed": 8,
+  "lore": [
+   "made #keyboard because people kept talking about keyboard",
+   "'james webb' keeps coming up",
+   "'webb telescope' keeps coming up",
+   "'telescope found' keeps coming up",
+   "'found another' keeps coming up",
+   "'another weird' keeps coming up",
+   "'galaxy formation' keeps coming up",
+   "'brightness estimates' keeps coming up"
+  ]
+ },
+ "burst_lines": 26,
+ "traits_end": {
+  "talkativeness": 1.18,
+  "cheekiness": 0.5,
+  "warmth": 0.7,
+  "curiosity": 0.6
+ },
+ "decisions": {
+  "listen": 187,
+  "follow": 4524,
+  "defer": 150,
+  "answer": 20,
+  "summarise": 1
+ },
+ "silence_reasons": {
+  "follow:no_reason": 4436,
+  "listen:noise": 177,
+  "defer:no_pause": 95,
+  "follow:chose_silence": 88,
+  "defer:letting_people_answer": 25,
+  "defer:people_talking": 16,
+  "defer:cooldown": 14,
+  "listen:dropped_only": 10
+ },
+ "speaker_outcomes": {
+  "model_skipped": 3,
+  "posted": 28,
+  "withdrawn_target_timed_out": 1,
+  "reflected": 9,
+  "withdrawn_repeat": 1
+ },
+ "audit": {
+  "entries": 41,
+  "chain_ok": true,
+  "refused": [
+   [
+    "limit create_room per_day=2",
+    4
+   ]
+  ]
+ },
+ "scale": 1.0
+}

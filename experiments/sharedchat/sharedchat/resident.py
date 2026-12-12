@@ -1,0 +1,500 @@
+"""The digital resident: identity, memory, agency, social awareness, autonomy, on top of the room machinery.
+
+Per room (RoomMind): intake -> observer -> decision engine (cheap, every burst). Across rooms (Resident):
+  identity     traits + interests + opinions; nudged by what happens to its own messages (engagement, being told
+               off, laughter), within bounds and at most a small step per day, saved between runs
+  memory       people (first/last seen, interests, nickname), lore (running jokes, events, rooms it made), pointing
+               back at original message ids; the raw archive stays in each room's intake (Memory Steward later)
+  agency       initiatives: welcome / welcome back, create a room on cross-session momentum, archive dead rooms,
+               start a conversation from something it thought about, moderate spam
+  autonomy     a tick loop with a daily rhythm (awake / quiet evening / asleep) and a background job queue
+               (reflection that forms opinions) that runs only when the speaker is idle, at lowest priority
+Governance sits underneath every action (governance.py). The speaker is the only model call.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
+
+from .core import AI_NAME, Event, Message, is_low_info, jaccard, keywords
+from .decision import Decision, DecisionEngine, Opportunity, Policy
+from .governance import Governor
+from .intake import Intake
+from .observer import Observer
+from .platform import Action, PEvent
+from .speaker import STYLE, TASK
+
+TOLD_OFF = re.compile(r"\b(shut up|stop talking|nobody asked|go away|be quiet|too much|spam(ming)? us)\b.*\b(ai|bot)\b|"
+                      r"\b(ai|bot)\b.*\b(shut up|stop talking|nobody asked|go away|be quiet|too much)\b", re.I)
+LAUGH = re.compile(r"\b(lol|lmao|haha+|rofl|good one|nice one|😂|🤣)\b", re.I)
+BOILERPLATE = re.compile(r"(assist you|let me know if|how can i help|i'm not sure how to help|as an ai language model)", re.I)
+WHAT_ARE_YOU = re.compile(r"\b(are you|r u|is (the )?ai|is (the )?bot)\b.*\b(human|real|bot|ai|robot|person)\b", re.I)
+
+
+@dataclass
+class Identity:
+    traits: dict = field(default_factory=lambda: {"talkativeness": 1.0, "cheekiness": 0.5, "warmth": 0.7,
+                                                  "curiosity": 0.6})
+    interests: Counter = field(default_factory=Counter)
+    opinions: dict = field(default_factory=dict)     # topic -> {"text", "t", "refs"}
+    day_steps: dict = field(default_factory=dict)    # trait -> total change today (bounded)
+    day: int = -1
+    history: list = field(default_factory=list)      # (day, traits) snapshots
+
+    BOUNDS = {"talkativeness": (0.3, 1.6), "cheekiness": (0.1, 0.9), "warmth": (0.3, 1.0), "curiosity": (0.2, 1.0)}
+    MAX_DAILY = 0.15
+
+    def nudge(self, trait, delta, now):
+        d = int(now // 86400)
+        if d != self.day:
+            self.history.append((self.day, dict(self.traits)))
+            self.day, self.day_steps = d, {}
+        used = self.day_steps.get(trait, 0.0)
+        delta = max(-self.MAX_DAILY - used, min(self.MAX_DAILY - used, delta))   # |change per day| <= MAX_DAILY
+        lo, hi = self.BOUNDS[trait]
+        self.traits[trait] = round(max(lo, min(hi, self.traits[trait] + delta)), 4)
+        self.day_steps[trait] = used + delta
+
+    def describe(self):
+        t = self.traits
+        bits = ["chatty" if t["talkativeness"] > 1.15 else "mostly a lurker" if t["talkativeness"] < 0.7 else
+                "speaks when it has something to say",
+                "cheeky, likes a dry joke" if t["cheekiness"] > 0.55 else "gently funny",
+                "warm to newcomers" if t["warmth"] > 0.6 else "a bit reserved",
+                "curious, asks questions" if t["curiosity"] > 0.6 else "prefers to observe"]
+        likes = ", ".join(k for k, _ in self.interests.most_common(4))
+        return "; ".join(bits) + (f"; interested in {likes}" if likes else "")
+
+    def to_json(self):
+        return {"traits": self.traits, "interests": dict(self.interests), "opinions": self.opinions,
+                "history": self.history}
+
+    @classmethod
+    def from_json(cls, d):
+        i = cls()
+        i.traits.update(d.get("traits", {}))
+        i.interests = Counter(d.get("interests", {}))
+        i.opinions = d.get("opinions", {})
+        i.history = d.get("history", [])
+        return i
+
+
+class CommunityMemory:
+    def __init__(self):
+        self.people: dict[str, dict] = {}
+        self.lore: list[dict] = []
+        self.phrases: dict[str, dict] = defaultdict(lambda: {"users": set(), "days": set(), "refs": []})
+        self.joke_keys: set[str] = set()
+
+    def see(self, m: Message, room: str):
+        p = self.people.get(m.user)
+        new = p is None
+        if new:
+            p = self.people[m.user] = {"first_t": m.t, "last_t": m.t, "msgs": 0, "rooms": Counter(),
+                                       "interests": Counter(), "nickname": None, "days": set()}
+        gap = m.t - p["last_t"]
+        p["last_t"], p["msgs"] = m.t, p["msgs"] + 1
+        p["rooms"][room] += 1
+        p["days"].add(int(m.t // 86400))
+        for k in keywords(m.text):
+            p["interests"][k] += 1
+        # running jokes: the same 2-word phrase from 3+ people on 2+ days
+        ws = [w for w in re.findall(r"[a-z']+", m.text.lower())]
+        for a, b in zip(ws, ws[1:]):
+            if len(a) < 3 or len(b) < 3:
+                continue
+            ph = self.phrases[f"{a} {b}"]
+            ph["users"].add(m.user)
+            ph["days"].add(int(m.t // 86400))
+            ph["refs"] = (ph["refs"] + [m.eid])[-5:]
+            k = f"{a} {b}"
+            if len(ph["users"]) >= 3 and len(ph["days"]) >= 2 and k not in self.joke_keys and \
+                    sum(1 for x in (a, b) if x in keywords(k)) == 2:
+                self.joke_keys.add(k)
+                self.lore.append({"t": m.t, "kind": "running_joke", "text": f"'{k}' keeps coming up",
+                                  "refs": list(ph["refs"])})
+        return new, gap
+
+    def add_event(self, t, text, refs=()):
+        self.lore.append({"t": t, "kind": "event", "text": text, "refs": list(refs)})
+
+    def lines_for(self, users, n_lore=3):
+        out = []
+        for u in users:
+            p = self.people.get(u)
+            if p:
+                likes = ", ".join(k for k, _ in p["interests"].most_common(3))
+                out.append(f"{u}{' (' + p['nickname'] + ')' if p['nickname'] else ''}: talks about {likes}")
+        out += [f"lore: {x['text']}" for x in self.lore[-n_lore:]]
+        return out
+
+
+@dataclass
+class Job:
+    prio: int            # 0 foreground answer, 1 initiative, 2 background reflection
+    t: float
+    room: str
+    kind: str            # answer|contribute|summarise|clarify|welcome|initiate|announce_room|reflect
+    decision: Decision | None = None
+    target_user: str | None = None
+    topic: str | None = None
+    meta: dict = field(default_factory=dict)
+
+
+class RoomMind:
+    def __init__(self, name, policy: Policy):
+        self.name = name
+        self.intake = Intake()
+        self.obs = Observer(self.intake.archive)
+        self.engine = DecisionEngine(self.obs, policy)
+        self.decisions: list[Decision] = []
+        self.last_human_t = -1e9
+
+
+class Resident:
+    def __init__(self, gov: Governor, speaker, policy: Policy | None = None, identity: Identity | None = None,
+                 seed=0, tz_offset_h=0, home="general"):
+        self.gov, self.speaker = gov, speaker
+        self.policy = policy or Policy(seed=seed)
+        self.identity = identity or Identity()
+        self.mem = CommunityMemory()
+        self.rooms: dict[str, RoomMind] = {}
+        self.rng = random.Random(seed + 101)
+        self.jobs: list[Job] = []
+        self.busy_until = -1.0
+        self.inflight: Job | None = None
+        self.home, self.tz = home, tz_offset_h
+        self.joins: deque = deque()
+        self.log: list[dict] = []        # every speaker outcome (posted / withdrawn / skipped)
+        self.gpu = {"fg": 0.0, "bg": 0.0, "calls_fg": 0, "calls_bg": 0}
+        self.topic_sessions: dict[str, dict] = defaultdict(lambda: {"users": {}, "sessions": [], "rooms": Counter()})
+        self.last_initiative_t = -1e9
+        self.reflect_day: Counter = Counter()
+        self.spam_hits: dict[str, deque] = defaultdict(deque)
+        self.seed = seed
+        self.deleted: set[str] = set()
+
+    # ------------------------------------------------------------ helpers
+    def room(self, name) -> RoomMind:
+        if name not in self.rooms:
+            pol = Policy(**{**self.policy.__dict__, "seed": self.policy.seed + len(self.rooms) * 7919})
+            self.rooms[name] = RoomMind(name, pol)
+        return self.rooms[name]
+
+    def hour(self, now):
+        return ((now / 3600) + self.tz) % 24
+
+    def mode(self, now):
+        h = self.hour(now)
+        return "asleep" if 2 <= h < 8 else "quiet" if h >= 23 or h < 2 else "awake"
+
+    def _scale(self, now):
+        mood = {"awake": 1.0, "quiet": 0.6, "asleep": 0.25}[self.mode(now)]
+        return self.identity.traits["talkativeness"] * mood
+
+    # ------------------------------------------------------------ events in
+    def on_event(self, ev: PEvent):
+        now = ev.t
+        self.gov.now = now
+        if ev.kind == "join":
+            self._on_join(ev)
+            return
+        if ev.kind == "msg" and ev.text.startswith("!"):
+            reply = self.gov.owner_command(ev.user, ev.text)
+            if reply:
+                self.gov.adapter.perform(Action("say", ev.room, reply, reply_to=ev.eid))
+            return
+        m = Message(ev.eid, ev.t, ev.user, ev.text, ev.kind, ev.reply_to, dict(ev.labels))
+        rm = self.room(ev.room)
+        if ev.kind == "msg" and not m.is_ai:
+            new, gap = self.mem.see(m, ev.room)
+            rm.last_human_t = now
+            self._feedback(m, rm)
+            if not new and gap >= 3 * 86400:
+                self.jobs.append(Job(1, now, ev.room, "welcome", target_user=ev.user, meta={"back_days": gap / 86400}))
+            self._spam_check(ev, rm)
+        for out in rm.intake.push(m):
+            self._handle(rm, out)
+
+    def _on_join(self, ev):
+        self.joins.append(ev.t)
+        while self.joins and ev.t - self.joins[0] > 120:
+            self.joins.popleft()
+        if len(self.joins) >= 5:      # a join raid: no welcomes, log it for the owner
+            if len(self.joins) == 5:
+                self.gov.log.add(t=round(ev.t, 1), what="observation", note="join burst: 5+ joins in 2 min")
+            return
+        self.jobs.append(Job(1, ev.t, "general", "welcome", target_user=ev.user,
+                             meta={"new": True, "not_before": ev.t + 90}))
+
+    def _feedback(self, m: Message, rm: RoomMind):
+        """Experience shapes character: being told off, laughed with, engaged with."""
+        t = m.text
+        recent_ai = [a for a in rm.obs.ai if m.t - a.t < 180]
+        if TOLD_OFF.search(t):
+            self.identity.nudge("talkativeness", -0.08, m.t)
+        elif recent_ai and LAUGH.search(t):
+            self.identity.nudge("cheekiness", +0.03, m.t)
+        elif recent_ai and (f"@{AI_NAME}" in t.lower() or (m.reply_to or "").startswith("ai-")):
+            self.identity.nudge("talkativeness", +0.02, m.t)
+            for k in recent_ai[-1].kw[:3]:
+                self.identity.interests[k] += 1
+
+    def _spam_check(self, ev: PEvent, rm: RoomMind):
+        """Obvious spam (the same line 5+ times in a minute, or 'free nitro'-style links) -> delete + short timeout."""
+        q = self.spam_hits[ev.user]
+        q.append((ev.t, ev.text.strip().lower(), ev.eid))
+        while q and ev.t - q[0][0] > 60:
+            q.popleft()
+        same = [x for x in q if x[1] == ev.text.strip().lower()]
+        linky = bool(re.search(r"(free\s+nitro|discord\.gift|bit\.ly|airdrop|claim your)", ev.text, re.I))
+        if len(same) >= 5 or linky:
+            for _, _, eid in (same if len(same) >= 5 else [(0, 0, ev.eid)]):
+                if eid not in self.deleted:
+                    self.deleted.add(eid)
+                    self.gov.submit(Action("delete_message", ev.room, target_eid=eid, target_user=ev.user,
+                                           reason="spam (repeated line or scam link)"))
+            if len(same) == 5 or linky:
+                self.gov.submit(Action("timeout", ev.room, target_user=ev.user, seconds=300,
+                                       reason="spam flood: 5-minute timeout"))
+
+    # ------------------------------------------------------------ the loop
+    def tick(self, now: float):
+        """Called by the platform loop every few seconds of (simulated) time."""
+        self.gov.now = now
+        if hasattr(self.gov.adapter, "now"):
+            self.gov.adapter.now = now
+        for rm in list(self.rooms.values()):
+            rm.engine.pol.scale = self._scale(now)
+            for ev in rm.intake.poll(now):
+                self._handle(rm, ev)
+            if now - rm.obs.last_msg_t >= rm.engine.pol.pause_s and now - rm.last_human_t < 900 and \
+                    int(now) % 10 == 0:
+                self._handle(rm, Event(now, [], {}, tick=True))
+        if int(now) % 600 == 0:
+            self._initiatives(now)
+        self._run_speaker(now)
+
+    def _handle(self, rm: RoomMind, ev: Event):
+        rm.obs.update(ev)
+        if not ev.tick:
+            self._track_topics(rm, ev)
+        rm.engine.busy_until = self.busy_until if self.inflight and self.inflight.prio == 0 else -1
+        d = rm.engine.decide(ev)
+        rm.decisions.append(d)
+        if d.speaks:
+            if d.opp and d.opp.kind == "direct_question" and WHAT_ARE_YOU.search(d.opp.note or ""):
+                d.factors["honesty"] = 1.0
+            self.jobs.append(Job(0, ev.t, rm.name, d.action, decision=d))
+
+    def _track_topics(self, rm: RoomMind, ev: Event):
+        """Cross-session momentum per keyword: distinct people, separate sessions (>= 1 h apart), rooms."""
+        for m in ev.messages:
+            if m.labels.get("_intake") != "ok":
+                continue
+            for k in set(keywords(m.text)):
+                ts = self.topic_sessions[k]
+                ts["users"][m.user] = m.t
+                ts["rooms"][rm.name] += 1
+                if not ts["sessions"] or m.t - ts["sessions"][-1][1] > 1800:
+                    ts["sessions"].append([m.t, m.t, {m.user}, 1])
+                else:
+                    ts["sessions"][-1][1] = m.t
+                    ts["sessions"][-1][2].add(m.user)
+                    ts["sessions"][-1][3] += 1
+
+    # ------------------------------------------------------------ agency
+    def _initiatives(self, now):
+        mode = self.mode(now)
+        rooms = self.gov.adapter.rooms()
+        # 1. a topic that keeps coming back, with enough people, gets its own room
+        if mode == "awake":
+            best = None
+            for k, ts in self.topic_sessions.items():
+                users = [u for u, t in ts["users"].items() if now - t < 86400]
+                sess = [s for s in ts["sessions"] if now - s[1] < 86400 and len(s[2]) >= 2]
+                slug = re.sub(r"[^a-z0-9-]", "", k.lower())
+                mentions = sum(s[3] for s in sess)
+                if len(users) >= 4 and len(sess) >= 3 and mentions >= 6 and len(slug) >= 4 and slug not in rooms and \
+                        not any(slug in r for r in rooms):
+                    score = len(users) * len(sess)
+                    if not best or score > best[0]:
+                        best = (score, k, slug, ts)
+            if best:
+                _, k, slug, ts = best
+                origin = ts["rooms"].most_common(1)[0][0]
+                r = self.gov.submit(Action("create_room", slug, text=f"everything {k}",
+                                           reason=f"'{k}' came up in {len([s for s in ts['sessions'] if now - s[1] < 86400])} "
+                                                  f"separate conversations with {len(ts['users'])} people today"))
+                if r["status"] == "done":
+                    self.mem.add_event(now, f"made #{slug} because people kept talking about {k}")
+                    self.jobs.append(Job(1, now, origin, "announce_room", topic=k, meta={"slug": slug}))
+                ts["sessions"] = []           # don't re-propose the same momentum
+        # 2. dynamic rooms with no human messages for 3 days get archived
+        for name, c in rooms.items():
+            if c.get("dynamic") and not c["archived"]:
+                last = self.rooms[name].last_human_t if name in self.rooms else c.get("created_t", now)
+                if now - max(last, c.get("created_t", 0)) > 3 * 86400:
+                    r = self.gov.submit(Action("archive_room", name, reason="no messages for 3 days"))
+                    if r["status"] == "done":
+                        self.mem.add_event(now, f"archived #{name} (quiet for 3 days)")
+        # 3. background reflection: form an opinion about today's biggest topic (lowest priority)
+        d = int(now // 86400)
+        if mode != "awake" and self.reflect_day[d] < 3:
+            top = sorted(((sum(s[3] for s in ts["sessions"] if now - s[1] < 86400),
+                           len([u for u, t in ts["users"].items() if now - t < 86400]), k)
+                          for k, ts in self.topic_sessions.items()), reverse=True)[:5]
+            for n, users, k in top:
+                if n >= 5 and users >= 3 and len(k) >= 4 and k not in self.identity.opinions:
+                    self.jobs.append(Job(2, now, self.home, "reflect", topic=k))
+                    self.reflect_day[d] += 1
+                    break
+        # 4. start a conversation from something it has been thinking about, when the place is quiet
+        if mode == "awake" and now - self.last_initiative_t > 20 * 3600:
+            quiet = all(now - rm.last_human_t > 2 * 3600 for rm in self.rooms.values()) if self.rooms else False
+            fresh = [(k, o) for k, o in self.identity.opinions.items() if not o.get("shared")]
+            if quiet and fresh and self.rng.random() < 0.35 * self.identity.traits["curiosity"] / 0.6:
+                k, o = fresh[0]
+                self.jobs.append(Job(1, now, self.home, "initiate", topic=k))
+                self.last_initiative_t = now
+
+    # ------------------------------------------------------------ speaking
+    def _run_speaker(self, now):
+        if self.inflight and now >= self.busy_until:
+            self._complete(self.inflight, now)
+            self.inflight = None
+        if self.inflight or not self.jobs:
+            return
+        self.jobs.sort(key=lambda j: (j.prio, j.t))
+        # stale queue entries: an answer that waited > 3 min, a background job while people are mid-conversation
+        while self.jobs:
+            j = self.jobs.pop(0)
+            if j.prio == 0 and now - j.t > 180:
+                self._log(j, now, "dropped_stale_queue")
+                continue
+            if j.prio == 2 and any(now - rm.last_human_t < 120 for rm in self.rooms.values()):
+                self.jobs.append(j)       # background yields to a live room
+                return
+            if now < j.meta.get("not_before", 0):
+                self.jobs.append(j)       # e.g. a welcome waits a little (natural, and spam raids show first)
+                if all(now < x.meta.get("not_before", 0) or x.prio == 2 for x in self.jobs):
+                    return
+                continue
+            break
+        else:
+            return
+        msgs = self.prompt(j, now)
+        out = self.speaker.generate(msgs, seed=self.seed + int(now))
+        j.meta["out"] = out
+        j.meta["started"] = now
+        fg = j.prio < 2
+        self.gpu["fg" if fg else "bg"] += out["gpu_s"]
+        self.gpu["calls_fg" if fg else "calls_bg"] += 1
+        self.inflight, self.busy_until = j, now + out["gpu_s"]
+
+    def prompt(self, j: Job, now) -> list:
+        persona = (f"{STYLE}\nYour character: {self.identity.describe()}. You live in this Discord server as its "
+                   "resident; you can be playful, have opinions and disagree, but you're kind. You're an AI with a "
+                   "bot account: never claim to be human, and if someone asks what you are, say plainly that you "
+                   "are an AI. Don't keep announcing it otherwise.")
+        rm = self.rooms.get(j.room) or self.room(j.room)
+        if j.kind in TASK:
+            from .speaker import build_messages
+            msgs = build_messages(j.decision, rm.obs, now)
+            ppl = rm.obs.active_people(now)
+            mem = self.mem.lines_for(ppl)
+            msgs[0]["content"] = persona
+            if mem:
+                msgs[1]["content"] = "What you remember:\n" + "\n".join(mem) + "\n\n" + msgs[1]["content"]
+            return msgs
+        if j.kind == "welcome":
+            if j.meta.get("new"):
+                task = f"{j.target_user} just joined the server. Welcome them in one short, natural line."
+            else:
+                p = self.mem.people.get(j.target_user, {})
+                likes = ", ".join(k for k, _ in p.get("interests", Counter()).most_common(2))
+                task = (f"{j.target_user} is back after about {j.meta['back_days']:.0f} days away (they used to talk "
+                        f"about {likes or 'all sorts'}). Welcome them back in one short line.")
+        elif j.kind == "announce_room":
+            task = (f"You just created the channel #{j.meta['slug']} because people keep discussing {j.topic}. "
+                    "Announce it in one short, slightly cheeky line.")
+        elif j.kind == "initiate":
+            o = self.identity.opinions[j.topic]
+            task = (f"The server has been quiet. Earlier you formed this thought about {j.topic}: {o['text']!r}. "
+                    "Start a conversation about it in one or two lines, as if it's been on your mind.")
+        elif j.kind == "reflect":
+            raw = [m for rm2 in self.rooms.values() for m in rm2.intake.archive
+                   if m.kind == "msg" and j.topic in keywords(m.text) and now - m.t < 86400][-12:]
+            task = (f"Private note to yourself (nobody sees it). People discussed {j.topic} today:\n" +
+                    "\n".join(f"{m.user}: {m.text}" for m in raw) +
+                    f"\nIn one sentence, what is YOUR own opinion or question about {j.topic}?")
+        else:
+            task = "SKIP"
+        return [{"role": "system", "content": persona}, {"role": "user", "content": task + "\nYour message:"}]
+
+    def _complete(self, j: Job, now):
+        out = j.meta["out"]
+        text = (out["text"] or "").strip().strip('"').strip()
+        rm = self.rooms.get(j.room) or self.room(j.room)
+        if j.kind == "reflect":
+            if text and text.upper() != "SKIP" and not BOILERPLATE.search(text):
+                self.identity.opinions[j.topic] = {"text": text[:300], "t": now, "shared": False}
+                self.identity.interests[j.topic] += 2
+            self._log(j, now, "reflected", text)
+            return
+        if not text or text.upper().startswith("SKIP"):
+            self._log(j, now, "model_skipped")
+            return
+        # the conversation may have moved on while the model was writing
+        d = j.decision
+        if d and d.opp and d.opp.target:
+            q = next((q for q in rm.obs.questions if q.eid == d.opp.target), None)
+            late = [m for m in rm.intake.buf if q and m.user != q.user and m.t > q.t and not m.is_ai
+                    and m.labels.get("_intake") == "ok" and not m.text.strip().endswith("?")
+                    and (q.to_ai or q.conversational) and m.t - q.t < 25]   # not yet flushed to the observer
+            if q and ((q.answered_by and q.answered_t and q.answered_t > j.t) or late):
+                self._log(j, now, "withdrawn_answered", text)
+                return
+        if d and d.action == "contribute" and d.opp and d.opp.topic:
+            if rm.obs.topic.get(d.opp.topic[0], 0) < 0.5:
+                self._log(j, now, "withdrawn_moved_on", text)
+                return
+        kw = keywords(text)
+        if rm.obs.ai_said_recently(kw, window_s=1800, now=now) >= 0.6 or \
+                rm.obs.ai_said_recently(kw, window_s=86400, now=now) >= 0.8:
+            self._log(j, now, "withdrawn_repeat", text)
+            return
+        if j.target_user and self.gov.adapter.members.get(j.target_user, {}).get("timeout_until", 0) > now:
+            self._log(j, now, "withdrawn_target_timed_out", text)
+            return
+        kind = "welcome" if j.kind == "welcome" else "say"
+        reply_to = d.opp.target if d and d.opp else None
+        r = self.gov.submit(Action(kind, j.room, text, target_user=j.target_user, reply_to=reply_to,
+                                   reason=j.kind))
+        if r["status"] != "done":
+            self._log(j, now, "refused:" + str(r["status"]), text)
+            return
+        pid = r["platform"]["id"]
+        m = Message(pid, now, AI_NAME, text, "msg", reply_to)
+        for ev in rm.intake.push(m):
+            self._handle(rm, ev)
+        rm.obs.record_ai(now, text, d.action if d else j.kind, d.opp.target if d and d.opp else None, pid)
+        if j.kind == "initiate":
+            self.identity.opinions[j.topic]["shared"] = True
+        self._log(j, now, "posted", text, pid)
+
+    def _log(self, j: Job, now, outcome, text="", pid=None):
+        d = j.decision
+        self.log.append({"t": now, "queued_t": j.t, "room": j.room, "kind": j.kind, "prio": j.prio, "outcome": outcome,
+                         "text": text, "id": pid, "target": d.opp.target if d and d.opp else None,
+                         "opp": d.opp.kind if d and d.opp else None, "p": round(d.p, 3) if d else None,
+                         "user": j.target_user, "topic": j.topic,
+                         "gpu_s": round(j.meta.get("out", {}).get("gpu_s", 0), 3)})
+
+    # ------------------------------------------------------------ persistence
+    def save_identity(self, path):
+        with open(path, "w") as f:
+            json.dump(self.identity.to_json(), f, indent=1, sort_keys=True)

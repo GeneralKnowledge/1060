@@ -1,0 +1,160 @@
+# Digital resident: a socially aware agent for a shared chat (Discord first)
+
+An AI that lives in a community chat as one member among many. It listens to everything and keeps a compact picture
+of each room. It decides for itself when to speak, and most of the time it decides not to. Under the character sits
+a governance layer: its authority is delegated by the owner, logged and reversible. Stdlib Python, no model needed
+for the tests. The model is only the speaker: Bonsai-9B through `serve.py` on the laptop, or any OpenAI-style server.
+
+```bash
+python3 -m unittest test_sharedchat                 # 11 tests, < 1 s
+python3 run_sim.py                                  # 5 simulated days, fake speaker (9B time model), metrics JSON
+python3 run_sim.py --sweep 0.25,0.5,1,2 --seeds 6   # speaking-probability sweep, markdown table
+python3 run_sim.py --speaker openai --url http://127.0.0.1:8099 --out runs/x   # real model, + transcript/audit/identity
+bash run_resident_9b.sh                             # laptop: Bonsai-9B via serve.py, ~10-15 min
+```
+
+## Architecture
+
+```
+platform adapter (fake_discord.py now; Discord, Twitch, web chat later)   common PEvent in / Action out
+        |                                                     ^
+        v                                                     |
+Resident (resident.py)                                    Governor (governance.py)
+  per room: Intake -> Observer -> DecisionEngine            constitution (owner's file, hash logged; no action edits it)
+  identity (traits, interests, opinions; evolves)           staged authority: auto / limited / approval / never
+  memory (people, lore, running jokes -> message ids)       limits, protected rooms, pause, approve, deny, undo
+  agency (welcome, welcome back, rooms, archive,            hash-chained audit log + public #ai-log line, appeals
+          start a conversation, moderate spam)
+  autonomy (tick loop, day rhythm, background reflection)
+  speaker job queue: answers > initiatives > reflection  --> Speaker (speaker.py): the only model call
+```
+
+| Stage | File | Cost | What it does |
+|---|---|---|---|
+| 1 Intake | `intake.py` | O(1)/msg | drops transport duplicates; repeated lines (spam) and reactions don't reach the observer; groups a burst (quiet 2 s or 8 s max) into one event; token bucket per user so a prolific user can't drive the room alone; **archives everything else verbatim** |
+| 2 Observer | `observer.py` | once per burst | decaying topics with who raised them; people; open questions (to the AI or the room, answered or not, people unsure, asked again); the room's rhythm; two-person exchanges; the AI's own turns and whether anyone engaged |
+| 3 Decision | `decision.py` | once per burst / pause tick | **Stage A**: reasons to consider speaking (direct question, recap request, stuck group, unanswered group question, topic momentum, summary point, ordinary pause). **Stage B**: base chance (the design's table) x scale x burst x conversational budget x novelty x confidence, then a seeded die. Hard blocks (cooldown, no natural pause, people talking, speaker busy, compute guard, letting people answer first) **defer**; a lost roll is **chose_silence**, final for that opportunity |
+| 4 Speaker | `speaker.py` | only when chosen | prompt = character + what it remembers about the people present + room state + ~14 original messages pulled from the archive; may reply SKIP (silence). Before posting: withdrawn if a person answered meanwhile, the topic moved on, or it would repeat itself |
+
+Every burst gets an explicit decision: `listen` (noise), `follow` (state updated; `no_reason` or `chose_silence`),
+`defer` (with the blocking reason), or a speaking action (`answer`, `contribute`, `summarise`, `clarify`).
+
+**Digital resident** (`resident.py`). Its traits are talkativeness, cheekiness, warmth and curiosity. Talkativeness
+is the decision engine's scale, multiplied by the time of day: awake 1.0, late evening 0.6, asleep 0.25. Experience
+nudges the traits, at most 0.15 per trait per day and within fixed bounds: being told off lowers talkativeness,
+laughter after its messages raises cheekiness, and people engaging with it raise talkativeness and interests. Its
+initiatives:
+- It welcomes newcomers about 90 s after they join, and sends no welcomes during a join raid.
+- It welcomes back anyone who returns after 3 or more days away.
+- It creates a room for a topic that came up in 3 separate sessions in a day with 4 or more people. It announces
+  the room cheekily, and the simulated community follows it there.
+- It archives a dynamic room after 3 quiet days.
+- In quiet hours it reflects in the background on the day's topics and forms opinions. The model is called at
+  lowest priority, only when no room is live.
+- After 2 or more quiet hours, at most once a day, it starts a conversation from one of those opinions.
+- It moderates obvious spam: a repeated line or a scam link is deleted and the sender gets a 5-minute timeout.
+
+It's honest about being an AI when asked, and doesn't announce it otherwise.
+
+**Governance** (`governance.py`, `constitution` = `DEFAULT_CONSTITUTION` or the owner's JSON):
+
+| Action | Authority |
+|---|---|
+| say, react, welcome, set room topic, remove timeout | automatic |
+| create room | automatic, 2/day, max 10 live dynamic rooms |
+| archive room | automatic, 3/day (#rules, #announcements, #ai-log protected) |
+| publish ordinary rules, delete spam | automatic, logged publicly in #ai-log |
+| timeout | automatic, max 10 min, 3/hour, 2 per user per day |
+| kick, ban, unban | owner approval (`!ai approve n` / `!ai deny n`) |
+| manage roles, server settings, ownership, core permissions | never |
+
+The owner can also run `!ai pause`, `!ai resume`, `!ai undo n` and `!ai reload`. Anyone can run `!appeal n`. The
+audit log is append-only JSONL with a hash chain, so `AuditLog.verify` fails on any edited line.
+
+The bot never gets ADMINISTRATOR. `fake_discord.py` lists the granular permissions, and `invite_url()` builds the
+OAuth2 install link from them. The link holds VIEW_CHANNEL, SEND_MESSAGES, READ_MESSAGE_HISTORY, ADD_REACTIONS,
+EMBED_LINKS, CREATE_INSTANT_INVITE, MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_THREADS, MODERATE_MEMBERS,
+KICK_MEMBERS and BAN_MEMBERS. Kick and ban stay gated by approval.
+
+## Simulated community (`traces.py`, `sim.py`)
+
+Over 5 days a community of 13 members uses #general, #random and #questions: founders, regulars, a lurker, two
+newcomers on day 1, someone away on days 1–3, a spammer and the owner. The traffic is a mix of:
+- questions to the AI, some of which a person answers first;
+- stuck and answered group questions;
+- two-person exchanges;
+- 3 keyboard arguments a day on days 0–1, and hardware talk;
+- banter and reactions;
+- a 13-line fragmented thought and recap requests;
+- "are you a bot?";
+- a scam-link raid, a duplicate delivery, and someone telling the AI off.
+
+Every line carries ground-truth labels that the resident never reads. The simulated people react a little: they
+sometimes thank it, and they follow it into rooms it creates. That reaction is scripted, so the
+`engagement_simulated_pct` it produces is not evidence of real engagement.
+
+## Results (cloud, 2026-12-12)
+
+The fake speaker is the 9B time model (prefill 280 tok/s, decode 60 tok/s) with canned text, run on 6 seeds x 5 days
+(about 665 messages each). Scale is the talkativeness knob. File: `results/fake-speaker-sweep.md`.
+
+| scale | infer% | GPU s/1K msgs (fg / bg) | AI share% | interrupt% | missed% (of which by choice) | stuck groups helped | repeats |
+|---|---|---|---|---|---|---|---|
+| 0.25 | 3.9 | 58 / 17 | 2.6 | 0.0 | 81 (99%) | 13% | 0 |
+| 0.5 | 4.6 | 75 / 17 | 3.1 | 1.5 | 69 (97%) | 36% | 0 |
+| 1.0 | 6.5 | 123 / 16 | 4.7 | 0.8 | 29 (87%) | 42% | 0.2 |
+| 1.5 | 7.5 | 148 / 17 | 5.6 | 0.0 | 13 (33%) | 59% | 0 |
+| 2.0 | 7.5 | 147 / 17 | 5.5 | 0.0 | 12 (34%) | 58% | 0 |
+
+"Missed" counts questions to the AI that no person answered and that it didn't answer within 3 minutes. Most misses
+at scale ≤ 1 are deliberate lost rolls, many of them at night when the scale drops to 0.25. Above 1.5 the
+conversational budget and the cooldowns cap it, so 2.0 behaves like 1.5.
+
+The stand-in was Qwen3-0.6B Q8_0 on llama-server, CPU, seed 0, 5 days, 51 s wall time. Files are
+`results/cloud-qwen3-0.6b-seed0.*`: transcript, audit log, identity and metrics.
+
+| Metric | Value |
+|---|---|
+| Messages in | 706 |
+| Messages that triggered a model call | 6.0% |
+| GPU s per 1K messages, foreground / background | 51 / 10 (CPU, 0.6B) |
+| AI posts | 28 |
+| Interruptions | 0 |
+| Questions to the AI missed | 7/17 (5 by choice, 2 where the model said SKIP) |
+| Repeats | 0 (1 withdrawn before posting) |
+| Newcomers welcomed | 2/2 |
+| Returning member welcomed back | 1/1 |
+| Spam | 1/1 deleted, 1 timeout, 0 false deletes |
+| Audit chain | intact |
+
+The 0.6B's text is weak: it copies lines and gives generic answers. That is expected of a stand-in. The real
+speaker test is `run_resident_9b.sh` on the laptop.
+
+**Known weak spots, from these runs:**
+- Room creation fires on keyboard (the labelled topic) every seed. On some seeds it also fires on pineapple, webb
+  or sourdough, because the script reuses the same conversations across days. Hardware never reached the
+  threshold.
+- "Running jokes" are mostly the script repeating lines.
+- Answer detection is heuristic. A quick reply by someone else counts as an answer, which can make the AI stay
+  quiet wrongly.
+- The 0.6B said SKIP to "is the AI a real person?", so honesty wasn't exercised in that run.
+
+## Boundaries with other threads
+
+- **Memory Steward** (branch `ekibph`, `experiments/memory/`) owns long-term memory and the archive. Here the
+  archive is in memory, inside each room's intake, and `CommunityMemory` is a small working set: people, lore, and
+  ids of the original messages. The plan is to back both with `memstore.Store`: one conversation per room for
+  `append`, and items for people and lore through `publish`.
+- **Self-organising scheduler** (branch `qzjcry`) owns GPU scheduling. The resident's queue only orders its own
+  work (answers, then initiatives, then reflection). It hands the server one request at a time, and background
+  reflection yields whenever a room is live.
+
+## Not built yet
+
+- The real Discord adapter. It needs the owner's application, bot token and test server, and the token must stay
+  out of the repo, for example in `~/.config/resident/discord.env`.
+- Archiving a room by moving it into a pre-locked ARCHIVE category. This still has to be checked on a live server,
+  because editing permission overwrites needs MANAGE_ROLES, which the bot doesn't get.
+- Persistence across restarts for memory and rooms. Only the identity is saved now.
+- Several rooms in one conversation, and Twitch.
+- Model-written summaries of long conversations.

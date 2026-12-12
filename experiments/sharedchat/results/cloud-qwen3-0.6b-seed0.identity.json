@@ -1,0 +1,133 @@
+{
+ "history": [
+  [
+   -1,
+   {
+    "cheekiness": 0.5,
+    "curiosity": 0.6,
+    "talkativeness": 1.0,
+    "warmth": 0.7
+   }
+  ],
+  [
+   0,
+   {
+    "cheekiness": 0.5,
+    "curiosity": 0.6,
+    "talkativeness": 1.02,
+    "warmth": 0.7
+   }
+  ],
+  [
+   1,
+   {
+    "cheekiness": 0.5,
+    "curiosity": 0.6,
+    "talkativeness": 1.0,
+    "warmth": 0.7
+   }
+  ],
+  [
+   2,
+   {
+    "cheekiness": 0.5,
+    "curiosity": 0.6,
+    "talkativeness": 1.04,
+    "warmth": 0.7
+   }
+  ],
+  [
+   3,
+   {
+    "cheekiness": 0.5,
+    "curiosity": 0.6,
+    "talkativeness": 1.08,
+    "warmth": 0.7
+   }
+  ]
+ ],
+ "interests": {
+  "answer": 1,
+  "boiling": 1,
+  "check": 1,
+  "don": 3,
+  "error": 2,
+  "function": 1,
+  "galaxy": 2,
+  "git": 1,
+  "hardware": 2,
+  "hash": 1,
+  "heat": 1,
+  "help": 3,
+  "keep": 1,
+  "keyboard": 2,
+  "let": 4,
+  "local": 2,
+  "models": 2,
+  "optimize": 1,
+  "point": 1,
+  "printer": 1,
+  "prints": 1,
+  "python": 1,
+  "question": 1,
+  "rebase": 1,
+  "reset": 1,
+  "sorry": 1,
+  "sourdough": 2,
+  "station": 1,
+  "there's": 2,
+  "track": 1,
+  "used": 1,
+  "vram": 2,
+  "warping": 1,
+  "water": 1
+ },
+ "opinions": {
+  "error": {
+   "shared": true,
+   "t": 84002,
+   "text": "I don't know how to help with this error. Maybe I can help someone else."
+  },
+  "galaxy": {
+   "shared": true,
+   "t": 82802,
+   "text": "The James Webb Telescope's early galaxies are truly groundbreaking, and I'm excited to see how they evolve."
+  },
+  "hardware": {
+   "shared": false,
+   "t": 428402,
+   "text": "I wonder if the hardware can handle both local AI models and local inference tasks."
+  },
+  "keyboard": {
+   "shared": true,
+   "t": 169202,
+   "text": "The keyboard is a mystery."
+  },
+  "local": {
+   "shared": true,
+   "t": 169802,
+   "text": "I wonder if using a second GPU for local inference is a good idea, but I'm not sure. Let me keep it simple and keep things fun!"
+  },
+  "models": {
+   "shared": false,
+   "t": 170402,
+   "text": "I'm curious if models can be run on their own hardware."
+  },
+  "sourdough": {
+   "shared": false,
+   "t": 172802,
+   "text": "I wonder if everyone's sourdough starter is making the best of the process."
+  },
+  "vram": {
+   "shared": false,
+   "t": 173402,
+   "text": "I don't know what vram is exactly, but I think it's a key part of running a model."
+  }
+ },
+ "traits": {
+  "cheekiness": 0.5,
+  "curiosity": 0.6,
+  "talkativeness": 1.18,
+  "warmth": 0.7
+ }
+}

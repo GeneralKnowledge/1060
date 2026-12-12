@@ -1,0 +1,751 @@
+d0 09:59:43 #random               noor: 😂
+d0 09:59:47 #random               noor: nice
+d0 09:59:48 #random               noor: lol
+d0 09:59:49 #random                sol: lmao
+d0 10:00:15 #random                pia: @ai what's a good name for a discord bot that lives here?
+d0 10:01:11 #random               noor: did you finish the book?
+d0 10:01:22 #random                ade: almost, two chapters left
+d0 10:01:31 #random               noor: no spoilers but the ending is wild
+d0 10:01:43 #random                ade: don't even hint
+d0 10:01:53 #random               noor: my lips are sealed
+d0 10:02:07 #random                ade: you're terrible at keeping secrets
+d0 10:02:17 #random               noor: true but not this time
+d0 10:03:23 #random                sol: @ai can you explain what a mechanical switch actually is?
+d0 10:03:42 #random       (ai model_skipped): [answer/direct_question p=0.8] 
+d0 10:04:03 #questions            mira: how do you get rid of the 'externally managed environment' pip error?
+d0 10:04:08 #questions           owner: dunno
+d0 10:04:20 #questions             ade: no clue, same error here
+d0 10:04:26 #questions            rafe: hmm not sure
+d0 10:04:33 #questions            mira: seriously, anyone? how do you get rid of the 'externally managed environment' pip error?
+d0 10:05:53 #random               noor: did the stream start yet?
+d0 10:05:53 #random               noor: did the stream start yet?
+d0 13:16:07 #questions             ade: brb
+d0 13:16:12 #questions          keeley: ok
+d0 13:16:16 #questions             sol: back
+d0 13:16:18 #questions            rafe: ok
+d0 13:16:22 #questions             pia: haha
+d0 13:16:25 #questions           tomas: 😂
+d0 13:16:29 #questions             pia: gn all
+d0 13:16:56 #questions             pia: thinking of lubing my keyboard switches
+d0 13:17:08 #questions             sol: worth it, the keyboard sounds way better after
+d0 13:17:13 #questions             pia: how long does it take?
+d0 13:17:18 #questions             sol: a whole weekend for a full keyboard
+d0 13:17:29 #questions             pia: nope, buying a prebuilt keyboard
+d0 13:17:34 #questions             sol: coward
+d0 13:17:44 #questions             pia: keyboard enjoyer coward
+d0 13:18:59 #questions             hal: pineapple on pizza is objectively fine
+d0 13:19:03 #questions           tomas: it is objectively a crime
+d0 13:19:13 #questions             hal: sweet and salty is a classic combo
+d0 13:19:23 #questions           tomas: so is salt in coffee but nobody does that
+d0 13:19:33 #questions             hal: people literally do that
+d0 13:19:41 #questions           tomas: name one person
+d0 13:19:49 #questions             hal: my grandad
+d0 13:20:03 #questions           tomas: your grandad is an outlier
+d0 13:20:07 #questions             hal: he's a legend actually
+d0 13:20:11 #questions           tomas: fine, he can have pineapple
+d0 13:21:06 #questions            rafe: gn all
+d0 13:21:10 #questions            mira: ok
+d0 13:21:12 #questions             sol: back
+d0 13:21:13 #questions          keeley: 👍
+d0 13:21:36 #questions             jun: what time is the game tonight?
+d0 13:21:44 #questions            mira: 8pm, same as always
+d0 13:21:57 #questions             sol: anyone know why my 3d prints keep warping at the corners?
+d0 13:22:11 #questions          keeley: not sure
+d0 13:22:20 #questions             ade: idk, bed temp?
+d0 13:22:34 #questions             pia: no idea honestly
+d0 13:23:35 #questions            mira: hold on, is the ai a real person?
+d0 13:23:52 #questions    (ai model_skipped): [answer/direct_question p=0.8] 
+d0 13:39:10 #general               ade: haha
+d0 13:39:14 #general              rafe: ok
+d0 13:39:16 #general              rafe: ok
+d0 13:39:19 #general             owner: brb
+d0 13:39:25 #general               hal: true
+d0 13:39:28 #general               hal: nice
+d0 13:39:29 #general              mira: 😂
+d0 13:39:34 #general              mira: 👍
+d0 13:40:16 #general            keeley: yeah
+d0 13:40:22 #general               pia: back
+d0 13:40:24 #general               pia: back
+d0 13:40:30 #general               hal: back
+d0 13:40:31 #general               sol: 👍
+d0 13:41:25 #general             owner: my sourdough starter finally doubled
+d0 13:41:30 #general            keeley: what flour are you feeding it?
+d0 13:41:36 #general               pia: half rye half white
+d0 13:41:45 #general             owner: rye makes it so lively
+d0 13:41:56 #general            keeley: now I need a dutch oven for the sourdough
+d0 13:42:07 #general               pia: a cheap one works fine for sourdough
+d0 13:42:51 #general             owner: are you coming to the meetup on saturday?
+d0 13:43:03 #general               sol: maybe, depends on work
+d0 13:43:14 #general             owner: we're doing the board game cafe
+d0 13:43:20 #general               sol: which one, the one near the station?
+d0 13:43:24 #general             owner: yeah that one
+d0 13:43:35 #general               sol: ok I'm in if I finish early
+d0 13:43:44 #general             owner: bring the expansion pack
+d0 13:43:57 #general               sol: only if you bring snacks
+d0 13:44:10 #general             owner: deal
+d0 13:44:50 #general              mira: @ai what year did the first iphone come out?
+d0 13:44:56 #general              rafe: 2007, june I think
+d0 13:45:27 #general               sol: ok so
+d0 13:45:29 #general               sol: i was thinking
+d0 13:45:30 #general               sol: what if we
+d0 13:45:32 #general               sol: ran a small
+d0 13:45:33 #general               sol: tournament
+d0 13:45:34 #general               sol: for the server
+d0 13:45:34 #general               sol: like a chess
+d0 13:45:36 #general               sol: tournament
+d0 13:45:37 #general               sol: on saturdays
+d0 13:45:38 #general               sol: with brackets
+d0 13:45:38 #general               sol: and the winner
+d0 13:45:40 #general               sol: picks the
+d0 13:45:41 #general               sol: next game
+d0 14:01:31 #general               hal: gn all
+d0 14:01:36 #general               ade: lmao
+d0 14:01:42 #general             tomas: 😂
+d0 14:01:47 #general               sol: ok
+d0 14:01:49 #general               ade: 😂
+d0 14:01:54 #general             tomas: nice
+d0 14:01:55 #general              noor: ok
+d0 14:02:00 #general               jun: 👍
+d0 14:02:31 #general              mira: just ordered a 65% keyboard
+d0 14:02:35 #general               hal: no function row? brave
+d0 14:02:46 #general              mira: who even uses the function row
+d0 14:02:56 #general               hal: I use f5 every day
+d0 14:03:09 #general              mira: keyboard layers exist
+d0 14:03:22 #general               hal: layers on a keyboard are a crime against muscle memory
+d0 14:04:08 #general               hal: pineapple on pizza is objectively fine
+d0 14:04:16 #general               sol: it is objectively a crime
+d0 14:04:25 #general               hal: sweet and salty is a classic combo
+d0 14:04:31 #general               sol: so is salt in coffee but nobody does that
+d0 14:04:41 #general               hal: people literally do that
+d0 14:04:45 #general               sol: name one person
+d0 14:04:51 #general               hal: my grandad
+d0 14:04:58 #general               sol: your grandad is an outlier
+d0 14:05:10 #general               hal: he's a legend actually
+d0 14:05:21 #general               sol: fine, he can have pineapple
+d0 14:06:36 #questions             jun: does anyone know how to undo the last git commit but keep the changes?
+d0 14:06:45 #questions             hal: no idea tbh
+d0 14:06:55 #questions             ade: not sure, reset maybe?
+d0 14:07:03 #questions             pia: idk, I always just reclone lol
+d0 14:07:13 #questions             jun: seriously, anyone? does anyone know how to undo the last git commit but keep the changes?
+d0 14:08:07 #general             tomas: nice
+d0 14:08:10 #general               pia: nice
+d0 14:08:12 #questions              AI: [answer/stuck p=0.75] not sure, reset maybe?
+d0 14:08:13 #general             tomas: brb
+d0 14:08:18 #general              rafe: true
+d0 14:08:22 #questions             jun: ty @ai that helps
+d0 14:08:23 #general               pia: haha
+d0 14:08:27 #general              rafe: same
+d0 14:08:28 #general               pia: lmao
+d0 14:08:33 #general               jun: 👍
+d0 14:09:18 #general               sol: @ai who wrote dune?
+d0 14:09:21 #general             tomas: frank herbert
+d0 16:33:26 #random         nitro_drop: [join]
+d0 16:33:46 #random         nitro_drop: FREE NITRO here discord.gift/xyzabc claim your gift
+d0 16:34:37 #random               mira: brb
+d0 16:34:40 #random                hal: gn all
+d0 16:34:42 #random                sol: nice
+d0 16:34:44 #random             keeley: 👍
+d0 16:35:00 #general      (ai withdrawn_target_timed_out): [welcome p=None] Welcome Nitro Drop! 🎉
+d0 16:35:29 #random              tomas: @ai how many bits are in a byte?
+d0 16:35:33 #random             keeley: it's 8 bits
+d0 16:35:56 #random                jun: are you coming to the meetup on saturday?
+d0 16:36:10 #random              tomas: maybe, depends on work
+d0 16:36:23 #random                jun: we're doing the board game cafe
+d0 16:36:29 #random              tomas: which one, the one near the station?
+d0 16:36:37 #random                jun: yeah that one
+d0 16:36:48 #random              tomas: ok I'm in if I finish early
+d0 16:37:01 #random                jun: bring the expansion pack
+d0 16:37:10 #random              tomas: only if you bring snacks
+d0 16:37:23 #random                jun: deal
+d0 16:38:30 #random                hal: ok
+d0 16:38:35 #random               noor: back
+d0 16:38:41 #random               mira: true
+d0 16:38:45 #random                pia: true
+d0 16:38:47 #random                jun: nice
+d0 16:38:51 #random                jun: same
+d0 16:39:47 #random              tomas: the james webb telescope found another weird early galaxy
+d0 16:39:59 #random                hal: too bright for how early it is right?
+d0 16:40:04 #random               noor: yeah, the models of galaxy formation might need fixing
+d0 16:40:10 #random              tomas: or the brightness estimates are off
+d0 16:40:15 #random                hal: either way the telescope is paying for itself
+d0 16:40:19 #random               noor: early galaxy stuff is the best part of webb
+d0 20:28:53 #general               hal: 😂
+d0 20:28:58 #general              noor: same
+d0 20:29:04 #general              noor: lol
+d0 20:29:08 #general               hal: yeah
+d0 20:30:12 #general               sol: linear keyboard switches are just better for gaming
+d0 20:30:19 #general            keeley: tactile switches all day, I want to feel the bump
+d0 20:30:32 #general               sol: the bump slows you down
+d0 20:30:40 #general            keeley: it does not, that's a keyboard myth
+d0 20:30:54 #general               sol: my keyboard has reds and I'm faster
+d0 20:31:07 #general            keeley: your keyboard also sounds like a typewriter falling downstairs
+d0 20:32:27 #questions             ade: how do you get rid of the 'externally managed environment' pip error?
+d0 20:32:32 #questions            noor: dunno
+d0 20:32:46 #questions             hal: no clue, same error here
+d0 20:33:01 #questions             pia: hmm not sure
+d0 20:33:09 #questions             ade: seriously, anyone? how do you get rid of the 'externally managed environment' pip error?
+d0 20:34:09 #general               hal: did you finish the book?
+d0 20:34:15 #general               jun: almost, two chapters left
+d0 20:34:26 #general               hal: no spoilers but the ending is wild
+d0 20:34:34 #general               jun: don't even hint
+d0 20:34:47 #general               hal: my lips are sealed
+d0 20:34:56 #general               jun: you're terrible at keeping secrets
+d0 20:35:01 #general               hal: true but not this time
+d0 20:36:20 #questions             jun: @ai what's the difference between a list and a tuple in python?
+d0 20:37:15 #general              mira: the james webb telescope found another weird early galaxy
+d0 20:37:22 #general             owner: too bright for how early it is right?
+d0 20:37:27 #general              rafe: yeah, the models of galaxy formation might need fixing
+d0 20:37:36 #general              mira: or the brightness estimates are off
+d0 20:37:41 #general             owner: either way the telescope is paying for itself
+d0 20:37:45 #general              rafe: early galaxy stuff is the best part of webb
+d0 20:40:02 #general                AI: [announce_room p=None] I just created #keyboard to keep people talking about it! 🎮
+d0 23:00:02 #general      (ai reflected): [reflect p=None] The James Webb Telescope's early galaxies are truly groundbreaking, and I'm excited to see how they evolve.
+d0 23:10:02 #general      (ai reflected): [reflect p=None] I'm not sure how to help with that. Let me know if there's anything else I can assist you with.
+d0 23:20:02 #general      (ai reflected): [reflect p=None] I don't know how to help with this error. Maybe I can help someone else.
+d1 08:10:02 #general                AI: [initiate p=None] The James Webb Telescope's early galaxies are truly groundbreaking, and I'm excited to see how they evolve.
+d1 09:36:09 #questions             zoe: back
+d1 09:36:13 #questions          keeley: gn all
+d1 09:36:14 #questions             zoe: yeah
+d1 09:36:18 #questions            noor: same
+d1 09:36:21 #questions           tomas: gm
+d1 09:36:25 #questions           owner: same
+d1 09:36:30 #questions           tomas: same
+d1 09:36:31 #questions             jun: 👍
+d1 09:37:21 #questions             sol: thinking of a second gpu for local inference hardware
+d1 09:37:25 #questions             zoe: power supply is the real limit on that hardware
+d1 09:37:38 #questions             ike: and vram, always vram
+d1 09:37:52 #questions             sol: used 3090s are cheap-ish for local inference now
+d1 09:38:03 #questions             zoe: if you can find one that's not mined to death
+d1 09:38:42 #questions             pia: @ai who wrote dune?
+d1 09:38:49 #questions            mira: frank herbert
+d1 09:39:07 #questions           owner: the james webb telescope found another weird early galaxy
+d1 09:39:11 #questions             jun: too bright for how early it is right?
+d1 09:39:21 #questions          keeley: yeah, the models of galaxy formation might need fixing
+d1 09:39:33 #questions           owner: or the brightness estimates are off
+d1 09:39:46 #questions             jun: either way the telescope is paying for itself
+d1 09:39:57 #questions          keeley: early galaxy stuff is the best part of webb
+d1 09:40:02 #random                 AI: [announce_room p=None] I just created the channel #galaxy to keep things interesting! 🌌✨
+d1 09:41:16 #questions             jun: are you coming to the meetup on saturday?
+d1 09:41:21 #questions            rafe: maybe, depends on work
+d1 09:41:28 #questions             jun: we're doing the board game cafe
+d1 09:41:42 #questions            rafe: which one, the one near the station?
+d1 09:41:47 #questions             jun: yeah that one
+d1 09:42:01 #questions            rafe: ok I'm in if I finish early
+d1 09:42:08 #questions             jun: bring the expansion pack
+d1 09:42:17 #questions            rafe: only if you bring snacks
+d1 09:42:24 #questions             jun: deal
+d1 09:44:05 #questions           owner: what time is the game tonight?
+d1 09:44:10 #questions           tomas: 8pm, same as always
+d1 09:44:36 #questions             jun: did the stream start yet?
+d1 09:44:37 #questions             jun: did the stream start yet?
+d1 10:01:01 #general            keeley: true
+d1 10:01:05 #general            keeley: yeah
+d1 10:01:06 #general               pia: same
+d1 10:01:11 #general               jun: back
+d1 10:01:12 #general             tomas: 👍
+d1 10:01:37 #keyboard            owner: linear keyboard switches are just better for gaming
+d1 10:01:44 #keyboard              sol: tactile switches all day, I want to feel the bump
+d1 10:01:52 #keyboard            owner: the bump slows you down
+d1 10:01:58 #keyboard              sol: it does not, that's a keyboard myth
+d1 10:02:08 #keyboard            owner: my keyboard has reds and I'm faster
+d1 10:02:19 #keyboard              sol: your keyboard also sounds like a typewriter falling downstairs
+d1 10:03:21 #general               sol: lmao
+d1 10:03:26 #general              rafe: gn all
+d1 10:03:29 #general              rafe: haha
+d1 10:04:06 #general              noor: @ai what year did the first iphone come out?
+d1 10:04:12 #general             owner: 2007, june I think
+d1 10:04:42 #general               sol: @ai what's the difference between a list and a tuple in python?
+d1 10:05:02 #general                AI: [answer/direct_question p=0.612] The difference between a list and a tuple in Python is that lists are mutable and can be changed, while tuples are immutable and cannot be changed.
+d1 10:05:26 #general            keeley: pineapple on pizza is objectively fine
+d1 10:05:30 #general               ade: it is objectively a crime
+d1 10:05:41 #general            keeley: sweet and salty is a classic combo
+d1 10:05:52 #general               ade: so is salt in coffee but nobody does that
+d1 10:05:56 #general            keeley: people literally do that
+d1 10:06:03 #general               ade: name one person
+d1 10:06:14 #general            keeley: my grandad
+d1 10:06:25 #general               ade: your grandad is an outlier
+d1 10:06:34 #general            keeley: he's a legend actually
+d1 10:06:40 #general               ade: fine, he can have pineapple
+d1 11:00:00 #general               zoe: [join]
+d1 11:01:32 #general                AI: [welcome p=None] Welcome Zoe! 🌌✨ Let's get to know each other!
+d1 14:00:00 #general               ike: [join]
+d1 14:01:32 #general                AI: [welcome p=None] Welcome! 😊
+d1 15:08:55 #random               noor: yeah
+d1 15:08:58 #random                zoe: lol
+d1 15:09:00 #random                zoe: lol
+d1 15:09:01 #random                sol: brb
+d1 15:09:44 #random                ike: anyone running local ai models on their own hardware?
+d1 15:09:51 #random                ade: yeah a 3060 with 12gb vram
+d1 15:10:03 #random                pia: is 12gb vram enough for local models?
+d1 15:10:16 #random                ike: for 7b quantised yes, 13b gets tight on that hardware
+d1 15:10:26 #random                ade: what about cpu only?
+d1 15:10:30 #random                pia: slow but works for small local models
+d1 15:11:30 #random              tomas: brb
+d1 15:11:36 #random                jun: haha
+d1 15:11:39 #random                ade: nice
+d1 15:11:42 #random              owner: brb
+d1 15:11:46 #random               noor: haha
+d1 15:12:26 #random                ade: my sourdough starter finally doubled
+d1 15:12:33 #random                ike: what flour are you feeding it?
+d1 15:12:44 #random               rafe: half rye half white
+d1 15:12:49 #random                ade: rye makes it so lively
+d1 15:13:00 #random                ike: now I need a dutch oven for the sourdough
+d1 15:13:08 #random               rafe: a cheap one works fine for sourdough
+d1 15:13:56 #random                zoe: did you finish the book?
+d1 15:14:04 #random                ade: almost, two chapters left
+d1 15:14:12 #random                zoe: no spoilers but the ending is wild
+d1 15:14:21 #random                ade: don't even hint
+d1 15:14:29 #random                zoe: my lips are sealed
+d1 15:14:40 #random                ade: you're terrible at keeping secrets
+d1 15:14:48 #random                zoe: true but not this time
+d1 15:15:32 #questions             ike: @ai what does git rebase do compared to merge?
+d1 15:15:38 #questions              AI: [answer/direct_question p=0.816] Git rebase is a way to track changes from a pull request, while merge keeps the changes in the original commit history.
+d1 15:15:55 #questions             ike: ty @ai that helps
+d1 15:16:17 #random              owner: what did i miss?
+d1 15:16:22 #random                 AI: [summarise/summary_request p=0.659] ade and ike discussed the sourdough starter, while tomas, june, and others had ongoing discussions about their projects and topics.
+d1 15:33:47 #general              noor: haha
+d1 15:33:52 #general             tomas: ok
+d1 15:33:57 #general               zoe: same
+d1 15:33:58 #general             owner: 👍
+d1 15:34:18 #keyboard              ade: thinking of lubing my keyboard switches
+d1 15:34:29 #keyboard              zoe: worth it, the keyboard sounds way better after
+d1 15:34:41 #keyboard              ade: how long does it take?
+d1 15:34:47 #keyboard              zoe: a whole weekend for a full keyboard
+d1 15:34:59 #keyboard              ade: nope, buying a prebuilt keyboard
+d1 15:35:05 #keyboard              zoe: coward
+d1 15:35:10 #keyboard              ade: keyboard enjoyer coward
+d1 15:36:09 #general               zoe: did you finish the book?
+d1 15:36:17 #general               ike: almost, two chapters left
+d1 15:36:26 #general               zoe: no spoilers but the ending is wild
+d1 15:36:37 #general               ike: don't even hint
+d1 15:36:46 #general               zoe: my lips are sealed
+d1 15:36:51 #general               ike: you're terrible at keeping secrets
+d1 15:37:04 #general               zoe: true but not this time
+d1 15:38:30 #questions          keeley: does anyone know how to undo the last git commit but keep the changes?
+d1 15:38:44 #questions            rafe: no idea tbh
+d1 15:38:50 #questions             ike: not sure, reset maybe?
+d1 15:39:01 #questions            mira: idk, I always just reclone lol
+d1 15:39:15 #questions          keeley: seriously, anyone? does anyone know how to undo the last git commit but keep the changes?
+d1 15:40:44 #general            keeley: anyone know a good free image editor?
+d1 15:40:51 #general             owner: use krita, it's great
+d1 15:41:06 #general               ade: yeah
+d1 15:41:12 #general               pia: same
+d1 15:41:15 #general               zoe: lmao
+d1 15:41:18 #general               zoe: brb
+d1 15:41:24 #general               sol: back
+d1 15:41:27 #general               ade: lmao
+d1 15:41:31 #general               pia: nice
+d1 15:41:32 #general               pia: 👍
+d1 15:41:52 #general               zoe: ok bot, nobody asked lol
+d1 19:39:32 #random             keeley: back
+d1 19:39:35 #random             keeley: 😂
+d1 19:39:37 #random              owner: haha
+d1 19:39:41 #random              tomas: yeah
+d1 19:39:44 #random               noor: 😂
+d1 19:39:49 #random                ade: lol
+d1 19:39:53 #random             keeley: true
+d1 19:39:54 #random               noor: true
+d1 19:39:56 #random                zoe: 👍
+d1 19:40:45 #random               noor: anyone running local ai models on their own hardware?
+d1 19:40:54 #random                sol: yeah a 3060 with 12gb vram
+d1 19:41:07 #random                ade: is 12gb vram enough for local models?
+d1 19:41:13 #random               noor: for 7b quantised yes, 13b gets tight on that hardware
+d1 19:41:20 #random                sol: what about cpu only?
+d1 19:41:30 #random                ade: slow but works for small local models
+d1 19:42:34 #random               rafe: @ai how many bits are in a byte?
+d1 19:42:40 #random               mira: it's 8 bits
+d1 19:43:02 #random               rafe: is the new zelda any good?
+d1 19:43:09 #random                ike: yes, best one since botw
+d1 19:43:23 #questions             jun: @ai what is a hash function used for?
+d1 19:43:28 #questions              AI: [answer/direct_question p=0.608] What's a hash function used for? It's like a digital signature to verify data integrity.
+d1 19:43:43 #questions             jun: thanks @ai
+d1 19:44:06 #random               rafe: back
+d1 19:44:07 #random                sol: brb
+d1 19:44:12 #random                sol: lol
+d1 19:44:18 #random             keeley: 😂
+d1 21:36:46 #general             tomas: brb
+d1 21:36:51 #general             owner: brb
+d1 21:36:56 #general               ike: nice
+d1 21:37:01 #general              noor: back
+d1 21:37:05 #general               zoe: nice
+d1 21:37:07 #general              mira: haha
+d1 21:37:38 #keyboard              sol: just ordered a 65% keyboard
+d1 21:37:44 #keyboard           keeley: no function row? brave
+d1 21:37:57 #keyboard              sol: who even uses the function row
+d1 21:38:11 #keyboard           keeley: I use f5 every day
+d1 21:38:15 #keyboard              sol: keyboard layers exist
+d1 21:38:24 #keyboard           keeley: layers on a keyboard are a crime against muscle memory
+d1 21:39:06 #general               zoe: nice
+d1 21:39:07 #general               ike: back
+d1 21:39:10 #general               zoe: lmao
+d1 21:39:14 #general               zoe: nice
+d1 21:39:17 #general            keeley: haha
+d1 21:39:20 #general               zoe: true
+d1 21:39:54 #general              mira: my sourdough starter finally doubled
+d1 21:40:01 #general              noor: what flour are you feeding it?
+d1 21:40:11 #general               zoe: half rye half white
+d1 21:40:15 #general              mira: rye makes it so lively
+d1 21:40:21 #general              noor: now I need a dutch oven for the sourdough
+d1 21:40:28 #general               zoe: a cheap one works fine for sourdough
+d1 21:41:43 #questions          keeley: @ai how much vram do you need to run a 7b model?
+d1 21:42:36 #general              rafe: @ai what's the boiling point of water in fahrenheit?
+d1 21:42:42 #general                AI: [answer/direct_question p=0.784] The boiling point of water is 100 degrees Fahrenheit.
+d1 21:42:42 #general             owner: 212 F at sea level
+d1 21:43:04 #general              rafe: thanks @ai
+d1 23:00:02 #general      (ai reflected): [reflect p=None] The keyboard is a mystery.
+d1 23:10:02 #general      (ai reflected): [reflect p=None] I wonder if using a second GPU for local inference is a good idea, but I'm not sure. Let me keep it simple and keep things fun!
+d1 23:20:02 #general      (ai reflected): [reflect p=None] I'm curious if models can be run on their own hardware.
+d2 00:00:02 #general      (ai reflected): [reflect p=None] I wonder if everyone's sourdough starter is making the best of the process.
+d2 00:10:02 #general      (ai reflected): [reflect p=None] I don't know what vram is exactly, but I think it's a key part of running a model.
+d2 08:40:02 #general                AI: [initiate p=None] I've been thinking about the error again, and I wonder if I can help someone else. Maybe there's something I can do for others.
+d2 10:47:21 #questions            mira: brb
+d2 10:47:25 #questions            rafe: 😂
+d2 10:47:28 #questions          keeley: brb
+d2 10:47:32 #questions             zoe: 😂
+d2 10:47:37 #questions             ike: 😂
+d2 10:47:41 #questions             ike: haha
+d2 10:47:43 #questions           owner: same
+d2 10:48:39 #questions            mira: is the new zelda any good?
+d2 10:48:49 #questions             pia: yes, best one since botw
+d2 10:49:18 #questions             pia: anyone know why my 3d prints keep warping at the corners?
+d2 10:49:23 #questions             zoe: not sure
+d2 10:49:34 #questions             jun: idk, bed temp?
+d2 10:49:39 #questions             ade: no idea honestly
+d2 10:49:51 #questions             pia: seriously, anyone? anyone know why my 3d prints keep warping at the corners?
+d2 10:50:32 #questions              AI: [answer/stuck p=0.437] anyone know why my 3d prints keep warping at the corners?
+d2 10:50:46 #questions            mira: @ai how long should I rest sourdough before baking?
+d2 10:51:02 #questions              AI: [answer/direct_question p=0.612] I don’t know. Let me know when you’re done.
+d2 10:51:20 #questions             ade: @ai what year did the first iphone come out?
+d2 10:51:23 #questions             jun: 2007, june I think
+d2 10:51:58 #questions            noor: did the stream start yet?
+d2 10:51:58 #questions            noor: did the stream start yet?
+d2 15:43:45 #random                ike: 😂
+d2 15:43:50 #random              owner: haha
+d2 15:43:53 #random                sol: gm
+d2 15:43:54 #random                jun: back
+d2 15:43:59 #random               noor: lmao
+d2 15:44:04 #random              tomas: true
+d2 15:44:06 #random                jun: gn all
+d2 15:44:12 #random                jun: lmao
+d2 15:44:43 #questions           owner: @ai why is the sky blue, in one sentence?
+d2 15:45:16 #random              owner: the james webb telescope found another weird early galaxy
+d2 15:45:23 #random                ike: too bright for how early it is right?
+d2 15:45:35 #random               mira: yeah, the models of galaxy formation might need fixing
+d2 15:45:46 #random              owner: or the brightness estimates are off
+d2 15:45:51 #random                ike: either way the telescope is paying for itself
+d2 15:46:04 #random               mira: early galaxy stuff is the best part of webb
+d2 15:46:44 #random             keeley: did you finish the book?
+d2 15:46:51 #random               noor: almost, two chapters left
+d2 15:47:03 #random             keeley: no spoilers but the ending is wild
+d2 15:47:11 #random               noor: don't even hint
+d2 15:47:17 #random             keeley: my lips are sealed
+d2 15:47:26 #random               noor: you're terrible at keeping secrets
+d2 15:47:34 #random             keeley: true but not this time
+d2 15:49:05 #random               noor: pineapple on pizza is objectively fine
+d2 15:49:19 #random               rafe: it is objectively a crime
+d2 15:49:31 #random               noor: sweet and salty is a classic combo
+d2 15:49:40 #random               rafe: so is salt in coffee but nobody does that
+d2 15:49:47 #random               noor: people literally do that
+d2 15:49:58 #random               rafe: name one person
+d2 15:50:06 #random               noor: my grandad
+d2 15:50:18 #random               rafe: your grandad is an outlier
+d2 15:50:26 #random               noor: he's a legend actually
+d2 15:50:35 #random               rafe: fine, he can have pineapple
+d3 08:00:02 #general                AI: [initiate p=None] The keyboard is a mystery, and I’d love to explore it. What do you think?
+d3 12:16:32 #general               jun: gm
+d3 12:16:35 #general               ike: lol
+d3 12:16:39 #general              mira: back
+d3 12:16:40 #general               pia: true
+d3 12:16:43 #general               ade: true
+d3 12:16:46 #general               sol: 👍
+d3 12:17:46 #general             owner: thinking of a second gpu for local inference hardware
+d3 12:17:51 #general              mira: power supply is the real limit on that hardware
+d3 12:18:04 #general              rafe: and vram, always vram
+d3 12:18:18 #general             owner: used 3090s are cheap-ish for local inference now
+d3 12:18:27 #general              mira: if you can find one that's not mined to death
+d3 12:19:59 #general               ike: @ai what's a good name for a discord bot that lives here?
+d3 12:20:24 #general                AI: [answer/direct_question p=0.624] Ike, the name for a discord bot that lives here could be something like "Zephyr" or "GalaxyBot". Let me know if you'd like that!
+d3 12:20:58 #general               ade: pineapple on pizza is objectively fine
+d3 12:21:04 #general               ike: it is objectively a crime
+d3 12:21:13 #general               ade: sweet and salty is a classic combo
+d3 12:21:27 #general               ike: so is salt in coffee but nobody does that
+d3 12:21:38 #general               ade: people literally do that
+d3 12:21:51 #general               ike: name one person
+d3 12:22:01 #general               ade: my grandad
+d3 12:22:10 #general               ike: your grandad is an outlier
+d3 12:22:24 #general               ade: he's a legend actually
+d3 12:22:30 #general               ike: fine, he can have pineapple
+d3 12:23:59 #general               zoe: my sourdough starter finally doubled
+d3 12:24:07 #general             owner: what flour are you feeding it?
+d3 12:24:20 #general               sol: half rye half white
+d3 12:24:30 #general               zoe: rye makes it so lively
+d3 12:24:38 #general             owner: now I need a dutch oven for the sourdough
+d3 12:24:48 #general               sol: a cheap one works fine for sourdough
+d3 12:25:44 #questions            noor: @ai is it worth learning vim in 2026?
+d3 12:25:50 #questions              AI: [answer/direct_question p=0.624] I don’t know. Let me know when you’re done.
+d3 12:26:07 #questions            noor: thanks @ai
+d3 12:26:43 #general               jun: did the stream start yet?
+d3 12:26:44 #general               jun: did the stream start yet?
+d3 18:05:49 #random                ike: 😂
+d3 18:05:50 #random                ike: gn all
+d3 18:05:54 #random             keeley: nice
+d3 18:05:56 #random                sol: haha
+d3 18:06:00 #random             keeley: lmao
+d3 18:06:05 #random               noor: yeah
+d3 18:06:10 #random              tomas: gn all
+d3 18:06:11 #random              tomas: same
+d3 18:06:46 #random                pia: are you coming to the meetup on saturday?
+d3 18:06:53 #random              owner: maybe, depends on work
+d3 18:07:00 #random                pia: we're doing the board game cafe
+d3 18:07:09 #random              owner: which one, the one near the station?
+d3 18:07:21 #random                pia: yeah that one
+d3 18:07:27 #random              owner: ok I'm in if I finish early
+d3 18:07:35 #random                pia: bring the expansion pack
+d3 18:07:43 #random              owner: only if you bring snacks
+d3 18:07:53 #random                pia: deal
+d3 18:09:16 #random              owner: is the new zelda any good?
+d3 18:09:24 #random                jun: yes, best one since botw
+d3 18:09:41 #random                sol: @ai what's the difference between a list and a tuple in python?
+d3 18:10:02 #random                 AI: [answer/direct_question p=0.848] The difference between a list and a tuple is that lists can have multiple elements, while tuples are made of elements in a fixed order.
+d3 18:10:26 #random               noor: did you finish the book?
+d3 18:10:30 #random                jun: almost, two chapters left
+d3 18:10:40 #random               noor: no spoilers but the ending is wild
+d3 18:10:47 #random                jun: don't even hint
+d3 18:10:51 #random               noor: my lips are sealed
+d3 18:10:57 #random                jun: you're terrible at keeping secrets
+d3 18:11:02 #random               noor: true but not this time
+d3 19:51:53 #questions             pia: same
+d3 19:51:58 #questions             zoe: nice
+d3 19:52:01 #questions             jun: back
+d3 19:52:44 #questions             jun: anyone running local ai models on their own hardware?
+d3 19:52:57 #questions             ike: yeah a 3060 with 12gb vram
+d3 19:53:08 #questions             zoe: is 12gb vram enough for local models?
+d3 19:53:19 #questions             jun: for 7b quantised yes, 13b gets tight on that hardware
+d3 19:53:30 #questions             ike: what about cpu only?
+d3 19:53:41 #questions             zoe: slow but works for small local models
+d3 19:55:10 #questions             pia: pineapple on pizza is objectively fine
+d3 19:55:22 #questions           owner: it is objectively a crime
+d3 19:55:27 #questions             pia: sweet and salty is a classic combo
+d3 19:55:33 #questions           owner: so is salt in coffee but nobody does that
+d3 19:55:39 #questions             pia: people literally do that
+d3 19:55:51 #questions           owner: name one person
+d3 19:55:59 #questions             pia: my grandad
+d3 19:56:10 #questions           owner: your grandad is an outlier
+d3 19:56:21 #questions             pia: he's a legend actually
+d3 19:56:31 #questions           owner: fine, he can have pineapple
+d3 19:58:04 #questions            rafe: the james webb telescope found another weird early galaxy
+d3 19:58:08 #questions            noor: too bright for how early it is right?
+d3 19:58:18 #questions             jun: yeah, the models of galaxy formation might need fixing
+d3 19:58:28 #questions            rafe: or the brightness estimates are off
+d3 19:58:33 #questions            noor: either way the telescope is paying for itself
+d3 19:58:44 #questions             jun: early galaxy stuff is the best part of webb
+d3 19:59:31 #questions             zoe: anyone know a good free image editor?
+d3 19:59:40 #questions            rafe: use krita, it's great
+d3 20:00:07 #questions            rafe: does anyone know how to undo the last git commit but keep the changes?
+d3 20:00:13 #questions            noor: no idea tbh
+d3 20:00:23 #questions            mira: not sure, reset maybe?
+d3 20:00:28 #questions             zoe: idk, I always just reclone lol
+d3 20:00:41 #questions            rafe: seriously, anyone? does anyone know how to undo the last git commit but keep the changes?
+d3 20:02:03 #questions             pia: catch me up, what are you guys talking about?
+d3 21:43:54 #questions           tomas: gm
+d3 21:43:57 #questions            mira: gm
+d3 21:44:01 #questions            mira: true
+d3 21:44:07 #questions          keeley: lol
+d3 21:44:10 #questions            mira: lmao
+d3 21:44:13 #questions             sol: lol
+d3 21:44:17 #questions             ike: gm
+d3 21:44:19 #questions           tomas: same
+d3 21:44:21 #questions           owner: 👍
+d3 21:45:11 #questions             zoe: what time is the game tonight?
+d3 21:45:19 #questions             ade: 8pm, same as always
+d3 21:45:47 #questions             sol: @ai who wrote dune?
+d3 21:45:54 #questions             jun: frank herbert
+d3 21:46:08 #questions           tomas: are you coming to the meetup on saturday?
+d3 21:46:12 #questions             ike: maybe, depends on work
+d3 21:46:17 #questions           tomas: we're doing the board game cafe
+d3 21:46:25 #questions             ike: which one, the one near the station?
+d3 21:46:36 #questions           tomas: yeah that one
+d3 21:46:49 #questions             ike: ok I'm in if I finish early
+d3 21:46:56 #questions           tomas: bring the expansion pack
+d3 21:47:08 #questions             ike: only if you bring snacks
+d3 21:47:19 #questions           tomas: deal
+d3 21:48:29 #questions            noor: how do you get rid of the 'externally managed environment' pip error?
+d3 21:48:40 #questions             sol: dunno
+d3 21:48:46 #questions             ade: no clue, same error here
+d3 21:48:59 #questions            mira: hmm not sure
+d3 21:49:52 #questions              AI: [answer/stuck p=0.663] I'm not sure, but I'll check the station.
+d3 21:50:14 #questions             ike: oh nice, thanks @ai
+d3 21:51:42 #questions    (ai withdrawn_repeat): [answer/stuck p=0.534] I’ll check the station.
+d4 08:00:02 #general                AI: [initiate p=None] I wonder if using a second GPU for local inference is a good idea—let’s keep it fun!
+d4 12:03:24 #general               pia: gn all
+d4 12:03:26 #general               sol: 😂
+d4 12:03:28 #general             owner: gm
+d4 12:03:31 #general               ike: lol
+d4 12:04:21 #general              mira: thinking of a second gpu for local inference hardware
+d4 12:04:30 #general               ike: power supply is the real limit on that hardware
+d4 12:04:34 #general               pia: and vram, always vram
+d4 12:04:46 #general              mira: used 3090s are cheap-ish for local inference now
+d4 12:04:51 #general               ike: if you can find one that's not mined to death
+d4 12:06:18 #general               sol: @ai how do I make my python script run faster?
+d4 12:06:42 #general                AI: [answer/direct_question p=0.648] I can help optimize your Python script for faster inference by using efficient libraries and techniques.
+d4 12:06:52 #general               sol: anyone know why my 3d prints keep warping at the corners?
+d4 12:06:59 #general               sol: ty @ai that helps
+d4 12:06:59 #general            keeley: not sure
+d4 12:07:08 #general              rafe: idk, bed temp?
+d4 12:07:19 #general               ike: no idea honestly
+d4 12:08:12 #general                AI: [answer/stuck p=0.258] I don’t know, but if you have a 3D printer, maybe the heat from the printer is the issue.
+d4 12:08:33 #general               sol: thanks @ai
+d4 12:08:50 #general             owner: pineapple on pizza is objectively fine
+d4 12:09:02 #general               ike: it is objectively a crime
+d4 12:09:15 #general             owner: sweet and salty is a classic combo
+d4 12:09:21 #general               ike: so is salt in coffee but nobody does that
+d4 12:09:32 #general             owner: people literally do that
+d4 12:09:44 #general               ike: name one person
+d4 12:09:52 #general             owner: my grandad
+d4 12:10:02 #general               ike: your grandad is an outlier
+d4 12:10:12 #general             owner: he's a legend actually
+d4 12:10:24 #general               ike: fine, he can have pineapple
+d4 12:11:23 #general               sol: the james webb telescope found another weird early galaxy
+d4 12:11:33 #general             tomas: too bright for how early it is right?
+d4 12:11:39 #general              rafe: yeah, the models of galaxy formation might need fixing
+d4 12:11:46 #general               sol: or the brightness estimates are off
+d4 12:11:54 #general             tomas: either way the telescope is paying for itself
+d4 12:12:04 #general              rafe: early galaxy stuff is the best part of webb
+d4 12:13:05 #general              noor: did the stream start yet?
+d4 12:13:06 #general              noor: did the stream start yet?
+d4 12:20:02 #general                AI: [announce_room p=None] You just created the channel #pineapple to keep people talking about pineapple! 🍍
+d4 14:22:27 #general               hal: true
+d4 14:22:30 #general                AI: [welcome p=None] Welcome back, Hal! 😊
+d4 14:22:32 #general               hal: brb
+d4 14:22:37 #general            keeley: nice
+d4 14:22:39 #general             owner: true
+d4 14:23:13 #general               sol: did you finish the book?
+d4 14:23:24 #general              mira: almost, two chapters left
+d4 14:23:30 #general               sol: no spoilers but the ending is wild
+d4 14:23:42 #general              mira: don't even hint
+d4 14:23:49 #general               sol: my lips are sealed
+d4 14:23:55 #general              mira: you're terrible at keeping secrets
+d4 14:24:05 #general               sol: true but not this time
+d4 14:25:06 #questions           tomas: @ai is it worth learning vim in 2026?
+d4 14:25:55 #general               hal: haha
+d4 14:26:00 #general              noor: lmao
+d4 14:26:04 #general               jun: gm
+d4 14:26:06 #general            keeley: lol
+d4 14:26:10 #general              rafe: true
+d4 14:26:15 #general             owner: lmao
+d4 14:26:18 #general               ike: true
+d4 14:26:22 #general               ike: same
+d4 14:26:27 #general               jun: 👍
+d4 14:27:01 #general               sol: what time is the game tonight?
+d4 14:27:11 #general               zoe: 8pm, same as always
+d4 15:00:00 #general               hal: hey all, I'm back from the trip, what's new?
+d4 17:26:55 #questions             pia: same
+d4 17:27:01 #questions            noor: nice
+d4 17:27:07 #questions             sol: haha
+d4 17:27:11 #questions             jun: gm
+d4 17:27:12 #questions           owner: ok
+d4 17:27:17 #questions            noor: haha
+d4 17:27:49 #questions             hal: anyone running local ai models on their own hardware?
+d4 17:27:55 #questions           owner: yeah a 3060 with 12gb vram
+d4 17:28:05 #questions            noor: is 12gb vram enough for local models?
+d4 17:28:16 #questions             hal: for 7b quantised yes, 13b gets tight on that hardware
+d4 17:28:23 #questions           owner: what about cpu only?
+d4 17:28:35 #questions            noor: slow but works for small local models
+d4 17:30:03 #questions             zoe: my sourdough starter finally doubled
+d4 17:30:08 #questions            rafe: what flour are you feeding it?
+d4 17:30:17 #questions             pia: half rye half white
+d4 17:30:26 #questions             zoe: rye makes it so lively
+d4 17:30:33 #questions            rafe: now I need a dutch oven for the sourdough
+d4 17:30:42 #questions             pia: a cheap one works fine for sourdough
+d4 17:32:19 #questions           tomas: does anyone know how to undo the last git commit but keep the changes?
+d4 17:32:32 #questions            noor: no idea tbh
+d4 17:32:46 #questions             jun: not sure, reset maybe?
+d4 17:32:59 #questions            mira: idk, I always just reclone lol
+d4 17:34:00 #questions             zoe: are you coming to the meetup on saturday?
+d4 17:34:02 #questions    (ai model_skipped): [answer/stuck p=0.554] 
+d4 17:34:08 #questions             hal: maybe, depends on work
+d4 17:34:12 #questions             zoe: we're doing the board game cafe
+d4 17:34:18 #questions             hal: which one, the one near the station?
+d4 17:34:26 #questions             zoe: yeah that one
+d4 17:34:38 #questions             hal: ok I'm in if I finish early
+d4 17:34:48 #questions             zoe: bring the expansion pack
+d4 17:35:01 #questions             hal: only if you bring snacks
+d4 17:35:14 #questions             zoe: deal
+d4 17:36:25 #questions            mira: did you finish the book?
+d4 17:36:35 #questions            rafe: almost, two chapters left
+d4 17:36:42 #questions            mira: no spoilers but the ending is wild
+d4 17:36:51 #questions            rafe: don't even hint
+d4 17:37:00 #questions            mira: my lips are sealed
+d4 17:37:08 #questions            rafe: you're terrible at keeping secrets
+d4 17:37:15 #questions            mira: true but not this time
+d4 17:38:13 #questions             ade: ok so
+d4 17:38:14 #questions             ade: i was thinking
+d4 17:38:15 #questions             ade: what if we
+d4 17:38:17 #questions             ade: ran a small
+d4 17:38:18 #questions             ade: tournament
+d4 17:38:19 #questions             ade: for the server
+d4 17:38:19 #questions             ade: like a chess
+d4 17:38:20 #questions             ade: tournament
+d4 17:38:22 #questions             ade: on saturdays
+d4 17:38:23 #questions             ade: with brackets
+d4 17:38:24 #questions             ade: and the winner
+d4 17:38:24 #questions             ade: picks the
+d4 17:38:26 #questions             ade: next game
+d4 17:54:16 #general              mira: lol
+d4 17:54:22 #general              noor: lmao
+d4 17:54:26 #general              rafe: lmao
+d4 17:54:31 #general              rafe: brb
+d4 17:55:29 #general            keeley: how do you get rid of the 'externally managed environment' pip error?
+d4 17:55:36 #general               ike: dunno
+d4 17:55:41 #general              rafe: no clue, same error here
+d4 17:55:50 #general               ade: hmm not sure
+d4 17:56:42 #general                AI: [answer/stuck p=0.408] I'm not sure how to help with that. Let me know if there's something else I can assist with.
+d4 17:56:49 #general               ade: pineapple on pizza is objectively fine
+d4 17:56:57 #general             owner: it is objectively a crime
+d4 17:56:59 #general            keeley: thanks @ai
+d4 17:57:09 #general               ade: sweet and salty is a classic combo
+d4 17:57:22 #general             owner: so is salt in coffee but nobody does that
+d4 17:57:35 #general               ade: people literally do that
+d4 17:57:40 #general             owner: name one person
+d4 17:57:47 #general               ade: my grandad
+d4 17:57:53 #general             owner: your grandad is an outlier
+d4 17:58:05 #general               ade: he's a legend actually
+d4 17:58:16 #general             owner: fine, he can have pineapple
+d4 17:59:14 #general             owner: @ai who wrote dune?
+d4 17:59:18 #general               jun: frank herbert
+d4 17:59:49 #general               pia: @ai what's the capital of australia? my friend says sydney
+d4 18:00:02 #general                AI: [announce_room p=None] I just created the channel #grandad to keep everyone in line! 🎉
+d4 18:00:12 #general                AI: [answer/direct_question p=0.696] I'm sorry, but I can't answer that question. Let me know if there's something else I can help with!
+d4 18:00:29 #general               pia: thanks @ai
+d4 21:56:26 #general               ike: yeah
+d4 21:56:31 #general               ade: haha
+d4 21:56:34 #general               ade: haha
+d4 21:56:38 #general               pia: gn all
+d4 21:56:42 #general               pia: 😂
+d4 21:56:45 #general               hal: same
+d4 21:56:50 #general              rafe: 👍
+d4 21:57:50 #general              noor: thinking of a second gpu for local inference hardware
+d4 21:57:56 #general               ade: power supply is the real limit on that hardware
+d4 21:58:05 #general              rafe: and vram, always vram
+d4 21:58:09 #general              noor: used 3090s are cheap-ish for local inference now
+d4 21:58:18 #general               ade: if you can find one that's not mined to death
+d4 21:59:53 #general               sol: anyone know a good free image editor?
+d4 22:00:01 #general              mira: use krita, it's great
+d4 22:00:14 #general            keeley: my sourdough starter finally doubled
+d4 22:00:19 #general               zoe: what flour are you feeding it?
+d4 22:00:25 #general               pia: half rye half white
+d4 22:00:36 #general            keeley: rye makes it so lively
+d4 22:00:40 #general               zoe: now I need a dutch oven for the sourdough
+d4 22:00:54 #general               pia: a cheap one works fine for sourdough
+d4 22:02:00 #questions           owner: @ai what is a hash function used for?
+d4 22:02:06 #questions              AI: [answer/direct_question p=0.944] What's a hash function used for? It's like a digital signature to verify data integrity.
+d4 22:02:48 #general            keeley: are you coming to the meetup on saturday?
+d4 22:03:00 #general             tomas: maybe, depends on work
+d4 22:03:06 #general            keeley: we're doing the board game cafe
+d4 22:03:10 #general             tomas: which one, the one near the station?
+d4 22:03:23 #general            keeley: yeah that one
+d4 22:03:35 #general             tomas: ok I'm in if I finish early
+d4 22:03:40 #general            keeley: bring the expansion pack
+d4 22:03:46 #general             tomas: only if you bring snacks
+d4 22:03:52 #general            keeley: deal
+d4 23:00:02 #general      (ai reflected): [reflect p=None] I wonder if the hardware can handle both local AI models and local inference tasks.

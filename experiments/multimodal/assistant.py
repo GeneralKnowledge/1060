@@ -131,7 +131,7 @@ class Session:
             hist.append(m)
         return [{"role": "system", "content": sys_msg}] + hist[::-1] + [{"role": "user", "content": user_text}], facts
 
-    def run_turn(self, text=None, audio=None, image=None, wav_out=None):
+    def run_turn(self, text=None, audio=None, image=None, wav_out=None, defer_memory=False):
         T0, tm = time.time(), {}
         self.turn += 1
         if audio is not None:
@@ -193,20 +193,27 @@ class Session:
         self.hist += [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
         with open(self.hist_path, "w") as f:
             json.dump(self.hist, f, indent=1)
-        added = []
-        if not self.no_memory:      # after the answer is out: off the critical path
-            t1 = time.time()
-            if text and re.search(r"\bremember (this|that)\b|\bdon't forget\b|\bplease remember\b", text, re.I):
-                # an explicit request is kept word for word, whatever the extraction below makes of it
-                if self.mem.add("The user said: " + text, self.turn, source="explicit"):
-                    added.append("The user said: " + text)
-            more, _ = self.mem.extract(self.llm, f"User: {user_text}\nAssistant: {reply}", self.turn)
-            added += more
-            tm["memory_s"] = round(time.time() - t1, 3)
-        if self.hearing:
-            self.hearing.maybe_unload()
-        return {"turn": self.turn, "heard": text if audio is not None else None, "observation": observation,
+        self.pending = (text, user_text, reply, self.turn)
+        added = [] if defer_memory else self.flush_memory(tm)
+        return {"turn": self.turn, "said": None, "heard": text if audio is not None else None, "observation": observation,
                 "reply": reply, "recalled": facts, "remembered": added, "timings": tm, "wav": wav_out}
+
+    def flush_memory(self, tm=None):
+        """Update long-term memory from the last turn. Called after the reply is out (web.py sends the reply
+        first, so the user never waits for this)."""
+        if not getattr(self, "pending", None) or self.no_memory:
+            return []
+        text, user_text, reply, turn = self.pending
+        self.pending, added, t1 = None, [], time.time()
+        if text and re.search(r"\bremember (this|that)\b|\bdon't forget\b|\bplease remember\b", text, re.I):
+            # an explicit request is kept word for word, whatever the extraction below makes of it
+            if self.mem.add("The user said: " + text, turn, source="explicit"):
+                added.append("The user said: " + text)
+        more, _ = self.mem.extract(self.llm, f"User: {user_text}\nAssistant: {reply}", turn)
+        added += more
+        if tm is not None:
+            tm["memory_s"] = round(time.time() - t1, 3)
+        return added
 
     def reset(self, keep_memory=True):
         self.hist = []          # the turn counter keeps counting, so picture numbers stay unique
@@ -266,7 +273,7 @@ def main():
                 S.reset(keep_memory=True)
             p = lambda k: os.path.join(base, tr[k]) if tr.get(k) else None   # noqa: E731
             res = S.run_turn(tr.get("text"), p("audio"), p("image"), os.path.join(a.outdir, f"reply_{i}.wav"))
-            res["expect"] = tr.get("expect")
+            res["expect"], res["said"], res["had_image"] = tr.get("expect"), tr.get("said"), bool(tr.get("image"))
             print(json.dumps(res), flush=True)
     else:
         img = aud = None

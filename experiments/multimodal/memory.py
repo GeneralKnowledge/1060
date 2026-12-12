@@ -54,13 +54,17 @@ class Memory:
         os.replace(tmp, self.path)
 
     def add(self, text, turn, source="extract"):
+        """Explicit requests ("please remember that") are kept word for word up to 4000 characters and are never
+        reworded by a later near-duplicate; extracted facts are short sentences (300 characters at most)."""
         text = text.strip()
-        if not text or len(text) > 300:
+        if not text or len(text) > (4000 if source == "explicit" else 300):
             return False
         n = norm(text)
         for f in self.facts:
             if norm(f["text"]) == n:
                 return False
+            if source == "explicit" or f.get("source") == "explicit":
+                continue
             a, b = words(f["text"]), words(text)
             if a and b and len(a & b) / len(a | b) > 0.8:   # near-duplicate: keep the newer wording
                 f.update(text=text, turn=turn, t=time.time())

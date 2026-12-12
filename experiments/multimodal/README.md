@@ -27,7 +27,8 @@ it arrives, and that description stays in the history and, if notable, in long-t
 | `memory.py` | Long-term facts: JSON-schema extraction after each turn, word-overlap recall, explicit "remember that" kept verbatim |
 | `web.py` | Browser page (hold to talk, camera snapshot or picture file, reply audio) for the headless laptop, via SSH tunnel |
 | `make_fixtures.py` | Test picture (house, car, "BUS 42" sign) + 4 spoken questions made by Kokoro in another voice |
-| `check_run.py` | Keyword checks per turn (did the picture, speech, history and memory reach the answer) + timings |
+| `check_run.py` | Per turn: plumbing checks (speech recognised, picture described, explicit memory saved, fact recalled into the prompt; these decide pass/fail) and model checks (reply content, facts the 9B extracted), + timings |
+| `probe9b.py` | Same greedy 200-token request 3 times: reply hash and median tok/s (stage B before/after) |
 | `run_mm.sh` | The laptop run (~10-15 min): setup, 9B resident, scripted conversation, GPU-vision coexistence check |
 
 ## Where each part runs, and why
@@ -41,7 +42,7 @@ first sentence is heard before the reply is finished.
 
 **Whisper runs on the CPU** (faster-whisper base.en, int8, ~145 MB). In the cloud a 2-5 s question took
 0.6-1.9 s and transcribed Kokoro's voice word for word (small.en is ~2x slower, same result on this test).
-It is freed after 2 minutes without speech.
+A watcher thread frees it after 2 minutes without speech.
 
 **Vision runs as a one-shot process per picture** (llama.cpp `llama-mtmd-cli`, SmolVLM-500M Q8_0 + mmproj,
 545 MB, Apache-2.0). Nothing stays loaded between pictures. On the CPU a picture takes ~6-8 s (cloud). On the
@@ -89,9 +90,19 @@ an example from the prompt, since removed), which is why an explicit "please rem
 verbatim. The microphone/camera page was loaded in headless Chromium and answered a typed question; the
 microphone and camera themselves were not tested (no devices in the cloud).
 
-**Laptop (9B):** not run yet. `run_mm.sh` gives: 9B VRAM at ctx 8K, the same 4 turns with the 9B, RAM/VRAM peaks,
-and stage B (vision on the GPU beside the resident 9B: time, VRAM peak, and whether the 9B's greedy answer is
-unchanged afterwards).
+**Playback in the browser is not streamed yet.** Kokoro speaks sentence by sentence while the 9B generates, but
+web.py sends one WAV when the turn is over, so the user hears nothing until then. The page now measures that
+(time from end of input to the `playing` event, logged to `playback.jsonl`): 7.3 s for a short typed question in
+the cloud, 6.5 s after the memory update was moved behind the reply. Streaming audio chunks to the page is the
+first milestone-2 change. In `assistant.py script` runs, `first_audio_s` is when the first sentence finished
+synthesising, not when anyone heard it.
+
+**Laptop (9B):** not run yet. `run_mm.sh` gives: 9B VRAM at ctx 8K; the same 4 turns with the 9B (plumbing and
+the 9B's own fact extraction reported separately); RAM, swap and VRAM peaks with all CPU specialists active;
+a read-only look for an existing Kokoro service on port 9000; and stage B, vision on the GPU beside the resident
+9B: vision time and VRAM peak, and the 9B's greedy text (must be identical), median tok/s (must not drop more
+than 5%) and VRAM (must not grow) before and after. Stage B fails if vision never actually got the GPU. The exit
+status is non-zero whenever the summary says FAIL.
 
 ## Running it
 
@@ -106,6 +117,8 @@ ssh -N -L 8091:127.0.0.1:8091 red@192.168.1.169   # then open http://localhost:8
 
 ## Next steps (milestone 2, after the laptop numbers)
 
+- **Streamed playback:** send each synthesised sentence to the page as it is ready (chunked response or
+  server-sent events) and play them back to back, so the first sentence is heard while the 9B is still writing.
 - **Continuous video:** the page sends a frame every 1-2 s; the laptop keeps only frames that changed
   (cheap pixel difference) and describes those, so the 9B gets a running log of scene changes, not frames.
   Needs vision on the GPU (stage B) to keep up; on the CPU one picture per ~7 s is the ceiling.

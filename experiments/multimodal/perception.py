@@ -35,32 +35,49 @@ def load_audio_16k(path_or_array, sr=None):
 
 
 class Hearing:
-    """Speech to text. faster-whisper on CPU; the model is dropped after a while without speech."""
+    """Speech to text. faster-whisper on CPU; a watcher thread drops the model after IDLE_UNLOAD_S without speech."""
 
-    def __init__(self, model="base.en", threads=None, download_root=None):
+    def __init__(self, model="base.en", threads=None, download_root=None, idle_s=IDLE_UNLOAD_S):
         self.name, self.threads, self.root = model, threads or max(1, (os.cpu_count() or 4) // 2), download_root
-        self.m, self.last_use, self.lock = None, 0.0, threading.Lock()
+        self.m, self.last_use, self.lock, self.idle_s = None, 0.0, threading.Lock(), idle_s
+        self.loads = self.unloads = 0
+        self.watcher = None
 
     def _model(self):
         if self.m is None:
             from faster_whisper import WhisperModel
             self.m = WhisperModel(self.name, device="cpu", compute_type="int8", cpu_threads=self.threads,
                                   download_root=self.root)
+            self.loads += 1
+            if self.watcher is None:
+                self.watcher = threading.Thread(target=self._watch, daemon=True)
+                self.watcher.start()
         return self.m
+
+    def _watch(self):
+        while True:
+            time.sleep(min(10.0, max(0.05, self.idle_s / 4)))
+            self.unload_if_idle()
+
+    def unload_if_idle(self, now=None):
+        """Drop the model if nothing was transcribed for idle_s. Returns True if it was dropped."""
+        with self.lock:
+            if self.m is not None and (now or time.time()) - self.last_use > self.idle_s:
+                self.m = None
+                self.unloads += 1
+                return True
+        return False
 
     def transcribe(self, audio, sr=None):
         x = load_audio_16k(audio, sr)
         with self.lock:
             t0 = time.time()
+            loaded = self.m is not None
             segs, _info = self._model().transcribe(x, beam_size=1, language="en", vad_filter=True)
             text = " ".join(s.text.strip() for s in segs).strip()
             self.last_use = time.time()
-        return text, {"asr_s": round(time.time() - t0, 3), "audio_s": round(len(x) / 16000, 2)}
-
-    def maybe_unload(self):
-        with self.lock:
-            if self.m is not None and time.time() - self.last_use > IDLE_UNLOAD_S:
-                self.m = None
+        return text, {"asr_s": round(time.time() - t0, 3), "audio_s": round(len(x) / 16000, 2),
+                      "asr_cold": not loaded}
 
 
 class Vision:

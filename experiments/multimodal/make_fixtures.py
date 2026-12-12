@@ -23,7 +23,7 @@ TURNS = [
      "expect": {"memory_any": ["sam", "bicycle", "bike"]}},
     {"say": "What number was written on the sign in the picture?", "expect": {"any": ["42", "forty-two", "forty two"]}},
     {"reset_history": True, "say": "Do you remember my name, and where I keep my bicycle?",
-     "expect": {"any": ["sam"]}},
+     "expect": {"any": ["sam"], "recall_any": ["sam"]}},
 ]
 
 

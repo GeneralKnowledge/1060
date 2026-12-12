@@ -31,9 +31,10 @@ finish() {
     printf '%s\n' "${STAGES[@]}"; echo
     [ -f "$OUT/checkA.txt" ] && { echo "== A: CPU perception, 9B resident"; cat "$OUT/checkA.txt"; echo; }
     [ -f "$OUT/mem.txt" ] && { echo "== memory during A (MiB)"; cat "$OUT/mem.txt"; echo; }
+    [ -f "$OUT/kokoro9000.txt" ] && { echo "== existing Kokoro service check (port 9000)"; cat "$OUT/kokoro9000.txt"; echo; }
     [ -f "$OUT/stageB.txt" ] && { echo "== B: vision on GPU beside the 9B"; cat "$OUT/stageB.txt"; echo; }
     echo "RESULT: $1"; } > "$OUT/SUMMARY.txt"
-  echo; cat "$OUT/SUMMARY.txt"; exit 0
+  echo; cat "$OUT/SUMMARY.txt"; [ "$1" = PASS ] && exit 0; exit 1
 }
 
 # ---- 0 setup
@@ -68,11 +69,17 @@ fi
 [ -x "$VISION_BIN" ] || { stage setup FAIL "no llama-mtmd-cli"; finish FAIL; }
 VDIR=$(dirname "$VISION_BIN"); VCUDA=0
 { ls "$VDIR"/libggml-cuda* >/dev/null 2>&1 || ldd "$VISION_BIN" 2>/dev/null | grep -q cuda; } && VCUDA=1
+VCUDA=${VCUDA_OVERRIDE:-$VCUDA}   # tests only
 stage setup PASS "vision $VISION_BIN, cuda=$VCUDA"
 export MM_VISION_BIN="$VISION_BIN" MM_VISION_MODEL="$MD/SmolVLM-500M-Instruct-Q8_0.gguf" \
   MM_VISION_MMPROJ="$MD/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf" MM_KOKORO_MODEL="$MD/kokoro-v1.0.int8.onnx" \
   MM_KOKORO_VOICES="$MD/voices-v1.0.bin" MM_WHISPER_DIR="$MD/whisper" MM_SERVER="http://127.0.0.1:$PORT" MM_HERE="$HERE"
 PY="$VENV/bin/python -I"
+# an existing Kokoro service (an older note says port 9000)? read-only look, reported in the summary
+{ echo "listening on 9000: $(ss -ltnp 2>/dev/null | grep -E ':9000\b' | sed 's/  */ /g' || true)"
+  for u in / /health /docs /openapi.json /v1/models /v1/audio/voices; do
+    c=$(curl -s -m 3 -o "$OUT/k9000.body" -w '%{http_code}' "http://127.0.0.1:9000$u" 2>/dev/null)
+    echo "GET :9000$u -> ${c:-none} $(head -c 160 "$OUT/k9000.body" 2>/dev/null | tr '\n' ' ')"; done; } > "$OUT/kokoro9000.txt" 2>&1
 
 # ---- 1 the 9B, resident for the whole run
 vram() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null || echo 0; }
@@ -111,10 +118,8 @@ if [ $rc != 0 ]; then stage A FAIL "assistant exit $rc"; elif [ $crc != 0 ]; the
 
 # ---- 4 B: vision on the GPU beside the 9B
 if [ "$GPU_VISION" = 1 ] && [ $VCUDA = 1 ]; then
-  probe() { curl -s -m 120 "http://127.0.0.1:$PORT/v1/chat/completions" -H 'Content-Type: application/json' \
-    -d '{"messages":[{"role":"user","content":"Name three primary colours."}],"max_tokens":24,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}' |
-    python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"])'; }
-  before=$(probe)
+  probe() { python3 "$HERE/probe9b.py" "http://127.0.0.1:$PORT" 2>>"$OUT/probe.err"; }
+  before=$(probe); vr_before=$(vram)
   ( peak=0; while :; do v=$(vram)
       [ "${v:-0}" -gt $peak ] && peak=$v; echo $peak > "$OUT/vpeakB"; sleep 0.2; done ) & MPID=$!
   $PY - "$OUT" > "$OUT/B.json" 2> "$OUT/B.err" <<'EOF'
@@ -130,18 +135,29 @@ for dev in ("gpu", "cpu", "gpu"):
 print(json.dumps(res, indent=1))
 EOF
   brc=$?; kill $MPID 2>/dev/null; MPID=
-  after=$(probe); alive=0; { [ -z "$SPID" ] || kill -0 $SPID 2>/dev/null; } && alive=1
+  after=$(probe); vr_after=$(vram); alive=0; { [ -z "$SPID" ] || kill -0 $SPID 2>/dev/null; } && alive=1
   { echo "vision runs (device, seconds, used):"
     python3 -c 'import json,sys
 d=json.load(open(sys.argv[1]))
 for dev,runs in d.items():
-    for r in runs: print(f"  {dev}: {r[\"vision_s\"]} s on {r[\"vision_device\"]}: {r[\"text\"][:160]}")' "$OUT/B.json" 2>/dev/null || tail -5 "$OUT/B.err"
+    for r in runs: print("  asked %s: %s s on %s: %s" % (dev, r["vision_s"], r["vision_device"], r["text"][:160]))' "$OUT/B.json" 2>&1 || tail -5 "$OUT/B.err"
     echo "VRAM peak during B: $(cat "$OUT/vpeakB" 2>/dev/null) MiB (9B alone $VR9)"
     echo "9B before: $before"; echo "9B after:  $after"
-    echo "engine alive after B: $alive; same greedy answer: $([ "$before" = "$after" ] && [ -n "$before" ] && echo yes || echo NO)"
+    echo "VRAM used with only the 9B: before $vr_before MiB, after $vr_after MiB"
+    same=$(python3 -c 'import json,sys
+try:
+    b, a = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+except Exception:
+    print("NO"); sys.exit()
+ok = b["hash"] == a["hash"] and len(b["hash"]) == 1
+slow = (b["tok_s_median"] - a["tok_s_median"]) / b["tok_s_median"]
+print(("yes" if ok else "NO") + f" speed change {-slow:+.1%}" + (" SLOWER" if slow > 0.05 else ""))' "$before" "$after")
+    echo "engine alive after B: $alive; same greedy text (3 runs each): $same"
     dmesg 2>/dev/null | grep -i xid | tail -3; } > "$OUT/stageB.txt"
   cat "$OUT/stageB.txt"
-  if [ $brc = 0 ] && [ $alive = 1 ] && [ "$before" = "$after" ] && [ -n "$before" ]; then stage B PASS; else stage B FAIL "see stageB.txt"; fi
+  ongpu=$(grep -c '"vision_device": "gpu"' "$OUT/B.json" 2>/dev/null); echo "vision runs that actually used the GPU: ${ongpu:-0} of 2" >> "$OUT/stageB.txt"
+  if [ "${ongpu:-0}" = 0 ]; then stage B FAIL "vision never got the GPU (see stageB.txt)"
+  elif [ $brc = 0 ] && [ $alive = 1 ] && case "$same" in yes*) ! echo "$same" | grep -q SLOWER;; *) false;; esac && [ $((vr_after - vr_before)) -le 16 ]; then stage B PASS; else stage B FAIL "see stageB.txt"; fi
 else
   stage B SKIP "GPU_VISION=$GPU_VISION, cuda build=$VCUDA"
 fi

@@ -36,19 +36,22 @@ input[type=text]{width:60%;font-size:16px;padding:8px}</style></head><body>
 <button id="reset">New conversation</button></div>
 <div id="log"></div><audio id="player" autoplay></audio>
 <script>
-const $=id=>document.getElementById(id); let img=null, rec=null;
+const $=id=>document.getElementById(id); let img=null, rec=null, tSend=0, lastTurn=0;
+$('player').addEventListener('playing',()=>{ if(!tSend)return; const ms=Math.round(performance.now()-tSend); tSend=0;
+  addLog('m','playback started '+(ms/1000).toFixed(2)+' s after you stopped talking / pressed send');
+  fetch('/api/metric',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:lastTurn,playback_start_s:ms/1000})})});
 function addLog(cls,html){const d=document.createElement('div');d.className=cls;d.innerHTML=html;$('log').prepend(d)}
 function esc(s){return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 async function turn(body){
   if(img){body.image_b64=img;}
-  addLog('m','thinking...');
+  tSend=performance.now(); addLog('m','thinking...');
   const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); $('log').firstChild.remove();
   if(j.error){addLog('m','error: '+esc(j.error));return}
   addLog('u',(j.heard?'<b>you said:</b> '+esc(j.heard):'<b>you:</b> '+esc(body.text||''))+(j.observation?'<br><span class=m>saw: '+esc(j.observation)+'</span>':''));
   addLog('b','<b>assistant:</b> '+esc(j.reply)+'<br><span class=m>'+esc(JSON.stringify(j.timings))+
     (j.remembered&&j.remembered.length?'<br>remembered: '+esc(j.remembered.join(' | ')):'')+'</span>');
-  if(j.wav_b64){$('player').src='data:audio/wav;base64,'+j.wav_b64;}
+  lastTurn=j.turn; if(j.wav_b64){$('player').src='data:audio/wav;base64,'+j.wav_b64;}
   img=null;$('prev').hidden=true;
 }
 function wav16k(chunks,rate){
@@ -109,6 +112,10 @@ def make_handler(S, lock):
             if n > 32 << 20:
                 return self._send(413, {"error": "too large"})
             body = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/api/metric":     # browser-measured: time from end of input to audible reply
+                with open(os.path.join(S.dir, "playback.jsonl"), "a") as f:
+                    f.write(json.dumps(body) + "\n")
+                return self._send(200, {"ok": True})
             if self.path == "/api/reset":
                 with lock:
                     S.reset(keep_memory=True)
@@ -125,11 +132,12 @@ def make_handler(S, lock):
                         img = os.path.join(S.dir, f"picture_{S.turn + 1}.jpg")   # kept: the memory may refer to it
                         open(img, "wb").write(base64.b64decode(body["image_b64"]))
                     out = os.path.join(td, "a.wav")
-                    res = S.run_turn(body.get("text") or None, aud, img, out if S.voice else None)
+                    res = S.run_turn(body.get("text") or None, aud, img, out if S.voice else None, defer_memory=True)
                     if S.voice and os.path.exists(out):
                         res["wav_b64"] = base64.b64encode(open(out, "rb").read()).decode()
                     res.pop("wav", None)
                     self._send(200, res)
+                    S.flush_memory()        # after the reply has gone out; the next turn waits for it (lock)
                 except Exception as e:      # report to the page instead of dropping the connection
                     self._send(500, {"error": f"{type(e).__name__}: {e}"})
     return H

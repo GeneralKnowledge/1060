@@ -188,6 +188,10 @@ def command(ln):
             out("OK sched reset")
         else:
             out("OK sched policy 0")
+    elif f[0] == "ASPILL":   # host-RAM tier probe: invented numbers (shape of the reply only)
+        nt = int(f[2])
+        out(f"OK spill state_mb 50.3 save_ms 7.00 restore_ms 7.00 kv_tok {nt} kv_mb {nt * 0.0328:.1f} kv_save_ms {nt * 0.0045:.2f} "
+            f"kv_restore_ms {nt * 0.0045:.2f} save_gbs 7.0 restore_gbs 7.0 us_per_tok_restore 4.50 roundtrip ok")
     elif f[0] == "APOLICY":
         out(f"OK policy {POLICY}")
     elif f[0] == "AGEMM":

@@ -433,6 +433,13 @@ def run_scenario(E, sc, a, rnd, solo):
     return summarise(sc, reqs, pending, tel, t0, ts, solo, deadline_hit)
 
 
+def hash_ids(ids):
+    h = 1469598103934665603
+    for t in ids:
+        h = ((h ^ t) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return f"{len(ids)}:{h:016x}"
+
+
 def summarise(sc, reqs, pending, tel, t0, ts, solo, deadline_hit):
     S = lambda x: None if x is None else x / ts      # wall seconds -> model seconds (fake engine's time scale)
     fin = [r for r in reqs if r.done is not None and r.reason in ("length", "stop", "context")]
@@ -477,6 +484,9 @@ def summarise(sc, reqs, pending, tel, t0, ts, solo, deadline_hit):
     for r in fin:
         hows[r.how or "?"] = hows.get(r.how or "?", 0) + 1
     m["reuse"] = hows
+    # for the exactness comparison across policies (--agemm "1 9"), keyed by the request's prompt (closed-loop clients may
+    # draw their prompts in another order under another policy; only requests with the same prompt are compared)
+    m["ids"] = {hash_ids(r.toks) + f"/{r.gen}": hash_ids(r.ids) for r in fin if r.reason == "length"}
     rt = [r.tel for r in fin if r.tel]
     if rt:
         m["req_tel_mean_ms"] = {k: r2(S(st.mean(t.get(k, 0) for t in rt) / 1e3) * 1e3, 0) for k in ("pf_queue", "pf_run", "ready", "pick", "kvwait", "follow")}
@@ -567,6 +577,8 @@ def main():
     ap.add_argument("--policy-def", action="append", default=[], help="name=agents:ENV=V,ENV=V (agents empty = --agents)")
     ap.add_argument("--scenarios", default="S1,S2,S3,S3c,S4,S4c,S5,S6,S7,S8,S9")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--agemm", default="", help='e.g. "1 9": every pass uses the 16-column GEMM, so ids do not depend on scheduling; '
+                    "the summary then compares each request's ids across policies (exactness of a scheduling policy)")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     a.out = a.out or os.path.join(HERE, "sched_runs", time.strftime("%Y%m%dT%H%MZ", time.gmtime()))
@@ -596,6 +608,8 @@ def main():
             continue
         R = results[p] = {"agents": n, "env": env_used, "load_s": round(E.load_s, 1), "scenarios": {}}
         try:
+            if a.agemm:
+                log("   " + E.ask(f"AGEMM {a.agemm}"))
             if solo is None:
                 solo = calibrate(E, a, random.Random(a.seed + 99))
                 log(f"   solo model: prefill {solo['pf_rate']} tok/s, decode {solo['dec_rate']} tok/s, TTFT offset {solo['ttft0']} s")
@@ -622,6 +636,22 @@ def main():
            "agg = generated tok/s over the scenario; u/GPUs = prompt+generated tokens per GPU-busy second; TTFT/done in s from arrival "
            "(client queue included); ITL/gap ms; slow = completion / same request alone; w̄ = mean decode width; narr% = decode passes "
            "narrower than live requests; stall% = prefill time while decode-ready agents waited; empty/dec/pf/fu % of engine wall time\n")
+    ex = ""
+    if a.agemm:   # same request (same seed, same tokens) under different policies: same ids?
+        base = next((p for p in names if p != "single" and "scenarios" in results.get(p, {})), None)
+        for p in names:
+            if p in ("single", base) or "scenarios" not in results.get(p, {}):
+                continue
+            same = diff = 0
+            for s_, m in results[p]["scenarios"].items():
+                b = results[base]["scenarios"].get(s_, {}).get("ids", {})
+                for k, v in m.get("ids", {}).items():
+                    if k in b:
+                        # a request that finished in both runs; lengths can differ only if one was stopped
+                        same += b[k] == v
+                        diff += b[k] != v
+            ex += f"exactness (AGEMM {a.agemm}) {p} vs {base}: {same} requests identical, {diff} differ\n"
+    t = t + ("\n" + ex if ex else "")
     open(os.path.join(a.out, "SUMMARY.txt"), "w").write(hdr + t + "\n")
     log(hdr + t)
     log(f"RESULT: {'FAIL' if failed else 'DONE'} ({a.out})")

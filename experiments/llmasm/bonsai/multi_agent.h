@@ -39,6 +39,7 @@
 //                             More flags (used by BONSAI_AGENT_POLICY=1, ignored otherwise): B background, N not pausable,
 //                             R<rank> (lower first), D<ms> deadline from now; e.g. "AGEN 3 256 - B R2"
 //   APOLICY 0|1               the scheduling contract on / off -> "OK policy p" (see MA_POLICY)
+//   ASPILL a ntok             host-RAM state tier probe on idle agent a (see ma_spill_probe) -> "OK spill ..."
 //   ASTOP a                   finish agent a after the current pass (also while it waits for a pick)
 //   AGEN errors:              "A a ERR message"
 //   per pass, per agent that produced a token: "A a T id"
@@ -888,6 +889,43 @@ static void ma_pick(char *args) {
     ma_took(A, a, t);
 }
 
+// host-RAM state tier probe (command ASPILL, 2026-12-12; asked by the entity-activity-scheduling thread): what it costs to
+// park an agent's recurrent state (conv + DeltaNet slots) and ntok positions of its K/V in pinned host memory and bring
+// them back, instead of rebuilding them by prefill. Copies with k_copy (GPU reads / writes the host pages over PCIe),
+// 3 rounds each way; the round trip is checked byte for byte (state copied out, back in, out again: same bytes).
+// The agent's data ends up unchanged (it is written back with its own bytes).
+static void ma_spill_probe(agent_t *A, u32 nt) {
+    u64 sb = ma_conv_bytes() + ma_s_bytes();
+    if (nt > A->ctx) nt = A->ctx;
+    u64 kvb = (u64)nt * KV * HD * 2;   // one layer's K (or V) for nt positions
+    u64 kvt = kvb * 2 * (L - NREC);
+    static u8 *h1, *h2; static u64 hcap;
+    u64 need = ((sb + kvt + 4095) & ~4095ull);
+    if (need > hcap) { h1 = nvp_sys(need); h2 = nvp_sys(need); hcap = need; }   // (kept: a probe, not a feature)
+    u64 v1 = (u64)(uintptr_t)h1, v2 = (u64)(uintptr_t)h2;
+    double ts[3] = {0}, tr[3] = {0}, ks[3] = {0}, kr[3] = {0};
+    for (int r = 0; r < 3; r++) {
+        double t = now_s(); PB.n = 0; gpu_copy(A->cslots, v1, ma_conv_bytes()); gpu_copy(A->sslots, v1 + ma_conv_bytes(), ma_s_bytes()); ts[r] = (now_s() - t) * 1e3;
+        t = now_s(); PB.n = 0; gpu_copy(v1, A->cslots, ma_conv_bytes()); gpu_copy(v1 + ma_conv_bytes(), A->sslots, ma_s_bytes()); tr[r] = (now_s() - t) * 1e3;
+        if (kvb) {
+            t = now_s(); PB.n = 0;
+            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(A->kc[i], v1 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v1 + sb + 2 * kvb * i + kvb, kvb); }
+            ks[r] = (now_s() - t) * 1e3;
+            t = now_s(); PB.n = 0;
+            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(v1 + sb + 2 * kvb * i, A->kc[i], kvb); gpu_copy(v1 + sb + 2 * kvb * i + kvb, A->vc[i], kvb); }
+            kr[r] = (now_s() - t) * 1e3;
+        }
+    }
+    PB.n = 0; gpu_copy(A->cslots, v2, ma_conv_bytes()); gpu_copy(A->sslots, v2 + ma_conv_bytes(), ma_s_bytes());
+    for (u32 i = 0; i < L - NREC && kvb; i++) { gpu_copy(A->kc[i], v2 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v2 + sb + 2 * kvb * i + kvb, kvb); }
+    int same = !memcmp(h1, h2, sb + kvt);
+    #define MED3(x) (x[0] < x[1] ? (x[1] < x[2] ? x[1] : x[0] < x[2] ? x[2] : x[0]) : (x[0] < x[2] ? x[0] : x[1] < x[2] ? x[2] : x[1]))
+    double s_s = MED3(ts), s_r = MED3(tr), k_s = MED3(ks), k_r = MED3(kr);
+    #undef MED3
+    printf("OK spill state_mb %.1f save_ms %.2f restore_ms %.2f kv_tok %u kv_mb %.1f kv_save_ms %.2f kv_restore_ms %.2f save_gbs %.2f restore_gbs %.2f "
+           "us_per_tok_restore %.2f roundtrip %s\n", sb / 1e6, s_s, s_r, nt, kvt / 1e6, k_s, k_r,
+           (sb + kvt) / 1e6 / (s_s + k_s), (sb + kvt) / 1e6 / (s_r + k_r), nt ? k_r * 1e3 / nt : 0.0, same ? "ok" : "BAD");
+}
 static void ma_command(char *ln) {
     if (!strncmp(ln, "APICK ", 6)) { ma_pick(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "AALL ", 5)) {
@@ -954,6 +992,11 @@ static void ma_command(char *ln) {
         } else if (*q == 'A') { MA_ADMIT_AGE_MS = strtod(q + 1, &q); printf("OK admit bypass %.0f ms\n", MA_ADMIT_AGE_MS); }
         else if (*q == 'S') { q++; long a1 = strtol(q, &q, 10), a2 = strtol(q, &q, 10); if (a1 > 0) MA_SHORT_TOK = a1; if (a2 >= 0 && a2 <= 100) MA_LONG_PCT = a2; printf("OK classes short %u long %u%%\n", MA_SHORT_TOK, MA_LONG_PCT); }
         else ma_sched_report();
+        fflush(stdout);
+    } else if (!strncmp(ln, "ASPILL", 6)) {   // ASPILL a ntok: host-RAM state tier probe (idle agent a, contiguous K/V)
+        char *q = ln + 6; int a = strtol(q, &q, 10); u32 nt = strtoul(q, &q, 10);
+        if (a < 0 || a >= NA || AG[a].state != 0 || MA_PAGED) printf("ERR ASPILL a ntok: an idle agent, contiguous K/V\n");
+        else ma_spill_probe(&AG[a], nt);
         fflush(stdout);
     } else if (!strncmp(ln, "APOLICY", 7)) {   // APOLICY 0|1: the scheduling contract (priority, rank, deadline, pausing, HRRN)
         if (ln[7]) MA_POLICY = atoi(ln + 7) != 0;

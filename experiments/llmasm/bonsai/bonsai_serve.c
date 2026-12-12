@@ -1063,7 +1063,10 @@ int main(int argc, char **argv) {
     PTQ1_C34 = opt_env("BONSAI_PTQ1_C34", 0);
     PTQ1_RS = opt_env("BONSAI_PTQ1_RS", 1);   // default since 2026-12-08 (laptop A/B mtp-20261208T210510Z: 9B MTP 80.9 -> 83.9 tok/s, exact per column); 0 = g8w4
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
-        if (opt_env("BONSAI_SV_SCALE", 0) || (getenv("BONSAI_UPSKIP_T") && atof(getenv("BONSAI_UPSKIP_T")) > 0)) DIE("BONSAI_SV_SCALE / BONSAI_UPSKIP_T: not in agent mode");
+        if (getenv("BONSAI_UPSKIP_T") && atof(getenv("BONSAI_UPSKIP_T")) > 0) DIE("BONSAI_UPSKIP_T: not in agent mode");
+        SV_SCALE = opt_env("BONSAI_SV_SCALE", 0); if (SV_SCALE == 32) SV_SCALE = 0;   // LOSSY opt-in: the 1-4 agent mat-vec passes (prepc / gemvc)
+        if (SV_SCALE && SV_SCALE != 64) DIE("BONSAI_SV_SCALE=%d: 32 or (LOSSY) 64", SV_SCALE);
+        if (SV_SCALE == 64) printf("[agents] LOSSY mat-vec pass activation scale per 64 (BONSAI_SV_SCALE=64)\n");
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
         { const char *kb = getenv("BONSAI_KV"); if (kb && (atoi(kb) == 8 || atoi(kb) == 4 || atoi(kb) == 3)) DIE("BONSAI_KV=%s: not in agent mode", kb); }
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)

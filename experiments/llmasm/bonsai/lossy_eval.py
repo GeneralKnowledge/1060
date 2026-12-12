@@ -322,6 +322,104 @@ def speed_table(d):
     return out
 
 
+# ------------------------------------------------------------------ agent mode (bundle 2)
+def long_prompts(tok, n, ntok):
+    """n different ~ntok-token excerpts of the PG19 prose corpus with a summary request (no shared prefix beyond the template)"""
+    text = K.corpus("prose")
+    ids = tok.encode(text, special=False)
+    out = []
+    for i in range(n):
+        o = 2000 + i * (ntok + 500)
+        out.append(chat_ids(tok, "Summarise this excerpt in five sentences.\n\n" + K.tok_decode(tok, ids[o:o + ntok])))
+    return out
+
+
+def cmd_agents(a):
+    """agent mode: 4 agents decoding (mat-vec or GEMM trunk), 8 decoding (GEMM), 8 cold long prompts at once (prefill);
+    every config interleaved per round; ids compared with the first config per scenario (exact / first split)"""
+    import multi_bench as mb
+    import scale_bench as sb
+    os.makedirs(a.out, exist_ok=True)
+    tok = serve.Tokenizer(serve.gguf_meta(a.model))
+    short = [tok.encode(serve.render_fallback([{"role": "user", "content": mb.PROMPTS[i % len(mb.PROMPTS)] + f" (request {i})"}], enable_thinking=False))
+             for i in range(8)]
+    longp = long_prompts(tok, 8, a.agent_long)
+    mb.TOKS = short + longp
+    scen = {"decode4": ([(i, i, None) for i in range(4)], a.tokens),
+            "decode8": ([(i, i, None) for i in range(8)], a.tokens),
+            "cold8": ([(i, 8 + i, None) for i in range(8)], 32)}
+    res = {}
+    for rnd in range(a.rounds):
+        order = a.configs if rnd % 2 == 0 else list(reversed(a.configs))
+        for spec in order:
+            name, env = cfg_env(spec)
+            ns = argparse.Namespace(slots=8, ctx=a.agent_ctx, env=env,
+                                    engine_cmd=[a.serve, a.model, a.cubin])
+            try:
+                E = sb.Eng(ns)
+            except SystemExit as x:
+                log(f"agents {name}: engine failed: {x}"); res.setdefault(name, {})["error"] = str(x); continue
+            try:
+                r = res.setdefault(name, {"env": env})
+                for sc, (jobs, G) in scen.items():
+                    s0 = E.stat()
+                    ids, rec = E.go(jobs, f"{name} r{rnd} {sc}", G)
+                    s1 = E.stat()
+                    L = E.last
+                    w = len(jobs)
+                    dp, dm = s1[0][w - 1] - s0[0][w - 1], s1[1][w - 1] - s0[1][w - 1]
+                    firsts = [L["times"][ag][0] - L["started"][ag] for ag, _, _ in jobs if L["times"][ag]]
+                    m = {"lock_tok_s": w * dp / (dm / 1e3) if dp and dm else None, "ms_pass": dm / dp if dp else None,
+                         "agent_tok_s": statistics.median(x["tps"] for x in rec.values()), "ttft_max": max(firsts) if firsts else None,
+                         "ttft_p50": statistics.median(firsts) if firsts else None, "wall": L["wall"]}
+                    r.setdefault(sc, []).append(m)
+                    r.setdefault("ids_" + sc, {str(k): v for k, v in ids.items()})
+            except SystemExit as x:
+                log(f"agents {name}: ERROR {x}"); res[name]["error"] = str(x)
+            finally:
+                try:
+                    E.e.quit()
+                except Exception:
+                    pass
+    json.dump(res, open(os.path.join(a.out, "agents.json"), "w"))
+    print("\n".join(agents_table(a.out)))
+
+
+def agents_table(d):
+    p = os.path.join(d, "agents.json")
+    if not os.path.exists(p):
+        return ["(no agent run)"]
+    R = json.load(open(p))
+    names = list(R)
+    b = R[names[0]]
+    med = lambda v: statistics.median(v) if v else float("nan")
+    out = [f"Agent mode (8 slots), median over rounds; x vs {names[0]}. decode4/decode8: lockstep tok/s at that width (ms per pass);",
+           "cold8: 8 long prompts at once, first-token time p50 / max. ids: exact prompts vs the first config (first split token).", "",
+           "| config | decode4 tok/s | x | decode8 tok/s | x | cold8 TTFT p50 / max s | x (max) | ids decode4 / decode8 / cold8 |", "|---|---|---|---|---|---|---|---|"]
+    def g(r, sc, k):
+        return med([m[k] for m in r.get(sc, []) if m.get(k)])
+    for n, r in R.items():
+        if r.get("error") and "decode4" not in r:
+            out.append(f"| {n} | ERROR {r['error'][:70]} | | | | | | |"); continue
+        idc = []
+        for sc in ("decode4", "decode8", "cold8"):
+            x, y = r.get("ids_" + sc, {}), b.get("ids_" + sc, {})
+            sp = [K_first_split(x[k], y[k]) for k in x if k in y]
+            ex = sum(v is None for v in sp)
+            idc.append(f"{ex}/{len(sp)}" + (f" (@{min(v for v in sp if v is not None)})" if ex < len(sp) else ""))
+        out.append(f"| {n} | {g(r, 'decode4', 'lock_tok_s'):.1f} ({g(r, 'decode4', 'ms_pass'):.1f} ms) | {g(r, 'decode4', 'lock_tok_s') / g(b, 'decode4', 'lock_tok_s'):.3f} | "
+                   f"{g(r, 'decode8', 'lock_tok_s'):.1f} ({g(r, 'decode8', 'ms_pass'):.1f} ms) | {g(r, 'decode8', 'lock_tok_s') / g(b, 'decode8', 'lock_tok_s'):.3f} | "
+                   f"{g(r, 'cold8', 'ttft_p50'):.1f} / {g(r, 'cold8', 'ttft_max'):.1f} | {g(r, 'cold8', 'ttft_max') / g(b, 'cold8', 'ttft_max'):.3f} | {' / '.join(idc)} |")
+    return out
+
+
+def K_first_split(x, y):
+    for i, (p, q) in enumerate(zip(x, y)):
+        if p != q:
+            return i
+    return None if len(x) == len(y) else min(len(x), len(y))
+
+
 def cmd_summary(a):
     out = [f"# Lossy speedups, bundle 1 ({a.out})", "",
            "All configs = the engine's exact defaults + the named lossy toggle(s). Nothing here changes a default.", "", "## Tier 1: fidelity gate", ""]
@@ -330,6 +428,8 @@ def cmd_summary(a):
     out += ["", f"Full metrics: fid/SUMMARY.md", "", "## Tier 2: tasks and lenient acceptance", ""]
     out += tasks_table(os.path.join(a.out, "tasks"), a.ref) if os.path.isdir(os.path.join(a.out, "tasks")) else ["(missing)"]
     out += ["", "## Tier 3: speed", ""] + speed_table(os.path.join(a.out, "speed"))
+    if os.path.isdir(os.path.join(a.out, "agents")):
+        out += ["", "## Agent mode", ""] + agents_table(os.path.join(a.out, "agents"))
     for extra in a.extra:
         if os.path.exists(extra):
             out += ["", f"## {os.path.basename(os.path.dirname(extra))}", ""] + open(extra).read().splitlines()
@@ -339,7 +439,7 @@ def cmd_summary(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["fid", "tasks", "speed", "summary"])
+    ap.add_argument("cmd", choices=["fid", "tasks", "speed", "agents", "summary"])
     ap.add_argument("--model", default=os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf"))
     ap.add_argument("--mtp", default=os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf"))
     ap.add_argument("--cubin", default=os.path.join(HERE, "bonsai_kernels.cubin"))
@@ -363,9 +463,11 @@ def main():
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--ref", default="base_d0")
     ap.add_argument("--extra", nargs="*", default=[])
+    ap.add_argument("--agent-ctx", type=int, default=3072)
+    ap.add_argument("--agent-long", type=int, default=2000)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
-    {"fid": cmd_fid, "tasks": cmd_tasks, "speed": cmd_speed, "summary": cmd_summary}[a.cmd](a)
+    {"fid": cmd_fid, "tasks": cmd_tasks, "speed": cmd_speed, "agents": cmd_agents, "summary": cmd_summary}[a.cmd](a)
 
 
 if __name__ == "__main__":

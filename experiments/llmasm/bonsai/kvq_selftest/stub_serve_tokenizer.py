@@ -13,3 +13,6 @@ class Tokenizer:
         return out
     def token_bytes(self, t):
         return bytes([t - 1000]) if 1000 <= t < 1256 else b""
+def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, **_):
+    s = "".join(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n" for m in messages)
+    return s + "<|im_start|>assistant\n" + ("" if enable_thinking else "<think>\n\n</think>\n\n")

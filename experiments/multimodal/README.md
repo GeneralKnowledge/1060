@@ -90,12 +90,15 @@ an example from the prompt, since removed), which is why an explicit "please rem
 verbatim. The microphone/camera page was loaded in headless Chromium and answered a typed question; the
 microphone and camera themselves were not tested (no devices in the cloud).
 
-**Playback in the browser is not streamed yet.** Kokoro speaks sentence by sentence while the 9B generates, but
-web.py sends one WAV when the turn is over, so the user hears nothing until then. The page now measures that
-(time from end of input to the `playing` event, logged to `playback.jsonl`): 7.3 s for a short typed question in
-the cloud, 6.5 s after the memory update was moved behind the reply. Streaming audio chunks to the page is the
-first milestone-2 change. In `assistant.py script` runs, `first_audio_s` is when the first sentence finished
-synthesising, not when anyone heard it.
+**Playback in the browser is streamed (milestone 2, step 1).** `/api/turn` answers with one JSON event per line:
+what was heard, what was seen, text as it is generated, and each spoken sentence as a WAV the moment Kokoro
+finishes it. The page plays the sentences back to back (Web Audio), so the first sentence is heard while the
+9B is still writing; pressing talk stops playback. Long-term memory is updated after the reply is out. The page
+measures `playback_start_s` (end of input to audible sound) and logs it to `playback.jsonl`. Cloud test in
+headless Chromium (0.6B stand-in, CPU): a typed question went from 6.5-7.3 s (one WAV at the end) to 1.3 s;
+a three-sentence answer started playing at 4.2 s while the turn took 7.9 s; with a picture (CPU vision 3.0 s)
+playback started at 4.1 s. Not yet tried with a real microphone and speakers. In `assistant.py script` runs,
+`first_audio_s` is when the first sentence finished synthesising.
 
 **Laptop, 2026-12-12 (a1028c8, 9B at ctx 8K):** overall PASS.
 - 9B up in 29.9 s, 3430 MiB VRAM. Peaks during the conversation: VRAM 3654 MiB, RAM 2472 of 7782 MiB, swap 150 MiB.
@@ -130,8 +133,7 @@ ssh -N -L 8091:127.0.0.1:8091 red@192.168.1.169   # then open http://localhost:8
 
 ## Next steps (milestone 2, after the laptop numbers)
 
-- **Streamed playback:** send each synthesised sentence to the page as it is ready (chunked response or
-  server-sent events) and play them back to back, so the first sentence is heard while the 9B is still writing.
+- **Streamed playback:** done (see Results).
 - **Continuous video:** the page sends a frame every 1-2 s; the laptop keeps only frames that changed
   (cheap pixel difference) and describes those, so the 9B gets a running log of scene changes, not frames.
   Needs vision on the GPU (stage B) to keep up; on the CPU one picture per ~7 s is the ceiling.

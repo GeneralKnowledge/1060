@@ -133,18 +133,24 @@ class Session:
             hist.append(m)
         return [{"role": "system", "content": sys_msg}] + hist[::-1] + [{"role": "user", "content": user_text}], facts
 
-    def run_turn(self, text=None, audio=None, image=None, wav_out=None, defer_memory=False):
+    def run_turn(self, text=None, audio=None, image=None, wav_out=None, defer_memory=False, on_event=None):
+        """One turn. on_event(dict), if given, gets the turn as it happens (web.py streams these to the page):
+        {"type": "heard"|"observation", "text"}, {"type": "text", "delta"}, and for each spoken sentence
+        {"type": "audio", "samples" (float32), "sr", "sentence", "t" (s since turn start)}. Called from two threads."""
         T0, tm = time.time(), {}
+        emit = on_event or (lambda ev: None)
         self.turn += 1
         if audio is not None:
             heard, t = self.hearing.transcribe(audio)
             tm.update(t)
             text = ((text or "") + " " + heard).strip()
+            emit({"type": "heard", "text": heard})
         text = text or ""
         observation = None
         if image is not None:
             observation, t = self.vision.describe(image, question=text or None)
             tm.update(t)
+            emit({"type": "observation", "text": observation})
         user_text = (f"[Picture {self.turn}: {observation}]\n" if observation else "") + (text or "(no words)")
         msgs, facts = self._messages(user_text, text + " " + (observation or ""))
 
@@ -161,6 +167,8 @@ class Session:
                     first_audio[0] = time.time()
                 pieces.append(a)
                 sr_box[0] = sr
+                if len(a):
+                    emit({"type": "audio", "samples": a, "sr": sr, "sentence": s, "t": round(time.time() - T0, 3)})
                 tts_s[0] += dt
 
         th = threading.Thread(target=speaker, daemon=True) if self.voice else None
@@ -170,6 +178,7 @@ class Session:
 
         def on_text(d):
             buf[0] += d
+            emit({"type": "text", "delta": d})
             done, buf[0] = split_sentences(buf[0])
             if th:
                 for s in done:

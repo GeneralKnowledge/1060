@@ -34,26 +34,47 @@ input[type=text]{width:60%;font-size:16px;padding:8px}</style></head><body>
 <div><video id="v" autoplay playsinline muted hidden></video> <img id="prev" class="prev" hidden></div>
 <div><input type="text" id="txt" placeholder="or type"><button id="send">Send</button>
 <button id="reset">New conversation</button></div>
-<div id="log"></div><audio id="player" autoplay></audio>
+<div id="log"></div>
 <script>
 const $=id=>document.getElementById(id); let img=null, rec=null, tSend=0, lastTurn=0;
-$('player').addEventListener('playing',()=>{ if(!tSend)return; const ms=Math.round(performance.now()-tSend); tSend=0;
-  addLog('m','playback started '+(ms/1000).toFixed(2)+' s after you stopped talking / pressed send');
-  fetch('/api/metric',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:lastTurn,playback_start_s:ms/1000})})});
 function addLog(cls,html){const d=document.createElement('div');d.className=cls;d.innerHTML=html;$('log').prepend(d)}
 function esc(s){return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+let actx=null;
+function audioCtx(){ if(!actx) actx=new AudioContext(); if(actx.state==='suspended') actx.resume(); return actx; }
 async function turn(body){
   if(img){body.image_b64=img;}
-  tSend=performance.now(); addLog('m','thinking...');
+  const ac=audioCtx(); let nextT=0, firstPlay=null, sources=[];
+  tSend=performance.now(); addLog('m','thinking...'); const wait=$('log').firstChild;
+  const u=document.createElement('div'); u.className='u'; u.innerHTML='<b>you:</b> '+esc(body.text||'');
+  const bot=document.createElement('div'); bot.className='b'; bot.innerHTML='<b>assistant:</b> <span></span><br><span class=m></span>';
+  let shown=false; const show=()=>{ if(!shown){ wait.remove(); $('log').prepend(u); $('log').prepend(bot); shown=true; } };
   const r=await fetch('/api/turn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const j=await r.json(); $('log').firstChild.remove();
-  if(j.error){addLog('m','error: '+esc(j.error));return}
-  addLog('u',(j.heard?'<b>you said:</b> '+esc(j.heard):'<b>you:</b> '+esc(body.text||''))+(j.observation?'<br><span class=m>saw: '+esc(j.observation)+'</span>':''));
-  addLog('b','<b>assistant:</b> '+esc(j.reply)+'<br><span class=m>'+esc(JSON.stringify(j.timings))+
-    (j.remembered&&j.remembered.length?'<br>remembered: '+esc(j.remembered.join(' | ')):'')+'</span>');
-  lastTurn=j.turn; if(j.wav_b64){$('player').src='data:audio/wav;base64,'+j.wav_b64;}
-  img=null;$('prev').hidden=true;
+  if(!r.ok){ show(); const j=await r.json().catch(()=>({})); bot.innerHTML='error: '+esc(j.error||r.status); return; }
+  const rd=r.body.getReader(), dec=new TextDecoder(); let buf='', done=null;
+  while(true){
+    const {value,done:end}=await rd.read(); if(end)break; buf+=dec.decode(value,{stream:true});
+    let i; while((i=buf.indexOf('\n'))>=0){ const line=buf.slice(0,i); buf=buf.slice(i+1); if(!line.trim())continue;
+      const ev=JSON.parse(line);
+      if(ev.type==='error'){ show(); bot.innerHTML='error: '+esc(ev.error); continue; }
+      if(ev.type==='heard'){ show(); u.innerHTML='<b>you said:</b> '+esc(ev.text); }
+      if(ev.type==='observation'){ show(); u.innerHTML+='<br><span class=m>saw: '+esc(ev.text)+'</span>'; }
+      if(ev.type==='text'){ show(); bot.children[1].textContent+=ev.delta; }
+      if(ev.type==='audio'){   // play each sentence as soon as it arrives, back to back
+        const bytes=Uint8Array.from(atob(ev.wav_b64),c=>c.charCodeAt(0));
+        const ab=await ac.decodeAudioData(bytes.buffer); const src=ac.createBufferSource(); src.buffer=ab; src.connect(ac.destination);
+        const at=Math.max(ac.currentTime+0.02,nextT); src.start(at); nextT=at+ab.duration; sources.push(src);
+        if(firstPlay===null){ firstPlay=(performance.now()-tSend)/1000+(at-ac.currentTime); } }
+      if(ev.type==='done'){ done=ev.result; }
+    }
+  }
+  show(); img=null; $('prev').hidden=true; playing=sources;
+  if(done){ lastTurn=done.turn; const tm=done.timings||{}; if(firstPlay!==null) tm.playback_start_s=+firstPlay.toFixed(3);
+    bot.lastChild.textContent=JSON.stringify(tm);
+    if(firstPlay!==null) fetch('/api/metric',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({turn:done.turn,playback_start_s:firstPlay,first_audio_s:tm.first_audio_s,turn_s:tm.turn_s})}); }
 }
+let playing=[];
+function stopPlayback(){ for(const s of playing){ try{s.stop()}catch(e){} } playing=[]; }
 function wav16k(chunks,rate){
   let n=chunks.reduce((a,c)=>a+c.length,0), x=new Float32Array(n), o=0; for(const c of chunks){x.set(c,o);o+=c.length}
   const m=Math.floor(n*16000/rate), y=new Int16Array(m);
@@ -67,7 +88,7 @@ async function startRec(){
   const st=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true}});
   const ac=new AudioContext(), src=ac.createMediaStreamSource(st), p=ac.createScriptProcessor(4096,1,1), chunks=[];
   p.onaudioprocess=e=>chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-  src.connect(p);p.connect(ac.destination); rec={st,ac,p,chunks}; $('talk').classList.add('rec');$('player').pause();
+  src.connect(p);p.connect(ac.destination); rec={st,ac,p,chunks}; $('talk').classList.add('rec');stopPlayback();audioCtx();
 }
 async function stopRec(){
   if(!rec)return; const {st,ac,p,chunks}=rec; rec=null; $('talk').classList.remove('rec');
@@ -76,7 +97,7 @@ async function stopRec(){
 }
 $('talk').onmousedown=$('talk').ontouchstart=e=>{e.preventDefault();startRec()};
 $('talk').onmouseup=$('talk').ontouchend=$('talk').onmouseleave=e=>{e.preventDefault();stopRec()};
-$('send').onclick=()=>{const t=$('txt').value.trim(); if(t||img){turn({text:t});$('txt').value=''}};
+$('send').onclick=()=>{audioCtx();const t=$('txt').value.trim(); if(t||img){turn({text:t});$('txt').value=''}};
 $('txt').onkeydown=e=>{if(e.key==='Enter')$('send').onclick()};
 $('reset').onclick=async()=>{await fetch('/api/reset',{method:'POST'});addLog('m','new conversation (long-term memory kept)')};
 $('cam').onclick=async()=>{$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640}});$('v').hidden=false;$('snap').disabled=false};
@@ -85,6 +106,14 @@ $('snap').onclick=()=>{const v=$('v'),c=document.createElement('canvas');c.width
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{img=r.result.split(',')[1];$('prev').src=r.result;$('prev').hidden=false};r.readAsDataURL(f)};
 </script></body></html>"""
+
+
+def wav_bytes(samples, sr):
+    import io
+    import soundfile as sf
+    b = io.BytesIO()
+    sf.write(b, samples, sr, format="WAV", subtype="PCM_16")
+    return b.getvalue()
 
 
 def make_handler(S, lock):
@@ -123,6 +152,7 @@ def make_handler(S, lock):
             if self.path != "/api/turn":
                 return self._send(404, {"error": "not found"})
             with tempfile.TemporaryDirectory() as td, lock:     # one turn at a time
+                started = False
                 try:
                     aud = img = None
                     if body.get("audio_b64"):
@@ -131,15 +161,35 @@ def make_handler(S, lock):
                     if body.get("image_b64"):
                         img = os.path.join(S.dir, f"picture_{S.turn + 1}.jpg")   # kept: the memory may refer to it
                         open(img, "wb").write(base64.b64decode(body["image_b64"]))
-                    out = os.path.join(td, "a.wav")
-                    res = S.run_turn(body.get("text") or None, aud, img, out if S.voice else None, defer_memory=True)
-                    if S.voice and os.path.exists(out):
-                        res["wav_b64"] = base64.b64encode(open(out, "rb").read()).decode()
+                    started = True
+                    self.send_response(200)          # NDJSON, one event per line, connection closes at the end
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    wlock = threading.Lock()
+
+                    def send(ev):
+                        if ev.get("type") == "audio":
+                            ev = {"type": "audio", "sentence": ev["sentence"], "t": ev["t"],
+                                  "wav_b64": base64.b64encode(wav_bytes(ev["samples"], ev["sr"])).decode()}
+                        with wlock:
+                            try:
+                                self.wfile.write(json.dumps(ev).encode() + b"\n")
+                                self.wfile.flush()
+                            except (BrokenPipeError, ConnectionResetError):
+                                pass
+
+                    res = S.run_turn(body.get("text") or None, aud, img, None, defer_memory=True, on_event=send)
                     res.pop("wav", None)
-                    self._send(200, res)
+                    send({"type": "done", "result": res})
                     S.flush_memory()        # after the reply has gone out; the next turn waits for it (lock)
                 except Exception as e:      # report to the page instead of dropping the connection
-                    self._send(500, {"error": f"{type(e).__name__}: {e}"})
+                    if not started:
+                        return self._send(500, {"type": "error", "error": f"{type(e).__name__}: {e}"})
+                    try:
+                        self.wfile.write(json.dumps({"type": "error", "error": f"{type(e).__name__}: {e}"}).encode() + b"\n")
+                    except Exception:
+                        pass
     return H
 
 

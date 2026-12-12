@@ -84,19 +84,26 @@ def script_tool(name, script, **kw):
     """A tool whose body is a separate program: arguments as one JSON object on stdin, output as JSON on stdout.
     argv is fixed at registration, so model text never becomes part of a command line."""
     argv = list(script) if isinstance(script, (list, tuple)) else ["python3", "-I", str(script)]
+    env = kw.pop("env", None)
 
     def run(ctx, **args):
         try:
             p = subprocess.run(argv, input=json.dumps(args), capture_output=True, text=True,
-                               timeout=kw.get("timeout_s", 10.0), cwd=getattr(ctx, "cwd", None))
+                               timeout=kw.get("timeout_s", 10.0), cwd=getattr(ctx, "cwd", None),
+                               env={**os.environ, **env} if env else None)
         except subprocess.TimeoutExpired:
             raise ToolError("timeout", f"{name} took too long", retryable=True)
         if p.returncode != 0:
             raise ToolError("script_failed", (p.stderr or p.stdout).strip()[-400:] or f"exit {p.returncode}")
         try:
-            return json.loads(p.stdout)
+            out = json.loads(p.stdout)
         except json.JSONDecodeError:
             raise ToolError("bad_output", "the script did not print JSON: " + p.stdout[-200:])
+        if isinstance(out, dict) and isinstance(out.get("tool_error"), dict):   # an expected failure, as data
+            e = out["tool_error"]
+            raise ToolError(e.get("code", "error"), e.get("message", ""), hint=e.get("hint", ""),
+                            retryable=bool(e.get("retryable")))
+        return out
     return Tool(name=name, fn=run, **kw)
 
 

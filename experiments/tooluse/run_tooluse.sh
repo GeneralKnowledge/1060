@@ -6,6 +6,7 @@
 #   schema  one JSON action per reply, JSON-schema constrained
 #   strict  constrained action + tool names, then each tool's own argument schema       (FULL=1)
 #   free    the JSON action format without constraint                                    (FULL=1)
+# Then the chess skill demo: 8 moves, the 9B writes the commentary (~2 min).
 # Default (native + schema) ~15-20 min; FULL=1 ~35-40 min. Thinking off, greedy. Nothing real is touched: the
 # tools act on a simulated world.
 #   experiments/tooluse/run_tooluse.sh            # FULL=1 for all four formats, ONLY="selection recovery" to narrow
@@ -63,8 +64,17 @@ fi
 python3 "$HERE/bench.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES --out "$OUT" ${ONLY:+--only $ONLY} \
   | grep -v PASS
 python3 "$HERE/report.py" "$OUT" > "$OUT/report.txt"
+# 4. the chess skill with the 9B adding the commentary (needs python-chess + Stockfish; skipped if missing)
+if python3 -c "import chess" 2>/dev/null && { [ -n "${STOCKFISH:-}" ] || command -v stockfish >/dev/null || [ -x /usr/games/stockfish ]; }; then
+  python3 -m unittest discover -s "$HERE/skills/chess" -p 'test_*.py' 2>&1 | tail -1
+  python3 "$HERE/skills/chess/demo_chess.py" --url "http://127.0.0.1:$PORT" --moves 8 --out "$OUT/chess" > "$OUT/chess.txt" 2>&1
+  CHESS="ran ($(grep -c '^bonsai:' "$OUT/chess.txt") messages)"
+else
+  CHESS="skipped: needs 'pip install --user chess' and 'sudo apt install stockfish'"
+fi
 echo; echo "===== PASTE BACK FROM HERE ====="
 echo "run_tooluse $(git -C "$ROOT" rev-parse --short HEAD) modes: $MODES"
 cat "$OUT/SUMMARY.md"; echo; cat "$OUT/report.txt"
+echo; echo "chess skill: $CHESS"; [ -f "$OUT/chess.txt" ] && grep -E '^(---|bonsai:|result:)' "$OUT/chess.txt"
 echo "max GPU temp: $(awk -F', ' 'NR>1{gsub(/ /,"",$2); if($2>m)m=$2} END{print m}' "$OUT/gpu.csv") C"
 echo "===== (traces: $OUT/runs.jsonl; server log: $OUT/server.log) ====="

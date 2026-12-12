@@ -31,6 +31,10 @@ for i in range(4):
     c, r = post("/v1/chat/completions", chat(f"background job {i}", priority="background"))
     seen.add(r["timings"]["agent"])
 check("background jobs avoid the agent holding the warm conversation", warm not in seen, (warm, seen))
+big = "background research notes, " * 60
+c, r = post("/v1/chat/completions", chat(big + "job A", priority="background"), timeout=20)
+c2, r2 = post("/v1/chat/completions", chat(big + "job B", priority="background"), timeout=20)
+check("one-shot background states do not block later background jobs (keep=false by default)", c == 200 and c2 == 200, (c, c2))
 hist2 = hist + [{"role": "assistant", "content": "Hello, world! This is the test."}, {"role": "user", "content": "next"}]
 c, r = post("/v1/chat/completions", {"messages": hist2, "temperature": 0, "chat_template_kwargs": NT, "conversation": "warm"})
 check("the warm conversation continues on its agent", r["timings"]["agent"] == warm and r["timings"]["cache_n"] > 0, r["timings"])

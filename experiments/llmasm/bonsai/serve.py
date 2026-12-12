@@ -770,6 +770,7 @@ class AgentEngine:
         self.waiting = 0
         self.wq = []                        # --agent-policy: waiting requests in arrival order (interactive served first)
         self.slot_conv = [None] * na        # conversation id of each agent's cached state
+        self.slot_keep = [True] * na        # whether that state is worth protecting (the request's "keep")
         self.slot_t = [0.0] * na            # when each agent's state was last used
         self.conv_gap = {}                  # conversation -> EWMA of the gap between its uses (s)
         self.conv_last = {}
@@ -840,18 +841,35 @@ class AgentEngine:
         """expected cost of losing agent a's cached conversation: rebuild tokens x prefill ms per token x P(it comes back),
         P = exp(-idle / max(120 s, 3 x that conversation's EWMA gap between uses)) (entity-activity-scheduling round 2)"""
         n = len(self.seqs[a])
-        if not n:
+        if not n or not self.slot_keep[a]:
             return 0.0
         c = self.slot_conv[a]
         gap = self.conv_gap.get(c, 0.0) if c is not None else 0.0
         return n * self.args.agent_rebuild_ms * math.exp(-max(0.0, now - self.slot_t[a]) / max(120.0, 3 * gap))
 
+    def _best_slot(self, rq, now):
+        """(score, agent) of the free agent this request would take, or None if it may take none now"""
+        best = None
+        aged = rq.background and now - rq.t_arrive >= self.args.agent_bg_max_wait_s   # starvation bound
+        for a in self.free:
+            k = self._lcp(a, rq.prompt)
+            own = rq.conversation is not None and self.slot_conv[a] == rq.conversation
+            ev = 0.0 if (own or k >= len(self.seqs[a]) - 1) else self.evict_cost_ms(a, now)
+            if rq.background and not aged and ev > self.args.agent_bg_evict_ms:
+                continue
+            score = ev - k * self.args.agent_rebuild_ms
+            if best is None or score < best[0] or (score == best[0] and self.used[a] < self.used[best[1]]):
+                best = (score, a)
+        return best
+
     def acquire_policy(self, rq):
-        """--agent-policy: interactive requests are served before background ones (FIFO within a class); each takes the
+        """--agent-policy: interactive requests are served before background ones (FIFO among interactive); each takes the
         free agent with the lowest (cost of the state it destroys - prefill it saves by continuing there). A background
-        request only takes an agent whose state costs <= --agent-bg-evict-ms to lose (or its own conversation), and
-        never while an interactive request waits."""
-        prompt = rq.prompt
+        request takes an agent only while no interactive request waits, only one whose state costs <= --agent-bg-evict-ms
+        to lose (its own conversation costs 0; a finished request with keep=false costs 0), unless it has waited
+        --agent-bg-max-wait-s; background requests go in arrival order among those that can be placed (a blocked one does
+        not hold up the others)."""
+        prompt = rq.prompt  # noqa: F841
         with self.cv:
             if not self.free and self.waiting >= self.args.agent_queue:
                 raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
@@ -863,18 +881,20 @@ class AgentEngine:
                         raise Cancelled(rq.request_id)
                     now = time.time()
                     first_fg = next((r for r in self.wq if not r.background), None)
-                    mine = (first_fg is rq) if not rq.background else (first_fg is None and next(r for r in self.wq if r.background) is rq)
                     best = None
-                    if mine and self.free:
-                        for a in self.free:
-                            k = self._lcp(a, prompt)
-                            own = rq.conversation is not None and self.slot_conv[a] == rq.conversation
-                            ev = 0.0 if (own or k >= len(self.seqs[a]) - 1) else self.evict_cost_ms(a, now)
-                            if rq.background and ev > self.args.agent_bg_evict_ms:
-                                continue
-                            score = ev - k * self.args.agent_rebuild_ms
-                            if best is None or score < best[0] or (score == best[0] and self.used[a] < self.used[best[1]]):
-                                best = (score, a)
+                    if self.free:
+                        if not rq.background:
+                            if first_fg is rq:
+                                best = self._best_slot(rq, now)
+                        elif first_fg is None:
+                            best = self._best_slot(rq, now)
+                            if best is not None:   # an earlier background request that can be placed goes first
+                                for r in self.wq:
+                                    if r is rq:
+                                        break
+                                    if r.background and self._best_slot(r, now) is not None:
+                                        best = None
+                                        break
                     if best is not None:
                         break
                     self.cv.wait(timeout=5.0 if rq.background else None)   # background: the cost of idle states decays with time
@@ -893,6 +913,7 @@ class AgentEngine:
                     self.conv_gap[c] = g if c not in self.conv_gap else 0.7 * self.conv_gap[c] + 0.3 * g
                 self.conv_last[c] = now
             self.slot_conv[a] = c
+            self.slot_keep[a] = rq.keep
             q = self.queues[a]
             while not q.empty():
                 q.get_nowait()
@@ -1043,7 +1064,7 @@ class Request:
             self.schema = body["json_schema"]
         # scheduling contract (throughput mode with --agent-policy; ignored otherwise): priority interactive|background,
         # class (label, reported only), rank (lower first), deadline_ms (from arrival), pausable, conversation (id for
-        # state-aware slot choice), request_id (handle for POST /v1/cancel)
+        # state-aware slot choice), keep (protect the agent's state afterwards), request_id (handle for POST /v1/cancel)
         pr = str(body.get("priority") or "interactive").lower()
         if pr not in ("interactive", "background"):
             raise ValueError("priority: interactive or background")
@@ -1054,6 +1075,10 @@ class Request:
         self.deadline_ms = float(dl) if dl is not None and float(dl) > 0 else 0.0
         self.pausable = body.get("pausable", True) is not False
         self.conversation = body.get("conversation")
+        # keep: whether the agent's state is worth protecting afterwards (default: a conversation, or interactive);
+        # a finished one-shot background job's state costs nothing to lose
+        kp = body.get("keep")
+        self.keep = bool(kp) if kp is not None else (self.conversation is not None or not self.background)
         self.request_id = str(body.get("request_id") or "req-%x" % random.getrandbits(48))
         self.cancelled = False
         self.t_arrive = time.time()
@@ -1587,6 +1612,7 @@ def main():
                     "interactive|background, class, rank, deadline_ms, pausable, conversation, request_id (+ POST /v1/cancel); background "
                     "requests pause while interactive ones run; cost-based agent choice that protects warm conversation state")
     ap.add_argument("--agent-rebuild-ms", type=float, default=3.5, help="--agent-policy: prefill ms per token, for the cost of rebuilding a lost state")
+    ap.add_argument("--agent-bg-max-wait-s", type=float, default=60, help="--agent-policy: a background request that waited this long may displace any state (starvation bound)")
     ap.add_argument("--agent-bg-evict-ms", type=float, default=500, help="--agent-policy: a background request may only displace a state that costs at most this to lose")
     ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()

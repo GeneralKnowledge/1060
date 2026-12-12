@@ -171,3 +171,20 @@ T = tensor cores vs dp4a, C = profiles; 2K/8K/16K/30K) -> `t_autotune` (full mod
 128K, pass width, PF_MMA (cc >= 7.5 only), MTP Q4 vs Q8, ND, agents 1-16 with paged K/V at 16x32K and 8x64K; profile
 written into the run dir). GPU 0 lane: `a_qwen3` (builds llama.cpp) -> `i_serve_wide` (server with PF_MMA=1 and
 64-token passes vs llama-server, then needles at 60K and 120K in a 128K context) -> `c_9b_mtp` rerun.
+
+## Bundle v8: port check (2026-12-12)
+
+`./run_kaggle.sh v8` (slug `llmasm-v8`). Thread "Port our engine improvements to iPhone and T4"; plan in the
+project files (`porting/plan.md`). Runs the merged engine line (gkdu7e + PR 32 PTQ1_0 + PR 33 K8/V4 + PR 36
+activation reuse + shared-tile attention) on both T4s to see which 1060 gains carry to Turing.
+
+- GPU 0: `a_qwen3` (stock llama.cpp b12021 build), `w_table` (run_table.sh: PrismML fork plain / MTP 1-2 / -np 4 vs ours
+  plain / ND 1-2 / adaptive MTP / 4 agents / PTQ1_0 plain + adaptive, TTFT 256 + 30K), `x_27b` (27B PTQ1_0 vs fork),
+  `y_kvq` (K8/V4 vs fp16 at 64K and 120K).
+- GPU 1: `r_ra_gate` (PR 36), `s_scale` (8/16 agents), `u_shatt` (shared-tile attention), `t_q2bench`, `t_autotune` (v7's 16 GB tuning).
+- The sm_75 cubins are built on Kaggle (NVRTC 12.6 from pip); the K/V test texts travel as the private dataset
+  `<user>/llmasm-kvq-corpus` (created or versioned by run_kaggle.sh); the 9B PTQ1_0 file is repacked on Kaggle.
+- Every experiment writes `status.json` + logs to /kaggle/working as it finishes. `RESUME=out/llmasm-v8 ./run_kaggle.sh v8`
+  reruns only the experiments that did not pass.
+- Estimated 5-6 h on Kaggle (both GPUs in one session). DRY=1 in a scratch copy checks the plan (never in the checkout:
+  it swaps nvt.h and the cubins into the tree).

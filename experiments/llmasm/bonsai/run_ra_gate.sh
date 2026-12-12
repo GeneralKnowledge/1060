@@ -22,13 +22,13 @@ gcc $CF -o ra_bench ra_bench.c -lm && gcc $CF -o bonsai_serve bonsai_serve.c -lm
 S="$OUT/SUMMARY.md"
 { echo "# PR 36 gate ($(date -u +%FT%TZ), $(git rev-parse --short HEAD))"; echo
   nvidia-smi --query-gpu=name,memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu --format=csv,noheader; echo; } > "$S"
-for c in bonsai_kernels ra_stageB; do
+for c in ${RA_CUBINS:-bonsai_kernels ra_stageB}; do   # RA_CUBINS=bonsai_kernels on the T4 (ra_stageB.cubin is sm_61 only)
   echo "== C. ra_bench $c.cubin =="
   gpu_wait
   REPS=${REPS:-40} ROUNDS=${ROUNDS:-5} timeout 1200 ./ra_bench "$M9P" $c.cubin > "$OUT/ra_bench_$c.txt" 2>&1 || fail "ra_bench $c exit $?"
   { echo "## C. Kernel exactness + time, $c.cubin"; echo '```'; cat "$OUT/ra_bench_$c.txt"; echo '```'; echo; } >> "$S"
 done
-GATE=1; for c in bonsai_kernels ra_stageB; do grep -q "^ALL OK" "$OUT/ra_bench_$c.txt" || GATE=0; done
+GATE=1; for c in ${RA_CUBINS:-bonsai_kernels ra_stageB}; do grep -q "^ALL OK" "$OUT/ra_bench_$c.txt" || GATE=0; done
 if [ $GATE = 1 ] && [ -z "${SKIP_E2E:-}" ]; then
   echo "== E. ra_ab RS=0/1/2 =="
   gpu_wait

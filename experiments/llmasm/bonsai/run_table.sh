@@ -11,10 +11,14 @@
 #   ours-plain     serve.py, no MTP (one token per pass)
 #   ours-nd1/nd2   serve.py, MTP (4-bit MTP layer = default), 1 / 2 drafts per pass
 #   ours-agents4   serve.py --agents 4 (throughput mode): 1, 2, 3 and 4 concurrent conversations
+#   ours-adapt     serve.py, MTP with the default adaptive draft count (1 or 2 per pass; BONSAI_ND_ADAPT=1)
+#   with MODEL_PTQ1 (the lossless PTQ1_0 repack of MODEL; port thread, Kaggle v8):
+#   fork-p1        fork llama-server on the PTQ1_0 repack         ours-p1 / ours-p1adapt  serve.py on it, plain / MTP adaptive
+#   (PTQ1_0 rows are compared with the Q2_0 references: same weight values, other summation order -> near-ties expected)
 # TTFT: ~256-token prompts every round (fork-plain, fork-mtp2, ours-plain, ours-nd1), then one ~30K-token prompt
 # on fork-plain and ours-nd1 (ctx 32768 both). Correctness: ours-* texts vs ours-plain and fork-mtp* vs fork-plain
 # (greedy MTP and agents must be identical to plain).
-# Env: MODEL, MTP, FORK (dir with llama-server), ROUNDS (3), GEN (256), LONG (30000; 0 skips), SKIP_FORK=1,
+# Env: MODEL, MODEL_PTQ1 (optional), MTP, FORK (dir with llama-server), ROUNDS (3), GEN (256), LONG (30000; 0 skips), SKIP_FORK=1,
 #      SKIP_AGENTS=1, ONLY="cfg cfg" (subset), PORT (8099)
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -56,6 +60,10 @@ start() {   # start <cfg> [ctx]: one server for a configuration
     fork-np4)   GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MODEL" -ngl 99 -fa 1 -np 4 -c 32768 --jinja --host 127.0.0.1 --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-plain) python3 "$HERE/serve.py" --model "$MODEL" --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-nd1|ours-nd2) BONSAI_ND_ADAPT=0 python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --nd ${cfg#ours-nd} --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
+    ours-adapt) python3 "$HERE/serve.py" --model "$MODEL" --mtp "$MTP" --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
+    fork-p1)    GGML_NO_BACKTRACE=1 "$FORK/llama-server" -m "$MODEL_PTQ1" -ngl 99 -fa 1 -np 1 -c $ctx --jinja --host 127.0.0.1 --port $PORT > "$log" 2>&1 & SP=$! ;;
+    ours-p1)    python3 "$HERE/serve.py" --model "$MODEL_PTQ1" --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
+    ours-p1adapt) python3 "$HERE/serve.py" --model "$MODEL_PTQ1" --mtp "$MTP" --profile off --ctx $ctx --port $PORT > "$log" 2>&1 & SP=$! ;;
     ours-agents4) python3 "$HERE/serve.py" --model "$MODEL" --profile off --agents 4 --agent-ctx 8192 --port $PORT > "$log" 2>&1 & SP=$! ;;
   esac
   local t0=$(date +%s.%N)
@@ -63,7 +71,8 @@ start() {   # start <cfg> [ctx]: one server for a configuration
   echo "[$(ts)] FAIL $cfg did not start:"; tail -8 "$log"; stop; return 1
 }
 
-CFGS="fork-plain fork-mtp1 fork-mtp2 fork-np4 ours-plain ours-nd1 ours-nd2 ours-agents4"
+CFGS="fork-plain fork-mtp1 fork-mtp2 fork-np4 ours-plain ours-nd1 ours-nd2 ours-adapt ours-agents4"
+[ -n "$MODEL_PTQ1" ] && { [ -f "$MODEL_PTQ1" ] || { echo "RESULT: FAIL (missing $MODEL_PTQ1)"; exit 1; }; CFGS="$CFGS fork-p1 ours-p1 ours-p1adapt"; }
 [ -n "$SKIP_FORK" ] && CFGS=$(echo $CFGS | tr ' ' '\n' | grep -v '^fork' | tr '\n' ' ')
 [ -n "$SKIP_AGENTS" ] && CFGS=$(echo $CFGS | tr ' ' '\n' | grep -v 'agents' | tr '\n' ' ')
 [ -n "$ONLY" ] && CFGS="$ONLY"
@@ -78,7 +87,7 @@ for r in $(seq 1 $ROUNDS); do
       ours-agents4) for c in 1 2 3 4; do python3 "$HERE/table_bench.py" decode --url $URL --label $cfg --round $r --conc $c --gen $GEN --out "$J" || FAILS=$((FAILS + 1)); done ;;
       *)            python3 "$HERE/table_bench.py" decode --url $URL --label $cfg --round $r --gen $GEN --out "$J" || FAILS=$((FAILS + 1)) ;;
     esac
-    case $cfg in fork-plain|fork-mtp2|ours-plain|ours-nd1)
+    case $cfg in fork-plain|fork-mtp2|ours-plain|ours-nd1|ours-p1|fork-p1)
       python3 "$HERE/table_bench.py" ttft --url $URL --label $cfg --round $r --tokens 256 --reps 3 --model "$MODEL" --out "$J" || FAILS=$((FAILS + 1)) ;;
     esac
     [ $cfg = ours-agents4 ] && grep -E "^\[agents\] [0-9]+ agents" "$OUT"/server_ours-agents4_*.log | tail -1
@@ -88,7 +97,7 @@ done
 
 if [ "$LONG" != 0 ]; then
   echo; echo "===== [$(ts)] long prompt: ~$LONG tokens, ctx 32768, fresh prompt, one request each"
-  for cfg in $( [ -z "$SKIP_FORK" ] && echo fork-plain ) ours-nd1; do
+  for cfg in $( [ -z "$SKIP_FORK" ] && echo fork-plain ) ours-nd1 ${MODEL_PTQ1:+ours-p1}; do
     start $cfg 32768 || { FAILS=$((FAILS + 1)); continue; }
     python3 "$HERE/table_bench.py" ttft --url $URL --label $cfg --round 1 --tokens $LONG --reps 1 --timeout 1200 --model "$MODEL" --out "$J" || FAILS=$((FAILS + 1))
     stop

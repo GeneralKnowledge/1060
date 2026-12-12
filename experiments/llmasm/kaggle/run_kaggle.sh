@@ -4,6 +4,7 @@
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
 #   ./run_kaggle.sh bundle           # Qwen3 checks + Bonsai-9B (and MTP) vs llama.cpp on the T4, one queued run (~2 h on the GPU: Qwen3, Bonsai-9B, MTP, server, T4 tuning, Bonsai-27B)
 #   ./run_kaggle.sh v6               # bundle v6: Turing tensor-core prefill GEMM (bit-identity, TTFT A/B, server vs llama-server) + v5 reruns (~2.5 h)
+#   ./run_kaggle.sh v8               # port check v8: today's engine ideas on Turing (both T4s, ~5-6 h); RESUME=out/llmasm-v8 reruns only what did not pass
 #   ./run_kaggle.sh v5               # research bundle v5: two lanes, per-experiment status, manifest, REPORT.md (~4 h on the GPU)
 #   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
@@ -26,7 +27,7 @@ done
 [ -n "$USER_" ] && [ "$USER_" != "None" ] || { echo "could not find your Kaggle username; rerun as KAGGLE_USERNAME=<name> $0 $*"; exit 1; }
 echo "kaggle user: $USER_"
 SLUG="llmasm-$WHAT"
-NET=false; WAIT_MIN=30
+NET=false; WAIT_MIN=30; DATASETS=
 STAGE=$(mktemp -d)
 case "$WHAT" in
   probe) python3 pack.py "$STAGE/run.py" probe_entry.sh rmprobe.c ;;
@@ -37,14 +38,37 @@ case "$WHAT" in
          # the whole experiments/llmasm tree (tracked sources, minus sm_61 binaries and bulky data), paths kept
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
          python3 pack.py "$STAGE/run.py" kaggle/bundle_entry.sh $FILES ;;
-  v5|v6|v7) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
+  v5|v6|v7|v8) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
          # research bundle v5 (kaggle/v5/bundle_v5.sh): same tree as "bundle", plus GIT_INFO for the manifest
          { echo "commit=$(git rev-parse HEAD)"; echo "branch=$(git rev-parse --abbrev-ref HEAD)"
            echo "dirty=$(cd .. && git status --porcelain pascal bonsai kaggle | grep -v '^??' | wc -l)"
            echo "packed_utc=$(date -u +%FT%TZ)"; echo "cubin_commit=$(git log -1 --format=%h -- bonsai_kernels_sm75.cubin)"; } > "$STAGE/GIT_INFO"
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
-         ENTRY=kaggle/v5/bundle_v5.sh; [ "$WHAT" = v7 ] || ENTRY=kaggle/v5/plan_$WHAT.sh   # bundle_v5.sh defaults to PLAN v7
-         python3 pack.py "$STAGE/run.py" $ENTRY $FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
+         EXTRA_FILES=""
+         if [ "$WHAT" = v8 ]; then
+           # v8 builds its sm_75 cubins on Kaggle (5.6 MB, over the 1 MB script limit) and repacks the 9B to PTQ1_0 there
+           FILES=$(echo "$FILES" | tr ' ' '\n' | grep -vE '^kaggle/.*\.cubin=|^bonsai/ra_gate/|^bonsai/serve_results/|^bonsai/kvq_corpus/' | tr '\n' ' ')
+           EXTRA_FILES="littlebit/ternary_repack.py=../../littlebit/ternary_repack.py littlebit/lbprep.py=../../littlebit/lbprep.py"
+           if [ -n "${RESUME:-}" ]; then   # rerun only the experiments that did not pass in the last output
+             ONLY_=$(python3 -c 'import glob,json,sys; n=[json.load(open(f)) for f in glob.glob(sys.argv[1]+"/v5/gpu*/*/status.json")]; print("^(" + "|".join(sorted(x["name"] for x in n if x.get("status")!="PASS")) + ")$")' "$RESUME")
+             echo "resume: ONLY=$ONLY_"; echo "$ONLY_" > "$STAGE/ONLY"; EXTRA_FILES="$EXTRA_FILES kaggle/v5/ONLY=$STAGE/ONLY"
+           fi
+         fi
+         if [ "$WHAT" = v8 ]; then
+           # the K/V-cache test texts (PG19 books, 0.84 MB of xz) would push the script over 1 MB: they go in a private
+           # Kaggle dataset, created once and versioned when they change; the bundle finds them under /kaggle/input
+           DS=$USER_/llmasm-kvq-corpus; DSD=$(mktemp -d); cp ../bonsai/kvq_corpus/*.txt.xz "$DSD/"
+           printf '{ "title": "llmasm-kvq-corpus", "id": "%s", "licenses": [{"name": "CC0-1.0"}] }\n' "$DS" > "$DSD/dataset-metadata.json"
+           SUM=$(cat "$DSD"/*.txt.xz | sha256sum | cut -c1-16)
+           if kaggle datasets files "$DS" >/dev/null 2>&1; then
+             [ "$(cat ~/.kaggle/llmasm-kvq-corpus.sum 2>/dev/null)" = "$SUM" ] || kaggle datasets version -p "$DSD" -m "corpus $SUM" -q
+           else kaggle datasets create -p "$DSD" -q; fi
+           echo "$SUM" > ~/.kaggle/llmasm-kvq-corpus.sum 2>/dev/null || true
+           for i in $(seq 1 60); do st=$(kaggle datasets status "$DS" 2>&1 | tail -1); case "$st" in *ready*) break;; esac; sleep 10; done
+           echo "dataset $DS: $st"; DATASETS="\"$DS\""
+         fi
+         ENTRY=kaggle/v5/bundle_v5.sh; [ "$WHAT" = v8 ] || ENTRY=kaggle/v5/plan_$WHAT.sh   # bundle_v5.sh defaults to PLAN v8
+         python3 pack.py "$STAGE/run.py" $ENTRY $FILES $EXTRA_FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
   *) echo "unknown experiment $WHAT"; exit 2 ;;
 esac
 SZ=$(stat -c %s "$STAGE/run.py"); echo "packed script: $SZ bytes"
@@ -52,7 +76,7 @@ SZ=$(stat -c %s "$STAGE/run.py"); echo "packed script: $SZ bytes"
 cat > "$STAGE/kernel-metadata.json" <<J
 { "id": "$USER_/$SLUG", "title": "$SLUG", "code_file": "run.py", "language": "python",
   "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": $NET,
-  "machine_shape": "$ACC", "dataset_sources": [], "competition_sources": [], "kernel_sources": [] }
+  "machine_shape": "$ACC", "dataset_sources": [${DATASETS:-}], "competition_sources": [], "kernel_sources": [] }
 J
 if kaggle kernels push --help 2>&1 | grep -q -- --accelerator; then
   PUSH_OUT=$(kaggle kernels push -p "$STAGE" --accelerator "$ACC" 2>&1) || true
@@ -80,7 +104,7 @@ fi
 OUT=out/$SLUG; rm -rf "$OUT"; mkdir -p "$OUT"
 if ! kaggle kernels output "$USER_/$SLUG" -p "$OUT"; then echo "FAILED: could not download the run's output"; exit 4; fi
 echo "=== run $done_; output in $PWD/$OUT"; ls "$OUT"
-LOG="$OUT/$WHAT.log"; case "$WHAT" in v5|v6|v7) LOG="$OUT/v5/REPORT.md";; esac
+LOG="$OUT/$WHAT.log"; case "$WHAT" in v5|v6|v7|v8) LOG="$OUT/v5/REPORT.md";; esac
 if [ ! -s "$LOG" ]; then
   echo "FAILED: $LOG missing or empty; Kaggle's own log follows if present"
   { cat "$OUT"/*.log 2>/dev/null | tail -120; } || true

@@ -36,13 +36,28 @@ set -o pipefail
 export CUDA_DEVICE_ORDER=PCI_BUS_ID FORCE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
 W=/tmp/k3; [ -n "$DRY" ] && W=$(mktemp -d); M=$W/models; mkdir -p $M
 START=$(date +%s)
-export PLAN=${PLAN:-v7}   # v7 (default): wide passes + 16 GB autotune + 128K; v6: tensor-core prefill; v5: the full validation plan
+[ -z "$ONLY" ] && [ -s kaggle/v5/ONLY ] && ONLY=$(cat kaggle/v5/ONLY) && echo "resume run: ONLY=$ONLY"
+export PLAN=${PLAN:-v8}   # v8 (default): port check of today's engine ideas on Turing; v7: wide passes + 16 GB autotune + 128K; v6: tensor-core prefill; v5: the full validation plan
 stamp() { echo "[$(( $(date +%s) - START )) s] $*"; }
 echo "== Kaggle bundle v5 $(date -u +%FT%TZ) root $ROOT results $RES${DRY:+ (DRY RUN)}"
 cat kaggle/v5/GIT_INFO 2>/dev/null
 nvidia-smi --query-gpu=index,name,driver_version,memory.total,clocks.sm,clocks.mem,temperature.gpu --format=csv,noheader 2>/dev/null
 df -h /tmp | tail -1; free -g | head -2; nproc
 
+# --- v8: the sm_75 cubins are built here from the shipped sources (NVRTC 12.6 from pip, as build_sm75.sh does in the
+#     cloud), because the merged engine's cubin (5.6 MB) does not fit Kaggle's 1 MB script limit
+if [ "$PLAN" = v8 ] && [ ! -s kaggle/bonsai_kernels_sm75.cubin ]; then
+  [ -n "$DRY" ] && { echo "FATAL (dry run): no kaggle/*_sm75.cubin; run kaggle/build_sm75.sh first"; exit 1; }
+  pip install -q nvidia-cuda-nvrtc-cu12==12.6.85 nvidia-cuda-runtime-cu12==12.6.77 2>&1 | tail -2
+  ( cd kaggle && bash build_sm75.sh ) || { echo "FATAL: sm_75 cubin build failed"; exit 1; }
+  grep -E 'nvrtc|cubin' kaggle/cubin_sm75.stamp
+fi
+# --- v8: the K/V-cache test texts come from the private dataset llmasm-kvq-corpus (run_kaggle.sh), not the script
+if [ ! -s bonsai/kvq_corpus/prose.txt.xz ] && [ -d /kaggle/input ]; then
+  f=$(find /kaggle/input -name prose.txt.xz 2>/dev/null | head -1)
+  [ -n "$f" ] && mkdir -p bonsai/kvq_corpus && cp "$(dirname "$f")"/*.txt.xz bonsai/kvq_corpus/ && echo "kvq corpus from $(dirname "$f")" \
+    || echo "WARNING: no kvq corpus under /kaggle/input: y_kvq will fail"
+fi
 # --- Turing in place of Pascal; sanity build of the engines (a broken build fails here, not 2 h in)
 cp kaggle/nvt.h pascal/nvp.h
 cp kaggle/qwen3_kernels_sm75.cubin pascal/qwen3_kernels.cubin; cp kaggle/test_kernels_sm75.cubin pascal/test_kernels.cubin
@@ -221,8 +236,89 @@ lane0_v7() {
     run c_9b_mtp 2400 MODEL=$Q9 MTP=$MTPF CONFIGS="1:0 2:0" RUNS=3 "${LB[@]}" -- bash bonsai/run_mtp.sh
   else for e in i_serve_wide c_9b_mtp; do skip $e "9B / MTP download failed"; done; fi
 }
+# ---- v8 (default): port check (thread "Port our engine improvements to iPhone and T4", plan
+#      /mnt/project-files/porting/plan.md). Today's engine line (gkdu7e + PR 32 PTQ1_0 + PR 33 K8/V4 + PR 36 activation
+#      reuse + qoga3z/ic3som shared-tile attention) on Turing: which 1060 gains carry to another GPU generation.
+#   setup  sm_75 cubins built here; 9B Q2_0 -> PTQ1_0 lossless repack (CPU); PrismML fork (llama.cpp with PTQ1_0 + MTP,
+#          pinned) built for sm_75 next to stock llama.cpp b12021
+#   GPU 0  a_qwen3 (stock llama.cpp build) -> w_table: head-to-head table vs the fork (plain, MTP 1/2, -np 4) and ours
+#          (plain, ND 1/2, adaptive MTP, 4 agents, PTQ1_0 plain + adaptive MTP), TTFT 256 + 30K
+#          -> x_27b: 27B PTQ1_0 ours vs fork, decode + load + ids -> y_kvq: K8/V4 vs fp16 at 64K and 120K (quality, speed)
+#   GPU 1  r_ra_gate: PR 36 width-specialised activation reuse (kernel identity + RS 0/1/2 end to end)
+#          -> s_scale: 8 and 16 agents (agent table, GEMM decode, ids vs alone) -> u_shatt: shared-tile attention
+#          (kernel identity, 4/8/16 agents on one shared 64K context, SHATT 1 vs 0) -> t_q2bench + t_autotune (from v7)
+# Checkpoints: every experiment's status.json + logs land in /kaggle/working as it finishes; a rerun of only what did
+# not pass is ONLY='<names>' (run_kaggle.sh v8 with RESUME=out/llmasm-v8 builds that list from the last output).
+hf_file() {   # hf_file <repo> <file> <out>: one file at the repo's current revision (+ <out>.rev)
+  [ -s "$3" ] && return 0
+  python3 - "$@" <<'PY'
+import json, os, shutil, sys, time, urllib.request
+repo, fn, out = sys.argv[1:]
+for attempt in range(3):
+    try:
+        rev = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}", timeout=60)).get("sha", "main")
+        url = f"https://huggingface.co/{repo}/resolve/{rev}/{fn}"; print("downloading", url, flush=True); t = time.time()
+        with urllib.request.urlopen(url, timeout=600) as r, open(out + ".part", "wb") as f: shutil.copyfileobj(r, f, 1 << 24)
+        os.rename(out + ".part", out); open(out + ".rev", "w").write(f"{repo}@{rev}/{fn}\n")
+        print(f"got {out}: {os.path.getsize(out) / 1e9:.2f} GB in {time.time() - t:.0f} s"); sys.exit(0)
+    except Exception as e:
+        print(f"attempt {attempt + 1}: {e}", flush=True); time.sleep(30)
+sys.exit(1)
+PY
+}
+FORK_SHA=cefef7c9d1415814ef2d00ca721ee1b8a6984d55   # PrismML-Eng/llama.cpp main on 2026-12-12 (the laptop's fork is d7b289683)
+P9=$M/Ternary-Bonsai-2-9B-PTQ1_0-repack.gguf; Q27P=$M/Ternary-Bonsai-2-27B-PTQ1_0.gguf; FORKBIN=$W/prism/build/bin
+v8_setup() {   # background: repack, 27B download, fork build (each leaves a .done / file the lanes wait for)
+  if [ -n "$DRY" ]; then echo dry > $P9; echo dry > $Q27P; mkdir -p $FORKBIN; touch $W/fork.done; return; fi
+  ( need 60 $Q9 && python3 littlebit/ternary_repack.py $Q9 $P9.tmp && python3 littlebit/ternary_repack.py --verify $Q9 $P9.tmp \
+      && mv $P9.tmp $P9; ls -la $P9 ) > $RES/repack.log 2>&1 &
+  hf_file prism-ml/Ternary-Bonsai-2-27B-gguf Ternary-Bonsai-2-27B-PTQ1_0.gguf $Q27P > $RES/download_27b.log 2>&1 &
+  ( for i in $(seq 1 240); do [ -e $W/cudalib/libcuda.so ] && break; sleep 15; done   # a_qwen3 sets up the libcuda link dir
+    cd $W && for t in 1 2 3; do rm -rf prism; mkdir prism && cd prism && git init -q \
+        && git fetch -q --depth 1 https://github.com/PrismML-Eng/llama.cpp $FORK_SHA && git checkout -q FETCH_HEAD && cd .. && break
+      cd $W; echo "fork fetch failed (try $t)"; sleep $((t * 15)); done
+    cd $W/prism && git log -1 --format='prism fork %H %cd' \
+      && cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
+           -DLLAMA_BUILD_UI=OFF -DCMAKE_BUILD_TYPE=Release -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$W/cudalib >/dev/null \
+      && cmake --build build -j"$(nproc)" --target llama-bench llama-tokenize llama-simple llama-server >/dev/null && echo FORK_BUILD_OK
+    touch $W/fork.done ) > $RES/fork_build.log 2>&1 &
+}
+fork_ok() { for i in $(seq 1 480); do [ -e $W/fork.done ] && break; sleep 15; done; [ -n "$DRY" ] || [ -x $FORKBIN/llama-server ]; }
+lane0_v8() {
+  run a_qwen3 3600 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
+  touch $W/llama.done
+  if need 60 $Q9 $MTPF $P9 && fork_ok; then
+    run w_table 6000 MODEL=$Q9 MODEL_PTQ1=$P9 MTP=$MTPF FORK=$FORKBIN ROUNDS=3 GEN=256 LONG=30000 PORT=8099 -- bash bonsai/run_table.sh
+    collect table_runs
+  else skip w_table "9B / MTP / repack / fork build missing (see repack.log, fork_build.log)"; fi
+  if need 60 $Q27P && fork_ok; then
+    TREE=$L27
+    run x_27b 3600 MODEL=$Q27P ROUNDS=2 RUNS=3 LLAMA_BIN=$FORKBIN PORT=8188 -- bash bonsai/bench_bonsai.sh
+    TREE=$ROOT
+  else skip x_27b "27B PTQ1_0 download or fork build missing"; fi
+  if need 10 $P9; then
+    run y_kvq 9000 MODEL=$P9 STAGES="64 120" OUT=$RES/gpu0/y_kvq/out -- bash bonsai/run_kvq_long.sh
+  else skip y_kvq "PTQ1_0 repack missing"; fi
+}
+lane1_v8() {
+  if need 60 $P9; then
+    run r_ra_gate 3600 M9P=$P9 RA_CUBINS=bonsai_kernels OUT=$RES/gpu1/r_ra_gate/out -- bash bonsai/run_ra_gate.sh
+  else skip r_ra_gate "PTQ1_0 repack missing"; fi
+  if need 30 $Q9; then
+    run s_scale 3600 MODEL=$Q9 -- bash bonsai/run_scale.sh
+    collect scale_runs
+    run u_shatt 4800 MODEL=$Q9 OUT=$RES/gpu1/u_shatt/out -- bash bonsai/run_shatt.sh
+  else for e in s_scale u_shatt; do skip $e "9B download failed"; done; fi
+  if need 10 $Q9 $MTPF; then
+    run t_q2bench 1800 -- bash -c 'cd bonsai && ./q2_bench "$0" bonsai_kernels.cubin' $Q9
+    run t_autotune 7800 QUICK=0 MODEL=$Q9 MTP=$MTPF BONSAI_PROFILE_DIR=$TREE/bonsai/autotune_runs/profiles \
+      EXTRA="--max-ctx 131072 --fill 32768 --paged-configs 16:32768,16:16384,8:65536 --agent-counts 1,2,4,8,16" -- bash bonsai/run_autotune.sh
+    collect autotune_runs
+  else for e in t_q2bench t_autotune; do skip $e "9B / MTP download failed"; done; fi
+}
 # ================= run the plan's two lanes =================
 declare -F lane1_$PLAN >/dev/null || { echo "FATAL: unknown PLAN $PLAN"; exit 1; }
+[ "$PLAN" = v8 ] && v8_setup
 ( export LANE=gpu1 TREE=$L1 CUDA_VISIBLE_DEVICES=1 NVP_GPU=1; . "$ROOT/kaggle/v5/exp.sh"; lane1_$PLAN; echo done > $W/lane1.done ) > "$RES/lane1.log" 2>&1 &
 LANE1=$!
 export LANE=gpu0 TREE=$ROOT CUDA_VISIBLE_DEVICES=0 NVP_GPU=0

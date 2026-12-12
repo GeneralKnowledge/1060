@@ -101,15 +101,14 @@ class Lab(unittest.TestCase):
         n = {c: measure.behaviour(self.runs[c][2], self.runs[c][0].windows)["posts"] for c in self.runs}
         self.assertLess(n["x_withdrawn"], n["thoughtful_human"])
 
-    def test_gap_most_dimensions_do_not_reach_behaviour_yet(self):
-        """Pins a known L1 gap (IDENTITY_SPEC 7.1): only sociability, playfulness, empathy and openness are wired to
-        the resident's mechanisms. Scepticism, assertiveness, drive, caution and independence change the card (the
-        prompt) only, so with the fake speaker two entities that differ only in them make the same decisions (timing
-        differs slightly: the card's length changes the fake speaker's prompt time). When the
-        bindings land (P4), this test should fail and be replaced."""
+    def test_gap_dimensions_without_a_chat_pathway(self):
+        """Pins what L1.5 still leaves out of the chat loop (policy.BINDINGS 'wired'): scepticism, assertiveness,
+        drive and independence act on beliefs, challenges, the agenda and reflection, none of which the resident's
+        chat loop has yet (they are measured by probes, tests/test_behaviour.py). So two entities that differ only in
+        them make the same chat decisions; the card differs. When those pathways reach the loop (P4), replace this."""
         from selfmodel import dims
         sp = dict(dims.CONFIGURATIONS["thoughtful_human"][0])
-        sp.update(scepticism=0.95, assertiveness=0.9, drive=0.9, caution=0.1, independence=0.9)
+        sp.update(scepticism=0.95, assertiveness=0.9, drive=0.9, independence=0.9)
         dims.CONFIGURATIONS["_gap_probe"] = (sp, dims.CONFIGURATIONS["thoughtful_human"][1], 0.25, "broad")
         try:
             w, ent, rec = run("_gap_probe")

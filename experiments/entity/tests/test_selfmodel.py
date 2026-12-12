@@ -338,14 +338,47 @@ class Evolution(unittest.TestCase):
                 self.assertLess(abs(v["set_point"] - seed_sp["value"]["set_point"]), 0.02, (seed, k))
 
     def test_directed_change_moves_set_point_within_limits(self):
-        def laughs(day, rng):
+        """Q2b: a change in experience (neutral for 4 weeks, then 4 people laughing every other day) moves the set
+        point once, by the 90-day maximum; the reference baseline then follows slowly."""
+        def shift(day, rng):
+            if day < 28:
+                return [(rng.choice(["laugh", "groan"]), rng.choice("abcd"))] if rng.random() < 0.5 else []
             return [("laugh", p) for p in ("ana", "joe", "kim", "lee")] if day % 2 == 0 else []
-        sm, _ = simulate(10, laughs)
+        sm, _ = simulate(12, shift)
         v = sm.value("temperament", "playfulness")
-        self.assertAlmostEqual(v["set_point"], 0.55)          # +0.05 once; the next move waits for the next 90 days
+        self.assertAlmostEqual(v["set_point"], 0.55)
         self.assertLessEqual(v["current"], v["hi"])
         moves = [c for c in sm.changes if c["key"] == "playfulness" and c["op"] == "revise" and c["outcome"] != "held"]
         self.assertEqual(len(moves), 1)
+        self.assertGreaterEqual(moves[0]["proposed_at_ms"], T0 + 56 * DAY_MS - 1)     # end of window 1, not before
+
+    def test_steady_one_sided_world_does_not_move_set_points(self):
+        """Q2b: people laughing every other day from the start is the entity's normal; the current value rises
+        (mood), the set point does not."""
+        def steady(day, rng):
+            return [("laugh", p) for p in ("ana", "joe", "kim", "lee")] if day % 2 == 0 else []
+        sm, _ = simulate(16, steady)
+        v = sm.value("temperament", "playfulness")
+        self.assertEqual(v["set_point"], 0.5)
+        self.assertGreater(v["current"], 0.52)
+        held = [c for c in sm.changes if c["key"] == "playfulness" and c["op"] == "revise"]
+        self.assertTrue(held and all(c["outcome_reason"].startswith("baseline") for c in held))
+
+    def test_more_feedback_of_the_same_kind_is_not_a_change(self):
+        """Q2b, valence: the world is the same (mixed laughs and groans, 3 to 1) but the entity gets four times as
+        much feedback from week 4 (it posts more). Counted in net signals that looks like a shift; as valence it
+        is none, so the set point stays."""
+        def growing(day, rng):
+            k = 1 if day < 28 else 4
+            out = []
+            for _ in range(k):
+                out += [("laugh", p) for p in ("ana", "joe", "kim")] + [("groan", "lee")]
+            return out if day % 2 == 0 else []
+        sm, _ = simulate(12, growing)
+        self.assertEqual(sm.dim("playfulness", "set_point"), 0.5)
+        dev = sm.state["deviation"]["playfulness"]
+        self.assertEqual(dev["unit"], "valence")
+        self.assertLess(abs(dev["dev"]), 0.05)
 
     def test_single_critic_becomes_relationship_note_not_global_change(self):
         def critic(day, rng):

@@ -1,8 +1,8 @@
 # Entity: Self Model (identity and personality) and the Evolution Lab
 
-Design plus the L1 build: the Self Model runtime (Python reference) and the Lab harness, cloud only, fake speaker.
+Design plus the L1 and L1.5 builds: the Self Model runtime (Python reference) and the Lab harness, cloud only, fake speaker.
 Nothing here changes an engine, a default, the resident simulation or a running application. Results:
-[L1_RESULTS.md](L1_RESULTS.md).
+[L1_RESULTS.md](L1_RESULTS.md), [L1_5_RESULTS.md](L1_5_RESULTS.md) (personality behaviour discrimination).
 
 | File | What |
 |---|---|
@@ -11,15 +11,18 @@ Nothing here changes an engine, a default, the resident simulation or a running 
 | `schemas/identity.schema.json` | draft contract `identity/0.1` (items, changes, snapshots), same JSON Schema subset and provenance shape as `experiments/contracts` |
 | `make_fixtures.py`, `fixtures/` | 19 labelled fixtures |
 | `check_fixtures.py` | checks the fixtures with `experiments/contracts/validator.py` |
+| `selfmodel/policy.py` | L1.5 binding matrix (every dimension -> behavioural pathway, test, constraint) and the pure policy functions |
 | `selfmodel/` | Self Model v1: `runtime.py` (rules, transactions, idempotency, audit chain, SQLite, schema check, reflection records), `dims.py` (9 dimensions, 14 configurations), `compiler.py` (character card), `reflect.py` (rule stand-in for model reflection), `episodes.py` (stand-in for Memory Steward episodes), `legacy.py` (explicit import of the old resident identity) |
-| `lab/` | L1 harness: `world.py` (resident trace + scripted reaction streams), `entities.py` (control = PR 37 resident unchanged; Self Model entity), `harness.py` (run + record + fingerprint), `measure.py` |
+| `lab/` | L1 harness: `world.py` (resident trace + scripted reaction streams), `entities.py` (control = PR 37 resident unchanged; Self Model entity), `harness.py` (run + record + fingerprint), `measure.py` (incl. sociability channels), `probes.py` (L1.5 per-dimension probes); worlds include six environments |
 | `run_lab.py` | L1 runner (fake speaker only) |
-| `tests/` | 23 Self Model tests + 7 Lab tests (need `LAB_SHAREDCHAT`, the resident package from PR 37) |
-| `results/l1-28day-summary.json` | 8 entities x 28 days x 2 seeds, fake speaker |
+| `run_envs.py` | L1.5 environment matrix + probe table -> `results/l1_5-*.json` |
+| `tests/` | 25 Self Model tests, 7 Lab tests, 17 behaviour tests (Lab ones need `LAB_SHAREDCHAT`, the resident package from PR 37) |
+| `results/l1-28day-summary.json` | 8 entities x 28 days x 2 seeds, fake speaker (L1, frozen) |
+| `results/l1_5-env-matrix.json`, `l1_5-probes.json`, `l1_5-long84.json` | L1.5 environments (6 x 4 configs x 2 seeds x 42 days), probes, 84-day runs |
 
 ```bash
 python3 experiments/entity/make_fixtures.py
 python3 experiments/entity/check_fixtures.py   # 19/19 fixtures as labelled
 LAB_SHAREDCHAT=<checkout of claude/project-thread-7gt8wp>/experiments/sharedchat \
-  python3 -m unittest discover -s experiments/entity/tests -v      # 30 tests
+  python3 -m unittest discover -s experiments/entity/tests -v      # 49 tests, ~40 s
 ```

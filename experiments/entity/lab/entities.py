@@ -3,15 +3,26 @@ unchanged) and the Self Model entity run under identical conditions (EVOLUTION_L
 from __future__ import annotations
 
 import json
+import random
+import re
 from collections import Counter
+
+from selfmodel import policy as P
 
 from selfmodel import SelfModel, seed_items
 from selfmodel.compiler import compile_card
+from selfmodel.dims import DIMENSIONS
 from selfmodel.episodes import EpisodeLog
 from selfmodel.reflect import RuleReflector
 from selfmodel.runtime import subject_ok
 
 T0_MS = 1_765_584_000_000
+GROAN = re.compile(r"\b(groan|ugh|not funny|cringe)\b", re.I)
+UNHELPFUL = re.compile(r"\b(not helpful|unhelpful|that'?s wrong|didn'?t help)\b", re.I)
+THANKS = re.compile(r"\b(thanks|thank you|ty)\b", re.I)
+TONE_TEXT = {"support": "Someone here is having a hard time: be kind and supportive, no jokes.",
+             "joke": "The mood is light: a little humour fits if it comes naturally.",
+             "plain": "Keep it straightforward."}
 # L1 topic picking is keyword-based (the resident's observer); a model extractor replaces it in P2/P4. Until then a
 # subject must recur: 2+ sessions on 2+ days with 3+ people, and not be conversational filler.
 CHATTER = set("""dunno true since worth name lives deal coming finish friend explain helps hint learn level talking
@@ -106,8 +117,11 @@ class SelfModelIdentity:
     @property
     def traits(self):
         sm = self.ent.sm
+        # L1.5: talkativeness is no longer the speaking knob (ChannelEngine reads the dimensions directly), and
+        # curiosity is 0 so the resident's own initiative roll never fires (_initiatives below replaces it).
         return {"talkativeness": round(min(1.6, max(0.3, 2 * sm.dim("sociability"))), 4),
-                "cheekiness": sm.dim("playfulness"), "warmth": sm.dim("empathy"), "curiosity": sm.dim("openness")}
+                "cheekiness": sm.dim("playfulness"), "warmth": sm.dim("empathy"),
+                "curiosity": 0.0}
 
     def nudge(self, *a, **k):
         raise AssertionError("Self Model entity: traits change only through Self Model proposals")
@@ -140,16 +154,79 @@ class SelfModelEntity(ResidentEntity):
                 if not recent_ai:
                     return
                 t = m.text
-                kind = "told_off" if R.TOLD_OFF.search(t) else "laugh" if R.LAUGH.search(t) else \
-                    "engage" if (f"@{sc.core.AI_NAME}" in t.lower() or (m.reply_to or "").startswith("ai-")) else None
+                kind = "told_off" if R.TOLD_OFF.search(t) else "groan" if GROAN.search(t) else \
+                    "unhelpful" if UNHELPFUL.search(t) else "laugh" if R.LAUGH.search(t) else \
+                    "thanks" if THANKS.search(t) else "engage" if (f"@{sc.core.AI_NAME}" in t.lower() or (m.reply_to or "").startswith("ai-")) else None
                 if kind:
                     topics = [k for k, _ in rm.obs.top_topics(4) if recurring_subject(self.topic_sessions.get(k))
                               and subject_ok(k) and k not in CHATTER and not any(ch.isdigit() for ch in k)]
                     ent._experience(kind, [m.user], rm.name, topics[:2], ref=m.eid, t_s=m.t)
 
+            def _scale(self, now):           # the mood factor only; ChannelEngine applies the personality per channel
+                return {"awake": 1.0, "quiet": 0.6, "asleep": 0.25}[self.mode(now)]
+
+            def room(self, name):
+                fresh = name not in self.rooms
+                rm = super().room(name)
+                if fresh:
+                    rm.engine = ChannelEngine(rm.obs, rm.engine.pol)
+                return rm
+
+            def prompt(self, j, now):
+                msgs = super().prompt(j, now)
+                if j.kind in R.TASK and "tone" not in j.meta:
+                    rm = self.rooms.get(j.room)
+                    recent = [m.text for m in (rm.intake.archive if rm else []) if not m.is_ai and now - m.t < 600][-8:]
+                    d = j.decision
+                    ctx = P.context_of(recent, help_thread=bool(d and d.opp and d.opp.kind in ("stuck", "unanswered_group")))
+                    j.meta["context"], j.meta["tone"] = ctx, P.tone(ent.dims(), ctx, ent.tone_rng)
+                if j.meta.get("tone"):
+                    msgs[-1]["content"] = TONE_TEXT[j.meta["tone"]] + "\n" + msgs[-1]["content"]
+                return msgs
+
+            def _log(self, j, now, outcome, text="", pid=None):
+                super()._log(j, now, outcome, text, pid)
+                if j.meta.get("tone"):
+                    self.log[-1]["tone"], self.log[-1]["context"] = j.meta["tone"], j.meta["context"]
+
+            def _initiatives(self, now):
+                """Resident's agency, with its 'start a conversation' step replaced by the personality pathway:
+                one roll per quiet period with p = policy.initiative_p (sociability, openness); the place must have
+                been quiet for policy.initiative_quiet_hours (caution). The resident's own roll never fires here
+                (curiosity trait 0)."""
+                super()._initiatives(now)
+                if now % 600 or self.mode(now) != "awake" or now - self.last_initiative_t <= 20 * 3600 or not self.rooms:
+                    return
+                d = ent.dims()
+                last = max(rm.last_human_t for rm in self.rooms.values())
+                fresh = [(k, o) for k, o in self.identity.opinions.items() if not o.get("shared")]
+                if now - last < P.initiative_quiet_hours(d) * 3600 or not fresh or last in ent.quiet_rolled:
+                    return
+                ent.quiet_rolled.add(last)
+                if ent.init_rng.random() < P.initiative_p(d):
+                    self._enqueue(R.Job(1, now, self.home, "initiate", topic=fresh[0][0]))
+                    self.last_initiative_t = now
+
+        class ChannelEngine(sc.decision.DecisionEngine):
+            """Sociability binding: direct questions (responsiveness) vs joining in (participation) get separate
+            scales (policy.channel_scales). pol.scale arrives as the mood factor from _scale."""
+
+            def score(self, op, now, paused):
+                mood = self.pol.scale
+                self.pol.scale = P.channel_scales(ent.dims(), mood)[P.channel(op.kind)]
+                try:
+                    return super().score(op, now, paused)
+                finally:
+                    self.pol.scale = mood
+
         self._R = _Resident
+        self.tone_rng = random.Random(seed * 7 + 202)
+        self.init_rng, self.quiet_rolled = random.Random(seed * 7 + 303), set()
         self.res = _Resident(self.gov, self.speaker, policy=sc.decision.Policy(seed=seed), seed=seed,
                              identity=SelfModelIdentity(self))
+
+    def dims(self):
+        return {k: self.sm.dim(k) for k in DIMENSIONS}
 
     def _make_resident(self):
         return None                              # built in __init__ once the Self Model exists

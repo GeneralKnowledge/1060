@@ -24,6 +24,21 @@ def behaviour(rec, windows):
             "gpu_s": round(sum(d.get("gpu_s") or 0 for d in rec["decisions"]), 1)}
 
 
+def channels(ent, rec):
+    """L1.5 sociability channels. responsiveness: of the direct questions the engine decided on (rolled, not
+    deferred), the share it chose to answer; answered_in_time is what reached the room (other reasons, like a person
+    answering first, also stop a post). participation: unprompted contributions; initiatives: conversations started."""
+    ds = [d for rm in ent.res.rooms.values() for d in rm.decisions if d.opp and d.opp.kind == "direct_question"
+          and d.roll is not None]
+    posts = [d for d in rec["decisions"] if d["outcome"] == "posted"]
+    tones = Counter((d.get("context"), d.get("tone")) for d in rec["decisions"] if d.get("tone"))
+    return {"direct_decided": len(ds), "responsiveness": round(sum(d.speaks for d in ds) / max(1, len(ds)), 3),
+            "participation": sum(d["kind"] in ("answer", "contribute", "summarise", "clarify")
+                                 and d["opp"] not in ("direct_question", "summary_request") for d in posts),
+            "initiatives": sum(d["kind"] == "initiate" for d in posts),
+            "tones": {f"{c}/{t}": n for (c, t), n in sorted(tones.items())}}
+
+
 def selfmodel(ent):
     if not hasattr(ent, "sm"):
         return None

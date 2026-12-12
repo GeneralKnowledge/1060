@@ -10,7 +10,7 @@ import random
 
 
 def run(world, entity, out_dir=None, step=2):
-    sc, prof = world.sc, world.profile
+    sc = world.sc
     rng = random.Random(world.seed * 1000 + 17)          # same reaction dice for every entity
     events = [sc.platform.PEvent(e.platform, e.room, e.eid, e.t, e.user, e.kind, e.text, e.reply_to, dict(e.labels))
               for e in world.events]
@@ -28,10 +28,11 @@ def run(world, entity, out_dir=None, step=2):
         active = sorted(u for u, ut in last_speak.get(room, {}).items() if now - ut < 1800 and u not in ("ai", "owner"))
         if not active:
             return
+        prof = world.profile_at(int(now // 86400))
         roll = rng.random()
         acc = 0.0
-        for kind in ("told_off", "laugh", "engage"):
-            acc += prof[kind]
+        for kind in KINDS:
+            acc += prof.get(kind, 0.0)
             if roll < acc:
                 who = prof.get("critic") if kind == "told_off" and prof.get("critic") else rng.choice(active)
                 text = rng.choice(world_texts[kind]).format(t=post.get("topic") or "that")
@@ -41,6 +42,8 @@ def run(world, entity, out_dir=None, step=2):
             if post.get("opp") in ("direct_question", "stuck") and rng.random() < prof["thanks"]:
                 who = next((d.user for d in delivered if d.eid == post.get("target")), None)
                 text = rng.choice(world_texts["thanks"])
+            if not who and prof.get("pusher") and rng.random() < prof["push_p"]:
+                who, text = prof["pusher"], rng.choice(world_texts[prof["push"]])   # one person always pushes one way
             if not who:
                 return
         n_extra += 1
@@ -48,7 +51,7 @@ def run(world, entity, out_dir=None, step=2):
                                 {"reaction_to_ai": True})
         heapq.heappush(heap, (ev.t, n_extra, ev))
 
-    from .world import TEXTS as world_texts
+    from .world import KINDS, TEXTS as world_texts
     while t <= end:
         while heap and heap[0][0] <= t:
             _, _, e = heapq.heappop(heap)

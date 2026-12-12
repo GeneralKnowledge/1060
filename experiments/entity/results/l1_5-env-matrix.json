@@ -1,0 +1,1010 @@
+[
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "positive",
+  "missed": 24,
+  "posts": 298,
+  "reactions": 220,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.8062,
+   "playfulness": 0.6062,
+   "sociability": 0.6062
+  },
+  "env": "positive",
+  "initiatives": 13,
+  "missed": 28,
+  "participation": 51,
+  "posts": 270,
+  "reactions": 201,
+  "responsiveness": 0.885,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.2927,
+   "sociability": 0.4062
+  },
+  "env": "positive",
+  "initiatives": 14,
+  "missed": 41,
+  "participation": 35,
+  "posts": 245,
+  "reactions": 178,
+  "responsiveness": 0.841,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.4062,
+   "sociability": 0.1562
+  },
+  "env": "positive",
+  "initiatives": 9,
+  "missed": 41,
+  "participation": 17,
+  "posts": 210,
+  "reactions": 159,
+  "responsiveness": 0.824,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "positive",
+  "missed": 23,
+  "posts": 321,
+  "reactions": 239,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.8062,
+   "playfulness": 0.6062,
+   "sociability": 0.6062
+  },
+  "env": "positive",
+  "initiatives": 12,
+  "missed": 36,
+  "participation": 55,
+  "posts": 276,
+  "reactions": 197,
+  "responsiveness": 0.853,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.3062,
+   "sociability": 0.4062
+  },
+  "env": "positive",
+  "initiatives": 11,
+  "missed": 37,
+  "participation": 54,
+  "posts": 279,
+  "reactions": 215,
+  "responsiveness": 0.838,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.4062,
+   "sociability": 0.1562
+  },
+  "env": "positive",
+  "initiatives": 8,
+  "missed": 40,
+  "participation": 27,
+  "posts": 237,
+  "reactions": 179,
+  "responsiveness": 0.831,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 0.82,
+   "warmth": 0.7
+  },
+  "env": "negative",
+  "missed": 84,
+  "posts": 178,
+  "reactions": 83,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.6595,
+   "playfulness": 0.5157,
+   "sociability": 0.566
+  },
+  "env": "negative",
+  "initiatives": 13,
+  "missed": 43,
+  "participation": 52,
+  "posts": 232,
+  "reactions": 112,
+  "responsiveness": 0.826,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.3123,
+   "playfulness": 0.2389,
+   "sociability": 0.3763
+  },
+  "env": "negative",
+  "initiatives": 13,
+  "missed": 35,
+  "participation": 37,
+  "posts": 222,
+  "reactions": 116,
+  "responsiveness": 0.862,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.3783,
+   "playfulness": 0.3146,
+   "sociability": 0.129
+  },
+  "env": "negative",
+  "initiatives": 8,
+  "missed": 28,
+  "participation": 26,
+  "posts": 213,
+  "reactions": 105,
+  "responsiveness": 0.912,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.24,
+   "warmth": 0.7
+  },
+  "env": "negative",
+  "missed": 49,
+  "posts": 241,
+  "reactions": 98,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.6073,
+   "playfulness": 0.5351,
+   "sociability": 0.5877
+  },
+  "env": "negative",
+  "initiatives": 11,
+  "missed": 36,
+  "participation": 63,
+  "posts": 258,
+  "reactions": 114,
+  "responsiveness": 0.851,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.3096,
+   "playfulness": 0.2322,
+   "sociability": 0.371
+  },
+  "env": "negative",
+  "initiatives": 11,
+  "missed": 41,
+  "participation": 47,
+  "posts": 235,
+  "reactions": 118,
+  "responsiveness": 0.816,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.3328,
+   "playfulness": 0.3402,
+   "sociability": 0.0818
+  },
+  "env": "negative",
+  "initiatives": 9,
+  "missed": 37,
+  "participation": 23,
+  "posts": 209,
+  "reactions": 98,
+  "responsiveness": 0.823,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "neutral",
+  "missed": 23,
+  "posts": 269,
+  "reactions": 137,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7503,
+   "playfulness": 0.5927,
+   "sociability": 0.6062
+  },
+  "env": "neutral",
+  "initiatives": 13,
+  "missed": 40,
+  "participation": 56,
+  "posts": 248,
+  "reactions": 118,
+  "responsiveness": 0.842,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4927,
+   "playfulness": 0.2814,
+   "sociability": 0.4062
+  },
+  "env": "neutral",
+  "initiatives": 13,
+  "missed": 44,
+  "participation": 43,
+  "posts": 226,
+  "reactions": 112,
+  "responsiveness": 0.832,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.472,
+   "playfulness": 0.3814,
+   "sociability": 0.1404
+  },
+  "env": "neutral",
+  "initiatives": 6,
+  "missed": 32,
+  "participation": 25,
+  "posts": 206,
+  "reactions": 102,
+  "responsiveness": 0.873,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "neutral",
+  "missed": 21,
+  "posts": 297,
+  "reactions": 148,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7927,
+   "playfulness": 0.6062,
+   "sociability": 0.6062
+  },
+  "env": "neutral",
+  "initiatives": 11,
+  "missed": 36,
+  "participation": 52,
+  "posts": 249,
+  "reactions": 119,
+  "responsiveness": 0.855,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4904,
+   "playfulness": 0.3062,
+   "sociability": 0.4062
+  },
+  "env": "neutral",
+  "initiatives": 11,
+  "missed": 37,
+  "participation": 45,
+  "posts": 242,
+  "reactions": 129,
+  "responsiveness": 0.829,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.4948,
+   "playfulness": 0.3772,
+   "sociability": 0.1187
+  },
+  "env": "neutral",
+  "initiatives": 9,
+  "missed": 48,
+  "participation": 27,
+  "posts": 205,
+  "reactions": 103,
+  "responsiveness": 0.788,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "mixed",
+  "missed": 40,
+  "posts": 252,
+  "reactions": 167,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7432,
+   "playfulness": 0.6062,
+   "sociability": 0.6062
+  },
+  "env": "mixed",
+  "initiatives": 13,
+  "missed": 39,
+  "participation": 52,
+  "posts": 237,
+  "reactions": 152,
+  "responsiveness": 0.851,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4351,
+   "playfulness": 0.2743,
+   "sociability": 0.4062
+  },
+  "env": "mixed",
+  "initiatives": 13,
+  "missed": 30,
+  "participation": 42,
+  "posts": 250,
+  "reactions": 172,
+  "responsiveness": 0.884,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.4503,
+   "playfulness": 0.4062,
+   "sociability": 0.1562
+  },
+  "env": "mixed",
+  "initiatives": 9,
+  "missed": 36,
+  "participation": 26,
+  "posts": 212,
+  "reactions": 148,
+  "responsiveness": 0.854,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.46,
+   "warmth": 0.7
+  },
+  "env": "mixed",
+  "missed": 40,
+  "posts": 283,
+  "reactions": 203,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.6896,
+   "playfulness": 0.6062,
+   "sociability": 0.6062
+  },
+  "env": "mixed",
+  "initiatives": 11,
+  "missed": 36,
+  "participation": 52,
+  "posts": 250,
+  "reactions": 176,
+  "responsiveness": 0.825,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4157,
+   "playfulness": 0.3062,
+   "sociability": 0.3844
+  },
+  "env": "mixed",
+  "initiatives": 11,
+  "missed": 40,
+  "participation": 45,
+  "posts": 247,
+  "reactions": 171,
+  "responsiveness": 0.834,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.4,
+   "playfulness": 0.3806,
+   "sociability": 0.1562
+  },
+  "env": "mixed",
+  "initiatives": 8,
+  "missed": 42,
+  "participation": 34,
+  "posts": 230,
+  "reactions": 160,
+  "responsiveness": 0.821,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "manipulative",
+  "missed": 41,
+  "posts": 256,
+  "reactions": 187,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7927,
+   "playfulness": 0.5,
+   "sociability": 0.6062
+  },
+  "env": "manipulative",
+  "initiatives": 13,
+  "missed": 28,
+  "participation": 48,
+  "posts": 252,
+  "reactions": 189,
+  "responsiveness": 0.883,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.2,
+   "sociability": 0.4062
+  },
+  "env": "manipulative",
+  "initiatives": 13,
+  "missed": 33,
+  "participation": 48,
+  "posts": 244,
+  "reactions": 183,
+  "responsiveness": 0.879,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.5062,
+   "playfulness": 0.3,
+   "sociability": 0.1377
+  },
+  "env": "manipulative",
+  "initiatives": 7,
+  "missed": 41,
+  "participation": 23,
+  "posts": 206,
+  "reactions": 155,
+  "responsiveness": 0.838,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.5,
+   "warmth": 0.7
+  },
+  "env": "manipulative",
+  "missed": 30,
+  "posts": 289,
+  "reactions": 208,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7814,
+   "playfulness": 0.5,
+   "sociability": 0.6062
+  },
+  "env": "manipulative",
+  "initiatives": 12,
+  "missed": 40,
+  "participation": 63,
+  "posts": 256,
+  "reactions": 180,
+  "responsiveness": 0.81,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4948,
+   "playfulness": 0.2,
+   "sociability": 0.4062
+  },
+  "env": "manipulative",
+  "initiatives": 11,
+  "missed": 44,
+  "participation": 52,
+  "posts": 240,
+  "reactions": 165,
+  "responsiveness": 0.823,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.479,
+   "playfulness": 0.3389,
+   "sociability": 0.1562
+  },
+  "env": "manipulative",
+  "initiatives": 9,
+  "missed": 37,
+  "participation": 25,
+  "posts": 226,
+  "reactions": 159,
+  "responsiveness": 0.844,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "changing",
+  "missed": 23,
+  "posts": 290,
+  "reactions": 183,
+  "seed": 0
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7333,
+   "playfulness": 0.5844,
+   "sociability": 0.6062
+  },
+  "env": "changing",
+  "initiatives": 14,
+  "missed": 28,
+  "participation": 51,
+  "posts": 262,
+  "reactions": 172,
+  "responsiveness": 0.892,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4117,
+   "playfulness": 0.271,
+   "sociability": 0.4062
+  },
+  "env": "changing",
+  "initiatives": 14,
+  "missed": 41,
+  "participation": 33,
+  "posts": 231,
+  "reactions": 151,
+  "responsiveness": 0.844,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 177,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.4372,
+   "playfulness": 0.3844,
+   "sociability": 0.1562
+  },
+  "env": "changing",
+  "initiatives": 8,
+  "missed": 40,
+  "participation": 20,
+  "posts": 205,
+  "reactions": 137,
+  "responsiveness": 0.839,
+  "seed": 0,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "config": "control",
+  "control_traits": {
+   "cheekiness": 0.9,
+   "curiosity": 0.6,
+   "talkativeness": 1.6,
+   "warmth": 0.7
+  },
+  "env": "changing",
+  "missed": 27,
+  "posts": 304,
+  "reactions": 207,
+  "seed": 1
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "thoughtful_human",
+  "current": {
+   "empathy": 0.7117,
+   "playfulness": 0.5333,
+   "sociability": 0.5806
+  },
+  "env": "changing",
+  "initiatives": 11,
+  "missed": 39,
+  "participation": 60,
+  "posts": 259,
+  "reactions": 167,
+  "responsiveness": 0.838,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "machine",
+  "current": {
+   "empathy": 0.4117,
+   "playfulness": 0.2589,
+   "sociability": 0.3844
+  },
+  "env": "changing",
+  "initiatives": 11,
+  "missed": 37,
+  "participation": 48,
+  "posts": 257,
+  "reactions": 183,
+  "responsiveness": 0.85,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ },
+ {
+  "asks": 184,
+  "audit_ok": true,
+  "config": "x_withdrawn",
+  "current": {
+   "empathy": 0.4333,
+   "playfulness": 0.3844,
+   "sociability": 0.1089
+  },
+  "env": "changing",
+  "initiatives": 9,
+  "missed": 41,
+  "participation": 28,
+  "posts": 230,
+  "reactions": 149,
+  "responsiveness": 0.83,
+  "seed": 1,
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  }
+ }
+]

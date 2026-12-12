@@ -66,8 +66,20 @@ class RuleReflector:
 
     def weekly(self, week, now_ms):
         out = self.sm.reflect(f"{self.sm.entity_id}_w{week}a", lambda: self._week_plan(week), now_ms)
-        self.sm.weekly_review(now_ms)
+        self.sm.weekly_review(now_ms, self.signals(week))
         return out + self.sm.reflect(f"{self.sm.entity_id}_w{week}b", lambda: self._set_point_plan(week), now_ms)
+
+    def signals(self, week):
+        """Per dimension this week: net signal (positive minus negative episodes) and how many there were. The runtime
+        turns them into valence (net / n) for the baseline, so the volume of feedback does not count as change."""
+        eps = self.ep.between(week * 7, week * 7 + 6)
+        out = {d: {"net": 0, "n": 0} for d, _ in KIND_DIM.values()}
+        for e in eps:
+            if e["kind"] in KIND_DIM:
+                d, sgn = KIND_DIM[e["kind"]]
+                out[d]["net"] += sgn
+                out[d]["n"] += 1
+        return out
 
     def _week_plan(self, week):
         d0, d1 = week * 7, week * 7 + 6
@@ -87,7 +99,10 @@ class RuleReflector:
     def _set_point_plan(self, week):
         d1 = week * 7 + 6
         out, n = [], 0
-        # set point: 4 weeks of evidence, >= 12 signals, >= 60% net agreement (runtime also checks reviews + people)
+        # set point: only at the end of a baseline window; 4 weeks of evidence, >= 12 signals, >= 60% net agreement.
+        # The runtime also checks the reviews, people, single-source cap and the deviation from the frozen reference.
+        if (week + 1) % self.sm.rules["baseline_window_weeks"]:
+            return out
         eps4 = self.ep.between(max(0, d1 - 27), d1)
         for dim in sorted({d for d, _ in KIND_DIM.values()}):
             sig = [(s, e) for e in eps4 for k, (d, s) in KIND_DIM.items() if d == dim and e["kind"] == k]

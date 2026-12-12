@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lab import harness, measure  # noqa: E402
 from lab.entities import ControlEntity, SelfModelEntity  # noqa: E402
-from lab.world import STREAMS, World, load_sharedchat  # noqa: E402
+from lab.world import PHASES, STREAMS, World, load_sharedchat  # noqa: E402
 from selfmodel.dims import CONFIGURATIONS  # noqa: E402
 
 
@@ -32,13 +32,14 @@ def main(argv=None):
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--seeds", default="0")
     ap.add_argument("--configs", default="control,thoughtful_human,inventor,philosopher,journalist,machine,emergent")
-    ap.add_argument("--stream", default="default", choices=sorted(STREAMS))
+    ap.add_argument("--stream", default="default", choices=sorted(STREAMS) + sorted(PHASES))
+    ap.add_argument("--distress", type=int, default=0, help="distress lines per day (tone tests)")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     sc = load_sharedchat(a.sharedchat)
     rows = []
     for seed in [int(s) for s in a.seeds.split(",")]:
-        world = World(sc, a.days, seed, a.stream)
+        world = World(sc, a.days, seed, a.stream, distress_per_day=a.distress)
         for cfg in a.configs.split(","):
             if cfg != "control" and cfg not in CONFIGURATIONS:
                 sys.exit(f"unknown configuration {cfg}")
@@ -48,7 +49,8 @@ def main(argv=None):
             ent = make(sc, cfg, seed, out)
             rec = harness.run(world, ent, out)
             row = {"seed": seed, "config": cfg, **measure.behaviour(rec, world.windows),
-                   "selfmodel": measure.selfmodel(ent), "fingerprint": harness.fingerprint(rec)[:16]}
+                   "selfmodel": measure.selfmodel(ent),
+                   "channels": measure.channels(ent, rec) if hasattr(ent, "sm") else None, "fingerprint": harness.fingerprint(rec)[:16]}
             rows.append(row)
             print(f"seed {seed} {cfg:<17} posts {row['posts']:>3} ({row['posts_per_100']}/100) "
                   f"init {row['initiatives']} interrupt {row['interruptions']} missed {row['missed']}/{row['asks']} "

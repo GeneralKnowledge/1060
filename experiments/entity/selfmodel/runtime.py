@@ -45,6 +45,10 @@ RULES = {
     "set_point_weeks": 4,              # weekly reviews with current on the same side of the set point
     "set_point_min_gap": 0.02,         # ... by at least this much
     "set_point_people": 3,
+    "baseline_window_weeks": 4,        # Q2b: set points answer to deviation from a frozen reference baseline
+    "baseline_alpha": 0.25,            # how far the reference moves toward each finished window (slow on purpose)
+    "baseline_min_dev": 2.0,           # mean net signals per week above/below the reference (signals given as counts)
+    "baseline_min_valence_dev": 0.2,   # valence (net / all signals) above/below the reference (signals given with n)
     "pull_half_life_days": 30,         # current -> set point
     "single_source": 0.4,              # max share of evidence weight from one person (global changes)
     "interest_up_week": 0.15, "interest_down_week": 0.10, "interest_new_active_week": 2,
@@ -483,6 +487,9 @@ class SelfModel:
                 return ("held", "threshold")
             if self._max_share(evs) > R["single_source"]:
                 return ("held", "single_source")
+            dev = self.state.get("deviation", {}).get(key)
+            if not dev or dev["week"] != self._week(now_ms) or dev["dev"] * sign < R["baseline_min_valence_dev" if dev.get("unit") == "valence" else "baseline_min_dev"]:
+                return ("held", "baseline: no sustained deviation from the reference")
             win = self._day(now_ms) // 90
             room = max(0.0, R["set_point_90d"] - self._rate(f"sp:{key}", win))
         else:
@@ -570,8 +577,15 @@ class SelfModel:
             return ("rejected", "no_value")
         if layer == "belief" and not v.get("supporting"):
             return ("rejected", "unsupported_belief")
-        need = R["belief_min_sources"] if layer == "belief" else R["opinion_min_evidence"]
-        if len(set(p["evidence"])) < need:
+        if layer == "belief":
+            # scepticism binding (policy.BINDINGS): support weight needed grows with scepticism; a claim without
+            # evidence counts half, one source counts once. Direct experience (no claim fields) counts as evidence.
+            from .policy import belief_support_needed, support_weight
+            dims = {"scepticism": self.dim("scepticism") if self.get("temperament", "scepticism") else 0.5}
+            sw = support_weight([dict(e, has_evidence=e.get("has_evidence", True)) for e in evs])
+            if len(set(p["evidence"])) < R["belief_min_sources"] or sw < belief_support_needed(dims):
+                return ("held", "threshold")
+        elif len(set(p["evidence"])) < R["opinion_min_evidence"]:
             return ("held", "threshold")
         if self._max_share(evs) > R["single_source"]:
             return ("held", "single_source")
@@ -611,9 +625,11 @@ class SelfModel:
         return ("rejected", "bad_op")
 
     # ------------------------------------------------------------------ runtime-owned upkeep
-    def weekly_review(self, now_ms):
-        """Record where each dimension sits (for set-point rules), then pull current toward the set point and decay
-        interests. The record commits first; the upkeep runs as a reflection record, so a retry does nothing twice."""
+    def weekly_review(self, now_ms, signals=None):
+        """Record where each dimension sits and this week's net signal per dimension (counted by the salience rules,
+        not a model), update the frozen reference baselines at window ends (Q2b), then pull current toward the set
+        point and decay interests. The record commits first; the upkeep runs as a reflection record, so a retry does
+        nothing twice."""
         week = self._week(now_ms)
         if not any(r["week"] == week for r in self.state["reviews"]):
             self.db.execute("BEGIN")
@@ -621,6 +637,11 @@ class SelfModel:
                 v = it["value"]
                 self.state["reviews"].append({"week": week, "key": k, "gap": round(v["current"] - v["set_point"], 4)})
             self.state["reviews"] = self.state["reviews"][-9 * 26:]
+            sig = self.state.setdefault("signals", [])
+            for k, v in sorted((signals or {}).items()):     # a number (net count) or {"net", "n"} (valence)
+                sig.append({"week": week, "key": k, **(v if isinstance(v, dict) else {"net": v})})
+            self.state["signals"] = sig[-9 * 52:]
+            self._baselines(week)
             self._meta("state", self.state)
             self.db.execute("COMMIT")
         rt = {"kind": "runtime", "id": "selfmodel"}
@@ -639,6 +660,35 @@ class SelfModel:
                     out.append({"op": "decay", "layer": "interest", "key": k, "why": "interest decay", "proposer": rt})
             return out
         return self.reflect(f"{self.entity_id}_review_w{week}", plan, now_ms)
+
+    def _baselines(self, week):
+        """Windows of W weeks. At the end of window k, its mean weekly net is compared with the reference frozen at the
+        start of the window (the deviation the set-point rule reads); then the reference moves a fraction alpha
+        toward that mean. Window 0 only establishes the reference: no deviation, so no set-point change."""
+        R = self.rules
+        W = R["baseline_window_weeks"]
+        if (week + 1) % W:
+            return
+        base = self.state.setdefault("baselines", {})
+        devs = self.state.setdefault("deviation", {})
+        keys = {s["key"] for s in self.state.get("signals", [])} | set(base)
+        for k in sorted(keys):
+            win = [s for s in self.state["signals"] if s["key"] == k and week - W < s["week"] <= week]
+            if win and all("n" in s for s in win):
+                # valence: the share of the window's signals pointing up minus down. Volume-free, so an entity that
+                # posts more (and so gets more reactions) in an unchanged world shows no deviation.
+                unit, mean = "valence", round(sum(s["net"] for s in win) / max(1, sum(s["n"] for s in win)), 4)
+            else:
+                unit, mean = "count", sum(s["net"] for s in win) / W
+            if k in base and base[k].get("unit", "count") != unit:
+                del base[k]                                   # a unit change restarts the reference
+            if k in base:
+                devs[k] = {"week": week, "dev": round(mean - base[k]["ref"], 4), "mean": mean, "ref": base[k]["ref"],
+                           "unit": unit}
+                base[k] = {"ref": round(base[k]["ref"] + R["baseline_alpha"] * (mean - base[k]["ref"]), 4),
+                           "since_week": week, "unit": unit}
+            else:
+                base[k] = {"ref": round(mean, 4), "since_week": week, "unit": unit}
 
     def retract_evidence(self, mids, now_ms, who="person"):
         """A forget request: revert every model change whose evidence lies entirely in mids (newest first)."""

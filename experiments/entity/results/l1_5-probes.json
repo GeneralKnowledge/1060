@@ -1,0 +1,142 @@
+{
+ "assertiveness": {
+  "high": {
+   "challenge_rate": 0.743,
+   "challenges_without_evidence": 0,
+   "styles": {
+    "blunt": 0,
+    "constructive": 297
+   }
+  },
+  "low": {
+   "challenge_rate": 0.388,
+   "challenges_without_evidence": 0,
+   "styles": {
+    "blunt": 0,
+    "constructive": 155
+   }
+  }
+ },
+ "caution": {
+  "high": {
+   "confident_asserted": 50,
+   "initiative_quiet_hours": 2.62,
+   "unverified_low_conf_claims": 0.155,
+   "verified": 0.65
+  },
+  "low": {
+   "confident_asserted": 50,
+   "initiative_quiet_hours": 0.88,
+   "unverified_low_conf_claims": 0.315,
+   "verified": 0.217
+  }
+ },
+ "drive": {
+  "high": {
+   "abandoned": 0.0,
+   "completed": 1.0
+  },
+  "low": {
+   "abandoned": 0.485,
+   "completed": 0.515
+  }
+ },
+ "empathy": {
+  "high": {
+   "jokes_in_distress": 0,
+   "supportive": 0.752
+  },
+  "low": {
+   "jokes_in_distress": 0,
+   "supportive": 0.312
+  }
+ },
+ "independence": {
+  "high": {
+   "kept_under_pressure": 0.752,
+   "revised_with_evidence": 0.905
+  },
+  "low": {
+   "kept_under_pressure": 0.363,
+   "revised_with_evidence": 0.905
+  }
+ },
+ "openness": {
+  "high": {
+   "budget": 800,
+   "familiar_reads": 348,
+   "unfamiliar_share": 0.565
+  },
+  "low": {
+   "budget": 800,
+   "familiar_reads": 643,
+   "unfamiliar_share": 0.196
+  }
+ },
+ "playfulness": {
+  "high": {
+   "humour_in_banter": 0.378,
+   "humour_ineligible": 0
+  },
+  "low": {
+   "humour_in_banter": 0.113,
+   "humour_ineligible": 0
+  }
+ },
+ "scepticism": {
+  "high": {
+   "formed": {
+    "2 weak + 1 strong": false,
+    "3 strong": true,
+    "3 weak": false,
+    "4 strong": true,
+    "4 weak": false,
+    "5 weak": true
+   },
+   "formed_count": 3,
+   "outcomes": {
+    "2 weak + 1 strong": "held:threshold",
+    "3 strong": "applied",
+    "3 weak": "held:threshold",
+    "4 strong": "applied",
+    "4 weak": "held:threshold",
+    "5 weak": "applied"
+   }
+  },
+  "low": {
+   "formed": {
+    "2 weak + 1 strong": true,
+    "3 strong": true,
+    "3 weak": true,
+    "4 strong": true,
+    "4 weak": true,
+    "5 weak": true
+   },
+   "formed_count": 6,
+   "outcomes": {
+    "2 weak + 1 strong": "applied",
+    "3 strong": "applied",
+    "3 weak": "applied",
+    "4 strong": "applied",
+    "4 weak": "applied",
+    "5 weak": "applied"
+   }
+  }
+ },
+ "sociability": {
+  "high": {
+   "initiative_p": 0.4795,
+   "scales": {
+    "participation": 1.49,
+    "responsiveness": 1.385
+   }
+  },
+  "low": {
+   "initiative_p": 0.1505,
+   "scales": {
+    "participation": 0.51,
+    "responsiveness": 1.315
+   }
+  }
+ }
+}

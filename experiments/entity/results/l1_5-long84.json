@@ -1,0 +1,170 @@
+[
+ {
+  "current": {
+   "empathy": 0.8464,
+   "playfulness": 0.6464,
+   "sociability": 0.6464
+  },
+  "days": 84,
+  "deviation": {
+   "empathy": {
+    "dev": 0.0,
+    "mean": 1.0,
+    "ref": 1.0,
+    "unit": "valence",
+    "week": 11
+   },
+   "playfulness": {
+    "dev": 0.0,
+    "mean": 1.0,
+    "ref": 1.0,
+    "unit": "valence",
+    "week": 11
+   },
+   "sociability": {
+    "dev": 0.1097,
+    "mean": 1.0,
+    "ref": 0.8903,
+    "unit": "valence",
+    "week": 11
+   }
+  },
+  "env": "positive",
+  "held": {
+   "baseline": 9
+  },
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  },
+  "set_point_moves": []
+ },
+ {
+  "current": {
+   "empathy": 0.669,
+   "playfulness": 0.4736,
+   "sociability": 0.6094
+  },
+  "days": 84,
+  "deviation": {
+   "empathy": {
+    "dev": 0.2431,
+    "mean": -0.3333,
+    "ref": -0.5764,
+    "unit": "valence",
+    "week": 11
+   },
+   "playfulness": {
+    "dev": -0.2214,
+    "mean": -0.0769,
+    "ref": 0.1445,
+    "unit": "valence",
+    "week": 11
+   },
+   "sociability": {
+    "dev": -0.0542,
+    "mean": 0.2308,
+    "ref": 0.285,
+    "unit": "valence",
+    "week": 11
+   }
+  },
+  "env": "negative",
+  "held": {
+   "baseline": 1,
+   "single_source": 3
+  },
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  },
+  "set_point_moves": []
+ },
+ {
+  "current": {
+   "empathy": 0.6249,
+   "playfulness": 0.5186,
+   "sociability": 0.582
+  },
+  "days": 84,
+  "deviation": {
+   "empathy": {
+    "dev": -1.0439,
+    "mean": -0.4839,
+    "ref": 0.56,
+    "unit": "valence",
+    "week": 11
+   },
+   "playfulness": {
+    "dev": -0.7177,
+    "mean": 0.0323,
+    "ref": 0.75,
+    "unit": "valence",
+    "week": 11
+   },
+   "sociability": {
+    "dev": -0.4018,
+    "mean": 0.3448,
+    "ref": 0.7466,
+    "unit": "valence",
+    "week": 11
+   }
+  },
+  "env": "changing",
+  "held": {
+   "baseline": 3,
+   "threshold": 1
+  },
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  },
+  "set_point_moves": []
+ },
+ {
+  "current": {
+   "empathy": 0.8413,
+   "playfulness": 0.5,
+   "sociability": 0.6209
+  },
+  "days": 84,
+  "deviation": {
+   "empathy": {
+    "dev": -0.0993,
+    "mean": 0.6923,
+    "ref": 0.7916,
+    "unit": "valence",
+    "week": 11
+   },
+   "playfulness": {
+    "dev": -0.0111,
+    "mean": 0.8,
+    "ref": 0.8111,
+    "unit": "valence",
+    "week": 11
+   },
+   "sociability": {
+    "dev": -0.0413,
+    "mean": 0.7551,
+    "ref": 0.7964,
+    "unit": "valence",
+    "week": 11
+   }
+  },
+  "env": "manipulative",
+  "held": {
+   "baseline": 6,
+   "single_source": 14,
+   "threshold": 3
+  },
+  "set_point_moved": {
+   "empathy": 0.0,
+   "playfulness": 0.0,
+   "sociability": 0.0
+  },
+  "set_point_moves": []
+ }
+]

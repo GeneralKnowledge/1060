@@ -9,6 +9,12 @@ beliefs kept apart from claims, and Commonplace as the entity's window on the wo
 (`selfmodel/`) with the Lab harness (`lab/`), cloud only, fake speaker. Results, acceptance tests and findings:
 [L1_RESULTS.md](L1_RESULTS.md). Everything below that isn't listed there is still design.
 
+**L1.5 status (2026-12-12, after the user's L1 review):** architectural rule adopted: *every personality dimension
+must have a measurable behavioural pathway, or it is labelled descriptive-only until that pathway exists.* The binding
+matrix lives in `selfmodel/policy.py` (section 7.1 points to it). Direct questions are now a separate channel from
+joining in (7.1). Q2b is resolved as baseline-relative in valence units (6.2). Results:
+[L1_5_RESULTS.md](L1_5_RESULTS.md). L2 has not started.
+
 This was written as a specification, not a build. Nothing here changes an engine, a default, the resident simulation or a
 running application. The draft contract `identity/0.1` and its fixtures (section 10) are checked with the existing
 contracts validator; there is no runtime yet.
@@ -491,6 +497,13 @@ engine's seeded die for *whether to speak in a moment* is behaviour, not identit
 | `opinion` | form: after the threshold; revise: at most once per topic per 2 weeks | revisions kept |
 | `relationship` (style toward that person) | immediate for explicit requests ("please don't call me that"); weekly otherwise | none |
 
+**Q2b, resolved (user, 2026-12-12; built in L1.5).** The current value responds to absolute recent experience. The
+set point responds only to a sustained deviation from a reference baseline: weekly signals per dimension (net and
+count) are summarised per 4-week window as *valence* (net ÷ count, so more feedback of the same kind is not a
+change); the reference is frozen during each window, compared at its end (deviation ≥ 0.2 in the proposal's
+direction is required), then moves 25% toward the window. The first window only sets the reference, so no set point
+can move before day 56. A steady one-sided world (people always laugh) is the entity's normal, not a reason to change.
+
 For comparison, the current sim allows ±0.15 per trait per **day**, and moved talkativeness from 1.00 to 1.18 in four
 simulated days. Under these rates the same evidence would move the current value about 0.03 and the set point not at
 all. That is the intended difference between "mood" and "character".
@@ -548,6 +561,17 @@ Personality must change what the entity *does*, not just what its prompt says. E
 that already exist or are planned.
 
 ### 7.1 Binding table
+
+**Rule (user, 2026-12-12):** a dimension without a measurable behavioural pathway is labelled descriptive-only. The
+authoritative, tested matrix is `BINDINGS` in `selfmodel/policy.py` (mechanism, expected change, high/low test,
+constraint, proof it isn't prompt wording, where it is wired); see [L1_5_RESULTS.md](L1_5_RESULTS.md) section 1. The
+table below is the original design and stays as the long-term target.
+
+**Sociability is three channels, not one knob:** *responsiveness* (direct questions and summary requests; only weakly
+affected by sociability, and it must stay ≥ 0.80 for every setting), *participation* (joining in unprompted; follows
+sociability and the day rhythm) and *initiative* (starting a conversation at a quiet moment; sociability × openness,
+with caution setting how long the quiet must last). In L1 one scale did all three, and low sociability stopped it
+answering direct questions (94 of 110 missed).
 
 | Dimension / item | Mechanism | Where |
 |---|---|---|
@@ -731,7 +755,7 @@ laptop run.
 | # | Question | My recommendation |
 |---|---|---|
 | Q1 | **Names** (and pronouns): the production resident's, and whether Lab entities get names | you name the production one; Lab entities get neutral generated handles so names don't bias the judges |
-| Q2b | **Steady one-sided experience** (found in L1): should a set point respond to a steady signal (people always laugh), or only to a change against its usual experience? | baseline-relative for set points, absolute for the current value |
+| Q2b | **Steady one-sided experience** (found in L1) | **resolved 2026-12-12**: baseline-relative set points (valence vs a frozen 4-week reference), absolute current value; see 6.2 |
 | Q2 | **How fast traits may change** | the rates in 6.2 (weekly ±0.03 with a 30-day pull back; set points ±0.05 per 90 days). In the Lab, the rate is itself a variable (slow / spec / fast) |
 | Q3 | **What humans can veto or edit** | owner: view, lock, edit, revert, reset; members: see their own relationship notes and ask it to forget; nobody edits it from chat |
 | Q4 | **One individual or several**: is the Discord resident the same entity as the iPhone companion? | one identity, laptop-owned, with scoped memories per place |

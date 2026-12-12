@@ -15,12 +15,15 @@ class EpisodeLog:
         self.n = 0
         self.t0_ms, self.app, self.device = t0_ms, app, device
 
-    def add(self, day, kind, people, place, topics=(), ref=None, t_s=None, text=""):
+    def add(self, day, kind, people, place, topics=(), ref=None, t_s=None, text="", source=None, has_evidence=None):
         self.n += 1
         mid = f"mem_ep_{self.n:05d}"
         self.items[mid] = {"item_id": mid, "day": int(day), "kind": kind, "people": sorted(set(people)),
                            "place": place, "topics": sorted(set(topics)), "ref": ref, "t_s": t_s,
                            "salience": SALIENCE.get(kind, 0.5), "status": "active", "text": text}
+        if source is not None:              # a claim read or heard (spec 4A): who said it, and did it show evidence
+            self.items[mid]["source"] = source
+            self.items[mid]["has_evidence"] = bool(has_evidence)
         return mid
 
     def get(self, mid):

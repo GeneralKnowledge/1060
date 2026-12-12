@@ -29,7 +29,9 @@ import serve  # noqa: E402  (tokenizer)
 
 IM_END = 248046
 ENV_SHORT = {"KV": "BONSAI_KV", "VB": "BONSAI_KV_V", "K": "BONSAI_KVQ_K", "V": "BONSAI_KVQ_V", "CAL": "BONSAI_KVQ_CAL", "LAYERS": "BONSAI_KVQ_LAYERS",
-             "MARGIN": "BONSAI_KVQ_MARGIN"}
+             "MARGIN": "BONSAI_KVQ_MARGIN",
+             # lossy_eval.py (thread "Find quality-preserving non-exact speedups")
+             "SVS": "BONSAI_SV_SCALE", "UPSKIP": "BONSAI_UPSKIP_T", "PFS": "BONSAI_PF_SCALE"}
 
 
 def log(*a):
@@ -270,6 +272,13 @@ def run_config(a, tok, name, env, docs_plan, out, logf):
         res["error"] = str(x)
         log(f"{name}: ERROR {x}")
     finally:
+        if env.get("BONSAI_UPSKIP_T") and "error" not in res:   # lossy up-row mask: share of h entries masked (lossy_eval.py)
+            try:
+                f = e.cmd("USKIP").split()
+                res["uskip"] = [int(f[2]), int(f[3])]
+                log(f"{name}: up-row mask {int(f[2]) / max(1, int(f[3])) * 100:.1f}% of h entries")
+            except Exception as x:
+                log(f"{name}: USKIP failed: {x}")
         e.close()
     json.dump(res, open(os.path.join(out, f"{name}.json"), "w"))
     return res
@@ -593,10 +602,10 @@ def load_dir(d):
 
 def cmd_report(a):
     R = load_dir(a.dir)
-    base = R.get("fp16")
+    base = R.get(a.base)
     if not base:
-        raise SystemExit("no fp16.json")
-    out = [f"# Quantized K/V cache vs fp16 ({a.dir})", "",
+        raise SystemExit(f"no {a.base}.json")
+    out = [f"# Quantized K/V cache vs fp16 ({a.dir})" if a.base == "fp16" else f"# Configs vs {a.base} ({a.dir}); 'fp16' in the notes below means {a.base}", "",
            "Per config and document@N: teacher-forced window (W tokens after N): mean NLL and relative PPL change with a",
            "95% moving-block bootstrap interval (128-token blocks), top-1 agreement with fp16 (all, and where fp16's top-2",
            "gap >= 0.1), approx KL (fp16's top-64), NLL change on copyable vs other tokens; greedy: first divergence from",
@@ -700,6 +709,7 @@ def main():
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--dirs", nargs="*", default=[])
     ap.add_argument("--out-md", default="TREND.md")
+    ap.add_argument("--base", default="fp16", help="report: the reference config's name")
     a = ap.parse_args()
     if a.cmd == "run":
         cmd_run(a)

@@ -43,6 +43,7 @@ typedef struct {
     int pf_scale;                                      // BONSAI_PF_SCALE (LOSSY, tune thread 2026-12-07; engines default 64 for Q2_0 by user decision, 32 for PTQ1_0): 0 / 32 = one activation scale per
                                                        // 32; 64 / 4096 = per 64 / per 4096-chunk (k_prep_cols3c*), and the GEMM sums 64
                                                        // weights per scale (k_q2g16w4c) unless pf_scale_gemm32
+    float upskip_t; u64 upskip_cnt;                    // LOSSY quality-only up-row mask (bonsai_serve BONSAI_UPSKIP_T, lossy_kernels.cuh k_upskip)
     int pf_scale_gemm32;                               // 1: coarse scales but the per-32 GEMM (isolates the quantization change from the GEMM's order)
     int (*kq_emit)(const void *c, u32 ai, u32 T, u64 qn, u64 kn, u64 kcl, u64 vcl);   // != 0: emits attention layer ai itself when its K/V cache is
                                                        // quantized (bonsai_serve kv8.h, BONSAI_KV=8|4|3) and returns the launch count, else 0
@@ -74,7 +75,16 @@ static int pf_launch(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p)
 // prep of T columns of width n (stride in floats between columns), optional RMSNorm weight w (then
 // hn_out gets the normed values), optional swiglu over [gate | up]
 static int pf_coarse;   // the last pf_prep wrote coarse (>= 64) activation scales: k_q2g16w4c may consume them
+static int pf_prep0(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu);
 static int pf_prep(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu) {
+    int nl = 0;
+    if (swiglu && c->upskip_t > 0.f) {   // LOSSY up-row mask before the swiglu prep (bonsai_serve BONSAI_UPSKIP_T)
+        params_t q = {0}; P_u64(&q, src); P_u32(&q, stride); P_u32(&q, n); P_f32(&q, c->upskip_t); P_u64(&q, c->upskip_cnt);
+        nl += pf_launch("k_upskip", (n + 255) / 256, T, 256, 0, &q);
+    }
+    return nl + pf_prep0(c, T, src, stride, w, hn_out, n, swiglu);
+}
+static int pf_prep0(const pf_ctx_t *c, u32 T, u64 src, u32 stride, u64 w, u64 hn_out, u32 n, int swiglu) {
     pf_coarse = 0;
     u32 u = c->HB ? c->HB : 32, ch = 0;
     for (u32 k = u; k <= 4096 && k <= n; k += u) if (n % k == 0) ch = k;

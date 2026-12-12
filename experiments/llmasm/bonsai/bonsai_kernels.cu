@@ -1185,3 +1185,5 @@ extern "C" __global__ void k_sv_draft2(State *st, uint32_t *info) {
 #include "mtp27_kernels.cuh"
 // 8-bit K/V cache, LOSSY and opt-in (BONSAI_KV=8; thread "Test 8-bit KV cache quality on the 9B")
 #include "kv8_kernels.cuh"
+// LOSSY opt-in toggles (thread "Find quality-preserving non-exact speedups"): per-64 decode scales, up-row mask
+#include "lossy_kernels.cuh"

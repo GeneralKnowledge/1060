@@ -47,6 +47,9 @@
 //                             GPU busy (a pass running) / idle while work was ready, decode weight + K/V bytes per decode-GPU second,
 //                             paged blocks in use / shared by several owners / held by prefix entries. ASCHED R resets;
 //                             ASCHED P 0|1 [itl [cmin [cmax]]] scheduler; ASCHED A <ms> admission bypass; ASCHED S <short_tok> <long_pct>
+//   ATEL                      -> "OK tel key value ...": scheduler telemetry (wall split, decode / fused passes by width, narrow
+//                             passes, prefill stall, agent time by state; see tl_report); ATEL R resets; ATEL L 0|1 per-request
+//                             "[tel] req ..." log lines (also BONSAI_AGENT_TEL=1)
 //   PPIN n [0|1]              pin / unpin the prefix entry of n tokens (0: all): a pinned shared context (a context
 //                             generation) is never evicted for room; PLIST -> "OK prefix n:pinned:last_use ..."
 //   QUIT
@@ -104,6 +107,8 @@ typedef struct {
     u32 *bt, *bth, nb, target; u64 bt_va, lru;
     int follow;           // state 5 (BONSAI_AGENT_FOLLOW): waits for agent `follow` to save the prefix both prompts start with
     u32 wend;             // fused passes (BONSAI_AGENT_FUSE): end of the prefill window it is in (0 = none)
+    double tq[7], tl_pf;  // telemetry (ATEL): ms of its current request in each class (TL_*), ms of prefill passes it ran
+    int tl_c;             // its class at the last telemetry sample
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
 // lockstep passes by width w (agent table, multi_kernels.cuh): S_MV[w] (w <= 4) runs the trunk with the k_q2c{w}
@@ -188,6 +193,66 @@ static void ma_sched_report(void); static void ma_sched_reset(void);
 static u64 sc_long, sc_short;   // prefill passes given to each class while both waited
 // counters (ASCHED): passes / tokens by kind, decode GPU time, K/V positions read by decode columns, prefill by class
 static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss_pf_pass, ss_pf_tok, ss_kv_pos, ss_pf_long, ss_pf_short, ss_bypass;
+// scheduler telemetry (command ATEL, 2026-12-12 thread "Build a self-organising multi-agent scheduler"). Host clocks and
+// counters only: no pass, kernel or order changes, so ids are unchanged. Always counted (a few now_s() per iteration).
+//  - wall time of the main loop split into what the single host thread was doing, so the parts add up to the wall:
+//    waiting with nothing to run (empty), waiting for host token picks (pick), commands, admission, separate prefill
+//    passes, fused passes, decode passes, and the rest (host: building tables, printing, loop overhead);
+//  - agent time by class (agent-ms; TL_*): what every agent slot was doing, sampled each iteration: idle, prompt set but
+//    not started, prefill (queued or running), decode-ready, waiting for a pick, waiting for K/V blocks, following;
+//  - decode passes and fused passes by width (count, ms), decode passes narrower than the agents with live requests
+//    (the others were in prefill / pick / K/V wait / follow), and prefill time while decode-ready agents waited (stall);
+//  - BONSAI_AGENT_TEL=1 (command ATEL L 0|1): a "[tel] req ..." log line per finished request with its own split.
+// ATEL -> "OK tel key value ..." (lists: width:count:ms,...); ATEL R (and ASCHED R) resets.
+enum { TL_IDLE, TL_PROMPT, TL_PF, TL_READY, TL_PICK, TL_KV, TL_FOLLOW, TL_NC };
+static const char *tl_cn[TL_NC] = { "idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow" };
+static int MA_TEL; static double tl_t0, tl_last, tl_empty, tl_pickw, tl_cmd, tl_adm, tl_pf, tl_fu, tl_dec, tl_stall, tl_narrow_ms, tl_ag[TL_NC];
+static u64 tl_dec_n[MA_MAX + 1], tl_fu_n[MA_MAX + 1], tl_gemm_n, tl_narrow_n, tl_req, tl_kvw, tl_fu_tok[MA_MAX + 1];
+static double tl_dec_ms[MA_MAX + 1], tl_fu_ms[MA_MAX + 1];
+static int ma_needs_pf(const agent_t *A);
+static int tl_class(const agent_t *A) {
+    switch (A->state) {
+    case 0: return TL_IDLE; case 1: return TL_PROMPT; case 3: return TL_PICK; case 4: return TL_KV; case 5: return TL_FOLLOW;
+    default: return ma_needs_pf(A) ? TL_PF : TL_READY;
+    }
+}
+static void tl_sample(void) {   // the time since the last sample goes to each agent's class at that sample
+    double t = now_s(), dt = tl_last > 0 ? (t - tl_last) * 1e3 : 0;
+    for (int a = 0; a < NA; a++) { agent_t *A = &AG[a]; tl_ag[A->tl_c] += dt; if (A->state) A->tq[A->tl_c] += dt; A->tl_c = tl_class(A); }
+    tl_last = t;
+}
+static void tl_reset(void) {
+    tl_t0 = tl_last = now_s(); tl_empty = tl_pickw = tl_cmd = tl_adm = tl_pf = tl_fu = tl_dec = tl_stall = tl_narrow_ms = 0;
+    memset(tl_ag, 0, sizeof tl_ag); memset(tl_dec_n, 0, sizeof tl_dec_n); memset(tl_fu_n, 0, sizeof tl_fu_n); memset(tl_fu_tok, 0, sizeof tl_fu_tok);
+    memset(tl_dec_ms, 0, sizeof tl_dec_ms); memset(tl_fu_ms, 0, sizeof tl_fu_ms);
+    tl_gemm_n = tl_narrow_n = tl_req = tl_kvw = 0;
+    for (int a = 0; a < NA; a++) AG[a].tl_c = tl_class(&AG[a]);
+}
+static int tl_live(void) { int n = 0; for (int a = 0; a < NA; a++) n += AG[a].state >= 2; return n; }   // agents with a started request
+static void tl_report(void) {
+    tl_sample();
+    double wall = (now_s() - tl_t0) * 1e3, host = wall - tl_empty - tl_pickw - tl_cmd - tl_adm - tl_pf - tl_fu - tl_dec;
+    printf("OK tel wall_ms %.1f empty_ms %.1f pick_ms %.1f cmd_ms %.1f admit_ms %.1f pf_ms %.1f fused_ms %.1f dec_ms %.1f host_ms %.1f "
+           "stall_ms %.1f narrow_n %llu narrow_ms %.1f gemm_n %llu req %llu kvwait_req %llu reclaimed %llu agents %d busy_ms %.1f idle_ready_ms %.1f",
+           wall, tl_empty, tl_pickw, tl_cmd, tl_adm, tl_pf, tl_fu, tl_dec, host, tl_stall, (unsigned long long)tl_narrow_n, tl_narrow_ms,
+           (unsigned long long)tl_gemm_n, (unsigned long long)tl_req, (unsigned long long)tl_kvw, (unsigned long long)pg_reclaimed, NA, SW_BUSY * 1e3, SW_IDLE * 1e3);
+    for (int c = 0; c < TL_NC; c++) printf(" ag_%s_ms %.1f", tl_cn[c], tl_ag[c]);
+    printf(" dec_w"); int k = 0;
+    for (int w = 1; w <= NA; w++) if (tl_dec_n[w]) printf("%s%d:%llu:%.1f", k++ ? "," : " ", w, (unsigned long long)tl_dec_n[w], tl_dec_ms[w]);
+    if (!k) printf(" -");
+    printf(" fu_w"); k = 0;
+    for (int w = 0; w <= NA; w++) if (tl_fu_n[w]) printf("%s%d:%llu:%.1f:%llu", k++ ? "," : " ", w, (unsigned long long)tl_fu_n[w], tl_fu_ms[w], (unsigned long long)tl_fu_tok[w]);
+    if (!k) printf(" -");
+    printf(" dec_tok %llu pf_tok %llu pf_pass %llu\n", (unsigned long long)ss_dec_tok, (unsigned long long)ss_pf_tok, (unsigned long long)ss_pf_pass);
+}
+static void tl_req_done(agent_t *A, int a, const char *reason) {   // per finished request (BONSAI_AGENT_TEL=1)
+    tl_sample(); tl_req++;
+    if (A->tq[TL_KV] > 0) tl_kvw++;
+    if (!MA_TEL) return;
+    double pfq = A->tq[TL_PF] - A->tl_pf; if (pfq < 0) pfq = 0;
+    printf("[tel] req %d np %u gen %u reason %s ms %.1f pf_queue %.1f pf_run %.1f ready %.1f pick %.1f kvwait %.1f follow %.1f\n", a, A->np, A->ngen, reason,
+           (now_s() - A->t0) * 1e3, pfq, A->tl_pf, A->tq[TL_READY], A->tq[TL_PICK], A->tq[TL_KV], A->tq[TL_FOLLOW]);
+}
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
 // S_GM[w]) and agent 0's prefill passes run from the same pushbuffer, split at every launch with a GPU timestamp
 // in between (as the server's PROF): same kernels and arguments, so the same ids, only serialised. Per segment:
@@ -539,6 +604,7 @@ static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that
     printf("[agents] agent %d waits for agent %d's %u-token prefix\n", a, best, bn);
 }
 static void ma_finish(agent_t *A, int a, const char *reason) {
+    tl_req_done(A, a, reason);
     double t1 = now_s(); if (!A->t_first) A->t_first = t1;
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
     A->state = 0; A->follow = -1;
@@ -559,6 +625,7 @@ static void ma_gen(char *args) {
     while (*s == ' ') s++;
     A->pick = *s == 'S';
     A->ngen = 0; A->passes = 0; A->t0 = now_s(); A->t_first = 0;
+    tl_sample(); memset(A->tq, 0, sizeof A->tq); A->tl_pf = 0;
     A->state = 2;   // its prompt goes through the main loop: one batched prefill pass per iteration, between lockstep passes
     if (A->max_new == 0) { ma_finish(A, a, "length"); fflush(stdout); return; }
     // a follower (state 5) reserves when the leader saved the prefix (ma_follow_release), sharing its blocks: reserving
@@ -569,6 +636,7 @@ static void ma_gen(char *args) {
         if ((upto + 31) / 32 > NBLK) { A->state = 0; printf("A %d ERR the request needs %u K/V blocks, the pool has %u\n", a, (upto + 31) / 32, NBLK); }
         else if (!pg_reserve(A, upto)) { A->state = 4; printf("[agents] agent %d waits for K/V blocks (%u needed, %u free)\n", a, A->target - A->nb, nfree); }
     }
+    A->tl_c = tl_class(A);
     fflush(stdout);
 }
 
@@ -605,6 +673,7 @@ static void ma_conv_par(agent_t *A, int to0) {
     }
 }
 static void ma_pf_pass(agent_t *A, int a) {
+    double tl0 = now_s();
     u32 pb = A->pos;
     int odd = MA_RING == 1 && (pb & 1);
     if (odd) ma_conv_par(A, 1);
@@ -615,6 +684,7 @@ static void ma_pf_pass(agent_t *A, int a) {
     A->pos = A->info[2];
     ss_pf_pass++; ss_pf_tok += PF; ss_pf_ms += (now_s() - tq) * 1e3;
     if (odd) ma_conv_par(A, 0);
+    { double d = (now_s() - tl0) * 1e3; tl_pf += d; A->tl_pf += d; for (int b = 0; b < NA; b++) if (AG[b].state == 2 && !ma_needs_pf(&AG[b])) { tl_stall += d; break; } }
     ma_reached(A);
 }
 
@@ -713,6 +783,7 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
     fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
+    { double d = (now_s() - tp) * 1e3; tl_fu += d; tl_fu_n[w]++; tl_fu_ms[w] += d; tl_fu_tok[w] += T; P->tl_pf += d; }
     if (w) { ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3; }
     if (P->info[0] != pb || P->info[2] != pb + T) DIE("agent %d fused prefill: pos %u -> %u, expected %u -> %u", pa, P->info[0], P->info[2], pb, pb + T);
     P->pos = pb + T;
@@ -821,6 +892,12 @@ static void ma_command(char *ln) {
         else if (*q == 'S') { q++; long a1 = strtol(q, &q, 10), a2 = strtol(q, &q, 10); if (a1 > 0) MA_SHORT_TOK = a1; if (a2 >= 0 && a2 <= 100) MA_LONG_PCT = a2; printf("OK classes short %u long %u%%\n", MA_SHORT_TOK, MA_LONG_PCT); }
         else ma_sched_report();
         fflush(stdout);
+    } else if (!strncmp(ln, "ATEL", 4)) {   // ATEL: telemetry; ATEL R: reset; ATEL L 0|1: per-request "[tel] req" lines
+        char *q = ln + 4; while (*q == ' ') q++;
+        if (*q == 'R') { tl_reset(); printf("OK tel reset\n"); }
+        else if (*q == 'L') { MA_TEL = atoi(q + 1) != 0; printf("OK tel log %d\n", MA_TEL); }
+        else tl_report();
+        fflush(stdout);
     } else if (!strncmp(ln, "PPIN", 4)) {   // PPIN n [0|1]: pin (1, default) / unpin prefix entries of n tokens (0: every stored entry)
         char *q = ln + 4; u32 n = strtoul(q, &q, 10); while (*q == ' ') q++;
         int pin = *q ? atoi(q) != 0 : 1;
@@ -907,6 +984,7 @@ static void ma_sched_report(void) {
            (unsigned long long)ss_bypass);
 }
 static void ma_sched_reset(void) {
+    tl_reset();
     ss_t0 = now_s(); SW_BUSY = SW_IDLE = SW_GAPMAX = 0; SW_LAST = 0;
     ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0;
 }
@@ -1001,6 +1079,7 @@ static int ma_main(void) {
         if (getenv("BONSAI_AGENT_FUSE") && *getenv("BONSAI_AGENT_FUSE")) DIE("BONSAI_AGENT_FUSE needs BONSAI_PF_DELTA 2|4, BONSAI_PF_ATT 2|3, BONSAI_PF_WR 4");
         MA_FUSE = 0; printf("[agents] fused passes off: prefill kernels other than PF_DELTA 2|4 / PF_ATT 2|3 / PF_WR 4\n");
     }
+    MA_TEL = opt_env("BONSAI_AGENT_TEL", 0);
     MA_SCHED = opt_env("BONSAI_AGENT_SCHED", 0);
     MA_ITL_MS = opt_env("BONSAI_AGENT_ITL_MS", 250); MA_ADMIT_AGE_MS = opt_env("BONSAI_AGENT_ADMIT_AGE_MS", 0);
     MA_CMIN = opt_env("BONSAI_AGENT_CHUNK_MIN", 16); MA_CMAX = opt_env("BONSAI_AGENT_CHUNK_MAX", 128);
@@ -1142,10 +1221,13 @@ static int ma_main(void) {
         int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if (AG[a].state == 2 || AG[a].state == 4 || AG[a].state == 5) any = 1; if (AG[a].state == 3) pw = 1; }
         // an agent that just got its candidates: give the host a moment (once per pass), so it does not miss
         // the next pass; a host that takes longer does not hold the other agents up again
+        tl_sample();
+        double tw = now_s();
         char *ln = line_get(!any ? -1 : pw && pick_fresh ? MA_PICK_MS : 0);
+        { double d = (now_s() - tw) * 1e3; if (!any) tl_empty += d; else if (pw && pick_fresh) tl_pickw += d; }
         if (!ln) pick_fresh = 0;
-        if (ln) { ma_command(ln); continue; }   // drain all pending commands before the next pass
-        if (MA_PAGED) ma_admit();
+        if (ln) { double tc = now_s(); ma_command(ln); tl_cmd += (now_s() - tc) * 1e3; continue; }   // drain all pending commands before the next pass
+        if (MA_PAGED) { double ta = now_s(); ma_admit(); tl_adm += (now_s() - ta) * 1e3; }
         { int r = 0; for (int a = 0; a < NA; a++) r |= AG[a].state == 2; SW_PENDING = r; if (!r) SW_LAST = 0; }   // GPU idle counts only while work is ready
         int ag[MA_MAX], w = 0;
         for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a])) ag[w++] = a;
@@ -1236,6 +1318,8 @@ static int ma_main(void) {
         double dm = (now_s() - tp) * 1e3;
         ma_passes_w[w]++; ma_ms_w[w] += dm;
         ss_dec_pass++; ss_dec_ms += dm; dec_ms_ema = dec_ms_ema > 0 ? 0.7 * dec_ms_ema + 0.3 * dm : dm;
+        tl_dec += dm; tl_dec_n[w]++; tl_dec_ms[w] += dm; tl_gemm_n += gemm;
+        if (w < tl_live()) { tl_narrow_n++; tl_narrow_ms += dm; }
         }
         for (int col = 0; col < w; col++) {
             int a = ag[col];

@@ -7,8 +7,8 @@ Section 8 (added 2026-12-12) summarises newer laptop results from the open draft
 GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer) unless stated. Every number
 below was measured on the laptop (run directory and commit given). Nothing is estimated unless marked **projected**.
 This file replaces the earlier per-bundle log. Superseded figures were removed: the 170/207 tok/s engine-level agent
-numbers, the 14-20 s joins and the "8 x 8704 interactive" profile all predate the agent table, fused joins and
-paged K/V.
+numbers, the 14-20 s joins and the 08:22Z "8 x 8704 interactive" figures (old joins and decode metric) all predate the
+agent table, fused joins and paged K/V. The current 8 x 8704 interactive pick is in section 3.
 
 ## 1. Defaults on this branch
 

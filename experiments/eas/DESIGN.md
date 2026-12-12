@@ -49,7 +49,7 @@ any activity (deadline < 30 s: -0.5, overdue: -1, waiting: up to -1 after 10 min
 | community | 1 | interactive | no | post / action | a member joins; a topic outgrows its room |
 | participate | 1 | interactive | no | post | the judge said yes to a thought |
 | mention | 1 | interactive | no | post | a casual @mention with no question (answered with probability 0.5, short) |
-| consider | 1 | interactive | yes | thought | a question nobody answered for 60 s; a lively topic it likes |
+| consider | 2 | background | yes | thought | a question nobody answered for 60 s; a lively topic it likes |
 | understand | 2 | background | yes | memory | 120 new tokens in a channel (continuous, light) |
 | initiative | 2 | background | yes | thought | an agenda item is ready and a channel is quiet with interested people online |
 | consolidate | 3 | background | yes | memory | hourly, per channel with 800+ new tokens |
@@ -99,27 +99,41 @@ share)? would doing this interrupt people (flow, cooldown, share)?
 other; x0.2 inside the cooldown; 0 above the share cap). It is a stand-in with the same inputs and output as the
 shared-chat thread's social decision engine, which replaces it.
 
-## 4. The scheduler request (`Activity.to_request()`)
+## 4. The scheduler request (`Activity.to_request()`), activity/1.0
+
+Requests conform to the shared activity contract (PR 40, `experiments/contracts`, `activity.schema.json`
+`#/$defs/request_metadata`); the scheduler honours them with `serve.py --agent-policy` (step 3, qzjcry) and ignores
+them without it.
 
 ```json
-{"messages": "...", "max_tokens": 600,
- "conversation": "res:gpus",
+{"model": "bonsai", "messages": [...], "max_tokens": 600,
+ "request_id": "req_eas_0042", "activity_id": "act_eas_0042",
  "priority": "background", "class": "research", "rank": 4,
- "deadline_ms": null, "pausable": true,
- "est_prompt": 1200, "est_rebuild": 0,
- "cancel": "eas:42"}
+ "deadline_ms": null, "pausable": true, "conversation": "res:gpus",
+ "keep": false}
 ```
 
-| Field | Exists today | Needed from the scheduler (step 3) |
+| Field | Meaning | Scheduler (step 3, `--agent-policy`) |
 |---|---|---|
-| `conversation` (slot affinity) | yes: longest-common-prefix slot choice in serve.py | keep |
-| `priority` interactive / background | no | the field the scheduler thread agreed to add for the Memory Steward |
-| `class` | no | per-class telemetry (ATEL split) |
-| `rank`, `deadline_ms` | no | order within a priority; HRRN aging can start from rank |
-| `pausable` | no | leave out of passes while interactive work runs; state stays in place |
-| `cancel` | partly: ASTOP per agent | cancel by handle from the client; on the EAS side `cancel_if(now) -> reason | None`, checked by `ActivityManager.check_cancel` before a request runs and while it runs |
-| state-aware admission | no | **new requirement from the simulation**: price a resident state by its expected rebuild cost; background work may not displace an expensive warm state (section 5) |
-| host-RAM state tier | partly (turn checkpoints, prefix snapshots; host-RAM checkpoints in the 27B harness) | **proposed**: spill an evicted state to host RAM and restore it instead of rebuilding (section 5) |
+| `request_id` | `req_eas_<n>`: one handle from the activity to the server | echoed; POST /v1/cancel {request_id} -> completed / accepted / too_late / unknown |
+| `activity_id` | `act_eas_<n>`: the activity record this request belongs to | reported |
+| `conversation` | slot affinity: reuse the resident state | longest-common-prefix slot choice, cost-based admission |
+| `priority` | interactive / background | background served only when no interactive work waits, paused while it runs |
+| `class` | shared class list (direct ... research, tool) | per-class telemetry (ATEL split) |
+| `rank` | integer 0-9, order within a priority | HRRN aging starts from rank |
+| `deadline_ms` | from arrival, or null | ordering |
+| `pausable` | may be left out of passes; state stays in place | yes |
+| `keep` (serve.py extra, not metadata) | false for one-shot research / consolidation | a finished one-shot state costs 0 to displace |
+
+Cancellation is not a request field: EAS asks `cancel_if(now) -> reason | None` (via
+`ActivityManager.check_cancel`) before and while a request runs, then `ServeClient.cancel()` posts the request_id to
+/v1/cancel. Cost estimates (`est_gpu_ms`) stay inside EAS. `Activity.to_record()` gives the activity record
+(`#/$defs/activity`: state proposed -> queued -> done / cancelled with `cancel_reason`). The talk unit of an unprompted
+post is reserved when the activity is accepted and released if it is cancelled.
+
+Still open on the scheduler side: the host-RAM state tier (spill an evicted state to host RAM and restore it instead
+of rebuilding; section 5). The ASPILL probe confirms the round trip is lossless; its speed is modelled here and
+measured by the laptop bundle.
 
 ## 5. Scheduler rules the simulation supports
 
@@ -153,7 +167,8 @@ conversation is probably still going), **cold** (probably over: reconstructible 
   engine already has (pinned GPU-visible host memory from nvp_sys, k_copy between any two GPU addresses; scheduler
   thread, 21:11Z). Modelled at 7 ms per state + 4.5 us/token (~6-10 GB/s PCIe; a 4K conversation ~25 ms vs ~13 s
   to rebuild), within a **host-tier budget** of 2.5 GB (the laptop has 8 GB), LRU within it. A spill/restore
-  bandwidth probe goes in the step-3 laptop bundle. `spill="bg"` does the same only for a running background request, so an
+  bandwidth probe goes in the step-3 laptop bundle (the ASPILL probe already shows the round trip is lossless; the
+  speed is not measured yet, so every spill number is modelled). `spill="bg"` does the same only for a running background request, so an
   evicted research job keeps its progress.
 - Paused requests keep their slot: pausing is free in the model because the engine pre-allocates per-slot state
   and K/V. On the GPU, memory stays allocated while paused; the real costs to measure are restore time, host RAM

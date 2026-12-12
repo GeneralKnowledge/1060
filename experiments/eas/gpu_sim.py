@@ -180,8 +180,9 @@ class GPU:
                 return s
         if self.evict == "lru":
             return min(free, key=lambda s: (self.slot_cost[s] > 0, self.slot_used[s]))
-        if self.mode == "eas" and not job.interactive and job.key not in self.slot_key:
-            # state-aware admission: background work may not evict a conversation state worth keeping
+        if self.mode == "eas" and not job.interactive:
+            # state-aware admission: background work may not evict a state worth keeping, whichever slot it lands on
+            # (also when its own conversation is resident in a busy slot and it would start from that snapshot)
             if self.evict == "age":
                 free = [s for s in free if self.slot_cost[s] == 0 or self.slot_key[s] is None
                         or now - self.slot_used[s] > COLD_S]

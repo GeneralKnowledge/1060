@@ -128,7 +128,7 @@ class BatchedObserver(Base):
             self._speak(now, ch, heated[-1], 60, "moderate", moderation=True)
         for i, m in enumerate(real):
             if m.obs.get("question") and not m.obs.get("mention"):
-                later = [x for x in real[i + 1:] if x.user != m.user]
+                later = [x for x in real[i + 1:] if x.obs.get("reply_to") == m.id]
                 if not later and now - m.t >= 60 and self.rng.random() < 0.5:
                     self._speak(now, ch, m, 90, "contribute")
         if real and self.rng.random() < self.p_contribute:
@@ -157,8 +157,9 @@ class _Adapter:
                 e.am.finished(a, t, cancelled=True, reason=why)
                 return True
             return False
-        e._job(now, a.key, a.new_tokens, a.max_tokens, a.prio, a.cls, done, deadline=a.deadline, cancel=cancel,
-               ctx=a.ctx_tokens, pausable=a.pausable, keep=a.cls not in ("research", "consolidate"))
+        j = e._job(now, a.key, a.new_tokens, a.max_tokens, a.prio, a.cls, done, deadline=a.deadline, cancel=cancel,
+                   ctx=a.ctx_tokens, pausable=a.pausable, keep=a.cls not in ("research", "consolidate"))
+        j.request_id = a.request_id        # the same handle serve.py's POST /v1/cancel takes
 
     def busy_share(self, now):
         return self.e.busy_ewma
@@ -226,8 +227,9 @@ class Entity(Base):
             return                             # archived, not worth understanding
         S["last_h"] = now
         self.unread[m.ch] += m.tok
-        # answered questions: a message from someone else after an open question
-        S["open_q"] = [q for q in S["open_q"] if q.user == m.user]
+        # answered questions: only a message that replies to that question resolves it (unrelated chatter does not)
+        if o.get("reply_to") is not None:
+            S["open_q"] = [q for q in S["open_q"] if q.id != o["reply_to"]]
         if o["question"] and not o["mention"]:
             S["open_q"].append(m)
         if o["mention"] and o["question"]:
@@ -328,6 +330,9 @@ class Entity(Base):
                 return target in S["open_q"]
             return True
 
+        def stale(t):
+            return None if still_open(t) else "answered_by_person"
+
         def thought_done(a, t):
             self.thoughts += 1
             speak, p = self.judge.decide(kind, self._flow(ch, t), t - S["last_post"], self._share(ch))
@@ -345,7 +350,8 @@ class Entity(Base):
                 mem = any(self.people[u.id].get(topic, 0) >= 2 for u in on)
             sp = Activity("participate", ch, t, self._take_unread(ch) + 20, 90, ctx_tokens=self.ch_tok[ch],
                           deadline=t + 120, reason=kind, target=target,
-                          cancel_if=lambda tt: not still_open(tt) or (target is None and self._flow(ch, tt)),
+                          cancel_if=lambda tt: stale(tt) or ("conversation_resumed" if target is None and
+                                                             self._flow(ch, tt) else None),
                           on_done=self._post_done(ch, "self" if target is None else "contribute", target,
                                                   topic=topic, research=research, uses_memory=mem))
             if self.am.propose(sp, t) and target is None:
@@ -354,7 +360,7 @@ class Entity(Base):
                     it.state, it.shared = "shared", it.shared + 1
 
         a = Activity(cls, ch, now, self._take_unread(ch) + 20, 32, ctx_tokens=self.ch_tok[ch], reason=kind,
-                     target=target, deadline=now + 90, cancel_if=lambda t: not still_open(t), on_done=thought_done)
+                     target=target, deadline=now + 90, cancel_if=stale, on_done=thought_done)
         self.am.propose(a, now)
 
     # ---- the activity manager's periodic look around (agenda tick) ------------------------------------------------

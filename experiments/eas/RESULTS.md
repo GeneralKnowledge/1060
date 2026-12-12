@@ -15,26 +15,27 @@ Behaviours:
   cost-based state admission). **entity-fifo**: the same entity on today's FIFO scheduler.
 - **entity-busy**: a "hungry mind" that fills spare GPU with its own research (4 at once, compute budget 95%).
 
-## Round 1 headline (now 10 seeds)
+## Round 1 headline (10 seeds, rerun after the PR 38 review fixes)
 
 | metric | chatbot 1x | observer 1x | entity 1x | chatbot 8x | observer 8x | entity 8x | entity-busy 8x | entity-busy-fifo 8x |
 |---|---|---|---|---|---|---|---|---|
-| GPU busy % | 7.9 | 1.1 | 2.5 | 76.4 | 5.7 | 7.7 | 68.7 | 71.8 |
-| GPU s per 1K messages | 1209 | 199 | 447 | 1727 | 139 | 187 | 1667 | 1742 |
-| direct question answer p50 / p95 s | 1.9 / 2.3 | 90 / 114 | 2.0 / 2.3 | 183 / 6319 | 85 / 122 | 2.1 / 2.6 | 2.4 / 6.6 ±0.0 | 11.3 / 57.8 ±2.9 |
-| interactive TTFT p95 s | 1.2 | 2.3 | 0.5 | 6526 | 7.8 | 0.6 | 0.6 | 49.5 |
-| direct questions answered within patience | 100% | 76% | 91% | 43% | 73% | 93% | 93% | 90% |
-| bot posts per 100 human messages | 99.7 | 4.2 | 4.3 | 83 | 3.1 | 2.6 | 2.6 | 2.6 |
-| posts people engaged with | 16% | 57% | 80% ±4 | 11% | 57% | 79% | 79% | 79% |
-| unwanted posts | 84% | 21% | 8% ±2 | 93% | 15% | 5% | 5% | 4% |
-| thoughts kept to itself | - | - | 65% | - | - | 81% | 81% | 82% |
-| research tokens (own agenda) | - | - | 13K | - | - | 12K | 1.07M ±0.03 | 0.86M ±0.03 |
-| enjoyment index (model) | -60 | 0.7 | 1.55 ±0.16 | -120 | 1.8 | 3.0 | 3.1 | 3.1 |
+| GPU busy % | 8.3 | 1.2 | 2.6 | 77.8 | 6.3 | 8.6 | 72.7 | 75.6 |
+| GPU s per 1K messages | 1218 | 201 | 432 | 1688 | 145 | 199 | 1683 | 1751 |
+| direct question answer p50 / p95 s | 1.9 / 2.5 | 86.2 / 115.2 | 2.0 / 2.3 | 184.1 / 6966.5 | 87.1 / 121.1 | 2.1 / 2.6 | 2.4 / 6.7 | 15.0 / 59.4 |
+| interactive TTFT p95 s | 2.8 | 2.6 | 0.5 | 7243.6 | 8.3 | 0.6 | 0.6 | 54.4 |
+| direct questions answered within patience | 100% | 71% | 88% | 42% | 72% | 92% | 92% | 90% |
+| bot posts per 100 human messages | 99.7 | 4.3 | 4.1 | 81.5 | 4.0 | 2.4 | 2.5 | 2.5 |
+| posts people engaged with | 16% | 55% | 82% | 10% | 56% | 79% | 80% | 79% |
+| unwanted posts | 85% | 21% | 2% | 94% | 19% | 5% | 5% | 5% |
+| thoughts kept to itself | - | - | 69% | - | - | 90% | 90% | 90% |
+| research tokens (own agenda) | - | - | 13K | - | - | 12K | 1.15M | 0.86M |
+| enjoyment index (model) | -64.21 | 0.66 | 1.64 | -124.45 | 2.18 | 3.00 | 3.08 | 3.06 |
 
-The round-1 findings hold with 10 seeds and tight intervals: the chatbot collapses under bursts (spam floods, one-person
-bursts) once the server grows; the observer is cheap but answers direct questions after ~90 s; the entity posts as
-rarely as the observer, 80% of its posts are engaged with, and it keeps 65-82% of its thoughts to itself. EAS vs FIFO
-only matters for the hungry entity: direct p95 6.6 s vs 57.8 s at 8x, with **more** research done (1.07M vs 0.86M).
+The round-1 findings hold with 10 seeds and after the review fixes: the chatbot collapses under bursts (spam floods,
+one-person bursts) once the server grows; the observer is cheap but answers direct questions after ~90 s; the entity
+posts as rarely as the observer, ~80% of its posts are engaged with, and it keeps 69-90% of its thoughts to itself
+(more at 8x now that `consider` is background work that yields). EAS vs FIFO only matters for the hungry entity:
+direct p95 6.7 s vs 59.4 s at 8x, with **more** research done (1.15M vs 0.86M tokens).
 
 ## Round 2
 
@@ -43,28 +44,31 @@ only matters for the hungry entity: direct p95 6.6 s vs 57.8 s at 8x, with **mor
 16 channels, 4x load, 10 seeds (`results/stress16-*.md`). Policies: `lru` (no protection), `age` (round 1's
 10-minute rule), `cost` (expected rebuild cost x P(alive)), and `cost` + host-RAM spill of evicted states (proposed).
 
-| 8 slots, entity-busy | lru | age (10 min) | cost | cost + spill |
+| 8 slots, entity-busy | lru | age (10 min) | cost | cost + spill (modelled) |
 |---|---|---|---|---|
-| direct answer p50 / p95 s | 6.3 / 21.7 | 2.2 / 18.2 | 2.2 / 17.5 | 2.1 / 3.2 |
-| interactive TTFT p95 s | 14.7 | 14.6 | 14.8 | 0.8 |
-| history tokens rebuilt | 2.73M | 0.95M | 0.80M | 5.8K |
-| research tokens | 404K | 156K | 66K | 68K |
-| background tokens recomputed after eviction | 44K | 0.6K | 1.3K | 0.1K |
+| direct answer p50 / p95 s | 6.0 / 20.7 | 2.2 / 17.8 | 2.1 / 17.8 | 2.1 / 3.4 |
+| interactive TTFT p95 s | 14.4 | 14.7 | 14.9 | 1.5 |
+| history tokens rebuilt | 2.68M | 547K | 253K | 1.6K |
+| research tokens | 420K | 102K | 44K | 41K |
+| background tokens recomputed after eviction | 12K | 0 | 0 | 0 |
 
-With 4 slots (entity-busy): cost alone TTFT p95 20.7 s, direct p95 21.1 s, 1.47M tokens rebuilt; cost + spill
-1.2 s, 3.5 s, 14K. With 32 channels on 4 slots, more conversations than the 2.5 GB host tier holds (~15):
-cost alone 16.4 s / 19.2 s / 1.23M rebuilt; cost + spill 9.5 s / 11.0 s / 0.24M. Spill costs here use the
-scheduler thread's laptop estimate (7 ms per state + 4.5 us/token, 32 KiB K/V per token, host tier 2.5 GB);
-the 8-slot spill column above uses the same.
+Rerun after the PR 38 review fixes (section "Review fixes" below): background can no longer take a warm slot by
+sharing its key, so cost-based admission rebuilds fewer tokens than before (253K vs 0.80M) and background work
+yields more. With 4 slots (entity-busy): cost alone TTFT p95 16.4 s, direct p95 19.1 s, 295K rebuilt; cost + spill
+2.2 s, 4.0 s, 3.5K. With 32 channels on 4 slots (round-2 run, before the fixes, not rerun), more conversations than
+the 2.5 GB host tier holds (~15): cost alone 16.4 s / 19.2 s / 1.23M rebuilt; cost + spill 9.5 s / 11.0 s / 0.24M.
+
+**The spill columns are modelled, not measured.** The engine's ASPILL probe (scheduler thread) shows the round trip
+through host RAM is lossless; its speed here is the scheduler thread's estimate (7 ms per state + 4.5 us/token,
+32 KiB K/V per token, host tier 2.5 GB on the 8 GB laptop). The laptop run (run_sched3.sh spill probe) measures it.
 
 - Pricing state by expected rebuild cost beats age and LRU (fewest rebuilds, best median answer), and it makes
-  background work yield when state is scarce (research 404K -> 66K): useful work is maximised **subject to**
+  background work yield when state is scarce (research 420K -> 44K): useful work is maximised **subject to**
   responsiveness, not instead of it.
-- **When protecting every warm state is impossible, no eviction rule helps**: all three leave TTFT p95 at ~15-20 s
-  (a 4K-token rebuild). What helps is a cheaper place to keep state: restoring a spilled state from host RAM instead
-  of rebuilding it cuts rebuilt tokens ~100x and brings TTFT p95 back to ~1 s, even with 16 conversations on 4 slots.
+- **When protecting every warm state is impossible, no eviction rule helps**: all three leave TTFT p95 at ~15-16 s
+  (a 4K-token rebuild). What would help is a cheaper place to keep state: if restoring from host RAM costs what the
+  estimate says, rebuilt tokens drop ~100x and TTFT p95 returns to ~1.5-2 s, even with 16 conversations on 4 slots.
   The next limit is host RAM: past ~15 parked conversations (2.5 GB on the 8 GB laptop) thrash returns, halved.
-  Feasible with existing engine parts (scheduler thread); restore bandwidth is the thing for the laptop to measure.
 
 ### B. Pause / resume survival
 
@@ -124,13 +128,31 @@ assumption. Its collapse under load does not depend on the user model (4x: -3.6 
 ## Limitations
 
 Timing model, not engine measurements; synthetic community; hand-set user model; no generated language (research
-quality, answer quality unmodelled); one evening per seed (no multi-day memory effects); spill costs assumed.
+quality, answer quality unmodelled); one evening per seed (no multi-day memory effects); spill costs modelled (lossless round trip confirmed by the
+engine probe, speed not yet measured).
+
+## Review fixes (PR 38 review)
+
+- `consider` is pausable background (rank 2), not interactive.
+- No same-key bypass: background may not take any slot holding a warm conversation state, including its own key's.
+- The talk budget is reserved when an unprompted post is accepted and released if it is cancelled (no overspend from
+  posts in flight, no lost budget from cancelled ones).
+- A question counts as answered only by a reply to it (reply_to), not by any later message in the channel.
+- The replay serves each conversation's requests in order (histories never interleave); TTFT counts from arrival.
+- One id end to end, conforming to the shared activity contract (activity/1.0, PR 40): `request_id` =
+  `req_eas_<n>` (also used for POST /v1/cancel), `activity_id` = `act_eas_<n>`, integer `rank` 0-9, no cost
+  estimates or cancel field in the request; serve.py's `keep` (false for one-shot research/consolidation) is sent as
+  an extra body field. `test_requests_and_records_conform_to_activity_contract` validates requests, chat bodies and
+  activity records against the shared schemas when experiments/contracts is present.
 
 ## Real-engine replay (ready, needs the laptop)
 
-`eas_replay.py` replays a trace (`run_sim.py --trace`, e.g. `traces/hungry-4x-seed1.jsonl`, busiest 10 minutes =
-113 requests: 51 understand, 49 research, 7 direct, ...) against a running serve.py in real time, one message history
-per conversation (so slot reuse behaves as modelled), with the EAS fields in each request. It records TTFT, total
-time and generated tokens per class. serve.py ignores the EAS fields today, so a run now is the FIFO baseline;
-the same command after scheduler step 3 is the comparison, with identical arrivals. Tested in the cloud against
-serve.py with the fake engine (`--agents 4`). Not run on the GPU yet.
+`eas_replay.py` replays a trace (`run_sim.py --trace`, e.g. `traces/hungry-4x-seed1.jsonl`) against a running
+serve.py in real time, one message history per conversation, served in order (so slot reuse behaves as modelled),
+with the activity metadata in each request. It records TTFT from arrival, total time and generated tokens per class,
+and counts requests still running `--drain` s after the window as starved. serve.py honours the fields with
+`--agent-policy` (scheduler step 3, qzjcry 9bdc9d2) and ignores them without it. `run_eas_replay.sh` runs the same
+window twice with identical arrivals and the same engine configuration (`--agents 8 --agent-ctx 8192`): baseline =
+no `--agent-policy` (today's slot rule), EAS = `--agent-policy`. Checked in the cloud against serve.py with the fake
+engine (fixed there: first prompts larger than the agent context are capped and counted; a stream that ends without
+a finish reason counts as failed). Not run on the GPU yet.

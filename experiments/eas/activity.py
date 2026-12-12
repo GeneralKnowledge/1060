@@ -26,7 +26,8 @@ CLASSES = {
     "community":     (1,    True,        False,    "post"),     # welcomes, room management
     "participate":   (1,    True,        False,    "post"),     # speaking in an active conversation (after judge)
     "mention":       (1,    True,        False,    "post"),     # a light reply to a casual @mention (no question)
-    "consider":      (1,    True,        True,     "thought"),  # thinking about whether to say something
+    "consider":      (2,    False,       True,     "thought"),  # thinking about whether to say something: yields to
+                                                                 # people; its deadline lifts it when the moment is short
     "understand":    (2,    False,       True,     "memory"),   # conversation understanding: continuous, light
     "initiative":    (2,    False,       True,     "thought"),  # considering its own agenda items
     "consolidate":   (3,    False,       True,     "memory"),   # memory consolidation
@@ -54,6 +55,8 @@ class Activity:
     on_done: object = None      # callable(activity, now)
     meta: dict = field(default_factory=dict)
     id: int = field(default_factory=lambda: next(_ids))
+    state: str = "proposed"     # activity/1.0 lifecycle: proposed -> queued -> running/paused -> done|cancelled|failed
+    cancel_reason: str = None
 
     def __post_init__(self):
         p, _, _, out = CLASSES[self.cls]
@@ -76,19 +79,46 @@ class Activity:
         return pf * 3.4 + self.max_tokens * 17.5
 
     def to_request(self, now):
-        """The scheduler request (serve.py JSON body + EAS fields)."""
+        """Request metadata for the scheduler (activity/1.0 #/$defs/request_metadata, PR 40 contracts).
+        Cancellation is not a field: POST /v1/cancel {request_id}. Cost estimates stay in EAS (est_gpu_ms)."""
         return {
-            "messages": "<built by the entity from its state + new tokens>",
-            "max_tokens": self.max_tokens,
-            "conversation": self.key,                       # slot affinity: reuse resident state (exists: LCP slot pick)
-            "priority": "interactive" if self.interactive else "background",   # (step 3)
-            "class": self.cls,                              # (step 3) for per-class telemetry
-            "rank": self.prio,                              # (step 3) order within a priority
-            "deadline_ms": None if self.deadline is None else int((self.deadline - now) * 1000),   # (step 3)
-            "pausable": self.pausable,                      # (step 3) may be left out of passes, state kept
-            "est_prompt": self.new_tokens, "est_rebuild": self.ctx_tokens,
-            "cancel": f"eas:{self.id}",                     # ASTOP handle: the manager cancels when cancel_if fires
+            "request_id": self.request_id,                  # one handle end to end, also for POST /v1/cancel
+            "activity_id": self.activity_id,
+            "priority": "interactive" if self.interactive else "background",
+            "class": self.cls,                              # shared class list (per-class telemetry)
+            "rank": self.rank,                              # integer 0-9, order within a priority
+            "deadline_ms": None if self.deadline is None else max(1, int((self.deadline - now) * 1000)),
+            "pausable": self.pausable,                      # may be left out of passes, state kept
+            "conversation": self.key,                       # slot affinity: reuse resident state
         }
+
+    def body_extras(self):
+        """serve.py body fields outside the shared metadata (chat_request_body allows extra fields)."""
+        return {"keep": self.cls not in ("research", "consolidate")}   # one-shot states cost 0 to displace
+
+    @property
+    def rank(self):
+        return int(max(0, min(9, round(self.prio))))
+
+    @property
+    def request_id(self):
+        return f"req_eas_{self.id:04d}"
+
+    @property
+    def activity_id(self):
+        return f"act_eas_{self.id:04d}"
+
+    def to_record(self, created_ms=0, producer=None):
+        """The activity record (activity/1.0 #/$defs/activity)."""
+        rec = {"activity_id": self.activity_id, "class": self.cls,
+               "priority": "interactive" if self.interactive else "background", "rank": self.rank,
+               "deadline_ms": None if self.deadline is None else max(1, int((self.deadline - self.created) * 1000)),
+               "pausable": self.pausable, "state": self.state,
+               "producer": producer or {"app": "discord", "device": "laptop"},
+               "created_at_ms": int(created_ms + self.created * 1000), "requests": [self.request_id]}
+        if self.state == "cancelled":
+            rec["cancel_reason"] = self.cancel_reason or "cancelled"
+        return rec
 
 
 @dataclass
@@ -133,16 +163,26 @@ UNPROMPTED = ("participate", "initiative")                  # speaking nobody as
 
 
 class ConversationalBudget:
-    """How often and how much the entity participates unprompted. Counts posts, not compute."""
+    """How often and how much the entity participates unprompted. Counts posts, not compute. A unit is reserved when
+    a post activity is accepted (so several pending posts cannot all pass the same check), turned into a post when it
+    is delivered, and released if it is cancelled."""
 
     def __init__(self, per_hour=6):
         self.per_hour = per_hour
         self.posts = []
+        self.pending = {}           # activity id -> reservation time
 
     def allows(self, now):
-        return len([t for t in self.posts if now - t < 3600]) < self.per_hour
+        return len([t for t in self.posts if now - t < 3600]) + len(self.pending) < self.per_hour
 
-    def spend(self, now):
+    def reserve(self, aid, now):
+        self.pending[aid] = now
+
+    def release(self, aid):
+        self.pending.pop(aid, None)
+
+    def spend(self, now, aid=None):
+        self.pending.pop(aid, None)
         self.posts.append(now)
 
     def usage(self, now, span):
@@ -206,6 +246,9 @@ class ActivityManager:
             if running >= self.research_slots or not self.spare(now):
                 self._count("refused_capacity")
                 return False
+        a.state = "queued"
+        if a.output == "post" and a.cls in UNPROMPTED:
+            self.talk.reserve(a.id, now)
         self.live[a.id] = a
         self._count("submitted_" + a.cls)
         self.log.append((now, "submit", a.cls, a.reason))
@@ -222,12 +265,20 @@ class ActivityManager:
         return r if isinstance(r, str) else "cancelled"
 
     def finished(self, a, now, cancelled=False, reason=None):
+        if a.id not in self.live:
+            return                     # already finished (a cancel racing a completion counts once)
         self.live.pop(a.id, None)
+        a.state = "cancelled" if cancelled else "done"
+        if cancelled:
+            a.cancel_reason = reason or "cancelled"
         self._count(("cancelled_" if cancelled else "done_") + a.cls)
         if cancelled:
             self.log.append((now, "cancel", a.cls, reason or "cancelled"))
-        if not cancelled and a.output == "post" and a.cls in UNPROMPTED:
-            self.talk.spend(now)
+        if a.output == "post" and a.cls in UNPROMPTED:
+            if cancelled:
+                self.talk.release(a.id)
+            else:
+                self.talk.spend(now, a.id)
 
     def spare(self, now):
         """Is there spare compute? Scheduler telemetry (ATEL busy share) + no interactive work waiting."""
@@ -248,3 +299,59 @@ class ActivityManager:
 
     def ready(self):
         return [i for i in self.agenda.values() if i.state == "ready"]
+
+
+class ServeClient:
+    """Scheduler adapter for the real engine: Activity -> serve.py request (--agent-policy honours the EAS fields),
+    cancellation by the same request_id via POST /v1/cancel. `build_messages(activity)` supplies the chat messages
+    (the entity's state + new tokens); `on_reply(activity, text)` receives the result. Minimal: one thread per
+    request, no streaming."""
+
+    def __init__(self, url, build_messages, on_reply=None, model="bonsai"):
+        import threading
+        self.url = url.rstrip("/")
+        self.build = build_messages
+        self.on_reply = on_reply
+        self.model = model
+        self._threading = threading
+        self.inflight = {}
+        self.busy = 0.0
+
+    def submit(self, a, now):
+        body = a.to_request(now)
+        body.update(a.body_extras())
+        body.update(model=self.model, messages=self.build(a), stream=False, max_tokens=a.max_tokens)
+        t = self._threading.Thread(target=self._run, args=(a, body), daemon=True)
+        self.inflight[a.id] = a
+        t.start()
+
+    def _post(self, path, body):
+        import json
+        import urllib.request
+        req = urllib.request.Request(self.url + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3600) as f:
+            return json.load(f)
+
+    def _run(self, a, body):
+        try:
+            r = self._post("/v1/chat/completions", body)
+            ch = r["choices"][0]
+            if ch.get("finish_reason") != "cancelled" and self.on_reply:
+                self.on_reply(a, ch["message"].get("content") or "")
+        except Exception:      # noqa: BLE001  (409 = cancelled while waiting; the manager already knows)
+            pass
+        finally:
+            self.inflight.pop(a.id, None)
+
+    def cancel(self, a, now=None):
+        try:
+            self._post("/v1/cancel", {"request_id": a.request_id})
+        except Exception:      # noqa: BLE001  (already finished)
+            pass
+
+    def busy_share(self, now):
+        return self.busy               # set from serve.py telemetry by the caller
+
+    def interactive_waiting(self):
+        return any(x.interactive for x in self.inflight.values())

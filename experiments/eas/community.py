@@ -40,7 +40,7 @@ BOT = "bot"
 
 
 class Msg:
-    __slots__ = ("t", "ch", "user", "conv", "kind", "topic", "tok", "id", "qid", "obs", "answered_by_human", "arg")
+    __slots__ = ("t", "ch", "user", "conv", "kind", "topic", "tok", "id", "qid", "obs", "answered_by_human", "arg", "reply_to")
     _n = 0
 
     def __init__(self, t, ch, user, conv, kind, topic, arg=None):
@@ -51,6 +51,7 @@ class Msg:
         self.qid = None
         self.obs = {}
         self.answered_by_human = False
+        self.reply_to = None      # id of the message this one answers (a Discord reply / thread: observable)
 
 
 class User:
@@ -139,6 +140,16 @@ class Community:
         for i in range(length):
             u = r.choice(parts)
             x = r.random()
+            if pending_q is not None:
+                # the answer to a group question: the next message, from someone other than the asker
+                others = [p for p in parts if p.id != pending_q.user] or parts
+                u = r.choice(others)
+                m = Msg(t, ch, u.id, conv, "chat", topic)
+                m.reply_to = pending_q.id
+                pending_q = None
+                self.push(m)
+                t += r.expovariate(1 / 18.0) + 2
+                continue
             if i == ask_at:
                 kind = "ask_bot"
             elif i == casual_at:
@@ -154,7 +165,7 @@ class Community:
                 self.q_n += 1
                 m.qid = self.q_n
                 if kind == "question":
-                    # 70% of group questions get a human answer within the next 1-3 messages
+                    # 70% of group questions get a human answer (the next message, a reply to it)
                     m.answered_by_human = r.random() < 0.7
                     pending_q = m if m.answered_by_human else None
             self.push(m)
@@ -162,6 +173,11 @@ class Community:
             if kind == "question" and not m.answered_by_human:
                 gap += r.uniform(60, 240)     # the group stalls on it: a natural pause
             t += gap
+        if pending_q is not None:             # the conversation's last message was a question someone answers
+            others = [p for p in parts if p.id != pending_q.user] or parts
+            m = Msg(t, ch, r.choice(others).id, conv, "chat", topic)
+            m.reply_to = pending_q.id
+            self.push(m)
         return t
 
     def _generate(self):
@@ -227,6 +243,8 @@ class Community:
             noise=(k in ("noise", "greet") and o.random() < 0.9),
             join=(k == "join"),
             topic=(m.topic if (m.topic and o.random() < 0.85) else (o.choice(ALL_TOPICS) if m.topic else None)),
+            # answers are usually posted as replies (seen); 10% answer without replying (missed by observers)
+            reply_to=(m.reply_to if m.reply_to is not None and o.random() < 0.9 else None),
         )
         return m.obs
 

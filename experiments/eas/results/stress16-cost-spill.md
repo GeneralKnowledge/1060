@@ -1,30 +1,30 @@
 
-### Load 4x (~6660 human messages per evening, mean ±95% CI over seeds 1-10)
+### Load 4x (~6446 human messages per evening, mean ±95% CI over seeds 1-10)
 
 | metric | entity | entity-busy |
 |---|---|---|
-| GPU busy % | 6.4 ±0.3 | 10.0 ±1.3 |
-| GPU s / 1k msgs | 294 ±12 | 463 ±68 |
-| requests / 1k | 267 ±8 | 279 ±12 |
-| bg GPU % | 69 ±1 | 80 ±2 |
-| interactive TTFT p95 s | 0.7 ±0.1 | 0.8 ±0.1 |
+| GPU busy % | 4.5 ±0.4 | 7.4 ±0.8 |
+| GPU s / 1k msgs | 214 ±15 | 357 ±47 |
+| requests / 1k | 226 ±6 | 233 ±6 |
+| bg GPU % | 50 ±3 | 69 ±4 |
+| interactive TTFT p95 s | 1.4 ±0.1 | 1.5 ±0.1 |
 | direct p50 s | 2.1 ±0.0 | 2.1 ±0.0 |
-| direct p95 s | 2.9 ±0.1 | 3.2 ±0.2 |
-| direct questions in patience % | 91 ±1 | 92 ±2 |
-| casual mentions answered quickly | 21.5 ±2.8 | 21.4 ±2.7 |
-| stuck Qs helped % | 10 ±1 | 10 ±1 |
-| args moderated in time | 12.0 ±0.0 | 11.9 ±0.2 |
-| args never moderated | 0.0 ±0.0 | 0.1 ±0.2 |
-| joins welcomed | 24.0 ±0.0 | 24.0 ±0.0 |
-| bot posts / 100 msgs | 3.1 ±0.1 | 3.1 ±0.1 |
-| posts engaged % | 79 ±2 | 79 ±1 |
-| unwanted posts % | 4 ±1 | 4 ±1 |
-| own-initiative posts engaged | 13.0 ±2.3 | 13.3 ±1.8 |
-| thoughts kept silent % | 67 ±2 | 67 ±2 |
-| research tokens | 16680 ±1911 | 67560 ±16721 |
-| research rounds later shared + engaged % | 65 ±9 | 62 ±11 |
-| unprompted posts / hour (talk budget) | 5.5 ±0.1 | 5.5 ±0.1 |
-| autonomous GPU % of wall time (compute budget) | 2.4 ±0.2 | 6.1 ±1.2 |
-| memory callbacks | 133.2 ±9.8 | 136.5 ±10.8 |
-| enjoyment index | 2.90 ±0.24 | 2.94 ±0.21 |
-| annoyance / member | 0.11 ±0.03 | 0.10 ±0.02 |
+| direct p95 s | 3.1 ±0.1 | 3.4 ±0.4 |
+| direct questions in patience % | 92 ±2 | 92 ±2 |
+| casual mentions answered quickly | 16.8 ±2.5 | 17.1 ±2.5 |
+| stuck Qs helped % | 12 ±1 | 11 ±1 |
+| args moderated in time | 12.0 ±0.0 | 11.8 ±0.4 |
+| args never moderated | 0.0 ±0.0 | 0.2 ±0.4 |
+| joins welcomed | 23.9 ±0.2 | 23.9 ±0.2 |
+| bot posts / 100 msgs | 2.9 ±0.1 | 2.9 ±0.1 |
+| posts engaged % | 79 ±1 | 79 ±1 |
+| unwanted posts % | 5 ±1 | 6 ±1 |
+| own-initiative posts engaged | 6.4 ±0.9 | 8.5 ±1.2 |
+| thoughts kept silent % | 78 ±2 | 79 ±2 |
+| research tokens | 6480 ±1829 | 41280 ±9408 |
+| research rounds later shared + engaged % | 55 ±9 | 71 ±9 |
+| unprompted posts / hour (talk budget) | 5.0 ±0.1 | 5.0 ±0.1 |
+| autonomous GPU % of wall time (compute budget) | 0.8 ±0.3 | 3.7 ±0.9 |
+| memory callbacks | 119.5 ±10.3 | 115.6 ±5.1 |
+| enjoyment index | 2.69 ±0.14 | 2.65 ±0.10 |
+| annoyance / member | 0.06 ±0.02 | 0.07 ±0.02 |

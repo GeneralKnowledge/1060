@@ -1,78 +1,90 @@
 
-### Load 1x (~1838 human messages per evening, mean of seeds 1,2,3)
+### Load 1x (~1781 human messages per evening, mean ±95% CI over seeds 1-10)
 
 | metric | chatbot | observer | entity | entity-fifo | entity-busy | entity-busy-fifo |
 |---|---|---|---|---|---|---|
-| GPU busy % | 8.3 | 1.1 | 2.7 | 2.7 | 14.0 | 14.1 |
-| GPU s / 1k msgs | 1228 | 200 | 462 | 467 | 2388 | 2391 |
-| requests / 1k | 997 | 225 | 302 | 303 | 440 | 440 |
-| bg GPU % | 0 | 0 | 77 | 77 | 96 | 96 |
-| interactive TTFT p95 s | 1.2 | 2.6 | 0.5 | 0.5 | 0.5 | 1.7 |
-| direct p50 s | 1.9 | 83.5 | 2.0 | 2.0 | 2.1 | 2.1 |
-| direct p95 s | 2.3 | 114.7 | 2.3 | 2.4 | 3.4 | 3.6 |
-| direct in patience % | 100 | 77 | 91 | 92 | 91 | 91 |
-| stuck Qs helped % | 18 | 16 | 19 | 20 | 23 | 23 |
-| args moderated in time | 3.0 | 3.0 | 3.0 | 3.0 | 3.0 | 3.0 |
-| args never moderated | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| joins welcomed | 6.0 | 6.0 | 6.0 | 6.0 | 6.0 | 6.0 |
-| bot posts / 100 msgs | 99.7 | 3.9 | 4.1 | 4.2 | 4.0 | 4.0 |
-| posts engaged % | 17 | 54 | 82 | 83 | 86 | 86 |
-| unwanted posts % | 84 | 27 | 5 | 5 | 4 | 4 |
-| own-initiative posts engaged | 0.0 | 0.0 | 14.7 | 15.3 | 12.3 | 12.3 |
-| thoughts kept silent % | - | - | 66 | 67 | 67 | 67 |
-| research tokens | - | - | 13200 | 13000 | 169200 | 169800 |
-| memory callbacks | 0.0 | 0.0 | 56.3 | 58.3 | 56.3 | 56.3 |
-| enjoyment index | -63.22 | 0.42 | 1.60 | 1.65 | 1.64 | 1.64 |
-| annoyance / member | 72.85 | 0.61 | 0.07 | 0.07 | 0.06 | 0.06 |
+| GPU busy % | 7.9 ±0.8 | 1.1 ±0.1 | 2.5 ±0.2 | 2.6 ±0.2 | 13.5 ±2.0 | 13.5 ±2.0 |
+| GPU s / 1k msgs | 1209 ±14 | 199 ±6 | 447 ±14 | 456 ±12 | 2345 ±187 | 2351 ±185 |
+| requests / 1k | 997 ±0 | 225 ±6 | 306 ±5 | 305 ±6 | 440 ±16 | 440 ±17 |
+| bg GPU % | 0 ±0 | 0 ±0 | 76 ±1 | 76 ±1 | 95 ±1 | 96 ±1 |
+| interactive TTFT p95 s | 1.2 ±0.3 | 2.3 ±0.2 | 0.5 ±0.0 | 0.5 ±0.0 | 0.5 ±0.0 | 1.0 ±0.4 |
+| direct p50 s | 1.9 ±0.0 | 90.0 ±4.4 | 2.0 ±0.0 | 2.0 ±0.0 | 2.0 ±0.0 | 2.1 ±0.1 |
+| direct p95 s | 2.3 ±0.1 | 114.3 ±2.8 | 2.3 ±0.1 | 2.3 ±0.1 | 4.4 ±1.0 | 6.3 ±1.9 |
+| direct questions in patience % | 100 ±0 | 76 ±7 | 91 ±4 | 91 ±4 | 91 ±4 | 92 ±3 |
+| casual mentions answered quickly | 8.0 ±1.5 | 7.9 ±1.5 | 4.5 ±1.5 | 4.6 ±1.5 | 4.1 ±1.3 | 4.1 ±1.3 |
+| stuck Qs helped % | 14 ±2 | 20 ±4 | 21 ±3 | 20 ±3 | 21 ±2 | 20 ±2 |
+| args moderated in time | 3.0 ±0.0 | 2.9 ±0.2 | 2.9 ±0.2 | 3.0 ±0.0 | 3.0 ±0.0 | 3.0 ±0.0 |
+| args never moderated | 0.0 ±0.0 | 0.1 ±0.2 | 0.1 ±0.2 | 0.0 ±0.0 | 0.0 ±0.0 | 0.0 ±0.0 |
+| joins welcomed | 6.0 ±0.0 | 6.0 ±0.0 | 6.0 ±0.0 | 6.0 ±0.0 | 6.0 ±0.0 | 6.0 ±0.0 |
+| bot posts / 100 msgs | 99.7 ±0.0 | 4.2 ±0.3 | 4.3 ±0.4 | 4.4 ±0.4 | 4.2 ±0.4 | 4.2 ±0.4 |
+| posts engaged % | 16 ±1 | 57 ±3 | 80 ±4 | 79 ±3 | 79 ±5 | 77 ±5 |
+| unwanted posts % | 84 ±1 | 21 ±3 | 8 ±2 | 7 ±2 | 9 ±2 | 9 ±2 |
+| own-initiative posts engaged | 0.0 ±0.0 | 0.0 ±0.0 | 12.6 ±2.2 | 13.1 ±2.0 | 10.3 ±1.2 | 9.7 ±1.5 |
+| thoughts kept silent % | - | - | 65 ±3 | 66 ±2 | 66 ±3 | 66 ±3 |
+| research tokens | - | - | 12840 ±1139 | 12840 ±1069 | 162360 ±26972 | 161880 ±27069 |
+| research rounds later shared + engaged % | - | - | 69 ±8 | 73 ±5 | 67 ±9 | 64 ±12 |
+| unprompted posts / hour (talk budget) | - | - | 3.9 ±0.3 | 3.8 ±0.3 | 3.7 ±0.3 | 3.6 ±0.3 |
+| autonomous GPU % of wall time (compute budget) | - | - | 1.4 ±0.1 | 1.4 ±0.1 | 12.3 ±1.9 | 12.3 ±1.9 |
+| memory callbacks | 0.0 ±0.0 | 0.0 ±0.0 | 51.9 ±4.9 | 53.1 ±5.3 | 50.0 ±5.3 | 49.5 ±5.5 |
+| enjoyment index | -60.40 ±7.11 | 0.70 ±0.12 | 1.55 ±0.16 | 1.55 ±0.15 | 1.49 ±0.20 | 1.42 ±0.18 |
+| annoyance / member | 69.42 ±7.87 | 0.42 ±0.10 | 0.10 ±0.03 | 0.09 ±0.03 | 0.11 ±0.03 | 0.12 ±0.03 |
 
-### Load 4x (~6809 human messages per evening, mean of seeds 1,2,3)
-
-| metric | chatbot | observer | entity | entity-fifo | entity-busy | entity-busy-fifo |
-|---|---|---|---|---|---|---|
-| GPU busy % | 36.7 | 3.4 | 5.4 | 5.8 | 48.3 | 50.5 |
-| GPU s / 1k msgs | 1477 | 159 | 251 | 269 | 2221 | 2324 |
-| requests / 1k | 997 | 158 | 238 | 237 | 410 | 400 |
-| bg GPU % | 0 | 0 | 73 | 73 | 97 | 96 |
-| interactive TTFT p95 s | 510.6 | 5.1 | 0.5 | 0.6 | 0.6 | 19.5 |
-| direct p50 s | 2.5 | 83.3 | 2.1 | 2.1 | 2.2 | 3.2 |
-| direct p95 s | 428.7 | 116.0 | 2.6 | 2.7 | 6.2 | 38.8 |
-| direct in patience % | 80 | 76 | 92 | 92 | 92 | 91 |
-| stuck Qs helped % | 19 | 6 | 10 | 10 | 10 | 10 |
-| args moderated in time | 10.3 | 11.3 | 12.0 | 12.0 | 12.0 | 12.0 |
-| args never moderated | 0.0 | 0.3 | 0.0 | 0.0 | 0.0 | 0.0 |
-| joins welcomed | 22.0 | 23.7 | 24.0 | 24.0 | 24.0 | 24.0 |
-| bot posts / 100 msgs | 99.7 | 3.0 | 2.6 | 2.6 | 2.6 | 2.6 |
-| posts engaged % | 15 | 60 | 81 | 83 | 82 | 81 |
-| unwanted posts % | 90 | 21 | 6 | 6 | 6 | 5 |
-| own-initiative posts engaged | 0.0 | 0.0 | 7.0 | 7.0 | 6.3 | 5.7 |
-| thoughts kept silent % | - | - | 75 | 75 | 75 | 76 |
-| research tokens | - | - | 14600 | 14400 | 701400 | 675200 |
-| memory callbacks | 0.0 | 0.0 | 122.0 | 123.7 | 122.7 | 119.7 |
-| enjoyment index | -174.75 | 1.18 | 2.47 | 2.54 | 2.48 | 2.43 |
-| annoyance / member | 195.02 | 1.01 | 0.15 | 0.14 | 0.15 | 0.11 |
-
-### Load 8x (~13023 human messages per evening, mean of seeds 1,2,3)
+### Load 4x (~6508 human messages per evening, mean ±95% CI over seeds 1-10)
 
 | metric | chatbot | observer | entity | entity-fifo | entity-busy | entity-busy-fifo |
 |---|---|---|---|---|---|---|
-| GPU busy % | 78.0 | 5.7 | 7.8 | 8.5 | 69.8 | 72.7 |
-| GPU s / 1k msgs | 1724 | 136 | 184 | 202 | 1661 | 1729 |
-| requests / 1k | 997 | 110 | 214 | 214 | 355 | 314 |
-| bg GPU % | 0 | 0 | 73 | 73 | 97 | 94 |
-| interactive TTFT p95 s | 6781.2 | 8.0 | 0.6 | 0.6 | 0.6 | 48.3 |
-| direct p50 s | 196.2 | 82.3 | 2.1 | 2.1 | 2.3 | 9.6 |
-| direct p95 s | 6565.5 | 119.5 | 2.6 | 2.7 | 6.6 | 59.3 |
-| direct in patience % | 43 | 74 | 90 | 90 | 91 | 89 |
-| stuck Qs helped % | 15 | 3 | 4 | 3 | 4 | 3 |
-| args moderated in time | 9.0 | 23.3 | 23.3 | 23.3 | 24.0 | 23.7 |
-| args never moderated | 4.0 | 0.3 | 0.7 | 0.7 | 0.0 | 0.3 |
-| joins welcomed | 20.7 | 47.7 | 47.3 | 48.0 | 47.7 | 47.7 |
-| bot posts / 100 msgs | 83.2 | 2.5 | 2.1 | 2.2 | 2.2 | 2.2 |
-| posts engaged % | 11 | 61 | 81 | 81 | 82 | 82 |
-| unwanted posts % | 94 | 19 | 7 | 7 | 6 | 6 |
-| own-initiative posts engaged | 0.0 | 0.0 | 1.3 | 2.3 | 2.3 | 2.3 |
-| thoughts kept silent % | - | - | 83 | 82 | 83 | 85 |
-| research tokens | - | - | 12800 | 12400 | 1098800 | 896800 |
-| memory callbacks | 0.0 | 0.0 | 180.0 | 182.0 | 181.3 | 179.0 |
-| enjoyment index | -126.34 | 1.33 | 2.57 | 2.65 | 2.66 | 2.63 |
-| annoyance / member | 141.57 | 1.21 | 0.30 | 0.30 | 0.26 | 0.31 |
+| GPU busy % | 30.4 ±2.2 | 3.3 ±0.1 | 5.2 ±0.2 | 5.8 ±0.2 | 47.0 ±2.6 | 48.1 ±2.6 |
+| GPU s / 1k msgs | 1266 ±62 | 162 ±3 | 252 ±7 | 279 ±8 | 2267 ±80 | 2320 ±69 |
+| requests / 1k | 997 ±0 | 165 ±4 | 241 ±2 | 242 ±2 | 415 ±9 | 402 ±8 |
+| bg GPU % | 0 ±0 | 0 ±0 | 72 ±1 | 74 ±0 | 97 ±0 | 96 ±0 |
+| interactive TTFT p95 s | 155.0 ±121.2 | 4.9 ±0.2 | 0.5 ±0.0 | 0.6 ±0.0 | 0.5 ±0.0 | 21.6 ±5.1 |
+| direct p50 s | 2.2 ±0.0 | 84.2 ±2.1 | 2.1 ±0.0 | 2.1 ±0.0 | 2.2 ±0.0 | 3.1 ±0.3 |
+| direct p95 s | 136.7 ±93.2 | 116.7 ±2.2 | 2.4 ±0.1 | 2.6 ±0.1 | 6.4 ±0.2 | 29.5 ±7.4 |
+| direct questions in patience % | 94 ±4 | 76 ±5 | 92 ±1 | 92 ±1 | 92 ±2 | 93 ±2 |
+| casual mentions answered quickly | 33.8 ±2.8 | 34.9 ±3.1 | 18.7 ±3.0 | 18.5 ±2.6 | 18.8 ±3.1 | 18.4 ±2.9 |
+| stuck Qs helped % | 15 ±4 | 8 ±1 | 10 ±1 | 10 ±1 | 10 ±1 | 9 ±1 |
+| args moderated in time | 11.7 ±0.3 | 11.8 ±0.3 | 12.0 ±0.0 | 12.0 ±0.0 | 11.8 ±0.3 | 11.9 ±0.2 |
+| args never moderated | 0.0 ±0.0 | 0.2 ±0.3 | 0.0 ±0.0 | 0.0 ±0.0 | 0.2 ±0.3 | 0.1 ±0.2 |
+| joins welcomed | 23.7 ±0.6 | 23.9 ±0.2 | 23.7 ±0.4 | 23.8 ±0.3 | 23.7 ±0.4 | 23.6 ±0.5 |
+| bot posts / 100 msgs | 99.7 ±0.0 | 3.6 ±0.2 | 2.9 ±0.2 | 2.9 ±0.2 | 2.9 ±0.2 | 2.9 ±0.2 |
+| posts engaged % | 16 ±0 | 56 ±3 | 80 ±1 | 79 ±1 | 81 ±1 | 79 ±2 |
+| unwanted posts % | 90 ±0 | 18 ±2 | 5 ±1 | 5 ±1 | 5 ±1 | 5 ±1 |
+| own-initiative posts engaged | 0.0 ±0.0 | 0.0 ±0.0 | 6.7 ±1.8 | 7.3 ±1.6 | 7.5 ±1.2 | 8.0 ±1.2 |
+| thoughts kept silent % | - | - | 75 ±2 | 74 ±2 | 75 ±2 | 74 ±2 |
+| research tokens | - | - | 15360 ±683 | 15300 ±827 | 674760 ±45625 | 635340 ±38035 |
+| research rounds later shared + engaged % | - | - | 45 ±8 | 46 ±7 | 41 ±7 | 43 ±9 |
+| unprompted posts / hour (talk budget) | - | - | 4.5 ±0.2 | 4.6 ±0.2 | 4.4 ±0.1 | 4.3 ±0.2 |
+| autonomous GPU % of wall time (compute budget) | - | - | 1.7 ±0.1 | 1.8 ±0.1 | 43.5 ±2.6 | 39.7 ±2.1 |
+| memory callbacks | 0.0 ±0.0 | 0.0 ±0.0 | 115.6 ±4.3 | 115.7 ±3.8 | 116.1 ±5.7 | 116.0 ±6.1 |
+| enjoyment index | -182.34 ±10.41 | 1.34 ±0.23 | 2.57 ±0.12 | 2.53 ±0.12 | 2.63 ±0.11 | 2.55 ±0.12 |
+| annoyance / member | 203.34 ±11.19 | 1.04 ±0.12 | 0.13 ±0.02 | 0.14 ±0.03 | 0.14 ±0.04 | 0.15 ±0.02 |
+
+### Load 8x (~12778 human messages per evening, mean ±95% CI over seeds 1-10)
+
+| metric | chatbot | observer | entity | entity-fifo | entity-busy | entity-busy-fifo |
+|---|---|---|---|---|---|---|
+| GPU busy % | 76.4 ±2.3 | 5.7 ±0.1 | 7.7 ±0.2 | 8.5 ±0.2 | 68.7 ±1.6 | 71.8 ±1.5 |
+| GPU s / 1k msgs | 1727 ±47 | 139 ±2 | 187 ±2 | 207 ±4 | 1667 ±44 | 1742 ±42 |
+| requests / 1k | 996 ±0 | 116 ±3 | 215 ±1 | 216 ±1 | 356 ±5 | 312 ±5 |
+| bg GPU % | 0 ±0 | 0 ±0 | 71 ±1 | 72 ±1 | 97 ±0 | 95 ±0 |
+| interactive TTFT p95 s | 6526.0 ±563.0 | 7.8 ±0.3 | 0.6 ±0.0 | 0.6 ±0.0 | 0.6 ±0.0 | 49.5 ±2.2 |
+| direct p50 s | 182.9 ±124.1 | 84.5 ±2.1 | 2.1 ±0.0 | 2.1 ±0.0 | 2.4 ±0.1 | 11.3 ±1.6 |
+| direct p95 s | 6318.5 ±521.0 | 121.6 ±1.3 | 2.6 ±0.0 | 2.7 ±0.1 | 6.6 ±0.0 | 57.8 ±2.9 |
+| direct questions in patience % | 43 ±3 | 73 ±4 | 93 ±1 | 93 ±1 | 93 ±1 | 90 ±1 |
+| casual mentions answered quickly | 20.3 ±3.4 | 70.2 ±6.2 | 38.5 ±5.3 | 38.9 ±5.3 | 39.2 ±4.8 | 39.9 ±6.4 |
+| stuck Qs helped % | 17 ±2 | 3 ±1 | 4 ±1 | 5 ±0 | 5 ±1 | 4 ±0 |
+| args moderated in time | 7.5 ±1.6 | 22.7 ±0.7 | 23.2 ±0.4 | 23.3 ±0.4 | 23.4 ±0.3 | 23.9 ±0.2 |
+| args never moderated | 2.2 ±1.7 | 1.2 ±0.7 | 0.8 ±0.4 | 0.7 ±0.4 | 0.6 ±0.3 | 0.1 ±0.2 |
+| joins welcomed | 21.2 ±1.7 | 47.6 ±0.5 | 47.7 ±0.4 | 47.5 ±0.4 | 47.8 ±0.4 | 47.8 ±0.3 |
+| bot posts / 100 msgs | 83.3 ±1.8 | 3.1 ±0.1 | 2.6 ±0.1 | 2.6 ±0.1 | 2.6 ±0.1 | 2.6 ±0.1 |
+| posts engaged % | 11 ±0 | 57 ±2 | 79 ±1 | 80 ±2 | 79 ±1 | 79 ±2 |
+| unwanted posts % | 93 ±0 | 15 ±1 | 5 ±1 | 4 ±0 | 5 ±1 | 4 ±1 |
+| own-initiative posts engaged | 0.0 ±0.0 | 0.0 ±0.0 | 2.3 ±1.1 | 2.4 ±1.1 | 2.4 ±0.8 | 3.1 ±1.1 |
+| thoughts kept silent % | - | - | 81 ±2 | 82 ±2 | 81 ±2 | 82 ±2 |
+| research tokens | - | - | 12300 ±685 | 12420 ±680 | 1074780 ±29320 | 857220 ±25306 |
+| research rounds later shared + engaged % | - | - | 14 ±6 | 14 ±6 | 11 ±4 | 14 ±5 |
+| unprompted posts / hour (talk budget) | - | - | 3.5 ±0.3 | 3.4 ±0.3 | 3.6 ±0.2 | 3.3 ±0.2 |
+| autonomous GPU % of wall time (compute budget) | - | - | 1.4 ±0.1 | 1.5 ±0.1 | 62.1 ±1.5 | 45.0 ±1.4 |
+| memory callbacks | 0.0 ±0.0 | 0.0 ±0.0 | 188.2 ±7.8 | 194.7 ±9.1 | 191.9 ±9.3 | 184.7 ±6.7 |
+| enjoyment index | -120.25 ±4.43 | 1.77 ±0.11 | 3.02 ±0.10 | 3.15 ±0.13 | 3.10 ±0.13 | 3.06 ±0.10 |
+| annoyance / member | 135.00 ±4.76 | 1.14 ±0.07 | 0.26 ±0.03 | 0.19 ±0.02 | 0.22 ±0.05 | 0.20 ±0.05 |

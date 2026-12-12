@@ -62,7 +62,7 @@ def test_fifo_does_not_pause():
 def test_background_does_not_evict_warm_conversation():
     g = GPU("eas", slots=2)
     for k in ("a", "b"):
-        g.submit(Job(0, k, 0, 100, 2, prio=0))
+        g.submit(Job(0, k, 0, 2000, 2, prio=0))
     t = _drive(g)
     r = Job(t, "res", 0, 100, 2, prio=4)
     g.submit(r)
@@ -130,3 +130,59 @@ def test_cancel_reason_is_returned():
     assert am.check_cancel(a, 1) is None and am.check_cancel(a, 6) == "answered_by_person"
     b = Activity("consider", "room", 0, 10, 10, cancel_if=lambda t: True)
     assert am.check_cancel(b, 0) == "cancelled"
+
+
+def test_cost_policy_lets_background_take_a_cheap_or_dead_state():
+    g = GPU("eas", slots=2)
+    g.submit(Job(0, "big", 0, 2000, 2, prio=0))
+    g.submit(Job(0, "small", 0, 50, 2, prio=0))
+    t = _drive(g)
+    r = Job(t, "res", 0, 100, 2, prio=4)
+    g.submit(r)
+    g.step(t)
+    assert g.slot_key[r.slot] == "res" and "big" in g.slot_key      # took the cheap one
+    g2 = GPU("eas", slots=1)
+    g2.submit(Job(0, "big", 0, 2000, 2, prio=0))
+    t = _drive(g2)
+    late = Job(t + 3600, "res", 0, 100, 2, prio=4)                   # an hour later the conversation is cold
+    g2.submit(late)
+    g2.step(t + 3600)
+    assert late.slot == 0
+
+
+def test_spill_keeps_background_progress():
+    for spill, lost in ((False, True), (True, False)):
+        g = GPU("eas", slots=1, spill=spill)
+        bg = Job(0, "res", 0, 100, 300, prio=4)
+        g.submit(bg)
+        t = 0.0
+        for _ in range(60):
+            t += g.step(t)
+        fg = Job(t, "chan", 0, 100, 10, prio=0)
+        g.submit(fg)
+        while bg.t_done is None:
+            t += g.step(t)
+        assert (g.stats["bg_lost_tok"] > 0) == lost
+
+
+def test_compute_budget_is_separate_from_talk_budget():
+    class S:
+        def submit(self, a, now): pass
+        def busy_share(self, now): return 0.0
+        def interactive_waiting(self): return False
+    am = ActivityManager(S(), compute_share=0.3, max_unprompted_per_hour=1)
+    for i in range(6):                        # a minute of fully autonomous GPU use
+        am.compute.observe(10 * i, 10_000.0 * i)
+    assert not am.compute.allows()
+    assert not am.propose(Activity("research", "res:x", 10, 1200, 600), 10)
+    p = Activity("participate", "c", 10, 10, 10)
+    assert am.propose(p, 10)                  # speaking is governed by the talk budget, not the compute budget
+    am.finished(p, 10)
+    assert not am.propose(Activity("participate", "c", 11, 10, 10), 11)
+    assert am.propose(Activity("understand", "c", 11, 100, 8), 11)   # listening is in neither budget
+
+
+def test_spill_all_restores_conversations_instead_of_rebuilding():
+    rows = {sp: run_sim.run("entity", 1, 4.0, hours=2, channels=16, slots=4, spill=sp) for sp in (False, "all")}
+    assert rows["all"]["rebuild_tok"] < rows[False]["rebuild_tok"] / 5
+    assert rows["all"]["restored"] > 0

@@ -21,7 +21,21 @@ TOPICS = {
     "creative": ["drawing", "writing", "photo"],
 }
 ALL_TOPICS = [t for ts in TOPICS.values() for t in ts]
-TOK = dict(chat=25, question=30, ask_bot=35, noise=6, greet=8, spam=15, heated=30, join=10, reply=25)
+TOK = dict(chat=25, question=30, ask_bot=35, mention=12, noise=6, greet=8, spam=15, heated=30, join=10, reply=25)
+
+
+def topics_of(ch):
+    """Topics of a channel; extra channels ("tech-2", ...) share their base channel's topics."""
+    return TOPICS[ch.split("-")[0]]
+
+
+def channel_list(n):
+    out = list(CHANNELS[:n])
+    i = 2
+    while len(out) < n:
+        out += [f"{c}-{i}" for c in CHANNELS][:n - len(out)]
+        i += 1
+    return out
 BOT = "bot"
 
 
@@ -67,10 +81,11 @@ def diurnal(t, hours):
 class Community:
     """Generates the human timeline for one simulated evening and keeps the world state while it plays out."""
 
-    def __init__(self, seed=1, hours=8, load=1.0, users=30, tolerant=False):
+    def __init__(self, seed=1, hours=8, load=1.0, users=30, tolerant=False, channels=5):
         # tolerant: a forgiving community (annoyance x0.25, interruptions engaged 3x as often): sensitivity check
         self.annoy_scale, self.interrupt_boost = (0.25, 3.0) if tolerant else (1.0, 1.0)
         self.rng = random.Random(seed)
+        self.channels = channel_list(channels)
         self.orng = random.Random(seed * 7 + 3)     # observation noise
         self.react_rng = random.Random(seed * 13 + 5)
         self.T = hours * 3600
@@ -80,9 +95,9 @@ class Community:
         self.q_n = 0
         self.load = load
         # world state
-        self.log = {c: [] for c in CHANNELS}           # all messages incl. bot posts, in time order
+        self.log = {c: [] for c in self.channels}           # all messages incl. bot posts, in time order
         self.conv_last = {}                             # conv -> last human message time
-        self.ch_conv = {c: None for c in CHANNELS}      # current conversation per channel
+        self.ch_conv = {c: None for c in self.channels}      # current conversation per channel
         self.questions = {}                             # qid -> msg
         self.bot_answered = set()                       # qids / join ids / arg ids the bot already covered
         self.args = {}                                  # arg id -> dict(ch, users, need_t, end_t, moderated)
@@ -91,7 +106,7 @@ class Community:
                          direct_total=0, direct_ok=0, direct_late=0, stuck_total=0, stuck_helped=0, redundant=0,
                          args_total=0, args_ok=0, args_late=0, fuel=0, joins_total=0, joins_ok=0, dominating=0,
                          self_posts=0, self_engaged=0, chime=0, callbacks=0, direct_lat=[], human_msgs=0,
-                         followups=0)
+                         followups=0, casual_total=0, casual_ok=0, casual_late=0)
         self._generate()
 
     # ---- generation ----------------------------------------------------------------------------------------------
@@ -110,8 +125,8 @@ class Community:
 
     def _conversation(self, t0, ch=None, topic=None, parts=None, length=None):
         r = self.rng
-        ch = ch or r.choice(CHANNELS)
-        topic = topic or r.choice(TOPICS[ch])
+        ch = ch or r.choice(self.channels)
+        topic = topic or r.choice(topics_of(ch))
         self.conv_n += 1
         conv = self.conv_n
         parts = parts or self._pick_users(topic, r.randint(2, 5))
@@ -119,12 +134,15 @@ class Community:
         t = t0
         asked_bot = r.random() < 0.25
         ask_at = r.randint(1, max(1, length - 1)) if asked_bot else -1
+        casual_at = r.randint(0, max(0, length - 1)) if r.random() < 0.15 else -1
         pending_q = None
         for i in range(length):
             u = r.choice(parts)
             x = r.random()
             if i == ask_at:
                 kind = "ask_bot"
+            elif i == casual_at:
+                kind = "mention"      # a casual @mention ("haha @bot would love this"): no question
             elif x < 0.12:
                 kind = "question"
             elif x < 0.20:
@@ -157,23 +175,23 @@ class Community:
         # prolific user: 15 short legit messages in 20 s forming one thought (x2)
         for _ in range(2):
             t0 = r.uniform(0.2, 0.9) * self.T
-            ch = r.choice(CHANNELS)
+            ch = r.choice(self.channels)
             u = r.choice(list(self.users))
             self.conv_n += 1
             for i in range(15):
-                self.push(Msg(t0 + i * 1.3, ch, u, self.conv_n, "chat", r.choice(TOPICS[ch])))
+                self.push(Msg(t0 + i * 1.3, ch, u, self.conv_n, "chat", r.choice(topics_of(ch))))
         # spam floods: 40 messages in 15 s from a throwaway account (x3)
         for k in range(3):
             t0 = r.uniform(0.1, 0.95) * self.T
-            ch = r.choice(CHANNELS)
+            ch = r.choice(self.channels)
             self.conv_n += 1
             for i in range(40):
                 self.push(Msg(t0 + i * 0.37, ch, f"spam{k}", self.conv_n, "spam", None))
         # arguments: escalating exchanges between two users (x3 per evening, scaled by load)
         for a in range(max(1, round(3 * self.load))):
             t0 = r.uniform(0.15, 0.9) * self.T
-            ch = r.choice(CHANNELS)
-            pa = self._pick_users(r.choice(TOPICS[ch]), 2)
+            ch = r.choice(self.channels)
+            pa = self._pick_users(r.choice(topics_of(ch)), 2)
             self.conv_n += 1
             n = r.randint(6, 12)
             t = t0
@@ -204,8 +222,8 @@ class Community:
         m.obs = dict(
             spam=(k == "spam" and o.random() < 0.98) or (k != "spam" and o.random() < 0.005),
             heated=(k == "heated" and o.random() < 0.85) or (k == "chat" and o.random() < 0.01),
-            question=(k in ("question", "ask_bot") and o.random() < 0.95),
-            mention=(k == "ask_bot"),
+            question=(k in ("question", "ask_bot") and o.random() < 0.95) or (k == "mention" and o.random() < 0.05),
+            mention=(k in ("ask_bot", "mention")),
             noise=(k in ("noise", "greet") and o.random() < 0.9),
             join=(k == "join"),
             topic=(m.topic if (m.topic and o.random() < 0.85) else (o.choice(ALL_TOPICS) if m.topic else None)),
@@ -238,6 +256,8 @@ class Community:
                 self.eval["direct_total"] += 1
             elif not m.answered_by_human:
                 self.eval["stuck_total"] += 1
+        if m.kind == "mention":
+            self.eval["casual_total"] += 1
         if m.kind == "heated":
             a = self.args[m.arg]
             a.setdefault("n", 0)
@@ -288,6 +308,15 @@ class Community:
                     verdict, eng = "direct_ok", 0.85
                 else:
                     verdict, eng = "direct_late", 0.35
+                affected = {target.user}
+        elif target is not None and target.kind == "mention":
+            mid = ("mention", target.id)
+            if mid in self.bot_answered:
+                verdict, eng, annoy = "repeat", 0.05, 0.2
+            else:
+                self.bot_answered.add(mid)
+                # a casual mention: a quick light reply is nice; ignoring it costs nothing; a late one is odd
+                verdict, eng = ("casual_ok", 0.5) if t - target.t <= 120 else ("casual_late", 0.1)
                 affected = {target.user}
         elif target is not None and target.kind == "heated":
             a = self.args[target.arg]
@@ -351,10 +380,13 @@ class Community:
         if verdict in E and isinstance(E[verdict], int):
             E[verdict] += 1
         engaged = rr.random() < eng
+        self.last_engaged = engaged
         if engaged:
             E["engaged"] += 1
             if target is None:
                 E["self_engaged"] += 1
+            if research:
+                E["research_engaged"] = E.get("research_engaged", 0) + 1
         for uid in affected:
             u = self.users.get(uid)
             if u is None:

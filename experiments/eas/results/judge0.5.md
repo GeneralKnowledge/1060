@@ -1,52 +1,60 @@
 
-### Load 1x (~1790 human messages per evening, mean of seeds 1,2,3)
+### Load 1x (~1733 human messages per evening, mean ±95% CI over seeds 1-10)
 
 | metric | entity |
 |---|---|
-| GPU busy % | 2.7 |
-| GPU s / 1k msgs | 457 |
-| requests / 1k | 307 |
-| bg GPU % | 78 |
-| interactive TTFT p95 s | 0.5 |
-| direct p50 s | 2.0 |
-| direct p95 s | 2.3 |
-| direct in patience % | 92 |
-| stuck Qs helped % | 12 |
-| args moderated in time | 3.0 |
-| args never moderated | 0.0 |
-| joins welcomed | 6.0 |
-| bot posts / 100 msgs | 3.7 |
-| posts engaged % | 86 |
-| unwanted posts % | 4 |
-| own-initiative posts engaged | 11.3 |
-| thoughts kept silent % | 82 |
-| research tokens | 12800 |
-| memory callbacks | 50.7 |
-| enjoyment index | 1.54 |
-| annoyance / member | 0.04 |
+| GPU busy % | 2.4 ±0.2 |
+| GPU s / 1k msgs | 428 ±16 |
+| requests / 1k | 303 ±6 |
+| bg GPU % | 77 ±1 |
+| interactive TTFT p95 s | 0.5 ±0.0 |
+| direct p50 s | 2.0 ±0.0 |
+| direct p95 s | 2.6 ±0.4 |
+| direct questions in patience % | 92 ±3 |
+| casual mentions answered quickly | 3.7 ±1.0 |
+| stuck Qs helped % | 14 ±3 |
+| args moderated in time | 3.0 ±0.0 |
+| args never moderated | 0.0 ±0.0 |
+| joins welcomed | 6.0 ±0.0 |
+| bot posts / 100 msgs | 3.8 ±0.3 |
+| posts engaged % | 80 ±3 |
+| unwanted posts % | 5 ±1 |
+| own-initiative posts engaged | 9.9 ±1.7 |
+| thoughts kept silent % | 81 ±2 |
+| research tokens | 12120 ±1400 |
+| research rounds later shared + engaged % | 59 ±7 |
+| unprompted posts / hour (talk budget) | 2.8 ±0.3 |
+| autonomous GPU % of wall time (compute budget) | 1.3 ±0.1 |
+| memory callbacks | 45.8 ±4.3 |
+| enjoyment index | 1.37 ±0.13 |
+| annoyance / member | 0.06 ±0.02 |
 
-### Load 4x (~6643 human messages per evening, mean of seeds 1,2,3)
+### Load 4x (~6334 human messages per evening, mean ±95% CI over seeds 1-10)
 
 | metric | entity |
 |---|---|
-| GPU busy % | 5.3 |
-| GPU s / 1k msgs | 245 |
-| requests / 1k | 236 |
-| bg GPU % | 74 |
-| interactive TTFT p95 s | 0.5 |
-| direct p50 s | 2.1 |
-| direct p95 s | 2.6 |
-| direct in patience % | 92 |
-| stuck Qs helped % | 7 |
-| args moderated in time | 12.0 |
-| args never moderated | 0.0 |
-| joins welcomed | 24.0 |
-| bot posts / 100 msgs | 2.4 |
-| posts engaged % | 82 |
-| unwanted posts % | 4 |
-| own-initiative posts engaged | 4.3 |
-| thoughts kept silent % | 86 |
-| research tokens | 13800 |
-| memory callbacks | 112.3 |
-| enjoyment index | 2.35 |
-| annoyance / member | 0.10 |
+| GPU busy % | 5.0 ±0.1 |
+| GPU s / 1k msgs | 241 ±7 |
+| requests / 1k | 239 ±2 |
+| bg GPU % | 73 ±1 |
+| interactive TTFT p95 s | 0.5 ±0.0 |
+| direct p50 s | 2.1 ±0.0 |
+| direct p95 s | 2.5 ±0.1 |
+| direct questions in patience % | 92 ±2 |
+| casual mentions answered quickly | 18.5 ±2.2 |
+| stuck Qs helped % | 6 ±1 |
+| args moderated in time | 11.9 ±0.2 |
+| args never moderated | 0.1 ±0.2 |
+| joins welcomed | 24.0 ±0.0 |
+| bot posts / 100 msgs | 2.7 ±0.1 |
+| posts engaged % | 80 ±2 |
+| unwanted posts % | 4 ±1 |
+| own-initiative posts engaged | 4.5 ±1.4 |
+| thoughts kept silent % | 86 ±2 |
+| research tokens | 13560 ±400 |
+| research rounds later shared + engaged % | 29 ±8 |
+| unprompted posts / hour (talk budget) | 2.9 ±0.3 |
+| autonomous GPU % of wall time (compute budget) | 1.6 ±0.0 |
+| memory callbacks | 102.2 ±4.9 |
+| enjoyment index | 2.35 ±0.13 |
+| annoyance / member | 0.12 ±0.04 |

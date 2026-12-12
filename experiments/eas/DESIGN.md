@@ -3,6 +3,17 @@
 Thread "Design entity activity scheduling", 2026-12-12. Branch `claude/project-thread-ek8nr5` (on top of the
 scheduler thread's `qzjcry`). Code: `experiments/eas/`. Results: [RESULTS.md](RESULTS.md).
 
+## 0. Socially aware compute scheduling (principles, user 2026-12-12)
+
+Traditional inference schedulers optimise throughput, latency, token budgets and memory. This one also has to serve
+an ongoing social relationship. Its job: maximise useful work subject to responsiveness constraints.
+
+1. Human interaction has priority over autonomous work.
+2. The entity's own commitments survive interruption (pause in place; spill rather than recompute if evicted).
+3. Conversation state is a resource: it is kept when its expected reconstruction cost is high.
+4. Spare capacity is used productively, inside a compute budget.
+5. The entity does not speak merely because it has something to say (thinking and speaking have separate budgets).
+
 ## 1. The separation
 
 | Layer | Decides | Lives in |
@@ -33,10 +44,11 @@ any activity (deadline < 30 s: -0.5, overdue: -1, waiting: up to -1 after 10 min
 
 | Class | Rank | Scheduler priority | Pausable | Output | Example trigger |
 |---|---|---|---|---|---|
-| direct | 0 | interactive | no | post | someone mentions it with a question |
+| direct | 0 | interactive | no | post | someone asks it a direct question (answered with probability 0.95) |
 | moderation | 1 (0 emergency) | interactive | no | post / action | 3+ heated messages between a pair in 3 min |
 | community | 1 | interactive | no | post / action | a member joins; a topic outgrows its room |
 | participate | 1 | interactive | no | post | the judge said yes to a thought |
+| mention | 1 | interactive | no | post | a casual @mention with no question (answered with probability 0.5, short) |
 | consider | 1 | interactive | yes | thought | a question nobody answered for 60 s; a lively topic it likes |
 | understand | 2 | background | yes | memory | 120 new tokens in a channel (continuous, light) |
 | initiative | 2 | background | yes | thought | an agenda item is ready and a channel is quiet with interested people online |
@@ -60,11 +72,19 @@ events (messages, joins, reactions, presence)
    -> on done: thought -> SocialJudge (stage B) -> maybe a 'participate' post activity
 ```
 
-`ActivityManager.propose(activity, now)` accepts or refuses. Refusals are decisions:
-- **Conversational budget**: at most 6 unprompted posts an hour (all channels); per channel a 5-minute cooldown
-  and a soft cap of 20% of recent messages are applied by the judge.
-- **Spare capacity** for opportunistic work: research starts only if the scheduler's busy share (ATEL) is below a
-  threshold and no interactive request waits, and only `appetite` research activities at once.
+`ActivityManager.propose(activity, now)` accepts or refuses. Refusals are decisions. Two separate budgets:
+- **Conversational budget** (`ConversationalBudget`): how often it speaks unprompted (participate / initiative
+  posts): at most 6 an hour; per channel a 5-minute cooldown and a soft cap of 20% of recent messages, applied by
+  the judge. Counts posts, never compute.
+- **Compute budget** (`ComputeBudget`): the share of wall time the GPU may spend on work nobody asked for
+  (research, initiative, consolidation), measured from per-class scheduler telemetry (default 30%; the "hungry"
+  entity 95%). Never counts posts. Listening (understand) and answering people are in neither budget.
+  So it can be computationally busy while socially quiet, or socially active without expensive research.
+- **Spare capacity** for opportunistic work: research also needs the busy share below a threshold, no interactive
+  request waiting, and fewer than `appetite` research activities running.
+
+`cancel_if(now)` returns a reason string or None (the shared-chat resident passes its staleness checks this way);
+`ActivityManager.check_cancel()` is called before a request runs and while it runs, and logs the reason.
 
 The **agenda** (`AgendaItem`: topic, interest, state noticed -> researching -> ready -> shared -> revisit) is the
 entity's continuity between interactions. Interest grows from what it observes, weighted by its own taste (drawn
@@ -98,7 +118,8 @@ shared-chat thread's social decision engine, which replaces it.
 | `rank`, `deadline_ms` | no | order within a priority; HRRN aging can start from rank |
 | `pausable` | no | leave out of passes while interactive work runs; state stays in place |
 | `cancel` | partly: ASTOP per agent | cancel by handle from the client; on the EAS side `cancel_if(now) -> reason | None`, checked by `ActivityManager.check_cancel` before a request runs and while it runs |
-| state-aware admission | no | **new requirement from the simulation**: background work must not evict a warm conversation state (section 5) |
+| state-aware admission | no | **new requirement from the simulation**: price a resident state by its expected rebuild cost; background work may not displace an expensive warm state (section 5) |
+| host-RAM state tier | partly (turn checkpoints, prefix snapshots; host-RAM checkpoints in the 27B harness) | **proposed**: spill an evicted state to host RAM and restore it instead of rebuilding (section 5) |
 
 ## 5. Scheduler rules the simulation supports
 
@@ -109,11 +130,31 @@ Simulated on a pass-level timing model of the 9B agent engine (`gpu_sim.py`: the
    only in prefill was tried: median direct latency 3.9 s vs 2.5 s at 8x load, same research done.
 3. Prefill columns go to the most urgent prefilling request.
 4. An interactive request with no free slot evicts the least valuable background request (it recomputes later).
-5. **State-aware admission**: a background request may only take a slot that is empty, holds a one-shot state
-   (finished research / consolidation), or holds a conversation idle for 10+ minutes; stale duplicate copies of a
-   conversation are released when a newer copy finishes. Without this rule, the "hungry" entity's research evicted
-   channel states and direct answers paid 4K-token rebuilds (interactive TTFT p95 14 s at 4x load; 0.6 s with it).
-   So for the entity, **slots holding warm conversation state are the scarce resource**, not GPU time.
+5. **State-aware admission**: a background request may not displace a conversation state whose expected rebuild
+   cost is high (round 1: "active in the last 10 minutes"; round 2: expected-cost rule, section 5b); stale duplicate
+   copies of a conversation are released when a newer copy finishes. Without this, the "hungry" entity's research
+   evicted channel states and direct answers paid 4K-token rebuilds (interactive TTFT p95 14 s at 4x load; 0.6 s
+   with it). For the entity, **slots holding warm conversation state are the scarce resource**, not GPU time.
+
+### 5b. Conversation state as a resource (round 2)
+
+Every slot is in one of four classes: **active** (a request is running or paused on it), **warm** (idle, but its
+conversation is probably still going), **cold** (probably over: reconstructible at no expected cost), **empty**.
+
+- **Eviction cost** of a state = rebuild tokens x prefill cost x P(alive), with P(alive) = exp(-idle / max(120 s,
+  3 x the conversation's own EWMA gap between uses)). A busy channel stays warm for minutes, a slow one decays faster.
+- **Background admission cost**: a background request may take a slot only if displacing it costs <= 500 ms of
+  expected rebuild (`BG_EVICT_MS`); otherwise it waits. Interactive requests take the slot with the lowest expected
+  cost. Policies compared: `lru` (no protection), `age` (the round-1 10-minute rule), `cost` (this).
+- **When protecting every warm state is impossible** (more live conversations than slots), all three policies
+  thrash: requests rebuild 4K-token histories (~14 s each). No eviction rule fixes that; a cheaper tier does.
+  **Host-RAM spill** (proposed, `spill="all"`): an evicted state worth keeping (~50 MB DeltaNet + conv, plus its
+  K/V, ~19 KB/token at fp16) is copied to host RAM and restored instead of rebuilt; modelled at 20 ms + 2 us/token
+  over PCIe (an assumption to measure). `spill="bg"` does the same only for a running background request, so an
+  evicted research job keeps its progress.
+- Paused requests keep their slot: pausing is free in the model because the engine pre-allocates per-slot state
+  and K/V. On the GPU, memory stays allocated while paused; the real costs to measure are restore time, host RAM
+  (16 x ~110 MB states = ~1.8 GB) and any competing allocation.
 
 ## 6. What the simulation assumes (and does not show)
 

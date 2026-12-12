@@ -1,90 +1,133 @@
 # EAS experiment: chatbot vs batched observer vs persistent entity (simulated Discord community)
 
-`python3 run_sim.py` (stdlib only, ~75 s on one CPU core). Mean of seeds 1-3; one simulated 8-hour evening each.
-Load 1x is a 30-member server (~1.8K human messages per evening); 4x and 8x scale conversations, arguments and joins
-(~6.8K and ~13K messages). GPU = timing model of the 9B agent engine on the GTX 1060 (8 slots), not measurements.
-Quality = hand-set user model (DESIGN.md section 6), not real people. Full tables: `results/*.md`, raw: `results/*.json`.
+`python3 run_sim.py` (stdlib only, a few minutes on one core). **Mean ±95% CI over 10 seeds**, one simulated 8-hour
+evening each. Load 1x is a 30-member server (~1.8K human messages per evening); 4x and 8x scale conversations,
+arguments and joins (~6.5K and ~12.8K). GPU = timing model of the 9B agent engine on the GTX 1060 (8 slots), not
+measurements. Quality = hand-set user model (DESIGN.md section 6), not real people: use it to choose what to test with
+people, not as evidence that they prefer anything. Full tables: `results/*.md`, raw: `results/*.json`.
 
 Behaviours:
 - **chatbot**: answers every human message (one interactive request each), FIFO.
 - **observer**: reads each channel every 2 minutes in one request; answers mentions, welcomes, moderates, helps
   stalled questions half the time, contributes 5% of batches. FIFO.
 - **entity**: CPU intake and observer, activity manager, thinking separated from speaking, background
-  understanding / consolidation / research, conversational budget; EAS scheduling (priority, pausing, state-aware
-  admission). **entity-fifo**: the same entity on today's FIFO scheduler.
-- **entity-busy**: a "hungry mind" that fills spare GPU with its own research (4 at once, starts below 95% busy).
+  understanding / consolidation / research, conversational and compute budgets; EAS scheduling (priority, pausing,
+  cost-based state admission). **entity-fifo**: the same entity on today's FIFO scheduler.
+- **entity-busy**: a "hungry mind" that fills spare GPU with its own research (4 at once, compute budget 95%).
 
-## Headline table (load 1x and 8x)
+## Round 1 headline (now 10 seeds)
 
 | metric | chatbot 1x | observer 1x | entity 1x | chatbot 8x | observer 8x | entity 8x | entity-busy 8x | entity-busy-fifo 8x |
 |---|---|---|---|---|---|---|---|---|
-| GPU busy % | 8.3 | 1.1 | 2.7 | 78.0 | 5.7 | 7.8 | 69.8 | 72.7 |
-| GPU s per 1K messages | 1228 | 200 | 462 | 1724 | 136 | 184 | 1661 | 1729 |
-| inference requests per 1K messages | 997 | 225 | 302 | 997 | 110 | 214 | 355 | 314 |
-| share of GPU on its own background work | 0 | 0 | 77% | 0 | 0 | 73% | 97% | 94% |
-| direct question answer p50 / p95 s | 1.9 / 2.3 | 84 / 115 | 2.0 / 2.3 | 196 / 6566 | 82 / 120 | 2.1 / 2.6 | 2.3 / 6.6 | 9.6 / 59 |
-| interactive TTFT p95 s | 1.2 | 2.6 | 0.5 | 6781 | 8.0 | 0.6 | 0.6 | 48 |
-| direct questions answered within the asker's patience | 100% | 77% | 91% | 43% | 74% | 90% | 91% | 89% |
-| bot posts per 100 human messages | 99.7 | 3.9 | 4.1 | 83 | 2.5 | 2.1 | 2.2 | 2.2 |
-| posts people engaged with | 17% | 54% | 82% | 11% | 61% | 81% | 82% | 82% |
-| unwanted posts (interruptions, stale, spam/noise replies, repeats, fuelling arguments) | 84% | 27% | 5% | 94% | 19% | 7% | 6% | 6% |
-| arguments moderated in time / never | 3 / 0 of 3 | 3 / 0 | 3 / 0 | 9 / 4 of 24 | 23 / 0.3 | 23 / 0.7 | 24 / 0 | 24 / 0.3 |
-| own-initiative posts people engaged with | 0 | 0 | 14.7 | 0 | 0 | 1.3 | 2.3 | 2.3 |
-| thoughts it kept to itself | - | - | 66% | - | - | 83% | 83% | 85% |
-| research tokens (its own agenda) | - | - | 13K | - | - | 13K | 1.10M | 0.90M |
-| enjoyment index (model) | -63 | 0.4 | 1.6 | -126 | 1.3 | 2.6 | 2.7 | 2.6 |
+| GPU busy % | 7.9 | 1.1 | 2.5 | 76.4 | 5.7 | 7.7 | 68.7 | 71.8 |
+| GPU s per 1K messages | 1209 | 199 | 447 | 1727 | 139 | 187 | 1667 | 1742 |
+| direct question answer p50 / p95 s | 1.9 / 2.3 | 90 / 114 | 2.0 / 2.3 | 183 / 6319 | 85 / 122 | 2.1 / 2.6 | 2.4 / 6.6 ±0.0 | 11.3 / 57.8 ±2.9 |
+| interactive TTFT p95 s | 1.2 | 2.3 | 0.5 | 6526 | 7.8 | 0.6 | 0.6 | 49.5 |
+| direct questions answered within patience | 100% | 76% | 91% | 43% | 73% | 93% | 93% | 90% |
+| bot posts per 100 human messages | 99.7 | 4.2 | 4.3 | 83 | 3.1 | 2.6 | 2.6 | 2.6 |
+| posts people engaged with | 16% | 57% | 80% ±4 | 11% | 57% | 79% | 79% | 79% |
+| unwanted posts | 84% | 21% | 8% ±2 | 93% | 15% | 5% | 5% | 4% |
+| thoughts kept to itself | - | - | 65% | - | - | 81% | 81% | 82% |
+| research tokens (own agenda) | - | - | 13K | - | - | 12K | 1.07M ±0.03 | 0.86M ±0.03 |
+| enjoyment index (model) | -60 | 0.7 | 1.55 ±0.16 | -120 | 1.8 | 3.0 | 3.1 | 3.1 |
 
-## Findings
+The round-1 findings hold with 10 seeds and tight intervals: the chatbot collapses under bursts (spam floods, one-person
+bursts) once the server grows; the observer is cheap but answers direct questions after ~90 s; the entity posts as
+rarely as the observer, 80% of its posts are engaged with, and it keeps 65-82% of its thoughts to itself. EAS vs FIFO
+only matters for the hungry entity: direct p95 6.6 s vs 57.8 s at 8x, with **more** research done (1.07M vs 0.86M).
 
-1. **A 30-member server is easy for the 1060.** Even the answer-everything chatbot keeps the GPU 8% busy at 1x.
-   The entity uses 2.7%, and 77% of that is its own background work (understanding, consolidation, research). So
-   on this hardware the question is not "can it keep up" but "what should it do with 90%+ idle GPU".
-2. **Answering everything does not scale, mostly because of bursts.** At 4x the chatbot's direct-answer p95 is 7
-   minutes and at 8x almost 2 hours: spam floods and one-person bursts put dozens of requests in a FIFO queue at
-   once. The entity handles floods on the CPU (governance action, no inference) and groups bursts into one
-   understanding update, so its direct-answer p95 stays 2.6 s at 8x on 8% GPU.
-3. **The batched observer is the cheapest but feels slow**: direct questions wait 84 s median (its batch period),
-   and a quarter of askers give up. Its posts are well received (54-61% engaged) because it speaks rarely.
-4. **Thinking without speaking works as intended in the model**: the entity keeps 66-83% of its thoughts to itself,
-   posts about as rarely as the observer (2-4 per 100 messages), but 82% of its posts are engaged with and 5-7%
-   unwanted (observer 19-27%, chatbot 84-94%).
-5. **EAS scheduling matters exactly when the entity uses spare capacity for itself.** With a modest agenda the GPU is
-   idle and FIFO vs EAS makes no difference (entity vs entity-fifo). With a hungry agenda filling the GPU to 70%:
-   EAS keeps direct answers at p95 6.6 s and interactive TTFT at 0.6 s, against 59 s and 48 s on FIFO, **and** it
-   gets more of its own research done (1.10M vs 0.90M tokens). Pausing background work is free (state stays in
-   place), so people never wait for the entity's own projects.
-6. **Warm conversation state is the scarce resource, not GPU time.** The first EAS version without state-aware
-   admission let research evict channel states; direct answers then paid 4K-token rebuilds (TTFT p95 14 s at 4x).
-   Rule added: background work may not evict a conversation that was active in the last 10 minutes. This is a
-   concrete request for the scheduler's step 3.
-7. **Own initiative depends on quiet moments.** The entity starts ~15 well-received conversations of its own per
-   evening at 1x, falling to ~1-2 at 8x where channels are rarely quiet. Its agenda keeps growing; it waits.
+## Round 2
 
-## Sensitivity checks
+### A. Conversation state as a resource: more live conversations than slots
 
-- **Forgiving community** (annoyance x0.25, interruptions engaged 3x as often; `results/tolerant.md`): at 1x the
-  chatbot's enjoyment index rises from -63 to 1.35 (entity 1.65, observer 1.03). So its very negative score is the
-  annoyance assumption; its collapse under load (finding 2) does not depend on the user model.
-- **Speaking more or less** (judge probabilities x0.25 / 0.5 / 1 / 2 / 4, entity only, 1x; `results/judge*.md`):
-  enjoyment 1.24 / 1.54 / 1.60 / 1.78 / 1.81; posts engaged 89 / 86 / 82 / 80 / 81%; stalled questions helped
-  7 / 12 / 19 / 36 / 35%. Speaking less makes each post better received but helps fewer people; above 2x the hourly
-  budget and the cooldown cap it. In this model a very low participation rate is not better; the budget, not the
-  dice, does most of the work. The live trial should test x1 and x2.
-- **Direct questions**: the entity answers a mention with probability 0.9 (the user's 70-90% "doesn't have to
-  respond" range); each skip counts as an unanswered question here (91% in patience vs the chatbot's 100% at 1x).
-  Whether skipping some mentions reads as personality or as neglect is a question for the live trial.
+16 channels, 4x load, 10 seeds (`results/stress16-*.md`). Policies: `lru` (no protection), `age` (round 1's
+10-minute rule), `cost` (expected rebuild cost x P(alive)), and `cost` + host-RAM spill of evicted states (proposed).
+
+| 8 slots, entity-busy | lru | age (10 min) | cost | cost + spill |
+|---|---|---|---|---|
+| direct answer p50 / p95 s | 6.3 / 21.7 | 2.2 / 18.2 | 2.2 / 17.5 | 2.1 / 3.2 |
+| interactive TTFT p95 s | 14.7 | 14.6 | 14.8 | 0.8 |
+| history tokens rebuilt | 2.73M | 0.95M | 0.80M | 1.3K |
+| research tokens | 404K | 156K | 66K | 69K |
+| background tokens recomputed after eviction | 44K | 0.6K | 1.3K | 0.1K |
+
+With 4 slots (entity-busy): cost alone TTFT p95 20.7 s, direct p95 21.1 s, 1.47M tokens rebuilt; cost + spill
+1.2 s, 3.4 s, 1.7K.
+
+- Pricing state by expected rebuild cost beats age and LRU (fewest rebuilds, best median answer), and it makes
+  background work yield when state is scarce (research 404K -> 66K): useful work is maximised **subject to**
+  responsiveness, not instead of it.
+- **When protecting every warm state is impossible, no eviction rule helps**: all three leave TTFT p95 at ~15-20 s
+  (a 4K-token rebuild). What helps is a cheaper place to keep state: restoring a spilled state from host RAM instead
+  of rebuilding it cuts rebuilt tokens ~600x and brings TTFT p95 back to ~1 s, even with 16 conversations on 4 slots.
+  This rests on an assumed restore cost (20 ms + 2 us/token) and ~1.8 GB of host RAM: the most important thing for
+  the laptop to measure.
+
+### B. Pause / resume survival
+
+One 2000-in / 4000-out background task (~75 s alone) while waves of conversations wake up (`pause_resume.py`,
+`results/pause_resume.md`, 10 seeds).
+
+- **Pausing preserves progress completely**: at 8 slots and 2-4 conversations per wave the task is paused 7-10
+  times and loses nothing; it finishes 1.6-4.4x slower than alone, because people go first.
+- It loses work only when it is **evicted** (no free slot for a person): ~1 eviction, ~2.9K tokens recomputed at
+  4 conversations per wave. Spilling the background state to host RAM removes that loss entirely.
+- Overload (8 conversations per wave = 24 conversations on 8 slots): every policy collapses (FIFO TTFT p50 543 s);
+  EAS + spill-all brings p50 to 6.7 s, p95 75 s. That load is beyond the GPU, but the failure mode is
+  state thrash, not compute.
+
+### C. Two budgets
+
+| entity, 4x | talk budget: unprompted posts / hour | compute budget: autonomous GPU % of wall time |
+|---|---|---|
+| entity | 4.5 ±0.2 | 1.7 ±0.1 |
+| entity-busy | 4.4 ±0.1 | 43.5 ±2.6 |
+
+The hungry entity uses 25x more compute on its own agenda while speaking exactly as often: the two budgets are
+independent in practice, as intended.
+
+### D. Is the research useful?
+
+"Research rounds later shared and engaged with" (a round counts if its topic was later posted about and someone
+engaged): entity 69% at 1x, 45% at 4x, 14% at 8x; the hungry entity 67% / 41% / 11%. So most extra research is
+**not** used: 1.07M research tokens at 8x does not mean 1.07M useful tokens. Quiet moments to share findings
+disappear as the server gets busier. Research quality itself is not modelled (no language).
+
+### E. Direct questions vs casual mentions
+
+Casual @mentions (no question, 15% of conversations) are now separate from direct questions. The entity answers
+direct questions with probability 0.95 and casual mentions with 0.5, briefly (`mention` class). Direct questions
+answered in patience: 91-93%; casual mentions answered quickly: about half of what the chatbot / observer answer,
+with no penalty for the ones it lets pass (an assumption for the live trial to test).
+
+### F. Speaking more or less (judge probabilities x0.25 .. x4, entity, 1x)
+
+| scale | enjoyment | posts engaged | stalled questions helped | posts / 100 msgs |
+|---|---|---|---|---|
+| 0.25 | 1.06 | 79% | 8% | 3.0 |
+| 0.5 | 1.37 | 80% | 14% | 3.8 |
+| 1 | 1.55 | 80% | 21% | 4.3 |
+| 2 | 1.72 | 79% | 30% | 4.8 |
+| 4 | 1.64 | 77% | 31% | 4.8 |
+
+Above 2x, the hourly budget and cooldown cap it. In this model a very low participation rate is not better.
+
+### Sensitivity: a forgiving community
+
+With annoyance x0.25 and interruptions engaged 3x as often (`results/tolerant.md`), the chatbot's enjoyment index at
+1x is 1.32 ±0.74 (entity 1.63, observer 1.07): its very negative score in the main table is the annoyance
+assumption. Its collapse under load does not depend on the user model (4x: -3.6 vs entity 2.7).
 
 ## Limitations
 
-Timing model, not engine measurements; synthetic community; hand-set user model; no generated language; one
-8-hour evening per seed (no multi-day memory effects). The comparison is fair in the sense that all behaviours share
-the community, the GPU model and the scoring; it is not evidence about real people.
+Timing model, not engine measurements; synthetic community; hand-set user model; no generated language (research
+quality, answer quality unmodelled); one evening per seed (no multi-day memory effects); spill costs assumed.
 
-## Next
+## Real-engine replay (ready, needs the laptop)
 
-- Scheduler thread (step 3): `priority`, `class`, `rank`, `deadline_ms`, `pausable`, cancel by handle, background
-  paused during interactive decode, and state-aware admission (finding 6).
-- Shared-chat thread: its intake / observer / social decision engine replace this stand-in; `ActivityManager` is the
-  layer it hands activities to.
-- Laptop check, once step 3 has `priority: background`: replay the 4x "hungry" trace against the real engine
-  (time-compressed, ~10 minutes) and compare direct-answer latency with and without background priority.
+`eas_replay.py` replays a trace (`run_sim.py --trace`, e.g. `traces/hungry-4x-seed1.jsonl`, busiest 10 minutes =
+113 requests: 51 understand, 49 research, 7 direct, ...) against a running serve.py in real time, one message history
+per conversation (so slot reuse behaves as modelled), with the EAS fields in each request. It records TTFT, total
+time and generated tokens per class. serve.py ignores the EAS fields today, so a run now is the FIFO baseline;
+the same command after scheduler step 3 is the comparison, with identical arrivals. Tested in the cloud against
+serve.py with the fake engine (`--agents 4`). Not run on the GPU yet.

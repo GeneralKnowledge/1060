@@ -19,15 +19,18 @@ Two scheduler modes:
   (e) drops jobs whose cancel() turns true before or while they run. This is what step 3 of the scheduler thread
   ("priority": "background", pausing, HRRN) would provide; here it is simulated.
 """
-import heapq
 import itertools
+import math
 
 DEC = {1: 17.5, 2: 20.8, 3: 26.6, 4: 35.8, 5: 38.0, 6: 40.2, 7: 42.6, 8: 45.1}
 PF_ALONE_MS = 3.4      # per prompt token, prefill-only pass
 PF_FUSED_MS = 3.0      # per prompt column added to a decode pass
 PASS_COLS = 16
 PF_CHUNK_ALONE = 64    # prompt tokens per prefill-only pass
-COLD_S = 600.0         # a conversation state idle this long may be evicted by background work
+COLD_S = 600.0         # "age" policy: a conversation state idle this long may be evicted by background work
+BG_EVICT_MS = 500.0    # "cost" policy: background may evict a state whose expected rebuild cost is below this
+SPILL_MS_FIXED = 20.0  # host-RAM spill / restore of a paused background state (~50 MB DeltaNet + conv over PCIe)
+SPILL_MS_PER_TOK = 0.002   # + its K/V (~19 KB per token at fp16 on the 9B)
 INTERACTIVE = 2        # priority values < INTERACTIVE are "interactive"; >= are background
 
 
@@ -84,8 +87,20 @@ class Job:
 
 
 class GPU:
-    def __init__(self, mode="eas", slots=8, pause_bg="decode"):
+    def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_states=32):
         self.mode = mode
+        # evict: which resident state a request may displace. "lru": any idle state (least recently used, one-shot
+        # first); "age": background may not displace a conversation used in the last COLD_S; "cost": expected
+        # rebuild cost = rebuild ms x P(the conversation is still alive), P from its own reuse rhythm.
+        self.evict = evict
+        # spill (proposed host-RAM state tier): True/"bg" = an evicted running background request keeps its progress
+        # in host RAM; "all" = also every evicted conversation state worth keeping (LRU, up to host_states), restored
+        # instead of rebuilt when the conversation returns
+        self.spill = spill
+        self.host = {}                   # key -> tokens of a spilled conversation state (insertion order = LRU)
+        self.host_states = host_states
+        self.key_gap = {}                # key -> EWMA of seconds between uses
+        self.key_last = {}
         # when background decoders are left out of passes: "prefill" = while an interactive job prefills,
         # "decode" = while any interactive job is running (prefill or decode)
         self.pause_bg = pause_bg
@@ -99,7 +114,8 @@ class GPU:
         self.busy_ms = 0.0
         self.passes = 0
         self.stats = dict(rebuild_tok=0, prefill_tok=0, decode_tok=0, evictions=0, cancelled=0, cancel_wasted_ms=0.0,
-                          paused_passes=0, jobs=0)
+                          paused_passes=0, jobs=0, bg_evicted=0, bg_lost_tok=0, spill_ms=0.0,
+                          warm_evicted=0, restored=0, restored_tok=0)
         self.ms_by_kind = {}
 
     # ---- submission / admission -------------------------------------------------------------------------------
@@ -124,6 +140,33 @@ class GPU:
                 self.stats["cancelled"] += 1
                 self.stats["cancel_wasted_ms"] += j.gpu_ms
 
+    # ---- state value --------------------------------------------------------------------------------------------
+    def alive_p(self, s, now):
+        """Probability the conversation in slot s is still going (will be used again soon)."""
+        k = self.slot_key[s]
+        if k is None or self.slot_cost[s] == 0:
+            return 0.0
+        if self.slot_job[s] is not None:
+            return 1.0
+        g = self.key_gap.get(k, 120.0)
+        return math.exp(-(now - self.slot_used[s]) / max(120.0, 3.0 * g))
+
+    def expected_cost_ms(self, s, now):
+        return self.slot_cost[s] * PF_ALONE_MS * self.alive_p(s, now)
+
+    def state_class(self, s, now):
+        if self.slot_job[s] is not None:
+            return "active"
+        if self.slot_key[s] is None or self.slot_cost[s] == 0:
+            return "empty"
+        return "warm" if self.alive_p(s, now) >= 0.2 else "cold"
+
+    def state_census(self, now):
+        c = dict(active=0, warm=0, cold=0, empty=0)
+        for s in range(self.S):
+            c[self.state_class(s, now)] += 1
+        return c
+
     def _pick_slot(self, job, now):
         free = [s for s in range(self.S) if self.slot_job[s] is None]
         if not free:
@@ -131,29 +174,71 @@ class GPU:
         for s in free:
             if self.slot_key[s] == job.key:
                 return s
+        if self.evict == "lru":
+            return min(free, key=lambda s: (self.slot_cost[s] > 0, self.slot_used[s]))
         if self.mode == "eas" and not job.interactive and job.key not in self.slot_key:
             # state-aware admission: background work may not evict a conversation state worth keeping
-            # (a conversation idle for COLD_S is cold: its state may go)
-            free = [s for s in free if self.slot_cost[s] == 0 or self.slot_key[s] is None
-                    or now - self.slot_used[s] > COLD_S]
+            if self.evict == "age":
+                free = [s for s in free if self.slot_cost[s] == 0 or self.slot_key[s] is None
+                        or now - self.slot_used[s] > COLD_S]
+            else:
+                free = [s for s in free if self.expected_cost_ms(s, now) <= BG_EVICT_MS]
             if not free:
                 return None
-        # evict the free slot that is cheapest to lose: smallest rebuild cost, then least recently used
-        return min(free, key=lambda s: (self.slot_cost[s], self.slot_used[s]))
+        if self.evict == "age":
+            return min(free, key=lambda s: (self.slot_cost[s], self.slot_used[s]))
+        return min(free, key=lambda s: (self.expected_cost_ms(s, now), self.slot_used[s]))
 
     def _admit(self, job, s, now):
+        k = job.key
+        if k in self.key_last and now > self.key_last[k]:
+            g = now - self.key_last[k]
+            self.key_gap[k] = 0.7 * self.key_gap.get(k, g) + 0.3 * g
+        self.key_last[k] = now
+        if self.slot_key[s] is not None and self.slot_key[s] != k and self.state_class(s, now) == "warm":
+            self.stats["warm_evicted"] += 1
+        if getattr(job, "spilled", None) is not None:
+            # restore a spilled background request: no recompute, progress kept
+            ms = SPILL_MS_FIXED + SPILL_MS_PER_TOK * job.spilled
+            self.busy_ms += ms
+            self.stats["spill_ms"] += ms
+            job.spilled = None
+            job.pf_left = 0
+            self._spill_out(s, now)
+            if self.slot_key[s] is not None:
+                self.stats["evictions"] += 1
+            self.slot_key[s] = k
+            self.slot_len[s] = job.ctx + job.new + job.gen
+            job.slot = s
+            self.slot_job[s] = job
+            self.slot_cost[s] = 0
+            return
         if self.slot_key[s] == job.key:
             job.pf_left = job.new
         elif job.key in self.slot_key:
             # same conversation resident in a busy slot: start from its state snapshot (copy, ~50 MB, ~2 ms),
             # as the engine's prefix snapshots / FOLLOW allow. Generous to behaviours with parallel replies.
+            self._spill_out(s, now)
             if self.slot_key[s] is not None:
                 self.stats["evictions"] += 1
             job.pf_left = job.new
             self.slot_key[s] = job.key
             self.slot_len[s] = 0
             self.busy_ms += 2.0
+        elif self.spill == "all" and k in self.host:
+            # restore the conversation's state from host RAM instead of rebuilding it
+            tok = self.host.pop(k)
+            self._spill_out(s, now)
+            ms = SPILL_MS_FIXED + SPILL_MS_PER_TOK * tok
+            self.busy_ms += ms
+            self.stats["spill_ms"] += ms
+            self.stats["restored"] += 1
+            self.stats["restored_tok"] += tok
+            job.pf_left = job.new
+            self.slot_key[s] = k
+            self.slot_len[s] = tok
         else:
+            self._spill_out(s, now)
             if self.slot_key[s] is not None:
                 self.stats["evictions"] += 1
             job.pf_left = job.ctx + job.new
@@ -180,9 +265,18 @@ class GPU:
                     self.slot_job[v.slot] = None
                     self.slot_key[v.slot] = None
                     self.stats["evictions"] += 1
+                    self.stats["bg_evicted"] += 1
                     v.slot = None
-                    v.pf_left = None
-                    v.gen = 0          # recompute from scratch (generated tokens lost with the state)
+                    v.evicted = getattr(v, "evicted", 0) + 1
+                    if self.spill in (True, "bg", "all") and v.pf_left == 0:
+                        ms = SPILL_MS_FIXED + SPILL_MS_PER_TOK * (v.ctx + v.new + v.gen)
+                        self.busy_ms += ms
+                        self.stats["spill_ms"] += ms
+                        v.spilled = v.ctx + v.new + v.gen
+                    else:
+                        self.stats["bg_lost_tok"] += v.gen + (v.ctx + v.new - (v.pf_left or 0))
+                        v.pf_left = None
+                        v.gen = 0      # recompute from scratch (progress lost with the state)
                     self.wait.append(v)
                     s = self._pick_slot(j, now)
             if s is None:
@@ -211,7 +305,13 @@ class GPU:
                 paused = [j for j in decoding if not j.interactive and j.pausable]
                 if paused:
                     self.stats["paused_passes"] += 1
+                    for j in paused:
+                        if getattr(j, "_was_paused", False) is False:
+                            j.pauses = getattr(j, "pauses", 0) + 1
+                        j._was_paused = True
                 decoding = [j for j in decoding if j.interactive or not j.pausable]
+            for j in decoding:
+                j._was_paused = False
             pf = min(prefilling, key=lambda j: (j.eff_prio(now), j.t_arr)) if prefilling else None
         else:
             pf = min(prefilling, key=lambda j: j.t_arr) if prefilling else None
@@ -286,3 +386,18 @@ class GPU:
             if o != s and self.slot_key[o] == j.key and self.slot_job[o] is None:
                 self.slot_cost[o] = 0
                 self.slot_key[o] = None
+
+    def _spill_out(self, s, now):
+        """Before a slot is reused: with spill="all", save a state worth keeping to host RAM (LRU)."""
+        k = self.slot_key[s]
+        if self.spill != "all" or k is None or self.slot_cost[s] == 0:
+            return
+        if k in self.slot_key[:s] + self.slot_key[s + 1:]:
+            return                                   # another copy stays resident
+        ms = SPILL_MS_FIXED + SPILL_MS_PER_TOK * self.slot_cost[s]
+        self.busy_ms += ms
+        self.stats["spill_ms"] += ms
+        self.host.pop(k, None)
+        self.host[k] = self.slot_cost[s]
+        while len(self.host) > self.host_states:
+            self.host.pop(next(iter(self.host)))

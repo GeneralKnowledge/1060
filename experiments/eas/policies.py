@@ -9,8 +9,8 @@
 """
 import random
 
-from activity import Activity, ActivityManager, SocialJudge
-from community import CHANNELS, BOT
+from activity import AUTONOMOUS, Activity, ActivityManager, SocialJudge
+from community import BOT, topics_of
 from gpu_sim import Job
 
 CTX_CAP = 4096          # tokens of channel history a rebuild re-reads (sliding window)
@@ -23,9 +23,12 @@ class Base:
         self.w = world
         self.gpu = gpu
         self.rng = random.Random(seed * 31 + 7)
-        self.ch_tok = {c: 0 for c in CHANNELS}      # tokens in each channel so far
-        self.unread = {c: 0 for c in CHANNELS}      # tokens the model has not read yet
+        self.channels = world.channels
+        self.ch_tok = {c: 0 for c in self.channels}      # tokens in each channel so far
+        self.unread = {c: 0 for c in self.channels}      # tokens the model has not read yet
         self.lat = []                               # interactive request TTFT samples
+        self.jobs = []                              # research jobs (pause/resume accounting)
+        self.trace = None                           # list -> every scheduler request is recorded (replay trace)
         self.req = 0
         self.req_by = {}
         self.next_t = None
@@ -38,6 +41,13 @@ class Base:
         j = Job(now, key, min(CTX_CAP, ctx if ctx is not None else (self.ch_tok.get(ch, 0) if ch else 0)), new, out,
                 prio=prio, deadline=deadline, cancel=cancel, done=done, kind=kind, pausable=pausable, keep=keep)
         self.gpu.submit(j)
+        if self.trace is not None:
+            self.trace.append(dict(t=round(now, 3), conversation=key, cls=kind, rank=prio,
+                                   priority="interactive" if j.interactive else "background",
+                                   deadline_ms=None if deadline is None else int((deadline - now) * 1000),
+                                   pausable=bool(pausable and not j.interactive), ctx=j.ctx, new=new, max_tokens=out))
+        if kind == "research":
+            self.jobs.append(j)
         return j
 
     def on_message(self, m, now):
@@ -75,7 +85,7 @@ class BatchedObserver(Base):
         super().__init__(world, gpu, seed)
         self.period = period
         self.p_contribute = p_contribute
-        self.batch = {c: [] for c in CHANNELS}
+        self.batch = {c: [] for c in self.channels}
         self.next_t = period
 
     def on_message(self, m, now):
@@ -87,7 +97,7 @@ class BatchedObserver(Base):
         if now < self.next_t:
             return
         self.next_t = now + self.period
-        for ch in CHANNELS:
+        for ch in self.channels:
             msgs = self.batch[ch]
             if not msgs:
                 continue
@@ -109,7 +119,7 @@ class BatchedObserver(Base):
         real = [m for m in msgs if not m.obs.get("spam")]
         for m in real:
             if m.obs.get("mention"):
-                self._speak(now, ch, m, 100, "answer")
+                self._speak(now, ch, m, 100 if m.obs.get("question") else 40, "answer")
             elif m.obs.get("join") or (m.kind == "greet" and m.user.startswith("new")):
                 if m.obs.get("join"):
                     self._speak(now, ch, m, 60, "welcome")
@@ -160,10 +170,15 @@ class _Adapter:
 class Entity(Base):
     name = "entity"
 
-    def __init__(self, world, gpu, seed, p_direct=0.9, tick=15.0, appetite=1, spare_busy=0.55, judge_scale=1.0):
+    def __init__(self, world, gpu, seed, p_direct=0.95, p_casual=0.5, tick=15.0, appetite=1, spare_busy=0.55,
+                 judge_scale=1.0, compute_share=0.3, talk_per_hour=6):
         super().__init__(world, gpu, seed)
         # appetite = research activities it may run at once; spare_busy = GPU busy share under which it starts them
-        self.am = ActivityManager(_Adapter(self), rng=self.rng, research_slots=appetite, spare_busy=spare_busy)
+        self.am = ActivityManager(_Adapter(self), rng=self.rng, research_slots=appetite, spare_busy=spare_busy,
+                                  compute_share=compute_share, max_unprompted_per_hour=talk_per_hour)
+        self.p_casual = p_casual
+        self.research_rounds = {}   # topic -> research rounds done
+        self.research_shared = {}   # topic -> [posts, engaged]
         self.appetite = appetite
         self.judge = SocialJudge(random.Random(seed * 17 + 1), scale=judge_scale)
         self.period = tick
@@ -175,7 +190,7 @@ class Entity(Base):
         self.people = {}            # user -> {topic: count}  (person memory)
         self.ch_state = {c: dict(last_h=-1e9, last_post=-1e9, heated=[], open_q=[], recent=[], understanding=None,
                                  since_cons=0, mods={}, last_interesting=-1e9)
-                         for c in CHANNELS}
+                         for c in self.channels}
         self.spam_seen = {}
         self.cpu_actions = 0
         self.thoughts = 0
@@ -215,9 +230,15 @@ class Entity(Base):
         S["open_q"] = [q for q in S["open_q"] if q.user == m.user]
         if o["question"] and not o["mention"]:
             S["open_q"].append(m)
-        if o["mention"]:
-            if self.rng.random() < self.p_direct:
+        if o["mention"] and o["question"]:
+            if self.rng.random() < self.p_direct:      # a direct question to the entity
                 self._direct(m, now)
+        elif o["mention"]:
+            if self.rng.random() < self.p_casual:      # a casual mention: a light reply, or let it pass
+                a = Activity("mention", m.ch, now, self._take_unread(m.ch) + 10, 30, ctx_tokens=self.ch_tok[m.ch],
+                             deadline=now + 60, reason="casual mention", target=m,
+                             on_done=self._post_done(m.ch, "reply", m, uses_memory=self._knows(m.user)))
+                self.am.propose(a, now)
         if o["join"]:
             self._welcome(m, now)
         if o["heated"]:
@@ -250,6 +271,10 @@ class Entity(Base):
                                 research=research, uses_memory=uses_memory)
             if topic and v in ("self", "stuck_helped"):
                 self.taste[topic] = min(1.5, self.taste[topic] + 0.05)
+            if research and topic:
+                r = self.research_shared.setdefault(topic, [0, 0])
+                r[0] += 1
+                r[1] += int(self.w.last_engaged)
         return done
 
     def _direct(self, m, now):
@@ -342,7 +367,8 @@ class Entity(Base):
         if dt > 0:
             self.busy_ewma = 0.7 * self.busy_ewma + 0.3 * min(1.0, (b - t0[0]) / 1000.0 / dt)
         self._last_busy = (b, now)
-        for ch in CHANNELS:
+        self.am.compute.observe(now, sum(v for k, v in self.gpu.ms_by_kind.items() if k in AUTONOMOUS))
+        for ch in self.channels:
             S = self.ch_state[ch]
             # stage A triggers: stuck question (open, no one else spoke for 60 s)
             for q in list(S["open_q"]):
@@ -380,7 +406,7 @@ class Entity(Base):
         # consolidation, hourly, in the background
         if now - self.last_cons >= 3600:
             self.last_cons = now
-            for ch in CHANNELS:
+            for ch in self.channels:
                 S = self.ch_state[ch]
                 if S["since_cons"] >= 800:
                     S["since_cons"] = 0
@@ -409,6 +435,7 @@ class Entity(Base):
             it.done_t = t
             it.interest *= 0.3          # satisfied for now; renewed attention can reopen it
             self.research_tok += 600
+            self.research_rounds[it.topic] = self.research_rounds.get(it.topic, 0) + 1
         a = Activity("research", "res:" + it.topic, now, 1200, 600, reason="agenda:" + it.topic, on_done=done)
         if self.am.propose(a, now):
             it.deep = True
@@ -419,13 +446,12 @@ class Entity(Base):
         on = [u for u in self.w.online_users(now) if u.id in self.people and self.people[u.id].get(topic, 0) >= 1]
         if len(on) < 2:
             return None
-        from community import TOPICS
         best = None
-        for ch in CHANNELS:
+        for ch in self.channels:
             S = self.ch_state[ch]
             if now - S["last_h"] < 900 or now - S["last_post"] < 1800:
                 continue
-            score = (topic in TOPICS[ch]) * 2 + (ch == "general")
+            score = (topic in topics_of(ch)) * 2 + (ch == "general")
             if best is None or score > best[0]:
                 best = (score, ch)
         return best[1] if best else None

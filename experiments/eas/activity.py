@@ -25,6 +25,7 @@ CLASSES = {
     "moderation":    (1,    True,        False,    "post"),     # moderation and community events
     "community":     (1,    True,        False,    "post"),     # welcomes, room management
     "participate":   (1,    True,        False,    "post"),     # speaking in an active conversation (after judge)
+    "mention":       (1,    True,        False,    "post"),     # a light reply to a casual @mention (no question)
     "consider":      (1,    True,        True,     "thought"),  # thinking about whether to say something
     "understand":    (2,    False,       True,     "memory"),   # conversation understanding: continuous, light
     "initiative":    (2,    False,       True,     "thought"),  # considering its own agenda items
@@ -127,20 +128,64 @@ class SocialJudge:
         return self.rng.random() < p, p
 
 
+AUTONOMOUS = ("research", "initiative", "consolidate")   # work nobody asked for: the compute budget's scope
+UNPROMPTED = ("participate", "initiative")                  # speaking nobody asked for: the conversational budget
+
+
+class ConversationalBudget:
+    """How often and how much the entity participates unprompted. Counts posts, not compute."""
+
+    def __init__(self, per_hour=6):
+        self.per_hour = per_hour
+        self.posts = []
+
+    def allows(self, now):
+        return len([t for t in self.posts if now - t < 3600]) < self.per_hour
+
+    def spend(self, now):
+        self.posts.append(now)
+
+    def usage(self, now, span):
+        return len(self.posts) / max(1e-9, span / 3600.0)
+
+
+class ComputeBudget:
+    """How much GPU the entity may spend on work nobody asked for (research, initiative, consolidation), as a share
+    of wall time, measured from the scheduler's per-class telemetry. Separate from the conversational budget: the
+    entity can be computationally busy while socially quiet, or socially active without expensive research."""
+
+    def __init__(self, share=0.3):
+        self.share = share
+        self.ewma = 0.0
+        self.total_ms = 0.0
+        self._last = None
+
+    def observe(self, now, autonomous_ms):
+        if self._last is not None and now > self._last[0]:
+            used = (autonomous_ms - self._last[1]) / 1000.0 / (now - self._last[0])
+            self.ewma = 0.8 * self.ewma + 0.2 * min(1.0, used)
+        self._last = (now, autonomous_ms)
+        self.total_ms = autonomous_ms
+
+    def allows(self):
+        return self.ewma < self.share
+
+
 class ActivityManager:
-    """Owns the entity's activity queue, its agenda and its budgets. Hands activities to a scheduler adapter
+    """Owns the entity's activity queue, its agenda and its two budgets. Hands activities to a scheduler adapter
     (`submit(activity)` / `cancel(activity)`), which the simulation implements with gpu_sim and the real system with
     serve.py requests."""
 
-    def __init__(self, scheduler, rng=None, spare_busy=0.55, max_unprompted_per_hour=6, research_slots=1):
+    def __init__(self, scheduler, rng=None, spare_busy=0.55, max_unprompted_per_hour=6, research_slots=1,
+                 compute_share=0.3):
         self.sched = scheduler
         self.rng = rng or random.Random(0)
         self.live = {}                 # id -> Activity (submitted, not finished)
         self.agenda = {}               # topic -> AgendaItem
         self.spare_busy = spare_busy
-        self.max_unprompted = max_unprompted_per_hour
         self.research_slots = research_slots
-        self.unprompted_t = []         # times of unprompted posts (participate / initiative)
+        self.talk = ConversationalBudget(max_unprompted_per_hour)
+        self.compute = ComputeBudget(compute_share)
         self.log = []                  # (t, event, cls, reason)
         self.counts = {}
 
@@ -150,11 +195,12 @@ class ActivityManager:
     # ---- proposals ---------------------------------------------------------------------------------------------
     def propose(self, a, now):
         """Accept or refuse an activity. Refusals are first-class: they are decisions, not errors."""
-        if a.output == "post" and a.cls == "participate":
-            recent = [t for t in self.unprompted_t if now - t < 3600]
-            if len(recent) >= self.max_unprompted:
-                self._count("refused_budget")
-                return False
+        if a.output == "post" and a.cls in UNPROMPTED and not self.talk.allows(now):
+            self._count("refused_talk_budget")
+            return False
+        if a.cls in AUTONOMOUS and a.output != "post" and not self.compute.allows():
+            self._count("refused_compute_budget")
+            return False
         if a.cls == "research":
             running = sum(1 for x in self.live.values() if x.cls == "research")
             if running >= self.research_slots or not self.spare(now):
@@ -180,8 +226,8 @@ class ActivityManager:
         self._count(("cancelled_" if cancelled else "done_") + a.cls)
         if cancelled:
             self.log.append((now, "cancel", a.cls, reason or "cancelled"))
-        if not cancelled and a.output == "post" and a.cls == "participate":
-            self.unprompted_t.append(now)
+        if not cancelled and a.output == "post" and a.cls in UNPROMPTED:
+            self.talk.spend(now)
 
     def spare(self, now):
         """Is there spare compute? Scheduler telemetry (ATEL busy share) + no interactive work waiting."""

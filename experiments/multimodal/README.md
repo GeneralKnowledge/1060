@@ -125,8 +125,8 @@ status is non-zero whenever the summary says FAIL.
 ```bash
 # laptop, the test (~10-15 min; first time downloads ~0.8 GB into ~/mm-models and makes ~/mm-venv)
 experiments/multimodal/run_mm.sh            # GPU_VISION=0 skips stage B, MM_CTX=8192 by default
-# laptop, to talk to it: start the 9B (serve.py ... --ctx 8192 --port 8099), then
-~/mm-venv/bin/python experiments/multimodal/web.py --port 8091   # with the MM_* paths printed by run_mm.sh
+# laptop, to talk to it (after run_mm.sh has done the setup once): 9B + page, Ctrl-C stops both
+experiments/multimodal/start_assistant.sh
 # your computer
 ssh -N -L 8091:127.0.0.1:8091 red@192.168.1.169   # then open http://localhost:8091
 ```

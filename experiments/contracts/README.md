@@ -87,9 +87,7 @@ python3 serve_absent_fields.py --baseline origin/claude/project-thread-gkdu7e --
 
 | Where | Finding | Owner |
 |---|---|---|
-| qzjcry `serve.py` | Cancel answers `{"cancelled", "state"}`; contract wants `{request_id, result, state_before}` with `too_late` for finished requests (now 404) | scheduler |
-| qzjcry `serve.py` | Generated ids are `req-<hex>`; contract prefix is `req_` | scheduler |
-| qzjcry `--agent-policy` | With no metadata, the first request goes to agent 1 instead of agent 0 (responses identical, engine commands differ): absent fields don't yet keep the old slot choice | scheduler |
+| qzjcry `serve.py` | Fixed at 9bdc9d2: cancel shape with `too_late`, `req_` ids, contract field checks; `serve_absent_fields.py` passes in all three modes | scheduler |
 | 7nxflw / PR 31 | JSON requests send `GEN C` where gkdu7e sends `GEN S` (responses identical on the fake engine); identical output on the real model must come from PR 31's own run | tool runtime / PR 31 |
 | PR 38 `activity.py` | Request carries `cancel: "eas:<id>"` (refused), `rank` is a float, `est_*` fields are not contract fields, class names differ from the phone's | EAS |
 | PR 39 tool contracts | 2 of 30 conform. 38 arguments lack a description; `pattern`, `minLength`, `default` and arrays are outside the portable v1 subset (laptop-only until a v1.1 adds them to both runtimes); `recall` has no area; 4 `changes_others` tools use `never` (valid only because they need granted capabilities; moderation removals should be `always`) | tool runtime |

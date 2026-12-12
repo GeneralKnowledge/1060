@@ -8,8 +8,8 @@ arriving requests, how much useful work does the GPU complete, and how long does
         [--engine "python3 serve_selftest/fake_sched.py"]   # CPU self-test with a timing model (no GPU)
 
 One engine process per policy (bonsai_serve agent mode; --agents slots, one engine for all scenarios of the policy).
-A client-side request manager queues requests (FIFO) until an agent slot is free; a conversation goes back to the
-slot it last used when that slot is free (live continuation), else to the least recently used free slot.
+A client-side request manager queues requests (FIFO) until an agent slot is free, then picks the free slot whose last
+conversation the prompt continues longest (as serve.py: live continuation), else the least recently used one.
 
 Policies (--policy-def name=agents:ENV=V,ENV=V adds more, e.g. the aging scheduler once it exists):
   single   1 agent slot: one request at a time (the plain engine's speed; MTP is off in agent mode)
@@ -290,7 +290,7 @@ def run_scenario(E, sc, a, rnd, solo):
     ai = 0
     slots = [None] * E.n                 # Req running on each slot
     last_use = [0.0] * E.n
-    slot_conv = [None] * E.n             # conversation whose state the slot holds
+    slot_hist = [[] for _ in range(E.n)]  # tokens of the slot's last conversation (prompt + generated)
     clients = [{"cls": c, "mk": m, "prev": None, "busy": False, "stop": False} for c, m in sc.clients]
     waiting_ok = []                      # slots with an ASEQ in flight (OK lines come back in order)
 
@@ -324,11 +324,16 @@ def run_scenario(E, sc, a, rnd, solo):
             if not free:
                 return
             r = pending.pop(0)
-            sticky = [s for s in free if r.conv is not None and slot_conv[s] == ("c", r.conv)]
-            s = sticky[0] if sticky else min(free, key=lambda s: last_use[s])
+            def lcp(s):   # as serve.py: the free agent whose last conversation this prompt continues longest
+                h = slot_hist[s]
+                n = min(len(h), len(r.toks))
+                k = 0
+                while k < n and h[k] == r.toks[k]:
+                    k += 1
+                return k
+            s = max(free, key=lambda s: (lcp(s), -last_use[s]))
             r.slot, r.disp = s, now
             slots[s] = r
-            slot_conv[s] = ("c", r.conv) if r.conv is not None else None
             k = f" K {r.K}" if r.K else ""
             E.tx(f"ASEQ {s} {len(r.toks)} {','.join(map(str, r.toks))}{k}")
             E.tx(f"AGEN {s} {r.gen} -")
@@ -379,6 +384,7 @@ def run_scenario(E, sc, a, rnd, solo):
             elif f[2] == "DONE":
                 r.done, r.reason = tn, f[4]
                 slots[s] = None
+                slot_hist[s] = r.toks + r.ids
                 last_use[s] = tn
                 if r.conv is not None:
                     c = clients[r.conv]

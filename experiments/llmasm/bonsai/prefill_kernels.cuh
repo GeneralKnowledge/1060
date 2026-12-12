@@ -25,7 +25,9 @@
 // (or coarser; k_prep_cols3c), so a 64-weight block (one weight scale) needs one int sum: 16 dp4a in one chain, one
 // FADD, two FMAs and one float4 scale load per column, instead of twice that per 32. Same xf layout (per 32 entries,
 // the pair shares d), so the per-32 kernels stay correct on coarse input.
-template <int TT, int MODE, int R, int WR, bool C64 = false>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
+// SKIPZ (Track A verify-width test, 2026-12-12): stage only the nc live columns instead of zero-filling all TT (the
+// compute loop never reads columns >= nc), same arithmetic. Default false: existing kernels unchanged.
+template <int TT, int MODE, int R, int WR, bool C64 = false, bool SKIPZ = false>   // MODE 0: y = Wx, 1: y += Wx; R rows per lane; CTA = 32 R WR rows
 __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf,
                                         float *y, int rows, int K, int nc) {
     const int NW = 8, CH = 1024, KW = NW / WR, GR = 32 * R * WR;   // block = 256 threads; chunk = 8 x 128 weights
@@ -56,11 +58,11 @@ __device__ __forceinline__ void gemm_q2(const uint4 *qs, const __half *d, const 
     for (int k0 = 0; k0 < K; k0 += CH) {
         int kc = min(CH, K - k0);
         __syncthreads();                                     // previous chunk's readers are done
-        for (int i = threadIdx.x; i < TT * (CH / 16); i += blockDim.x) {
+        for (int i = threadIdx.x; i < (SKIPZ ? nc : TT) * (CH / 16); i += blockDim.x) {
             int c = i / (CH / 16), j = i % (CH / 16);
             sx[i] = (c < nc && j * 16 < kc) ? __ldg((const int4 *)(xq + (size_t)c * K + k0) + j) : make_int4(0, 0, 0, 0);
         }
-        for (int i = threadIdx.x; i < TT * (CH / 32); i += blockDim.x) {
+        for (int i = threadIdx.x; i < (SKIPZ ? nc : TT) * (CH / 32); i += blockDim.x) {
             int c = i / (CH / 32), j = i % (CH / 32);
             sf[i] = (c < nc && j * 32 < kc) ? __ldg(xf + (size_t)c * (K >> 5) + (k0 >> 5) + j) : make_float2(0.f, 0.f);
         }
@@ -187,6 +189,22 @@ GEMM_Q2V(k_q2g32w8r1_set, 32, 0, 1, 8, 1)      // 32 columns, R 1, no K split
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
 { gemm_q2<16, MODE, 2, 4, true>(qs, d, xq, xf, y, rows, K, nc); }
 GEMM_Q2C(k_q2g16w4c_set, 0) GEMM_Q2C(k_q2g16w4c_add, 1)   // per-64 activation scales (lossy toggle BONSAI_PF_SCALE)
+#ifdef Q2_VERIFY_WIDTH_TEST
+// Track A verify-width test (2026-12-12, TEST cubin q2width_test.cubin only; the served cubin does not contain these):
+// narrower column tiles of the k_q2g16w4 arithmetic (same R 2 / WR 4, so every column's sum is bit-identical to
+// k_q2g16w4 at the same nc), with and without zero-fill skipping, and higher occupancy targets. Question: how much of
+// the 24 ms fixed cost of a 2-8 column verify pass is the 16-wide tile (registers, staging, occupancy).
+#define GEMM_Q2S(NAME, TT, R, WR, MB, SK) \
+extern "C" __global__ void __launch_bounds__(256, MB) NAME(const uint4 *qs, const __half *d, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int nc) \
+{ gemm_q2<TT, 0, R, WR, false, SK>(qs, d, xq, xf, y, rows, K, nc); }
+GEMM_Q2S(k_q2g16w4s_set, 16, 2, 4, 1, true)
+GEMM_Q2S(k_q2g8w4_set, 8, 2, 4, 1, false)     GEMM_Q2S(k_q2g8w4s_set, 8, 2, 4, 1, true)
+GEMM_Q2S(k_q2g8w4s_set_mb2, 8, 2, 4, 2, true)
+GEMM_Q2S(k_q2g4w4_set, 4, 2, 4, 1, false)     GEMM_Q2S(k_q2g4w4s_set, 4, 2, 4, 1, true)
+GEMM_Q2S(k_q2g4w4s_set_mb2, 4, 2, 4, 2, true) GEMM_Q2S(k_q2g4w4s_set_mb3, 4, 2, 4, 3, true)
+GEMM_Q2S(k_q2g6w4s_set, 6, 2, 4, 1, true)
+GEMM_Q2S(k_q2g6w4s_set_mb3, 6, 2, 4, 3, true)   // (g8 mb3 and g4 mb4 spill: left out)
+#endif
 // (removed 2026-12-07, tune thread) bit-identical variants of k_q2g16w4 keeping its K split and step order:
 // split dp4a chain 0.986-1.000x, R 1 (63 regs, 4 CTAs/SM) 0.89-0.97x, both 0.85-0.91x per kernel; TTFT 0.99x /
 // 0.89x / 0.86x. More occupancy and more ILP both lose: the loop is issue-bound (TUNE_RESULTS.md).

@@ -38,6 +38,13 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Greedy requests with a JSON schema use GEN C (argmax per column + adaptive drafts) instead of GEN S (top-64
+# candidates of every column, fixed 2 drafts). Same tokens by construction: the host's greedy pick is the first
+# schema-valid candidate in logit order, i.e. the argmax when valid. Default since the 2026-12-08 A/B
+# (json_runs/20261208T0247Z, db47f3c): 6/6 texts identical to GEN S, 73.2 vs 61.2 tok/s (= no schema 73.2;
+# fork llama-server 59.4). BONSAI_JSON_GREEDY=0 reverts to GEN S.
+JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "1") == "1"
+JSON_DEBUG = int(os.environ.get("BONSAI_JSON_DEBUG") or 0)
 TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 
 
@@ -344,6 +351,7 @@ class Template:
 class JsonState:
     """Character-level pushdown checker: is the text so far a prefix of a JSON value matching the schema?
     Supports object (properties in schema order, required), string (maxLength, enum/const), number, integer,
+    enum/const of numbers, booleans, null (alone or mixed with strings: exact JSON spelling),
     boolean, null, array (items), enum of strings, and untyped values. Whitespace between tokens is capped."""
     WS_MAX = 20
 
@@ -408,6 +416,15 @@ class JsonState:
         return not any(p in req for p in props[f["idx"]:])
 
     def _start_value(self, c, s):
+        if ("enum" in s or "const" in s) and self._kinds(s) is None:
+            vals = s["enum"] if "enum" in s else [s["const"]]
+            if not any(isinstance(v, (list, dict)) for v in vals):
+                opts = [json.dumps(v, ensure_ascii=False) for v in vals]
+                if not any(o.startswith(c) for o in opts):
+                    return False
+                self.stack[-1] = {"t": "E", "buf": c, "opts": opts}
+                self._enum_check_end()
+                return True
         kinds = self._kinds(s)
         ok = lambda k: kinds is None or k in kinds  # noqa: E731
         if c == '"' and ok("string"):
@@ -503,6 +520,18 @@ class JsonState:
             if self.done:
                 return False   # top-level number followed by a char
             return self.feed(c)
+        if t == "E":
+            b = f["buf"] + c
+            if any(o.startswith(b) for o in f["opts"]):
+                f["buf"] = b
+                self._enum_check_end()
+                return True
+            if f["buf"] not in f["opts"]:
+                return False
+            self._value_done()
+            if self.done:
+                return False
+            return self.feed(c)
         if t == "L":
             if f["rem"] and c == f["rem"][0]:
                 f["rem"] = f["rem"][1:]
@@ -559,6 +588,13 @@ class JsonState:
                 return self.feed(c)
             return False
         return False
+
+    def _enum_check_end(self):
+        f = self.stack[-1]
+        if f["buf"] in f["opts"] and not any(o != f["buf"] and o.startswith(f["buf"]) for o in f["opts"]):
+            if not f["buf"][-1].isdigit():
+                self._value_done()
+                self.ws = 0
 
     @staticmethod
     def _str_len_ok(f):
@@ -979,6 +1015,8 @@ class Server:
             raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context is {eng.ctx}")
         max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - eng.T - 4)
         mode = "S" if (rq.temperature > 0 or rq.schema is not None) else "G"
+        if mode == "S" and rq.temperature <= 0 and JSON_GREEDY:
+            mode = "C"   # greedy + schema: the engine sends argmaxes only, candidates when argmax 0 breaks the schema
         # checkpoint at the last "<|im_start|>" (start of the assistant header): the next turn's prompt
         # shares at least that prefix even when the template re-renders this turn differently
         ims = tok.special.get("<|im_start|>")
@@ -1009,6 +1047,27 @@ class Server:
                         if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
                             eng.send("STOP")
                             stop_sent = True
+                    continue
+                if ln.startswith("A"):   # GEN C pass: "A Tc argmax.. drafts.."
+                    f = [int(x) for x in ln.split()[1:]]
+                    tc, amax, drafts = f[0], f[1:1 + f[0]], f[1 + f[0]:]
+                    if D.finished:
+                        eng.send("X")
+                        continue
+                    picks = []
+                    for c in range(tc):
+                        t = D.choose([(amax[c], 0.0)])
+                        if t is None:   # column 0: let the engine send candidates; later columns: the next pass redoes it
+                            break
+                        picks.append(t)
+                        if D.accept(t):
+                            break
+                        if c + 1 >= tc or t != drafts[c]:
+                            break
+                    eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)) if picks else "W")
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:   # BONSAI_JSON_DEBUG=n: the first n GEN C passes
+                        D.npass += 1
+                        log(f"json C pass: {ln!r} -> picks {picks} {[tok.token_bytes(t) for t in picks]} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("S"):
                     drafts = [int(x) for x in ln.split()[2:]]
@@ -1041,6 +1100,9 @@ class Server:
                         eng.send("X")
                         continue
                     eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)))
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:
+                        D.npass += 1
+                        log(f"json S pass: drafts {drafts} -> picks {picks} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("DONE"):
                     f = ln.split()
@@ -1172,6 +1234,7 @@ class Decode:
         self.constrained = rq.schema is not None
         self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
         self.think_buf = ""
+        self.npass = 0
 
     def flush(self, final):   # stream what is final: stop strings and unfinished tags held back
         if not self.emit or self.gone:

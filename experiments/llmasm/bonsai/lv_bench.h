@@ -51,6 +51,30 @@ static void lv_head(const pf_ctx_t *c, u32 t, u32 off) {   // head GEMM over t c
     params_t p = {0}; P_u64(&p, lv_logits); P_u32(&p, V); P_u64(&p, lv_best + (u64)off * 8 - offsetof(struct State, bestc));
     LA("k_amax_cols", 64, t, 256, 0, &p);
 }
+// Verify-pass profile (BONSAI_SV_PROFILE=1 with BONSAI_LV=1; Track A, 2026-12-12): the PROF command also times the
+// verify passes of 2 / 5 / 9 / 16 columns (k = 1 / 4 / 8 / 15 drafts, 16-column GEMM as B0 measured) and, built only
+// while profiling, the same pass of 2 / 5 columns with the narrow 8-column GEMM (g16 0: k_q2g8, no 16-wide tile), so
+// the ~29 ms fixed cost of a narrow verify pass can be split per kernel and the padded-tile share read off. Timing
+// only: the narrow segments are never used for a result. Without profiling nothing here changes.
+static void lv_rec_hook(const char *k) { sv_rec(k); }   // prefill-builder launches go into the profile list in order
+static void lv_emit_verify(pf_ctx_t *c, u32 t, u32 off, seg_t *s, const char *prof_lbl) {
+    params_t p;
+    int prof = prof_lbl && sv_n >= 0, r0 = sv_n;
+    void (*hook)(const char *) = pf_launch_hook;
+    if (prof) pf_launch_hook = lv_rec_hook;
+    c->hout = lv_h;
+    *s = seg_begin();
+    pf_emit_pass(c, t);
+    lv_head(c, t, off);
+    p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, t); LA("k_pf_advance", 1, 1, 32, 0, &p);
+    seg_end(s);
+    if (prof) { pf_launch_hook = hook; pr_mark(prof_lbl, *s, r0); }
+}
+static seg_t LVN[9];   // profile only: narrow-GEMM verify passes
+// BONSAI_LV_NARROW=1 (Track A verify test, 2026-12-12; needs the TEST cubin q2width_test.cubin): LVQ[t] = the LVH[0][t]
+// verify pass with the narrow 4 / 6 / 8-column GEMM tiles (pf_ctx_t.narrow) for t <= 8. Same per-column arithmetic, so
+// the argmax ids must equal LVH's bit for bit; LVB times both and counts the columns that agree.
+static int LV_NARROW; static seg_t LVQ[9];
 static void lv_build(void) {   // called inside build_segments (PB.n past the default segments)
     if (!LV) return;
     pf_ctx_t c = PC; c.g16 = 1; c.r4 = 0;
@@ -59,13 +83,22 @@ static void lv_build(void) {   // called inside build_segments (PB.n past the de
     for (u32 o = 0; o < 3; o++)
         for (u32 t = 1; t <= 16; t++) {
             if (o > 0 && t != 16 && t != 1 && t != 2) continue;
-            c.hout = lv_h;
-            LVH[o][t] = seg_begin();
-            pf_emit_pass(&c, t);
-            lv_head(&c, t, 16 * o);
-            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, t); LA("k_pf_advance", 1, 1, 32, 0, &p);
-            seg_end(&LVH[o][t]); LVH_ok[o][t] = 1;
+            const char *lbl = o ? 0 : t == 2 ? "lv verify 2 cols g16" : t == 5 ? "lv verify 5 cols g16" :
+                              t == 9 ? "lv verify 9 cols g16" : t == 16 ? "lv verify 16 cols g16" : 0;
+            lv_emit_verify(&c, t, 16 * o, &LVH[o][t], lbl);
+            LVH_ok[o][t] = 1;
         }
+    if (sv_n >= 0) {   // narrow-GEMM shapes, profile only
+        pf_ctx_t cn = PC; cn.g16 = 0; cn.r4 = 0;
+        lv_emit_verify(&cn, 2, 0, &LVN[2], "lv verify 2 cols g8");
+        lv_emit_verify(&cn, 5, 0, &LVN[5], "lv verify 5 cols g8");
+    }
+    if (LV_NARROW) {
+        pf_ctx_t cq = PC; cq.g16 = 1; cq.r4 = 0; cq.narrow = 1;
+        for (u32 t = 1; t <= 8; t++)
+            lv_emit_verify(&cq, t, 0, &LVQ[t], t == 2 ? "lv verify 2 cols narrow" : t == 4 ? "lv verify 4 cols narrow" : t == 5 ? "lv verify 5 cols narrow" : 0);
+        printf("[lvb] narrow-tile verify segments built (1-8 columns)\n");
+    }
     c.hout = 0;
     for (u32 t = 1; t <= 16; t++) {
         LVR[t] = seg_begin();
@@ -163,6 +196,19 @@ static void cmd_lvb(char *args) {
             }
         }
         printf("[lvb] VERIFY k %u cols %u verify_ms %.3f match %u/%u\n", k, n, lv_med(tv, reps), match, n);
+        if (LV_NARROW && n <= 8) {   // the same pass with the narrow tiles: time, ids vs the g16 pass (must be equal), vs the reference
+            u64 bq[LV_MAXC]; double tq[50]; u32 same = 0, qmatch = 0;
+            for (int r = 0; r < reps; r++) {
+                lv_restore(); lv_set(lv_n0);
+                double t0 = now_s(); sub(LVQ[n]); sem_submit_wait("lv verify narrow"); tq[r] = (now_s() - t0) * 1e3;
+                if (r == 0) {
+                    lv_read_best(bq, n);
+                    for (u32 i = 0; i < n; i++) same += bq[i] == best[i];
+                    while (qmatch < n && bq[qmatch] == seq[lv_n0 + 1 + qmatch]) qmatch++;
+                }
+            }
+            printf("[lvb] NARROW k %u cols %u verify_ms %.3f g16_ms %.3f same_as_g16 %u/%u match %u/%u\n", k, n, lv_med(tq, reps), lv_med(tv, reps), same, n, qmatch, n);
+        }
         // rollback after a accepted drafts: restore + replay a + 1 columns; positions first, k/4, k/2, 3k/4, last
         u32 as[5] = {0, k / 4, k / 2, (3 * k) / 4, k - 1}; u32 na = 0, uniq[5];
         for (int i = 0; i < 5; i++) { int dup = 0; for (u32 j = 0; j < na; j++) if (uniq[j] == as[i]) dup = 1; if (!dup && as[i] < k) uniq[na++] = as[i]; }

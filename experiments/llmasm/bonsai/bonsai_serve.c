@@ -476,8 +476,9 @@ static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];
 static seg_t S_HEADC, S_HEADC2, S_TAKE2;   // GEN C: argmax head + copy of st->amax to info[64..68); k_sv_take over 2 columns   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
-static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
-static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < 8) { pr_lbl[pr_n] = lbl; pr_s[pr_n] = s; pr_seg[pr_n][0] = r0; pr_seg[pr_n][1] = sv_n; pr_n++; } }
+#define PR_MAX 16   // profiled segments (decode 3 + prefill 1 + BONSAI_LV verify shapes, lv_bench.h)
+static int pr_seg[PR_MAX][2]; static seg_t pr_s[PR_MAX]; static const char *pr_lbl[PR_MAX]; static int pr_n;
+static void pr_mark(const char *lbl, seg_t s, int r0) { if (sv_n >= 0 && pr_n < PR_MAX) { pr_lbl[pr_n] = lbl; pr_s[pr_n] = s; pr_seg[pr_n][0] = r0; pr_seg[pr_n][1] = sv_n; pr_n++; } }
 static volatile u64 *pr_ts; static u64 pr_ts_va; static u32 pr_ts0, pr_tslen;
 static void seg_end(seg_t *s) { s->b = PB.n; }
 static void sub(seg_t s) { nvp_submit(&PB, s.a, s.b); }
@@ -1042,7 +1043,9 @@ int main(int argc, char **argv) {
         // at run time: 24 MiB of QMDs
         u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_MTP") && *getenv("BONSAI_MTP") ? 12u << 20 : 8u << 20;   // MTP: adaptive drafts (default) prebuild extra pass shapes
         LV = getenv("BONSAI_LV") && atoi(getenv("BONSAI_LV")) == 1;
+        LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
+        if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;

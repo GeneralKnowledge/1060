@@ -1,0 +1,117 @@
+#!/bin/bash
+# run_stage1.sh - upstream-study Stage 1 laptop bundle (2026-12-13): M1 (MTP verify identity guard),
+# P1 (execution-layout invariance), X1 (zero-copy weights probe). One run, ~45-60 min, GPU only, nothing installed.
+# Each ticket's results are reported on their own (no combined headline).
+#
+#   cd ~/1060-stage1 && git fetch -q origin claude/project-thread-w13grz && git checkout -q --detach FETCH_HEAD && \
+#     cd experiments/llmasm/bonsai && ./run_stage1.sh > /dev/null 2>&1; d=$(ls -td ~/stage1-runs/*/ | head -1); cat $d/SUMMARY.md
+#
+# PARTS="x1 m1 guard p1" (default all), OUT=~/stage1-runs/<utc>.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+cd "$HERE"
+M=$HOME/1060/models
+Q2=${Q2:-$M/Ternary-Bonsai-2-9B-Q2_0.gguf}
+MTP9=${MTP9:-$M/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
+P9=${P9:-$(ls $M/*9B*PTQ1_0*repack*.gguf 2>/dev/null | head -1)}
+B27=${B27:-$(ls $M/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+G27=${G27:-$M/Ternary-Bonsai-2-27B-PTQ1_0-MTPgraft-Q8_0.gguf}
+BASE=${BASE:-6a460fd}   # branch point (gkdu7e) = engine before the identity guard
+PARTS=${PARTS:-"x1 m1 guard p1"}
+OUT=${OUT:-$HOME/stage1-runs/$(date -u +%Y%m%dT%H%MZ)}
+mkdir -p "$OUT"
+START=$(date +%s)
+ts() { date -u +%H:%M:%SZ; }
+log() { echo "[$(ts)] $*" | tee -a "$OUT/run.log"; }
+xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | head -10 || true; }
+has() { [[ " $PARTS " == *" $1 "* ]]; }
+
+log "stage1 at $(git rev-parse --short HEAD) parts: $PARTS"
+log "models: Q2=$Q2 MTP9=$MTP9 P9=${P9:-none} B27=${B27:-none} G27=$G27"
+gcc -O2 -Wall -Wno-unused-function -o bonsai_serve bonsai_serve.c -lm 2>&1 | tee -a "$OUT/run.log" || { log "build bonsai_serve FAILED"; exit 1; }
+gcc -O2 -Wall -Wno-unused-function -o sysmem_probe sysmem_probe.c -lm 2>&1 | tee -a "$OUT/run.log" || { log "build sysmem_probe FAILED"; exit 1; }
+if git show "$BASE:experiments/llmasm/bonsai/bonsai_serve.c" > .bonsai_serve_base.c 2>/dev/null; then
+  gcc -O2 -Wall -Wno-unused-function -o bonsai_serve_base .bonsai_serve_base.c -lm 2>&1 | tail -3 | tee -a "$OUT/run.log"; rm -f .bonsai_serve_base.c
+else log "base $BASE not available: guard A/B skipped"; PARTS=${PARTS/guard/}; fi
+
+# ---------------- X1: zero-copy weights probe + M1 kernel unit identity ----------------
+if has x1; then
+  if [ -n "${B27:-}" ]; then
+    log "X1 27B (layers 0 = DeltaNet, 3 = attention), BASE_TOKS 17.8"
+    LAYERS=0,3 BASE_TOKS=${BASE27:-17.8} timeout 1200 ./sysmem_probe "$B27" bonsai_kernels.cubin > "$OUT/x1_27b.log" 2>&1; log "X1 27B exit $?"
+  fi
+  if [ -n "${P9:-}" ]; then
+    log "X1 9B PTQ1_0 (layers 0, 3), BASE_TOKS 58.6"
+    LAYERS=0,3 BASE_TOKS=${BASE9:-58.6} timeout 900 ./sysmem_probe "$P9" bonsai_kernels.cubin > "$OUT/x1_9b.log" 2>&1; log "X1 9B exit $?"
+  fi
+fi
+
+# ---------------- M1: plain vs MTP (same greedy settings), first divergent token + pass config ----------------
+ident() {   # label model a_env b_env timeout [extra args]
+  local lab=$1 mod=$2 ae=$3 be=$4 to=$5; shift 5
+  log "M1 $lab"
+  timeout "$to" python3 engine_identity.py --model "$mod" --label "$lab" --a-env "$ae" --b-env "$be" "$@" > "$OUT/m1_$lab.log" 2>&1
+  log "M1 $lab exit $? : $(grep -E '^RESULT' "$OUT/m1_$lab.log" | tail -1)"
+}
+if has m1; then
+  ident q2_adapt "$Q2" "" "BONSAI_MTP=$MTP9" 1500
+  ident q2_nd1 "$Q2" "" "BONSAI_MTP=$MTP9,BONSAI_ND_ADAPT=0,BONSAI_ND=1" 1200 --quick
+  ident q2_nd2 "$Q2" "" "BONSAI_MTP=$MTP9,BONSAI_ND_ADAPT=0,BONSAI_ND=2" 1200 --quick
+  ident q2_kv32 "$Q2" "BONSAI_KV=32" "BONSAI_KV=32,BONSAI_MTP=$MTP9" 1200 --quick
+  if [ -n "${P9:-}" ]; then
+    ident p9_mtp "$P9" "" "BONSAI_MTP=$MTP9" 1500                                       # default: ring 5, ra3 (K % 4096 == 0)
+    ident p9_rs0 "$P9" "" "BONSAI_MTP=$MTP9,BONSAI_PTQ1_RS=0" 1500                      # 3-column verify -> identity guard
+    ident p9_c34 "$P9" "" "BONSAI_MTP=$MTP9,BONSAI_PTQ1_C34=1" 1200 --quick             # 3-column verify on k_ptq1c3
+    ident p9_ring "$P9" "" "BONSAI_SV_RING=5" 1200 --quick --a-name one-slot --b-name ring                            # plain one-slot vs plain ring state
+  fi
+  if [ -n "${B27:-}" ] && [ -f "$G27" ]; then
+    ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 4096 --gen 96          # default 27B MTP (one slot, 2-column vc2)
+    ident b27_ring "$B27" "" "BONSAI_MTP=$G27,BONSAI_SV_RING=5" 2400 --quick --ctx 2048 --gen 96   # ring + adaptive: K 5120 -> guard (may not fit VRAM)
+  fi
+fi
+
+# ---------------- M1 side effect: 27B default prompt passes, base binary vs guarded binary ----------------
+if has guard && [ -n "${B27:-}" ]; then
+  log "GUARD A/B 27B plain"
+  timeout 1800 python3 guard_ab.py --model "$B27" --old ./bonsai_serve_base --new ./bonsai_serve --label 27b > "$OUT/guard_27b.log" 2>&1; log "GUARD 27B exit $?"
+  if [ -n "${P9:-}" ]; then
+    log "GUARD A/B 9B PTQ1 RS=0 + MTP (the old g8w4 verify)"
+    timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve_base --new ./bonsai_serve --label p9_rs0 --env "BONSAI_MTP=$MTP9,BONSAI_PTQ1_RS=0" > "$OUT/guard_p9rs0.log" 2>&1; log "GUARD p9 exit $?"
+  fi
+fi
+
+# ---------------- P1: execution-layout invariance ----------------
+if has p1; then
+  log "P1 q2 default (per-64 prompt scales)"
+  timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 --pf0 > "$OUT/p1_q2.log" 2>&1; log "P1 q2 exit $?"
+  log "P1 q2 PF_SCALE=32"
+  timeout 1800 python3 layout_probe.py --model "$Q2" --label q2_s32 --env "BONSAI_PF_SCALE=32" --nprompts 3 > "$OUT/p1_q2s32.log" 2>&1; log "P1 q2_s32 exit $?"
+  if [ -n "${P9:-}" ]; then
+    log "P1 p9"
+    timeout 1800 python3 layout_probe.py --model "$P9" --label p9 --nprompts 3 > "$OUT/p1_p9.log" 2>&1; log "P1 p9 exit $?"
+  fi
+fi
+
+# ---------------- SUMMARY ----------------
+S=$OUT/SUMMARY.md
+{
+  echo "# Stage 1 (M1, P1, X1) at $(git rev-parse --short HEAD), $(date -u +%FT%H:%MZ), $(( ($(date +%s) - START) / 60 )) min"
+  echo; echo "Results per ticket, not combined."
+  echo; echo "## X1 zero-copy weights (sysmem vs VRAM, k_ptq1d_r8)"
+  for f in "$OUT"/x1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f")"; echo '```'
+    grep -E "^model|^LAYER|^  [0-9] x layer|x1 sysmem BAD|SYSMEM_PROBE" "$f"
+    echo "-- per tensor (warm / cold / staged):"; grep -E "^blk|x1 sysmem" "$f" | head -40; echo '```'; done
+  echo; echo "## M1 kernel unit identity (per column vs k_ptq1d_r8)"
+  for f in "$OUT"/x1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f")"; echo '```'
+    grep -E "^blk|ident " "$f" | grep -v "x1 sysmem" | head -80; echo '```'; done
+  echo; echo "## M1 plain vs MTP (engine_identity)"
+  for f in "$OUT"/m1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
+    grep -E "identity guard|FIRST DIVERGENT|pass config|near-tie \(|GENUINE \(|^SPLIT|^RESULT|^FAIL|Traceback|Error" "$f" | head -40; grep -E "^FAIL|Traceback" "$f" >/dev/null || tail -1 "$f" | grep -v RESULT; echo '```'; done
+  echo; echo "## M1 guard side effect (base vs guarded binary)"
+  for f in "$OUT"/guard_*.log; do [ -f "$f" ] || continue; echo '```'; grep -E "^GUARD_AB|FAIL|Traceback" "$f"; tail -1 "$f"; echo '```'; done
+  echo; echo "## P1 layout invariance"
+  for f in "$OUT"/p1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
+    grep -E "^LAYOUT|^RESULT|^FAIL|Traceback" "$f"; echo "-- non-exact cases:"; grep -E "^INFO .*(near-tie|GENUINE|numeric)" "$f" | head -20; echo '```'; done
+  echo; echo "## Xid"; echo '```'; xid; echo '```'
+} > "$S"
+log "done: $S"

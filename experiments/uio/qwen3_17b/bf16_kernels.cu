@@ -922,6 +922,109 @@ GEMV_MS(1, 4) GEMV_MS(2, 4) GEMV_MS(4, 4)
 
 
 // bulk copy (staging -> final weights), 16 bytes per thread
+// ---- Query-tiled GQA prefill attention (register items 4 + B; ATTN_DESIGN.md), QWEN3_ATTQ=Q ----
+// One CTA (128 threads) = one KV head x its 2 query heads x Q query tokens of the pass: 2Q (head, query) pairs share
+// every K and V tile (32 positions x 128, fp32, copied to shared memory unchanged). Per pair the arithmetic is
+// k_attn_b's, statement for statement: score = the same 4-term float4 dot by lane + warp_sum + * scale, computed by
+// warp j % 4 as before (any warp gives the same value); max and exp/sum with thread t striding j = t, t + 128, ...,
+// the same warp_max / warp_sum and fixed 4-warp combines; output acc += sc[j] * v[j][t] in ascending j, then / sum.
+// Scores: shared memory (S, 2Q x max_ctx floats) when it fits, else a global scratch [T][n_head][max_ctx] (G).
+// Requires n_head == 2 * n_kv (Qwen3-1.7B).
+template <int Q, bool G>
+__device__ __forceinline__ void attn_qt(const State *st, const float *q, const float *kc, const float *vc, float *out,
+        int n_head, int n_kv, int max_ctx, int T, float *scr) {
+    constexpr int P = 2 * Q;
+    extern __shared__ float scs[];
+    __shared__ float4 kt[32][32];
+    __shared__ float red[8];
+    const int hd = 128;
+    int kh = blockIdx.x, t = threadIdx.x, w = t >> 5, lane = t & 31, y0 = blockIdx.y * Q;
+    float4 qv[P]; int np_[P]; float *S[P];
+    int nmax = 0;
+#pragma unroll
+    for (int p = 0; p < P; p++) {
+        int y = y0 + p / 2, h = kh * 2 + (p & 1);
+        np_[p] = y < T ? (int)st->pos + y + 1 : 0;
+        if (np_[p] > nmax) nmax = np_[p];
+        qv[p] = y < T ? ((const float4 *)(q + ((size_t)y * n_head + h) * hd))[lane] : make_float4(0.f, 0.f, 0.f, 0.f);
+        S[p] = G ? scr + ((size_t)(y < T ? y : 0) * n_head + h) * max_ctx : scs + p * max_ctx;
+    }
+    const float scale = rsqrtf((float)hd);
+    for (int j0 = 0; j0 < nmax; j0 += 32) {
+        __syncthreads();
+#pragma unroll
+        for (int i = 0; i < 8; i++) {
+            int idx = t + 128 * i, jj = idx >> 5, l = idx & 31;
+            if (j0 + jj < nmax) kt[jj][l] = ((const float4 *)(kc + ((size_t)(j0 + jj) * n_kv + kh) * hd))[l];
+        }
+        __syncthreads();
+        for (int jj = w; jj < 32; jj += 4) {
+            int j = j0 + jj;
+            float4 kv = kt[jj][lane];
+#pragma unroll
+            for (int p = 0; p < P; p++) if (j < np_[p]) {
+                float s = qv[p].x * kv.x + qv[p].y * kv.y + qv[p].z * kv.z + qv[p].w * kv.w;
+                s = warp_sum(s);
+                if (lane == 0) S[p][j] = s * scale;
+            }
+        }
+    }
+    __syncthreads();
+    float sums[P];
+#pragma unroll
+    for (int p = 0; p < P; p++) {
+        sums[p] = 1.f;
+        int n = np_[p];
+        if (!n) continue;
+        float *sc = S[p];
+        float m = -1e30f;
+        for (int j = t; j < n; j += 128) m = fmaxf(m, sc[j]);
+        m = warp_max(m);
+        if (lane == 0) red[w] = m;
+        __syncthreads();
+        m = fmaxf(fmaxf(red[0], red[1]), fmaxf(red[2], red[3]));
+        __syncthreads();
+        float sum = 0.f;
+        for (int j = t; j < n; j += 128) { float e = __expf(sc[j] - m); sc[j] = e; sum += e; }
+        sum = warp_sum(sum);
+        if (lane == 0) red[4 + w] = sum;
+        __syncthreads();
+        sum = red[4] + red[5] + red[6] + red[7];
+        sums[p] = sum;
+        __syncthreads();
+    }
+    float acc[P];
+#pragma unroll
+    for (int p = 0; p < P; p++) acc[p] = 0.f;
+    for (int j0 = 0; j0 < nmax; j0 += 32) {
+        __syncthreads();
+#pragma unroll
+        for (int i = 0; i < 8; i++) {
+            int idx = t + 128 * i, jj = idx >> 5, l = idx & 31;
+            if (j0 + jj < nmax) kt[jj][l] = ((const float4 *)(vc + ((size_t)(j0 + jj) * n_kv + kh) * hd))[l];
+        }
+        __syncthreads();
+        int jn = nmax - j0 < 32 ? nmax - j0 : 32;
+        for (int jj = 0; jj < jn; jj++) {
+            int j = j0 + jj;
+            float v = ((const float *)&kt[jj][0])[t];
+#pragma unroll
+            for (int p = 0; p < P; p++) if (j < np_[p]) acc[p] += S[p][j] * v;
+        }
+    }
+#pragma unroll
+    for (int p = 0; p < P; p++) {
+        int y = y0 + p / 2, h = kh * 2 + (p & 1);
+        if (y < T) out[((size_t)y * n_head + h) * hd + t] = acc[p] / sums[p];
+    }
+}
+#define ATTN_QT(Q) \
+extern "C" __global__ void __launch_bounds__(128) k_attn_qt##Q##_s(const State *st, const float *q, const float *kc, const float *vc, float *out, \
+        int n_head, int n_kv, int max_ctx, int T, float *scr) { attn_qt<Q, false>(st, q, kc, vc, out, n_head, n_kv, max_ctx, T, scr); } \
+extern "C" __global__ void __launch_bounds__(128) k_attn_qt##Q##_g(const State *st, const float *q, const float *kc, const float *vc, float *out, \
+        int n_head, int n_kv, int max_ctx, int T, float *scr) { attn_qt<Q, true>(st, q, kc, vc, out, n_head, n_kv, max_ctx, T, scr); }
+ATTN_QT(1) ATTN_QT(2) ATTN_QT(4) ATTN_QT(8)
+
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
     unsigned long long i = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x;
     unsigned long long stride = (unsigned long long)gridDim.x * blockDim.x;

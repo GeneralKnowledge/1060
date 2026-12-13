@@ -52,3 +52,16 @@ PTX check after build: float-op sequence per (head, query) equal to k_attn_b's, 
 - FP16 K/V: separate numerical operating point (halves 229 KB/position).
 - Decode attention (k_attn): GQA dedupe only (2 heads per CTA), small at short context; measured separately after
   the audit's decode profile reports.
+
+## Build (2026-12-13 23:3xZ, after Reuben's 23:07Z review): Q = 1 / 2 / 4 / 8 as one exact family
+
+- `k_attn_qt{Q}_s` (scores in shared memory, used when 2Q x max_ctx floats + the 16 KB tile fit in 48 KB) and
+  `k_attn_qt{Q}_g` (global scratch [T][H][max_ctx]); QWEN3_ATTQ=Q, QWEN3_ATTQS=g forces scratch. Q=0 = k_attn_b.
+- K and V tiles are fp32 copied to shared memory unchanged (no conversion or rounding before the arithmetic).
+- Registers (no spills): Q1 59/72, Q2 68/75, Q4 96/96, Q8 127/158 (s/g); 128 threads per CTA.
+- Build gate `check_attn_ptx.py` (PASS): float opcode set = k_attn_b's (same rounding/ftz, no new contraction), every
+  exp = sub -> mul log2(e) -> ex2.approx, score chains mul -> fma -> fma -> fma. Then the hash tests decide.
+- CPU emulation of the tiling/causal indexing (T = 37 not a multiple of Q, pos 5): max error 1.3e-15 vs reference.
+- Profile now reports, per pass: attention ms, logical K/V references per layer, logical GB/s, score scratch bytes.
+- Laptop: run_prefill.sh part A (~30 min): PTX gate, hashes Q 1/2/4/8 (+2g, 4g) = baseline at 512 and = k_attn_b at
+  2000, profile Q 0-8 at 512 / 2000, speed PFK 0 and 5 x Q 0-8, 2 rounds. Production Q chosen only from those numbers.

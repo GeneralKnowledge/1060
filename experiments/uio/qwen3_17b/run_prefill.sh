@@ -10,6 +10,10 @@
 #   R  reuse toggles one at a time (QWEN3_ROPE=1, =2, QWEN3_GUFUSE=1) vs baseline: hashes + speed, ~10 min
 #   Q  QWEN3_PFK=5 SIMT SGEMM operating point (not bit-identical): ids vs fp32 reference (3 short + 512/2000), speed, ~8 min
 #   P  per-operation profile of one prefill pass (512 and 2000 tokens, GEMM schedules 0-4), ~5 min
+#   A  query-tiled GQA prefill attention QWEN3_ATTQ=Q (ATTN_DESIGN.md): PTX op-form gate (check_attn_ptx.py), hashes
+#      for Q 1/2/4/8 (shared-memory scores where they fit, forced global scratch for Q 2/4) = baseline at 512 x32 and
+#      = PF 0 at 2000 x16; per-op attention profile Q 0 (k_attn_b control) / 1 / 2 / 4 / 8 at 512 and 2000 (ms, logical
+#      K/V references, logical GB/s, scratch bytes); prefill speed PFK 0 and 5 x Q 0-8, 2 rounds interleaved. ~30 min
 #   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
 #      private vs shared prompt (built from the stock tree's build dir if missing; skipped if that fails)
 # Env: MODEL, PARTS ("I S U L"). Log: ~/uio-runs/prefill-<UTC>/run.log
@@ -169,6 +173,47 @@ if has U; then
     echo "  $mode: $(echo "$o" | grep -m1 'upload split' | sed 's/^\[qwen3bf16\] //')"
   done
   free -m | sed 's/^/  /'
+fi
+
+if has A; then
+  echo "== A. query-tiled GQA prefill attention (exact; Q = query tokens per CTA, 2 query heads each)"
+  python3 "$HERE/check_attn_ptx.py" "$HERE/bf16_kernels.ptx" | sed 's/^/  /'; [ ${PIPESTATUS[0]} = 0 ] || FAILS=$((FAILS+1))
+  python3 "$HERE/../../llmasm/bonsai/kernel_audit.py" "$CUBIN" --only 'k_attn_b$|attn_qt' | sed 's/^/  /'
+  echo "  (kernel_audit assumes 256 threads; these kernels run 128, so CTAs/SM is up to 2x the column)"
+  h2k=$(eng 256 QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 2000)" 16 4096 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+  echo "  2000 x16 PF 256 baseline (k_attn_b): ${h2k:-none}"
+  for qq in 1 2 4 8 2g 4g; do
+    q=${qq%g}; fs=$([ "$qq" != "$q" ] && echo g || echo s)
+    h=$(eng 128 QWEN3_ATTQ=$q QWEN3_ATTQS=$fs QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 512)" 32 1024 2>&1 | tee "$OUT/attq_$qq.log" | sed -n 's/.*logits hash[^:]*: //p')
+    k=$(grep -m1 "prefill attention k_attn" "$OUT/attq_$qq.log" | sed 's/.*attention \(k_attn_qt[^:]*\):.*/\1/')
+    echo "  Q $qq ($k) 512 x32 PF128: ${h:-none} $([ "$h" = 258065d93d5f75b8 ] && echo '= baseline' || echo DIFFERENT)"
+    [ "$h" = 258065d93d5f75b8 ] || FAILS=$((FAILS+1))
+    case $qq in 1|2|4|8) h=$(eng 256 QWEN3_ATTQ=$q QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 2000)" 16 4096 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+      echo "  Q $qq 2000 x16 PF256: ${h:-none} $([ -n "$h" ] && [ "$h" = "$h2k" ] && echo '= k_attn_b' || echo DIFFERENT)"
+      [ -n "$h" ] && [ "$h" = "$h2k" ] || FAILS=$((FAILS+1));; esac
+  done
+  echo "  -- profile (one 512-token pass, layer 0, PFK 0; 2000 = pass at positions 744-1255)"
+  for n in 512 2000; do ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    for q in 0 1 2 4 8; do
+      o=$(eng 512 QWEN3_ATTQ=$q QWEN3_PROF=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 4 $ctx 2>&1)
+      echo "  $n Q $q: $(echo "$o" | grep -m1 '^\[qwen3bf16\]   attention  ' | sed 's/^\[qwen3bf16\] *//') | $(echo "$o" | grep -m1 'attention k_attn' | sed 's/^\[qwen3bf16\] *//') | $(echo "$o" | grep -m1 'layer total' | sed 's/^\[qwen3bf16\] *//')"
+    done
+  done
+  echo "  -- prefill speed (PF 512), 2 rounds interleaved"
+  for round in 1 2; do for pk in 0 5; do for q in 0 1 2 4 8; do for n in 512 2000; do ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    echo "  r$round PFK $pk Q $q pf $n: $(eng 512 QWEN3_PFK=$pk QWEN3_ATTQ=$q timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 8 $ctx 2>&1 | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //')"
+  done; done; done; done | tee "$OUT/attq_speed.txt"
+  python3 - "$OUT/attq_speed.txt" <<'PY'
+import re, sys, collections
+d = collections.defaultdict(list)
+for l in open(sys.argv[1]):
+    m = re.match(r"\s+r\d PFK (\d) Q (\d) pf (\d+): .*\(([\d.]+) tok/s", l)
+    if m: d[(int(m.group(1)), int(m.group(3)), int(m.group(2)))].append(float(m.group(4)))
+for pk in (0, 5):
+    for n in (512, 2000):
+        b = max(d.get((pk, n, 0), [0])) or float("nan")
+        print(f"SUMMARY PFK {pk} pf {n}: " + ", ".join(f"Q{q} {max(d[(pk, n, q)]):.1f} ({max(d[(pk, n, q)]) / b:.3f}x)" for q in (0, 1, 2, 4, 8) if d.get((pk, n, q))))
+PY
 fi
 
 if has L; then

@@ -354,6 +354,22 @@ int main(int argc, char **argv) {
     int pfk = getenv("QWEN3_PFK") ? atoi(getenv("QWEN3_PFK")) : 0, gw = 4;   // gw: warps per GEMM block
     int g_rows = 16, g_tok = 16, g_thr = 128;                                  // rows / tokens per block, threads
     if (pfk < 0 || pfk > 5) DIE("QWEN3_PFK %d: 0 .. 5", pfk);
+    // QWEN3_ATTQ=Q (1/2/4/8): query-tiled GQA prefill attention k_attn_qt{Q} (one CTA = KV head x 2 query heads x Q
+    // tokens; bit-identical per (head, query) to k_attn_b). Scores in shared memory when 2Q x max_ctx floats fit
+    // (QWEN3_ATTQS=g forces the global scratch [CH][H][max_ctx]).
+    int attq = getenv("QWEN3_ATTQ") ? atoi(getenv("QWEN3_ATTQ")) : 0, attg = 0; u64 ascr = 0; kern_t *k_aq = 0;
+    if (attq) {
+        if (attq != 1 && attq != 2 && attq != 4 && attq != 8) DIE("QWEN3_ATTQ %d: 1, 2, 4 or 8", attq);
+        if (H != 2 * KV) DIE("QWEN3_ATTQ needs 2 query heads per KV head");
+        attg = (getenv("QWEN3_ATTQS") && getenv("QWEN3_ATTQS")[0] == 'g') || 2u * attq * max_ctx * 4 + 16416 > 48 * 1024;
+        char nm[32]; snprintf(nm, sizeof nm, "k_attn_qt%d_%c", attq, attg ? 'g' : 's'); k_aq = mod_get(&M, nm);
+        if (attg && CH) ascr = nvp_vram(((u64)CH * H * max_ctx * 4 + 0xffff) & ~0xffffull);
+        if (CH) printf("[qwen3bf16] prefill attention %s: %d query tokens x 2 heads per CTA, scores in %s (%.1f MB scratch)\n", nm, attq,
+                       attg ? "global scratch" : "shared memory", attg ? (double)CH * H * max_ctx * 4 / 1e6 : 0.0);
+    }
+#define ATTN_PF(T_) do { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); \
+        P_u32(&p, max_ctx); if (attq) { P_u32(&p, T_); P_u64(&p, ascr); LY(k_aq, KV, ((T_) + attq - 1) / attq, 128, attg ? 0 : 2 * attq * max_ctx * 4); } \
+        else LY(k_attnb, H, T_, 128, max_ctx * 4); } while (0)
     if (pfk == 5) {   // NOT bit-identical to token by token: a separate operating point
         k_gemm = mod_get(&M, "k_gemm_simt"); k_gemma = mod_get(&M, "k_gemm_add_simt"); g_rows = 128; g_tok = 64; g_thr = 256;
         if (CH) printf("[qwen3bf16] prefill GEMM k_gemm_simt: sequential-k order, NOT bit-identical to token by token (separate operating point)\n");
@@ -380,8 +396,7 @@ int main(int argc, char **argv) {
             P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta);
             if (ropem == 2) P_u64(&p, ropetab);
             LY(ropem == 1 ? mod_get(&M, "k_qk_rope_r1_b") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2_b") : k_ropeb, H + KV, T, 128, 0);
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
-            LY(k_attnb, H, T, 128, max_ctx * 4);
+            ATTN_PF(T);
             GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T);
             p = (params_t){0}; P_u64(&p, bx); P_u64(&p, fn[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
             if (gufuse && pfk == 0) {
@@ -468,8 +483,7 @@ int main(int argc, char **argv) {
                         P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta);
             if (ropem == 2) P_u64(&p, ropetab);
             LY(ropem == 1 ? mod_get(&M, "k_qk_rope_r1_b") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2_b") : k_ropeb, H + KV, T, 128, 0); break;
-                case 3: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
-                        LY(k_attnb, H, T, 128, max_ctx * 4); break;
+                case 3: ATTN_PF(T); break;
                 case 4: GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T); break;
                 case 6: if (gufuse && pfk == 0) { p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, bh); P_u64(&p, bact); P_u32(&p, F); P_u32(&p, D); P_u32(&p, T);
                             LY(mod_get(&M, "k_gemm_gu8_bf16"), (F + 7) / 8, (T + 7) / 8, 128, 0); } else GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
@@ -484,6 +498,14 @@ int main(int argc, char **argv) {
             printf("[qwen3bf16]   %-17s %8.3f ms %5.1f%%%s", nm[op], ms[op], 100 * ms[op] / tot, fl[op] ? "" : "\n"),
             fl[op] ? printf("  %6.0f GFLOP/s\n", fl[op] / (ms[op] * 1e6)) : 0;
         printf("[qwen3bf16]   layer total %.3f ms -> x%u layers = %.1f ms per pass (%.0f tok/s, excl. embed)\n", tot, L, tot * L, T / (tot * L) * 1e3);
+        {   // attention reference accounting for this pass (logical, not DRAM): K + V bytes each CTA reads, score traffic
+            double kvref = 0, scr = 0; u32 p0 = st->pos;
+            if (!attq) { for (u32 y = 0; y < T; y++) kvref += (double)H * (p0 + y + 1) * HD * 4 * 2; }
+            else for (u32 y0 = 0; y0 < T; y0 += attq) { u32 ym = y0 + attq < T ? y0 + attq : T; kvref += (double)KV * (p0 + ym) * HD * 4 * 2; }
+            if (attq && attg) for (u32 y = 0; y < T; y++) scr += (double)H * (p0 + y + 1) * 4 * 5;
+            printf("[qwen3bf16]   attention %s: logical K/V references %.2f GB per layer (%.0f GB/s logical), score scratch %.3f GB\n",
+                   attq ? k_aq->name : "k_attn_b", kvref / 1e9, kvref / (ms[3] * 1e6), scr / 1e9);
+        }
     }
     // ---- QWEN3_PROF=2: per-operation GPU time of the DECODE chain (layer 0 shapes + head), after the run, plus
     // hardware probes (audit bundle, measurement only: existing kernels, scratch = the K/V cache after the run).

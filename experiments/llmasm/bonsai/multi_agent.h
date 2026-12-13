@@ -47,6 +47,8 @@
 //                             GPU busy (a pass running) / idle while work was ready, decode weight + K/V bytes per decode-GPU second,
 //                             paged blocks in use / shared by several owners / held by prefix entries. ASCHED R resets;
 //                             ASCHED P 0|1 [itl [cmin [cmax]]] scheduler; ASCHED A <ms> admission bypass; ASCHED S <short_tok> <long_pct>
+//   AKVAUDIT [drop]           K/V block refcounts vs every agent table + prefix entry, free list consistency; drop first
+//                             releases idle agents' blocks and all prefix entries (harness lifecycle check)
 //   PPIN n [0|1]              pin / unpin the prefix entry of n tokens (0: all): a pinned shared context (a context
 //                             generation) is never evicted for room; PLIST -> "OK prefix n:pinned:last_use ..."
 //   QUIT
@@ -882,6 +884,29 @@ static void ma_command(char *ln) {
         char *q = ln + 5; int a = strtol(q, &q, 10); u32 k = strtoul(q, &q, 10);
         if (!MA_PAGED || a < 0 || a >= NA || k >= AG[a].nb) printf("ERR ABLK %d %u\n", a, k);
         else printf("OK blk %d %u %u %u\n", a, k, AG[a].bth[k], (unsigned)bref[AG[a].bth[k]]);
+        fflush(stdout);
+    }
+    else if (!strncmp(ln, "AKVAUDIT", 8)) {   // AKVAUDIT [drop]: block refcount audit; drop first releases every idle agent's
+        // blocks and every prefix entry (pinned too) -> "OK kvaudit bad_ref bad_free nfree nblk held_agents held_entries"
+        if (!MA_PAGED) printf("ERR AKVAUDIT needs paged K/V\n");
+        else {
+            if (strstr(ln + 8, "drop")) {
+                for (int a = 0; a < NA; a++) if (AG[a].state == 0 && AG[a].nb) { pg_trunc(&AG[a], 0); AG[a].live = 0; AG[a].ck_n = 0; }
+                for (int i = 0; i < NPX; i++) if (PX[i].blocks && PX[i].n) {
+                    for (u32 k = 0; k < PX[i].n / 32; k++) pg_put(PX[i].blocks[k]);
+                    PX[i].used = 0; PX[i].n = 0; PX[i].pin = 0;
+                }
+            }
+            uint16_t *c = calloc(NBLK, 2); u32 ha = 0, he = 0, bad = 0, badf = 0, held = 0;
+            for (int a = 0; a < NA; a++) for (u32 k = 0; k < AG[a].nb; k++) { c[AG[a].bth[k]]++; ha++; }
+            for (int i = 0; i < NPX; i++) if (PX[i].blocks) for (u32 k = 0; k < PX[i].n / 32; k++) { c[PX[i].blocks[k]]++; he++; }
+            for (u32 b = 0; b < NBLK; b++) { bad += c[b] != bref[b]; held += bref[b] > 0; }
+            memset(c, 0, 2ull * NBLK);
+            for (u32 i = 0; i < nfree; i++) { u32 b = bfree[i]; badf += b >= NBLK || bref[b] || c[b]++; }
+            badf += nfree + held != NBLK;
+            free(c);
+            printf("OK kvaudit %u %u %u %u %u %u\n", bad, badf, nfree, NBLK, ha, he);
+        }
         fflush(stdout);
     }
     else if (!strncmp(ln, "ASHINJ", 6)) { MA_SH_INJ = atoi(ln + 6); printf("OK shatt inject %d\n", MA_SH_INJ); fflush(stdout); }

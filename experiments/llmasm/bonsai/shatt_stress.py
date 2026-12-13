@@ -23,7 +23,7 @@ stress (shared context --stress-shared tokens, default 8192):
   midsplit  a second pinned context of shared + 96 tokens (block-aligned, ends inside a 256-position split).
   cow       (CKPT=1 engine) agent 1 saves an entry at S+32 and a checkpoint at S+16; its next turn diverges at S+16, so
             it resumes from the checkpoint inside block S/32, which the entry shares: copy-on-write. Agent 2 continues
-            from the entry (the original block) at the same time. Checks: block ids / refcounts (ABLK) before and after,
+            from the entry (the original block) at the same time. Checks: block ids / refcounts (ABLK) before and after, refcount audit + full release (AKVAUDIT),
             cow counter, both agents vs alone, agent 2's state fingerprint vs its solo run before the write.
   groups    two independent 8K contexts, 8 agents each, in one engine: columns contiguous (one run can share one group)
             and interleaved (no two consecutive columns share), against one group of 16. Every agent vs alone; agg /
@@ -183,6 +183,16 @@ def stress(a, tok, rows, dump):
             row.update({"reuse_turn2": r2[4], "reuse_other": recs[1]["reuse"], "block_before": b0, "block_after_writer": b1,
                         "block_other": b2, "other_state_vs_solo": hd.get(2) == fp3,
                         "cow_ok": bool(b0 and b1 and b2 and b1[0] != b0[0] and b1[1] == 1 and b2[0] == b0[0] and row["cow"] >= 1)})
+            # lifecycle: after the turns end, every reference is accounted for, and once all agents, the checkpoint and the
+            # entry let go, every block is back on the free list (the copied block and the original included)
+            def audit(arg=""):
+                f = R.cmd(f"AKVAUDIT {arg}".strip()).split()   # OK kvaudit bad_ref bad_free nfree nblk held_agents held_entries
+                return dict(zip(("bad_ref", "bad_free", "nfree", "nblk", "held_agents", "held_entries"), map(int, f[2:8]))) if f[:2] == ["OK", "kvaudit"] else None
+            au0, au1 = audit(), audit("drop")
+            row.update({"audit_after_turns": au0, "audit_after_release": au1,
+                        "release_ok": bool(au0 and au1 and au0["bad_ref"] == 0 and au0["bad_free"] == 0 and au1["bad_ref"] == 0
+                                           and au1["bad_free"] == 0 and au1["nfree"] == au1["nblk"] and au1["held_agents"] == 0
+                                           and au1["held_entries"] == 0)})
             log(f"  {row}")
             rows.append(row)
             dump["cow"] = {"ref": {1: ref2, 2: ref3}, "got": got}
@@ -339,7 +349,7 @@ def main():
     for r in rows:
         log("  " + json.dumps(r))
     bad = any("error" in r for r in rows) or any(str(r.get("exact_vs_alone", "1/1")).split("/")[0] != str(r.get("exact_vs_alone", "1/1")).split("/")[1] for r in rows) \
-        or any(r.get("all_plans_dropped") is False for r in rows) or any(r.get("cow_ok") is False for r in rows) \
+        or any(r.get("all_plans_dropped") is False for r in rows) or any(r.get("cow_ok") is False for r in rows) or any(r.get("release_ok") is False for r in rows) \
         or any(r.get("other_state_vs_solo") is False for r in rows)
     log("\nRESULT: " + ("PARTIAL (see above)" if bad else "DONE"))
 

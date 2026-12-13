@@ -302,7 +302,7 @@ int main(int argc, char **argv) {
     wmb();
     printf("[qwen3bf16] token pushbuffer: %d launches, %u dwords; QMD pool %u KiB\n", launches, tok_end - tok_start, QP.used >> 10);
 
-    u32 base = SEQ; (void)base;
+    u32 base = SEQ;
     double tp0 = now_s(), tp1, tp2;
     if (hash) {   // token by token; FNV-1a over every generated position's logits
         u64 hv = 0xcbf29ce484222325ull; float *lg = malloc((u64)V * 4);
@@ -338,6 +338,10 @@ int main(int argc, char **argv) {
         printf("[qwen3bf16] prompt %u tokens: %.2f ms (%.1f tok/s, %s)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0), CH ? "batched prefill" : "token by token");
         printf("[qwen3bf16] decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token, %.1f GB/s of weights)\n", n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1),
                (tp2 - tp1) * 1e6 / n_gen, WBYTES * n_gen / (tp2 - tp1) / 1e9);
+        // the run released SEQ+1 .. SEQ+np+n_gen from the prebuilt semaphore segment without advancing SEQ: catch up,
+        // and start any later scratch pushbuffer (profiles) at 0. Without this a later pb_sem_release(++SEQ) reuses a
+        // value the semaphore has already passed, so the wait returns at once (QWEN3_PROF timings were invalid).
+        SEQ = base + np + n_gen; PB.n = 0;
     }
     printf("[qwen3bf16] generated:");
     for (u32 i = np - 1; i < np - 1 + n_gen; i++) printf("%s%u", i == np - 1 ? " " : ",", host_out[i]);
@@ -378,6 +382,78 @@ int main(int argc, char **argv) {
             printf("[qwen3bf16]   %-17s %8.3f ms %5.1f%%%s", nm[op], ms[op], 100 * ms[op] / tot, fl[op] ? "" : "\n"),
             fl[op] ? printf("  %6.0f GFLOP/s\n", fl[op] / (ms[op] * 1e6)) : 0;
         printf("[qwen3bf16]   layer total %.3f ms -> x%u layers = %.1f ms per pass (%.0f tok/s, excl. embed)\n", tot, L, tot * L, T / (tot * L) * 1e3);
+    }
+    // ---- QWEN3_PROF=2: per-operation GPU time of the DECODE chain (layer 0 shapes + head), after the run, plus
+    // hardware probes (audit bundle, measurement only: existing kernels, scratch = the K/V cache after the run).
+    // Each op is launched REP times back to back between two semaphores; every launch carries WAIT_FOR_IDLE,
+    // so the per-op time includes its launch gap exactly as in the token chain. Outputs are garbage afterwards.
+    if (getenv("QWEN3_PROF") && atoi(getenv("QWEN3_PROF")) >= 2) {
+        const int REP = 30;
+#define PROF_BATCH(label, body) do { PB.n = 0; QP.used = QP_FLOOR; body; pb_sem_release(&PB, SEM_VA, ++SEQ); double t_ = now_s(); \
+            nvp_submit(&PB, 0, PB.n); nvp_wait(SEM, SEQ, 120.0, label); pms = (now_s() - t_) * 1e3; PB.n = 0; } while (0)
+        double pms = 0;
+        const char *dnm[] = {"rmsnorm", "gemv qkv", "rope+kv", "attention", "gemv o (+res)", "rmsnorm", "gemv gate|up", "swiglu", "gemv down (+res)", "head norm+lm"};
+        double wb[10] = {0, 2.0 * QKV * D, 0, 0, 2.0 * D * H * HD, 0, 4.0 * F * D, 0, 2.0 * D * F, 2.0 * V * D};
+        char *posl = getenv("QWEN3_PROF_POS"); char posbuf[64]; snprintf(posbuf, sizeof posbuf, "%s", posl ? posl : "0,511,1999");
+        double dms[10] = {0}; u64 kcl = kc, vcl = vc; u32 l = 0; int first = 1;
+        printf("[qwen3bf16] decode profile (%s%s%s, REP %d), per op:\n", fuse ? "fused qkv" : "plain qkv", gufuse && fuse && !tiles ? ", gate/up+swiglu fused" : "",
+               tiles ? ", packed tiles" : "", REP);
+        for (char *sp = strtok(posbuf, ","); sp; sp = strtok(NULL, ",")) {
+            u32 pos = strtoul(sp, NULL, 10); if (pos >= (u32)max_ctx) pos = max_ctx - 1;
+            st->pos = pos; st->best = 0; copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
+            for (int op = 0; op < 10; op++) {
+                if (!first && op != 2 && op != 3) continue;   // only rope + attention depend on the position
+                PROF_BATCH("dprof", for (int r = 0; r < REP; r++) switch (op) {
+                    case 0: case 5: p = (params_t){0}; P_u64(&p, x); P_u64(&p, op ? fn[l] : an[l]); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0); break;
+                    case 1: if (fuse) GEMV(k_gemv, Wqkv[l], h, qkv, QKV, D);
+                            else { GEMV(k_gemv, Wqkv[l], h, qkv, H * HD, D); GEMV(k_gemv, Wqkv[l] + (u64)H * HD * D * 2, h, qkv + (u64)H * HD * 4, KV * HD, D);
+                                   GEMV(k_gemv, Wqkv[l] + (u64)(H + KV) * HD * D * 2, h, qkv + (u64)(H + KV) * HD * 4, KV * HD, D); } break;
+                    case 2: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, q); P_u64(&p, kcl); P_u64(&p, vcl);
+                            P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); if (ropem == 2) P_u64(&p, ropetab);
+                            L_(ropem == 1 ? mod_get(&M, "k_qk_rope_r1") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2") : k_rope, H + KV, 128, 0); break;
+                    case 3: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, q); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, att); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
+                            L_(k_attn, H, 128, max_ctx * 4); break;
+                    case 4: GEMV(k_gemv_add, Wo[l], att, x, D, H * HD); break;
+                    case 6: if (gufuse && fuse && !tiles) { p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, h); P_u64(&p, act); P_u32(&p, F); P_u32(&p, D);
+                                L_(mod_get(&M, "k_gemv_gu_bf16"), (F + 3) / 4, 128, 0); }
+                            else if (fuse) GEMV(k_gemv, Wgu[l], h, gu, 2 * F, D);
+                            else { GEMV(k_gemv, Wgu[l], h, gu, F, D); GEMV(k_gemv, Wgu[l] + (u64)F * D * 2, h, gu + (u64)F * 4, F, D); } break;
+                    case 7: if (!(gufuse && fuse && !tiles)) { p = (params_t){0}; P_u64(&p, gu); P_u64(&p, act); P_u32(&p, F); L_(k_swiglu, (F + 255) / 256, 256, 0); } break;
+                    case 8: GEMV(k_gemv_add, Wd[l], act, x, D, F); break;
+                    case 9: p = (params_t){0}; P_u64(&p, x); P_u64(&p, out_norm); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
+                            p = (params_t){0}; P_u64(&p, OUT); P_u64(&p, h); P_u64(&p, st_va); P_u64(&p, 0); P_u32(&p, V); P_u32(&p, D); L_(k_lm, (V + rpb - 1) / rpb, 128, 0); break;
+                });
+                dms[op] = pms / REP;
+                if (op == 3) printf("[qwen3bf16]   pos %5u  rope+kv %7.4f ms  attention %7.4f ms  logical K/V %6.1f MB  %6.1f GB/s logical\n", pos, dms[2], dms[3],
+                                    2.0 * H * (pos + 1) * HD * 4 / 1e6, 2.0 * H * (pos + 1) * HD * 4 / (dms[3] * 1e6));
+            }
+            if (first) {
+                double tl = 0; for (int op = 0; op < 9; op++) tl += dms[op];
+                for (int op = 0; op < 10; op++)
+                    printf("[qwen3bf16]   %-17s %8.4f ms %5.1f%% of layer%s", dnm[op], dms[op], op < 9 ? 100 * dms[op] / tl : 0.0, wb[op] ? "" : "\n"),
+                    wb[op] ? printf("  %6.1f GB/s weights\n", wb[op] / (dms[op] * 1e6)) : 0;
+                printf("[qwen3bf16]   layer total %.4f ms (pos %u) -> x%u + head = %.3f ms per token (%.2f tok/s predicted)\n", tl, pos, L, tl * L + dms[9], 1e3 / (tl * L + dms[9]));
+            } else {
+                double tl = 0; for (int op = 0; op < 9; op++) tl += dms[op];
+                printf("[qwen3bf16]   pos %5u: layer %.4f ms -> %.3f ms per token (%.2f tok/s predicted)\n", pos, tl, tl * L + dms[9], 1e3 / (tl * L + dms[9]));
+            }
+            first = 0;
+        }
+        // probes. B1 DRAM copy bandwidth (read+write) on up to 256 MB of the K/V cache; B2 the same kernel on a 384 KB
+        // footprint (fits the 1.5 MB L2); G1 launch gap of an empty kernel (k_copy n=0) under WAIT_FOR_IDLE.
+        u64 kvbytes = kvl * L, cb = kvbytes / 2 < (256ull << 20) ? (kvbytes / 2) & ~0xffffull : 256ull << 20;
+        PROF_BATCH("bw", for (int r = 0; r < 10; r++) { p = (params_t){0}; P_u64(&p, kc); P_u64(&p, kc + cb); P_u64(&p, cb / 16); L_(mod_get(&M, "k_copy"), 1280, 256, 0); });
+        printf("[qwen3bf16] probe B1 DRAM copy %llu MB: %.3f ms, %.1f GB/s (read + write)\n", (unsigned long long)(cb >> 20), pms / 10, 2.0 * cb * 10 / (pms * 1e6));
+        u64 sb = 384u << 10;
+        PROF_BATCH("l2", for (int r = 0; r < 200; r++) { p = (params_t){0}; P_u64(&p, kc); P_u64(&p, kc + sb); P_u64(&p, sb / 16); L_(mod_get(&M, "k_copy"), 96, 256, 0); });
+        double l2ms = pms / 200;
+        PROF_BATCH("l2small", for (int r = 0; r < 200; r++) { p = (params_t){0}; P_u64(&p, kc); P_u64(&p, kc + sb); P_u64(&p, 0); L_(mod_get(&M, "k_copy"), 96, 256, 0); });
+        double gms = pms / 200;
+        printf("[qwen3bf16] probe B2 L2-resident copy 384 KB: %.4f ms incl. gap, %.4f ms excl. -> %.1f GB/s (read + write)\n", l2ms, l2ms - gms,
+               l2ms - gms > 0 ? 2.0 * sb / ((l2ms - gms) * 1e6) : 0.0);
+        PROF_BATCH("gap", for (int r = 0; r < 500; r++) { p = (params_t){0}; P_u64(&p, kc); P_u64(&p, kc); P_u64(&p, 0); L_(mod_get(&M, "k_copy"), 1, 32, 0); });
+        printf("[qwen3bf16] probe G1 empty launch + WAIT_FOR_IDLE: %.2f us each (500 launches); 96-CTA empty: %.2f us\n", pms * 1e3 / 500, gms * 1e3);
+#undef PROF_BATCH
     }
     return 0;
 }

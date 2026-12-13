@@ -120,3 +120,23 @@ What this shows:
 - **Exact vs alone.** Agent 0 diverges from its solo run at token 62 in every mode, so that split comes from something other than the ra kernels. RS=2 removes agent 1's split at token 25 at widths 6–7 (exact vs alone 4/6 → 5/6 and 5/7 → 6/7). That fits ra being bit-identical per column where g8w4 uses another float order. At w8, RS=2 adds a split for agent 6 at token 92. That is unexplained: ra8 is exact per column against `k_ptq1d_r8`, so either the solo run uses a different kernel for some tensor, or the split happens in a non-PTQ1 kernel whose input changed. These splits still need classifying as near-tie or genuine (top-2 gap at the split token) before any default change.
 
 **Reading (kernel gain ≠ inference gain).** Width-specialised exact reuse is correct, gives +0.9–2.9% end to end at 5–7 agents, and loses 2.4% at 8. A width-limited RS=2 (ra5–7, with w8 staying on g8w4) would keep the gains and drop the loss. That is a decision for the PR owner and is not made here. Nothing changes the default.
+
+## Decision (PR owner, 2026-12-13 00:21Z)
+
+| Area | Decision |
+|---|---|
+| Kernel implementation | Retain |
+| Default at 3–4 agents | Leave unchanged |
+| Specialised path at 5–7 agents | Candidate, not default yet |
+| Specialised path at 8 agents | Rejected (slower than the GEMM it replaces) |
+| Paper claims | Weight reuse is a small measured effect, kept separate from shared-tile attention |
+| Divergence classification | Required before any default change |
+
+The default stays as it is until the §5c shared-tile validation and the 8-agent split classification are done.
+
+**Follow-up run (`run_ra_paired.sh`, about 20–25 min).**
+- RS=1 vs RS=2 at 5, 6, 7 and 8 agents, 6 interleaved rounds. Reports the paired per-round ratio with mean, SD and a 95% t-interval, plus median throughput, per-agent tok/s and ITL.
+- Every split is classified from the solo top-2 logit gap at the split token, in pick mode.
+- A whole-pass profile (APROF) by width in both modes separates kernel time from the rest of the pass.
+
+A narrowly scoped 5–7 path is proposed only if the interval excludes 1 at those widths and no split is genuine.

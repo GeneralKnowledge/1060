@@ -326,13 +326,21 @@ lane1_v8() {
 # ================= run the plan's two lanes =================
 declare -F lane1_$PLAN >/dev/null || { echo "FATAL: unknown PLAN $PLAN"; exit 1; }
 [ "$PLAN" = v8 ] && v8_setup
+# both GPUs every 10 s for the whole run: clocks, throttle reasons, utilisation, memory and the compute
+# processes on each, so a slow row can be checked against contention or throttling (v9 had no record)
+if [ -z "$DRY" ]; then
+  ( while [ ! -e $W/bundle.done ]; do
+      nvidia-smi --query-gpu=timestamp,index,clocks.sm,clocks.mem,temperature.gpu,power.draw,utilization.gpu,memory.used,clocks_throttle_reasons.active --format=csv,noheader 2>/dev/null
+      nvidia-smi --query-compute-apps=gpu_bus_id,pid,used_memory --format=csv,noheader 2>/dev/null | sed 's/^/apps: /'
+      sleep 10; done ) > $RES/gpu_monitor.csv 2>&1 &
+fi
 ( export LANE=gpu1 TREE=$L1 CUDA_VISIBLE_DEVICES=1 NVP_GPU=1; . "$ROOT/kaggle/v5/exp.sh"; lane1_$PLAN; echo done > $W/lane1.done ) > "$RES/lane1.log" 2>&1 &
 LANE1=$!
 export LANE=gpu0 TREE=$ROOT CUDA_VISIBLE_DEVICES=0 NVP_GPU=0
 . kaggle/v5/exp.sh
 lane0_$PLAN
 stamp "GPU 0 lane done; waiting for the GPU 1 lane"
-wait $LANE1
+wait $LANE1; touch $W/bundle.done
 nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw,clocks_throttle_reasons.active --format=csv,noheader 2>/dev/null
 cat $RES/downloads.log 2>/dev/null | grep -E '^got|no file|attempt'
 kaggle/v5/manifest.sh "$RES/manifest.json" "$ROOT" "$M:$W"

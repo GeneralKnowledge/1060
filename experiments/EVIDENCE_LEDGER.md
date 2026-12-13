@@ -133,11 +133,19 @@ agents by the 0.1-nat line; "genuine" details give the smaller top-2 gap and the
 | per-32, wave 1 merged (w1-…124609Z) | 0 / 4 / 0 (w1-…055834Z) | 4 / 3 / 1 | 4 / 8 / 4 | W8 fr@18 gap 0.027, diff 0.133 | same twice |
 | **per-64, wave 2 merged (w2-…191601Z)** | 0 / 2 / 2 | 2 / 1 / 5 | 6 / 6 / 4 | W8 en@68 ×2 gap 0.041 diff 0.111; fr@59 gap 0.096 diff 0.130; zh@47 ×2 gap 0.016 diff 0.104/0.109. W16 zh@63 ×4 gap 0.030 diff 0.152 | same twice |
 
-Reading: per-64 raises the largest logit difference at a split from 0.133 to 0.152 and moves 4 W8 agents and 2 at 4
-agents over the 0.1 line. Every genuine split has a top-2 gap of 0.096 or less, and most are 0.041 or less. Task
-quality was equal (bundle 3: GSM8K 41/50 and code 10/10 for both, 1 flip each way). Per-64 is a **separate,
-non-exact operating point**: `BONSAI_SV_SCALE=32 BONSAI_PF_SCALE=32` restores the per-32 point, exact vs gkdu7e
-(agents9rev). A same-session paired table (`run_scale_ab.sh`, ~30-35 min) is built and not run.
+Reading (user wording, 19:51Z): per-64 shows a measurable increase in near-boundary decision changes, with some
+genuine ranking changes, and no observed benchmark-score regression (bundle 3: GSM8K 41/50 and code 10/10 for both,
+1 flip each way). Observed genuine counts are 0 vs 2 (4 agents), 1 vs 5 (W8), 4 vs 4 (W16); the largest logit
+difference at a split is 0.133 vs 0.152, and every per-64 genuine split has a top-2 gap of 0.096 or less, mostly
+0.041 or less. These are **observed results under two operating points in different sessions, not a causal count**:
+the base engine's W8 splits vary run to run, so not every difference can be attributed to per-64.
+
+Status: **per-32 = exact compatibility reference** (`BONSAI_SV_SCALE=32 BONSAI_PF_SCALE=32`, exact vs gkdu7e,
+agents9rev). **per-64 = separate, non-exact operating point** with measured throughput benefit and documented decision
+changes; not promoted as an unconditional replacement for per-32 on this evidence. Paired follow-up: `run_scale_ab.sh`
+alternates per-32 and per-64 in one session (order 32 64 64 32, same prompts, greedy, fresh server per probe,
+~60-70 min) and reports per-split gaps, the top-2 gap distribution of changed decisions and a paired view of which
+positions split in which rounds (queued).
 
 ## 3. Gaps and stale PR text
 

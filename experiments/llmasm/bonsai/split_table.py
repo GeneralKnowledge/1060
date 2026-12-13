@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Per-split table from agent_split_probe / wide_split_probe logs (serve_check.tie_report INFO lines), one column set per
 log label: where, picks, top-2 gaps on both paths, largest logit difference over shared top-16, class. Then counts and
-maxima per label. Used by run_scale_ab.sh (per-32 vs per-64 agent scales, same requests, same session).
+maxima per label, the distribution of top-2 gaps (smaller side) over all splits, and, when a label has logs from several
+rounds (name_<sc>_r<N>.log), a paired view: each split position is listed with the rounds it appeared in under each
+label, so run-to-run variability within a setting is visible next to the per-32 vs per-64 difference.
+Used by run_scale_ab.sh (per-32 vs per-64 agent scales, same requests, alternating in one session).
 
     python3 split_table.py per32=a.log,b.log per64=c.log,d.log
 """
@@ -26,6 +29,15 @@ def rows(path):
     return out
 
 
+BUCKETS = [(0, 0.01), (0.01, 0.025), (0.025, 0.05), (0.05, 0.1), (0.1, 1e9)]
+
+
+def tag(f):
+    b = f.split("/")[-1]
+    m = re.match(r"([a-z]+)_\d+(?:_r(\d+))?\.log", b)
+    return (m.group(1), int(m.group(2) or 1)) if m else (b, 1)
+
+
 def main():
     allr = {}
     for arg in sys.argv[1:]:
@@ -42,7 +54,37 @@ def main():
         md = max((r["d"] for _, r in rs), default=0)
         mg = max((min(r["ga"], r["gb"]) for r in g), default=0)
         print(f"\n{label}: {len(rs)} splits, {nt} near-tie, {len(g)} genuine; max logit diff {md:.3f}; "
-              f"largest smaller-side top-2 gap among genuine {mg:.3f}\n")
+              f"largest smaller-side top-2 gap among genuine {mg:.3f}")
+        hist = ["%s: %d" % (("<%g" % hi) if lo == 0 else ((">=%g" % lo) if hi > 1 else "%g-%g" % (lo, hi)),
+                            sum(lo <= min(r["ga"], r["gb"]) < hi for _, r in rs)) for lo, hi in BUCKETS]
+        print(f"{label} top-2 gap distribution (smaller side, all splits): " + ", ".join(hist) + "\n")
+    rounds = {lab: sorted({tag(f)[1] for f, _ in rs}) for lab, rs in allr.items()}
+    if any(len(v) > 1 for v in rounds.values()):
+        seen = {}
+        for lab, rs in allr.items():
+            for f, r in rs:
+                src, rd = tag(f)
+                e = seen.setdefault((src, r["where"]), {})
+                e.setdefault(lab, []).append((rd, r["kind"][0].upper(), min(r["ga"], r["gb"])))
+        labs = list(allr)
+        print("### Paired view (rounds each split appeared in; N = near-tie, G = genuine; smaller top-2 gap)\n")
+        print("| probe | where | " + " | ".join(f"{l} ({len(rounds[l])} rounds)" for l in labs) + " |")
+        print("|---|---|" + "---|" * len(labs))
+        stable = {l: 0 for l in labs}
+        only = {l: 0 for l in labs}
+        for (src, w), e in sorted(seen.items()):
+            cells = []
+            for l in labs:
+                v = sorted(e.get(l, []))
+                cells.append(", ".join(f"r{rd} {k} {g:.3f}" for rd, k, g in v) or "-")
+                if len({rd for rd, _, _ in v}) == len(rounds[l]):
+                    stable[l] += 1
+                if v and all(not e.get(o) for o in labs if o != l):
+                    only[l] += 1
+            print(f"| {src} | {w} | " + " | ".join(cells) + " |")
+        both = sum(all(e.get(l) for l in labs) for e in seen.values())
+        print(f"\npositions: {len(seen)}; split under every label: {both}; " +
+              "; ".join(f"{l}: in all its rounds {stable[l]}, only under {l} {only[l]}" for l in labs) + "\n")
 
 
 if __name__ == "__main__":

@@ -311,5 +311,39 @@ int main(int argc, char **argv) {
     printf("[qwen3bf16] generated:");
     for (u32 i = np - 1; i < np - 1 + n_gen; i++) printf("%s%u", i == np - 1 ? " " : ",", host_out[i]);
     printf("\n");
+    // ---- QWEN3_PROF=1 (with QWEN3_PF): per-operation GPU time of one prefill pass, layer 0 shapes, after the run.
+    // Each op is launched REP times back to back and timed between semaphores (host wall clock, ~0.05 ms wait
+    // granularity). Attention is measured with the pass's queries at the middle of the prompt (average causal
+    // length). Outputs are garbage afterwards (state rewritten): profile only.
+    if (CH && getenv("QWEN3_PROF") && atoi(getenv("QWEN3_PROF")) && npf) {
+        const int REP = 20; u32 T = n_full ? (u32)CH : rem;
+        st->pos = np / 2 > T / 2 ? np / 2 - T / 2 : 0; st->best = 0;
+        copy_to_gpu(st_va, st, (sizeof(struct State) + 15) & ~15ull);
+        u64 kcl = kc, vcl = vc; u32 l = 0;
+        const char *nm[] = {"rmsnorm", "gemm qkv", "rope+kv", "attention", "gemm o (+res)", "rmsnorm", "gemm gate|up", "swiglu", "gemm down (+res)"};
+        double ms[9], tot = 0; u64 fl[9] = {0, 2ull * QKV * D * T, 0, 0, 2ull * D * H * HD * T, 0, 4ull * F * D * T, 0, 2ull * D * F * T};
+        for (int op = 0; op < 9; op++) {
+            PB.n = 0;
+            for (int r = 0; r < REP; r++) switch (op) {
+                case 0: case 5: p = (params_t){0}; P_u64(&p, bx); P_u64(&p, op ? fn[l] : an[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0); break;
+                case 1: GEMM(k_gemm, Wqkv[l], bh, bqkv, QKV, D, T); break;
+                case 2: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bqkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl);
+                        P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); LY(k_ropeb, H + KV, T, 128, 0); break;
+                case 3: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
+                        LY(k_attnb, H, T, 128, max_ctx * 4); break;
+                case 4: GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T); break;
+                case 6: GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
+                case 7: p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0); break;
+                case 8: GEMM(k_gemma, Wd[l], bact, bx, D, F, T); break;
+            }
+            pb_sem_release(&PB, SEM_VA, ++SEQ); double t = now_s(); nvp_submit(&PB, 0, PB.n); nvp_wait(SEM, SEQ, 120.0, "prof");
+            ms[op] = (now_s() - t) * 1e3 / REP; tot += ms[op]; PB.n = 0;
+        }
+        printf("[qwen3bf16] prefill profile: pass of %u tokens (GEMM %s, attention at positions %u..%u), per layer:\n", T, k_gemm->name, st->pos, st->pos + T - 1);
+        for (int op = 0; op < 9; op++)
+            printf("[qwen3bf16]   %-17s %8.3f ms %5.1f%%%s", nm[op], ms[op], 100 * ms[op] / tot, fl[op] ? "" : "\n"),
+            fl[op] ? printf("  %6.0f GFLOP/s\n", fl[op] / (ms[op] * 1e6)) : 0;
+        printf("[qwen3bf16]   layer total %.3f ms -> x%u layers = %.1f ms per pass (%.0f tok/s, excl. embed)\n", tot, L, tot * L, T / (tot * L) * 1e3);
+    }
     return 0;
 }

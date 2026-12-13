@@ -7,6 +7,7 @@
 #   U  upload: cold (file pages evicted with posix_fadvise DONTNEED, no root) vs warm: file read vs host->GPU copy
 #   T  prefill GEMM schedules QWEN3_PFK 0-4 at 512 / 2000 tokens (speed, 2 rounds) + logits hashes (+ the 2000-token
 #      PF 0 vs PF 256 hash, rerun after bundle 2's harness timeout)
+#   P  per-operation profile of one prefill pass (512 and 2000 tokens, GEMM schedules 0-4), ~5 min
 #   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
 #      private vs shared prompt (built from the stock tree's build dir if missing; skipped if that fails)
 # Env: MODEL, PARTS ("I S U L"). Log: ~/uio-runs/prefill-<UTC>/run.log
@@ -90,6 +91,17 @@ PY
     h=$(eng 128 QWEN3_PFK=$k QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 512)" 32 2048 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
     echo "  512-tok x32 PFK $k: ${h:-none} $([ "$h" = 258065d93d5f75b8 ] && echo '= PF 0 (bundle 2)' || echo DIFFERENT)"
     [ "$h" = 258065d93d5f75b8 ] || FAILS=$((FAILS+1))
+  done
+fi
+
+if has P; then
+  echo "== P. per-operation prefill profile (one pass, layer 0 shapes, 20 repeats each), GEMM schedules 0-4"
+  for n in 512 2000; do
+    ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    for k in 0 1 2 3 4; do
+      echo "  -- $n tokens, PFK $k"
+      eng 512 QWEN3_PFK=$k QWEN3_PROF=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 4 $ctx 2>&1 | grep -E "prefill profile|^\[qwen3bf16\]   |\] prompt " | sed 's/^\[qwen3bf16\] /  /'
+    done
   done
 fi
 

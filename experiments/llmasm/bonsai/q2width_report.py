@@ -26,7 +26,7 @@ def main():
             continue
         _, tensor, nc, k, us, gbs, ex, rel = l.split()[:8]
         t[(k, int(nc))][tensor] = float(us)
-        if ex not in ("ref", "exact", "matvec", "order"):
+        if ex not in ("ref", "refc", "exact", "matvec", "order"):
             tag[(k, int(nc))] = f"DIFF {rel}"
         else:
             tag.setdefault((k, int(nc)), ex)

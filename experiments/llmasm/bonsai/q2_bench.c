@@ -456,9 +456,12 @@ int main(int argc, char **argv) {
                 {"k_q2g4w4_set", 4, 256, 1, 0}, {"k_q2g4w4s_set", 4, 256, 1, 0}, {"k_q2g4w4s_set_mb2", 4, 256, 1, 0}, {"k_q2g4w4s_set_mb3", 4, 256, 1, 0},
                 {"k_q2g8_set", 8, 64, 2, 0},  /* g=2: served g8, different sum order, not expected exact */
                 {"k_q2c2_set", 2, 16, 0, 2}, {"k_q2c3_set", 3, 16, 0, 3}, {"k_q2c4_set", 4, 16, 0, 4},
-                {"k_q2c5_set_r1", 5, 4, 0, 5}, {"k_q2c6_set_r1", 6, 4, 0, 6}, {"k_q2c8_set_r1", 8, 4, 0, 8}};
+                {"k_q2c5_set_r1", 5, 4, 0, 5}, {"k_q2c6_set_r1", 6, 4, 0, 6}, {"k_q2c8_set_r1", 8, 4, 0, 8},
+                // per-64 (C64) group, what the engine's verify pass runs (BONSAI_PF_SCALE 64 default): g 3 = its reference
+                // k_q2g16w4c_set, g 4 = narrow C64 tiles that must equal it (timing on per-32 input is still representative)
+                {"k_q2g16w4c_set", 16, 256, 3, 0}, {"k_q2g8w4sc_set", 8, 256, 4, 0}, {"k_q2g6w4sc_set", 6, 256, 4, 0}, {"k_q2g4w4sc_set", 4, 256, 4, 0}};
             int ncs[] = {2, 3, 4, 5, 6, 8};
-            float *ref = malloc((u64)NW * rows * 4), *yv = malloc((u64)NW * rows * 4);
+            float *ref = malloc((u64)NW * rows * 4), *yv = malloc((u64)NW * rows * 4), *refc = malloc((u64)NW * rows * 4);
             double gbw = (double)rows * (K / 4) + (double)rows * nb * 2;
             for (int ni = 0; ni < 6; ni++) {
                 int nc = ncs[ni];
@@ -468,10 +471,12 @@ int main(int argc, char **argv) {
                     params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
                     if (vv[v].g) P_u32(&p, (u32)nc);
                     launch(vv[v].k, gx, bx, &p); run_now(0, 5.0);
-                    gpu_read(v == 0 ? ref : yv, Y, ((u64)nc * rows * 4 + 15) & ~15ull);
-                    int exact = v == 0 ? 1 : !memcmp(ref, yv, (u64)nc * rows * 4);
+                    int isref = v == 0 || vv[v].g == 3;
+                    float *rr = vv[v].g >= 3 ? refc : ref;
+                    gpu_read(isref ? rr : yv, Y, ((u64)nc * rows * 4 + 15) & ~15ull);
+                    int exact = isref ? 1 : !memcmp(rr, yv, (u64)nc * rows * 4);
                     double maxrel = 0;
-                    if (v && !exact) for (u64 i = 0; i < (u64)nc * rows; i++) { double dd = fabs(yv[i] - ref[i]) / (1e-3 + fabs(ref[i])); if (dd > maxrel) maxrel = dd; }
+                    if (!isref && !exact) for (u64 i = 0; i < (u64)nc * rows; i++) { double dd = fabs(yv[i] - rr[i]) / (1e-3 + fabs(rr[i])); if (dd > maxrel) maxrel = dd; }
                     double best = 1e9;
                     for (int round = 0; round < 3; round++) {
                         QP.used = 0;
@@ -479,12 +484,12 @@ int main(int argc, char **argv) {
                         double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps; if (dt < best) best = dt;
                     }
                     printf("VSWEEP %s %d %s %.1f %.1f %s %.1e\n", names[ti], nc, vv[v].k, best * 1e6, gbw / best / 1e9,
-                           v == 0 ? "ref" : exact ? "exact" : (vv[v].g == 1 ? "DIFF" : vv[v].g == 2 ? "order" : "matvec"), maxrel);
-                    if (vv[v].g == 1 && v && !exact) all_ok = 0;
+                           isref ? (v ? "refc" : "ref") : exact ? "exact" : (vv[v].g == 1 || vv[v].g == 4 ? "DIFF" : vv[v].g == 2 ? "order" : "matvec"), maxrel);
+                    if ((vv[v].g == 1 || vv[v].g == 4) && !isref && !exact) all_ok = 0;
                     fflush(stdout);
                 }
             }
-            free(wq); free(wx); free(ref); free(yv);
+            free(wq); free(wx); free(ref); free(yv); free(refc);
         }
         free(qs); free(dall); free(x); free(xq); free(xf); free(ref); free(refa);
     }

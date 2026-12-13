@@ -12,6 +12,10 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The resident (PR 37) iterates sets in places (e.g. topic ties), so its output depends on Python's string hash seed.
+# Pin it, so a run replays across processes, not only within one.
+if os.environ.get("PYTHONHASHSEED") != "0":
+    os.execve(sys.executable, [sys.executable] + sys.argv, {**os.environ, "PYTHONHASHSEED": "0"})
 sys.path.insert(0, HERE)
 from lab import harness, measure  # noqa: E402
 from lab.entities import ControlEntity, SelfModelEntity  # noqa: E402

@@ -17,6 +17,7 @@ Nothing here changes an engine, a default, the resident simulation or a running 
 | `run_lab.py` | L1 runner (fake speaker only) |
 | [PATHWAYS.md](PATHWAYS.md), `selfmodel/pathways.py`, `schemas/pathway.schema.json` | resident integration contract (pathway/0.1, frozen 2026-12-13): six decision interfaces (belief, challenge, agenda, revision, reading, verification), decision records, replay conformance + coverage (missing invocations) |
 | `lab/pathway_world.py`, `make_pathway_golden.py`, `fixtures/pathways/golden.json` | scripted situations + reference agent; golden decisions any implementation must reproduce |
+| [L2_D1.md](L2_D1.md), `tests/test_d1.py`, `run_d1.py` | L2 step D1: the Self Model entity on the resident's day baseline (presence, activity curve, active/resting/sleeping, room mood) |
 | `run_envs.py` | L1.5 environment matrix + probe table -> `results/l1_5-*.json` |
 | `tests/` | 25 Self Model tests, 7 Lab tests, 17 behaviour tests, 28 pathway tests (Lab ones need `LAB_SHAREDCHAT`, the resident package from PR 37) |
 | `results/l1-28day-summary.json` | 8 entities x 28 days x 2 seeds, fake speaker (L1, frozen) |
@@ -26,5 +27,5 @@ Nothing here changes an engine, a default, the resident simulation or a running 
 python3 experiments/entity/make_fixtures.py
 python3 experiments/entity/check_fixtures.py   # 19/19 fixtures as labelled
 LAB_SHAREDCHAT=<checkout of claude/project-thread-7gt8wp>/experiments/sharedchat \
-  python3 -m unittest discover -s experiments/entity/tests -v      # 77 tests, ~40 s
+  python3 -m unittest discover -s experiments/entity/tests -v      # 85 tests, ~2.5 min (D1 tests need 7gt8wp at c19ce09+)
 ```

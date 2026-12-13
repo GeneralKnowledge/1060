@@ -20,6 +20,31 @@ T0_MS = 1_765_584_000_000
 GROAN = re.compile(r"\b(groan|ugh|not funny|cringe)\b", re.I)
 UNHELPFUL = re.compile(r"\b(not helpful|unhelpful|that'?s wrong|didn'?t help)\b", re.I)
 THANKS = re.compile(r"\b(thanks|thank you|ty)\b", re.I)
+# The resident's states. PR 37 before the day baseline: awake / quiet / asleep; from c19ce09 (DAY.md, D1): active /
+# resting / sleeping, learned from the community's activity curve. Both are accepted so the L1 reference still runs.
+STATE_FACTOR = {"active": 1.0, "resting": 0.6, "sleeping": 0.25, "awake": 1.0, "quiet": 0.6, "asleep": 0.25}
+ACTIVE_STATES = ("active", "awake")
+
+
+def room_mood_of(res, room, now):
+    """D1 room mood (quiet / banter / focused / conflict / vulnerable) when the resident has the day baseline."""
+    try:
+        from sharedchat.day import room_mood
+    except ImportError:
+        return None
+    rm = res.rooms.get(room)
+    return room_mood(rm.intake.archive, now) if rm else None
+
+
+def context_with_mood(recent, mood, help_thread=False):
+    """Tone context for the empathy / playfulness pathway: the room's mood (D1) first, then the L1.5 text check.
+    vulnerable -> distress (support or plain), conflict -> moderation (plain). "focused" (a question in the air) is
+    not a help thread: humour stays eligible there, at the playfulness pathway's rate."""
+    if mood == "vulnerable":
+        return "distress"
+    return P.context_of(recent, moderation=(mood == "conflict"), help_thread=help_thread)
+
+
 TONE_TEXT = {"support": "Someone here is having a hard time: be kind and supportive, no jokes.",
              "joke": "The mood is light: a little humour fits if it comes naturally.",
              "plain": "Keep it straightforward."}
@@ -164,14 +189,14 @@ class SelfModelEntity(ResidentEntity):
                               and subject_ok(k) and k not in CHATTER and not any(ch.isdigit() for ch in k)]
                     ent._experience(kind, [m.user], rm.name, topics[:2], ref=m.eid, t_s=m.t)
 
-            def _scale(self, now):           # the mood factor only; ChannelEngine applies the personality per channel
-                return {"awake": 1.0, "quiet": 0.6, "asleep": 0.25}[self.mode(now)]
+            def _scale(self, now):           # the state factor only; ChannelEngine applies the personality per channel
+                return STATE_FACTOR[self.mode(now)]
 
             def room(self, name):
                 fresh = name not in self.rooms
                 rm = super().room(name)
-                if fresh:
-                    rm.engine = ChannelEngine(rm.obs, rm.engine.pol)
+                if fresh:                        # keep the engine (and the day's hooks on it); change only its scoring
+                    rm.engine.__class__ = ChannelEngine
                 return rm
 
             def prompt(self, j, now):
@@ -180,7 +205,8 @@ class SelfModelEntity(ResidentEntity):
                     rm = self.rooms.get(j.room)
                     recent = [m.text for m in (rm.intake.archive if rm else []) if not m.is_ai and now - m.t < 600][-8:]
                     d = j.decision
-                    ctx = P.context_of(recent, help_thread=bool(d and d.opp and d.opp.kind in ("stuck", "unanswered_group")))
+                    ctx = context_with_mood(recent, room_mood_of(self, j.room, now),
+                                            help_thread=bool(d and d.opp and d.opp.kind in ("stuck", "unanswered_group")))
                     j.meta["context"], j.meta["tone"] = ctx, P.tone(ent.dims(), ctx, ent.tone_rng)
                 if j.meta.get("tone"):
                     msgs[-1]["content"] = TONE_TEXT[j.meta["tone"]] + "\n" + msgs[-1]["content"]
@@ -188,6 +214,8 @@ class SelfModelEntity(ResidentEntity):
 
             def _log(self, j, now, outcome, text="", pid=None):
                 super()._log(j, now, outcome, text, pid)
+                self.log[-1]["state"] = self.mode(now)          # D1: active / resting / sleeping when it acted
+                self.log[-1]["held"] = bool(j.meta.get("held"))
                 if j.meta.get("tone"):
                     self.log[-1]["tone"], self.log[-1]["context"] = j.meta["tone"], j.meta["context"]
 
@@ -197,10 +225,16 @@ class SelfModelEntity(ResidentEntity):
                 been quiet for policy.initiative_quiet_hours (caution). The resident's own roll never fires here
                 (curiosity trait 0)."""
                 super()._initiatives(now)
-                if now % 600 or self.mode(now) != "awake" or now - self.last_initiative_t <= 20 * 3600 or not self.rooms:
+                if now % 600 or self.mode(now) not in ACTIVE_STATES or now - self.last_initiative_t <= 20 * 3600 or not self.rooms:
                     return
+                day_baseline = hasattr(self, "presence")
+                if day_baseline and not self.presence.present(now):
+                    return                       # D1: nobody around, nobody to start a conversation with
                 d = ent.dims()
-                last = max(rm.last_human_t for rm in self.rooms.values())
+                # quiet: the whole server before the day baseline; with D1, the home room (people may be around,
+                # talking elsewhere: that's who it would be talking to)
+                last = self.room(self.home).last_human_t if day_baseline else \
+                    max(rm.last_human_t for rm in self.rooms.values())
                 fresh = [(k, o) for k, o in self.identity.opinions.items() if not o.get("shared")]
                 if now - last < P.initiative_quiet_hours(d) * 3600 or not fresh or last in ent.quiet_rolled:
                     return

@@ -56,6 +56,20 @@ class Lab(unittest.TestCase):
         _, _, again = run("control")
         self.assertEqual(harness.fingerprint(again), harness.fingerprint(rec))
 
+    def test_replay_across_processes_with_pinned_hash_seed(self):
+        """Within a process replay is exact. Across processes the resident's set iteration makes output depend on
+        Python's hash seed (found 2026-12-13 in PR 37's topic ties), so runners pin PYTHONHASHSEED=0. Two separate
+        processes with the pinned seed give the same fingerprint."""
+        code = ("import sys; sys.path.insert(0, %r)\n"
+                "from lab import harness\nfrom lab.entities import SelfModelEntity\nfrom lab.world import World, load_sharedchat\n"
+                "sc = load_sharedchat(); w = World(sc, 3, 1)\n"
+                "print(harness.fingerprint(harness.run(w, SelfModelEntity(sc, 'thoughtful_human', 1, 'thoughtful_human'))))") % HERE
+        env = {**os.environ, "PYTHONHASHSEED": "0"}
+        outs = {subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True).stdout.strip()
+                for _ in range(2)}
+        self.assertEqual(len(outs), 1, outs)
+        self.assertEqual(len(next(iter(outs))), 64)
+
     def test_deterministic_replay(self):
         for cfg in ("control", "thoughtful_human"):
             a = harness.fingerprint(run(cfg)[2])

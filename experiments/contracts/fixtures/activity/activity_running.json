@@ -1,0 +1,23 @@
+{
+ "case": "valid",
+ "def": "activity.schema.json#/$defs/activity",
+ "valid": true,
+ "value": {
+  "activity_id": "act_0042",
+  "class": "research",
+  "created_at_ms": 1765573200000,
+  "pausable": true,
+  "priority": "background",
+  "producer": {
+   "app": "discord",
+   "device": "laptop"
+  },
+  "rank": 4,
+  "requests": [
+   "req_eas_42"
+  ],
+  "state": "running",
+  "tool_calls": []
+ },
+ "why": "a background research activity"
+}

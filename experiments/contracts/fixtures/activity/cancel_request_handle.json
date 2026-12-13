@@ -1,0 +1,9 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/cancel_request",
+ "valid": false,
+ "value": {
+  "cancel": "eas:42"
+ },
+ "why": "a handle is not an identity"
+}

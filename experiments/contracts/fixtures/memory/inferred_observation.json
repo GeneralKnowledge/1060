@@ -1,0 +1,27 @@
+{
+ "case": "valid",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "item_id": "mem_0002",
+  "kind": "observation",
+  "provenance": {
+   "app": "steward",
+   "confidence": 0.7,
+   "created_at_ms": 1765573200000,
+   "device": "laptop",
+   "extractor": "bonsai-9b/steward-v1",
+   "method": "inferred",
+   "sources": [
+    {
+     "ref": "chat:7:44",
+     "type": "turn"
+    }
+   ]
+  },
+  "status": "active",
+  "text": "Seems to prefer short answers in the evening.",
+  "version": 1
+ },
+ "why": "a model's conclusion, with confidence"
+}

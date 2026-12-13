@@ -1,0 +1,68 @@
+{
+  "$id": "capability.schema.json",
+  "title": "capability/1.0: what a model can do now",
+  "description": "A dated, versioned snapshot, never a promise. Consumers treat a profile older than generated_at_ms + ttl_ms as unknown and fetch it again. Each capability has one status on a ladder: not_supported < supported (the model/engine could, nothing installed) < installed (present, not runnable now: e.g. server stopped) < unavailable (temporarily: GPU busy, phone in background; with reason and retry hint) < needs_config (runs only with another configuration, named in config) < runnable (now, as configured).",
+  "$defs": {
+    "status": {"enum": ["not_supported", "supported", "installed", "unavailable", "needs_config", "runnable"]},
+    "capability": {
+      "type": "object", "additionalProperties": false, "required": ["status"],
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 300, "description": "words a person can act on"},
+        "retry_after_ms": {"type": "integer", "minimum": 0},
+        "config": {"type": "object", "minProperties": 1, "description": "the configuration that would make it runnable"},
+        "detail": {"type": "object", "description": "capability-specific facts, e.g. tool_calling.format, long_context.max_tokens"}
+      },
+      "allOf": [
+        {"oneOf": [
+          {"properties": {"status": {"const": "unavailable"}}, "required": ["reason"]},
+          {"properties": {"status": {"const": "needs_config"}}, "required": ["config"]},
+          {"properties": {"status": {"enum": ["not_supported", "supported", "installed", "runnable"]}},
+           "not": {"anyOf": [{"required": ["retry_after_ms"]}, {"required": ["config"]}]}}
+        ]}
+      ]
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "profile_id", "profile_version", "model", "engine", "build", "where", "generated_at_ms", "ttl_ms", "capabilities"],
+      "properties": {
+        "contract": {"const": "capability/1.0"},
+        "profile_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+        "profile_version": {"type": "integer", "minimum": 1, "description": "increments whenever any content of this profile changes"},
+        "model": {"type": "object", "additionalProperties": false, "required": ["name"],
+                  "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 128},
+                                 "file_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+                                 "format": {"type": "string", "maxLength": 32}}},
+        "engine": {"enum": ["nocuda", "llamacpp_fork", "llamacpp", "ternc", "apple_fm", "llamacpp_metal", "remote"]},
+        "build": {"type": "object", "additionalProperties": false, "required": ["engine_build"],
+                  "properties": {"engine_build": {"type": "string", "minLength": 7, "maxLength": 80, "description": "git commit of the engine"},
+                                 "kernels_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+                                 "server_config_sha256": {"$ref": "common.schema.json#/$defs/sha256"}}},
+        "where": {"enum": ["laptop_gpu", "laptop_cpu", "phone", "cloud"]},
+        "generated_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "ttl_ms": {"type": "integer", "minimum": 1000, "maximum": 86400000},
+        "capabilities": {
+          "type": "object", "additionalProperties": false, "required": ["text"],
+          "properties": {
+            "text": {"$ref": "#/$defs/capability"},
+            "streaming": {"$ref": "#/$defs/capability"},
+            "tool_calling": {"$ref": "#/$defs/capability"},
+            "json_schema": {"$ref": "#/$defs/capability"},
+            "long_context": {"$ref": "#/$defs/capability"},
+            "agents": {"$ref": "#/$defs/capability"},
+            "background_priority": {"$ref": "#/$defs/capability"},
+            "vision": {"$ref": "#/$defs/capability"},
+            "speech_in": {"$ref": "#/$defs/capability"},
+            "speech_out": {"$ref": "#/$defs/capability"}
+          }
+        },
+        "limits": {"type": "object", "additionalProperties": false,
+                   "properties": {"context_tokens": {"type": "integer", "minimum": 1},
+                                  "vram_mib": {"type": "integer", "minimum": 0},
+                                  "decode_tok_s": {"type": "number", "minimum": 0}}},
+        "exactness": {"enum": ["reference", "exact", "near_tie", "lossy_opt_in"],
+          "description": "how this configuration's output relates to the engine's reference configuration (eval contract classes)"}
+      }
+    }
+  }
+}

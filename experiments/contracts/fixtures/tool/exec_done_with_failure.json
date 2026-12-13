@@ -1,0 +1,18 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": false,
+ "value": {
+  "audit_id": "aud_0012",
+  "call_id": "call_0004",
+  "effect_status": "none",
+  "outcome": {
+   "kind": "internal",
+   "message": "x",
+   "retry_safe": false,
+   "status": "failed"
+  },
+  "state": "done"
+ },
+ "why": "state and outcome agree"
+}

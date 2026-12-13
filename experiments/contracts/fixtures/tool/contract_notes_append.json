@@ -1,0 +1,39 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": true,
+ "value": {
+  "approval": "first_use",
+  "args": {
+   "additionalProperties": false,
+   "properties": {
+    "path": {
+     "description": "file in the notes folder",
+     "format": "relative_path",
+     "type": "string"
+    },
+    "text": {
+     "description": "text to add",
+     "maxLength": 2000,
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "text"
+   ],
+   "type": "object"
+  },
+  "effect": "changes_own",
+  "name": "notes_append",
+  "needs": [
+   "notes"
+  ],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "notes_append (fixture)",
+  "retry_safe": false,
+  "timeout_ms": 10000
+ },
+ "why": "a portable contract"
+}

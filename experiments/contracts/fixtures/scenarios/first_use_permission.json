@@ -1,0 +1,114 @@
+{
+ "kind": "authority",
+ "steps": [
+  {
+   "call": {
+    "args": {
+     "path": "ideas.md",
+     "text": "chess"
+    },
+    "call_id": "call_0101",
+    "tool": "notes_append"
+   },
+   "do": "propose",
+   "expect": {
+    "kind": "permission",
+    "status": "pending_approval"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "do": "grant",
+   "grant": {
+    "audit_id": "aud_notes",
+    "grant_id": "grant_notes",
+    "granted_at_ms": 1765573200000,
+    "granted_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "scope": {
+     "tool": "notes_append"
+    }
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "path": "ideas.md",
+     "text": "more"
+    },
+    "call_id": "call_0102",
+    "tool": "notes_append"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "grant_id": "grant_notes"
+    },
+    "status": "allowed"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "path": "../x",
+     "text": "y"
+    },
+    "call_id": "call_0103",
+    "tool": "notes_append"
+   },
+   "do": "propose",
+   "expect": {
+    "error": "invalid_args",
+    "problems": [
+     [
+      "args.path",
+      "bad"
+     ]
+    ],
+    "status": "rejected"
+   },
+   "note": "path escapes the folder",
+   "now_ms": 1765573200000
+  }
+ ],
+ "tools": [
+  {
+   "approval": "first_use",
+   "args": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "description": "file in the notes folder",
+      "format": "relative_path",
+      "type": "string"
+     },
+     "text": {
+      "description": "text to add",
+      "maxLength": 2000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "text"
+    ],
+    "type": "object"
+   },
+   "effect": "changes_own",
+   "name": "notes_append",
+   "needs": [
+    "notes"
+   ],
+   "origin": "core",
+   "output": "JSON",
+   "purpose": "notes_append (fixture)",
+   "retry_safe": false,
+   "timeout_ms": 10000
+  }
+ ],
+ "why": "first_use asks once for a standing permission (own things only)"
+}

@@ -1,0 +1,22 @@
+{
+ "case": "pending_approval",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": true,
+ "value": {
+  "approval_request": {
+   "args": {
+    "reason": "spam links",
+    "user": "u_1001"
+   },
+   "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+   "call_id": "call_0001",
+   "effect": "changes_others",
+   "kind": "operation",
+   "reason": "ban needs your yes each time",
+   "tool": "discord_ban"
+  },
+  "call_id": "call_0001",
+  "status": "pending_approval"
+ },
+ "why": "permission held, operation not approved"
+}

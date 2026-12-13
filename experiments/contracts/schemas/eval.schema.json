@@ -1,0 +1,46 @@
+{
+  "$id": "eval.schema.json",
+  "title": "eval/1.0: split classification (what changed)",
+  "description": "Classification describes what changed between two runs; it does not decide whether the change is acceptable. The quality gates (Tier 1-3) are a separate layer that consumes these records. Splits are classified from the logits of the real trajectories, never from re-prefilled states. Rule: no split = exact; split with diff < line = near_tie; otherwise genuine. Default line 0.1.",
+  "$defs": {
+    "run_ref": {"type": "object", "additionalProperties": false, "required": ["engine_build", "config"],
+                "properties": {"engine_build": {"type": "string", "minLength": 7, "maxLength": 80},
+                               "config": {"type": "object"}}},
+    "split": {
+      "type": "object", "additionalProperties": false,
+      "required": ["prompt_id", "class"],
+      "properties": {
+        "prompt_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "class": {"enum": ["exact", "near_tie", "genuine"]},
+        "position": {"type": "integer", "minimum": 0, "description": "first generated position where the ids differ"},
+        "baseline_token": {"type": "integer", "minimum": 0},
+        "candidate_token": {"type": "integer", "minimum": 0},
+        "gap_baseline": {"type": "number", "minimum": 0, "description": "top-1 minus top-2 logit at the split, baseline trajectory"},
+        "gap_candidate": {"type": "number", "minimum": 0},
+        "diff": {"type": "number", "minimum": 0, "description": "the quantity compared with the line"},
+        "line": {"type": "number", "exclusiveMinimum": 0}
+      },
+      "oneOf": [
+        {"properties": {"class": {"const": "exact"}},
+         "not": {"anyOf": [{"required": ["position"]}, {"required": ["diff"]}]}},
+        {"properties": {"class": {"enum": ["near_tie", "genuine"]}},
+         "required": ["position", "baseline_token", "candidate_token", "diff", "line"]}
+      ]
+    },
+    "report": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract", "baseline", "candidate", "splits", "counts", "source"],
+      "properties": {
+        "contract": {"const": "eval/1.0"},
+        "baseline": {"$ref": "#/$defs/run_ref"},
+        "candidate": {"$ref": "#/$defs/run_ref"},
+        "source": {"const": "trajectory_logits"},
+        "splits": {"type": "array", "items": {"$ref": "#/$defs/split"}},
+        "counts": {"type": "object", "additionalProperties": false, "required": ["exact", "near_tie", "genuine"],
+                   "properties": {"exact": {"type": "integer", "minimum": 0},
+                                  "near_tie": {"type": "integer", "minimum": 0},
+                                  "genuine": {"type": "integer", "minimum": 0}}}
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": false,
+ "value": {
+  "request_id": "req-1a2b3c"
+ },
+ "why": "request_id needs the req_ prefix (serve.py generated req-<hex>)"
+}

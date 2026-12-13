@@ -1,0 +1,17 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/activity",
+ "valid": false,
+ "value": {
+  "activity_id": "act_0043",
+  "class": "participate",
+  "created_at_ms": 1765573200000,
+  "priority": "interactive",
+  "producer": {
+   "app": "discord",
+   "device": "laptop"
+  },
+  "state": "cancelled"
+ },
+ "why": "a cancel says why"
+}

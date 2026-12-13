@@ -1,0 +1,10 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": false,
+ "value": {
+  "cancel": "eas:42",
+  "priority": "background"
+ },
+ "why": "a cancel handle is not request metadata (PR 38 emitted cancel: eas:42)"
+}

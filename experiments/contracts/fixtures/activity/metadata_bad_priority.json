@@ -1,0 +1,9 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": false,
+ "value": {
+  "priority": "urgent"
+ },
+ "why": "two priorities only"
+}

@@ -1,0 +1,7 @@
+{
+ "case": "valid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": true,
+ "value": {},
+ "why": "absent fields = today's behaviour"
+}

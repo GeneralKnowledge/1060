@@ -1,0 +1,39 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": true,
+ "value": {
+  "approval": "never",
+  "args": {
+   "additionalProperties": false,
+   "properties": {
+    "max_kb": {
+     "description": "size cap",
+     "maximum": 512,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "url": {
+     "description": "page address",
+     "format": "url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "type": "object"
+  },
+  "effect": "read_only",
+  "name": "web_fetch",
+  "needs": [
+   "network"
+  ],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "web_fetch (fixture)",
+  "retry_safe": true,
+  "timeout_ms": 10000
+ },
+ "why": "a portable contract"
+}

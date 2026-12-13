@@ -1,0 +1,16 @@
+{
+ "case": "valid",
+ "def": "activity.schema.json#/$defs/chat_request_body",
+ "valid": true,
+ "value": {
+  "max_tokens": 16,
+  "messages": [
+   {
+    "content": "hi",
+    "role": "user"
+   }
+  ],
+  "model": "bonsai"
+ },
+ "why": "a plain OpenAI request"
+}

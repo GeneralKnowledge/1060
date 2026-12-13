@@ -1,0 +1,33 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": true,
+ "value": {
+  "approval": "never",
+  "args": {
+   "additionalProperties": false,
+   "properties": {
+    "text": {
+     "description": "message",
+     "maxLength": 2000,
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "type": "object"
+  },
+  "effect": "changes_others",
+  "name": "chat_post",
+  "needs": [
+   "community.post"
+  ],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "chat_post (fixture)",
+  "retry_safe": false,
+  "timeout_ms": 10000
+ },
+ "why": "a resident's ordinary post: covered by the community.post permission, no per-message approval"
+}

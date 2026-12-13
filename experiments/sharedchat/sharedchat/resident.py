@@ -32,6 +32,27 @@ from .speaker import STYLE, TASK
 TOLD_OFF = re.compile(r"\b(shut up|stop talking|nobody asked|go away|be quiet|too much|spam(ming)? us)\b.*\b(ai|bot)\b|"
                       r"\b(ai|bot)\b.*\b(shut up|stop talking|nobody asked|go away|be quiet|too much)\b", re.I)
 LAUGH = re.compile(r"\b(lol|lmao|haha+|rofl|good one|nice one|😂|🤣)\b", re.I)
+def format_problem(text, recent, ai=AI_NAME):
+    """Speaker output that isn't the resident's own message (seen with the real 9B on the laptop, 155f31d):
+    it continued the transcript as someone else ("sol: almost, two chapters left"), addressed itself
+    ("@ai how about ..."), or copied what someone just said. Returns (clean text, problem or None).
+    recent: [(user, text)] of the room's recent human messages."""
+    from difflib import SequenceMatcher
+    t = re.sub(rf"^\s*(\*\*)?@?{re.escape(ai)}(\*\*)?\s*:\s*", "", text, flags=re.I).strip()   # its own name as a prefix
+    names = {u.lower() for u, _ in recent if u and u.lower() != ai.lower()}
+    m = re.match(r"^\s*(\*\*)?@?([\w.-]{1,32})(\*\*)?\s*:\s*", t)
+    if m and m.group(2).lower() in names:
+        return t, "speaks_as_member"
+    if re.search(rf"(^|\s)@{re.escape(ai)}\b", t, re.I):
+        return t, "addresses_itself"
+    low = re.sub(r"\W+", " ", t.lower()).strip()
+    for _, x in recent:
+        xl = re.sub(r"\W+", " ", x.lower()).strip()
+        if len(xl) >= 8 and (low == xl or SequenceMatcher(None, low, xl).ratio() >= 0.85):
+            return t, "echoes_member"
+    return t, None
+
+
 BOILERPLATE = re.compile(r"(assist you|let me know if|how can i help|i'm not sure how to help|as an ai language model)", re.I)
 WHAT_ARE_YOU = re.compile(r"\b(are you|r u|is (the )?ai|is (the )?bot)\b.*\b(human|real|bot|ai|robot|person)\b", re.I)
 
@@ -922,6 +943,14 @@ class Resident(PathwayMixin):
             if text is None:
                 self._eas_done(j, now, cancelled=True, reason="unverified")
                 self._log(j, now, "withdrawn_unverified")
+                return
+        if j.kind not in VISIBLE_SKIP:   # expression check only: never changes what was decided, only drops bad wording
+            recent = [(m.user, m.text) for m in rm.obs.recent_raw(14, upto=now) if not m.is_ai]
+            text, fp = format_problem(text, recent)
+            if fp:
+                self.counts["format_" + fp] += 1
+                self._eas_done(j, now, cancelled=True, reason=fp)
+                self._log(j, now, "withdrawn_" + fp, text)
                 return
         if j.kind == "answer" and not j.meta.get("promise") and COMMIT.search(text):
             kept = [x for x in re.split(r"(?<=[.!?])\s+", text) if not COMMIT.search(x)]

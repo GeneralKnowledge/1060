@@ -221,6 +221,18 @@ class DayTest(unittest.TestCase):
         self.assertGreater(sum(1 for x in m["days"][3]["inner"]), 0)      # ...even on a day nobody talks to it
 
 
+class SpeakerFormatTest(unittest.TestCase):
+    def test_lines_seen_with_the_real_9b(self):
+        """Laptop run at 155f31d: the 9B echoed a member as its answer and addressed itself."""
+        from sharedchat.resident import format_problem
+        recent = [("sol", "almost, two chapters left"), ("ade", "what should we name the bot?")]
+        self.assertEqual(format_problem("sol: almost, two chapters left", recent)[1], "speaks_as_member")
+        self.assertEqual(format_problem("almost, two chapters left!", recent)[1], "echoes_member")
+        self.assertEqual(format_problem('@ai how about "GlitchyGalaxy"?', recent)[1], "addresses_itself")
+        self.assertEqual(format_problem("ai: GlitchyGalaxy sounds fun", recent), ("GlitchyGalaxy sounds fun", None))
+        self.assertEqual(format_problem("Two chapters left is close, sol!", recent)[1], None)
+
+
 class FourTests(unittest.TestCase):
     """DAY.md 0.6: the four resident tests (fake speaker). Slower (~15 s), so they run as one test each."""
 

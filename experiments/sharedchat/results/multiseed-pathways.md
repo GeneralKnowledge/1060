@@ -44,8 +44,8 @@ Unprompted posts per day when people chat but never address it: mean 1.03, days 
 | challenge | 945 | 945 |
 | reading | 570 | 570 |
 | revision | 5 | 5 |
-| verification | 3436 | 3436 |
+| verification | 3435 | 3435 |
 
 - Coverage problems (missing invocation, wrong pathway, two decisions for one point, record without a point): **0** 
 - Replay problems (decision doesn't follow from inputs, wrong dims, id reuse, belief without Self Model change): **0** 
-- Posting routes, checked from the platform's side (Discord nonce): 3852 visible posts, 553 of them system messages (audit log, owner-command replies); posts that are neither system nor verified: **0** 
+- Posting routes, checked from the platform's side (Discord nonce): 3854 visible posts, 553 of them system messages (audit log, owner-command replies); posts that are neither system nor verified: **0** 

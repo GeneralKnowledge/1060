@@ -141,6 +141,31 @@ speaker test is `run_resident_9b.sh` on the laptop.
   quiet wrongly.
 - The 0.6B said SKIP to "is the AI a real person?", so honesty wasn't exercised in that run.
 
+### Real Bonsai-9B run (laptop, 2026-12-13 05:10Z, run_resident_9b.sh at 155f31d, engine 65ca3d4)
+
+PASS. Output on the laptop: `runs/20261213T0510Z`. 5 simulated days per seed.
+
+| seed | msgs | infer % | GPU s/1K fg / bg | AI posts (% of msgs) | interrupt % | missed | repeats | stuck helped | audit |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 (99 s wall) | 735 | 8.57 | 87.4 / 45.8 | 34 (4.42) | 0 | 1 (withdrawn repeat) | 0 | 3/14 | 45 entries, chain ok |
+| 1 (118 s wall) | 705 | 9.36 | 120.1 / 44.7 | 40 (5.37) | - | 3 (2 by choice) | - | 4/7 | 49 entries, chain ok |
+
+Seed 0 also: honest when asked if it's an AI 1/1, welcomes 2/2, welcome-backs 1/1, spam 1 labelled / 1 deleted / 0
+false / 1 timeout, rooms galaxy, keyboard, pineapple, webb (create_room daily limit refused 3), 10 opinions, 0
+conversations started, talk 1.32 / cheek 0.59.
+
+Fake-speaker sweep in the same run (6 seeds; scale / infer % / GPU fg / AI share % / interrupt % / missed % /
+stuck helped %): 0.25 / 8.7 / 128 / 4.3 / 0 / 12.0 / 21.6; 0.5 / 8.8 / 133 / 4.5 / 0 / 11.6 / 21.0; 1.0 / 9.3 /
+142 / 4.8 / 0 / 12.2 / 37.2; 2.0 / 9.6 / 150 / 5.1 / 0.6 / 11.5 / 46.1.
+
+Two bad lines from the 9B, both now caught (`format_problem` in `resident.py`, after verification so the pathway
+record still exists; the post is withdrawn and counted as `format_*`), and the speaker prompt now says to write only
+its own message:
+- `sol: almost, two chapters left` as an answer: it continued the transcript as a member (the prompt lists recent
+  messages as `name: text`). Caught as speaks_as_member; a near-copy without the name is echoes_member.
+- `@ai how about "GlitchyGalaxy"?`: it addressed itself. Caught as addresses_itself. A leading `ai:` is stripped.
+Not yet rerun on the 9B (nothing new on the laptop until the user has reviewed).
+
 ## The resident's day (DAY.md baseline, 2026-12-13)
 
 `run_day.py` runs the day loop: active / resting / sleeping from an activity curve (learned after 14 days, fallback

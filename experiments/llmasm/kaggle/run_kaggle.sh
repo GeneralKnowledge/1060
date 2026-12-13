@@ -4,7 +4,7 @@
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
 #   ./run_kaggle.sh bundle           # Qwen3 checks + Bonsai-9B (and MTP) vs llama.cpp on the T4, one queued run (~2 h on the GPU: Qwen3, Bonsai-9B, MTP, server, T4 tuning, Bonsai-27B)
 #   ./run_kaggle.sh v6               # bundle v6: Turing tensor-core prefill GEMM (bit-identity, TTFT A/B, server vs llama-server) + v5 reruns (~2.5 h)
-#   ./run_kaggle.sh v8               # port check v8: today's engine ideas on Turing (both T4s, ~5-6 h); RESUME=out/llmasm-v8 reruns only what did not pass
+#   ./run_kaggle.sh v8               # port check v8: today's engine ideas on Turing (both T4s, ~5-6 h); RESUME=out/llmasm-v8 reruns only what did not pass; ONLY='^(a|b)$' names experiments
 #   ./run_kaggle.sh v5               # research bundle v5: two lanes, per-experiment status, manifest, REPORT.md (~4 h on the GPU)
 #   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
 # Needs the kaggle CLI with ~/.kaggle/kaggle.json (or KAGGLE_USERNAME/KAGGLE_KEY).
@@ -53,7 +53,9 @@ case "$WHAT" in
            # v8 builds its sm_75 cubins on Kaggle (5.6 MB, over the 1 MB script limit) and repacks the 9B to PTQ1_0 there
            FILES=$(echo "$FILES" | tr ' ' '\n' | grep -vE '^kaggle/.*\.cubin=|^bonsai/ra_gate/|^bonsai/serve_results/|^bonsai/kvq_corpus/' | tr '\n' ' ')
            EXTRA_FILES="littlebit/ternary_repack.py=../../littlebit/ternary_repack.py littlebit/lbprep.py=../../littlebit/lbprep.py"
-           if [ -n "${RESUME:-}" ]; then   # rerun only the experiments that did not pass in the last output
+           if [ -n "${ONLY:-}" ]; then     # ONLY='^(a_qwen3|w_table)$': run just these (the rest are SKIPPED)
+             echo "only: ONLY=$ONLY"; echo "$ONLY" > "$STAGE/ONLY"; EXTRA_FILES="$EXTRA_FILES kaggle/v5/ONLY=$STAGE/ONLY"
+           elif [ -n "${RESUME:-}" ]; then   # rerun only the experiments that did not pass in the last output
              ONLY_=$(python3 -c 'import glob,json,sys; n=[json.load(open(f)) for f in glob.glob(sys.argv[1]+"/v5/gpu*/*/status.json")]; print("^(" + "|".join(sorted(x["name"] for x in n if x.get("status")!="PASS")) + ")$")' "$RESUME")
              echo "resume: ONLY=$ONLY_"; echo "$ONLY_" > "$STAGE/ONLY"; EXTRA_FILES="$EXTRA_FILES kaggle/v5/ONLY=$STAGE/ONLY"
            fi

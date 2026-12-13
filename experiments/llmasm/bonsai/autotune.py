@@ -201,7 +201,8 @@ class Engine(serve_check.Eng):
     Engine log lines go to a file instead of the console."""
 
     def __init__(self, model, mtp, ctx, env, logf):
-        e = {k: v for k, v in os.environ.items() if not k.startswith(("BONSAI_", "NVP_")) or k in ("NVP_ALLOW_UNTESTED_DRIVER",)}
+        e = {k: v for k, v in os.environ.items() if not k.startswith(("BONSAI_", "NVP_")) or k in ("NVP_ALLOW_UNTESTED_DRIVER", "NVP_GPU")}
+        # NVP_GPU is kept: without it every engine of a run on GPU 1 (Kaggle lane 1) landed on GPU 0 (v9)
         e.update({k: v for k, v in env.items() if v != "" and k != "BONSAI_ND"})
         nd = env.get("BONSAI_ND", "2")
         if mtp and nd != "off":

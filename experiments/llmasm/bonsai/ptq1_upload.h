@@ -36,16 +36,18 @@ static u64 ptq1_alloc(u32 rows, u32 K) {   // a PTQ1_0 matrix in the arenas (mat
     BYTES += (u64)rows * (K / 128) * PTQ1_BLOCK_BYTES;
     return arena_alloc((u64)rows * (K / 128) * PTQ1_BLOCK_BYTES);
 }
-static double smi_used_mib(void) {   // nvidia-smi memory.used of GPU 0 (includes our no-libcuda process), -1 if unavailable
-    FILE *f = popen("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i 0 2>/dev/null", "r"); double v = -1;
+// nvidia-smi query of the GPU this engine runs on: NVP_GPU=n (RM's list, PCI bus order, the same order
+// nvidia-smi uses), GPU 0 by default. Before v10 this always read GPU 0, so an engine on the second T4 sized
+// its paged K/V pool from GPU 0's free memory and the allocation failed (status 0x51).
+static double smi_query_mib(const char *field) {
+    const char *g = getenv("NVP_GPU"); char cmd[192];
+    snprintf(cmd, sizeof cmd, "nvidia-smi --query-gpu=%s --format=csv,noheader,nounits -i %d 2>/dev/null", field, g ? atoi(g) : 0);
+    FILE *f = popen(cmd, "r"); double v = -1;
     if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
     return v;
 }
-static double smi_total_mib(void) {   // nvidia-smi memory.total of GPU 0, -1 if unavailable
-    FILE *f = popen("nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 2>/dev/null", "r"); double v = -1;
-    if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; pclose(f); }
-    return v;
-}
+static double smi_used_mib(void) { return smi_query_mib("memory.used"); }    // includes our no-libcuda process; -1 if unavailable
+static double smi_total_mib(void) { return smi_query_mib("memory.total"); }  // -1 if unavailable
 // the host repack on BONSAI_REPACK_THREADS threads (default 4; 1 = the old single-thread loop). Each block is
 // repacked on its own, so the bytes are the same whatever the split. ~245 ns per block on one core is ~49 s
 // for the 27B's ~200M blocks, most of the warm-cache load time.

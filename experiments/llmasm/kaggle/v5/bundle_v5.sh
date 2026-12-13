@@ -278,7 +278,9 @@ v8_setup() {   # background: repack, 27B download, fork build (each leaves a .do
   ( need 60 $Q9 && python3 littlebit/ternary_repack.py $Q9 $P9.tmp && python3 littlebit/ternary_repack.py --verify $Q9 $P9.tmp \
       && mv $P9.tmp $P9; ls -la $P9 ) > $RES/repack.log 2>&1 &
   hf_file prism-ml/Ternary-Bonsai-2-27B-gguf Ternary-Bonsai-2-27B-PTQ1_0.gguf $Q27P > $RES/download_27b.log 2>&1 &
-  ( for i in $(seq 1 240); do [ -e $W/cudalib/libcuda.so ] && break; sleep 15; done   # a_qwen3 sets up the libcuda link dir
+  # waits for a_qwen3's llama.cpp build to finish first: two CUDA builds at once on 4 vCPUs pushed a_qwen3 past
+  # its timeout in v9. a_qwen3 also sets up the libcuda link dir.
+  ( for i in $(seq 1 360); do [ -e $W/cudalib/libcuda.so ] && { grep -qE 'LLAMA_BUILD_OK|rror' $W/llama_build.log 2>/dev/null || [ -e $W/llama.done ]; } && break; sleep 15; done
     cd $W && for t in 1 2 3; do rm -rf prism; mkdir prism && cd prism && git init -q \
         && git fetch -q --depth 1 https://github.com/PrismML-Eng/llama.cpp $FORK_SHA && git checkout -q FETCH_HEAD && cd .. && break
       cd $W; echo "fork fetch failed (try $t)"; sleep $((t * 15)); done
@@ -290,7 +292,7 @@ v8_setup() {   # background: repack, 27B download, fork build (each leaves a .do
 }
 fork_ok() { for i in $(seq 1 480); do [ -e $W/fork.done ] && break; sleep 15; done; [ -n "$DRY" ] || [ -x $FORKBIN/llama-server ]; }
 lane0_v8() {
-  run a_qwen3 3600 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
+  run a_qwen3 5400 SKIP_REF=1 -- bash kaggle/v5/a_qwen3.sh
   touch $W/llama.done
   if need 60 $Q9 $MTPF $P9 && fork_ok; then
     run w_table 6000 MODEL=$Q9 MODEL_PTQ1=$P9 MTP=$MTPF FORK=$FORKBIN ROUNDS=3 GEN=256 LONG=30000 PORT=8099 -- bash bonsai/run_table.sh

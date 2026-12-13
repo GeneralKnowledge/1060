@@ -102,6 +102,9 @@ if has p1n; then   # P1 fix candidate (user 18:28Z): BONSAI_PF_NARROW=1, prompt 
   timeout 1200 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label q2_narrow --rounds 3 > "$OUT/narrow_ttft_q2.log" 2>&1; log "P1n TTFT exit $?"
   timeout 1500 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label q2mtp_narrow --rounds 3 > "$OUT/narrow_ttft_q2mtp.log" 2>&1; log "P1n TTFT MTP exit $?"
 fi
+if has p1c; then   # classify the 9B PTQ1_0 narrow split (p1p run 1: 22-token prompt, token 28)
+  [ -n "${P9:-}" ] && { log "P1c p9"; timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label p9_narrow --rounds 1 --classify > "$OUT/narrow_class_p9.log" 2>&1; log "P1c p9 exit $?"; }
+fi
 if has p1p; then   # user 19:26Z: narrow default after a PTQ1_0 check: speed + ids, default vs narrow (same binary)
   if [ -n "${P9:-}" ]; then
     log "P1p p9 plain"; timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label p9_narrow --rounds 3 > "$OUT/narrow_ttft_p9.log" 2>&1; log "P1p p9 exit $?"

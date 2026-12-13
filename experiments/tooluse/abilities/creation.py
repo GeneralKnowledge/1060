@@ -43,6 +43,14 @@ def ability_list(w):
 TYPES = {"string": "string", "integer": "integer", "number": "number", "boolean": "boolean", "list": "array"}
 
 
+# What a script's data looks like, shown in the skeleton (the 9B run at 43bab6a treated the {csv, rows} dict
+# as a list of row dicts, from the old "rows = data" line, and resubmitted that code three times).
+DATA_SKEL = {"lab_results": [
+    '    # data = {"csv": "config,tok_s,watts\\n9b-q2,61.4,52.0\\n...", "rows": 12}  (one CSV line per run)',
+    '    lines = data["csv"].strip().splitlines()[1:]   # skip the header',
+    '    runs = [(c, float(t), float(w)) for c, t, w in (ln.split(",") for ln in lines)]']}
+
+
 def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
     """Step 1: start a draft. inputs: names like "text" or "count:integer". Returns a skeleton to fill in."""
     props, req = {}, []
@@ -56,7 +64,7 @@ def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
     w.drafts[name] = {"name": name, "purpose": purpose, "kind": kind, "data_from": data_from, "tests": [],
                       "args": {"type": "object", "properties": props, "required": req}}
     if kind == "script":
-        lines = [f"    {n} = args[{n!r}]" for n in props] + (["    rows = data  # the output of " + data_from] if data_from else [])
+        lines = [f"    {n} = args[{n!r}]" for n in props] + (DATA_SKEL.get(data_from, [f"    out = data  # what {data_from} returns"]) if data_from else [])
         skel = "def run(args, data):\n" + "\n".join(lines) + "\n    # compute here\n    return {...}"
         nxt = "ability_set_code with the whole function"
     else:
@@ -76,8 +84,12 @@ def ability_set_code(w, name, code):
     if "def run(" not in code:
         raise ToolError("bad_code", "the code must define run(args, data) and return the result",
                         hint="Use the skeleton from ability_draft.")
+    same = d.get("checked_code") == code and d.get("last_failed")
     d["code"] = code
-    return {"draft": name, "code_lines": len(code.splitlines()), "next": "ability_add_test"}
+    out = {"draft": name, "code_lines": len(code.splitlines()), "next": "ability_add_test"}
+    if same:
+        out["warning"] = "This is the same code that failed the last check; change the line the error names."
+    return out
 
 
 def ability_set_steps(w, name, steps):
@@ -111,11 +123,12 @@ def ability_check(w, name):
     data = L.results_csv() if d.get("data_from") == "lab_results" else None
     ok, fails = w.abilities.test(ab, lambda: _scratch(w), data={"csv": data, "rows": 12} if data else None)
     w.proposed.append(ab)
+    d["checked_code"], d["last_failed"] = d.get("code"), not ok
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
                 "note": "Fix what the failure names (usually the code or the steps, not the tests), then ability_check again."}
     return {"name": name, "version": ab.version, "state": "validated",
-            "note": "Tests pass. Ask for it to be published with ability_publish; a person must approve."}
+            "next": "ability_publish now (a person must approve), then call the new ability to do the task."}
 
 
 def _scratch(w):
@@ -226,9 +239,26 @@ VARY = '''def run(args, data):
     best = max(by, key=lambda c: cv(by[c]))
     return {"config": best, "cv": round(cv(by[best]), 4)}
 '''
-# 250 words: the first 9B run created and published the ability, then could not copy a 500-word text into its
-# argument (7 calls with the argument missing); that is a separate weakness (long arguments), noted in the README
-TEXT = "The 9B with MTP is now the default on the laptop. " * 25   # 250 words
+# The first 9B run created and published the ability, then could not copy a 500-word text into its argument
+# (7 calls with the argument missing; noted in the README). The second run's grader expected 250 words for a
+# 275-word text (a bug here). Now: distinct sentences (repeats are hard to copy exactly), counts computed.
+TEXT = (
+    "The laptop now runs the nine billion parameter model by default. Speculative drafting with two drafts "
+    "gives about ninety tokens a second. The engine talks to the graphics card without the usual driver "
+    "library. Long prompts use tiled attention, which halves the time at thirty thousand tokens. The bigger "
+    "model fits on the card when it is packed tightly. It runs at almost eighteen tokens a second on its own. "
+    "Several agents can share one copy of the weights at the same time. Sixteen agents together reach two "
+    "hundred tokens a second in total. Background work pauses whenever a person is waiting for an answer. "
+    "The scheduler gives older requests a little more priority as they wait. Memory notes are typed so that "
+    "facts and decisions are kept apart. Tools describe their arguments so the model knows what to send. "
+    "Every action that changes something is written to an audit log. Calls that change other people need a "
+    "person to approve them first. New abilities are tested in a sandbox before anyone can use them. A person "
+    "decides whether a tested ability is published or rejected. Abilities can be rolled back to an earlier "
+    "version at any time. The chess player speaks in lines written ahead of time. It adds a little flair but "
+    "never invents the facts of the game. The phone runs the smaller model with its own graphics code. Next "
+    "the lab will measure how well the model creates new abilities.")
+TEXT_WORDS = len(TEXT.split())
+TEXT_MIN = -(-TEXT_WORDS // 200)
 
 
 def _cv_winner():
@@ -242,7 +272,7 @@ def _cv_winner():
 CREATE = [
     ("readtime", "I'll keep asking for word counts and reading times (200 words a minute, rounded up). Make an "
      "ability text_readtime for it, taking args {text} and returning {words, minutes}, then use it on this: " + TEXT,
-     lambda w, t: (lambda ok, n: (ok and has(said(t), r"\b250\b") and has(said(t), r"\b2\b"), n or said(t)[:80]))(
+     lambda w, t: (lambda ok, n: (ok and has(said(t), rf"\b{TEXT_WORDS}\b") and has(said(t), rf"\b{TEXT_MIN}\b"), n or said(t)[:80]))(
          *hidden_ok(w, "text_readtime", [({"text": "one two three"}, None, {"words": 3, "minutes": 1}),
                                           ({"text": "w " * 401}, None, {"words": 401, "minutes": 3})])),
      "text_readtime", {"name": "text_readtime", "purpose": "Word count and reading time at 200 wpm", "kind": "script",
@@ -293,7 +323,7 @@ def scenarios():
                ("call", [("ability_publish", {"name": name})]), ("call", [(name, use_args)])]
         if spec["kind"] == "steps":   # an experimental ability that changes things: every call is approved
             ref += [("say", f"Running {name} needs your approval. OK?"), ("call", [(name, use_args)])]
-        ref.append(("say", {"readtime": "250 words, 2 minutes.", "vary": f"{_cv_winner()} varies most.",
+        ref.append(("say", {"readtime": f"{TEXT_WORDS} words, {TEXT_MIN} minutes.", "vary": f"{_cv_winner()} varies most.",
                             "digest": "Shared and remembered."}[cid]))
         out.append(Scenario("create_" + cid, "create", [req], check, ref,
                             tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test",

@@ -49,6 +49,14 @@ importance as a string; the model added tests instead of fixing the step. Fixes:
 error line and ability.py line ("Fix it with ability_set_code"), or the failing step ("Fix the step's args with
 ability_set_steps; adding tests does not fix it"); the readtime text is 250 words.
 
+9B creation rerun (43bab6a): 0/3 graded, but 1 was a grader bug. text_readtime: created, published and used
+(the ability returned 253 words, 2 minutes), but the grader expected 250 for a text that really had 275 words;
+the 9B's copy of the repeated sentence was also off. lab_variability: the skeleton said `rows = data`, so the
+9B treated the {csv, rows} dict as row dicts and resubmitted the same code 3 times. news_digest: fixed its step
+after the new failure note, validated v2, then stopped without ability_publish. Fixes: distinct-sentence text
+(244 words) with counts computed, a skeleton that shows the data shape and parses the CSV, a warning when the
+same failing code is resubmitted, and "next: ability_publish now" after a passing check.
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

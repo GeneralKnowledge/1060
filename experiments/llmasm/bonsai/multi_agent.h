@@ -796,6 +796,39 @@ static void ma_pick(char *args) {
     ma_took(A, a, t);
 }
 
+// AHASH a [from]: read-only state fingerprint (paper §5c step 2, user 2026-12-13): FNV-1a 64 over agent a's K/V of
+// positions [from, pos) (paged: every attention layer, K then V, block by block, only the rows written), its conv
+// slots and its DeltaNet state. Copies through the staging buffer with the existing k_copy; changes nothing.
+// -> "OK hash a pos from kv <hex> conv <hex> ssm <hex>". Only for an idle agent (state 0) in paged mode.
+static u64 ma_fnv(u64 h, const u8 *p, u64 n) { for (u64 i = 0; i < n; i++) { h ^= p[i]; h *= 0x100000001b3ull; } return h; }
+static u64 ma_hash_dev(u64 h, u64 va, u64 n) {
+    static u8 *buf; static u64 cap;
+    if (n > cap) { free(buf); buf = malloc(n); cap = n; if (!buf) DIE("AHASH: no host memory for %llu bytes", (unsigned long long)n); }
+    PB.n = 0; gpu_read(buf, va, n);
+    return ma_fnv(h, buf, n);
+}
+static void ma_hash_cmd(char *args) {
+    char *q = args; int a = strtol(q, &q, 10); u32 from = strtoul(q, &q, 10);
+    if (a < 0 || a >= NA) { printf("ERR agent %d\n", a); return; }
+    agent_t *A = &AG[a];
+    if (A->state != 0 || !MA_PAGED) { printf("ERR AHASH: agent %d busy (state %d) or not paged\n", a, A->state); return; }
+    u32 pos = A->pos; if (from > pos) from = pos;
+    u64 hk = 0xcbf29ce484222325ull, rowb = (u64)KV * HD * 2, half = 32 * rowb;
+    static u8 *blk; if (!blk) { blk = malloc(BLK_BYTES); if (!blk) DIE("AHASH: no host memory"); }
+    for (u32 k = from / 32; k * 32 < pos && k < A->nb; k++) {
+        u32 p0 = k * 32 > from ? k * 32 : from, p1 = k * 32 + 32 < pos ? k * 32 + 32 : pos;
+        PB.n = 0; gpu_read(blk, POOL + (u64)A->bth[k] * BLK_BYTES, BLK_BYTES);
+        for (u32 i = 0; i < L - NREC; i++) {
+            const u8 *kb = blk + (u64)i * 2 * half;
+            hk = ma_fnv(hk, kb + (p0 % 32) * rowb, (u64)(p1 - p0) * rowb);
+            hk = ma_fnv(hk, kb + half + (p0 % 32) * rowb, (u64)(p1 - p0) * rowb);
+        }
+    }
+    u64 hc = ma_hash_dev(0xcbf29ce484222325ull, A->cslots, ma_conv_bytes());
+    u64 hs = ma_hash_dev(0xcbf29ce484222325ull, A->sslots, ma_s_bytes());
+    printf("OK hash %d %u %u kv %016llx conv %016llx ssm %016llx\n", a, pos, from, (unsigned long long)hk, (unsigned long long)hc, (unsigned long long)hs);
+}
+
 static void ma_command(char *ln) {
     if (!strncmp(ln, "APICK ", 6)) { ma_pick(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "AALL ", 5)) {
@@ -803,6 +836,7 @@ static void ma_command(char *ln) {
         if (a >= 0 && a < NA && AG[a].state == 3) ma_send_cands(&AG[a], a, ma_nc); else printf("A %d ERR not waiting for a pick\n", a);
         fflush(stdout);
     }
+    else if (!strncmp(ln, "AHASH ", 6)) { ma_hash_cmd(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "ASEQ ", 5)) ma_seq(ln + 5);
     else if (!strncmp(ln, "AGEN ", 5)) ma_gen(ln + 5);
     else if (!strncmp(ln, "ASTOP ", 6)) {

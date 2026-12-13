@@ -22,6 +22,14 @@ question and answer get private blocks. Parts:
           shared), then new agents start on generation 1 while the old ones finish on generation 0; then generation 2.
           Once per scheduler (old / work-conserving): update time, longest decode pause, decode tok/s during the update,
           blocks added per generation. This is also the mixed prefill / decode test.
+  equiv   (paper §5c step 2) every agent alone on generation 0 with --equiv-gen tokens, then 4 / 8 / 16 agents together
+          with the same budget: EVERY agent's ids vs its own solo run (not only agents 0-3), longer continuations.
+  prof    whole-pass GPU profile (needs BONSAI_AGENT_PROFILE=1): 4 and 16 agents decoding together, --prof-passes
+          lockstep passes split at every launch, GPU us per kernel name (PROF lines).
+
+--text-set picks the shared text (paper §5c step 3, three prompt sets): src = engine sources in name order (default,
+the text of every earlier run), rev = the same files in reverse order, py = Python files first, then C and headers.
+--dump-ids FILE writes every run's ids (JSON) so two engines (toggle on / off) can be compared agent by agent.
 
 GPU utilisation: nvidia-smi sampled every 500 ms (utilisation, memory-controller utilisation, power), next to the
 engine's own counters (ASCHED): GPU busy time (a pass running), idle time while work was ready (host gaps), decode
@@ -31,6 +39,8 @@ so a difference is a finding).
 """
 import argparse
 import glob
+import hashlib
+import json
 import os
 import statistics as st
 import subprocess
@@ -170,9 +180,25 @@ def kv_peak(R, t0, t1):
     return (min(k[1] for k in w), w[0][2]) if w else (None, None)
 
 
+def fingerprint(R, i, frm):
+    """AHASH: FNV-1a of agent i's K/V positions [frm, pos), conv slots and DeltaNet state (read-only); None if unsupported"""
+    f = R.cmd(f"AHASH {i} {frm}").split()   # OK hash a pos from kv <h> conv <h> ssm <h>
+    if len(f) < 11 or f[0] != "OK":
+        return None
+    return {"pos": int(f[3]), "from": int(f[4]), "kv": f[6], "conv": f[8], "ssm": f[10]}
+
+
+def idfp(ids):
+    return hashlib.sha256(",".join(map(str, ids)).encode()).hexdigest()[:16]
+
+
 def build_text(a, tok):
     """the shared context: this repository's engine sources (repository analysis), rendered as the start of a user message"""
     files = sorted(glob.glob(os.path.join(HERE, "*.h")) + glob.glob(os.path.join(HERE, "*.c")) + glob.glob(os.path.join(HERE, "*.py")))
+    if a.text_set == "rev":
+        files = files[::-1]
+    elif a.text_set == "py":
+        files = [f for f in files if f.endswith(".py")] + [f for f in files if not f.endswith(".py")]
     body, ids = "", []
     for f in files:
         try:
@@ -185,8 +211,9 @@ def build_text(a, tok):
     r = serve.render_fallback([{"role": "user", "content": "Repository under review:\n" + body + split + "QUESTION"}], enable_thinking=False)
     head = r[:r.index(split)]
     ids = tok.encode(head)
-    if len(ids) < a.shared + 3 * a.evidence + 1536:
-        raise SystemExit(f"shared text too short: {len(ids)} tokens < {a.shared + 3 * a.evidence + 1536}")
+    need = a.shared + (3 * a.evidence + 1536 if ("mixed" in a.parts or "update" in a.parts) else 0)
+    if len(ids) < need:
+        raise SystemExit(f"shared text too short: {len(ids)} tokens < {need}")
     shared, extra = ids[:a.shared], ids[a.shared:]
     tail = r[r.index(split) + len(split):]   # 'QUESTION<|im_end|>\n<|im_start|>assistant\n...'
     tails = []
@@ -205,12 +232,16 @@ def main():
     ap.add_argument("--parts", default="fill,scale,mixed,update")
     ap.add_argument("--gen", type=int, default=128)
     ap.add_argument("--mixed-seconds", type=int, default=75)
+    ap.add_argument("--text-set", choices=("src", "rev", "py"), default="src")
+    ap.add_argument("--equiv-gen", type=int, default=512, help="tokens per agent in the equiv part")
+    ap.add_argument("--prof-passes", type=int, default=24)
+    ap.add_argument("--dump-ids", default="", help="write every run's ids here (JSON)")
     a = ap.parse_args()
     a.shared -= a.shared % 32
     tok = serve.Tokenizer(serve.gguf_meta(a.model))
     t = time.time()
     shared, extra, tails = build_text(a, tok)
-    log(f"shared_ctx_bench: shared {len(shared)} tokens (tokenized in {time.time() - t:.0f} s), {len(tails)} agent questions "
+    log(f"shared_ctx_bench: text set {a.text_set}, shared {len(shared)} tokens (tokenized in {time.time() - t:.0f} s), {len(tails)} agent questions "
         f"({min(map(len, tails))}-{max(map(len, tails))} tokens), parts {a.parts}")
     ctx = a.shared + 2 * a.evidence + a.private
     ctx += -ctx % 256
@@ -218,6 +249,8 @@ def main():
     base_env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "4", "BONSAI_AGENT_FUSE": "0"}
     # autotune.Engine drops BONSAI_* from the caller's environment: pass the shared-tile toggle through explicitly
     base_env["BONSAI_AGENT_SHATT"] = os.environ.get("BONSAI_AGENT_SHATT", "0")
+    if "prof" in a.parts:
+        base_env["BONSAI_AGENT_PROFILE"] = "1"
     for n in map(int, a.agents.split(",")):
         try:
             R = pp.Run(a, n, ctx, base_env)
@@ -242,6 +275,13 @@ def main():
     log(f"engine: {N} agents x {ctx} context, pool {R.pool[1] if R.pool else '?'} tokens; weights {R.weights_gb} GB")
     smi = Smi()
     rows, res = [], {"agents": N, "ctx": ctx, "pool_tokens": R.pool[1] if R.pool else None}
+    dump = {"shatt": base_env["BONSAI_AGENT_SHATT"], "text_set": a.text_set, "shared": len(shared), "runs": {}, "fp": {}}
+    S0 = len(shared)
+    def fp_run(run, agents):   # state fingerprints of the agents just finished, private positions only (shared blocks are one copy)
+        d_ = dump["fp"].setdefault(run, {})
+        for i in agents:
+            d_[str(i)] = fingerprint(R, i, S0)
+        return d_
     q = lambda i: shared + tails[i % len(tails)]
     try:
         R.cmd("AGEMM 1 9")   # every pass on the 16-column GEMM: ids independent of the number of agents
@@ -255,6 +295,10 @@ def main():
             R.cmd(f"PPIN {len(shared)}")
             pl = R.cmd("PLIST")
             ref0 = r["ids"]
+            dump["runs"]["fill"] = {"0": ref0}
+            t = time.time()
+            dump["fp"]["prefix"] = {"0": fingerprint(R, 0, 0)}   # the whole shared context's K/V as agent 0 wrote it
+            log(f"  prefix fingerprint ({time.time() - t:.1f} s): {dump['fp']['prefix']['0']}")
             row = {"exp": "fill 1 agent", "ttft_s": round(r["ttft"], 1), "agg_tok_s": r["tok_s"], "per_agent_tok_s": r["tok_s"],
                    "used_blocks": s1["used"], **window_stats(R, s0, s1, smi, t0, t1, len(r["ids"]))}
             log(f"  {row}\n  prefix entries: {pl}")
@@ -265,6 +309,8 @@ def main():
             for i in (1, 2, 3):
                 r = wait_done(R, [ask(a, R, i, q(i), a.gen, tag="ref")])[0]
                 refs[i] = r["ids"]
+                dump["runs"].setdefault("ref", {})[str(i)] = r["ids"]
+                fp_run("ref", [i])
                 log(f"  agent {i}: reuse {r['reuse']} {r['reuse_tok']} ({r['seq_ms']:.0f} ms), TTFT {r['ttft']:.2f} s, {r['tok_s']} tok/s")
             for k, mode in [(4, "exact"), (8, "exact"), (16, "exact"), (4, "default")]:
                 if k > N:
@@ -281,6 +327,8 @@ def main():
                 used_peak = total - free_min if total else None
                 private_equiv = sum((r["prompt"] + r["gen"] + 1 + blk_tok - 1) // blk_tok for r in recs)
                 ex = [recs[i]["ids"] == refs[i] for i in range(min(4, k))]
+                dump["runs"][f"s{k}_{mode}"] = {str(r["agent"]): r["ids"] for r in recs}
+                fp_run(f"s{k}_{mode}", range(k))
                 tt = [r["ttft"] for r in recs if r["ttft"] is not None]
                 row = {"exp": f"{k} agents ({mode})", "agg_tok_s": steady(R, recs),
                        "per_agent_tok_s": pct([r["tok_s"] for r in recs if r["tok_s"]], 50),
@@ -294,6 +342,72 @@ def main():
                 rows.append(row)
                 if mode == "default":
                     R.cmd("AGEMM 1 9")
+        # ---- every agent vs its own solo run, longer continuations (paper §5c step 2) ----
+        if "equiv" in a.parts:
+            G = a.equiv_gen
+            log(f"\n== equiv: every agent alone ({N} agents, {G} tokens each, one at a time)")
+            solo = {}
+            for i in range(N):
+                r = wait_done(R, [ask(a, R, i, q(i), G, tag="solo")])[0]
+                solo[i] = r["ids"]
+                f_ = fp_run("solo", [i])[str(i)]
+                log(f"  agent {i} alone: {len(r['ids'])} tokens, {r['tok_s']} tok/s, ids {idfp(r['ids'])}, state {f_}")
+            dump["runs"]["solo"] = {str(i): v for i, v in solo.items()}
+            for k in (4, 8, 16):
+                if k > N:
+                    continue
+                log(f"\n== equiv: {k} agents together, {G} tokens each, every agent vs alone")
+                s0, t0 = sched(R), time.time()
+                recs = wait_done(R, [ask(a, R, i, q(i), G, tag=f"e{k}") for i in range(k)])
+                s1, t1 = sched(R), time.time()
+                dump["runs"][f"e{k}"] = {str(r["agent"]): r["ids"] for r in recs}
+                fe = fp_run(f"e{k}", range(k))
+                st_ex = [fe.get(str(r["agent"])) is not None and fe.get(str(r["agent"])) == dump["fp"]["solo"].get(str(r["agent"])) for r in recs]
+                for r in recs:
+                    log(f"    agent {r['agent']}: ids {idfp(r['ids'])} (alone {idfp(solo[r['agent']])}), state {fe.get(str(r['agent']))}")
+                ex, first = [], []
+                for r in recs:
+                    ref = solo[r["agent"]]
+                    ex.append(r["ids"] == ref)
+                    if r["ids"] != ref:
+                        j = next((j for j, (x, y) in enumerate(zip(r["ids"], ref)) if x != y), min(len(r["ids"]), len(ref)))
+                        first.append((r["agent"], j))
+                tt = [r["ttft"] for r in recs if r["ttft"] is not None]
+                row = {"exp": f"equiv {k} agents x {G}", "agg_tok_s": steady(R, recs),
+                       "per_agent_tok_s": pct([r["tok_s"] for r in recs if r["tok_s"]], 50),
+                       "ttft_p50": pct(tt, 50), "ttft_p95": pct(tt, 95), "ttft_max": pct(tt, 100),
+                       "exact_vs_alone": f"{sum(ex)}/{len(ex)}", "first_diff_agent_pos": first,
+                       "state_exact_vs_alone": f"{sum(st_ex)}/{len(st_ex)}",
+                       "tokens": sum(len(r["ids"]) for r in recs),
+                       **window_stats(R, s0, s1, smi, t0, t1, sum(len(r["ids"]) for r in recs))}
+                log(f"  {row}")
+                rows.append(row)
+        # ---- whole-pass profile: 4 vs 16 agents (fixed-cost hypothesis: the shared tile is always 64 rows) ----
+        if "prof" in a.parts:
+            for k in (4, 16):
+                if k > N:
+                    continue
+                log(f"\n== prof: {k} agents, {a.prof_passes} lockstep passes split at every launch")
+                recs = [ask(a, R, i, q(i), 96, tag=f"p{k}") for i in range(k)]
+                tw = time.time()
+                while min(len(R.ids[r["agent"]]) for r in recs) < 8 and time.time() - tw < 600:   # all decoding
+                    R.pump(0.05)
+                p = R.cmd(f"APROF {a.prof_passes}")
+                log(f"  {p}")
+                wait_done(R, recs)
+                R.e.tx("APROF")
+                prof, tw = [], time.time()
+                while time.time() - tw < 60:
+                    while not R.reply:
+                        R._line(1.0)
+                    ln = R.reply.pop(0)
+                    if ln.startswith("OK prof") or ln.startswith("ERR"):
+                        prof.append(ln)
+                        break
+                    prof.append(ln)
+                for ln in prof:
+                    log(f"  {ln}")
+                rows.append({"exp": f"prof {k} agents", "prof_lines": len(prof)})
         # ---- mixed task lengths, old vs work-conserving scheduler ----
         if "mixed" in a.parts:
             gens, privs = [32, 64, 128, 512], [0, 64, 512, 1536]
@@ -383,6 +497,10 @@ def main():
         log(f"  FAILED {str(ex)[:300]}")
         rows.append({"exp": "error", "error": str(ex)[:300]})
     smi.close()
+    if a.dump_ids:
+        with open(a.dump_ids, "w") as f:
+            json.dump(dump, f)
+        log(f"ids written to {a.dump_ids}")
     try:
         R.close()
     except Exception:
@@ -390,14 +508,15 @@ def main():
     log("\n## Shared-context summary")
     log(f"engine {N} agents x {ctx}, pool {res['pool_tokens']} tokens, shared context {len(shared)} tokens")
     cols = ["exp", "agg_tok_s", "per_agent_tok_s", "ttft_p50", "ttft_p95", "ttft_max", "used_blocks_peak", "private_ctx_blocks", "mem_saved_gb",
-            "exact_vs_alone", "busy_pct", "idle_ready_ms", "gap_max_ms", "dec_pass_ms", "dec_gbs", "smi_util", "smi_mem", "jain", "waited",
+            "exact_vs_alone", "state_exact_vs_alone", "launch_tps_tpx_tp", "sh_cols_mean", "sh_splits_mean", "busy_pct", "idle_ready_ms", "gap_max_ms", "dec_pass_ms", "dec_gbs", "smi_util", "smi_mem", "jain", "waited",
             "max_pause_s", "update1_s", "blocks_gen1", "dec_tok_s_during_update", "old_max_pause_s"]
     log("| " + " | ".join(cols) + " |")
     log("|" + "---|" * len(cols))
     for r in rows:
         log("| " + " | ".join(str(r.get(c, "")) for c in cols) + " |")
     ex = [r["exact_vs_alone"].split("/") for r in rows if str(r.get("exact_vs_alone", "")).split("/")[0].isdigit()]
-    bad = any("error" in r for r in rows) or any(x[0] != x[1] for x in ex)
+    sx = [r["state_exact_vs_alone"].split("/") for r in rows if "state_exact_vs_alone" in r]
+    bad = any("error" in r for r in rows) or any(x[0] != x[1] for x in ex + sx)
     log("\nRESULT: " + ("PARTIAL (an experiment failed or ids differ from alone; see above)" if bad else "DONE"))
 
 

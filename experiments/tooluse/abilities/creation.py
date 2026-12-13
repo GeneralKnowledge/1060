@@ -51,6 +51,9 @@ DATA_SKEL = {"lab_results": [
     '    runs = [(c, float(t), float(w)) for c, t, w in (ln.split(",") for ln in lines)]']}
 
 
+DRAFT_ONLY = ("checked_code", "last_failed", "failed_tests", "needs_replacement", "removed_failing")
+
+
 def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
     """Step 1: start a draft. inputs: names like "text" or "count:integer". Returns a skeleton to fill in."""
     props, req = {}, []
@@ -110,6 +113,8 @@ def ability_add_test(w, name, args, expect=None, data=None):
     if data is not None:
         t["data"] = data
     d["tests"].append(t)
+    if d.get("needs_replacement") and (expect is not None or d["kind"] != "script"):
+        d["needs_replacement"] -= 1
     return {"draft": name, "test_index": len(d["tests"]) - 1, "tests": len(d["tests"]),
             "next": "ability_check (or add more tests)"}
 
@@ -120,14 +125,26 @@ def ability_remove_test(w, name, index):
     d = _draft(w, name)
     if not 0 <= index < len(d["tests"]):
         raise ToolError("no_such_test", f"{name} has tests 0..{len(d['tests']) - 1}")
+    failed = index in d.get("failed_tests", ())
     d["tests"].pop(index)
+    d["failed_tests"] = [i - (i > index) for i in d.get("failed_tests", ()) if i != index]
+    if failed:
+        # the 9B at 3bbfd34 deleted the failing test of wrong code and published it: a failing test can only go
+        # if a new one takes its place
+        d["needs_replacement"] = d.get("needs_replacement", 0) + 1
+        d["removed_failing"] = d.get("removed_failing", 0) + 1
+        return {"draft": name, "tests": len(d["tests"]), "next": "this test was failing: add a replacement test "
+                "(ability_add_test, with an expected result worked out by hand) before ability_check"}
     return {"draft": name, "tests": len(d["tests"]), "next": "ability_add_test with a correct expected result, or ability_check"}
 
 
 def ability_check(w, name):
     """Static checks, then the tests (scripts in the sandbox, steps on a scratch copy of the world)."""
     d = _draft(w, name)
-    spec = dict(d)
+    if d.get("needs_replacement"):
+        raise ToolError("test_removed", "a failing test was removed and not replaced",
+                        hint="Add a test whose expected result you worked out by hand (ability_add_test), then check.")
+    spec = {k: v for k, v in d.items() if k not in DRAFT_ONLY}
     ab, problems = w.abilities.propose(spec)
     if not ab:
         raise ToolError("ability_rejected", "; ".join(problems)[:600], hint="Fix the draft and check again.")
@@ -135,11 +152,13 @@ def ability_check(w, name):
     ok, fails = w.abilities.test(ab, lambda: _scratch(w), data={"csv": data, "rows": 12} if data else None)
     w.proposed.append(ab)
     d["checked_code"], d["last_failed"] = d.get("code"), not ok
+    d["failed_tests"] = sorted({int(m.group(1)) for f in fails for m in [re.match(r"test (\d+):", f)] if m})
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
                 "note": "Fix what the failure names, then ability_check again. Errors and failed steps: fix the code "
                 "or steps. A wrong result: work the expected value out again; if the test was wrong, ability_remove_test."}
-    return {"name": name, "version": ab.version, "state": "validated",
+    return {"name": name, "version": ab.version, "state": "validated", "tests_passed": len(d["tests"]),
+            "failing_tests_removed": d.get("removed_failing", 0),
             "next": "ability_publish now (a person must approve), then call the new ability to do the task."}
 
 
@@ -354,7 +373,7 @@ def main(argv):
     bench.SCENARIOS = scenarios()
     # draft, code/steps, test, check, a fix and re-check, publish, use: 8 calls a turn cut the 9B off after a
     # passing re-check (digest at 43bab6a and 32409e8)
-    bench.MAX_STEPS, bench.MAX_STEPS_TURN = 40, 16
+    bench.MAX_STEPS, bench.MAX_STEPS_TURN = 40, 24   # 16 still cut digest off at 3bbfd34
     bench.main(argv)
 
 

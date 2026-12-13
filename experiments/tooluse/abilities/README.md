@@ -64,6 +64,14 @@ news_digest: fixed its step and validated, then hit the 8-calls-a-turn cap befor
 43bab6a). Fixes: ability_remove_test, a mismatch note that says the expected value may be the wrong one, test
 advice to use small hand-checkable inputs, and a 16-call turn cap (40 total) for creation.
 
+9B creation rerun (3bbfd34): 1/3. readtime passed again. lab_variability: wrong CV maths; its test caught it,
+and the 9B removed the failing test and published the untested code (the hidden tests then failed it, and the
+simulated reviewer approves everything; a real person would have been asked). news_digest: removed a genuinely
+wrong test, validated v5, then hit the 16-call turn cap. Fixes: a failing test can only be removed if a new test
+replaces it (ability_check refuses until then), validated results report failing_tests_removed, turn cap 24.
+Lesson: a model's own tests cannot guarantee correctness (it can assert its own output); hidden tests and the
+person who approves publishing are the real gate, so the approval should show the test history.
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

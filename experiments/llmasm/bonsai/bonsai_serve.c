@@ -1124,7 +1124,7 @@ int main(int argc, char **argv) {
         LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
         if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
-        if (!(getenv("BONSAI_PF_NARROW") && !atoi(getenv("BONSAI_PF_NARROW")))) qc += 12u << 20;   // up to 15 narrow prefill passes (default on)
+        if (!(getenv("BONSAI_PF_NARROW") && !atoi(getenv("BONSAI_PF_NARROW")))) qc += 2u << 20;   // narrow prefill passes (default on): +3.6-4.3 MiB measured, fits the 8 / 12 MiB pools; 2 MiB margin (12 cost the 9B 256 auto-ctx positions)
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;

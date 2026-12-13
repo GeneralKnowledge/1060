@@ -73,7 +73,7 @@ Columns: **Lvl** (evidence level), **Repro** (S/D/N/X), **Needed by** (who relie
 | Wave 1 run 1 D: agent splits | G | laptop | 94239f1 | 4 ag 0/4/0; W8 4/3/1; W16 4/8/4; all 5 genuine = fr@18 (6652 vs 293), logits <0.5, old vs new unknown | S D | wave 1 gate |
 | Wave 1 rerun B (w1-20261213T121523Z) | G | laptop | 9859d65 | 0 server failures. Q2 9B plain 9/9, agents 9/9, JSON GEN S = GEN C 2/2 identical. **PTQ1 9B 7/9 differ, 27B 3/5 differ** (PR 32 prompt defaults suspected) | S N | wave 1 gate |
 | Wave 1 rerun D, widesplit base vs merged same session | G | laptop | 9859d65 | **base also fails the 0.1 line** (W8 1, W16 4 genuine); merged W8 1, W16 4 genuine, W16 identical to base; W8 split set moved (4 new, 3 gone); merged W8 fr@18 = same token and picks as base W16 (gap 0.027, diff 0.133) | S | wave 1 gate |
-| Wave 1 attribution (ptq9rev/plain27rev + W8 twice per tree) | proposed | laptop | xbco12 head | not run, waits for user | S | wave 1 gate |
+| Wave 1 attribution (ptq9rev/plain27rev + W8 twice per tree) | G | laptop | b1d09bc | **PASS**: with PR 32's two prompt reverts, PTQ1 9B 9/9 and 27B 5/5 identical to base, so the differences are exactly those defaults. W8: base differs run to run (2 vs 4 splits); merged same twice = base run 2, so the merge adds no split | S D | wave 1 gate |
 
 ### 2b. Engine (PRs 31, 32, 33, 36 and branches in the trial)
 
@@ -137,9 +137,8 @@ Each owner thread should update its own PR body; this ledger does not edit them.
 
 **Evidence still missing**, by gate:
 1. **Wave 1 (PR 40)**:
-   - attribute the PTQ1 9B and 27B text differences to PR 32's prompt defaults (half-block GEMM, 9B per-64 scales);
-   - decide whether those defaults ride in wave 1;
-   - W8 split-set run-to-run check;
+   - user decision: do PR 32's PTQ1 prompt defaults (half-block GEMM, 9B per-64) ride in wave 1, or stay opt-in (trial 1e: exact defaults);
+   - base W8 agent splits are not deterministic run to run (pre-existing, gkdu7e);
    - the trial refresh to current heads.
 2. **PR 37**: a 9B rerun after the 56a2561 format filter.
 3. **PR 39**:

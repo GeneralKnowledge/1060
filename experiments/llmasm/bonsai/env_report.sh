@@ -21,6 +21,6 @@ try:
     lib = ctypes.CDLL(b.find_lib())
     M, m = ctypes.c_int(), ctypes.c_int(); lib.nvrtcVersion(ctypes.byref(M), ctypes.byref(m))
     print(f"nvrtc       {M.value}.{m.value}")
-except Exception as e:
+except BaseException as e:   # find_lib raises SystemExit when NVRTC is absent
     print(f"nvrtc       unknown ({e})")
 PY

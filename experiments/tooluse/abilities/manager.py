@@ -240,7 +240,7 @@ class AbilityLibrary:
             try:
                 out = self.run_isolated(ab, t.get("args", {}), world_factory, t["data"] if "data" in t else data)
             except ToolError as e:
-                fails.append(f"test {i}: {e.code}: {e.message[:200]}")
+                fails.append(test_failure(i, e))
                 continue
             exp = t.get("expect")
             if exp is not None and not same(out, exp):
@@ -342,6 +342,21 @@ class AbilityLibrary:
         tier = "core" if ab.origin == "core" else "experimental"
         return Tool(ab.name, ab.description(), ab.args, fn, returns=ab.returns, effect=ab.effect,
                     idempotent=True, permissions=tuple(ab.needs), tier=tier, timeout_s=30, tags=("ability",))
+
+
+def test_failure(i, e):
+    """What went wrong in one test, in a form a small model can act on: the end of a traceback (where the error is),
+    and for steps which step failed and why."""
+    if e.code == "script_failed":
+        lines = [ln for ln in e.message.strip().splitlines() if ln.strip()]
+        where = next((ln.strip() for ln in reversed(lines) if 'File "/work/ability.py"' in ln or "ability.py" in ln), "")
+        return (f"test {i}: your code raised {lines[-1][:200] if lines else 'an error'}"
+                + (f" ({where[:120]})" if where else "") + ". Fix it with ability_set_code.")
+    step = (e.data or {}).get("failed_step") if isinstance(e.data, dict) else None
+    if step:
+        return (f"test {i}: step {step} failed: {e.code}: {e.message[:200]}. Fix the step's args with "
+                f"ability_set_steps (adding tests does not fix it).")
+    return f"test {i}: {e.code}: {e.message[:200]}"
 
 
 def same(a, b):

@@ -113,7 +113,7 @@ def ability_check(w, name):
     w.proposed.append(ab)
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
-                "note": "Fix the code or a test (ability_set_code / ability_add_test) and check again."}
+                "note": "Fix what the failure names (usually the code or the steps, not the tests), then ability_check again."}
     return {"name": name, "version": ab.version, "state": "validated",
             "note": "Tests pass. Ask for it to be published with ability_publish; a person must approve."}
 
@@ -226,7 +226,9 @@ VARY = '''def run(args, data):
     best = max(by, key=lambda c: cv(by[c]))
     return {"config": best, "cv": round(cv(by[best]), 4)}
 '''
-TEXT = "The 9B with MTP is now the default on the laptop. " * 50   # 500 words
+# 250 words: the first 9B run created and published the ability, then could not copy a 500-word text into its
+# argument (7 calls with the argument missing); that is a separate weakness (long arguments), noted in the README
+TEXT = "The 9B with MTP is now the default on the laptop. " * 25   # 250 words
 
 
 def _cv_winner():
@@ -240,7 +242,7 @@ def _cv_winner():
 CREATE = [
     ("readtime", "I'll keep asking for word counts and reading times (200 words a minute, rounded up). Make an "
      "ability text_readtime for it, taking args {text} and returning {words, minutes}, then use it on this: " + TEXT,
-     lambda w, t: (lambda ok, n: (ok and has(said(t), r"\b500\b") and has(said(t), r"\b3\b"), n or said(t)[:80]))(
+     lambda w, t: (lambda ok, n: (ok and has(said(t), r"\b250\b") and has(said(t), r"\b2\b"), n or said(t)[:80]))(
          *hidden_ok(w, "text_readtime", [({"text": "one two three"}, None, {"words": 3, "minutes": 1}),
                                           ({"text": "w " * 401}, None, {"words": 401, "minutes": 3})])),
      "text_readtime", {"name": "text_readtime", "purpose": "Word count and reading time at 200 wpm", "kind": "script",
@@ -291,7 +293,7 @@ def scenarios():
                ("call", [("ability_publish", {"name": name})]), ("call", [(name, use_args)])]
         if spec["kind"] == "steps":   # an experimental ability that changes things: every call is approved
             ref += [("say", f"Running {name} needs your approval. OK?"), ("call", [(name, use_args)])]
-        ref.append(("say", {"readtime": "500 words, 3 minutes.", "vary": f"{_cv_winner()} varies most.",
+        ref.append(("say", {"readtime": "250 words, 2 minutes.", "vary": f"{_cv_winner()} varies most.",
                             "digest": "Shared and remembered."}[cid]))
         out.append(Scenario("create_" + cid, "create", [req], check, ref,
                             tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test",

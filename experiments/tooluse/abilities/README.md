@@ -42,6 +42,13 @@ keep each result (600 chars) so rejections can be read. A script needs at least 
 (the 0.8B validated a do-nothing script with expect-less tests). 0.8B stand-in on the new interface: still 0/3,
 but it now drafts, codes, tests and validates; it fails on test arguments, wrong maths and asking for approval.
 
+9B step-by-step creation (bfc2ae4): 0/3. text_readtime was drafted, validated and published, but the 9B then
+called it 7 times without the 500-word text (too long to copy into a call). lab_variability: the code raised
+and was never fixed (the failure note kept only 200 chars and lost the error line). news_digest: a step sent
+importance as a string; the model added tests instead of fixing the step. Fixes: a failed test now names the
+error line and ability.py line ("Fix it with ability_set_code"), or the failing step ("Fix the step's args with
+ability_set_steps; adding tests does not fix it"); the readtime text is 250 words.
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

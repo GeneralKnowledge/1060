@@ -7,7 +7,7 @@
 #     cd experiments/llmasm/bonsai && ./run_stage1.sh > /dev/null 2>&1; d=$(ls -td ~/stage1-runs/*/ | head -1); cat $d/SUMMARY.md
 #
 # PARTS="x1 m1 guard p1" (default all), OUT=~/stage1-runs/<utc>. Run 2 (M1 follow-up, ~25 min):
-#   PARTS="x1 m1b guard" X1_IDENT_ONLY=1 GUARD27=0 ./run_stage1.sh
+#   PARTS="x1 m1b guard p1r" X1_IDENT_ONLY=1 GUARD27=0 ./run_stage1.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
@@ -91,6 +91,10 @@ if has guard && [ -n "${B27:-}" ]; then
 fi
 
 # ---------------- P1: execution-layout invariance ----------------
+if has p1r; then   # run 2: Q2_0 reclassified from the actual trajectories (run 1 re-prefilled the history at the split)
+  log "P1r q2 default"; timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 > "$OUT/p1_q2.log" 2>&1; log "P1r q2 exit $?"
+  log "P1r q2 PF_SCALE=32"; timeout 1800 python3 layout_probe.py --model "$Q2" --label q2_s32 --env "BONSAI_PF_SCALE=32" --nprompts 3 > "$OUT/p1_q2s32.log" 2>&1; log "P1r q2_s32 exit $?"
+fi
 if has p1; then
   log "P1 q2 default (per-64 prompt scales)"
   timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 --pf0 > "$OUT/p1_q2.log" 2>&1; log "P1 q2 exit $?"

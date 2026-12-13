@@ -83,6 +83,7 @@ class IEng:
     def gen(self, mode, n, stops=()):
         """returns (ids, done dict, pass lines of this request, top-64 candidates of the first pass's column 0 or None)"""
         self.plog = []
+        self.allc, picked = [], []   # S mode: top-64 candidates of every generated token (the actual trajectory)
         self.tx(f"GEN {mode} {n} {','.join(map(str, stops)) or '-'}")
         ids, first = [], None
         while True:
@@ -103,6 +104,8 @@ class IEng:
                 for c in range(len(cands)):
                     t = cands[c][0][0]
                     picks.append(t)
+                    picked.append(t)
+                    self.allc.append(dict(cands[c]))
                     if c + 1 >= len(cands) or t != drafts[c]:
                         break
                 self.tx("P %d %s" % (len(picks), " ".join(map(str, picks))))
@@ -110,6 +113,9 @@ class IEng:
                 f = ln.split()
                 done = {"n": int(f[1]), "reason": f[2], "prompt_new": int(f[3]), "pms": float(f[4]), "dms": float(f[5]),
                         "passes": int(f[6]), "cached": int(f[9])}
+                if not ids and picked:
+                    ids = picked[:done["n"]]
+                self.allc = self.allc[:len(ids)]
                 return ids, done, list(self.plog), first
             elif ln.startswith("ERR"):
                 raise SystemExit(f"FAIL engine {self.label}: {ln}")

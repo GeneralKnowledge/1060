@@ -61,9 +61,12 @@ def observe(e, var, toks, gen, stops):
     _, _, plog, cands = e.gen("S", 1)
     h = e.hash()
     prep(e, var, toks)
-    ids, _, plog_g, _ = e.gen("G", gen, stops)
+    # host-greedy generation (same picks as GEN G) so every generated token's top-64 logits from THIS trajectory are
+    # kept: a split is classified from the two real trajectories at the split (run 1 re-prefilled the history, which
+    # runs other passes than decoding did and could not reproduce the split, e.g. both sides picking the same id)
+    ids, _, plog_g, _ = e.gen("S", gen, stops)
     pr, _ = passes_summary(plog)
-    return {"reuse": reuse, "how": how, "ck": ck, "cands": cands, "hash": h, "ids": ids, "prompt_passes": pr}
+    return {"reuse": reuse, "how": how, "ck": ck, "cands": cands, "hash": h, "ids": ids, "allc": list(e.allc), "prompt_passes": pr}
 
 
 def main():
@@ -127,16 +130,16 @@ def main():
                 continue
             classes.setdefault(v, []).append(cls)
             print(f"INFO {line}; ids {'equal' if k is None else 'split'} ({len(c0['ids'])} tokens) -> {cls}", flush=True)
-    for name, v, hist, k, line in todo:   # classify ids splits at the split: cold vs this layout on the same history
-        if v == "pf0":
-            e.quit(); e = IEng(a.model, a.ctx, dict(env, BONSAI_PREFILL="0"), a.label + "/pf0")
-            prep(e, "cold", hist); _, _, _, cv = e.gen("S", 1)
-            e.quit(); e = IEng(a.model, a.ctx, env, a.label)
+    for name, v, hist, k, line in todo:   # classify ids splits at the split, from the two actual trajectories
+        ca, cb = obs[(name, "cold")]["allc"], obs[(name, v)]["allc"]
+        if k >= len(ca) or k >= len(cb):
+            cls, txt = "GENUINE", "one side stopped earlier (different length)"
         else:
-            prep(e, v, hist); _, _, _, cv = e.gen("S", 1)
-        prep(e, "cold", hist); _, _, _, cc = e.gen("S", 1)
-        t, txt = tie(cc, cv)
-        cls = "near-tie" if t else "GENUINE"
+            t, txt = tie(ca[k], cb[k])
+            cls = "near-tie" if t else "GENUINE"
+            g2 = lambda c: sorted(c.values(), reverse=True)[:2]
+            ga, gb = g2(ca[k]), g2(cb[k])
+            txt += f"; top-2 gaps {ga[0] - ga[1]:.4f} / {gb[0] - gb[1]:.4f} (accepted 2026-12-06 rule: split at top-2 gap < 0.1 = near-tie: {'yes' if max(ga[0] - ga[1], gb[0] - gb[1]) < 0.1 else 'no'})"
         classes.setdefault(v, []).append(cls)
         print(f"INFO {line}; ids SPLIT at generated token {k}: {cls} ({txt})", flush=True)
     e.quit()

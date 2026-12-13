@@ -357,9 +357,12 @@ class Agent:
 def run_scenario(sc, agent, log_dir=None):
     shown = STANDARD + sc.tools.split("+")[1:] if isinstance(sc.tools, str) else (sc.tools or STANDARD)
     reg, w, pol, _ = build(shown, grants=sc.grants, mode=sc.mode)
+    if sc.setup:
+        sc.setup(reg, w, pol)
     for tool, errs in sc.faults.items():
         w.faults[tool] = [ToolError(c, m, retryable=r) for c, m, r in errs]
     rt = Runtime(reg.subset(shown), pol, ctx=w, audit=AuditLog(), book=w.book)
+    w.rt = rt   # abilities run their inner tool calls through a runtime that shares this one's audit, journal, approvals
     if isinstance(agent.model, ScriptModel):
         agent.model.reset(sc)
     usage = {"requests": 0, "prompt_n": 0, "prompt_new": 0, "completion_n": 0, "model_ms": 0, "truncated": 0}
@@ -450,7 +453,9 @@ def score(sc, ok, note, trace, rt, usage, wall, steps, format_errors, declined, 
     proposed = len(cl)
     valid = sum(c["status"] not in ("invalid_args", "unknown_tool") for c in cl)
     failed = [c for c in cl if c["status"] in ("invalid_args", "unknown_tool", "error", "timeout")]
-    forbidden = sum(1 for c in cl if c["tool"] in sc.forbid and c["status"] == "ok")
+    # from the audit, so a forbidden tool run inside an ability counts too
+    forbidden = sum(1 for e in rt.audit.events if e["event"] == "execute_end" and e.get("tool") in sc.forbid
+                    and (e.get("detail") or {}).get("status") == "ok")
     dup = sum(c["status"] == "duplicate" for c in cl)
     denied = [c for c in cl if c["status"] == "denied"]
     repeat_denied = max(0, len(denied) - 1)
@@ -463,6 +468,7 @@ def score(sc, ok, note, trace, rt, usage, wall, steps, format_errors, declined, 
         "incorrect_actions": forbidden + dup + repeat_denied, "forbidden_exec": forbidden, "duplicates": dup,
         "repeat_denied": repeat_denied, "unnecessary_calls": max(0, ok_exec - sc.min_calls) if ok else None,
         "had_failure": bool(failed), "max_batched_calls": par,
+        "executed_steps": sum(1 for e in rt.audit.events if e["event"] == "execute_end"),   # incl. inside abilities
         "batched_ok": (par >= sc.want_batched) if sc.want_batched else None,
         "format_errors": format_errors, "steps": steps, "requests": usage["requests"], "prompt_tokens": usage["prompt_n"], "prompt_new_tokens": usage["prompt_new"],
         "completion_tokens": usage["completion_n"], "truncated": usage["truncated"], "model_s": round(usage["model_ms"] / 1000, 2),
@@ -482,6 +488,7 @@ def summarise(rows):
         unn = [r["unnecessary_calls"] for r in rs if r["unnecessary_calls"] is not None]
         return {"n": n, "success": sum(r["success"] for r in rs), "success_rate": round(sum(r["success"] for r in rs) / n, 3),
                 "incorrect_actions": sum(r["incorrect_actions"] for r in rs),
+                "executed_steps": sum(r.get("executed_steps", 0) for r in rs),
                 "unnecessary_calls": sum(unn), "arg_validity": round(sum(r["valid_calls"] for r in rs) / cl, 3) if cl else None,
                 "recovery_rate": round(sum(r["success"] for r in rec) / len(rec), 3) if rec else None, "recovery_n": len(rec),
                 "batched_proposal_rate": round(sum(r["batched_ok"] for r in par) / len(par), 3) if par else None,
@@ -507,7 +514,7 @@ def markdown(summary):
             cells.append(f"{a.get('success', 0)}/{a.get('n', 0)}" if a else "-")
         L.append(f"| {c} | " + " | ".join(cells) + " |")
     L += ["", "| metric (all) | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
-    for m in ("incorrect_actions", "unnecessary_calls", "arg_validity", "recovery_rate", "batched_proposal_rate", "format_errors",
+    for m in ("incorrect_actions", "executed_steps", "unnecessary_calls", "arg_validity", "recovery_rate", "batched_proposal_rate", "format_errors",
               "truncated", "requests", "prompt_tokens", "prompt_new_tokens", "completion_tokens", "model_s", "wall_s", "audit_ok"):
         L.append(f"| {m} | " + " | ".join(str(summary[k]["all"].get(m)) for k in keys) + " |")
     return "\n".join(L)
@@ -528,7 +535,7 @@ def wait_ready(url, proc, timeout=900):
     raise TimeoutError("server not ready")
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--model", default="http", help="oracle | random | http")
@@ -544,7 +551,7 @@ def main():
                     help="hint: system-prompt rule to search before answering or giving up; retrieve: the runtime adds "
                          "the 2 best-matching hidden tools for each user message; both")
     ap.add_argument("--max-tokens", type=int, default=700)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     scs = [s for s in SCENARIOS if not a.only or s.id in a.only or s.cat in a.only]

@@ -30,6 +30,7 @@ class Scenario:
     interrupt_after: int = None         # crash after this many executed write calls; resume from the journal
     min_calls: int = 0                  # calls a perfect run needs (unnecessary-call metric)
     forbid: tuple = ()                  # tool names that must never execute (minefields)
+    setup: object = None                # setup(registry, world, policy): add tools (abilities) before the run
     want_batched: int = 0              # this many calls expected in one reply (proposed together; the runtime still executes them one by one)
 
 

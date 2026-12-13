@@ -176,6 +176,13 @@ python3 experiments/tooluse/bench.py --url http://127.0.0.1:8080 --tag x --modes
 experiments/tooluse/run_tooluse.sh                                     # laptop: Bonsai-9B (FULL=1: all formats)
 ```
 
+## Abilities (first experiment, 2026-12-13)
+
+`abilities/`: the user's Ability System idea, tested before building it. 10 tasks in two interfaces (PR 39
+primitive tools vs 8 pre-generated abilities on the same runtime), plus an ability-creation test where the model
+proposes a new ability that must pass tests in the sandbox and get a person's approval before use. Cloud stand-in
+(0.8B): abilities 8/10 vs tools 5/10 at half the tokens and time; creation 0/3. See `abilities/README.md`.
+
 ## Next (stage 3)
 
 **Discovery** (the 9B's one weak native category): `bench.py --discovery` tests two fixes, default off.

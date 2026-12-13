@@ -703,13 +703,14 @@ class Runtime:
         self.approvals = Approvals()
         self.dedupe_writes = dedupe_writes
         self.n = 0
+        self.actor = ("model", "model")   # who proposes calls here (an ability's inner runtime: runtime, ability:<name>)
 
     def execute(self, tool_name, args, raw=None, call_id=None):
         """One proposed call -> Result. raw: the model text it came from (audit only)."""
         self.n += 1
         cid = call_id or f"call_{self.n}_{uuid.uuid4().hex[:6]}"
         tool = self.registry.get(tool_name) if isinstance(tool_name, str) else None
-        self.audit.write("proposal", ("model", "model"), call_id=cid, tool=str(tool_name)[:80],
+        self.audit.write("proposal", self.actor, call_id=cid, tool=str(tool_name)[:80],
                          args=args if isinstance(args, dict) else str(args)[:200], raw=(raw or "")[:400])
         if tool is None:
             close = difflib.get_close_matches(str(tool_name), list(self.registry.tools), n=3, cutoff=0.5)

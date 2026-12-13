@@ -11,6 +11,9 @@
 # tools act on a simulated world.
 #   experiments/tooluse/run_tooluse.sh            # FULL=1 for all four formats, ONLY="selection recovery" to narrow
 #   MODES=native ONLY="discovery no_tool selection" DISCOVERY="none hint retrieve both" ...   # discovery fixes
+#   SUITES="abilities creation" MODES=native ...   # ability experiment (abilities/): 10 tasks x tools|abilities, and
+#                                                  # ability creation; model code runs only in the sandbox (refused
+#                                                  # without it, so those parts then fail as "sandbox_unavailable")
 # Paste back: the part after "PASTE BACK FROM HERE".
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -61,14 +64,31 @@ if ! grep -q '<tools>' "$OUT/template_tools.json"; then   # the GGUF's template 
   kill $SRV; wait $SRV 2>/dev/null; start_server --builtin-template
 fi
 
-# 3. the benchmark
-# DISCOVERY="none hint retrieve both": one pass per discovery variant (tags bonsai9b, bonsai9b-hint, ...)
-for DV in ${DISCOVERY:-none}; do
-  TAG=bonsai9b; [[ "$DV" != none ]] && TAG="bonsai9b-$DV"
-  python3 "$HERE/bench.py" --url "http://127.0.0.1:$PORT" --tag "$TAG" --discovery "$DV" --modes $MODES --out "$OUT" \
-    ${ONLY:+--only $ONLY} | grep -v PASS
-done
-python3 "$HERE/report.py" "$OUT" > "$OUT/report.txt"
+# 3. the benchmark (SUITES: tooluse = the 42 scenarios; abilities = tools vs abilities; creation = ability creation)
+SUITES="${SUITES:-tooluse}"
+SANDBOX="$(python3 "$ROOT/experiments/agent/sandbox.py" > "$OUT/sandbox.txt" 2>&1 && echo ok || echo unavailable)"
+echo "sandbox: $SANDBOX"
+if [[ " $SUITES " == *" tooluse "* ]]; then
+  # DISCOVERY="none hint retrieve both": one pass per discovery variant (tags bonsai9b, bonsai9b-hint, ...)
+  for DV in ${DISCOVERY:-none}; do
+    TAG=bonsai9b; [[ "$DV" != none ]] && TAG="bonsai9b-$DV"
+    python3 "$HERE/bench.py" --url "http://127.0.0.1:$PORT" --tag "$TAG" --discovery "$DV" --modes $MODES --out "$OUT" \
+      ${ONLY:+--only $ONLY} | grep -v PASS
+  done
+  python3 "$HERE/report.py" "$OUT" > "$OUT/report.txt"
+fi
+if [[ " $SUITES " == *" abilities "* ]]; then
+  python3 -m unittest discover -s "$HERE/abilities" -p 'test_*.py' 2>&1 | tail -1
+  python3 "$HERE/abilities/ability_bench.py" --model oracle --out "$OUT/abilities-oracle" --modes native | grep "| all" | tail -1
+  python3 "$HERE/abilities/ability_bench.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES \
+    --out "$OUT/abilities" | grep -v PASS > /dev/null
+  python3 "$HERE/report.py" "$OUT/abilities" > "$OUT/abilities/report.txt"
+fi
+if [[ " $SUITES " == *" creation "* ]]; then
+  python3 "$HERE/abilities/creation.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES \
+    --out "$OUT/creation" | grep -v PASS > /dev/null
+  python3 "$HERE/report.py" "$OUT/creation" > "$OUT/creation/report.txt"
+fi
 # 4. the chess skill with the 9B adding the commentary (needs python-chess + Stockfish; skipped if missing)
 if python3 -c "import chess" 2>/dev/null && { [ -n "${STOCKFISH:-}" ] || command -v stockfish >/dev/null || [ -x /usr/games/stockfish ]; }; then
   python3 -m unittest discover -s "$HERE/skills/chess" -p 'test_*.py' 2>&1 | tail -1
@@ -79,7 +99,10 @@ else
 fi
 echo; echo "===== PASTE BACK FROM HERE ====="
 echo "run_tooluse $(git -C "$ROOT" rev-parse --short HEAD) modes: $MODES"
-cat "$OUT/SUMMARY.md"; echo; cat "$OUT/report.txt"
+echo "sandbox: $SANDBOX"
+for d in "$OUT" "$OUT/abilities" "$OUT/creation"; do
+  [ -f "$d/SUMMARY.md" ] && { echo "--- $d"; cat "$d/SUMMARY.md"; echo; cat "$d/report.txt"; }
+done
 echo; echo "chess skill: $CHESS"; [ -f "$OUT/chess.txt" ] && grep -E '^(---|draft:|bonsai:|result:)' "$OUT/chess.txt"
 echo "max GPU temp: $(awk -F', ' 'NR>1{gsub(/ /,"",$2); if($2>m)m=$2} END{print m}' "$OUT/gpu.csv") C"
 echo "===== (traces: $OUT/runs.jsonl; server log: $OUT/server.log) ====="

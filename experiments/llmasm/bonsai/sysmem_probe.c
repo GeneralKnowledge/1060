@@ -169,10 +169,12 @@ int main(int argc, char **argv) {
                         float a = got[(u64)c * rows + r], b = ref[(u64)c * rows + r];
                         if (memcmp(&a, &b, 4)) { if (!nd) { firstc = c; firstr = r; } nd++; double d = fabs((double)a - b) / (1e-6 + fabs(b)); if (d > md) md = d; }
                     }
-                    int exact_expected = kind != 3;
+                    // must be exact: every kernel the server picks for this shape (c3 / c4 only where K % 4096 == 0 since
+                    // run 1 of 2026-12-13 found k_ptq1c4 not exact at K 5120; g8w4 is never picked any more)
+                    int exact_expected = kind != 3 && !(kind == 0 && T >= 3 && K % 4096);
                     if (nd && exact_expected) all_ok = 0;
                     if (nd) printf("    ident %-16s T=%d %s: %llu of %llu values differ from k_ptq1d_r8 per column (first col %d row %llu; max rel %.1e)\n", k, T,
-                                   exact_expected ? "BAD" : "not exact (expected; guarded in the server)", (unsigned long long)nd, (unsigned long long)(T * rows), firstc, (unsigned long long)firstr, md);
+                                   exact_expected ? "BAD" : "not exact (expected; the server does not pick it for this shape)", (unsigned long long)nd, (unsigned long long)(T * rows), firstc, (unsigned long long)firstr, md);
                     else printf("    ident %-16s T=%d exact (0 of %llu values differ)\n", k, T, (unsigned long long)(T * rows));
                 }
             }

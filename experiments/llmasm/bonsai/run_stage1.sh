@@ -6,7 +6,8 @@
 #   cd ~/1060-stage1 && git fetch -q origin claude/project-thread-w13grz && git checkout -q --detach FETCH_HEAD && \
 #     cd experiments/llmasm/bonsai && ./run_stage1.sh > /dev/null 2>&1; d=$(ls -td ~/stage1-runs/*/ | head -1); cat $d/SUMMARY.md
 #
-# PARTS="x1 m1 guard p1" (default all), OUT=~/stage1-runs/<utc>.
+# PARTS="x1 m1 guard p1" (default all), OUT=~/stage1-runs/<utc>. Run 2 (M1 follow-up, ~25 min):
+#   PARTS="x1 m1b guard" X1_IDENT_ONLY=1 GUARD27=0 ./run_stage1.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
@@ -36,6 +37,7 @@ else log "base $BASE not available: guard A/B skipped"; PARTS=${PARTS/guard/}; f
 
 # ---------------- X1: zero-copy weights probe + M1 kernel unit identity ----------------
 if has x1; then
+  [ "${X1_IDENT_ONLY:-0}" = 1 ] && export NO_SYS=1
   if [ -n "${B27:-}" ]; then
     log "X1 27B (layers 0 = DeltaNet, 3 = attention), BASE_TOKS 17.8"
     LAYERS=0,3 BASE_TOKS=${BASE27:-17.8} timeout 1200 ./sysmem_probe "$B27" bonsai_kernels.cubin > "$OUT/x1_27b.log" 2>&1; log "X1 27B exit $?"
@@ -53,6 +55,13 @@ ident() {   # label model a_env b_env timeout [extra args]
   timeout "$to" python3 engine_identity.py --model "$mod" --label "$lab" --a-env "$ae" --b-env "$be" "$@" > "$OUT/m1_$lab.log" 2>&1
   log "M1 $lab exit $? : $(grep -E '^RESULT' "$OUT/m1_$lab.log" | tail -1)"
 }
+if has m1b; then   # follow-up (run 2): the M1 rows run 1 could not finish or that the c3 / c4 change touches
+  [ -n "${B27:-}" ] && [ -f "$G27" ] && ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 1536 --gen 96
+  if [ -n "${P9:-}" ]; then
+    ident p9_rs0 "$P9" "" "BONSAI_MTP=$MTP9,BONSAI_PTQ1_RS=0" 1500
+    ident p9_c34 "$P9" "" "BONSAI_MTP=$MTP9,BONSAI_PTQ1_C34=1" 1200 --quick
+  fi
+fi
 if has m1; then
   ident q2_adapt "$Q2" "" "BONSAI_MTP=$MTP9" 1500
   ident q2_nd1 "$Q2" "" "BONSAI_MTP=$MTP9,BONSAI_ND_ADAPT=0,BONSAI_ND=1" 1200 --quick
@@ -65,15 +74,16 @@ if has m1; then
     ident p9_ring "$P9" "" "BONSAI_SV_RING=5" 1200 --quick --a-name one-slot --b-name ring                            # plain one-slot vs plain ring state
   fi
   if [ -n "${B27:-}" ] && [ -f "$G27" ]; then
-    ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 4096 --gen 96          # default 27B MTP (one slot, 2-column vc2)
-    ident b27_ring "$B27" "" "BONSAI_MTP=$G27,BONSAI_SV_RING=5" 2400 --quick --ctx 2048 --gen 96   # ring + adaptive: K 5120 -> guard (may not fit VRAM)
+    ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 1536 --gen 96          # default 27B MTP (one slot, 2-column vc2); MTP fits ctx 1536 only
+    # 27B ring + MTP (3-column verify) cannot start: k_attn_split handles at most 16 query heads x columns per KV head (run 1)
   fi
 fi
 
 # ---------------- M1 side effect: 27B default prompt passes, base binary vs guarded binary ----------------
 if has guard && [ -n "${B27:-}" ]; then
-  log "GUARD A/B 27B plain"
-  timeout 1800 python3 guard_ab.py --model "$B27" --old ./bonsai_serve_base --new ./bonsai_serve --label 27b > "$OUT/guard_27b.log" 2>&1; log "GUARD 27B exit $?"
+  [ "${GUARD27:-1}" = 1 ] && log "GUARD A/B 27B plain"
+  [ "${GUARD27:-1}" = 1 ] &&
+  timeout 1800 python3 guard_ab.py --model "$B27" --old ./bonsai_serve_base --new ./bonsai_serve --label 27b > "$OUT/guard_27b.log" 2>&1 && log "GUARD 27B done"
   if [ -n "${P9:-}" ]; then
     log "GUARD A/B 9B PTQ1 RS=0 + MTP (the old g8w4 verify)"
     timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve_base --new ./bonsai_serve --label p9_rs0 --env "BONSAI_MTP=$MTP9,BONSAI_PTQ1_RS=0" > "$OUT/guard_p9rs0.log" 2>&1; log "GUARD p9 exit $?"

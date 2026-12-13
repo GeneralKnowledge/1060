@@ -310,7 +310,12 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             if (arg) { params_t q = {0}; P_u64(&q, PTQ1_SCR); P_u32(&q, m.rows); P_u64(&q, y); LA("k_amax_cols", 64, Tc, 256, 0, &q); }
             return;
         }
-        if ((Tc == 3 || Tc == 4) && PTQ1_C34 && !(PTQ1_C34 == 2 && (add || arg)) && !argm && !(arg && Tc == 4) && 4ull * Tc * cw <= 49152) {   // decode-style 3-4 columns (k_ptq1c3 / c4)
+        // decode-style 3-4 columns (k_ptq1c3 / c4): per column exact vs k_ptq1d_r8 only measured where K % 4096 == 0 (9B;
+        // stage-1 unit test 2026-12-13). On the 27B's K 5120 k_ptq1c4 differs (~30% of values, max rel 6.6e-3; likely cause: lanes
+        // add 1-2 blocks per row when K / 128 is not a multiple of 32, so the float contraction of the partial sums
+        // matters, while c2 / c3 happened to match). So: only K % 4096 == 0, opt-in with BONSAI_PTQ1_C34, and inside the identity guard below (set / add).
+        int c34_ok = (Tc == 3 || Tc == 4) && m.K % 4096 == 0 && !argm && 4ull * Tc * cw <= 49152;
+        if (c34_ok && (PTQ1_C34 ? !(PTQ1_C34 == 2 && (add || arg)) && !(arg && Tc == 4) : !arg)) {
             char k[24]; snprintf(k, sizeof k, "k_ptq1c%u_%s", Tc, arg ? "arg" : add ? "add" : "set");
             static char names[6][24]; static int nn; const char *kn = 0;   // interned (the profiler keeps the pointer)
             for (int i = 0; i < nn; i++) if (!strcmp(names[i], k)) kn = names[i];
@@ -318,8 +323,8 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             LA(kn, (m.rows + 31) / 32, 1, 256, 4 * Tc * cw, &p); return;
         }
         // IDENTITY GUARD (upstream llm.asm PR #241 class "different kernels in batch verify", 2026-12-13): no
-        // multi-column kernel with the 1-column arithmetic fits this shape (K % 4096 != 0 for k_ptq1ra*, e.g. the 27B's
-        // K 5120 / 17408; BONSAI_PTQ1_RS=0; C34 off or too big). The GEMM k_ptq1g8w4 used here before is NOT per-column
+        // multi-column kernel with the 1-column arithmetic fits this shape (K % 4096 != 0 for k_ptq1ra* / c3 / c4, e.g.
+        // the 27B's K 5120 / 17408; BONSAI_PTQ1_RS=0 with c3 / c4 too big or an arg head). The GEMM k_ptq1g8w4 used here before is NOT per-column
         // identical, so an MTP verify pass (or a 3-4 column prompt pass) could pick other tokens than 1-column decoding.
         // Unconditionally: one 1-column kernel per column instead (column c: activations at c*K, outputs at c*rows, or
         // State.bestc[c] / bestm[c] via the State pointer + 8c), identical to plain decoding by construction.

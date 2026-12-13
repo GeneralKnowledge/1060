@@ -3,6 +3,7 @@
 #   A  run_sched.sh        full arrival benchmark: single,fixed,default,wc x S1-S9, 8 slots x 8K (~32 min)
 #   B  run_sched3.sh       step 3: serve self-tests, spill probe, default vs eas on S4,S5,S9 with AGEMM 1 9 (~15-20 min)
 #   C  ../../eas/run_eas_replay.sh  EAS real-engine replay, busiest MINUTES=6 of the 4x hungry trace, default vs eas (~15 min)
+#   D  run_sched4.sh       step 4 (adaptive concurrency): default vs width, eas vs easw, exactness (~15-20 min; not in the default PARTS)
 # Parts run one after another (each waits for a free GPU and rebuilds); a failing part does not stop the next one.
 # Env: MODEL; A_ENV / B_ENV / C_ENV = extra "VAR=value ..." for one part only (cloud tests); PARTS (default "A B C").
 # Output: sched_runs/<time>-all/{A,B}/ + the EAS replay dir, and one SUMMARY.txt with a section per thread.
@@ -16,6 +17,7 @@ for p in ${PARTS:-A B C}; do
   case $p in
     A) env OUT="$ALL/A" ${A_ENV:-} bash "$HERE/run_sched.sh" > "$ALL/A.log" 2>&1; d="$ALL/A" ;;
     B) env OUT="$ALL/B" ${B_ENV:-} bash "$HERE/run_sched3.sh" > "$ALL/B.log" 2>&1; d="$ALL/B" ;;
+    D) env OUT="$ALL/D" ${D_ENV:-} bash "$HERE/run_sched4.sh" > "$ALL/D.log" 2>&1; d="$ALL/D" ;;
     C) env MINUTES=${MINUTES:-6} ${C_ENV:-} bash "$EAS/run_eas_replay.sh" > "$ALL/C.log" 2>&1
        d=$(ls -td "$EAS"/replay_runs/*/ 2>/dev/null | head -1); d=${d%/}; ln -sfn "$d" "$ALL/C" ;;
   esac
@@ -32,6 +34,10 @@ done
   if [[ " ${PARTS:-A B C} " == *" B "* ]]; then
     echo; echo "######## SCHEDULER THREAD - B: step 3 (run_sched3.sh)"
     grep -E "^(OK spill|selftest|RESULT)" "$ALL/B.log"; cat "$ALL/B/SUMMARY.txt" 2>/dev/null || echo "(no SUMMARY)"
+  fi
+  if [[ " ${PARTS:-A B C} " == *" D "* ]]; then
+    echo; echo "######## SCHEDULER THREAD - D: step 4 adaptive concurrency (run_sched4.sh)"
+    grep -E "^(selftest|RESULT)" "$ALL/D.log"; cat "$ALL/D/SUMMARY.txt" 2>/dev/null || echo "(no SUMMARY)"
   fi
   if [[ " ${PARTS:-A B C} " == *" C "* ]]; then
     echo; echo "######## EAS THREAD - C: real-engine replay (run_eas_replay.sh, MINUTES=${MINUTES:-6})"

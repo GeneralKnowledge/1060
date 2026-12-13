@@ -72,6 +72,17 @@ replaces it (ability_check refuses until then), validated results report failing
 Lesson: a model's own tests cannot guarantee correctness (it can assert its own output); hidden tests and the
 person who approves publishing are the real gate, so the approval should show the test history.
 
+9B creation rerun (e83636a): 1/3. readtime passed (3rd time in a row). lab_variability: after removing its
+failing test it wrote a replacement that matches its buggy output (cv 0.0052) and published; hidden tests failed
+it, and the validated result showed failing_tests_removed 1. news_digest: removed 2 tests, replaced them,
+validated v4, then used all 24 calls of the turn before publishing.
+
+Where creation stands on the 9B (4 laptop reruns): it can build, test, publish and use a simple script ability
+reliably. It cannot yet get non-trivial maths right, and when its own test disagrees it changes the test rather
+than the code. The guard rails held: wrong code never passed the hidden tests, and every publish went through an
+approval that can now show removed failing tests. Further prompt tweaks are unlikely to change this; the next
+lever is the reviewer (a person, or a stronger model, reading the test history before approving).
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

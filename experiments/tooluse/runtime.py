@@ -99,6 +99,12 @@ class Tool:
                                                  "parameters": self.params}}
 
 
+STOPWORDS = frozenset("""the and for with this that from into onto out our your you yours his her its their them they
+what when where which who why how can could would should will shall may might must are was were been being have has had
+does did doing not but all any each some more most other such only own same than too very just also then there here
+please let lets want need make made get got give gave put set use using about over under again off one two per""".split())
+
+
 PORTABLE_KEYS = ("type", "description", "maxLength", "enum", "format", "minimum", "maximum")
 
 
@@ -269,15 +275,16 @@ class Registry:
         r.approved_perms = {n: p for n, p in self.approved_perms.items() if n in names}
         return r
 
-    def search(self, query, limit=5):
-        """Word-overlap ranking over name, description and tags (cheap, deterministic, no embeddings)."""
-        words = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2}
+    def search(self, query, limit=5, min_score=1):
+        """Word-overlap ranking over name, description and tags (cheap, deterministic, no embeddings). Common
+        words do not count; min_score: how many query words must match."""
+        words = {w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2 and w not in STOPWORDS}
         scored = []
         for t in self.tools.values():
             text = " ".join([t.name.replace("_", " "), t.description, " ".join(t.tags)]).lower()
             hay = set(re.findall(r"[a-z0-9]+", text))
             s = sum(1 for w in words if w in hay or any(h.startswith(w[:5]) for h in hay if len(w) >= 5))
-            if s:
+            if s >= min_score:
                 scored.append((-s, t.name))
         return [self.tools[n] for _, n in sorted(scored)[:limit]]
 

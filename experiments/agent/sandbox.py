@@ -13,7 +13,8 @@ Every command runs inside bubblewrap (bwrap) with:
 
 Run it as a normal user: for a launcher running as root the kernel does not enforce the process limit, so the
 self-check fails and nothing runs. There is no fallback: if bwrap is missing or the self-check fails, run() raises and the benchmark refuses to run a
-model. `python3 sandbox.py` prints the self-check (install with `sudo apt install bubblewrap`).
+model. `python3 sandbox.py` prints the self-check (install with `sudo apt install bubblewrap`; on Ubuntu 24.04+ also
+the AppArmor profile in apparmor-bwrap, because unprivileged user namespaces are confined there).
 """
 import json
 import os
@@ -149,10 +150,21 @@ def self_check():
         try:
             checks = json.loads(out.splitlines()[-1])
         except (ValueError, IndexError):
-            return False, f"probe failed (exit {code}): {out[-500:]}"
+            msg = f"probe failed (exit {code}): {out[-500:]}"
+            if "Operation not permitted" in out and _userns_restricted():
+                msg += (" -- Ubuntu confines unprivileged user namespaces (AppArmor); a person can allow bwrap with "
+                        "experiments/agent/apparmor-bwrap (see the install line in that file)")
+            return False, msg
         if Path(d, "written.txt").read_text() != "ok":
             checks["work_visible_outside"] = False
         return all(checks.values()), checks
+
+
+def _userns_restricted():
+    try:
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
+    except OSError:
+        return False
 
 
 def require():

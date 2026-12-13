@@ -49,4 +49,5 @@ Code the model writes runs only inside `sandbox.py` (bubblewrap: no network, no 
 `/etc`, only the task folder writable, address-space / CPU / file-size / process limits, whole tree killed on
 timeout). `agent_bench.py` runs the sandbox self-check first and refuses a model run if it fails; `--fake`
 (our reference solutions) may run without it. Check a machine with `python3 experiments/agent/sandbox.py`
-(needs `sudo apt install bubblewrap`; run as a normal user, not root).
+(needs `sudo apt install bubblewrap`, and on Ubuntu 24.04+ the AppArmor profile in `apparmor-bwrap`; run as a
+normal user, not root).

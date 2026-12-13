@@ -99,6 +99,15 @@ template renders them byte-identically to Qwen3.5's own template (checked in `se
 | oracle (reference scripts; checks checkers and parsers) | 42/42 | 42/42 | 42/42 | 42/42 |
 | random tools | - | 0/42 | - | - |
 | Qwen3.5-0.8B Q8_0, CPU llama-server, cloud (40 scenarios, before the two growth scenarios) | **23/40** | 5/40 | 5/40 | 6/40 |
+| **Bonsai-9B Q2_0 + MTP, our engine, GTX 1060 (81a5bfd, 2026-12-13)** | **36/42** | 17/42 | - | - |
+
+Bonsai-9B by category (native / schema): selection 5/5 / 0/5, arguments 5/5 / 5/5, no_tool 4/4 / 3/4,
+multi_step 5/5 / 2/5, batched 3/3 / 2/3, recovery 3/4 / 1/4, stateful 4/4 / 1/4, **discovery 1/5 / 0/5**,
+permission 3/4 / 1/4, long_running 3/3 / 2/3. Native: 0 incorrect actions, arg validity 0.97, recovery 0.8,
+batched proposals 1.0, 0 format errors, 100 requests, 478 s model time. Schema: 18 of 25 misses never called a
+tool, 9 replies truncated, 3 incorrect actions. Native failures: 4 of 5 discovery scenarios (answered or gave up
+without calling find_tools / request_capability; only disc_rota, where the tool is listed, passed),
+rec_name_search, perm_ban_approved.
 
 The 0.8B stand-in calls tools well in its native format and almost never in the JSON-action formats (33 of 35
 misses: "never called a tool"), the BFCL "format sensitivity" effect at its strongest. Its native failures:
@@ -168,6 +177,12 @@ experiments/tooluse/run_tooluse.sh                                     # laptop:
 ```
 
 ## Next (stage 3)
+
+**Discovery** (the 9B's one weak native category): `bench.py --discovery` tests two fixes, default off.
+`hint` adds two rules (search with find_tools before answering from memory or saying you can't; if nothing fits,
+request_capability). `retrieve` has the runtime look up the hidden library for each user message and show the two
+best matches (stopword-filtered word overlap, at least two words in common), so the model need not think of
+searching. `both` combines them. Oracle passes 42/42 in every mode with each; watch no_tool for regressions.
 
 Improve what the 9B run shows is weak, cheapest first: tool contracts that accept what models naturally write
 (`#general`), a runtime loop guard for repeated identical failures, prompt variants (fewer rules, examples), the

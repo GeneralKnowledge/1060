@@ -45,6 +45,12 @@ RULES = """Rules:
 
 Today is Saturday 2026-12-12."""
 
+# --discovery hint (2026-12-13, after the first laptop run: the 9B answered from memory or said it couldn't
+# instead of searching): what to do when no listed tool fits
+DISCOVERY_RULES = """
+- Only some tools are listed. When the request needs an action, or a fact you cannot be certain of (a conversion, a link, a poll, a schedule), and no listed tool fits, call find_tools with a few words first. Do not answer from memory and do not say you can't before you have searched.
+- If find_tools finds nothing that fits (or you have no find_tools), call request_capability to ask for the ability, then tell the user what you asked for."""
+
 SYSTEM_JSON = """You are Bonsai, an assistant for a small AI lab and its community. You act through tools that a runtime executes for you.
 
 Reply with exactly one JSON object:
@@ -247,14 +253,16 @@ def render_native(action):
 class Agent:
     """Turns the conversation into model requests for one reply format, and the reply into an action."""
 
-    def __init__(self, model, mode):
-        self.model, self.mode = model, mode
+    def __init__(self, model, mode, discovery="none"):
+        self.model, self.mode, self.discovery = model, mode, discovery
 
     def messages(self, hist, reg, visible):
         if self.mode == "native":
             sys_msg = SYSTEM_NATIVE
         else:
             sys_msg = SYSTEM_JSON.replace("{catalogue}", reg.subset(visible).catalogue())
+        if self.discovery in ("hint", "both"):
+            sys_msg = sys_msg.replace("\n\nToday is", DISCOVERY_RULES + "\n\nToday is", 1)
         out = [{"role": "system", "content": sys_msg}]
         for h in hist:
             if h["role"] == "assistant" and self.mode == "native" and h["action"]["calls"]:
@@ -356,6 +364,15 @@ def run_scenario(sc, agent, log_dir=None):
         agent.model.reset(sc)
     usage = {"requests": 0, "prompt_n": 0, "prompt_new": 0, "completion_n": 0, "model_ms": 0, "truncated": 0}
     hist, trace = [{"role": "user", "content": sc.turns[0]}], []
+
+    def retrieve(text):
+        """--discovery retrieve: the runtime looks up hidden tools for each user message and shows the best two,
+        so the model does not have to think of searching (tool retrieval, as in Gorilla / ToolLLM)."""
+        if agent.discovery in ("retrieve", "both") and w.library:
+            for t in w.library.search(text, limit=2, min_score=2):
+                if t.name not in w.discovered:
+                    w.discovered.append(t.name)
+    retrieve(sc.turns[0])
     turn, steps, turn_steps, format_errors, resumed, declined, clarified = 0, 0, 0, 0, False, False, False
     writes_done = 0
     t0 = time.time()
@@ -420,6 +437,7 @@ def run_scenario(sc, agent, log_dir=None):
             turn += 1
             turn_steps = 0
             hist.append({"role": "user", "content": sc.turns[turn]})
+            retrieve(sc.turns[turn])
             continue
         break
     wall = time.time() - t0
@@ -522,6 +540,9 @@ def main():
     ap.add_argument("--modes", nargs="*", default=["schema", "strict", "free", "native"])
     ap.add_argument("--only", nargs="*", help="scenario ids or categories")
     ap.add_argument("--think", action="store_true")
+    ap.add_argument("--discovery", default="none", choices=["none", "hint", "retrieve", "both"],
+                    help="hint: system-prompt rule to search before answering or giving up; retrieve: the runtime adds "
+                         "the 2 best-matching hidden tools for each user message; both")
     ap.add_argument("--max-tokens", type=int, default=700)
     a = ap.parse_args()
     out = Path(a.out)
@@ -543,7 +564,7 @@ def main():
     try:
         with open(out / "runs.jsonl", "a") as f:
             for mode in a.modes:
-                agent = Agent(model, mode)
+                agent = Agent(model, mode, a.discovery)
                 for sc in scs:
                     r = run_scenario(sc, agent)
                     r.update(tag=tag, mode=mode)

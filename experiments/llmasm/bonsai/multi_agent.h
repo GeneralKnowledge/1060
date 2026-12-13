@@ -371,10 +371,13 @@ static int MA_PTQ1_PAIRS = 0;
 // 2 (EXPERIMENTAL): widths 5-8 use width-matched ra5/ra6/ra7/ra8 kernels. The old ra8 path
 // padded widths 5-7 and was slower (w5 47.8 -> 53.4 ms); matching NC removes unused columns
 // and reduces static shared-memory/register demand. Keep opt-in until laptop A/B and exactness gates pass.
-// 0: off; 1: widths 3-4 (default); 2: widths 3-8 (width-specialized).
+// 3 (CANDIDATE, owner decision 2026-12-13): widths 3-7 only; 8 stays on k_ptq1g8w4. Paired laptop run
+// (rapaired-20261213T025318Z, 6 rounds, 95% CI vs 1): w5 +2.75%, w6 +1.4%, w7 +1.5%; ra8 at w8 -1.9%. All 12 splits vs
+// alone near-ties (rapaired-20261213T031948Z, gaps 0.019-0.069).
+// 0: off; 1: widths 3-4 (default); 2: widths 3-8 (width-specialized); 3: widths 3-7.
 static int MA_PTQ1_RS = 1;
 static int ma_ptq1_rs(const mat_t *m, u64 xq, u64 xf, u64 y, u32 w, int add) {
-    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > (MA_PTQ1_RS >= 2 ? 8u : 4u) || m->K % 4096) return 0;
+    if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > (MA_PTQ1_RS == 2 ? 8u : MA_PTQ1_RS == 3 ? 7u : 4u) || m->K % 4096) return 0;
     static const char *nm[2][6] = {
         {"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra5_set", "k_ptq1ra6_set", "k_ptq1ra7_set", "k_ptq1ra8_set"},
         {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra5_add", "k_ptq1ra6_add", "k_ptq1ra7_add", "k_ptq1ra8_add"}

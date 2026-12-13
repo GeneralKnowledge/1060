@@ -159,3 +159,12 @@ Paired RS=2/RS=1 aggregate throughput ratio, 6 interleaved rounds, 95% t-interva
   - So the end-to-end differences come from the PTQ1_0 mat-vec time itself.
 - **Exact vs alone.** RS=1 → RS=2: w6 4/6 → 5/6, w7 5/7 → 6/7, w8 6/8 both. RS=2 removes agent 1's split at token 25 at widths 6–8. At w8 it adds agent 6's split at token 92. Agent 0's split at token 62 appears in every mode and width.
 - **Classification: not done.** The classifier had a bug. In pick mode the engine prints no `A a T` lines, so no ids were collected and all 12 splits came back "unclassified". This was fixed in da454ce. The classification-only rerun (`ROUNDS=1 NOPROF=1 ./run_ra_paired.sh`, a few minutes) is still required before any default change.
+
+## Split classification (laptop, 9cf6330, 2026-12-13 03:19–03:24Z, run rapaired-20261213T031948Z, FAILS=0)
+
+All 12 splits are **near-ties**. In every case the solo prefix matches up to the split, the grouped token is the solo runner-up, and the solo top-2 gap is below 0.1. None are genuine.
+- Agent 0 at token 62, gap 0.0190: every width, both modes.
+- Agent 1 at token 25, gap 0.0580: RS=1 at widths 6–8.
+- Agent 6 at token 92, gap 0.0690: RS=2 at width 8.
+
+Both conditions for proposing the narrow path now hold: the paired intervals exclude 1 at 5–7 agents, and no split is genuine. **`BONSAI_AGENT_PTQ1_RS=3`** (opt-in) adds that path: width-specialised ra3–ra7, with 8 agents kept on `k_ptq1g8w4`. The default stays 1 until the owner decides.

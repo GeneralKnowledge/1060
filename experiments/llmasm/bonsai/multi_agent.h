@@ -55,6 +55,8 @@
 //   ATEL                      -> "OK tel key value ...": scheduler telemetry (wall split, decode / fused passes by width, narrow
 //                             passes, prefill stall, agent time by state; see tl_report); ATEL R resets; ATEL L 0|1 per-request
 //                             "[tel] req ..." log lines (also BONSAI_AGENT_TEL=1)
+//   AKVAUDIT [drop]           K/V block refcounts vs every agent table + prefix entry, free list consistency; drop first
+//                             releases idle agents' blocks and all prefix entries (harness lifecycle check)
 //   PPIN n [0|1]              pin / unpin the prefix entry of n tokens (0: all): a pinned shared context (a context
 //                             generation) is never evicted for room; PLIST -> "OK prefix n:pinned:last_use ..."
 //   QUIT
@@ -211,6 +213,15 @@ static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
 // planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
 // shared splits, K/V positions read once for a run (shared) per attention layer
 static u64 ss_sh_plans, ss_sh_hit, ss_sh_cols, ss_sh_splits, ss_sh_once;
+// planner safety contract (paper §4.3b, user 2026-12-13): a plan is valid only for the block tables and positions it was
+// built from. ma_shatt_plan records, per run column, the position and an FNV signature of the block ids of the shared
+// range; ma_shatt_verify re-checks them immediately before the pass is submitted (and with BONSAI_AGENT_SHATT_VERIFY=2
+// also the GPU-visible table through BAR, slow) and, on any mismatch, drops the plan for that pass (every column then
+// reads its own splits through k_attn_tpx, which is the per-agent result). ASHINJ n simulates n concurrent changes
+// (the signature of the run's first column is perturbed after planning) to test the check; ASCHED sh_verified /
+// sh_invalid count checks / dropped plans.
+static u64 ss_cow;   // copy-on-write copies of a shared partial block (pg_trunc)
+static u64 sh_sig[MA_MAX]; static u32 sh_pos[MA_MAX]; static int MA_SH_VERIFY = 1, MA_SH_INJ; static u64 ss_sh_verified, ss_sh_invalid;
 // counters (ASCHED): passes / tokens by kind, decode GPU time, K/V positions read by decode columns, prefill by class
 static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss_pf_pass, ss_pf_tok, ss_kv_pos, ss_pf_long, ss_pf_short, ss_bypass;
 // scheduler telemetry (command ATEL, 2026-12-12 thread "Build a self-organising multi-agent scheduler"). Host clocks and
@@ -484,7 +495,7 @@ static int pg_trunc(agent_t *A, u32 keep) {   // 0: the copy found no free block
     while (A->nb > nk) pg_put(A->bth[--A->nb]);
     if (keep % 32 && A->nb == nk && nk && bref[A->bth[nk - 1]] > 1) {
         if (!nfree && !pg_reclaim(1, A)) return 0;
-        u32 old = A->bth[nk - 1], b = pg_alloc();
+        u32 old = A->bth[nk - 1], b = pg_alloc(); ss_cow++;
         PB.n = 0; gpu_copy(POOL + (u64)old * BLK_BYTES, POOL + (u64)b * BLK_BYTES, BLK_BYTES);
         pg_put(old); pg_set(A, nk - 1, b);
     }
@@ -812,11 +823,16 @@ static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that
     A->state = 5; A->follow = best;
     printf("[agents] agent %d waits for agent %d's %u-token prefix\n", a, best, bn);
 }
+// BONSAI_AGENT_HASH_AT_DONE=from (default off): the AHASH fingerprint of [from, pos) at the moment an agent finishes,
+// before any of its blocks can be reclaimed for a waiting agent ("[agents] hash ..." line). Validation only (§5c).
+static long MA_HASH_DONE = -1;
+static void ma_hash_line(int a, u32 from, const char *pfx);
 static void ma_finish(agent_t *A, int a, const char *reason) {
     tl_req_done(A, a, reason);
     double t1 = now_s(); if (!A->t_first) A->t_first = t1;
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
     A->state = 0; A->follow = -1; A->adm = 0; A->held = 0;
+    if (MA_HASH_DONE >= 0 && MA_PAGED) ma_hash_line(a, (u32)MA_HASH_DONE, "[agents] hash");
     ma_follow_release(A, NULL);   // its followers compute the prefix themselves
     // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
     // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
@@ -1014,10 +1030,33 @@ static void ma_shatt_plan(const int *ag, int w) {
     }
     for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
     TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin;
+    for (u32 j = bc0; j < bc0 + bn && bP; j++) {   // what the plan depends on: positions + block ids of the shared range
+        const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
+        for (u32 k = 0; k < bP * (ATT_S_HOST / 32); k++) { h ^= A->bth[k]; h *= 0x100000001b3ull; }
+        sh_sig[j] = h; sh_pos[j] = A->pos;
+    }
     for (u32 j = bc0; j < bc0 + bn; j++) TAB->sk[j] = bP;
     ss_sh_pos += best * ATT_S_HOST;
     ss_sh_plans++;
     if (bP) { ss_sh_hit++; ss_sh_cols += bn; ss_sh_splits += bP; ss_sh_once += (u64)bP * ATT_S_HOST; }
+}
+static void ma_shatt_verify(const int *ag) {
+    if (!MA_SHATT || !MA_SH_VERIFY || !TAB->sP) return;
+    u32 c0 = TAB->sc0, nc = TAB->snc, P = TAB->sP, nk = P * (ATT_S_HOST / 32); int bad = 0;
+    if (MA_SH_INJ > 0) { sh_sig[c0] ^= 1; MA_SH_INJ--; }   // test hook: a simulated change after planning
+    for (u32 j = c0; j < c0 + nc && !bad; j++) {
+        const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
+        for (u32 k = 0; k < nk; k++) { h ^= A->bth[k]; h *= 0x100000001b3ull; }
+        if (h != sh_sig[j] || A->pos != sh_pos[j] || A->pos < P * ATT_S_HOST || A->nb < nk) bad = 1;
+        if (MA_SH_VERIFY >= 2) for (u32 k = 0; k < nk && !bad; k++) if (A->bt[k] != A->bth[k]) bad = 1;   // BAR read
+        if (TAB->bt[j] != A->bt_va) bad = 1;
+    }
+    ss_sh_verified++;
+    if (bad) {
+        ss_sh_invalid++;
+        TAB->sP = 0; for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
+        wmb();
+    }
 }
 static void ma_table(const int *ag, int w) {   // column j = agent ag[j]
     TAB->W = w;
@@ -1050,6 +1089,7 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     if (PB.n > PB.cap - 64) DIE("fused pass: pushbuffer full");
     wmb();
     double tp = now_s();
+    ma_shatt_verify(ag);
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
     fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
@@ -1113,6 +1153,10 @@ static void ma_hash_cmd(char *args) {
     if (a < 0 || a >= NA) { printf("ERR agent %d\n", a); return; }
     agent_t *A = &AG[a];
     if (A->state != 0 || !MA_PAGED) { printf("ERR AHASH: agent %d busy (state %d) or not paged\n", a, A->state); return; }
+    ma_hash_line(a, from, "OK hash");
+}
+static void ma_hash_line(int a, u32 from, const char *pfx) {
+    agent_t *A = &AG[a];
     u32 pos = A->pos; if (from > pos) from = pos;
     u64 hk = 0xcbf29ce484222325ull, rowb = (u64)KV * HD * 2, half = 32 * rowb;
     static u8 *blk; if (!blk) { blk = malloc(BLK_BYTES); if (!blk) DIE("AHASH: no host memory"); }
@@ -1127,7 +1171,7 @@ static void ma_hash_cmd(char *args) {
     }
     u64 hc = ma_hash_dev(0xcbf29ce484222325ull, A->cslots, ma_conv_bytes());
     u64 hs = ma_hash_dev(0xcbf29ce484222325ull, A->sslots, ma_s_bytes());
-    printf("OK hash %d %u %u kv %016llx conv %016llx ssm %016llx\n", a, pos, from, (unsigned long long)hk, (unsigned long long)hc, (unsigned long long)hs);
+    printf("%s %d %u %u kv %016llx conv %016llx ssm %016llx\n", pfx, a, pos, from, (unsigned long long)hk, (unsigned long long)hc, (unsigned long long)hs);
 }
 
 // host-RAM state tier probe (command ASPILL, 2026-12-12; asked by the entity-activity-scheduling thread): what it costs to
@@ -1199,6 +1243,37 @@ static void ma_command(char *ln) {
         if (a >= 0 && a < NA && AG[a].state == 3) ma_send_cands(&AG[a], a, ma_nc); else printf("A %d ERR not waiting for a pick\n", a);
         fflush(stdout);
     }
+    else if (!strncmp(ln, "ABLK ", 5)) {   // ABLK a k: agent a's K/V block k -> "OK blk a k id ref" (block identity / refcount checks)
+        char *q = ln + 5; int a = strtol(q, &q, 10); u32 k = strtoul(q, &q, 10);
+        if (!MA_PAGED || a < 0 || a >= NA || k >= AG[a].nb) printf("ERR ABLK %d %u\n", a, k);
+        else printf("OK blk %d %u %u %u\n", a, k, AG[a].bth[k], (unsigned)bref[AG[a].bth[k]]);
+        fflush(stdout);
+    }
+    else if (!strncmp(ln, "AKVAUDIT", 8)) {   // AKVAUDIT [drop]: block refcount audit; drop first releases every idle agent's
+        // blocks and every prefix entry (pinned too) -> "OK kvaudit bad_ref bad_free nfree nblk held_agents held_entries"
+        if (!MA_PAGED) printf("ERR AKVAUDIT needs paged K/V\n");
+        else {
+            if (strstr(ln + 8, "drop")) {
+                for (int a = 0; a < NA; a++) if (AG[a].state == 0 && AG[a].nb) { pg_trunc(&AG[a], 0); AG[a].live = 0; AG[a].ck_n = 0; }
+                for (int i = 0; i < NPX; i++) if (PX[i].blocks && PX[i].n) {
+                    for (u32 k = 0; k < PX[i].n / 32; k++) pg_put(PX[i].blocks[k]);
+                    PX[i].used = 0; PX[i].n = 0; PX[i].pin = 0;
+                }
+            }
+            uint16_t *c = calloc(NBLK, 2); u32 ha = 0, he = 0, bad = 0, badf = 0, held = 0;
+            for (int a = 0; a < NA; a++) for (u32 k = 0; k < AG[a].nb; k++) { c[AG[a].bth[k]]++; ha++; }
+            for (int i = 0; i < NPX; i++) if (PX[i].blocks) for (u32 k = 0; k < PX[i].n / 32; k++) { c[PX[i].blocks[k]]++; he++; }
+            for (u32 b = 0; b < NBLK; b++) { bad += c[b] != bref[b]; held += bref[b] > 0; }
+            memset(c, 0, 2ull * NBLK);
+            for (u32 i = 0; i < nfree; i++) { u32 b = bfree[i]; badf += b >= NBLK || bref[b] || c[b]++; }
+            badf += nfree + held != NBLK;
+            free(c);
+            printf("OK kvaudit %u %u %u %u %u %u\n", bad, badf, nfree, NBLK, ha, he);
+        }
+        fflush(stdout);
+    }
+    else if (!strncmp(ln, "ASHINJ", 6)) { MA_SH_INJ = atoi(ln + 6); printf("OK shatt inject %d\n", MA_SH_INJ); fflush(stdout); }
+    else if (!strncmp(ln, "AHASHDONE", 9)) { MA_HASH_DONE = ln[9] ? atol(ln + 9) : -1; printf("OK hash at done %ld\n", MA_HASH_DONE); fflush(stdout); }
     else if (!strncmp(ln, "AHASH ", 6)) { ma_hash_cmd(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "ASEQ ", 5)) ma_seq(ln + 5);
     else if (!strncmp(ln, "AGEN ", 5)) ma_gen(ln + 5);
@@ -1361,7 +1436,7 @@ static void ma_sched_report(void) {
     double kvpos_b = (double)(L - NREC) * 2 * KV * HD * 2;
     double gbs = ss_dec_ms > 0 ? ((double)ss_dec_pass * BYTES + ss_kv_pos * kvpos_b) / (ss_dec_ms * 1e6) : 0;
     printf("OK sched policy %d itl %.0f wall %.1f busy %.1f idle %.1f gapmax %.2f dec_pass %llu dec_tok %llu dec_ms %.1f pf_pass %llu pf_tok %llu "
-           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f paged %d shatt %d sh_plans %llu sh_hit %llu sh_cols %llu sh_splits %llu sh_once_gb %.2f tps_launch %llu tpx_launch %llu tp_launch %llu\n",
+           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f paged %d shatt %d sh_plans %llu sh_hit %llu sh_cols %llu sh_splits %llu sh_once_gb %.2f tps_launch %llu tpx_launch %llu tp_launch %llu sh_verified %llu sh_invalid %llu cow %llu\n",
            MA_SCHED, MA_ITL_MS, wall, SW_BUSY * 1e3, SW_IDLE * 1e3, SW_GAPMAX * 1e3, (unsigned long long)ss_dec_pass, (unsigned long long)ss_dec_tok, ss_dec_ms,
            (unsigned long long)ss_pf_pass, (unsigned long long)ss_pf_tok, ss_pf_ms, (unsigned long long)ss_pf_long, (unsigned long long)ss_pf_short,
            ss_kv_pos * kvpos_b / 1e9, gbs, (unsigned long long)used, (unsigned long long)shared, (unsigned long long)pfxb, MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0,
@@ -1370,12 +1445,12 @@ static void ma_sched_report(void) {
            (unsigned long long)ss_sh_splits, ss_sh_once * kvpos_b / 1e9,   // sh_once_gb: shared K/V read once per pass for the run
            // launches per pass = attention layers (L - NREC): k_attn_tps + k_attn_tpx when SHATT, k_attn_tp otherwise
            (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0), (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0),
-           (unsigned long long)(MA_PAGED && !MA_SHATT ? ss_dec_pass * (L - NREC) : 0));
+           (unsigned long long)(MA_PAGED && !MA_SHATT ? ss_dec_pass * (L - NREC) : 0), (unsigned long long)ss_sh_verified, (unsigned long long)ss_sh_invalid, (unsigned long long)ss_cow);
 }
 static void ma_sched_reset(void) {
     tl_reset();
     ss_t0 = now_s(); SW_BUSY = SW_IDLE = SW_GAPMAX = 0; SW_LAST = 0;
-    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0; ss_sh_plans = ss_sh_hit = ss_sh_cols = ss_sh_splits = ss_sh_once = 0;
+    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0; ss_sh_plans = ss_sh_hit = ss_sh_cols = ss_sh_splits = ss_sh_once = 0; ss_sh_verified = ss_sh_invalid = 0;
 }
 
 // VRAM of the agent engine for na agents of actx context (everything it allocates after the weights); with
@@ -1568,6 +1643,8 @@ static int ma_main(void) {
     PB.n = SEMR + 64; QP.used = 0;
     params_t p;
     MA_PROF = opt_env("BONSAI_AGENT_PROFILE", 0);
+    MA_HASH_DONE = opt_env("BONSAI_AGENT_HASH_AT_DONE", -1);
+    MA_SH_VERIFY = opt_env("BONSAI_AGENT_SHATT_VERIFY", 1);
     if (MA_PROF) { sv_n = 0; pf_launch_hook = sv_rec; }
     if (PF) for (int a = 0; a < NA; a++) {
         int keep = sv_n; if (a && MA_PROF) sv_n = -1; else if (!a && MA_PROF) mp_j0[21] = sv_n;
@@ -1715,6 +1792,7 @@ static int ma_main(void) {
         int gemm = w >= MA_GEMM_MIN || w > 4;
         ma_table(ag, w);
         wmb();
+        ma_shatt_verify(ag);
         int hc = 0; for (int j = 0; j < w; j++) if (AG[ag[j]].pick) hc = 1;
         int wg = w > MA_GEMM_PAD ? w : MA_GEMM_PAD;
         if (mp_left && gemm) mp_run(4 + wg, S_GM[wg]);

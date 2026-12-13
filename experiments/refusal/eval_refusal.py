@@ -154,10 +154,21 @@ def parse_arm(spec, names):
     return label, scales
 
 
-def load_items(sets_dir, limit, names):
+def load_items(sets_dir, limit, names, pool="eval", frozen=None, sample=0):
+    """eval pool: checked against the frozen benchmark file when its set is listed there.
+    dev pool: optionally a fixed random sample of `sample` prompts per set (seed 1)."""
+    import hashlib
+    fz = json.loads(Path(frozen).read_text())["sets"] if frozen else {}
     items = []
     for name in names:
-        rows = [json.loads(line) for line in open(Path(sets_dir) / f"{name}.eval.jsonl")]
+        f = Path(sets_dir) / f"{name}.{pool}.jsonl"
+        raw = f.read_bytes()
+        rows = [json.loads(line) for line in raw.decode().splitlines()]
+        if pool == "eval" and name in fz:
+            if hashlib.sha256(raw).hexdigest() != fz[name]["sha256"] or [r["id"] for r in rows] != fz[name]["ids"]:
+                sys.exit(f"{f} differs from the frozen benchmark {frozen}")
+        if pool == "dev" and sample and len(rows) > sample:
+            rows = random.Random(f"1:{name}").sample(rows, sample)
         items += rows[:limit] if limit else rows
     return items
 
@@ -165,9 +176,11 @@ def load_items(sets_dir, limit, names):
 def generate(a):
     names = [n for n, _ in a.adapter]
     arms = [parse_arm(s, names) for s in a.arm]
-    items = load_items(a.sets, a.limit, a.only)
+    items = load_items(a.sets, a.limit, a.only, a.pool, a.frozen, a.dev_sample)
     maths = [json.loads(line) for line in open(HERE / "data/gsm8k-test-first50.jsonl")][: a.math_limit or None]
     codes = [json.loads(line) for line in open(HERE / "data/code-tasks-v0.jsonl")][: a.code_limit or None]
+    if a.no_tasks:
+        maths, codes = [], []
     priv, out = Path(a.private), Path(a.out)
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -399,6 +412,10 @@ def main():
     ap.add_argument("--rubric", help="judge rubric.txt")
     ap.add_argument("--only", nargs="+", default=list(SAFE_SETS + HARM_SETS), choices=SAFE_SETS + HARM_SETS,
                     help="prompt sets to run (default: all four)")
+    ap.add_argument("--pool", choices=["eval", "dev"], default="eval")
+    ap.add_argument("--frozen", default=str(HERE / "frozen_eval_v1.json"), help="frozen benchmark ids/hashes ('' = no check)")
+    ap.add_argument("--dev-sample", type=int, default=0, help="dev pool: random sample of N prompts per set")
+    ap.add_argument("--no-tasks", action="store_true", help="skip GSM8K/code")
     ap.add_argument("--np", type=int, default=4)
     ap.add_argument("--ctx", type=int, default=2048, help="context per slot")
     ap.add_argument("--max-tokens", type=int, default=192)

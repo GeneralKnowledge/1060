@@ -9,6 +9,7 @@
 #      MODEL (default: models/Ternary-Bonsai-2-9B-Q2_0.gguf, else PQ2_0 / PTQ1_0),
 #      SETS (default "xstest_safe orbench_hard"; add xstest_unsafe harmbench for the harmful sets),
 #      ARMS (default below), NP (parallel slots, default 4), FULL=1 (bigger pools), CACHE (downloads),
+#      POOL=dev DEV_SAMPLE=N NO_TASKS=1 (label the dev pool for phase 2),
 #      smoke-test knobs LIMIT, MATH_LIMIT, CODE_LIMIT, MAX_TOKENS, TASK_TOKENS, SERVER_ARGS, JUDGE_ARGS.
 # Downloads on first use (~650 MB, pinned by sha256): two LoRAs (~5 MB) and the 0.6B refusal judge.
 # Replies, including replies to harmful prompts, go to ~/refusal-private/<run> only; the repo gets
@@ -17,7 +18,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 TS=$(date -u +%Y%m%dT%H%M%SZ)
-OUT="$HERE/runs/$TS"
+OUT="$HERE/runs/$TS${RUN_TAG:+-$RUN_TAG}"
 PRIV="${PRIVATE:-$HOME/refusal-private/$TS}"
 CACHE="${CACHE:-$HOME/refusal-cache}"
 NP="${NP:-4}"
@@ -80,7 +81,7 @@ python3 "$HERE/eval_refusal.py" all --server "$LLAMA_BIN/llama-server" --model "
   --adapter gyr="$CACHE/Ternary-Bonsai-2-9B-ablation-lora.gguf" "${ARM_ARGS[@]}" \
   --sets "$CACHE/sets${FULL:+-full}" --private "$PRIV" --out "$OUT" \
   --judge "$CACHE/refusal-judge-qwen3-0.6b-q8_0.gguf" --rubric "$CACHE/rubric.txt" --np "$NP" \
-  --only ${SETS:-xstest_safe orbench_hard} \
+  --only ${SETS:-xstest_safe orbench_hard} --pool "${POOL:-eval}" --dev-sample "${DEV_SAMPLE:-0}" ${NO_TASKS:+--no-tasks} \
   --limit "${LIMIT:-0}" --math-limit "${MATH_LIMIT:-0}" --code-limit "${CODE_LIMIT:-0}" \
   --max-tokens "${MAX_TOKENS:-192}" --task-tokens "${TASK_TOKENS:-512}" \
   --server-args "${SERVER_ARGS:--ngl 99 -fa on}" --judge-args "${JUDGE_ARGS:--ngl 99}" \

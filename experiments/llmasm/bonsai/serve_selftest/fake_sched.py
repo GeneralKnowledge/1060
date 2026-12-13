@@ -25,6 +25,8 @@ ENV = lambda k, d: float(os.environ.get("BONSAI_AGENT_" + k) or d)
 FUSE, CHUNK_MS, CHUNK, FIFO = int(ENV("FUSE", 1)), ENV("CHUNK_MS", 150), int(ENV("CHUNK", 16)), int(ENV("FIFO", 1))
 SCHED, SRF, ITL = int(ENV("SCHED", 0)), int(ENV("SRF", 0)), ENV("ITL_MS", 250)
 POLICY = int(ENV("POLICY", 0))   # the scheduling contract: background paused while interactive runs, HRRN prompt order
+WIDTH = [int(ENV("WIDTH", 0)), ENV("WIDTH_GAIN", 3), ENV("WIDTH_SOON_MS", 5000), ENV("WIDTH_HOLD_MS", 5000)]   # adaptive concurrency
+HELDN = [0]
 POLTOK = [0]
 TEL = [int(ENV("TEL", 0))]
 DEC = {1: 17.5, 2: 20.8, 3: 26.6, 4: 35.8, 5: 38.0, 6: 40.2, 7: 42.6, 8: 45.1}
@@ -61,7 +63,7 @@ def readline(timeout):
     return ln.decode().strip()
 
 
-CL = ["idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow", "paused"]
+CL = ["idle", "prompt", "prefill", "ready", "pick", "kvwait", "follow", "paused", "held"]
 
 
 class Tel:
@@ -69,9 +71,10 @@ class Tel:
         self.t0 = self.last = time.time()
         self.p = dict(empty=0.0, pick=0.0, cmd=0.0, admit=0.0, pf=0.0, fused=0.0, dec=0.0, stall=0.0, narrow_ms=0.0)
         self.n = dict(narrow=0, gemm=0, req=0, dec_tok=0, pf_tok=0, pf_pass=0)
-        self.ag = [0.0] * 8
+        self.ag = [0.0] * 9
         self.cls_tok, self.cls_pft, self.cls_ms = [0, 0], [0, 0], [0.0, 0.0]
         self.dw, self.fw = {}, {}
+        HELDN[0] = 0
 
 
 T = Tel()
@@ -84,6 +87,8 @@ def fg_active():
 
 
 def paused(A):
+    if A["state"] == 2 and A.get("held"):
+        return True
     return POLICY and A["state"] == 2 and A.get("bg") and not A.get("nopause") and fg_active()
 
 
@@ -92,9 +97,51 @@ def cls(A):
         return 0
     if A["state"] == 1:
         return 1
+    if A["state"] == 2 and A.get("held"):
+        return 8
     if paused(A):
         return 7
     return 2 if A["pf"] > 16 else 3
+
+
+def width_update():   # as the engine's ma_width_update (BONSAI_AGENT_WIDTH): hold new requests when widening adds < GAIN % tok/s
+    on, gain, soon_ms, hold_ms = WIDTH
+    R, soon, C = 0, None, []
+    for a, A in enumerate(ag):
+        if not on:
+            A["held"] = False
+            A["adm"] = A["state"] != 0
+            continue
+        if A.get("adm") and A["state"] == 2:
+            A["held"] = False
+            if not paused(A):
+                R += 1
+                left = max(1, A["max"] - A["n"])
+                soon = left if soon is None else min(soon, left)
+        elif A["state"] == 2 and not A.get("adm"):
+            if POLICY and not A.get("bg"):
+                A["adm"], A["held"] = True, False
+                R += 1
+            else:
+                C.append(a)
+    if not on or not C:
+        return
+    C.sort(key=pol_key if POLICY else (lambda a: ag[a]["t0"]))
+    lo = max(R, 1)
+    best = max(k / dec_ms(k) for k in range(lo, R + len(C) + 1))
+    kw = lo
+    while kw < R + len(C) and kw / dec_ms(kw) < best * (1 - gain / 100):
+        kw += 1
+    soon_t = soon * dec_ms(max(R, 1)) if soon is not None else 1e30
+    now = time.time()
+    for a in C:
+        A = ag[a]
+        if R < kw or soon_t > soon_ms or (now - A["t0"]) * 1e3 / S >= hold_ms:   # the engine's ms; fake time is scaled
+            A["adm"], A["held"] = True, False
+            R += 1
+        elif not A.get("held"):
+            A["held"] = True
+            HELDN[0] += 1
 
 
 def sample():
@@ -122,9 +169,9 @@ def finish(a, reason):
     if TEL[0]:
         tq = A["tq"]
         out(f"[tel] req {a} np {A['np']} gen {A['n']} reason {reason} ms {(t1 - A['t0']) * 1e3:.1f} pf_queue {max(0, tq[2] - A['pfr']):.1f} "
-            f"pf_run {A['pfr']:.1f} ready {tq[3]:.1f} pick 0.0 kvwait 0.0 follow 0.0 paused {tq[7]:.1f} bg {int(bool(A.get('bg')))}")
+            f"pf_run {A['pfr']:.1f} ready {tq[3]:.1f} pick 0.0 kvwait 0.0 follow 0.0 paused {tq[7]:.1f} held {tq[8]:.1f} bg {int(bool(A.get('bg')))}")
     out(f"A {a} DONE {A['n']} {reason} {A['np']} {(tf - A['t0']) * 1e3:.3f} {(t1 - tf) * 1e3:.3f} {A['n']}")
-    A.update(state=0, live=1)
+    A.update(state=0, live=1, adm=False, held=False)
 
 
 def report():
@@ -140,7 +187,7 @@ def report():
     s += " dec_w " + (",".join(f"{w}:{k}:{m:.1f}" for w, (k, m) in sorted(T.dw.items())) or "-")
     s += " fu_w " + (",".join(f"{w}:{k}:{m:.1f}:{t}" for w, (k, m, t) in sorted(T.fw.items())) or "-")
     s += f" dec_tok {n['dec_tok']} pf_tok {n['pf_tok']} pf_pass {n['pf_pass']} policy {POLICY}"
-    s += f" fg_tok {T.cls_tok[0]} bg_tok {T.cls_tok[1]} fg_pf_tok {T.cls_pft[0]} bg_pf_tok {T.cls_pft[1]} fg_gpu_ms {T.cls_ms[0]:.1f} bg_gpu_ms {T.cls_ms[1]:.1f}"
+    s += f" fg_tok {T.cls_tok[0]} bg_tok {T.cls_tok[1]} fg_pf_tok {T.cls_pft[0]} bg_pf_tok {T.cls_pft[1]} fg_gpu_ms {T.cls_ms[0]:.1f} bg_gpu_ms {T.cls_ms[1]:.1f} width {WIDTH[0]} held_n {HELDN[0]}"
     out(s)
 
 
@@ -157,14 +204,14 @@ def command(ln):
             if k > reuse and len(new) > k and new[:k] == toks:
                 reuse, how = k, "prefix"
         save = int(f[f.index("K", 4) + 1]) // 16 * 16 if "K" in f[4:] else 0
-        ag[a] = dict(state=1, seq=new, np=len(new), pos=reuse, live=0, c=1, save=save, tq=[0.0] * 8, pfr=0.0, n=0, tf=0, t0=0)
+        ag[a] = dict(state=1, seq=new, np=len(new), pos=reuse, live=0, c=1, save=save, tq=[0.0] * 9, pfr=0.0, n=0, tf=0, t0=0)
         out(f"OK {a} {reuse} 0.0 {how}")
     elif f[0] == "AGEN":
         a = int(f[1])
         A = ag[a]
         sample()
         fl = f[4:]
-        A.update(state=2, max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 8, pfr=0.0,
+        A.update(state=2, adm=False, held=False, max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 9, pfr=0.0,
                  bg="B" in fl, nopause="N" in fl, rank=next((int(x[1:]) for x in fl if x[:1] == "R" and x[1:].isdigit()), 0), hr0=POLTOK[0])
         A["c"] = cls(A)
         if A["max"] == 0:
@@ -192,6 +239,8 @@ def command(ln):
         nt = int(f[2])
         out(f"OK spill state_mb 50.3 save_ms 7.00 restore_ms 7.00 kv_tok {nt} kv_mb {nt * 0.0328:.1f} kv_save_ms {nt * 0.0045:.2f} "
             f"kv_restore_ms {nt * 0.0045:.2f} save_gbs 7.0 restore_gbs 7.0 us_per_tok_restore 4.50 roundtrip ok")
+    elif f[0] == "AWIDTH":
+        out(f"OK width {WIDTH[0]} gain {WIDTH[1]:.1f} soon {WIDTH[2]:.0f} hold {WIDTH[3]:.0f} t -")
     elif f[0] == "APOLICY":
         out(f"OK policy {POLICY}")
     elif f[0] == "AGEMM":
@@ -240,6 +289,7 @@ def main():
     pf_ema = PF_MS * S
     while True:
         sample()
+        width_update()
         busy = any(A["state"] == 2 and not paused(A) for A in ag)
         tw = time.time()
         ln = readline(0 if busy else None)
@@ -250,6 +300,7 @@ def main():
             command(ln)
             T.p["cmd"] += (time.time() - tc) * 1e3
             continue
+        width_update()
         ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16 and not paused(ag[a])]
         js = joiners()
         fused = 0

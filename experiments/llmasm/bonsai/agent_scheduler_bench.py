@@ -85,6 +85,8 @@ POLICIES = {
     "wc": (None, {"BONSAI_AGENT_SCHED": "1"}),
     "srf": (None, {"BONSAI_AGENT_SRF": "2048"}),
     "eas": (None, {"BONSAI_AGENT_POLICY": "1"}),
+    "width": (None, {"BONSAI_AGENT_WIDTH": "1"}),   # step 4: adaptive concurrency (hold new requests when S(w) is flat)
+    "easw": (None, {"BONSAI_AGENT_POLICY": "1", "BONSAI_AGENT_WIDTH": "1"}),
 }
 BG_CLASSES = ("long", "research")   # requests of these classes are sent as background (AGEN ... B); only the eas policy acts on it
 
@@ -277,6 +279,10 @@ def make_scenarios(a, rnd, V):
     s.clients = [("research", lambda prev, r: (toks(U(1024, 2048)), 384, 0)) for _ in range(6)]
     poisson(0.25 * a.load, lambda t: s.arrivals.append((t, "question", toks(U(128, 384)), 96, 0)))
     out["S9"] = s
+
+    s = Scenario("S10", "four clients, equal requests (closed)")
+    s.clients = [fixed_client("req", 512, 256) for _ in range(4)]
+    out["S10"] = s
 
     s = Scenario("S8", f"{C} conversations growing together (closed)")
 
@@ -507,6 +513,7 @@ def summarise(sc, reqs, pending, tel, t0, ts, solo, deadline_hit):
     if tel.get("bg_tok", 0) or tel.get("bg_pf_tok", 0):
         m["class_split"] = {k: tel.get(k) for k in ("fg_tok", "bg_tok", "fg_pf_tok", "bg_pf_tok", "fg_gpu_ms", "bg_gpu_ms")}
     m["reclaimed"] = int(tel.get("reclaimed", 0))
+    m["held_n"] = int(tel.get("held_n", 0))
     return m
 
 
@@ -618,6 +625,8 @@ def main():
                 sc = make_scenarios(a, rnd, E.vocab)[s]
                 t = time.time()
                 m = run_scenario(E, sc, a, rnd, solo)
+                if env.get("BONSAI_AGENT_WIDTH") == "1":   # the learned pass-time model t(w) and how often requests were held
+                    m["width_model"] = E.ask("AWIDTH", "OK width")
                 R["scenarios"][s] = m
                 A = m["all"]
                 log(f"   {s:4} {sc.desc[:38]:38} {m['finished']:3d}/{m['requests']:<3d} agg {m['agg_tok_s']} tok/s, TTFT p50/p95 {A['ttft_p50']}/{A['ttft_p95']} s, "
@@ -651,6 +660,10 @@ def main():
                         same += b[k] == v
                         diff += b[k] != v
             ex += f"exactness (AGEMM {a.agemm}) {p} vs {base}: {same} requests identical, {diff} differ\n"
+    for p in names:   # step 4: requests held back, share of agent time held, learned t(w)
+        for s_, m in results.get(p, {}).get("scenarios", {}).items():
+            if "width_model" in m:
+                ex += f"width {p} {s_}: held {m['held_n']} times, held {m['agent_time_pct'].get('held', 0)}% of agent time; {m['width_model']}\n"
     t = t + ("\n" + ex if ex else "")
     open(os.path.join(a.out, "SUMMARY.txt"), "w").write(hdr + t + "\n")
     log(hdr + t)

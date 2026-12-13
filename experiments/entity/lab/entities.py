@@ -68,9 +68,9 @@ class RecordingSpeaker:
     def __init__(self, inner):
         self.inner, self.prompts = inner, []
 
-    def generate(self, messages, seed=0):
+    def generate(self, messages, seed=0, **kw):            # newer residents pass extra keywords (e.g. tag)
         self.prompts.append(messages)
-        return self.inner.generate(messages, seed=seed)
+        return self.inner.generate(messages, seed=seed, **kw)
 
 
 class ResidentEntity:

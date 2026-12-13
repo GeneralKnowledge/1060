@@ -1,85 +1,82 @@
 {
  "control": {
-  "asks": 348,
+  "asks": 328,
   "held": 6,
   "held_answered_on_wake": 3,
   "held_dropped": 3,
-  "missed": 87,
-  "posts": 532
+  "missed": 40,
+  "posts": 535
  },
  "high": {
   "posts_by_state": {
-   "active": 586,
-   "resting": 16
+   "active": 569,
+   "resting": 10
   },
   "tones": {
-   "banter/joke": 117,
-   "banter/plain": 308,
-   "distress/plain": 17,
-   "distress/support": 40,
-   "help/plain": 54,
-   "moderation/plain": 1
+   "banter/joke": 113,
+   "banter/plain": 287,
+   "distress/plain": 10,
+   "distress/support": 33,
+   "help/plain": 59
   },
   "totals": {
-   "asks": 348,
-   "direct_decided": 428,
+   "asks": 328,
+   "direct_decided": 406,
    "held": 6,
    "held_answered_on_wake": 3,
    "held_dropped": 3,
-   "initiatives": 28,
-   "missed": 79,
-   "participation": 80,
-   "responsiveness": 0.977
+   "initiatives": 29,
+   "missed": 44,
+   "participation": 82,
+   "responsiveness": 0.938
   }
  },
  "low": {
   "posts_by_state": {
-   "active": 486,
-   "resting": 16
+   "active": 456,
+   "resting": 8
   },
   "tones": {
-   "banter/joke": 114,
-   "banter/plain": 273,
-   "distress/plain": 16,
-   "distress/support": 39,
-   "help/plain": 26,
-   "moderation/plain": 1
+   "banter/joke": 113,
+   "banter/plain": 261,
+   "distress/plain": 9,
+   "distress/support": 26,
+   "help/plain": 21
   },
   "totals": {
-   "asks": 348,
-   "direct_decided": 420,
+   "asks": 328,
+   "direct_decided": 388,
    "held": 6,
-   "held_answered_on_wake": 2,
+   "held_answered_on_wake": 3,
    "held_dropped": 3,
-   "initiatives": 5,
-   "missed": 75,
-   "participation": 33,
-   "responsiveness": 0.947
+   "initiatives": 6,
+   "missed": 37,
+   "participation": 26,
+   "responsiveness": 0.959
   }
  },
  "thoughtful_human": {
   "posts_by_state": {
-   "active": 524,
-   "resting": 14
+   "active": 512,
+   "resting": 7
   },
   "tones": {
-   "banter/joke": 116,
-   "banter/plain": 272,
-   "distress/plain": 9,
-   "distress/support": 41,
-   "help/plain": 46,
-   "moderation/plain": 1
+   "banter/joke": 110,
+   "banter/plain": 278,
+   "distress/plain": 12,
+   "distress/support": 30,
+   "help/plain": 37
   },
   "totals": {
-   "asks": 348,
-   "direct_decided": 410,
+   "asks": 328,
+   "direct_decided": 395,
    "held": 6,
    "held_answered_on_wake": 3,
    "held_dropped": 3,
    "initiatives": 19,
-   "missed": 71,
-   "participation": 50,
-   "responsiveness": 0.971
+   "missed": 43,
+   "participation": 55,
+   "responsiveness": 0.957
   }
  }
 }

@@ -22,6 +22,8 @@ paired RS=2/RS=1 throughput ratio per round (adjacent engine loads) with mean, S
 (AGEN .. S: the host receives the candidates of every token and picks the top one, so the ids are the normal solo
 ids), and at the split position the solo top-2 logit gap is recorded. near-tie = the grouped token is the solo
 runner-up and the gap < 0.1 (nats; the logit gap equals the log-probability gap); otherwise genuine.
+(Fixed 2026-12-13: pick mode prints no "A a T" lines, so the first version collected no ids and every split came
+back unclassified. Classification alone: --rounds 1 --modes 1,2 --widths 5,6,7,8 --classify, a few minutes.)
 --prof: one more engine per mode with BONSAI_AGENT_PROFILE=1: APROF over a run at each width, GPU us per kernel.
 """
 import argparse
@@ -61,8 +63,7 @@ def solo_gap(E, pi, s, G):
             if len(ids) == s:
                 top2 = c
             E.e.send(f"APICK 0 {c[0][0]}")
-        elif ln.startswith("A 0 T"):
-            ids.append(int(f[3]))
+            ids.append(c[0][0])   # pick mode prints no "A 0 T" line: the picked token is the generated one
         elif ln.startswith("A 0 DONE"):
             return top2, ids
         elif ln.startswith("A 0 ERR") or ln.startswith("ERR"):

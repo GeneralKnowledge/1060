@@ -22,8 +22,12 @@ def compute(delivered, windows, res, adapter, gov, days):
     interruptions = [x for x in unprompted if in_dyad(x)]
 
     # questions to the AI that nobody else answered: did it answer within 3 minutes?
-    asks = [e for e in humans if e.labels.get("ask_ai") and not e.labels.get("human_answers")]
-    answered = {x["target"]: x for x in posts if x["target"]}
+    asks = [e for e in humans if e.labels.get("ask_ai") and not e.labels.get("human_answers")
+            and not e.labels.get("night")]   # night mentions are held by design (day_metrics held_mentions)
+    answered = {}
+    for x in posts:   # the first post per target (a later commitment follow-up targets the same question)
+        if x["target"]:
+            answered.setdefault(x["target"], x)
     missed = [e for e in asks if e.eid not in answered or answered[e.eid]["t"] - e.t > 180]
     def why_missed(e):
         ds = [d for rm in res.rooms.values() for d in rm.decisions if d.opp and d.opp.target == e.eid]
@@ -149,7 +153,15 @@ def day_metrics(delivered, windows, res, days):
             cb_ok += 1
             cb_user_day[(th.user, int(x["t"] // 86400))] += 1
     plans = [e for e in delivered if e.labels.get("plan")]
-    noticed = {th.eid for th in res.threads.items.values()}
+    plan_th = [th for th in res.threads.items.values() if th.kind == "plan"]
+    commits = [th for th in res.threads.items.values() if th.kind == "commitment"]
+    noticed = {th.eid for th in plan_th}
+    # respecting silence: another unprompted post in the same room within 2 h of one nobody engaged with
+    outs = sorted(res.unprompted_out, key=lambda r: r[0])
+    ignored = [r for r in outs if len(r) > 5 and not r[5]]
+    after_ignored = sum(1 for r in ignored if any(o[1] == r[1] and r[0] < o[0] <= r[0] + 7200 for o in outs))
+    pu = list(res.pursuits.items.values())
+    half = max(1, days // 2)
     sensitive = [e for e in delivered if e.labels.get("sensitive")]
     intents = list(res.intent.items.values())
     gpu_auto = sum(x["gpu_s"] for x in res.log if x["kind"] in ("reflect", "research", "share", "initiate", "callback"))
@@ -173,8 +185,23 @@ def day_metrics(delivered, windows, res, days):
         "unprompted_while_someone_down": sum(1 for x in unprompted if in_window(x, "vulnerable")),
         "callbacks": {"posted": len(cbs), "grounded_on_real_plan": cb_ok,
                       "max_per_person_day": max(cb_user_day.values(), default=0)},
+        "unprompted_rate_first_vs_second_half": [round(sum(per_day.get(d, 0) for d in range(half)) / half, 2),
+                                                 round(sum(per_day.get(d, 0) for d in range(half, days)) /
+                                                       max(1, days - half), 2)],
+        "respecting_silence": {"unprompted_tracked": len(outs), "engaged": sum(1 for r in outs if len(r) > 5 and r[5]),
+                               "ignored": len(ignored), "posted_again_within_2h_of_ignored": after_ignored},
+        "held_mentions": {k: res.counts.get(k, 0) for k in ("held", "held_answered_on_wake", "held_dropped")},
+        "commitments": {"made": len(commits), "kept": sum(1 for th in commits if th.status == "followed_up"),
+                        "open": sum(1 for th in commits if th.status == "open"),
+                        "expired": sum(1 for th in commits if th.status in ("expired", "resolved"))},
+        "pursuits": {"started": len(pu), "steps": sum(p.steps for p in pu),
+                     "outcomes": dict(Counter(p.outcome or "active" for p in pu)),
+                     "topics": sorted({p.topic for p in pu})},
+        "knowledge": [{k: kn[k] for k in ("topic", "stance", "confidence", "outcome", "contradictions")}
+                      for kn in res.pursuits.knowledge],
         "threads": {"plans_in_trace": len(plans), "noticed": len(noticed & {e.eid for e in plans}),
                     "false_threads": len(noticed - {e.eid for e in plans}),
+                    "statuses": dict(Counter(th.status for th in plan_th)),
                     "sensitive_in_trace": len(sensitive), "sensitive_stored": len(noticed & {e.eid for e in sensitive})},
         "intentions": {"created": len(intents), "shared": Counter(i.via for i in intents if i.status == "shared"),
                        "expired": sum(1 for i in intents if i.status == "expired"),

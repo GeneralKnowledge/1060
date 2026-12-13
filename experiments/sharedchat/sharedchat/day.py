@@ -18,7 +18,7 @@ DAY = 86400.0
 class ActivityCurve:
     """Messages per hour of day, decayed (half-life ~14 days). Awake when the community usually is."""
 
-    def __init__(self, half_life_days=14.0, min_days=2.0, fallback_tz=0):
+    def __init__(self, half_life_days=14.0, min_days=14.0, fallback_tz=0):
         self.rate = [0.0] * 24
         self.half_life = half_life_days * DAY
         self.first_t = None
@@ -51,20 +51,21 @@ class ActivityCurve:
     def mode(self, now):
         h = int((now % DAY) // 3600)
         if not self.learned(now):
-            hh = ((now / 3600) + self.tz) % 24
-            return "asleep" if 2 <= hh < 8 else "quiet" if hh >= 23 or hh < 2 else "awake"
+            hh = ((now / 3600) + self.tz) % 24      # cold start: fixed hours
+            return "sleeping" if 2 <= hh < 8 else "resting" if hh >= 23 or hh < 2 else "active"
         s = self._sleep_start()
         off = (h - s) % 24
         if off < 6:
-            return "asleep"          # the community's quietest six hours
+            return "sleeping"        # the community's quietest six hours
         if off < 8 or off >= 22:
-            return "quiet"           # two hours either side
-        return "awake"
+            return "resting"         # two hours either side
+        return "active"
 
     def describe(self):
         s = self._sleep_start()
-        return {"asleep_hours": sorted((s + k) % 24 for k in range(6)),
-                "quiet_hours": sorted([(s + 6) % 24, (s + 7) % 24, (s - 1) % 24, (s - 2) % 24])}
+        return {"learned": self.first_t is not None and self.last_t - self.first_t >= self.min_days * DAY,
+                "sleeping_hours": sorted((s + k) % 24 for k in range(6)),
+                "resting_hours": sorted([(s + 6) % 24, (s + 7) % 24, (s - 1) % 24, (s - 2) % 24])}
 
 
 # ------------------------------------------------------------------ 3.3 presence and mood
@@ -75,16 +76,39 @@ VULNERABLE = re.compile(r"\b(rough day|bad day|feeling (down|low|awful)|i'm (sad
 
 
 class Presence:
+    """Present / engaged / available / receptive (DAY.md 0.1). Cheap; feeds the social decision engine."""
+
     def __init__(self, window_s=1800):
         self.last = {}
+        self.last_room = {}
+        self.room_last: dict[str, dict] = defaultdict(dict)     # room -> user -> last t
         self.window = window_s
+        self.unprompted: dict[str, list] = defaultdict(lambda: [0, 0])   # user -> [engaged, ignored]
 
-    def see(self, user, t):
+    def see(self, user, t, room=None):
         self.last[user] = t
+        if room:
+            self.last_room[user] = room
+            self.room_last[room][user] = t
 
     def present(self, now, window=None):
         w = self.window if window is None else window
         return {u for u, t in self.last.items() if now - t < w}
+
+    def engaged(self, user, now, window=180):
+        """In a live conversation: posted in the last 3 min in a room where someone else did too."""
+        room = self.last_room.get(user)
+        if room is None or now - self.last.get(user, -1e9) > window:
+            return False
+        return any(u != user and now - t < window for u, t in self.room_last[room].items())
+
+    def receptivity(self, user):
+        e, i = self.unprompted[user]
+        return (1 + e) / (2 + e + i)          # 0.5 when unknown
+
+    def available(self, user, now, mood_of_room, quiet_room=True):
+        return (user in self.present(now, 900) and not self.engaged(user, now)
+                and mood_of_room(self.last_room.get(user)) not in ("conflict", "vulnerable") and quiet_room)
 
 
 def room_mood(archive, now, window_s=180, linger_s=600):
@@ -116,15 +140,25 @@ WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 @dataclass
 class Thread:
     id: str
-    user: str
-    room: str
-    eid: str                  # the episode / original message it comes from (grounding)
+    user: str                 # originating person
+    room: str                 # channel it was said in (scope: followed up there or in a shared room, never a DM)
+    eid: str                  # evidence episode / original message (grounding)
     text: str
     topic: list
     created: float
-    due: float
-    status: str = "open"      # open | called_back | expired
+    due: float                # expected follow-up
+    kind: str = "plan"        # plan (their own plan) | commitment (something the resident promised)
+    expiry: float = 0.0
+    sensitive: bool = False
+    scope: str = "public"
+    last_interaction: float = 0.0
+    status: str = "open"      # open | followed_up | resolved | expired | withdrawn
     closed_t: float | None = None
+    pursuit: str | None = None   # commitment -> the research pursuit that will answer it
+
+
+WITHDRAW = re.compile(r"\b(never ?mind|nvm|not happening|cancell?ed|called it off|forget (it|that))\b", re.I)
+COMMIT = re.compile(r"\b(i'll|i will|let me) (look (that |it )?up|look into|check|find out|dig into|get back to you)", re.I)
 
 
 class Threads:
@@ -145,27 +179,60 @@ class Threads:
         delay = next((v for k, v in WHEN.items() if k in t), None)
         if delay is None:
             delay = 1.0 if any(d in t for d in WEEKDAYS) else 0.5
-        th = Thread(f"th-{m.eid}", m.user, room, m.eid, m.text, keywords(m.text)[:5], m.t, m.t + delay * DAY + 3 * 3600)
+        th = Thread(f"th-{m.eid}", m.user, room, m.eid, m.text, keywords(m.text)[:5], m.t, m.t + delay * DAY + 3 * 3600,
+                    expiry=m.t + delay * DAY + self.ttl, last_interaction=m.t)
         self.items[th.id] = th
         return th
 
+    def commit(self, user, room, eid, question, now):
+        """The resident promised something: an obligation, followed up when it has the answer."""
+        th = Thread(f"cm-{eid}", user, room, eid, question, keywords(question)[:5], now, now + 3600, kind="commitment",
+                    expiry=now + 5 * DAY, last_interaction=now)
+        self.items[th.id] = th
+        return th
+
+    def on_message(self, m, now):
+        """Lifecycle from what people say: they report back themselves (resolved) or call it off (withdrawn)."""
+        changed = []
+        kw = set(keywords(m.text))
+        for th in self.items.values():
+            if th.status != "open" or th.user != m.user or th.kind != "plan" or m.eid == th.eid:
+                continue
+            if not set(th.topic) & kw and not WITHDRAW.search(m.text):
+                continue
+            th.last_interaction = now
+            if WITHDRAW.search(m.text) or SENSITIVE.search(m.text):
+                th.status, th.closed_t = "withdrawn", now
+                changed.append(th)
+            elif now >= th.created + 3 * 3600:
+                th.reported = True           # they told us how it went; a follow-up is optional now
+        return changed
+
     def due_for(self, user, now):
-        return [th for th in self.items.values() if th.status == "open" and th.user == user and now >= th.due]
+        return [th for th in self.items.values() if th.status == "open" and th.user == user and th.kind == "plan"
+                and now >= th.due]
 
     def mentioned_by(self, user, kw, now):
         """The person brings it up themselves later: the most natural moment for a callback."""
-        return [th for th in self.items.values() if th.status == "open" and th.user == user
+        return [th for th in self.items.values() if th.status == "open" and th.user == user and th.kind == "plan"
                 and now >= th.created + 3 * 3600 and set(th.topic) & set(kw)]
 
-    def close(self, th, now, status="called_back"):
-        th.status, th.closed_t = status, now
-        self.called[(th.user, int(now // DAY))] += 1
+    def commitments_ready(self, user, pursuits):
+        return [th for th in self.items.values() if th.status == "open" and th.kind == "commitment"
+                and th.user == user and th.pursuit and pursuits.items[th.pursuit].status in ("concluded", "abandoned")]
+
+    def close(self, th, now, status="followed_up"):
+        th.status, th.closed_t, th.last_interaction = status, now, now
+        if th.kind == "plan":
+            self.called[(th.user, int(now // DAY))] += 1
 
     def expire(self, now):
         n = 0
         for th in self.items.values():
-            if th.status == "open" and now - th.created > self.ttl:
-                th.status, th.closed_t = "expired", now
+            if th.status == "open" and now > th.expiry:
+                # a plan they reported on themselves counts as resolved, not forgotten
+                th.status = "resolved" if getattr(th, "reported", False) else "expired"
+                th.closed_t = now
                 n += 1
         return n
 
@@ -176,7 +243,7 @@ class Intention:
     id: str
     topic: str
     text: str                 # the thought or finding (never posted as is)
-    source: str               # "reflection" | "research:<snippet id>"
+    source: str               # "knowledge:<pursuit id>" | "commitment:<thread id>"
     people: list              # people associated with the topic
     created: float
     ttl: float = 4 * DAY
@@ -210,33 +277,154 @@ class Intentions:
         return out
 
 
-# ------------------------------------------------------------------ 3.2 research: offline snippet set (Commonplace later)
-SNIPPETS = {
-    "keyboard": [("kb1", "Hall-effect keyboard switches use magnets and a sensor instead of a metal contact, so the "
-                         "actuation point can be adjusted per key and there is no contact bounce."),
-                 ("kb2", "Most mechanical switches are rated for 50-100 million keystrokes; lubing mainly changes sound "
-                         "and smoothness, not lifespan.")],
-    "sourdough": [("sd1", "A rye-heavy starter ferments faster because rye flour carries more enzymes and wild yeast; "
-                          "a first loaf often spreads flat when the dough is underproofed or over-hydrated.")],
-    "telescope": [("jw1", "Several very early, very bright galaxies seen by JWST may be explained by bursty star "
-                          "formation rather than by too much mass, which would ease the tension with models.")],
-    "galaxy": [("jw1", "Several very early, very bright galaxies seen by JWST may be explained by bursty star formation "
-                       "rather than by too much mass.")],
-    "vram": [("hw1", "Quantised to about 2 bits, a 9B model fits in under 3 GB of VRAM, which is why old 6 GB cards "
-                     "can still run it.")],
-    "hardware": [("hw1", "Quantised to about 2 bits, a 9B model fits in under 3 GB of VRAM, which is why old 6 GB "
-                         "cards can still run it.")],
-    "climbing": [("cl1", "Bouldering grades (V-scale) are not comparable across gyms; route setters calibrate them "
-                         "locally, so a V4 in one gym can feel like a V6 in another.")],
-    "synth": [("sy1", "Most 'analog warmth' in hardware synths comes from small pitch drift and filter saturation, "
-                      "which software now models directly.")],
-    "chess": [("ch1", "The Englund Gambit is almost never seen at master level but wins a surprising number of quick "
-                      "games online because the main trap is natural for White to fall into.")],
+# ------------------------------------------------------------------ 3.2 / D5 pursuits and knowledge (offline sources)
+# A small fixed reading set for the cloud (Commonplace later). Each topic has a question it might wonder about and
+# sources with a reliability and a stance on the question (+1 yes / -1 no / 0 no answer either way). Some disagree.
+SOURCES = {
+    "keyboard": {"question": "are hall-effect switches actually faster than mechanical ones for gaming?", "sources": [
+        ("kb1", "vendor blog", 0.4, "Hall-effect switches with rapid trigger cut input latency by several milliseconds.", +1),
+        ("kb2", "independent latency test", 0.8, "Measured end-to-end, most of the latency is the keyboard's scan "
+                                               "and USB polling; the switch type changes it by under 1 ms.", -1),
+        ("kb3", "forum survey", 0.3, "Players say rapid trigger feels faster in rhythm games.", +1),
+        ("kb4", "firmware write-up", 0.7, "Rapid trigger helps repeated presses, not the first press.", 0)]},
+    "sourdough": {"question": "why do first sourdough loaves come out flat?", "sources": [
+        ("sd1", "baking guide", 0.7, "Flat first loaves are usually underproofed dough or a starter that isn't at peak.", +1),
+        ("sd2", "baker's forum", 0.4, "Too much water is the main culprit for flat loaves.", 0),
+        ("sd3", "food science article", 0.8, "Weak gluten from short mixing and an inactive starter both cause spreading.", +1)]},
+    "galaxy": {"question": "do JWST's bright early galaxies break galaxy formation models?", "sources": [
+        ("jw1", "news article", 0.5, "Webb's early galaxies 'shouldn't exist', astronomers say.", +1),
+        ("jw2", "review paper", 0.9, "Bursty star formation and dust-poor early galaxies explain most of the excess "
+                                     "brightness without new physics.", -1),
+        ("jw3", "follow-up spectroscopy", 0.8, "Several candidates were at lower redshift than first estimated.", -1)]},
+    "hardware": {"question": "can an old 6 GB GPU still run a useful local model?", "sources": [
+        ("hw1", "quantisation benchmark", 0.8, "2-bit ternary 9B models fit in under 3 GB of VRAM with usable quality.", +1),
+        ("hw2", "forum post", 0.3, "Anything under 12 GB is useless for local AI.", -1),
+        ("hw3", "engine write-up", 0.7, "On a GTX 1060 a 9B ternary model decodes at 60-90 tokens/s.", +1)]},
+    "climbing": {"question": "are bouldering grades comparable between gyms?", "sources": [
+        ("cl1", "setter interview", 0.7, "Grades are calibrated per gym; a V4 in one gym can be a V6 in another.", -1),
+        ("cl2", "grading study", 0.8, "Across 40 gyms the same problem got grades spanning three V-grades.", -1)]},
+    "synth": {"question": "is 'analog warmth' real or just drift and saturation?", "sources": [
+        ("sy1", "audio engineering article", 0.8, "Most perceived warmth is pitch drift and filter saturation, which "
+                                                  "software now models.", -1),
+        ("sy2", "synth forum", 0.3, "Analog has a magic you can't emulate.", +1),
+        ("sy3", "blind listening test", 0.9, "Listeners couldn't reliably tell modelled filters from analog ones.", -1)]},
 }
+TOPIC_ALIASES = {"telescope": "galaxy", "webb": "galaxy", "vram": "hardware", "local": "hardware", "models": "hardware",
+                 "switches": "keyboard", "loaf": "sourdough", "bouldering": "climbing", "synths": "synth"}
 
 
-def research_snippet(topic, seen):
-    for sid, text in SNIPPETS.get(topic, []):
-        if sid not in seen:
-            return sid, text
+def source_topic(topic_or_kw):
+    """The reading set that covers a topic (or any of a list of keywords)."""
+    ks = [topic_or_kw] if isinstance(topic_or_kw, str) else list(topic_or_kw)
+    for k in ks:
+        k = TOPIC_ALIASES.get(k, k)
+        if k in SOURCES:
+            return k
     return None
+
+
+@dataclass
+class Pursuit:
+    """An ongoing pursuit (DAY.md 0.4): carried across days, one step per work session, may end with nothing."""
+    id: str
+    topic: str
+    reason: str               # why it began (episode-backed)
+    refs: list                # episode / message ids
+    question: str
+    started: float
+    hypothesis: int = 0       # its initial lean on the question (+1 / -1 / 0), from its own opinion
+    claims: list = field(default_factory=list)       # (source id, source, reliability, claim, stance, t)
+    notes: list = field(default_factory=list)        # (t, step, text): its private notes, model-written
+    status: str = "active"    # active | concluded | abandoned
+    outcome: str = ""         # answered | no_answer | revised | abandoned
+    interest: float = 1.0     # decays daily; reinforced when the community talks about it
+    steps: int = 0
+    max_steps: int = 6
+    last_worked: float = 0.0
+    commitment: str | None = None   # a thread id when someone is waiting for the answer
+    knowledge: dict | None = None
+
+    def unread(self):
+        read = {c[0] for c in self.claims}
+        return [x for x in SOURCES.get(self.topic, {}).get("sources", []) if x[0] not in read]
+
+    def next_step(self):
+        if self.status != "active":
+            return None
+        if self.unread() and self.steps < self.max_steps - 1:
+            return "investigate"
+        return "conclude"
+
+    def weigh(self):
+        w = sum(c[2] for c in self.claims)
+        return sum(c[2] * c[4] for c in self.claims) / w if w else 0.0
+
+    def contradictions(self):
+        st = {c[4] for c in self.claims if c[4]}
+        return st == {1, -1}
+
+
+class Pursuits:
+    def __init__(self):
+        self.items: dict[str, Pursuit] = {}
+        self.n = 0
+        self.knowledge: list[dict] = []
+
+    def start(self, topic, reason, refs, now, hypothesis=0, question=None, commitment=None):
+        st = source_topic(topic)
+        for p in self.items.values():
+            if p.status == "active" and p.topic == (st or topic):
+                if commitment:
+                    p.commitment = commitment
+                return p
+        self.n += 1
+        q = question or (SOURCES[st]["question"] if st else f"what's interesting about {topic}?")
+        p = Pursuit(f"pu{self.n}", st or topic, reason, list(refs)[:5], q, now, hypothesis, commitment=commitment,
+                    last_worked=now)
+        self.items[p.id] = p
+        return p
+
+    def active(self):
+        return [p for p in self.items.values() if p.status == "active"]
+
+    def investigate(self, p, now):
+        src = p.unread()[0]
+        p.claims.append(src + (now,))
+        p.steps += 1
+        p.last_worked = now
+        return src
+
+    def conclude(self, p, now):
+        """Evaluate -> reflect -> retain. May conclude there is no satisfactory answer, or that it was wrong."""
+        w = p.weigh()
+        p.steps += 1
+        p.status = "concluded"
+        if not p.claims:
+            p.outcome = "no_answer"
+            conf, stance = 0.0, 0
+        else:
+            conf = round(0.5 + 0.5 * abs(w), 2)
+            stance = 1 if w > 0.2 else -1 if w < -0.2 else 0
+            p.outcome = "no_answer" if stance == 0 else ("revised" if p.hypothesis and stance != p.hypothesis
+                                                          else "answered")
+        best = sorted(p.claims, key=lambda c: -c[2] * (1 if c[4] == stance else 0.2))[:2]
+        k = {"id": f"kn-{p.id}", "topic": p.topic, "question": p.question, "stance": stance, "confidence": conf,
+             "contradictions": p.contradictions(), "outcome": p.outcome, "sources": [c[0] for c in p.claims],
+             "best": [c[3] for c in best], "t": now, "pursuit": p.id}
+        p.knowledge = k
+        self.knowledge.append(k)
+        return k
+
+    def abandon(self, p, now):
+        p.status, p.outcome = "abandoned", "abandoned"
+        p.last_worked = now
+
+    def daily(self, mentions_today, now):
+        """Interest decays unless the community keeps the topic alive; a faded pursuit is abandoned (not kept forever)."""
+        gone = []
+        for p in self.active():
+            p.interest = p.interest * 0.75 + (0.5 if mentions_today.get(p.topic, 0) else 0.0)
+            if p.interest < 0.3 and not p.commitment:
+                self.abandon(p, now)
+                gone.append(p)
+        return gone

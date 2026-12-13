@@ -20,7 +20,7 @@ from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 
 from .core import AI_NAME, Event, Message, is_low_info, jaccard, keywords
-from .day import ActivityCurve, Intentions, Presence, Threads, research_snippet, room_mood
+from .day import COMMIT, DAY, ActivityCurve, Intentions, Presence, Pursuits, Threads, room_mood, source_topic
 from .decision import Decision, DecisionEngine, Opportunity, Policy
 from .governance import Governor
 from .intake import Intake
@@ -183,8 +183,14 @@ class Resident:
         self.presence = Presence()
         self.threads = Threads()
         self.intent = Intentions()
-        self.research_seen: set[str] = set()
+        self.pursuits = Pursuits()
         self.research_day: Counter = Counter()
+        self.counts = Counter()          # held mentions, commitments etc. (metrics)
+        self.held: list = []             # direct mentions that arrived while it slept: (room, Question)
+        self.unprompted_out: list = []   # [t, room, addressees, engaged, checked] for receptivity / respecting silence
+        self.room_recept: dict = defaultdict(lambda: [0, 0])   # room -> [engaged, ignored] unprompted posts
+        self.mentions_day: Counter = Counter()
+        self._mentions_day_n = -1
         self.diary: list[tuple] = []     # (t, kind, text): its inner life, never posted
         self.prev_mode = None
         self.day_enabled = True
@@ -200,8 +206,10 @@ class Resident:
             cls, out = "consider", "thought"
         elif j.kind in ("initiate", "share"):
             cls, out = "initiative", "post"
-        elif j.kind == "research":
+        elif j.kind == "pursue":
             cls, out = "research", "memory"
+        elif j.kind == "commitment":
+            cls, out = "direct", "post"
         elif j.kind == "callback":
             cls, out = "participate", "post"
         elif j.kind in ("welcome", "announce_room"):
@@ -266,6 +274,7 @@ class Resident:
                 rm.engine.extra = lambda now, paused, rm=rm: self._day_ops(rm, now, paused)
                 rm.engine.mood = lambda now, rm=rm: room_mood(rm.intake.archive, now)
                 rm.engine.present = lambda now: self.presence.present(now)
+                rm.engine.factor = lambda op, now, rm=rm: self._social_factor(rm, op, now)
         return self.rooms[name]
 
     def hour(self, now):
@@ -276,7 +285,7 @@ class Resident:
         return self.curve.mode(now)
 
     def _scale(self, now):
-        mood = {"awake": 1.0, "quiet": 0.6, "asleep": 0.25}[self.mode(now)]
+        mood = {"active": 1.0, "resting": 0.6, "sleeping": 0.25}[self.mode(now)]
         return self.identity.traits["talkativeness"] * mood
 
     # ------------------------------------------------------------ events in
@@ -295,7 +304,9 @@ class Resident:
         rm = self.room(ev.room)
         if ev.kind == "msg" and not m.is_ai:
             self.curve.see(now)
-            self.presence.see(ev.user, now)
+            self.presence.see(ev.user, now, ev.room)
+            for th in self.threads.on_message(m, now):
+                self.diary.append((now, "thread_withdrawn", f"{th.user}: {th.text[:60]}"))
             th = self.threads.extract(m, ev.room) if self.day_enabled else None
             if th:
                 self.diary.append((now, "thread_noticed", f"{th.user}: {th.text[:80]}"))
@@ -401,7 +412,7 @@ class Resident:
         mode = self.mode(now)
         rooms = self.gov.adapter.rooms()
         # 1. a topic that keeps coming back, with enough people, gets its own room
-        if mode == "awake":
+        if mode == "active":
             best = None
             for k, ts in self.topic_sessions.items():
                 users = [u for u, t in ts["users"].items() if now - t < 86400]
@@ -431,9 +442,11 @@ class Resident:
                     r = self.gov.submit(Action("archive_room", name, reason="no messages for 3 days"))
                     if r["status"] == "done":
                         self.mem.add_event(now, f"archived #{name} (quiet for 3 days)")
-        # 3. background reflection: form an opinion about today's biggest topic (lowest priority)
+        # 3. background reflection: form an opinion about today's biggest topic (lowest priority). Resting, or active
+        #    with no room live; never while sleeping
         d = int(now // 86400)
-        if mode != "awake" and self.reflect_day[d] < 3:
+        live = any(now - rm.last_human_t < 600 for rm in self.rooms.values())
+        if (mode == "resting" or (mode == "active" and not live)) and self.reflect_day[d] < 3:
             top = sorted(((sum(s[3] for s in ts["sessions"] if now - s[1] < 86400),
                            len([u for u, t in ts["users"].items() if now - t < 86400]), k)
                           for k, ts in self.topic_sessions.items()), reverse=True)[:5]
@@ -445,58 +458,163 @@ class Resident:
         if self.day_enabled:
             self._day_loop(now, mode)
 
-    # ------------------------------------------------------------ the day (DAY.md)
+    # ------------------------------------------------------------ the day (DAY.md, baseline section 0)
     def _people_on(self, topic, now, window=86400 * 3):
         ts = self.topic_sessions.get(topic)
         return [u for u, t in (ts["users"].items() if ts else []) if now - t < window]
 
+    def _mood_of(self, room, now):
+        rm = self.rooms.get(room) if room else None
+        return room_mood(rm.intake.archive, now) if rm else "quiet"
+
+    def _social_factor(self, rm: RoomMind, op, now):
+        """The day's inputs to Stage B (engine hook): sleep holds mentions, availability/receptivity gate people,
+        a room that ignores unprompted posts gets fewer of them. Returns (multiplier, blocking reason)."""
+        mode = self.mode(now)
+        if op.kind in ("direct_question", "summary_request"):
+            if op.key.startswith("held:"):   # someone waited all night for it: answering is strongly expected
+                return 1.25, None
+            if mode == "sleeping":
+                q = next((q for q in rm.obs.questions if q.eid == op.target), None)
+                if q and all(h[1].eid != q.eid for h in self.held):
+                    self.held.append((rm.name, q))
+                    self.counts["held"] += 1
+                return 1.0, "asleep_held"
+            return 1.0, None
+        if mode == "sleeping":
+            return 0.0, "asleep"
+        if mode == "resting" and op.kind in ("person", "lull", "relevance", "ordinary", "interesting"):
+            return 0.0, "resting"
+        if op.kind not in ("commitment", "stuck", "unanswered_group", "confusion"):
+            # soft daily target (DAY.md: 1-3 unprompted posts a day at default talkativeness), server-wide
+            today = sum(1 for r in self.unprompted_out if int(r[0] // 86400) == int(now // 86400))
+            if today >= max(1, round(3 * min(1.0, self.identity.traits.get("talkativeness", 1.0)))):
+                return 0.0, "daily_target"
+            # unprompted posts in one room: 45 min apart after one people engaged with, 2 h after one they ignored
+            # (or that hasn't had its chance yet): respecting silence after no response
+            last = next((r for r in reversed(self.unprompted_out) if r[1] == rm.name), None)
+            if last and now - last[0] < (2700 if len(last) > 5 and last[5] else 7200):
+                return 0.0, "spacing"
+        f = 1.0
+        e, i = self.room_recept[rm.name]
+        ge = sum(x[0] for x in self.room_recept.values())
+        gi = sum(x[1] for x in self.room_recept.values())
+        # ignored rooms (and an ignoring server): fewer unprompted posts, bounded so it never goes fully mute
+        f *= max(0.2, min(1.0, (1 + e) / (1 + e + 0.5 * i)) * min(1.0, (1 + ge) / (1 + ge + 0.25 * gi)))
+        if op.kind in ("person", "callback", "commitment"):
+            who = (op.ref.user if hasattr(op.ref, "user") else None) or (getattr(op.ref, "fans", None) or [None])[0]
+            if who and op.kind != "commitment":
+                if not self.presence.available(who, now, lambda r: self._mood_of(r, now)):
+                    return 0.0, "not_available"
+                if self.presence.receptivity(who) < 0.3:
+                    return 0.0, "not_receptive"
+                f *= 0.5 + self.presence.receptivity(who)
+        return f, None
+
     def _day_ops(self, rm: RoomMind, now, paused):
-        """Room-level day opportunities: callbacks to people here now, intentions whose topic just came up."""
+        """Room-level day opportunities: callbacks and commitments to people here now; intentions whose topic just
+        came up. They go through the same Stage B as everything else."""
         ops = []
         day = int(now // 86400)
         here = {u for t, u, _ in rm.obs.turns if now - t < 300}
         for u in here:
+            for th in self.threads.commitments_ready(u, self.pursuits)[:1]:
+                ops.append(Opportunity("commitment", f"cm:{th.id}:{int(now // 3600)}", th.eid, th.topic, th.text, ref=th))
             if self.threads.called[(u, day)] >= 1 or self.mem.people.get(u, {}).get("msgs", 0) < 8:
                 continue
             said = [m for m in rm.intake.archive[-20:] if m.user == u and now - m.t < 300]
             kw = [k for m in said for k in keywords(m.text)]
             for th in (self.threads.mentioned_by(u, kw, now) or self.threads.due_for(u, now))[:1]:
-                ops.append(Opportunity("callback", f"cb:{th.id}:{day}", th.eid, th.topic, th.text, ref=th))
+                if th.room == rm.name or rm.name in ("general",):        # scope: where it was said, or a shared room
+                    ops.append(Opportunity("callback", f"cb:{th.id}:{day}", th.eid, th.topic, th.text, ref=th))
         if paused:
             for it in self.intent.waiting(now):
-                if rm.obs.topic.get(it.topic, 0) >= 1.0:
+                if rm.obs.topic.get(it.topic, 0) >= 1.0 or any(rm.obs.topic.get(a, 0) >= 1.0 for a in getattr(it, "aliases", [])):
                     ops.append(Opportunity("relevance", f"in:{it.id}:rel:{int(now // 3600)}", None, [it.topic],
                                            it.topic, ref=it))
         return ops
 
+    def _on_wake(self, now):
+        """Held mentions: still open, not answered by someone else, not too old -> answer now (normal Stage B)."""
+        kept, answered = [], 0
+        for room, q in self.held:
+            if q.answered_by or q.ai_answered_t or now - q.t > 12 * 3600:
+                self.diary.append((now, "held_mention_dropped", f"{q.user}: {q.text[:60]} (answered or stale)"))
+                self.counts["held_dropped"] += 1
+                continue
+            rm = self.room(room)
+            op = Opportunity("direct_question", f"held:{q.eid}", q.eid, q.kw, q.text)
+            if q not in rm.obs.questions:
+                rm.obs.questions.append(q)
+            q.t_held = q.t
+            rm.engine.pol.scale = self._scale(now)
+            dec = rm.engine.decide_ops([op], now)
+            if dec and dec.speaks:
+                rm.decisions.append(dec)
+                self._enqueue(Job(0, now, room, dec.action, decision=dec, meta={"held": True}))
+                answered += 1
+                self.counts["held_answered_on_wake"] += 1
+        self.diary.append((now, "woke", f"{len(self.held)} mentions held overnight, answering {answered}"))
+        self.held = []
+
+    def _track_unprompted(self, now):
+        """Did people engage with each unprompted post (a reply to it, or @ai from someone it addressed, within
+        30 min)? Being ignored lowers how often it speaks there; it never changes interests or tone."""
+        for rec in self.unprompted_out:
+            t, room, who, pid, done = rec[:5]
+            if done or now - t < 1800:
+                continue
+            rm = self.rooms.get(room)
+            eng = any(m.t > t and m.t - t < 1800 and not m.is_ai and
+                      (m.reply_to == pid or (f"@{AI_NAME}" in m.text.lower() and (not who or m.user in who)
+                                             and not m.text.strip().endswith("?")))
+                      for m in (rm.intake.archive[-200:] if rm else []))
+            self.room_recept[room][0 if eng else 1] += 1
+            for u in who:
+                self.presence.unprompted[u][0 if eng else 1] += 1
+            rec[4] = True
+            rec.append(eng)
+
     def _day_loop(self, now, mode):
-        """Every 10 min: catch-up, consolidation, research, and server-level initiative (person / lull)."""
+        """Every 10 min: wake/sleep transitions, pursuits (one step per work session), commitments, intentions."""
         if mode != self.prev_mode:
-            if mode == "awake" and self.prev_mode in ("asleep", "quiet"):
+            if mode in ("active", "resting") and self.prev_mode == "sleeping":
                 since = getattr(self, "_last_catchup", now - 86400)
                 self._last_catchup = now
                 n = sum(1 for rm in self.rooms.values() for m in rm.intake.archive if m.t > since and not m.is_ai)
                 open_th = sum(1 for th in self.threads.items.values() if th.status == "open")
-                self.diary.append((now, "catch_up", f"read {n} messages since last night; {open_th} open threads; "
-                                                     f"{len(self.intent.waiting(now))} things I want to share"))
-            if mode == "asleep":
+                self.diary.append((now, "catch_up", f"read {n} messages since last time; {open_th} open threads; "
+                                                     f"{len(self.pursuits.active())} pursuits going"))
+                self._on_wake(now)
+            if mode == "sleeping":
                 ex = self.threads.expire(now)
-                waiting = self.intent.waiting(now)
-                self.diary.append((now, "consolidate", f"closed {ex} stale threads; {len(waiting)} intentions kept"))
+                d0 = int(now // DAY)
+                mentions = {self.pursuits.items[pid].topic: 0 for pid in self.pursuits.items}
+                for k in mentions:
+                    ts = self.topic_sessions.get(k)
+                    mentions[k] = sum(1 for u, t in (ts["users"].items() if ts else []) if now - t < DAY)
+                    for a, b in __import__("sharedchat.day", fromlist=["TOPIC_ALIASES"]).TOPIC_ALIASES.items():
+                        if b == k and a in self.topic_sessions:
+                            mentions[k] += sum(1 for u, t in self.topic_sessions[a]["users"].items() if now - t < DAY)
+                gone = self.pursuits.daily(mentions, now)
+                for p in gone:
+                    self.diary.append((now, "pursuit_abandoned", f"lost interest in {p.topic} ({p.steps} steps in)"))
+                self.diary.append((now, "consolidate", f"closed {ex} threads; {len(self.pursuits.active())} pursuits "
+                                                       f"carry on; {len(self.intent.waiting(now))} things to share"))
             self.prev_mode = mode
+        self._track_unprompted(now)
         d = int(now // 86400)
         live = any(now - rm.last_human_t < 600 for rm in self.rooms.values())
-        # research: in the community's quiet hours, or on spare compute when no room is live
-        if not live and self.research_day[d] < 3 and not any(j.kind == "research" for j in self.jobs):
-            topics = [k for k in list(self.identity.opinions) + [k for k, _ in self.identity.interests.most_common(6)]]
-            for k in topics:
-                sn = research_snippet(k, self.research_seen)
-                if sn:
-                    self.research_seen.add(sn[0])
-                    self._enqueue(Job(2, now, self.home, "research", topic=k, meta={"snippet": sn}))
-                    self.research_day[d] += 1
-                    break
-        if mode != "awake":
+        # a pursuit step: active state, spare compute (no live room), at most 3 steps a day, one job at a time
+        if mode == "active" and not live and self.research_day[d] < 3 and \
+                not any(j.kind == "pursue" for j in self.jobs) and not (self.inflight and self.inflight.kind == "pursue"):
+            act = sorted(self.pursuits.active(), key=lambda p: (not p.commitment, p.last_worked))
+            if act:
+                p = act[0]
+                self._enqueue(Job(2 if not p.commitment else 1, now, self.home, "pursue", topic=p.topic,
+                                  meta={"pursuit": p.id, "step": p.next_step()}))
+                self.research_day[d] += 1
+        if mode != "active":
             return
         present = self.presence.present(now)
         if not present:
@@ -508,13 +626,13 @@ class Resident:
             rm = self.room(target)
             quiet_for = now - rm.obs.last_msg_t if rm.obs.last_msg_t else 1e9
             ops = []
-            fans = [u for u in it.people if u in self.presence.present(now, 600)]
+            fans = [u for u in it.people if u in present]
             if fans and quiet_for >= 300:
+                it.fans = fans
                 ops.append(Opportunity("person", f"in:{it.id}:per:{int(now // 3600)}", None, [it.topic], it.topic,
                                        ref=it))
-                it.meta_fans = fans
             if quiet_for >= 2700 and len(present) >= 2:
-                ops.append(Opportunity("lull", f"in:{it.id}:lull:{int(now // 3600)}", None, [it.topic], it.topic,
+                ops.append(Opportunity("lull", f"in:{it.id}:lull:{int(now // 7200)}", None, [it.topic], it.topic,
                                        ref=it))
             if not ops:
                 continue
@@ -586,10 +704,24 @@ class Resident:
             if j.meta.get("new"):
                 task = f"{j.target_user} just joined the server. Welcome them in one short, natural line."
             else:
+                # returning friend: continuity without a list. At most ONE memory: their latest public plan
+                # (never a sensitive or withdrawn one), else the thing they talked about most.
                 p = self.mem.people.get(j.target_user, {})
-                likes = ", ".join(k for k, _ in p.get("interests", Counter()).most_common(2))
-                task = (f"{j.target_user} is back after about {j.meta['back_days']:.0f} days away (they used to talk "
-                        f"about {likes or 'all sorts'}). Welcome them back in one short line.")
+                ths = sorted((th for th in self.threads.items.values() if th.user == j.target_user and th.kind == "plan"
+                              and not th.sensitive and th.scope == "public" and th.status != "withdrawn"),
+                             key=lambda th: th.created)
+                like = next((k for k, _ in p.get("interests", Counter()).most_common(1)), None)
+                if ths:
+                    mem_line, j.meta["mem"] = f"before they left they mentioned: {ths[-1].text!r}", [ths[-1].id]
+                    if ths[-1].status == "open":
+                        self.threads.close(ths[-1], now, "followed_up")
+                elif like:
+                    mem_line, j.meta["mem"] = f"they used to talk about {like}", [like]
+                else:
+                    mem_line, j.meta["mem"] = "you don't remember much about them", []
+                task = (f"{j.target_user} is back after about {j.meta['back_days']:.0f} days away ({mem_line}). "
+                        "Welcome them back in one short line. Mention at most that one thing, or nothing; "
+                        "don't list what happened while they were away.")
         elif j.kind == "announce_room":
             task = (f"You just created the channel #{j.meta['slug']} because people keep discussing {j.topic}. "
                     "Announce it in one short, slightly cheeky line.")
@@ -608,10 +740,26 @@ class Resident:
                    "lull": "it's been quiet for a while and a few people are around"}[j.decision.opp.kind]
             task = (f"You've been thinking about {it.topic}: {it.text!r}. Right now {why}. Bring it up in one or two "
                     "casual lines, as one member of the group talking to the others (not an announcement, not a lecture).")
-        elif j.kind == "research":
-            sid, snip = j.meta["snippet"]
-            task = (f"Private note to yourself (nobody sees it). You just read: {snip!r}. In one sentence, what would you "
-                    f"want to tell the people here who talk about {j.topic}?")
+        elif j.kind == "pursue":
+            p = self.pursuits.items[j.meta["pursuit"]]
+            if j.meta["step"] == "investigate" and p.unread():
+                sid, src, rel, claim, _ = p.unread()[0]
+                task = (f"Private note to yourself (nobody sees it). You're looking into: {p.question} Earlier notes: "
+                        f"{'; '.join(c[3] for c in p.claims)[:300] or 'none'}. You now read ({src}): {claim!r}. "
+                        "In one sentence: what does this add, and how much do you trust it?")
+            else:
+                claims = "; ".join(f"{c[1]} ({c[2]:.1f}): {c[3]}" for c in p.claims)[:600]
+                task = (f"Private note to yourself (nobody sees it). Question: {p.question} What you read: {claims}. "
+                        "In one or two sentences, what do you now think? Say so if the sources disagree, if there's no "
+                        "good answer, or if you were wrong before.")
+        elif j.kind == "commitment":
+            th = j.decision.opp.ref
+            p = self.pursuits.items.get(th.pursuit)
+            k = p.knowledge if p else None
+            found = ("; ".join(k["best"]) if k and k["stance"] != 0 else "") if k else ""
+            task = (f"You told {th.user} you'd look into: {th.text!r}. " +
+                    (f"What you found: {found}. Tell them briefly, casually." if found else
+                     "You couldn't find a good answer. Say so honestly in one short line."))
         elif j.kind == "reflect":
             raw = [m for rm2 in self.rooms.values() for m in rm2.intake.archive
                    if m.kind == "msg" and j.topic in keywords(m.text) and now - m.t < 86400][-12:]
@@ -622,6 +770,46 @@ class Resident:
             task = "SKIP"
         return [{"role": "system", "content": persona}, {"role": "user", "content": task + "\nYour message:"}]
 
+    def _pursuit_step(self, j: Job, now, text):
+        """One work session on a pursuit: investigate a source, or conclude (evaluate -> reflect -> retain)."""
+        p = self.pursuits.items[j.meta["pursuit"]]
+        if p.status != "active":
+            return
+        note = text if text and text.upper() != "SKIP" and not BOILERPLATE.search(text) else ""
+        if j.meta["step"] == "investigate" and p.unread():
+            src = self.pursuits.investigate(p, now)
+            p.notes.append((now, "investigate", note))
+            self.diary.append((now, "read", f"{p.topic}: {src[1]} ({src[2]:.1f}) says {src[3][:70]}"))
+            return
+        k = self.pursuits.conclude(p, now)
+        p.notes.append((now, "conclude", note))
+        self.diary.append((now, "concluded", f"{p.topic}: {k['outcome']} (confidence {k['confidence']}, "
+                                             f"{'sources disagree' if k['contradictions'] else 'sources agree'})"))
+        if p.topic in self.identity.opinions and k["outcome"] == "revised":
+            self.identity.opinions[p.topic]["revised_from"] = self.identity.opinions[p.topic]["text"]
+            self.identity.opinions[p.topic]["text"] = note or "; ".join(k["best"])
+        # only knowledge that is solid and not already the group's own view becomes something to share
+        group_said = " ".join(m.text.lower() for rm in self.rooms.values() for m in rm.intake.archive[-400:])
+        novel = not all(any(w in group_said for w in keywords(b)[:3]) for b in k["best"])
+        if p.commitment:
+            return            # the commitment thread carries it back to the person who asked
+        if k["confidence"] >= 0.65 and k["stance"] != 0 and novel:
+            it = self.intent.add(p.topic, note or k["best"][0], f"knowledge:{p.id}", self._people_on(p.topic, now)
+                                 or self._people_on_alias(p.topic, now), now)
+            it.aliases = [a for a, b in __import__("sharedchat.day", fromlist=["TOPIC_ALIASES"]).TOPIC_ALIASES.items()
+                          if b == p.topic]
+            self.diary.append((now, "intention", f"might mention {p.topic} if a moment comes"))
+        else:
+            self.diary.append((now, "kept_to_itself", f"{p.topic}: nothing worth sharing"))
+
+    def _people_on_alias(self, topic, now):
+        from .day import TOPIC_ALIASES
+        out = []
+        for a, b in TOPIC_ALIASES.items():
+            if b == topic:
+                out += self._people_on(a, now)
+        return list(dict.fromkeys(out))
+
     def _complete(self, j: Job, now):
         out = j.meta["out"]
         text = (out["text"] or "").strip().strip('"').strip()
@@ -631,18 +819,22 @@ class Resident:
             if text and text.upper() != "SKIP" and not BOILERPLATE.search(text):
                 self.identity.opinions[j.topic] = {"text": text[:300], "t": now, "shared": False}
                 self.identity.interests[j.topic] += 2
-                it = self.intent.add(j.topic, text[:300], "reflection", self._people_on(j.topic, now), now)
                 self.diary.append((now, "reflection", f"{j.topic}: {text[:100]}"))
+                # an opinion on a topic it can read about becomes an ongoing pursuit (a question to look into)
+                st = source_topic([j.topic])
+                if st and not any(p.topic == st for p in self.pursuits.items.values()):
+                    refs = [m.eid for rm2 in self.rooms.values() for m in rm2.intake.archive
+                            if m.kind == "msg" and j.topic in keywords(m.text) and now - m.t < DAY][-5:]
+                    lean = -1 if re.search(r"\b(not|overrated|doubt|myth|isn't|don't)\b", text, re.I) else 1
+                    p = self.pursuits.start(st, f"people kept talking about {j.topic}; I thought: {text[:80]}", refs,
+                                            now, hypothesis=lean)
+                    self.diary.append((now, "pursuit_started", f"{p.topic}: {p.question}"))
             self._log(j, now, "reflected", text)
             return
-        if j.kind == "research":
+        if j.kind == "pursue":
             self._eas_done(j, now)
-            if text and text.upper() != "SKIP" and not BOILERPLATE.search(text):
-                sid = j.meta["snippet"][0]
-                self.intent.add(j.topic, text[:300], f"research:{sid}", self._people_on(j.topic, now), now)
-                self.identity.interests[j.topic] += 1
-                self.diary.append((now, "research", f"{j.topic} [{sid}]: {text[:100]}"))
-            self._log(j, now, "researched", text)
+            self._pursuit_step(j, now, text)
+            self._log(j, now, "pursued", text)
             return
         if not text or text.upper().startswith("SKIP"):
             self._eas_done(j, now, cancelled=True, reason="model_skipped")
@@ -670,8 +862,25 @@ class Resident:
         for ev in rm.intake.push(m):
             self._handle(rm, ev)
         rm.obs.record_ai(now, text, d.action if d else j.kind, d.opp.target if d and d.opp else None, pid)
+        if j.kind == "answer" and COMMIT.search(text) and d and d.opp and d.opp.target:
+            q = next((q for q in rm.obs.questions if q.eid == d.opp.target), None)
+            if q:
+                th = self.threads.commit(q.user, j.room, q.eid, q.text, now)
+                p = self.pursuits.start(source_topic(q.kw) or (max(q.kw, key=len) if q.kw else "question"),
+                                        f"I told {q.user} I'd look into it", [q.eid], now, question=q.text,
+                                        commitment=th.id)
+                th.pursuit = p.id
+                self.diary.append((now, "commitment", f"promised {q.user}: {q.text[:60]}"))
+        if j.kind in ("contribute", "clarify", "share", "callback") or (d and d.opp and d.opp.kind == "summary_point"):
+            who = []
+            if d and d.opp and d.opp.ref is not None:
+                who = [d.opp.ref.user] if hasattr(d.opp.ref, "user") else list(getattr(d.opp.ref, "fans", []) or [])
+            self.unprompted_out.append([now, j.room, who, pid, False])
         if d and d.opp and d.opp.ref is not None:
             ref = d.opp.ref
+            if j.kind == "commitment":
+                self.threads.close(ref, now)
+                self.diary.append((now, "commitment_kept", f"got back to {ref.user} about: {ref.text[:60]}"))
             if j.kind == "callback":
                 self.threads.close(ref, now)
                 self.diary.append((now, "callback", f"asked {ref.user} about: {ref.text[:60]}"))
@@ -686,7 +895,7 @@ class Resident:
         self.log.append({"t": now, "queued_t": j.t, "room": j.room, "kind": j.kind, "prio": j.prio, "outcome": outcome,
                          "text": text, "id": pid, "target": d.opp.target if d and d.opp else None,
                          "opp": d.opp.kind if d and d.opp else None, "p": round(d.p, 3) if d else None,
-                         "user": j.target_user, "topic": j.topic,
+                         "user": j.target_user, "topic": j.topic, "held": bool(j.meta.get("held")), "mem": j.meta.get("mem"),
                          "gpu_s": round(j.meta.get("out", {}).get("gpu_s", 0), 3)})
 
     # ------------------------------------------------------------ persistence

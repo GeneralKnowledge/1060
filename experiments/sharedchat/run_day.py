@@ -27,7 +27,7 @@ def run(args, community, seed):
     if args.eas:
         from sharedchat import eas_bridge
         eas_bridge.attach(res, args.eas)
-    d = sim.run(ev, res, ad, seed=seed)
+    d = sim.run(ev, res, ad, seed=seed, until=args.days * 86400)
     return res, d, w, ad, gov
 
 

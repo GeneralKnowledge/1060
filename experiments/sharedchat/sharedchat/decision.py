@@ -29,9 +29,9 @@ BASE_P = {
     "ordinary": 0.03,
 }
 DIRECT = {"direct_question", "summary_request"}
-BASE_P.update({"callback": 0.35, "relevance": 0.25, "person": 0.15, "lull": 0.05})   # the day's opportunities (DAY.md)
+BASE_P.update({"commitment": 0.85, "callback": 0.35, "relevance": 0.25, "person": 0.15, "lull": 0.05})   # the day's opportunities (DAY.md)
 UNPROMPTED_QUIET = ("ordinary", "interesting", "summary_point", "person", "lull")
-ACTION = {"callback": "callback", "relevance": "share", "person": "share", "lull": "share",
+ACTION = {"commitment": "commitment", "callback": "callback", "relevance": "share", "person": "share", "lull": "share",
           "direct_question": "answer", "summary_request": "summarise", "stuck": "answer", "unanswered_group": "answer",
           "interesting": "contribute", "summary_point": "summarise", "ordinary": "contribute", "confusion": "clarify"}
 BASE_P["confusion"] = 0.30
@@ -59,7 +59,7 @@ class Decision:
 
     @property
     def speaks(self):
-        return self.action in ("answer", "contribute", "summarise", "clarify", "callback", "share")
+        return self.action in ("answer", "contribute", "summarise", "clarify", "callback", "share", "commitment")
 
 
 @dataclass
@@ -91,6 +91,7 @@ class DecisionEngine:
         self.extra = None      # callable(now, paused) -> [Opportunity]: the resident's day (callbacks, intentions)
         self.mood = None       # callable(now) -> quiet|banter|focused|conflict|vulnerable
         self.present = None    # callable(now) -> set of people around (anyone at all, server-wide)
+        self.factor = None     # callable(op, now) -> (multiplier, blocking reason or None): sleep, availability, receptivity
 
     # ------------------------------------------------------------ Stage A
     def opportunities(self, now: float, paused: bool) -> list[Opportunity]:
@@ -145,6 +146,11 @@ class DecisionEngine:
             return 0.0, f, "no_pause"
         if not direct and self.present is not None and not self.present(now):
             return 0.0, f, "nobody_here"
+        if self.factor:
+            mult, why = self.factor(op, now)
+            if why:
+                return 0.0, f, why
+            f["social"] = mult
         mood = self.mood(now) if self.mood else None
         if not direct and mood == "conflict":
             return 0.0, f, "conflict"
@@ -160,14 +166,15 @@ class DecisionEngine:
         burst = o.rate >= pol.burst_rate
         f["burst"] = (0.5 if direct else 0.03) if burst else 1.0
         share = o.ai_share()
-        f["budget"] = max(0.75 if direct else 0.0, 1.0 - share / pol.budget_share) if share else 1.0
+        f["budget"] = max(0.9 if direct else 0.0, 1.0 - share / pol.budget_share) if share else 1.0
         f["novelty"] = 1.0 - (0.0 if op.kind in ("summary_request", "summary_point")
                               else o.ai_said_recently(op.topic, now=now)) if op.topic else 1.0
         f["confidence"] = min(1.0, o.human_msgs / 8.0) if not direct else 1.0
         if op.kind == "stuck":
             q = next((q for q in o.questions if q.eid == op.target), None)
             f["pressure"] = 1.0 + 0.25 * min(2, (len(q.unsure) - 2) + q.repeats) if q else 1.0
-        p = f["base"] * pol.scale
+        # talkativeness (scale) shapes unprompted speech; it never makes it less likely to answer someone who asked
+        p = f["base"] * (max(1.0, pol.scale) if direct else pol.scale)
         for k, v in f.items():
             if k != "base":
                 p *= v

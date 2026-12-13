@@ -5,6 +5,98 @@ lives in the server rather than a chatbot with a memory database. The answer her
 including the long stretches when nobody talks to it, and how that comes out of what it has lived through rather
 than out of a personality prompt.
 
+## 0. Baseline after your review (2026-12-12 23:57Z)
+
+This document is the design baseline, with your changes. Where they differ from the sections below, these win.
+
+1. **Presence is not availability.** Each person has four states, all computed cheaply and fed to the social
+   decision engine as factors. None of them is a separate way to post.
+   - **Present:** active in the server in the last 30 minutes.
+   - **Engaged:** in a live conversation (posted in the last 3 minutes in a room where others are talking).
+   - **Available:** present, not engaged elsewhere, not in a conflict or a "someone is down" room, and the target
+     room is quiet.
+   - **Receptive:** their history with the resident's unprompted messages (engaged with vs ignored) suggests they
+     welcome it. Unknown counts as neutral.
+
+   A "person" opportunity needs the person available and receptive.
+2. **Three states**, from the learned curve:
+   - **Active:** conversation, research, reflection.
+   - **Resting:** cheap catch-up and occasional reflection. No initiative and no research.
+   - **Sleeping:** no research, reflection or social initiative. Only monitoring.
+
+   Direct mentions while it sleeps are **held**. When it wakes it reassesses each one and answers it if it is still
+   open and still relevant (not answered by someone else, ≤ 12 h old). Urgent policy comes later. The curve needs
+   **14 days** of data; until then it uses fixed hours (active 08–23, resting 23–02, sleeping 02–08).
+3. **Thread lifecycle.** A thread holds:
+   - the person and channel;
+   - the evidence episode;
+   - the topic and expected follow-up;
+   - an expiry;
+   - sensitivity and scope (a thread learned in a channel is only followed up there or in a shared room, never in
+     a DM);
+   - the last interaction;
+   - a status: `open → followed_up | resolved | expired | withdrawn`. It is resolved when the person brings the
+     result up themselves, and withdrawn when they say never mind or the subject turns out to be sensitive.
+
+   There are two kinds:
+   - **plan**: someone's own plan. A gentle follow-up when they're available, at most one a day per person,
+     optional.
+   - **commitment**: something the resident promised ("I'll look that up"). This is an obligation. It starts a
+     research pursuit on the question, and it returns with the result, or honestly with "couldn't find a good
+     answer". It has a higher chance of speaking and isn't subject to the daily callback cap.
+4. **Research produces knowledge.** Each **ongoing pursuit** has:
+   - a reason (episodes);
+   - a question;
+   - what it has found (attributed claims with source reliability);
+   - what is unresolved;
+   - its next step;
+   - a stopping condition;
+   - a status: active, concluded, abandoned.
+
+   Each work session is one step: **investigate** (read a source, record the claim), **evaluate** (contradictions,
+   reliability), **reflect** (update a belief and its confidence, revise an earlier opinion if the evidence says
+   so), and **retain** (knowledge with provenance). A step can end with "no satisfactory answer". Only knowledge
+   that is new to the group and held with enough confidence can become an intention to share. Many pursuits end
+   with nothing to share.
+
+   It **abandons** a pursuit when interest fades: the community stopped mentioning the topic and its own interest
+   decayed. A pursuit spreads over days, not one session.
+5. **No reply-chasing.** Initiatives are measured on six things:
+   - relevance;
+   - timing (in a pause, not in an exchange, conflict or vulnerable room);
+   - grounding;
+   - interruption;
+   - repetition;
+   - continuity produced (followed-up threads, delivered commitments, pursuits carried forward).
+
+   **Respecting silence** is measured as no second unprompted post in the same room within 2 h after an ignored
+   one. Being ignored lowers *how often it speaks unprompted*, per room and per person, within bounds. It never
+   lowers its interests or pursuits, and it never changes its tone.
+
+**Build order:**
+
+| Step | What |
+|---|---|
+| D1 | Presence states, the activity curve and the three states, room mood |
+| D2 | Threads with lifecycle and grounding |
+| D3 | Interests, pursuits and intentions |
+| D4 | Initiative opportunities through the social engine |
+| D5 | Offline research and knowledge formation |
+| D6 | Day reports, divergence and behavioural evaluation |
+| D7 | Self Model integration |
+| D8 | Controlled Bonsai-9B Discord run (not started until you say) |
+
+**Four tests:**
+- **Empty week:** 7 days with nobody talking to it, run two ways (the community chats among itself, and a silent
+  server).
+- **Two communities:** the same seed in two different communities.
+- **Ignored resident:** nobody ever engages with its unprompted posts.
+- **Returning friend:** someone comes back after 3+ weeks away. It gives one warm welcome-back with at most one
+  remembered thing, and no list.
+
+Status 2026-12-13: D1-D5 are in the simulator and all four tests pass (`run_tests4.py`, 25/25 checks, fake
+speaker); results in README. D6 has the day report and divergence. D7 (Self Model) and D8 (9B on Discord) not started.
+
 ## 1. The four layers and the social rules
 
 | Layer | Owns | Thread / code |

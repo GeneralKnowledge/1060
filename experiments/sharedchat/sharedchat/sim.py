@@ -16,7 +16,14 @@ from .platform import PEvent
 from .resident import Resident
 
 
-def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, follow_room_p=0.7, step=2):
+UNPROMPTED = ("contribute", "clarify", "share", "callback")
+REPLIES = ["ha, true", "oh interesting", "wait really?", "lol fair", "huh, didn't know that", "nice"]
+
+
+def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, follow_room_p=0.7, step=2,
+        engage_p=0.35, until=None):
+    """react_p: chance the asker thanks it for an answer. engage_p: chance someone replies to an unprompted post
+    (0 for the ignored-resident test). Both are scripted reactions, not evidence."""
     rng = random.Random(seed + 7)
     heap = [(e.t, i, e) for i, e in enumerate(events)]
     heapq.heapify(heap)
@@ -24,7 +31,7 @@ def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, f
     seen_log = 0
     scene_room = {}
     delivered = []
-    end = max(e.t for e in events) + 3600
+    end = max(max(e.t for e in events) + 3600, until or 0)   # until: keep living through silent days at the end
     t = 0
     while t <= end:
         while heap and heap[0][0] <= t:
@@ -53,6 +60,14 @@ def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, f
                     ev = PEvent("sim", entry["room"], f"r{n_extra}", t + rng.uniform(8, 25), asker, "msg",
                                 rng.choice(["thanks @ai", "oh nice, thanks @ai", "ty @ai that helps"]),
                                 entry["id"], {"reaction_to_ai": True})
+                    heapq.heappush(heap, (ev.t, n_extra, ev))
+            if entry["outcome"] == "posted" and entry["kind"] in UNPROMPTED and rng.random() < engage_p:
+                recent = [d.user for d in delivered[-30:] if d.room == entry["room"] and t - d.t < 1800
+                          and d.kind == "msg" and d.user != "ai"]
+                if recent:
+                    n_extra += 1
+                    ev = PEvent("sim", entry["room"], f"r{n_extra}", t + rng.uniform(40, 240), rng.choice(recent), "msg",
+                                rng.choice(REPLIES), entry["id"], {"reaction_to_ai": True})
                     heapq.heappush(heap, (ev.t, n_extra, ev))
         seen_log = len(resident.log)
         # skip ahead through dead time (nothing pending, no room live in the last 15 min)

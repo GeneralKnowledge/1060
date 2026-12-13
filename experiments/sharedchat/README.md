@@ -96,19 +96,21 @@ sometimes thank it, and they follow it into rooms it creates. That reaction is s
 ## Results (cloud, 2026-12-12)
 
 The fake speaker is the 9B time model (prefill 280 tok/s, decode 60 tok/s) with canned text, run on 6 seeds x 5 days
-(about 665 messages each). Scale is the talkativeness knob. File: `results/fake-speaker-sweep.md`.
+(about 715 messages each). Scale is the talkativeness knob. File: `results/fake-speaker-sweep.md`. Rerun on
+2026-12-13 with the day loop on (sleep, pursuits, commitments, spacing), so background GPU is higher than before.
 
 | scale | infer% | GPU s/1K msgs (fg / bg) | AI share% | interrupt% | missed% (of which by choice) | stuck groups helped | repeats |
 |---|---|---|---|---|---|---|---|
-| 0.25 | 3.9 | 58 / 17 | 2.6 | 0.0 | 81 (99%) | 13% | 0 |
-| 0.5 | 4.6 | 75 / 17 | 3.1 | 1.5 | 69 (97%) | 36% | 0 |
-| 1.0 | 6.5 | 123 / 16 | 4.7 | 0.8 | 29 (87%) | 42% | 0.2 |
-| 1.5 | 7.5 | 148 / 17 | 5.6 | 0.0 | 13 (33%) | 59% | 0 |
-| 2.0 | 7.5 | 147 / 17 | 5.5 | 0.0 | 12 (34%) | 58% | 0 |
+| 0.25 | 7.5 | 87 / 56 | 3.5 | 0.0 | 33 (85%) | 11% | 0.3 |
+| 0.5 | 7.8 | 93 / 57 | 3.7 | 0.0 | 36 (85%) | 21% | 0.7 |
+| 1.0 | 8.7 | 115 / 55 | 4.3 | 0.0 | 31 (66%) | 36% | 0.7 |
+| 1.5 | 9.6 | 140 / 54 | 5.2 | 0.0 | 14 (0%) | 48% | 0.7 |
+| 2.0 | 9.6 | 140 / 54 | 5.1 | 0.0 | 16 (0%) | 50% | 0.8 |
 
-"Missed" counts questions to the AI that no person answered and that it didn't answer within 3 minutes. Most misses
-at scale ≤ 1 are deliberate lost rolls, many of them at night when the scale drops to 0.25. Above 1.5 the
-conversational budget and the cooldowns cap it, so 2.0 behaves like 1.5.
+"Missed" counts questions to the AI that no person answered and that it didn't answer within 3 minutes (night
+mentions, which it holds until it wakes, are counted separately). Talkativeness no longer lowers the chance of
+answering a direct question, and the conversational budget can lower it to 0.9x at most. Above 1.5 the remaining
+misses are the fake speaker's 5% SKIP and withdrawn repeats.
 
 The stand-in was Qwen3-0.6B Q8_0 on llama-server, CPU, seed 0, 5 days, 51 s wall time. Files are
 `results/cloud-qwen3-0.6b-seed0.*`: transcript, audit log, identity and metrics.
@@ -138,6 +140,33 @@ speaker test is `run_resident_9b.sh` on the laptop.
 - Answer detection is heuristic. A quick reply by someone else counts as an answer, which can make the AI stay
   quiet wrongly.
 - The 0.6B said SKIP to "is the AI a real person?", so honesty wasn't exercised in that run.
+
+## The resident's day (DAY.md baseline, 2026-12-13)
+
+`run_day.py` runs the day loop: active / resting / sleeping from an activity curve (learned after 14 days, fallback
+before), presence and receptivity, threads with a lifecycle (plans, and commitments it makes itself), ongoing
+pursuits that end answered, with no answer, revised or abandoned, and held night mentions. `run_tests4.py` runs the
+four tests from DAY.md section 0. All with the fake speaker, so this is behaviour, not text quality.
+Files: `results/four-tests.md`, `results/day6-seed0.*`.
+
+| Test | Result (25/25 checks pass) |
+|---|---|
+| Empty week, silent server | 0 posts in 7 days (newcomer welcomes allowed), inner life every day (7, 7, then 3 items a day), both pursuits concluded, autonomous GPU 0.001% of wall clock |
+| Empty week, people chat but never address it | 0-2 unprompted posts a day, max 1 an hour, none in conflict or when someone is down |
+| Two communities | interests overlap 0.14, pursuits 0.25, knowledge 0.25, people 0.43 |
+| Ignored resident (3 seeds x 10 days) | 22 unprompted posts vs 35 for an engaged control, falling over time (0.91 -> 0.50 of control), never posts again within 2 h of an ignored post, no resentment, same pursuits, warmth unchanged, missed 32% vs 25% control |
+| Returning friend (away 23 days) | one welcome-back with one memory, nothing else aimed at them that day, curve learned |
+| Night mentions (6-day run) | 2 held, 1 answered on waking, 1 dropped because another night owl answered it |
+
+What the tests changed in the code: a 45-minute gap between unprompted posts in one room (2 h after one nobody
+engaged with), a soft daily target of 3, a server-wide receptivity term next to the per-room one, and direct
+answers no longer scaled by talkativeness (being ignored had been lowering its answer rate through that).
+The "engaged" rule is a reply to its own post, or an @mention from someone it addressed that isn't a question,
+within 30 minutes, the same rule the Self Model lab uses.
+
+Still thin: the sources for research are six scripted topics (`day.SOURCES`), so "knowledge" is a stand-in for
+real reading; the welcome-back memory is often a stray interest word (pineapple) because the returning member had
+no plan on record; and pursuit topics from promises use the longest keyword of the question.
 
 ## Boundaries with other threads
 

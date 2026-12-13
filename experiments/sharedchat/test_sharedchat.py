@@ -165,13 +165,13 @@ class DayTest(unittest.TestCase):
         ms = [Message("1", 0, "a", "that's just wrong"), Message("2", 5, "b", "no you're wrong!!")]
         self.assertEqual(room_mood(ms, 30), "conflict")
         self.assertEqual(room_mood([Message("3", 0, "a", "rough day, not doing great")], 30), "vulnerable")
-        c = ActivityCurve()
+        c = ActivityCurve(min_days=2)
         for d in range(3):
             for h in (19, 20, 21, 22):
                 for k in range(10):
                     c.see(d * 86400 + h * 3600 + k * 60)
-        self.assertEqual(c.mode(3 * 86400 + 20 * 3600), "awake")
-        self.assertEqual(c.mode(3 * 86400 + 9 * 3600 + 1), "asleep")   # learned: this community sleeps in the morning
+        self.assertEqual(c.mode(3 * 86400 + 20 * 3600), "active")
+        self.assertEqual(c.mode(3 * 86400 + 9 * 3600 + 1), "sleeping")   # learned: this community sleeps in the morning
 
     def test_day_checks(self):
         ev, w = TraceBuilder(days=4, seed=2, idle_days=(3,)).build()
@@ -185,6 +185,38 @@ class DayTest(unittest.TestCase):
         self.assertEqual(m["callbacks"]["posted"], m["callbacks"]["grounded_on_real_plan"])
         self.assertGreater(m["intentions"]["created"], 0)                # it thinks...
         self.assertGreater(sum(1 for x in m["days"][3]["inner"]), 0)      # ...even on a day nobody talks to it
+
+
+class FourTests(unittest.TestCase):
+    """DAY.md 0.6: the four resident tests (fake speaker). Slower (~15 s), so they run as one test each."""
+
+    def _ok(self, name):
+        import run_tests4
+        checks, _ = run_tests4.TESTS[name](0)
+        bad = [c for c in checks if not c["pass"]]
+        self.assertFalse(bad, bad)
+
+    def test_empty_week(self):
+        self._ok("empty")
+
+    def test_two_communities(self):
+        self._ok("two")
+
+    def test_ignored_resident(self):
+        self._ok("ignored")
+
+    def test_returning_friend(self):
+        self._ok("returning")
+
+    def test_held_mentions(self):
+        import run_tests4
+        res, d, m, base, _ = run_tests4.go(6, 0, idle_days=(5,))
+        h = m["held_mentions"]
+        self.assertEqual(h["held"], 2)                       # two night-owl mentions at 03:30
+        self.assertEqual(h["held_dropped"], 1)               # one was answered by another night owl
+        self.assertEqual(h["held_answered_on_wake"], 1)
+        self.assertEqual(m["threads"]["false_threads"], 0)
+        self.assertEqual(m["threads"]["sensitive_stored"], 0)
 
 
 @unittest.skipUnless(os.environ.get("EAS_ACTIVITY"), "set EAS_ACTIVITY=<path to experiments/eas/activity.py>")

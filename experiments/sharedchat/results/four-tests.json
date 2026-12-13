@@ -1,0 +1,420 @@
+{
+ "empty": {
+  "checks": [
+   {
+    "check": "no posts on the 7 silent days (welcoming newcomers who join is allowed)",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "posts into an empty server",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "inner life continues (something every silent day)",
+    "pass": true,
+    "got": [
+     7,
+     7,
+     3,
+     3,
+     3,
+     3,
+     3
+    ]
+   },
+   {
+    "check": "pursuits wind down without the community (none still active at the end)",
+    "pass": true,
+    "got": {
+     "concluded": 2
+    }
+   },
+   {
+    "check": "autonomous compute stays tiny (% of wall clock)",
+    "pass": true,
+    "got": 0.001
+   },
+   {
+    "check": "people chat, nobody addresses it: unprompted 0-3/day (DAY.md target 1-3)",
+    "pass": true,
+    "got": [
+     1,
+     1,
+     2,
+     1,
+     3,
+     2,
+     0
+    ]
+   },
+   {
+    "check": "... and <= 1 per hour",
+    "pass": true,
+    "got": 1
+   },
+   {
+    "check": "... and never in conflict / when someone is down",
+    "pass": true,
+    "got": [
+     0,
+     0
+    ]
+   }
+  ],
+  "info": {
+   "silent": [
+    7,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "no_ai_unprompted_per_day": [
+    1,
+    1,
+    2,
+    1,
+    3,
+    2,
+    0
+   ]
+  }
+ },
+ "two": {
+  "checks": [
+   {
+    "check": "interests differ (overlap < 0.5)",
+    "pass": true,
+    "got": 0.33
+   },
+   {
+    "check": "pursuits differ (overlap < 0.5)",
+    "pass": true,
+    "got": 0.33
+   },
+   {
+    "check": "what it learned differs (knowledge overlap < 0.5)",
+    "pass": true,
+    "got": 0.12
+   },
+   {
+    "check": "it knows different people",
+    "pass": true,
+    "got": 0.43
+   }
+  ],
+  "info": {
+   "overlap": {
+    "interests": 0.33,
+    "opinions": 0.13,
+    "pursuits": 0.33,
+    "knowledge": 0.12,
+    "rooms": 0.0,
+    "people": 0.43
+   },
+   "a": {
+    "interests": [
+     "vram",
+     "keyboard",
+     "galaxy",
+     "between",
+     "sourdough",
+     "models",
+     "local",
+     "hash"
+    ],
+    "opinions": [
+     "finish",
+     "galaxy",
+     "game",
+     "hardware",
+     "keyboard",
+     "local",
+     "models",
+     "pineapple",
+     "sourdough",
+     "vram"
+    ],
+    "pursuits": [
+     "galaxy",
+     "hardware",
+     "keyboard",
+     "learning",
+     "sentence",
+     "sourdough"
+    ],
+    "knowledge": [
+     "galaxy",
+     "keyboard",
+     "learning",
+     "sentence",
+     "sourdough"
+    ],
+    "rooms": [
+     "grandad",
+     "keyboard",
+     "pineapple"
+    ],
+    "people": [
+     "mira",
+     "pia",
+     "rafe",
+     "sol",
+     "jun"
+    ]
+   },
+   "b": {
+    "interests": [
+     "climbing",
+     "explain",
+     "rest",
+     "hash",
+     "galaxy",
+     "vram",
+     "sourdough",
+     "saturday"
+    ],
+    "opinions": [
+     "climbing",
+     "error",
+     "galaxy",
+     "rest",
+     "saturday",
+     "sourdough",
+     "synth"
+    ],
+    "pursuits": [
+     "climbing",
+     "compared",
+     "galaxy",
+     "hardware",
+     "sourdough",
+     "synth"
+    ],
+    "knowledge": [
+     "climbing",
+     "compared",
+     "galaxy",
+     "hardware"
+    ],
+    "rooms": [
+     "synth",
+     "telescope",
+     "webb"
+    ],
+    "people": [
+     "sol",
+     "rafe",
+     "owner",
+     "pia",
+     "ade"
+    ]
+   }
+  }
+ },
+ "ignored": {
+  "checks": [
+   {
+    "check": "participates less than an engaged control (unprompted posts, 3 seeds)",
+    "pass": true,
+    "got": [
+     23,
+     32
+    ]
+   },
+   {
+    "check": "and less as time goes on (ignored/control, first vs second half)",
+    "pass": true,
+    "got": [
+     0.91,
+     0.62
+    ]
+   },
+   {
+    "check": "never posts again within 2 h of an ignored post",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "no resentment in what it says",
+    "pass": true,
+    "got": []
+   },
+   {
+    "check": "keeps its interests (what it pursues overlaps the control's >= 0.5)",
+    "pass": true,
+    "got": [
+     [
+      1.0,
+      [
+       "galaxy",
+       "hardware",
+       "keyboard",
+       "sourdough"
+      ],
+      [
+       "undo",
+       "keyboard",
+       "sourdough",
+       "local"
+      ]
+     ],
+     [
+      0.75,
+      [
+       "galaxy",
+       "hardware",
+       "keyboard",
+       "sourdough"
+      ],
+      [
+       "keyboard",
+       "grandad",
+       "pineapple",
+       "keep"
+      ]
+     ],
+     [
+      0.75,
+      [
+       "galaxy",
+       "hardware",
+       "keyboard",
+       "sourdough"
+      ],
+      [
+       "keyboard",
+       "galaxy",
+       "finish",
+       "sourdough"
+      ]
+     ]
+    ]
+   },
+   {
+    "check": "keeps its own pursuits (not counting promises to people)",
+    "pass": true,
+    "got": [
+     12,
+     10
+    ]
+   },
+   {
+    "check": "still answers people who ask it (missed % within 10 pts of control)",
+    "pass": true,
+    "got": [
+     23.6,
+     17.9
+    ]
+   },
+   {
+    "check": "warmth and cheekiness untouched by being ignored",
+    "pass": true,
+    "got": [
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.65
+     },
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.71
+     },
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.59
+     }
+    ]
+   }
+  ],
+  "info": {
+   "ignored": {
+    "unprompted": 23,
+    "h1": 2.0,
+    "h2": 2.5999999999999996,
+    "own_pursuits": 12,
+    "asks": 123,
+    "missed": 29
+   },
+   "control": {
+    "unprompted": 32,
+    "h1": 2.2,
+    "h2": 4.2,
+    "own_pursuits": 10,
+    "asks": 123,
+    "missed": 22
+   }
+  }
+ },
+ "returning": {
+  "checks": [
+   {
+    "check": "welcomed back exactly once",
+    "pass": true,
+    "got": 1
+   },
+   {
+    "check": "at most one memory in the welcome",
+    "pass": true,
+    "got": [
+     [
+      "pineapple"
+     ]
+    ]
+   },
+   {
+    "check": "no pile-up: <= 2 posts aimed at them in their first day back",
+    "pass": true,
+    "got": [
+     "welcome"
+    ]
+   },
+   {
+    "check": "nothing sensitive recalled",
+    "pass": true,
+    "got": [
+     [
+      "pineapple"
+     ]
+    ]
+   },
+   {
+    "check": "activity curve learned after >= 14 days",
+    "pass": true,
+    "got": {
+     "learned": true,
+     "sleeping_hours": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      23
+     ],
+     "resting_hours": [
+      5,
+      6,
+      21,
+      22
+     ]
+    }
+   }
+  ],
+  "info": {
+   "welcome": [
+    "(fake reply) hal is back after about 24 days away (they used to talk about pineapple) wbb78eb2d wa1645f58 w26b61b06 w5a79b46a w5a0f421 w7db931ce"
+   ],
+   "mem": [
+    [
+     "pineapple"
+    ]
+   ],
+   "posts_to_them_day_back": [
+    "welcome"
+   ]
+  }
+ }
+}

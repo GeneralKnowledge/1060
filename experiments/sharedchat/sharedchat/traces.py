@@ -122,12 +122,15 @@ MEMBERS = {
 
 
 class TraceBuilder:
-    def __init__(self, days=5, seed=0, intensity=1.0, community="a", idle_days=()):
+    def __init__(self, days=5, seed=0, intensity=1.0, community="a", idle_days=(), away=None, no_ai_days=(),
+                 silent_days=()):
         """community 'a' argues about keyboards and local AI hardware; 'b' about climbing and synths (the
         divergence test). idle_days: days with only a short evening chat, nobody talking to the resident."""
         self.rng = random.Random(seed)
         self.days, self.intensity = days, intensity
         self.community, self.idle_days = community, set(idle_days)
+        self.away = away if away is not None else {"hal": (1, 4)}   # user -> (first day away, day back)
+        self.no_ai_days, self.silent_days = set(no_ai_days), set(silent_days)
         self.plans_due = []
         self.events: list[PEvent] = []
         self.n = 0
@@ -140,8 +143,9 @@ class TraceBuilder:
 
     def present(self, day):
         ppl = MEMBERS["founders"] + MEMBERS["regulars"] + MEMBERS["owner"]
-        if day == 0 or day >= 4:
-            ppl += MEMBERS["away"]
+        for u, (a, b) in self.away.items():
+            if not (a <= day < b):
+                ppl = ppl + [u]
         if day >= 1:
             ppl += MEMBERS["newcomers"]
         return ppl
@@ -280,10 +284,21 @@ class TraceBuilder:
                 for i, u in enumerate(MEMBERS["newcomers"]):
                     self.add(base + 3600 * (11 + 3 * i), "general", u, "", kind="join", newcomer=True)
             plan = []
+            if day in self.silent_days:   # a silent server: nobody says anything
+                continue
             if day in self.idle_days:     # nobody talks to it: one short evening chat between two people
                 t = base + 20 * 3600 + r.uniform(0, 1800)
                 self.scene("dyad", t, "general", ppl)
                 continue
+            if day in (2, 4) and day not in self.no_ai_days:   # a night owl asks it something at 03:30
+                u = r.choice(ppl)
+                e = self.add(base + 3.5 * 3600, "general", u, self.pick('ask', ASK_AI), ask_ai=True,
+                             human_answers=day == 4, night=True, scene="night")
+                if day == 4:   # ... and on day 4 another night owl answers before it wakes
+                    v = r.choice([x for x in ppl if x != u])
+                    q_ans = "pretty sure it's in the pinned post, scroll up"
+                    self.add(base + 3.5 * 3600 + 90, "general", v, q_ans, reply_to=e.eid, answers=e.eid,
+                             scene="night")
             due, self.plans_due = self.plans_due, []
             n_sessions = {0: 6, 1: 6, 2: 2, 3: 4, 4: 5}.get(day % 5, 4)
             n_sessions = max(1, round(n_sessions * self.intensity))
@@ -312,6 +327,9 @@ class TraceBuilder:
                     scenes.insert(1, "vulnerable")
                 if s == 0:
                     scenes.append("dup_delivery")
+                if day in self.no_ai_days:   # the community chats among itself; nobody addresses the resident
+                    scenes = [x for x in scenes if x not in ("ask_ai", "ask_ai_human", "what_are_you", "summary",
+                                                             "told_off")] + ["dyad"]
                 plan.append(scenes)
             # sessions between 09:00 and 23:30, spread out with quiet gaps
             starts = sorted(r.uniform(9 * 3600, 22.5 * 3600) for _ in plan)
@@ -330,8 +348,9 @@ class TraceBuilder:
                     rm = "questions" if sc in ("stuck", "ask_ai") and r.random() < 0.4 else room
                     t = self.scene(sc, t, rm, ppl)
                 last_end = t
-            if day == 4:   # the returning member
-                self.add(base + 15 * 3600, "general", "hal", "hey all, I'm back from the trip, what's new?",
-                         returning=True)
+            for u, (a, b) in self.away.items():   # the returning member
+                if day == b:
+                    self.add(base + 8.8 * 3600, "general", u, "hey all, I'm back from the trip, what's new?",
+                             returning=True)
         self.events.sort(key=lambda e: e.t)
         return self.events, self.windows

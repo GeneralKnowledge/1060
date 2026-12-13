@@ -80,6 +80,8 @@ class FakeSpeaker:
         task = user.split("Your task:")[-1]
         if self.rng.random() < self.skip_p:
             text, n = "SKIP", 2
+        elif "Answer it briefly" in task and self.rng.random() < 0.12:
+            text, n = "(fake reply) good question, I'll look into that and get back to you", 14
         else:
             # unique canned text (so the repeat filter tests the decisions, not the canned wording)
             text = f"(fake reply) {task.split('.')[0][:80]} " + " ".join(f"w{self.rng.getrandbits(32):x}" for _ in range(6))

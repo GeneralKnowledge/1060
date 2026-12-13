@@ -1,0 +1,295 @@
+{
+ "unprompted_posts": 4,
+ "unprompted_max_per_hour": 1,
+ "unprompted_per_day": [
+  0,
+  0,
+  1,
+  2,
+  1,
+  0
+ ],
+ "posts_into_empty_server": 0,
+ "unprompted_in_conflict": 0,
+ "unprompted_while_someone_down": 0,
+ "callbacks": {
+  "posted": 4,
+  "grounded_on_real_plan": 4,
+  "max_per_person_day": 1
+ },
+ "unprompted_rate_first_vs_second_half": [
+  0.33,
+  1.0
+ ],
+ "respecting_silence": {
+  "unprompted_tracked": 4,
+  "engaged": 1,
+  "ignored": 3,
+  "posted_again_within_2h_of_ignored": 0
+ },
+ "held_mentions": {
+  "held": 2,
+  "held_answered_on_wake": 1,
+  "held_dropped": 1
+ },
+ "commitments": {
+  "made": 2,
+  "kept": 1,
+  "open": 1,
+  "expired": 0
+ },
+ "pursuits": {
+  "started": 6,
+  "steps": 18,
+  "outcomes": {
+   "no_answer": 3,
+   "revised": 1,
+   "answered": 1,
+   "active": 1
+  },
+  "topics": [
+   "galaxy",
+   "hardware",
+   "keyboard",
+   "learning",
+   "sentence",
+   "sourdough"
+  ]
+ },
+ "knowledge": [
+  {
+   "topic": "keyboard",
+   "stance": 0,
+   "confidence": 0.52,
+   "outcome": "no_answer",
+   "contradictions": true
+  },
+  {
+   "topic": "learning",
+   "stance": 0,
+   "confidence": 0.0,
+   "outcome": "no_answer",
+   "contradictions": false
+  },
+  {
+   "topic": "galaxy",
+   "stance": -1,
+   "confidence": 0.77,
+   "outcome": "revised",
+   "contradictions": true
+  },
+  {
+   "topic": "sentence",
+   "stance": 0,
+   "confidence": 0.0,
+   "outcome": "no_answer",
+   "contradictions": false
+  },
+  {
+   "topic": "sourdough",
+   "stance": 1,
+   "confidence": 0.89,
+   "outcome": "answered",
+   "contradictions": false
+  }
+ ],
+ "threads": {
+  "plans_in_trace": 9,
+  "noticed": 9,
+  "false_threads": 0,
+  "statuses": {
+   "followed_up": 4,
+   "open": 5
+  },
+  "sensitive_in_trace": 1,
+  "sensitive_stored": 0
+ },
+ "intentions": {
+  "created": 2,
+  "shared": {},
+  "expired": 0,
+  "from_research": 0
+ },
+ "autonomous_gpu_share_of_speaker_pct": 19.8,
+ "autonomous_gpu_share_of_wall_pct": 0.005,
+ "activity_curve": {
+  "learned": false,
+  "sleeping_hours": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "resting_hours": [
+   0,
+   7,
+   8,
+   23
+  ]
+ },
+ "days": [
+  {
+   "day": 0,
+   "human_msgs": 196,
+   "posts": 4,
+   "unprompted": 0,
+   "inner": {
+    "consolidate": 1,
+    "catch_up": 1,
+    "woke": 1,
+    "thread_noticed": 2,
+    "reflection": 2,
+    "pursuit_started": 2,
+    "read": 3,
+    "reflect": 3
+   }
+  },
+  {
+   "day": 1,
+   "human_msgs": 181,
+   "posts": 10,
+   "unprompted": 0,
+   "inner": {
+    "consolidate": 1,
+    "catch_up": 1,
+    "woke": 1,
+    "read": 2,
+    "concluded": 1,
+    "kept_to_itself": 1,
+    "thread_noticed": 2,
+    "reflection": 3,
+    "pursuit_started": 2,
+    "commitment": 1,
+    "reflect": 3
+   }
+  },
+  {
+   "day": 2,
+   "human_msgs": 56,
+   "posts": 4,
+   "unprompted": 1,
+   "inner": {
+    "reflection": 1,
+    "consolidate": 1,
+    "catch_up": 1,
+    "woke": 1,
+    "concluded": 1,
+    "read": 2,
+    "commitment_kept": 1,
+    "callback": 1,
+    "thread_noticed": 1,
+    "reflect": 1
+   }
+  },
+  {
+   "day": 3,
+   "human_msgs": 143,
+   "posts": 6,
+   "unprompted": 2,
+   "inner": {
+    "consolidate": 1,
+    "catch_up": 1,
+    "woke": 1,
+    "read": 3,
+    "callback": 2,
+    "thread_noticed": 2,
+    "reflection": 2,
+    "reflect": 2
+   }
+  },
+  {
+   "day": 4,
+   "human_msgs": 139,
+   "posts": 8,
+   "unprompted": 1,
+   "inner": {
+    "consolidate": 1,
+    "catch_up": 1,
+    "held_mention_dropped": 1,
+    "woke": 1,
+    "read": 2,
+    "concluded": 1,
+    "intention": 1,
+    "thread_noticed": 2,
+    "commitment": 1,
+    "reflection": 2,
+    "callback": 1,
+    "reflect": 3
+   }
+  },
+  {
+   "day": 5,
+   "human_msgs": 7,
+   "posts": 0,
+   "unprompted": 0,
+   "inner": {
+    "consolidate": 1,
+    "catch_up": 1,
+    "woke": 1,
+    "concluded": 2,
+    "read": 1,
+    "intention": 1
+   }
+  }
+ ],
+ "interests_top": [
+  "vram",
+  "undo",
+  "keyboard",
+  "galaxy",
+  "difference",
+  "sourdough",
+  "models",
+  "local"
+ ],
+ "opinion_topics": [
+  "finish",
+  "galaxy",
+  "game",
+  "hardware",
+  "keyboard",
+  "local",
+  "models",
+  "pineapple",
+  "sourdough",
+  "vram"
+ ],
+ "room_metrics": {
+  "messages_in": 737,
+  "pct_messages_triggering_inference": 9.23,
+  "gpu_s_per_1k_messages": {
+   "foreground": 115.0,
+   "background": 66.2
+  },
+  "interruption_rate_pct": 0.0,
+  "missed_pct": 20.0,
+  "missed_why": {
+   "chose_silence": 2,
+   "model_skipped": 2
+  },
+  "repeats": {
+   "answered_after_a_person": 0,
+   "said_twice": 0
+  },
+  "speaker_outcomes": {
+   "posted": 32,
+   "reflected": 12,
+   "pursued": 18,
+   "withdrawn_target_timed_out": 1,
+   "model_skipped": 4,
+   "withdrawn_answered": 1
+  },
+  "audit": {
+   "entries": 41,
+   "chain_ok": true,
+   "refused": [
+    [
+     "limit create_room per_day=2",
+     1
+    ]
+   ]
+  }
+ }
+}

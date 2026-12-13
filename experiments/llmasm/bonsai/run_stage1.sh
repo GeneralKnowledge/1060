@@ -102,6 +102,16 @@ if has p1n; then   # P1 fix candidate (user 18:28Z): BONSAI_PF_NARROW=1, prompt 
   timeout 1200 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label q2_narrow --rounds 3 > "$OUT/narrow_ttft_q2.log" 2>&1; log "P1n TTFT exit $?"
   timeout 1500 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label q2mtp_narrow --rounds 3 > "$OUT/narrow_ttft_q2mtp.log" 2>&1; log "P1n TTFT MTP exit $?"
 fi
+if has p1p; then   # user 19:26Z: narrow default after a PTQ1_0 check: speed + ids, default vs narrow (same binary)
+  if [ -n "${P9:-}" ]; then
+    log "P1p p9 plain"; timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label p9_narrow --rounds 3 > "$OUT/narrow_ttft_p9.log" 2>&1; log "P1p p9 exit $?"
+    log "P1p p9 MTP"; timeout 1500 python3 guard_ab.py --model "$P9" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label p9mtp_narrow --rounds 3 > "$OUT/narrow_ttft_p9mtp.log" 2>&1; log "P1p p9 MTP exit $?"
+  fi
+  if [ -n "${B27:-}" ]; then
+    log "P1p 27B plain"; timeout 2400 python3 guard_ab.py --model "$B27" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label b27_narrow --rounds 2 > "$OUT/narrow_ttft_27b.log" 2>&1; log "P1p 27B exit $?"
+    [ -f "$G27" ] && ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 1024 --gen 96   # M1: 27B MTP vs plain (ctx 1536 was 3 MiB short)
+  fi
+fi
 if has p1; then
   log "P1 q2 default (per-64 prompt scales)"
   timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 --pf0 > "$OUT/p1_q2.log" 2>&1; log "P1 q2 exit $?"

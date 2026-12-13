@@ -31,3 +31,18 @@ Context, BF16 fa1: pp2048 787.3 (tg32 at depth 2048: 35.8), pp4096 708.0 (34.1),
 BF16 runs on Pascal and is no slower than F16, so **the reference is BF16**. tg128 38.2 tok/s × ~3.44 GB per token ≈ 131 GB/s ≈ 68% of the 192 GB/s peak: that gap is the room for our stage 1 and FP16-R.
 
 Gaps in this run: `llama-batched-bench` is not in the laptop build (the 1/4/8-sequence and shared-prompt `-pps` baseline is missing), and section 5 (greedy text BF16 vs F16) printed nothing.
+
+## Qwen3-1.7B stage 1: plain BF16 in our engine (626c058, laptop 17:33Z, RESULT PASS)
+
+Single agent, unmodified BF16 weights (widened to fp32 in registers), fp32 K/V, ctx 2048. Out `~/uio-runs/stage1-20261213T1733Z`.
+
+| Config | Launches/token | Decode tok/s (p0/p1/p2) | µs/token | Weight GB/s | vs fp32 reference |
+|---|---|---|---|---|---|
+| plain (QWEN3_FUSE=0) | 340 | 45.87 / 45.84 / 45.86 | 21,799 | 157.8 | 3/3 exact (75 + 128 + 128 tokens) |
+| fused q\|k\|v, gate\|up (QWEN3_FUSE=1) | 256 | 46.72 / 46.69 / 46.72 | 21,403 | 160.8 | 3/3 exact; ids = plain |
+
+- Exact 331 / near-tie 0 / genuine 0 tokens against the fp32 numpy reference (smallest reference top-2 gaps 0.49, 0.40, 0.25).
+- Logits hash over 64 positions of prompt 0: plain = fused = `83d1a8c2ee4240b0` (bit-identical).
+- Stage 0 (stock llama.cpp, same BF16 file): tg128 37.0 (fa0) / 38.2 (fa1). Ours is 1.20-1.26x faster at decode.
+- 3.441 GB of weights per token; ceiling at ~192 GB/s ≈ 56 tok/s, so we run at ~82% of peak bandwidth.
+- Weak spots: the prompt is processed token by token (~38 tok/s, vs llama.cpp pp512 862), and the weight upload takes 48 s.

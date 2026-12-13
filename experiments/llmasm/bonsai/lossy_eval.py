@@ -420,11 +420,76 @@ def K_first_split(x, y):
     return None if len(x) == len(y) else min(len(x), len(y))
 
 
+def cmd_agenttasks(a):
+    """quality on the agent path: GSM8K + code answered 4 at a time by lockstep agents (greedy, thinking off), per config"""
+    import scale_bench as sb
+    os.makedirs(a.out, exist_ok=True)
+    sys.path.insert(0, a.lowbit)
+    import eval_tasks as ET
+    tok = serve.Tokenizer(serve.gguf_meta(a.model))
+    maths = [json.loads(l) for l in open(os.path.join(a.lowbit, "gsm8k-test-first50.jsonl")) if l.strip()][:a.math_limit]
+    codes = [json.loads(l) for l in open(os.path.join(a.lowbit, "code-tasks-v0.jsonl")) if l.strip()][:a.code_limit]
+    items = [("math", q["id"], q["question"] + MATH_SUFFIX, q) for q in maths] + [("code", c["id"], c["prompt"], c) for c in codes]
+    P = [tok.encode(serve.render_fallback([{"role": "user", "content": pr}], enable_thinking=False)) for _, _, pr, _ in items]
+    for spec in a.configs:
+        name, env = cfg_env(spec)
+        path = os.path.join(a.out, f"tasks_{name}_d0.jsonl")
+        if os.path.exists(path) and not a.force:
+            continue
+        E = sb.Eng(argparse.Namespace(slots=4, ctx=a.agent_ctx, env=env, engine_cmd=[a.serve, a.model, a.cubin]))
+        t0 = time.time(); res = {}
+        try:
+            for b0 in range(0, len(items), 4):
+                grp = list(range(b0, min(b0 + 4, len(items))))
+                for ag, i in enumerate(grp):
+                    E.e.send(f"ASEQ {ag} {len(P[i])} {','.join(map(str, P[i]))}")
+                    while True:
+                        ln = E.e.rd()
+                        if ln.startswith("OK"):
+                            break
+                        if not ln.startswith("["):
+                            raise SystemExit(f"ASEQ -> {ln}")
+                E.e.send("\n".join(f"AGEN {ag} {a.max_tokens} {IM_END}" for ag in range(len(grp))))
+                ids, done = {ag: [] for ag in range(len(grp))}, set()
+                while len(done) < len(grp):
+                    ln = E.e.rd()
+                    if not ln.startswith("A "):
+                        if ln.startswith("ERR"):
+                            raise SystemExit(ln)
+                        continue
+                    f = ln.split(); ag = int(f[1])
+                    if f[2] == "T":
+                        ids[ag].append(int(f[3]))
+                    elif f[2] == "DONE":
+                        done.add(ag)
+                    elif f[2] == "ERR":
+                        raise SystemExit(ln)
+                for ag, i in enumerate(grp):
+                    x = ids[ag][:ids[ag].index(IM_END)] if IM_END in ids[ag] else ids[ag]
+                    res[i] = x
+        finally:
+            E.e.quit()
+        with open(path, "w") as fo:
+            for i, (kind, iid, _, q) in enumerate(items):
+                x = res.get(i, [])
+                text = K.tok_decode(tok, x)
+                if kind == "math":
+                    got = ET.math_answer(text)
+                    ok = got is not None and abs(got - float(q["answer"])) < 1e-6
+                else:
+                    ok, _ = ET.run_code(text, q["tests"])
+                fo.write(json.dumps({"id": iid, "kind": kind, "ok": bool(ok), "n": len(x), "ids": x, "text": text,
+                                     "passes": 1, "lenient": 0, "drafts": 0, "drafts_ok": 0}) + "\n")
+        log(f"agenttasks {name}: {time.time() - t0:.0f} s")
+
+
 def cmd_summary(a):
     out = [f"# Lossy speedups ({a.out})", "",
            "All configs = the engine's exact defaults + the named lossy toggle(s). Nothing here changes a default.", "", "## Tier 1: fidelity gate", ""]
     g = os.path.join(a.out, "fid", "GATE.md")
     out += open(g).read().splitlines()[2:] if os.path.exists(g) else ["(missing)"]
+    if os.path.isdir(os.path.join(a.out, "agenttasks")):
+        out += ["", "## Agent-path quality (4 agents in lockstep; ignore the tok/pass columns)", ""] + tasks_table(os.path.join(a.out, "agenttasks"), a.ref)
     out += ["", f"Full metrics: fid/SUMMARY.md", "", "## Tier 2: tasks and lenient acceptance", ""]
     out += tasks_table(os.path.join(a.out, "tasks"), a.ref) if os.path.isdir(os.path.join(a.out, "tasks")) else ["(missing)"]
     out += ["", "## Tier 3: speed", ""] + speed_table(os.path.join(a.out, "speed"))
@@ -439,7 +504,7 @@ def cmd_summary(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["fid", "tasks", "speed", "agents", "summary"])
+    ap.add_argument("cmd", choices=["fid", "tasks", "speed", "agents", "agenttasks", "summary"])
     ap.add_argument("--model", default=os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf"))
     ap.add_argument("--mtp", default=os.path.expanduser("~/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf"))
     ap.add_argument("--cubin", default=os.path.join(HERE, "bonsai_kernels.cubin"))
@@ -467,7 +532,7 @@ def main():
     ap.add_argument("--agent-long", type=int, default=2000)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
-    {"fid": cmd_fid, "tasks": cmd_tasks, "speed": cmd_speed, "agents": cmd_agents, "summary": cmd_summary}[a.cmd](a)
+    {"fid": cmd_fid, "tasks": cmd_tasks, "speed": cmd_speed, "agents": cmd_agents, "agenttasks": cmd_agenttasks, "summary": cmd_summary}[a.cmd](a)
 
 
 if __name__ == "__main__":

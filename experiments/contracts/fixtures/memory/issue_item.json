@@ -1,0 +1,25 @@
+{
+ "case": "failure",
+ "def": "memory.schema.json#/$defs/item",
+ "valid": true,
+ "value": {
+  "item_id": "mem_0009",
+  "kind": "issue",
+  "provenance": {
+   "app": "tooluse",
+   "created_at_ms": 1765573200000,
+   "device": "laptop",
+   "method": "explicit",
+   "sources": [
+    {
+     "ref": "call_0004",
+     "type": "tool_result"
+    }
+   ]
+  },
+  "status": "active",
+  "text": "web_fetch timed out 3 times on example.org",
+  "version": 1
+ },
+ "why": "the tool runtime's issue log is typed memory"
+}

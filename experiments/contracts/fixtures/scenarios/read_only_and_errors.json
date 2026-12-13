@@ -1,0 +1,150 @@
+{
+ "kind": "authority",
+ "steps": [
+  {
+   "call": {
+    "args": {},
+    "call_id": "call_0201",
+    "tool": "clock_now"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "no_permission_needed": true
+    },
+    "status": "allowed"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {},
+    "call_id": "call_0202",
+    "tool": "clock_nwo"
+   },
+   "do": "propose",
+   "expect": {
+    "did_you_mean": "clock_now",
+    "error": "unknown_tool",
+    "status": "rejected"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {},
+    "call_id": "call_0203",
+    "tool": "weather_today"
+   },
+   "do": "propose",
+   "expect": {
+    "did_you_mean": null,
+    "error": "unknown_tool",
+    "status": "rejected"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "depth": 3,
+     "style": "wild"
+    },
+    "call_id": "call_0204",
+    "tool": "chess_move"
+   },
+   "do": "propose",
+   "expect": {
+    "error": "invalid_args",
+    "problems": [
+     [
+      "args.depth",
+      "unexpected"
+     ],
+     [
+      "args.fen",
+      "missing"
+     ],
+     [
+      "args.style",
+      "bad"
+     ]
+    ],
+    "status": "rejected"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "fen": "8/8/8/8/8/8/8/K6k w - - 0 1",
+     "style": "pawns"
+    },
+    "call_id": "call_0205",
+    "tool": "chess_move"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "no_permission_needed": true
+    },
+    "status": "allowed"
+   },
+   "now_ms": 1765573200000
+  }
+ ],
+ "tools": [
+  {
+   "approval": "never",
+   "args": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "effect": "read_only",
+   "name": "clock_now",
+   "needs": [],
+   "origin": "core",
+   "output": "JSON",
+   "purpose": "clock_now (fixture)",
+   "retry_safe": true,
+   "timeout_ms": 10000
+  },
+  {
+   "approval": "never",
+   "args": {
+    "additionalProperties": false,
+    "properties": {
+     "fen": {
+      "description": "position",
+      "maxLength": 100,
+      "type": "string"
+     },
+     "style": {
+      "description": "playing style",
+      "enum": [
+       "pawns",
+       "traps",
+       "solid"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "fen"
+    ],
+    "type": "object"
+   },
+   "effect": "read_only",
+   "name": "chess_move",
+   "needs": [],
+   "origin": "community",
+   "output": "JSON",
+   "purpose": "chess_move (fixture)",
+   "retry_safe": true,
+   "timeout_ms": 10000
+  }
+ ],
+ "why": "no permission needed for a pure read; errors the model can act on"
+}

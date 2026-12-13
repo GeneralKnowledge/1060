@@ -1,4 +1,4 @@
-import http.client, json, socket, sys, time, urllib.request, random
+import http.client, urllib.error, json, socket, sys, time, urllib.request, random
 U = "http://127.0.0.1:%s" % sys.argv[1]
 def post(path, body, raw=False):
     r = urllib.request.urlopen(urllib.request.Request(U + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}), timeout=60)
@@ -45,6 +45,15 @@ for temp in (0, 0.7, 1.5):
     except Exception as e: good = fr == "length" and temp > 1
 
     check(f"json schema, temperature {temp}", good, repr(c))
+ES = {"type": "object", "properties": {"mode": {"enum": ["auto", None]}, "n": {"enum": [1, 2, 10]}, "ok": {"const": True}},
+      "required": ["mode", "n", "ok"]}   # non-string enums: used to crash (string+null) or accept anything
+for temp in (0, 0.7):
+    r = post("/v1/chat/completions", {"messages": jm, "temperature": temp, "seed": 3, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False},
+                                      "response_format": {"type": "json_schema", "json_schema": {"name": "e", "schema": ES}}})
+    c = r["choices"][0]["message"]["content"]
+    try: o = json.loads(c); good = o["mode"] in ("auto", None) and o["n"] in (1, 2, 10) and type(o["n"]) is int and o["ok"] is True
+    except Exception: good = False
+    check(f"json schema, non-string enum/const, temperature {temp}", good, repr(c))
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0.8, "seed": 7, "chat_template_kwargs": {"enable_thinking": False}})
 check("sampled", len(r["choices"][0]["message"]["content"]) > 0, repr(r["choices"][0]))
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0})
@@ -82,4 +91,12 @@ h.putrequest("POST", "/v1/chat/completions"); h.putheader("Content-Type", "appli
 r = h.getresponse(); check("request body over the limit -> 413", r.status == 413, str(r.status)); h.close()
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
 check("server fine after a 413", r["choices"][0]["message"]["content"] == "Hello, world! This is the test.", repr(r["choices"][0]))
+big = [{"role": "user", "content": "ab cd " * 40000}]   # far past --ctx / --agent-ctx
+for st in (False, True):
+    try:
+        urllib.request.urlopen(urllib.request.Request(U + "/v1/chat/completions", data=json.dumps({"messages": big, "stream": st}).encode(),
+                                                      headers={"Content-Type": "application/json"}), timeout=60).read(); code = 200
+    except urllib.error.HTTPError as e:
+        code = e.code
+    check(f"prompt over the context -> 400 (stream {st})", code == 400, str(code))
 print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

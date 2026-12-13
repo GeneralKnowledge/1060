@@ -1,0 +1,18 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/approval",
+ "valid": false,
+ "value": {
+  "approval_id": "apr_0001",
+  "call_id": "call_0001",
+  "decided_at_ms": 1765573205000,
+  "decided_by": {
+   "id": "reuben",
+   "kind": "person"
+  },
+  "decision": "approved",
+  "single_use": true,
+  "tool": "discord_ban"
+ },
+ "why": "an approval names the argument hash"
+}

@@ -1,0 +1,34 @@
+{
+ "case": "failure",
+ "def": "capability.schema.json#/$defs/profile",
+ "valid": true,
+ "value": {
+  "build": {
+   "engine_build": "25b3634"
+  },
+  "capabilities": {
+   "text": {
+    "reason": "iOS revokes Metal in the background; use the laptop",
+    "retry_after_ms": 0,
+    "status": "unavailable"
+   }
+  },
+  "contract": "capability/1.0",
+  "engine": "llamacpp_metal",
+  "exactness": "reference",
+  "generated_at_ms": 1765573200000,
+  "limits": {
+   "context_tokens": 65536,
+   "decode_tok_s": 77.9,
+   "vram_mib": 3430
+  },
+  "model": {
+   "name": "Ternary-Bonsai-2-4B"
+  },
+  "profile_id": "iphone.bonsai-4b.metal",
+  "profile_version": 3,
+  "ttl_ms": 60000,
+  "where": "phone"
+ },
+ "why": "the phone lost the GPU in the background"
+}

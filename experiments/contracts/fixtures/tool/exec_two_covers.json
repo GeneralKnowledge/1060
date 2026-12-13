@@ -1,0 +1,14 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": false,
+ "value": {
+  "approval_id": "apr_0001",
+  "audit_id": "aud_0014",
+  "call_id": "call_0001",
+  "effect_status": "unknown",
+  "grant_id": "grant_mod1",
+  "state": "running"
+ },
+ "why": "one cover per execution"
+}

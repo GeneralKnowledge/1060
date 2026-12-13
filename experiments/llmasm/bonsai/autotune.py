@@ -120,6 +120,22 @@ NOT_TUNED = {
     "BONSAI_LIGHT_UPLOAD": "load time only", "BONSAI_PREFETCH_MB": "load time only",
     "BONSAI_AGENT_SRF": "agent mode join order (pool_pressure.py)", "BONSAI_AGENT_FUSE_WIN": "agent mode fused window (join_bench)", "BONSAI_AGENT_FUSE_MIN": "agent mode fused-pass threshold (join_bench)",
     "BONSAI_PF_PTQ1G": "27B (PTQ1_0) prefill only", "BONSAI_PTQ1_R": "27B (PTQ1_0) mat-vec only", "BONSAI_VRAM_REPORT": "debug",
+    # merge wave 1 (integration plan, 2026-12-13): knobs from PR 32 (PTQ1_0 9B), PR 36, qoga3z/qzjcry (scheduler),
+    # ic3som (shared-tile attention), hdurxi/qcz8ku (verify-pass profiling / narrow tiles). All opt-in or validated defaults.
+    "BONSAI_PTQ1_RS": "PTQ1_0 only: validated default 1 (MTP A/B 2026-12-08, exact per column); 0 = g8w4 A/B",
+    "BONSAI_PTQ1_C34": "PTQ1_0 only: 3-4 column kernel A/B (opt-in)", "BONSAI_PTQ1_DEC": "PTQ1_0 only: telescoping decode, bit-identical, opt-in",
+    "BONSAI_PTQ1_SMALL": "PTQ1_0 only: small-row mat-vec, bit-identical, opt-in",
+    "BONSAI_AGENT_PTQ1_RS": "agent mode PTQ1_0: default 1; 2 (ra5-7) = PR 36 candidate only (owner decision 2026-12-13), not a tuner choice",
+    "BONSAI_AGENT_PTQ1_PAIRS": "agent mode PTQ1_0: default 0 by user card 2026-12-08",
+    "BONSAI_AGENT_SHATT": "shared-tile attention: opt-in until paper sec 5c validation (user 2026-12-13); run_shatt_val.sh",
+    "BONSAI_AGENT_SCHED": "scheduler (ASCHED), opt-in; run_sched*.sh", "BONSAI_AGENT_POLICY": "activity policy (step 3), opt-in; serve.py --agent-policy",
+    "BONSAI_AGENT_TEL": "scheduler telemetry (diagnostics)", "BONSAI_AGENT_ITL_MS": "scheduler target (ASCHED only)",
+    "BONSAI_AGENT_ADMIT_AGE_MS": "scheduler aging (ASCHED only)", "BONSAI_AGENT_CHUNK_MIN": "scheduler chunk bound (ASCHED only)",
+    "BONSAI_AGENT_CHUNK_MAX": "scheduler chunk bound (ASCHED only)", "BONSAI_AGENT_SHORT_TOK": "scheduler class split (ASCHED only)",
+    "BONSAI_AGENT_LONG_PCT": "scheduler long-prompt share (ASCHED only)",
+    "BONSAI_AGENT_WIDTH": "adaptive execution width (step 4), opt-in; run_sched4.sh", "BONSAI_AGENT_WIDTH_GAIN": "AWIDTH only",
+    "BONSAI_AGENT_WIDTH_HOLD_MS": "AWIDTH only", "BONSAI_AGENT_WIDTH_SOON_MS": "AWIDTH only",
+    "BONSAI_LV": "verify-pass bench/profile (lv_bench.h), not serving", "BONSAI_LV_NARROW": "narrow verify tiles: test cubin only (run_lvnarrow.sh)",
 }
 
 

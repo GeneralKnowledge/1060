@@ -1,0 +1,9 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/request_metadata",
+ "valid": false,
+ "value": {
+  "rank": 0.5
+ },
+ "why": "rank is an integer 0-9; escalation arithmetic stays inside the producer"
+}

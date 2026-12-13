@@ -1,0 +1,66 @@
+{
+  "$id": "memory.schema.json",
+  "title": "memory/1.0: typed memory items with provenance",
+  "description": "A shared record shape, not a shared database: each device keeps its own store, and there is no sync design yet. Every item says where it came from and how it was obtained, so an explicitly stated fact and a model-inferred observation never look the same.",
+  "$defs": {
+    "kind": {"enum": ["constraint", "decision", "result", "open_question", "reference", "fact", "progress", "preference",
+                      "episodic", "person", "lore", "observation", "issue"]},
+    "source": {
+      "type": "object", "additionalProperties": false, "required": ["type", "ref"],
+      "properties": {
+        "type": {"enum": ["turn", "event", "tool_result", "import", "item"]},
+        "ref": {"type": "string", "minLength": 1, "maxLength": 256,
+          "description": "turn: conversation:seq; event: the event id; tool_result: a call_id; import: file or system name; item: an item_id this was derived from"},
+        "conversation": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sources", "created_at_ms", "app", "device", "method"],
+      "properties": {
+        "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source"}},
+        "created_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "app": {"$ref": "common.schema.json#/$defs/app"},
+        "device": {"$ref": "common.schema.json#/$defs/device"},
+        "method": {"enum": ["explicit", "inferred", "imported"],
+          "description": "explicit: a person said it in so many words (kept verbatim); inferred: a model or rule concluded it; imported: copied from another store or file"},
+        "extractor": {"type": "string", "minLength": 1, "maxLength": 128,
+          "description": "the model or rule that produced an inferred item"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "allOf": [
+        {"oneOf": [
+          {"properties": {"method": {"const": "inferred"}}, "required": ["confidence", "extractor"]},
+          {"properties": {"method": {"enum": ["explicit", "imported"]}}}
+        ]}
+      ]
+    },
+    "item": {
+      "type": "object", "additionalProperties": false,
+      "required": ["item_id", "kind", "text", "provenance", "version", "status"],
+      "properties": {
+        "contract": {"const": "memory/1.0"},
+        "item_id": {"$ref": "common.schema.json#/$defs/item_id"},
+        "kind": {"$ref": "#/$defs/kind"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 8000},
+        "subject": {"type": "string", "minLength": 1, "maxLength": 200},
+        "conditions": {"type": "string", "maxLength": 2000, "description": "when a result or fact holds"},
+        "provenance": {"$ref": "#/$defs/provenance"},
+        "version": {"type": "integer", "minimum": 1},
+        "status": {"enum": ["active", "superseded", "retracted"]},
+        "supersedes": {"$ref": "common.schema.json#/$defs/item_id", "description": "the item this version replaces"},
+        "superseded_by": {"$ref": "common.schema.json#/$defs/item_id"}
+      },
+      "allOf": [
+        {"oneOf": [
+          {"properties": {"status": {"const": "superseded"}}, "required": ["superseded_by"]},
+          {"properties": {"status": {"enum": ["active", "retracted"]}}, "not": {"required": ["superseded_by"]}}
+        ]},
+        {"oneOf": [
+          {"properties": {"version": {"const": 1}}, "not": {"required": ["supersedes"]}},
+          {"properties": {"version": {"minimum": 2}}, "required": ["supersedes"]}
+        ]}
+      ]
+    }
+  }
+}

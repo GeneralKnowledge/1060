@@ -1,0 +1,11 @@
+{
+ "case": "cancel",
+ "def": "activity.schema.json#/$defs/cancel_response",
+ "valid": false,
+ "value": {
+  "request_id": "req_a001",
+  "result": "completed",
+  "state_before": "running"
+ },
+ "why": "a running request can't be completed by a cancel: it is accepted"
+}

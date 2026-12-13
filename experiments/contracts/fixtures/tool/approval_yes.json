@@ -1,0 +1,19 @@
+{
+ "case": "pending_approval",
+ "def": "tool.schema.json#/$defs/approval",
+ "valid": true,
+ "value": {
+  "approval_id": "apr_0001",
+  "args_sha256": "d917bd5aa1dec5f83f6ce0fa6027f0daea34ad64b060ace202a06653b811991f",
+  "call_id": "call_0001",
+  "decided_at_ms": 1765573205000,
+  "decided_by": {
+   "id": "reuben",
+   "kind": "person"
+  },
+  "decision": "approved",
+  "single_use": true,
+  "tool": "discord_ban"
+ },
+ "why": "a person's yes to one call and one argument set"
+}

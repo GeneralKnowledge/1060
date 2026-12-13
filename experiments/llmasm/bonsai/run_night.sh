@@ -96,6 +96,7 @@ for p in $PARTS; do
     mtp27)    part mtp27 30 env -u MODEL ${MODEL27:+MODEL="$MODEL27"} bash ./run_mtp27.sh ;;
     attv)     part attv 50 env ${ATTV_ENV:-SKIP_BENCH=1 PHASES=AV A_ONLY=staged LONG=16000,30000} bash ./run_tune.sh ;;
     modeslive) part modeslive 60 env QUICK=1 EXTRA="--modes-only" bash ./run_autotune.sh ;;   # rewrites the LIVE profile's modes
+    sharedctx) part sharedctx 45 python3 ./shared_ctx_bench.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ${SHAREDCTX_ARGS:-} ;;   # 64K shared context / 16 agents (shared_ctx_bench.py, ~25-35 min)
     poolpress) part poolpress 50 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" ;;
     srf)      part srf 60 python3 ./pool_pressure.py --model "${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}" --scenarios s1,s2 \
                 --configs "8:32768:paged,8:32768:paged:BONSAI_AGENT_SRF=2048,8:8704:contiguous,8:8704:contiguous:BONSAI_AGENT_SRF=2048" ;;
@@ -151,6 +152,7 @@ xid() { journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | h
   echo; echo "-- matvec27 (tail 80 -> 27B thread)"; tail -80 "$OUT/matvec27.log" 2>/dev/null
   echo; echo "-- paged (tail 80 -> multi-agent thread)"; tail -80 "$OUT/paged.log" 2>/dev/null
   echo; echo "-- mtp27 (tail 80 -> 27B thread)"; tail -80 "$OUT/mtp27.log" 2>/dev/null
+  echo; echo "-- sharedctx (64K shared context / 16 agents -> thread 'Keep the GPU busy')"; grep -E "^(shared_ctx|engine|  \[agents\]|==|  \{|  FAILED|  .*do not start)" "$OUT/sharedctx.log" 2>/dev/null | cut -c1-900 | head -40; sed -n '/^## Shared-context summary/,$p' "$OUT/sharedctx.log" 2>/dev/null
 } > "$OUT/SUMMARY.txt"
 echo; cat "$OUT/SUMMARY.txt"
 case "${SUM[*]}" in *FAIL*|*TIMEOUT*|*unknown*) echo "RESULT: FAIL (see parts above)";; *) echo "RESULT: PASS (all parts)";; esac

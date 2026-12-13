@@ -436,6 +436,56 @@ int main(int argc, char **argv) {
             }
             free(wq); free(wf); free(wx);
         }
+        // ---- VSWEEP=1 (Track A 2026-12-12, needs the TEST cubin q2width_test.cubin): verify-width sweep, 2-8 columns.
+        // Narrow column tiles of the k_q2g16w4 arithmetic (k_q2g{8,6,4}w4*, s = no zero-fill staging, mb = occupancy
+        // target) against k_q2g16w4_set at the same nc (the verifier B0 timed, minus per-64 scales), and the decode
+        // mat-vecs k_q2c*. GEMM variants must be bit-identical to k_q2g16w4_set. Lines: "VSWEEP tensor nc kernel us GB/s exact".
+        if (getenv("VSWEEP") && K % 128 == 0 && rows <= 65536) {
+            const int NW = 8;
+            int8_t *wq = malloc((u64)NW * K); float *wx = malloc(K * 4);
+            for (int c = 0; c < NW; c++) {
+                for (u64 i = 0; i < K; i++) { float a = 0; for (int j = 0; j < 4; j++) a += (float)rand() / RAND_MAX - 0.5f; wx[i] = a; }
+                copy_to_gpu(X, wx, K * 4);
+                params_t p = {0}; P_u64(&p, X); P_u64(&p, XQ + (u64)c * K); P_u64(&p, XF + (u64)c * (K / 32) * 8); P_u32(&p, (u32)K);
+                launch("k_quant_q2act", (u32)(K / 256 + (K % 256 != 0)), 256, &p); run_now(0, 5.0);
+            }
+            struct { const char *k; int maxnc, rpc, g, fixnc; } vv[] = {
+                {"k_q2g16w4_set", 16, 256, 1, 0}, {"k_q2g16w4s_set", 16, 256, 1, 0},
+                {"k_q2g8w4_set", 8, 256, 1, 0}, {"k_q2g8w4s_set", 8, 256, 1, 0}, {"k_q2g8w4s_set_mb2", 8, 256, 1, 0},
+                {"k_q2g6w4s_set", 6, 256, 1, 0}, {"k_q2g6w4s_set_mb3", 6, 256, 1, 0},
+                {"k_q2g4w4_set", 4, 256, 1, 0}, {"k_q2g4w4s_set", 4, 256, 1, 0}, {"k_q2g4w4s_set_mb2", 4, 256, 1, 0}, {"k_q2g4w4s_set_mb3", 4, 256, 1, 0},
+                {"k_q2g8_set", 8, 64, 2, 0},  /* g=2: served g8, different sum order, not expected exact */
+                {"k_q2c2_set", 2, 16, 0, 2}, {"k_q2c3_set", 3, 16, 0, 3}, {"k_q2c4_set", 4, 16, 0, 4},
+                {"k_q2c5_set_r1", 5, 4, 0, 5}, {"k_q2c6_set_r1", 6, 4, 0, 6}, {"k_q2c8_set_r1", 8, 4, 0, 8}};
+            int ncs[] = {2, 3, 4, 5, 6, 8};
+            float *ref = malloc((u64)NW * rows * 4), *yv = malloc((u64)NW * rows * 4);
+            double gbw = (double)rows * (K / 4) + (double)rows * nb * 2;
+            for (int ni = 0; ni < 6; ni++) {
+                int nc = ncs[ni];
+                for (int v = 0; v < (int)(sizeof vv / sizeof *vv); v++) {
+                    if (nc > vv[v].maxnc || (vv[v].fixnc && vv[v].fixnc != nc)) continue;
+                    u32 gx = (u32)((rows + vv[v].rpc - 1) / vv[v].rpc), bx = vv[v].g ? 256 : 128;
+                    params_t p = {0}; P_u64(&p, QS); P_u64(&p, DD); P_u64(&p, XQ); P_u64(&p, XF); P_u64(&p, Y); P_u32(&p, (u32)rows); P_u32(&p, (u32)K);
+                    if (vv[v].g) P_u32(&p, (u32)nc);
+                    launch(vv[v].k, gx, bx, &p); run_now(0, 5.0);
+                    gpu_read(v == 0 ? ref : yv, Y, ((u64)nc * rows * 4 + 15) & ~15ull);
+                    int exact = v == 0 ? 1 : !memcmp(ref, yv, (u64)nc * rows * 4);
+                    double maxrel = 0;
+                    if (v && !exact) for (u64 i = 0; i < (u64)nc * rows; i++) { double dd = fabs(yv[i] - ref[i]) / (1e-3 + fabs(ref[i])); if (dd > maxrel) maxrel = dd; }
+                    double best = 1e9;
+                    for (int round = 0; round < 3; round++) {
+                        QP.used = 0;
+                        for (int i = 0; i < reps; i++) launch(vv[v].k, gx, bx, &p);
+                        double ts = now_s(); run_now(0, 30.0); double dt = (now_s() - ts) / reps; if (dt < best) best = dt;
+                    }
+                    printf("VSWEEP %s %d %s %.1f %.1f %s %.1e\n", names[ti], nc, vv[v].k, best * 1e6, gbw / best / 1e9,
+                           v == 0 ? "ref" : exact ? "exact" : (vv[v].g == 1 ? "DIFF" : vv[v].g == 2 ? "order" : "matvec"), maxrel);
+                    if (vv[v].g == 1 && v && !exact) all_ok = 0;
+                    fflush(stdout);
+                }
+            }
+            free(wq); free(wx); free(ref); free(yv);
+        }
         free(qs); free(dall); free(x); free(xq); free(xf); free(ref); free(refa);
     }
     printf("%s\n", all_ok ? "ALL OK" : "SOME CHECKS FAILED");

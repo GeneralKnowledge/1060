@@ -1,0 +1,19 @@
+{
+ "case": "failure",
+ "def": "tool.schema.json#/$defs/execution",
+ "valid": true,
+ "value": {
+  "audit_id": "aud_0010",
+  "call_id": "call_0004",
+  "effect_status": "none",
+  "grant_id": "grant_net1",
+  "outcome": {
+   "kind": "unavailable",
+   "message": "laptop asleep",
+   "retry_safe": true,
+   "status": "failed"
+  },
+  "state": "failed"
+ },
+ "why": "a tool failure comes back as data"
+}

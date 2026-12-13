@@ -1611,8 +1611,11 @@ static int ma_main(void) {
         .ring = 0, .conv_slot_floats = 3ull * CC, .S_slot_floats = (u64)NVH * 128 * 128,
         .kv16 = 1, .att_ns = NS, .skip = NULL, .out_norm = out_norm,
         .r4 = 0, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
-        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") };   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
+        .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .prep_ver = opt_env("BONSAI_PF_PREP", 3), .att_ver = opt_env("BONSAI_PF_ATT", 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G"),
+        .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE ? 32 : 64) };   // LOSSY per-64 prompt + GEMM-decode scales: agent-mode DEFAULT for Q2_0 by user decision 2026-12-13 (was 32 since 2026-12-07; bundle 3: cold prompts 0.90x, quality = per 32); 32 reverts   // server defaults (v4 / v3 bit-identical to v2 / v2; 2026-12-07 ppcompare: agent passes 60.5 vs 51.8 ms)
     for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
+    if (PC.pf_scale != 32 && PC.pf_scale != 64) DIE("BONSAI_PF_SCALE=%d in agent mode: 32 or (LOSSY) 64", PC.pf_scale);
+    if (PC.pf_scale == 64) printf("[agents] LOSSY prompt / GEMM-decode activation scale per 64 (BONSAI_PF_SCALE=64)\n");
     NB = (V + 4095) / 4096; ma_nc = NB * TOPK;   // candidate buffers, as the server's sampled path
     if (ma_nc > 4096) DIE("vocab %u too large for the candidate buffers", V);
     NPX = opt_env("BONSAI_PREFIX_SLOTS", 1); PX_CTX = opt_env("BONSAI_PREFIX_CTX", 4096);

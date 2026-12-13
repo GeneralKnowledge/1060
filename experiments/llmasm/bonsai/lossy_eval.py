@@ -421,7 +421,7 @@ def K_first_split(x, y):
 
 
 def cmd_summary(a):
-    out = [f"# Lossy speedups, bundle 1 ({a.out})", "",
+    out = [f"# Lossy speedups ({a.out})", "",
            "All configs = the engine's exact defaults + the named lossy toggle(s). Nothing here changes a default.", "", "## Tier 1: fidelity gate", ""]
     g = os.path.join(a.out, "fid", "GATE.md")
     out += open(g).read().splitlines()[2:] if os.path.exists(g) else ["(missing)"]

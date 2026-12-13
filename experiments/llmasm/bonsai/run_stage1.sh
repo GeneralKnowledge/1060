@@ -102,13 +102,18 @@ if has p1n; then   # P1 fix candidate (user 18:28Z): BONSAI_PF_NARROW=1, prompt 
   timeout 1200 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label q2_narrow --rounds 3 > "$OUT/narrow_ttft_q2.log" 2>&1; log "P1n TTFT exit $?"
   timeout 1500 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label q2mtp_narrow --rounds 3 > "$OUT/narrow_ttft_q2mtp.log" 2>&1; log "P1n TTFT MTP exit $?"
 fi
-if has b1; then   # Stage 2 B1: depth-0 arm in adaptive drafts (BONSAI_ND_DEPTH0=1, opt-in)
+if has b1 || has s2; then   # Stage 2: B1 depth-0 arm (BONSAI_ND_DEPTH0) and K2 prompt-lookup drafts (BONSAI_K2), both opt-in
   # identity with the arm FORCED (margin -0.9: enters as soon as 4 samples exist; probe every 3rd pass) = many 1-column passes and transitions
   F="BONSAI_ND_DEPTH0=1,BONSAI_ND_D0_MARGIN=-0.9,BONSAI_ND_D0_MIN=4,BONSAI_ND_D0_PROBE=3"
   ident q2_d0forced "$Q2" "" "BONSAI_MTP=$MTP9,$F" 1500 --b-name depth0
   [ -n "${P9:-}" ] && ident p9_d0forced "$P9" "" "BONSAI_MTP=$MTP9,$F" 1500 --b-name depth0
-  log "B1 A/B q2"; timeout 2400 python3 b1_bench.py --model "$Q2" --mtp "$MTP9" --label q2 > "$OUT/b1_q2.log" 2>&1; log "B1 q2 exit $?"
-  [ -n "${P9:-}" ] && { log "B1 A/B p9"; timeout 2400 python3 b1_bench.py --model "$P9" --mtp "$MTP9" --label p9 > "$OUT/b1_p9.log" 2>&1; log "B1 p9 exit $?"; }
+  if has s2; then   # K2 identity with the shortest matches (3 tokens: lookup drafts as often as possible)
+    ident q2_k2 "$Q2" "" "BONSAI_MTP=$MTP9,BONSAI_K2=1,BONSAI_K2_MIN=3" 1500 --b-name k2
+    [ -n "${P9:-}" ] && ident p9_k2 "$P9" "" "BONSAI_MTP=$MTP9,BONSAI_K2=1,BONSAI_K2_MIN=3" 1500 --b-name k2
+  fi
+  CF=plain,adapt,depth0; CP=; has s2 && { CF=plain,adapt,depth0,k2; CP=--copy; }
+  log "S2 A/B q2 ($CF)"; timeout 3000 python3 b1_bench.py --model "$Q2" --mtp "$MTP9" --label q2 --configs $CF $CP > "$OUT/b1_q2.log" 2>&1; log "S2 q2 exit $?"
+  [ -n "${P9:-}" ] && { log "S2 A/B p9"; timeout 3000 python3 b1_bench.py --model "$P9" --mtp "$MTP9" --label p9 --configs $CF $CP > "$OUT/b1_p9.log" 2>&1; log "S2 p9 exit $?"; }
 fi
 if has dflt; then   # narrow passes now DEFAULT (+12 MiB QMD pool): every serving config still starts; auto context before / after
   st() {   # label narrow model ctx [env...]
@@ -164,7 +169,7 @@ S=$OUT/SUMMARY.md
   echo; echo "## P1 layout invariance"
   for f in "$OUT"/p1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
     grep -E "^LAYOUT|^RESULT|^FAIL|Traceback" "$f"; echo "-- non-exact cases:"; grep -E "^INFO .*(near-tie|GENUINE|numeric)" "$f" | head -20; echo '```'; done
-  for f in "$OUT"/b1_*.log; do [ -f "$f" ] || continue; echo; echo "## B1 $(basename "$f" .log)"; echo '```'; grep -E "^B1|depth 0:|adaptive drafts:|^FAIL|Traceback" "$f"; echo '```'; done
+  for f in "$OUT"/b1_*.log; do [ -f "$f" ] || continue; echo; echo "## B1 $(basename "$f" .log)"; echo '```'; grep -E "^B1|depth 0:|adaptive drafts:|prompt lookup|^FAIL|Traceback" "$f"; echo '```'; done
   [ -f "$OUT/defaults.log" ] && { echo; echo "## Default narrow passes: start checks"; echo '```'; cat "$OUT/defaults.log"; echo '```'; }
   echo; echo "## Xid"; echo '```'; xid; echo '```'
 } > "$S"

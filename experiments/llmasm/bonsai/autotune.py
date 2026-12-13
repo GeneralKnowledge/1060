@@ -93,6 +93,7 @@ NOT_TUNED = {
     "BONSAI_PF_SCALE_GEMM32": "experiment isolation only", "BONSAI_PASS_LOG": "debug (identity tests)",
     "BONSAI_ND_DEPTH0": "B1 depth-0 arm, opt-in until its A/B", "BONSAI_ND_D0_MIN": "B1 hysteresis", "BONSAI_ND_D0_MARGIN": "B1 hysteresis",
     "BONSAI_ND_D0_PROBE": "B1 probe interval", "BONSAI_ND_D0_T1": "B1 start estimate",
+    "BONSAI_K2": "K2 prompt-lookup drafts, opt-in until its A/B", "BONSAI_K2_MIN": "K2 match length",
     "BONSAI_PF_NARROW": "default 1 by user decision 2026-12-13 (faster prompts, layout-invariant checkpoints; near-tie splits only); 0 reverts", "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
     "BONSAI_AGENTS": "throughput stage", "BONSAI_AGENT_CTX": "throughput stage", "BONSAI_AGENT_RING": "A/B only (5 = old ring)",
     "BONSAI_PREFIX_SLOTS": "shared-prefix cache size (memory)", "BONSAI_PREFIX_CTX": "shared-prefix cache size (memory)",

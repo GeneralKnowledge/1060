@@ -503,6 +503,25 @@ static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];
 static int NDA_D0, NDA_MIN = 32, NDA_PROBE = 8; static double NDA_T1 = 19.0, NDA_MARGIN = 0.05;
 static int nda_in0, nda_since_probe; static u32 nda_nobs, nda_p0, nda_probes, nda_enter;
 static seg_t S_TRUNK1, S_HEADG1, S_TAIL1;
+// BONSAI_K2=1 (opt-in, K2 from the upstream study 2026-12-13, ik_llama-style prompt lookup): before a greedy adaptive pass
+// the host looks for the longest earlier occurrence (>= BONSAI_K2_MIN tokens, default 4) of the newest tokens in the
+// request's known tokens (prompt + generated) and, when it finds one, replaces the MTP drafts of the next pass with
+// the two tokens that followed it (a 3-column pass). The drafts go into State.vtok[1..2] by one 16-byte copy of
+// {d1, d2, vtok[3], nacc} (those four words are 16-byte aligned). Exact by construction: the trunk verifies every draft.
+static u32 *seq;   // (defined below with the request state)
+static int K2, K2_MIN = 4; static u32 *k2buf; static u64 k2buf_va; static seg_t S_K2;
+static u32 k2_passes, k2_acc;
+static int k2_find(u32 n, u32 *d) {   // known tokens seq[0..n]: drafts d[0..1] after the longest earlier match of the tail
+    if (n < 3) return 0;
+    u32 best = 0, bj = 0;
+    for (u32 j = n - 1; j >= 2 && n - j < 4096; j--) {   // scan back over a bounded window (cheap next to a ~20 ms pass)
+        if (seq[j] != seq[n] || seq[j - 1] != seq[n - 1] || seq[j - 2] != seq[n - 2]) continue;
+        u32 m = 3; while (m < j + 1 && m < 64 && seq[j - m] == seq[n - m]) m++;
+        if (j + 2 <= n && m > best) { best = m; bj = j; if (m >= 64) break; }
+    }
+    if (best < (u32)K2_MIN) return 0;
+    d[0] = seq[bj + 1]; d[1] = seq[bj + 2]; return (int)best;
+}
 static seg_t S_HEADC, S_HEADC2, S_TAKE2;   // GEN C: argmax head + copy of st->amax to info[64..68); k_sv_take over 2 columns   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
@@ -626,6 +645,10 @@ static void build_segments(void) {
         S_TAKE2 = seg_begin();
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, 2); LA("k_sv_take", 1, 1, 32, 0, &p);
         seg_end(&S_TAKE2);
+        if (K2) {   // host drafts -> State.vtok[1..2] (16-byte window vtok[1..3], nacc)
+            if ((offsetof(struct State, vtok) + 4) % 16 || offsetof(struct State, nacc) != offsetof(struct State, vtok) + 16) DIE("K2: State layout changed");
+            S_K2 = seg_begin(); kcopy(k2buf_va, st_va + offsetof(struct State, vtok) + 4, 16); seg_end(&S_K2);
+        }
         if (NDA_D0) {   // depth 0: 1-column trunk + greedy head + MTP tail (draft 1 only)
             S_TRUNK1 = seg_begin(); emit_trunk(1); seg_end(&S_TRUNK1);
             S_HEADG1 = seg_begin();
@@ -891,6 +914,15 @@ static void cmd_gen(char *args) {
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
         double tpass = 0;
+        int k2_on = 0;
+        if (K2 && ada && mode == 'G' && Tp >= 2 && live_n >= np && live_n + 4 <= MAXCTX) {   // prompt-lookup drafts
+            u32 d[2];
+            if (k2_find(live_n, d) && (d[0] != hv[1] || Tp < 3 || d[1] != hv[2])) {
+                k2buf[0] = d[0]; k2buf[1] = d[1]; k2buf[2] = hv[3]; k2buf[3] = info[1]; wmb();   // nacc of the last (decode) pass, unchanged
+                sub(S_K2); hv[1] = d[0]; hv[2] = d[1]; Tp = 3; k2_on = 1; k2_passes++;
+                cols_used = Tp;
+            }
+        }
         if (ada && mode == 'G') {   // GEN C adapts too, in its own branch below
             double ta = now_s();
             if (Tp == 1) { sub(S_TRUNK1); sub(S_HEADG1); sub(S_TAIL1); }
@@ -944,13 +976,14 @@ static void cmd_gen(char *args) {
         ck_after_pass(pb, live_n, rb);
         if (!t_first) t_first = now_s();
         if (pb >= np) { drafted += Tp - 1; accepted += k - 1; }
+        if (k2_on) k2_acc += k - 1;
         if (ada) {   // update the acceptance EMA from this pass's drafts (draft c is seen only if drafts < c were accepted)
-            if (pb >= np) {
+            if (pb >= np && !k2_on) {   // (prompt-lookup passes measure the lookup, not MTP: kept out of the EMAs)
                 n_t3 += Tp == 3;
                 for (u32 c = 1; c < Tp && c <= k; c++) { NDA_EMA += NDA_A * ((k > c ? 1.0 : 0.0) - NDA_EMA); nda_nobs++; }
                 nda_p0 += Tp == 1;
             }
-            if (pb >= np && tpass > 0) {   // pass time EMAs (a 2-column pass rescales the 3- and 1-column estimates too)
+            if (pb >= np && tpass > 0 && !k2_on) {   // pass time EMAs (a 2-column pass rescales the 3- and 1-column estimates too)
                 if (Tp == 2) { double n2 = NDA_T2 + 0.25 * (tpass - NDA_T2); NDA_T3 *= n2 / NDA_T2; NDA_T1 *= n2 / NDA_T2; NDA_T2 = n2; }
                 else if (Tp == 1) NDA_T1 += 0.25 * (tpass - NDA_T1);
                 else NDA_T3 += 0.25 * (tpass - NDA_T3);
@@ -988,6 +1021,7 @@ static void cmd_gen(char *args) {
     if (!t_first) t_first = t1;
     // ms to the first token (prompt passes + first decode pass), then the rest
     if (ada) printf("[serve] adaptive drafts: %u of %u passes with 2 drafts, acceptance EMA %.3f, pass ms t2 %.2f t3 %.2f\n", n_t3, passes, NDA_EMA, NDA_T2, NDA_T3);
+    if (ada && K2) printf("[serve] prompt lookup (BONSAI_K2): %u passes with lookup drafts (total), %u of their drafts accepted\n", k2_passes, k2_acc);
     if (ada && NDA_D0) printf("[serve] depth 0: %u passes without drafts (total), %u probes, entered %u times, now %s, t1 %.2f ms, samples %u\n", nda_p0, nda_probes, nda_enter, nda_in0 ? "on" : "off", NDA_T1, nda_nobs);
     printf("DONE %u %s %u %.3f %.3f %u %u %u %u\n", ngen, reason, np - pre0, (t_first - t0) * 1e3, (t1 - t_first) * 1e3, passes, drafted, accepted, live_n);
     fflush(stdout);
@@ -1243,6 +1277,9 @@ int main(int argc, char **argv) {
         if (PM) DIE("BONSAI_ND_ADAPT=1: not on the 27B one-slot MTP path");
         ND = 2; T = 3;
         printf("[serve] adaptive drafts: 1 or 2 per pass from acceptance and measured pass times (BONSAI_ND_ADAPT=0: fixed BONSAI_ND)\n");
+        K2 = opt_env("BONSAI_K2", 0); K2_MIN = opt_env("BONSAI_K2_MIN", 4);
+        if (K2 && K2_MIN < 3) DIE("BONSAI_K2_MIN=%d: at least 3", K2_MIN);
+        if (K2) printf("[serve] prompt lookup drafts (BONSAI_K2): matches of >= %d tokens replace the MTP drafts\n", K2_MIN);
         NDA_D0 = opt_env("BONSAI_ND_DEPTH0", 0);
         if (NDA_D0) {
             NDA_MIN = opt_env("BONSAI_ND_D0_MIN", 32); NDA_PROBE = opt_env("BONSAI_ND_D0_PROBE", 8);
@@ -1316,6 +1353,7 @@ int main(int argc, char **argv) {
     cand = nvp_sys(((u64)T * NB * TOPK * 8 + 4095) & ~4095ull); cand_va = (u64)(uintptr_t)cand;
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
+    if (K2) { k2buf = nvp_vram_mapped(4096); k2buf_va = (u64)(uintptr_t)k2buf; memset(k2buf, 0, 64); }
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     PASS_LOG = opt_env("BONSAI_PASS_LOG", 0);
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 16 % GQ ? 1 : 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);

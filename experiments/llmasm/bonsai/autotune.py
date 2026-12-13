@@ -133,6 +133,8 @@ NOT_TUNED = {
     "BONSAI_AGENT_ADMIT_AGE_MS": "scheduler aging (ASCHED only)", "BONSAI_AGENT_CHUNK_MIN": "scheduler chunk bound (ASCHED only)",
     "BONSAI_AGENT_CHUNK_MAX": "scheduler chunk bound (ASCHED only)", "BONSAI_AGENT_SHORT_TOK": "scheduler class split (ASCHED only)",
     "BONSAI_AGENT_LONG_PCT": "scheduler long-prompt share (ASCHED only)",
+    "BONSAI_AGENT_WIDTH": "adaptive execution width (step 4), opt-in; run_sched4.sh", "BONSAI_AGENT_WIDTH_GAIN": "AWIDTH only",
+    "BONSAI_AGENT_WIDTH_HOLD_MS": "AWIDTH only", "BONSAI_AGENT_WIDTH_SOON_MS": "AWIDTH only",
     "BONSAI_LV": "verify-pass bench/profile (lv_bench.h), not serving", "BONSAI_LV_NARROW": "narrow verify tiles: test cubin only (run_lvnarrow.sh)",
 }
 

@@ -234,6 +234,7 @@ def main():
     ap.add_argument("--mixed-seconds", type=int, default=75)
     ap.add_argument("--text-set", choices=("src", "rev", "py"), default="src")
     ap.add_argument("--equiv-gen", type=int, default=512, help="tokens per agent in the equiv part")
+    ap.add_argument("--equiv-widths", default="4,8,16")
     ap.add_argument("--prof-passes", type=int, default=24)
     ap.add_argument("--dump-ids", default="", help="write every run's ids here (JSON)")
     a = ap.parse_args()
@@ -361,7 +362,7 @@ def main():
                 f_ = fp_run("solo", [i])[str(i)]
                 log(f"  agent {i} alone: {len(r['ids'])} tokens, {r['tok_s']} tok/s, ids {idfp(r['ids'])}, state {f_}")
             dump["runs"]["solo"] = {str(i): v for i, v in solo.items()}
-            for k in (4, 8, 16):
+            for k in map(int, a.equiv_widths.split(",")):
                 if k > N:
                     continue
                 log(f"\n== equiv: {k} agents together, {G} tokens each, every agent vs alone")

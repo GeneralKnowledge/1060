@@ -1,0 +1,198 @@
+// bf16_kernels.cu - Qwen3 dense decode kernels for Pascal (sm_61) with UNQUANTISED weights: BF16 weights (the official
+// checkpoint, bit for bit), fp32 activations, fp32 K/V cache. Launched by qwen3_bf16.c through the no-CUDA driver path.
+// UIO full-weight benchmark, stage 1 (experiments/uio/qwen3_17b/PLAN.md).
+//
+// Pascal runs FP16 arithmetic at 1/64 rate and has no BF16 unit, so a BF16 weight is widened to fp32 in registers
+// (a 16-bit shift: exact) and every product and sum is fp32.
+//
+// CANONICAL REDUCTION ORDER (FP16-R rule: every later weight layout must reproduce it, so outputs stay bit-identical):
+// output row r is one warp; lane l owns the 8-element chunks c = l, l + 32, l + 64, ... (elements 8c .. 8c+7) and
+// accumulates them in that order, element by element, into one fp32 (fmaf); then the 32 lane sums are combined by the
+// xor-butterfly warp_sum (offsets 16, 8, 4, 2, 1). K must be a multiple of 256.
+// k_qk_rope / k_attn / k_finalize / k_copy are qwen3_kernels.cu's (fp32 K/V), unchanged.
+#ifdef __CUDACC_RTC__
+typedef unsigned int uint32_t; typedef unsigned short uint16_t; typedef signed char int8_t;
+#else
+#include <stdint.h>
+#endif
+#include <cuda_fp16.h>
+
+struct State {
+    uint32_t token;        // current input token
+    uint32_t pos;          // its position
+    uint32_t n_prompt;     // prompt length
+    uint32_t n_stop;       // stop after this many positions
+    unsigned long long best; // argmax key: (orderable logit << 32) | (0xffffffff - idx)
+    uint32_t prompt[4096];
+    uint32_t out[4096];    // out[pos] = token chosen after position pos
+};
+
+__device__ __forceinline__ float warp_sum(float v) {
+    #pragma unroll
+    for (int o = 16; o > 0; o >>= 1) v += __shfl_xor_sync(0xffffffffu, v, o);
+    return v;
+}
+__device__ __forceinline__ float warp_max(float v) {
+    #pragma unroll
+    for (int o = 16; o > 0; o >>= 1) v = fmaxf(v, __shfl_xor_sync(0xffffffffu, v, o));
+    return v;
+}
+
+__device__ __forceinline__ float bf_lo(uint32_t w) { return __uint_as_float(w << 16); }
+__device__ __forceinline__ float bf_hi(uint32_t w) { return __uint_as_float(w & 0xffff0000u); }
+
+// x = embedding row of st->token (BF16 -> fp32, exact)
+extern "C" __global__ void __launch_bounds__(256) k_embed_bf16(const State *st, const uint16_t *emb, float *x, int dim) {
+    const uint16_t *row = emb + (size_t)st->token * dim;
+    for (int i = threadIdx.x; i < dim; i += blockDim.x) x[i] = __uint_as_float((uint32_t)row[i] << 16);
+}
+
+// h = rmsnorm(x) * w, fp32; one block of 1024 threads
+extern "C" __global__ void __launch_bounds__(1024) k_rmsnorm(const float *x, const float *w, float *h, int n, float eps) {
+    __shared__ float red[32];
+    float ss = 0.f;
+    for (int i = threadIdx.x; i < n; i += 1024) { float v = x[i]; ss += v * v; }
+    ss = warp_sum(ss);
+    if ((threadIdx.x & 31) == 0) red[threadIdx.x >> 5] = ss;
+    __syncthreads();
+    if (threadIdx.x < 32) { float v = red[threadIdx.x]; v = warp_sum(v); if (threadIdx.x == 0) red[0] = v; }
+    __syncthreads();
+    float scale = rsqrtf(red[0] / n + eps);
+    for (int i = threadIdx.x; i < n; i += 1024) h[i] = x[i] * scale * w[i];
+}
+
+// one row's dot product in the canonical order (see the top of the file)
+__device__ __forceinline__ float dot_bf16(const uint16_t *wr, const float *x, int K, int lane) {
+    float acc = 0.f;
+    for (int c = lane; c < K / 8; c += 32) {
+        uint4 w = __ldg((const uint4 *)(wr + c * 8));
+        float4 x0 = __ldg((const float4 *)(x + c * 8)), x1 = __ldg((const float4 *)(x + c * 8 + 4));
+        acc = fmaf(bf_lo(w.x), x0.x, acc); acc = fmaf(bf_hi(w.x), x0.y, acc);
+        acc = fmaf(bf_lo(w.y), x0.z, acc); acc = fmaf(bf_hi(w.y), x0.w, acc);
+        acc = fmaf(bf_lo(w.z), x1.x, acc); acc = fmaf(bf_hi(w.z), x1.y, acc);
+        acc = fmaf(bf_lo(w.w), x1.z, acc); acc = fmaf(bf_hi(w.w), x1.w, acc);
+    }
+    return warp_sum(acc);
+}
+// y[r] (+)= W[r, :] . x for rows [0, rows); one warp per row, 4 rows per block of 128
+template <bool ADD>
+__device__ __forceinline__ void gemv_bf16(const uint16_t *W, const float *x, float *y, int rows, int K) {
+    int row = blockIdx.x * 4 + (threadIdx.x >> 5), lane = threadIdx.x & 31;
+    if (row >= rows) return;
+    float acc = dot_bf16(W + (size_t)row * K, x, K, lane);
+    if (lane == 0) { if (ADD) y[row] += acc; else y[row] = acc; }
+}
+extern "C" __global__ void __launch_bounds__(128) k_gemv_bf16(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_bf16<false>(W, x, y, rows, K); }
+extern "C" __global__ void __launch_bounds__(128) k_gemv_bf16_add(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_bf16<true>(W, x, y, rows, K); }
+
+// LM head + argmax: logit per row, atomicMax of an orderable key (ties -> lowest index); logits optionally kept
+extern "C" __global__ void __launch_bounds__(128) k_lmhead_argmax_bf16(const uint16_t *W, const float *x, State *st, float *logits, int rows, int K) {
+    int row = blockIdx.x * 4 + (threadIdx.x >> 5), lane = threadIdx.x & 31;
+    if (row >= rows) return;
+    float acc = dot_bf16(W + (size_t)row * K, x, K, lane);
+    if (lane == 0) {
+        if (logits) logits[row] = acc;
+        uint32_t u = __float_as_uint(acc);
+        u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+        unsigned long long key = ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)row);
+        atomicMax(&st->best, key);
+    }
+}
+
+// act = silu(gate) * up, fp32 (gu = [gate F | up F])
+extern "C" __global__ void __launch_bounds__(256) k_swiglu(const float *gu, float *act, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    float g = gu[i], u = gu[n + i];
+    act[i] = g / (1.f + __expf(-g)) * u;
+}
+
+// pick the next token (forced from the prompt during prefill), advance pos, reset argmax
+extern "C" __global__ void k_finalize(State *st, uint32_t *host_out) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos;
+    uint32_t idx = 0xffffffffu - (uint32_t)(st->best & 0xffffffffu);
+    st->out[pos] = idx;
+    host_out[pos] = idx;            // sysmem copy the CPU reads (State itself stays in VRAM)
+    uint32_t next = (pos + 1 < st->n_prompt) ? st->prompt[pos + 1] : idx;
+    st->token = next;
+    st->pos = pos + 1;
+    st->best = 0;
+}
+
+// per-head RMSNorm of q and k, NeoX RoPE, write k and v into the cache at pos.
+// grid = n_head + n_kv (q heads then k heads), block = head_dim (128)
+extern "C" __global__ void __launch_bounds__(128) k_qk_rope(const State *st, const float *qkv, const float *qn, const float *kn,
+        float *q, float *kc, float *vc, int n_head, int n_kv, float eps, float theta) {
+    __shared__ float red[4];
+    __shared__ float buf[128];
+    int h = blockIdx.x, t = threadIdx.x;
+    const int hd = 128;
+    uint32_t pos = st->pos;
+    bool isq = h < n_head;
+    int kh = h - n_head;
+    const float *src = isq ? qkv + h * hd : qkv + n_head * hd + kh * hd;
+    float v = src[t];
+    float ss = warp_sum(v * v);
+    if ((t & 31) == 0) red[t >> 5] = ss;
+    __syncthreads();
+    float tot = red[0] + red[1] + red[2] + red[3];
+    v = v * rsqrtf(tot / hd + eps) * (isq ? qn[t] : kn[t]);
+    buf[t] = v;
+    __syncthreads();
+    int i = t & 63;
+    float freq = powf(theta, -2.f * i / hd);
+    float ang = pos * freq, c, s;
+    sincosf(ang, &s, &c);
+    float o = (t < 64) ? buf[t] * c - buf[t + 64] * s : buf[t] * c + buf[t - 64] * s;
+    if (isq) q[h * hd + t] = o;
+    else {
+        size_t base = ((size_t)pos * n_kv + kh) * hd;
+        kc[base + t] = o;
+        vc[base + t] = qkv[n_head * hd + n_kv * hd + kh * hd + t];
+    }
+}
+
+// attention for one query head per block (128 threads, 4 warps), positions 0..pos
+extern "C" __global__ void __launch_bounds__(128) k_attn(const State *st, const float *q, const float *kc, const float *vc, float *out,
+        int n_head, int n_kv, int max_ctx) {
+    extern __shared__ float sc[];   // [max_ctx] scores
+    __shared__ float red[8];
+    const int hd = 128;
+    int h = blockIdx.x, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int kh = h / (n_head / n_kv);
+    int n = st->pos + 1;
+    const float *qh = q + h * hd;
+    float4 qv = ((const float4 *)qh)[lane];
+    const float scale = rsqrtf((float)hd);
+    for (int j = w; j < n; j += 4) {
+        float4 kv = ((const float4 *)(kc + ((size_t)j * n_kv + kh) * hd))[lane];
+        float s = qv.x * kv.x + qv.y * kv.y + qv.z * kv.z + qv.w * kv.w;
+        s = warp_sum(s);
+        if (lane == 0) sc[j] = s * scale;
+    }
+    __syncthreads();
+    float m = -1e30f;
+    for (int j = t; j < n; j += 128) m = fmaxf(m, sc[j]);
+    m = warp_max(m);
+    if (lane == 0) red[w] = m;
+    __syncthreads();
+    m = fmaxf(fmaxf(red[0], red[1]), fmaxf(red[2], red[3]));
+    __syncthreads();
+    float sum = 0.f;
+    for (int j = t; j < n; j += 128) { float e = __expf(sc[j] - m); sc[j] = e; sum += e; }
+    sum = warp_sum(sum);
+    if (lane == 0) red[4 + w] = sum;
+    __syncthreads();
+    sum = red[4] + red[5] + red[6] + red[7];
+    float acc = 0.f;
+    for (int j = 0; j < n; j++) acc += sc[j] * vc[((size_t)j * n_kv + kh) * hd + t];
+    out[h * hd + t] = acc / sum;
+}
+
+// bulk copy (staging -> final weights), 16 bytes per thread
+extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
+    unsigned long long i = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x;
+    unsigned long long stride = (unsigned long long)gridDim.x * blockDim.x;
+    for (; i < n16; i += stride) dst[i] = src[i];
+}

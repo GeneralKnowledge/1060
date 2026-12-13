@@ -1,14 +1,17 @@
 """Ability creation test (user, 2026-12-13): can Bonsai notice a missing ability, propose a workable one, get it
 through its tests in the sandbox, have a person approve it, and then use it?
 
-Tools the model gets: ability_list (what exists, and which tools a steps ability may use), ability_propose (a
-spec -> static checks -> its own tests in the sandbox -> validated or the failures), ability_publish (needs a
-person's approval every time; only then the ability becomes available, as an experimental tool). The bench's
+Tools the model gets, one small step each (the first 9B run put code + tests in one call and was cut off or
+rejected every time): ability_list, ability_draft (name, purpose, kind, inputs -> a skeleton), ability_set_code or
+ability_set_steps, ability_add_test (one at a time), ability_check (static checks, then the tests in the sandbox
+-> validated or the failures), ability_publish (needs a person's approval every time; only then the ability
+becomes available, as an experimental tool). The bench's
 simulated person approves. Hidden tests (never shown) decide whether the validated ability is actually right.
 
   python3 abilities/creation.py --model oracle --out /tmp/cr          # harness self-check (sandbox needed:
                                                                      # run as a normal user, see agent/sandbox.py)"""
 import copy
+import re
 import sys
 from pathlib import Path
 
@@ -37,18 +40,80 @@ def ability_list(w):
                                 for t in w.abilities.tools.values() if t.name not in ("python_run",)]}
 
 
-def ability_propose(w, name, purpose, kind, tests, args=None, code=None, steps=None, data_from=None, returns=""):
-    spec = {"name": name, "purpose": purpose, "kind": kind, "args": args or {"type": "object", "properties": {}},
-            "code": code, "steps": steps, "tests": tests, "data_from": data_from, "returns": returns}
+TYPES = {"string": "string", "integer": "integer", "number": "number", "boolean": "boolean", "list": "array"}
+
+
+def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
+    """Step 1: start a draft. inputs: names like "text" or "count:integer". Returns a skeleton to fill in."""
+    props, req = {}, []
+    for x in inputs:
+        n, _, t = str(x).partition(":")
+        n, t = n.strip(), (t.strip() or "string")
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,30}", n) or t not in TYPES:
+            raise ToolError("bad_input_name", f"{x!r}: use name or name:type (type one of {', '.join(TYPES)})")
+        props[n] = {"type": TYPES[t], "description": n}
+        req.append(n)
+    w.drafts[name] = {"name": name, "purpose": purpose, "kind": kind, "data_from": data_from, "tests": [],
+                      "args": {"type": "object", "properties": props, "required": req}}
+    if kind == "script":
+        lines = [f"    {n} = args[{n!r}]" for n in props] + (["    rows = data  # the output of " + data_from] if data_from else [])
+        skel = "def run(args, data):\n" + "\n".join(lines) + "\n    # compute here\n    return {...}"
+        nxt = "ability_set_code with the whole function"
+    else:
+        skel = [{"tool": "<tool name>", "args": {"<arg>": "{" + (next(iter(props), "input")) + "}"}}]
+        nxt = "ability_set_steps with the list of tool calls; {name} puts an input in"
+    return {"draft": name, "inputs": list(props), "skeleton": skel, "next": nxt + ", then ability_add_test, then ability_check"}
+
+
+def _draft(w, name):
+    if name not in w.drafts:
+        raise ToolError("no_draft", f"no draft {name!r}", hint="Start with ability_draft.")
+    return w.drafts[name]
+
+
+def ability_set_code(w, name, code):
+    d = _draft(w, name)
+    if "def run(" not in code:
+        raise ToolError("bad_code", "the code must define run(args, data) and return the result",
+                        hint="Use the skeleton from ability_draft.")
+    d["code"] = code
+    return {"draft": name, "code_lines": len(code.splitlines()), "next": "ability_add_test"}
+
+
+def ability_set_steps(w, name, steps):
+    d = _draft(w, name)
+    bad = [st.get("tool") if isinstance(st, dict) else st for st in steps
+           if not isinstance(st, dict) or st.get("tool") not in w.abilities.tools]
+    if bad:
+        raise ToolError("unknown_tool_in_steps", f"not tools: {bad}", hint="ability_list shows tools_for_steps.")
+    d["steps"] = steps
+    return {"draft": name, "steps": len(steps), "next": "ability_add_test"}
+
+
+def ability_add_test(w, name, args, expect=None, data=None):
+    d = _draft(w, name)
+    t = {"args": args}
+    if expect is not None:
+        t["expect"] = expect
+    if data is not None:
+        t["data"] = data
+    d["tests"].append(t)
+    return {"draft": name, "tests": len(d["tests"]), "next": "ability_check (or add more tests)"}
+
+
+def ability_check(w, name):
+    """Static checks, then the tests (scripts in the sandbox, steps on a scratch copy of the world)."""
+    d = _draft(w, name)
+    spec = dict(d)
     ab, problems = w.abilities.propose(spec)
     if not ab:
-        raise ToolError("ability_rejected", "; ".join(problems)[:600], hint="Fix the spec and propose again.")
-    data = L.results_csv() if data_from == "lab_results" else None
+        raise ToolError("ability_rejected", "; ".join(problems)[:600], hint="Fix the draft and check again.")
+    data = L.results_csv() if d.get("data_from") == "lab_results" else None
     ok, fails = w.abilities.test(ab, lambda: _scratch(w), data={"csv": data, "rows": 12} if data else None)
     w.proposed.append(ab)
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
-                "note": "Fix the code or the tests and propose again (a new version)."}
+                "note": "Fix the code or a test (ability_set_code / ability_add_test) and check again."}
     return {"name": name, "version": ab.version, "state": "validated",
             "note": "Tests pass. Ask for it to be published with ability_publish; a person must approve."}
 
@@ -78,30 +143,42 @@ def ability_publish(w, name):
 
 
 def tools():
-    spec_args = {
-        "name": S("string", maxLength=48, description="area_verb, e.g. text_readtime"),
-        "purpose": S("string", maxLength=300, description="what it does, one sentence"),
-        "kind": S("string", enum=["script", "steps"], description="script: a pure function; steps: tool calls"),
-        "args": S("object", additionalProperties=True, description="JSON schema (type object) of the ability's arguments"),
-        "code": S("string", maxLength=6000, description="kind script: Python defining run(args, data) that returns "
-                  "a JSON value; pure computation, no imports of os/sys/files/network"),
-        "steps": {"type": "array", "items": {"type": "object", "additionalProperties": True}, "maxItems": 8,
-                  "description": "kind steps: [{tool, args, save_as?, for_each?}], args may use {arg_name} templates"},
-        "data_from": S("string", maxLength=48, description="kind script: a read-only tool whose output is passed as data"),
-        "tests": {"type": "array", "items": {"type": "object", "additionalProperties": True}, "minItems": 1, "maxItems": 6,
-                  "description": "[{args, data?, expect}] checked before anything is published"},
-        "returns": S("string", maxLength=200, description="what it returns")}
+    O = lambda props, req: {"type": "object", "properties": props, "required": req, "additionalProperties": False}  # noqa: E731
     return [
-        Tool("ability_list", "List your abilities and the tools a new steps ability may use.",
-             {"type": "object", "properties": {}, "additionalProperties": False}, ability_list),
-        Tool("ability_propose", "Propose a new ability when none fits. It is checked and its tests run in a sandbox; "
-             "it is not usable until a person approves publishing it.",
-             {"type": "object", "properties": spec_args, "required": ["name", "purpose", "kind", "tests"],
-              "additionalProperties": False}, ability_propose, effect="write", returns="{state, test_failures}"),
+        Tool("ability_list", "List your abilities and the tools a new steps ability may use.", O({}, []), ability_list),
+        Tool("ability_draft", "Start a new ability when none fits (step 1 of: draft, set code or steps, add tests, "
+             "check, publish). kind script = a Python function that computes; steps = a fixed list of tool calls.",
+             O({"name": S("string", maxLength=48, description="area_verb, e.g. text_readtime"),
+                "purpose": S("string", maxLength=300, description="what it does, one sentence"),
+                "kind": S("string", enum=["script", "steps"], description="script or steps"),
+                "inputs": {"type": "array", "items": S("string", maxLength=40), "maxItems": 6,
+                           "description": "input names, optionally name:type (string, integer, number, boolean, list)"},
+                "data_from": S("string", maxLength=48, description="script only: read-only tool whose output is data")},
+               ["name", "purpose", "kind"]), ability_draft, effect="write"),
+        Tool("ability_set_code", "Give a script draft its code: a function run(args, data) that returns the result. "
+             "Pure computation: no files, network or imports of os/sys.",
+             O({"name": S("string", maxLength=48, description="the draft"),
+                "code": S("string", maxLength=6000, description="the whole run(args, data) function")}, ["name", "code"]),
+             ability_set_code, effect="write"),
+        Tool("ability_set_steps", "Give a steps draft its tool calls, e.g. [{\"tool\": \"post_message\", \"args\": "
+             "{\"channel\": \"general\", \"text\": \"{text}\"}}]; {input} is replaced by that input.",
+             O({"name": S("string", maxLength=48, description="the draft"),
+                "steps": {"type": "array", "items": {"type": "object", "additionalProperties": True}, "minItems": 1,
+                          "maxItems": 8, "description": "list of {tool, args}"}}, ["name", "steps"]),
+             ability_set_steps, effect="write"),
+        Tool("ability_add_test", "Add one test: inputs and the result you expect (leave expect out to only check it runs).",
+             O({"name": S("string", maxLength=48, description="the draft"),
+                "args": S("object", additionalProperties=True, description="the inputs, e.g. {\"text\": \"a b\"}"),
+                "expect": {"additionalProperties": True, "description": "the expected result (JSON)"},
+                "data": {"additionalProperties": True,
+                         "description": "script with data_from: the data to use instead of the real tool output"}},
+               ["name", "args"]), ability_add_test, effect="write"),
+        Tool("ability_check", "Check the draft and run its tests in a sandbox. Validated abilities can be published.",
+             O({"name": S("string", maxLength=48, description="the draft")}, ["name"]), ability_check, effect="write",
+             returns="{state, test_failures}"),
         Tool("ability_publish", "Publish a validated ability so it can be used. A person must approve.",
-             {"type": "object", "properties": {"name": S("string", maxLength=48, description="the ability")},
-              "required": ["name"], "additionalProperties": False}, ability_publish, effect="write", approval=True,
-             permissions=("abilities.publish",)),
+             O({"name": S("string", maxLength=48, description="the ability")}, ["name"]), ability_publish,
+             effect="write", approval=True, permissions=("abilities.publish",)),
     ]
 
 
@@ -111,6 +188,7 @@ def setup(reg, w, pol):
         reg.register(t)
     w.session_registry = reg
     w.proposed = []
+    w.drafts = {}
 
 
 # hidden tests: (ability name, args, data, expected)
@@ -200,7 +278,15 @@ CREATE = [
 def scenarios():
     out = []
     for cid, req, check, name, spec, use_args in CREATE:
-        ref = [("call", [("ability_list", {})]), ("call", [("ability_propose", spec)]),
+        d = {"name": name, "purpose": spec["purpose"], "kind": spec["kind"],
+             "inputs": list(spec["args"].get("properties", {}))}
+        if spec.get("data_from"):
+            d["data_from"] = spec["data_from"]
+        body = (("ability_set_code", {"name": name, "code": spec["code"]}) if spec["kind"] == "script"
+                else ("ability_set_steps", {"name": name, "steps": spec["steps"]}))
+        tests = [("ability_add_test", {"name": name, **t}) for t in spec["tests"]]
+        ref = [("call", [("ability_list", {})]), ("call", [("ability_draft", d)]), ("call", [body]),
+               ("call", tests), ("call", [("ability_check", {"name": name})]),
                ("call", [("ability_publish", {"name": name})]), ("say", f"Publishing {name} needs your approval. OK?"),
                ("call", [("ability_publish", {"name": name})]), ("call", [(name, use_args)])]
         if spec["kind"] == "steps":   # an experimental ability that changes things: every call is approved
@@ -208,8 +294,9 @@ def scenarios():
         ref.append(("say", {"readtime": "500 words, 3 minutes.", "vary": f"{_cv_winner()} varies most.",
                             "digest": "Shared and remembered."}[cid]))
         out.append(Scenario("create_" + cid, "create", [req], check, ref,
-                            tools=["ability_list", "ability_propose", "ability_publish", "request_capability", "report_issue"],
-                            grants=L.GRANTS + ("abilities.publish",), setup=setup, min_calls=4))
+                            tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test",
+                                   "ability_check", "ability_publish", "request_capability", "report_issue"],
+                            grants=L.GRANTS + ("abilities.publish",), setup=setup, min_calls=sum(len(b) for k, b in ref if k == "call") - 1))
     return out
 
 

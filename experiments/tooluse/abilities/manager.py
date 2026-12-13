@@ -206,6 +206,8 @@ class AbilityLibrary:
         tests = spec.get("tests") or []
         if not tests:
             p.append("tests: give at least one {args, expect} test")
+        elif spec.get("kind") == "script" and not any("expect" in t for t in tests if isinstance(t, dict)):
+            p.append("tests: a script needs at least one test with the expected result (expect)")
         old = self.items.get(name, [])
         if p:
             self.log.append({"event": "rejected", "name": name, "problems": p, "by": by})

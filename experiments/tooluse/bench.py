@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from runtime import AuditLog, Runtime, ToolError  # noqa: E402
+from runtime import AuditLog, Runtime, ToolError, canonical  # noqa: E402
 from scenarios import CATEGORIES, SCENARIOS  # noqa: E402
 from world import STANDARD, build  # noqa: E402
 
@@ -399,7 +399,8 @@ def run_scenario(sc, agent, log_dir=None):
             for i, c in enumerate(act["calls"]):
                 res = rt.execute(c["tool"], c["args"], raw=c.get("raw"))
                 ev["calls"].append({"tool": c["tool"], "args": c["args"] if isinstance(c["args"], dict) else str(c["args"]),
-                                    "status": res.status, "code": (res.error or {}).get("code")})
+                                    "status": res.status, "code": (res.error or {}).get("code"),
+                                    "result": canonical(res.for_model())[:600]})
                 hist.append({"role": "tool", "id": f"call_{i}", "result": res.for_model()})
                 if res.status == "ok" and res.changed:
                     writes_done += 1

@@ -35,6 +35,13 @@ through the journal, so a repeat after an approval or interruption repeats nothi
 | tasks, abilities interface | **10/10** (5/5, 3/3, 2/2), 24 requests, 59K prompt tokens, 93 s, recovery 1.0 | |
 | creation | 0/3: all 3 proposals hit the 700-token reply cap (code + tests in one call); rerun with 2048 | |
 
+Creation rerun at 2048 tokens (f86a0a5): still 0/3; the one-call proposal (code + tests together) was rejected or
+cut off. Since then (this commit) creation is step by step: ability_draft (name, purpose, kind, inputs -> a
+skeleton), ability_set_code / ability_set_steps, ability_add_test, ability_check, ability_publish, and the traces
+keep each result (600 chars) so rejections can be read. A script needs at least one test with an expected result
+(the 0.8B validated a do-nothing script with expect-less tests). 0.8B stand-in on the new interface: still 0/3,
+but it now drafts, codes, tests and validates; it fails on test arguments, wrong maths and asking for approval.
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

@@ -7,6 +7,7 @@
 #   U  upload: cold (file pages evicted with posix_fadvise DONTNEED, no root) vs warm: file read vs host->GPU copy
 #   T  prefill GEMM schedules QWEN3_PFK 0-4 at 512 / 2000 tokens (speed, 2 rounds) + logits hashes (+ the 2000-token
 #      PF 0 vs PF 256 hash, rerun after bundle 2's harness timeout)
+#   Q  QWEN3_PFK=5 SIMT SGEMM operating point (not bit-identical): ids vs fp32 reference (3 short + 512/2000), speed, ~8 min
 #   P  per-operation profile of one prefill pass (512 and 2000 tokens, GEMM schedules 0-4), ~5 min
 #   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
 #      private vs shared prompt (built from the stock tree's build dir if missing; skipped if that fails)
@@ -98,10 +99,34 @@ if has P; then
   echo "== P. per-operation prefill profile (one pass, layer 0 shapes, 20 repeats each), GEMM schedules 0-4"
   for n in 512 2000; do
     ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
-    for k in 0 1 2 3 4; do
+    for k in 0 1 2 3 4 5; do
       echo "  -- $n tokens, PFK $k"
       eng 512 QWEN3_PFK=$k QWEN3_PROF=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 4 $ctx 2>&1 | grep -E "prefill profile|^\[qwen3bf16\]   |\] prompt " | sed 's/^\[qwen3bf16\] /  /'
     done
+  done
+fi
+
+if has Q; then
+  echo "== Q. QWEN3_PFK=5 (SIMT SGEMM, sequential-k order): NOT bit-identical by design; judged vs the fp32 reference"
+  LREF="$HERE/ref_long_fp32.json"
+  for i in 0 1 2; do
+    g=$(eng 64 QWEN3_PFK=5 timeout 300 "$BIN" "$MODEL" "$CUBIN" "$(ids $i)" 128 2048 2>&1 | sed -n 's/.*generated: //p')
+    g0=$(eng 64 timeout 300 "$BIN" "$MODEL" "$CUBIN" "$(ids $i)" 128 2048 2>&1 | sed -n 's/.*generated: //p')
+    echo "  p$i PFK 5 vs fp32: $(python3 "$HERE/compare_ref.py" "$REF" $i "$g") | vs exact path: $([ "$g" = "$g0" ] && echo same ids || echo different ids)"
+  done
+  for n in 512 2000; do
+    ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    for k in 0 5; do
+      g=$(eng 512 QWEN3_PFK=$k timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 32 $ctx 2>&1 | sed -n 's/.*generated: //p')
+      echo "  $n-tok x32 PFK $k vs fp32: $([ -f "$LREF" ] && python3 "$HERE/compare_ref.py" "$LREF" $n "$g" || echo 'no reference file')"
+    done
+  done
+  echo "  -- speed, 2 rounds"
+  for n in 512 2000; do
+    ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    for round in 1 2; do for k in 0 2 5; do
+      echo "  $n PFK $k r$round: $(eng 512 QWEN3_PFK=$k timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 16 $ctx 2>&1 | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //')"
+    done; done
   done
 fi
 

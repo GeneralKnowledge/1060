@@ -416,6 +416,65 @@ extern "C" __global__ void __launch_bounds__(WARPS * 32) k_gemm_##name(const uin
 extern "C" __global__ void __launch_bounds__(WARPS * 32) k_gemm_add_##name(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm2_bf16<true, WARPS, PF>(W, X, Y, rows, K, T); }
 GEMM2(w4, 4, false) GEMM2(w4pf, 4, true) GEMM2(w8, 8, false) GEMM2(w8pf, 8, true)
 
+// ---- NOT bit-identical to decode: QWEN3_PFK=5, a conventional SIMT SGEMM tile (cuBLAS-style) ----
+// Each output is one thread's fmaf chain over k = 0, 1, ..., K-1 in order (a different rounding order from
+// dot_bf16's 32 lane-strided partial sums + butterfly), so prompt K/V differ from token-by-token in the last bits.
+// Deterministic (no atomics, fixed order), but a separate operating point: compare ids against the fp32 reference.
+// Block 128 rows x 64 tokens, BK 16, 256 threads, 8 rows x 4 tokens per thread; next tile prefetched into registers.
+template <bool ADD>
+__device__ __forceinline__ void gemm_simt(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) {
+    __shared__ float Ws[2][16][128 + 4];
+    __shared__ float Xs[2][16][64 + 4];
+    int t = threadIdx.x, tx = t & 15, ty = t >> 4;
+    int m0 = blockIdx.x * 128, n0 = blockIdx.y * 64;
+    int wr = t >> 1, wk = (t & 1) * 8;          // W loader: row m0 + wr, k .. k + 7
+    int xn = t >> 2, xk = (t & 3) * 4;          // X loader: token n0 + xn, k .. k + 3
+    bool wl = m0 + wr < rows, xl = n0 + xn < T;
+    const uint16_t *wp = W + (size_t)(m0 + wr) * K + wk;
+    const float *xp = X + (size_t)(n0 + xn) * K + xk;
+    float acc[8][4];
+#pragma unroll
+    for (int i = 0; i < 8; i++)
+#pragma unroll
+        for (int j = 0; j < 4; j++) acc[i][j] = 0.f;
+    uint4 wv = wl ? __ldg((const uint4 *)wp) : make_uint4(0, 0, 0, 0);
+    float4 xv = xl ? __ldg((const float4 *)xp) : make_float4(0.f, 0.f, 0.f, 0.f);
+    int nk = K / 16;
+    for (int kt = 0; kt < nk; kt++) {
+        int b = kt & 1;
+        Ws[b][wk + 0][wr] = bf_lo(wv.x); Ws[b][wk + 1][wr] = bf_hi(wv.x); Ws[b][wk + 2][wr] = bf_lo(wv.y); Ws[b][wk + 3][wr] = bf_hi(wv.y);
+        Ws[b][wk + 4][wr] = bf_lo(wv.z); Ws[b][wk + 5][wr] = bf_hi(wv.z); Ws[b][wk + 6][wr] = bf_lo(wv.w); Ws[b][wk + 7][wr] = bf_hi(wv.w);
+        Xs[b][xk + 0][xn] = xv.x; Xs[b][xk + 1][xn] = xv.y; Xs[b][xk + 2][xn] = xv.z; Xs[b][xk + 3][xn] = xv.w;
+        __syncthreads();
+        if (kt + 1 < nk) {
+            wv = wl ? __ldg((const uint4 *)(wp + (kt + 1) * 16)) : make_uint4(0, 0, 0, 0);
+            xv = xl ? __ldg((const float4 *)(xp + (kt + 1) * 16)) : make_float4(0.f, 0.f, 0.f, 0.f);
+        }
+#pragma unroll
+        for (int k = 0; k < 16; k++) {
+            float4 a0 = *(const float4 *)&Ws[b][k][ty * 8], a1 = *(const float4 *)&Ws[b][k][ty * 8 + 4];
+            float4 bb = *(const float4 *)&Xs[b][k][tx * 4];
+            float av[8] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w}, bv[4] = {bb.x, bb.y, bb.z, bb.w};
+#pragma unroll
+            for (int i = 0; i < 8; i++)
+#pragma unroll
+                for (int j = 0; j < 4; j++) acc[i][j] = fmaf(av[i], bv[j], acc[i][j]);
+        }
+    }
+#pragma unroll
+    for (int j = 0; j < 4; j++) {
+        int n = n0 + tx * 4 + j;
+        if (n >= T) continue;
+#pragma unroll
+        for (int i = 0; i < 8; i++) {
+            int m = m0 + ty * 8 + i;
+            if (m < rows) { float *y = Y + (size_t)n * rows + m; if (ADD) *y += acc[i][j]; else *y = acc[i][j]; }
+        }
+    }
+}
+extern "C" __global__ void __launch_bounds__(256) k_gemm_simt(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_simt<false>(W, X, Y, rows, K, T); }
+extern "C" __global__ void __launch_bounds__(256) k_gemm_add_simt(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_simt<true>(W, X, Y, rows, K, T); }
+
 // k_qk_rope for token blockIdx.y at position st->pos + blockIdx.y (qkv row stride qkv_n, q row stride n_head * 128)
 extern "C" __global__ void __launch_bounds__(128) k_qk_rope_b(const State *st, const float *qkv, const float *qn, const float *kn,
         float *q, float *kc, float *vc, int n_head, int n_kv, float eps, float theta) {

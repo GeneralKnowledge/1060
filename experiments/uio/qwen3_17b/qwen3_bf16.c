@@ -18,6 +18,8 @@
 //                      must not change. 0 (default) = token by token. Needs the row-major layout (QWEN3_PACK 0 or 1).
 //       QWEN3_PFK=k   prefill GEMM schedule: 0 k_gemm_bf16 (default), 1 w4, 2 w4pf, 3 w8, 4 w8pf (warps per block,
 //                      double-buffered prefetch). Same per-(row, token) reduction order in all: bit-identical.
+//                      5 = k_gemm_simt, a conventional SIMT SGEMM (sequential k per output): NOT bit-identical to
+//                      token by token; a separate operating point, judged against the fp32 reference.
 //       QWEN3_HASH=1   run token by token and print an FNV-1a hash of every token's full logits (bit-identity checks
 //                      between FP16-R layouts; slower)
 // Prints generated ids, token-by-token prompt and decode tok/s, weight bytes read per token.
@@ -232,15 +234,20 @@ int main(int argc, char **argv) {
            *k_gemma = mod_get(&M, "k_gemm_bf16_add"), *k_ropeb = mod_get(&M, "k_qk_rope_b"), *k_attnb = mod_get(&M, "k_attn_b"),
            *k_swib = mod_get(&M, "k_swiglu_b"), *k_adv = mod_get(&M, "k_advance");
     int pfk = getenv("QWEN3_PFK") ? atoi(getenv("QWEN3_PFK")) : 0, gw = 4;   // gw: warps per GEMM block
-    if (pfk < 0 || pfk > 4) DIE("QWEN3_PFK %d: 0 .. 4", pfk);
-    if (pfk) {
+    int g_rows = 16, g_tok = 16, g_thr = 128;                                  // rows / tokens per block, threads
+    if (pfk < 0 || pfk > 5) DIE("QWEN3_PFK %d: 0 .. 5", pfk);
+    if (pfk == 5) {   // NOT bit-identical to token by token: a separate operating point
+        k_gemm = mod_get(&M, "k_gemm_simt"); k_gemma = mod_get(&M, "k_gemm_add_simt"); g_rows = 128; g_tok = 64; g_thr = 256;
+        if (CH) printf("[qwen3bf16] prefill GEMM k_gemm_simt: sequential-k order, NOT bit-identical to token by token (separate operating point)\n");
+    } else if (pfk) {
         static const char *nm[] = {"", "w4", "w4pf", "w8", "w8pf"}; char b1[48], b2[48];
         snprintf(b1, sizeof b1, "k_gemm_%s", nm[pfk]); snprintf(b2, sizeof b2, "k_gemm_add_%s", nm[pfk]);
         k_gemm = mod_get(&M, b1); k_gemma = mod_get(&M, b2); gw = pfk >= 3 ? 8 : 4;
+        g_rows = 4 * gw; g_thr = 32 * gw;
     }
 #define LY(k, gx, gy, bxx, sh) nvp_launch(&PB, &QP, &M, k, gx, gy, bxx, sh, p.b, p.n)
 #define GEMM(k, W, X, Y, rows, K, T) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); P_u32(&p, T); \
-        LY(k, ((rows) + 4 * gw - 1) / (4 * gw), ((T) + 15) / 16, 32 * gw, 0); } while (0)
+        LY(k, ((rows) + g_rows - 1) / g_rows, ((T) + g_tok - 1) / g_tok, g_thr, 0); } while (0)
     for (int sg = 0; sg < 2 && CH; sg++) {
         u32 T = sg == 0 ? (n_full ? (u32)CH : 0) : rem;
         if (!T) continue;

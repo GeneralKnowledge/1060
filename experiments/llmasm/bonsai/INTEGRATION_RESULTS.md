@@ -18,8 +18,8 @@ agent table, fused joins and paged K/V. The current 8 x 8704 interactive pick is
 | MTP drafts per pass | adaptive 1 or 2 (`BONSAI_ND_ADAPT`, acceptance EMA + measured pass times; not on the 27B one-slot path) | `BONSAI_ND_ADAPT=0` (fixed `BONSAI_ND`) | 078i97 A/B vs fixed ND1, 3 rounds: short 1.010x, after 8K 1.106x, after 16K 1.111x, 18/18 texts identical (MTP_FORK_COMPARE.md) |
 | Prefill attention | V staged in shared memory (`BONSAI_PF_ATT=3`) | `=2` | bit-identical; 30K TTFT 1.046x |
 | Prefill DeltaNet | v4 (`BONSAI_PF_DELTA=4`) | `=2` | bit-identical; TTFT 2K 1.043x, 16K 1.037x |
-| Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0 and the 9B PTQ1_0; per 32 for the 27B PTQ1_0 | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
-| PTQ1_0 (PR 32, 2026-12-08) | decode `k_ptq1d_r8` with `mul3`; prompt GEMM half-block `k_ptq1h16r2w4(c)`; 3-4 agents `k_ptq1ra3/ra4` (exact per column); 9B with MTP: slot ring + adaptive drafts, `k_ptq1c2` verify, `k_ptq1ra3` 2-draft pass | `BONSAI_AGENT_PTQ1_RS=0`, `BONSAI_PTQ1_RS=0`, `BONSAI_PTQ1_VEC2=1`, `BONSAI_SV_RING=1`, `BONSAI_PF_PTQ1G=k_ptq1g16w4` | section 7 below |
+| Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0; per 32 for PTQ1_0 (merge wave 1; PR 32's 9B per-64 is opt-in, `BONSAI_PF_SCALE=64`) | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
+| PTQ1_0 (PR 32, merged in wave 1) | decode `k_ptq1d_r8` with `mul3`; prompt GEMM full-block `k_ptq1g16w4` (wave 1: exact vs this branch before the merge; PR 32's half-block `k_ptq1h16r2w4` is opt-in); 3-4 agents `k_ptq1ra3/ra4` (exact per column); 9B with MTP: slot ring + adaptive drafts, `k_ptq1c2` verify, `k_ptq1ra3` 2-draft pass | `BONSAI_AGENT_PTQ1_RS=0`, `BONSAI_PTQ1_RS=0`, `BONSAI_PTQ1_VEC2=1`, `BONSAI_SV_RING=1`; opt in to PR 32's prompt path with `BONSAI_PF_PTQ1G=k_ptq1h16r2w4 BONSAI_PF_SCALE=64` | section 8 below |
 | Agent mode | fused joins + 150 ms prefill budget, FIFO; shared-prefix follow; PF_DELTA 4 / PF_ATT 3 (jwfxb5 5dd2010, exact, +2-3%); scales 32 | `BONSAI_AGENT_FUSE=0` etc. | user decision 08:19Z |
 | Opt-in only | paged K/V (`BONSAI_AGENT_PAGED=1`), short-joiners-first (`BONSAI_AGENT_SRF`), fused windows (`BONSAI_AGENT_FUSE_WIN`), 27B MTP | | sections 3-4 |
 
@@ -191,7 +191,11 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
 
 Measured 2026-12-08/09 on the laptop by the PTQ1_0 thread (run directories below and in
 `experiments/littlebit/RESULTS.md`). Merging adds the repack, the PTQ1_0 kernels and their toggles; Q2_0 files take
-the same paths as before.
+the same paths as before. **Prompt defaults differ from PR 32 (merge wave 1, 9b30964, pending user decision):** PTQ1_0
+prompts use the full-block `k_ptq1g16w4` GEMM and per-32 scales, so served PTQ1_0 output is identical to this branch
+before the merge (attribution run w1-20261213T124609Z: 9B 9/9, 27B 5/5). PR 32's half-block GEMM and 9B per-64 scales,
+which the prompt-time figures below were measured with, are opt-in (`BONSAI_PF_PTQ1G=k_ptq1h16r2w4`,
+`BONSAI_PF_SCALE=64`); with them off, the 9B PTQ1_0 prompt gap is the larger pre-PR-32 one.
 
 Repacks the Bonsai ternary weights into PrismML's PTQ1_0 layout (1.75 vs 2.25 bits per weight). In short: a
 memory-capacity optimisation with a prompt-time (prefill) penalty, not an across-the-board speed-up; exact weights do
@@ -207,7 +211,8 @@ PrismML's own PTQ1_0 file value for value. Served path (ad348cf, 0 failed checks
 
 - Weight-level exactness is not whole-model output equivalence: the 9B genuine split (token 102) is one where an fp32
   reference prefers the PTQ1_0 token by 0.75 nats, i.e. Q2_0's kernel path is the one that drifts.
-- 9B prompt time is ~20% slower than Q2_0 (1024 tokens 3.63 vs 3.02 s; base-3 unpacking). 9B MTP 83.9 vs Q2_0 86.7.
+- 9B prompt time is ~20% slower than Q2_0 with PR 32's opt-in prompt path (1024 tokens 3.63 vs 3.02 s; 4.18 s with the
+  wave 1 defaults, measured before PR 32's GEMM change; base-3 unpacking). 9B MTP 83.9 vs Q2_0 86.7.
 - Agent mode runs PTQ1_0 (3-4 agents on exact column-reuse kernels; 16 agents on a shared 64K pool get 97K vs 72K
   pool tokens). Details and kernel toggles: PR #32 and `experiments/littlebit/RESULTS.md`.
 
@@ -217,7 +222,7 @@ Details from the PTQ1_0 thread (9B unless stated; PTQ1_0 = our lossless repack o
 |---|---:|---:|---|
 | One conversation, decode tok/s (4B / 9B) | 79.7 / 57.9 | 90.2 / 59.6 | family2-20261208T181526Z |
 | Context that fits (max_ctx auto, 4B / 9B) | 132,608 / 94,720 | 156,672 / 131,840 | same |
-| 1024-token prompt, 9B | 3.02 s | 3.63 s | same |
+| 1024-token prompt, 9B (PTQ1_0 with PR 32's opt-in prompt path) | 3.02 s | 3.63 s | same |
 | MTP, adaptive drafts | 86.7 | 83.9 | mtp-20261208T210510Z |
 | 4 agents (private state, 8K each) | 93.6 | 99.7 | agentsrs-20261208T201736Z |
 | 16 agents on one shared 64K context: pool tokens / tok/s | 72,288 / 20.3 | 97,184 / 20.1 | agents-20261208T162934Z |

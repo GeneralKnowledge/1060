@@ -31,6 +31,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import table_bench as tb   # noqa: E402
 
+# PR 32's PTQ1_0 prompt defaults, reverted (its documented reverts): the half-block prompt GEMM is not bit-identical
+# to g16w4 (float order) and the 9B PTQ1_0 uses per-64 prompt activation scales (lossy vs per-32). "*rev" configs run
+# the merged tree with these: identical to base => every ptq9/plain27 difference comes from those two defaults.
+PF_REVERT = {"BONSAI_PF_PTQ1G": "k_ptq1g16w4", "BONSAI_PF_SCALE": "32"}
 MD = os.path.expanduser(os.environ.get("MD", "~/1060/models"))
 
 
@@ -69,8 +73,8 @@ def post(url, body, timeout=1800):
 
 
 def cases(cfg, gen):
-    n = 2 if cfg == "plain27" else len(tb.PROMPTS)
-    g = min(gen, 96) if cfg == "plain27" else gen
+    n = 2 if cfg.startswith("plain27") else len(tb.PROMPTS)
+    g = min(gen, 96) if cfg.startswith("plain27") else gen
     out = []
     for i, p in enumerate(tb.PROMPTS[:n]):
         for att in ("fresh", "repeat"):
@@ -141,7 +145,9 @@ def main():
             "json9": (m9, ["--model", m9] + (["--mtp", mtp] if mtp else [])),
             "agents9": (m9, ["--model", m9, "--agents", "4", "--agent-ctx", "8192"]),
             "ptq9": (p9, ["--model", p9]),
-            "plain27": (m27, ["--model", m27, "--ctx", "2048"])}   # default ctx: 'vram alloc 64 MiB failed' on both trees
+            "plain27": (m27, ["--model", m27, "--ctx", "2048"]),   # default ctx: 'vram alloc 64 MiB failed' on both trees
+            "ptq9rev": (p9, ["--model", p9]),
+            "plain27rev": (m27, ["--model", m27, "--ctx", "2048"])}
     url = f"http://127.0.0.1:{a.port}"
     res, bad, failed = {}, 0, 0
     for cfg in a.configs.split(","):
@@ -151,6 +157,7 @@ def main():
             continue
         cs = cases(cfg, a.gen)
         sides = ((("base", a.merged, {"BONSAI_JSON_GREEDY": "0"}), ("merged", a.merged, {})) if cfg == "json9"
+                 else (("base", a.base, {}), ("merged", a.merged, PF_REVERT)) if cfg.endswith("rev")
                  else (("base", a.base, {}), ("merged", a.merged, {})))
         for side, tree, env in sides:
             lp = os.path.join(a.logdir, f"wave_ab_{cfg}_{side}.log")

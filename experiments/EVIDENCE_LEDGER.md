@@ -71,7 +71,9 @@ Columns: **Lvl** (evidence level), **Repro** (S/D/N/X), **Needed by** (who relie
 | Wave 1 run 1 B: base vs merged default requests | G | laptop | 94239f1 | all shared texts identical (plain9 9/9, agents9 9/9); 5 server failures: base int-enum ×2, ptq9 base pinned mem, 27B default ctx on both | S N | wave 1 gate |
 | Wave 1 run 1 C: ra/rs kernels on merged cubin | G | laptop | 94239f1 | all bit-identical | S D | wave 1, 36 |
 | Wave 1 run 1 D: agent splits | G | laptop | 94239f1 | 4 ag 0/4/0; W8 4/3/1; W16 4/8/4; all 5 genuine = fr@18 (6652 vs 293), logits <0.5, old vs new unknown | S D | wave 1 gate |
-| Wave 1 rerun B+D (json9, retry, 27B 2K ctx, widesplit base vs merged) | queued | laptop | 6ad6cf0 | **pending** (user chose 07:05Z) | S | wave 1 gate |
+| Wave 1 rerun B (w1-20261213T121523Z) | G | laptop | 9859d65 | 0 server failures. Q2 9B plain 9/9, agents 9/9, JSON GEN S = GEN C 2/2 identical. **PTQ1 9B 7/9 differ, 27B 3/5 differ** (PR 32 prompt defaults suspected) | S N | wave 1 gate |
+| Wave 1 rerun D, widesplit base vs merged same session | G | laptop | 9859d65 | **base also fails the 0.1 line** (W8 1, W16 4 genuine); merged W8 1, W16 4 genuine, W16 identical to base; W8 split set moved (4 new, 3 gone); merged W8 fr@18 = same token and picks as base W16 (gap 0.027, diff 0.133) | S | wave 1 gate |
+| Wave 1 attribution (ptq9rev/plain27rev + W8 twice per tree) | proposed | laptop | xbco12 head | not run, waits for user | S | wave 1 gate |
 
 ### 2b. Engine (PRs 31, 32, 33, 36 and branches in the trial)
 
@@ -135,9 +137,9 @@ Each owner thread should update its own PR body; this ledger does not edit them.
 
 **Evidence still missing**, by gate:
 1. **Wave 1 (PR 40)**:
-   - the B/D rerun: is fr@18 old or new;
-   - 27B at 2K context;
-   - JSON GEN C vs GEN S on the merged tree;
+   - attribute the PTQ1 9B and 27B text differences to PR 32's prompt defaults (half-block GEMM, 9B per-64 scales);
+   - decide whether those defaults ride in wave 1;
+   - W8 split-set run-to-run check;
    - the trial refresh to current heads.
 2. **PR 37**: a 9B rerun after the 56a2561 format filter.
 3. **PR 39**:

@@ -11,6 +11,7 @@
 #      each split classified near-tie or genuine                                                           (~20 min)
 #      D runs wide_split_probe on the BASE tree too, same session, so each split is labelled old (also on gkdu7e)
 #      or new (merge); the split INFO lines (top-2 gaps, logit differences) go into the summary.
+#   R  run-to-run check: wide_split_probe --widths 8 twice on each tree; are W8 splits the same run to run?     (~15 min)
 # PARTS="A B C D" (default). Rerun after w1-20261213T055834Z: PARTS="B D" (~35-45 min; A and C passed).
 # Output: ~/wave-runs/w1-<UTC>/{SUMMARY.md,*.log}. Exit = number of failed parts.
 # Not in this bundle (they run from their own branches' bundles): run_sched_all/run_sched4 (scheduler), run_shatt_val
@@ -56,7 +57,7 @@ else echo "builds: $([ $B = 0 ] && echo OK || echo FAILED) (part A tests skipped
 if on B; then
 echo "== [$(ts)] B. wave_ab base vs merged (real GPU)"
 gpu_wait
-timeout 3600 python3 ./wave_ab.py --base "$BASE/experiments/llmasm/bonsai" --merged "$HERE" --out "$OUT/wave_ab.json" \
+timeout 3600 python3 ./wave_ab.py ${AB_CONFIGS:+--configs $AB_CONFIGS} --base "$BASE/experiments/llmasm/bonsai" --merged "$HERE" --out "$OUT/wave_ab.json" \
   --logdir "$OUT" > "$OUT/wave_ab.log" 2>&1 || fail "wave_ab exit $?"
 { echo "## B. Default requests, base vs merged"; echo '```'; grep -E "^(INFO|SKIP|FAIL|AB|RESULT)" "$OUT/wave_ab.log"; echo '```'
   echo "(json9 = merged tree, GEN S (BONSAI_JSON_GREEDY=0) as 'base' vs default GEN C)"; echo; } >> "$S"
@@ -105,6 +106,22 @@ print("D VERDICT:", "no new genuine split" if not gen_new else "NEW GENUINE SPLI
 PY
   echo; } >> "$S"
 grep -q "NEW GENUINE" "$S" && fail "new genuine agent split vs base"
+fi
+
+if on R; then
+echo "== [$(ts)] R. W8 split sets run to run"
+M9=${M9:-$MD/Ternary-Bonsai-2-9B-Q2_0.gguf}
+for t in base merged; do for r in 1 2; do
+  d="$HERE"; [ $t = base ] && d="$BASE/experiments/llmasm/bonsai"
+  gpu_wait
+  (cd "$d" && timeout 1200 python3 ./wide_split_probe.py --model "$M9" --widths 8) > "$OUT/w8_${t}_$r.log" 2>&1
+done; done
+{ echo "## R. W8 split sets, two runs per tree"; echo '```'
+  for t in base merged; do
+    a=$(grep -E "^SPLIT width" "$OUT/w8_${t}_1.log" | sort); b=$(grep -E "^SPLIT width" "$OUT/w8_${t}_2.log" | sort)
+    echo "$t run1: $(echo "$a" | grep -c .) splits; run2: $(echo "$b" | grep -c .); $([ "$a" = "$b" ] && echo "SAME run to run" || echo "DIFFERENT run to run")"
+    grep -E "^SPLIT width" "$OUT/w8_${t}_1.log" "$OUT/w8_${t}_2.log" | sed "s|$OUT/||"
+  done; echo '```'; echo; } >> "$S"
 fi
 
 echo "FAILS=$FAILS" >> "$S"

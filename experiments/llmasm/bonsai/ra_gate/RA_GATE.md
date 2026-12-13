@@ -168,3 +168,5 @@ All 12 splits are **near-ties**. In every case the solo prefix matches up to the
 - Agent 6 at token 92, gap 0.0690: RS=2 at width 8.
 
 Both conditions for proposing the narrow path now hold: the paired intervals exclude 1 at 5–7 agents, and no split is genuine. **`BONSAI_AGENT_PTQ1_RS=3`** (opt-in) adds that path: width-specialised ra3–ra7, with 8 agents kept on `k_ptq1g8w4`. The default stays 1 until the owner decides.
+
+**Owner decision (2026-12-13 07:05Z):** RS=3 stays opt-in. The default remains 1 (reuse at 3–4 agents only).

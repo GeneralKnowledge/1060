@@ -368,13 +368,19 @@ static int MA_PTQ1_PAIRS = 0;
 // 1 (DEFAULT since 2026-12-08, user rule "if it wins end to end"): widths 3-4 (instead of the T <= 8 GEMM). Laptop A/B
 // (agentsrs-20261208T201736Z, 9B): 4 agents 96.8 -> 99.7 tok/s, 3 agents 83.3 -> 85.8, mixed-width multi_bench splits vs
 // alone 11 -> 7 of 22 (the rest come from outside the mat-vecs: 2-agent c2 passes split at the same token).
-// 2: also widths 5-8 on ra8 (instead of g8w4): slower at 5-7 (w5 47.8 -> 53.4 ms, ra8 computes all 8 columns), equal at 8. 0: off.
+// 2 (EXPERIMENTAL): widths 5-8 use width-matched ra5/ra6/ra7/ra8 kernels. The old ra8 path
+// padded widths 5-7 and was slower (w5 47.8 -> 53.4 ms); matching NC removes unused columns
+// and reduces static shared-memory/register demand. Keep opt-in until laptop A/B and exactness gates pass.
+// 0: off; 1: widths 3-4 (default); 2: widths 3-8 (width-specialized).
 static int MA_PTQ1_RS = 1;
 static int ma_ptq1_rs(const mat_t *m, u64 xq, u64 xf, u64 y, u32 w, int add) {
     if (!MA_PTQ1_RS || m->type != PTQ1_TYPE || w < 3 || w > (MA_PTQ1_RS >= 2 ? 8u : 4u) || m->K % 4096) return 0;
-    static const char *nm[2][3] = {{"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra8_set"}, {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra8_add"}};
+    static const char *nm[2][6] = {
+        {"k_ptq1ra3_set", "k_ptq1ra4_set", "k_ptq1ra5_set", "k_ptq1ra6_set", "k_ptq1ra7_set", "k_ptq1ra8_set"},
+        {"k_ptq1ra3_add", "k_ptq1ra4_add", "k_ptq1ra5_add", "k_ptq1ra6_add", "k_ptq1ra7_add", "k_ptq1ra8_add"}
+    };
     params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, w);
-    LA(nm[add ? 1 : 0][w == 3 ? 0 : w == 4 ? 1 : 2], (m->rows + 31) / 32, 1, 256, 0, &p);
+    LA(nm[add ? 1 : 0][w - 3], (m->rows + 31) / 32, 1, 256, 0, &p);
     return 1;
 }
 static void ma_gemvc(const char *kind, mat_t m, u64 y, u32 w) {

@@ -1481,4 +1481,11 @@ GEMV_PTQ1RA(k_ptq1ra4_set, 4, 0, 1) GEMV_PTQ1RA(k_ptq1ra4_add, 4, 1, 1)
 #define GEMV_PTQ1RA0(NAME, NC, MODE) \
 extern "C" __global__ void __launch_bounds__(256) NAME(const uint32_t *w, const int8_t *xq, const float2 *xf, float *y, int rows, int K, int ncol) \
 { gemv_ptq1rs<NC, 8, false, MODE>(w, xq, xf, y, rows, K, ncol); }
+// 5-7 columns: min-blocks 1 like 3-4. With the plain bound ptxas held ra5_set to 80 registers (aiming at 3 CTAs/SM,
+// which its 30 KB of shared memory would allow) and spilled 16 bytes (nvp counts LDL/STL; Stage A audit 2026-12-12,
+// NVRTC 12.6): min-blocks 1 gives 114 registers, no spills, 2 CTAs/SM. ra6/ra7 compile identically either way
+// (115 / 118 registers, 2 CTAs/SM); forcing 3 CTAs/SM (80 registers) spills in every width 4-8.
+GEMV_PTQ1RA(k_ptq1ra5_set, 5, 0, 1) GEMV_PTQ1RA(k_ptq1ra5_add, 5, 1, 1)
+GEMV_PTQ1RA(k_ptq1ra6_set, 6, 0, 1) GEMV_PTQ1RA(k_ptq1ra6_add, 6, 1, 1)
+GEMV_PTQ1RA(k_ptq1ra7_set, 7, 0, 1) GEMV_PTQ1RA(k_ptq1ra7_add, 7, 1, 1)
 GEMV_PTQ1RA0(k_ptq1ra8_set, 8, 0) GEMV_PTQ1RA0(k_ptq1ra8_add, 8, 1)

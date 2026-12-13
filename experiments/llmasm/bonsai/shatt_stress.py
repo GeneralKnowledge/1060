@@ -21,6 +21,13 @@ stress (shared context --stress-shared tokens, default 8192):
   position  identical text at a different position: 2 agents on the shared context, 2 on [1000 other tokens + the
             same shared text]. Their block ids differ, so the planner must not put them in one run (sh_cols_max).
   midsplit  a second pinned context of shared + 96 tokens (block-aligned, ends inside a 256-position split).
+  cow       (CKPT=1 engine) agent 1 saves an entry at S+32 and a checkpoint at S+16; its next turn diverges at S+16, so
+            it resumes from the checkpoint inside block S/32, which the entry shares: copy-on-write. Agent 2 continues
+            from the entry (the original block) at the same time. Checks: block ids / refcounts (ABLK) before and after,
+            cow counter, both agents vs alone, agent 2's state fingerprint vs its solo run before the write.
+  groups    two independent 8K contexts, 8 agents each, in one engine: columns contiguous (one run can share one group)
+            and interleaved (no two consecutive columns share), against one group of 16. Every agent vs alone; agg /
+            per-agent tok/s, Jain, ITL: the cost of the one-run, consecutive-columns planner.
 diverge (--div-shared, default 16384; --div-private, default 64,256,1024,2048): 16 agents, fixed common prefix, each
   with its own private history of L tokens (a distinct slice of other text) before its question, then --div-gen
   tokens. Per L: aggregate and per-agent tok/s, decode pass ms, inter-token p50/p95, K/V GB the group required, GB
@@ -64,11 +71,32 @@ def alone(a, R, prompts, G, tag):
     return out
 
 
+LAST = {}
+
+
 def together(a, R, prompts, G, tag):
     s0 = scb.sched(R)
     recs = scb.wait_done(R, [scb.ask(a, R, i, toks, G, tag=tag) for i, toks in prompts.items()])
     s1 = scb.sched(R)
+    LAST["lat"] = lat(R, recs)
     return {r["agent"]: r["ids"] for r in recs}, recs, s0, s1
+
+
+def lat(R, recs):
+    """per-agent latency / fairness of one run: tok/s min / median / max, Jain index, inter-token p50 / p95"""
+    tps = [r["tok_s"] for r in recs if r["tok_s"]]
+    gaps = []
+    for r in recs:
+        ts = R.gen[r["agent"]][-len(r["ids"]):] if r["ids"] else []
+        gaps += [(y - x) * 1e3 for x, y in zip(ts, ts[1:])]
+    return {"agg_tok_s": scb.steady(R, recs), "per_agent_tok_s_min_med_max": (min(tps), pct(tps, 50), max(tps)) if tps else None,
+            "jain": pp.jain(tps) if tps else None, "itl_p50_ms": round(pct(gaps, 50), 1) if gaps else None,
+            "itl_p95_ms": round(pct(gaps, 95), 1) if gaps else None}
+
+
+def blk(R, a_, k):
+    f = R.cmd(f"ABLK {a_} {k}").split()   # OK blk a k id ref
+    return (int(f[4]), int(f[5])) if len(f) >= 6 and f[0] == "OK" else None
 
 
 def verdict(name, ref, got, s0, s1, extra=None):
@@ -82,7 +110,7 @@ def verdict(name, ref, got, s0, s1, extra=None):
            "sh_plans": scb.d(s0, s1, "sh_plans"), "sh_hit": scb.d(s0, s1, "sh_hit"),
            "sh_cols_mean": round(scb.d(s0, s1, "sh_cols") / scb.d(s0, s1, "sh_hit"), 2) if scb.d(s0, s1, "sh_hit") else 0,
            "sh_verified": scb.d(s0, s1, "sh_verified"), "sh_invalid": scb.d(s0, s1, "sh_invalid"), "cow": scb.d(s0, s1, "cow"),
-           "kv_gb_not_reread": round(scb.d(s0, s1, "shatt_gb"), 3), **(extra or {})}
+           "kv_gb_not_reread": round(scb.d(s0, s1, "shatt_gb"), 3), **LAST.pop("lat", {}), **(extra or {})}
     log(f"  {row}")
     return row
 
@@ -116,6 +144,51 @@ def stress(a, tok, rows, dump):
             R.close()
         except (at.EngineDied, SystemExit) as ex:
             rows.append({"exp": "recycle", "error": str(ex)[:300]})
+    if "cow" in a.stress:
+        log("\n== stress cow: one agent writes into a shared partial block (checkpoint inside it), another keeps the original")
+        try:
+            R = engine(a, 4, S + 512, {"BONSAI_AGENT_CKPT": "1"})
+            fill(a, R, 0, q(0), 8, S)
+            X, Y, Z = list(extra[4000:4064]), list(extra[5000:5100]), list(extra[6000:6060])
+            T1 = shared + X + tails[1]
+            T2 = shared + X[:16] + Y + tails[2]   # diverges from T1 at S + 16: inside block S/32, which the entry shares
+            T3 = shared + X[:32] + Z + tails[3]   # continues from the entry at S + 32 (the original block S/32)
+            kb = S // 32
+            r1 = R.cmd(f"ASEQ 1 {len(T1)} {','.join(map(str, T1))} K {S + 32} C {S + 16}").split()
+            R.ids[1] = []; R.done.discard(1); R.e.tx(f"AGEN 1 {G} -")
+            scb.wait_done(R, [{"agent": 1, "t": time.time(), "prompt": len(T1), "reuse": r1[4], "reuse_tok": int(r1[2]), "seq_ms": float(r1[3]), "gen": G, "tag": "t1"}])
+            b0 = blk(R, 1, kb)
+            ref3 = alone(a, R, {2: T3}, G, "solo")[2]
+            fp3 = scb.fingerprint(R, 2, S)
+            ref2 = alone(a, R, {3: T2}, G, "solo")[3]
+            c0 = scb.sched(R)
+            r2 = R.cmd(f"ASEQ 1 {len(T2)} {','.join(map(str, T2))}").split()   # checkpoint reuse at S + 16: copy-on-write here
+            b1 = blk(R, 1, kb)
+            b2 = blk(R, 2, kb)
+            R.ids[1] = []; R.done.discard(1)
+            n0 = len(R.e.lines)
+            R.cmd(f"AHASHDONE {S}")
+            t = time.time()
+            R.e.tx(f"AGEN 1 {G} -")
+            rec1 = {"agent": 1, "t": t, "prompt": len(T2), "reuse": r2[4], "reuse_tok": int(r2[2]), "seq_ms": float(r2[3]), "gen": G, "tag": "t2"}
+            recs = scb.wait_done(R, [rec1, scb.ask(a, R, 2, T3, G, tag="t3")])
+            R.cmd("AHASHDONE")
+            c1 = scb.sched(R)
+            hd = {}
+            for ln in R.e.lines[n0:]:
+                if ln.startswith("[agents] hash "):
+                    f = ln.split(); hd[int(f[2])] = {"pos": int(f[3]), "from": int(f[4]), "kv": f[6], "conv": f[8], "ssm": f[10]}
+            got = {r["agent"]: r["ids"] for r in recs}
+            row = verdict("cow: write into a shared partial block", {1: ref2, 2: ref3}, got, c0, c1)
+            row.update({"reuse_turn2": r2[4], "reuse_other": recs[1]["reuse"], "block_before": b0, "block_after_writer": b1,
+                        "block_other": b2, "other_state_vs_solo": hd.get(2) == fp3,
+                        "cow_ok": bool(b0 and b1 and b2 and b1[0] != b0[0] and b1[1] == 1 and b2[0] == b0[0] and row["cow"] >= 1)})
+            log(f"  {row}")
+            rows.append(row)
+            dump["cow"] = {"ref": {1: ref2, 2: ref3}, "got": got}
+            R.close()
+        except (at.EngineDied, SystemExit, IndexError, ValueError) as ex:
+            rows.append({"exp": "cow", "error": str(ex)[:300]})
     try:
         R = engine(a, 16, ctx)
         fill(a, R, 0, q(0), 8, S)
@@ -159,6 +232,25 @@ def stress(a, tok, rows, dump):
             row["note"] = "sh_cols_mean must be <= 2 (a run never spans both groups)"
             rows.append(row)
             dump["position"] = {"ref": ref, "got": got}
+        if "groups" in a.stress:
+            log("\n== stress groups: two independent shared contexts, 8 agents each (contiguous / interleaved), vs one group of 16")
+            other = list(extra[1024:]) + list(reversed(shared))
+            ctxB = other[:S]
+            if "replace" not in a.stress:
+                fill(a, R, 9, ctxB + tails[9], 8, S)
+            ctxs = {"one": lambda i: q(i), "contiguous": lambda i: q(i) if i < 8 else q(i, ctxB),
+                    "interleaved": lambda i: q(i) if i % 2 == 0 else q(i, ctxB)}
+            refs = {}
+            for name, f in ctxs.items():
+                P = {i: f(i) for i in range(16)}
+                need = {i: t for i, t in P.items() if (i, tuple(t[-80:]), len(t), t[S // 2]) not in refs}
+                for i, ids in alone(a, R, need, G, "solo").items():
+                    refs[(i, tuple(P[i][-80:]), len(P[i]), P[i][S // 2])] = ids
+                ref = {i: refs[(i, tuple(t[-80:]), len(t), t[S // 2])] for i, t in P.items()}
+                got, recs, s0, s1 = together(a, R, P, G, f"g_{name}")
+                row = verdict(f"groups {name}: 16 agents", ref, got, s0, s1, {"dec_pass_ms": round(scb.d(s0, s1, "dec_ms") / scb.d(s0, s1, "dec_pass"), 1) if scb.d(s0, s1, "dec_pass") else None})
+                rows.append(row)
+                dump[f"groups_{name}"] = {"ref": ref, "got": got}
         if "midsplit" in a.stress:
             log("\n== stress midsplit: a second pinned context of shared + 96 tokens (ends inside a split)")
             m = shared + extra[3072:3168]
@@ -225,7 +317,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--parts", default="stress,diverge")
-    ap.add_argument("--stress", default="recycle,inject,gens,replace,position,midsplit")
+    ap.add_argument("--stress", default="recycle,inject,gens,replace,position,midsplit")   # also: cow, groups
     ap.add_argument("--stress-shared", type=int, default=8192)
     ap.add_argument("--stress-gen", type=int, default=96)
     ap.add_argument("--recycle-mb", type=int, default=300, help="pool for recycle: shared 256 blocks + room for ~7 agents")
@@ -247,7 +339,8 @@ def main():
     for r in rows:
         log("  " + json.dumps(r))
     bad = any("error" in r for r in rows) or any(str(r.get("exact_vs_alone", "1/1")).split("/")[0] != str(r.get("exact_vs_alone", "1/1")).split("/")[1] for r in rows) \
-        or any(r.get("all_plans_dropped") is False for r in rows)
+        or any(r.get("all_plans_dropped") is False for r in rows) or any(r.get("cow_ok") is False for r in rows) \
+        or any(r.get("other_state_vs_solo") is False for r in rows)
     log("\nRESULT: " + ("PARTIAL (see above)" if bad else "DONE"))
 
 

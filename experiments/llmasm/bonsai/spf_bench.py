@@ -147,6 +147,21 @@ def run_workload(E, name, P, hints, G, arms, joins=None, ref=None, tag="", store
     return rows, bad, ref
 
 
+def englog(E, path):
+    """keep the engine's [agents] lines (the harness otherwise drops every '[' line) in path"""
+    if not path:
+        return E
+    f, rd = open(path, "a"), E.e.rd
+
+    def tee():
+        ln = rd()
+        if ln.startswith("[agents]") or ln.startswith("A ") and " DONE " in ln:
+            f.write(f"{time.time():.3f} {ln}\n"); f.flush()
+        return ln
+    E.e.rd = tee
+    return E
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -159,6 +174,7 @@ def main():
     ap.add_argument("--engine", default="")
     ap.add_argument("--arms", default="B C D", help="subset of B C D (A solo always runs for references)")
     ap.add_argument("--refs", default="", help="JSON file of solo reference ids, reused and extended")
+    ap.add_argument("--englog", default="", help="append every engine [agents] line (admission, follows, waits) here")
     a = ap.parse_args()
     N, G = a.agents, a.gen
     a.slots = N
@@ -186,7 +202,7 @@ def main():
     arms = [x for x in [("B independent", 0, 0, False), ("C follow", 1, 0, True), ("D spf", 1, 1, True)] if x[0][0] in a.arms.split()]
     a.env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "4", "BONSAI_AGENT_SHATT": "0"}
     print(f"== spf_bench: {N} agents x {a.ctx}, {G} tokens each, documents {a.doc} tokens; GPU memory before: {mb.gpu_mem()}", flush=True)
-    E = sb.Eng(a)
+    E = englog(sb.Eng(a), a.englog)
     E.cmd("AGEMM 1 16")
     if not E.cmd("ASPF").startswith("OK spf"):
         raise SystemExit("engine has no ASPF (old build?)")
@@ -209,7 +225,7 @@ def main():
         json.dump(store, open(a.refs, "w"))
     if a.shatt:
         a.env = dict(a.env, BONSAI_AGENT_SHATT="1")
-        E = sb.Eng(a)
+        E = englog(sb.Eng(a), a.englog)
         E.cmd("AGEMM 1 16")
         for k in [p for p in a.parts.split() if p in ("W1", "W2")]:
             mb.TOKS = W[k]

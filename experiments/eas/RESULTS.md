@@ -171,6 +171,26 @@ scripted communities otherwise share exact join times. Direct answers met their 
 - Fewer slots (4) change little (p95 2.6 / 2.4 s at 256). Host-RAM parking of persona states (modelled) cuts rebuilt
   tokens by a third at 256 residents (1.57M -> 1.04M) and p95 to 2.2 s: small, because each prompt is mostly fresh.
 
+**Real GTX 1060 replay (2026-12-13 03:38-03:58Z, 3780822, run_eas_replay.sh).** The busiest interactive 10 minutes of
+the 256-resident trace (`traces/resident-256-j30-w136080.jsonl`, 109 requests: 96 interactive, of which 26 direct,
+and 13 background), replayed in real time against serve.py `--agents 8 --agent-ctx 8192`. Same window and engine
+config for both arms: today's slot rule, then `--agent-policy` (wait weight 0, the default then). 0 failed and 0
+unfinished in both. Measured:
+
+| group | TTFT p50 / p95 s, today's rule | with --agent-policy | total p95 s, today -> policy |
+|---|---|---|---|
+| interactive (96) | 1.36 / 5.03 | 1.55 / 4.52 | 7.2 -> 5.7 |
+| direct answers (26, part of interactive) | 2.56 / 6.59 | 2.23 / 5.23 | 7.7 -> 6.8 |
+| background (13) | 2.49 / 4.43 | 3.53 / 70.2 | 6.4 -> 70.9 |
+
+- The policy trims the interactive tail (direct p95 6.6 -> 5.2 s, total p95 7.2 -> 5.7 s) at equal throughput; the
+  median interactive TTFT is 0.2 s higher. One 10-minute window, one run: a direction, not a settled difference.
+- **The background starvation found in the model is real**: with wait weight 0, background waits out the 60 s bound
+  (p95 70 s) on a mostly idle GPU. Next real check: the same window with `--agent-bg-wait-weight 0.25`, which the
+  model says brings background to a few seconds with no interactive cost.
+- Real interactive p95 (4.5-5 s) is about twice the model's ~2.5 s for the whole 3 days: this window is the busiest
+  one, and real prefill of fresh ~500-token prompts is slower than the model's cost table. Worth calibrating.
+
 What this means for Phase 4 (EAS + CCI): a population of residents is cheap and bursty, not compute-bound. Most of
 each call is a fresh prompt, and residents share no context, so the reuse CCI can find is the persona prefix within
 a resident and identical instructions across residents, not long shared histories. See

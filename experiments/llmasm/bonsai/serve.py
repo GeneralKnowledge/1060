@@ -867,7 +867,9 @@ class AgentEngine:
             k = self._lcp(a, rq.prompt)
             own = rq.conversation is not None and self.slot_conv[a] == rq.conversation
             ev = 0.0 if (own or k >= len(self.seqs[a]) - 1) else self.evict_cost_ms(a, now)
-            if rq.background and not aged and ev > self.args.agent_bg_evict_ms:
+            # the wait itself has a price (--agent-bg-wait-weight W, default 0 = off): the bar rises by W x ms waited
+            lim = self.args.agent_bg_evict_ms + getattr(self.args, "agent_bg_wait_weight", 0.0) * (now - rq.t_arrive) * 1e3
+            if rq.background and not aged and ev > lim:
                 continue
             score = ev - k * self.args.agent_rebuild_ms
             if best is None or score < best[0] or (score == best[0] and self.used[a] < self.used[best[1]]):
@@ -1670,6 +1672,8 @@ def main():
     ap.add_argument("--agent-rebuild-ms", type=float, default=3.5, help="--agent-policy: prefill ms per token, for the cost of rebuilding a lost state")
     ap.add_argument("--agent-bg-max-wait-s", type=float, default=60, help="--agent-policy: a background request that waited this long may displace any state (starvation bound)")
     ap.add_argument("--agent-bg-evict-ms", type=float, default=500, help="--agent-policy: a background request may only displace a state that costs at most this to lose")
+    ap.add_argument("--agent-bg-wait-weight", type=float, default=0.0, help="--agent-policy: the bar above rises by this x the ms the background request "
+                    "has waited (1: displace once the wait exceeds the expected rebuild; 0: off)")
     ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()
     apply_profile(args)

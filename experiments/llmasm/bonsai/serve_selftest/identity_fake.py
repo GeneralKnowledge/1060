@@ -86,9 +86,10 @@ for line in sys.stdin:
     elif f[0] == "GEN":
         mode, mx = f[1], int(f[2]); stops = [] if f[3] == "-" else [int(x) for x in f[3].split(",")]
         while live + 1 < prompt_n:   # prompt passes
-            k = PF if PF > 4 and live + PF + 1 <= prompt_n and not any(live < c < live + PF for c in ckreq) else min(4, prompt_n - 1 - live)
+            narrow = PF > 4 and os.environ.get("BONSAI_PF_NARROW") == "1"
+            k = PF if PF > 4 and live + PF + 1 <= prompt_n and not any(live < c < live + PF for c in ckreq) else min(PF - 1 if narrow else 4, prompt_n - 1 - live)
             k = min(k, min([c - live for c in ckreq if c > live], default=k))
-            w(f"[prompt] pos {live} cols {k} kind {'pf' if k == PF and PF > 4 else 'cols'}")
+            w(f"[prompt] pos {live} cols {k} kind {'pf' if k == PF and PF > 4 else 'pfn' if narrow else 'cols'}")
             live += k
             for c in ckreq:
                 if c == live:

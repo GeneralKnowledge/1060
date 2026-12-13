@@ -481,7 +481,8 @@ static void lv_build(void);   // lv_bench.h (BONSAI_LV=1 only)
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+static int PF_NARROW;   // BONSAI_PF_NARROW=1 (opt-in, P1 2026-12-13): prompt passes shorter than PF on the PF kernels (S_PFN[w])
+static seg_t S_PF[TMAX + 1], S_PFB, S_PFN[16], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // BONSAI_ND_ADAPT=1 (default with MTP, not 27B one-slot; greedy passes): each pass runs 1 or 2 drafts, picked by the host from the recent draft
 // acceptance a (an EMA of "draft accepted, given the earlier drafts were", kept across requests) and the measured
 // wall time of 2- and 3-column passes (EMAs; a 2-column time also rescales the 3-column estimate, so the ratio follows
@@ -549,9 +550,14 @@ static void build_segments(void) {
         if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // the pass applied any pending update
         seg_end(&S_PF[t]);
     }
-    if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+    if (PF) for (u32 w = PF; w >= 1; w--) {   // batched prefill pass of w prompt columns (w = PF; BONSAI_PF_NARROW: also 1..PF-1):
+        // state in place in slot `ring`, KV, then MTP KV in groups of 4. The narrow passes run the same kernels with
+        // the 16-column GEMM for every width (PC.g16), so a column's result does not depend on the pass width
+        if (w < PF && (!PF_NARROW || ((IP || PM) && w % NCS))) continue;   // one-slot state: widths that keep pos mod NCS
+        int prof = w == PF, sv_keep = sv_n;
+        if (!prof) sv_n = -1;   // the profile covers the PF pass only
         int r0_pf = sv_n;
-        S_PFB = seg_begin();
+        seg_t sg = seg_begin();
         if (sv_n >= 0) pf_rec_n = 0;
         if (PM) {   // apply the pending draft-column update, then conv slot = pos & 3
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, sslots); P_u64(&p, (u64)NVH * 128 * 128); P_u64(&p, pendb); P_u64(&p, (u64)NVH * PM_PEND);
@@ -559,22 +565,23 @@ static void build_segments(void) {
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, NCS); LA("k_sv_ring_mod", 1, 1, 32, 0, &p);
         } else if (IP) { p = (params_t){0}; P_u64(&p, st_va); LA("k_sv_ring_par", 1, 1, 32, 0, &p); }   // conv slot = pos & 1
-        int nl = pf_emit_pass(&PC, PF);
+        int nl = pf_emit_pass(&PC, w);
         if (pf_rec_n >= 0) {   // the pass builder records its own launches: merge them into the profile list
             if (pf_rec_n >= PF_REC_MAX) DIE("profile: too many prefill launches");
             for (int i = 0; i < pf_rec_n && sv_n < SV_REC_MAX; i++) { sv_lb[sv_n] = pf_rec_lb[i]; sv_nm[sv_n++] = pf_rec_name[i]; }
             pf_rec_n = -1;
         }
-        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
-        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
-            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, w); P_u32(&p, w); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        else for (u32 c0 = 0; c0 < w; c0 += TMAX) {
+            u32 tc = w - c0 < TMAX ? w - c0 : TMAX;
             kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
             emit_mtp(0, tc, 1);
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == w ? w : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         }
-        seg_end(&S_PFB); pr_mark("prefill pass", S_PFB, r0_pf);
-        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
+        seg_end(&sg);
+        if (prof) { S_PFB = sg; pr_mark("prefill pass", S_PFB, r0_pf); printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl); }
+        else { S_PFN[w] = sg; sv_n = sv_keep; if (w == 1 || ((IP || PM) && w == NCS)) printf("[serve] narrow prefill passes (BONSAI_PF_NARROW): widths 1..%u on the 16-column GEMM\n", PF - 1); }
     }
     r0 = sv_n; S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK); pr_mark("decode trunk", S_TRUNK, r0);
     r0 = sv_n; S_HEADG = seg_begin();
@@ -824,6 +831,21 @@ static void cmd_gen(char *args) {
                 if (info[0] != pb || info[2] != pb + PF || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + PF, ring);
                 live_n = info[2]; PEND = 0;
                 if (PASS_LOG) printf("[prompt] pos %u cols %u kind pf\n", pb, PF);
+                for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
+                for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
+                continue;
+            }
+        }
+        if (PF && PF_NARROW) {   // the rest of the prompt (or up to the next checkpoint) as one narrow PF-kernel pass
+            u32 w = np - 1 - live_n; if (w >= PF) w = PF - 1;
+            for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] - live_n < w) w = ck_req[i] - live_n;
+            if (IP || PM) w -= w % NCS;
+            if (w >= 1 && S_PFN[w].b > S_PFN[w].a) {
+                u32 pb = live_n;
+                sub(S_PFN[w]); sem_submit_wait("narrow prefill pass");
+                if (info[0] != pb || info[2] != pb + w || info[3] != ring) DIE("narrow prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + w, ring);
+                live_n = info[2]; PEND = 0;
+                if (PASS_LOG) printf("[prompt] pos %u cols %u kind pfn\n", pb, w);
                 for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
                 for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
                 continue;
@@ -1102,6 +1124,7 @@ int main(int argc, char **argv) {
         LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
         if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
+        if (getenv("BONSAI_PF_NARROW") && atoi(getenv("BONSAI_PF_NARROW"))) qc += 24u << 20;   // 15 narrow prefill passes
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -1210,6 +1233,7 @@ int main(int argc, char **argv) {
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
     if (PF <= TMAXR) PF = 0;   // no gain over the 4-column prompt passes
+    PF_NARROW = PF ? opt_env("BONSAI_PF_NARROW", 0) : 0;
     if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
     // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups
@@ -1226,6 +1250,7 @@ int main(int argc, char **argv) {
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE ? 32 : 64),   /* merge wave 1 (2026-12-13): PTQ1_0 prompts per-32 by default again (exact vs gkdu7e, attribution run w1-20261213T124609Z); BONSAI_PF_SCALE=64 = PR 32 per-64 (lossy) */   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts); PTQ1_0: 9B (D 4096) too, the 27B stays per-32 */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") ? getenv("BONSAI_PF_PTQ1G") : WT == PTQ1_TYPE ? "k_ptq1g16w4" : NULL };   /* wave 1: full-block GEMM default (bit-identical to gkdu7e); BONSAI_PF_PTQ1G=k_ptq1h16r2w4 = PR 32 half-block (float order differs) */   // tune thread: tiled prefill attention
+        PC.g16 = PF_NARROW;   // narrow prompt passes: the 16-column GEMM at every width (unchanged at width PF = 16)
         if (PC.pf_scale && PC.pf_scale != 32)
             fprintf(stderr, "[serve] prefill activation scale per %d (lossy vs per 32; BONSAI_PF_SCALE=32 reverts), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }

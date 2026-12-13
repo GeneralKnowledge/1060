@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--old", required=True)
     ap.add_argument("--new", required=True)
     ap.add_argument("--env", default="")
+    ap.add_argument("--new-env", default="", help="extra env for the new engine only (same binary A/B, e.g. BONSAI_PF_NARROW=1)")
     ap.add_argument("--label", default="27b")
     ap.add_argument("--ctx", type=int, default=4096)
     ap.add_argument("--gen", type=int, default=48)
@@ -41,7 +42,7 @@ def main():
     env = parse_env(a.env)
     res = {}
     for name, exe in (("old", a.old), ("new", a.new)):
-        e = IEng(a.model, a.ctx, dict(env, BONSAI_SERVE_EXE=exe), label=f"{a.label}-{name}")
+        e = IEng(a.model, a.ctx, dict(env, BONSAI_SERVE_EXE=exe, **(parse_env(a.new_env) if name == "new" else {})), label=f"{a.label}-{name}")
         out = []
         for r in range(a.rounds):
             for i, p in enumerate(prompts):
@@ -60,7 +61,7 @@ def main():
         o, n = res["old"][i], res["new"][i]
         k = first_split(o["ids"], n["ids"])
         pr, _ = passes_summary(n["plog"])
-        cols = [x for x in pr if not x.startswith("pf")]
+        cols = [x for x in pr if not x.startswith("pf@")]
         txt = "identical" if k is None else f"SPLIT at generated token {k} (old {o['ids'][k] if k < len(o['ids']) else '-'} new {n['ids'][k] if k < len(n['ids']) else '-'})"
         same += k is None
         print(f"GUARD_AB {a.label} prompt {len(p)} tok: ids {txt}; prompt ms old {statistics.median(o['pms']):.1f} new {statistics.median(n['pms']):.1f}; "

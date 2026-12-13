@@ -7,7 +7,7 @@
 #     cd experiments/llmasm/bonsai && ./run_stage1.sh > /dev/null 2>&1; d=$(ls -td ~/stage1-runs/*/ | head -1); cat $d/SUMMARY.md
 #
 # PARTS="x1 m1 guard p1" (default all), OUT=~/stage1-runs/<utc>. Run 2 (M1 follow-up, ~25 min):
-#   PARTS="x1 m1b guard p1r" X1_IDENT_ONLY=1 GUARD27=0 ./run_stage1.sh
+#   PARTS="x1 m1b guard p1r p1n" X1_IDENT_ONLY=1 GUARD27=0 ./run_stage1.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE"
@@ -95,6 +95,13 @@ if has p1r; then   # run 2: Q2_0 reclassified from the actual trajectories (run 
   log "P1r q2 default"; timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 > "$OUT/p1_q2.log" 2>&1; log "P1r q2 exit $?"
   log "P1r q2 PF_SCALE=32"; timeout 1800 python3 layout_probe.py --model "$Q2" --label q2_s32 --env "BONSAI_PF_SCALE=32" --nprompts 3 > "$OUT/p1_q2s32.log" 2>&1; log "P1r q2_s32 exit $?"
 fi
+if has p1n; then   # P1 fix candidate (user 18:28Z): BONSAI_PF_NARROW=1, prompt passes < 16 tokens on the 16-column prompt kernels
+  log "P1n q2 narrow"; timeout 2400 python3 layout_probe.py --model "$Q2" --label q2_narrow --env "BONSAI_PF_NARROW=1" > "$OUT/p1_q2narrow.log" 2>&1; log "P1n q2 exit $?"
+  [ -n "${P9:-}" ] && { log "P1n p9 narrow"; timeout 1800 python3 layout_probe.py --model "$P9" --label p9_narrow --env "BONSAI_PF_NARROW=1" --nprompts 3 > "$OUT/p1_p9narrow.log" 2>&1; log "P1n p9 exit $?"; }
+  log "P1n TTFT / ids: default vs narrow (same binary)"
+  timeout 1200 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label q2_narrow --rounds 3 > "$OUT/narrow_ttft_q2.log" 2>&1; log "P1n TTFT exit $?"
+  timeout 1500 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label q2mtp_narrow --rounds 3 > "$OUT/narrow_ttft_q2mtp.log" 2>&1; log "P1n TTFT MTP exit $?"
+fi
 if has p1; then
   log "P1 q2 default (per-64 prompt scales)"
   timeout 2400 python3 layout_probe.py --model "$Q2" --label q2 --pf0 > "$OUT/p1_q2.log" 2>&1; log "P1 q2 exit $?"
@@ -122,7 +129,7 @@ S=$OUT/SUMMARY.md
   for f in "$OUT"/m1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
     grep -E "identity guard|FIRST DIVERGENT|pass config|near-tie \(|GENUINE \(|^SPLIT|^RESULT|^FAIL|Traceback|Error" "$f" | head -40; grep -E "^FAIL|Traceback" "$f" >/dev/null || tail -1 "$f" | grep -v RESULT; echo '```'; done
   echo; echo "## M1 guard side effect (base vs guarded binary)"
-  for f in "$OUT"/guard_*.log; do [ -f "$f" ] || continue; echo '```'; grep -E "^GUARD_AB|FAIL|Traceback" "$f"; tail -1 "$f"; echo '```'; done
+  for f in "$OUT"/guard_*.log "$OUT"/narrow_*.log; do [ -f "$f" ] || continue; echo '```'; grep -E "^GUARD_AB|FAIL|Traceback" "$f"; tail -1 "$f"; echo '```'; done
   echo; echo "## P1 layout invariance"
   for f in "$OUT"/p1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
     grep -E "^LAYOUT|^RESULT|^FAIL|Traceback" "$f"; echo "-- non-exact cases:"; grep -E "^INFO .*(near-tie|GENUINE|numeric)" "$f" | head -20; echo '```'; done

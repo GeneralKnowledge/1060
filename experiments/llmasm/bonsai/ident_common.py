@@ -143,7 +143,7 @@ def passes_summary(plog):
     for ln in plog:
         f = ln.split()
         if f[0] == "[prompt]":
-            pr.append(("pf" if f[6] == "pf" else "c" + f[4]) + "@" + f[2])
+            pr.append(("pf" if f[6] == "pf" else "pn" + f[4] if f[6] == "pfn" else "c" + f[4]) + "@" + f[2])
         else:
             dec.append(int(f[7]))
     return pr, dec

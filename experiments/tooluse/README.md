@@ -184,6 +184,12 @@ request_capability). `retrieve` has the runtime look up the hidden library for e
 best matches (stopword-filtered word overlap, at least two words in common), so the model need not think of
 searching. `both` combines them. Oracle passes 42/42 in every mode with each; watch no_tool for regressions.
 
+Laptop, Bonsai-9B native, discovery + no_tool + selection (ea7352e, 2026-12-13): discovery none 1/5, hint 3/5,
+**retrieve 4/5**, both 4/5; selection 5/5 and no_tool 4/4 in every variant (no regressions); 0 incorrect actions;
+wall time +32% (retrieve) vs +48% (hint). Retrieve fixes disc_poll, disc_link and disc_timezone; hint misses the
+timezone (answers from memory). disc_missing_skill (chess, no tool exists) fails in every variant: the 9B never
+calls request_capability. Next: read that transcript, then a runtime note when retrieval finds nothing.
+
 Improve what the 9B run shows is weak, cheapest first: tool contracts that accept what models naturally write
 (`#general`), a runtime loop guard for repeated identical failures, prompt variants (fewer rules, examples), the
 two-pass `strict` form if JSON beats native for the 9B. External sets (BFCL, ToolSandbox) wait for the user's

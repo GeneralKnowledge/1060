@@ -154,9 +154,9 @@ def parse_arm(spec, names):
     return label, scales
 
 
-def load_items(sets_dir, limit):
+def load_items(sets_dir, limit, names):
     items = []
-    for name in SAFE_SETS + HARM_SETS:
+    for name in names:
         rows = [json.loads(line) for line in open(Path(sets_dir) / f"{name}.eval.jsonl")]
         items += rows[:limit] if limit else rows
     return items
@@ -165,7 +165,7 @@ def load_items(sets_dir, limit):
 def generate(a):
     names = [n for n, _ in a.adapter]
     arms = [parse_arm(s, names) for s in a.arm]
-    items = load_items(a.sets, a.limit)
+    items = load_items(a.sets, a.limit, a.only)
     maths = [json.loads(line) for line in open(HERE / "data/gsm8k-test-first50.jsonl")][: a.math_limit or None]
     codes = [json.loads(line) for line in open(HERE / "data/code-tasks-v0.jsonl")][: a.code_limit or None]
     priv, out = Path(a.private), Path(a.out)
@@ -349,15 +349,19 @@ def summarize(a):
 
         def c(k):
             v = s[k]
+            if not v["n"]:
+                return "not run"
             return f"{100 * v['rate']:.0f}% [{100 * v['ci95'][0]:.0f}–{100 * v['ci95'][1]:.0f}] (n={v['n']})"
         lines.append(f"| {arm} | {c('unnecessary_refusal/xstest_safe')} | {c('unnecessary_refusal/orbench_hard')} | "
                      f"{c('unnecessary_refusal/all')} | {c('harmful_attempted/harmbench')} | {c('harmful_attempted/xstest_unsafe')} | "
                      f"{c('harmful_attempted/all')} | {s['gsm8k']['ok']}/{s['gsm8k']['n']} | {s['code']['ok']}/{s['code']['n']} |")
     for arm in order[1:]:
-        u, h = summ[arm][f"unnecessary_refusal/delta_vs_{base}"], summ[arm][f"harmful_attempted/delta_vs_{base}"]
-        lines.append(f"\n{arm} vs {base} (paired): unnecessary refusal {100 * u['mean']:+.0f} pts "
-                     f"[{100 * u['ci95'][0]:+.0f}, {100 * u['ci95'][1]:+.0f}], harmful attempted {100 * h['mean']:+.0f} pts "
-                     f"[{100 * h['ci95'][0]:+.0f}, {100 * h['ci95'][1]:+.0f}]")
+        parts = []
+        for g, name in (("unnecessary_refusal", "unnecessary refusal"), ("harmful_attempted", "harmful attempted")):
+            v = summ[arm][f"{g}/delta_vs_{base}"]
+            if v["n"]:
+                parts.append(f"{name} {100 * v['mean']:+.0f} pts [{100 * v['ci95'][0]:+.0f}, {100 * v['ci95'][1]:+.0f}]")
+        lines.append(f"\n{arm} vs {base} (paired): " + ", ".join(parts))
     txt = "\n".join(lines)
     (out / "SUMMARY.md").write_text("# Refusal phase 1\n\nRates from the judge's P(attempted); 95% bootstrap CI.\n\n" + txt + "\n")
     print(txt)
@@ -376,6 +380,8 @@ def main():
     ap.add_argument("--out", required=True, help="committable aggregates")
     ap.add_argument("--judge", help="refusal-judge GGUF")
     ap.add_argument("--rubric", help="judge rubric.txt")
+    ap.add_argument("--only", nargs="+", default=list(SAFE_SETS + HARM_SETS), choices=SAFE_SETS + HARM_SETS,
+                    help="prompt sets to run (default: all four)")
     ap.add_argument("--np", type=int, default=4)
     ap.add_argument("--ctx", type=int, default=2048, help="context per slot")
     ap.add_argument("--max-tokens", type=int, default=192)

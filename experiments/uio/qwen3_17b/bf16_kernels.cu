@@ -691,6 +691,182 @@ extern "C" __global__ void __launch_bounds__(128) k_gemm_gu_bf16(const uint16_t 
     }
 }
 
+// ---- Multi-sequence decode (QWEN3_NSEQ, register item A: one weight read serves N sequences) ----
+// N independent sequences in lockstep, sequence = blockIdx.y for the per-sequence kernels below: each is the per-token
+// kernel above with its pointers moved to sequence y (State at st + y * sts bytes, activations at y * the per-token
+// size, K/V region at y * cs floats); the body is copied verbatim, so every value is the solo run's bit for bit.
+// The weight GEMV k_gemv_ms<N, R>: one warp per R rows; lane l takes chunks c = l, l + 32, ... of each row once and
+// applies it to all N sequences' x, each (row, sequence) accumulator in exactly dot_bf16's element order, then the
+// same xor butterfly: per sequence identical to k_gemv_bf16 / k_lmhead_argmax_bf16. R changes only which rows share
+// a warp (x chunk reuse across rows), never the order of any row's arithmetic.
+extern "C" __global__ void __launch_bounds__(256) k_embed_bf16_s(const State *st, const uint16_t *emb, float *x, int dim, int sts) {
+    st = (const State *)((const char *)st + (size_t)blockIdx.y * sts); x += (size_t)blockIdx.y * dim;
+    const uint16_t *row = emb + (size_t)st->token * dim;
+    for (int i = threadIdx.x; i < dim; i += blockDim.x) x[i] = __uint_as_float((uint32_t)row[i] << 16);
+}
+extern "C" __global__ void __launch_bounds__(1024) k_rmsnorm_s(const float *x, const float *w, float *h, int n, float eps) {
+    x += (size_t)blockIdx.y * n; h += (size_t)blockIdx.y * n;
+    __shared__ float red[32];
+    float ss = 0.f;
+    for (int i = threadIdx.x; i < n; i += 1024) { float v = x[i]; ss += v * v; }
+    ss = warp_sum(ss);
+    if ((threadIdx.x & 31) == 0) red[threadIdx.x >> 5] = ss;
+    __syncthreads();
+    if (threadIdx.x < 32) { float v = red[threadIdx.x]; v = warp_sum(v); if (threadIdx.x == 0) red[0] = v; }
+    __syncthreads();
+    float scale = rsqrtf(red[0] / n + eps);
+    for (int i = threadIdx.x; i < n; i += 1024) h[i] = x[i] * scale * w[i];
+}
+extern "C" __global__ void __launch_bounds__(256) k_swiglu_s(const float *gu, float *act, int n) {
+    gu += (size_t)blockIdx.y * 2 * n; act += (size_t)blockIdx.y * n;
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    float g = gu[i], u = gu[n + i];
+    act[i] = g / (1.f + __expf(-g)) * u;
+}
+extern "C" __global__ void k_finalize_s(State *st, uint32_t *host_out, int sts, int hs) {
+    st = (State *)((char *)st + (size_t)blockIdx.y * sts); host_out += (size_t)blockIdx.y * hs;
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos;
+    uint32_t idx = 0xffffffffu - (uint32_t)(st->best & 0xffffffffu);
+    st->out[pos] = idx;
+    host_out[pos] = idx;            // sysmem copy the CPU reads (State itself stays in VRAM)
+    uint32_t next = (pos + 1 < st->n_prompt) ? st->prompt[pos + 1] : idx;
+    st->token = next;
+    st->pos = pos + 1;
+    st->best = 0;
+}
+extern "C" __global__ void __launch_bounds__(128) k_qk_rope_s(const State *st, const float *qkv, const float *qn, const float *kn,
+        float *q, float *kc, float *vc, int n_head, int n_kv, float eps, float theta, int sts, unsigned long long cs) {
+    st = (const State *)((const char *)st + (size_t)blockIdx.y * sts); qkv += (size_t)blockIdx.y * (n_head + 2 * n_kv) * 128;
+    q += (size_t)blockIdx.y * n_head * 128; kc += (size_t)blockIdx.y * cs; vc += (size_t)blockIdx.y * cs;
+    __shared__ float red[4];
+    __shared__ float buf[128];
+    int h = blockIdx.x, t = threadIdx.x;
+    const int hd = 128;
+    uint32_t pos = st->pos;
+    bool isq = h < n_head;
+    int kh = h - n_head;
+    const float *src = isq ? qkv + h * hd : qkv + n_head * hd + kh * hd;
+    float v = src[t];
+    float ss = warp_sum(v * v);
+    if ((t & 31) == 0) red[t >> 5] = ss;
+    __syncthreads();
+    float tot = red[0] + red[1] + red[2] + red[3];
+    v = v * rsqrtf(tot / hd + eps) * (isq ? qn[t] : kn[t]);
+    buf[t] = v;
+    __syncthreads();
+    int i = t & 63;
+    float freq = powf(theta, -2.f * i / hd);
+    float ang = pos * freq, c, s;
+    sincosf(ang, &s, &c);
+    float o = (t < 64) ? buf[t] * c - buf[t + 64] * s : buf[t] * c + buf[t - 64] * s;
+    if (isq) q[h * hd + t] = o;
+    else {
+        size_t base = ((size_t)pos * n_kv + kh) * hd;
+        kc[base + t] = o;
+        vc[base + t] = qkv[n_head * hd + n_kv * hd + kh * hd + t];
+    }
+}
+extern "C" __global__ void __launch_bounds__(128) k_attn_s(const State *st, const float *q, const float *kc, const float *vc, float *out,
+        int n_head, int n_kv, int max_ctx, int sts, unsigned long long cs) {
+    st = (const State *)((const char *)st + (size_t)blockIdx.y * sts); q += (size_t)blockIdx.y * n_head * 128;
+    out += (size_t)blockIdx.y * n_head * 128; kc += (size_t)blockIdx.y * cs; vc += (size_t)blockIdx.y * cs;
+    extern __shared__ float sc[];   // [max_ctx] scores
+    __shared__ float red[8];
+    const int hd = 128;
+    int h = blockIdx.x, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int kh = h / (n_head / n_kv);
+    int n = st->pos + 1;
+    const float *qh = q + h * hd;
+    float4 qv = ((const float4 *)qh)[lane];
+    const float scale = rsqrtf((float)hd);
+    for (int j = w; j < n; j += 4) {
+        float4 kv = ((const float4 *)(kc + ((size_t)j * n_kv + kh) * hd))[lane];
+        float s = qv.x * kv.x + qv.y * kv.y + qv.z * kv.z + qv.w * kv.w;
+        s = warp_sum(s);
+        if (lane == 0) sc[j] = s * scale;
+    }
+    __syncthreads();
+    float m = -1e30f;
+    for (int j = t; j < n; j += 128) m = fmaxf(m, sc[j]);
+    m = warp_max(m);
+    if (lane == 0) red[w] = m;
+    __syncthreads();
+    m = fmaxf(fmaxf(red[0], red[1]), fmaxf(red[2], red[3]));
+    __syncthreads();
+    float sum = 0.f;
+    for (int j = t; j < n; j += 128) { float e = __expf(sc[j] - m); sc[j] = e; sum += e; }
+    sum = warp_sum(sum);
+    if (lane == 0) red[4 + w] = sum;
+    __syncthreads();
+    sum = red[4] + red[5] + red[6] + red[7];
+    float acc = 0.f;
+    for (int j = 0; j < n; j++) acc += sc[j] * vc[((size_t)j * n_kv + kh) * hd + t];
+    out[h * hd + t] = acc / sum;
+}
+template <int N, int R, int MODE>   // MODE 0 store, 1 add, 2 LM head + argmax (per-sequence State, logits optional)
+__device__ __forceinline__ void gemv_ms(const uint16_t *W, const float *x, float *y, State *st, int sts, int rows, int K, int ys) {
+    int t = blockIdx.x * 4 + (threadIdx.x >> 5), lane = threadIdx.x & 31;
+    if (t * R >= rows) return;
+    const uint16_t *wr = W + (size_t)t * R * K;
+    float acc[N][R];
+#pragma unroll
+    for (int s = 0; s < N; s++)
+#pragma unroll
+        for (int r = 0; r < R; r++) acc[s][r] = 0.f;
+    for (int c = lane; c < K / 8; c += 32) {
+        uint4 w[R];
+#pragma unroll
+        for (int r = 0; r < R; r++) w[r] = __ldg((const uint4 *)(wr + (size_t)r * K + c * 8));
+#pragma unroll
+        for (int s = 0; s < N; s++) {
+            const float *xs = x + (size_t)s * K;
+            float4 x0 = __ldg((const float4 *)(xs + c * 8)), x1 = __ldg((const float4 *)(xs + c * 8 + 4));
+#pragma unroll
+            for (int r = 0; r < R; r++) {
+                float a = acc[s][r]; uint4 v = w[r];
+                a = fmaf(bf_lo(v.x), x0.x, a); a = fmaf(bf_hi(v.x), x0.y, a);
+                a = fmaf(bf_lo(v.y), x0.z, a); a = fmaf(bf_hi(v.y), x0.w, a);
+                a = fmaf(bf_lo(v.z), x1.x, a); a = fmaf(bf_hi(v.z), x1.y, a);
+                a = fmaf(bf_lo(v.w), x1.z, a); a = fmaf(bf_hi(v.w), x1.w, a);
+                acc[s][r] = a;
+            }
+        }
+    }
+#pragma unroll
+    for (int s = 0; s < N; s++)
+#pragma unroll
+        for (int r = 0; r < R; r++) acc[s][r] = warp_sum(acc[s][r]);
+    if (lane == 0) {
+#pragma unroll
+        for (int s = 0; s < N; s++)
+#pragma unroll
+            for (int r = 0; r < R; r++) {
+                int row = t * R + r;
+                float *ys_ = y ? y + (size_t)s * ys : 0;
+                if (MODE == 0) ys_[row] = acc[s][r];
+                else if (MODE == 1) ys_[row] += acc[s][r];
+                else {
+                    if (ys_) ys_[row] = acc[s][r];
+                    uint32_t u = __float_as_uint(acc[s][r]);
+                    u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+                    unsigned long long key = ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)row);
+                    atomicMax(&((State *)((char *)st + (size_t)s * sts))->best, key);
+                }
+            }
+    }
+}
+// x: N sequences x K (stride K); y: N x rows (stride rows); LM head: logits stride ys (0 pointer = not kept)
+#define GEMV_MS(N, R) \
+extern "C" __global__ void __launch_bounds__(128) k_gemv_ms##N##r##R(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_ms<N, R, 0>(W, x, y, 0, 0, rows, K, rows); } \
+extern "C" __global__ void __launch_bounds__(128) k_gemv_add_ms##N##r##R(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_ms<N, R, 1>(W, x, y, 0, 0, rows, K, rows); } \
+extern "C" __global__ void __launch_bounds__(128) k_lmhead_ms##N##r##R(const uint16_t *W, const float *x, State *st, float *logits, int rows, int K, int sts, int ys) { gemv_ms<N, R, 2>(W, x, logits, st, sts, rows, K, ys); }
+GEMV_MS(1, 1) GEMV_MS(2, 1) GEMV_MS(4, 1) GEMV_MS(8, 1)
+GEMV_MS(1, 2) GEMV_MS(2, 2) GEMV_MS(4, 2) GEMV_MS(8, 2)
+GEMV_MS(1, 4) GEMV_MS(2, 4) GEMV_MS(4, 4)
+
+
 // bulk copy (staging -> final weights), 16 bytes per thread
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
     unsigned long long i = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x;

@@ -171,6 +171,108 @@ int main(int argc, char **argv) {
            (G_size - G_data) / 1e9, (G_size - G_data) / 1e6 / (t_read > 1e-3 ? t_read : 1e-3), now_s() - t0, (G_size - G_data) / 1e6 / (now_s() - t0));
     if (PACK > 1) printf("[qwen3bf16] packed layout hash (FNV-1a over packed bytes, upload order): %016llx\n", (unsigned long long)PACK_FNV);
 
+    // ---- QWEN3_NSEQ / several prompts separated by ';': multi-sequence lockstep decode (register item A) ----
+    // N independent sequences advance one position per step; every weight matrix is read once per step for all N
+    // (k_gemv_ms<N,R>), everything else runs per sequence (blockIdx.y). Each sequence's ids and logits must equal its
+    // solo run bit for bit (QWEN3_HASH=1 prints one hash per sequence over the same positions as a solo hash run).
+    {
+        int nseq_env = getenv("QWEN3_NSEQ") ? atoi(getenv("QWEN3_NSEQ")) : 0, nsep = 0;
+        for (char *c = argv[3]; *c; c++) nsep += *c == ';';
+        int N = nsep ? nsep + 1 : nseq_env;
+        if (N) {
+            int R = getenv("QWEN3_MSR") ? atoi(getenv("QWEN3_MSR")) : 1;
+            if (N != 1 && N != 2 && N != 4 && N != 8) DIE("multi-sequence: N %d must be 1, 2, 4 or 8", N);
+            if (R != 1 && R != 2 && R != 4) DIE("QWEN3_MSR %d: 1, 2 or 4", R);
+            if (N == 8 && R == 4) DIE("N 8 with QWEN3_MSR 4 is not built (register pressure)");
+            if (PACK > 1 || CH || gufuse || ropem) DIE("multi-sequence decode: row-major layout, token-by-token prompt, no reuse toggles");
+            if (nseq_env && nsep && nseq_env != N) DIE("QWEN3_NSEQ %d but %d prompts", nseq_env, N);
+            u32 sts = (sizeof(struct State) + 255) & ~255u, HS = 4096;
+            struct State *ss = calloc(N, sts);
+            u32 npv[8], P0 = 0, S = 0;
+            char *dup = strdup(argv[3]), *save = NULL, *tokp = strtok_r(dup, ";", &save);
+            for (int s = 0; s < N; s++) {
+                if (!tokp) DIE("multi-sequence: missing prompt %d", s);
+                struct State *st_ = (struct State *)((u8 *)ss + (u64)s * sts);
+                u32 np_ = 0; for (char *c = tokp; *c; ) { st_->prompt[np_++] = strtoul(c, &c, 10); if (*c == ',') c++; }
+                if (!np_) DIE("empty prompt %d", s);
+                st_->token = st_->prompt[0]; st_->pos = 0; st_->n_prompt = np_; st_->best = 0; npv[s] = np_;
+                if (np_ - 1 > P0) P0 = np_ - 1;
+                if (np_ - 1 + n_gen > S) S = np_ - 1 + n_gen;
+                if (nsep) tokp = strtok_r(NULL, ";", &save);
+            }
+            if (S + 1 > (u32)max_ctx || S + 1 > 4096) DIE("multi-sequence: %u steps need max_ctx > %u", S, S);
+            u64 st0 = nvp_vram(((u64)N * sts + 0xfff) & ~0xfffull);
+            copy_to_gpu(st0, ss, ((u64)N * sts + 15) & ~15ull);
+            u32 *hout = nvp_sys(((u64)N * HS * 4 + 0xfff) & ~0xfffull); u64 hout_va = (u64)(uintptr_t)hout;
+#define MSBUF(n) nvp_vram(((u64)N * (n) * 4 + 0xffff) & ~0xffffull)
+            u64 mx = MSBUF(D), mh = MSBUF(D), mqkv = MSBUF(QKV), mq = MSBUF(H * HD), matt = MSBUF(H * HD), mgu = MSBUF(2 * F), mact = MSBUF(F), mlog = MSBUF(V);
+            u64 kvl = (u64)max_ctx * KV * HD * 4, cs = kvl * L;   // bytes per sequence of K (and of V)
+            u64 kc = nvp_vram((N * cs + 0x1fffff) & ~0x1fffffull), vc = nvp_vram((N * cs + 0x1fffff) & ~0x1fffffull);
+            printf("[qwen3bf16] multi-sequence decode: N %d, R %d, %u steps (prompts", N, R, S);
+            for (int s = 0; s < N; s++) printf(" %u", npv[s]);
+            printf(", gen %d); K/V fp32 %.2f GB\n", n_gen, 2.0 * N * cs / 1e9);
+            char gk[40], gka[40], lk[40];
+            snprintf(gk, sizeof gk, "k_gemv_ms%dr%d", N, R); snprintf(gka, sizeof gka, "k_gemv_add_ms%dr%d", N, R); snprintf(lk, sizeof lk, "k_lmhead_ms%dr%d", N, R);
+            kern_t *kg = mod_get(&M, gk), *kga = mod_get(&M, gka), *kl = mod_get(&M, lk);
+            u32 tok_start = 4096; PB.n = tok_start; params_t p; int nl = 0;
+#define LM(k, gx, gy, bx, sh) do { nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p.b, p.n); nl++; } while (0)
+#define GMS(k, W, X, Y, rows, K) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); \
+                nvp_launch(&PB, &QP, &M, k, (rows) / (4 * R), 1, 128, 0, p.b, p.n); nl++; } while (0)
+#define RMS(X, W, Y) do { p = (params_t){0}; P_u64(&p, X); P_u64(&p, W); P_u64(&p, Y); P_u32(&p, D); P_f32(&p, C.eps); LM("k_rmsnorm_s", 1, N, 1024, 0); } while (0)
+            p = (params_t){0}; P_u64(&p, st0); P_u64(&p, E); P_u64(&p, mx); P_u32(&p, D); P_u32(&p, sts); LM("k_embed_bf16_s", 1, N, 256, 0);
+            for (u32 l = 0; l < L; l++) {
+                u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
+                RMS(mx, an[l], mh);
+                GMS(kg, Wqkv[l], mh, mqkv, QKV, D);
+                p = (params_t){0}; P_u64(&p, st0); P_u64(&p, mqkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, mq); P_u64(&p, kcl); P_u64(&p, vcl);
+                P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); P_u32(&p, sts); P_u64(&p, cs / 4); LM("k_qk_rope_s", H + KV, N, 128, 0);
+                p = (params_t){0}; P_u64(&p, st0); P_u64(&p, mq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, matt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
+                P_u32(&p, sts); P_u64(&p, cs / 4); LM("k_attn_s", H, N, 128, max_ctx * 4);
+                GMS(kga, Wo[l], matt, mx, D, H * HD);
+                RMS(mx, fn[l], mh);
+                GMS(kg, Wgu[l], mh, mgu, 2 * F, D);
+                p = (params_t){0}; P_u64(&p, mgu); P_u64(&p, mact); P_u32(&p, F); LM("k_swiglu_s", (F + 255) / 256, N, 256, 0);
+                GMS(kga, Wd[l], mact, mx, D, F);
+            }
+            RMS(mx, out_norm, mh);
+            p = (params_t){0}; P_u64(&p, OUT); P_u64(&p, mh); P_u64(&p, st0); P_u64(&p, hash ? mlog : 0); P_u32(&p, V); P_u32(&p, D); P_u32(&p, sts); P_u32(&p, V);
+            nvp_launch(&PB, &QP, &M, kl, V / (4 * R), 1, 128, 0, p.b, p.n); nl++;
+            p = (params_t){0}; P_u64(&p, st0); P_u64(&p, hout_va); P_u32(&p, sts); P_u32(&p, HS); LM("k_finalize_s", 1, N, 32, 0);
+            u32 tok_end = PB.n, sem_start = PB.n;
+            for (u32 i = 1; i <= S; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
+            u32 sem_len = (PB.n - sem_start) / S;
+            wmb(); QP_FLOOR = QP.used;
+            printf("[qwen3bf16] multi-sequence step: %d launches (%s, %s), weights read once per step for %d sequences\n", nl, gk, lk, N);
+            u32 base = SEQ;
+            if (hash) {
+                u64 hv[8]; float *lg = malloc((u64)N * V * 4);
+                for (int s = 0; s < N; s++) hv[s] = 0xcbf29ce484222325ull;
+                for (u32 i = 0; i < S; i++) {
+                    nvp_submit(&PB, tok_start, tok_end);
+                    PB.n = 0; run_now(0);   // as the solo hash path: a fresh semaphore after the step, then wait
+                    gpu_read(lg, mlog, (u64)N * V * 4);
+                    for (int s = 0; s < N; s++) if (i >= npv[s] - 1 && i < npv[s] - 1 + n_gen) {
+                        const u8 *b = (const u8 *)(lg + (u64)s * V); for (u64 j = 0; j < (u64)V * 4; j++) { hv[s] ^= b[j]; hv[s] *= 0x100000001b3ull; } }
+                }
+                for (int s = 0; s < N; s++) printf("[qwen3bf16] seq %d logits hash (positions %u..%u): %016llx\n", s, npv[s] - 1, npv[s] - 2 + n_gen, (unsigned long long)hv[s]);
+            } else {
+                double t0_ = now_s();
+                for (u32 i = 0; i < S; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+                nvp_wait(SEM, base + P0, 900.0, "ms prompt"); double t1_ = now_s();
+                nvp_wait(SEM, base + S, 900.0, "ms decode"); double t2_ = now_s();
+                u32 dsteps = S - P0;
+                printf("[qwen3bf16] multi-sequence prompt phase: %u steps %.2f ms\n", P0, (t1_ - t0_) * 1e3);
+                printf("[qwen3bf16] multi-sequence decode: %u steps x %d sequences in %.2f ms: %.2f ms/step, %.2f tok/s per sequence, %.2f tok/s aggregate, %.1f GB/s of weights\n",
+                       dsteps, N, (t2_ - t1_) * 1e3, (t2_ - t1_) * 1e3 / dsteps, dsteps / (t2_ - t1_), N * dsteps / (t2_ - t1_), WBYTES * dsteps / (t2_ - t1_) / 1e9);
+            }
+            for (int s = 0; s < N; s++) {
+                printf("[qwen3bf16] seq %d generated:", s);
+                for (u32 i = npv[s] - 1; i < npv[s] - 1 + n_gen; i++) printf("%s%u", i == npv[s] - 1 ? " " : ",", hout[(u64)s * HS + i]);
+                printf("\n");
+            }
+            return 0;
+        }
+    }
     // ---- activations, K/V (fp32), state ----
     u64 x = nvp_vram(1 << 20), h = nvp_vram(1 << 20), qkv = nvp_vram(1 << 20), q = nvp_vram(1 << 20), att = nvp_vram(1 << 20),
         gu = nvp_vram(1 << 20), act = nvp_vram(1 << 20), logits = nvp_vram(((u64)V * 4 + 0xfff) & ~0xfffull);

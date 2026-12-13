@@ -36,9 +36,14 @@
    "fails": []
   },
   "empty | ... and <= 1 per hour": {
-   "pass": 5,
+   "pass": 4,
    "n": 5,
-   "fails": []
+   "fails": [
+    [
+     3,
+     "2"
+    ]
+   ]
   },
   "empty | ... and never in conflict / when someone is down": {
    "pass": 5,
@@ -51,14 +56,40 @@
    "fails": []
   },
   "two | pursuits differ (overlap < 0.5)": {
-   "pass": 5,
+   "pass": 1,
    "n": 5,
-   "fails": []
+   "fails": [
+    [
+     1,
+     "0.5"
+    ],
+    [
+     2,
+     "0.6"
+    ],
+    [
+     3,
+     "0.5"
+    ],
+    [
+     4,
+     "0.5"
+    ]
+   ]
   },
   "two | what it learned differs (knowledge overlap < 0.5)": {
-   "pass": 5,
+   "pass": 3,
    "n": 5,
-   "fails": []
+   "fails": [
+    [
+     2,
+     "0.5"
+    ],
+    [
+     3,
+     "0.67"
+    ]
+   ]
   },
   "two | it knows the same people differently (same top interest for < 50%)": {
    "pass": 5,
@@ -135,37 +166,37 @@
   2,
   1,
   0,
-  3,
-  0,
-  1,
-  0,
-  3,
-  1,
-  0,
-  1,
-  1,
   2,
   1,
-  1,
+  2,
+  0,
+  2,
   0,
   1,
-  1,
-  2,
+  3,
+  0,
   3,
   1,
   1,
   0,
-  0,
   1,
+  2,
+  2,
   3,
-  2,
+  0,
   1,
   0,
   1,
   2,
+  0,
   2,
+  1,
+  0,
+  1,
+  1,
   2,
   0,
+  2,
   0
  ]
 }

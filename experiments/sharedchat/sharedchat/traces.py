@@ -138,7 +138,7 @@ MEMBERS = {
 
 class TraceBuilder:
     def __init__(self, days=5, seed=0, intensity=1.0, community="a", idle_days=(), away=None, no_ai_days=(),
-                 silent_days=(), views=False):
+                 silent_days=(), views=False, day_plan=None):
         """community 'a' argues about keyboards and local AI hardware; 'b' about climbing and synths (the
         divergence test). idle_days: days with only a short evening chat, nobody talking to the resident."""
         self.rng = random.Random(seed)
@@ -147,6 +147,8 @@ class TraceBuilder:
         self.away = away if away is not None else {"hal": (1, 4)}   # user -> (first day away, day back)
         self.no_ai_days, self.silent_days = set(no_ai_days), set(silent_days)
         self.views = views
+        self.base_community, self.base_intensity = community, intensity
+        self.day_plan = day_plan or {}      # day -> {community, intensity, views, conflict, vulnerable} (progression)
         self.plans_due = []
         self.events: list[PEvent] = []
         self.n = 0
@@ -324,6 +326,9 @@ class TraceBuilder:
                     self.add(base + 3.5 * 3600 + 90, "general", v, q_ans, reply_to=e.eid, answers=e.eid,
                              scene="night")
             due, self.plans_due = self.plans_due, []
+            cfg = self.day_plan.get(day, {})
+            self.community = cfg.get("community", self.base_community)
+            self.intensity = cfg.get("intensity", self.base_intensity)
             n_sessions = {0: 6, 1: 6, 2: 2, 3: 4, 4: 5}.get(day % 5, 4)
             n_sessions = max(1, round(n_sessions * self.intensity))
             for s in range(n_sessions):
@@ -351,8 +356,14 @@ class TraceBuilder:
                     scenes.insert(1, "vulnerable")
                 if s == 0:
                     scenes.append("dup_delivery")
-                if self.views and s in (1, 3):
+                if cfg.get("views", self.views) and s in (1, 3):
                     scenes.append("view")
+                if s in cfg.get("conflict", ()):
+                    scenes.insert(1, "conflict")
+                if s in cfg.get("vulnerable", ()):
+                    scenes.insert(1, "vulnerable")
+                if s in cfg.get("topic_sessions", ()):     # the community's own subject keeps coming up
+                    scenes.insert(1, "keyboard")
                 if day in self.no_ai_days:   # the community chats among itself; nobody addresses the resident
                     scenes = [x for x in scenes if x not in ("ask_ai", "ask_ai_human", "what_are_you", "summary",
                                                              "told_off")] + ["dyad"]

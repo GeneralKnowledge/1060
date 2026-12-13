@@ -196,6 +196,7 @@ class Resident(PathwayMixin):
         self.prev_mode = None
         self.day_enabled = True
         self.jitter_s = random.Random(seed * 7919 + 13).uniform(0, 2400)   # 0-40 min, fixed per resident
+        self.active_days: set = set()    # days with any human message (a quiet server isn't someone's absence)
         self._pw_state()                 # personality pathways (resident_pathways.py), off until attached
 
     # ------------------------------------------------------------ jobs -> EAS activities
@@ -324,7 +325,10 @@ class Resident(PathwayMixin):
             new, gap = self.mem.see(m, ev.room)
             rm.last_human_t = now
             self._feedback(m, rm)
-            if not new and gap >= 3 * 86400:
+            day = int(now // DAY)
+            self.active_days.add(day)
+            away_days = {d for d in self.active_days if (now - gap) // DAY < d < day}
+            if not new and gap >= 3 * 86400 and len(away_days) >= 2:   # they were away while others were here
                 self._enqueue(Job(1, now, ev.room, "welcome", target_user=ev.user, meta={"back_days": gap / 86400}))
             self._spam_check(ev, rm)
         for out in rm.intake.push(m):
@@ -400,7 +404,24 @@ class Resident(PathwayMixin):
         if d.speaks:
             if d.opp and d.opp.kind == "direct_question" and WHAT_ARE_YOU.search(d.opp.note or ""):
                 d.factors["honesty"] = 1.0
-            self._enqueue(Job(1 if d.action in ("callback", "share") else 0, ev.t, rm.name, d.action, decision=d))
+            j = Job(1 if d.action in ("callback", "share") else 0, ev.t, rm.name, d.action, decision=d)
+            ref = d.opp.ref if d.opp else None
+            if d.action == "callback" and ref is not None:
+                j.target_user = ref.user
+            elif d.action == "share" and getattr(ref, "fans", None):
+                j.target_user = ref.fans[0]
+            if d.action == "answer" and d.opp and d.opp.kind == "direct_question":
+                j.meta["promise"] = self._decide_promise(rm, d.opp, ev.t)
+            self._enqueue(j)
+
+    def _decide_promise(self, rm, op, now):
+        """A promise is the resident's decision, never the speaker's: only for a question on something it can
+        actually look into, that it has no answer to yet, at most one open promise per person and two overall."""
+        q = next((q for q in rm.obs.questions if q.eid == op.target), None)
+        topic = source_topic(q.kw) if q else None
+        known = topic in self.kn or any(k["topic"] == topic for k in self.pursuits.knowledge)
+        open_c = [th for th in self.threads.items.values() if th.kind == "commitment" and th.status == "open"]
+        return bool(topic and not known and len(open_c) < 2 and all(th.user != q.user for th in open_c))
 
     def _track_topics(self, rm: RoomMind, ev: Event):
         """Cross-session momentum per keyword: distinct people, separate sessions (>= 1 h apart), rooms."""
@@ -573,6 +594,22 @@ class Resident(PathwayMixin):
         self.diary.append((now, "woke", f"{len(self.held)} mentions held overnight, answering {answered}"))
         self.held = []
 
+    def _review_commitments(self, now):
+        """A promise is completed or explicitly given up, never silently forgotten. Past its expiry it stops
+        looking (the person then hears 'I couldn't find a good answer' when they're around); if they haven't been
+        around for 5 more days it is dropped, with a note."""
+        for th in self.threads.items.values():
+            if th.kind != "commitment" or th.status != "open" or now <= th.expiry:
+                continue
+            p = self.pursuits.items.get(th.pursuit) if th.pursuit else None
+            if p and p.status == "active":
+                self.pursuits.abandon(p, now)
+                self.diary.append((now, "gave_up_looking", f"for {th.user}: {th.text[:60]}"))
+            elif now > th.expiry + 5 * DAY:
+                self.threads.close(th, now, "withdrawn")
+                self.diary.append((now, "promise_dropped", f"{th.user} hasn't been around: {th.text[:60]}"))
+                self.counts["promise_dropped"] += 1
+
     def _track_unprompted(self, now):
         """Did people engage with each unprompted post (a reply to it, or @ai from someone it addressed, within
         30 min)? Being ignored lowers how often it speaks there; it never changes interests or tone."""
@@ -604,6 +641,7 @@ class Resident(PathwayMixin):
                 self._on_wake(now)
             if mode == "sleeping":
                 ex = self.threads.expire(now)
+                self._review_commitments(now)
                 d0 = int(now // DAY)
                 mentions = {self.pursuits.items[pid].topic: 0 for pid in self.pursuits.items}
                 for k in mentions:
@@ -717,6 +755,11 @@ class Resident(PathwayMixin):
             msgs[0]["content"] = persona
             if mem:
                 msgs[1]["content"] = "What you remember:\n" + "\n".join(mem) + "\n\n" + msgs[1]["content"]
+            if j.meta.get("promise"):
+                msgs[-1]["content"] += (" You don't know this yet: say briefly that you'll look into it and get back to "
+                                        "them.")
+            elif j.kind == "answer":
+                msgs[-1]["content"] += " Don't promise to look things up later."
             return msgs
         if j.kind == "welcome":
             if j.meta.get("new"):
@@ -880,6 +923,10 @@ class Resident(PathwayMixin):
                 self._eas_done(j, now, cancelled=True, reason="unverified")
                 self._log(j, now, "withdrawn_unverified")
                 return
+        if j.kind == "answer" and not j.meta.get("promise") and COMMIT.search(text):
+            kept = [x for x in re.split(r"(?<=[.!?])\s+", text) if not COMMIT.search(x)]
+            self.counts["speaker_promise_removed"] += 1
+            text = " ".join(kept).strip() or text
         # the conversation may have moved on while the model was writing
         r = self.stale_reason(j, now, text)
         if r:
@@ -902,7 +949,7 @@ class Resident(PathwayMixin):
         for ev in rm.intake.push(m):
             self._handle(rm, ev)
         rm.obs.record_ai(now, text, d.action if d else j.kind, d.opp.target if d and d.opp else None, pid)
-        if j.kind == "answer" and COMMIT.search(text) and d and d.opp and d.opp.target:
+        if j.kind == "answer" and j.meta.get("promise") and d and d.opp and d.opp.target:
             q = next((q for q in rm.obs.questions if q.eid == d.opp.target), None)
             if q:
                 th = self.threads.commit(q.user, j.room, q.eid, q.text, now)

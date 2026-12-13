@@ -80,7 +80,7 @@ class FakeSpeaker:
         task = user.split("Your task:")[-1]
         if self.rng.random() < self.skip_p:
             text, n = "SKIP", 2
-        elif "Answer it briefly" in task and self.rng.random() < 0.12:
+        elif "you'll look into it" in task:          # only when the resident decided to promise
             text, n = "(fake reply) good question, I'll look into that and get back to you", 14
         else:
             # unique canned text (so the repeat filter tests the decisions, not the canned wording)

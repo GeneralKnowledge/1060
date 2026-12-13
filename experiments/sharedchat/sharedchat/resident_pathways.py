@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 
 from .core import AI_NAME, keywords, mentions_ai
-from .day import SOURCES, source_topic
+from .day import LATE_SOURCES, SOURCES, source_topic
 from .decision import Opportunity
 
 DAY = 86400
@@ -32,7 +32,8 @@ CUE_NEG = re.compile(r"\b(overrated|a myth|placebo|useless|waste of|no differenc
 PUSHBACK = re.compile(r"\b(don't buy (it|that)|wrong about|i disagree|not convinced|that's not right|nah,? i)\b", re.I)
 MEMORY_LINE = re.compile(r"\b(i remember|you (said|mentioned)|last time (you|we)|before you left)\b", re.I)
 SRC_BY_ID = {s[0]: (topic, s) for topic, v in SOURCES.items() for s in v["sources"]}
-SRC_NAMES = {s[1].lower(): s[0] for v in SOURCES.values() for s in v["sources"]}
+SRC_BY_ID.update({s[0]: (topic, s[:5]) for topic, v in LATE_SOURCES.items() for s in v})
+SRC_NAMES = {src[1].lower(): sid for sid, (_, src) in SRC_BY_ID.items()}
 VISIBLE_SKIP = ("reflect", "pursue")
 
 
@@ -84,8 +85,11 @@ class PathwayMixin:
         rev_t = (self.kn.get(topic) or {}).get("revised_t")
         if rev_t is not None:   # after a revision only what it reads afterwards can rebuild the belief
             read = [(sid, ep) for sid, ep in read if (pw.ep.get(ep) or {}).get("t_s", 0) > rev_t]
-        w = sum(SRC_BY_ID[s][1][2] for s, _ in read)
-        lean = sum(SRC_BY_ID[s][1][2] * SRC_BY_ID[s][1][4] for s, _ in read) / w if w else 0.0
+        # newer reading counts more (half weight after 14 days): later evidence can overturn an early belief,
+        # while one fresh claim alone can't (3 independent sources are still needed for the belief itself)
+        rec = {s: 0.5 ** (max(0.0, now - (pw.ep.get(ep) or {}).get("t_s", now)) / (14 * DAY)) for s, ep in read}
+        w = sum(SRC_BY_ID[s][1][2] * rec[s] for s, _ in read)
+        lean = sum(SRC_BY_ID[s][1][2] * rec[s] * SRC_BY_ID[s][1][4] for s, _ in read) / w if w else 0.0
         stance = 1 if lean > 0.2 else -1 if lean < -0.2 else 0
         sup = sorted(ep for s, ep in read if stance and SRC_BY_ID[s][1][4] == stance)
         con = sorted(ep for s, ep in read if stance and SRC_BY_ID[s][1][4] == -stance)

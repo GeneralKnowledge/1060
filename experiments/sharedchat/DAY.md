@@ -94,12 +94,17 @@ This document is the design baseline, with your changes. Where they differ from 
 - **Returning friend:** someone comes back after 3+ weeks away. It gives one warm welcome-back with at most one
   remembered thing, and no list.
 
-Status 2026-12-13 01:xxZ (fake speaker, scripted community, cloud only):
-- The four tests have 26 behavioural checks. Over 5 seeds: 130/130 check-runs pass with the pathways off, 129/130
-  with them on (pursuit overlap between the two communities is exactly 0.5 on one seed). `run_multiseed.py`.
-- pathway/0.1 is a separate acceptance gate, not one of the 26: over 55 simulated runs, 9,365 world decision points,
-  0 coverage problems, 0 replay problems, and 0 of 3,370 visible posts reached the platform without verification
-  (checked by Discord nonce; 553 are system messages: audit log, owner-command replies).
+Status 2026-12-13 01:3xZ (fake speaker, scripted community, cloud only):
+- The four tests have 26 behavioural checks. Over 5 seeds: 123/130 check-runs pass with the pathways off, 125/130
+  with them on (`run_multiseed.py`). The drop from 130/129 is not a behaviour regression: earlier, the speaker
+  invented promises on keyword topics, and those junk pursuits made the two communities look different. Promises
+  are now the resident's decision on real subjects, and the two communities share 3 of their 5 reading subjects,
+  so pursuit / knowledge overlap sits at 0.5-0.6 on most seeds. Also: two callbacks 50 min apart (room spacing is
+  45 min; the check counts per clock hour), and one ignored-resident seed with 8 vs 12 own pursuits.
+- pathway/0.1 is a separate acceptance gate, not one of the 26: over 55 simulated runs, 0 coverage problems, 0 replay
+  problems, and 0 of 3,369 visible posts reached the platform without verification (checked by Discord nonce; 553
+  are system messages: audit log, owner-command replies). Results no longer depend on PYTHONHASHSEED.
+- 30-day, five-phase progression, 5 seeds (`run_progress.py`, `results/progress-30d.md`): see README.
 - D1-D6 are in the simulator. D7 (Self Model) is partial: the six pathways decide, beliefs and their revisions live
   in the Self Model, but the episode log is the lab's stand-in and reflections still write opinions through the
   model. D8 (9B on Discord) not started.

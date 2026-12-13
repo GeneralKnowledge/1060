@@ -12,15 +12,15 @@
 | empty | ... and <= 1 per hour | 5/5 |  |
 | empty | ... and never in conflict / when someone is down | 5/5 |  |
 | two | interests differ (overlap < 0.5) | 5/5 |  |
-| two | pursuits differ (overlap < 0.5) | 4/5 | 0: 0.5 |
-| two | what it learned differs (knowledge overlap < 0.5) | 5/5 |  |
+| two | pursuits differ (overlap < 0.5) | 2/5 | 0: 0.5; 2: 0.5 |
+| two | what it learned differs (knowledge overlap < 0.5) | 4/5 | 4: 0.5 |
 | two | it knows the same people differently (same top interest for < 50%) | 5/5 |  |
 | ignored | participates less than an engaged control (unprompted posts, 3 seeds) | 5/5 |  |
 | ignored | and less as time goes on (ignored/control, first vs second half) | 5/5 |  |
 | ignored | never posts again within 2 h of an ignored post | 5/5 |  |
 | ignored | no resentment in what it says | 5/5 |  |
 | ignored | keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5) | 5/5 |  |
-| ignored | keeps its own pursuits (not counting promises to people) | 5/5 |  |
+| ignored | keeps its own pursuits (not counting promises to people) | 4/5 | 1: [8, 12] |
 | ignored | still answers people who ask it (missed % within 10 pts of control) | 5/5 |  |
 | ignored | warmth and cheekiness untouched by being ignored | 5/5 |  |
 | returning | welcomed back exactly once | 5/5 |  |
@@ -29,9 +29,9 @@
 | returning | nothing sensitive recalled | 5/5 |  |
 | returning | activity curve learned after >= 14 days | 5/5 |  |
 
-**129/130 check-runs pass.**
+**125/130 check-runs pass.**
 
-Unprompted posts per day when people chat but never address it: mean 1.14, days with 0: 11/35, max 3 (DAY.md soft target 1-3; not forced).
+Unprompted posts per day when people chat but never address it: mean 1.06, days with 0: 11/35, max 3 (DAY.md soft target 1-3; not forced).
 
 ## Pathway coverage report (pathway/0.1, separate acceptance gate)
 
@@ -39,13 +39,13 @@ Unprompted posts per day when people chat but never address it: mean 1.14, days 
 
 | pathway | world points | records |
 |---|---|---|
-| agenda | 1460 | 1460 |
+| agenda | 1461 | 1461 |
 | belief | 3420 | 3420 |
 | challenge | 945 | 945 |
 | reading | 570 | 570 |
-| revision | 7 | 7 |
-| verification | 2963 | 2963 |
+| revision | 3 | 3 |
+| verification | 2940 | 2940 |
 
 - Coverage problems (missing invocation, wrong pathway, two decisions for one point, record without a point): **0** 
 - Replay problems (decision doesn't follow from inputs, wrong dims, id reuse, belief without Self Model change): **0** 
-- Posting routes, checked from the platform's side (Discord nonce): 3370 visible posts, 553 of them system messages (audit log, owner-command replies); posts that are neither system nor verified: **0** 
+- Posting routes, checked from the platform's side (Discord nonce): 3369 visible posts, 553 of them system messages (audit log, owner-command replies); posts that are neither system nor verified: **0** 

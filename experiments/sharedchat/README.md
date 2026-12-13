@@ -191,9 +191,10 @@ Results (fake speaker; files `results/pathways-*.json`, `results/four-tests-path
   1 revision). 4 beliefs formed (synth, hardware, sourdough, climbing; keyboard never has 3 agreeing sources), 5
   challenges wanted, 0 posted (spacing, pauses, cooldown and the die all said not now), 1 pushback, view kept.
 - Profiles (all dimensions 0.15 / 0.5 / 0.85): beliefs formed 5 / 5 / 3 (scepticism), agenda waits 5 / 1 / 1 (drive).
-- Four tests, 26 behavioural checks, 5 seeds: 130/130 check-runs with the pathways off, 129/130 with them on. The
-  pathway gate is reported separately (`results/multiseed-pathways.md`): 55 runs, 9,365 world points, 0 coverage
-  and 0 replay problems, 0 of 3,370 visible posts unverified (checked from the platform side by message nonce).
+- Four tests, 26 behavioural checks, 5 seeds: 123/130 check-runs with the pathways off, 125/130 with them on (was
+  130/129 before promises became the resident's decision; see DAY.md status). The pathway gate is reported
+  separately (`results/multiseed-pathways.md`): 55 runs, 0 coverage and 0 replay problems, 0 of 3,369 visible
+  posts unverified (checked from the platform side by message nonce).
 - Revision now retires the belief in the Self Model (change id derived from the revision decision), so the Self
   Model and the resident's working copy can't disagree; only evidence read afterwards can rebuild it.
 - Verification covers every speaker route. Its grounding check is narrow: it catches unsupported personal-memory
@@ -204,6 +205,40 @@ Results (fake speaker; files `results/pathways-*.json`, `results/four-tests-path
 
 Not wired: reflections still write opinions through the model (not a pathway), and revision is rare (1 point in
 14 days) because few views get posted. Speaker = fake, so hedged / verified wording is a template.
+
+## 30-day progression (run_progress.py, 2026-12-13)
+
+Five phases over 30 simulated days (1-7 establishing, 8-14 relationships, 15-21 social pressure, 22-26 independent
+pursuits incl. two silent days, 27-30 long-term coherence), same scripted world per seed, 5 seeds, pathways on,
+fake speaker. An independent ledger of what the world showed (`justify()`) checks that every belief, knowledge item,
+callback and addressed post was justified by something it could have known. `results/progress-30d.md`.
+
+| test | seeds passing |
+|---|---|
+| forgotten conversation (old threads closed, no callback after expiry) | 5/5 |
+| promise made (kept or explicitly given up, none silently expired) | 5/5 |
+| contradictory evidence (climbing belief follows the new evidence, day 20 -> 29) | 3/5 |
+| multiple people (those who engage end up more receptive) | 4/5 |
+| interest evolution (pursuits grow, fade, conclude) | 4/5 |
+| context switch: nothing unprompted in tense / someone-down moments | 4/5 |
+| context switch: new subject enters its interests | 1/5 |
+| deterministic replay to day 20 | 5/5 |
+| checkpoint / restore on day 20 | gap: needs D2 persistence |
+| extended silence, challenge coverage, returning member, curve learned, empty server / <= 6 an hour, nothing sensitive, pathway gate, world-history justification | 5/5 each |
+
+What it exposed (fixed in this round): callbacks could fire between a thread's expiry and the next sleep; promises
+were made by the speaker at random and silently expired (now the resident decides, and gives up explicitly); a
+returning member could be welcomed back twice after silent days; an early belief could never be overturned (newer
+evidence now weighs more, half weight after 14 days); output depended on PYTHONHASHSEED.
+
+What it exposed (not fixed, outside D1):
+- **Restart**: no checkpoint/restore of the resident's state (D2, memory persistence).
+- **Interests are keywords from chat** ("python", "keep", "function"), so a new subject the community takes up in
+  the last days never becomes an interest (D3).
+- **Relationships are data-starved**: 1-2 posts per person per phase, so receptivity barely separates people.
+- Contradictory evidence: on 2 seeds the climbing belief didn't move by day 29 (one never formed by day 20, one
+  kept its stance: recency weighting isn't enough with only 4 late sources).
+- One seed posted unprompted in a tense moment on the tense days 26-27.
 
 ## Boundaries with other threads
 

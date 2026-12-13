@@ -51,19 +51,32 @@
    "fails": []
   },
   "two | pursuits differ (overlap < 0.5)": {
-   "pass": 4,
+   "pass": 2,
    "n": 5,
    "fails": [
     [
      0,
      "0.5"
+    ],
+    [
+     2,
+     "0.5"
+    ],
+    [
+     3,
+     "0.5"
     ]
    ]
   },
   "two | what it learned differs (knowledge overlap < 0.5)": {
-   "pass": 5,
+   "pass": 4,
    "n": 5,
-   "fails": []
+   "fails": [
+    [
+     4,
+     "0.5"
+    ]
+   ]
   },
   "two | it knows the same people differently (same top interest for < 50%)": {
    "pass": 5,
@@ -96,9 +109,14 @@
    "fails": []
   },
   "ignored | keeps its own pursuits (not counting promises to people)": {
-   "pass": 5,
+   "pass": 4,
    "n": 5,
-   "fails": []
+   "fails": [
+    [
+     1,
+     "[8, 12]"
+    ]
+   ]
   },
   "ignored | still answers people who ask it (missed % within 10 pts of control)": {
    "pass": 5,
@@ -140,30 +158,30 @@
   1,
   1,
   0,
+  2,
+  1,
+  2,
+  0,
+  2,
+  0,
+  1,
+  1,
+  2,
   3,
   0,
-  2,
-  1,
-  2,
-  0,
-  1,
-  3,
-  1,
-  3,
-  1,
   1,
   0,
   1,
   0,
   2,
+  1,
   2,
-  0,
   3,
   0,
   0,
   0,
   2,
-  2,
+  1,
   1,
   2,
   0,
@@ -177,19 +195,19 @@
   "runs": 55,
   "points": {
    "reading": 570,
-   "agenda": 1460,
+   "agenda": 1461,
    "challenge": 945,
    "belief": 3420,
-   "verification": 2963,
-   "revision": 7
+   "verification": 2940,
+   "revision": 3
   },
   "records": {
    "reading": 570,
-   "verification": 2963,
-   "agenda": 1460,
+   "verification": 2940,
+   "agenda": 1461,
    "challenge": 945,
    "belief": 3420,
-   "revision": 7
+   "revision": 3
   },
   "coverage_problems": [],
   "replay_problems": [],

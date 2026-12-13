@@ -54,7 +54,12 @@ class World:
         out = []
         for d in range(self.days):
             base = d * 86400
-            items = [[v["sources"][d % len(v["sources"])][0], t] for t, v in self.SOURCES.items()]
+            from .day import LATE_SOURCES
+            items = []
+            for t, v in self.SOURCES.items():
+                avail = list(v["sources"]) + [x for x in LATE_SOURCES.get(t, []) if x[5] <= d]
+                news = [x for x in LATE_SOURCES.get(t, []) if x[5] <= d <= x[5] + 3]   # in the news for 4 days
+                items += [[x[0], t] for x in news] or [[avail[d % len(avail)][0], t]]
             items += [[f"x{d}_{i}", s] for i, s in enumerate(self.rng.sample(self.OTHER, 3))]
             self.rng.shuffle(items)
             out.append(PEvent("world", "_world", f"feed{d}", base + 10 * 3600, "world", "feed", "", None,
@@ -96,7 +101,7 @@ class World:
 
 
 def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, follow_room_p=0.7, step=2,
-        engage_p=0.35, until=None, world: World | None = None):
+        engage_p=0.35, until=None, world: World | None = None, engage_user_p=None, on_day=None):
     """react_p: chance the asker thanks it for an answer. engage_p: chance someone replies to an unprompted post
     (0 for the ignored-resident test). Both are scripted reactions, not evidence."""
     rng = random.Random(seed + 7)
@@ -116,7 +121,12 @@ def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, f
     delivered = []
     end = max(max(e.t for e in events) + 3600, until or 0)   # until: keep living through silent days at the end
     t = 0
+    day_seen = -1
     while t <= end:
+        if on_day and int(t // 86400) != day_seen:      # end-of-day hook (world history): before the new day starts
+            if day_seen >= 0:
+                on_day(day_seen, t, delivered)
+            day_seen = int(t // 86400)
         while heap and heap[0][0] <= t:
             tp, _, e = heapq.heappop(heap)
             if e is None:
@@ -163,7 +173,16 @@ def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, f
                     if pb:
                         n_extra += 1
                         heapq.heappush(heap, (pb.t, n_extra, pb))
-            if entry["outcome"] == "posted" and entry["kind"] in UNPROMPTED and rng.random() < engage_p:
+            # some people engage with what it says unprompted, some never do (per person, when it addressed them)
+            p_eng = (engage_user_p or {}).get(entry.get("user"), engage_p)
+            if entry["outcome"] == "posted" and entry["kind"] in UNPROMPTED and entry.get("user") in \
+                    (engage_user_p or {}):
+                if rng.random() < p_eng:
+                    n_extra += 1
+                    ev = PEvent("sim", entry["room"], f"r{n_extra}", t + rng.uniform(40, 240), entry["user"], "msg",
+                                rng.choice(REPLIES), entry["id"], {"reaction_to_ai": True})
+                    heapq.heappush(heap, (ev.t, n_extra, ev))
+            elif entry["outcome"] == "posted" and entry["kind"] in UNPROMPTED and rng.random() < engage_p:
                 recent = [d.user for d in delivered[-30:] if d.room == entry["room"] and t - d.t < 1800
                           and d.kind == "msg" and d.user != "ai"]
                 if recent:
@@ -181,6 +200,8 @@ def run(events, resident: Resident, adapter: FakeDiscord, seed=0, react_p=0.5, f
         else:
             t = min(int(nxt) - int(nxt) % step, (t // 600 + 1) * 600)
             t = max(t, t + 0)
+    if on_day and day_seen >= 0:
+        on_day(day_seen, t, delivered)
     return delivered
 
 

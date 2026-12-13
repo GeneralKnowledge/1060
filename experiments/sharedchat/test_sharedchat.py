@@ -205,14 +205,14 @@ class DayTest(unittest.TestCase):
     def test_day_checks(self):
         ev, w = TraceBuilder(days=4, seed=2, idle_days=(3,)).build()
         res, gov, ad = sim.make(FakeSpeaker(seed=2), Policy(seed=2), seed=2)
-        d = sim.run(ev, res, ad, seed=2)
+        d = sim.run(ev, res, ad, seed=2, until=4 * 86400)
         m = metrics.day_metrics(d, w, res, 4)
         self.assertEqual(m["posts_into_empty_server"], 0)
         self.assertLessEqual(m["unprompted_max_per_hour"], 6)
         self.assertEqual(m["threads"]["sensitive_stored"], 0)
         self.assertLessEqual(m["callbacks"]["max_per_person_day"], 1)
         self.assertEqual(m["callbacks"]["posted"], m["callbacks"]["grounded_on_real_plan"])
-        self.assertGreater(m["intentions"]["created"], 0)                # it thinks...
+        self.assertGreater(m["pursuits"]["started"] + m["intentions"]["created"], 0)   # it thinks...
         self.assertGreater(sum(1 for x in m["days"][3]["inner"]), 0)      # ...even on a day nobody talks to it
 
 

@@ -218,12 +218,12 @@ class Threads:
 
     def due_for(self, user, now):
         return [th for th in self.items.values() if th.status == "open" and th.user == user and th.kind == "plan"
-                and now >= th.due]
+                and th.due <= now <= th.expiry]
 
     def mentioned_by(self, user, kw, now):
         """The person brings it up themselves later: the most natural moment for a callback."""
         return [th for th in self.items.values() if th.status == "open" and th.user == user and th.kind == "plan"
-                and now >= th.created + 3 * 3600 and set(th.topic) & set(kw)]
+                and th.created + 3 * 3600 <= now <= th.expiry and set(th.topic) & set(kw)]
 
     def commitments_ready(self, user, pursuits):
         return [th for th in self.items.values() if th.status == "open" and th.kind == "commitment"
@@ -237,7 +237,7 @@ class Threads:
     def expire(self, now):
         n = 0
         for th in self.items.values():
-            if th.status == "open" and now > th.expiry:
+            if th.status == "open" and now > th.expiry and th.kind != "commitment":   # promises: _review_commitments
                 # a plan they reported on themselves counts as resolved, not forgotten
                 th.status = "resolved" if getattr(th, "reported", False) else "expired"
                 th.closed_t = now
@@ -324,6 +324,14 @@ SOURCES = {
         ("sy3", "blind listening test", 0.9, "Listeners couldn't reliably tell modelled filters from analog ones.", -1),
         ("sy4", "plugin developer talk", 0.7, "Circuit modelling now captures the nonlinearities people call warmth.", -1)]},
 }
+# evidence that appears later in the world (progression run): (id, source, reliability, claim, stance, from_day).
+# Strong enough together to move a belief formed from the earlier sources.
+LATE_SOURCES = {"climbing": [
+    ("cl4", "national climbing federation", 0.85, "Since 2026 most gyms use a shared, audited grading scale.", +1, 21),
+    ("cl5", "multi-gym comparison", 0.8, "On the shared scale the same problems graded within one grade across 30 "
+                                         "gyms.", +1, 21),
+    ("cl6", "setters' guild report", 0.8, "Setters now calibrate against a common benchmark wall.", +1, 22),
+    ("cl7", "climbing magazine survey", 0.75, "Climbers who travel report grades finally match between gyms.", +1, 22)]}
 TOPIC_ALIASES = {"telescope": "galaxy", "webb": "galaxy", "vram": "hardware", "local": "hardware", "models": "hardware",
                  "switches": "keyboard", "loaf": "sourdough", "bouldering": "climbing", "synths": "synth"}
 

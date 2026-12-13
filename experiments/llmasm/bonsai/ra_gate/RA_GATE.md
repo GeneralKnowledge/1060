@@ -99,3 +99,24 @@ What this shows:
 - **K alignment:** every 9B PTQ1_0 matrix has K = 4096 or 12288, so the `K % 4096` fallback cannot occur on the 9B. ra_bench skips and reports such tensors. In the engine the fallback is the unchanged host check in `ma_ptq1_rs`.
 - **Stage E** runs only if C passes. It is `ra_ab.py`, with RS=0/1/2 interleaved by engine restart (order 0 1 2, then 2 1 0), widths 3–8 and 2 rounds. It records aggregate and per-agent tok/s, ms per pass, inter-token p50/p95, exact vs alone, and VRAM.
 - **Reporting rule (user):** a kernel-level gain is never reported as an inference gain.
+
+## Results (laptop, GTX 1060 Max-Q, af8fe16, 2026-12-13 00:05–00:18Z, run ragate-20261213T000509Z, FAILS=0)
+
+**Stage C passes.** Every ra kernel is bit-identical per column to the solo kernels on both cubins: set 126/126, add 126/126. The Stage B `_m3` variants were skipped because they spill. (The 22:56Z add failures were the test bug fixed in af8fe16.)
+
+**Stage E.** Width-1 ids are identical across modes, and RS=1 vs RS=2 ids are identical where both use the same ra kernels. Aggregate tok/s, mean of 2 interleaved rounds:
+
+| Width | RS=0 | RS=1 (default) | RS=2 | RS=2 vs RS=1 |
+|---|---|---|---|---|
+| 3 | 103.2 | 103.1 | 103.1 | 0 |
+| 4 | 121.9 | 121.75 | 121.15 | −0.5% |
+| 5 | 132.05 | 131.85 | 135.65 | **+2.9%** |
+| 6 | 141.7 | 141.3 | 143.15 | +1.3% |
+| 7 | 150.5 | 150.85 | 152.2 | +0.9% |
+| 8 | 155.7 | 155.6 | 151.8 | **−2.4%** |
+
+- **Noise floor.** At widths 5–8, RS=0 and RS=1 run the same kernels, and they agree within ±0.3%. So the RS=2 changes at widths 5–7 are real but small. The w8 loss is also real: ra8 is slower than the GEMM `k_ptq1g8w4` it replaces, which matches the kernel-level timing.
+- **RS=1 (ra3/ra4 at 3–4 agents) gains nothing end to end** against the exact mat-vec kernels: 103.1 vs 103.2 and 121.75 vs 121.9.
+- **Exact vs alone.** Agent 0 diverges from its solo run at token 62 in every mode, so that split comes from something other than the ra kernels. RS=2 removes agent 1's split at token 25 at widths 6–7 (exact vs alone 4/6 → 5/6 and 5/7 → 6/7). That fits ra being bit-identical per column where g8w4 uses another float order. At w8, RS=2 adds a split for agent 6 at token 92. That is unexplained: ra8 is exact per column against `k_ptq1d_r8`, so either the solo run uses a different kernel for some tensor, or the split happens in a non-PTQ1 kernel whose input changed. These splits still need classifying as near-tie or genuine (top-2 gap at the split token) before any default change.
+
+**Reading (kernel gain ≠ inference gain).** Width-specialised exact reuse is correct, gives +0.9–2.9% end to end at 5–7 agents, and loses 2.4% at 8. A width-limited RS=2 (ra5–7, with w8 staying on g8w4) would keep the gains and drop the loss. That is a decision for the PR owner and is not made here. Nothing changes the default.

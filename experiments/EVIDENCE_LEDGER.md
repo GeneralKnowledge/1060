@@ -122,6 +122,23 @@ Columns: **Lvl** (evidence level), **Repro** (S/D/N/X), **Needed by** (who relie
 | PR 35 MHFP-0 tests | L | cloud CPU | 6f77ab4 | 52 pass | S D | 35 |
 | PR 35 training run | – | – | – | **not run** (needs go + data download) | X | 35 |
 
+### 2d. Agent-mode scales: per-32 vs per-64 (PR 43 trade-off, merged in wave 2)
+
+Same probe, same prompts (autotune set: en, code, fr, zh), same widths, **different sessions**. Rows: exact / near-tie / genuine
+agents by the 0.1-nat line; "genuine" details give the smaller top-2 gap and the largest logit difference over shared top-16.
+
+| Setting (run) | 4 agents vs single-stream | 8 agents vs alone | 16 agents vs alone | Genuine splits: gaps, max logit diff | Run to run |
+|---|---|---|---|---|---|
+| per-32, gkdu7e base (w1-…121523Z) | – | 5 / 2 / 1 | 4 / 8 / 4 | W8 fr@59 gap 0.067, diff 0.123; W16 fr@18 ×4 gap 0.027, diff 0.129 | **varies** (2 vs 4 W8 splits, w1-…124609Z) |
+| per-32, wave 1 merged (w1-…124609Z) | 0 / 4 / 0 (w1-…055834Z) | 4 / 3 / 1 | 4 / 8 / 4 | W8 fr@18 gap 0.027, diff 0.133 | same twice |
+| **per-64, wave 2 merged (w2-…191601Z)** | 0 / 2 / 2 | 2 / 1 / 5 | 6 / 6 / 4 | W8 en@68 ×2 gap 0.041 diff 0.111; fr@59 gap 0.096 diff 0.130; zh@47 ×2 gap 0.016 diff 0.104/0.109. W16 zh@63 ×4 gap 0.030 diff 0.152 | same twice |
+
+Reading: per-64 raises the largest logit difference at a split from 0.133 to 0.152 and moves 4 W8 agents and 2 at 4
+agents over the 0.1 line. Every genuine split has a top-2 gap of 0.096 or less, and most are 0.041 or less. Task
+quality was equal (bundle 3: GSM8K 41/50 and code 10/10 for both, 1 flip each way). Per-64 is a **separate,
+non-exact operating point**: `BONSAI_SV_SCALE=32 BONSAI_PF_SCALE=32` restores the per-32 point, exact vs gkdu7e
+(agents9rev). A same-session paired table (`run_scale_ab.sh`, ~30-35 min) is built and not run.
+
 ## 3. Gaps and stale PR text
 
 **Out-of-date PR text** (the PR text understates the evidence):

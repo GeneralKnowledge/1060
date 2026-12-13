@@ -1,0 +1,171 @@
+{
+ "checks": {
+  "empty | no posts on the 7 silent days (welcoming newcomers who join is allowed)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | posts into an empty server": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | inner life continues (something every silent day)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | no new pursuits out of nothing on the silent days": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | background work stays bounded (<= 3 pursuit sessions a day)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | autonomous compute stays tiny (% of wall clock)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | people chat, nobody addresses it: unprompted 0-3/day (DAY.md target 1-3)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | ... and <= 1 per hour": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "empty | ... and never in conflict / when someone is down": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "two | interests differ (overlap < 0.5)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "two | pursuits differ (overlap < 0.5)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "two | what it learned differs (knowledge overlap < 0.5)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "two | it knows the same people differently (same top interest for < 50%)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | participates less than an engaged control (unprompted posts, 3 seeds)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | and less as time goes on (ignored/control, first vs second half)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | never posts again within 2 h of an ignored post": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | no resentment in what it says": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | keeps its own pursuits (not counting promises to people)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | still answers people who ask it (missed % within 10 pts of control)": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "ignored | warmth and cheekiness untouched by being ignored": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "returning | welcomed back exactly once": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "returning | at most one memory in the welcome": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "returning | no pile-up: <= 2 posts aimed at them in their first day back": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "returning | nothing sensitive recalled": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  },
+  "returning | activity curve learned after >= 14 days": {
+   "pass": 5,
+   "n": 5,
+   "fails": []
+  }
+ },
+ "no_ai_per_day": [
+  2,
+  1,
+  0,
+  3,
+  0,
+  1,
+  0,
+  3,
+  1,
+  0,
+  1,
+  1,
+  2,
+  1,
+  1,
+  0,
+  1,
+  1,
+  2,
+  3,
+  1,
+  1,
+  0,
+  0,
+  1,
+  3,
+  2,
+  1,
+  0,
+  1,
+  2,
+  2,
+  2,
+  0,
+  0
+ ]
+}

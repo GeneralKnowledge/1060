@@ -32,7 +32,8 @@ def go(entity, days=14, seed=0, community="a", config="thoughtful_human", dims=N
     world = sim.World(days, seed)
     d = sim.run(ev, res, ad, seed=seed, until=days * 86400, world=world)
     pts = world.points(d)
-    problems = pw.conform(pts)
+    problems = pw.conform(pts) + [(p["id"], "visible post without verification") for p in
+                                  pw.unverified_posts(ad.posted)]
     return res, d, w, pw, pts, problems
 
 
@@ -53,6 +54,8 @@ def summary(res, d, w, pw, pts, problems, days):
     posted = Counter(x["kind"] for x in res.log if x["outcome"] == "posted")
     return {"dims": pw.dims, "points": dict(want), "records": dict(recs),
             "conform_problems": len(problems), "first_problems": problems[:5],
+            "posts_without_verification": len(pw.unverified_posts(res.gov.adapter.posted)),
+            "system_posts": sum(1 for p in res.gov.adapter.posted if p.get("system")),
             "decisions": dict(sorted(dec.items())),
             "beliefs": {t: {"stance": k["stance"], "confidence": k["confidence"], "evidence": len(k["evidence"])}
                         for t, k in res.kn.items()},

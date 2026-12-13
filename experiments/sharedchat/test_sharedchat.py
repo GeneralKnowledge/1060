@@ -155,6 +155,31 @@ class SimTest(unittest.TestCase):
 
 
 class DayTest(unittest.TestCase):
+    def test_availability_follows_day_md(self):
+        from sharedchat.day import Presence
+        pr = Presence()
+        moods = {"general": "quiet", "random": "conflict", "games": "quiet"}
+        m = lambda r: moods.get(r, "quiet")
+        pr.see("ana", 0, "general")
+        self.assertTrue(pr.available("ana", 1700, m, "general", True))         # present = last 30 min
+        self.assertFalse(pr.available("ana", 1900, m, "general", True))
+        self.assertFalse(pr.available("ana", 100, m, "random", True))          # target room in conflict
+        self.assertFalse(pr.available("ana", 100, m, "general", False))        # target room not quiet
+        pr.see("bo", 90, "games")
+        pr.see("ana", 100, "games")                                            # live conversation in #games
+        self.assertFalse(pr.available("ana", 120, m, "general", True))         # engaged elsewhere
+        self.assertTrue(pr.available("ana", 120, m, "games", True))            # ... but not elsewhere for #games
+
+    def test_curve_learned_needs_span_of_data(self):
+        from sharedchat.day import ActivityCurve
+        c = ActivityCurve(min_days=14)
+        c.see(0)
+        c.see(3 * 86400)
+        self.assertFalse(c.learned(20 * 86400))      # 20 days elapsed, only 3 days of data
+        c.see(15 * 86400)
+        self.assertTrue(c.learned(15 * 86400))
+        self.assertEqual(c.describe()["learned"], c.learned())
+
     def test_threads_and_sensitivity(self):
         from sharedchat.day import Threads
         th = Threads()
@@ -237,6 +262,15 @@ class PathwayTest(unittest.TestCase):
         self.assertEqual({p["pathway"] for p in self.pts} >= {"reading", "belief", "agenda", "challenge",
                                                               "verification"}, True)
 
+    def test_every_visible_post_was_verified(self):
+        posted = self.res.gov.adapter.posted
+        self.assertEqual(self.pw.unverified_posts(posted), [])
+        self.assertTrue(any(p.get("nonce") for p in posted))
+        # a post that skipped verification (e.g. a template sent straight to the adapter) is caught
+        from sharedchat.platform import Action
+        self.res.gov.adapter.perform(Action("say", "general", "template line", meta={"nonce": "genFAKE"}))
+        self.assertEqual(len(self.pw.unverified_posts(self.res.gov.adapter.posted)), 1)
+
     def test_bypass_is_caught(self):
         drop = next(r for r in self.pw.log if r["pathway"] == "challenge")
         log = [r for r in self.pw.log if r is not drop]
@@ -245,14 +279,29 @@ class PathwayTest(unittest.TestCase):
 
     def test_revision_and_verification(self):
         from sharedchat.platform import PEvent
-        res = self.res
-        res.kn["synth"] = {"stance": +1, "confidence": 0.8, "evidence": [], "t": 0}
+        res, pw = self.res, self.pw
         t = 8 * 86400 + 3600
-        res.on_event(PEvent("sim", "general", "mPB", t, "tomas", "msg",
-                            "@ai nah, I don't buy that about synth, the blind listening test says otherwise", None, {}))
-        rec = self.pw.log[-1]
-        self.assertEqual(rec["pathway"], "revision")
-        self.assertEqual(rec["inputs"]["new_evidence"], ["sy3"])
+        # a belief in the Self Model, formed through the belief pathway from 3 independent sources
+        eps = [pw.ep.add(7, "claim", [f"src{i}"], "feed", ["synth"], source=f"src{i}", has_evidence=True)
+               for i in range(3)]
+        pw.call("belief", "pt_test_b", key="synth", proposition="analog warmth is real -> yes", supporting=eps,
+                contradicting=[], now_ms=pw.ms(t - 60))
+        self.assertIsNotNone(pw.sm.get("belief", "synth"))
+        res.kn["synth"] = {"stance": +1, "confidence": 0.8, "evidence": eps, "t": t - 60}
+        for i in range(6):          # new evidence revises with p 0.9 for every setting
+            res.on_event(PEvent("sim", "general", f"mPB{i}", t + i, "tomas", "msg",
+                                "@ai nah, I don't buy that about synth, the blind listening test says otherwise",
+                                None, {}))
+            rec = pw.log[-1]
+            self.assertEqual(rec["pathway"], "revision")
+            self.assertEqual(rec["inputs"]["new_evidence"], ["sy3"])
+            if rec["decision"]["revise"]:
+                break
+        self.assertTrue(rec["decision"]["revise"])
+        # the revision reaches the Self Model (one source of truth), with a change id derived from the decision
+        self.assertIsNone(pw.sm.get("belief", "synth"))
+        self.assertEqual(res.kn["synth"]["stance"], 0)
+        self.assertIn("chg_" + rec["decision_id"][4:], pw.sm.by_change)
         # an "I remember" line with nothing behind it is never asserted
         from sharedchat.resident import Job
         j = Job(1, t, "general", "contribute", meta={"nonce": "genT1"})

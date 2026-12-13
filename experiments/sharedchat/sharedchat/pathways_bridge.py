@@ -74,6 +74,14 @@ class Pathways:
         it = self.sm.get("belief", topic)
         return it["value"] if it else None
 
+    def unverified_posts(self, posted):
+        """Independent of the engine log: every visible post the platform received is either a system message
+        (audit log, owner-command reply: fixed templates, not its voice) or carries the nonce of a request whose
+        completion went through verification. Returns the posts that are neither."""
+        verified = {(r.get("inputs") or {}).get("point_id") for r in self.log if r["pathway"] == "verification"}
+        return [p for p in posted if p["kind"] in ("say", "welcome", "publish_rules") and p.get("text")
+                and not p.get("system") and f"pt_{p.get('nonce')}" not in verified]
+
     def conform(self, expected):
         return self.PW.conform(self.log, self.dims, self.sm, expected=expected)
 

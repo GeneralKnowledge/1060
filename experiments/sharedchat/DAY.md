@@ -94,10 +94,15 @@ This document is the design baseline, with your changes. Where they differ from 
 - **Returning friend:** someone comes back after 3+ weeks away. It gives one warm welcome-back with at most one
   remembered thing, and no list.
 
-Status 2026-12-13: D1-D5 are in the simulator and all four tests pass (`run_tests4.py`, 25/25 checks, fake
-speaker); results in README. D6 has the day report and divergence. D7 (Self Model) and D8 (9B on Discord) not started.
-Update 2026-12-13 (user's review of pathway/0.1: "integrate, don't expand"): the six pathways are wired at their
-decision points with world-derived coverage; the replay check is clean (README, "Personality pathways").
+Status 2026-12-13 01:xxZ (fake speaker, scripted community, cloud only):
+- The four tests have 26 behavioural checks. Over 5 seeds: 130/130 check-runs pass with the pathways off, 129/130
+  with them on (pursuit overlap between the two communities is exactly 0.5 on one seed). `run_multiseed.py`.
+- pathway/0.1 is a separate acceptance gate, not one of the 26: over 55 simulated runs, 9,365 world decision points,
+  0 coverage problems, 0 replay problems, and 0 of 3,370 visible posts reached the platform without verification
+  (checked by Discord nonce; 553 are system messages: audit log, owner-command replies).
+- D1-D6 are in the simulator. D7 (Self Model) is partial: the six pathways decide, beliefs and their revisions live
+  in the Self Model, but the episode log is the lab's stand-in and reflections still write opinions through the
+  model. D8 (9B on Discord) not started.
 
 ## 1. The four layers and the social rules
 

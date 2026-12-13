@@ -35,8 +35,10 @@ class ActivityCurve:
             self.last_t = t
         self.rate[int((t % DAY) // 3600)] += 1.0
 
-    def learned(self, now):
-        return self.first_t is not None and now - self.first_t >= self.min_days * DAY
+    def learned(self, now=None):
+        """One definition (mode and describe): at least min_days between the first and the latest activity it saw,
+        not just time elapsed since the first."""
+        return self.first_t is not None and self.last_t - self.first_t >= self.min_days * DAY
 
     def _sleep_start(self):
         """Start of the quietest 6-hour stretch; ties go to the stretch farthest from the community's busiest hour."""
@@ -63,7 +65,7 @@ class ActivityCurve:
 
     def describe(self):
         s = self._sleep_start()
-        return {"learned": self.first_t is not None and self.last_t - self.first_t >= self.min_days * DAY,
+        return {"learned": self.learned(),
                 "sleeping_hours": sorted((s + k) % 24 for k in range(6)),
                 "resting_hours": sorted([(s + 6) % 24, (s + 7) % 24, (s - 1) % 24, (s - 2) % 24])}
 
@@ -106,9 +108,15 @@ class Presence:
         e, i = self.unprompted[user]
         return (1 + e) / (2 + e + i)          # 0.5 when unknown
 
-    def available(self, user, now, mood_of_room, quiet_room=True):
-        return (user in self.present(now, 900) and not self.engaged(user, now)
-                and mood_of_room(self.last_room.get(user)) not in ("conflict", "vulnerable") and quiet_room)
+    def available(self, user, now, mood_of_room, target_room, room_quiet):
+        """DAY.md 0.1: present (30 min), not engaged in another room, neither their room nor the target room in
+        conflict or with someone down, and the target room quiet (the caller says whether it is)."""
+        last_room = self.last_room.get(user)
+        return (user in self.present(now)
+                and not (self.engaged(user, now) and last_room != target_room)
+                and mood_of_room(last_room) not in ("conflict", "vulnerable")
+                and mood_of_room(target_room) not in ("conflict", "vulnerable")
+                and bool(room_quiet))
 
 
 def room_mood(archive, now, window_s=180, linger_s=600):

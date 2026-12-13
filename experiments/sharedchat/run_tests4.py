@@ -29,6 +29,7 @@ RESENT = ("fine,", "nobody", "no one", "ignored", "whatever", "talking to myself
 
 ENTITY = None     # --entity: run with the personality pathways on (and check conformance + coverage)
 PROBLEMS = []
+RUNS = []          # per run: world points, records, coverage and replay problems (pathways on)
 
 
 def go(days, seed=0, engage_p=0.35, react_p=0.5, **tb):
@@ -41,7 +42,17 @@ def go(days, seed=0, engage_p=0.35, react_p=0.5, **tb):
         world = sim.World(days, seed)
     d = sim.run(ev, res, ad, seed=seed, engage_p=engage_p, react_p=react_p, until=days * 86400, world=world)
     if ENTITY:
-        PROBLEMS.extend(res.pw.conform(world.points(d)))
+        pts = world.points(d)
+        probs = res.pw.conform(pts)
+        unv = res.pw.unverified_posts(ad.posted)
+        PROBLEMS.extend(probs)
+        cov = res.pw.PW.coverage(res.pw.log, pts)
+        RUNS.append({"days": days, "seed": seed, "points": dict(Counter(p["pathway"] for p in pts)),
+                     "records": dict(Counter(r["pathway"] for r in res.pw.log)),
+                     "coverage_problems": cov, "replay_problems": [x for x in probs if x not in cov],
+                     "posts": sum(1 for p in ad.posted if p["kind"] in ("say", "welcome") and p.get("text")),
+                     "system_posts": sum(1 for p in ad.posted if p.get("system")), "unverified_posts": unv})
+        PROBLEMS.extend((p["id"], "visible post without verification") for p in unv)
     m = metrics.day_metrics(d, w, res, days)
     base = metrics.compute(d, w, res, ad, gov, days)
     return res, d, m, base, ad

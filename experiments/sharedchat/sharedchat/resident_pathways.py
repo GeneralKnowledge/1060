@@ -81,6 +81,9 @@ class PathwayMixin:
     def _pw_belief(self, topic, pt, now):
         pw = self.pw
         read = [(sid, ep) for sid, ep in pw.claim_ep.items() if SRC_BY_ID.get(sid, (None,))[0] == topic]
+        rev_t = (self.kn.get(topic) or {}).get("revised_t")
+        if rev_t is not None:   # after a revision only what it reads afterwards can rebuild the belief
+            read = [(sid, ep) for sid, ep in read if (pw.ep.get(ep) or {}).get("t_s", 0) > rev_t]
         w = sum(SRC_BY_ID[s][1][2] for s, _ in read)
         lean = sum(SRC_BY_ID[s][1][2] * SRC_BY_ID[s][1][4] for s, _ in read) / w if w else 0.0
         stance = 1 if lean > 0.2 else -1 if lean < -0.2 else 0
@@ -147,7 +150,19 @@ class PathwayMixin:
             dec = self.pw.call("revision", pt, opinion={"key": topic, "confidence": k["confidence"] if k else 0.0},
                                disagree=len(self.pushers[topic]), new_evidence=new_ev, has_view=bool(k))
             if dec["revise"] and k and k["stance"]:
-                k.update(stance=0, confidence=round(k["confidence"] * 0.5, 2), revised_t=now)
+                # the Self Model is the source of truth: the revision retires the persistent belief (change id
+                # derived from the revision's decision id), and the resident's working copy follows it
+                pw = self.pw
+                ev = [pw.ep.add(int(now // DAY), "pushback", [m.user], room, [topic], ref=m.eid, t_s=now,
+                                text=m.text[:200])] + [pw.claim_ep[s] for s in new_ev if s in pw.claim_ep]
+                did = pw.log[-1]["decision_id"]
+                r = pw.sm.apply({"change_id": "chg_" + did[4:], "op": "retire", "layer": "belief", "key": topic,
+                                 "proposed_value": None, "evidence": ev,
+                                 "proposer": {"kind": "model", "id": "pathway/revision"},
+                                 "extractor": "pathway/revision", "confidence": 0.6, "why": "revision pathway"},
+                                pw.ms(now))
+                k.update(stance=0, confidence=round(k["confidence"] * 0.5, 2), revised_t=now,
+                         self_model=r["outcome"], change_id="chg_" + did[4:])
                 self.diary.append((now, "revised", f"{topic}: {m.user} pushed back"
                                                    f"{' with ' + ', '.join(new_ev) if new_ev else ''}; not so sure now"))
             return

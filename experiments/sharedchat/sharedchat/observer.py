@@ -112,7 +112,7 @@ class Observer:
             text = " ".join(m.text for m in ms if not is_low_info(m.text))
             kw = keywords(text)
             w = 1.0 / max(1, len(set(kw))) ** 0.5     # a long flood of words doesn't outweigh a short real point
-            for k in set(kw):
+            for k in dict.fromkeys(kw):
                 self.topic[k] = self.topic.get(k, 0.0) + w * (2.0 if kw.count(k) > 1 else 1.0)
                 self.topic_users[k][user] = ms[-1].t
                 p["kw"][k] += 1

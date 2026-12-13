@@ -29,4 +29,4 @@
 | returning | nothing sensitive recalled | PASS | [["th-m139"]] |
 | returning | activity curve learned after >= 14 days | PASS | {"learned": true, "sleeping_hours": [2, 3, 4, 5, 6, 7], "resting_hours": [0, 1, 8, 9]} |
 
-27/27 checks pass
+26/26 behavioural checks pass, plus the separate pathway replay gate (below)

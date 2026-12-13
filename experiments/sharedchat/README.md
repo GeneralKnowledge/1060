@@ -149,7 +149,7 @@ pursuits that end answered, with no answer, revised or abandoned, and held night
 four tests from DAY.md section 0. All with the fake speaker, so this is behaviour, not text quality.
 Files: `results/four-tests.md`, `results/day6-seed0.*`.
 
-| Test | Result (25/25 checks pass) |
+| Test | Result (seed 0; 5-seed results in `results/multiseed-*.md`) |
 |---|---|
 | Empty week, silent server | 0 posts in 7 days (newcomer welcomes allowed), inner life every day (7, 7, then 3 items a day), both pursuits concluded, autonomous GPU 0.001% of wall clock |
 | Empty week, people chat but never address it | 0-2 unprompted posts a day, max 1 an hour, none in conflict or when someone is down |
@@ -191,7 +191,13 @@ Results (fake speaker; files `results/pathways-*.json`, `results/four-tests-path
   1 revision). 4 beliefs formed (synth, hardware, sourdough, climbing; keyboard never has 3 agreeing sources), 5
   challenges wanted, 0 posted (spacing, pauses, cooldown and the die all said not now), 1 pushback, view kept.
 - Profiles (all dimensions 0.15 / 0.5 / 0.85): beliefs formed 5 / 5 / 3 (scepticism), agenda waits 5 / 1 / 1 (drive).
-- Four tests with pathways on: 26/26, and 26/26 with them off.
+- Four tests, 26 behavioural checks, 5 seeds: 130/130 check-runs with the pathways off, 129/130 with them on. The
+  pathway gate is reported separately (`results/multiseed-pathways.md`): 55 runs, 9,365 world points, 0 coverage
+  and 0 replay problems, 0 of 3,370 visible posts unverified (checked from the platform side by message nonce).
+- Revision now retires the belief in the Self Model (change id derived from the revision decision), so the Self
+  Model and the resident's working copy can't disagree; only evidence read afterwards can rebuild it.
+- Verification covers every speaker route. Its grounding check is narrow: it catches unsupported personal-memory
+  claims ("I remember...") and ungrounded callbacks / shares; it is not general fact-checking.
 - Divergence, same personality, communities a and b, 14 days: interests overlap 0.33, pursuits 0.43, people's top
   interests agree for 21%, but **beliefs overlap 0.6**: both communities read the same world feed, so they learn
   similar things. Making beliefs diverge needs reading that comes partly from the community (links people share).

@@ -111,5 +111,7 @@ class FakeDiscord(Adapter):
             else:
                 m["status"] = a.kind
         self.posted.append({"t": self.now, "id": mid, "kind": a.kind, "room": a.room, "text": a.text,
-                            "user": a.target_user, "eid": a.target_eid, "reply_to": a.reply_to})
+                            "user": a.target_user, "eid": a.target_eid, "reply_to": a.reply_to,
+                            "nonce": a.meta.get("nonce"),          # Discord's message nonce: links post <-> request
+                            "system": a.meta.get("system") or ("audit" if a.meta.get("audit") else None)})
         return {"ok": True, "id": mid, "error": None}

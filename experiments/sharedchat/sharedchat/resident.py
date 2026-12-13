@@ -195,6 +195,7 @@ class Resident(PathwayMixin):
         self.diary: list[tuple] = []     # (t, kind, text): its inner life, never posted
         self.prev_mode = None
         self.day_enabled = True
+        self.jitter_s = random.Random(seed * 7919 + 13).uniform(0, 2400)   # 0-40 min, fixed per resident
         self._pw_state()                 # personality pathways (resident_pathways.py), off until attached
 
     # ------------------------------------------------------------ jobs -> EAS activities
@@ -284,7 +285,8 @@ class Resident(PathwayMixin):
 
     def mode(self, now):
         """Learned from when the community is around (DAY.md 3.5); fixed hours until two days are seen."""
-        return self.curve.mode(now)
+        # per-resident jitter (EAS finding: many residents must not all wake / research at the same second)
+        return self.curve.mode(now - self.jitter_s)
 
     def _scale(self, now):
         mood = {"active": 1.0, "resting": 0.6, "sleeping": 0.25}[self.mode(now)]
@@ -304,7 +306,8 @@ class Resident(PathwayMixin):
         if ev.kind == "msg" and ev.text.startswith("!"):
             reply = self.gov.owner_command(ev.user, ev.text)
             if reply:
-                self.gov.adapter.perform(Action("say", ev.room, reply, reply_to=ev.eid))
+                self.gov.adapter.perform(Action("say", ev.room, reply, reply_to=ev.eid,
+                                                meta={"system": "owner_reply"}))   # governance, not its voice
             return
         m = Message(ev.eid, ev.t, ev.user, ev.text, ev.kind, ev.reply_to, dict(ev.labels))
         rm = self.room(ev.room)
@@ -404,7 +407,7 @@ class Resident(PathwayMixin):
         for m in ev.messages:
             if m.labels.get("_intake") != "ok":
                 continue
-            for k in set(keywords(m.text)):
+            for k in dict.fromkeys(keywords(m.text)):   # ordered: replay must not depend on hash seeds
                 ts = self.topic_sessions[k]
                 ts["users"][m.user] = m.t
                 ts["rooms"][rm.name] += 1
@@ -503,6 +506,8 @@ class Resident(PathwayMixin):
             last = next((r for r in reversed(self.unprompted_out) if r[1] == rm.name), None)
             if last and now - last[0] < (2700 if len(last) > 5 and last[5] else 7200):
                 return 0.0, "spacing"
+            if self.unprompted_out and now - self.unprompted_out[-1][0] < 2700:
+                return 0.0, "spacing_server"   # one voice: not unprompted in two rooms within 45 min
         f = 1.0
         e, i = self.room_recept[rm.name]
         ge = sum(x[0] for x in self.room_recept.values())
@@ -512,7 +517,8 @@ class Resident(PathwayMixin):
         if op.kind in ("person", "callback", "commitment"):
             who = (op.ref.user if hasattr(op.ref, "user") else None) or (getattr(op.ref, "fans", None) or [None])[0]
             if who and op.kind != "commitment":
-                if not self.presence.available(who, now, lambda r: self._mood_of(r, now)):
+                if not self.presence.available(who, now, lambda r: self._mood_of(r, now), rm.name,
+                                               now - rm.obs.last_msg_t >= 60):
                     return 0.0, "not_available"
                 if self.presence.receptivity(who) < 0.3:
                     return 0.0, "not_receptive"
@@ -524,7 +530,7 @@ class Resident(PathwayMixin):
         came up. They go through the same Stage B as everything else."""
         ops = []
         day = int(now // 86400)
-        here = {u for t, u, _ in rm.obs.turns if now - t < 300}
+        here = sorted({u for t, u, _ in rm.obs.turns if now - t < 300})
         for u in here:
             for th in self.threads.commitments_ready(u, self.pursuits)[:1]:
                 ops.append(Opportunity("commitment", f"cm:{th.id}:{int(now // 3600)}", th.eid, th.topic, th.text, ref=th))
@@ -887,7 +893,7 @@ class Resident(PathwayMixin):
         kind = "welcome" if j.kind == "welcome" else "say"
         reply_to = d.opp.target if d and d.opp else None
         r = self.gov.submit(Action(kind, j.room, text, target_user=j.target_user, reply_to=reply_to,
-                                   reason=j.kind))
+                                   reason=j.kind, meta={"nonce": j.meta.get("nonce")}))
         if r["status"] != "done":
             self._log(j, now, "refused:" + str(r["status"]), text)
             return

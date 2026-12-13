@@ -305,7 +305,8 @@ class TraceBuilder:
             # joins
             if day == 1:
                 for i, u in enumerate(MEMBERS["newcomers"]):
-                    self.add(base + 3600 * (11 + 3 * i), "general", u, "", kind="join", newcomer=True)
+                    self.add(base + 3600 * (11 + 3 * i) + self.rng.uniform(0, 1800), "general", u, "", kind="join",
+                             newcomer=True)   # jittered per seed
             plan = []
             if day in self.silent_days:   # a silent server: nobody says anything
                 continue

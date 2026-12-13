@@ -2,7 +2,7 @@
 # Shared-tile attention: copy-on-write under real sharing + two independent sharing groups (user 2026-12-13 18:28Z;
 # implementation frozen: harness + two read-only engine commands, no kernel or cubin change).
 #   shatt_stress.py --parts stress --stress cow,groups, SHATT=1 then 0; ids on vs off compared.
-#   MODEL  OUT=dir.  GPU only, no sudo. Estimated ~20 min. Output: $OUT/SUMMARY.md. Exit = number of failed steps.
+#   MODEL  OUT=dir  STRESS=cow (one scenario only).  GPU only, no sudo. Estimated ~20 min. Output: $OUT/SUMMARY.md. Exit = number of failed steps.
 set -u -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
@@ -17,7 +17,7 @@ S="$OUT/SUMMARY.md"
   nvidia-smi --query-gpu=name,memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu --format=csv,noheader; echo; } > "$S"
 for on in 1 0; do
   echo "== stress cow,groups SHATT=$on =="; gpu_wait
-  BONSAI_AGENT_SHATT=$on timeout 3600 python3 ./shatt_stress.py --model "$MODEL" --parts stress --stress cow,groups \
+  BONSAI_AGENT_SHATT=$on timeout 3600 python3 ./shatt_stress.py --model "$MODEL" --parts stress --stress "${STRESS:-cow,groups}" \
       --dump-ids "$OUT/ids_shatt$on.json" > "$OUT/stress_shatt$on.log" 2>&1 || fail "stress SHATT=$on exit $?"
   { echo; echo "## SHATT=$on"; echo '```'; grep -E "^== |^  \{|RESULT|config:|paged K/V:|Traceback|Error" "$OUT/stress_shatt$on.log" | cut -c1-1200; echo '```'; } >> "$S"
 done

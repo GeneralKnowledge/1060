@@ -8,6 +8,7 @@ Paged K/V, uniform kernels (AGEMM 1 16, so ids do not depend on who else runs). 
   W2 nested  4 groups: system prompt + the group's document + a private question
   W3 late    W1's prompts, half the agents arrive after agent 0 produced its first token (prefix cache, late counter)
   W4 none    private prompts only (overhead check: D must cost no more than C)
+  W7 private private long documents (no shared prefix): more context than the pool holds -> block / slot recycling
   W5 stagger W1's prompts, agent j > 0 arrives once agent 0 has produced j * step tokens (step = (gen - 4) // agents):
              arrivals spread over the whole run, each after earlier agents have passed the fork point (saved entries,
              their lifetime across many later arrivals)
@@ -172,6 +173,9 @@ def main():
     W["W5"] = W["W1"]
     W["W6"] = [W["W2"][(i % 4) * (N // 4) + i // 4] if N >= 4 else W["W2"][i] for i in range(N)]   # groups interleaved
     W["W4"] = [render(serve, tok, None, f"(task {i}) " + mb.TASKS[i % len(mb.TASKS)] + " " + QUESTIONS[i % 16]) for i in range(N)]
+    # W7 private long documents: a distinct tag before each agent's document, so nothing past the chat prefix is shared;
+    # with 16 x ~6K tokens the K/V pool cannot hold every agent at once -> later agents run in recycled blocks / slots
+    W["W7"] = [render(serve, tok, None, f"(agent {i}, private copy)\nDocument:\n" + docs[i % len(docs)] + "\n\nQuestion: " + QUESTIONS[i % 16]) for i in range(N)]
     for k, P in W.items():
         lcp = 0
         while all(len(t) > lcp for t in P) and len({t[lcp] for t in P}) == 1:

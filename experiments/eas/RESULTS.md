@@ -196,6 +196,44 @@ each call is a fresh prompt, and residents share no context, so the reuse CCI ca
 a resident and identical instructions across residents, not long shared histories. See
 `/mnt/project-files/papers/eas-cci-phase4.md`.
 
+## Real-engine replay of the hungry entity (laptop, 2026-12-13 04:37Z, run_sched_all.sh part C)
+
+`traces/hungry-4x-seed1.jsonl`, window 17280 + 360 s (77 requests per arm: 10 interactive, of which 6 direct;
+67 background, of which 32 research), replayed in real time against serve.py `--agents 8 --agent-ctx 8192` on the
+GTX 1060, first with today's slot rule, then with `--agent-policy` (wait weight 0). Same arrivals and engine config.
+0 failed and 0 unfinished in both arms; both generated the same 7,933 tokens. Measured:
+
+| group (n) | TTFT p50 / p95 s, today's rule | with --agent-policy | total p50 / p95 s, today -> policy |
+|---|---|---|---|
+| interactive (10) | 460.9 / 518.9 | 1.11 / 86.2 | 461 / 520 -> 1.3 / 86.9 |
+| direct answers (6) | 460.9 / 518.9 | 1.11 / 14.4 | 461 / 520 -> 1.3 / 16.5 |
+| background (67) | 276.4 / 535.9 | 65.2 / 211.6 | 309 / 536 -> 89 / 237 |
+| research (32) | 148.5 / 429.3 | 94.7 / 267.6 | 187 / 449 -> 138 / 278 |
+
+Window throughput: 10.6 tok/s with today's rule, 14.4 tok/s with the policy. The window's work finishes sooner,
+because the policy keeps warm channel states and avoids rebuilding 4K-token histories.
+
+- **This is the round-1 prediction, now measured.** When the entity fills the GPU with its own background work,
+  today's slot rule makes people wait 7-9 minutes for an answer. With the policy, the median answer starts in 1.1 s,
+  and background work finishes sooner too (p50 309 -> 89 s).
+- **Why interactive p95 is still 86 s (likely; check below).** With n = 10, p95 is the single worst request. In this
+  window every interactive request after the first follows background `understand` requests in the same channel. The
+  replay serves each conversation's requests in order, one at a time, because each extends the channel's history
+  (review fix E). So an interactive request cannot start until the `understand` requests queued before it in its
+  channel have finished. Under the policy those wait for the GPU (background p50 65 s), and the interactive request
+  inherits that wait. The scheduler cannot help, because the request has not reached it yet. Direct answers do better
+  (p95 14 s), but they queue behind the same steps. The 86 s request is probably one of the 3 `consider` or
+  1 `community` requests: this trace predates `consider` becoming background, so it is still labelled interactive.
+  - **The check:** `queue_wait` per request in `eas.json` (time from arrival to sending). If the worst interactive
+    request's queue_wait is close to its TTFT, it is this head-of-line wait, not the scheduler. Reading that file
+    needs no GPU time.
+  - **The fix is in the entity, not the scheduler.** `understand` updates the entity's memory, so it should not sit
+    in front of an answer in the channel's history. Either give it its own state key (memory, not the channel
+    conversation), or let an interactive request skip or cancel pending `understand` steps in its channel. That is a
+    client and EAS change; serve.py needs nothing.
+- Background still waits out the 60 s bound (wait weight 0), as in the resident replay. The `--agent-bg-wait-weight`
+  check (0.25) is the next real run, after review.
+
 ## Limitations
 
 Timing model, not engine measurements; synthetic community; hand-set user model; no generated language (research

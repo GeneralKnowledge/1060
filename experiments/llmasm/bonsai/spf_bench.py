@@ -138,7 +138,8 @@ def run_workload(E, name, P, hints, G, arms, joins=None, ref=None, tag="", store
         t = [r["ttft"] / 1e3 for r in rec.values()]
         hows = [E.how.get(i) for i in range(N)]
         row = dict(arm=f"{name}{tag} {arm}", exact=ex, near=ne, gen=ge, n=N, wall=E.last["wall"], ttft=(min(t), statistics.median(t), pct(t, 95), max(t)),
-                   pf_tok=float(s.get("pf_tok", 0)), pf_ms=float(s.get("pf_ms", 0)), cnt=cnt, prefix=hows.count("prefix"))
+                   pf_tok=float(s.get("pf_tok", 0)), pf_ms=float(s.get("pf_ms", 0)), cnt=cnt, prefix=hows.count("prefix"),
+                   gen_tps=sum(r["n"] for r in rec.values()) / E.last["wall"], dec_med=statistics.median(r["tps"] for r in rec.values()))
         print(f"  {row['arm']}: {ex}/{N} exact, {ne} near-tie, {ge} genuine; prefilled {row['pf_tok']:.0f} tokens in {row['pf_ms']:.0f} ms; "
               f"TTFT {row['ttft'][1]:.1f} s median; spf {cnt}", flush=True)
         rows.append(row)
@@ -155,6 +156,7 @@ def main():
     ap.add_argument("--parts", default="W1 W2 W3 W4")
     ap.add_argument("--shatt", action="store_true")
     ap.add_argument("--engine", default="")
+    ap.add_argument("--arms", default="B C D", help="subset of B C D (A solo always runs for references)")
     ap.add_argument("--refs", default="", help="JSON file of solo reference ids, reused and extended")
     a = ap.parse_args()
     N, G = a.agents, a.gen
@@ -177,7 +179,7 @@ def main():
         print(f"  {k}: prompts {min(map(len, P))}-{max(map(len, P))} tokens, common to all {lcp}, server hint {hint(tok, P[0])}", flush=True)
     if max(len(t) for P in W.values() for t in P) + G + 8 > a.ctx:
         raise SystemExit("--ctx too small for the prompts")
-    arms = [("B independent", 0, 0, False), ("C follow", 1, 0, True), ("D spf", 1, 1, True)]
+    arms = [x for x in [("B independent", 0, 0, False), ("C follow", 1, 0, True), ("D spf", 1, 1, True)] if x[0][0] in a.arms.split()]
     a.env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "4", "BONSAI_AGENT_SHATT": "0"}
     print(f"== spf_bench: {N} agents x {a.ctx}, {G} tokens each, documents {a.doc} tokens; GPU memory before: {mb.gpu_mem()}", flush=True)
     E = sb.Eng(a)
@@ -208,17 +210,17 @@ def main():
         for k in [p for p in a.parts.split() if p in ("W1", "W2")]:
             mb.TOKS = W[k]
             hints = [hint(tok, t) for t in W[k]]
-            r, b, _ = run_workload(E, k, W[k], hints, G, arms[1:], ref=refs[k], tag="+STA")
+            r, b, _ = run_workload(E, k, W[k], hints, G, [x for x in arms if x[0][0] != "B"], ref=refs[k], tag="+STA")
             rows += r
             for x in tot: tot[x] += b[x]
         E.cmd("ASPF 0"); E.e.quit()
     print("== summary (one engine session per STA setting; ids vs solo)")
-    print(f"  {'run':24} {'exact':>7} {'near':>5} {'genuine':>7} {'prefilled':>9} {'pf GPU s':>8} {'TTFT min/med/p95/max s':>24} {'wall s':>7} {'took':>5} {'saved':>7} {'late':>5}")
+    print(f"  {'run':24} {'exact':>7} {'near':>5} {'genuine':>7} {'prefilled':>9} {'pf GPU s':>8} {'TTFT min/med/p95/max s':>24} {'wall s':>7} {'took':>5} {'saved':>7} {'late':>5} {'gen tok/s':>9} {'dec med':>7}")
     for r in rows:
         c = r["cnt"]
         print(f"  {r['arm']:24} {r['exact']:3d}/{r['n']:<3d} {r['near']:5d} {r['gen']:7d} {r['pf_tok']:9.0f} {r['pf_ms'] / 1e3:8.1f} "
               f"{r['ttft'][0]:6.1f}/{r['ttft'][1]:5.1f}/{r['ttft'][2]:5.1f}/{r['ttft'][3]:5.1f} {r['wall']:7.1f} "
-              f"{c.get('took', 0):5d} {c.get('saved_tok', 0):7d} {c.get('late', 0):5d}", flush=True)
+              f"{c.get('took', 0):5d} {c.get('saved_tok', 0):7d} {c.get('late', 0):5d} {r['gen_tps']:9.1f} {r['dec_med']:7.1f}", flush=True)
     for r in rows:   # zero-overhead guard: with no shared prefix, shared prefill must not cost time
         if r["arm"].startswith("W4") and r["arm"].endswith("D spf"):
             c = [x for x in rows if x["arm"] == r["arm"].replace("D spf", "C follow")]

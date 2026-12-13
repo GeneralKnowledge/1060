@@ -45,6 +45,15 @@ for temp in (0, 0.7, 1.5):
     except Exception as e: good = fr == "length" and temp > 1
 
     check(f"json schema, temperature {temp}", good, repr(c))
+ES = {"type": "object", "properties": {"mode": {"enum": ["auto", None]}, "n": {"enum": [1, 2, 10]}, "ok": {"const": True}},
+      "required": ["mode", "n", "ok"]}   # non-string enums: used to crash (string+null) or accept anything
+for temp in (0, 0.7):
+    r = post("/v1/chat/completions", {"messages": jm, "temperature": temp, "seed": 3, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False},
+                                      "response_format": {"type": "json_schema", "json_schema": {"name": "e", "schema": ES}}})
+    c = r["choices"][0]["message"]["content"]
+    try: o = json.loads(c); good = o["mode"] in ("auto", None) and o["n"] in (1, 2, 10) and type(o["n"]) is int and o["ok"] is True
+    except Exception: good = False
+    check(f"json schema, non-string enum/const, temperature {temp}", good, repr(c))
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0.8, "seed": 7, "chat_template_kwargs": {"enable_thinking": False}})
 check("sampled", len(r["choices"][0]["message"]["content"]) > 0, repr(r["choices"][0]))
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0})

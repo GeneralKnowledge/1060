@@ -11,6 +11,13 @@
 //                               columns 0..n-1: it continues past column c only while its pick equals the
 //                               next column's draft, which keeps the sampling distribution exact),
 //                               "W" (all candidates) or "X" (stop now)
+//   GEN C max_new stop,ids|-    constrained greedy (serve.py, temperature 0 + a JSON schema): per pass the trunk's
+//                               argmax per column only, "A Tc a0 .. a(Tc-1) d1 .. d(Tc-1)" (d = the drafts the
+//                               columns verify); the host answers "P n t0 .." as in S, "X", or "W" when argmax 0 breaks
+//                               the schema: then the pass continues exactly as an S pass (S/K/E with Tc columns).
+//                               Same tokens as S for greedy (the host takes the first schema-valid candidate in logit
+//                               order, which is the argmax whenever it is valid), without full logits, top-k, the
+//                               candidate text or the fixed column count: adaptive drafts work as in G.
 //   RESET, QUIT
 // Usage: bonsai_serve MODEL.gguf bonsai_kernels.cubin [max_ctx=32768]; BONSAI_MTP=<PQ2_0-MTP gguf>,
 // BONSAI_ND=1|2 drafts per pass (default 2; only with BONSAI_ND_ADAPT=0, else 1 or 2 per pass adaptively), BONSAI_NCK=state checkpoints (default 4, ~53 MB each for 9B),
@@ -430,7 +437,8 @@ static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // The tail of a pass drafts for the next one, so the choice for pass p+1 is made before pass p is submitted.
 // Output identical by construction (the trunk verifies every draft); only the drafts tried per pass change.
 static int ND_ADAPT; static double NDA_EMA = 0.80, NDA_A = 0.125, NDA_T2 = 23.5, NDA_T3 = 32.3;
-static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
+static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];
+static seg_t S_HEADC, S_HEADC2, S_TAKE2;   // GEN C: argmax head + copy of st->amax to info[64..68); k_sv_take over 2 columns   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
 static int pr_seg[8][2]; static seg_t pr_s[8]; static const char *pr_lbl[8]; static int pr_n;
@@ -514,6 +522,12 @@ static void build_segments(void) {
     S_TAKE = seg_begin();
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, T); LA("k_sv_take", 1, 1, 32, 0, &p);
     seg_end(&S_TAKE);
+    if (offsetof(struct State, amax) % 16) DIE("State.amax not 16-byte aligned");
+    S_HEADC = seg_begin();   // GEN C: the greedy head, then st->amax (16 bytes) -> info[64..68) for the host
+    gemvch("arg", OUT, st_va, T, TW_HEAD);
+    p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LA("k_spec_amax", 1, 1, 32, 0, &p);
+    kcopy(st_va + offsetof(struct State, amax), info_va + 64 * 4, 16);
+    seg_end(&S_HEADC);
     r0 = sv_n; S_TAIL = seg_begin(); emit_tail(T, ND == 2); seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
     if (ND_ADAPT) {   // the other greedy pass shapes: T = 2 trunk + head, and the tails with / without the chained draft
         S_TRUNK2 = seg_begin(); emit_trunk(2); seg_end(&S_TRUNK2);
@@ -521,6 +535,14 @@ static void build_segments(void) {
         gemvch("arg", OUT, st_va, 2, TW_HEAD);
         p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 2); LA("k_spec_amax", 1, 1, 32, 0, &p);
         seg_end(&S_HEADG2);
+        S_HEADC2 = seg_begin();
+        gemvch("arg", OUT, st_va, 2, TW_HEAD);
+        p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 2); LA("k_spec_amax", 1, 1, 32, 0, &p);
+        kcopy(st_va + offsetof(struct State, amax), info_va + 64 * 4, 16);
+        seg_end(&S_HEADC2);
+        S_TAKE2 = seg_begin();
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, 2); LA("k_sv_take", 1, 1, 32, 0, &p);
+        seg_end(&S_TAKE2);
         for (u32 t = 2; t <= 3; t++)
             for (int c = 0; c < 2; c++) {
                 if (t == 3 && c == 1) { S_TAILV[1][1] = S_TAIL; continue; }
@@ -678,13 +700,49 @@ static u32 np_req;        // known tokens of the current request
 static int is_stop(u32 t, const u32 *stops, u32 ns) { for (u32 i = 0; i < ns; i++) if (stops[i] == t) return 1; return 0; }
 static int cand_cmp(const void *a, const void *b) { float x = ((const float *)a)[0], y = ((const float *)b)[0]; return x < y ? 1 : x > y ? -1 : 0; }
 
+// host pick over the candidates of the head pass just run (S_HEADS, Tc columns used): S/K/E, then P (-> hostin,
+// returns n), W (resend all) or X (returns -1)
+static int host_exchange(u32 Tc, int dbg_on) {
+    static char obuf[1 << 16];
+    int want_all = 0;
+    static float cs[TMAX][4096 * 2];
+    u32 nc = NB * TOPK;
+    for (u32 c = 0; c < Tc; c++) { memcpy(cs[c], cand + (u64)c * nc * 2, nc * 8); qsort(cs[c], nc, 8, cand_cmp); }
+    if (dbg_on) dbg_logits(cs);
+    for (;;) {
+        int o = snprintf(obuf, sizeof obuf, "S %u", Tc);
+        for (u32 c = 1; c < Tc; c++) o += snprintf(obuf + o, sizeof obuf - o, " %u", hv[c]);
+        puts(obuf);
+        u32 nsend = want_all ? nc : 64;
+        for (u32 c = 0; c < Tc; c++) {
+            o = snprintf(obuf, sizeof obuf, "K %u", c);
+            for (u32 i = 0; i < nsend && o < (int)sizeof obuf - 40; i++) {
+                u32 id; memcpy(&id, &cs[c][2 * i + 1], 4);
+                o += snprintf(obuf + o, sizeof obuf - o, " %u:%.5g", id, cs[c][2 * i]);
+            }
+            puts(obuf);
+        }
+        puts("E"); fflush(stdout);
+        char *ln = line_get(-1);
+        if (ln[0] == 'W') { want_all = 1; continue; }
+        if (ln[0] == 'X') return -1;
+        if (ln[0] != 'P') DIE("sampled pass: expected P/W/X, got '%.40s'", ln);
+        char *q = ln + 1; u32 n = strtoul(q, &q, 10);
+        if (n < 1 || n > Tc) DIE("P: %u tokens", n);
+        for (u32 i = 0; i < n; i++) hostin[i] = strtoul(q, &q, 10);
+        for (u32 i = n; i < 4; i++) hostin[i] = 0;
+        hostin[4] = n; wmb();
+        return (int)n;
+    }
+}
 // GEN: prompt passes, then decode passes until a stop token, max_new, the context end, STOP (greedy) or X (sampled)
 static void cmd_gen(char *args) {
     char mode = 0; u32 max_new = 0; u32 stops[64]; u32 ns;
     if (!np_req) { printf("ERR no SEQ yet\n"); fflush(stdout); return; }
     while (*args == ' ') args++;
     mode = *args++; max_new = strtoul(args, &args, 10); ns = parse_list(&args, stops, 64); if (ns > 64) ns = 64;
-    if (mode != 'G' && mode != 'S') { printf("ERR mode\n"); fflush(stdout); return; }
+    if (mode != 'G' && mode != 'S' && mode != 'C') { printf("ERR mode\n"); fflush(stdout); return; }
+    if (mode == 'C' && (!MTP || TW_HEAD.rows != V)) mode = 'S';   // C needs the full-vocabulary greedy head (and MTP shapes); S is its exact superset
     u32 np = np_req;
     double t0 = now_s(), t_first = 0;
     u32 pre0 = live_n;
@@ -715,7 +773,7 @@ static void cmd_gen(char *args) {
     static char obuf[1 << 16];
     // ND_ADAPT: this pass's column count, and whether its tail drafts a second token (= the next pass runs 3 columns).
     // The first decode pass has no real drafts yet (the prompt passes leave none), so it runs 2 columns.
-    int ada = ND_ADAPT && mode == 'G'; u32 Tp = ada ? 2 : T; int want2 = 0;
+    int ada = ND_ADAPT && (mode == 'G' || mode == 'C'); u32 Tp = ada ? 2 : T; int want2 = 0;
     if (ada) want2 = 0;
     for (;;) {
         if (live_n + Tp + 1 > MAXCTX) { reason = "length"; break; }
@@ -723,46 +781,44 @@ static void cmd_gen(char *args) {
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
         double tpass = 0;
-        if (ada) {
+        if (ada && mode == 'G') {   // GEN C adapts too, in its own branch below
             double ta = now_s();
             sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); sem_submit_wait("decode pass");
             tpass = (now_s() - ta) * 1e3;
         } else if (mode == 'G') {
             sub(S_TRUNK); sub(S_HEADG); sub(S_TAIL); sem_submit_wait("decode pass");
-        } else {
-            sub(S_TRUNK); sub(S_HEADS); sem_submit_wait("sampled pass (head)");
-            // candidates per column: merge the per-chunk top-K, send the best
-            int want_all = 0, decided = 0, abort_ = 0;
-            static float cs[TMAX][4096 * 2];
-            u32 nc = NB * TOPK;
-            for (u32 c = 0; c < T; c++) { memcpy(cs[c], cand + (u64)c * nc * 2, nc * 8); qsort(cs[c], nc, 8, cand_cmp); }
-            if (dbg_on) dbg_logits(cs);
-            for (;;) {
-                int o = snprintf(obuf, sizeof obuf, "S %u", T);
-                for (u32 c = 1; c < T; c++) o += snprintf(obuf + o, sizeof obuf - o, " %u", hv[c]);
-                puts(obuf);
-                u32 nsend = want_all ? nc : 64;
-                for (u32 c = 0; c < T; c++) {
-                    o = snprintf(obuf, sizeof obuf, "K %u", c);
-                    for (u32 i = 0; i < nsend && o < (int)sizeof obuf - 40; i++) {
-                        u32 id; memcpy(&id, &cs[c][2 * i + 1], 4);
-                        o += snprintf(obuf + o, sizeof obuf - o, " %u:%.5g", id, cs[c][2 * i]);
-                    }
-                    puts(obuf);
-                }
-                puts("E"); fflush(stdout);
-                char *ln = line_get(-1);
-                if (ln[0] == 'W') { want_all = 1; continue; }
-                if (ln[0] == 'X') { abort_ = 1; break; }
-                if (ln[0] != 'P') DIE("sampled pass: expected P/W/X, got '%.40s'", ln);
+        } else if (mode == 'C') {
+            double ta = now_s();
+            sub(Tp == T ? S_TRUNK : S_TRUNK2); sub(Tp == T ? S_HEADC : S_HEADC2); sem_submit_wait("constrained pass (head)");
+            double tg = now_s() - ta;
+            int o = snprintf(obuf, sizeof obuf, "A %u", Tp);
+            for (u32 c = 0; c < Tp; c++) o += snprintf(obuf + o, sizeof obuf - o, " %u", info[64 + c]);
+            for (u32 c = 1; c < Tp; c++) o += snprintf(obuf + o, sizeof obuf - o, " %u", hv[c]);
+            puts(obuf); fflush(stdout);
+            char *ln = line_get(-1);
+            int decided;
+            if (ln[0] == 'X') decided = -1;
+            else if (ln[0] == 'W') {   // argmax 0 breaks the schema: full logits + candidates, as an S pass
+                double tb = now_s();
+                sub(S_HEADS); sem_submit_wait("constrained pass (candidates)");
+                tg += now_s() - tb;
+                decided = host_exchange(Tp, dbg_on);
+            } else if (ln[0] == 'P') {
                 char *q = ln + 1; u32 n = strtoul(q, &q, 10);
-                if (n < 1 || n > T) DIE("P: %u tokens", n);
+                if (n < 1 || n > Tp) DIE("P: %u tokens", n);
                 for (u32 i = 0; i < n; i++) hostin[i] = strtoul(q, &q, 10);
                 for (u32 i = n; i < 4; i++) hostin[i] = 0;
-                hostin[4] = n; wmb(); decided = n;
-                break;
-            }
-            if (abort_) { reason = "stop"; break; }
+                hostin[4] = n; wmb(); decided = (int)n;
+            } else DIE("constrained pass: expected P/W/X, got '%.40s'", ln);
+            if (decided < 0) { reason = "stop"; break; }
+            double tc = now_s();
+            sub(Tp == T ? S_TAKE : S_TAKE2); sub(ada ? S_TAILV[Tp - 2][want2] : S_TAIL); sem_submit_wait("constrained pass (tail)");
+            tpass = (tg + now_s() - tc) * 1e3;   // GPU passes only: the host's wait does not steer the draft count
+            if (info[1] != (u32)decided) DIE("constrained pass accepted %u of %d decided tokens", info[1], decided);
+        } else {
+            sub(S_TRUNK); sub(S_HEADS); sem_submit_wait("sampled pass (head)");
+            int decided = host_exchange(T, dbg_on);
+            if (decided < 0) { reason = "stop"; break; }
             sub(S_TAKE); sub(S_TAIL); sem_submit_wait("sampled pass (tail)");
             if (info[1] != (u32)decided) DIE("sampled pass accepted %u of %d decided tokens", info[1], decided);
         }

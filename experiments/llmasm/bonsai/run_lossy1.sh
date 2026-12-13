@@ -20,7 +20,7 @@ MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
 M27=${M27:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
 OUT=${OUT:-$HERE/lossy_runs/$(date -u +%Y%m%dT%H%MZ)}; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
-echo "== run_lossy1.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) parts '$PARTS' model $MODEL"
+echo "== run_lossy1.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) parts '$PARTS' 9B $MODEL 27B ${M27:-none}"
 [ -f "$MODEL" ] || { echo "RESULT: FAIL (no 9B Q2_0 model at $MODEL)"; exit 1; }
 gcc -O2 -Wall -Wno-unused-function -o "$HERE/bonsai_serve" "$HERE/bonsai_serve.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
 LB="$HERE/lowbit"; mkdir -p "$LB"
@@ -62,9 +62,14 @@ if has 27b; then
   echo; echo "== 27b (8-bit KV: context + fidelity)"
   if [ -f "$M27" ]; then
     # bundle 1 (20261212T2257Z): kv8_eval's default 2 checkpoints left 27B fp16 only 1024 positions -> no checkpoints here
+    # bundle 2: pinned embedding allocation failed once after the 9B runs (page cache full) -> one retry after 20 s
+    for try in 1 2; do
     BONSAI_NCK=${NCK27:-0} python3 "$HERE/kv8_eval.py" --model "$M27" --serve "$HERE/bonsai_serve" --out "$OUT/fid27" run --plan "prose@2048:tf+greedy" --window 256 \
       --configs "fp16:" "q8rot:$Q8"
-    STAGES+=("27b:$?")
+    if grep -q '"error"' "$OUT/fid27/fp16.json" 2>/dev/null || [ ! -f "$OUT/fid27/fp16.json" ]; then rc=1; else rc=0; fi
+    [ $rc = 0 ] && break; echo "27b try $try failed (engine did not start?)"; rm -f "$OUT/fid27/"*.json; sleep 20
+    done
+    STAGES+=("27b:$rc")
     python3 "$HERE/kv8_eval.py" --dir "$OUT/fid27" report --plan "prose@2048:tf+greedy" --window 256 > /dev/null
   else echo "no 27B PTQ1_0 GGUF found (set M27=...)"; STAGES+=("27b:skipped"); fi
 fi
@@ -73,3 +78,4 @@ echo; echo "================ SUMMARY ($OUT)"
 $LE summary --out "$OUT" --ref base_d0 --extra "$OUT/fid27/SUMMARY.md" > /dev/null
 cat "$OUT/SUMMARY.md"
 echo "stages: ${STAGES[*]}"
+[[ " ${STAGES[*]} " == *":1 "* || " ${STAGES[*]} " == *":1" ]] && exit 1 || exit 0

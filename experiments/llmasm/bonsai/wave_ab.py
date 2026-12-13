@@ -7,6 +7,9 @@ server at a time, and sends the same greedy requests to both:
   - the 4 table prompts (table_bench.PROMPTS), fresh then repeated (prompt reuse in play), not streamed
   - one streamed table prompt
   - 2 short JSON-schema requests (json_bench: short-enum, short-list) = the GEN C path PR 31 added
+JSON-schema requests are compared in "json9" (merged tree, BONSAI_JSON_GREEDY=0 = GEN S vs default GEN C): the base
+gkdu7e serve.py crashes on integer enum candidates (serve.py:488 'int'.startswith, fixed by PR 31 itself), so base vs
+merged cannot judge PR 31's fast path (laptop run w1-20261213T055834Z).
 Configurations (each base vs merged): plain9 (9B Q2_0 + MTP: the daily setup), agents9 (--agents 4 --agent-ctx 8192,
 requests one at a time), and, when the files exist, ptq9 (9B PTQ1_0 repack, no MTP) and plain27 (27B PTQ1_0, fewer
 prompts, shorter outputs; its load from the HDD is ~3-4 min).
@@ -73,7 +76,8 @@ def cases(cfg, gen):
         for att in ("fresh", "repeat"):
             out.append((f"p{i}-{att}", tb.body(p, g, False)))
     out.append(("p0-stream", tb.body(tb.PROMPTS[0], g, True)))
-    if cfg != "plain27":
+    if cfg == "json9":
+        out = []
         for name, msgs, rf, mx in json_requests():
             out.append((name, {"messages": msgs, "temperature": 0, "seed": 1, "max_tokens": min(mx, 2 * gen),
                                "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False},
@@ -81,8 +85,9 @@ def cases(cfg, gen):
     return out
 
 
-def serve(tree, args, port, log):
+def serve(tree, args, port, log, env=None):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("BONSAI_", "NVP_")) or k == "BONSAI_SERVE_EXE"}   # defaults only (EXE: CPU self-test)
+    e.update(env or {})
     return subprocess.Popen([sys.executable, os.path.join(tree, "serve.py"), "--profile", "off", "--port", str(port)] + args,
                             stdout=log, stderr=subprocess.STDOUT, env=e, cwd=tree)
 
@@ -96,13 +101,30 @@ def stop(p):
     except subprocess.TimeoutExpired:
         p.kill()
     time.sleep(3)
+    gpu_idle()
+
+
+def gpu_idle(limit_mib=400, wait_s=120):
+    """the next server needs the VRAM and pinned host memory back (ptq9 base failed with 'pinned host memory for
+    embedding (212 MiB) unavailable' right after the previous server): wait until GPU memory is back near idle"""
+    t0 = time.time()
+    while time.time() - t0 < wait_s:
+        try:
+            used = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                      capture_output=True, text=True, timeout=10).stdout.split()[0])
+        except Exception:
+            return   # no nvidia-smi (CPU self-test)
+        if used <= limit_mib:
+            return
+        time.sleep(2)
+    print(f"INFO GPU memory still in use after {wait_s} s", flush=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True, help="bonsai dir of the base tree (gkdu7e)")
     ap.add_argument("--merged", default=HERE)
-    ap.add_argument("--configs", default="plain9,agents9,ptq9,plain27")
+    ap.add_argument("--configs", default="plain9,agents9,json9,ptq9,plain27")
     ap.add_argument("--gen", type=int, default=160)
     ap.add_argument("--port", type=int, default=8131)
     ap.add_argument("--out", default="wave_ab.json")
@@ -116,9 +138,10 @@ def main():
     p9 = pick("M9P", f"{MD}/Ternary-Bonsai-2-9B-PTQ1_0-repack.gguf", ["9B", "PTQ1_0"], ["mtp"])
     m27 = pick("M27", "", ["27B", "PTQ1_0"], ["mtp"])
     cfgs = {"plain9": (m9, ["--model", m9] + (["--mtp", mtp] if mtp else [])),
+            "json9": (m9, ["--model", m9] + (["--mtp", mtp] if mtp else [])),
             "agents9": (m9, ["--model", m9, "--agents", "4", "--agent-ctx", "8192"]),
             "ptq9": (p9, ["--model", p9]),
-            "plain27": (m27, ["--model", m27])}
+            "plain27": (m27, ["--model", m27, "--ctx", "2048"])}   # default ctx: 'vram alloc 64 MiB failed' on both trees
     url = f"http://127.0.0.1:{a.port}"
     res, bad, failed = {}, 0, 0
     for cfg in a.configs.split(","):
@@ -127,29 +150,45 @@ def main():
             print(f"SKIP {cfg}: model file not found in {MD}", flush=True)
             continue
         cs = cases(cfg, a.gen)
-        for side, tree in (("base", a.base), ("merged", a.merged)):
+        sides = ((("base", a.merged, {"BONSAI_JSON_GREEDY": "0"}), ("merged", a.merged, {})) if cfg == "json9"
+                 else (("base", a.base, {}), ("merged", a.merged, {})))
+        for side, tree, env in sides:
             lp = os.path.join(a.logdir, f"wave_ab_{cfg}_{side}.log")
-            p = serve(tree, sargs, a.port, open(lp, "w"))
-            try:
+            p, tl = None, None
+            for attempt in (1, 2):   # one retry: a start failure right after another server is not a verdict
+                p = serve(tree, sargs, a.port, open(lp, "a"), env)
                 t0 = time.time()
                 while True:
                     try:
                         urllib.request.urlopen(url + "/health", timeout=2).read()
+                        tl = time.time() - t0
                         break
                     except Exception:
                         if p.poll() is not None or time.time() - t0 > 900:
-                            raise RuntimeError(f"server did not start (see {lp})")
+                            break
                         time.sleep(0.5)
-                tl = time.time() - t0
+                if tl is not None:
+                    break
+                print(f"INFO {cfg} {side}: server did not start (attempt {attempt}, see {lp})", flush=True)
+                stop(p)
+                time.sleep(20)
+            if tl is None:
+                print(f"FAIL {cfg} {side}: server did not start twice (see {lp})", flush=True)
+                failed += 1
+                continue
+            try:
+                errs = 0
                 for name, body in cs:
                     t1 = time.time()
-                    res[(cfg, side, name)] = post(url, body)
+                    try:
+                        res[(cfg, side, name)] = post(url, body)
+                    except Exception as e:   # one request's failure is reported, the others still run
+                        print(f"FAIL {cfg} {side} {name}: {e}", flush=True)
+                        errs += 1
                     res[(cfg, side, name, "s")] = round(time.time() - t1, 2)
+                failed += errs
                 print(f"INFO {cfg} {side}: load {tl:.0f} s, {len(cs)} requests "
-                      f"{sum(res[(cfg, side, n, 's')] for n, _ in cs):.0f} s", flush=True)
-            except Exception as e:
-                print(f"FAIL {cfg} {side}: {e}", flush=True)
-                failed += 1
+                      f"{sum(res[(cfg, side, n, 's')] for n, _ in cs):.0f} s, {errs} failed", flush=True)
             finally:
                 stop(p)
         row = []

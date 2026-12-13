@@ -234,6 +234,7 @@ def main():
     ap.add_argument("--mixed-seconds", type=int, default=75)
     ap.add_argument("--text-set", choices=("src", "rev", "py"), default="src")
     ap.add_argument("--equiv-gen", type=int, default=512, help="tokens per agent in the equiv part")
+    ap.add_argument("--equiv-widths", default="4,8,16")
     ap.add_argument("--prof-passes", type=int, default=24)
     ap.add_argument("--dump-ids", default="", help="write every run's ids here (JSON)")
     a = ap.parse_args()
@@ -277,11 +278,19 @@ def main():
     rows, res = [], {"agents": N, "ctx": ctx, "pool_tokens": R.pool[1] if R.pool else None}
     dump = {"shatt": base_env["BONSAI_AGENT_SHATT"], "text_set": a.text_set, "shared": len(shared), "runs": {}, "fp": {}}
     S0 = len(shared)
-    def fp_run(run, agents):   # state fingerprints of the agents just finished, private positions only (shared blocks are one copy)
+    def fp_run(run, agents, at_done=None):   # state fingerprints, private positions only (shared blocks are one copy)
         d_ = dump["fp"].setdefault(run, {})
         for i in agents:
-            d_[str(i)] = fingerprint(R, i, S0)
+            d_[str(i)] = at_done.get(i) if at_done is not None else fingerprint(R, i, S0)
         return d_
+
+    def done_hashes(n0):   # "[agents] hash a pos from kv <h> conv <h> ssm <h>" printed by the engine at each DONE (AHASHDONE)
+        out = {}
+        for ln in R.e.lines[n0:]:
+            if ln.startswith("[agents] hash "):
+                f = ln.split()
+                out[int(f[2])] = {"pos": int(f[3]), "from": int(f[4]), "kv": f[6], "conv": f[8], "ssm": f[10]}
+        return out
     q = lambda i: shared + tails[i % len(tails)]
     try:
         R.cmd("AGEMM 1 9")   # every pass on the 16-column GEMM: ids independent of the number of agents
@@ -353,15 +362,18 @@ def main():
                 f_ = fp_run("solo", [i])[str(i)]
                 log(f"  agent {i} alone: {len(r['ids'])} tokens, {r['tok_s']} tok/s, ids {idfp(r['ids'])}, state {f_}")
             dump["runs"]["solo"] = {str(i): v for i, v in solo.items()}
-            for k in (4, 8, 16):
+            for k in map(int, a.equiv_widths.split(",")):
                 if k > N:
                     continue
                 log(f"\n== equiv: {k} agents together, {G} tokens each, every agent vs alone")
+                hd = R.cmd(f"AHASHDONE {S0}")   # fingerprint each agent as it finishes (its blocks may be reclaimed after)
+                n0 = len(R.e.lines)
                 s0, t0 = sched(R), time.time()
                 recs = wait_done(R, [ask(a, R, i, q(i), G, tag=f"e{k}") for i in range(k)])
                 s1, t1 = sched(R), time.time()
+                R.cmd("AHASHDONE")
                 dump["runs"][f"e{k}"] = {str(r["agent"]): r["ids"] for r in recs}
-                fe = fp_run(f"e{k}", range(k))
+                fe = fp_run(f"e{k}", range(k), at_done=done_hashes(n0) if hd.startswith("OK") else None)
                 st_ex = [fe.get(str(r["agent"])) is not None and fe.get(str(r["agent"])) == dump["fp"]["solo"].get(str(r["agent"])) for r in recs]
                 for r in recs:
                     log(f"    agent {r['agent']}: ids {idfp(r['ids'])} (alone {idfp(solo[r['agent']])}), state {fe.get(str(r['agent']))}")

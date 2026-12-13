@@ -35,6 +35,9 @@ import table_bench as tb   # noqa: E402
 # to g16w4 (float order) and the 9B PTQ1_0 uses per-64 prompt activation scales (lossy vs per-32). "*rev" configs run
 # the merged tree with these: identical to base => every ptq9/plain27 difference comes from those two defaults.
 PF_REVERT = {"BONSAI_PF_PTQ1G": "k_ptq1g16w4", "BONSAI_PF_SCALE": "32"}
+# merge wave 2: agent mode's new Q2_0 defaults reverted (PR 43 per-64 scales, LOSSY by user decision; PR 44 shared
+# prefill, exact by design). agents9rev identical to base => agents9's differences are exactly those defaults.
+AGENT_REVERT = {"BONSAI_SV_SCALE": "32", "BONSAI_PF_SCALE": "32", "BONSAI_AGENT_SPF": "0"}
 MD = os.path.expanduser(os.environ.get("MD", "~/1060/models"))
 
 
@@ -147,6 +150,7 @@ def main():
             "ptq9": (p9, ["--model", p9]),
             "plain27": (m27, ["--model", m27, "--ctx", "2048"]),   # default ctx: 'vram alloc 64 MiB failed' on both trees
             "ptq9rev": (p9, ["--model", p9]),
+            "agents9rev": (m9, ["--model", m9, "--agents", "4", "--agent-ctx", "8192"]),
             "plain27rev": (m27, ["--model", m27, "--ctx", "2048"])}
     url = f"http://127.0.0.1:{a.port}"
     res, bad, failed = {}, 0, 0
@@ -157,7 +161,7 @@ def main():
             continue
         cs = cases(cfg, a.gen)
         sides = ((("base", a.merged, {"BONSAI_JSON_GREEDY": "0"}), ("merged", a.merged, {})) if cfg == "json9"
-                 else (("base", a.base, {}), ("merged", a.merged, PF_REVERT)) if cfg.endswith("rev")
+                 else (("base", a.base, {}), ("merged", a.merged, AGENT_REVERT if cfg == "agents9rev" else PF_REVERT)) if cfg.endswith("rev")
                  else (("base", a.base, {}), ("merged", a.merged, {})))
         for side, tree, env in sides:
             lp = os.path.join(a.logdir, f"wave_ab_{cfg}_{side}.log")

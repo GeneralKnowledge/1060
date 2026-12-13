@@ -90,7 +90,9 @@ NOT_TUNED = {
     "BONSAI_SERVE_TRACE": "debug", "BONSAI_DUMP": "debug", "BONSAI_PROFILE": "debug", "BONSAI_PF_PROFILE": "debug",
     "BONSAI_SKIP_LAYERS": "lossy (user rule)", "BONSAI_HEAD_VOCAB": "lossy (user rule)", "BONSAI_HEAD_TAIL0": "lossy (user rule)",
     "BONSAI_PF_SCALE": "lossy: per-64 prompt activation scales, default for Q2_0 by user decision (quality checked: TUNE_RESULTS run 12); 32 reverts",
-    "BONSAI_PF_SCALE_GEMM32": "experiment isolation only", "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
+    "BONSAI_PF_SCALE_GEMM32": "experiment isolation only",
+    "BONSAI_SV_SCALE": "lossy: per-64 decode mat-vec scales; agent-mode default for Q2_0 by user decision 2026-12-13 (lossy_eval bundle 3), single-stream opt-in; 32 reverts",
+    "BONSAI_UPSKIP_T": "lossy quality-only experiment (failed Tier 1, lossy_eval bundle 1)", "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
     "BONSAI_AGENTS": "throughput stage", "BONSAI_AGENT_CTX": "throughput stage", "BONSAI_AGENT_RING": "A/B only (5 = old ring)",
     "BONSAI_PREFIX_SLOTS": "shared-prefix cache size (memory)", "BONSAI_PREFIX_CTX": "shared-prefix cache size (memory)",
     "BONSAI_VRAM_RESERVE_MB": "fit step (--reserve-mib)", "BONSAI_REPACK_THREADS": "load time only", "BONSAI_GPU_REPACK": "load time only",
@@ -111,6 +113,8 @@ NOT_TUNED = {
     "BONSAI_AGENT_FIFO": "agent engine: chunk policy each/fifo (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_CHUNK_MS": "agent engine: adaptive prefill chunk budget (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_FOLLOW": "agent engine: shared system prompt in flight (default on; run_prefix.sh)",
+    "BONSAI_AGENT_SPF": "agent engine: shared prefill, automatic common-prefix fork points (default on since 2026-12-13; spf_bench.py)",
+    "BONSAI_AGENT_SPF_MIN": "agent engine: least shared tokens worth waiting for (64)",
     "BONSAI_AGENT_PROFILE": "agent engine: profiler (diagnostics, not speed)",
     "BONSAI_UPLOAD_PIPE": "27B load path (opt-in, run_start27.sh), not a speed knob for serving",
     "BONSAI_PTQ1_VEC": "27B (PTQ1_0) only: vectorised shared-memory loads, opt-in (run_matvec27.sh)",
@@ -135,6 +139,13 @@ NOT_TUNED = {
     "BONSAI_AGENT_LONG_PCT": "scheduler long-prompt share (ASCHED only)",
     "BONSAI_AGENT_WIDTH": "adaptive execution width (step 4), opt-in; run_sched4.sh", "BONSAI_AGENT_WIDTH_GAIN": "AWIDTH only",
     "BONSAI_AGENT_WIDTH_HOLD_MS": "AWIDTH only", "BONSAI_AGENT_WIDTH_SOON_MS": "AWIDTH only",
+    # merge wave 2 (2026-12-13)
+    "BONSAI_AGENT_BG_MAX_PAUSE_MS": "activity policy (opt-in, scheduler)", "BONSAI_AGENT_FG_ITL_PCT": "activity policy (opt-in, scheduler)",
+    "BONSAI_AGENT_HASH_AT_DONE": "validation only (shared-tile §5c fingerprints)", "BONSAI_AGENT_SHATT_VERIFY": "shared-tile run-time plan check (safety, not speed)",
+    "BONSAI_SPILL_MB": "ASPILL host-RAM probe pool (memory)", "BONSAI_KV_V": "LOSSY quantized V (PR 33, opt-in)",
+    "BONSAI_KVQ_K": "LOSSY quantized KV scheme (PR 33, opt-in)", "BONSAI_KVQ_V": "LOSSY quantized KV scheme (PR 33, opt-in)",
+    "BONSAI_KVQ_CAL": "quantized KV calibration file (PR 33)", "BONSAI_KVQ_LAYERS": "quantized KV layer choice (PR 33)",
+    "BONSAI_KVQ_MARGIN": "quantized KV calibration margin (PR 33)",
     "BONSAI_LV": "verify-pass bench/profile (lv_bench.h), not serving", "BONSAI_LV_NARROW": "narrow verify tiles: test cubin only (run_lvnarrow.sh)",
 }
 

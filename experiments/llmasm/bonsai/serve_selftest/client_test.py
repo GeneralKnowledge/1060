@@ -68,6 +68,11 @@ rs = "".join(d.get("reasoning_content", "") for d in ds); cs = "".join(d.get("co
 check("thinking: stream keeps reasoning out of content", rs == m.get("reasoning_content") and cs == m["content"], repr((rs, cs)))
 p = post("/apply-template", {"messages": msgs, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
 check("template", p.endswith("<think>\n\n</think>\n\n"), repr(p))
+tl = [{"type": "function", "function": {"name": "inspect_system", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+tmsg = [{"role": "user", "content": "gpu?"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c0", "type": "function",
+        "function": {"name": "inspect_system", "arguments": "{\"component\": \"gpu\"}"}}]}, {"role": "tool", "content": "64"}]
+r = post("/v1/chat/completions", {"messages": tmsg, "tools": tl, "temperature": 0, "max_tokens": 5, "chat_template_kwargs": {"enable_thinking": False}})
+check("request with tools + tool_calls (string arguments) is served", r["choices"][0]["message"]["content"] is not None, repr(r)[:200])
 
 # a streaming client that disconnects mid-answer, then an immediate new request (the engine must be back in step)
 def drop_mid_stream(temp):

@@ -5,7 +5,7 @@
 #   2  spill_probe.py: host-RAM state tier (save / restore an agent's state + K/V, round trip checked), ~1 min
 #   3  agent_scheduler_bench.py default vs eas on S4, S5, S9 with AGEMM 1 9 (ids comparable across policies:
 #      exactness of pausing / HRRN order), 8 slots x 8K, window 30 s
-# Env: MODEL, WINDOW (30), SCENARIOS (S4,S5,S9). Log + results: sched_runs/<time>-step3/
+# Env: MODEL, WINDOW (30), SCENARIOS (S4,S5,S9), POLICIES (default,eas). Log + results: sched_runs/<time>-step3/
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 OUT="${OUT:-$HERE/sched_runs/$(date -u +%Y%m%dT%H%MZ)-step3}"; mkdir -p "$OUT"
@@ -28,5 +28,5 @@ echo "== 2. spill probe"
 timeout 300 python3 "$HERE/spill_probe.py" --model "$MODEL" --out "$OUT" ${ENGINE:+--engine "$ENGINE"}; RC1=$?
 echo "== 3. default vs eas"
 timeout 2400 python3 "$HERE/agent_scheduler_bench.py" --model "$MODEL" --agents 8 --ctx 8192 --window "${WINDOW:-30}" --drain 45 \
-  --policies default,eas --scenarios "${SCENARIOS:-S4,S5,S9}" --agemm "1 9" --out "$OUT" ${ENGINE:+--engine "$ENGINE"}; RC2=$?
+  --policies "${POLICIES:-default,eas}" --scenarios "${SCENARIOS:-S4,S5,S9}" --agemm "1 9" --out "$OUT" ${ENGINE:+--engine "$ENGINE"}; RC2=$?
 echo "RESULT: $([ $RC1 = 0 ] && [ $RC2 = 0 ] && echo PASS || echo FAIL) (spill rc $RC1, bench rc $RC2, summary $OUT/SUMMARY.txt)"

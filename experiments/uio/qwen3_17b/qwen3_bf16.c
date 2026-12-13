@@ -270,7 +270,8 @@ int main(int argc, char **argv) {
         if (CH) {
             for (u32 c = 0; c < n_full; c++) nvp_submit(&PB, pf_seg[0][0], pf_seg[0][1]);
             if (rem) nvp_submit(&PB, pf_seg[1][0], pf_seg[1][1]);
-            PB.n = 0; run_now(0); i0 = npf;
+            PB.n = 0; pb_sem_release(&PB, SEM_VA, ++SEQ); nvp_submit(&PB, 0, PB.n);   // run_now's 5 s wait is too short for
+            nvp_wait(SEM, SEQ, 900.0, "prefill"); PB.n = 0; i0 = npf;                    // a long prompt (2000 tokens ~6 s)
         }
         for (u32 i = i0; i < np + n_gen; i++) {
             nvp_submit(&PB, tok_start, tok_end);

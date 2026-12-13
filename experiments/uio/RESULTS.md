@@ -46,3 +46,70 @@ Single agent, unmodified BF16 weights (widened to fp32 in registers), fp32 K/V, 
 - Stage 0 (stock llama.cpp, same BF16 file): tg128 37.0 (fa0) / 38.2 (fa1). Ours is 1.20-1.26x faster at decode.
 - 3.441 GB of weights per token; ceiling at ~192 GB/s ≈ 56 tok/s, so we run at ~82% of peak bandwidth.
 - Weak spots: the prompt is processed token by token (~38 tok/s, vs llama.cpp pp512 862), and the weight upload takes 48 s.
+
+## Bundle 2 (368ff2e, laptop 20:10-20:52Z): batched BF16 prefill + shared-prefill ladder
+
+### Track B: Qwen3-1.7B batched prefill (`QWEN3_PF`), `~/uio-runs/prefill-20261213T2010Z`
+
+**Identity.**
+- 3 reference prompts × 128 tokens at PF 0 / 16 / 64: ids are equal in every case, and all 331 tokens match the fp32 reference exactly.
+- Logits hashes over every generated position:
+
+| Prompt | Hash | Result |
+|---|---|---|
+| p0 × 64 | `83d1a8c2ee4240b0` | PF 0 = 16 = 64 (also = stage 1) |
+| 512-token × 32 | `258065d93d5f75b8` | PF 0 = PF 128 |
+| 2000-token × 16 | `1a38e623bae139eb` (PF 0) | PF 256 returned no hash |
+
+- The missing PF 256 hash was a harness bug, not a numerical one. In hash mode the batched passes waited through `run_now`, which allows 5 s, and the 2000-token prefill takes about 6 s. This is fixed: hash mode now waits up to 900 s. The hash check gets rerun in the next bundle.
+- At 2000 tokens, the speed part's ids at PF 64 / 128 / 256 / 512 equal PF 0's.
+
+**Speed.** Prompt tok/s includes the last token's per-token pass. Decode is 64 tokens at that depth.
+
+| Prompt | Token by token | PF 64 | PF 128 | PF 256 | PF 512 | llama.cpp (fa 1) | Decode, ours | Decode, llama.cpp |
+|---|---|---|---|---|---|---|---|---|
+| 512 | 46.0 | **408.4** | 408.0 | 400.7 | 392.5 | 870.7 (pp512) | 44.7 | tg128 38.3 (depth 0) |
+| 2000 | 42.9 | 323.5 | 326.5 | **327.6** | 327.2 | 781.5 (pp2000) | 39.1 | 35.8 (depth 2048, stage 0) |
+
+- Batched prefill is 8.9× faster than token by token at 512 tokens and 7.6× at 2000, but it is still only 0.47× / 0.42× llama.cpp.
+- Chunk size barely matters, because each GEMM block covers 16 tokens whatever the chunk. 512 tokens take 1.25 s, which is about 1.4 TFLOP/s for 1.76 TFLOP of projections. Weight rereads are about 88 GB/s, so the kernel is not bandwidth-bound. The likely limit is shared-memory loads per FMA (16 rows × 16 tokens per block). The next lever is a larger register tile, keeping the same order.
+- Decode stays ahead of llama.cpp at depth (39.1 vs 35.8 near 2K).
+
+**Upload** (PF 64, prompt 0):
+
+| | File read / page-in | Host → GPU copy |
+|---|---|---|
+| Cold (pages evicted) | 45.6 s (75 MB/s, HDD) | 3.1 s (1.1 GB/s) |
+| Warm (×2) | 0.2 s | 0.8 s (4.5 GB/s) |
+
+- The 48 s cold start is the HDD. Warm, the whole load takes about 1 s. The laptop has 7.8 GB RAM, and the 3.4 GB file stays in the page cache between runs.
+
+**llama.cpp, llama-batched-bench** (512 prompt + 128 generated, fa 1), aggregate tok/s:
+
+| Sequences | Private prompts: PP / TG / total | Shared prompt (`-pps`): PP / TG / total |
+|---|---|---|
+| 1 | 848 / 37.5 / 159 | 842 / 37.5 / 159 |
+| 4 | 879 / 64.8 / 250 | 854 / 64.1 / 119 |
+| 8 | 875 / 63.4 / 246 | 852 / 63.2 / 91 |
+
+- llama.cpp's multi-sequence decode saturates at about 64 tok/s from 4 sequences up.
+- With `-pps` the "total" column falls. This is batched-bench's accounting (the shared prompt counted once, time including it), so S_TG is the comparable figure.
+
+**Settings parity.** llama-bench tg128 runs at depth 0 with f16 K/V. Ours runs at depth 23-29 with fp32 K/V. At this depth the K/V bytes are negligible next to the 3.44 GB of weights per token, so the decode comparison holds. The 2K comparison mixes ours at 2000 + 64 with stage 0's tg32 at depth 2048, which is close but not identical.
+
+### Track A: shared prefill ladder (Bonsai-9B, 4K, 64 tokens), `~/uio-runs/ladder-20261213T2029Z`
+
+Exact vs solo in every arm: 186/186 agent runs, 0 near-tie, 0 genuine.
+
+| Agents | Workload | B independent wall s | C follow (old default) | D shared prefill | D vs C | took / saved prompt tokens / late |
+|---|---|---|---|---|---|---|
+| 1 | W1 | 10.7 | 10.8 | 10.8 | 1.0× | – |
+| 2 | W1 | 19.9 | 17.5 | 11.0 | 1.59× | 1 / 2,240 / 0 |
+| 4 | W1 | 38.6 | 30.2 | 11.6 | 2.60× | 3 / 6,720 / 0 |
+| 8 | W1 | 74.4 | 54.6 | 13.1 | 4.17× | 7 / 15,680 / 0 |
+| 16 | W5 staggered | 146.7 | 104.4 | 23.9 | 4.37× | 14 / 20,608 / 1 |
+| 16 | W6 staggered nested | 148.5 | 106.3 | 42.5 | 2.50× | 11 / 16,192 / 1 |
+
+- **No-overlap guard (W4)** at 1 / 2 / 4 / 8 agents: D/C wall 0.999 / 1.000 / 0.998 / 1.000, TTFT p95 1.001 / 1.001 / 1.000 / 0.999. No measurable overhead.
+- "Saved" counts prompt tokens not recomputed. It is not bytes or GPU time.
+- Bundle 1's 16-agent W1 figure (6.3×) still stands. The ladder shows the gain grows with the agent count and is neutral at 1.

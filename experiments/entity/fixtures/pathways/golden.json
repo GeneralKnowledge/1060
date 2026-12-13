@@ -29,6 +29,7 @@
 "contradicting": [],
 "key": "b0_0",
 "now_ms": 1765587600000,
+"point_id": "pt_00000",
 "proposition": "claim about b0_0",
 "supporting": [
 "mem_ep_00001",
@@ -58,6 +59,7 @@
 "contradicting": [],
 "key": "b0_1",
 "now_ms": 1765587600000,
+"point_id": "pt_00001",
 "proposition": "claim about b0_1",
 "supporting": [
 "mem_ep_00005",
@@ -95,7 +97,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_3"
+"claim_ref": "msg_3",
+"point_id": "pt_00002"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -122,7 +125,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_4"
+"claim_ref": "msg_4",
+"point_id": "pt_00003"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -152,7 +156,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_5"
+"claim_ref": "msg_5",
+"point_id": "pt_00004"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -173,7 +178,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00005"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -196,7 +202,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00006"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -219,7 +226,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00007"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -240,7 +248,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00008"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -261,7 +270,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00009"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -280,7 +290,8 @@
 },
 "inputs": {
 "interactive_waiting": false,
-"items": []
+"items": [],
+"point_id": "pt_00010"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -306,7 +317,8 @@
 "kind": "new",
 "value": 0.55
 }
-]
+],
+"point_id": "pt_00011"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -387,7 +399,8 @@
 "r0_11",
 "new0_3"
 ]
-]
+],
+"point_id": "pt_00012"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -405,7 +418,8 @@
 "inputs": {
 "confidence": 0.572,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00013"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -423,7 +437,8 @@
 "inputs": {
 "confidence": 0.549,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00014"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -441,7 +456,8 @@
 "inputs": {
 "confidence": 0.386,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00015"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -459,7 +475,8 @@
 "inputs": {
 "confidence": 0.261,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00016"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -482,6 +499,7 @@
 "contradicting": [],
 "key": "b1_0",
 "now_ms": 1765674000000,
+"point_id": "pt_00017",
 "proposition": "claim about b1_0",
 "supporting": [
 "mem_ep_00010",
@@ -511,6 +529,7 @@
 "contradicting": [],
 "key": "b1_1",
 "now_ms": 1765674000000,
+"point_id": "pt_00018",
 "proposition": "claim about b1_1",
 "supporting": [
 "mem_ep_00014",
@@ -541,7 +560,8 @@
 "evidence": [],
 "key": "b"
 },
-"claim_ref": "msg_20"
+"claim_ref": "msg_20",
+"point_id": "pt_00019"
 },
 "pathway": "challenge",
 "reason": "no evidence for its own belief",
@@ -571,7 +591,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_21"
+"claim_ref": "msg_21",
+"point_id": "pt_00020"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -598,7 +619,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_22"
+"claim_ref": "msg_22",
+"point_id": "pt_00021"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -619,7 +641,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00022"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -640,7 +663,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00023"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -661,7 +685,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00024"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -682,7 +707,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00025"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -705,7 +731,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00026"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -737,7 +764,8 @@
 "kind": "new",
 "value": 0.58
 }
-]
+],
+"point_id": "pt_00027"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -775,7 +803,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00028"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -858,7 +887,8 @@
 "r1_11",
 "new1_1"
 ]
-]
+],
+"point_id": "pt_00029"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -876,7 +906,8 @@
 "inputs": {
 "confidence": 0.498,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00030"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -894,7 +925,8 @@
 "inputs": {
 "confidence": 0.325,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00031"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -912,7 +944,8 @@
 "inputs": {
 "confidence": 0.303,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00032"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -930,7 +963,8 @@
 "inputs": {
 "confidence": 0.73,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00033"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -953,6 +987,7 @@
 "contradicting": [],
 "key": "b2_0",
 "now_ms": 1765760400000,
+"point_id": "pt_00034",
 "proposition": "claim about b2_0",
 "supporting": [
 "mem_ep_00018",
@@ -983,6 +1018,7 @@
 "contradicting": [],
 "key": "b2_1",
 "now_ms": 1765760400000,
+"point_id": "pt_00035",
 "proposition": "claim about b2_1",
 "supporting": [
 "mem_ep_00023",
@@ -1015,7 +1051,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_37"
+"claim_ref": "msg_37",
+"point_id": "pt_00036"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -1045,7 +1082,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_38"
+"claim_ref": "msg_38",
+"point_id": "pt_00037"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -1075,7 +1113,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_39"
+"claim_ref": "msg_39",
+"point_id": "pt_00038"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -1098,7 +1137,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00039"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -1119,7 +1159,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00040"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -1140,7 +1181,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00041"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -1161,7 +1203,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00042"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1182,7 +1225,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00043"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1226,7 +1270,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00044"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -1270,7 +1315,8 @@
 "kind": "interrupted",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00045"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -1355,7 +1401,8 @@
 "r2_11",
 "new2_3"
 ]
-]
+],
+"point_id": "pt_00046"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -1373,7 +1420,8 @@
 "inputs": {
 "confidence": 0.311,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00047"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1391,7 +1439,8 @@
 "inputs": {
 "confidence": 0.473,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00048"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -1409,7 +1458,8 @@
 "inputs": {
 "confidence": 0.945,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00049"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1427,7 +1477,8 @@
 "inputs": {
 "confidence": 0.264,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00050"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1450,6 +1501,7 @@
 "contradicting": [],
 "key": "b3_0",
 "now_ms": 1765846800000,
+"point_id": "pt_00051",
 "proposition": "claim about b3_0",
 "supporting": [
 "mem_ep_00026",
@@ -1479,6 +1531,7 @@
 "contradicting": [],
 "key": "b3_1",
 "now_ms": 1765846800000,
+"point_id": "pt_00052",
 "proposition": "claim about b3_1",
 "supporting": [
 "mem_ep_00030",
@@ -1514,7 +1567,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_54"
+"claim_ref": "msg_54",
+"point_id": "pt_00053"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -1544,7 +1598,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_55"
+"claim_ref": "msg_55",
+"point_id": "pt_00054"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -1574,7 +1629,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_56"
+"claim_ref": "msg_56",
+"point_id": "pt_00055"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -1595,7 +1651,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00056"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1616,7 +1673,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00057"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1637,7 +1695,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00058"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1658,7 +1717,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00059"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1679,7 +1739,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00060"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -1729,7 +1790,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00061"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -1773,7 +1835,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00062"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -1861,7 +1924,8 @@
 "r3_11",
 "new3_5"
 ]
-]
+],
+"point_id": "pt_00063"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -1879,7 +1943,8 @@
 "inputs": {
 "confidence": 0.916,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00064"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1897,7 +1962,8 @@
 "inputs": {
 "confidence": 0.37,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00065"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1915,7 +1981,8 @@
 "inputs": {
 "confidence": 0.668,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00066"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1933,7 +2000,8 @@
 "inputs": {
 "confidence": 0.56,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00067"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -1956,6 +2024,7 @@
 "contradicting": [],
 "key": "b4_0",
 "now_ms": 1765933200000,
+"point_id": "pt_00068",
 "proposition": "claim about b4_0",
 "supporting": [
 "mem_ep_00033",
@@ -1983,6 +2052,7 @@
 "contradicting": [],
 "key": "b4_1",
 "now_ms": 1765933200000,
+"point_id": "pt_00069",
 "proposition": "claim about b4_1",
 "supporting": [
 "mem_ep_00035",
@@ -2017,7 +2087,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_71"
+"claim_ref": "msg_71",
+"point_id": "pt_00070"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -2047,7 +2118,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_72"
+"claim_ref": "msg_72",
+"point_id": "pt_00071"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -2077,7 +2149,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_73"
+"claim_ref": "msg_73",
+"point_id": "pt_00072"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -2098,7 +2171,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00073"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2119,7 +2193,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00074"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2140,7 +2215,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00075"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2163,7 +2239,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00076"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -2184,7 +2261,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00077"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2228,7 +2306,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00078"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -2272,7 +2351,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00079"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -2361,7 +2441,8 @@
 "r4_11",
 "core7"
 ]
-]
+],
+"point_id": "pt_00080"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -2379,7 +2460,8 @@
 "inputs": {
 "confidence": 0.826,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00081"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -2397,7 +2479,8 @@
 "inputs": {
 "confidence": 0.873,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00082"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2415,7 +2498,8 @@
 "inputs": {
 "confidence": 0.588,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00083"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2433,7 +2517,8 @@
 "inputs": {
 "confidence": 0.298,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00084"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2456,6 +2541,7 @@
 "contradicting": [],
 "key": "b5_0",
 "now_ms": 1766019600000,
+"point_id": "pt_00085",
 "proposition": "claim about b5_0",
 "supporting": [
 "mem_ep_00037",
@@ -2486,6 +2572,7 @@
 "contradicting": [],
 "key": "b5_1",
 "now_ms": 1766019600000,
+"point_id": "pt_00086",
 "proposition": "claim about b5_1",
 "supporting": [
 "mem_ep_00042",
@@ -2517,7 +2604,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_88"
+"claim_ref": "msg_88",
+"point_id": "pt_00087"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -2547,7 +2635,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_89"
+"claim_ref": "msg_89",
+"point_id": "pt_00088"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -2577,7 +2666,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_90"
+"claim_ref": "msg_90",
+"point_id": "pt_00089"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -2598,7 +2688,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00090"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2619,7 +2710,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00091"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2642,7 +2734,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00092"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -2665,7 +2758,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00093"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -2686,7 +2780,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00094"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -2730,7 +2825,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00095"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -2768,7 +2864,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00096"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -2859,7 +2956,8 @@
 "r5_11",
 "new5_2"
 ]
-]
+],
+"point_id": "pt_00097"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -2877,7 +2975,8 @@
 "inputs": {
 "confidence": 0.254,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00098"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2895,7 +2994,8 @@
 "inputs": {
 "confidence": 0.702,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00099"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2913,7 +3013,8 @@
 "inputs": {
 "confidence": 0.316,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00100"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2931,7 +3032,8 @@
 "inputs": {
 "confidence": 0.307,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00101"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -2954,6 +3056,7 @@
 "contradicting": [],
 "key": "b6_0",
 "now_ms": 1766106000000,
+"point_id": "pt_00102",
 "proposition": "claim about b6_0",
 "supporting": [
 "mem_ep_00044",
@@ -2982,6 +3085,7 @@
 "contradicting": [],
 "key": "b6_1",
 "now_ms": 1766106000000,
+"point_id": "pt_00103",
 "proposition": "claim about b6_1",
 "supporting": [
 "mem_ep_00047",
@@ -3016,7 +3120,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_105"
+"claim_ref": "msg_105",
+"point_id": "pt_00104"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -3046,7 +3151,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_106"
+"claim_ref": "msg_106",
+"point_id": "pt_00105"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -3076,7 +3182,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_107"
+"claim_ref": "msg_107",
+"point_id": "pt_00106"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -3099,7 +3206,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00107"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -3122,7 +3230,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00108"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -3145,7 +3254,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00109"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -3166,7 +3276,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00110"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -3187,7 +3298,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00111"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -3231,7 +3343,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00112"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -3275,7 +3388,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00113"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -3368,7 +3482,8 @@
 "r6_11",
 "core6"
 ]
-]
+],
+"point_id": "pt_00114"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -3386,7 +3501,8 @@
 "inputs": {
 "confidence": 0.267,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00115"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -3404,7 +3520,8 @@
 "inputs": {
 "confidence": 0.519,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00116"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -3422,7 +3539,8 @@
 "inputs": {
 "confidence": 0.676,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00117"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -3440,7 +3558,8 @@
 "inputs": {
 "confidence": 0.842,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00118"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -3478,6 +3597,7 @@
 "contradicting": [],
 "key": "b0_0",
 "now_ms": 1765587600000,
+"point_id": "pt_00000",
 "proposition": "claim about b0_0",
 "supporting": [
 "mem_ep_00001",
@@ -3507,6 +3627,7 @@
 "contradicting": [],
 "key": "b0_1",
 "now_ms": 1765587600000,
+"point_id": "pt_00001",
 "proposition": "claim about b0_1",
 "supporting": [
 "mem_ep_00005",
@@ -3544,7 +3665,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_3"
+"claim_ref": "msg_3",
+"point_id": "pt_00002"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -3571,7 +3693,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_4"
+"claim_ref": "msg_4",
+"point_id": "pt_00003"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -3601,7 +3724,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_5"
+"claim_ref": "msg_5",
+"point_id": "pt_00004"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -3622,7 +3746,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00005"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -3645,7 +3770,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00006"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -3668,7 +3794,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00007"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -3689,7 +3816,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00008"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -3710,7 +3838,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00009"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -3729,7 +3858,8 @@
 },
 "inputs": {
 "interactive_waiting": false,
-"items": []
+"items": [],
+"point_id": "pt_00010"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -3755,7 +3885,8 @@
 "kind": "new",
 "value": 0.55
 }
-]
+],
+"point_id": "pt_00011"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -3836,7 +3967,8 @@
 "r0_11",
 "new0_3"
 ]
-]
+],
+"point_id": "pt_00012"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -3854,7 +3986,8 @@
 "inputs": {
 "confidence": 0.572,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00013"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -3872,7 +4005,8 @@
 "inputs": {
 "confidence": 0.549,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00014"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -3890,7 +4024,8 @@
 "inputs": {
 "confidence": 0.386,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00015"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -3908,7 +4043,8 @@
 "inputs": {
 "confidence": 0.261,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00016"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -3931,6 +4067,7 @@
 "contradicting": [],
 "key": "b1_0",
 "now_ms": 1765674000000,
+"point_id": "pt_00017",
 "proposition": "claim about b1_0",
 "supporting": [
 "mem_ep_00010",
@@ -3960,6 +4097,7 @@
 "contradicting": [],
 "key": "b1_1",
 "now_ms": 1765674000000,
+"point_id": "pt_00018",
 "proposition": "claim about b1_1",
 "supporting": [
 "mem_ep_00014",
@@ -3990,7 +4128,8 @@
 "evidence": [],
 "key": "b"
 },
-"claim_ref": "msg_20"
+"claim_ref": "msg_20",
+"point_id": "pt_00019"
 },
 "pathway": "challenge",
 "reason": "no evidence for its own belief",
@@ -4017,7 +4156,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_21"
+"claim_ref": "msg_21",
+"point_id": "pt_00020"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4044,7 +4184,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_22"
+"claim_ref": "msg_22",
+"point_id": "pt_00021"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4065,7 +4206,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00022"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -4086,7 +4228,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00023"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -4107,7 +4250,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00024"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4128,7 +4272,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00025"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4151,7 +4296,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00026"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -4183,7 +4329,8 @@
 "kind": "new",
 "value": 0.58
 }
-]
+],
+"point_id": "pt_00027"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -4221,7 +4368,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00028"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -4302,7 +4450,8 @@
 "r1_11",
 "new1_1"
 ]
-]
+],
+"point_id": "pt_00029"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -4320,7 +4469,8 @@
 "inputs": {
 "confidence": 0.498,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00030"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4338,7 +4488,8 @@
 "inputs": {
 "confidence": 0.325,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00031"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4356,7 +4507,8 @@
 "inputs": {
 "confidence": 0.303,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00032"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4374,7 +4526,8 @@
 "inputs": {
 "confidence": 0.73,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00033"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4397,6 +4550,7 @@
 "contradicting": [],
 "key": "b2_0",
 "now_ms": 1765760400000,
+"point_id": "pt_00034",
 "proposition": "claim about b2_0",
 "supporting": [
 "mem_ep_00018",
@@ -4427,6 +4581,7 @@
 "contradicting": [],
 "key": "b2_1",
 "now_ms": 1765760400000,
+"point_id": "pt_00035",
 "proposition": "claim about b2_1",
 "supporting": [
 "mem_ep_00023",
@@ -4459,7 +4614,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_37"
+"claim_ref": "msg_37",
+"point_id": "pt_00036"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4486,7 +4642,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_38"
+"claim_ref": "msg_38",
+"point_id": "pt_00037"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4513,7 +4670,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_39"
+"claim_ref": "msg_39",
+"point_id": "pt_00038"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4536,7 +4694,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00039"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -4557,7 +4716,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00040"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4578,7 +4738,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00041"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4599,7 +4760,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00042"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4620,7 +4782,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00043"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -4664,7 +4827,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00044"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -4708,7 +4872,8 @@
 "kind": "interrupted",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00045"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -4789,7 +4954,8 @@
 "r2_11",
 "new2_3"
 ]
-]
+],
+"point_id": "pt_00046"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -4807,7 +4973,8 @@
 "inputs": {
 "confidence": 0.311,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00047"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4825,7 +4992,8 @@
 "inputs": {
 "confidence": 0.473,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00048"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -4843,7 +5011,8 @@
 "inputs": {
 "confidence": 0.945,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00049"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4861,7 +5030,8 @@
 "inputs": {
 "confidence": 0.264,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00050"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -4884,6 +5054,7 @@
 "contradicting": [],
 "key": "b3_0",
 "now_ms": 1765846800000,
+"point_id": "pt_00051",
 "proposition": "claim about b3_0",
 "supporting": [
 "mem_ep_00026",
@@ -4913,6 +5084,7 @@
 "contradicting": [],
 "key": "b3_1",
 "now_ms": 1765846800000,
+"point_id": "pt_00052",
 "proposition": "claim about b3_1",
 "supporting": [
 "mem_ep_00030",
@@ -4945,7 +5117,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_54"
+"claim_ref": "msg_54",
+"point_id": "pt_00053"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -4972,7 +5145,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_55"
+"claim_ref": "msg_55",
+"point_id": "pt_00054"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -5002,7 +5176,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_56"
+"claim_ref": "msg_56",
+"point_id": "pt_00055"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -5023,7 +5198,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00056"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -5044,7 +5220,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00057"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -5065,7 +5242,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00058"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -5086,7 +5264,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00059"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -5107,7 +5286,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00060"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -5157,7 +5337,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00061"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -5201,7 +5382,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00062"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -5282,7 +5464,8 @@
 "r3_11",
 "new3_5"
 ]
-]
+],
+"point_id": "pt_00063"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -5300,7 +5483,8 @@
 "inputs": {
 "confidence": 0.916,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00064"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5318,7 +5502,8 @@
 "inputs": {
 "confidence": 0.37,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00065"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5336,7 +5521,8 @@
 "inputs": {
 "confidence": 0.668,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00066"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5354,7 +5540,8 @@
 "inputs": {
 "confidence": 0.56,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00067"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5377,6 +5564,7 @@
 "contradicting": [],
 "key": "b4_0",
 "now_ms": 1765933200000,
+"point_id": "pt_00068",
 "proposition": "claim about b4_0",
 "supporting": [
 "mem_ep_00033",
@@ -5404,6 +5592,7 @@
 "contradicting": [],
 "key": "b4_1",
 "now_ms": 1765933200000,
+"point_id": "pt_00069",
 "proposition": "claim about b4_1",
 "supporting": [
 "mem_ep_00035",
@@ -5438,7 +5627,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_71"
+"claim_ref": "msg_71",
+"point_id": "pt_00070"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -5465,7 +5655,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_72"
+"claim_ref": "msg_72",
+"point_id": "pt_00071"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -5495,7 +5686,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_73"
+"claim_ref": "msg_73",
+"point_id": "pt_00072"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -5516,7 +5708,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00073"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -5537,7 +5730,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00074"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -5558,7 +5752,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00075"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -5581,7 +5776,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00076"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -5602,7 +5798,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00077"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -5646,7 +5843,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00078"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -5690,7 +5888,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00079"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -5771,7 +5970,8 @@
 "r4_11",
 "core7"
 ]
-]
+],
+"point_id": "pt_00080"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -5789,7 +5989,8 @@
 "inputs": {
 "confidence": 0.826,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00081"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -5807,7 +6008,8 @@
 "inputs": {
 "confidence": 0.873,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00082"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5825,7 +6027,8 @@
 "inputs": {
 "confidence": 0.588,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00083"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5843,7 +6046,8 @@
 "inputs": {
 "confidence": 0.298,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00084"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -5866,6 +6070,7 @@
 "contradicting": [],
 "key": "b5_0",
 "now_ms": 1766019600000,
+"point_id": "pt_00085",
 "proposition": "claim about b5_0",
 "supporting": [
 "mem_ep_00037",
@@ -5896,6 +6101,7 @@
 "contradicting": [],
 "key": "b5_1",
 "now_ms": 1766019600000,
+"point_id": "pt_00086",
 "proposition": "claim about b5_1",
 "supporting": [
 "mem_ep_00042",
@@ -5927,7 +6133,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_88"
+"claim_ref": "msg_88",
+"point_id": "pt_00087"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -5957,7 +6164,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_89"
+"claim_ref": "msg_89",
+"point_id": "pt_00088"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -5987,7 +6195,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_90"
+"claim_ref": "msg_90",
+"point_id": "pt_00089"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -6008,7 +6217,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00090"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -6029,7 +6239,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00091"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -6052,7 +6263,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00092"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -6075,7 +6287,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00093"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -6096,7 +6309,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00094"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -6140,7 +6354,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00095"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -6184,7 +6399,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00096"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -6265,7 +6481,8 @@
 "r5_11",
 "new5_2"
 ]
-]
+],
+"point_id": "pt_00097"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -6283,7 +6500,8 @@
 "inputs": {
 "confidence": 0.254,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00098"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -6301,7 +6519,8 @@
 "inputs": {
 "confidence": 0.702,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00099"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -6319,7 +6538,8 @@
 "inputs": {
 "confidence": 0.316,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00100"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -6337,7 +6557,8 @@
 "inputs": {
 "confidence": 0.307,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00101"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -6360,6 +6581,7 @@
 "contradicting": [],
 "key": "b6_0",
 "now_ms": 1766106000000,
+"point_id": "pt_00102",
 "proposition": "claim about b6_0",
 "supporting": [
 "mem_ep_00044",
@@ -6388,6 +6610,7 @@
 "contradicting": [],
 "key": "b6_1",
 "now_ms": 1766106000000,
+"point_id": "pt_00103",
 "proposition": "claim about b6_1",
 "supporting": [
 "mem_ep_00047",
@@ -6422,7 +6645,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_105"
+"claim_ref": "msg_105",
+"point_id": "pt_00104"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -6449,7 +6673,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_106"
+"claim_ref": "msg_106",
+"point_id": "pt_00105"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -6479,7 +6704,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_107"
+"claim_ref": "msg_107",
+"point_id": "pt_00106"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -6502,7 +6728,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00107"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -6525,7 +6752,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00108"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -6548,7 +6776,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00109"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -6569,7 +6798,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00110"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -6590,7 +6820,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00111"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -6640,7 +6871,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00112"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -6690,7 +6922,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00113"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -6772,7 +7005,8 @@
 "r6_11",
 "core6"
 ]
-]
+],
+"point_id": "pt_00114"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -6790,7 +7024,8 @@
 "inputs": {
 "confidence": 0.267,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00115"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -6808,7 +7043,8 @@
 "inputs": {
 "confidence": 0.519,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00116"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -6826,7 +7062,8 @@
 "inputs": {
 "confidence": 0.676,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00117"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -6844,7 +7081,8 @@
 "inputs": {
 "confidence": 0.842,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00118"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -6882,6 +7120,7 @@
 "contradicting": [],
 "key": "b0_0",
 "now_ms": 1765587600000,
+"point_id": "pt_00000",
 "proposition": "claim about b0_0",
 "supporting": [
 "mem_ep_00001",
@@ -6911,6 +7150,7 @@
 "contradicting": [],
 "key": "b0_1",
 "now_ms": 1765587600000,
+"point_id": "pt_00001",
 "proposition": "claim about b0_1",
 "supporting": [
 "mem_ep_00005",
@@ -6948,7 +7188,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_3"
+"claim_ref": "msg_3",
+"point_id": "pt_00002"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -6975,7 +7216,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_4"
+"claim_ref": "msg_4",
+"point_id": "pt_00003"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -7005,7 +7247,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_5"
+"claim_ref": "msg_5",
+"point_id": "pt_00004"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -7026,7 +7269,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00005"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -7049,7 +7293,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00006"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -7072,7 +7317,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00007"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -7093,7 +7339,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00008"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -7114,7 +7361,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00009"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -7133,7 +7381,8 @@
 },
 "inputs": {
 "interactive_waiting": false,
-"items": []
+"items": [],
+"point_id": "pt_00010"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -7159,7 +7408,8 @@
 "kind": "new",
 "value": 0.55
 }
-]
+],
+"point_id": "pt_00011"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -7240,7 +7490,8 @@
 "r0_11",
 "new0_3"
 ]
-]
+],
+"point_id": "pt_00012"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -7258,7 +7509,8 @@
 "inputs": {
 "confidence": 0.572,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00013"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7276,7 +7528,8 @@
 "inputs": {
 "confidence": 0.549,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00014"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7294,7 +7547,8 @@
 "inputs": {
 "confidence": 0.386,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00015"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -7312,7 +7566,8 @@
 "inputs": {
 "confidence": 0.261,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00016"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7335,6 +7590,7 @@
 "contradicting": [],
 "key": "b1_0",
 "now_ms": 1765674000000,
+"point_id": "pt_00017",
 "proposition": "claim about b1_0",
 "supporting": [
 "mem_ep_00010",
@@ -7364,6 +7620,7 @@
 "contradicting": [],
 "key": "b1_1",
 "now_ms": 1765674000000,
+"point_id": "pt_00018",
 "proposition": "claim about b1_1",
 "supporting": [
 "mem_ep_00014",
@@ -7394,7 +7651,8 @@
 "evidence": [],
 "key": "b"
 },
-"claim_ref": "msg_20"
+"claim_ref": "msg_20",
+"point_id": "pt_00019"
 },
 "pathway": "challenge",
 "reason": "no evidence for its own belief",
@@ -7421,7 +7679,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_21"
+"claim_ref": "msg_21",
+"point_id": "pt_00020"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -7448,7 +7707,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_22"
+"claim_ref": "msg_22",
+"point_id": "pt_00021"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -7469,7 +7729,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00022"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -7490,7 +7751,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00023"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -7511,7 +7773,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00024"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -7532,7 +7795,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00025"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -7555,7 +7819,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00026"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -7587,7 +7852,8 @@
 "kind": "new",
 "value": 0.58
 }
-]
+],
+"point_id": "pt_00027"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -7625,7 +7891,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00028"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -7706,7 +7973,8 @@
 "r1_11",
 "new1_1"
 ]
-]
+],
+"point_id": "pt_00029"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -7724,7 +7992,8 @@
 "inputs": {
 "confidence": 0.498,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00030"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7742,7 +8011,8 @@
 "inputs": {
 "confidence": 0.325,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00031"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7760,7 +8030,8 @@
 "inputs": {
 "confidence": 0.303,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00032"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7778,7 +8049,8 @@
 "inputs": {
 "confidence": 0.73,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00033"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -7801,6 +8073,7 @@
 "contradicting": [],
 "key": "b2_0",
 "now_ms": 1765760400000,
+"point_id": "pt_00034",
 "proposition": "claim about b2_0",
 "supporting": [
 "mem_ep_00018",
@@ -7831,6 +8104,7 @@
 "contradicting": [],
 "key": "b2_1",
 "now_ms": 1765760400000,
+"point_id": "pt_00035",
 "proposition": "claim about b2_1",
 "supporting": [
 "mem_ep_00023",
@@ -7863,7 +8137,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_37"
+"claim_ref": "msg_37",
+"point_id": "pt_00036"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -7890,7 +8165,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_38"
+"claim_ref": "msg_38",
+"point_id": "pt_00037"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -7920,7 +8196,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_39"
+"claim_ref": "msg_39",
+"point_id": "pt_00038"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -7943,7 +8220,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00039"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -7964,7 +8242,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00040"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -7985,7 +8264,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00041"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8006,7 +8286,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00042"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8027,7 +8308,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00043"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8071,7 +8353,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00044"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -8115,7 +8398,8 @@
 "kind": "interrupted",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00045"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -8198,7 +8482,8 @@
 "r2_11",
 "new2_3"
 ]
-]
+],
+"point_id": "pt_00046"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -8216,7 +8501,8 @@
 "inputs": {
 "confidence": 0.311,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00047"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8234,7 +8520,8 @@
 "inputs": {
 "confidence": 0.473,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00048"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -8252,7 +8539,8 @@
 "inputs": {
 "confidence": 0.945,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00049"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8270,7 +8558,8 @@
 "inputs": {
 "confidence": 0.264,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00050"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8293,6 +8582,7 @@
 "contradicting": [],
 "key": "b3_0",
 "now_ms": 1765846800000,
+"point_id": "pt_00051",
 "proposition": "claim about b3_0",
 "supporting": [
 "mem_ep_00026",
@@ -8322,6 +8612,7 @@
 "contradicting": [],
 "key": "b3_1",
 "now_ms": 1765846800000,
+"point_id": "pt_00052",
 "proposition": "claim about b3_1",
 "supporting": [
 "mem_ep_00030",
@@ -8354,7 +8645,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_54"
+"claim_ref": "msg_54",
+"point_id": "pt_00053"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -8381,7 +8673,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_55"
+"claim_ref": "msg_55",
+"point_id": "pt_00054"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -8411,7 +8704,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_56"
+"claim_ref": "msg_56",
+"point_id": "pt_00055"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -8432,7 +8726,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00056"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8453,7 +8748,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00057"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -8474,7 +8770,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00058"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -8495,7 +8792,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00059"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -8516,7 +8814,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00060"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8566,7 +8865,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00061"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -8610,7 +8910,8 @@
 "kind": "new",
 "value": 0.68
 }
-]
+],
+"point_id": "pt_00062"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -8695,7 +8996,8 @@
 "r3_11",
 "new3_5"
 ]
-]
+],
+"point_id": "pt_00063"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -8713,7 +9015,8 @@
 "inputs": {
 "confidence": 0.916,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00064"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8731,7 +9034,8 @@
 "inputs": {
 "confidence": 0.37,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00065"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8749,7 +9053,8 @@
 "inputs": {
 "confidence": 0.668,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00066"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8767,7 +9072,8 @@
 "inputs": {
 "confidence": 0.56,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00067"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -8790,6 +9096,7 @@
 "contradicting": [],
 "key": "b4_0",
 "now_ms": 1765933200000,
+"point_id": "pt_00068",
 "proposition": "claim about b4_0",
 "supporting": [
 "mem_ep_00033",
@@ -8817,6 +9124,7 @@
 "contradicting": [],
 "key": "b4_1",
 "now_ms": 1765933200000,
+"point_id": "pt_00069",
 "proposition": "claim about b4_1",
 "supporting": [
 "mem_ep_00035",
@@ -8851,7 +9159,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_71"
+"claim_ref": "msg_71",
+"point_id": "pt_00070"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -8881,7 +9190,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_72"
+"claim_ref": "msg_72",
+"point_id": "pt_00071"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -8911,7 +9221,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_73"
+"claim_ref": "msg_73",
+"point_id": "pt_00072"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -8932,7 +9243,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00073"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8953,7 +9265,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00074"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -8974,7 +9287,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00075"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -8997,7 +9311,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00076"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9018,7 +9333,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00077"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -9062,7 +9378,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00078"
 },
 "pathway": "agenda",
 "reason": "yields: someone is waiting",
@@ -9106,7 +9423,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00079"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -9192,7 +9510,8 @@
 "r4_11",
 "core7"
 ]
-]
+],
+"point_id": "pt_00080"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -9210,7 +9529,8 @@
 "inputs": {
 "confidence": 0.826,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00081"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -9228,7 +9548,8 @@
 "inputs": {
 "confidence": 0.873,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00082"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9246,7 +9567,8 @@
 "inputs": {
 "confidence": 0.588,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00083"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9264,7 +9586,8 @@
 "inputs": {
 "confidence": 0.298,
 "grounded": true,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00084"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9287,6 +9610,7 @@
 "contradicting": [],
 "key": "b5_0",
 "now_ms": 1766019600000,
+"point_id": "pt_00085",
 "proposition": "claim about b5_0",
 "supporting": [
 "mem_ep_00037",
@@ -9317,6 +9641,7 @@
 "contradicting": [],
 "key": "b5_1",
 "now_ms": 1766019600000,
+"point_id": "pt_00086",
 "proposition": "claim about b5_1",
 "supporting": [
 "mem_ep_00042",
@@ -9348,7 +9673,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_88"
+"claim_ref": "msg_88",
+"point_id": "pt_00087"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -9378,7 +9704,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_89"
+"claim_ref": "msg_89",
+"point_id": "pt_00088"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -9408,7 +9735,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_90"
+"claim_ref": "msg_90",
+"point_id": "pt_00089"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -9429,7 +9757,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00090"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -9450,7 +9779,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00091"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -9473,7 +9803,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00092"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9496,7 +9827,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00093"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9517,7 +9849,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00094"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -9561,7 +9894,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00095"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -9605,7 +9939,8 @@
 "kind": "new",
 "value": 0.69
 }
-]
+],
+"point_id": "pt_00096"
 },
 "pathway": "agenda",
 "reason": "waits",
@@ -9692,7 +10027,8 @@
 "r5_11",
 "new5_2"
 ]
-]
+],
+"point_id": "pt_00097"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -9710,7 +10046,8 @@
 "inputs": {
 "confidence": 0.254,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00098"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9728,7 +10065,8 @@
 "inputs": {
 "confidence": 0.702,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00099"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9746,7 +10084,8 @@
 "inputs": {
 "confidence": 0.316,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00100"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9764,7 +10103,8 @@
 "inputs": {
 "confidence": 0.307,
 "grounded": false,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00101"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -9787,6 +10127,7 @@
 "contradicting": [],
 "key": "b6_0",
 "now_ms": 1766106000000,
+"point_id": "pt_00102",
 "proposition": "claim about b6_0",
 "supporting": [
 "mem_ep_00044",
@@ -9815,6 +10156,7 @@
 "contradicting": [],
 "key": "b6_1",
 "now_ms": 1766106000000,
+"point_id": "pt_00103",
 "proposition": "claim about b6_1",
 "supporting": [
 "mem_ep_00047",
@@ -9849,7 +10191,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_105"
+"claim_ref": "msg_105",
+"point_id": "pt_00104"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -9876,7 +10219,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_106"
+"claim_ref": "msg_106",
+"point_id": "pt_00105"
 },
 "pathway": "challenge",
 "reason": "lets it pass",
@@ -9906,7 +10250,8 @@
 ],
 "key": "b"
 },
-"claim_ref": "msg_107"
+"claim_ref": "msg_107",
+"point_id": "pt_00106"
 },
 "pathway": "challenge",
 "reason": "confident enough to disagree",
@@ -9929,7 +10274,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00107"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9952,7 +10298,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00108"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9975,7 +10322,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00109"
 },
 "pathway": "revision",
 "reason": "new evidence",
@@ -9996,7 +10344,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00110"
 },
 "pathway": "revision",
 "reason": "social pressure",
@@ -10017,7 +10366,8 @@
 "opinion": {
 "confidence": 0.6,
 "key": "o"
-}
+},
+"point_id": "pt_00111"
 },
 "pathway": "revision",
 "reason": "keeps its view",
@@ -10067,7 +10417,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00112"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -10117,7 +10468,8 @@
 "kind": "new",
 "value": 0.61
 }
-]
+],
+"point_id": "pt_00113"
 },
 "pathway": "agenda",
 "reason": "chose by drive and value",
@@ -10205,7 +10557,8 @@
 "r6_11",
 "core6"
 ]
-]
+],
+"point_id": "pt_00114"
 },
 "pathway": "reading",
 "reason": "fixed budget",
@@ -10223,7 +10576,8 @@
 "inputs": {
 "confidence": 0.267,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00115"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -10241,7 +10595,8 @@
 "inputs": {
 "confidence": 0.519,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00116"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",
@@ -10259,7 +10614,8 @@
 "inputs": {
 "confidence": 0.676,
 "grounded": true,
-"memory_claim": false
+"memory_claim": false,
+"point_id": "pt_00117"
 },
 "pathway": "verification",
 "reason": "confidence and caution",
@@ -10277,7 +10633,8 @@
 "inputs": {
 "confidence": 0.842,
 "grounded": false,
-"memory_claim": true
+"memory_claim": true,
+"point_id": "pt_00118"
 },
 "pathway": "verification",
 "reason": "ungrounded memory claim",

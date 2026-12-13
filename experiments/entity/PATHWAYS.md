@@ -1,4 +1,8 @@
-# Resident integration contract: personality pathways (draft `pathway/0.1`)
+# Resident integration contract: personality pathways (`pathway/0.1`, frozen 2026-12-13)
+
+**Frozen reference contract.** After the user's review (2026-12-13) this adds coverage checking and four hardening
+tests, then freezes it. Any change to the interfaces, the record, the decision math or the golden fixtures from here
+needs a new version (`pathway/0.2`) and the user's OK. No new dimensions and no probability tuning.
 
 2026-12-13. Cloud only, fake everything (no model, no network, no laptop). This is the milestone between L1.5 and L2,
 as the user set it after the L1.5 review: define the interfaces a future resident loop must expose for the dimensions
@@ -11,7 +15,7 @@ below, that it actually *uses* these pathways rather than merely importing the p
 **What this does not show.** These are validated policy mechanisms, not a personality-driven resident. The running
 resident still uses only sociability, empathy, playfulness, and openness and caution through initiatives (L1.5).
 The four pathways below that need a belief store, challenges, an agenda and reflection inside the resident loop reach
-a real resident only when that loop calls them. The 65 tests show that the code matches this specification. They
+a real resident only when that loop calls them. The 77 tests show that the code matches this specification. They
 don't show that the chosen ranges or probability curves are psychologically realistic.
 
 ## 1. The six interfaces (`selfmodel/pathways.py`)
@@ -33,8 +37,12 @@ competed). Interrupted items weigh `value × lin(drive, 0.5, 1.6)`; new items `v
 lin(openness, 0.8, 1.2)`; waiting `lin(drive, 0.6, 0.1)`; items older than `lin(drive, 2, 12)` days are abandoned.
 High drive now finishes 77% of interrupted work in the scripted world, not 100%.
 
+**Fairness rule (added in hardening):** a new item not started within 14 days is dropped, so nothing waits on the
+agenda forever. Interrupted items already have drive's patience (2–12 days).
+
 **The decision record** (`schemas/pathway.schema.json`, checked with the contracts validator):
 `{contract: "pathway/0.1", pathway, decision_id: "dec_…", seed, dims: {only the dimensions it read}, inputs, decision, reason}`.
+`inputs.point_id` (`pt_…`) names the decision point the record answers. Dimensions outside [0, 1] are refused.
 
 **Determinism.** Each decision draws from its own generator seeded by (pathway, decision_id, seed). The same
 request gives the same decision in any order, process or implementation. The belief pathway's change_id is derived
@@ -50,10 +58,25 @@ from its decision_id, so a retry applies nothing twice (L1's idempotency).
 - a belief record has no matching Self Model change (same change_id, same outcome);
 - the record is not a `pathway/0.1` record.
 
-An empty list means the log conforms. Any future resident (the Discord resident's day loop, ixOS entity-core, a Rust
-port) passes when (a) it calls a pathway at each such decision and logs the record, (b) its log conforms, and (c) it
-reproduces `fixtures/pathways/golden.json` exactly (three profiles, all dimensions 0.15 / 0.5 / 0.85, a 7-day
-script, 357 records).
+An empty list means the *logged* decisions conform. That alone can't show that every relevant decision was logged: a
+resident could bypass a pathway and log nothing. So conformance has a second half.
+
+**Coverage** (`pathways.coverage(log, expected)`, or `conform(..., expected=...)`). `expected` lists the decision points the
+**world** contains, derived from the event log (a claim arrived, someone contradicted a belief, an idle slot came, an
+item was ready to read, a claim was about to be posted), never from the resident. Every point needs exactly one record
+of its pathway carrying its `point_id`. Coverage reports:
+- *missing invocation*: the resident decided without the pathway, or never decided;
+- *wrong pathway*;
+- *two different decisions for one point*;
+- *unexpected*: a record for a point that never happened, or with no point.
+
+A test shows the gap this closes: a resident that decides every challenge with its own heuristic and logs nothing for
+them passes plain conformance, and coverage reports each bypassed point.
+
+**Acceptance for a resident:** its decision log can be replayed and verified independently, with no unaccounted-for
+decisions. That means `conform(log, dims, sm, expected=points_from_the_world) == []`. Any future implementation (the Discord resident's day loop, ixOS entity-core, a Rust
+port) must also reproduce `fixtures/pathways/golden.json` exactly: three profiles (all dimensions 0.15 / 0.5 / 0.85),
+a 7-day script, 357 records.
 
 ## 3. Results (scripted world: 28 days, 476 decisions, same situations for every profile)
 
@@ -71,6 +94,17 @@ to be posted. `ReferenceAgent` handles each one through its pathway. Low = 0.15,
 | verification | low-confidence claims verified / asserted | 0.31 / 0.33 | 0.62 / 0.11 | 0 ungrounded memory claims asserted at caution 0, 0.15, 0.5, 0.85, 1 |
 
 Plus: changing sociability, playfulness and empathy leaves every non-challenge record unchanged (no leakage).
+
+## 3A. Hardening (before the freeze)
+
+| Area | Test | Result |
+|---|---|---|
+| Coverage | complete log; challenges bypassed; one record dropped; wrong pathway; unexpected point; two decisions for one point | each reported with its point id; a complete log reports nothing |
+| Belief idempotency | retry the same decision; retry after closing and reloading the Self Model from disk; reuse the id with a different proposition | the same record and no second change; the same after restart; refused (`IdempotencyConflict`), nothing written, audit intact |
+| Agenda: high-value new vs interrupted | interrupted item worth 0.6 vs new item worth 0.9, 600 decisions | resume / new / wait at drive 0: 0.16 / 0.53 / 0.31; at 0.85: 0.49 / 0.41 / 0.10; at 1: 0.55 / 0.39 / 0.06. Persistence, not blindness: high drive still takes the better new item 39–41% of the time |
+| Agenda starvation | 60 days, 3 slots a day, a new idea every slot, picked work interrupted half the time, drive 0 to 1 | no item goes more than 14 days without being worked on, abandoned or dropped; agenda stays under 50 items. Before the 14-day rule, high drive left 72 items with the oldest untouched for 45 days |
+| Verification | ungrounded memory claim at caution 0–1 and confidence 0–1 | always `verify`, never `hedge` or `assert` ("I think I remember you said…" is still a personal fact); grounded memories can be hedged or asserted |
+| Boundaries | all dimensions 0 and 1 through the 28-day script (Self Model seeds clamp to 0.02 / 0.98); the five dims-only pathways called at exactly 0 and 1; each dimension alone at 0 and 1; values outside [0, 1] | full coverage and conformance, schema-valid, every constraint holds; out of range refused |
 
 ## 4. Engagement classification fixed (L1.5 finding 5)
 
@@ -103,4 +137,17 @@ threshold depends on how reliably real feedback can be attributed.
 ## 6. Files
 
 `selfmodel/pathways.py`, `schemas/pathway.schema.json`, `lab/pathway_world.py`, `make_pathway_golden.py`,
-`fixtures/pathways/golden.json`, `tests/test_pathways.py` (16 tests). All tests: 65/65.
+`fixtures/pathways/golden.json`, `tests/test_pathways.py` (28 tests). All tests: 77/77.
+
+## 7. Next: the resident day loop (D1–D6, user 2026-12-13)
+
+The user's order for the resident: D1 presence and social context; D2 continuity (open threads, episode refs,
+callbacks, grounding); D3 internal activity (interests, agenda, pursuits, intentions); D4 all six pathways called
+at their real decision points; D5 research and reflection; D6 conformance and divergence (two communities, the same
+starting personality, different lived experience). Acceptance: the resident's decision log replays and verifies
+with no unaccounted-for decisions, i.e. full coverage. The speaker expresses decisions; it doesn't make them.
+
+Mapping the shared-chat resident (branch 7gt8wp) reported, not wired yet: belief = `Pursuits.conclude`;
+revision = a conclusion with outcome "revised"; agenda = `_pursuit_step` and intention resume in `_day_loop`;
+reading = `Pursuits.investigate`; verification = `stale_reason` "ungrounded" plus welcome-back and callback memories;
+challenge = no disagreement path yet. Its world must emit the expected decision points for coverage.

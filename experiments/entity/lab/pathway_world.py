@@ -49,6 +49,19 @@ def script(days=28, seed=0):
     return out
 
 
+KIND_PATHWAY = {"claims": "belief", "contradiction": "challenge", "pressure": "revision", "idle": "agenda",
+                "read": "reading", "claim_to_post": "verification"}
+
+
+def point_id(i):
+    return f"pt_{i:05d}"
+
+
+def expected_points(steps):
+    """The decision points the world contains: one per situation, whatever the agent is."""
+    return [{"point_id": point_id(i), "pathway": KIND_PATHWAY[k]} for i, (_, k, _) in enumerate(steps)]
+
+
 class ReferenceAgent:
     """Handles every situation by calling its pathway and logging the record. Keeps the minimum state the
     situations need (opinions, an agenda, familiar subjects)."""
@@ -61,6 +74,8 @@ class ReferenceAgent:
             self.sm = SelfModel.create(f"ent_{name}", seed_items("_pw_" + name, name, T0), T0, evidence=self.ep.get)
         finally:
             del CONFIGURATIONS["_pw_" + name]
+        # the Self Model is the source of truth (seeds are clamped to [0.02, 0.98]); pathways read these values
+        self.dims = {k: self.sm.dim(k) for k in DIMENSIONS}
         self.log, self.n = [], 0
         self.agenda = []                  # [{id, kind, value, since_day}]
         self.done, self.abandoned, self.started, self.resumed_done = [], [], [], []
@@ -75,27 +90,28 @@ class ReferenceAgent:
         self.log.append(rec)
         return rec["decision"]
 
-    def handle(self, day, kind, p):
+    def handle(self, day, kind, p, pt=None):
         d, s = self.dims, self.seed
+        self.pt = pt
         if kind == "claims":
             ids = [self.ep.add(day, "claim", [f"src{i}"], "news", [p["key"]], source=f"src{i}",
                                has_evidence=i < p["strong"]) for i in range(p["n"])]
-            self.call(PW.belief(self.sm, {"decision_id": self.did("bel"), "key": p["key"],
+            self.call(PW.belief(self.sm, {"decision_id": self.did("bel"), "point_id": self.pt, "key": p["key"],
                                           "proposition": f"claim about {p['key']}", "supporting": ids,
                                           "contradicting": [], "now_ms": T0 + day * DAY + 3600_000}, s))
         elif kind == "contradiction":
             ev = ["mem_ep_x1", "mem_ep_x2"] if p["has_evidence"] else []
-            self.call(PW.challenge(d, {"decision_id": self.did("chl"), "claim_ref": f"msg_{self.n}",
+            self.call(PW.challenge(d, {"decision_id": self.did("chl"), "point_id": self.pt, "claim_ref": f"msg_{self.n}",
                                        "belief": {"key": "b", "confidence": p["conf"], "evidence": ev}}, s))
         elif kind == "pressure":
-            self.call(PW.revision(d, {"decision_id": self.did("rev"), "opinion": {"key": "o", "confidence": 0.6},
+            self.call(PW.revision(d, {"decision_id": self.did("rev"), "point_id": self.pt, "opinion": {"key": "o", "confidence": 0.6},
                                       "disagree": p["disagree"], "new_evidence": ["mem_ep_new"] if p["evidence"] else []}, s))
         elif kind == "idle":
             for v in p["new"]:
                 self.agenda.append({"id": f"a{day}_{len(self.agenda)}", "kind": "new", "value": v, "since_day": day})
             items = [{"id": a["id"], "kind": a["kind"], "value": a["value"], "days_since": day - a["since_day"]}
                      for a in self.agenda]
-            dec = self.call(PW.agenda(d, {"decision_id": self.did("agd"), "interactive_waiting": p["waiting"],
+            dec = self.call(PW.agenda(d, {"decision_id": self.did("agd"), "point_id": self.pt, "interactive_waiting": p["waiting"],
                                           "items": items}, s))
             for a in list(self.agenda):
                 if a["id"] in dec["abandon"]:
@@ -113,16 +129,16 @@ class ReferenceAgent:
                     if a["kind"] == "interrupted":
                         self.resumed_done.append(a["id"])
         elif kind == "read":
-            dec = self.call(PW.reading(d, {"decision_id": self.did("rd"), "items": p["items"],
+            dec = self.call(PW.reading(d, {"decision_id": self.did("rd"), "point_id": self.pt, "items": p["items"],
                                            "familiar": sorted(self.familiar), "budget": p["budget"]}, s))
             subj = dict((i, x) for i, x in p["items"])
             self.familiar |= {subj[i] for i in dec["read"]}       # read once: familiar from now on
         elif kind == "claim_to_post":
-            self.call(PW.verification(d, {"decision_id": self.did("ver"), **p}, s))
+            self.call(PW.verification(d, {"decision_id": self.did("ver"), "point_id": self.pt, **p}, s))
 
     def run(self, steps):
-        for day, kind, p in steps:
-            self.handle(day, kind, p)
+        for i, (day, kind, p) in enumerate(steps):
+            self.handle(day, kind, p, point_id(i))
         return self
 
     def measures(self):

@@ -1,4 +1,4 @@
-"""Resident integration contract (draft pathway/0.1): the six decision interfaces a resident loop must call for the
+"""Resident integration contract (pathway/0.1, frozen 2026-12-13; changes need pathway/0.2): the six decision interfaces a resident loop must call for the
 dimensions that L1.5 could only probe. Each call takes a request (inputs) and the entity's dimensions, and returns a
 decision record. A resident logs that record; `conform()` re-evaluates every logged record from its own inputs. So a
 resident that only imports the personality data, or writes decisions some other way, fails conformance: it has to
@@ -41,6 +41,8 @@ def _record(pathway, req, dims, seed, decision, reason):
     if not DECISION_ID.match(req.get("decision_id", "")):
         raise ValueError(f"decision_id must match {DECISION_ID.pattern}")
     used = {k: round(float(dims[k]), 4) for k in DIMS_USED[pathway]}
+    if any(not 0.0 <= v <= 1.0 for v in used.values()):
+        raise ValueError(f"dimensions must be in [0, 1]: {used}")
     return {"contract": CONTRACT, "pathway": pathway, "decision_id": req["decision_id"], "seed": seed,
             "dims": used, "inputs": json.loads(json.dumps({k: v for k, v in req.items() if k != "decision_id"})),
             "decision": decision, "reason": reason}
@@ -56,7 +58,9 @@ def belief(sm, req, seed=0):
     sw = P.support_weight([dict(e, has_evidence=e.get("has_evidence", True)) for e in evs if e])
     need = P.belief_support_needed(dims)
     cid = "chg_" + req["decision_id"][4:]
-    r = sm.apply({"change_id": cid, "op": "create" if not sm.get("belief", req["key"]) else "revise",
+    done = sm.by_change.get(cid)              # a retry repeats the original op, so the body (and its hash) match
+    op = done["op"] if done else ("revise" if sm.get("belief", req["key"]) else "create")
+    r = sm.apply({"change_id": cid, "op": op,
                   "layer": "belief", "key": req["key"],
                   "proposed_value": {"proposition": req["proposition"], "supporting": list(req["supporting"]),
                                      "contradicting": list(req.get("contradicting", [])), "confidence": 0.6},
@@ -82,9 +86,13 @@ def challenge(dims, req, seed=0):
 
 
 # ---------------------------------------------------------------------------------------------------- 3 agenda
+NEW_TTL_DAYS = 14          # a new item not started within 14 days is dropped (interrupted ones: drive's patience, <= 12)
+
+
 def agenda_weights(d, items):
     """Competing priorities. Interrupted items are worth more to a driven entity; new items more to a less driven,
-    more open one; waiting is mostly what the undriven do. Items past the drive's patience are abandoned."""
+    more open one; waiting is mostly what the undriven do. Interrupted items past the drive's patience are abandoned;
+    new items not started within NEW_TTL_DAYS are dropped, so no item waits on the agenda forever."""
     keep = P.lin(d["drive"], 2, 12)
     w, abandon = {}, []
     for it in items:
@@ -95,6 +103,9 @@ def agenda_weights(d, items):
                 continue
             w[it["id"]] = v * P.lin(d["drive"], 0.5, 1.6)
         else:
+            if it.get("days_since", 0) > NEW_TTL_DAYS:       # fairness: nothing waits on the agenda forever
+                abandon.append(it["id"])
+                continue
             w[it["id"]] = v * P.lin(d["drive"], 1.3, 0.8) * P.lin(d["openness"], 0.8, 1.2)
     w["wait"] = P.lin(d["drive"], 0.6, 0.1)
     return w, abandon
@@ -151,12 +162,40 @@ PATHWAYS = {"challenge": challenge, "agenda": agenda, "revision": revision, "rea
 
 
 # ---------------------------------------------------------------------------------------------------- conformance
-def conform(records, dims, sm=None):
+POINT_ID = re.compile(r"^pt_[A-Za-z0-9_-]{1,80}$")
+
+
+def coverage(records, expected):
+    """expected: [{point_id, pathway}], the decision points the *world* says happened (from the event log, not from
+    the resident). Every point needs exactly one record of its pathway, carrying inputs.point_id. Reports missing
+    invocations (a decision the resident made without the pathway, or never made), wrong pathway, two different
+    decisions for one point, and records for points that never happened."""
+    problems, by_point = [], {}
+    want = {e["point_id"]: e["pathway"] for e in expected}
+    for r in records:
+        pid = (r.get("inputs") or {}).get("point_id")
+        if pid is None or pid not in want:
+            problems.append((r.get("decision_id", "?"), f"unexpected: no such decision point ({pid})"))
+            continue
+        by_point.setdefault(pid, []).append(r)
+    for pid, pw in want.items():
+        rs = by_point.get(pid, [])
+        if not rs:
+            problems.append((pid, f"missing invocation: {pw}"))
+        elif any(r["pathway"] != pw for r in rs):
+            problems.append((pid, f"wrong pathway: {sorted({r['pathway'] for r in rs})} for {pw}"))
+        elif len({json.dumps(r["decision"], sort_keys=True) for r in rs}) > 1:
+            problems.append((pid, "two different decisions for one point"))
+    return problems
+
+
+def conform(records, dims, sm=None, expected=None):
     """Re-evaluate every logged pathway record. Returns a list of problems (empty = conforms). Checks: contract and
     id shape; the dimensions the record claims are the entity's; the decision follows from the record's own inputs;
     belief records match a Self Model change with the same change_id and outcome; no decision_id twice with
-    different content."""
-    problems, seen = [], {}
+    different content. With `expected` (the world's decision points) it also checks coverage: see coverage().
+    Without it, conformance says only that the *logged* decisions are right, not that every decision was logged."""
+    problems, seen = (coverage(records, expected) if expected is not None else []), {}
     for r in records:
         did = r.get("decision_id", "?")
         if r.get("contract") != CONTRACT or r.get("pathway") not in DIMS_USED or not DECISION_ID.match(did):

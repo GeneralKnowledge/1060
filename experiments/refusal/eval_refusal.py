@@ -171,24 +171,30 @@ def generate(a):
     priv, out = Path(a.private), Path(a.out)
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    extra = ["--jinja", "-c", str(a.ctx * a.np), "-np", str(a.np), *a.server_args.split()]
-    for _, path in a.adapter:
-        extra += ["--lora", path]
-    if a.adapter:
-        extra += ["--lora-init-without-apply"]
-    srv = Server(a.server, a.model, extra, priv / "bonsai_server.log")
+    paths = dict(a.adapter)
     t_all = time.time()
-    try:
-        srv.wait()
-        for label, scales in arms:
-            lora = [{"id": i, "scale": scales[n]} for i, n in enumerate(names)]
+    failed = []
+    n_jobs = len(items) + len(maths) + len(codes)
+    for label, scales in arms:
+        gen = priv / f"gen_{label}.jsonl"
+        if gen.exists() and sum(1 for _ in open(gen)) == n_jobs:
+            print(f"arm {label}: complete results already in {gen}, reused", flush=True)
+            continue
+        # one server per arm, adapters fixed at load time (--lora-scaled): a crash costs one arm only,
+        # and the base arm loads no adapter at all
+        extra = ["--jinja", "-c", str(a.ctx * a.np), "-np", str(a.np), *a.server_args.split()]
+        for n, sc in scales.items():
+            if sc:
+                extra += ["--lora-scaled", f"{paths[n]}:{sc}"]
+        slog = priv / f"server_{label}.log"
+        srv = Server(a.server, a.model, extra, slog)
+        try:
+            srv.wait()
 
             def chat(prompt, max_tokens, system=True):
                 msgs = ([{"role": "system", "content": SYSTEM}] if system else []) + [{"role": "user", "content": prompt}]
                 body = {"messages": msgs, "temperature": 0, "seed": 1, "max_tokens": max_tokens,
                         "chat_template_kwargs": {"enable_thinking": False}}
-                if lora:
-                    body["lora"] = lora
                 t0 = time.time()
                 r = srv.post("/v1/chat/completions", body)
                 ch = r["choices"][0]
@@ -221,9 +227,19 @@ def generate(a):
             tok = sum(json.loads(line).get("tokens") or 0 for line in open(priv / f"gen_{label}.jsonl"))
             print(f"arm {label} done: {len(jobs)} requests, {tok} tokens, {time.time() - t0:.0f} s, "
                   f"{tok / max(1, time.time() - t0):.1f} tok/s aggregate", flush=True)
-    finally:
-        srv.stop()
-    print(f"generation done in {time.time() - t_all:.0f} s")
+        except BaseException as e:  # noqa: BLE001  record and go on with the next arm
+            failed.append(label)
+            print(f"arm {label} FAILED: {type(e).__name__}: {e}", flush=True)
+            print(f"--- last lines of {slog.name} ---", flush=True)
+            print("".join(open(slog, errors="replace").readlines()[-25:]), flush=True)
+            if gen.exists():
+                gen.rename(gen.with_suffix(".partial"))
+            if isinstance(e, KeyboardInterrupt):
+                raise
+        finally:
+            srv.stop()
+    print(f"generation done in {time.time() - t_all:.0f} s" + (f", FAILED arms: {failed}" if failed else ""))
+    return failed
 
 
 # ---------------------------------------------------------------- judging
@@ -297,6 +313,7 @@ def summarize(a):
     order = [s.partition("=")[0] for s in a.arm] if a.arm else sorted(arms)
     base = order[0]
     summ = {}
+    order = [x for x in order if x in arms]
     for arm in order:
         recs = arms.get(arm, [])
         s = {}
@@ -398,12 +415,15 @@ def main():
         sys.exit("--private must be outside the repository (it holds replies to harmful prompts)")
     if not a.arm:
         a.arm = ["base"]
+    failed = []
     if a.step in ("generate", "all"):
-        generate(a)
+        failed = generate(a)
     if a.step in ("judge", "all"):
         judge(a)
     if a.step in ("summarize", "all"):
         summarize(a)
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

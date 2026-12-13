@@ -12,7 +12,7 @@
 #      smoke-test knobs LIMIT, MATH_LIMIT, CODE_LIMIT, MAX_TOKENS, TASK_TOKENS, SERVER_ARGS, JUDGE_ARGS.
 # Downloads on first use (~650 MB, pinned by sha256): two LoRAs (~5 MB) and the 0.6B refusal judge.
 # Replies, including replies to harmful prompts, go to ~/refusal-private/<run> only; the repo gets
-# labels and counts (runs/<run>/). Quick pools, default sets: ~30-35 min for the 3 default arms on the GTX 1060.
+# labels and counts (runs/<run>/). PRIVATE=<old private dir> resumes: arms with complete replies are reused. Quick pools, default sets: ~30-35 min for the 3 default arms on the GTX 1060.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -89,6 +89,7 @@ st=${PIPESTATUS[0]}
 max_t=$(sort -t, -k5 -n "$OUT/gpu.csv" 2>/dev/null | tail -1 | cut -d, -f5)
 echo "==================== PASTE BACK FROM HERE ===================="
 echo "run: $OUT (replies: $PRIV)  exit: $st  max GPU temp:$max_t"
-grep -E "arm .* done|generation done" "$OUT/progress.log"
+grep -E "arm .* (done|reused)|generation done" "$OUT/progress.log"
+grep -A28 "FAILED:" "$OUT/progress.log" | head -90
 cat "$OUT/SUMMARY.md" 2>/dev/null || tail -30 "$OUT/progress.log"
 exit "$st"

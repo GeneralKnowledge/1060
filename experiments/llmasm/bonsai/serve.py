@@ -660,7 +660,7 @@ class Engine:
             env["BONSAI_ND"] = str(self.args.nd)
         else:
             env.pop("BONSAI_MTP", None)
-        cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.ctx)]
+        cmd = [exe, self.args.model, os.path.join(HERE, getattr(self.args, "cubin", None) or "bonsai_kernels.cubin"), str(self.args.ctx)]
         log("starting engine:", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
         if TRACE:
@@ -1433,6 +1433,7 @@ def main():
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
     ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2). Fixed only with BONSAI_ND_ADAPT=0: by default the engine picks 1 or 2 per pass")
     ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 32768)")
+    ap.add_argument("--cubin", default="bonsai_kernels.cubin", help="kernel file next to this script (Track A tests: q2width_test.cubin for --nd 3)")
     ap.add_argument("--profile", default="auto", help="autotune.py profile: auto (this GPU + driver + model), off, or a path")
     ap.add_argument("--host", default="127.0.0.1", help="listen address (loopback by default: there is no authentication)")
     ap.add_argument("--max-body-mb", type=float, default=16, help="largest request body accepted (HTTP 413 above it)")

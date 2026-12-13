@@ -411,11 +411,13 @@ static void emit_trunk(u32 Tc) {
 // MTP layer. sg 0: the Tc columns, pairs (h_c, token after column c), MTP KV at pos + c; kv_only stops
 // after the KV write (prompt passes). sg 1 (chain): one column, (MTP hidden of the last accepted
 // column, draft 1) at the new pos.
-static int EM_CHAIN;   // the tail being emitted runs the chained draft step (default ND == 2)
+static int EM_CHAIN;   // the tail being emitted runs the chained draft step(s) (default ND == 2; ND 3 runs two)
 static void emit_mtp(int sg, u32 Tc, int kv_only) {
-    u64 tokp = sg ? st_va + offsetof(struct State, vtok) + 4 : st_va + offsetof(struct State, nxt), hp = sg ? hc : (kv_only ? hnT : hT);
+    // sg 2 (BONSAI_ND=3, Track A test): second chain step, (MTP hidden of chain step 1 copied to hc, draft 2) one position
+    // ahead (st->pos bumped by the tail around it), head -> vtok[3]
+    u64 tokp = sg ? st_va + offsetof(struct State, vtok) + 4 * sg : st_va + offsetof(struct State, nxt), hp = sg ? hc : (kv_only ? hnT : hT);
     params_t p;
-    if (sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hmT); P_u64(&p, hc); P_u32(&p, D); LA("k_pick", 1, 1, 1024, 0, &p); }
+    if (sg == 1) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hmT); P_u64(&p, hc); P_u32(&p, D); LA("k_pick", 1, 1, 1024, 0, &p); }
     embed(tokp, eT, Tc);
     p = (params_t){0}; P_u64(&p, eT); P_u64(&p, hp); P_u64(&p, MT.enorm); P_u64(&p, MT.hnorm); P_u64(&p, catT); P_u32(&p, D); P_f32(&p, eps);
     LA("k_mtp_cat", Tc, 1, 1024, 0, &p);
@@ -446,7 +448,11 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     }
     gemvch("argm", OUTD, st_va, Tc, TW_DRAFT);
     if (!sg) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 1); LA("k_sv_accept", 1, 1, 32, 0, &p); }
-    else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); LA("k_sv_draft2", 1, 1, 32, 0, &p); }
+    else if (sg == 1) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); LA("k_sv_draft2", 1, 1, 32, 0, &p); }
+    else {
+        p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, (u32)-1); LA("k_sv_posadd", 1, 1, 32, 0, &p);
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, 3); LA("k_sv_draftn", 1, 1, 32, 0, &p);
+    }
 }
 
 static void emit_tail(u32 Tc, int chain);
@@ -494,8 +500,13 @@ static void emit_tail(u32 Tc, int chain) {
         kcopy(hnT, hT, (u64)Tc * D * 4);
         emit_mtp(0, Tc, 0);
         if (chain) emit_mtp(1, 1, 0);
+        if (chain && ND == 3) {   // third draft: chain step 1's MTP hidden (hnT column 0) -> hc, one position further
+            kcopy(hnT, hc, (u64)D * 4);
+            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 1); LA("k_sv_posadd", 1, 1, 32, 0, &p);
+            emit_mtp(2, 1, 0);
+        }
         if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, -1); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // pending iff the draft was accepted
-        EM_CHAIN = ND == 2;
+        EM_CHAIN = ND >= 2;
     } else { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, Tc); P_u32(&p, 0); LA("k_sv_accept", 1, 1, 32, 0, &p); }
 }
 static void build_segments(void) {
@@ -550,7 +561,7 @@ static void build_segments(void) {
     S_TAKE = seg_begin();
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, T); LA("k_sv_take", 1, 1, 32, 0, &p);
     seg_end(&S_TAKE);
-    r0 = sv_n; S_TAIL = seg_begin(); emit_tail(T, ND == 2); seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
+    r0 = sv_n; S_TAIL = seg_begin(); emit_tail(T, ND >= 2); seg_end(&S_TAIL); pr_mark("decode tail (MTP + accept)", S_TAIL, r0);
     if (ND_ADAPT) {   // the other greedy pass shapes: T = 2 trunk + head, and the tails with / without the chained draft
         S_TRUNK2 = seg_begin(); emit_trunk(2); seg_end(&S_TRUNK2);
         S_HEADG2 = seg_begin();
@@ -894,7 +905,7 @@ static void cmd_seq(char *args) {
 #include "multi_agent.h"
 
 static void mtp_upload(const char *mtp_path) {   // the MTP layer (BONSAI_MTP): server mode
-    if (ND < 1 || ND > 2) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass", ND);
+    if (ND < 1 || ND > 3) DIE("BONSAI_ND=%u: 1 or 2 drafts per pass (3: Track A test, needs BONSAI_ND_ADAPT=0 and q2width_test.cubin)", ND);
     munmap(G, G_size); GN = 0; KVN = 0;
     gguf_open(mtp_path);
     u32 nl = kv_num("qwen35.block_count", 0), nn = kv_num("qwen35.nextn_predict_layers", 1), ml = nl - nn;
@@ -1065,6 +1076,7 @@ int main(int argc, char **argv) {
     // It replaces the fixed draft count, so BONSAI_ND is ignored while it is on (greedy passes adapt; host-sampled passes
     // run 2 drafts). BONSAI_ND_ADAPT=0 reverts to fixed BONSAI_ND drafts. Not on the 27B one-slot path (PM).
     ND_ADAPT = MTP && !PM ? opt_env("BONSAI_ND_ADAPT", 1) : 0;
+    if (ND_ADAPT && ND == 3) DIE("BONSAI_ND=3 (Track A 3-draft test) needs BONSAI_ND_ADAPT=0");
     if (ND_ADAPT) {
         if (PM) DIE("BONSAI_ND_ADAPT=1: not on the 27B one-slot MTP path");
         ND = 2; T = 3;

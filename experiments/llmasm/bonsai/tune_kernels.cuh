@@ -470,6 +470,21 @@ extern "C" __global__ void __launch_bounds__(128) NAME(const int4 *qs, const __h
 { gemv_q4_cols<4, NC, MODE>(qs, d, xq, xs, y, rows, K); }
 GEMV_Q4C(k_q4c1_set, 1, 0) GEMV_Q4C(k_q4c1_add, 1, 1) GEMV_Q4C(k_q4c2_set, 2, 0) GEMV_Q4C(k_q4c2_add, 2, 1)
 GEMV_Q4C(k_q4c3_set, 3, 0) GEMV_Q4C(k_q4c3_add, 3, 1) GEMV_Q4C(k_q4c4_set, 4, 0)
+#ifdef Q2_VERIFY_WIDTH_TEST
+// Track A 3-draft serving loop (BONSAI_ND=3, TEST cubin q2width_test.cubin only, 2026-12-13): the MTP layer over 4 columns
+// needs the add variant, and the second chained draft step runs one position ahead (k_sv_posadd) and writes vtok[3]
+GEMV_Q4C(k_q4c4_add, 4, 1)
+extern "C" __global__ void k_sv_posadd(State *st, int d) { if (threadIdx.x == 0) st->pos += d; }
+// chained draft c (>= 3): vtok[c] = MTP head argmax of this chain step (unless inside the prompt); info[8 + c] for the host
+extern "C" __global__ void k_sv_draftn(State *st, uint32_t *info, int c) {
+    if (threadIdx.x != 0) return;
+    uint32_t dn = key_idx(st->bestm[0]);
+    for (int i = 0; i < 4; i++) st->bestm[i] = 0;
+    if (st->pos + c >= st->n_prompt) st->vtok[c] = dn;
+    info[8 + c] = st->vtok[c];
+    __threadfence_system();
+}
+#endif
 
 // ------------------------------------------------------------------------------------------------
 // 8. (removed) prep chained into the mat-vec (BONSAI_PREP_CHAIN): k_prep_cols3_sig + k_q2c*_w launched without

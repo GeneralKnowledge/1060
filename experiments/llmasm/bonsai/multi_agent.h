@@ -551,10 +551,15 @@ static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that
     A->state = 5; A->follow = best;
     printf("[agents] agent %d waits for agent %d's %u-token prefix\n", a, best, bn);
 }
+// BONSAI_AGENT_HASH_AT_DONE=from (default off): the AHASH fingerprint of [from, pos) at the moment an agent finishes,
+// before any of its blocks can be reclaimed for a waiting agent ("[agents] hash ..." line). Validation only (§5c).
+static long MA_HASH_DONE = -1;
+static void ma_hash_line(int a, u32 from, const char *pfx);
 static void ma_finish(agent_t *A, int a, const char *reason) {
     double t1 = now_s(); if (!A->t_first) A->t_first = t1;
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
     A->state = 0; A->follow = -1;
+    if (MA_HASH_DONE >= 0 && MA_PAGED) ma_hash_line(a, (u32)MA_HASH_DONE, "[agents] hash");
     ma_follow_release(A, NULL);   // its followers compute the prefix themselves
     // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
     // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
@@ -812,6 +817,10 @@ static void ma_hash_cmd(char *args) {
     if (a < 0 || a >= NA) { printf("ERR agent %d\n", a); return; }
     agent_t *A = &AG[a];
     if (A->state != 0 || !MA_PAGED) { printf("ERR AHASH: agent %d busy (state %d) or not paged\n", a, A->state); return; }
+    ma_hash_line(a, from, "OK hash");
+}
+static void ma_hash_line(int a, u32 from, const char *pfx) {
+    agent_t *A = &AG[a];
     u32 pos = A->pos; if (from > pos) from = pos;
     u64 hk = 0xcbf29ce484222325ull, rowb = (u64)KV * HD * 2, half = 32 * rowb;
     static u8 *blk; if (!blk) { blk = malloc(BLK_BYTES); if (!blk) DIE("AHASH: no host memory"); }
@@ -826,7 +835,7 @@ static void ma_hash_cmd(char *args) {
     }
     u64 hc = ma_hash_dev(0xcbf29ce484222325ull, A->cslots, ma_conv_bytes());
     u64 hs = ma_hash_dev(0xcbf29ce484222325ull, A->sslots, ma_s_bytes());
-    printf("OK hash %d %u %u kv %016llx conv %016llx ssm %016llx\n", a, pos, from, (unsigned long long)hk, (unsigned long long)hc, (unsigned long long)hs);
+    printf("%s %d %u %u kv %016llx conv %016llx ssm %016llx\n", pfx, a, pos, from, (unsigned long long)hk, (unsigned long long)hc, (unsigned long long)hs);
 }
 
 static void ma_command(char *ln) {
@@ -836,6 +845,7 @@ static void ma_command(char *ln) {
         if (a >= 0 && a < NA && AG[a].state == 3) ma_send_cands(&AG[a], a, ma_nc); else printf("A %d ERR not waiting for a pick\n", a);
         fflush(stdout);
     }
+    else if (!strncmp(ln, "AHASHDONE", 9)) { MA_HASH_DONE = ln[9] ? atol(ln + 9) : -1; printf("OK hash at done %ld\n", MA_HASH_DONE); fflush(stdout); }
     else if (!strncmp(ln, "AHASH ", 6)) { ma_hash_cmd(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "ASEQ ", 5)) ma_seq(ln + 5);
     else if (!strncmp(ln, "AGEN ", 5)) ma_gen(ln + 5);
@@ -1174,6 +1184,7 @@ static int ma_main(void) {
     PB.n = SEMR + 64; QP.used = 0;
     params_t p;
     MA_PROF = opt_env("BONSAI_AGENT_PROFILE", 0);
+    MA_HASH_DONE = opt_env("BONSAI_AGENT_HASH_AT_DONE", -1);
     if (MA_PROF) { sv_n = 0; pf_launch_hook = sv_rec; }
     if (PF) for (int a = 0; a < NA; a++) {
         int keep = sv_n; if (a && MA_PROF) sv_n = -1; else if (!a && MA_PROF) mp_j0[21] = sv_n;

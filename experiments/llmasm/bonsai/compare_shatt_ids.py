@@ -35,7 +35,11 @@ def main():
         if not fb:
             continue
         ks = sorted(set(fa) & set(fb), key=int)
-        bad = [f"agent {k}: " + ("no fingerprint" if fa[k] is None or fb[k] is None else
+        for f_ in (fa, fb):   # K/V hash of zero bytes (FNV basis) while positions were expected: pages reclaimed, unverified
+            for k in f_:
+                if f_[k] and f_[k].get("kv") == "cbf29ce484222325" and f_[k].get("pos", 0) > f_[k].get("from", 0):
+                    f_[k] = None
+        bad = [f"agent {k}: " + ("no fingerprint (missing or K/V reclaimed before hashing)" if fa[k] is None or fb[k] is None else
                                  ",".join(x for x in ("pos", "kv", "conv", "ssm") if fa[k].get(x) != fb[k].get(x)))
                for k in ks if fa[k] is None or fb[k] is None or fa[k] != fb[k]]
         ft += len(ks); fs += len(ks) - len(bad)

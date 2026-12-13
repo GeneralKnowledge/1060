@@ -481,7 +481,7 @@ static void lv_build(void);   // lv_bench.h (BONSAI_LV=1 only)
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static int PF_NARROW;   // BONSAI_PF_NARROW=1 (opt-in, P1 2026-12-13): prompt passes shorter than PF on the PF kernels (S_PFN[w])
+static int PF_NARROW;   // BONSAI_PF_NARROW (default 1 since 2026-12-13, =0 reverts; P1): prompt passes shorter than PF on the PF kernels (S_PFN[w])
 static seg_t S_PF[TMAX + 1], S_PFB, S_PFN[16], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // BONSAI_ND_ADAPT=1 (default with MTP, not 27B one-slot; greedy passes): each pass runs 1 or 2 drafts, picked by the host from the recent draft
 // acceptance a (an EMA of "draft accepted, given the earlier drafts were", kept across requests) and the measured
@@ -1124,7 +1124,7 @@ int main(int argc, char **argv) {
         LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
         if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
-        if (getenv("BONSAI_PF_NARROW") && atoi(getenv("BONSAI_PF_NARROW"))) qc += 24u << 20;   // 15 narrow prefill passes
+        if (!(getenv("BONSAI_PF_NARROW") && !atoi(getenv("BONSAI_PF_NARROW")))) qc += 12u << 20;   // up to 15 narrow prefill passes (default on)
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -1233,7 +1233,10 @@ int main(int argc, char **argv) {
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
     if (PF <= TMAXR) PF = 0;   // no gain over the 4-column prompt passes
-    PF_NARROW = PF ? opt_env("BONSAI_PF_NARROW", 0) : 0;
+    // DEFAULT since 2026-12-13 (user: default after a PTQ1_0 check; laptop runs 20261213T1847Z / 1944Z / 2052Z): prompt
+    // passes shorter than PF on the PF kernels. Q2_0 prompt 0.93x, 27B 0.85x, 9B PTQ1_0 0.85x, ids identical except
+    // near-ties; checkpoint restore / cuts layout-invariant. BONSAI_PF_NARROW=0 reverts (1-4 column prompt passes).
+    PF_NARROW = PF ? opt_env("BONSAI_PF_NARROW", 1) : 0;
     if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
     // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups

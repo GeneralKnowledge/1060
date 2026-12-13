@@ -102,6 +102,16 @@ if has p1n; then   # P1 fix candidate (user 18:28Z): BONSAI_PF_NARROW=1, prompt 
   timeout 1200 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label q2_narrow --rounds 3 > "$OUT/narrow_ttft_q2.log" 2>&1; log "P1n TTFT exit $?"
   timeout 1500 python3 guard_ab.py --model "$Q2" --old ./bonsai_serve --new ./bonsai_serve --env "BONSAI_MTP=$MTP9" --new-env "BONSAI_PF_NARROW=1" --label q2mtp_narrow --rounds 3 > "$OUT/narrow_ttft_q2mtp.log" 2>&1; log "P1n TTFT MTP exit $?"
 fi
+if has dflt; then   # narrow passes now DEFAULT (+12 MiB QMD pool): every serving config still starts; auto context before / after
+  st() {   # label narrow model ctx [env...]
+    local lab=$1 nw=$2 mod=$3 ctx=$4; shift 4
+    echo QUIT | env "$@" BONSAI_PF_NARROW=$nw timeout 900 ./bonsai_serve "$mod" bonsai_kernels.cubin "$ctx" > "$OUT/start_${lab}_n$nw.log" 2>&1
+    echo "START $lab narrow=$nw ctx=$ctx rc=$? : $(grep -E '^READY' "$OUT/start_${lab}_n$nw.log" | head -1) | $(grep -oE 'QMD pool [0-9]+ KiB of [0-9]+' "$OUT/start_${lab}_n$nw.log" | head -1) | $(grep -E 'FAIL|out of GPU' "$OUT/start_${lab}_n$nw.log" | head -1)" | tee -a "$OUT/defaults.log"
+  }
+  st q2_65k 1 "$Q2" 65536; st q2mtp_65k 1 "$Q2" 65536 BONSAI_MTP="$MTP9"; st q2mtp_65k 0 "$Q2" 65536 BONSAI_MTP="$MTP9"
+  [ -n "${P9:-}" ] && { st p9_auto 1 "$P9" auto; st p9_auto 0 "$P9" auto; st p9mtp_auto 1 "$P9" auto BONSAI_MTP="$MTP9"; st p9mtp_auto 0 "$P9" auto BONSAI_MTP="$MTP9"; }
+  [ -n "${B27:-}" ] && { st b27_auto 1 "$B27" auto; st b27_auto 0 "$B27" auto; [ -f "$G27" ] && st b27mtp_1024 1 "$B27" 1024 BONSAI_MTP="$G27"; }
+fi
 if has p1c; then   # classify the 9B PTQ1_0 narrow split (p1p run 1: 22-token prompt, token 28)
   [ -n "${P9:-}" ] && { log "P1c p9"; timeout 1200 python3 guard_ab.py --model "$P9" --old ./bonsai_serve --new ./bonsai_serve --new-env "BONSAI_PF_NARROW=1" --label p9_narrow --rounds 1 --classify > "$OUT/narrow_class_p9.log" 2>&1; log "P1c p9 exit $?"; }
 fi
@@ -146,6 +156,7 @@ S=$OUT/SUMMARY.md
   echo; echo "## P1 layout invariance"
   for f in "$OUT"/p1_*.log; do [ -f "$f" ] || continue; echo; echo "### $(basename "$f" .log)"; echo '```'
     grep -E "^LAYOUT|^RESULT|^FAIL|Traceback" "$f"; echo "-- non-exact cases:"; grep -E "^INFO .*(near-tie|GENUINE|numeric)" "$f" | head -20; echo '```'; done
+  [ -f "$OUT/defaults.log" ] && { echo; echo "## Default narrow passes: start checks"; echo '```'; cat "$OUT/defaults.log"; echo '```'; }
   echo; echo "## Xid"; echo '```'; xid; echo '```'
 } > "$S"
 log "done: $S"

@@ -9,7 +9,9 @@ here on the GTX 1060 first to choose the model and the prompt.
   python3 experiments/agent/agent_bench.py --bin BIN --out DIR --models A.gguf B.gguf
   python3 experiments/agent/agent_bench.py --fake --out DIR      # harness self-check, no model
 
-Code the agent writes runs in a subprocess in a temp dir (10 s timeout). Stdlib only.
+Code the agent writes runs in a bubblewrap sandbox (sandbox.py: no network, no home directory or credentials,
+only the task folder writable, resource limits). A model run refuses to start unless the sandbox self-check
+passes; only --fake (our own reference solutions) may run without it. Stdlib only.
 """
 import argparse
 import difflib
@@ -28,6 +30,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import sandbox  # noqa: E402
 from codebase_tasks import CODEBASE_TASKS
 from project_tasks import PROJECT_TASKS
 from tasks import TASKS
@@ -177,7 +180,12 @@ def safe_path(ws, name):
     return p
 
 
+SANDBOXED = True   # main() sets False only for --fake when the sandbox is unavailable
+
+
 def run_cmd(ws, args, timeout=10):
+    if SANDBOXED:
+        return sandbox.run(ws, args, timeout)
     try:
         p = subprocess.run([sys.executable, "-E", "-s", *args], cwd=ws, capture_output=True, text=True,
                            timeout=timeout)
@@ -499,6 +507,13 @@ def main():
     ap.add_argument("--tests-first", action="store_true",
                     help="write the tests from the task first, then the code against locked tests")
     a = ap.parse_args()
+    global SANDBOXED
+    ok, checks = sandbox.self_check()
+    if not ok:
+        if not a.fake:
+            sys.exit(f"REFUSED: model-written code only runs in the sandbox, and its self-check failed: {checks}")
+        SANDBOXED = False
+        print(f"[sandbox] unavailable ({checks}); --fake runs our reference solutions unsandboxed", flush=True)
     tasks = [t for t in ALL_TASKS if (t["id"] in a.tasks if a.tasks else t in TASKS)]
     if a.tasks:  # keep the order given on the command line
         tasks.sort(key=lambda t: a.tasks.index(t["id"]))

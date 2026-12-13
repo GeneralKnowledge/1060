@@ -85,7 +85,8 @@ if [[ " $SUITES " == *" abilities "* ]]; then
   python3 "$HERE/report.py" "$OUT/abilities" > "$OUT/abilities/report.txt"
 fi
 if [[ " $SUITES " == *" creation "* ]]; then
-  python3 "$HERE/abilities/creation.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES \
+  # a proposal carries code and tests in one call: 700 tokens (the bench default) truncated all 3 in the first run
+  python3 "$HERE/abilities/creation.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES --max-tokens 2048 \
     --out "$OUT/creation" | grep -v PASS > /dev/null
   python3 "$HERE/report.py" "$OUT/creation" > "$OUT/creation/report.txt"
 fi

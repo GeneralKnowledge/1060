@@ -30,6 +30,14 @@ through the journal, so a repeat after an approval or interruption repeats nothi
 | tasks, abilities interface | 10/10 | 0/10 | **8/10** (4/5, 3/3, 1/2), 30 requests, 77K prompt tokens, 71 s |
 | creation | 3/3 | 0/3 | 0/3 (left out the code, or wrote tests as prose) |
 
+| **Bonsai-9B, laptop (6a74268, native, sandbox ok)** | | |
+| tasks, tools interface | 7/10 (primitive 5/5, composed 1/3, generated 1/2), 28 requests, 115K prompt tokens, 162 s, recovery 0.4 | |
+| tasks, abilities interface | **10/10** (5/5, 3/3, 2/2), 24 requests, 59K prompt tokens, 93 s, recovery 1.0 | |
+| creation | 0/3: all 3 proposals hit the 700-token reply cap (code + tests in one call); rerun with 2048 | |
+
+9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
+fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
+
 Stand-in notes: with abilities it recovered from both injected faults inside the ability and asked nothing it
 did not need; its two misses were a loop on the wrong ability (experiment_launch for "remember ...") and leaving
 out the per-config tok/s the ability had returned. With tools it chained lookups wrongly, put an away member

@@ -7,6 +7,7 @@
 #   U  upload: cold (file pages evicted with posix_fadvise DONTNEED, no root) vs warm: file read vs host->GPU copy
 #   T  prefill GEMM schedules QWEN3_PFK 0-4 at 512 / 2000 tokens (speed, 2 rounds) + logits hashes (+ the 2000-token
 #      PF 0 vs PF 256 hash, rerun after bundle 2's harness timeout)
+#   R  reuse toggles one at a time (QWEN3_ROPE=1, =2, QWEN3_GUFUSE=1) vs baseline: hashes + speed, ~10 min
 #   Q  QWEN3_PFK=5 SIMT SGEMM operating point (not bit-identical): ids vs fp32 reference (3 short + 512/2000), speed, ~8 min
 #   P  per-operation profile of one prefill pass (512 and 2000 tokens, GEMM schedules 0-4), ~5 min
 #   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
@@ -128,6 +129,36 @@ if has Q; then
       echo "  $n PFK $k r$round: $(eng 512 QWEN3_PFK=$k timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 16 $ctx 2>&1 | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //')"
     done; done
   done
+fi
+
+if has R; then
+  echo "== R. reuse toggles, one at a time vs the frozen baseline (each must be bit-identical: decode + prefill hashes)"
+  cfg() { case $1 in base) echo "QWEN3_ROPE=0";; rope1) echo "QWEN3_ROPE=1";; rope2) echo "QWEN3_ROPE=2";; gufuse) echo "QWEN3_GUFUSE=1";; esac; }
+  for c in base rope1 rope2 gufuse; do
+    hd=$(env QWEN3_FUSE=1 $(cfg $c) QWEN3_HASH=1 timeout 600 "$BIN" "$MODEL" "$CUBIN" "$(ids 0)" 64 2048 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+    hp=$(eng 128 $(cfg $c) QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 512)" 32 2048 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+    okd=$([ "$hd" = 83d1a8c2ee4240b0 ] && echo "= baseline" || echo DIFFERENT); okp=$([ "$hp" = 258065d93d5f75b8 ] && echo "= baseline" || echo DIFFERENT)
+    echo "  $c: decode hash (p0 x64, token by token) ${hd:-none} $okd | prefill hash (512 x32, PF 128) ${hp:-none} $okp"
+    [ "$okd" = "= baseline" ] && [ "$okp" = "= baseline" ] || FAILS=$((FAILS+1))
+  done
+  echo "  -- speed, identical workloads, 2 rounds interleaved: decode (3 prompts x 128, PF 64) and prefill (512 / 2000, PF 512)"
+  for round in 1 2; do for c in base rope1 rope2 gufuse; do
+    for i in 0 1 2; do echo "  $c r$round dec p$i: $(eng 64 $(cfg $c) timeout 300 "$BIN" "$MODEL" "$CUBIN" "$(ids $i)" 128 2048 2>&1 | grep -m1 '\] decode ' | sed 's/^\[qwen3bf16\] //')"; done
+    for n in 512 2000; do ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+      echo "  $c r$round pf $n: $(eng 512 $(cfg $c) timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 8 $ctx 2>&1 | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //')"; done
+  done; done | tee "$OUT/reuse.txt"
+  python3 - "$OUT/reuse.txt" <<'PY'
+import re,sys,collections
+d=collections.defaultdict(list)
+for l in open(sys.argv[1]):
+    m=re.match(r"\s+(\S+) r\d (dec p\d|pf \d+): .*?\(([\d.]+) tok/s",l)
+    if m: d[(m.group(1),m.group(2).split()[0] if m.group(2).startswith('dec') else m.group(2))].append(float(m.group(3)))
+for kind in ["dec","pf 512","pf 2000"]:
+    b=d.get(("base",kind))
+    for c in ["base","rope1","rope2","gufuse"]:
+        v=d.get((c,kind))
+        if v: print(f"  {kind:8s} {c:7s} mean {sum(v)/len(v):7.2f} tok/s" + (f"  {sum(v)/len(v)/(sum(b)/len(b)):.3f}x base" if b else ""))
+PY
 fi
 
 if has U; then

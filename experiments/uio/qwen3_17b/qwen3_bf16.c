@@ -20,6 +20,11 @@
 //                      double-buffered prefetch). Same per-(row, token) reduction order in all: bit-identical.
 //                      5 = k_gemm_simt, a conventional SIMT SGEMM (sequential k per output): NOT bit-identical to
 //                      token by token; a separate operating point, judged against the fp32 reference.
+//       QWEN3_ROPE=m   1: the 64 unique cos/sin of a block computed once and shared (k_qk_rope_r1*); 2: computed once per
+//                      position per token/pass into a table read by every head of every layer (k_rope_tab +
+//                      k_qk_rope_r2*). Same expressions: bit-identical. Eliminates trig maths. 0 (default) = as before.
+//       QWEN3_GUFUSE=1 gate/up GEMV/GEMM writes silu(gate) * up directly (k_gemv_gu_bf16 with QWEN3_FUSE=1,
+//                      k_gemm_gu_bf16 with QWEN3_PFK 0): no [gate | up] intermediate, no swiglu launch. Bit-identical.
 //       QWEN3_HASH=1   run token by token and print an FNV-1a hash of every token's full logits (bit-identity checks
 //                      between FP16-R layouts; slower)
 // Prints generated ids, token-by-token prompt and decode tok/s, weight bytes read per token.
@@ -108,10 +113,13 @@ int main(int argc, char **argv) {
     if (tiles && PACK != 1 && PACK != 2 && PACK != 4) DIE("QWEN3_PACK %d: 1, 2 or 4", PACK);
     if (unroll != 1 && unroll != 4) DIE("QWEN3_UNROLL %d: 1 or 4", unroll);
     int CH = getenv("QWEN3_PF") ? atoi(getenv("QWEN3_PF")) : 0;
+    int ropem = getenv("QWEN3_ROPE") ? atoi(getenv("QWEN3_ROPE")) : 0, gufuse = getenv("QWEN3_GUFUSE") && atoi(getenv("QWEN3_GUFUSE"));
+    if (ropem < 0 || ropem > 2) DIE("QWEN3_ROPE %d: 0, 1 or 2", ropem);
     if (CH < 0 || CH > 512) DIE("QWEN3_PF %d: 0 .. 512", CH);
     if (CH && PACK > 1) DIE("QWEN3_PF needs the row-major layout (QWEN3_PACK 0 or 1)");
     qwen3_open(argv[1]);
     printf("[qwen3bf16] %u layers, dim %u, ffn %u, heads %u/%u x %u, theta %.0f, eps %g; fuse %d\n", C.n_layer, C.dim, C.ffn, C.n_head, C.n_kv, C.head_dim, C.theta, C.eps, fuse);
+    if (ropem || gufuse) printf("[qwen3bf16] reuse: rope %d, gate/up+swiglu epilogue %d\n", ropem, gufuse);
     if (!tiles) printf("[qwen3bf16] layout: stage 1 kernels (row-major)\n");
     else printf("[qwen3bf16] layout: FP16-R tiles R=%d, unroll %d\n", PACK, unroll);
     if (C.head_dim != 128) DIE("head_dim %u: kernels assume 128", C.head_dim);
@@ -171,6 +179,7 @@ int main(int argc, char **argv) {
 #define PFBUF(n) nvp_vram(((u64)CH * (n) * 4 + 0xffff) & ~0xffffull)
         bx = PFBUF(D); bh = PFBUF(D); bqkv = PFBUF(QKV); bq = PFBUF(H * HD); batt = PFBUF(H * HD); bgu = PFBUF(2 * F); bact = PFBUF(F);
     }
+    u64 ropetab = nvp_vram(512ull * 128 * 4);   // QWEN3_ROPE=2: [token of the pass][cos 64 | sin 64]
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull), vc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull);
     printf("[qwen3bf16] K/V fp32: %.2f GB for %d positions\n", 2.0 * kvl * L / 1e9, max_ctx);
@@ -203,6 +212,7 @@ int main(int argc, char **argv) {
 #define GEMV(k, W, X, Y, rows, K) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); L_(k, ((rows) + rpb - 1) / rpb, 128, 0); } while (0)
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E); P_u64(&p, x); P_u32(&p, D);
     if (embed_pk) { P_u32(&p, PACK); L_(mod_get(&M, "k_embed_pk"), 1, 256, 0); } else L_(k_embed, 1, 256, 0);
+    if (ropem == 2) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, ropetab); P_f32(&p, C.theta); L_(mod_get(&M, "k_rope_tab"), 1, 64, 0); }
     for (u32 l = 0; l < L; l++) {
         u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
         p = (params_t){0}; P_u64(&p, x); P_u64(&p, an[l]); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
@@ -213,14 +223,20 @@ int main(int argc, char **argv) {
             GEMV(k_gemv, Wqkv[l] + (u64)(H + KV) * HD * D * 2, h, qkv + (u64)(H + KV) * HD * 4, KV * HD, D);
         }
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, q); P_u64(&p, kcl); P_u64(&p, vcl);
-        P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); L_(k_rope, H + KV, 128, 0);
+        P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta);
+        if (ropem == 2) P_u64(&p, ropetab);
+        L_(ropem == 1 ? mod_get(&M, "k_qk_rope_r1") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2") : k_rope, H + KV, 128, 0);
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, q); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, att); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
         L_(k_attn, H, 128, max_ctx * 4);
         GEMV(k_gemv_add, Wo[l], att, x, D, H * HD);
         p = (params_t){0}; P_u64(&p, x); P_u64(&p, fn[l]); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
-        if (fuse) GEMV(k_gemv, Wgu[l], h, gu, 2 * F, D);
-        else { GEMV(k_gemv, Wgu[l], h, gu, F, D); GEMV(k_gemv, Wgu[l] + (u64)F * D * 2, h, gu + (u64)F * 4, F, D); }
-        p = (params_t){0}; P_u64(&p, gu); P_u64(&p, act); P_u32(&p, F); L_(k_swiglu, (F + 255) / 256, 256, 0);
+        if (gufuse && fuse && !tiles) {   // gate/up + SwiGLU epilogue: act directly
+            p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, h); P_u64(&p, act); P_u32(&p, F); P_u32(&p, D); L_(mod_get(&M, "k_gemv_gu_bf16"), (F + 3) / 4, 128, 0);
+        } else {
+            if (fuse) GEMV(k_gemv, Wgu[l], h, gu, 2 * F, D);
+            else { GEMV(k_gemv, Wgu[l], h, gu, F, D); GEMV(k_gemv, Wgu[l] + (u64)F * D * 2, h, gu + (u64)F * 4, F, D); }
+            p = (params_t){0}; P_u64(&p, gu); P_u64(&p, act); P_u32(&p, F); L_(k_swiglu, (F + 255) / 256, 256, 0);
+        }
         GEMV(k_gemv_add, Wd[l], act, x, D, F);
     }
     p = (params_t){0}; P_u64(&p, x); P_u64(&p, out_norm); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
@@ -253,18 +269,26 @@ int main(int argc, char **argv) {
         if (!T) continue;
         pf_seg[sg][0] = PB.n;
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E); P_u64(&p, bx); P_u32(&p, D); LY(k_embb, T, 1, 256, 0);
+        if (ropem == 2) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, ropetab); P_f32(&p, C.theta); LY(mod_get(&M, "k_rope_tab"), T, 1, 64, 0); }
         for (u32 l = 0; l < L; l++) {
             u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
             p = (params_t){0}; P_u64(&p, bx); P_u64(&p, an[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
             GEMM(k_gemm, Wqkv[l], bh, bqkv, QKV, D, T);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bqkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl);
-            P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); LY(k_ropeb, H + KV, T, 128, 0);
+            P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta);
+            if (ropem == 2) P_u64(&p, ropetab);
+            LY(ropem == 1 ? mod_get(&M, "k_qk_rope_r1_b") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2_b") : k_ropeb, H + KV, T, 128, 0);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
             LY(k_attnb, H, T, 128, max_ctx * 4);
             GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T);
             p = (params_t){0}; P_u64(&p, bx); P_u64(&p, fn[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
-            GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T);
-            p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0);
+            if (gufuse && pfk == 0) {
+                p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, bh); P_u64(&p, bact); P_u32(&p, F); P_u32(&p, D); P_u32(&p, T);
+                LY(mod_get(&M, "k_gemm_gu_bf16"), (F + 7) / 8, (T + 15) / 16, 128, 0);
+            } else {
+                GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T);
+                p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0);
+            }
             GEMM(k_gemma, Wd[l], bact, bx, D, F, T);
         }
         p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LY(k_adv, 1, 1, 32, 0);
@@ -335,12 +359,15 @@ int main(int argc, char **argv) {
                 case 0: case 5: p = (params_t){0}; P_u64(&p, bx); P_u64(&p, op ? fn[l] : an[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0); break;
                 case 1: GEMM(k_gemm, Wqkv[l], bh, bqkv, QKV, D, T); break;
                 case 2: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bqkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl);
-                        P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); LY(k_ropeb, H + KV, T, 128, 0); break;
+                        P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta);
+            if (ropem == 2) P_u64(&p, ropetab);
+            LY(ropem == 1 ? mod_get(&M, "k_qk_rope_r1_b") : ropem == 2 ? mod_get(&M, "k_qk_rope_r2_b") : k_ropeb, H + KV, T, 128, 0); break;
                 case 3: p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
                         LY(k_attnb, H, T, 128, max_ctx * 4); break;
                 case 4: GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T); break;
-                case 6: GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
-                case 7: p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0); break;
+                case 6: if (gufuse && pfk == 0) { p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, bh); P_u64(&p, bact); P_u32(&p, F); P_u32(&p, D); P_u32(&p, T);
+                            LY(mod_get(&M, "k_gemm_gu_bf16"), (F + 7) / 8, (T + 15) / 16, 128, 0); } else GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
+                case 7: if (!(gufuse && pfk == 0)) { p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0); } break;
                 case 8: GEMM(k_gemma, Wd[l], bact, bx, D, F, T); break;
             }
             pb_sem_release(&PB, SEM_VA, ++SEQ); double t = now_s(); nvp_submit(&PB, 0, PB.n); nvp_wait(SEM, SEQ, 120.0, "prof");

@@ -35,8 +35,8 @@ def conv_index(c):
     return int(c[1:]) if c[:1] == "r" and c[1:].isdigit() else 0
 
 
-def simulate(rows, mode, slots=8, evict="cost", spill=False, bg_max_wait=60.0):
-    gpu = GPU(mode=mode, slots=slots, evict=evict, spill=spill, bg_max_wait=bg_max_wait)
+def simulate(rows, mode, slots=8, evict="cost", spill=False, bg_max_wait=60.0, bg_wait_weight=0.0):
+    gpu = GPU(mode=mode, slots=slots, evict=evict, spill=spill, bg_max_wait=bg_max_wait, bg_wait_weight=bg_wait_weight)
     jobs = []
     for rq in rows:
         dl = rq.get("deadline_ms")
@@ -86,6 +86,7 @@ def main():
     ap.add_argument("--evict", default="cost")
     ap.add_argument("--spill", default="")
     ap.add_argument("--bg-max-wait", type=float, default=60.0, help="starvation bound s (serve.py default 60; <0 off)")
+    ap.add_argument("--bg-wait-weight", type=float, default=0.0, help="serve.py --agent-bg-wait-weight (0 = off)")
     ap.add_argument("--jitter-min", type=float, default=0.0,
                     help="shift each resident's whole timeline by a fixed random offset in +-N minutes (breaks the "
                          "lockstep of identical scripted communities; keeps the daily shape)")
@@ -108,11 +109,12 @@ def main():
         sub = [r for r in rows if conv_index(r["conversation"]) < n]
         for mode in ("fifo", "eas"):
             r = simulate(sub, mode, slots=a.slots, evict=a.evict, spill=a.spill or False,
-                         bg_max_wait=None if a.bg_max_wait < 0 else a.bg_max_wait)
+                         bg_max_wait=None if a.bg_max_wait < 0 else a.bg_max_wait,
+                         bg_wait_weight=a.bg_wait_weight)
             r["population"] = n
             res.append(r)
     lines = [f"Trace {os.path.basename(a.trace)}, {a.slots} slots, jitter +-{a.jitter_min:g} min, background starvation "
-             f"bound {a.bg_max_wait:g} s, timing model (not measurements)", "",
+             f"bound {a.bg_max_wait:g} s, wait weight {a.bg_wait_weight:g}, timing model (not measurements)", "",
              "| residents | scheduler | requests | GPU busy % | interactive TTFT p50 / p95 / max s | direct deadline met % "
              "| background TTFT p95 s | rebuilt tokens | unfinished |",
              "|---|---|---|---|---|---|---|---|---|"]

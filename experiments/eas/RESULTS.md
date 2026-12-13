@@ -158,6 +158,11 @@ scripted communities otherwise share exact join times. Direct answers met their 
   the GPU is >90% idle. The admission rule prices the rebuild but not the wait; it should also weigh the delay it
   imposes (or relax when no interactive work is queued). Same rule in serve.py `--agent-policy`; told the scheduler
   thread. Fixed in the model: an idle GPU now wakes at the bound (before, background waited for the next arrival).
+  The scheduler thread added `--agent-bg-wait-weight W` (qzjcry b35c706: displace once expected rebuild <=
+  500 ms + W x ms waited). Model, 256 residents: background p95 61.7 s (W=0) -> 13.8 (0.1) -> 6.5 (0.25) -> 3.2 s
+  (1), interactive p95 unchanged (2.31-2.33 s). On the round-1 hungry trace (47% busy, 4K-token channel states)
+  W=1 thrashes (interactive p95 0.57 -> 14.5 s, rebuilt 32K -> 2.49M tokens); W=0.25 stays safe (0.58 s, 76K).
+  Recommendation: W ~0.25 (`results/resident-pop-j30-w*.md`, `results/hungry-wait-weight.md`).
 - **Synchronised schedules are the real risk.** Without the offsets (`results/resident-pop-lockstep.md`), identical
   scripted joins and the resident's fixed 08:00 pursuit step arrive at the same second for every resident:
   interactive p95 156 s (FIFO) / 158 s (EAS) at 256 residents, at 7% average busy. A burst of interactive work cannot

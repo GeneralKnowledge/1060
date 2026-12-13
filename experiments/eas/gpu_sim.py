@@ -92,8 +92,11 @@ class Job:
 
 class GPU:
     def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_mb=HOST_TIER_MB,
-                 bg_max_wait=None):
+                 bg_max_wait=None, bg_wait_weight=0.0):
         self.mode = mode
+        # serve.py --agent-bg-wait-weight W (qzjcry b35c706): background may displace a warm state once its expected
+        # rebuild cost <= BG_EVICT_MS + W x ms waited (prices the wait it imposes). 0 = off
+        self.bg_wait_weight = bg_wait_weight
         # starvation bound (serve.py --agent-bg-max-wait-s, 60 s): background that waited this long may displace a
         # warm state anyway. None = off (the round-1/2 benchmark ran without it)
         self.bg_max_wait = bg_max_wait
@@ -137,6 +140,8 @@ class GPU:
     def next_wake(self, now):
         """The next time an idle GPU must look again without a new arrival: a waiting background request reaching the
         starvation bound. None if nothing waits on time."""
+        if self.bg_wait_weight > 0 and any(not j.interactive for j in self.wait) and None in self.slot_job:
+            return now + 0.25           # the displacement threshold grows with waiting: look again soon
         if self.bg_max_wait is None:
             return None
         ts = [j.t_arr + self.bg_max_wait for j in self.wait if not j.interactive and j.t_arr + self.bg_max_wait > now]
@@ -200,7 +205,8 @@ class GPU:
                 free = [s for s in free if self.slot_cost[s] == 0 or self.slot_key[s] is None
                         or now - self.slot_used[s] > COLD_S]
             else:
-                free = [s for s in free if self.expected_cost_ms(s, now) <= BG_EVICT_MS]
+                lim = BG_EVICT_MS + self.bg_wait_weight * 1000.0 * max(0.0, now - job.t_arr)
+                free = [s for s in free if self.expected_cost_ms(s, now) <= lim]
             if not free:
                 return None
         if self.evict == "age":

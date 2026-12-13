@@ -224,9 +224,10 @@ because the policy keeps warm channel states and avoids rebuilding 4K-token hist
   inherits that wait. The scheduler cannot help, because the request has not reached it yet. Direct answers do better
   (p95 14 s), but they queue behind the same steps. The 86 s request is probably one of the 3 `consider` or
   1 `community` requests: this trace predates `consider` becoming background, so it is still labelled interactive.
-  - **The check:** `queue_wait` per request in `eas.json` (time from arrival to sending). If the worst interactive
-    request's queue_wait is close to its TTFT, it is this head-of-line wait, not the scheduler. Reading that file
-    needs no GPU time.
+  - **Checked (eas.json, per request):** the worst request is a `consider` in #tech whose queue_wait (time before
+    the replay could send it) was 85.6 s of its 86.2 s TTFT; the other `consider` waited 17.9 of 18.7 s. Once sent,
+    every interactive request started within 1.1 s, except the window's first direct answer (14.4 s, queue_wait 0):
+    that is the cold prefill of its channel's 4K-token history, a rebuild rather than scheduling.
   - **The fix is in the entity, not the scheduler.** `understand` updates the entity's memory, so it should not sit
     in front of an answer in the channel's history. Either give it its own state key (memory, not the channel
     conversation), or let an interactive request skip or cancel pending `understand` steps in its channel. That is a

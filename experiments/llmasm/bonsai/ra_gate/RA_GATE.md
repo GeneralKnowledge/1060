@@ -140,3 +140,33 @@ The default stays as it is until the §5c shared-tile validation and the 8-agent
 - A whole-pass profile (APROF) by width in both modes separates kernel time from the rest of the pass.
 
 A narrowly scoped 5–7 path is proposed only if the interval excludes 1 at those widths and no split is genuine.
+
+## Paired follow-up results (laptop, 146ce95, 2026-12-13 02:53–03:13Z, run rapaired-20261213T025318Z, FAILS=0)
+
+Paired RS=2/RS=1 aggregate throughput ratio, 6 interleaved rounds, 95% t-interval:
+
+| Width | Mean | 95% CI | Aggregate tok/s, RS=1 → RS=2 |
+|---|---|---|---|
+| 5 | 1.0275 | 1.0258–1.0293 | 132.05 → 135.65 |
+| 6 | 1.0140 | 1.0116–1.0164 | 141.45 → 143.5 |
+| 7 | 1.0150 | 1.0122–1.0177 | 150.25 → 152.65 |
+| 8 | 0.9811 | 0.9769–0.9854 | 155.55 → 152.7 |
+
+- **Throughput.** The intervals exclude 1 at every width. The 5–7 path gains a small but resolved +1.4% to +2.8%, and the 8-agent path loses 1.9%.
+- **Profile, ms per pass at RS=1 vs RS=2.**
+  - 5 agents: 37.97 vs 36.94. The ra5 set kernel takes 18.94 ms against g8w4's 19.46.
+  - 8 agents: 51.60 vs 52.60. ra8 takes 26.09 against g8w4's 25.24.
+  - So the end-to-end differences come from the PTQ1_0 mat-vec time itself.
+- **Exact vs alone.** RS=1 → RS=2: w6 4/6 → 5/6, w7 5/7 → 6/7, w8 6/8 both. RS=2 removes agent 1's split at token 25 at widths 6–8. At w8 it adds agent 6's split at token 92. Agent 0's split at token 62 appears in every mode and width.
+- **Classification: not done.** The classifier had a bug. In pick mode the engine prints no `A a T` lines, so no ids were collected and all 12 splits came back "unclassified". This was fixed in da454ce. The classification-only rerun (`ROUNDS=1 NOPROF=1 ./run_ra_paired.sh`, a few minutes) is still required before any default change.
+
+## Split classification (laptop, 9cf6330, 2026-12-13 03:19–03:24Z, run rapaired-20261213T031948Z, FAILS=0)
+
+All 12 splits are **near-ties**. In every case the solo prefix matches up to the split, the grouped token is the solo runner-up, and the solo top-2 gap is below 0.1. None are genuine.
+- Agent 0 at token 62, gap 0.0190: every width, both modes.
+- Agent 1 at token 25, gap 0.0580: RS=1 at widths 6–8.
+- Agent 6 at token 92, gap 0.0690: RS=2 at width 8.
+
+Both conditions for proposing the narrow path now hold: the paired intervals exclude 1 at 5–7 agents, and no split is genuine. **`BONSAI_AGENT_PTQ1_RS=3`** (opt-in) adds that path: width-specialised ra3–ra7, with 8 agents kept on `k_ptq1g8w4`. The default stays 1 until the owner decides.
+
+**Owner decision (2026-12-13 07:05Z):** RS=3 stays opt-in. The default remains 1 (reuse at 3–4 agents only).

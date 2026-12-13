@@ -103,8 +103,9 @@ def stress(a, tok, rows, dump):
     on = os.environ.get("BONSAI_AGENT_SHATT", "0")
     if "recycle" in a.stress:
         log(f"\n== stress recycle: 16 agents on {S} shared tokens, K/V pool {a.recycle_mb} MB")
-        R = engine(a, 16, ctx, {"BONSAI_AGENT_KV_MB": str(a.recycle_mb)})
+        rctx = S + 512   # one agent's context must fit the small pool (admission): 8704 tokens = 272 blocks
         try:
+            R = engine(a, 16, rctx, {"BONSAI_AGENT_KV_MB": str(a.recycle_mb)})
             fill(a, R, 0, q(0), 8, S)
             P = {i: q(i) for i in range(16)}
             ref = alone(a, R, P, G, "solo")
@@ -112,11 +113,11 @@ def stress(a, tok, rows, dump):
             waited = sorted({e[2] for e in R.events if e[1] == "wait"})
             rows.append(verdict("recycle 16 agents, small pool", ref, got, s0, s1, {"agents_that_waited_for_blocks": len(waited)}))
             dump["recycle"] = {"ref": ref, "got": got}
-        except at.EngineDied as ex:
+            R.close()
+        except (at.EngineDied, SystemExit) as ex:
             rows.append({"exp": "recycle", "error": str(ex)[:300]})
-        R.close()
-    R = engine(a, 16, ctx)
     try:
+        R = engine(a, 16, ctx)
         fill(a, R, 0, q(0), 8, S)
         if "inject" in a.stress:
             log("\n== stress inject: 8 agents, every plan reported as changed after planning (ASHINJ)")
@@ -167,9 +168,9 @@ def stress(a, tok, rows, dump):
             got, recs, s0, s1 = together(a, R, P, G, "midsplit")
             rows.append(verdict(f"midsplit: 8 agents on {len(m)} shared", ref, got, s0, s1))
             dump["midsplit"] = {"ref": ref, "got": got}
-    except at.EngineDied as ex:
+        R.close()
+    except (at.EngineDied, SystemExit) as ex:
         rows.append({"exp": "stress", "error": str(ex)[:300]})
-    R.close()
 
 
 def diverge(a, tok, rows, dump):
@@ -183,13 +184,19 @@ def diverge(a, tok, rows, dump):
     ctx = S + max(Ls) + 128 + G + 64
     ctx += -ctx % 256
     log(f"\n== diverge: 16 agents, {S} shared tokens, private history {Ls} tokens each, {G} generated")
-    R = engine(a, 16, ctx)
     try:
+        R = engine(a, 16, ctx)
         fill(a, R, 0, shared + tails[0], 8, S)
         for L in Ls:
             P = {i: shared + list(extra[i * L:(i + 1) * L]) + tails[i % len(tails)] for i in range(16)}
+            # synchronised start (val2 lesson: with staggered private prefills, early agents finished their tokens
+            # before late ones started, so the sweep measured arrival spread, not divergence): every agent first
+            # processes its whole prompt and emits one token; then all continue at once from their live
+            # conversations (prompt + that token: only one new position each) and are measured together
+            first = scb.wait_done(R, [scb.ask(a, R, i, toks, 1, tag=f"L{L}pre") for i, toks in P.items()])
+            P2 = {r["agent"]: P[r["agent"]] + r["ids"][:1] for r in first}
             s0, t0 = scb.sched(R), time.time()
-            recs = scb.wait_done(R, [scb.ask(a, R, i, toks, G, tag=f"L{L}") for i, toks in P.items()])
+            recs = scb.wait_done(R, [scb.ask(a, R, i, toks, G, tag=f"L{L}") for i, toks in P2.items()])
             s1, t1 = scb.sched(R), time.time()
             gaps = []
             for r in recs:
@@ -204,13 +211,14 @@ def diverge(a, tok, rows, dump):
                    "kv_gb_required": round(req, 2), "kv_gb_not_reread": round(nr, 2),
                    "useful_reuse": round(nr / req, 3) if req else None,
                    "sh_cols_mean": round(scb.d(s0, s1, "sh_cols") / scb.d(s0, s1, "sh_hit"), 2) if scb.d(s0, s1, "sh_hit") else 0,
-                   "sh_invalid": scb.d(s0, s1, "sh_invalid"), "ttft_p95": pct([r["ttft"] for r in recs if r["ttft"]], 95)}
+                   "sh_invalid": scb.d(s0, s1, "sh_invalid"), "ttft_p95": pct([r["ttft"] for r in recs if r["ttft"]], 95),
+                   "reuse": sorted({r["reuse"] for r in recs})}
             log(f"  {row}")
             rows.append(row)
             dump.setdefault("diverge", {})[str(L)] = {str(r["agent"]): r["ids"] for r in recs}
-    except at.EngineDied as ex:
+        R.close()
+    except (at.EngineDied, SystemExit) as ex:
         rows.append({"exp": "diverge", "error": str(ex)[:300]})
-    R.close()
 
 
 def main():
@@ -220,7 +228,7 @@ def main():
     ap.add_argument("--stress", default="recycle,inject,gens,replace,position,midsplit")
     ap.add_argument("--stress-shared", type=int, default=8192)
     ap.add_argument("--stress-gen", type=int, default=96)
-    ap.add_argument("--recycle-mb", type=int, default=320)
+    ap.add_argument("--recycle-mb", type=int, default=300, help="pool for recycle: shared 256 blocks + room for ~7 agents")
     ap.add_argument("--div-shared", type=int, default=16384)
     ap.add_argument("--div-private", default="64,256,1024,2048")
     ap.add_argument("--div-gen", type=int, default=96)

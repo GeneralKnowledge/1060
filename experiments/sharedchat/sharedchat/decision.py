@@ -69,6 +69,7 @@ class Policy:
     scale: float = 1.0            # multiplies every base chance (the "speaking probability" knob)
     cooldown_s: float = 60.0      # after speaking, no unprompted contribution for this long
     direct_cooldown_s: float = 8.0
+    direct_headroom: float = 1.3     # multiplies BASE_P for direct asks; independent of talkativeness
     budget_share: float = 0.12    # soft limit: AI share of the last 40 messages
     pause_s: float = 6.0          # a natural pause: unprompted contributions only after this much quiet
     burst_rate: float = 0.6       # messages/s that counts as rapid-fire
@@ -175,8 +176,9 @@ class DecisionEngine:
         if op.kind == "stuck":
             q = next((q for q in o.questions if q.eid == op.target), None)
             f["pressure"] = 1.0 + 0.25 * min(2, (len(q.unsure) - 2) + q.repeats) if q else 1.0
-        # talkativeness (scale) shapes unprompted speech only: answering someone who asked doesn't depend on it
-        p = f["base"] * (1.0 if direct else pol.scale)
+        # talkativeness (scale) shapes unprompted speech only. A direct ask gets a fixed headroom instead, the same
+        # for every personality and for an ignored resident, so room factors don't push it below the 0.8 floor
+        p = f["base"] * (pol.direct_headroom if direct else pol.scale)
         for k, v in f.items():
             if k != "base":
                 p *= v

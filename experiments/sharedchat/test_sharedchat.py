@@ -65,16 +65,21 @@ class DecisionTest(unittest.TestCase):
 
     def test_direct_question_answered_or_silent_by_die(self):
         """A direct question is answered most of the time; silence is still an explicit, rolled decision.
-        Talkativeness (scale) no longer changes the odds for direct questions."""
-        outs = []
-        for seed in range(12):
-            self.setUp()
-            ds = self.run_msgs([Message("q", 0, "u1", "@ai what is a hash function?")], 5, Policy(scale=0.01, seed=seed))
-            outs.append("answer" if any(d.action == "answer" for d in ds) else
-                        "silence" if any(d.reason == "chose_silence" for d in ds) else "other")
-        self.assertGreater(outs.count("answer"), 6)
-        self.assertGreater(outs.count("silence"), 0)
-        self.assertEqual(outs.count("other"), 0)
+        Talkativeness (scale) doesn't change the odds for direct questions (fixed headroom, capped at 0.98)."""
+        def outs(**kw):
+            o = []
+            for seed in range(40):
+                self.setUp()
+                ds = self.run_msgs([Message("q", 0, "u1", "@ai what is a hash function?")], 5, Policy(seed=seed, **kw))
+                o.append("answer" if any(d.action == "answer" for d in ds) else
+                         "silence" if any(d.reason == "chose_silence" for d in ds) else "other")
+            return o
+        quiet = outs(scale=0.01)
+        self.assertGreaterEqual(quiet.count("answer"), 0.9 * len(quiet))      # talkativeness doesn't lower it
+        self.assertEqual(quiet.count("other"), 0)
+        low = outs(scale=0.01, direct_headroom=0.5)                          # silence is still a rolled decision
+        self.assertGreater(low.count("silence"), 0)
+        self.assertEqual(low.count("other"), 0)
 
     def test_people_talking_defers(self):
         lines = ["are you coming saturday?", "maybe, depends on work", "we're doing board games", "which cafe?",

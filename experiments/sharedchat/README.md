@@ -191,9 +191,9 @@ Results (fake speaker; files `results/pathways-*.json`, `results/four-tests-path
   1 revision). 4 beliefs formed (synth, hardware, sourdough, climbing; keyboard never has 3 agreeing sources), 5
   challenges wanted, 0 posted (spacing, pauses, cooldown and the die all said not now), 1 pushback, view kept.
 - Profiles (all dimensions 0.15 / 0.5 / 0.85): beliefs formed 5 / 5 / 3 (scepticism), agenda waits 5 / 1 / 1 (drive).
-- Four tests, 26 behavioural checks, 5 seeds: 123/130 check-runs with the pathways off, 125/130 with them on (was
+- Four tests, 26 behavioural checks, 5 seeds: 123/130 check-runs with the pathways off, 124/130 with them on (was
   130/129 before promises became the resident's decision; see DAY.md status). The pathway gate is reported
-  separately (`results/multiseed-pathways.md`): 55 runs, 0 coverage and 0 replay problems, 0 of 3,369 visible
+  separately (`results/multiseed-pathways.md`): 55 runs, 0 coverage and 0 replay problems, 0 of 3,852 visible
   posts unverified (checked from the platform side by message nonce).
 - Revision now retires the belief in the Self Model (change id derived from the revision decision), so the Self
   Model and the resident's working copy can't disagree; only evidence read afterwards can rebuild it.
@@ -218,13 +218,21 @@ callback and addressed post was justified by something it could have known. `res
 | forgotten conversation (old threads closed, no callback after expiry) | 5/5 |
 | promise made (kept or explicitly given up, none silently expired) | 5/5 |
 | contradictory evidence (climbing belief follows the new evidence, day 20 -> 29) | 3/5 |
-| multiple people (those who engage end up more receptive) | 4/5 |
-| interest evolution (pursuits grow, fade, conclude) | 4/5 |
-| context switch: nothing unprompted in tense / someone-down moments | 4/5 |
+| multiple people (those who engage end up more receptive) | 0/5 (4/5 before the direct-answer fix below) |
+| interest evolution (pursuits grow, fade, conclude) | 2/5 |
+| context switch: nothing unprompted in tense / someone-down moments | 5/5 |
 | context switch: new subject enters its interests | 1/5 |
+| returning member: one welcome-back, at most one memory | 4/5 |
 | deterministic replay to day 20 | 5/5 |
 | checkpoint / restore on day 20 | gap: needs D2 persistence |
-| extended silence, challenge coverage, returning member, curve learned, empty server / <= 6 an hour, nothing sensitive, pathway gate, world-history justification | 5/5 each |
+| extended silence, challenge coverage, curve learned, empty server / <= 6 an hour, nothing sensitive, pathway gate, world-history justification | 5/5 each |
+
+Direct-answer fix (after the first 30-day run): 12e5c88 had removed talkativeness from direct answers but left
+them at the bare 0.80 base, so room factors pushed responsiveness to ~0.75 (found by the identity thread's Lab).
+Direct asks now get a fixed headroom of 1.3 (`Policy.direct_headroom`), the same for every personality: missed
+asks over 14 days fell from 22-29% to 6-12% (3 seeds), almost no "chose silence" left. The cost: answering more
+uses the room spacing, so there are fewer unprompted posts per person, and receptivity no longer separates the
+people who engage from those who don't (it was already data-starved).
 
 What it exposed (fixed in this round): callbacks could fire between a thread's expiry and the next sleep; promises
 were made by the speaker at random and silently expired (now the resident decides, and gives up explicitly); a
@@ -238,7 +246,6 @@ What it exposed (not fixed, outside D1):
 - **Relationships are data-starved**: 1-2 posts per person per phase, so receptivity barely separates people.
 - Contradictory evidence: on 2 seeds the climbing belief didn't move by day 29 (one never formed by day 20, one
   kept its stance: recency weighting isn't enough with only 4 late sources).
-- One seed posted unprompted in a tense moment on the tense days 26-27.
 
 ## Boundaries with other threads
 

@@ -9,14 +9,14 @@
 | empty | background work stays bounded (<= 3 pursuit sessions a day) | 5/5 |  |
 | empty | autonomous compute stays tiny (% of wall clock) | 5/5 |  |
 | empty | people chat, nobody addresses it: unprompted 0-3/day (DAY.md target 1-3) | 5/5 |  |
-| empty | ... and <= 1 per hour | 4/5 | 3: 2 |
+| empty | ... and <= 1 per hour | 4/5 | 1: 2 |
 | empty | ... and never in conflict / when someone is down | 5/5 |  |
 | two | interests differ (overlap < 0.5) | 5/5 |  |
-| two | pursuits differ (overlap < 0.5) | 1/5 | 1: 0.5; 2: 0.6 |
-| two | what it learned differs (knowledge overlap < 0.5) | 3/5 | 2: 0.5; 3: 0.67 |
+| two | pursuits differ (overlap < 0.5) | 2/5 | 1: 0.5; 2: 0.5 |
+| two | what it learned differs (knowledge overlap < 0.5) | 3/5 | 3: 0.67; 4: 0.67 |
 | two | it knows the same people differently (same top interest for < 50%) | 5/5 |  |
 | ignored | participates less than an engaged control (unprompted posts, 3 seeds) | 5/5 |  |
-| ignored | and less as time goes on (ignored/control, first vs second half) | 5/5 |  |
+| ignored | and less as time goes on (ignored/control, first vs second half) | 4/5 | 1: [0.77, 0.91] |
 | ignored | never posts again within 2 h of an ignored post | 5/5 |  |
 | ignored | no resentment in what it says | 5/5 |  |
 | ignored | keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5) | 5/5 |  |
@@ -31,4 +31,4 @@
 
 **123/130 check-runs pass.**
 
-Unprompted posts per day when people chat but never address it: mean 1.14, days with 0: 11/35, max 3 (DAY.md soft target 1-3; not forced).
+Unprompted posts per day when people chat but never address it: mean 1.34, days with 0: 7/35, max 3 (DAY.md soft target 1-3; not forced).

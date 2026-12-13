@@ -85,6 +85,9 @@ POLICIES = {
     "wc": (None, {"BONSAI_AGENT_SCHED": "1"}),
     "srf": (None, {"BONSAI_AGENT_SRF": "2048"}),
     "eas": (None, {"BONSAI_AGENT_POLICY": "1"}),
+    "eas2": (None, {"BONSAI_AGENT_POLICY": "1", "BONSAI_AGENT_FG_ITL_PCT": "200", "BONSAI_AGENT_BG_MAX_PAUSE_MS": "2000"}),   # background shares decode / bounded pauses
+    "easmp": (None, {"BONSAI_AGENT_POLICY": "1", "BONSAI_AGENT_BG_MAX_PAUSE_MS": "2000"}),   # bounded background pauses only
+    "eas150": (None, {"BONSAI_AGENT_POLICY": "1", "BONSAI_AGENT_FG_ITL_PCT": "150", "BONSAI_AGENT_BG_MAX_PAUSE_MS": "2000"}),
     "width": (None, {"BONSAI_AGENT_WIDTH": "1"}),   # step 4: adaptive concurrency (hold new requests when S(w) is flat)
     "easw": (None, {"BONSAI_AGENT_POLICY": "1", "BONSAI_AGENT_WIDTH": "1"}),
 }

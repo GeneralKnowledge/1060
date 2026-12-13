@@ -117,6 +117,7 @@ typedef struct {
     // first), absolute deadline (0 none), prompt tokens processed engine-wide when it started (HRRN aging)
     int bg, nopause; u32 rank; double deadline; u64 hr0;
     int tl_c;             // its class at the last telemetry sample
+    int pz, sg; double t_run; // BONSAI_AGENT_POLICY: paused this iteration (ma_pause_update); sg: granted a pass (kept until it runs one); last time not paused
     int adm, held;        // BONSAI_AGENT_WIDTH: admitted (counts toward the decode width until it finishes) / held back
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
@@ -259,15 +260,58 @@ static double ma_wt(int w) {   // predicted decode pass ms at width w
 }
 static void ma_wt_note(int w, double ms) { if (w < 1 || w > MA_MAX) return; wt_ms[w] = wt_n[w] ? 0.8 * wt_ms[w] + 0.2 * ms : ms; wt_n[w]++; }
 static int ma_needs_pf(const agent_t *A);
-static int ma_paused(const agent_t *A) {   // BONSAI_AGENT_POLICY: a background request sits out while interactive work runs
-    if (A->held && A->state == 2) return 1;   // BONSAI_AGENT_WIDTH: held back before its prefill
+static double MA_FG_ITL_PCT, MA_BG_MAX_PAUSE_MS;   // see ma_pause_update
+static int ma_pause_want(const agent_t *A) {   // BONSAI_AGENT_POLICY: a background request sits out while interactive work runs
     if (!MA_POLICY || !A->bg || A->nopause || !ma_fg || A->state != 2) return 0;
     int me = (int)(A - AG);
     for (int b = 0; b < NA; b++) if (AG[b].state == 5 && AG[b].follow == me && !AG[b].bg) return 0;   // it computes an interactive follower's prefix
     return 1;
 }
+static int ma_paused(const agent_t *A) {
+    if (A->held && A->state == 2) return 1;   // BONSAI_AGENT_WIDTH: held back before its prefill
+    return A->pz && ma_pause_want(A);
+}
 static void ma_fg_update(void) { ma_fg = 0; for (int a = 0; a < NA; a++) { int s = AG[a].state; if (!AG[a].bg && (s == 2 || s == 3 || s == 5)) ma_fg = 1; } }
 static int ma_pol_before(const agent_t *A, const agent_t *B);
+// which background agents sit out this iteration (BONSAI_AGENT_POLICY; once per main-loop iteration). Default: all of
+// them while interactive work runs. Opt-in refinements (2026-12-13, after the first laptop run: S9 aggregate 43.4 -> 34.4,
+// S5 background gaps p95 7-8 s):
+//  - BONSAI_AGENT_FG_ITL_PCT p (0 = off): while no interactive request is prefilling or following, interactive decode may
+//    slow to p % of its own pass time t(w_fg) (see MA_WIDTH), on average: decode-ready background agents join the decode
+//    passes while t(w) stays within that, least recently run first, and the time left over is banked (ms of GPU time per
+//    iteration under the limit, measured) to give one background prompt prefill passes when the bank holds one pass.
+//    Interactive TTFT is untouched (no background work at all while an interactive prompt is prefilled).
+//  - BONSAI_AGENT_BG_MAX_PAUSE_MS m (0 = off): a background agent paused for m ms gets one pass (one per iteration,
+//    longest paused first; a prefill pass only while no interactive request is prefilling): bounded gaps, steady progress.
+static double pz_bank, pz_busy0, pz_lim; static int pz_fgdec; static u64 pz_np, pz_np0;   // pz_np: decode + fused passes run
+static void ma_pause_update(void) {
+    double now = now_s(); int fgpf = 0, wfg = 0, c[MA_MAX], m = 0;
+    double busy = tl_pf + tl_fu + tl_dec; if (busy < pz_busy0) pz_busy0 = busy;   // (ATEL R resets the totals)
+    if (pz_fgdec) { pz_bank += pz_lim * (double)(pz_np - pz_np0) - (busy - pz_busy0); if (pz_bank < -500) pz_bank = -500; double cap = 2 * (pf_ms_ema > 0 ? pf_ms_ema : 60); if (pz_bank > cap) pz_bank = cap; }
+    pz_busy0 = busy; pz_np0 = pz_np; pz_fgdec = 0;
+    for (int a = 0; a < NA; a++) {
+        agent_t *A = &AG[a]; A->pz = 0;
+        if (!A->bg && ((A->state == 2 && (ma_needs_pf(A) || A->pos + 1 < A->np || !A->ngen)) || A->state == 5)) fgpf = 1;   // until its first token
+        if (!A->bg && A->state == 2 && !ma_needs_pf(A)) wfg++;
+        if (!ma_pause_want(A)) { A->t_run = now; A->sg = 0; continue; }
+        if (A->sg) { A->t_run = now; continue; }   // granted a pass (bank or pause bound) that it has not run yet
+        A->pz = 1;
+        int j = m++; while (j > 0 && A->t_run < AG[c[j - 1]].t_run) { c[j] = c[j - 1]; j--; } c[j] = a;
+    }
+    if (!m || (MA_FG_ITL_PCT <= 0 && MA_BG_MAX_PAUSE_MS <= 0)) { pz_bank = 0; return; }
+    int k = 0, kmax = 0, starve = 0, pfok = 0;
+    if (MA_FG_ITL_PCT > 0 && !fgpf && wfg) {
+        pz_lim = ma_wt(wfg) * MA_FG_ITL_PCT / 100; pz_fgdec = 1;
+        while (wfg + kmax + 1 <= NA && ma_wt(wfg + kmax + 1) <= pz_lim) kmax++;
+        pfok = pz_bank >= (pf_ms_ema > 0 ? pf_ms_ema : 60);
+    } else pz_bank = 0;
+    for (int i = 0; i < m; i++) {
+        agent_t *A = &AG[c[i]]; int pf = ma_needs_pf(A);
+        if (!pf && k < kmax) { A->pz = 0; k++; A->t_run = now; continue; }
+        if (pf && pfok) { A->pz = 0; A->sg = 1; pfok = 0; A->t_run = now; continue; }
+        if (!starve && MA_BG_MAX_PAUSE_MS > 0 && (now - A->t_run) * 1e3 >= MA_BG_MAX_PAUSE_MS && !(pf && fgpf)) { A->pz = 0; A->sg = 1; starve = 1; A->t_run = now; }
+    }
+}
 static void ma_width_update(void) {   // BONSAI_AGENT_WIDTH: admit or hold back new requests (see MA_WIDTH)
     int R = 0, c[MA_MAX], m = 0; double soon = 1e30;
     for (int a = 0; a < NA; a++) {
@@ -708,7 +752,7 @@ static void ma_gen(char *args) {
     agent_t *A = &AG[a];
     if (A->state != 1) { printf("A %d ERR %s\n", a, A->state ? "already generating" : "no ASEQ yet"); fflush(stdout); return; }
     A->max_new = strtoul(s, &s, 10); A->nstop = parse_list(&s, A->stops, 64); if (A->nstop > 64) A->nstop = 64;
-    A->pick = 0; A->bg = 0; A->nopause = 0; A->rank = 0; A->deadline = 0; A->adm = 0; A->held = 0;
+    A->pick = 0; A->bg = 0; A->nopause = 0; A->rank = 0; A->deadline = 0; A->adm = 0; A->held = 0; A->sg = 0; A->t_run = now_s();
     for (;;) {   // flags: S (host picks), B (background), N (not pausable), R <rank>, D <deadline ms from now>
         while (*s == ' ') s++;
         if (*s == 'S') { A->pick = 1; s++; } else if (*s == 'B') { A->bg = 1; s++; } else if (*s == 'N') { A->nopause = 1; s++; }
@@ -789,6 +833,7 @@ static void ma_conv_par(agent_t *A, int to0) {
     }
 }
 static void ma_pf_pass(agent_t *A, int a) {
+    A->sg = 0;
     double tl0 = now_s();
     u32 pb = A->pos;
     int odd = MA_RING == 1 && (pb & 1);
@@ -878,6 +923,7 @@ static void ma_table(const int *ag, int w) {   // column j = agent ag[j]
 }
 // one fused pass: the generating agents ag[0..w) + the next chunk of P's current prefill window
 static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
+    P->sg = 0; for (int j = 0; j < w; j++) AG[ag[j]].sg = 0;
     if (!P->wend) {   // the window the separate passes would run (ma_needs_pf was true here), or n of them (MA_FUSE_WIN)
         u32 m = (P->np - 1 - P->pos) / PF; if (m > MA_FUSE_WIN) m = MA_FUSE_WIN;
         if (P->save_at > P->pos && (P->save_at - P->pos) / PF < m) m = (P->save_at - P->pos) / PF;
@@ -900,7 +946,7 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
     fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
-    { double d = (now_s() - tp) * 1e3; tl_fu += d; tl_fu_n[w]++; tl_fu_ms[w] += d; tl_fu_tok[w] += T; P->tl_pf += d;
+    { double d = (now_s() - tp) * 1e3; tl_fu += d; pz_np++; tl_fu_n[w]++; tl_fu_ms[w] += d; tl_fu_tok[w] += T; P->tl_pf += d;
       pol_tok += T; tl_cls_pft[P->bg] += T; u32 n = w + T;
       tl_cls_ms[P->bg] += d * T / n; for (int j = 0; j < (int)w; j++) { tl_cls_ms[AG[ag[j]].bg] += d / n; tl_cls_tok[AG[ag[j]].bg]++; } }
     if (w) { ma_passes_w[w]++; ma_ms_w[w] += (now_s() - tp) * 1e3; }
@@ -949,37 +995,62 @@ static void ma_pick(char *args) {
 // them back, instead of rebuilding them by prefill. Copies with k_copy (GPU reads / writes the host pages over PCIe),
 // 3 rounds each way; the round trip is checked byte for byte (state copied out, back in, out again: same bytes).
 // The agent's data ends up unchanged (it is written back with its own bytes).
+// host-RAM pool for the probe: 32 MiB pinned chunks, allocated once and reused (grow only; RM refused single sysmem
+// allocations above ~256 MiB on the laptop, status 0xffff, and nvp has no free). Capped at BONSAI_SPILL_MB (1024).
+#define SP_CH (32ull << 20)
+static u64 sp_ch[64]; static int sp_n;
+static int sp_grow(u64 need) {
+    u64 cap = (u64)opt_env("BONSAI_SPILL_MB", 1024) << 20;
+    if (need > cap || need > 64 * SP_CH) return 0;
+    while ((u64)sp_n * SP_CH < need) { u64 va = gpu_alloc(SP_CH, 1, 1, 0, 0, NULL); if (!va) return 0; sp_ch[sp_n++] = va; }
+    return 1;
+}
+static void sp_copy(u64 gpu, u64 off, u64 n, int save) {   // n bytes between VRAM gpu and pool offset off (split at chunks)
+    while (n) {
+        u64 c = off / SP_CH, o = off % SP_CH, k = SP_CH - o < n ? SP_CH - o : n;
+        if (save) gpu_copy(gpu, sp_ch[c] + o, k); else gpu_copy(sp_ch[c] + o, gpu, k);
+        gpu += k; off += k; n -= k;
+    }
+}
+static u64 sp_hash(u64 n) {   // FNV-style over the pool's first n bytes (8 at a time)
+    u64 h = 1469598103934665603ull;
+    for (u64 off = 0; off < n; off += SP_CH) {
+        const u64 *p = (const u64 *)(uintptr_t)sp_ch[off / SP_CH]; u64 k = (n - off < SP_CH ? n - off : SP_CH) / 8;
+        for (u64 i = 0; i < k; i++) h = (h ^ p[i]) * 1099511628211ull;
+    }
+    return h;
+}
+static void sp_xfer(agent_t *A, u64 sb, u64 kvb, int save, int state) {
+    PB.n = 0;
+    if (state) { sp_copy(A->cslots, 0, ma_conv_bytes(), save); sp_copy(A->sslots, ma_conv_bytes(), ma_s_bytes(), save); }
+    else for (u32 i = 0; i < L - NREC; i++) { sp_copy(A->kc[i], sb + 2 * kvb * i, kvb, save); sp_copy(A->vc[i], sb + 2 * kvb * i + kvb, kvb, save); }
+}
 static void ma_spill_probe(agent_t *A, u32 nt) {
     u64 sb = ma_conv_bytes() + ma_s_bytes();
     if (nt > A->ctx) nt = A->ctx;
     u64 kvb = (u64)nt * KV * HD * 2;   // one layer's K (or V) for nt positions
     u64 kvt = kvb * 2 * (L - NREC);
-    static u8 *h1, *h2; static u64 hcap;
-    u64 need = ((sb + kvt + 4095) & ~4095ull);
-    if (need > hcap) { h1 = nvp_sys(need); h2 = nvp_sys(need); hcap = need; }   // (kept: a probe, not a feature)
-    u64 v1 = (u64)(uintptr_t)h1, v2 = (u64)(uintptr_t)h2;
-    double ts[3] = {0}, tr[3] = {0}, ks[3] = {0}, kr[3] = {0};
-    for (int r = 0; r < 3; r++) {
-        double t = now_s(); PB.n = 0; gpu_copy(A->cslots, v1, ma_conv_bytes()); gpu_copy(A->sslots, v1 + ma_conv_bytes(), ma_s_bytes()); ts[r] = (now_s() - t) * 1e3;
-        t = now_s(); PB.n = 0; gpu_copy(v1, A->cslots, ma_conv_bytes()); gpu_copy(v1 + ma_conv_bytes(), A->sslots, ma_s_bytes()); tr[r] = (now_s() - t) * 1e3;
-        if (kvb) {
-            t = now_s(); PB.n = 0;
-            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(A->kc[i], v1 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v1 + sb + 2 * kvb * i + kvb, kvb); }
-            ks[r] = (now_s() - t) * 1e3;
-            t = now_s(); PB.n = 0;
-            for (u32 i = 0; i < L - NREC; i++) { gpu_copy(v1 + sb + 2 * kvb * i, A->kc[i], kvb); gpu_copy(v1 + sb + 2 * kvb * i + kvb, A->vc[i], kvb); }
-            kr[r] = (now_s() - t) * 1e3;
-        }
+    if (!sp_grow(sb + kvt)) {   // the engine keeps running: report how much pinned host memory there is
+        printf("ERR spill: pinned host memory for %.1f MB refused (have %d x 32 MiB, BONSAI_SPILL_MB %d, status 0x%x)\n",
+               (sb + kvt) / 1e6, sp_n, (int)opt_env("BONSAI_SPILL_MB", 1024), last_status);
+        return;
     }
-    PB.n = 0; gpu_copy(A->cslots, v2, ma_conv_bytes()); gpu_copy(A->sslots, v2 + ma_conv_bytes(), ma_s_bytes());
-    for (u32 i = 0; i < L - NREC && kvb; i++) { gpu_copy(A->kc[i], v2 + sb + 2 * kvb * i, kvb); gpu_copy(A->vc[i], v2 + sb + 2 * kvb * i + kvb, kvb); }
-    int same = !memcmp(h1, h2, sb + kvt);
-    #define MED3(x) (x[0] < x[1] ? (x[1] < x[2] ? x[1] : x[0] < x[2] ? x[2] : x[0]) : (x[0] < x[2] ? x[0] : x[1] < x[2] ? x[2] : x[1]))
+    double ts[4] = {0}, tr[4] = {0}, ks[4] = {0}, kr[4] = {0}; u64 h0 = 0;
+    for (int r = 0; r < 4; r++) {   // round 0 is cold (first touch of the pinned pages): reported apart, median of 1-3
+        double t = now_s(); sp_xfer(A, sb, kvb, 1, 1); ts[r] = (now_s() - t) * 1e3;
+        if (kvb) { t = now_s(); sp_xfer(A, sb, kvb, 1, 0); ks[r] = (now_s() - t) * 1e3; }
+        if (!r) h0 = sp_hash(sb + kvt);
+        t = now_s(); sp_xfer(A, sb, kvb, 0, 1); tr[r] = (now_s() - t) * 1e3;
+        if (kvb) { t = now_s(); sp_xfer(A, sb, kvb, 0, 0); kr[r] = (now_s() - t) * 1e3; }
+    }
+    sp_xfer(A, sb, kvb, 1, 1); if (kvb) sp_xfer(A, sb, kvb, 1, 0);   // saved again after 4 restores: must be the same bytes
+    int same = sp_hash(sb + kvt) == h0;
+    #define MED3(x) (x[1] < x[2] ? (x[2] < x[3] ? x[2] : x[1] < x[3] ? x[3] : x[1]) : (x[1] < x[3] ? x[1] : x[2] < x[3] ? x[3] : x[2]))
     double s_s = MED3(ts), s_r = MED3(tr), k_s = MED3(ks), k_r = MED3(kr);
     #undef MED3
     printf("OK spill state_mb %.1f save_ms %.2f restore_ms %.2f kv_tok %u kv_mb %.1f kv_save_ms %.2f kv_restore_ms %.2f save_gbs %.2f restore_gbs %.2f "
-           "us_per_tok_restore %.2f roundtrip %s\n", sb / 1e6, s_s, s_r, nt, kvt / 1e6, k_s, k_r,
-           (sb + kvt) / 1e6 / (s_s + k_s), (sb + kvt) / 1e6 / (s_r + k_r), nt ? k_r * 1e3 / nt : 0.0, same ? "ok" : "BAD");
+           "us_per_tok_restore %.2f roundtrip %s cold_save_ms %.2f pool_mb %d\n", sb / 1e6, s_s, s_r, nt, kvt / 1e6, k_s, k_r,
+           (sb + kvt) / 1e6 / (s_s + k_s), (sb + kvt) / 1e6 / (s_r + k_r), nt ? k_r * 1e3 / nt : 0.0, same ? "ok" : "BAD", ts[0] + ks[0], sp_n * 32);
 }
 static void ma_command(char *ln) {
     if (!strncmp(ln, "APICK ", 6)) { ma_pick(ln + 6); fflush(stdout); }
@@ -1060,8 +1131,9 @@ static void ma_command(char *ln) {
         for (int w = 1; w <= NA; w++) printf("%s%d:%.1f:%u", w > 1 ? "," : " ", w, ma_wt(w), wt_n[w]);
         printf("\n"); fflush(stdout);
     } else if (!strncmp(ln, "APOLICY", 7)) {   // APOLICY 0|1: the scheduling contract (priority, rank, deadline, pausing, HRRN)
-        if (ln[7]) MA_POLICY = atoi(ln + 7) != 0;
-        printf("OK policy %d\n", MA_POLICY); fflush(stdout);
+        char *q = ln + 7;   // APOLICY p [itl_pct [max_pause_ms]]
+        if (*q) { MA_POLICY = strtol(q, &q, 10) != 0; double v = strtod(q, &q); MA_FG_ITL_PCT = v > 0 ? v : MA_FG_ITL_PCT; v = strtod(q, &q); if (v > 0) MA_BG_MAX_PAUSE_MS = v; }
+        printf("OK policy %d fg_itl_pct %.0f bg_max_pause_ms %.0f\n", MA_POLICY, MA_FG_ITL_PCT, MA_BG_MAX_PAUSE_MS); fflush(stdout);
     } else if (!strncmp(ln, "ATEL", 4)) {   // ATEL: telemetry; ATEL R: reset; ATEL L 0|1: per-request "[tel] req" lines
         char *q = ln + 4; while (*q == ' ') q++;
         if (*q == 'R') { tl_reset(); printf("OK tel reset\n"); }
@@ -1253,6 +1325,7 @@ static int ma_main(void) {
     MA_TEL = opt_env("BONSAI_AGENT_TEL", 0);
     MA_POLICY = opt_env("BONSAI_AGENT_POLICY", 0);
     MA_WIDTH = opt_env("BONSAI_AGENT_WIDTH", 0);
+    MA_FG_ITL_PCT = opt_env("BONSAI_AGENT_FG_ITL_PCT", 0); MA_BG_MAX_PAUSE_MS = opt_env("BONSAI_AGENT_BG_MAX_PAUSE_MS", 0);
     { const char *e = getenv("BONSAI_AGENT_WIDTH_GAIN"); if (e) MA_W_GAIN = atof(e); e = getenv("BONSAI_AGENT_WIDTH_SOON_MS"); if (e) MA_W_SOON_MS = atof(e);
       e = getenv("BONSAI_AGENT_WIDTH_HOLD_MS"); if (e) MA_W_HOLD_MS = atof(e); }
     MA_SCHED = opt_env("BONSAI_AGENT_SCHED", 0);
@@ -1393,7 +1466,7 @@ static int ma_main(void) {
     printf("READY %u %u %d %u\n", V, actx, NA, PF); fflush(stdout);
     int pick_fresh = 0;
     for (;;) {
-        ma_fg_update(); ma_width_update();   // paused background agents (BONSAI_AGENT_POLICY) are no work to run: block for commands instead of spinning
+        ma_fg_update(); ma_pause_update(); ma_width_update();   // paused background agents (BONSAI_AGENT_POLICY) are no work to run: block for commands instead of spinning
         int any = 0, pw = 0; for (int a = 0; a < NA; a++) { if ((AG[a].state == 2 && !ma_paused(&AG[a])) || AG[a].state == 4 || AG[a].state == 5) any = 1; if (AG[a].state == 3) pw = 1; }
         // an agent that just got its candidates: give the host a moment (once per pass), so it does not miss
         // the next pass; a host that takes longer does not hold the other agents up again
@@ -1405,7 +1478,7 @@ static int ma_main(void) {
         if (ln) { double tc = now_s(); ma_command(ln); tl_cmd += (now_s() - tc) * 1e3; continue; }   // drain all pending commands before the next pass
         if (MA_PAGED) { double ta = now_s(); ma_admit(); tl_adm += (now_s() - ta) * 1e3; }
         { int r = 0; for (int a = 0; a < NA; a++) r |= AG[a].state == 2; SW_PENDING = r; if (!r) SW_LAST = 0; }   // GPU idle counts only while work is ready
-        ma_fg_update(); ma_width_update();
+        ma_fg_update(); ma_pause_update(); ma_width_update();
         int ag[MA_MAX], w = 0;
         for (int a = 0; a < NA; a++) if (AG[a].state == 2 && !ma_needs_pf(&AG[a]) && !ma_paused(&AG[a])) ag[w++] = a;
         int fused = 0;
@@ -1502,13 +1575,14 @@ static int ma_main(void) {
         ma_passes_w[w]++; ma_ms_w[w] += dm;
         if (!hc) ma_wt_note(w, dm);
         ss_dec_pass++; ss_dec_ms += dm; dec_ms_ema = dec_ms_ema > 0 ? 0.7 * dec_ms_ema + 0.3 * dm : dm;
-        tl_dec += dm; tl_dec_n[w]++; tl_dec_ms[w] += dm; tl_gemm_n += gemm;
+        tl_dec += dm; pz_np++; tl_dec_n[w]++; tl_dec_ms[w] += dm; tl_gemm_n += gemm;
         for (int j = 0; j < w; j++) { tl_cls_ms[AG[ag[j]].bg] += dm / w; tl_cls_tok[AG[ag[j]].bg]++; }
         if (w < tl_live()) { tl_narrow_n++; tl_narrow_ms += dm; }
         }
         for (int col = 0; col < w; col++) {
             int a = ag[col];
             agent_t *A = &AG[a];
+            A->sg = 0;
             u32 pb = A->info[0], tok = A->info[4];
             if (pb != A->pos) DIE("agent %d: pass at pos %u, expected %u", a, pb, A->pos);
             A->pos = A->info[2];

@@ -352,6 +352,8 @@ def main():
         or any(r.get("all_plans_dropped") is False for r in rows) or any(r.get("cow_ok") is False for r in rows) or any(r.get("release_ok") is False for r in rows) \
         or any(r.get("other_state_vs_solo") is False for r in rows)
     log("\nRESULT: " + ("PARTIAL (see above)" if bad else "DONE"))
+    if bad:
+        sys.exit(3)   # a failed check fails the run (val3: FAILS=0 did not by itself prove cow_ok / release_ok)
 
 
 if __name__ == "__main__":

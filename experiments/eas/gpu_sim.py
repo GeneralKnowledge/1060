@@ -91,8 +91,12 @@ class Job:
 
 
 class GPU:
-    def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_mb=HOST_TIER_MB):
+    def __init__(self, mode="eas", slots=8, pause_bg="decode", evict="cost", spill=False, host_mb=HOST_TIER_MB,
+                 bg_max_wait=None):
         self.mode = mode
+        # starvation bound (serve.py --agent-bg-max-wait-s, 60 s): background that waited this long may displace a
+        # warm state anyway. None = off (the round-1/2 benchmark ran without it)
+        self.bg_max_wait = bg_max_wait
         # evict: which resident state a request may displace. "lru": any idle state (least recently used, one-shot
         # first); "age": background may not displace a conversation used in the last COLD_S; "cost": expected
         # rebuild cost = rebuild ms x P(the conversation is still alive), P from its own reuse rhythm.
@@ -129,6 +133,14 @@ class GPU:
 
     def running(self):
         return [j for j in self.slot_job if j is not None]
+
+    def next_wake(self, now):
+        """The next time an idle GPU must look again without a new arrival: a waiting background request reaching the
+        starvation bound. None if nothing waits on time."""
+        if self.bg_max_wait is None:
+            return None
+        ts = [j.t_arr + self.bg_max_wait for j in self.wait if not j.interactive and j.t_arr + self.bg_max_wait > now]
+        return min(ts) if ts else None
 
     def has_work(self):
         return bool(self.wait) or any(j is not None for j in self.slot_job)
@@ -180,7 +192,8 @@ class GPU:
                 return s
         if self.evict == "lru":
             return min(free, key=lambda s: (self.slot_cost[s] > 0, self.slot_used[s]))
-        if self.mode == "eas" and not job.interactive:
+        aged = self.bg_max_wait is not None and now - job.t_arr >= self.bg_max_wait
+        if self.mode == "eas" and not job.interactive and not aged:
             # state-aware admission: background work may not evict a state worth keeping, whichever slot it lands on
             # (also when its own conversation is resident in a busy slot and it would start from that snapshot)
             if self.evict == "age":

@@ -125,6 +125,52 @@ With annoyance x0.25 and interruptions engaged 3x as often (`results/tolerant.md
 1x is 1.32 ±0.74 (entity 1.63, observer 1.07): its very negative score in the main table is the annoyance
 assumption. Its collapse under load does not depend on the user model (4x: -3.6 vs entity 2.7).
 
+## Round 3: the real resident instead of the simulated entity (2026-12-13)
+
+The synthetic social layer (community.py + policies.Entity) is replaced by the shared-chat thread's resident and its
+day loop (experiments/sharedchat, PR 37 c19ce09: presence, activity curve, threads, commitments, pursuits, held
+mentions), wired to EAS through its eas_bridge. `resident_trace.py` runs it on the thread's scripted communities and
+records every model call as a request (class, priority, rank, deadline from activity.py; persona tokens = reusable
+prefix; the rest of the prompt is fresh each call). `trace_sim.py` replays such a trace through the same GPU timing
+model, FIFO vs EAS, for populations of residents sharing one GPU (r0..rN-1 of one 256-resident trace, 3 days, last day
+idle). The round-1/2 simulation stays as the regression benchmark. Timing model and scripted humans, not measurements.
+
+**What one resident costs.** About 11 model calls a day (33 in 3 days on ~130 human messages a day: 10 direct
+answers, 9 research steps, 7 private reflections, 4 welcomes, 3 contributions), each a ~190-token persona + ~250
+tokens + 40 generated. That is far lighter than the round-1 entity, which re-read growing channel histories and ran
+long research jobs: the resident's research is a pursuit of one 80-token step at a time.
+
+| residents on one 1060 (8 slots) | GPU busy % | interactive TTFT p50 / p95 s (FIFO) | (EAS) | background TTFT p95 s FIFO / EAS |
+|---|---|---|---|---|
+| 1 | 0.02 | 1.0 / 1.4 | 1.0 / 1.4 | 0.6 / 0.6 |
+| 16 | 0.4 | 1.1 / 2.0 | 1.1 / 2.0 | 1.2 / 61 |
+| 64 | 1.8 | 1.3 / 2.1 | 1.3 / 2.0 | 1.5 / 61 |
+| 256 | 7.5 | 1.6 / 2.5 | 1.6 / 2.3 | 2.2 / 62 |
+
+(`results/resident-pop-j30.md`; each resident's timeline shifted by a fixed random offset within +-30 min, because the
+scripted communities otherwise share exact join times. Direct answers met their 3-minute deadline in every run.)
+
+- **The GPU is not the constraint for this resident.** 256 residents keep the 1060 7.5% busy with interactive p95
+  ~2.5 s. Scheduling policy barely matters for people (2.5 vs 2.3 s at 256); what EAS was built for, an entity
+  filling spare GPU with long background work, does not happen with this resident's design.
+- **EAS's warm-state protection costs background a full minute for nothing here.** Background requests wait the
+  60 s starvation bound (serve.py's default) to avoid displacing a persona state that costs ~0.65 s to rebuild, while
+  the GPU is >90% idle. The admission rule prices the rebuild but not the wait; it should also weigh the delay it
+  imposes (or relax when no interactive work is queued). Same rule in serve.py `--agent-policy`; told the scheduler
+  thread. Fixed in the model: an idle GPU now wakes at the bound (before, background waited for the next arrival).
+- **Synchronised schedules are the real risk.** Without the offsets (`results/resident-pop-lockstep.md`), identical
+  scripted joins and the resident's fixed 08:00 pursuit step arrive at the same second for every resident:
+  interactive p95 156 s (FIFO) / 158 s (EAS) at 256 residents, at 7% average busy. A burst of interactive work cannot
+  be fixed by priority; the 08:00 herd is a property of the resident (fixed-hour daily work) and needs per-resident
+  jitter. Told the shared-chat thread.
+- Fewer slots (4) change little (p95 2.6 / 2.4 s at 256). Host-RAM parking of persona states (modelled) cuts rebuilt
+  tokens by a third at 256 residents (1.57M -> 1.04M) and p95 to 2.2 s: small, because each prompt is mostly fresh.
+
+What this means for Phase 4 (EAS + CCI): a population of residents is cheap and bursty, not compute-bound. Most of
+each call is a fresh prompt, and residents share no context, so the reuse CCI can find is the persona prefix within
+a resident and identical instructions across residents, not long shared histories. See
+`/mnt/project-files/papers/eas-cci-phase4.md`.
+
 ## Limitations
 
 Timing model, not engine measurements; synthetic community; hand-set user model; no generated language (research

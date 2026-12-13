@@ -275,3 +275,62 @@ def test_requests_and_records_conform_to_activity_contract():
         assert S.errors("activity.schema.json#/$defs/chat_request_body", body) == []
         assert S.errors("activity.schema.json#/$defs/activity", a.to_record(created_ms=1)) == [], a.cls
     assert S.errors("activity.schema.json#/$defs/activity", rec) == []
+
+
+def test_trace_sim_runs_a_fresh_prompt_trace():
+    import trace_sim
+    rows = [dict(t=float(i * 5), conversation=f"r{i % 3}", cls=c, priority=p, rank=k, deadline_ms=d, pausable=bg,
+                 ctx=190, new=250, max_tokens=80, out=40, fresh=True)
+            for i, (c, p, k, d, bg) in enumerate([("direct", "interactive", 0, 180000, False),
+                                                  ("research", "background", 4, None, True),
+                                                  ("community", "interactive", 1, None, False)] * 4)]
+    for mode in ("fifo", "eas"):
+        r = trace_sim.simulate(rows, mode)
+        assert r["unfinished"] == 0 and r["direct"]["deadline_met_pct"] == 100.0
+        assert r["interactive"]["n"] == 8 and r["background"]["n"] == 4
+
+
+def test_starvation_bound_lets_background_through():
+    # every slot holds a warm state: without the bound background waits; with it, it runs after bg_max_wait
+    def run(bound):
+        g = GPU(mode="eas", slots=1, bg_max_wait=bound)
+        warm = Job(0.0, "conv", 0, 2000, 5, prio=0, pausable=False)
+        g.submit(warm)
+        t = 0.0
+        for _ in range(4):      # keep the conversation alive: it comes back every 20 s
+            t = _drive_from(g, t, t + 20)
+            g.submit(Job(t, "conv", 2000, 30, 5, prio=0, pausable=False))
+        t = _drive_from(g, t, t + 5)
+        bg = Job(t, "research", 0, 100, 5, prio=4, kind="research", keep=False)
+        g.submit(bg)
+        _drive_from(g, t, t + 90)
+        return bg.t_first
+    assert run(None) is None
+    assert run(60.0) is not None
+
+
+def _drive_from(gpu, t, until):
+    while t < until:
+        nt = min(until, gpu.next_wake(t) or until)
+        dt = gpu.step(t, until=nt)
+        t += dt if dt > 0 else nt - t
+    return t
+
+
+def test_resident_trace_from_the_shared_chat_day_loop():
+    """Needs experiments/sharedchat (PR 37) or $SHAREDCHAT; skipped otherwise."""
+    import subprocess
+    import tempfile
+    sc = os.environ.get("SHAREDCHAT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sharedchat")
+    if not os.path.isdir(os.path.join(sc, "sharedchat")):
+        return
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "t.jsonl")
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "resident_trace.py"),
+                        "--sharedchat", sc, "--residents", "2", "--days", "2", "--out", out], check=True,
+                       capture_output=True)
+        import json
+        rows = [json.loads(x) for x in open(out)]
+    assert rows and {r["conversation"] for r in rows} == {"r0", "r1"}
+    assert all(isinstance(r["rank"], int) and r["fresh"] and r["ctx"] > 0 for r in rows)
+    assert {"direct", "research"} <= {r["cls"] for r in rows}

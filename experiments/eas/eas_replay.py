@@ -93,18 +93,27 @@ def one(url, conv, rq, t0, results, model, timeout):
         if want > cap:
             r["capped"] = want - cap
             want = cap
-        text = filler(want, conv.n)
-        conv.msgs.append({"role": "user", "content": text + "\nWrite a long numbered list of short notes."})
-        # sliding window (the simulation's CTX_CAP): drop the oldest turns once the history would not fit; this
-        # breaks the common prefix, so the engine rebuilds, as it would in the real entity
-        est = lambda m: len(m["content"].split()) * TOK_PER_WORD[0] + 8
-        while len(conv.msgs) > 2 and sum(est(m) for m in conv.msgs) + rq["max_tokens"] > MAX_PROMPT[0]:
-            del conv.msgs[1]
-            conv.trimmed += 1
+        if rq.get("fresh"):
+            # a fresh prompt each call (the shared-chat resident): the same persona prefix per conversation (the
+            # engine reuses it by common prefix), then this call's room state and task; nothing accumulates
+            persona = filler(min(rq["ctx"], cap // 2), 1000 + sum(map(ord, rq["conversation"])))
+            new = filler(max(1, min(rq["new"], cap - rq["ctx"])), conv.n)
+            msgs = [{"role": "system", "content": persona},
+                    {"role": "user", "content": new + "\nWrite a long numbered list of short notes."}]
+        else:
+            text = filler(want, conv.n)
+            conv.msgs.append({"role": "user", "content": text + "\nWrite a long numbered list of short notes."})
+            # sliding window (the simulation's CTX_CAP): drop the oldest turns once the history would not fit; this
+            # breaks the common prefix, so the engine rebuilds, as it would in the real entity
+            est = lambda m: len(m["content"].split()) * TOK_PER_WORD[0] + 8
+            while len(conv.msgs) > 2 and sum(est(m) for m in conv.msgs) + rq["max_tokens"] > MAX_PROMPT[0]:
+                del conv.msgs[1]
+                conv.trimmed += 1
+            msgs = list(conv.msgs)
         # activity/1.0 ids: req_ / act_ followed by 4-80 of [A-Za-z0-9_-]
         tag = re.sub(r"[^A-Za-z0-9_-]", "-", f"{rq['conversation']}-{conv.n}-{int(rq['t'] * 1000)}")[:70]
         rid, aid = f"req_eas_{tag}", f"act_eas_{tag}"
-        body = {"model": model, "messages": list(conv.msgs), "max_tokens": rq["max_tokens"], "stream": True,
+        body = {"model": model, "messages": msgs, "max_tokens": rq.get("out") or rq["max_tokens"], "stream": True,
                 "temperature": 0, "chat_template_kwargs": {"enable_thinking": False},
                 # EAS request fields (activity.py to_request); honoured by serve.py --agent-policy, ignored without
                 "priority": rq["priority"], "class": rq["cls"], "rank": int(max(0, min(9, round(rq["rank"])))), "deadline_ms": rq["deadline_ms"],
@@ -148,7 +157,8 @@ def one(url, conv, rq, t0, results, model, timeout):
         except Exception as e:      # noqa: BLE001  (record and go on: one failed request must not stop the replay)
             r["ok"] = False
             r["error"] = str(e)[:200]
-        conv.msgs.append({"role": "assistant", "content": "".join(out)})
+        if not rq.get("fresh"):
+            conv.msgs.append({"role": "assistant", "content": "".join(out)})
     finally:
         with conv.cv:
             conv.serving += 1

@@ -86,10 +86,64 @@ def fg_active():
     return any(A["state"] == 2 and not A.get("bg") for A in ag)
 
 
+FG_ITL_PCT, BG_MAX_PAUSE_MS = ENV("FG_ITL_PCT", 0), ENV("BG_MAX_PAUSE_MS", 0)
+
+
+def pause_want(A):
+    return POLICY and A["state"] == 2 and A.get("bg") and not A.get("nopause") and fg_active()
+
+
 def paused(A):
     if A["state"] == 2 and A.get("held"):
         return True
-    return POLICY and A["state"] == 2 and A.get("bg") and not A.get("nopause") and fg_active()
+    return A.get("pz", True) and pause_want(A)
+
+
+PZ = dict(bank=0.0, busy0=0.0, lim=0.0, fgdec=False, np=0, np0=0)
+
+
+def pause_update():   # as the engine's ma_pause_update (bank in engine ms)
+    now = time.time()
+    busy = (T.p["pf"] + T.p["fused"] + T.p["dec"]) / S
+    PZ["busy0"] = min(PZ["busy0"], busy)
+    if PZ["fgdec"]:
+        PZ["bank"] = max(-500.0, min(2 * PF_MS, PZ["bank"] + PZ["lim"] * (PZ["np"] - PZ["np0"]) - (busy - PZ["busy0"])))
+    PZ["busy0"], PZ["np0"], PZ["fgdec"] = busy, PZ["np"], False
+    fgpf = any(not A.get("bg") and A["state"] == 2 and (A["pf"] > 0 or not A["n"]) for A in ag)   # until its first token
+    wfg = sum(1 for A in ag if not A.get("bg") and A["state"] == 2 and A["pf"] <= 16)
+    C = []
+    for A in ag:
+        A["pz"] = False
+        if not pause_want(A):
+            A["trun"], A["sg"] = now, False
+            continue
+        if A.get("sg"):
+            A["trun"] = now
+            continue
+        A["pz"] = True
+        C.append(A)
+    if not C or (FG_ITL_PCT <= 0 and BG_MAX_PAUSE_MS <= 0):
+        PZ["bank"] = 0.0
+        return
+    C.sort(key=lambda A: A.get("trun", 0))
+    kmax, pfok = 0, False
+    if FG_ITL_PCT > 0 and not fgpf and wfg:
+        PZ["lim"], PZ["fgdec"] = dec_ms(wfg) * FG_ITL_PCT / 100, True
+        while wfg + kmax + 1 <= NA and dec_ms(wfg + kmax + 1) <= PZ["lim"]:
+            kmax += 1
+        pfok = PZ["bank"] >= PF_MS
+    else:
+        PZ["bank"] = 0.0
+    k = starve = 0
+    for A in C:
+        pf = A["pf"] > 16
+        if not pf and k < kmax:
+            A["pz"], A["trun"] = False, now
+            k += 1
+        elif pf and pfok:
+            A["pz"], A["sg"], A["trun"], pfok = False, True, now, False
+        elif not starve and BG_MAX_PAUSE_MS > 0 and (now - A.get("trun", now)) * 1e3 / S >= BG_MAX_PAUSE_MS and not (pf and fgpf):
+            A["pz"], A["sg"], A["trun"], starve = False, True, now, 1
 
 
 def cls(A):
@@ -211,7 +265,7 @@ def command(ln):
         A = ag[a]
         sample()
         fl = f[4:]
-        A.update(state=2, adm=False, held=False, max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 9, pfr=0.0,
+        A.update(state=2, adm=False, held=False, sg=False, trun=time.time(), max=int(f[2]), n=0, t0=time.time(), tf=0, pf=A["np"] - A["pos"], tq=[0.0] * 9, pfr=0.0,
                  bg="B" in fl, nopause="N" in fl, rank=next((int(x[1:]) for x in fl if x[:1] == "R" and x[1:].isdigit()), 0), hr0=POLTOK[0])
         A["c"] = cls(A)
         if A["max"] == 0:
@@ -262,6 +316,7 @@ def pol_key(a):   # interactive first, rank, HRRN (prompt tokens processed since
 
 def pf_pass(a, tokens, ready):
     A = ag[a]
+    A["sg"] = False
     ms = gpu(PF_MS if tokens == 16 else PF_MS * tokens / 16)
     A["pf"] -= tokens
     A["pfr"] += ms
@@ -289,6 +344,7 @@ def main():
     pf_ema = PF_MS * S
     while True:
         sample()
+        pause_update()
         width_update()
         busy = any(A["state"] == 2 and not paused(A) for A in ag)
         tw = time.time()
@@ -300,6 +356,7 @@ def main():
             command(ln)
             T.p["cmd"] += (time.time() - tc) * 1e3
             continue
+        pause_update()
         width_update()
         ready = [a for a in range(NA) if ag[a]["state"] == 2 and ag[a]["pf"] <= 16 and not paused(ag[a])]
         js = joiners()
@@ -309,9 +366,11 @@ def main():
             T_ = min(16 - len(ready), ag[P]["pf"] - 16)
             ms = gpu(dec_ms(16))
             ag[P]["pf"] -= T_
+            ag[P]["sg"] = False
             ag[P]["pfr"] += ms
             POLTOK[0] += T_
             T.p["fused"] += ms
+            PZ["np"] += 1
             T.n["pf_tok"] += T_
             k, m, t = T.fw.get(len(ready), (0, 0.0, 0))
             T.fw[len(ready)] = (k + 1, m + ms, t + T_)
@@ -352,6 +411,7 @@ def main():
         if not fused:
             ms = gpu(dec_ms(len(ready)))
             T.p["dec"] += ms
+            PZ["np"] += 1
             k, m = T.dw.get(len(ready), (0, 0.0))
             T.dw[len(ready)] = (k + 1, m + ms)
             T.n["gemm"] += len(ready) >= 5
@@ -360,6 +420,7 @@ def main():
                 T.p["narrow_ms"] += ms
         for a in ready:
             A = ag[a]
+            A["sg"] = False
             b = int(bool(A.get("bg")))
             T.cls_ms[b] += (ms / len(ready)) if not fused else 0
             if A["pf"] > 0:   # the last prompt tokens: one per lockstep pass

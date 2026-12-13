@@ -111,6 +111,8 @@ NOT_TUNED = {
     "BONSAI_AGENT_FIFO": "agent engine: chunk policy each/fifo (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_CHUNK_MS": "agent engine: adaptive prefill chunk budget (run_join.sh compares; pass via --agent-env)",
     "BONSAI_AGENT_FOLLOW": "agent engine: shared system prompt in flight (default on; run_prefix.sh)",
+    "BONSAI_AGENT_SPF": "agent engine: shared prefill, automatic common-prefix fork points (default on since 2026-12-13; spf_bench.py)",
+    "BONSAI_AGENT_SPF_MIN": "agent engine: least shared tokens worth waiting for (64)",
     "BONSAI_AGENT_PROFILE": "agent engine: profiler (diagnostics, not speed)",
     "BONSAI_UPLOAD_PIPE": "27B load path (opt-in, run_start27.sh), not a speed knob for serving",
     "BONSAI_PTQ1_VEC": "27B (PTQ1_0) only: vectorised shared-memory loads, opt-in (run_matvec27.sh)",

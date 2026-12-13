@@ -59,10 +59,10 @@
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
 // BONSAI_AGENT_FOLLOW (1; 0 = off; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
 // waits for it instead of computing it too; command AFOLLOW 0|1),
-// BONSAI_AGENT_SPF (0; 1 = shared prefill: the engine finds the longest token prefix a new prompt shares with an agent
+// BONSAI_AGENT_SPF (1 since 2026-12-13; 0 = off; 1 = shared prefill: the engine finds the longest token prefix a new prompt shares with an agent
 // still prefilling, adds a save point there and the new agent follows it, no client K needed, nested prefixes included;
 // BONSAI_AGENT_SPF_MIN (64) = least shared tokens worth waiting for; command ASPF [0|1 [min]] -> counters;
-// experiments/uio/SHARED_PREFILL.md),
+// extends FOLLOW: AFOLLOW 0 / BONSAI_AGENT_FOLLOW=0 turns it off too; experiments/uio/SHARED_PREFILL.md),
 // BONSAI_AGENT_CHUNK_MS (150 since 2026-12-07: adaptive prefill budget per iteration while agents generate; 0 = fixed chunks),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
 // BONSAI_AGENT_FIFO (1 since 2026-12-07; 0 = each; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
@@ -555,7 +555,7 @@ static void ma_seq(char *args) {
 // computing the same positions, then starts from the saved entry exactly as ASEQ would have ("prefix" reuse,
 // exact vs computing it). Leader stops or cannot save: the followers compute it themselves.
 static int MA_FOLLOW;
-// shared prefill (BONSAI_AGENT_SPF, opt-in; command ASPF [0|1 [min]]; experiments/uio/SHARED_PREFILL.md): at AGEN the
+// shared prefill (BONSAI_AGENT_SPF, default on since 2026-12-13; command ASPF [0|1 [min]]; experiments/uio/SHARED_PREFILL.md): at AGEN the
 // engine itself finds the longest token prefix the new prompt shares with an agent still prefilling (or waiting to
 // follow), adds that position to the leader's save points and lets the new agent follow it, so no client hint (K)
 // is needed and nested prefixes (system prompt -> shared document -> question) are each computed once.
@@ -604,9 +604,9 @@ static u32 spf_point(const agent_t *A, const agent_t *B) {
     return c;
 }
 static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that is about to save A's prefix
-    if (!(MA_FOLLOW || MA_SPF) || A->state != 2) return;
+    if (!MA_FOLLOW || A->state != 2) return;   // AFOLLOW 0 turns shared prefill off too (benches' 'computed by each' baselines)
     int best = -1; u32 bn = 0;
-    if (MA_FOLLOW) for (int b = 0; b < NA; b++) {   // a K point (the client named the shared prefix)
+    for (int b = 0; b < NA; b++) {   // a K point (the client named the shared prefix)
         agent_t *B = &AG[b];
         if (b == a || B->state != 2 || B->follow >= 0) continue;
         for (u32 i = 0; i < B->nsv; i++) {   // its K point (shared-prefill points are matched below)
@@ -1205,7 +1205,7 @@ static int ma_main(void) {
     MA_FUSE_WIN = opt_env("BONSAI_AGENT_FUSE_WIN", 1); if (MA_FUSE_WIN < 1) MA_FUSE_WIN = 1;
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
-    MA_SPF = opt_env("BONSAI_AGENT_SPF", 0); MA_SPF_MIN = opt_env("BONSAI_AGENT_SPF_MIN", 64);   // UIO shared prefill, opt-in
+    MA_SPF = opt_env("BONSAI_AGENT_SPF", 1); MA_SPF_MIN = opt_env("BONSAI_AGENT_SPF_MIN", 64);   // UIO shared prefill: default since 2026-12-13 (user, after 256/256 exact on the laptop); 0 reverts
     MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 150);   // 0 = fixed chunks (BONSAI_AGENT_CHUNK)
     MA_SRF = opt_env("BONSAI_AGENT_SRF", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 1);   // fifo default with the fused + 150 ms default (the measured config)

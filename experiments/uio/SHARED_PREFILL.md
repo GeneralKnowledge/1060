@@ -1,6 +1,6 @@
 # UIO priority 1: shared prefill across agents
 
-*2026-12-13, design v0.1 + opt-in toggle `BONSAI_AGENT_SPF` (branch claude/project-thread-4wmynb, from the frozen STA branch ic3som 9af7e09). Host-side only: no kernel, no cubin change. This is CCI roadmap Phase 1, item 1.*
+*2026-12-13, design v0.1 + toggle `BONSAI_AGENT_SPF` (default ON since 2026-12-13 16:04Z, user decision after bundle 1: 256/256 exact; `BONSAI_AGENT_SPF=0` reverts) (branch claude/project-thread-4wmynb, from the frozen STA branch ic3som 9af7e09). Host-side only: no kernel, no cubin change. This is CCI roadmap Phase 1, item 1.*
 
 ## What exists, and what is missing
 

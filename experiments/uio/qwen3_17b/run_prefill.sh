@@ -5,6 +5,8 @@
 #      generated position) PF 0 = PF 16 = PF 64 on prompt 0; 512-token prompt PF 0 = PF 128; 2000-token PF 0 = PF 256
 #   S  speed: 512- and 2000-token prompts, prompt tok/s for PF 0 / 64 / 128 / 256 / 512 (+ decode at that depth)
 #   U  upload: cold (file pages evicted with posix_fadvise DONTNEED, no root) vs warm: file read vs host->GPU copy
+#   T  prefill GEMM schedules QWEN3_PFK 0-4 at 512 / 2000 tokens (speed, 2 rounds) + logits hashes (+ the 2000-token
+#      PF 0 vs PF 256 hash, rerun after bundle 2's harness timeout)
 #   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
 #      private vs shared prompt (built from the stock tree's build dir if missing; skipped if that fails)
 # Env: MODEL, PARTS ("I S U L"). Log: ~/uio-runs/prefill-<UTC>/run.log
@@ -24,6 +26,14 @@ evict() { python3 -c "import os,sys;fd=os.open(sys.argv[1],os.O_RDONLY);os.posix
 eng() { local pf=$1; shift; env QWEN3_FUSE=1 QWEN3_PF=$pf "$@"; }
 FAILS=0
 has() { case " $PARTS " in *" $1 "*) return 0;; esac; return 1; }
+hcheck() {   # label prompt-ids n_gen ctx pf...
+  local lab=$1 pr=$2 ng=$3 ctx=$4; shift 4; local h0="" h
+  for pf in "$@"; do
+    h=$(eng $pf QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$pr" $ng $ctx 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+    [ -z "$h0" ] && h0=${h:-none}
+    echo "  $lab PF $pf: ${h:-none} $([ -n "$h" ] && [ "$h" = "$h0" ] && echo '= PF '$1 || echo DIFFERENT)"
+    [ -n "$h" ] && [ "$h" = "$h0" ] || FAILS=$((FAILS+1))
+  done; }
 
 if has I; then
   echo "== I. identity (batched prefill must not change a single bit)"
@@ -36,14 +46,6 @@ if has I; then
     done
     for pf in 16 64; do cmp -s "$OUT/ids_p${i}_pf0.txt" "$OUT/ids_p${i}_pf$pf.txt" && echo "  p$i: PF $pf ids = PF 0" || { echo "  p$i: PF $pf ids DIFFER"; FAILS=$((FAILS+1)); }; done
   done
-  hcheck() {   # label prompt-ids n_gen ctx pf...
-    local lab=$1 pr=$2 ng=$3 ctx=$4; shift 4; local h0="" h
-    for pf in "$@"; do
-      h=$(eng $pf QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$pr" $ng $ctx 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
-      [ -z "$h0" ] && h0=${h:-none}
-      echo "  $lab PF $pf: ${h:-none} $([ -n "$h" ] && [ "$h" = "$h0" ] && echo '= PF '$1 || echo DIFFERENT)"
-      [ -n "$h" ] && [ "$h" = "$h0" ] || FAILS=$((FAILS+1))
-    done; }
   hcheck "p0 (23 tok) x64" "$(ids 0)" 64 2048 0 16 64
   hcheck "512-tok x32" "$(lids 512)" 32 2048 0 128
   hcheck "2000-tok x16" "$(lids 2000)" 16 4096 0 256
@@ -61,6 +63,33 @@ if has S; then
       echo "$o" | sed -n 's/.*generated: //p' > "$OUT/sids_${n}_pf$pf.txt"
     done
     for pf in 64 128 256 512; do cmp -s "$OUT/sids_${n}_pf0.txt" "$OUT/sids_${n}_pf$pf.txt" || { echo "  $n PF $pf: ids DIFFER from PF 0"; FAILS=$((FAILS+1)); }; done
+  done
+fi
+
+if has T; then
+  echo "== T. prefill GEMM schedules (QWEN3_PFK 0-4), 2 rounds interleaved; hashes must equal PF 0's"
+  for n in 512 2000; do
+    ctx=$([ $n = 512 ] && echo 2048 || echo 4096); pf=$([ $n = 512 ] && echo 128 || echo 256)
+    for round in 1 2; do for k in 0 1 2 3 4; do
+      o=$(eng $pf QWEN3_PFK=$k timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 16 $ctx 2>&1)
+      echo "  $n PFK $k r$round: $(echo "$o" | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //')" | tee -a "$OUT/tile.txt"
+    done; done
+  done
+  python3 - "$OUT/tile.txt" <<'PY'
+import re,sys,collections
+d=collections.defaultdict(list)
+for l in open(sys.argv[1]):
+    m=re.match(r"\s+(\d+) PFK (\d) r\d: prompt \d+ tokens: ([\d.]+) ms",l)
+    if m: d[(m.group(1),m.group(2))].append(float(m.group(3)))
+for (n,k),v in sorted(d.items()):
+    b=min(d[(n,'0')]) if d.get((n,'0')) else None; t=min(v)
+    print(f"  {n} PFK {k}: best {t:.1f} ms = {int(n)/t*1e3:.1f} tok/s" + (f"  ({b/t:.3f}x PFK 0)" if b else ""))
+PY
+  hcheck "2000-tok x16 (rerun, fixed wait)" "$(lids 2000)" 16 4096 0 256
+  for k in 1 2 3 4; do
+    h=$(eng 128 QWEN3_PFK=$k QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids 512)" 32 2048 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+    echo "  512-tok x32 PFK $k: ${h:-none} $([ "$h" = 258065d93d5f75b8 ] && echo '= PF 0 (bundle 2)' || echo DIFFERENT)"
+    [ "$h" = 258065d93d5f75b8 ] || FAILS=$((FAILS+1))
   done
 fi
 

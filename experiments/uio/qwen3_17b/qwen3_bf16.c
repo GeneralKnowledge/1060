@@ -16,6 +16,8 @@
 //                      attention per token), then the last prompt token through the per-token path. Every value equals
 //                      the token-by-token path bit for bit (same per-(row, token) reduction order), so ids and logits
 //                      must not change. 0 (default) = token by token. Needs the row-major layout (QWEN3_PACK 0 or 1).
+//       QWEN3_PFK=k   prefill GEMM schedule: 0 k_gemm_bf16 (default), 1 w4, 2 w4pf, 3 w8, 4 w8pf (warps per block,
+//                      double-buffered prefetch). Same per-(row, token) reduction order in all: bit-identical.
 //       QWEN3_HASH=1   run token by token and print an FNV-1a hash of every token's full logits (bit-identity checks
 //                      between FP16-R layouts; slower)
 // Prints generated ids, token-by-token prompt and decode tok/s, weight bytes read per token.
@@ -229,9 +231,16 @@ int main(int argc, char **argv) {
     kern_t *k_embb = mod_get(&M, "k_embed_b"), *k_rmsb = mod_get(&M, "k_rmsnorm_b"), *k_gemm = mod_get(&M, "k_gemm_bf16"),
            *k_gemma = mod_get(&M, "k_gemm_bf16_add"), *k_ropeb = mod_get(&M, "k_qk_rope_b"), *k_attnb = mod_get(&M, "k_attn_b"),
            *k_swib = mod_get(&M, "k_swiglu_b"), *k_adv = mod_get(&M, "k_advance");
+    int pfk = getenv("QWEN3_PFK") ? atoi(getenv("QWEN3_PFK")) : 0, gw = 4;   // gw: warps per GEMM block
+    if (pfk < 0 || pfk > 4) DIE("QWEN3_PFK %d: 0 .. 4", pfk);
+    if (pfk) {
+        static const char *nm[] = {"", "w4", "w4pf", "w8", "w8pf"}; char b1[48], b2[48];
+        snprintf(b1, sizeof b1, "k_gemm_%s", nm[pfk]); snprintf(b2, sizeof b2, "k_gemm_add_%s", nm[pfk]);
+        k_gemm = mod_get(&M, b1); k_gemma = mod_get(&M, b2); gw = pfk >= 3 ? 8 : 4;
+    }
 #define LY(k, gx, gy, bxx, sh) nvp_launch(&PB, &QP, &M, k, gx, gy, bxx, sh, p.b, p.n)
 #define GEMM(k, W, X, Y, rows, K, T) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); P_u32(&p, T); \
-        LY(k, ((rows) + 15) / 16, ((T) + 15) / 16, 128, 0); } while (0)
+        LY(k, ((rows) + 4 * gw - 1) / (4 * gw), ((T) + 15) / 16, 32 * gw, 0); } while (0)
     for (int sg = 0; sg < 2 && CH; sg++) {
         u32 T = sg == 0 ? (n_full ? (u32)CH : 0) : rem;
         if (!T) continue;
@@ -254,7 +263,7 @@ int main(int argc, char **argv) {
         p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LY(k_adv, 1, 1, 32, 0);
         pf_seg[sg][1] = PB.n;
     }
-    if (CH) printf("[qwen3bf16] batched prefill: %u of %u prompt tokens in %u pass(es) of %d + %u, last token per-token\n", npf, np, n_full, CH, rem);
+    if (CH) printf("[qwen3bf16] batched prefill: %u of %u prompt tokens in %u pass(es) of %d + %u, last token per-token; GEMM %s\n", npf, np, n_full, CH, rem, k_gemm->name);
     QP_FLOOR = QP.used;
     u32 sem_start = PB.n;
     for (u32 i = 1; i <= np + n_gen; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);

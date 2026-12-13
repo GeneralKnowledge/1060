@@ -342,6 +342,80 @@ __device__ __forceinline__ void gemm_bf16(const uint16_t *W, const float *X, flo
 }
 extern "C" __global__ void __launch_bounds__(128) k_gemm_bf16(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_bf16<false>(W, X, Y, rows, K, T); }
 extern "C" __global__ void __launch_bounds__(128) k_gemm_bf16_add(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_bf16<true>(W, X, Y, rows, K, T); }
+// Prefill GEMM variants (QWEN3_PFK=1..4), same tile per warp (4 rows x 16 tokens) and the same per-(row, token)
+// reduction order as k_gemm_bf16 (bit-identical); they differ only in how loads are scheduled:
+//   WARPS  warps per block sharing one staged X slice (4: 16 rows, 8: 32 rows per block)
+//   PF     double-buffered X slice + next slice's weights and X fetched into registers while this slice computes
+//          (one __syncthreads per slice instead of two)
+template <bool ADD, int WARPS, bool PF>
+__device__ __forceinline__ void gemm2_bf16(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) {
+    __shared__ float4 xs[PF ? 2 : 1][16][2][32];
+    const int NT = WARPS * 32, PER = 1024 / NT;   // float4 of one slice per thread
+    int w = threadIdx.x >> 5, lane = threadIdx.x & 31, r0 = (blockIdx.x * WARPS + w) * 4, j0 = blockIdx.y * 16;
+    bool live = r0 < rows;
+    int NS = K / 256;
+    float acc[4][16];
+#pragma unroll
+    for (int r = 0; r < 4; r++)
+#pragma unroll
+        for (int j = 0; j < 16; j++) acc[r][j] = 0.f;
+    float4 xr[PER];
+    uint4 wr[4], wn[4];
+#define G2_LOADX(s_) do { _Pragma("unroll") for (int i = 0; i < PER; i++) { int idx = threadIdx.x + NT * i, j = idx >> 6, f = idx & 63; \
+        xr[i] = (j0 + j < T) ? __ldg((const float4 *)(X + (size_t)(j0 + j) * K + (s_) * 256 + f * 4)) : make_float4(0.f, 0.f, 0.f, 0.f); } } while (0)
+#define G2_STOREX(b_) do { _Pragma("unroll") for (int i = 0; i < PER; i++) { int idx = threadIdx.x + NT * i, j = idx >> 6, f = idx & 63; \
+        xs[b_][j][f & 1][f >> 1] = xr[i]; } } while (0)
+#define G2_LOADW(dst, s_) do { if (live) { _Pragma("unroll") for (int r = 0; r < 4; r++) dst[r] = __ldg((const uint4 *)(W + (size_t)(r0 + r) * K + ((s_) * 32 + lane) * 8)); } } while (0)
+    G2_LOADX(0); G2_STOREX(0); G2_LOADW(wr, 0);
+    __syncthreads();
+    for (int s = 0; s < NS; s++) {
+        int b = PF ? (s & 1) : 0;
+        if (PF && s + 1 < NS) { G2_LOADX(s + 1); G2_LOADW(wn, s + 1); }
+        if (live) {
+#pragma unroll
+            for (int j = 0; j < 16; j++) {
+                float4 xa = xs[b][j][0][lane], xb = xs[b][j][1][lane];
+#pragma unroll
+                for (int r = 0; r < 4; r++) {
+                    float a = acc[r][j]; uint4 v = wr[r];
+                    a = fmaf(bf_lo(v.x), xa.x, a); a = fmaf(bf_hi(v.x), xa.y, a);
+                    a = fmaf(bf_lo(v.y), xa.z, a); a = fmaf(bf_hi(v.y), xa.w, a);
+                    a = fmaf(bf_lo(v.z), xb.x, a); a = fmaf(bf_hi(v.z), xb.y, a);
+                    a = fmaf(bf_lo(v.w), xb.z, a); a = fmaf(bf_hi(v.w), xb.w, a);
+                    acc[r][j] = a;
+                }
+            }
+        }
+        if (PF) {
+            if (s + 1 < NS) {
+                G2_STOREX(b ^ 1);
+#pragma unroll
+                for (int r = 0; r < 4; r++) wr[r] = wn[r];
+            }
+            __syncthreads();
+        } else {
+            __syncthreads();
+            if (s + 1 < NS) { G2_LOADX(s + 1); G2_STOREX(0); G2_LOADW(wr, s + 1); }
+            __syncthreads();
+        }
+    }
+#undef G2_LOADX
+#undef G2_STOREX
+#undef G2_LOADW
+    if (!live) return;
+#pragma unroll
+    for (int r = 0; r < 4; r++)
+#pragma unroll
+        for (int j = 0; j < 16; j++) {
+            float v = warp_sum(acc[r][j]);
+            if (lane == 0 && j0 + j < T) { float *y = Y + (size_t)(j0 + j) * rows + r0 + r; if (ADD) *y += v; else *y = v; }
+        }
+}
+#define GEMM2(name, WARPS, PF) \
+extern "C" __global__ void __launch_bounds__(WARPS * 32) k_gemm_##name(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm2_bf16<false, WARPS, PF>(W, X, Y, rows, K, T); } \
+extern "C" __global__ void __launch_bounds__(WARPS * 32) k_gemm_add_##name(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm2_bf16<true, WARPS, PF>(W, X, Y, rows, K, T); }
+GEMM2(w4, 4, false) GEMM2(w4pf, 4, true) GEMM2(w8, 8, false) GEMM2(w8pf, 8, true)
+
 // k_qk_rope for token blockIdx.y at position st->pos + blockIdx.y (qkv row stride qkv_n, q row stride n_head * 128)
 extern "C" __global__ void __launch_bounds__(128) k_qk_rope_b(const State *st, const float *qkv, const float *qn, const float *kn,
         float *q, float *kc, float *vc, int n_head, int n_kv, float eps, float theta) {

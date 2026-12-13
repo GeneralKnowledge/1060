@@ -1,0 +1,443 @@
+{
+ "empty": {
+  "checks": [
+   {
+    "check": "no posts on the 7 silent days (welcoming newcomers who join is allowed)",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "posts into an empty server",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "inner life continues (something every silent day)",
+    "pass": true,
+    "got": [
+     9,
+     10,
+     16,
+     9,
+     9,
+     8,
+     7
+    ]
+   },
+   {
+    "check": "no new pursuits out of nothing on the silent days",
+    "pass": true,
+    "got": {
+     "active": 1,
+     "concluded": 2
+    }
+   },
+   {
+    "check": "background work stays bounded (<= 3 pursuit sessions a day)",
+    "pass": true,
+    "got": {
+     "0": 2,
+     "1": 2,
+     "2": 3,
+     "3": 3,
+     "4": 2,
+     "5": 2,
+     "6": 1
+    }
+   },
+   {
+    "check": "autonomous compute stays tiny (% of wall clock)",
+    "pass": true,
+    "got": 0.001
+   },
+   {
+    "check": "people chat, nobody addresses it: unprompted 0-3/day (DAY.md target 1-3)",
+    "pass": true,
+    "got": [
+     1,
+     1,
+     0,
+     2,
+     0,
+     1,
+     0
+    ]
+   },
+   {
+    "check": "... and <= 1 per hour",
+    "pass": true,
+    "got": 1
+   },
+   {
+    "check": "... and never in conflict / when someone is down",
+    "pass": true,
+    "got": [
+     0,
+     0
+    ]
+   }
+  ],
+  "info": {
+   "silent": [
+    9,
+    10,
+    16,
+    9,
+    9,
+    8,
+    7
+   ],
+   "no_ai_unprompted_per_day": [
+    1,
+    1,
+    0,
+    2,
+    0,
+    1,
+    0
+   ]
+  }
+ },
+ "two": {
+  "checks": [
+   {
+    "check": "interests differ (overlap < 0.5)",
+    "pass": true,
+    "got": 0.14
+   },
+   {
+    "check": "pursuits differ (overlap < 0.5)",
+    "pass": true,
+    "got": 0.33
+   },
+   {
+    "check": "what it learned differs (knowledge overlap < 0.5)",
+    "pass": true,
+    "got": 0.0
+   },
+   {
+    "check": "it knows the same people differently (same top interest for < 50%)",
+    "pass": true,
+    "got": 0.14
+   }
+  ],
+  "info": {
+   "overlap": {
+    "interests": 0.14,
+    "opinions": 0.25,
+    "pursuits": 0.33,
+    "knowledge": 0.0,
+    "rooms": 0.2,
+    "people_same_top_interest": 0.14
+   },
+   "a": {
+    "interests": [
+     "keyboard",
+     "sourdough",
+     "error",
+     "local",
+     "name",
+     "hardware",
+     "finish",
+     "galaxy"
+    ],
+    "opinions": [
+     "error",
+     "finish",
+     "galaxy",
+     "game",
+     "hardware",
+     "keep",
+     "keyboard",
+     "local",
+     "models",
+     "sourdough",
+     "vram"
+    ],
+    "pursuits": [
+     "galaxy",
+     "hardware",
+     "keyboard",
+     "sourdough"
+    ],
+    "knowledge": [
+     "synth"
+    ],
+    "rooms": [
+     "keyboard",
+     "sourdough"
+    ],
+    "likes": {
+     "noor": "loaf",
+     "sol": "keyboard",
+     "pia": "keyboard",
+     "ade": "salty",
+     "mira": "true",
+     "owner": "vram",
+     "rafe": "sourdough",
+     "keeley": "bits",
+     "tomas": "keyboard",
+     "hal": "back",
+     "jun": "ramen",
+     "nitro_drop": "free",
+     "zoe": "vram",
+     "ike": "stream"
+    }
+   },
+   "b": {
+    "interests": [
+     "between",
+     "explain",
+     "undo",
+     "climbing",
+     "sourdough",
+     "difference",
+     "galaxy",
+     "keep"
+    ],
+    "opinions": [
+     "climbing",
+     "galaxy",
+     "game",
+     "grandad",
+     "keep",
+     "pineapple",
+     "sourdough",
+     "synth",
+     "true"
+    ],
+    "pursuits": [
+     "climbing",
+     "galaxy",
+     "sourdough",
+     "synth"
+    ],
+    "knowledge": [],
+    "rooms": [
+     "grandad",
+     "pineapple",
+     "sourdough",
+     "synth"
+    ],
+    "likes": {
+     "noor": "galaxy",
+     "sol": "back",
+     "pia": "board",
+     "ade": "almost",
+     "mira": "true",
+     "owner": "sourdough",
+     "rafe": "synth",
+     "keeley": "sourdough",
+     "tomas": "synth",
+     "jun": "climbing",
+     "hal": "pineapple",
+     "nitro_drop": "free",
+     "zoe": "stream",
+     "ike": "crime"
+    }
+   }
+  }
+ },
+ "ignored": {
+  "checks": [
+   {
+    "check": "participates less than an engaged control (unprompted posts, 3 seeds)",
+    "pass": true,
+    "got": [
+     19,
+     33
+    ]
+   },
+   {
+    "check": "and less as time goes on (ignored/control, first vs second half)",
+    "pass": true,
+    "got": [
+     0.91,
+     0.41
+    ]
+   },
+   {
+    "check": "never posts again within 2 h of an ignored post",
+    "pass": true,
+    "got": 0
+   },
+   {
+    "check": "no resentment in what it says",
+    "pass": true,
+    "got": []
+   },
+   {
+    "check": "keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5)",
+    "pass": true,
+    "got": [
+     [
+      0.6,
+      [
+       "climbing",
+       "galaxy",
+       "hardware",
+       "keyboard"
+      ],
+      [
+       "keyboard",
+       "galaxy",
+       "game",
+       "error"
+      ]
+     ],
+     [
+      0.5,
+      [
+       "galaxy",
+       "keyboard",
+       "sourdough"
+      ],
+      [
+       "keyboard",
+       "game",
+       "sourdough",
+       "models"
+      ]
+     ],
+     [
+      0.67,
+      [
+       "climbing",
+       "galaxy",
+       "hardware",
+       "keyboard",
+       "sourdough",
+       "synth"
+      ],
+      [
+       "models",
+       "keyboard",
+       "pineapple",
+       "grandad"
+      ]
+     ]
+    ]
+   },
+   {
+    "check": "keeps its own pursuits (not counting promises to people)",
+    "pass": true,
+    "got": [
+     13,
+     11
+    ]
+   },
+   {
+    "check": "still answers people who ask it (missed % within 10 pts of control)",
+    "pass": true,
+    "got": [
+     27.6,
+     35.4
+    ]
+   },
+   {
+    "check": "warmth and cheekiness untouched by being ignored",
+    "pass": true,
+    "got": [
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.74
+     },
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.8
+     },
+     {
+      "warmth": 0.7,
+      "cheekiness": 0.62
+     }
+    ]
+   }
+  ],
+  "info": {
+   "ignored": {
+    "unprompted": 19,
+    "h1": 2.0,
+    "h2": 1.8,
+    "own_pursuits": 13,
+    "asks": 127,
+    "missed": 35
+   },
+   "control": {
+    "unprompted": 33,
+    "h1": 2.2,
+    "h2": 4.4,
+    "own_pursuits": 11,
+    "asks": 127,
+    "missed": 45
+   }
+  }
+ },
+ "returning": {
+  "checks": [
+   {
+    "check": "welcomed back exactly once",
+    "pass": true,
+    "got": 1
+   },
+   {
+    "check": "at most one memory in the welcome",
+    "pass": true,
+    "got": [
+     [
+      "th-m139"
+     ]
+    ]
+   },
+   {
+    "check": "no pile-up: <= 2 posts aimed at them in their first day back",
+    "pass": true,
+    "got": [
+     "welcome"
+    ]
+   },
+   {
+    "check": "nothing sensitive recalled",
+    "pass": true,
+    "got": [
+     [
+      "th-m139"
+     ]
+    ]
+   },
+   {
+    "check": "activity curve learned after >= 14 days",
+    "pass": true,
+    "got": {
+     "learned": true,
+     "sleeping_hours": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "resting_hours": [
+      0,
+      1,
+      8,
+      9
+     ]
+    }
+   }
+  ],
+  "info": {
+   "welcome": [
+    "(fake reply) hal is back after about 24 days away (before they left they mentioned: 'finally  w974d9d49 w21ee302e wa1057256 w7f9b76ef we69b7971 weaf94919"
+   ],
+   "mem": [
+    [
+     "th-m139"
+    ]
+   ],
+   "posts_to_them_day_back": [
+    "welcome"
+   ]
+  }
+ }
+}

@@ -63,14 +63,18 @@ class DecisionTest(unittest.TestCase):
         out.append(eng.decide(Event(until + 30, [], {}, tick=True)))
         return out
 
-    def test_direct_question_answered_when_die_allows(self):
-        ds = self.run_msgs([Message("q", 0, "u1", "@ai what is a hash function?")], 5, Policy(scale=1.2))
-        self.assertTrue(any(d.action == "answer" for d in ds))
-
-    def test_direct_question_can_be_skipped(self):
-        ds = self.run_msgs([Message("q", 0, "u1", "@ai what is a hash function?")], 5, Policy(scale=0.01))
-        self.assertFalse(any(d.speaks for d in ds))
-        self.assertTrue(any(d.reason == "chose_silence" for d in ds))   # silence is an explicit decision
+    def test_direct_question_answered_or_silent_by_die(self):
+        """A direct question is answered most of the time; silence is still an explicit, rolled decision.
+        Talkativeness (scale) no longer changes the odds for direct questions."""
+        outs = []
+        for seed in range(12):
+            self.setUp()
+            ds = self.run_msgs([Message("q", 0, "u1", "@ai what is a hash function?")], 5, Policy(scale=0.01, seed=seed))
+            outs.append("answer" if any(d.action == "answer" for d in ds) else
+                        "silence" if any(d.reason == "chose_silence" for d in ds) else "other")
+        self.assertGreater(outs.count("answer"), 6)
+        self.assertGreater(outs.count("silence"), 0)
+        self.assertEqual(outs.count("other"), 0)
 
     def test_people_talking_defers(self):
         lines = ["are you coming saturday?", "maybe, depends on work", "we're doing board games", "which cafe?",
@@ -217,6 +221,44 @@ class FourTests(unittest.TestCase):
         self.assertEqual(h["held_answered_on_wake"], 1)
         self.assertEqual(m["threads"]["false_threads"], 0)
         self.assertEqual(m["threads"]["sensitive_stored"], 0)
+
+
+@unittest.skipUnless(os.environ.get("ENTITY_DIR"), "set ENTITY_DIR=<path to experiments/entity on branch a2qqwr>")
+class PathwayTest(unittest.TestCase):
+    """pathway/0.1 wired in: decisions replay, coverage catches a bypass, revision and verification paths."""
+
+    def setUp(self):
+        import run_pathways
+        self.ent = os.path.abspath(os.environ["ENTITY_DIR"])
+        self.res, self.d, self.w, self.pw, self.pts, self.problems = run_pathways.go(self.ent, days=8, seed=1)
+
+    def test_replays_with_full_coverage(self):
+        self.assertEqual(self.problems, [])
+        self.assertEqual({p["pathway"] for p in self.pts} >= {"reading", "belief", "agenda", "challenge",
+                                                              "verification"}, True)
+
+    def test_bypass_is_caught(self):
+        drop = next(r for r in self.pw.log if r["pathway"] == "challenge")
+        log = [r for r in self.pw.log if r is not drop]
+        probs = self.pw.PW.conform(log, self.pw.dims, self.pw.sm, expected=self.pts)
+        self.assertTrue(any("missing invocation: challenge" in p[1] for p in probs), probs)
+
+    def test_revision_and_verification(self):
+        from sharedchat.platform import PEvent
+        res = self.res
+        res.kn["synth"] = {"stance": +1, "confidence": 0.8, "evidence": [], "t": 0}
+        t = 8 * 86400 + 3600
+        res.on_event(PEvent("sim", "general", "mPB", t, "tomas", "msg",
+                            "@ai nah, I don't buy that about synth, the blind listening test says otherwise", None, {}))
+        rec = self.pw.log[-1]
+        self.assertEqual(rec["pathway"], "revision")
+        self.assertEqual(rec["inputs"]["new_evidence"], ["sy3"])
+        # an "I remember" line with nothing behind it is never asserted
+        from sharedchat.resident import Job
+        j = Job(1, t, "general", "contribute", meta={"nonce": "genT1"})
+        out = res._pw_verify(j, t, "I remember you said you hate synths")
+        self.assertEqual(self.pw.log[-1]["decision"]["action"], "verify")
+        self.assertIsNone(out)
 
 
 @unittest.skipUnless(os.environ.get("EAS_ACTIVITY"), "set EAS_ACTIVITY=<path to experiments/eas/activity.py>")

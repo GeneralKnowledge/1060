@@ -1,0 +1,303 @@
+{
+ "all_0.15": {
+  "dims": {
+   "openness": 0.15,
+   "sociability": 0.15,
+   "assertiveness": 0.15,
+   "playfulness": 0.15,
+   "empathy": 0.15,
+   "scepticism": 0.15,
+   "drive": 0.15,
+   "caution": 0.15,
+   "independence": 0.15
+  },
+  "points": {
+   "reading": 14,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "verification": 79
+  },
+  "records": {
+   "reading": 14,
+   "verification": 79,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84
+  },
+  "conform_problems": 0,
+  "first_problems": [],
+  "decisions": {
+   "agenda: waits": 7,
+   "agenda: works": 28,
+   "belief: formed": 4,
+   "belief: not formed": 80,
+   "challenge: challenges": 8,
+   "challenge: lets it pass": 17,
+   "reading: read 4": 14,
+   "verification: assert": 77,
+   "verification: hedge": 2
+  },
+  "beliefs": {
+   "hardware": {
+    "stance": 1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "sourdough": {
+    "stance": 1,
+    "confidence": 0.92,
+    "evidence": 3
+   },
+   "galaxy": {
+    "stance": -1,
+    "confidence": 0.83,
+    "evidence": 3
+   },
+   "climbing": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   }
+  },
+  "pursuits": {
+   "started": 10,
+   "steps": 28,
+   "outcomes": {
+    "abandoned": 3,
+    "answered": 3,
+    "revised": 1,
+    "active": 3
+   },
+   "topics": [
+    "climbing",
+    "discord",
+    "galaxy",
+    "hardware",
+    "keyboard",
+    "learning",
+    "mechanical",
+    "project",
+    "python",
+    "sourdough"
+   ]
+  },
+  "posted": {
+   "answer": 52,
+   "announce_room": 6,
+   "welcome": 3,
+   "callback": 7,
+   "summarise": 5,
+   "share": 1,
+   "contribute": 2
+  },
+  "withdrawn_unverified": 0,
+  "unprompted_posts": 11,
+  "interests_top": [
+   "undo",
+   "name",
+   "keep",
+   "rebase",
+   "keyboard",
+   "sourdough"
+  ]
+ },
+ "all_0.5": {
+  "dims": {
+   "openness": 0.5,
+   "sociability": 0.5,
+   "assertiveness": 0.5,
+   "playfulness": 0.5,
+   "empathy": 0.5,
+   "scepticism": 0.5,
+   "drive": 0.5,
+   "caution": 0.5,
+   "independence": 0.5
+  },
+  "points": {
+   "reading": 14,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "verification": 79
+  },
+  "records": {
+   "reading": 14,
+   "verification": 79,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84
+  },
+  "conform_problems": 0,
+  "first_problems": [],
+  "decisions": {
+   "agenda: waits": 1,
+   "agenda: works": 34,
+   "belief: formed": 4,
+   "belief: not formed": 80,
+   "challenge: challenges": 6,
+   "challenge: lets it pass": 19,
+   "reading: read 4": 14,
+   "verification: assert": 76,
+   "verification: hedge": 2,
+   "verification: verify": 1
+  },
+  "beliefs": {
+   "hardware": {
+    "stance": 1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "synth": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "climbing": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "sourdough": {
+    "stance": 1,
+    "confidence": 0.92,
+    "evidence": 3
+   }
+  },
+  "pursuits": {
+   "started": 9,
+   "steps": 34,
+   "outcomes": {
+    "active": 5,
+    "answered": 4
+   },
+   "topics": [
+    "climbing",
+    "galaxy",
+    "hardware",
+    "keyboard",
+    "project",
+    "python",
+    "sentence",
+    "sourdough",
+    "synth"
+   ]
+  },
+  "posted": {
+   "answer": 49,
+   "announce_room": 5,
+   "welcome": 3,
+   "callback": 9,
+   "summarise": 5,
+   "contribute": 4,
+   "share": 1
+  },
+  "withdrawn_unverified": 0,
+  "unprompted_posts": 14,
+  "interests_top": [
+   "sourdough",
+   "explain",
+   "grandad",
+   "keyboard",
+   "error",
+   "local"
+  ]
+ },
+ "all_0.85": {
+  "dims": {
+   "openness": 0.85,
+   "sociability": 0.85,
+   "assertiveness": 0.85,
+   "playfulness": 0.85,
+   "empathy": 0.85,
+   "scepticism": 0.85,
+   "drive": 0.85,
+   "caution": 0.85,
+   "independence": 0.85
+  },
+  "points": {
+   "reading": 14,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "verification": 78
+  },
+  "records": {
+   "reading": 14,
+   "verification": 78,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84
+  },
+  "conform_problems": 0,
+  "first_problems": [],
+  "decisions": {
+   "agenda: waits": 1,
+   "agenda: works": 34,
+   "belief: formed": 3,
+   "belief: not formed": 81,
+   "challenge: challenges": 4,
+   "challenge: lets it pass": 21,
+   "reading: read 4": 14,
+   "verification: assert": 76,
+   "verification: hedge": 1,
+   "verification: verify": 1
+  },
+  "beliefs": {
+   "synth": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "hardware": {
+    "stance": 1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "climbing": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   }
+  },
+  "pursuits": {
+   "started": 10,
+   "steps": 34,
+   "outcomes": {
+    "active": 7,
+    "answered": 3
+   },
+   "topics": [
+    "climbing",
+    "function",
+    "galaxy",
+    "hardware",
+    "keyboard",
+    "learning",
+    "mechanical",
+    "project",
+    "sourdough",
+    "synth"
+   ]
+  },
+  "posted": {
+   "answer": 53,
+   "announce_room": 4,
+   "welcome": 3,
+   "callback": 6,
+   "summarise": 6,
+   "contribute": 3,
+   "share": 1
+  },
+  "withdrawn_unverified": 0,
+  "unprompted_posts": 11,
+  "interests_top": [
+   "undo",
+   "keep",
+   "grandad",
+   "explain",
+   "keyboard",
+   "sourdough"
+  ]
+ }
+}

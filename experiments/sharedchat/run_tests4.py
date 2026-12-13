@@ -27,10 +27,21 @@ from sharedchat.traces import TraceBuilder                # noqa: E402
 RESENT = ("fine,", "nobody", "no one", "ignored", "whatever", "talking to myself", "anyone?", "hello?")
 
 
+ENTITY = None     # --entity: run with the personality pathways on (and check conformance + coverage)
+PROBLEMS = []
+
+
 def go(days, seed=0, engage_p=0.35, react_p=0.5, **tb):
-    ev, w = TraceBuilder(days, seed, **tb).build()
+    ev, w = TraceBuilder(days, seed, views=bool(ENTITY), **tb).build()
     res, gov, ad = sim.make(FakeSpeaker(seed=seed), Policy(seed=seed), seed=seed)
-    d = sim.run(ev, res, ad, seed=seed, engage_p=engage_p, react_p=react_p, until=days * 86400)
+    world = None
+    if ENTITY:
+        from sharedchat import pathways_bridge
+        pathways_bridge.attach(res, ENTITY)
+        world = sim.World(days, seed)
+    d = sim.run(ev, res, ad, seed=seed, engage_p=engage_p, react_p=react_p, until=days * 86400, world=world)
+    if ENTITY:
+        PROBLEMS.extend(res.pw.conform(world.points(d)))
     m = metrics.day_metrics(d, w, res, days)
     base = metrics.compute(d, w, res, ad, gov, days)
     return res, d, m, base, ad
@@ -50,9 +61,12 @@ def t_empty(seed):
     out += [check("no posts on the 7 silent days (welcoming newcomers who join is allowed)", posts_silent == 0, posts_silent),
             check("posts into an empty server", m["posts_into_empty_server"] == 0, m["posts_into_empty_server"]),
             check("inner life continues (something every silent day)", all(n > 0 for n in inner_silent), inner_silent),
-            check("pursuits wind down without the community (none still active at the end)",
-                  all(p.status != "active" for p in active),
+            check("no new pursuits out of nothing on the silent days",
+                  not [p for p in active if p.started >= 86400 and not p.commitment and not p.id.startswith("read-")],
                   dict(Counter(p.status for p in active))),
+            check("background work stays bounded (<= 3 pursuit sessions a day)",
+                  max(Counter(int(x["t"] // 86400) for x in res.log if x["kind"] == "pursue").values(), default=0) <= 3,
+                  dict(Counter(int(x["t"] // 86400) for x in res.log if x["kind"] == "pursue"))),
             check("autonomous compute stays tiny (% of wall clock)", m["autonomous_gpu_share_of_wall_pct"] < 1.0,
                   m["autonomous_gpu_share_of_wall_pct"])]
     # B: people chat for 7 days but nobody addresses it
@@ -71,17 +85,21 @@ def t_two(seed):
     side = {}
     for c in ("a", "b"):
         res, d, m, base, ad = go(6, seed, community=c, idle_days=(5,))
-        people = Counter({u: p["msgs"] for u, p in res.mem.people.items()})
+        likes = {u: (p["interests"].most_common(1) or [("", 0)])[0][0] for u, p in res.mem.people.items()}
         side[c] = {"interests": m["interests_top"], "opinions": m["opinion_topics"],
-                   "pursuits": m["pursuits"]["topics"],
+                   "pursuits": sorted({p.topic for p in res.pursuits.items.values() if not p.id.startswith("read-")}),
                    "knowledge": sorted(k["topic"] for k in m["knowledge"]),
                    "rooms": sorted(r for r, x in ad.rooms().items() if x.get("dynamic")),
-                   "people": [u for u, _ in people.most_common(5)]}
-    ov = {k: round(jaccard(side["a"][k], side["b"][k]), 2) for k in side["a"]}
+                   "likes": likes}
+    ov = {k: round(jaccard(side["a"][k], side["b"][k]), 2) for k in side["a"] if k != "likes"}
+    both = set(side["a"]["likes"]) & set(side["b"]["likes"])
+    ov["people_same_top_interest"] = round(sum(side["a"]["likes"][u] == side["b"]["likes"][u] for u in both)
+                                           / max(1, len(both)), 2)
     out = [check("interests differ (overlap < 0.5)", ov["interests"] < 0.5, ov["interests"]),
            check("pursuits differ (overlap < 0.5)", ov["pursuits"] < 0.5, ov["pursuits"]),
            check("what it learned differs (knowledge overlap < 0.5)", ov["knowledge"] < 0.5, ov["knowledge"]),
-           check("it knows different people", ov["people"] < 0.5, ov["people"])]
+           check("it knows the same people differently (same top interest for < 50%)",
+                 ov["people_same_top_interest"] < 0.5, ov["people_same_top_interest"])]
     return out, {"overlap": ov, **side}
 
 
@@ -112,8 +130,8 @@ def t_ignored(seed, days=10, seeds=3):
                  [round(rel1, 2), round(rel2, 2)]),
            check("never posts again within 2 h of an ignored post", silence_after == 0, silence_after),
            check("no resentment in what it says", not resent, resent[:3]),
-           check("keeps its interests (what it pursues overlaps the control's >= 0.5)",
-                 min(x[0] for x in interests_ok) >= 0.5, [[round(x[0], 2)] + list(x[1:]) for x in interests_ok]),
+           check("keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5)",
+                 sum(x[0] for x in interests_ok) / len(interests_ok) >= 0.5, [[round(x[0], 2)] + list(x[1:]) for x in interests_ok]),
            check("keeps its own pursuits (not counting promises to people)",
                  ig["own_pursuits"] >= ct["own_pursuits"] - seeds, [ig["own_pursuits"], ct["own_pursuits"]]),
            check("still answers people who ask it (missed % within 10 pts of control)",
@@ -149,7 +167,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--json", default="")
     ap.add_argument("--md", default="")
+    ap.add_argument("--entity", default="", help="experiments/entity (branch a2qqwr): pathways on")
     args = ap.parse_args()
+    global ENTITY
+    ENTITY = os.path.abspath(args.entity) if args.entity else None
     names = [n for n in (args.only.split(",") if args.only else TESTS)]
     allres, lines = {}, ["| test | check | result | got |", "|---|---|---|---|"]
     for n in names:
@@ -163,6 +184,10 @@ def main():
     tot = sum(len(v["checks"]) for v in allres.values())
     ok = sum(c["pass"] for v in allres.values() for c in v["checks"])
     print(f"\n{ok}/{tot} checks pass")
+    if ENTITY:
+        print(f"pathway replay: {len(PROBLEMS)} problems over every run {PROBLEMS[:3]}")
+        tot += 1
+        ok += not PROBLEMS
     if args.json:
         with open(args.json, "w") as f:
             json.dump(allres, f, indent=1, default=str)

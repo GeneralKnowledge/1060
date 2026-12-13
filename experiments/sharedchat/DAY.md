@@ -96,6 +96,8 @@ This document is the design baseline, with your changes. Where they differ from 
 
 Status 2026-12-13: D1-D5 are in the simulator and all four tests pass (`run_tests4.py`, 25/25 checks, fake
 speaker); results in README. D6 has the day report and divergence. D7 (Self Model) and D8 (9B on Discord) not started.
+Update 2026-12-13 (user's review of pathway/0.1: "integrate, don't expand"): the six pathways are wired at their
+decision points with world-derived coverage; the replay check is clean (README, "Personality pathways").
 
 ## 1. The four layers and the social rules
 

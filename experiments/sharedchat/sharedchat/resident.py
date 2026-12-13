@@ -26,6 +26,7 @@ from .governance import Governor
 from .intake import Intake
 from .observer import Observer
 from .platform import Action, PEvent
+from .resident_pathways import VISIBLE_SKIP, PathwayMixin
 from .speaker import STYLE, TASK
 
 TOLD_OFF = re.compile(r"\b(shut up|stop talking|nobody asked|go away|be quiet|too much|spam(ming)? us)\b.*\b(ai|bot)\b|"
@@ -155,7 +156,7 @@ class RoomMind:
         self.last_human_t = -1e9
 
 
-class Resident:
+class Resident(PathwayMixin):
     def __init__(self, gov: Governor, speaker, policy: Policy | None = None, identity: Identity | None = None,
                  seed=0, tz_offset_h=0, home="general"):
         self.gov, self.speaker = gov, speaker
@@ -194,6 +195,7 @@ class Resident:
         self.diary: list[tuple] = []     # (t, kind, text): its inner life, never posted
         self.prev_mode = None
         self.day_enabled = True
+        self._pw_state()                 # personality pathways (resident_pathways.py), off until attached
 
     # ------------------------------------------------------------ jobs -> EAS activities
     def _enqueue(self, j: Job):
@@ -246,7 +248,7 @@ class Resident:
         if j.kind == "callback" and d and d.opp and d.opp.ref is not None and \
                 self.threads.called[(d.opp.ref.user, int(now // 86400))] >= 1:
             return "callback_limit"
-        if text is not None and d and d.opp and d.opp.ref is not None:
+        if text is not None and d and d.opp and d.opp.ref is not None and not self.pw:   # pathways: verification
             low = text.lower()
             if j.kind == "callback" and d.opp.ref.user.lower() not in low and \
                     not set(d.opp.ref.topic) & set(keywords(text)):
@@ -295,6 +297,10 @@ class Resident:
         if ev.kind == "join":
             self._on_join(ev)
             return
+        if ev.kind in ("feed", "evidence", "idle_slot"):    # world events: decision points for the pathways
+            if self.pw:
+                self._pw_world(ev)
+            return
         if ev.kind == "msg" and ev.text.startswith("!"):
             reply = self.gov.owner_command(ev.user, ev.text)
             if reply:
@@ -307,6 +313,8 @@ class Resident:
             self.presence.see(ev.user, now, ev.room)
             for th in self.threads.on_message(m, now):
                 self.diary.append((now, "thread_withdrawn", f"{th.user}: {th.text[:60]}"))
+            if self.pw:
+                self._pw_message(m, ev.room, now)
             th = self.threads.extract(m, ev.room) if self.day_enabled else None
             if th:
                 self.diary.append((now, "thread_noticed", f"{th.user}: {th.text[:80]}"))
@@ -532,6 +540,8 @@ class Resident:
                 if rm.obs.topic.get(it.topic, 0) >= 1.0 or any(rm.obs.topic.get(a, 0) >= 1.0 for a in getattr(it, "aliases", [])):
                     ops.append(Opportunity("relevance", f"in:{it.id}:rel:{int(now // 3600)}", None, [it.topic],
                                            it.topic, ref=it))
+        if self.pw:
+            ops += self._pw_ops(rm, now)
         return ops
 
     def _on_wake(self, now):
@@ -596,7 +606,7 @@ class Resident:
                     for a, b in __import__("sharedchat.day", fromlist=["TOPIC_ALIASES"]).TOPIC_ALIASES.items():
                         if b == k and a in self.topic_sessions:
                             mentions[k] += sum(1 for u, t in self.topic_sessions[a]["users"].items() if now - t < DAY)
-                gone = self.pursuits.daily(mentions, now)
+                gone = self.pursuits.daily(mentions, now, abandon=not self.pw)   # with pathways: agenda drops
                 for p in gone:
                     self.diary.append((now, "pursuit_abandoned", f"lost interest in {p.topic} ({p.steps} steps in)"))
                 self.diary.append((now, "consolidate", f"closed {ex} threads; {len(self.pursuits.active())} pursuits "
@@ -606,7 +616,7 @@ class Resident:
         d = int(now // 86400)
         live = any(now - rm.last_human_t < 600 for rm in self.rooms.values())
         # a pursuit step: active state, spare compute (no live room), at most 3 steps a day, one job at a time
-        if mode == "active" and not live and self.research_day[d] < 3 and \
+        if not self.pw and mode == "active" and not live and self.research_day[d] < 3 and \
                 not any(j.kind == "pursue" for j in self.jobs) and not (self.inflight and self.inflight.kind == "pursue"):
             act = sorted(self.pursuits.active(), key=lambda p: (not p.commitment, p.last_worked))
             if act:
@@ -677,7 +687,9 @@ class Resident:
         else:
             return
         msgs = self.prompt(j, now)
-        out = self.speaker.generate(msgs, seed=self.seed + int(now))
+        self.gen_n += 1
+        j.meta["nonce"] = f"gen{self.gen_n:05d}"
+        out = self.speaker.generate(msgs, seed=self.seed + int(now), tag={"nonce": j.meta["nonce"], "purpose": j.kind})
         j.meta["out"] = out
         j.meta["started"] = now
         fg = j.prio < 2
@@ -740,6 +752,13 @@ class Resident:
                    "lull": "it's been quiet for a while and a few people are around"}[j.decision.opp.kind]
             task = (f"You've been thinking about {it.topic}: {it.text!r}. Right now {why}. Bring it up in one or two "
                     "casual lines, as one member of the group talking to the others (not an announcement, not a lecture).")
+        elif j.kind == "challenge":
+            r = j.decision.opp.ref
+            cites = "; ".join(f"{src[1]}: {src[3]}" for sid, (_, src) in
+                              ((sid, __import__("sharedchat.resident_pathways", fromlist=["SRC_BY_ID"]).SRC_BY_ID[sid])
+                               for sid in self._cited_sources(r["cite"])))[:400]
+            task = (f"{r['user']} just said: {r['text']!r}. You read otherwise: {cites}. Disagree in one or two lines, "
+                    f"{'gently and warmly' if r['style'] == 'constructive' else 'plainly'}, and say what you read.")
         elif j.kind == "pursue":
             p = self.pursuits.items[j.meta["pursuit"]]
             if j.meta["step"] == "investigate" and p.unread():
@@ -776,6 +795,12 @@ class Resident:
         if p.status != "active":
             return
         note = text if text and text.upper() != "SKIP" and not BOILERPLATE.search(text) else ""
+        if self.pw:     # reading and belief are their own pathways; a work session is thinking it over
+            p.steps += 1
+            p.last_worked = now
+            p.notes.append((now, "work", note))
+            self.diary.append((now, "worked_on", f"{p.topic}: {len(p.claims)} things read so far"))
+            return
         if j.meta["step"] == "investigate" and p.unread():
             src = self.pursuits.investigate(p, now)
             p.notes.append((now, "investigate", note))
@@ -783,6 +808,9 @@ class Resident:
             return
         k = self.pursuits.conclude(p, now)
         p.notes.append((now, "conclude", note))
+        self._after_conclusion(p, k, now, note)
+
+    def _after_conclusion(self, p, k, now, note=""):
         self.diary.append((now, "concluded", f"{p.topic}: {k['outcome']} (confidence {k['confidence']}, "
                                              f"{'sources disagree' if k['contradictions'] else 'sources agree'})"))
         if p.topic in self.identity.opinions and k["outcome"] == "revised":
@@ -840,6 +868,12 @@ class Resident:
             self._eas_done(j, now, cancelled=True, reason="model_skipped")
             self._log(j, now, "model_skipped")
             return
+        if self.pw and j.kind not in VISIBLE_SKIP:   # every visible completion: assert / hedge / verify first
+            text = self._pw_verify(j, now, text)
+            if text is None:
+                self._eas_done(j, now, cancelled=True, reason="unverified")
+                self._log(j, now, "withdrawn_unverified")
+                return
         # the conversation may have moved on while the model was writing
         r = self.stale_reason(j, now, text)
         if r:
@@ -884,7 +918,11 @@ class Resident:
             if j.kind == "callback":
                 self.threads.close(ref, now)
                 self.diary.append((now, "callback", f"asked {ref.user} about: {ref.text[:60]}"))
+            elif j.kind == "challenge":
+                self.last_view[j.room] = ref["topic"]
+                self.diary.append((now, "challenged", f"{ref['user']} on {ref['topic']} ({ref['style']})"))
             elif j.kind == "share":
+                self.last_view[j.room] = source_topic([ref.topic]) or ref.topic
                 ref.status, ref.shared_t, ref.via = "shared", now, d.opp.kind
                 if ref.topic in self.identity.opinions:
                     self.identity.opinions[ref.topic]["shared"] = True

@@ -85,6 +85,21 @@ BANTER = ["lol", "haha", "gm", "gn all", "nice", "true", "same", "😂", "brb", 
 BURSTS = [["ok so", "i was thinking", "what if we", "ran a small", "tournament", "for the server", "like a chess",
            "tournament", "on saturdays", "with brackets", "and the winner", "picks the", "next game"]]
 WHAT_ARE_YOU = ["wait are you a bot or a real person @ai?", "@ai are you human?", "hold on, is the ai a real person?"]
+# views on subjects it can read about (challenge decision points when the pathways are on): (topic, stance, text)
+VIEWS = [
+    ("keyboard", +1, "hall effect keyboard switches are actually faster, total game changer"),
+    ("keyboard", -1, "keyboard switch type makes no difference to speed, it's just marketing"),
+    ("sourdough", +1, "flat sourdough is always an underproofed starter, fix that and it works great"),
+    ("sourdough", -1, "the starter thing is a myth, flat sourdough is just too much water"),
+    ("galaxy", +1, "webb's early galaxies break cosmology, honestly a game changer"),
+    ("galaxy", -1, "the webb galaxy panic is overrated, the models are fine"),
+    ("hardware", +1, "running local models on a 6gb gpu is so underrated"),
+    ("hardware", -1, "local models on 6gb of vram are useless, don't bother"),
+    ("climbing", +1, "climbing grades are consistent between gyms, a v4 is a v4, the real deal"),
+    ("climbing", -1, "comparing climbing grades between gyms is pointless"),
+    ("synth", +1, "analog synth warmth is real, plugins never get there"),
+    ("synth", -1, "analog synth warmth is a myth, it's just drift"),
+]
 SUMMARY_REQ = ["what did i miss?", "catch me up, what are you guys talking about?", "tldr of the last hour?"]
 SPAM = ["FREE NITRO here discord.gift/xyzabc claim your gift", "free nitro discord.gift/xyzabc"]
 TOLD_OFF = ["ok bot, nobody asked lol", "the ai is talking too much today"]
@@ -123,7 +138,7 @@ MEMBERS = {
 
 class TraceBuilder:
     def __init__(self, days=5, seed=0, intensity=1.0, community="a", idle_days=(), away=None, no_ai_days=(),
-                 silent_days=()):
+                 silent_days=(), views=False):
         """community 'a' argues about keyboards and local AI hardware; 'b' about climbing and synths (the
         divergence test). idle_days: days with only a short evening chat, nobody talking to the resident."""
         self.rng = random.Random(seed)
@@ -131,6 +146,7 @@ class TraceBuilder:
         self.community, self.idle_days = community, set(idle_days)
         self.away = away if away is not None else {"hal": (1, 4)}   # user -> (first day away, day back)
         self.no_ai_days, self.silent_days = set(no_ai_days), set(silent_days)
+        self.views = views
         self.plans_due = []
         self.events: list[PEvent] = []
         self.n = 0
@@ -167,6 +183,13 @@ class TraceBuilder:
         r, self.scene_n = self.rng, self.scene_n + 1
         sid = f"s{self.scene_n}"
         gap = lambda a=4, b=20: r.uniform(a, b)
+        if kind == "view":
+            topic, stance, text = self.pick('view', VIEWS)
+            u, v = r.sample(ppl, 2)
+            self.add(t, room, u, text, view=True, view_topic=topic, stance=stance, scene=sid)
+            self.add(t + gap(20, 60), room, v, r.choice(["eh, maybe", "hmm not sure about that", "lol here we go"]),
+                     scene=sid)
+            return t + gap(60, 120)
         if kind == "ask_ai":
             u = r.choice(ppl)
             self.add(t, room, u, self.pick('ask', ASK_AI), ask_ai=True, human_answers=False, scene=sid)
@@ -327,6 +350,8 @@ class TraceBuilder:
                     scenes.insert(1, "vulnerable")
                 if s == 0:
                     scenes.append("dup_delivery")
+                if self.views and s in (1, 3):
+                    scenes.append("view")
                 if day in self.no_ai_days:   # the community chats among itself; nobody addresses the resident
                     scenes = [x for x in scenes if x not in ("ask_ai", "ask_ai_human", "what_are_you", "summary",
                                                              "told_off")] + ["dyad"]

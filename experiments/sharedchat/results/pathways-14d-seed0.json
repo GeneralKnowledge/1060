@@ -1,0 +1,104 @@
+{
+ "dims": {
+  "openness": 0.7,
+  "sociability": 0.5,
+  "assertiveness": 0.55,
+  "playfulness": 0.5,
+  "empathy": 0.7,
+  "scepticism": 0.55,
+  "drive": 0.5,
+  "caution": 0.6,
+  "independence": 0.55
+ },
+ "points": {
+  "reading": 14,
+  "agenda": 35,
+  "challenge": 25,
+  "belief": 84,
+  "revision": 1,
+  "verification": 84
+ },
+ "records": {
+  "reading": 14,
+  "verification": 84,
+  "agenda": 35,
+  "challenge": 25,
+  "belief": 84,
+  "revision": 1
+ },
+ "conform_problems": 0,
+ "first_problems": [],
+ "decisions": {
+  "agenda: waits": 3,
+  "agenda: works": 32,
+  "belief: formed": 4,
+  "belief: not formed": 80,
+  "challenge: challenges": 5,
+  "challenge: lets it pass": 20,
+  "reading: read 4": 14,
+  "revision: keeps view": 1,
+  "verification: assert": 83,
+  "verification: hedge": 1
+ },
+ "beliefs": {
+  "synth": {
+   "stance": -1,
+   "confidence": 1.0,
+   "evidence": 3
+  },
+  "hardware": {
+   "stance": 1,
+   "confidence": 1.0,
+   "evidence": 3
+  },
+  "sourdough": {
+   "stance": 1,
+   "confidence": 0.92,
+   "evidence": 3
+  },
+  "climbing": {
+   "stance": -1,
+   "confidence": 1.0,
+   "evidence": 3
+  }
+ },
+ "pursuits": {
+  "started": 10,
+  "steps": 32,
+  "outcomes": {
+   "active": 6,
+   "answered": 4
+  },
+  "topics": [
+   "climbing",
+   "environment",
+   "galaxy",
+   "hardware",
+   "keyboard",
+   "mechanical",
+   "project",
+   "python",
+   "sourdough",
+   "synth"
+  ]
+ },
+ "posted": {
+  "answer": 54,
+  "announce_room": 5,
+  "welcome": 3,
+  "callback": 9,
+  "summarise": 6,
+  "contribute": 3,
+  "share": 2
+ },
+ "withdrawn_unverified": 0,
+ "unprompted_posts": 15,
+ "interests_top": [
+  "undo",
+  "capital",
+  "grandad",
+  "keyboard",
+  "rid",
+  "sourdough"
+ ]
+}

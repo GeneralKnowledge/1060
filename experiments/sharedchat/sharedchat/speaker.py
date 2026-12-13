@@ -48,7 +48,7 @@ class OpenAISpeaker:
         self.url = url.rstrip("/") + "/v1/chat/completions"
         self.model, self.max_tokens, self.temperature, self.timeout = model, max_tokens, temperature, timeout
 
-    def generate(self, messages, seed=0):
+    def generate(self, messages, seed=0, tag=None):
         body = {"model": self.model, "messages": messages, "max_tokens": self.max_tokens,
                 "temperature": self.temperature, "seed": seed, "stream": False,
                 "chat_template_kwargs": {"enable_thinking": False}}
@@ -74,7 +74,7 @@ class FakeSpeaker:
         import random
         self.pp, self.tg, self.skip_p, self.rng = pp_tok_s, tg_tok_s, skip_p, random.Random(seed)
 
-    def generate(self, messages, seed=0):
+    def generate(self, messages, seed=0, tag=None):
         prompt_tokens = sum(len(m["content"]) for m in messages) // 4
         user = messages[-1]["content"]
         task = user.split("Your task:")[-1]

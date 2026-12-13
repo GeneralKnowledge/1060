@@ -52,8 +52,9 @@
 21:56 -> POST    [answer/direct_question] (fake reply)  Someone asked a question that is still open: '@ai what is a hash function used  w19c16a0d wc87a7
 
 ## day 2 (56 messages from people)
-00:00    (inside) [reflection] hardware: (fake reply) Private note to yourself (nobody sees it) we8f6cf32 wefbfc19e w88c132ad w9a27d858 wae3b
-00:00    (inside) [reflect] (fake reply) Private note to yourself (nobody sees it) we8f6cf32 wefbfc19e w88c132ad w9a27
+00:00    (inside) [reflect] SKIP
+00:10    (inside) [reflection] hardware: (fake reply) Private note to yourself (nobody sees it) we8f6cf32 wefbfc19e w88c132ad w9a27d858 wae3b
+00:10    (inside) [reflect] (fake reply) Private note to yourself (nobody sees it) we8f6cf32 wefbfc19e w88c132ad w9a27
 02:00    (inside) [consolidate] closed 0 threads; 4 pursuits carry on; 0 things to share
 08:00    (inside) [catch_up] read 184 messages since last time; 5 open threads; 4 pursuits going
 08:00    (inside) [woke] 1 mentions held overnight, answering 1
@@ -96,8 +97,7 @@
 08:00    (inside) [held_mention_dropped] tomas: @ai what is a hash function used for? (answered or stale)
 08:00    (inside) [woke] 1 mentions held overnight, answering 0
 08:00    (inside) [read] hardware: forum post (0.3) says Anything under 12 GB is useless for local AI.
-08:10    (inside) [concluded] galaxy: revised (confidence 0.77, sources disagree)
-08:10    (inside) [intention] might mention galaxy if a moment comes
+08:10    (inside) [read] galaxy: simulation study (0.8) says Simulations with bursty star formation reproduce the bright early gala
 08:20    (inside) [read] sourdough: food science article (0.8) says Weak gluten from short mixing and an inactive starter both cause sprea
 08:48 -> POST    [welcome] (fake reply) hal is back after about 4 days away (they used to talk about pineapple) w4fe30c9a wd675ebf7 w7786
 10:06 -> POST    [answer/direct_question] (fake reply)  Someone asked a question that is still open: '@ai how long should I rest sourdo w3020da5c w8c6e9
@@ -108,20 +108,17 @@
 16:55 -> POST    [answer/direct_question] (fake reply) good question, I'll look into that and get back to you
 17:10    (inside) [reflection] game: (fake reply) Private note to yourself (nobody sees it) wa636425c w32d1f81b wdfa7c6ed w4d6b234f w47ac
 17:10    (inside) [reflect] (fake reply) Private note to yourself (nobody sees it) wa636425c w32d1f81b wdfa7c6ed w4d6b
-17:45 -> POST    [answer/direct_question] (fake reply)  Someone asked a question that is still open: "@ai what's the capital of austral w14d30dbc w597aa
 17:45    (inside) [thread_noticed] jun: climbing my first v4 tomorrow, if my fingers survive
-18:37    (inside) [callback] asked keeley about: finally building my new keyboard this weekend
-18:37 -> POST    [callback/callback] (fake reply) Earlier (4 day(s) ago) keeley said: 'finally building my new keyboard this weeke wdc821527 w41a93
-18:39 -> POST    [answer/direct_question] (fake reply)  Someone asked a question that is still open: '@ai is it worth learning vim in 2 wdf3277fd w27896
-18:50    (inside) [reflect] SKIP
-19:00    (inside) [reflection] vram: (fake reply) Private note to yourself (nobody sees it) w8ef066d4 w50910bdc wf24dfdd8 w5decc06a wf03d
-19:00    (inside) [reflect] (fake reply) Private note to yourself (nobody sees it) w8ef066d4 w50910bdc wf24dfdd8 w5dec
+18:39    (inside) [commitment] promised hal: @ai is it worth learning vim in 2026?
+18:39 -> POST    [answer/direct_question] (fake reply) good question, I'll look into that and get back to you
+18:50    (inside) [reflection] vram: (fake reply) Private note to yourself (nobody sees it) w658de17e wa0acf4c9 w14d30dbc w597aab6 w4653a
+18:50    (inside) [reflect] (fake reply) Private note to yourself (nobody sees it) w658de17e wa0acf4c9 w14d30dbc w597a
 
 ## day 5 (7 messages from people)
-02:00    (inside) [consolidate] closed 0 threads; 3 pursuits carry on; 1 things to share
-08:00    (inside) [catch_up] read 139 messages since last time; 6 open threads; 3 pursuits going
+02:00    (inside) [consolidate] closed 0 threads; 5 pursuits carry on; 0 things to share
+08:00    (inside) [catch_up] read 139 messages since last time; 8 open threads; 5 pursuits going
 08:00    (inside) [woke] 0 mentions held overnight, answering 0
 08:00    (inside) [concluded] sentence: no_answer (confidence 0.0, sources agree)
-08:10    (inside) [read] hardware: engine write-up (0.7) says On a GTX 1060 a 9B ternary model decodes at 60-90 tokens/s.
-08:20    (inside) [concluded] sourdough: answered (confidence 0.89, sources agree)
-08:20    (inside) [intention] might mention sourdough if a moment comes
+08:10    (inside) [concluded] learning: no_answer (confidence 0.0, sources agree)
+08:20    (inside) [read] hardware: engine write-up (0.7) says On a GTX 1060 a 9B ternary model decodes at 60-90 tokens/s.
+20:03 -> POST    [answer/unanswered_group] (fake reply)  Someone asked a question that is still open: 'did you finish the book?' (asked  wf03d866a w91459

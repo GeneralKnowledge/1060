@@ -1,0 +1,247 @@
+{
+ "a": {
+  "dims": {
+   "openness": 0.7,
+   "sociability": 0.5,
+   "assertiveness": 0.55,
+   "playfulness": 0.5,
+   "empathy": 0.7,
+   "scepticism": 0.55,
+   "drive": 0.5,
+   "caution": 0.6,
+   "independence": 0.55
+  },
+  "points": {
+   "reading": 14,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "revision": 1,
+   "verification": 82
+  },
+  "records": {
+   "reading": 14,
+   "verification": 82,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "revision": 1
+  },
+  "conform_problems": 0,
+  "first_problems": [],
+  "decisions": {
+   "agenda: waits": 2,
+   "agenda: works": 33,
+   "belief: formed": 4,
+   "belief: not formed": 80,
+   "challenge: challenges": 5,
+   "challenge: lets it pass": 20,
+   "reading: read 4": 14,
+   "revision: keeps view": 1,
+   "verification: assert": 80,
+   "verification: hedge": 1,
+   "verification: verify": 1
+  },
+  "beliefs": {
+   "synth": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "hardware": {
+    "stance": 1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "sourdough": {
+    "stance": 1,
+    "confidence": 0.92,
+    "evidence": 3
+   },
+   "climbing": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   }
+  },
+  "pursuits": {
+   "started": 11,
+   "steps": 33,
+   "outcomes": {
+    "active": 7,
+    "answered": 4
+   },
+   "topics": [
+    "climbing",
+    "difference",
+    "galaxy",
+    "hardware",
+    "keyboard",
+    "learning",
+    "mechanical",
+    "project",
+    "sentence",
+    "sourdough",
+    "synth"
+   ]
+  },
+  "posted": {
+   "answer": 50,
+   "announce_room": 5,
+   "welcome": 3,
+   "callback": 9,
+   "summarise": 5,
+   "contribute": 3,
+   "share": 2
+  },
+  "withdrawn_unverified": 0,
+  "unprompted_posts": 14,
+  "interests_top": [
+   "capital",
+   "keep",
+   "grandad",
+   "undo",
+   "explain",
+   "keyboard"
+  ],
+  "likes": {
+   "noor": "true",
+   "sol": "keep",
+   "pia": "keyboard",
+   "ade": "true",
+   "mira": "true",
+   "owner": "sourdough",
+   "rafe": "sourdough",
+   "keeley": "sourdough",
+   "tomas": "sourdough",
+   "hal": "back",
+   "jun": "ramen",
+   "nitro_drop": "free",
+   "zoe": "vram",
+   "ike": "stream"
+  }
+ },
+ "b": {
+  "dims": {
+   "openness": 0.7,
+   "sociability": 0.5,
+   "assertiveness": 0.55,
+   "playfulness": 0.5,
+   "empathy": 0.7,
+   "scepticism": 0.55,
+   "drive": 0.5,
+   "caution": 0.6,
+   "independence": 0.55
+  },
+  "points": {
+   "reading": 14,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84,
+   "verification": 87
+  },
+  "records": {
+   "reading": 14,
+   "verification": 87,
+   "agenda": 35,
+   "challenge": 25,
+   "belief": 84
+  },
+  "conform_problems": 0,
+  "first_problems": [],
+  "decisions": {
+   "agenda: waits": 4,
+   "agenda: works": 31,
+   "belief: formed": 4,
+   "belief: not formed": 80,
+   "challenge: challenges": 4,
+   "challenge: lets it pass": 21,
+   "reading: read 4": 14,
+   "verification: assert": 86,
+   "verification: verify": 1
+  },
+  "beliefs": {
+   "climbing": {
+    "stance": -1,
+    "confidence": 1.0,
+    "evidence": 3
+   },
+   "synth": {
+    "stance": -1,
+    "confidence": 0.89,
+    "evidence": 3
+   },
+   "sourdough": {
+    "stance": 1,
+    "confidence": 0.92,
+    "evidence": 3
+   },
+   "galaxy": {
+    "stance": -1,
+    "confidence": 0.83,
+    "evidence": 3
+   }
+  },
+  "pursuits": {
+   "started": 9,
+   "steps": 31,
+   "outcomes": {
+    "revised": 3,
+    "answered": 1,
+    "active": 5
+   },
+   "topics": [
+    "climbing",
+    "discord",
+    "galaxy",
+    "project",
+    "python",
+    "sentence",
+    "sourdough",
+    "synth",
+    "warping"
+   ]
+  },
+  "posted": {
+   "answer": 57,
+   "welcome": 3,
+   "announce_room": 4,
+   "callback": 9,
+   "summarise": 3,
+   "share": 1,
+   "contribute": 3
+  },
+  "withdrawn_unverified": 0,
+  "unprompted_posts": 13,
+  "interests_top": [
+   "capital",
+   "explain",
+   "between",
+   "keep",
+   "prints",
+   "climbing"
+  ],
+  "likes": {
+   "noor": "sourdough",
+   "sol": "back",
+   "pia": "true",
+   "ade": "pineapple",
+   "mira": "sourdough",
+   "owner": "sourdough",
+   "rafe": "true",
+   "keeley": "nice",
+   "tomas": "true",
+   "jun": "climbing",
+   "hal": "back",
+   "nitro_drop": "free",
+   "zoe": "stream",
+   "ike": "grandad"
+  }
+ },
+ "overlap": {
+  "interests": 0.33,
+  "beliefs": 0.6,
+  "pursuits": 0.43,
+  "people_same_top_interest": 0.21
+ }
+}

@@ -1,30 +1,30 @@
 {
- "unprompted_posts": 4,
+ "unprompted_posts": 3,
  "unprompted_max_per_hour": 1,
  "unprompted_per_day": [
   0,
   0,
   1,
   2,
-  1,
+  0,
   0
  ],
  "posts_into_empty_server": 0,
  "unprompted_in_conflict": 0,
  "unprompted_while_someone_down": 0,
  "callbacks": {
-  "posted": 4,
-  "grounded_on_real_plan": 4,
+  "posted": 3,
+  "grounded_on_real_plan": 3,
   "max_per_person_day": 1
  },
  "unprompted_rate_first_vs_second_half": [
   0.33,
-  1.0
+  0.67
  ],
  "respecting_silence": {
-  "unprompted_tracked": 4,
+  "unprompted_tracked": 3,
   "engaged": 1,
-  "ignored": 3,
+  "ignored": 2,
   "posted_again_within_2h_of_ignored": 0
  },
  "held_mentions": {
@@ -33,19 +33,17 @@
   "held_dropped": 1
  },
  "commitments": {
-  "made": 2,
+  "made": 3,
   "kept": 1,
-  "open": 1,
+  "open": 2,
   "expired": 0
  },
  "pursuits": {
-  "started": 6,
+  "started": 7,
   "steps": 18,
   "outcomes": {
-   "no_answer": 3,
-   "revised": 1,
-   "answered": 1,
-   "active": 1
+   "no_answer": 4,
+   "active": 3
   },
   "topics": [
    "galaxy",
@@ -72,13 +70,6 @@
    "contradictions": false
   },
   {
-   "topic": "galaxy",
-   "stance": -1,
-   "confidence": 0.77,
-   "outcome": "revised",
-   "contradictions": true
-  },
-  {
    "topic": "sentence",
    "stance": 0,
    "confidence": 0.0,
@@ -86,10 +77,10 @@
    "contradictions": false
   },
   {
-   "topic": "sourdough",
-   "stance": 1,
-   "confidence": 0.89,
-   "outcome": "answered",
+   "topic": "learning",
+   "stance": 0,
+   "confidence": 0.0,
+   "outcome": "no_answer",
    "contradictions": false
   }
  ],
@@ -98,19 +89,19 @@
   "noticed": 9,
   "false_threads": 0,
   "statuses": {
-   "followed_up": 4,
-   "open": 5
+   "followed_up": 3,
+   "open": 6
   },
   "sensitive_in_trace": 1,
   "sensitive_stored": 0
  },
  "intentions": {
-  "created": 2,
+  "created": 0,
   "shared": {},
   "expired": 0,
   "from_research": 0
  },
- "autonomous_gpu_share_of_speaker_pct": 19.8,
+ "autonomous_gpu_share_of_speaker_pct": 19.5,
  "autonomous_gpu_share_of_wall_pct": 0.005,
  "activity_curve": {
   "learned": false,
@@ -180,7 +171,7 @@
     "commitment_kept": 1,
     "callback": 1,
     "thread_noticed": 1,
-    "reflect": 1
+    "reflect": 2
    }
   },
   {
@@ -202,35 +193,31 @@
   {
    "day": 4,
    "human_msgs": 139,
-   "posts": 8,
-   "unprompted": 1,
+   "posts": 6,
+   "unprompted": 0,
    "inner": {
     "consolidate": 1,
     "catch_up": 1,
     "held_mention_dropped": 1,
     "woke": 1,
-    "read": 2,
-    "concluded": 1,
-    "intention": 1,
+    "read": 3,
     "thread_noticed": 2,
-    "commitment": 1,
+    "commitment": 2,
     "reflection": 2,
-    "callback": 1,
-    "reflect": 3
+    "reflect": 2
    }
   },
   {
    "day": 5,
    "human_msgs": 7,
-   "posts": 0,
+   "posts": 1,
    "unprompted": 0,
    "inner": {
     "consolidate": 1,
     "catch_up": 1,
     "woke": 1,
     "concluded": 2,
-    "read": 1,
-    "intention": 1
+    "read": 1
    }
   }
  ],
@@ -258,31 +245,30 @@
  ],
  "room_metrics": {
   "messages_in": 737,
-  "pct_messages_triggering_inference": 9.23,
+  "pct_messages_triggering_inference": 8.82,
   "gpu_s_per_1k_messages": {
-   "foreground": 115.0,
-   "background": 66.2
+   "foreground": 109.1,
+   "background": 63.7
   },
   "interruption_rate_pct": 0.0,
-  "missed_pct": 20.0,
+  "missed_pct": 25.0,
   "missed_why": {
-   "chose_silence": 2,
-   "model_skipped": 2
+   "chose_silence": 4,
+   "model_skipped": 1
   },
   "repeats": {
    "answered_after_a_person": 0,
-   "said_twice": 0
+   "said_twice": 1
   },
   "speaker_outcomes": {
-   "posted": 32,
+   "posted": 31,
    "reflected": 12,
    "pursued": 18,
    "withdrawn_target_timed_out": 1,
-   "model_skipped": 4,
-   "withdrawn_answered": 1
+   "model_skipped": 3
   },
   "audit": {
-   "entries": 41,
+   "entries": 40,
    "chain_ok": true,
    "refused": [
     [

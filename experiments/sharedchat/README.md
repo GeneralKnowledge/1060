@@ -101,16 +101,16 @@ The fake speaker is the 9B time model (prefill 280 tok/s, decode 60 tok/s) with 
 
 | scale | infer% | GPU s/1K msgs (fg / bg) | AI share% | interrupt% | missed% (of which by choice) | stuck groups helped | repeats |
 |---|---|---|---|---|---|---|---|
-| 0.25 | 7.5 | 87 / 56 | 3.5 | 0.0 | 33 (85%) | 11% | 0.3 |
-| 0.5 | 7.8 | 93 / 57 | 3.7 | 0.0 | 36 (85%) | 21% | 0.7 |
-| 1.0 | 8.7 | 115 / 55 | 4.3 | 0.0 | 31 (66%) | 36% | 0.7 |
-| 1.5 | 9.6 | 140 / 54 | 5.2 | 0.0 | 14 (0%) | 48% | 0.7 |
-| 2.0 | 9.6 | 140 / 54 | 5.1 | 0.0 | 16 (0%) | 50% | 0.8 |
+| 0.25 | 7.6 | 88 / 58 | 3.4 | 0.0 | 34 (85%) | 15% | 0.3 |
+| 0.5 | 7.9 | 95 / 58 | 3.8 | 0.0 | 35 (86%) | 26% | 0.5 |
+| 1.0 | 8.3 | 107 / 55 | 4.0 | 0.0 | 34 (85%) | 36% | 0.3 |
+| 1.5 | 8.9 | 121 / 55 | 4.6 | 0.0 | 32 (83%) | 53% | 0.7 |
+| 2.0 | 8.9 | 121 / 54 | 4.5 | 0.0 | 36 (76%) | 55% | 0.8 |
 
 "Missed" counts questions to the AI that no person answered and that it didn't answer within 3 minutes (night
-mentions, which it holds until it wakes, are counted separately). Talkativeness no longer lowers the chance of
-answering a direct question, and the conversational budget can lower it to 0.9x at most. Above 1.5 the remaining
-misses are the fake speaker's 5% SKIP and withdrawn repeats.
+mentions, which it holds until it wakes, are counted separately). Talkativeness now shapes only unprompted speech:
+a direct question is answered with the same odds (0.8, budget can lower it to 0.72) at every scale, so missed% is
+flat across the sweep and most misses are deliberate lost rolls. Raising the 0.8 is the knob if that is too quiet.
 
 The stand-in was Qwen3-0.6B Q8_0 on llama-server, CPU, seed 0, 5 days, 51 s wall time. Files are
 `results/cloud-qwen3-0.6b-seed0.*`: transcript, audit log, identity and metrics.
@@ -167,6 +167,37 @@ within 30 minutes, the same rule the Self Model lab uses.
 Still thin: the sources for research are six scripted topics (`day.SOURCES`), so "knowledge" is a stand-in for
 real reading; the welcome-back memory is often a stray interest word (pineapple) because the returning member had
 no plan on record; and pursuit topics from promises use the longest keyword of the question.
+
+## Personality pathways (pathway/0.1, 2026-12-13)
+
+With `--entity <experiments/entity from branch a2qqwr>` the resident makes six kinds of decision only through the
+Self Model thread's frozen pathway/0.1 interfaces (`sharedchat/resident_pathways.py`, `pathways_bridge.py`), and
+the simulator builds the list of decision points from the world's event log (`sim.World`), never from the resident:
+
+| Pathway | World decision point | What it now decides in the resident |
+|---|---|---|
+| reading | daily feed (each subject's sources in turn + unrelated items), budget 4 | what it reads; claims read become Self Model episodes |
+| belief | daily, per subject: evidence on it has been out there | whether what it read becomes a belief (3+ independent sources); a formed belief concludes the pursuit (replaces `Pursuits.conclude`) |
+| agenda | 11:00 / 15:00 / 19:30 when nobody wrote for 20 min | which pursuit to work on, or wait; what to drop (replaces the 3-a-day schedule and interest-decay abandonment) |
+| challenge | a message stating a view on a subject | whether to disagree (only with its own evidence, always cited); the social engine still decides if and when |
+| revision | a message pushing back on its view | whether to change it |
+| verification | every completion the speaker returned for a visible post (engine request log) | assert / hedge / verify; an ungrounded "I remember" is never asserted (replaces the `ungrounded` stale reason) |
+
+Results (fake speaker; files `results/pathways-*.json`, `results/four-tests-pathways.md`):
+- **Replay: 0 problems** on every run, i.e. `conform(log, dims, sm, expected=world points)` is empty: every decision
+  follows from its recorded inputs and no decision point is unaccounted for. A unit test drops one challenge record
+  and coverage reports it.
+- 14 days, thoughtful_human: 243 decision points (84 belief, 84 verification, 35 agenda, 25 challenge, 14 reading,
+  1 revision). 4 beliefs formed (synth, hardware, sourdough, climbing; keyboard never has 3 agreeing sources), 5
+  challenges wanted, 0 posted (spacing, pauses, cooldown and the die all said not now), 1 pushback, view kept.
+- Profiles (all dimensions 0.15 / 0.5 / 0.85): beliefs formed 5 / 5 / 3 (scepticism), agenda waits 5 / 1 / 1 (drive).
+- Four tests with pathways on: 26/26, and 26/26 with them off.
+- Divergence, same personality, communities a and b, 14 days: interests overlap 0.33, pursuits 0.43, people's top
+  interests agree for 21%, but **beliefs overlap 0.6**: both communities read the same world feed, so they learn
+  similar things. Making beliefs diverge needs reading that comes partly from the community (links people share).
+
+Not wired: reflections still write opinions through the model (not a pathway), and revision is rare (1 point in
+14 days) because few views get posted. Speaker = fake, so hedged / verified wording is a template.
 
 ## Boundaries with other threads
 

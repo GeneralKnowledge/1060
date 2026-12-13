@@ -290,24 +290,31 @@ SOURCES = {
     "sourdough": {"question": "why do first sourdough loaves come out flat?", "sources": [
         ("sd1", "baking guide", 0.7, "Flat first loaves are usually underproofed dough or a starter that isn't at peak.", +1),
         ("sd2", "baker's forum", 0.4, "Too much water is the main culprit for flat loaves.", 0),
-        ("sd3", "food science article", 0.8, "Weak gluten from short mixing and an inactive starter both cause spreading.", +1)]},
+        ("sd3", "food science article", 0.8, "Weak gluten from short mixing and an inactive starter both cause spreading.", +1),
+        ("sd4", "bread lab write-up", 0.75, "Most flat first loaves rise once the starter is used at peak and bulk "
+                                           "fermentation runs longer.", +1)]},
     "galaxy": {"question": "do JWST's bright early galaxies break galaxy formation models?", "sources": [
         ("jw1", "news article", 0.5, "Webb's early galaxies 'shouldn't exist', astronomers say.", +1),
         ("jw2", "review paper", 0.9, "Bursty star formation and dust-poor early galaxies explain most of the excess "
                                      "brightness without new physics.", -1),
-        ("jw3", "follow-up spectroscopy", 0.8, "Several candidates were at lower redshift than first estimated.", -1)]},
+        ("jw3", "follow-up spectroscopy", 0.8, "Several candidates were at lower redshift than first estimated.", -1),
+        ("jw4", "simulation study", 0.8, "Simulations with bursty star formation reproduce the bright early galaxy "
+                                        "counts.", -1)]},
     "hardware": {"question": "can an old 6 GB GPU still run a useful local model?", "sources": [
         ("hw1", "quantisation benchmark", 0.8, "2-bit ternary 9B models fit in under 3 GB of VRAM with usable quality.", +1),
         ("hw2", "forum post", 0.3, "Anything under 12 GB is useless for local AI.", -1),
-        ("hw3", "engine write-up", 0.7, "On a GTX 1060 a 9B ternary model decodes at 60-90 tokens/s.", +1)]},
+        ("hw3", "engine write-up", 0.7, "On a GTX 1060 a 9B ternary model decodes at 60-90 tokens/s.", +1),
+        ("hw4", "user benchmarks", 0.6, "People report usable coding help from 7-9B models on 6 GB cards.", +1)]},
     "climbing": {"question": "are bouldering grades comparable between gyms?", "sources": [
         ("cl1", "setter interview", 0.7, "Grades are calibrated per gym; a V4 in one gym can be a V6 in another.", -1),
-        ("cl2", "grading study", 0.8, "Across 40 gyms the same problem got grades spanning three V-grades.", -1)]},
+        ("cl2", "grading study", 0.8, "Across 40 gyms the same problem got grades spanning three V-grades.", -1),
+        ("cl3", "climbing association note", 0.6, "There is no shared grading standard across gyms.", -1)]},
     "synth": {"question": "is 'analog warmth' real or just drift and saturation?", "sources": [
         ("sy1", "audio engineering article", 0.8, "Most perceived warmth is pitch drift and filter saturation, which "
                                                   "software now models.", -1),
         ("sy2", "synth forum", 0.3, "Analog has a magic you can't emulate.", +1),
-        ("sy3", "blind listening test", 0.9, "Listeners couldn't reliably tell modelled filters from analog ones.", -1)]},
+        ("sy3", "blind listening test", 0.9, "Listeners couldn't reliably tell modelled filters from analog ones.", -1),
+        ("sy4", "plugin developer talk", 0.7, "Circuit modelling now captures the nonlinearities people call warmth.", -1)]},
 }
 TOPIC_ALIASES = {"telescope": "galaxy", "webb": "galaxy", "vram": "hardware", "local": "hardware", "models": "hardware",
                  "switches": "keyboard", "loaf": "sourdough", "bouldering": "climbing", "synths": "synth"}
@@ -419,12 +426,12 @@ class Pursuits:
         p.status, p.outcome = "abandoned", "abandoned"
         p.last_worked = now
 
-    def daily(self, mentions_today, now):
+    def daily(self, mentions_today, now, abandon=True):
         """Interest decays unless the community keeps the topic alive; a faded pursuit is abandoned (not kept forever)."""
         gone = []
         for p in self.active():
             p.interest = p.interest * 0.75 + (0.5 if mentions_today.get(p.topic, 0) else 0.0)
-            if p.interest < 0.3 and not p.commitment:
+            if abandon and p.interest < 0.3 and not p.commitment:
                 self.abandon(p, now)
                 gone.append(p)
         return gone

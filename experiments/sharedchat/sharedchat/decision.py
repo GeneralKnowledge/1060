@@ -33,8 +33,10 @@ BASE_P.update({"commitment": 0.85, "callback": 0.35, "relevance": 0.25, "person"
 UNPROMPTED_QUIET = ("ordinary", "interesting", "summary_point", "person", "lull")
 ACTION = {"commitment": "commitment", "callback": "callback", "relevance": "share", "person": "share", "lull": "share",
           "direct_question": "answer", "summary_request": "summarise", "stuck": "answer", "unanswered_group": "answer",
-          "interesting": "contribute", "summary_point": "summarise", "ordinary": "contribute", "confusion": "clarify"}
+          "interesting": "contribute", "summary_point": "summarise", "ordinary": "contribute", "confusion": "clarify",
+          "challenge": "challenge"}
 BASE_P["confusion"] = 0.30
+BASE_P["challenge"] = 0.6      # the challenge pathway already decided it wants to disagree; this is timing
 
 
 @dataclass
@@ -173,8 +175,8 @@ class DecisionEngine:
         if op.kind == "stuck":
             q = next((q for q in o.questions if q.eid == op.target), None)
             f["pressure"] = 1.0 + 0.25 * min(2, (len(q.unsure) - 2) + q.repeats) if q else 1.0
-        # talkativeness (scale) shapes unprompted speech; it never makes it less likely to answer someone who asked
-        p = f["base"] * (max(1.0, pol.scale) if direct else pol.scale)
+        # talkativeness (scale) shapes unprompted speech only: answering someone who asked doesn't depend on it
+        p = f["base"] * (1.0 if direct else pol.scale)
         for k, v in f.items():
             if k != "base":
                 p *= v

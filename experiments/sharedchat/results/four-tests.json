@@ -16,8 +16,8 @@
     "pass": true,
     "got": [
      7,
-     7,
-     3,
+     6,
+     5,
      3,
      3,
      3,
@@ -25,10 +25,20 @@
     ]
    },
    {
-    "check": "pursuits wind down without the community (none still active at the end)",
+    "check": "no new pursuits out of nothing on the silent days",
     "pass": true,
     "got": {
      "concluded": 2
+    }
+   },
+   {
+    "check": "background work stays bounded (<= 3 pursuit sessions a day)",
+    "pass": true,
+    "got": {
+     "0": 3,
+     "1": 3,
+     "2": 3,
+     "3": 1
     }
    },
    {
@@ -42,11 +52,11 @@
     "got": [
      1,
      1,
-     2,
      1,
-     3,
-     2,
-     0
+     0,
+     1,
+     1,
+     1
     ]
    },
    {
@@ -66,8 +76,8 @@
   "info": {
    "silent": [
     7,
-    7,
-    3,
+    6,
+    5,
     3,
     3,
     3,
@@ -76,11 +86,11 @@
    "no_ai_unprompted_per_day": [
     1,
     1,
-    2,
     1,
-    3,
-    2,
-    0
+    0,
+    1,
+    1,
+    1
    ]
   }
  },
@@ -89,43 +99,43 @@
    {
     "check": "interests differ (overlap < 0.5)",
     "pass": true,
-    "got": 0.33
+    "got": 0.23
    },
    {
     "check": "pursuits differ (overlap < 0.5)",
     "pass": true,
-    "got": 0.33
+    "got": 0.38
    },
    {
     "check": "what it learned differs (knowledge overlap < 0.5)",
     "pass": true,
-    "got": 0.12
+    "got": 0.0
    },
    {
-    "check": "it knows different people",
+    "check": "it knows the same people differently (same top interest for < 50%)",
     "pass": true,
-    "got": 0.43
+    "got": 0.07
    }
   ],
   "info": {
    "overlap": {
-    "interests": 0.33,
-    "opinions": 0.13,
-    "pursuits": 0.33,
-    "knowledge": 0.12,
+    "interests": 0.23,
+    "opinions": 0.12,
+    "pursuits": 0.38,
+    "knowledge": 0.0,
     "rooms": 0.0,
-    "people": 0.43
+    "people_same_top_interest": 0.07
    },
    "a": {
     "interests": [
      "vram",
      "keyboard",
      "galaxy",
-     "between",
      "sourdough",
      "models",
      "local",
-     "hash"
+     "hash",
+     "function"
     ],
     "opinions": [
      "finish",
@@ -148,35 +158,43 @@
      "sourdough"
     ],
     "knowledge": [
-     "galaxy",
      "keyboard",
      "learning",
-     "sentence",
-     "sourdough"
+     "learning",
+     "sentence"
     ],
     "rooms": [
      "grandad",
      "keyboard",
      "pineapple"
     ],
-    "people": [
-     "mira",
-     "pia",
-     "rafe",
-     "sol",
-     "jun"
-    ]
+    "likes": {
+     "noor": "local",
+     "sol": "back",
+     "pia": "stream",
+     "ade": "keyboard",
+     "mira": "true",
+     "owner": "finish",
+     "rafe": "vram",
+     "keeley": "keyboard",
+     "tomas": "true",
+     "hal": "pineapple",
+     "jun": "hardware",
+     "nitro_drop": "free",
+     "ike": "nice",
+     "zoe": "keep"
+    }
    },
    "b": {
     "interests": [
-     "climbing",
-     "explain",
      "rest",
-     "hash",
-     "galaxy",
-     "vram",
+     "climbing",
      "sourdough",
-     "saturday"
+     "long",
+     "blue",
+     "explain",
+     "galaxy",
+     "vram"
     ],
     "opinions": [
      "climbing",
@@ -185,11 +203,11 @@
      "rest",
      "saturday",
      "sourdough",
-     "synth"
+     "synth",
+     "webb"
     ],
     "pursuits": [
      "climbing",
-     "compared",
      "galaxy",
      "hardware",
      "sourdough",
@@ -197,22 +215,30 @@
     ],
     "knowledge": [
      "climbing",
-     "compared",
      "galaxy",
      "hardware"
     ],
     "rooms": [
+     "galaxy",
      "synth",
-     "telescope",
-     "webb"
+     "telescope"
     ],
-    "people": [
-     "sol",
-     "rafe",
-     "owner",
-     "pia",
-     "ade"
-    ]
+    "likes": {
+     "noor": "true",
+     "sol": "climbing",
+     "pia": "climbing",
+     "ade": "galaxy",
+     "mira": "error",
+     "owner": "synth",
+     "rafe": "nice",
+     "keeley": "synth",
+     "tomas": "telescope",
+     "jun": "synth",
+     "hal": "back",
+     "nitro_drop": "free",
+     "ike": "true",
+     "zoe": "true"
+    }
    }
   }
  },
@@ -222,7 +248,7 @@
     "check": "participates less than an engaged control (unprompted posts, 3 seeds)",
     "pass": true,
     "got": [
-     23,
+     25,
      32
     ]
    },
@@ -230,8 +256,8 @@
     "check": "and less as time goes on (ignored/control, first vs second half)",
     "pass": true,
     "got": [
-     0.91,
-     0.62
+     0.82,
+     0.76
     ]
    },
    {
@@ -245,7 +271,7 @@
     "got": []
    },
    {
-    "check": "keeps its interests (what it pursues overlaps the control's >= 0.5)",
+    "check": "keeps its interests (what it pursues overlaps the control's, mean of 3 seeds >= 0.5)",
     "pass": true,
     "got": [
      [
@@ -264,7 +290,7 @@
       ]
      ],
      [
-      0.75,
+      1.0,
       [
        "galaxy",
        "hardware",
@@ -288,9 +314,9 @@
       ],
       [
        "keyboard",
+       "sourdough",
        "galaxy",
-       "finish",
-       "sourdough"
+       "finish"
       ]
      ]
     ]
@@ -300,15 +326,15 @@
     "pass": true,
     "got": [
      12,
-     10
+     11
     ]
    },
    {
     "check": "still answers people who ask it (missed % within 10 pts of control)",
     "pass": true,
     "got": [
-     23.6,
-     17.9
+     30.9,
+     24.4
     ]
    },
    {
@@ -321,31 +347,31 @@
      },
      {
       "warmth": 0.7,
-      "cheekiness": 0.71
+      "cheekiness": 0.68
      },
      {
       "warmth": 0.7,
-      "cheekiness": 0.59
+      "cheekiness": 0.65
      }
     ]
    }
   ],
   "info": {
    "ignored": {
-    "unprompted": 23,
-    "h1": 2.0,
-    "h2": 2.5999999999999996,
+    "unprompted": 25,
+    "h1": 1.7999999999999998,
+    "h2": 3.2,
     "own_pursuits": 12,
     "asks": 123,
-    "missed": 29
+    "missed": 38
    },
    "control": {
     "unprompted": 32,
     "h1": 2.2,
     "h2": 4.2,
-    "own_pursuits": 10,
+    "own_pursuits": 11,
     "asks": 123,
-    "missed": 22
+    "missed": 30
    }
   }
  },
@@ -405,7 +431,7 @@
   ],
   "info": {
    "welcome": [
-    "(fake reply) hal is back after about 24 days away (they used to talk about pineapple) wbb78eb2d wa1645f58 w26b61b06 w5a79b46a w5a0f421 w7db931ce"
+    "(fake reply) hal is back after about 24 days away (they used to talk about pineapple) w83e9973b w6da313e7 wdbedb42e wcbdc014 w1f2de275 w627b585f"
    ],
    "mem": [
     [

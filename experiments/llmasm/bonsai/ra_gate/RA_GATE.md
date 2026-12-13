@@ -99,3 +99,72 @@ What this shows:
 - **K alignment:** every 9B PTQ1_0 matrix has K = 4096 or 12288, so the `K % 4096` fallback cannot occur on the 9B. ra_bench skips and reports such tensors. In the engine the fallback is the unchanged host check in `ma_ptq1_rs`.
 - **Stage E** runs only if C passes. It is `ra_ab.py`, with RS=0/1/2 interleaved by engine restart (order 0 1 2, then 2 1 0), widths 3–8 and 2 rounds. It records aggregate and per-agent tok/s, ms per pass, inter-token p50/p95, exact vs alone, and VRAM.
 - **Reporting rule (user):** a kernel-level gain is never reported as an inference gain.
+
+## Results (laptop, GTX 1060 Max-Q, af8fe16, 2026-12-13 00:05–00:18Z, run ragate-20261213T000509Z, FAILS=0)
+
+**Stage C passes.** Every ra kernel is bit-identical per column to the solo kernels on both cubins: set 126/126, add 126/126. The Stage B `_m3` variants were skipped because they spill. (The 22:56Z add failures were the test bug fixed in af8fe16.)
+
+**Stage E.** Width-1 ids are identical across modes, and RS=1 vs RS=2 ids are identical where both use the same ra kernels. Aggregate tok/s, mean of 2 interleaved rounds:
+
+| Width | RS=0 | RS=1 (default) | RS=2 | RS=2 vs RS=1 |
+|---|---|---|---|---|
+| 3 | 103.2 | 103.1 | 103.1 | 0 |
+| 4 | 121.9 | 121.75 | 121.15 | −0.5% |
+| 5 | 132.05 | 131.85 | 135.65 | **+2.9%** |
+| 6 | 141.7 | 141.3 | 143.15 | +1.3% |
+| 7 | 150.5 | 150.85 | 152.2 | +0.9% |
+| 8 | 155.7 | 155.6 | 151.8 | **−2.4%** |
+
+- **Noise floor.** At widths 5–8, RS=0 and RS=1 run the same kernels, and they agree within ±0.3%. So the RS=2 changes at widths 5–7 are real but small. The w8 loss is also real: ra8 is slower than the GEMM `k_ptq1g8w4` it replaces, which matches the kernel-level timing.
+- **RS=1 (ra3/ra4 at 3–4 agents) gains nothing end to end** against the exact mat-vec kernels: 103.1 vs 103.2 and 121.75 vs 121.9.
+- **Exact vs alone.** Agent 0 diverges from its solo run at token 62 in every mode, so that split comes from something other than the ra kernels. RS=2 removes agent 1's split at token 25 at widths 6–7 (exact vs alone 4/6 → 5/6 and 5/7 → 6/7). That fits ra being bit-identical per column where g8w4 uses another float order. At w8, RS=2 adds a split for agent 6 at token 92. That is unexplained: ra8 is exact per column against `k_ptq1d_r8`, so either the solo run uses a different kernel for some tensor, or the split happens in a non-PTQ1 kernel whose input changed. These splits still need classifying as near-tie or genuine (top-2 gap at the split token) before any default change.
+
+**Reading (kernel gain ≠ inference gain).** Width-specialised exact reuse is correct, gives +0.9–2.9% end to end at 5–7 agents, and loses 2.4% at 8. A width-limited RS=2 (ra5–7, with w8 staying on g8w4) would keep the gains and drop the loss. That is a decision for the PR owner and is not made here. Nothing changes the default.
+
+## Decision (PR owner, 2026-12-13 00:21Z)
+
+| Area | Decision |
+|---|---|
+| Kernel implementation | Retain |
+| Default at 3–4 agents | Leave unchanged |
+| Specialised path at 5–7 agents | Candidate, not default yet |
+| Specialised path at 8 agents | Rejected (slower than the GEMM it replaces) |
+| Paper claims | Weight reuse is a small measured effect, kept separate from shared-tile attention |
+| Divergence classification | Required before any default change |
+
+The default stays as it is until the §5c shared-tile validation and the 8-agent split classification are done.
+
+**Follow-up run (`run_ra_paired.sh`, about 20–25 min).**
+- RS=1 vs RS=2 at 5, 6, 7 and 8 agents, 6 interleaved rounds. Reports the paired per-round ratio with mean, SD and a 95% t-interval, plus median throughput, per-agent tok/s and ITL.
+- Every split is classified from the solo top-2 logit gap at the split token, in pick mode.
+- A whole-pass profile (APROF) by width in both modes separates kernel time from the rest of the pass.
+
+A narrowly scoped 5–7 path is proposed only if the interval excludes 1 at those widths and no split is genuine.
+
+## Paired follow-up results (laptop, 146ce95, 2026-12-13 02:53–03:13Z, run rapaired-20261213T025318Z, FAILS=0)
+
+Paired RS=2/RS=1 aggregate throughput ratio, 6 interleaved rounds, 95% t-interval:
+
+| Width | Mean | 95% CI | Aggregate tok/s, RS=1 → RS=2 |
+|---|---|---|---|
+| 5 | 1.0275 | 1.0258–1.0293 | 132.05 → 135.65 |
+| 6 | 1.0140 | 1.0116–1.0164 | 141.45 → 143.5 |
+| 7 | 1.0150 | 1.0122–1.0177 | 150.25 → 152.65 |
+| 8 | 0.9811 | 0.9769–0.9854 | 155.55 → 152.7 |
+
+- **Throughput.** The intervals exclude 1 at every width. The 5–7 path gains a small but resolved +1.4% to +2.8%, and the 8-agent path loses 1.9%.
+- **Profile, ms per pass at RS=1 vs RS=2.**
+  - 5 agents: 37.97 vs 36.94. The ra5 set kernel takes 18.94 ms against g8w4's 19.46.
+  - 8 agents: 51.60 vs 52.60. ra8 takes 26.09 against g8w4's 25.24.
+  - So the end-to-end differences come from the PTQ1_0 mat-vec time itself.
+- **Exact vs alone.** RS=1 → RS=2: w6 4/6 → 5/6, w7 5/7 → 6/7, w8 6/8 both. RS=2 removes agent 1's split at token 25 at widths 6–8. At w8 it adds agent 6's split at token 92. Agent 0's split at token 62 appears in every mode and width.
+- **Classification: not done.** The classifier had a bug. In pick mode the engine prints no `A a T` lines, so no ids were collected and all 12 splits came back "unclassified". This was fixed in da454ce. The classification-only rerun (`ROUNDS=1 NOPROF=1 ./run_ra_paired.sh`, a few minutes) is still required before any default change.
+
+## Split classification (laptop, 9cf6330, 2026-12-13 03:19–03:24Z, run rapaired-20261213T031948Z, FAILS=0)
+
+All 12 splits are **near-ties**. In every case the solo prefix matches up to the split, the grouped token is the solo runner-up, and the solo top-2 gap is below 0.1. None are genuine.
+- Agent 0 at token 62, gap 0.0190: every width, both modes.
+- Agent 1 at token 25, gap 0.0580: RS=1 at widths 6–8.
+- Agent 6 at token 92, gap 0.0690: RS=2 at width 8.
+
+Both conditions for proposing the narrow path now hold: the paired intervals exclude 1 at 5–7 agents, and no split is genuine. **`BONSAI_AGENT_PTQ1_RS=3`** (opt-in) adds that path: width-specialised ra3–ra7, with 8 agents kept on `k_ptq1g8w4`. The default stays 1 until the owner decides.

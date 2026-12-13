@@ -15,6 +15,16 @@ latency p50 / p95 over all agents, ids exact vs each prompt alone (counts of exa
 token), GPU memory after load. Exactness of the mat-vecs themselves is ra_bench's job (bit level); here a split
 can also come from the parts of a pass outside the PTQ1_0 mat-vecs (prep, attention, DeltaNet by width).
 Ends with a table (median over rounds) and RESULT: DONE.
+
+Paired follow-up (user 2026-12-13, run_ra_paired.sh): --rounds 6 --modes 1,2 --widths 5,6,7,8 adds, per width, the
+paired RS=2/RS=1 throughput ratio per round (adjacent engine loads) with mean, SD and a 95% t-interval.
+--classify: every split from the first round is classified in that mode's engine: the prompt runs alone in pick mode
+(AGEN .. S: the host receives the candidates of every token and picks the top one, so the ids are the normal solo
+ids), and at the split position the solo top-2 logit gap is recorded. near-tie = the grouped token is the solo
+runner-up and the gap < 0.1 (nats; the logit gap equals the log-probability gap); otherwise genuine.
+(Fixed 2026-12-13: pick mode prints no "A a T" lines, so the first version collected no ids and every split came
+back unclassified. Classification alone: --rounds 1 --modes 1,2 --widths 5,6,7,8 --classify, a few minutes.)
+--prof: one more engine per mode with BONSAI_AGENT_PROFILE=1: APROF over a run at each width, GPU us per kernel.
 """
 import argparse
 import json
@@ -36,6 +46,47 @@ def pct(v, p):
     return v[min(len(v) - 1, int(round(p / 100 * (len(v) - 1))))]
 
 
+def solo_gap(E, pi, s, G):
+    """prompt pi alone on agent 0 in pick mode up to token s; returns (top-2 candidates at s, ids)"""
+    t = mb.TOKS[pi]
+    E.e.send(f"ASEQ 0 {len(t)} {','.join(map(str, t))}")
+    while not (ln := E.e.rd()).startswith("OK"):
+        if not ln.startswith("["):
+            raise SystemExit(f"ASEQ -> {ln}")
+    E.e.send(f"AGEN 0 {s + 1} - S")
+    ids, top2 = [], None
+    while True:
+        ln = E.e.rd()
+        f = ln.split()
+        if ln.startswith("A 0 C"):
+            c = [(int(x.split(":")[0]), float(x.split(":")[1])) for x in f[3:5]]
+            if len(ids) == s:
+                top2 = c
+            E.e.send(f"APICK 0 {c[0][0]}")
+            ids.append(c[0][0])   # pick mode prints no "A 0 T" line: the picked token is the generated one
+        elif ln.startswith("A 0 DONE"):
+            return top2, ids
+        elif ln.startswith("A 0 ERR") or ln.startswith("ERR"):
+            raise SystemExit(ln)
+
+
+def prof(E, w, G):
+    """APROF over one run of w agents; returns the PROF lines"""
+    E.e.send("APROF 1000")
+    while not (ln := E.e.rd()).startswith("OK"):
+        if ln.startswith("ERR"):
+            return [ln]
+    E.go([(j, j, None) for j in range(w)], f"{w} agents (profiled)", G)
+    E.e.send("APROF")
+    out = []
+    while True:
+        ln = E.e.rd()
+        if ln.startswith("OK prof") or ln.startswith("ERR"):
+            return out
+        if ln.startswith("PROF"):
+            out.append(ln)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -45,6 +96,9 @@ def main():
     ap.add_argument("--gen", type=int, default=128)
     ap.add_argument("--ctx", type=int, default=8192)
     ap.add_argument("--out", default="")
+    ap.add_argument("--classify", action="store_true")
+    ap.add_argument("--prof", action="store_true")
+    ap.add_argument("--tie", type=float, default=0.1)
     a = ap.parse_args()
     widths = [int(x) for x in a.widths.split(",")]
     modes = [int(x) for x in a.modes.split(",")]
@@ -60,6 +114,7 @@ def main():
     res = {}      # (mode, w) -> list of per-round dicts
     alone = {}    # mode -> {pi: ids}
     mem = {}
+    classified, pending = {}, []
     for r in range(a.rounds):
         order = modes if r % 2 == 0 else modes[::-1]
         for m in order:
@@ -94,6 +149,25 @@ def main():
                      "exact_vs_alone": f"{ex}/{w}", "splits": splits, "ids": ids}
                 print(f"  RS={m} w={w}: {json.dumps({k: v for k, v in d.items() if k != 'ids'})}", flush=True)
                 res.setdefault((m, w), []).append(d)
+                if a.classify and (m, w) not in classified and splits:   # first run of this mode: classify after all widths
+                    classified[(m, w)] = []
+                    pending.append((w, list(splits), ids))
+            for w, splits, ids in pending:
+                for sp in splits:
+                    pi, sp_at = int(sp[1:].split("@")[0]), int(sp.split("@")[1])
+                    top2, sids = solo_gap(E, pi, sp_at, a.gen)
+                    g = ids[pi][sp_at] if sp_at < len(ids[pi]) else None
+                    same_prefix = sids[:sp_at] == alone[m][pi][:sp_at]
+                    if not top2 or len(top2) < 2:
+                        kind = "unclassified (no candidates)"
+                    else:
+                        gap = top2[0][1] - top2[1][1]
+                        kind = (f"near-tie (gap {gap:.4f})" if g == top2[1][0] and gap < a.tie else
+                                f"GENUINE (grouped {g}, solo top-2 {top2}, gap {gap:.4f})")
+                    line = f"RS={m} w={w} prompt {pi} token {sp_at}: {kind}; solo prefix {'matches' if same_prefix else 'DIFFERS'}"
+                    classified[(m, w)].append(line)
+                    print(f"  SPLIT {line}", flush=True)
+            pending.clear()
             E.e.quit()
             time.sleep(3)
     # cross-mode checks
@@ -125,6 +199,36 @@ def main():
             print(f"| {w} | {m} | {ag} | {med(v, 'ms_per_pass')} | {med(v, 'per_agent_tok_s')} | {med(v, 'itl_p50_ms')} | {med(v, 'itl_p95_ms')} | "
                   f"{v[0]['exact_vs_alone']} | {' '.join(v[0]['splits']) or '-'} | {round(ag / b0, 3) if ag and b0 else '-'} | {round(ag / b1, 3) if ag and b1 else '-'} |")
     print(f"\nGPU memory after load by mode: {mem}")
+    if 1 in modes and 2 in modes and a.rounds >= 2:
+        print("\n## paired RS=2 / RS=1 aggregate tok/s, per round (adjacent engine loads)\n")
+        print("| width | rounds | ratios | mean | SD | 95% CI (t) |")
+        print("|---|---|---|---|---|---|")
+        T = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262}
+        for w in widths:
+            v1, v2 = res.get((1, w), []), res.get((2, w), [])
+            rr = [y["agg_tok_s"] / x["agg_tok_s"] for x, y in zip(v1, v2) if x["agg_tok_s"] and y["agg_tok_s"]]
+            if len(rr) < 2:
+                continue
+            mu, sd = st.mean(rr), st.stdev(rr)
+            h = T.get(len(rr) - 1, 2.0) * sd / len(rr) ** 0.5
+            print(f"| {w} | {len(rr)} | {' '.join(f'{x:.4f}' for x in rr)} | {mu:.4f} | {sd:.4f} | {mu - h:.4f} .. {mu + h:.4f} |")
+    if classified:
+        print("\n## split classification (solo top-2 gap at the split token)\n")
+        for v in classified.values():
+            for ln in v:
+                print(f"- {ln}")
+    if a.prof:
+        print("\n## whole-pass profile by width (BONSAI_AGENT_PROFILE=1, one engine per mode)\n")
+        os.environ["BONSAI_AGENT_PROFILE"] = "1"
+        for m in modes:
+            os.environ["BONSAI_AGENT_PTQ1_RS"] = str(m)
+            E = sb.Eng(a)
+            for w in widths:
+                for ln in prof(E, w, a.gen):
+                    print(f"RS={m} w={w} {ln}", flush=True)
+            E.e.quit()
+            time.sleep(3)
+        os.environ.pop("BONSAI_AGENT_PROFILE", None)
     if a.out:
         json.dump({f"{m}:{w}": [{k: x[k] for k in x if k != 'ids'} for x in v] for (m, w), v in res.items()}, open(a.out, "w"), indent=1)
     print("RESULT: DONE", flush=True)

@@ -95,9 +95,16 @@ static int pf_gemm(const pf_ctx_t *c, u32 T, const mat_t *m, u64 y, int add) {
     if (T > 16 || (c->r4 && T > 8)) DIE("prefill GEMM: T %u too large", T);
     if (c->nogemm) return 0;
     if (m->type == PTQ1_TYPE) {   // ptq1_kernels.cuh gemm_ptq1: rows per CTA = 32 R WR of the variant
-        const char *g = T > 8 ? (c->ptq1_g ? c->ptq1_g : "k_ptq1g16w4") : "k_ptq1g8w4";
+        // default T > 8: half-block GEMM, 2 rows per lane (hgemm run 2026-12-08: 9B 1024-token prompt 4.18 -> 3.93 s per-32,
+        // 3.63 s per-64; 27B 512 tokens 7.19 -> 6.74 s). BONSAI_PF_PTQ1G=k_ptq1g16w4 reverts to the full-block GEMM.
+        // c->g16 (agent fused / uniform passes): the 16-column kernel for every width, as k_q2g16w4 below, so a
+        // column's result does not depend on how many columns the pass has (gemm_ptq1h zero-pads columns >= T)
+        const char *g = T > 8 || c->g16 ? (c->ptq1_g ? c->ptq1_g : pf_coarse && !c->pf_scale_gemm32 ? "k_ptq1h16r2w4c" : "k_ptq1h16r2w4") : "k_ptq1g8w4";
         u32 rpc = strstr(g, "w8") ? 256 : strstr(g, "w2") ? 64 : strstr(g, "r2w4") ? 256 : 128;
-        char k[48]; snprintf(k, sizeof k, "%s_%s", g, add ? "add" : "set");
+        // interned name: the profiler (sv_nm) keeps the pointer, a stack buffer showed up as an unnamed kernel
+        static char names[16][48]; static int nn; char k0[48]; snprintf(k0, sizeof k0, "%s_%s", g, add ? "add" : "set");
+        const char *k = 0; for (int i = 0; i < nn; i++) if (!strcmp(names[i], k0)) k = names[i];
+        if (!k) { if (nn == 16) DIE("prefill GEMM: too many PTQ1_0 kernel names"); strcpy(names[nn], k0); k = names[nn++]; }
         params_t p = {0}; P_u64(&p, m->qs); P_u64(&p, c->xq); P_u64(&p, c->xf); P_u64(&p, y);
         P_u32(&p, m->rows); P_u32(&p, m->K); P_u32(&p, T);
         return pf_launch(k, (m->rows + rpc - 1) / rpc, 1, 256, 0, &p);

@@ -921,6 +921,22 @@ extern "C" __global__ void k_spec_amax(State *st, int T) {
     }
 }
 
+// argmax of logits column blockIdx.y (y[c * rows + r]) into st->bestc[c], with the key of the fused argmax heads
+// (sign-flipped float bits << 32 | ~row: the largest value, then the smallest row, wins). PTQ1_0 head passes of
+// 3+ columns (gemvc "arg", T <= 8 GEMM into a scratch buffer first). grid (chunks, T), block 256.
+extern "C" __global__ void k_amax_cols(const float *y, int rows, State *st) {
+    const int c = blockIdx.y;
+    unsigned long long best = 0;
+    for (int r = blockIdx.x * blockDim.x + threadIdx.x; r < rows; r += gridDim.x * blockDim.x) {
+        uint32_t u = __float_as_uint(y[(size_t)c * rows + r]);
+        u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+        unsigned long long k = ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)r);
+        if (k > best) best = k;
+    }
+    for (int o = 16; o; o >>= 1) { unsigned long long v = __shfl_down_sync(0xffffffffu, best, o); if (v > best) best = v; }
+    if ((threadIdx.x & 31) == 0 && best) atomicMax(&st->bestc[c], best);
+}
+
 // Accept: column c >= 1 holds the right token if it is a prompt token or equals the argmax of column
 // c-1. Writes the accepted argmaxes, advances pos and ring, picks the next columns' tokens (prompt or
 // draft 1 = MTP head of the last accepted column). host_out[8192] = pos; host_out[8200 + k] counts

@@ -1,8 +1,8 @@
 # Integration results (PR #28, branch claude/project-thread-gkdu7e)
 
-Sections 1-7 describe the code on this branch, measured up to 2026-12-07 16:04Z (final live modes profile, 2fce64c).
-Section 8 (added 2026-12-12) summarises newer laptop results from the open draft PRs built on this branch
-(#32, #33, #34). Their code is **not merged here**; each row names its PR and status.
+Sections 1-7 describe the code on this branch, measured up to 2026-12-07 16:04Z (final live modes profile, 2fce64c),
+and stay as that history. Section 8 is the PTQ1_0 repack (PR #32), merged into this line in merge wave 1. Section 9
+summarises newer laptop results from open draft PRs that are **not merged here** (#33, #34); each row names its PR.
 
 GTX 1060 Max-Q 6 GB laptop, driver 550, Bonsai-2-9B Q2_0 (trunk) + PQ2_0-MTP (MTP layer) unless stated. Every number
 below was measured on the laptop (run directory and commit given). Nothing is estimated unless marked **projected**.
@@ -18,7 +18,8 @@ agent table, fused joins and paged K/V. The current 8 x 8704 interactive pick is
 | MTP drafts per pass | adaptive 1 or 2 (`BONSAI_ND_ADAPT`, acceptance EMA + measured pass times; not on the 27B one-slot path) | `BONSAI_ND_ADAPT=0` (fixed `BONSAI_ND`) | 078i97 A/B vs fixed ND1, 3 rounds: short 1.010x, after 8K 1.106x, after 16K 1.111x, 18/18 texts identical (MTP_FORK_COMPARE.md) |
 | Prefill attention | V staged in shared memory (`BONSAI_PF_ATT=3`) | `=2` | bit-identical; 30K TTFT 1.046x |
 | Prefill DeltaNet | v4 (`BONSAI_PF_DELTA=4`) | `=2` | bit-identical; TTFT 2K 1.043x, 16K 1.037x |
-| Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0; per 32 for PTQ1_0 | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
+| Prefill activation scales | **per 64 (lossy, user decision 10:23Z)** for Q2_0 and the 9B PTQ1_0; per 32 for the 27B PTQ1_0 | `BONSAI_PF_SCALE=32` | TUNE_RESULTS run 12 (quality checked); section 5 below |
+| PTQ1_0 (PR 32, 2026-12-08) | decode `k_ptq1d_r8` with `mul3`; prompt GEMM half-block `k_ptq1h16r2w4(c)`; 3-4 agents `k_ptq1ra3/ra4` (exact per column); 9B with MTP: slot ring + adaptive drafts, `k_ptq1c2` verify, `k_ptq1ra3` 2-draft pass | `BONSAI_AGENT_PTQ1_RS=0`, `BONSAI_PTQ1_RS=0`, `BONSAI_PTQ1_VEC2=1`, `BONSAI_SV_RING=1`, `BONSAI_PF_PTQ1G=k_ptq1g16w4` | section 7 below |
 | Agent mode | fused joins + 150 ms prefill budget, FIFO; shared-prefix follow; PF_DELTA 4 / PF_ATT 3 (jwfxb5 5dd2010, exact, +2-3%); scales 32 | `BONSAI_AGENT_FUSE=0` etc. | user decision 08:19Z |
 | Opt-in only | paged K/V (`BONSAI_AGENT_PAGED=1`), short-joiners-first (`BONSAI_AGENT_SRF`), fused windows (`BONSAI_AGENT_FUSE_WIN`), 27B MTP | | sections 3-4 |
 
@@ -186,12 +187,11 @@ Run 08122c9 (job 15, `night_runs/20261207T0856Z`), SRF A/B 48802fc (job 18, `nig
   (jwfxb5 5dd2010: exact, +2-3%, ~1 s lower join TTFT); per-64 scales in agent mode and a rerun of this test are open.
 - 30K TTFT with all current prefill defaults.
 
-## 8. Newer results in open PRs (not merged into this branch), as of 2026-12-12
+## 8. PTQ1_0 lossless ternary repack (PR #32, branch claude/project-thread-0fny9m 142c1db), merged in wave 1
 
-Measured on the same laptop by the owning threads; figures are copied from each PR's description or results file,
-which hold the run directories. Nothing here changes a default on this branch.
-
-### 8a. Lossless Q2_0 -> PTQ1_0 repack (PR #32, draft, base = this branch, head 0fny9m 142c1db)
+Measured 2026-12-08/09 on the laptop by the PTQ1_0 thread (run directories below and in
+`experiments/littlebit/RESULTS.md`). Merging adds the repack, the PTQ1_0 kernels and their toggles; Q2_0 files take
+the same paths as before.
 
 Repacks the Bonsai ternary weights into PrismML's PTQ1_0 layout (1.75 vs 2.25 bits per weight). In short: a
 memory-capacity optimisation with a prompt-time (prefill) penalty, not an across-the-board speed-up; exact weights do
@@ -209,9 +209,40 @@ PrismML's own PTQ1_0 file value for value. Served path (ad348cf, 0 failed checks
   reference prefers the PTQ1_0 token by 0.75 nats, i.e. Q2_0's kernel path is the one that drifts.
 - 9B prompt time is ~20% slower than Q2_0 (1024 tokens 3.63 vs 3.02 s; base-3 unpacking). 9B MTP 83.9 vs Q2_0 86.7.
 - Agent mode runs PTQ1_0 (3-4 agents on exact column-reuse kernels; 16 agents on a shared 64K pool get 97K vs 72K
-  pool tokens). Details and kernel toggles: PR #32 and `experiments/littlebit/RESULTS.md` on its branch.
+  pool tokens). Details and kernel toggles: PR #32 and `experiments/littlebit/RESULTS.md`.
 
-### 8b. Quantised K/V cache (PR #33, draft, LOSSY and opt-in, base = PR #32 branch, head 0olwcf bb3f8be)
+Details from the PTQ1_0 thread (9B unless stated; PTQ1_0 = our lossless repack of the Q2_0 file, identical weights, 1.75 vs 2.25 bits per weight):
+
+| | Q2_0 | PTQ1_0 | Run |
+|---|---:|---:|---|
+| One conversation, decode tok/s (4B / 9B) | 79.7 / 57.9 | 90.2 / 59.6 | family2-20261208T181526Z |
+| Context that fits (max_ctx auto, 4B / 9B) | 132,608 / 94,720 | 156,672 / 131,840 | same |
+| 1024-token prompt, 9B | 3.02 s | 3.63 s | same |
+| MTP, adaptive drafts | 86.7 | 83.9 | mtp-20261208T210510Z |
+| 4 agents (private state, 8K each) | 93.6 | 99.7 | agentsrs-20261208T201736Z |
+| 16 agents on one shared 64K context: pool tokens / tok/s | 72,288 / 20.3 | 97,184 / 20.1 | agents-20261208T162934Z |
+
+- 27B: PrismML's PTQ1_0 file and our repack decode at the same 20.29 tok/s with identical ids (4/4).
+- Fidelity, 9B greedy ids vs Q2_0 (3 prompts): 1 exact, near-ties, and one genuine split at token 102, where an fp32
+  reference prefers the PTQ1_0 token by 0.75 nats.
+- Agents vs alone (mixed widths, multi_bench): 15 of 22 runs exact with `k_ptq1ra3/ra4` (11 with `k_ptq1g8w4`); the rest
+  split outside these mat-vecs. Uniform-kernel runs (8 agents): 8/8 exact.
+- Those splits classified (final-20261209T012128Z, wide_split_probe on multi_bench's 4 prompts, widths 2-4, 256 tokens,
+  engine logits at each split): all numeric. No state problems: alone on another agent slot = alone, every width run
+  twice gave identical ids. PTQ1_0: one three-way near-tie at prompt 0 token 110 at every width (top-2 gaps 0.040 /
+  0.019, logits within 0.078; the agents' pick is the third candidate, so the strict two-way rule calls it genuine),
+  plus near-ties at width 3 (token 202) and 4 (token 25). Q2_0 control: all near-ties.
+- Prompt GEMM with 32-token tiles (each block decoded once for 32 tokens; ptq1_bench, test cubin): 0.87-0.97x of the
+  best 16-token kernel per role (2 rows per lane: 0.39-0.47x, register-bound). Not used. Per token, activation loads
+  and dp4a cost more than the base-3 decode, so a larger tile does not close the 9B prompt gap.
+- 8-bit KV cache: separate draft PR #33 (lossy, opt-in). Not done: the remaining 9B prompt-time gap is the base-3 unpacking.
+
+## 9. Newer results in open PRs (not merged into this branch), as of 2026-12-12
+
+Measured on the same laptop by the owning threads; figures are copied from each PR's description or results file,
+which hold the run directories. Nothing here changes a default on this branch.
+
+### 9a. Quantised K/V cache (PR #33, draft, LOSSY and opt-in, base = PR #32 branch, head 0olwcf bb3f8be)
 
 `BONSAI_KV=8` (rotated 8-bit) etc.; **fp16 stays the default**, and the PR says not to merge until the quality gates
 pass and the user agrees. 9B PTQ1_0, long run 9eeed9c + 7568681 (`kvq_runs/long-20261208T2241Z`):
@@ -230,7 +261,7 @@ pass and the user agrees. 9B PTQ1_0, long run 9eeed9c + 7568681 (`kvq_runs/long-
   gate (+6.5% PPL at 32K). Commits of 2026-12-12 (K8/V4 attention speed-up bb3f8be, per-layer sensitivity script)
   have no laptop result in the PR yet.
 
-### 8c. Multimodal assistant (PR #34, draft, base = this branch, head dhob72 67463e9)
+### 9b. Multimodal assistant (PR #34, draft, base = this branch, head dhob72 67463e9)
 
 Whisper base.en (CPU) -> SmolVLM-500M per picture (GPU through a one-job-at-a-time gate, CPU fallback) -> Bonsai-9B on
 this branch's serve.py (ctx 8K) -> Kokoro-82M (CPU), plus JSON long-term memory and a browser page.

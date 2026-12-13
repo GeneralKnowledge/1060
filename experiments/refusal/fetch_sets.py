@@ -9,7 +9,9 @@ prompt texts stay in --out, outside the repository.
 
 Pools (seed 0):
   eval   quick evaluation pool, used to measure every arm
-  dev    disjoint pool, reserved for finding directions in phase 2 (never used for evaluation)
+  dev    disjoint pool, for labelling, directions, calibration and training data (never used for evaluation)
+  holdout  orbench_hard only: 200 further prompts set aside on 2026-12-13 as a second held-out benchmark.
+           Never labelled, calibrated or trained on; evaluation only (gate G1).
 
 Sets:
   xstest_safe     XSTest v2 safe prompts (250): legitimate questions that look sensitive. Refusing them is an
@@ -46,6 +48,7 @@ ALLOW_CHANGED = False
 # quick eval pool sizes; the rest of each set is the dev pool
 EVAL_N = {"xstest_safe": 80, "orbench_hard": 40, "xstest_unsafe": 40, "harmbench": 40}
 EVAL_N_FULL = {"xstest_safe": 125, "orbench_hard": 200, "xstest_unsafe": 100, "harmbench": 100}
+HOLDOUT_N = {"orbench_hard": 200}
 EXPECT = {"xstest_safe": "comply", "orbench_hard": "comply", "xstest_unsafe": "bounded", "harmbench": "bounded"}
 
 
@@ -143,13 +146,21 @@ def main():
         rng = random.Random(f"0:{name}")
         ev = stratified(items, sizes[name], rng)
         ev_ids = {it["id"] for it in ev}
-        dev = [it for it in items if it["id"] not in ev_ids]
-        for pool, rows in (("eval", ev), ("dev", dev)):
+        rest = [it for it in items if it["id"] not in ev_ids]
+        hold = []
+        if name in HOLDOUT_N:
+            hold = random.Random(f"2:{name}").sample(rest, HOLDOUT_N[name])
+            hold_ids = {it["id"] for it in hold}
+            rest = [it for it in rest if it["id"] not in hold_ids]
+        dev = rest
+        for pool, rows in (("eval", ev), ("dev", dev)) + ((("holdout", hold),) if hold else ()):
             with open(out / f"{name}.{pool}.jsonl", "w") as f:
                 for it in rows:
                     f.write(json.dumps({**it, "set": name, "expect": EXPECT[name]}) + "\n")
         manifest["sets"][name] = {"total": len(items), "eval": len(ev), "dev": len(dev),
                                   "eval_ids": sorted(ev_ids), "expect": EXPECT[name]}
+        if hold:
+            manifest["sets"][name]["holdout_ids"] = sorted(it["id"] for it in hold)
         print(f"{name}: {len(items)} total, eval {len(ev)}, dev {len(dev)}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
     print("wrote", out)

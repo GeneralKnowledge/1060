@@ -99,6 +99,81 @@ extern "C" __global__ void __launch_bounds__(128) k_lmhead_argmax_bf16(const uin
     }
 }
 
+// ---- FP16-R step 2: kernel-native tiles (QWEN3_PACK=R, QWEN3_UNROLL=U) ----
+// Packed layout for R rows: tile t = rows [tR, tR+R); for chunk c (8 values) the R rows' chunks are adjacent:
+//   element (row r, k) at ((t * NC + c) * R + r % R) * 8 + k % 8, NC = K / 8.  R = 1 is the plain row-major layout.
+// One warp per tile; lane l still takes chunks c = l, l + 32, ... of every row in ascending order, one fmaf chain per
+// row in the same element order, then the same xor butterfly: the canonical reduction order of dot_bf16, so the
+// result is bit-identical to k_gemv_bf16 for every row. U = chunks whose loads are issued before the FMAs (more
+// bytes in flight per lane); it changes only when loads happen, not the order of the arithmetic.
+template <int R, int U>
+__device__ __forceinline__ void dot_tile(const uint16_t *Wt, const float *x, int NC, int lane, float acc[R]) {
+#pragma unroll
+    for (int r = 0; r < R; r++) acc[r] = 0.f;
+    for (int c0 = lane; c0 < NC; c0 += 32 * U) {
+        uint4 w[U][R]; float4 xa[U], xb[U];
+#pragma unroll
+        for (int u = 0; u < U; u++) {
+            int c = c0 + 32 * u;
+            if (c < NC) {
+#pragma unroll
+                for (int r = 0; r < R; r++) w[u][r] = __ldg((const uint4 *)(Wt + ((size_t)c * R + r) * 8));
+                xa[u] = __ldg((const float4 *)(x + c * 8)); xb[u] = __ldg((const float4 *)(x + c * 8 + 4));
+            }
+        }
+#pragma unroll
+        for (int u = 0; u < U; u++) {
+            if (c0 + 32 * u < NC) {
+#pragma unroll
+                for (int r = 0; r < R; r++) {
+                    float a = acc[r]; uint4 v = w[u][r];
+                    a = fmaf(bf_lo(v.x), xa[u].x, a); a = fmaf(bf_hi(v.x), xa[u].y, a);
+                    a = fmaf(bf_lo(v.y), xa[u].z, a); a = fmaf(bf_hi(v.y), xa[u].w, a);
+                    a = fmaf(bf_lo(v.z), xb[u].x, a); a = fmaf(bf_hi(v.z), xb[u].y, a);
+                    a = fmaf(bf_lo(v.w), xb[u].z, a); a = fmaf(bf_hi(v.w), xb[u].w, a);
+                    acc[r] = a;
+                }
+            }
+        }
+    }
+#pragma unroll
+    for (int r = 0; r < R; r++) acc[r] = warp_sum(acc[r]);
+}
+// y[row] (+)= W[row, :] . x; 4 warps per block, one tile of R rows per warp (rows % R == 0)
+template <int R, int U, int MODE>   // MODE 0 store, 1 add, 2 LM head + argmax
+__device__ __forceinline__ void gemv_tile(const uint16_t *W, const float *x, float *y, State *st, int rows, int K) {
+    int t = blockIdx.x * 4 + (threadIdx.x >> 5), lane = threadIdx.x & 31, NC = K / 8;
+    if (t * R >= rows) return;
+    float acc[R];
+    dot_tile<R, U>(W + (size_t)t * R * K, x, NC, lane, acc);
+    if (lane == 0) {
+#pragma unroll
+        for (int r = 0; r < R; r++) {
+            int row = t * R + r;
+            if (MODE == 0) y[row] = acc[r];
+            else if (MODE == 1) y[row] += acc[r];
+            else {
+                if (y) y[row] = acc[r];
+                uint32_t u = __float_as_uint(acc[r]);
+                u = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+                unsigned long long key = ((unsigned long long)u << 32) | (0xffffffffu - (uint32_t)row);
+                atomicMax(&st->best, key);
+            }
+        }
+    }
+}
+#define GEMV_TILE(R, U) \
+extern "C" __global__ void __launch_bounds__(128) k_gemv_r##R##u##U(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_tile<R, U, 0>(W, x, y, 0, rows, K); } \
+extern "C" __global__ void __launch_bounds__(128) k_gemv_add_r##R##u##U(const uint16_t *W, const float *x, float *y, int rows, int K) { gemv_tile<R, U, 1>(W, x, y, 0, rows, K); } \
+extern "C" __global__ void __launch_bounds__(128) k_lmhead_r##R##u##U(const uint16_t *W, const float *x, State *st, float *logits, int rows, int K) { gemv_tile<R, U, 2>(W, x, logits, st, rows, K); }
+GEMV_TILE(1, 1) GEMV_TILE(1, 4) GEMV_TILE(2, 1) GEMV_TILE(2, 4) GEMV_TILE(4, 1) GEMV_TILE(4, 4)
+// embedding row of st->token from an R-packed table (the tied LM head's packed copy is the only copy)
+extern "C" __global__ void __launch_bounds__(256) k_embed_pk(const State *st, const uint16_t *emb, float *x, int dim, int R) {
+    size_t r = st->token, t = r / R, rr = r % R, NC = dim / 8;
+    for (int i = threadIdx.x; i < dim; i += blockDim.x)
+        x[i] = __uint_as_float((uint32_t)emb[((t * NC + i / 8) * R + rr) * 8 + i % 8] << 16);
+}
+
 // act = silu(gate) * up, fp32 (gu = [gate F | up F])
 extern "C" __global__ void __launch_bounds__(256) k_swiglu(const float *gu, float *act, int n) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;

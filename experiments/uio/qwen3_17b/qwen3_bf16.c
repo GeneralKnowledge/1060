@@ -6,6 +6,12 @@
 // Usage: qwen3_bf16 MODEL-BF16.gguf bf16_kernels.cubin "tok,tok,..." [n_gen=128] [max_ctx=2048]
 // Env:  QWEN3_FUSE=1   one launch for q|k|v and one for gate|up (same weights, same per-row reduction: bit-identical
 //                      to separate launches by construction; FP16-R step 3's launch part)
+//       QWEN3_PACK=R   FP16-R step 2, kernel-native tiles: every 2-D weight is re-laid out on upload so that the R rows
+//                      of a tile have their 8-value chunks adjacent (R = 1, 2, 4; 1 = the file's row-major layout run
+//                      by the new tile kernels). Same values, same canonical reduction order: bit-identical logits.
+//                      The tied embedding is packed too (k_embed_pk reads it). Prints an FNV-1a hash of the packed
+//                      bytes (reproducibility). 0 (default) = the stage 1 kernels.
+//       QWEN3_UNROLL=U chunks whose loads a lane issues before its FMAs in the tile kernels (1 or 4; default 1)
 //       QWEN3_HASH=1   run token by token and print an FNV-1a hash of every token's full logits (bit-identity checks
 //                      between FP16-R layouts; slower)
 // Prints generated ids, token-by-token prompt and decode tok/s, weight bytes read per token.
@@ -56,11 +62,22 @@ static void gpu_read(void *dst, u64 src, u64 n) {
 }
 static u64 WBYTES;   // weight bytes one token reads (decode)
 // BF16 tensor (rows x K, row-major as in the GGUF) -> dst + row0 * K * 2, bytes unchanged
+static int PACK;            // FP16-R tile height R (0/1 = row-major)
+static u64 PACK_FNV = 0xcbf29ce484222325ull;
 static void upload_bf16(gt_t *t, u64 dst, u64 row0) {
     if (!t) DIE("missing tensor");
     if (t->type != 30) DIE("%s: type %u, expected BF16 (30)", t->name, t->type);
-    u64 n = t->ne[0] * t->ne[1] * 2;
-    copy_to_gpu(dst + row0 * t->ne[0] * 2, G + G_data + t->off, (n + 15) & ~15ull);
+    u64 K = t->ne[0], rows = t->ne[1], n = K * rows * 2;
+    const u8 *src = G + G_data + t->off;
+    if (PACK <= 1) { copy_to_gpu(dst + row0 * K * 2, src, (n + 15) & ~15ull); return; }
+    u64 R = PACK, NC = K / 8;
+    if (rows % R || row0 % R || K % 8) DIE("%s: rows %llu / row0 %llu not a multiple of R %llu", t->name, (unsigned long long)rows, (unsigned long long)row0, (unsigned long long)R);
+    u8 *pk = malloc(n);
+    for (u64 r = 0; r < rows; r++)   // (row r, chunk c) -> ((t * NC + c) * R + r % R) * 16 bytes
+        for (u64 c = 0; c < NC; c++) memcpy(pk + (((r / R) * NC + c) * R + r % R) * 16, src + (r * K + c * 8) * 2, 16);
+    for (u64 i = 0; i < n; i++) PACK_FNV = (PACK_FNV ^ pk[i]) * 0x100000001b3ull;
+    copy_to_gpu(dst + row0 * K * 2, pk, n);
+    free(pk);
 }
 static u64 upload_f32(gt_t *t) {
     if (!t) DIE("missing tensor");
@@ -78,8 +95,14 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s model-bf16.gguf bf16_kernels.cubin tok,tok,... [n_gen] [max_ctx]\n", argv[0]); return 2; }
     int n_gen = argc > 4 ? atoi(argv[4]) : 128, max_ctx = argc > 5 ? atoi(argv[5]) : 2048;
     int fuse = getenv("QWEN3_FUSE") && atoi(getenv("QWEN3_FUSE")), hash = getenv("QWEN3_HASH") && atoi(getenv("QWEN3_HASH"));
+    int tiles = getenv("QWEN3_PACK") && atoi(getenv("QWEN3_PACK")) > 0, unroll = getenv("QWEN3_UNROLL") ? atoi(getenv("QWEN3_UNROLL")) : 1;
+    PACK = tiles ? atoi(getenv("QWEN3_PACK")) : 0;
+    if (tiles && PACK != 1 && PACK != 2 && PACK != 4) DIE("QWEN3_PACK %d: 1, 2 or 4", PACK);
+    if (unroll != 1 && unroll != 4) DIE("QWEN3_UNROLL %d: 1 or 4", unroll);
     qwen3_open(argv[1]);
     printf("[qwen3bf16] %u layers, dim %u, ffn %u, heads %u/%u x %u, theta %.0f, eps %g; fuse %d\n", C.n_layer, C.dim, C.ffn, C.n_head, C.n_kv, C.head_dim, C.theta, C.eps, fuse);
+    if (!tiles) printf("[qwen3bf16] layout: stage 1 kernels (row-major)\n");
+    else printf("[qwen3bf16] layout: FP16-R tiles R=%d, unroll %d\n", PACK, unroll);
     if (C.head_dim != 128) DIE("head_dim %u: kernels assume 128", C.head_dim);
     if (C.dim % 256 || C.ffn % 256 || (C.n_head * C.head_dim) % 256) DIE("K must be a multiple of 256 (canonical reduction)");
     if (max_ctx * 4 > 48 * 1024) DIE("max_ctx %d: k_attn keeps the scores in shared memory (<= 12288)", max_ctx);
@@ -99,8 +122,10 @@ int main(int argc, char **argv) {
     double t0 = now_s();
     u32 D = C.dim, F = C.ffn, H = C.n_head, KV = C.n_kv, HD = C.head_dim, L = C.n_layer, V = C.vocab;
     u32 QKV = (H + 2 * KV) * HD;
-    u64 E = alloc_w(V, D); upload_bf16(emb, E, 0);
-    u64 OUT = E; gt_t *outw = gt("output.weight", 0);
+    gt_t *outw = gt("output.weight", 0);
+    int pk_save = PACK; if (outw) PACK = 0;   // an own output.weight: the embedding stays row-major for k_embed_bf16
+    u64 E = alloc_w(V, D); upload_bf16(emb, E, 0); PACK = pk_save;
+    u64 OUT = E;
     if (outw) { OUT = alloc_w(V, D); upload_bf16(outw, OUT, 0); }
     printf("[qwen3bf16] output head: %s\n", outw ? "own output.weight" : "tied to token_embd (one copy)");
     u64 out_norm = upload_f32(gt("output_norm.weight", 0));
@@ -120,6 +145,7 @@ int main(int argc, char **argv) {
     }
     WBYTES = (u64)L * 2 * ((u64)QKV * D + (u64)D * H * HD + 2ull * F * D + (u64)D * F) + (u64)V * D * 2;
     printf("[qwen3bf16] weights uploaded in %.1f s; %.3f GB read per decoded token\n", now_s() - t0, WBYTES / 1e9);
+    if (PACK > 1) printf("[qwen3bf16] packed layout hash (FNV-1a over packed bytes, upload order): %016llx\n", (unsigned long long)PACK_FNV);
 
     // ---- activations, K/V (fp32), state ----
     u64 x = nvp_vram(1 << 20), h = nvp_vram(1 << 20), qkv = nvp_vram(1 << 20), q = nvp_vram(1 << 20), att = nvp_vram(1 << 20),
@@ -141,11 +167,21 @@ int main(int argc, char **argv) {
     kern_t *k_embed = mod_get(&M, "k_embed_bf16"), *k_rms = mod_get(&M, "k_rmsnorm"), *k_gemv = mod_get(&M, "k_gemv_bf16"),
            *k_gemv_add = mod_get(&M, "k_gemv_bf16_add"), *k_rope = mod_get(&M, "k_qk_rope"), *k_attn = mod_get(&M, "k_attn"),
            *k_swiglu = mod_get(&M, "k_swiglu"), *k_lm = mod_get(&M, "k_lmhead_argmax_bf16"), *k_fin = mod_get(&M, "k_finalize");
+    int rpb = 4;   // rows per block of 128
+    if (tiles) {
+        char nm[64]; int R = PACK;
+        snprintf(nm, sizeof nm, "k_gemv_r%du%d", R, unroll); k_gemv = mod_get(&M, nm);
+        snprintf(nm, sizeof nm, "k_gemv_add_r%du%d", R, unroll); k_gemv_add = mod_get(&M, nm);
+        snprintf(nm, sizeof nm, "k_lmhead_r%du%d", R, unroll); k_lm = mod_get(&M, nm);
+        rpb = 4 * R;
+    }
+    int embed_pk = PACK > 1 && OUT == E;
     u32 tok_start = 4096; PB.n = tok_start;
     params_t p; int launches = 0;
 #define L_(k, gx, bx, sh) do { nvp_launch(&PB, &QP, &M, k, gx, 1, bx, sh, p.b, p.n); launches++; } while (0)
-#define GEMV(k, W, X, Y, rows, K) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); L_(k, ((rows) + 3) / 4, 128, 0); } while (0)
-    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E); P_u64(&p, x); P_u32(&p, D); L_(k_embed, 1, 256, 0);
+#define GEMV(k, W, X, Y, rows, K) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); L_(k, ((rows) + rpb - 1) / rpb, 128, 0); } while (0)
+    p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E); P_u64(&p, x); P_u32(&p, D);
+    if (embed_pk) { P_u32(&p, PACK); L_(mod_get(&M, "k_embed_pk"), 1, 256, 0); } else L_(k_embed, 1, 256, 0);
     for (u32 l = 0; l < L; l++) {
         u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
         p = (params_t){0}; P_u64(&p, x); P_u64(&p, an[l]); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
@@ -168,7 +204,7 @@ int main(int argc, char **argv) {
     }
     p = (params_t){0}; P_u64(&p, x); P_u64(&p, out_norm); P_u64(&p, h); P_u32(&p, D); P_f32(&p, C.eps); L_(k_rms, 1, 1024, 0);
     p = (params_t){0}; P_u64(&p, OUT); P_u64(&p, h); P_u64(&p, st_va); P_u64(&p, hash ? logits : 0); P_u32(&p, V); P_u32(&p, D);
-    L_(k_lm, (V + 3) / 4, 128, 0);
+    L_(k_lm, (V + rpb - 1) / rpb, 128, 0);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_(k_fin, 1, 32, 0);
     u32 tok_end = PB.n; QP_FLOOR = QP.used;
     u32 sem_start = PB.n;

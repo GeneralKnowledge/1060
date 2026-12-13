@@ -10,6 +10,7 @@
 # Default (native + schema) ~15-20 min; FULL=1 ~35-40 min. Thinking off, greedy. Nothing real is touched: the
 # tools act on a simulated world.
 #   experiments/tooluse/run_tooluse.sh            # FULL=1 for all four formats, ONLY="selection recovery" to narrow
+#   MODES=native ONLY="discovery no_tool selection" DISCOVERY="none hint retrieve both" ...   # discovery fixes
 # Paste back: the part after "PASTE BACK FROM HERE".
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -61,8 +62,12 @@ if ! grep -q '<tools>' "$OUT/template_tools.json"; then   # the GGUF's template 
 fi
 
 # 3. the benchmark
-python3 "$HERE/bench.py" --url "http://127.0.0.1:$PORT" --tag bonsai9b --modes $MODES --out "$OUT" ${ONLY:+--only $ONLY} \
-  | grep -v PASS
+# DISCOVERY="none hint retrieve both": one pass per discovery variant (tags bonsai9b, bonsai9b-hint, ...)
+for DV in ${DISCOVERY:-none}; do
+  TAG=bonsai9b; [[ "$DV" != none ]] && TAG="bonsai9b-$DV"
+  python3 "$HERE/bench.py" --url "http://127.0.0.1:$PORT" --tag "$TAG" --discovery "$DV" --modes $MODES --out "$OUT" \
+    ${ONLY:+--only $ONLY} | grep -v PASS
+done
 python3 "$HERE/report.py" "$OUT" > "$OUT/report.txt"
 # 4. the chess skill with the 9B adding the commentary (needs python-chess + Stockfish; skipped if missing)
 if python3 -c "import chess" 2>/dev/null && { [ -n "${STOCKFISH:-}" ] || command -v stockfish >/dev/null || [ -x /usr/games/stockfish ]; }; then

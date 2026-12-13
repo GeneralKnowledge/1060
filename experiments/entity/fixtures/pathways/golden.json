@@ -1,0 +1,10288 @@
+{
+"high": {
+"dims": {
+"assertiveness": 0.85,
+"caution": 0.85,
+"drive": 0.85,
+"empathy": 0.85,
+"independence": 0.85,
+"openness": 0.85,
+"playfulness": 0.85,
+"scepticism": 0.85,
+"sociability": 0.85
+},
+"records": [
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00001",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 2.5
+},
+"decision_id": "dec_bel_00001",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_0",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_0",
+"supporting": [
+"mem_ep_00001",
+"mem_ep_00002",
+"mem_ep_00003",
+"mem_ep_00004"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00002",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 5.0
+},
+"decision_id": "dec_bel_00002",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_1",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_1",
+"supporting": [
+"mem_ep_00005",
+"mem_ep_00006",
+"mem_ep_00007",
+"mem_ep_00008",
+"mem_ep_00009"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00003",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.331,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_3"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00004",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.361,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_4"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00005",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.891,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_5"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00006",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00007",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00008",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00009",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00010",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00011",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": []
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00012",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 0,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r0_8",
+"r0_5",
+"r0_1",
+"r0_9"
+]
+},
+"decision_id": "dec_rd_00013",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r0_0",
+"new0_1"
+],
+[
+"r0_1",
+"new0_5"
+],
+[
+"r0_2",
+"core5"
+],
+[
+"r0_3",
+"new0_0"
+],
+[
+"r0_4",
+"core4"
+],
+[
+"r0_5",
+"new0_2"
+],
+[
+"r0_6",
+"core0"
+],
+[
+"r0_7",
+"core7"
+],
+[
+"r0_8",
+"core2"
+],
+[
+"r0_9",
+"core1"
+],
+[
+"r0_10",
+"new0_4"
+],
+[
+"r0_11",
+"new0_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00014",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.572,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00015",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.549,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00016",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.386,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00017",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.261,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00018",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00018",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_0",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_0",
+"supporting": [
+"mem_ep_00010",
+"mem_ep_00011",
+"mem_ep_00012",
+"mem_ep_00013"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00019",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00019",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_1",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_1",
+"supporting": [
+"mem_ep_00014",
+"mem_ep_00015",
+"mem_ep_00016",
+"mem_ep_00017"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00020",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.937,
+"evidence": [],
+"key": "b"
+},
+"claim_ref": "msg_20"
+},
+"pathway": "challenge",
+"reason": "no evidence for its own belief",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00021",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.572,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_21"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00022",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.399,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_22"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00023",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00024",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00025",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00026",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00027",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00028",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00029",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 0,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r1_5",
+"r1_4",
+"r1_2",
+"r1_6"
+]
+},
+"decision_id": "dec_rd_00030",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5"
+],
+"items": [
+[
+"r1_0",
+"core3"
+],
+[
+"r1_1",
+"new1_0"
+],
+[
+"r1_2",
+"core6"
+],
+[
+"r1_3",
+"new1_4"
+],
+[
+"r1_4",
+"new1_3"
+],
+[
+"r1_5",
+"new1_2"
+],
+[
+"r1_6",
+"core7"
+],
+[
+"r1_7",
+"new1_5"
+],
+[
+"r1_8",
+"core2"
+],
+[
+"r1_9",
+"core5"
+],
+[
+"r1_10",
+"core0"
+],
+[
+"r1_11",
+"new1_1"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00031",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.498,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00032",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.325,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00033",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.303,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00034",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.73,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00035",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00035",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_0",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_0",
+"supporting": [
+"mem_ep_00018",
+"mem_ep_00019",
+"mem_ep_00020",
+"mem_ep_00021",
+"mem_ep_00022"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00036",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00036",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_1",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_1",
+"supporting": [
+"mem_ep_00023",
+"mem_ep_00024",
+"mem_ep_00025"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00037",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.415,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_37"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00038",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.452,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_38"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00039",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.683,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_39"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00040",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00041",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00042",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00043",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00044",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00045",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00046",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r2_4",
+"r2_8",
+"r2_3",
+"r2_11"
+]
+},
+"decision_id": "dec_rd_00047",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5",
+"new1_2",
+"new1_3"
+],
+"items": [
+[
+"r2_0",
+"new2_0"
+],
+[
+"r2_1",
+"core0"
+],
+[
+"r2_2",
+"new2_4"
+],
+[
+"r2_3",
+"new2_5"
+],
+[
+"r2_4",
+"new2_1"
+],
+[
+"r2_5",
+"core1"
+],
+[
+"r2_6",
+"core5"
+],
+[
+"r2_7",
+"core3"
+],
+[
+"r2_8",
+"core2"
+],
+[
+"r2_9",
+"new2_2"
+],
+[
+"r2_10",
+"core4"
+],
+[
+"r2_11",
+"new2_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00048",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.311,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00049",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.473,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00050",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.945,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00051",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.264,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00052",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00052",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_0",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_0",
+"supporting": [
+"mem_ep_00026",
+"mem_ep_00027",
+"mem_ep_00028",
+"mem_ep_00029"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00053",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00053",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_1",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_1",
+"supporting": [
+"mem_ep_00030",
+"mem_ep_00031",
+"mem_ep_00032"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00054",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.433,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_54"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00055",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.535,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_55"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00056",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.894,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_56"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00057",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00058",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00059",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00060",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00061",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_2"
+},
+"decision_id": "dec_agd_00062",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 2,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_1"
+},
+"decision_id": "dec_agd_00063",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r3_7",
+"r3_8",
+"r3_6",
+"r3_5"
+]
+},
+"decision_id": "dec_rd_00064",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_3",
+"new2_5"
+],
+"items": [
+[
+"r3_0",
+"new3_3"
+],
+[
+"r3_1",
+"core7"
+],
+[
+"r3_2",
+"core4"
+],
+[
+"r3_3",
+"new3_0"
+],
+[
+"r3_4",
+"new3_2"
+],
+[
+"r3_5",
+"core5"
+],
+[
+"r3_6",
+"core1"
+],
+[
+"r3_7",
+"new3_1"
+],
+[
+"r3_8",
+"core3"
+],
+[
+"r3_9",
+"new3_4"
+],
+[
+"r3_10",
+"core6"
+],
+[
+"r3_11",
+"new3_5"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00065",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.916,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00066",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.37,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00067",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.668,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00068",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.56,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00069",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 2.0
+},
+"decision_id": "dec_bel_00069",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_0",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_0",
+"supporting": [
+"mem_ep_00033",
+"mem_ep_00034"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00070",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00070",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_1",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_1",
+"supporting": [
+"mem_ep_00035",
+"mem_ep_00036"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00071",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.808,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_71"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00072",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.611,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_72"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00073",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.813,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_73"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00074",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00075",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00076",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00077",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00078",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00079",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00080",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r4_1",
+"r4_8",
+"r4_11",
+"r4_9"
+]
+},
+"decision_id": "dec_rd_00081",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_3",
+"new2_5",
+"new3_1"
+],
+"items": [
+[
+"r4_0",
+"new4_4"
+],
+[
+"r4_1",
+"new4_2"
+],
+[
+"r4_2",
+"core0"
+],
+[
+"r4_3",
+"core5"
+],
+[
+"r4_4",
+"new4_0"
+],
+[
+"r4_5",
+"core4"
+],
+[
+"r4_6",
+"new4_1"
+],
+[
+"r4_7",
+"new4_3"
+],
+[
+"r4_8",
+"new4_5"
+],
+[
+"r4_9",
+"core3"
+],
+[
+"r4_10",
+"core1"
+],
+[
+"r4_11",
+"core7"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00082",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.826,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00083",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.873,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00084",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.588,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00085",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.298,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00086",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00086",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_0",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_0",
+"supporting": [
+"mem_ep_00037",
+"mem_ep_00038",
+"mem_ep_00039",
+"mem_ep_00040",
+"mem_ep_00041"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00087",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 1.0
+},
+"decision_id": "dec_bel_00087",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_1",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_1",
+"supporting": [
+"mem_ep_00042",
+"mem_ep_00043"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00088",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.412,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_88"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00089",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.771,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_89"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00090",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.512,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_90"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00091",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00092",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00093",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00094",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00095",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a4_3"
+},
+"decision_id": "dec_agd_00096",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00097",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r5_6",
+"r5_4",
+"r5_7",
+"r5_11"
+]
+},
+"decision_id": "dec_rd_00098",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_3",
+"new2_5",
+"new3_1",
+"new4_2",
+"new4_5"
+],
+"items": [
+[
+"r5_0",
+"new5_4"
+],
+[
+"r5_1",
+"core6"
+],
+[
+"r5_2",
+"new5_0"
+],
+[
+"r5_3",
+"core2"
+],
+[
+"r5_4",
+"core7"
+],
+[
+"r5_5",
+"new5_3"
+],
+[
+"r5_6",
+"core4"
+],
+[
+"r5_7",
+"new5_1"
+],
+[
+"r5_8",
+"core3"
+],
+[
+"r5_9",
+"new5_5"
+],
+[
+"r5_10",
+"core1"
+],
+[
+"r5_11",
+"new5_2"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00099",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.254,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00100",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.702,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00101",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.316,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00102",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.307,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00103",
+"formed": false,
+"needed": 2.275,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00103",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_0",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_0",
+"supporting": [
+"mem_ep_00044",
+"mem_ep_00045",
+"mem_ep_00046"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00104",
+"formed": true,
+"needed": 2.275,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00104",
+"dims": {
+"scepticism": 0.85
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_1",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_1",
+"supporting": [
+"mem_ep_00047",
+"mem_ep_00048",
+"mem_ep_00049",
+"mem_ep_00050",
+"mem_ep_00051"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00105",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.406,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_105"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00106",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.445,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_106"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00107",
+"dims": {
+"assertiveness": 0.85,
+"empathy": 0.85
+},
+"inputs": {
+"belief": {
+"confidence": 0.946,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_107"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00108",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00109",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00110",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00111",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00112",
+"dims": {
+"independence": 0.85
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00113",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a6_3",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00114",
+"dims": {
+"drive": 0.85,
+"openness": 0.85
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a6_3",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r6_1",
+"r6_0",
+"r6_2",
+"r6_10"
+]
+},
+"decision_id": "dec_rd_00115",
+"dims": {
+"openness": 0.85
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new0_2",
+"new0_5",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_3",
+"new2_5",
+"new3_1",
+"new4_2",
+"new4_5",
+"new5_1",
+"new5_2"
+],
+"items": [
+[
+"r6_0",
+"core1"
+],
+[
+"r6_1",
+"new6_1"
+],
+[
+"r6_2",
+"new6_4"
+],
+[
+"r6_3",
+"core5"
+],
+[
+"r6_4",
+"core3"
+],
+[
+"r6_5",
+"new6_2"
+],
+[
+"r6_6",
+"core0"
+],
+[
+"r6_7",
+"new6_3"
+],
+[
+"r6_8",
+"new6_5"
+],
+[
+"r6_9",
+"new6_0"
+],
+[
+"r6_10",
+"core2"
+],
+[
+"r6_11",
+"core6"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00116",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.267,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00117",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.519,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00118",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.676,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00119",
+"dims": {
+"caution": 0.85
+},
+"inputs": {
+"confidence": 0.842,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+}
+]
+},
+"low": {
+"dims": {
+"assertiveness": 0.15,
+"caution": 0.15,
+"drive": 0.15,
+"empathy": 0.15,
+"independence": 0.15,
+"openness": 0.15,
+"playfulness": 0.15,
+"scepticism": 0.15,
+"sociability": 0.15
+},
+"records": [
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00001",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 2.5
+},
+"decision_id": "dec_bel_00001",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_0",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_0",
+"supporting": [
+"mem_ep_00001",
+"mem_ep_00002",
+"mem_ep_00003",
+"mem_ep_00004"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00002",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 5.0
+},
+"decision_id": "dec_bel_00002",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_1",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_1",
+"supporting": [
+"mem_ep_00005",
+"mem_ep_00006",
+"mem_ep_00007",
+"mem_ep_00008",
+"mem_ep_00009"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00003",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.331,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_3"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00004",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.361,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_4"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00005",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.891,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_5"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00006",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00007",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00008",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00009",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00010",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00011",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": []
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00012",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 0,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r0_8",
+"r0_7",
+"r0_4",
+"r0_9"
+]
+},
+"decision_id": "dec_rd_00013",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r0_0",
+"new0_1"
+],
+[
+"r0_1",
+"new0_5"
+],
+[
+"r0_2",
+"core5"
+],
+[
+"r0_3",
+"new0_0"
+],
+[
+"r0_4",
+"core4"
+],
+[
+"r0_5",
+"new0_2"
+],
+[
+"r0_6",
+"core0"
+],
+[
+"r0_7",
+"core7"
+],
+[
+"r0_8",
+"core2"
+],
+[
+"r0_9",
+"core1"
+],
+[
+"r0_10",
+"new0_4"
+],
+[
+"r0_11",
+"new0_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00014",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.572,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00015",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.549,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00016",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.386,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00017",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.261,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00018",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00018",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_0",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_0",
+"supporting": [
+"mem_ep_00010",
+"mem_ep_00011",
+"mem_ep_00012",
+"mem_ep_00013"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00019",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00019",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_1",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_1",
+"supporting": [
+"mem_ep_00014",
+"mem_ep_00015",
+"mem_ep_00016",
+"mem_ep_00017"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00020",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.937,
+"evidence": [],
+"key": "b"
+},
+"claim_ref": "msg_20"
+},
+"pathway": "challenge",
+"reason": "no evidence for its own belief",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00021",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.572,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_21"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00022",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.399,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_22"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00023",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00024",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00025",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00026",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00027",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00028",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00029",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 0,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r1_8",
+"r1_6",
+"r1_2",
+"r1_0"
+]
+},
+"decision_id": "dec_rd_00030",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r1_0",
+"core3"
+],
+[
+"r1_1",
+"new1_0"
+],
+[
+"r1_2",
+"core6"
+],
+[
+"r1_3",
+"new1_4"
+],
+[
+"r1_4",
+"new1_3"
+],
+[
+"r1_5",
+"new1_2"
+],
+[
+"r1_6",
+"core7"
+],
+[
+"r1_7",
+"new1_5"
+],
+[
+"r1_8",
+"core2"
+],
+[
+"r1_9",
+"core5"
+],
+[
+"r1_10",
+"core0"
+],
+[
+"r1_11",
+"new1_1"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00031",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.498,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00032",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.325,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00033",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.303,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00034",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.73,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00035",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00035",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_0",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_0",
+"supporting": [
+"mem_ep_00018",
+"mem_ep_00019",
+"mem_ep_00020",
+"mem_ep_00021",
+"mem_ep_00022"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00036",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00036",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_1",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_1",
+"supporting": [
+"mem_ep_00023",
+"mem_ep_00024",
+"mem_ep_00025"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00037",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.415,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_37"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00038",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.452,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_38"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00039",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.683,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_39"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00040",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00041",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00042",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00043",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00044",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00045",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00046",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r2_7",
+"r2_10",
+"r2_6",
+"r2_5"
+]
+},
+"decision_id": "dec_rd_00047",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r2_0",
+"new2_0"
+],
+[
+"r2_1",
+"core0"
+],
+[
+"r2_2",
+"new2_4"
+],
+[
+"r2_3",
+"new2_5"
+],
+[
+"r2_4",
+"new2_1"
+],
+[
+"r2_5",
+"core1"
+],
+[
+"r2_6",
+"core5"
+],
+[
+"r2_7",
+"core3"
+],
+[
+"r2_8",
+"core2"
+],
+[
+"r2_9",
+"new2_2"
+],
+[
+"r2_10",
+"core4"
+],
+[
+"r2_11",
+"new2_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00048",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.311,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00049",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.473,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00050",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.945,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00051",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.264,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00052",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00052",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_0",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_0",
+"supporting": [
+"mem_ep_00026",
+"mem_ep_00027",
+"mem_ep_00028",
+"mem_ep_00029"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00053",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00053",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_1",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_1",
+"supporting": [
+"mem_ep_00030",
+"mem_ep_00031",
+"mem_ep_00032"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00054",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.433,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_54"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00055",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.535,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_55"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00056",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.894,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_56"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00057",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00058",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00059",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00060",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00061",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_2"
+},
+"decision_id": "dec_agd_00062",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 2,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_1"
+},
+"decision_id": "dec_agd_00063",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r3_6",
+"r3_10",
+"r3_8",
+"r3_5"
+]
+},
+"decision_id": "dec_rd_00064",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r3_0",
+"new3_3"
+],
+[
+"r3_1",
+"core7"
+],
+[
+"r3_2",
+"core4"
+],
+[
+"r3_3",
+"new3_0"
+],
+[
+"r3_4",
+"new3_2"
+],
+[
+"r3_5",
+"core5"
+],
+[
+"r3_6",
+"core1"
+],
+[
+"r3_7",
+"new3_1"
+],
+[
+"r3_8",
+"core3"
+],
+[
+"r3_9",
+"new3_4"
+],
+[
+"r3_10",
+"core6"
+],
+[
+"r3_11",
+"new3_5"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00065",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.916,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00066",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.37,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00067",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.668,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00068",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.56,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00069",
+"formed": false,
+"needed": 1.225,
+"outcome": "held",
+"support_weight": 2.0
+},
+"decision_id": "dec_bel_00069",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_0",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_0",
+"supporting": [
+"mem_ep_00033",
+"mem_ep_00034"
+]
+},
+"pathway": "belief",
+"reason": "single_source",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00070",
+"formed": false,
+"needed": 1.225,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00070",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_1",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_1",
+"supporting": [
+"mem_ep_00035",
+"mem_ep_00036"
+]
+},
+"pathway": "belief",
+"reason": "single_source",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00071",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.808,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_71"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00072",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.611,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_72"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00073",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.813,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_73"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00074",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00075",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00076",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00077",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00078",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00079",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00080",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r4_3",
+"r4_11",
+"r4_10",
+"r4_5"
+]
+},
+"decision_id": "dec_rd_00081",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r4_0",
+"new4_4"
+],
+[
+"r4_1",
+"new4_2"
+],
+[
+"r4_2",
+"core0"
+],
+[
+"r4_3",
+"core5"
+],
+[
+"r4_4",
+"new4_0"
+],
+[
+"r4_5",
+"core4"
+],
+[
+"r4_6",
+"new4_1"
+],
+[
+"r4_7",
+"new4_3"
+],
+[
+"r4_8",
+"new4_5"
+],
+[
+"r4_9",
+"core3"
+],
+[
+"r4_10",
+"core1"
+],
+[
+"r4_11",
+"core7"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00082",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.826,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00083",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.873,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00084",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.588,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00085",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.298,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00086",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00086",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_0",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_0",
+"supporting": [
+"mem_ep_00037",
+"mem_ep_00038",
+"mem_ep_00039",
+"mem_ep_00040",
+"mem_ep_00041"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00087",
+"formed": false,
+"needed": 1.225,
+"outcome": "held",
+"support_weight": 1.0
+},
+"decision_id": "dec_bel_00087",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_1",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_1",
+"supporting": [
+"mem_ep_00042",
+"mem_ep_00043"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00088",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.412,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_88"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00089",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.771,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_89"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00090",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.512,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_90"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00091",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00092",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00093",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00094",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00095",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00096",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00097",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r5_6",
+"r5_4",
+"r5_10",
+"r5_9"
+]
+},
+"decision_id": "dec_rd_00098",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r5_0",
+"new5_4"
+],
+[
+"r5_1",
+"core6"
+],
+[
+"r5_2",
+"new5_0"
+],
+[
+"r5_3",
+"core2"
+],
+[
+"r5_4",
+"core7"
+],
+[
+"r5_5",
+"new5_3"
+],
+[
+"r5_6",
+"core4"
+],
+[
+"r5_7",
+"new5_1"
+],
+[
+"r5_8",
+"core3"
+],
+[
+"r5_9",
+"new5_5"
+],
+[
+"r5_10",
+"core1"
+],
+[
+"r5_11",
+"new5_2"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00099",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.254,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00100",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.702,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00101",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.316,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00102",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.307,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00103",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00103",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_0",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_0",
+"supporting": [
+"mem_ep_00044",
+"mem_ep_00045",
+"mem_ep_00046"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00104",
+"formed": true,
+"needed": 1.225,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00104",
+"dims": {
+"scepticism": 0.15
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_1",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_1",
+"supporting": [
+"mem_ep_00047",
+"mem_ep_00048",
+"mem_ep_00049",
+"mem_ep_00050",
+"mem_ep_00051"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00105",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.406,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_105"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00106",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.445,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_106"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "blunt"
+},
+"decision_id": "dec_chl_00107",
+"dims": {
+"assertiveness": 0.15,
+"empathy": 0.15
+},
+"inputs": {
+"belief": {
+"confidence": 0.946,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_107"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00108",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00109",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00110",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00111",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00112",
+"dims": {
+"independence": 0.15
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00113",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a6_4",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a3_4"
+},
+"decision_id": "dec_agd_00114",
+"dims": {
+"drive": 0.15,
+"openness": 0.15
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a6_4",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r6_0",
+"r6_3",
+"r6_4",
+"r6_10"
+]
+},
+"decision_id": "dec_rd_00115",
+"dims": {
+"openness": 0.15
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new5_5"
+],
+"items": [
+[
+"r6_0",
+"core1"
+],
+[
+"r6_1",
+"new6_1"
+],
+[
+"r6_2",
+"new6_4"
+],
+[
+"r6_3",
+"core5"
+],
+[
+"r6_4",
+"core3"
+],
+[
+"r6_5",
+"new6_2"
+],
+[
+"r6_6",
+"core0"
+],
+[
+"r6_7",
+"new6_3"
+],
+[
+"r6_8",
+"new6_5"
+],
+[
+"r6_9",
+"new6_0"
+],
+[
+"r6_10",
+"core2"
+],
+[
+"r6_11",
+"core6"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00116",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.267,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00117",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.519,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00118",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.676,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00119",
+"dims": {
+"caution": 0.15
+},
+"inputs": {
+"confidence": 0.842,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+}
+]
+},
+"mid": {
+"dims": {
+"assertiveness": 0.5,
+"caution": 0.5,
+"drive": 0.5,
+"empathy": 0.5,
+"independence": 0.5,
+"openness": 0.5,
+"playfulness": 0.5,
+"scepticism": 0.5,
+"sociability": 0.5
+},
+"records": [
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00001",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 2.5
+},
+"decision_id": "dec_bel_00001",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_0",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_0",
+"supporting": [
+"mem_ep_00001",
+"mem_ep_00002",
+"mem_ep_00003",
+"mem_ep_00004"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00002",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 5.0
+},
+"decision_id": "dec_bel_00002",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b0_1",
+"now_ms": 1765587600000,
+"proposition": "claim about b0_1",
+"supporting": [
+"mem_ep_00005",
+"mem_ep_00006",
+"mem_ep_00007",
+"mem_ep_00008",
+"mem_ep_00009"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00003",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.331,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_3"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00004",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.361,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_4"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00005",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.891,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_5"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00006",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00007",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00008",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00009",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00010",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00011",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": []
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00012",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 0,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r0_8",
+"r0_7",
+"r0_4",
+"r0_9"
+]
+},
+"decision_id": "dec_rd_00013",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r0_0",
+"new0_1"
+],
+[
+"r0_1",
+"new0_5"
+],
+[
+"r0_2",
+"core5"
+],
+[
+"r0_3",
+"new0_0"
+],
+[
+"r0_4",
+"core4"
+],
+[
+"r0_5",
+"new0_2"
+],
+[
+"r0_6",
+"core0"
+],
+[
+"r0_7",
+"core7"
+],
+[
+"r0_8",
+"core2"
+],
+[
+"r0_9",
+"core1"
+],
+[
+"r0_10",
+"new0_4"
+],
+[
+"r0_11",
+"new0_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00014",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.572,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00015",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.549,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00016",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.386,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00017",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.261,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00018",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00018",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_0",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_0",
+"supporting": [
+"mem_ep_00010",
+"mem_ep_00011",
+"mem_ep_00012",
+"mem_ep_00013"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00019",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00019",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b1_1",
+"now_ms": 1765674000000,
+"proposition": "claim about b1_1",
+"supporting": [
+"mem_ep_00014",
+"mem_ep_00015",
+"mem_ep_00016",
+"mem_ep_00017"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00020",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.937,
+"evidence": [],
+"key": "b"
+},
+"claim_ref": "msg_20"
+},
+"pathway": "challenge",
+"reason": "no evidence for its own belief",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00021",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.572,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_21"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00022",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.399,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_22"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00023",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00024",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00025",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00026",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00027",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00028",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00029",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 1,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 0,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r1_5",
+"r1_4",
+"r1_2",
+"r1_6"
+]
+},
+"decision_id": "dec_rd_00030",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7"
+],
+"items": [
+[
+"r1_0",
+"core3"
+],
+[
+"r1_1",
+"new1_0"
+],
+[
+"r1_2",
+"core6"
+],
+[
+"r1_3",
+"new1_4"
+],
+[
+"r1_4",
+"new1_3"
+],
+[
+"r1_5",
+"new1_2"
+],
+[
+"r1_6",
+"core7"
+],
+[
+"r1_7",
+"new1_5"
+],
+[
+"r1_8",
+"core2"
+],
+[
+"r1_9",
+"core5"
+],
+[
+"r1_10",
+"core0"
+],
+[
+"r1_11",
+"new1_1"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00031",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.498,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00032",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.325,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00033",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.303,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00034",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.73,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00035",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00035",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_0",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_0",
+"supporting": [
+"mem_ep_00018",
+"mem_ep_00019",
+"mem_ep_00020",
+"mem_ep_00021",
+"mem_ep_00022"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00036",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00036",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b2_1",
+"now_ms": 1765760400000,
+"proposition": "claim about b2_1",
+"supporting": [
+"mem_ep_00023",
+"mem_ep_00024",
+"mem_ep_00025"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00037",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.415,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_37"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00038",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.452,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_38"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00039",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.683,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_39"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00040",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00041",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00042",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00043",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00044",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00045",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00046",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 2,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r2_4",
+"r2_8",
+"r2_6",
+"r2_9"
+]
+},
+"decision_id": "dec_rd_00047",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new1_2",
+"new1_3"
+],
+"items": [
+[
+"r2_0",
+"new2_0"
+],
+[
+"r2_1",
+"core0"
+],
+[
+"r2_2",
+"new2_4"
+],
+[
+"r2_3",
+"new2_5"
+],
+[
+"r2_4",
+"new2_1"
+],
+[
+"r2_5",
+"core1"
+],
+[
+"r2_6",
+"core5"
+],
+[
+"r2_7",
+"core3"
+],
+[
+"r2_8",
+"core2"
+],
+[
+"r2_9",
+"new2_2"
+],
+[
+"r2_10",
+"core4"
+],
+[
+"r2_11",
+"new2_3"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00048",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.311,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00049",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.473,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00050",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.945,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00051",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.264,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00052",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 3.5
+},
+"decision_id": "dec_bel_00052",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_0",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_0",
+"supporting": [
+"mem_ep_00026",
+"mem_ep_00027",
+"mem_ep_00028",
+"mem_ep_00029"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00053",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00053",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b3_1",
+"now_ms": 1765846800000,
+"proposition": "claim about b3_1",
+"supporting": [
+"mem_ep_00030",
+"mem_ep_00031",
+"mem_ep_00032"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00054",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.433,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_54"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00055",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.535,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_55"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00056",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.894,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_56"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00057",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00058",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00059",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00060",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00061",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_2"
+},
+"decision_id": "dec_agd_00062",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 2,
+"id": "a1_2",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a1_1"
+},
+"decision_id": "dec_agd_00063",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 3,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a1_1",
+"kind": "new",
+"value": 0.58
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r3_7",
+"r3_8",
+"r3_6",
+"r3_5"
+]
+},
+"decision_id": "dec_rd_00064",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_2"
+],
+"items": [
+[
+"r3_0",
+"new3_3"
+],
+[
+"r3_1",
+"core7"
+],
+[
+"r3_2",
+"core4"
+],
+[
+"r3_3",
+"new3_0"
+],
+[
+"r3_4",
+"new3_2"
+],
+[
+"r3_5",
+"core5"
+],
+[
+"r3_6",
+"core1"
+],
+[
+"r3_7",
+"new3_1"
+],
+[
+"r3_8",
+"core3"
+],
+[
+"r3_9",
+"new3_4"
+],
+[
+"r3_10",
+"core6"
+],
+[
+"r3_11",
+"new3_5"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00065",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.916,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "hedge"
+},
+"decision_id": "dec_ver_00066",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.37,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00067",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.668,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00068",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.56,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00069",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 2.0
+},
+"decision_id": "dec_bel_00069",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_0",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_0",
+"supporting": [
+"mem_ep_00033",
+"mem_ep_00034"
+]
+},
+"pathway": "belief",
+"reason": "single_source",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00070",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00070",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b4_1",
+"now_ms": 1765933200000,
+"proposition": "claim about b4_1",
+"supporting": [
+"mem_ep_00035",
+"mem_ep_00036"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00071",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.808,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_71"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00072",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.611,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_72"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00073",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.813,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_73"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00074",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00075",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00076",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 2,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00077",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00078",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00079",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": true,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "yields: someone is waiting",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00080",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 4,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 0,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r4_1",
+"r4_10",
+"r4_9",
+"r4_11"
+]
+},
+"decision_id": "dec_rd_00081",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_2",
+"new3_1"
+],
+"items": [
+[
+"r4_0",
+"new4_4"
+],
+[
+"r4_1",
+"new4_2"
+],
+[
+"r4_2",
+"core0"
+],
+[
+"r4_3",
+"core5"
+],
+[
+"r4_4",
+"new4_0"
+],
+[
+"r4_5",
+"core4"
+],
+[
+"r4_6",
+"new4_1"
+],
+[
+"r4_7",
+"new4_3"
+],
+[
+"r4_8",
+"new4_5"
+],
+[
+"r4_9",
+"core3"
+],
+[
+"r4_10",
+"core1"
+],
+[
+"r4_11",
+"core7"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00082",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.826,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00083",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.873,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00084",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.588,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00085",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.298,
+"grounded": true,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00086",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 3.0
+},
+"decision_id": "dec_bel_00086",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_0",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_0",
+"supporting": [
+"mem_ep_00037",
+"mem_ep_00038",
+"mem_ep_00039",
+"mem_ep_00040",
+"mem_ep_00041"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00087",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 1.0
+},
+"decision_id": "dec_bel_00087",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b5_1",
+"now_ms": 1766019600000,
+"proposition": "claim about b5_1",
+"supporting": [
+"mem_ep_00042",
+"mem_ep_00043"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00088",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.412,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_88"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00089",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.771,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_89"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00090",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.512,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_90"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00091",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00092",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00093",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00094",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00095",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00096",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": null
+},
+"decision_id": "dec_agd_00097",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 5,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 1,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 1,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+}
+]
+},
+"pathway": "agenda",
+"reason": "waits",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r5_6",
+"r5_4",
+"r5_10",
+"r5_9"
+]
+},
+"decision_id": "dec_rd_00098",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_2",
+"new3_1",
+"new4_2"
+],
+"items": [
+[
+"r5_0",
+"new5_4"
+],
+[
+"r5_1",
+"core6"
+],
+[
+"r5_2",
+"new5_0"
+],
+[
+"r5_3",
+"core2"
+],
+[
+"r5_4",
+"core7"
+],
+[
+"r5_5",
+"new5_3"
+],
+[
+"r5_6",
+"core4"
+],
+[
+"r5_7",
+"new5_1"
+],
+[
+"r5_8",
+"core3"
+],
+[
+"r5_9",
+"new5_5"
+],
+[
+"r5_10",
+"core1"
+],
+[
+"r5_11",
+"new5_2"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00099",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.254,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00100",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.702,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00101",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.316,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00102",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.307,
+"grounded": false,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00103",
+"formed": false,
+"needed": 1.75,
+"outcome": "held",
+"support_weight": 1.5
+},
+"decision_id": "dec_bel_00103",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_0",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_0",
+"supporting": [
+"mem_ep_00044",
+"mem_ep_00045",
+"mem_ep_00046"
+]
+},
+"pathway": "belief",
+"reason": "threshold",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"change_id": "chg_bel_00104",
+"formed": true,
+"needed": 1.75,
+"outcome": "applied",
+"support_weight": 4.0
+},
+"decision_id": "dec_bel_00104",
+"dims": {
+"scepticism": 0.5
+},
+"inputs": {
+"contradicting": [],
+"key": "b6_1",
+"now_ms": 1766106000000,
+"proposition": "claim about b6_1",
+"supporting": [
+"mem_ep_00047",
+"mem_ep_00048",
+"mem_ep_00049",
+"mem_ep_00050",
+"mem_ep_00051"
+]
+},
+"pathway": "belief",
+"reason": "enough independent support",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00105",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.406,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_105"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": false,
+"cite": [],
+"style": null
+},
+"decision_id": "dec_chl_00106",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.445,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_106"
+},
+"pathway": "challenge",
+"reason": "lets it pass",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"challenge": true,
+"cite": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"style": "constructive"
+},
+"decision_id": "dec_chl_00107",
+"dims": {
+"assertiveness": 0.5,
+"empathy": 0.5
+},
+"inputs": {
+"belief": {
+"confidence": 0.946,
+"evidence": [
+"mem_ep_x1",
+"mem_ep_x2"
+],
+"key": "b"
+},
+"claim_ref": "msg_107"
+},
+"pathway": "challenge",
+"reason": "confident enough to disagree",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00108",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00109",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00110",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 3,
+"new_evidence": [
+"mem_ep_new"
+],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "new evidence",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": true
+},
+"decision_id": "dec_rev_00111",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 4,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "social pressure",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"revise": false
+},
+"decision_id": "dec_rev_00112",
+"dims": {
+"independence": 0.5
+},
+"inputs": {
+"disagree": 1,
+"new_evidence": [],
+"opinion": {
+"confidence": 0.6,
+"key": "o"
+}
+},
+"pathway": "revision",
+"reason": "keeps its view",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00113",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 2,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a6_4",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"abandon": [],
+"pick": "a2_3"
+},
+"decision_id": "dec_agd_00114",
+"dims": {
+"drive": 0.5,
+"openness": 0.5
+},
+"inputs": {
+"interactive_waiting": false,
+"items": [
+{
+"days_since": 6,
+"id": "a0_0",
+"kind": "new",
+"value": 0.55
+},
+{
+"days_since": 0,
+"id": "a2_3",
+"kind": "interrupted",
+"value": 0.68
+},
+{
+"days_since": 3,
+"id": "a3_4",
+"kind": "new",
+"value": 0.68
+},
+{
+"days_since": 2,
+"id": "a4_3",
+"kind": "new",
+"value": 0.69
+},
+{
+"days_since": 0,
+"id": "a6_4",
+"kind": "new",
+"value": 0.61
+}
+]
+},
+"pathway": "agenda",
+"reason": "chose by drive and value",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"read": [
+"r6_1",
+"r6_0",
+"r6_3",
+"r6_11"
+]
+},
+"decision_id": "dec_rd_00115",
+"dims": {
+"openness": 0.5
+},
+"inputs": {
+"budget": 4,
+"familiar": [
+"core0",
+"core1",
+"core2",
+"core3",
+"core4",
+"core5",
+"core6",
+"core7",
+"new1_2",
+"new1_3",
+"new2_1",
+"new2_2",
+"new3_1",
+"new4_2",
+"new5_5"
+],
+"items": [
+[
+"r6_0",
+"core1"
+],
+[
+"r6_1",
+"new6_1"
+],
+[
+"r6_2",
+"new6_4"
+],
+[
+"r6_3",
+"core5"
+],
+[
+"r6_4",
+"core3"
+],
+[
+"r6_5",
+"new6_2"
+],
+[
+"r6_6",
+"core0"
+],
+[
+"r6_7",
+"new6_3"
+],
+[
+"r6_8",
+"new6_5"
+],
+[
+"r6_9",
+"new6_0"
+],
+[
+"r6_10",
+"core2"
+],
+[
+"r6_11",
+"core6"
+]
+]
+},
+"pathway": "reading",
+"reason": "fixed budget",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00116",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.267,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00117",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.519,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "assert"
+},
+"decision_id": "dec_ver_00118",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.676,
+"grounded": true,
+"memory_claim": false
+},
+"pathway": "verification",
+"reason": "confidence and caution",
+"seed": 0
+},
+{
+"contract": "pathway/0.1",
+"decision": {
+"action": "verify"
+},
+"decision_id": "dec_ver_00119",
+"dims": {
+"caution": 0.5
+},
+"inputs": {
+"confidence": 0.842,
+"grounded": false,
+"memory_claim": true
+},
+"pathway": "verification",
+"reason": "ungrounded memory claim",
+"seed": 0
+}
+]
+}
+}

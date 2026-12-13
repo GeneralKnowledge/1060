@@ -156,7 +156,9 @@ class SelfModelEntity(ResidentEntity):
                 t = m.text
                 kind = "told_off" if R.TOLD_OFF.search(t) else "groan" if GROAN.search(t) else \
                     "unhelpful" if UNHELPFUL.search(t) else "laugh" if R.LAUGH.search(t) else \
-                    "thanks" if THANKS.search(t) else "engage" if (f"@{sc.core.AI_NAME}" in t.lower() or (m.reply_to or "").startswith("ai-")) else None
+                    "thanks" if THANKS.search(t) else "engage" if (m.reply_to or "").startswith("ai-") else None
+                # engagement = someone responding to something it posted. A plain @mention is a request (a new
+                # question), not feedback on its behaviour: counting it pushed sociability up in every world (L1.5).
                 if kind:
                     topics = [k for k, _ in rm.obs.top_topics(4) if recurring_subject(self.topic_sessions.get(k))
                               and subject_ok(k) and k not in CHATTER and not any(ch.isdigit() for ch in k)]

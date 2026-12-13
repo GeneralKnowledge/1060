@@ -231,6 +231,7 @@ minutes of GPU per simulated day.
 |---|---|---|---|
 | L1 | harness, control adapter, Self Model v1 (P1 of the spec), fake speaker; all plumbing tests | cloud | **done** 2026-12-12, 30/30 tests; stopped for review |
 | L1.5 | personality behaviour discrimination: binding matrix, three sociability channels, tone flag, scepticism in the runtime, six environments, probes per dimension, Q2b valence baseline | cloud | **done** 2026-12-12, 49/49 tests ([L1_5_RESULTS.md](L1_5_RESULTS.md)); stopped for review |
+| L1.6 | resident integration contract (pathway/0.1): six interfaces with deterministic high/low tests, conformance replay, golden fixtures; engagement classification fixed | cloud | **done** 2026-12-13, 65/65 tests ([PATHWAYS.md](PATHWAYS.md)) |
 | L2 | world: 30-day community profiles; synthetic stories; Commonplace exporter + one snapshot fetch | cloud + laptop (fetch, ~5 min) | short |
 | L3 | **A quick**: 15 configurations + control on one frozen 1-day trace (~40 decision moments each), no evolution | laptop, 9B | ~30–40 min |
 | L4 | **B + C quick**: 7 days, 1 seed, 4 experience streams + diets | laptop | ~1 h |

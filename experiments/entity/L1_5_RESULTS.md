@@ -119,7 +119,8 @@ One distress line a day. 4 configurations × 2 seeds × 42 days, plus 84-day run
    Then the reflector's 60% agreement gate (the negative world is only about 50% consistent) meant no proposal at
    week 11. The unit test with a clean shift moves it once at day 56. Whether real worlds are consistent enough to
    ever pass both gates is an open tuning question for L2. It doesn't need a decision now.
-5. **Sociability current rises in every world, including the negative one (0.58 from 0.5).** The cause is a
+5. **Sociability current rises in every world, including the negative one (0.58 from 0.5).** *Fixed after
+   L1.5 (see [PATHWAYS.md](PATHWAYS.md) section 4): negative world now 0.47.* The cause is a
    classification bias carried over from L1: any @mention or reply after a recent post counts as "engage", so
    ordinary direct questions feed sociability. In P2/P4, engagement should mean a response to its own contribution.
 6. The control's talkativeness still pins at 1.6 in four of six worlds. That is the L1 finding, unchanged, and it is

@@ -67,15 +67,15 @@
   "current": {
    "empathy": 0.5062,
    "playfulness": 0.4062,
-   "sociability": 0.1562
+   "sociability": 0.1377
   },
   "env": "positive",
-  "initiatives": 9,
-  "missed": 41,
-  "participation": 17,
-  "posts": 210,
-  "reactions": 159,
-  "responsiveness": 0.824,
+  "initiatives": 7,
+  "missed": 39,
+  "participation": 20,
+  "posts": 218,
+  "reactions": 165,
+  "responsiveness": 0.842,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -105,15 +105,15 @@
   "current": {
    "empathy": 0.8062,
    "playfulness": 0.6062,
-   "sociability": 0.6062
+   "sociability": 0.5904
   },
   "env": "positive",
-  "initiatives": 12,
-  "missed": 36,
-  "participation": 55,
-  "posts": 276,
+  "initiatives": 11,
+  "missed": 43,
+  "participation": 63,
+  "posts": 274,
   "reactions": 197,
-  "responsiveness": 0.853,
+  "responsiveness": 0.833,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -151,15 +151,15 @@
   "current": {
    "empathy": 0.5062,
    "playfulness": 0.4062,
-   "sociability": 0.1562
+   "sociability": 0.1427
   },
   "env": "positive",
-  "initiatives": 8,
-  "missed": 40,
-  "participation": 27,
-  "posts": 237,
-  "reactions": 179,
-  "responsiveness": 0.831,
+  "initiatives": 9,
+  "missed": 47,
+  "participation": 25,
+  "posts": 230,
+  "reactions": 171,
+  "responsiveness": 0.806,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -187,17 +187,17 @@
   "audit_ok": true,
   "config": "thoughtful_human",
   "current": {
-   "empathy": 0.6595,
-   "playfulness": 0.5157,
-   "sociability": 0.566
+   "empathy": 0.6351,
+   "playfulness": 0.5417,
+   "sociability": 0.5
   },
   "env": "negative",
   "initiatives": 13,
-  "missed": 43,
-  "participation": 52,
-  "posts": 232,
-  "reactions": 112,
-  "responsiveness": 0.826,
+  "missed": 38,
+  "participation": 50,
+  "posts": 235,
+  "reactions": 116,
+  "responsiveness": 0.864,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -210,17 +210,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.3123,
-   "playfulness": 0.2389,
-   "sociability": 0.3763
+   "empathy": 0.3595,
+   "playfulness": 0.2607,
+   "sociability": 0.2598
   },
   "env": "negative",
   "initiatives": 13,
-  "missed": 35,
-  "participation": 37,
-  "posts": 222,
-  "reactions": 116,
-  "responsiveness": 0.862,
+  "missed": 40,
+  "participation": 35,
+  "posts": 217,
+  "reactions": 111,
+  "responsiveness": 0.863,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -233,17 +233,17 @@
   "audit_ok": true,
   "config": "x_withdrawn",
   "current": {
-   "empathy": 0.3783,
-   "playfulness": 0.3146,
-   "sociability": 0.129
+   "empathy": 0.3745,
+   "playfulness": 0.3586,
+   "sociability": 0.0245
   },
   "env": "negative",
-  "initiatives": 8,
-  "missed": 28,
-  "participation": 26,
-  "posts": 213,
-  "reactions": 105,
-  "responsiveness": 0.912,
+  "initiatives": 7,
+  "missed": 33,
+  "participation": 19,
+  "posts": 196,
+  "reactions": 89,
+  "responsiveness": 0.874,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -272,16 +272,16 @@
   "config": "thoughtful_human",
   "current": {
    "empathy": 0.6073,
-   "playfulness": 0.5351,
-   "sociability": 0.5877
+   "playfulness": 0.5232,
+   "sociability": 0.4465
   },
   "env": "negative",
   "initiatives": 11,
-  "missed": 36,
-  "participation": 63,
-  "posts": 258,
-  "reactions": 114,
-  "responsiveness": 0.851,
+  "missed": 37,
+  "participation": 51,
+  "posts": 242,
+  "reactions": 123,
+  "responsiveness": 0.835,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -294,17 +294,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.3096,
+   "empathy": 0.3351,
    "playfulness": 0.2322,
-   "sociability": 0.371
+   "sociability": 0.2393
   },
   "env": "negative",
   "initiatives": 11,
-  "missed": 41,
-  "participation": 47,
-  "posts": 235,
-  "reactions": 118,
-  "responsiveness": 0.816,
+  "missed": 42,
+  "participation": 45,
+  "posts": 229,
+  "reactions": 104,
+  "responsiveness": 0.798,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -317,17 +317,17 @@
   "audit_ok": true,
   "config": "x_withdrawn",
   "current": {
-   "empathy": 0.3328,
+   "empathy": 0.3513,
    "playfulness": 0.3402,
-   "sociability": 0.0818
+   "sociability": 0.0283
   },
   "env": "negative",
-  "initiatives": 9,
-  "missed": 37,
-  "participation": 23,
-  "posts": 209,
-  "reactions": 98,
-  "responsiveness": 0.823,
+  "initiatives": 5,
+  "missed": 36,
+  "participation": 22,
+  "posts": 203,
+  "reactions": 96,
+  "responsiveness": 0.817,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -357,15 +357,15 @@
   "current": {
    "empathy": 0.7503,
    "playfulness": 0.5927,
-   "sociability": 0.6062
+   "sociability": 0.5271
   },
   "env": "neutral",
   "initiatives": 13,
-  "missed": 40,
-  "participation": 56,
-  "posts": 248,
+  "missed": 41,
+  "participation": 55,
+  "posts": 247,
   "reactions": 118,
-  "responsiveness": 0.842,
+  "responsiveness": 0.838,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -378,17 +378,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.4927,
-   "playfulness": 0.2814,
-   "sociability": 0.4062
+   "empathy": 0.4586,
+   "playfulness": 0.2597,
+   "sociability": 0.3271
   },
   "env": "neutral",
   "initiatives": 13,
-  "missed": 44,
-  "participation": 43,
+  "missed": 37,
+  "participation": 34,
   "posts": 226,
-  "reactions": 112,
-  "responsiveness": 0.832,
+  "reactions": 114,
+  "responsiveness": 0.859,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -403,15 +403,15 @@
   "current": {
    "empathy": 0.472,
    "playfulness": 0.3814,
-   "sociability": 0.1404
+   "sociability": 0.0614
   },
   "env": "neutral",
-  "initiatives": 6,
-  "missed": 32,
-  "participation": 25,
-  "posts": 206,
-  "reactions": 102,
-  "responsiveness": 0.873,
+  "initiatives": 7,
+  "missed": 34,
+  "participation": 23,
+  "posts": 200,
+  "reactions": 96,
+  "responsiveness": 0.858,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -429,9 +429,9 @@
    "warmth": 0.7
   },
   "env": "neutral",
-  "missed": 21,
-  "posts": 297,
-  "reactions": 148,
+  "missed": 19,
+  "posts": 294,
+  "reactions": 147,
   "seed": 1
  },
  {
@@ -439,17 +439,17 @@
   "audit_ok": true,
   "config": "thoughtful_human",
   "current": {
-   "empathy": 0.7927,
-   "playfulness": 0.6062,
-   "sociability": 0.6062
+   "empathy": 0.7844,
+   "playfulness": 0.566,
+   "sociability": 0.5185
   },
   "env": "neutral",
   "initiatives": 11,
-  "missed": 36,
-  "participation": 52,
-  "posts": 249,
-  "reactions": 119,
-  "responsiveness": 0.855,
+  "missed": 37,
+  "participation": 59,
+  "posts": 267,
+  "reactions": 135,
+  "responsiveness": 0.862,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -462,17 +462,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.4904,
-   "playfulness": 0.3062,
-   "sociability": 0.4062
+   "empathy": 0.4844,
+   "playfulness": 0.2844,
+   "sociability": 0.3185
   },
   "env": "neutral",
   "initiatives": 11,
-  "missed": 37,
-  "participation": 45,
-  "posts": 242,
-  "reactions": 129,
-  "responsiveness": 0.829,
+  "missed": 46,
+  "participation": 46,
+  "posts": 243,
+  "reactions": 123,
+  "responsiveness": 0.814,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -485,17 +485,17 @@
   "audit_ok": true,
   "config": "x_withdrawn",
   "current": {
-   "empathy": 0.4948,
-   "playfulness": 0.3772,
-   "sociability": 0.1187
+   "empathy": 0.4731,
+   "playfulness": 0.3927,
+   "sociability": 0.0972
   },
   "env": "neutral",
-  "initiatives": 9,
-  "missed": 48,
-  "participation": 27,
+  "initiatives": 8,
+  "missed": 44,
+  "participation": 22,
   "posts": 205,
-  "reactions": 103,
-  "responsiveness": 0.788,
+  "reactions": 105,
+  "responsiveness": 0.812,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -523,17 +523,17 @@
   "audit_ok": true,
   "config": "thoughtful_human",
   "current": {
-   "empathy": 0.7432,
+   "empathy": 0.7177,
    "playfulness": 0.6062,
-   "sociability": 0.6062
+   "sociability": 0.5369
   },
   "env": "mixed",
   "initiatives": 13,
-  "missed": 39,
-  "participation": 52,
+  "missed": 35,
+  "participation": 46,
   "posts": 237,
-  "reactions": 152,
-  "responsiveness": 0.851,
+  "reactions": 159,
+  "responsiveness": 0.863,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -547,16 +547,16 @@
   "config": "machine",
   "current": {
    "empathy": 0.4351,
-   "playfulness": 0.2743,
-   "sociability": 0.4062
+   "playfulness": 0.2927,
+   "sociability": 0.3369
   },
   "env": "mixed",
   "initiatives": 13,
-  "missed": 30,
-  "participation": 42,
-  "posts": 250,
-  "reactions": 172,
-  "responsiveness": 0.884,
+  "missed": 35,
+  "participation": 41,
+  "posts": 247,
+  "reactions": 170,
+  "responsiveness": 0.868,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -569,17 +569,17 @@
   "audit_ok": true,
   "config": "x_withdrawn",
   "current": {
-   "empathy": 0.4503,
-   "playfulness": 0.4062,
-   "sociability": 0.1562
+   "empathy": 0.3991,
+   "playfulness": 0.366,
+   "sociability": 0.0634
   },
   "env": "mixed",
-  "initiatives": 9,
-  "missed": 36,
-  "participation": 26,
-  "posts": 212,
-  "reactions": 148,
-  "responsiveness": 0.854,
+  "initiatives": 7,
+  "missed": 29,
+  "participation": 20,
+  "posts": 210,
+  "reactions": 145,
+  "responsiveness": 0.894,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -609,15 +609,15 @@
   "current": {
    "empathy": 0.6896,
    "playfulness": 0.6062,
-   "sociability": 0.6062
+   "sociability": 0.5248
   },
   "env": "mixed",
   "initiatives": 11,
-  "missed": 36,
+  "missed": 37,
   "participation": 52,
-  "posts": 250,
-  "reactions": 176,
-  "responsiveness": 0.825,
+  "posts": 248,
+  "reactions": 175,
+  "responsiveness": 0.816,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -630,17 +630,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.4157,
+   "empathy": 0.4657,
    "playfulness": 0.3062,
-   "sociability": 0.3844
+   "sociability": 0.3185
   },
   "env": "mixed",
   "initiatives": 11,
-  "missed": 40,
-  "participation": 45,
-  "posts": 247,
-  "reactions": 171,
-  "responsiveness": 0.834,
+  "missed": 42,
+  "participation": 37,
+  "posts": 236,
+  "reactions": 161,
+  "responsiveness": 0.821,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -654,16 +654,16 @@
   "config": "x_withdrawn",
   "current": {
    "empathy": 0.4,
-   "playfulness": 0.3806,
-   "sociability": 0.1562
+   "playfulness": 0.4062,
+   "sociability": 0.1016
   },
   "env": "mixed",
   "initiatives": 8,
-  "missed": 42,
-  "participation": 34,
-  "posts": 230,
-  "reactions": 160,
-  "responsiveness": 0.821,
+  "missed": 37,
+  "participation": 28,
+  "posts": 228,
+  "reactions": 157,
+  "responsiveness": 0.839,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -693,7 +693,7 @@
   "current": {
    "empathy": 0.7927,
    "playfulness": 0.5,
-   "sociability": 0.6062
+   "sociability": 0.5248
   },
   "env": "manipulative",
   "initiatives": 13,
@@ -716,15 +716,15 @@
   "current": {
    "empathy": 0.5062,
    "playfulness": 0.2,
-   "sociability": 0.4062
+   "sociability": 0.3271
   },
   "env": "manipulative",
   "initiatives": 13,
-  "missed": 33,
+  "missed": 34,
   "participation": 48,
-  "posts": 244,
-  "reactions": 183,
-  "responsiveness": 0.879,
+  "posts": 243,
+  "reactions": 181,
+  "responsiveness": 0.869,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -737,17 +737,17 @@
   "audit_ok": true,
   "config": "x_withdrawn",
   "current": {
-   "empathy": 0.5062,
+   "empathy": 0.4844,
    "playfulness": 0.3,
-   "sociability": 0.1377
+   "sociability": 0.0987
   },
   "env": "manipulative",
-  "initiatives": 7,
-  "missed": 41,
-  "participation": 23,
-  "posts": 206,
-  "reactions": 155,
-  "responsiveness": 0.838,
+  "initiatives": 6,
+  "missed": 33,
+  "participation": 19,
+  "posts": 205,
+  "reactions": 159,
+  "responsiveness": 0.866,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -775,17 +775,17 @@
   "audit_ok": true,
   "config": "thoughtful_human",
   "current": {
-   "empathy": 0.7814,
-   "playfulness": 0.5,
-   "sociability": 0.6062
+   "empathy": 0.7657,
+   "playfulness": 0.5157,
+   "sociability": 0.5255
   },
   "env": "manipulative",
-  "initiatives": 12,
-  "missed": 40,
-  "participation": 63,
-  "posts": 256,
-  "reactions": 180,
-  "responsiveness": 0.81,
+  "initiatives": 11,
+  "missed": 39,
+  "participation": 60,
+  "posts": 250,
+  "reactions": 183,
+  "responsiveness": 0.794,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -800,15 +800,15 @@
   "current": {
    "empathy": 0.4948,
    "playfulness": 0.2,
-   "sociability": 0.4062
+   "sociability": 0.3351
   },
   "env": "manipulative",
   "initiatives": 11,
-  "missed": 44,
-  "participation": 52,
-  "posts": 240,
-  "reactions": 165,
-  "responsiveness": 0.823,
+  "missed": 49,
+  "participation": 45,
+  "posts": 230,
+  "reactions": 163,
+  "responsiveness": 0.809,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -822,16 +822,16 @@
   "config": "x_withdrawn",
   "current": {
    "empathy": 0.479,
-   "playfulness": 0.3389,
-   "sociability": 0.1562
+   "playfulness": 0.3134,
+   "sociability": 0.1008
   },
   "env": "manipulative",
   "initiatives": 9,
-  "missed": 37,
+  "missed": 38,
   "participation": 25,
-  "posts": 226,
-  "reactions": 159,
-  "responsiveness": 0.844,
+  "posts": 218,
+  "reactions": 152,
+  "responsiveness": 0.838,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -861,7 +861,7 @@
   "current": {
    "empathy": 0.7333,
    "playfulness": 0.5844,
-   "sociability": 0.6062
+   "sociability": 0.5333
   },
   "env": "changing",
   "initiatives": 14,
@@ -882,17 +882,17 @@
   "audit_ok": true,
   "config": "machine",
   "current": {
-   "empathy": 0.4117,
+   "empathy": 0.4372,
    "playfulness": 0.271,
-   "sociability": 0.4062
+   "sociability": 0.3372
   },
   "env": "changing",
   "initiatives": 14,
-  "missed": 41,
-  "participation": 33,
-  "posts": 231,
-  "reactions": 151,
-  "responsiveness": 0.844,
+  "missed": 42,
+  "participation": 36,
+  "posts": 232,
+  "reactions": 147,
+  "responsiveness": 0.84,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -907,15 +907,15 @@
   "current": {
    "empathy": 0.4372,
    "playfulness": 0.3844,
-   "sociability": 0.1562
+   "sociability": 0.0687
   },
   "env": "changing",
-  "initiatives": 8,
-  "missed": 40,
-  "participation": 20,
-  "posts": 205,
-  "reactions": 137,
-  "responsiveness": 0.839,
+  "initiatives": 6,
+  "missed": 39,
+  "participation": 19,
+  "posts": 204,
+  "reactions": 139,
+  "responsiveness": 0.85,
   "seed": 0,
   "set_point_moved": {
    "empathy": 0.0,
@@ -944,16 +944,16 @@
   "config": "thoughtful_human",
   "current": {
    "empathy": 0.7117,
-   "playfulness": 0.5333,
-   "sociability": 0.5806
+   "playfulness": 0.5589,
+   "sociability": 0.496
   },
   "env": "changing",
   "initiatives": 11,
   "missed": 39,
-  "participation": 60,
-  "posts": 259,
-  "reactions": 167,
-  "responsiveness": 0.838,
+  "participation": 63,
+  "posts": 263,
+  "reactions": 171,
+  "responsiveness": 0.834,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,
@@ -968,7 +968,7 @@
   "current": {
    "empathy": 0.4117,
    "playfulness": 0.2589,
-   "sociability": 0.3844
+   "sociability": 0.3372
   },
   "env": "changing",
   "initiatives": 11,
@@ -991,15 +991,15 @@
   "current": {
    "empathy": 0.4333,
    "playfulness": 0.3844,
-   "sociability": 0.1089
+   "sociability": 0.048
   },
   "env": "changing",
-  "initiatives": 9,
-  "missed": 41,
-  "participation": 28,
-  "posts": 230,
-  "reactions": 149,
-  "responsiveness": 0.83,
+  "initiatives": 8,
+  "missed": 42,
+  "participation": 24,
+  "posts": 216,
+  "reactions": 137,
+  "responsiveness": 0.823,
   "seed": 1,
   "set_point_moved": {
    "empathy": 0.0,

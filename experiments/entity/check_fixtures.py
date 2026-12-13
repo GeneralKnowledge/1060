@@ -17,7 +17,7 @@ def main():
     s._audit(doc, "identity.schema.json")          # same keyword subset as the other contracts
     s.docs["identity.schema.json"] = doc
     bad = 0
-    files = sorted(os.listdir(os.path.join(HERE, "fixtures")))
+    files = sorted(f for f in os.listdir(os.path.join(HERE, "fixtures")) if f.endswith(".json"))   # pathways/ has its own test
     for name in files:
         with open(os.path.join(HERE, "fixtures", name), encoding="utf-8") as f:
             fx = json.load(f)

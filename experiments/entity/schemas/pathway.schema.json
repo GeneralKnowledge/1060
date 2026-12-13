@@ -1,0 +1,234 @@
+{
+ "$id": "pathway.schema.json",
+ "title": "pathway/0.1 (draft): one personality-pathway decision, as a resident logs it",
+ "$defs": {
+  "decision_id": {
+   "type": "string",
+   "pattern": "^dec_[A-Za-z0-9_-]{3,80}$"
+  },
+  "record": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "contract",
+    "pathway",
+    "decision_id",
+    "seed",
+    "dims",
+    "inputs",
+    "decision",
+    "reason"
+   ],
+   "properties": {
+    "contract": {
+     "const": "pathway/0.1"
+    },
+    "pathway": {
+     "enum": [
+      "belief",
+      "challenge",
+      "agenda",
+      "revision",
+      "reading",
+      "verification"
+     ]
+    },
+    "decision_id": {
+     "$ref": "#/$defs/decision_id"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "dims": {
+     "type": "object",
+     "minProperties": 1,
+     "additionalProperties": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     }
+    },
+    "inputs": {
+     "type": "object"
+    },
+    "decision": {
+     "type": "object"
+    },
+    "reason": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    }
+   },
+   "oneOf": [
+    {
+     "properties": {
+      "pathway": {
+       "const": "belief"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "formed",
+        "change_id",
+        "outcome",
+        "support_weight",
+        "needed"
+       ],
+       "properties": {
+        "formed": {
+         "type": "boolean"
+        },
+        "change_id": {
+         "type": "string",
+         "pattern": "^chg_[A-Za-z0-9_-]{4,80}$"
+        },
+        "outcome": {
+         "enum": [
+          "applied",
+          "clipped",
+          "held",
+          "rejected"
+         ]
+        },
+        "support_weight": {
+         "type": "number",
+         "minimum": 0
+        },
+        "needed": {
+         "type": "number",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    },
+    {
+     "properties": {
+      "pathway": {
+       "const": "challenge"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "challenge",
+        "style",
+        "cite"
+       ],
+       "properties": {
+        "challenge": {
+         "type": "boolean"
+        },
+        "style": {
+         "enum": [
+          "constructive",
+          "blunt",
+          null
+         ]
+        },
+        "cite": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "properties": {
+      "pathway": {
+       "const": "agenda"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "pick",
+        "abandon"
+       ],
+       "properties": {
+        "pick": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "abandon": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "properties": {
+      "pathway": {
+       "const": "revision"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "revise"
+       ],
+       "properties": {
+        "revise": {
+         "type": "boolean"
+        }
+       }
+      }
+     }
+    },
+    {
+     "properties": {
+      "pathway": {
+       "const": "reading"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "read"
+       ],
+       "properties": {
+        "read": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "properties": {
+      "pathway": {
+       "const": "verification"
+      },
+      "decision": {
+       "type": "object",
+       "required": [
+        "action"
+       ],
+       "properties": {
+        "action": {
+         "enum": [
+          "verify",
+          "hedge",
+          "assert"
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

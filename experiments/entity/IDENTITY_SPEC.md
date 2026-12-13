@@ -15,6 +15,11 @@ matrix lives in `selfmodel/policy.py` (section 7.1 points to it). Direct questio
 joining in (7.1). Q2b is resolved as baseline-relative in valence units (6.2). Results:
 [L1_5_RESULTS.md](L1_5_RESULTS.md). L2 has not started.
 
+**Integration contract (2026-12-13):** the four dimensions without a chat pathway now have decision interfaces a
+resident loop must call (belief, challenge, agenda, revision, plus reading and verification), with a replay check that
+proves a resident uses them: [PATHWAYS.md](PATHWAYS.md). L1 = frozen infrastructure reference, L1.5 = behavioural
+reference.
+
 This was written as a specification, not a build. Nothing here changes an engine, a default, the resident simulation or a
 running application. The draft contract `identity/0.1` and its fixtures (section 10) are checked with the existing
 contracts validator; there is no runtime yet.

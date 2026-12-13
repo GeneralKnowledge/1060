@@ -139,6 +139,13 @@ NOT_TUNED = {
     "BONSAI_AGENT_LONG_PCT": "scheduler long-prompt share (ASCHED only)",
     "BONSAI_AGENT_WIDTH": "adaptive execution width (step 4), opt-in; run_sched4.sh", "BONSAI_AGENT_WIDTH_GAIN": "AWIDTH only",
     "BONSAI_AGENT_WIDTH_HOLD_MS": "AWIDTH only", "BONSAI_AGENT_WIDTH_SOON_MS": "AWIDTH only",
+    # merge wave 2 (2026-12-13)
+    "BONSAI_AGENT_BG_MAX_PAUSE_MS": "activity policy (opt-in, scheduler)", "BONSAI_AGENT_FG_ITL_PCT": "activity policy (opt-in, scheduler)",
+    "BONSAI_AGENT_HASH_AT_DONE": "validation only (shared-tile §5c fingerprints)", "BONSAI_AGENT_SHATT_VERIFY": "shared-tile run-time plan check (safety, not speed)",
+    "BONSAI_SPILL_MB": "ASPILL host-RAM probe pool (memory)", "BONSAI_KV_V": "LOSSY quantized V (PR 33, opt-in)",
+    "BONSAI_KVQ_K": "LOSSY quantized KV scheme (PR 33, opt-in)", "BONSAI_KVQ_V": "LOSSY quantized KV scheme (PR 33, opt-in)",
+    "BONSAI_KVQ_CAL": "quantized KV calibration file (PR 33)", "BONSAI_KVQ_LAYERS": "quantized KV layer choice (PR 33)",
+    "BONSAI_KVQ_MARGIN": "quantized KV calibration margin (PR 33)",
     "BONSAI_LV": "verify-pass bench/profile (lv_bench.h), not serving", "BONSAI_LV_NARROW": "narrow verify tiles: test cubin only (run_lvnarrow.sh)",
 }
 

@@ -7,7 +7,14 @@ Paged K/V, uniform kernels (AGEMM 1 16, so ids do not depend on who else runs). 
   W1 flat    system prompt + one shared document + a private question per agent
   W2 nested  4 groups: system prompt + the group's document + a private question
   W3 late    W1's prompts, half the agents arrive after agent 0 produced its first token (prefix cache, late counter)
-  W4 none    private prompts only (overhead check)
+  W4 none    private prompts only (overhead check: D must cost no more than C)
+  W5 stagger W1's prompts, agent j > 0 arrives once agent 0 has produced j * step tokens (step = (gen - 4) // agents):
+             arrivals spread over the whole run, each after earlier agents have passed the fork point (saved entries,
+             their lifetime across many later arrivals)
+  W6 stagger W2's prompts (4 groups) with W5's arrivals, groups interleaved: saved entries of several documents
+             compete for the prefix slots (eviction + reuse)
+--refs FILE keeps solo reference ids across runs (keyed by the prompt's token ids), so an agent-count ladder
+computes each solo reference once.
 Arms (one engine run, interleaved per workload):
   A solo         each prompt alone, prefix cache cleared: the reference ids
   B independent  all at once, AFOLLOW 0, ASPF 0, no hints
@@ -90,23 +97,28 @@ def classify(E, prompt, ref, k):
     return gap
 
 
-def run_workload(E, name, P, hints, G, arms, late_half=False, ref=None, tag=""):
+def run_workload(E, name, P, hints, G, arms, joins=None, ref=None, tag="", store=None):
     N = len(P)
     rows, bad = [], {"exact": 0, "near-tie": 0, "genuine": 0}
     if ref is None:
         ref = {}
+        store = store if store is not None else {}
         print(f"== {name}{tag} A solo", flush=True)
         E.cmd("AFOLLOW 0"); E.cmd("ASPF 0")
         for i in range(N):
+            key = f"{G}:" + ",".join(map(str, P[i]))
+            if key in store:
+                ref[i] = store[key]
+                continue
             E.cmd("PCLEAR")
             g, _ = E.go([(0, i, None)], f"solo {i}", G)
-            ref.update(g)
+            ref[i] = g[i]; store[key] = g[i]
     for arm, follow, spf, use_hint in arms:
         print(f"== {name}{tag} {arm}", flush=True)
         E.cmd(f"AFOLLOW {follow}"); E.cmd(f"ASPF {spf}"); E.cmd("PCLEAR"); E.cmd("ASCHED R")
         c0 = E.cmd("ASPF").split()
         extra = {i: f"K {hints[i]}" for i in range(N) if use_hint and hints[i]}
-        jobs = [(j, j, (0, 1) if late_half and j >= N // 2 else None) for j in range(N)]
+        jobs = [(j, j, joins[j] if joins else None) for j in range(N)]
         g, rec = E.go(jobs, f"{name} {arm}", G, extra=extra)
         s = dict(zip(*[iter(E.cmd("ASCHED").split()[2:])] * 2))
         c1 = E.cmd("ASPF").split()
@@ -143,6 +155,7 @@ def main():
     ap.add_argument("--parts", default="W1 W2 W3 W4")
     ap.add_argument("--shatt", action="store_true")
     ap.add_argument("--engine", default="")
+    ap.add_argument("--refs", default="", help="JSON file of solo reference ids, reused and extended")
     a = ap.parse_args()
     N, G = a.agents, a.gen
     a.slots = N
@@ -154,6 +167,8 @@ def main():
     W["W1"] = [render(serve, tok, mb.SYSTEM, "Document:\n" + docs[0] + "\n\nQuestion: " + QUESTIONS[i % 16]) for i in range(N)]
     W["W2"] = [render(serve, tok, mb.SYSTEM, "Document:\n" + docs[(i * 4 // N) % 4] + "\n\nQuestion: " + QUESTIONS[i % 16]) for i in range(N)]
     W["W3"] = W["W1"]
+    W["W5"] = W["W1"]
+    W["W6"] = [W["W2"][(i % 4) * (N // 4) + i // 4] if N >= 4 else W["W2"][i] for i in range(N)]   # groups interleaved
     W["W4"] = [render(serve, tok, None, f"(task {i}) " + mb.TASKS[i % len(mb.TASKS)] + " " + QUESTIONS[i % 16]) for i in range(N)]
     for k, P in W.items():
         lcp = 0
@@ -170,13 +185,22 @@ def main():
     if not E.cmd("ASPF").startswith("OK spf"):
         raise SystemExit("engine has no ASPF (old build?)")
     rows, tot, refs = [], {"exact": 0, "near-tie": 0, "genuine": 0}, {}
+    import json
+    store = {}
+    if a.refs and os.path.exists(a.refs):
+        store = json.load(open(a.refs))
+    step = max(1, (G - 4) // max(N, 1))
+    JOINS = {"W3": [(0, 1) if j >= N // 2 else None for j in range(N)],
+             "W5": [None] + [(0, j * step) for j in range(1, N)], "W6": [None] + [(0, j * step) for j in range(1, N)]}
     for k in a.parts.split():
         mb.TOKS = W[k]
         hints = [hint(tok, t) for t in W[k]]
-        r, b, refs[k] = run_workload(E, k, W[k], hints, G, arms, late_half=(k == "W3"), ref=refs.get("W1") if k == "W3" else None)
+        r, b, refs[k] = run_workload(E, k, W[k], hints, G, arms, joins=JOINS.get(k), ref=None, store=store)
         rows += r
         for x in tot: tot[x] += b[x]
     E.cmd("ASPF 0"); E.e.quit()
+    if a.refs:
+        json.dump(store, open(a.refs, "w"))
     if a.shatt:
         a.env = dict(a.env, BONSAI_AGENT_SHATT="1")
         E = sb.Eng(a)
@@ -195,6 +219,12 @@ def main():
         print(f"  {r['arm']:24} {r['exact']:3d}/{r['n']:<3d} {r['near']:5d} {r['gen']:7d} {r['pf_tok']:9.0f} {r['pf_ms'] / 1e3:8.1f} "
               f"{r['ttft'][0]:6.1f}/{r['ttft'][1]:5.1f}/{r['ttft'][2]:5.1f}/{r['ttft'][3]:5.1f} {r['wall']:7.1f} "
               f"{c.get('took', 0):5d} {c.get('saved_tok', 0):7d} {c.get('late', 0):5d}", flush=True)
+    for r in rows:   # zero-overhead guard: with no shared prefix, shared prefill must not cost time
+        if r["arm"].startswith("W4") and r["arm"].endswith("D spf"):
+            c = [x for x in rows if x["arm"] == r["arm"].replace("D spf", "C follow")]
+            if c:
+                print(f"  W4 guard ({N} agents): D/C wall {r['wall'] / c[0]['wall']:.3f}, TTFT p95 {r['ttft'][2] / max(c[0]['ttft'][2], 1e-9):.3f} "
+                      f"(> 1.05 = overhead to look at)", flush=True)
     ok = tot["near-tie"] == 0 and tot["genuine"] == 0
     print(f"RESULT: {'PASS' if ok else 'FAIL'} (exact {tot['exact']}, near-tie {tot['near-tie']}, genuine {tot['genuine']})")
     return 0 if ok else 1

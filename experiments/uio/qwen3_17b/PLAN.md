@@ -53,6 +53,15 @@ Principle: same 16-bit values, different physical arrangement, produced offline 
 
 **Common Weight Preparation Pipeline (later).** analyser (architecture, shapes, formats) → offline optimiser (repack, permute, fuse, align, precompute) → hardware-specific prepared form, cached by (checkpoint hash, layout version, GPU). Our PTQ1_0 repack (`ptq1_repack.h`) and Q2_0 upload paths become two backends of it. Build it only once FP16-R step 2 has shown that a prepared layout pays.
 
+**Priority change (user, 2026-12-13 18:31Z).** Batched BF16 prefill comes first, because prefill is the largest measured gap: about 38 tok/s token by token, against llama.cpp's 862 at pp512. FP16-R (Track C) waits until then, and its step 2 run is held. Stage 1 and bundle 1 are frozen as baselines.
+
+**Batched prefill (built).** `QWEN3_PF=CH` runs prompt tokens 0 .. n-2 in passes of up to CH tokens. The last prompt token goes through the per-token path, which also produces the first output.
+- GEMM: `k_gemm_bf16`. Each block covers 16 rows × 16 tokens, and K is staged in shared memory in 256-wide slices. Each lane takes chunk s × 32 + l, so every (row, token) value uses dot_bf16's exact reduction order.
+- The other kernels in the pass (`k_embed_b`, `k_rmsnorm_b`, `k_qk_rope_b`, `k_attn_b`, `k_swiglu_b`) are the per-token kernels with the token index moved to a grid dimension. Their PTX float-op sequences equal the originals.
+- `k_advance` moves the state on after each pass.
+- The requirement is bit-identical logits against token by token. `run_prefill.sh` checks this at 23, 512 and 2000 tokens.
+- Known cost: causal attention in a pass reads K/V once per query. This is the same total as token by token, and it grows quadratically with prompt length. A tiled prefill attention is the next lever if 2000-token speed shows it.
+
 **Step 2 build (2026-12-13).** `QWEN3_PACK=R` (1, 2, 4) re-lays every 2-D weight on upload into R-row tiles: chunk c of the R rows sits in one contiguous R x 16-byte run. One warp per tile; each lane still sums chunks l, l+32, ... per row in the canonical order, so logits must be bit-identical. `QWEN3_UNROLL=4` issues four chunks of loads before the FMAs (bytes in flight, same arithmetic). The tied embedding is packed too (`k_embed_pk`). An FNV hash of the packed bytes checks that packing is reproducible. All stage 1 kernels keep byte-identical `.text`; the new tile kernels use 31-116 registers with no spills. `run_stage2.sh` (~25-30 min) compares base / r1u1 / r1u4 / r2u1 / r2u4 / r4u1 / r4u4. For now packing happens at load from the immutable GGUF. Writing the prepared form to disk, keyed by checkpoint sha256 + layout version, comes once a layout pays.
 
 ## Measurements (every configuration)

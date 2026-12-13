@@ -12,6 +12,10 @@
 //                      The tied embedding is packed too (k_embed_pk reads it). Prints an FNV-1a hash of the packed
 //                      bytes (reproducibility). 0 (default) = the stage 1 kernels.
 //       QWEN3_UNROLL=U chunks whose loads a lane issues before its FMAs in the tile kernels (1 or 4; default 1)
+//       QWEN3_PF=CH    batched prefill: prompt tokens 0 .. n-2 in passes of up to CH tokens (GEMM over CH columns, causal
+//                      attention per token), then the last prompt token through the per-token path. Every value equals
+//                      the token-by-token path bit for bit (same per-(row, token) reduction order), so ids and logits
+//                      must not change. 0 (default) = token by token. Needs the row-major layout (QWEN3_PACK 0 or 1).
 //       QWEN3_HASH=1   run token by token and print an FNV-1a hash of every token's full logits (bit-identity checks
 //                      between FP16-R layouts; slower)
 // Prints generated ids, token-by-token prompt and decode tok/s, weight bytes read per token.
@@ -99,6 +103,9 @@ int main(int argc, char **argv) {
     PACK = tiles ? atoi(getenv("QWEN3_PACK")) : 0;
     if (tiles && PACK != 1 && PACK != 2 && PACK != 4) DIE("QWEN3_PACK %d: 1, 2 or 4", PACK);
     if (unroll != 1 && unroll != 4) DIE("QWEN3_UNROLL %d: 1 or 4", unroll);
+    int CH = getenv("QWEN3_PF") ? atoi(getenv("QWEN3_PF")) : 0;
+    if (CH < 0 || CH > 512) DIE("QWEN3_PF %d: 0 .. 512", CH);
+    if (CH && PACK > 1) DIE("QWEN3_PF needs the row-major layout (QWEN3_PACK 0 or 1)");
     qwen3_open(argv[1]);
     printf("[qwen3bf16] %u layers, dim %u, ffn %u, heads %u/%u x %u, theta %.0f, eps %g; fuse %d\n", C.n_layer, C.dim, C.ffn, C.n_head, C.n_kv, C.head_dim, C.theta, C.eps, fuse);
     if (!tiles) printf("[qwen3bf16] layout: stage 1 kernels (row-major)\n");
@@ -119,6 +126,9 @@ int main(int argc, char **argv) {
     run_now(0);
 
     // ---- weights (BF16 bytes as in the file; q|k|v and gate|up rows adjacent, one allocation each) ----
+    // upload timing split: page the weight bytes in first (file read, or page cache when warm), then the GPU copy
+    double tr0 = now_s(); { volatile u8 sink = 0; for (u64 o = G_data; o < G_size; o += 4096) sink ^= G[o]; (void)sink; }
+    double t_read = now_s() - tr0;
     double t0 = now_s();
     u32 D = C.dim, F = C.ffn, H = C.n_head, KV = C.n_kv, HD = C.head_dim, L = C.n_layer, V = C.vocab;
     u32 QKV = (H + 2 * KV) * HD;
@@ -144,12 +154,19 @@ int main(int argc, char **argv) {
         qn[l] = upload_f32(gt("blk.%d.attn_q_norm.weight", l)); kn[l] = upload_f32(gt("blk.%d.attn_k_norm.weight", l));
     }
     WBYTES = (u64)L * 2 * ((u64)QKV * D + (u64)D * H * HD + 2ull * F * D + (u64)D * F) + (u64)V * D * 2;
-    printf("[qwen3bf16] weights uploaded in %.1f s; %.3f GB read per decoded token\n", now_s() - t0, WBYTES / 1e9);
+    printf("[qwen3bf16] weights uploaded in %.1f s; %.3f GB read per decoded token\n", t_read + now_s() - t0, WBYTES / 1e9);
+    printf("[qwen3bf16] upload split: file read / page-in %.1f s (%.2f GB, %.0f MB/s), host->GPU copy %.1f s (%.0f MB/s)\n", t_read,
+           (G_size - G_data) / 1e9, (G_size - G_data) / 1e6 / (t_read > 1e-3 ? t_read : 1e-3), now_s() - t0, (G_size - G_data) / 1e6 / (now_s() - t0));
     if (PACK > 1) printf("[qwen3bf16] packed layout hash (FNV-1a over packed bytes, upload order): %016llx\n", (unsigned long long)PACK_FNV);
 
     // ---- activations, K/V (fp32), state ----
     u64 x = nvp_vram(1 << 20), h = nvp_vram(1 << 20), qkv = nvp_vram(1 << 20), q = nvp_vram(1 << 20), att = nvp_vram(1 << 20),
         gu = nvp_vram(1 << 20), act = nvp_vram(1 << 20), logits = nvp_vram(((u64)V * 4 + 0xfff) & ~0xfffull);
+    u64 bx = 0, bh = 0, bqkv = 0, bq = 0, batt = 0, bgu = 0, bact = 0;   // prefill activations, [CH][n]
+    if (CH) {
+#define PFBUF(n) nvp_vram(((u64)CH * (n) * 4 + 0xffff) & ~0xffffull)
+        bx = PFBUF(D); bh = PFBUF(D); bqkv = PFBUF(QKV); bq = PFBUF(H * HD); batt = PFBUF(H * HD); bgu = PFBUF(2 * F); bact = PFBUF(F);
+    }
     u64 kvl = (u64)max_ctx * KV * HD * 4;
     u64 kc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull), vc = nvp_vram(((kvl * L) + 0x1fffff) & ~0x1fffffull);
     printf("[qwen3bf16] K/V fp32: %.2f GB for %d positions\n", 2.0 * kvl * L / 1e9, max_ctx);
@@ -206,7 +223,39 @@ int main(int argc, char **argv) {
     p = (params_t){0}; P_u64(&p, OUT); P_u64(&p, h); P_u64(&p, st_va); P_u64(&p, hash ? logits : 0); P_u32(&p, V); P_u32(&p, D);
     L_(k_lm, (V + rpb - 1) / rpb, 128, 0);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, host_out_va); L_(k_fin, 1, 32, 0);
-    u32 tok_end = PB.n; QP_FLOOR = QP.used;
+    u32 tok_end = PB.n;
+    // ---- batched prefill passes: a full pass of CH tokens and the remainder (positions come from st->pos) ----
+    u32 npf = np - 1, pf_seg[2][2] = {{0, 0}, {0, 0}}, n_full = CH ? npf / CH : 0, rem = CH ? npf % CH : 0;
+    kern_t *k_embb = mod_get(&M, "k_embed_b"), *k_rmsb = mod_get(&M, "k_rmsnorm_b"), *k_gemm = mod_get(&M, "k_gemm_bf16"),
+           *k_gemma = mod_get(&M, "k_gemm_bf16_add"), *k_ropeb = mod_get(&M, "k_qk_rope_b"), *k_attnb = mod_get(&M, "k_attn_b"),
+           *k_swib = mod_get(&M, "k_swiglu_b"), *k_adv = mod_get(&M, "k_advance");
+#define LY(k, gx, gy, bxx, sh) nvp_launch(&PB, &QP, &M, k, gx, gy, bxx, sh, p.b, p.n)
+#define GEMM(k, W, X, Y, rows, K, T) do { p = (params_t){0}; P_u64(&p, W); P_u64(&p, X); P_u64(&p, Y); P_u32(&p, rows); P_u32(&p, K); P_u32(&p, T); \
+        LY(k, ((rows) + 15) / 16, ((T) + 15) / 16, 128, 0); } while (0)
+    for (int sg = 0; sg < 2 && CH; sg++) {
+        u32 T = sg == 0 ? (n_full ? (u32)CH : 0) : rem;
+        if (!T) continue;
+        pf_seg[sg][0] = PB.n;
+        p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, E); P_u64(&p, bx); P_u32(&p, D); LY(k_embb, T, 1, 256, 0);
+        for (u32 l = 0; l < L; l++) {
+            u64 kcl = kc + l * kvl, vcl = vc + l * kvl;
+            p = (params_t){0}; P_u64(&p, bx); P_u64(&p, an[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
+            GEMM(k_gemm, Wqkv[l], bh, bqkv, QKV, D, T);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bqkv); P_u64(&p, qn[l]); P_u64(&p, kn[l]); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl);
+            P_u32(&p, H); P_u32(&p, KV); P_f32(&p, C.eps); P_f32(&p, C.theta); LY(k_ropeb, H + KV, T, 128, 0);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, bq); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, batt); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, max_ctx);
+            LY(k_attnb, H, T, 128, max_ctx * 4);
+            GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T);
+            p = (params_t){0}; P_u64(&p, bx); P_u64(&p, fn[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
+            GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T);
+            p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0);
+            GEMM(k_gemma, Wd[l], bact, bx, D, F, T);
+        }
+        p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, T); LY(k_adv, 1, 1, 32, 0);
+        pf_seg[sg][1] = PB.n;
+    }
+    if (CH) printf("[qwen3bf16] batched prefill: %u of %u prompt tokens in %u pass(es) of %d + %u, last token per-token\n", npf, np, n_full, CH, rem);
+    QP_FLOOR = QP.used;
     u32 sem_start = PB.n;
     for (u32 i = 1; i <= np + n_gen; i++) pb_sem_release(&PB, SEM_VA, SEQ + i);
     u32 sem_len = (PB.n - sem_start) / (np + n_gen);
@@ -217,7 +266,13 @@ int main(int argc, char **argv) {
     double tp0 = now_s(), tp1, tp2;
     if (hash) {   // token by token; FNV-1a over every generated position's logits
         u64 hv = 0xcbf29ce484222325ull; float *lg = malloc((u64)V * 4);
-        for (u32 i = 0; i < np + n_gen; i++) {
+        u32 i0 = 0;
+        if (CH) {
+            for (u32 c = 0; c < n_full; c++) nvp_submit(&PB, pf_seg[0][0], pf_seg[0][1]);
+            if (rem) nvp_submit(&PB, pf_seg[1][0], pf_seg[1][1]);
+            PB.n = 0; run_now(0); i0 = npf;
+        }
+        for (u32 i = i0; i < np + n_gen; i++) {
             nvp_submit(&PB, tok_start, tok_end);
             PB.n = 0; run_now(0);   // a semaphore after the token (GPFIFO order), then wait
             gpu_read(lg, logits, (u64)V * 4);
@@ -226,13 +281,20 @@ int main(int argc, char **argv) {
         tp1 = tp2 = now_s();
         printf("[qwen3bf16] logits hash (positions %u..%u): %016llx\n", np - 1, np - 2 + n_gen, (unsigned long long)hv);
     } else {
-        for (u32 i = 0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
-        nvp_wait(SEM, base + np, 60.0, "prefill");
+        u32 i0 = 0;
+        if (CH) {   // passes, then one semaphore at SEQ + npf (GPFIFO order: all passes done)
+            for (u32 c = 0; c < n_full; c++) nvp_submit(&PB, pf_seg[0][0], pf_seg[0][1]);
+            if (rem) nvp_submit(&PB, pf_seg[1][0], pf_seg[1][1]);
+            if (npf) nvp_submit(&PB, sem_start + (npf - 1) * sem_len, sem_start + npf * sem_len);
+            i0 = npf;
+        }
+        for (u32 i = i0; i < np; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
+        nvp_wait(SEM, base + np, 900.0, "prefill");
         tp1 = now_s();
         for (u32 i = np; i < np + n_gen; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }
         nvp_wait(SEM, base + np + n_gen, 120.0, "decode");
         tp2 = now_s();
-        printf("[qwen3bf16] prompt %u tokens: %.2f ms (%.1f tok/s, token by token)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0));
+        printf("[qwen3bf16] prompt %u tokens: %.2f ms (%.1f tok/s, %s)\n", np, (tp1 - tp0) * 1e3, np / (tp1 - tp0), CH ? "batched prefill" : "token by token");
         printf("[qwen3bf16] decode %d tokens: %.2f ms (%.2f tok/s, %.1f us/token, %.1f GB/s of weights)\n", n_gen, (tp2 - tp1) * 1e3, n_gen / (tp2 - tp1),
                (tp2 - tp1) * 1e6 / n_gen, WBYTES * n_gen / (tp2 - tp1) / 1e9);
     }

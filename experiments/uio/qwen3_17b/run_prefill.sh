@@ -1,0 +1,99 @@
+#!/bin/bash
+# UIO Track B: batched BF16 prefill for Qwen3-1.7B in our engine (QWEN3_PF=chunk), upload split, llama.cpp batched
+# comparison. ~30-40 min.
+#   I  identity: 3 reference prompts, PF 0 vs 16 vs 64: ids equal + vs the fp32 reference; logits hashes (every
+#      generated position) PF 0 = PF 16 = PF 64 on prompt 0; 512-token prompt PF 0 = PF 128; 2000-token PF 0 = PF 256
+#   S  speed: 512- and 2000-token prompts, prompt tok/s for PF 0 / 64 / 128 / 256 / 512 (+ decode at that depth)
+#   U  upload: cold (file pages evicted with posix_fadvise DONTNEED, no root) vs warm: file read vs host->GPU copy
+#   L  stock llama.cpp, same file: llama-bench pp512 / pp2000 / tg128 (fa 1); llama-batched-bench 1/4/8 sequences,
+#      private vs shared prompt (built from the stock tree's build dir if missing; skipped if that fails)
+# Env: MODEL, PARTS ("I S U L"). Log: ~/uio-runs/prefill-<UTC>/run.log
+HERE="$(cd "$(dirname "$0")" && pwd)"
+MODEL=${MODEL:-$HOME/1060/models/qwen3-1.7b/Qwen3-1.7B-BF16.gguf}
+PARTS=${PARTS:-"I S U L"}
+OUT=${OUT:-$HOME/uio-runs/prefill-$(date -u +%Y%m%dT%H%MZ)}; mkdir -p "$OUT"
+exec > >(tee "$OUT/run.log") 2>&1
+echo "== run_prefill.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null) parts: $PARTS"
+[ -f "$MODEL" ] || { echo "RESULT: FAIL (missing $MODEL: run run_stage0.sh first)"; exit 1; }
+. "$HERE/../../llmasm/bonsai/gpu_wait.sh" 2>/dev/null && gpu_wait
+gcc -O2 -Wall -Wno-unused-function -o "$HERE/qwen3_bf16" "$HERE/qwen3_bf16.c" -lm || { echo "RESULT: FAIL (build)"; exit 1; }
+BIN="$HERE/qwen3_bf16"; CUBIN="$HERE/bf16_kernels.cubin"; REF="$HERE/ref_fp32.json"
+ids() { python3 -c "import json;print(','.join(map(str,json.load(open('$REF'))['runs'][$1]['prompt_ids'])))"; }
+lids() { python3 -c "import json;print(','.join(map(str,json.load(open('$HERE/prompts_long.json'))['prompts']['$1'])))"; }
+evict() { python3 -c "import os,sys;fd=os.open(sys.argv[1],os.O_RDONLY);os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED);os.close(fd)" "$MODEL"; }
+eng() { local pf=$1; shift; env QWEN3_FUSE=1 QWEN3_PF=$pf "$@"; }
+FAILS=0
+has() { case " $PARTS " in *" $1 "*) return 0;; esac; return 1; }
+
+if has I; then
+  echo "== I. identity (batched prefill must not change a single bit)"
+  for i in 0 1 2; do
+    for pf in 0 16 64; do
+      o=$(eng $pf timeout 300 "$BIN" "$MODEL" "$CUBIN" "$(ids $i)" 128 2048 2>&1); g=$(echo "$o" | sed -n 's/.*generated: //p')
+      [ -z "$g" ] && { echo "  p$i PF $pf: FAILED"; echo "$o" | tail -4; FAILS=$((FAILS+1)); continue; }
+      echo "$g" > "$OUT/ids_p${i}_pf$pf.txt"
+      echo "  p$i PF $pf: $(echo "$o" | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //') | $(python3 "$HERE/compare_ref.py" "$REF" $i "$g")"
+    done
+    for pf in 16 64; do cmp -s "$OUT/ids_p${i}_pf0.txt" "$OUT/ids_p${i}_pf$pf.txt" && echo "  p$i: PF $pf ids = PF 0" || { echo "  p$i: PF $pf ids DIFFER"; FAILS=$((FAILS+1)); }; done
+  done
+  hcheck() {   # label prompt-ids n_gen ctx pf...
+    local lab=$1 pr=$2 ng=$3 ctx=$4; shift 4; local h0="" h
+    for pf in "$@"; do
+      h=$(eng $pf QWEN3_HASH=1 timeout 900 "$BIN" "$MODEL" "$CUBIN" "$pr" $ng $ctx 2>&1 | sed -n 's/.*logits hash[^:]*: //p')
+      [ -z "$h0" ] && h0=${h:-none}
+      echo "  $lab PF $pf: ${h:-none} $([ -n "$h" ] && [ "$h" = "$h0" ] && echo '= PF '$1 || echo DIFFERENT)"
+      [ -n "$h" ] && [ "$h" = "$h0" ] || FAILS=$((FAILS+1))
+    done; }
+  hcheck "p0 (23 tok) x64" "$(ids 0)" 64 2048 0 16 64
+  hcheck "512-tok x32" "$(lids 512)" 32 2048 0 128
+  hcheck "2000-tok x16" "$(lids 2000)" 16 4096 0 256
+fi
+
+if has S; then
+  echo "== S. prefill speed (prompt tok/s includes the last token's per-token pass; decode 64 tokens at that depth)"
+  for n in 512 2000; do
+    ctx=$([ $n = 512 ] && echo 2048 || echo 4096)
+    for pf in 0 64 128 256 512; do
+      o=$(eng $pf timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(lids $n)" 64 $ctx 2>&1)
+      p=$(echo "$o" | grep -m1 '\] prompt ' | sed 's/^\[qwen3bf16\] //'); d=$(echo "$o" | grep -m1 '\] decode ' | sed 's/^\[qwen3bf16\] //')
+      [ -z "$p" ] && { echo "  $n PF $pf: FAILED"; echo "$o" | tail -3; FAILS=$((FAILS+1)); continue; }
+      echo "  $n PF $pf: $p | $d"
+      echo "$o" | sed -n 's/.*generated: //p' > "$OUT/sids_${n}_pf$pf.txt"
+    done
+    for pf in 64 128 256 512; do cmp -s "$OUT/sids_${n}_pf0.txt" "$OUT/sids_${n}_pf$pf.txt" || { echo "  $n PF $pf: ids DIFFER from PF 0"; FAILS=$((FAILS+1)); }; done
+  done
+fi
+
+if has U; then
+  echo "== U. weight upload: cold (pages evicted) then warm, PF 64, prompt 0, 8 tokens"
+  for mode in cold warm warm; do
+    [ $mode = cold ] && evict
+    o=$(eng 64 timeout 600 "$BIN" "$MODEL" "$CUBIN" "$(ids 0)" 8 2048 2>&1)
+    echo "  $mode: $(echo "$o" | grep -m1 'upload split' | sed 's/^\[qwen3bf16\] //')"
+  done
+  free -m | sed 's/^/  /'
+fi
+
+if has L; then
+  echo "== L. stock llama.cpp, same BF16 file"
+  tool() {
+    for d in ${LLAMA_BIN:-} $(ls -d $HOME/1060/backends/builds/*/build/bin $HOME/1060/backends/builds/*/bin 2>/dev/null | grep -viE "prism|fork|k1|pascal"); do
+      [ -x "$d/$1" ] && { echo "$d/$1"; return; }; done; }
+  BENCH=$(tool llama-bench); BATCHED=$(tool llama-batched-bench)
+  echo "  llama-bench: ${BENCH:-none}"
+  if [ -z "$BATCHED" ] && [ -n "$BENCH" ]; then
+    bd=$(cd "$(dirname "$BENCH")/.." && pwd)
+    echo "  building llama-batched-bench in $bd"
+    nice cmake --build "$bd" --target llama-batched-bench -j 4 > "$OUT/batched_build.log" 2>&1 && BATCHED=$(tool llama-batched-bench) || echo "  build failed: $(tail -2 "$OUT/batched_build.log")"
+  fi
+  if [ -n "$BENCH" ]; then
+    "$BENCH" -m "$MODEL" -ngl 99 -fa 1 -p 512,2000 -n 128 -r 2 -o md 2>/dev/null | grep -E "pp|tg" | sed 's/^/  /'
+  fi
+  if [ -n "$BATCHED" ]; then
+    for pps in "" "-pps"; do
+      echo "  -- llama-batched-bench ${pps:-private prompts}, 512 prompt + 128 generated"
+      "$BATCHED" -m "$MODEL" -ngl 99 -fa 1 -c 8192 -b 2048 -ub 512 -npp 512 -ntg 128 -npl 1,4,8 $pps 2>&1 | grep -E "^\|" | sed 's/^/  /'
+    done
+  else echo "  (no llama-batched-bench)"; fi
+fi
+echo "RESULT: $([ $FAILS = 0 ] && echo PASS || echo FAIL) ($FAILS failures; out $OUT)"

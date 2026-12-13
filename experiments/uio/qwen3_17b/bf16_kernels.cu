@@ -265,6 +265,167 @@ extern "C" __global__ void __launch_bounds__(128) k_attn(const State *st, const 
     out[h * hd + t] = acc / sum;
 }
 
+// ---- Batched prefill (QWEN3_PF=chunk): T prompt tokens per pass, positions st->pos .. st->pos + T - 1 ----
+// Every value equals the token-by-token path's bit for bit: each kernel below is the per-token kernel with the token
+// index moved to a grid dimension, and the GEMM keeps the canonical reduction order of dot_bf16 for every (row, token).
+// Activations are [T][n] row-major (token j at j * n).
+extern "C" __global__ void __launch_bounds__(256) k_embed_b(const State *st, const uint16_t *emb, float *x, int dim) {
+    int j = blockIdx.x;
+    const uint16_t *row = emb + (size_t)st->prompt[st->pos + j] * dim;
+    for (int i = threadIdx.x; i < dim; i += blockDim.x) x[(size_t)j * dim + i] = __uint_as_float((uint32_t)row[i] << 16);
+}
+extern "C" __global__ void __launch_bounds__(1024) k_rmsnorm_b(const float *x, const float *w, float *h, int n, float eps) {
+    __shared__ float red[32];
+    x += (size_t)blockIdx.x * n; h += (size_t)blockIdx.x * n;
+    float ss = 0.f;
+    for (int i = threadIdx.x; i < n; i += 1024) { float v = x[i]; ss += v * v; }
+    ss = warp_sum(ss);
+    if ((threadIdx.x & 31) == 0) red[threadIdx.x >> 5] = ss;
+    __syncthreads();
+    if (threadIdx.x < 32) { float v = red[threadIdx.x]; v = warp_sum(v); if (threadIdx.x == 0) red[0] = v; }
+    __syncthreads();
+    float scale = rsqrtf(red[0] / n + eps);
+    for (int i = threadIdx.x; i < n; i += 1024) h[i] = x[i] * scale * w[i];
+}
+// Y[j][row] (+)= W[row, :] . X[j, :] for j < T. Block = 4 warps x 4 rows (16 rows), 16 tokens (blockIdx.y).
+// K is walked in slices of 256 (= one chunk per lane), staged in shared memory as [token][half][lane * 4]: lane l
+// gets chunk s * 32 + l, exactly the chunk order of dot_bf16, and its 8 products go into one fmaf chain per
+// (row, token) in the same element order; the 32 lane sums are combined by the same warp_sum. Bit-identical.
+template <bool ADD>
+__device__ __forceinline__ void gemm_bf16(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) {
+    __shared__ float4 xs[16][2][32];
+    int w = threadIdx.x >> 5, lane = threadIdx.x & 31, r0 = (blockIdx.x * 4 + w) * 4, j0 = blockIdx.y * 16;
+    bool live = r0 < rows;
+    float acc[4][16];
+#pragma unroll
+    for (int r = 0; r < 4; r++)
+#pragma unroll
+        for (int j = 0; j < 16; j++) acc[r][j] = 0.f;
+    for (int s = 0; s < K / 256; s++) {
+        __syncthreads();
+#pragma unroll
+        for (int i = 0; i < 8; i++) {   // 16 tokens x 64 float4 of the slice
+            int idx = threadIdx.x + 128 * i, j = idx >> 6, f = idx & 63;
+            float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
+            if (j0 + j < T) v = __ldg((const float4 *)(X + (size_t)(j0 + j) * K + s * 256 + f * 4));
+            xs[j][f & 1][f >> 1] = v;
+        }
+        __syncthreads();
+        if (live) {
+            int c = s * 32 + lane;
+            uint4 wv[4];
+#pragma unroll
+            for (int r = 0; r < 4; r++) wv[r] = __ldg((const uint4 *)(W + (size_t)(r0 + r) * K + c * 8));
+#pragma unroll
+            for (int j = 0; j < 16; j++) {
+                float4 xa = xs[j][0][lane], xb = xs[j][1][lane];
+#pragma unroll
+                for (int r = 0; r < 4; r++) {
+                    float a = acc[r][j]; uint4 v = wv[r];
+                    a = fmaf(bf_lo(v.x), xa.x, a); a = fmaf(bf_hi(v.x), xa.y, a);
+                    a = fmaf(bf_lo(v.y), xa.z, a); a = fmaf(bf_hi(v.y), xa.w, a);
+                    a = fmaf(bf_lo(v.z), xb.x, a); a = fmaf(bf_hi(v.z), xb.y, a);
+                    a = fmaf(bf_lo(v.w), xb.z, a); a = fmaf(bf_hi(v.w), xb.w, a);
+                    acc[r][j] = a;
+                }
+            }
+        }
+    }
+    if (!live) return;
+#pragma unroll
+    for (int r = 0; r < 4; r++)
+#pragma unroll
+        for (int j = 0; j < 16; j++) {
+            float v = warp_sum(acc[r][j]);
+            if (lane == 0 && j0 + j < T) { float *y = Y + (size_t)(j0 + j) * rows + r0 + r; if (ADD) *y += v; else *y = v; }
+        }
+}
+extern "C" __global__ void __launch_bounds__(128) k_gemm_bf16(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_bf16<false>(W, X, Y, rows, K, T); }
+extern "C" __global__ void __launch_bounds__(128) k_gemm_bf16_add(const uint16_t *W, const float *X, float *Y, int rows, int K, int T) { gemm_bf16<true>(W, X, Y, rows, K, T); }
+// k_qk_rope for token blockIdx.y at position st->pos + blockIdx.y (qkv row stride qkv_n, q row stride n_head * 128)
+extern "C" __global__ void __launch_bounds__(128) k_qk_rope_b(const State *st, const float *qkv, const float *qn, const float *kn,
+        float *q, float *kc, float *vc, int n_head, int n_kv, float eps, float theta) {
+    __shared__ float red[4];
+    __shared__ float buf[128];
+    int h = blockIdx.x, t = threadIdx.x;
+    const int hd = 128;
+    int qkv_n = (n_head + 2 * n_kv) * hd;
+    qkv += (size_t)blockIdx.y * qkv_n; q += (size_t)blockIdx.y * n_head * hd;
+    uint32_t pos = st->pos + blockIdx.y;
+    bool isq = h < n_head;
+    int kh = h - n_head;
+    const float *src = isq ? qkv + h * hd : qkv + n_head * hd + kh * hd;
+    float v = src[t];
+    float ss = warp_sum(v * v);
+    if ((t & 31) == 0) red[t >> 5] = ss;
+    __syncthreads();
+    float tot = red[0] + red[1] + red[2] + red[3];
+    v = v * rsqrtf(tot / hd + eps) * (isq ? qn[t] : kn[t]);
+    buf[t] = v;
+    __syncthreads();
+    int i = t & 63;
+    float freq = powf(theta, -2.f * i / hd);
+    float ang = pos * freq, c, s;
+    sincosf(ang, &s, &c);
+    float o = (t < 64) ? buf[t] * c - buf[t + 64] * s : buf[t] * c + buf[t - 64] * s;
+    if (isq) q[h * hd + t] = o;
+    else {
+        size_t base = ((size_t)pos * n_kv + kh) * hd;
+        kc[base + t] = o;
+        vc[base + t] = qkv[n_head * hd + n_kv * hd + kh * hd + t];
+    }
+}
+// k_attn for token blockIdx.y (query at position st->pos + blockIdx.y, causal: positions 0 .. that position)
+extern "C" __global__ void __launch_bounds__(128) k_attn_b(const State *st, const float *q, const float *kc, const float *vc, float *out,
+        int n_head, int n_kv, int max_ctx) {
+    extern __shared__ float sc[];
+    __shared__ float red[8];
+    const int hd = 128;
+    int h = blockIdx.x, t = threadIdx.x, w = t >> 5, lane = t & 31;
+    int kh = h / (n_head / n_kv);
+    int n = st->pos + blockIdx.y + 1;
+    q += (size_t)blockIdx.y * n_head * hd; out += (size_t)blockIdx.y * n_head * hd;
+    const float *qh = q + h * hd;
+    float4 qv = ((const float4 *)qh)[lane];
+    const float scale = rsqrtf((float)hd);
+    for (int j = w; j < n; j += 4) {
+        float4 kv = ((const float4 *)(kc + ((size_t)j * n_kv + kh) * hd))[lane];
+        float s = qv.x * kv.x + qv.y * kv.y + qv.z * kv.z + qv.w * kv.w;
+        s = warp_sum(s);
+        if (lane == 0) sc[j] = s * scale;
+    }
+    __syncthreads();
+    float m = -1e30f;
+    for (int j = t; j < n; j += 128) m = fmaxf(m, sc[j]);
+    m = warp_max(m);
+    if (lane == 0) red[w] = m;
+    __syncthreads();
+    m = fmaxf(fmaxf(red[0], red[1]), fmaxf(red[2], red[3]));
+    __syncthreads();
+    float sum = 0.f;
+    for (int j = t; j < n; j += 128) { float e = __expf(sc[j] - m); sc[j] = e; sum += e; }
+    sum = warp_sum(sum);
+    if (lane == 0) red[4 + w] = sum;
+    __syncthreads();
+    sum = red[4] + red[5] + red[6] + red[7];
+    float acc = 0.f;
+    for (int j = 0; j < n; j++) acc += sc[j] * vc[((size_t)j * n_kv + kh) * hd + t];
+    out[h * hd + t] = acc / sum;
+}
+// act[j][i] = silu(gate) * up for gu = [T][gate F | up F]
+extern "C" __global__ void __launch_bounds__(256) k_swiglu_b(const float *gu, float *act, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x, j = blockIdx.y;
+    if (i >= n) return;
+    float g = gu[(size_t)j * 2 * n + i], u = gu[(size_t)j * 2 * n + n + i];
+    act[(size_t)j * n + i] = g / (1.f + __expf(-g)) * u;
+}
+// after a prefill pass of T tokens: advance to the next prompt token (no logits were computed for these positions)
+extern "C" __global__ void k_advance(State *st, int T) {
+    if (threadIdx.x != 0) return;
+    uint32_t pos = st->pos + T;
+    st->pos = pos; st->token = st->prompt[pos]; st->best = 0;
+}
+
 // bulk copy (staging -> final weights), 16 bytes per thread
 extern "C" __global__ void __launch_bounds__(256) k_copy(const int4 *src, int4 *dst, unsigned long long n16) {
     unsigned long long i = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x;

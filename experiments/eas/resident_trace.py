@@ -51,12 +51,17 @@ def run_one(sc, idx, seed, community, days, idle_last):
             a = j.meta.get("activity")
             persona = tokens(messages[0]["content"])
             body = sum(tokens(m["content"]) for m in messages[1:])
+            # the room transcript part ("Recent messages:" block): what residents of one server could share
+            u = messages[-1]["content"]
+            tr = 0
+            if "Recent messages:" in u:
+                tr = tokens(u.split("Recent messages:", 1)[1].split("Your task:", 1)[0])
             req = a.to_request(j.t) if a is not None else {}
             rows.append({"t": round(j.t, 3), "conversation": f"r{idx}", "room": j.room, "kind": j.kind,
                          "cls": req.get("class", "participate"), "priority": req.get("priority", "interactive"),
                          "rank": req.get("rank", 1), "deadline_ms": req.get("deadline_ms"),
                          "pausable": req.get("pausable", False), "ctx": persona, "new": body + 8,
-                         "max_tokens": 80, "out": out["completion_tokens"], "fresh": True,
+                         "max_tokens": 80, "out": out["completion_tokens"], "transcript": tr, "fresh": True,
                          "skip": out["text"] == "SKIP"})
             return out
 

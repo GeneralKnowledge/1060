@@ -690,6 +690,60 @@ extern "C" __global__ void __launch_bounds__(128) k_gemm_gu_bf16(const uint16_t 
             for (int r = 0; r < 2; r++) act[(size_t)(j0 + j) * F + g0 + r] = g[r] / (1.f + __expf(-g[r])) * u[r];
     }
 }
+// same kernel with 8 tokens per block (k_gemm_gu_bf16 spills 5 LDL/STL at 128 registers, which this driver path
+// refuses): per (row, token) the identical canonical order, only fewer tokens share a weight load.
+extern "C" __global__ void __launch_bounds__(128) k_gemm_gu8_bf16(const uint16_t *W, const float *X, float *act, int F, int K, int T) {
+    __shared__ float4 xs[8][2][32];
+    int w = threadIdx.x >> 5, lane = threadIdx.x & 31, g0 = (blockIdx.x * 4 + w) * 2, j0 = blockIdx.y * 8;
+    bool live = g0 < F;
+    int rw[4] = {g0, g0 + 1, F + g0, F + g0 + 1};
+    float acc[4][8];
+#pragma unroll
+    for (int r = 0; r < 4; r++)
+#pragma unroll
+        for (int j = 0; j < 8; j++) acc[r][j] = 0.f;
+    for (int s = 0; s < K / 256; s++) {
+        __syncthreads();
+#pragma unroll
+        for (int i = 0; i < 4; i++) {
+            int idx = threadIdx.x + 128 * i, j = idx >> 6, f = idx & 63;
+            float4 v = make_float4(0.f, 0.f, 0.f, 0.f);
+            if (j0 + j < T) v = __ldg((const float4 *)(X + (size_t)(j0 + j) * K + s * 256 + f * 4));
+            xs[j][f & 1][f >> 1] = v;
+        }
+        __syncthreads();
+        if (live) {
+            int c = s * 32 + lane;
+            uint4 wv[4];
+#pragma unroll
+            for (int r = 0; r < 4; r++) wv[r] = __ldg((const uint4 *)(W + (size_t)rw[r] * K + c * 8));
+#pragma unroll
+            for (int j = 0; j < 8; j++) {
+                float4 xa = xs[j][0][lane], xb = xs[j][1][lane];
+#pragma unroll
+                for (int r = 0; r < 4; r++) {
+                    float a = acc[r][j]; uint4 v = wv[r];
+                    a = fmaf(bf_lo(v.x), xa.x, a); a = fmaf(bf_hi(v.x), xa.y, a);
+                    a = fmaf(bf_lo(v.y), xa.z, a); a = fmaf(bf_hi(v.y), xa.w, a);
+                    a = fmaf(bf_lo(v.z), xb.x, a); a = fmaf(bf_hi(v.z), xb.y, a);
+                    a = fmaf(bf_lo(v.w), xb.z, a); a = fmaf(bf_hi(v.w), xb.w, a);
+                    acc[r][j] = a;
+                }
+            }
+        }
+    }
+    if (!live) return;
+#pragma unroll
+    for (int j = 0; j < 8; j++) {
+        float g[2], u[2];
+#pragma unroll
+        for (int r = 0; r < 2; r++) { g[r] = warp_sum(acc[r][j]); u[r] = warp_sum(acc[2 + r][j]); }
+        if (lane == 0 && j0 + j < T)
+#pragma unroll
+            for (int r = 0; r < 2; r++) act[(size_t)(j0 + j) * F + g0 + r] = g[r] / (1.f + __expf(-g[r])) * u[r];
+    }
+}
+
 
 // ---- Multi-sequence decode (QWEN3_NSEQ, register item A: one weight read serves N sequences) ----
 // N independent sequences in lockstep, sequence = blockIdx.y for the per-sequence kernels below: each is the per-token

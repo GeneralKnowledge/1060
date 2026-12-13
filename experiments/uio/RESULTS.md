@@ -113,3 +113,24 @@ Exact vs solo in every arm: 186/186 agent runs, 0 near-tie, 0 genuine.
 - **No-overlap guard (W4)** at 1 / 2 / 4 / 8 agents: D/C wall 0.999 / 1.000 / 0.998 / 1.000, TTFT p95 1.001 / 1.001 / 1.000 / 0.999. No measurable overhead.
 - "Saved" counts prompt tokens not recomputed. It is not bytes or GPU time.
 - Bundle 1's 16-agent W1 figure (6.3×) still stands. The ladder shows the gain grows with the agent count and is neutral at 1.
+
+## Bundle 3: prefill schedules, per-op profile, SIMT operating point, reuse toggles (laptop 22:24-22:36Z, cea4ea4)
+
+Log: `~/uio-runs/prefill-20261213T2224Z/`. RESULT: FAIL (1) = gufuse prefill, see below.
+
+- **T, exact GEMM schedules** (best of 2): 512 tok PFK0 411.2 tok/s, PFK1 0.983x, PFK2 0.888x, PFK3 0.871x, PFK4 **1.053x**;
+  2000 tok PFK0 329.8, PFK4 **1.028x**. PFK 1-4 hashes = PF0 (258065d93d5f75b8). 2000-token PF0 vs PF256 hash rerun: equal.
+- **P, per-op profile, layer 0** (ms per layer, PFK0): 512 tokens: qkv 6.59, attention 5.62, o 3.96, gate+up 19.87, down 9.06,
+  total 45.65 (GEMMs ~86%, ~1.1-1.4 TFLOP/s). 2000 tokens (pass of 512 at positions 744-1255): attention **14.95 ms = 27.1%**
+  of 55.21. With PFK5 attention is 40.8% of the layer. Small ops: rmsnorm ~0.09, rope+kv ~0.14, swiglu ~0.23 ms.
+  Attention logical K/V at 2000: 16 heads x 512 queries x ~1000 positions x 1 KB = ~8.4 GB per layer in 14.95 ms = ~560 GB/s
+  logical, about 3x the DRAM ceiling: an *effective reuse estimate* (L1/L2 serve most re-reads), not DRAM bytes.
+- **Q, PFK5 SIMT (non-exact operating point)**: vs fp32 reference p0/p1/p2 and 512x32 / 2000x32 all exact, ids = exact path;
+  speed 512: 653 vs 392 tok/s (1.67x), 2000: 487 vs 327 (1.49x).
+- **R, reuse toggles**: rope1/rope2 hashes = baseline (decode and prefill); no measurable speed change (decode 46.71/46.69/46.70,
+  pf512 392.1/392.3/392.1, pf2000 327.3/327.4/327.4). gufuse decode hash = baseline; **gufuse prefill did not run**: k_gemm_gu_bf16
+  spills 5 LDL/STL at 128 registers, which the driver path refuses (my f791795 check looked only at PTX .local, not SASS
+  spills). Fixed: k_gemm_gu8_bf16 (8 tokens per block, 120 regs, no spills, same per (row, token) order); rerun part R.
+
+Decision-rule reading (audit doc): prefill attention > 25% of a 2000-token pass -> item 4 (query-tiled GQA) is justified for
+long prompts; at 512 it is 12%, so short-prompt prefill stays GEMM-bound.

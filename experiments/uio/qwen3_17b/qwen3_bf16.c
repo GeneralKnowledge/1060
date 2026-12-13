@@ -386,7 +386,7 @@ int main(int argc, char **argv) {
             p = (params_t){0}; P_u64(&p, bx); P_u64(&p, fn[l]); P_u64(&p, bh); P_u32(&p, D); P_f32(&p, C.eps); LY(k_rmsb, T, 1, 1024, 0);
             if (gufuse && pfk == 0) {
                 p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, bh); P_u64(&p, bact); P_u32(&p, F); P_u32(&p, D); P_u32(&p, T);
-                LY(mod_get(&M, "k_gemm_gu_bf16"), (F + 7) / 8, (T + 15) / 16, 128, 0);
+                LY(mod_get(&M, "k_gemm_gu8_bf16"), (F + 7) / 8, (T + 7) / 8, 128, 0);
             } else {
                 GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T);
                 p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0);
@@ -472,7 +472,7 @@ int main(int argc, char **argv) {
                         LY(k_attnb, H, T, 128, max_ctx * 4); break;
                 case 4: GEMM(k_gemma, Wo[l], batt, bx, D, H * HD, T); break;
                 case 6: if (gufuse && pfk == 0) { p = (params_t){0}; P_u64(&p, Wgu[l]); P_u64(&p, bh); P_u64(&p, bact); P_u32(&p, F); P_u32(&p, D); P_u32(&p, T);
-                            LY(mod_get(&M, "k_gemm_gu_bf16"), (F + 7) / 8, (T + 15) / 16, 128, 0); } else GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
+                            LY(mod_get(&M, "k_gemm_gu8_bf16"), (F + 7) / 8, (T + 7) / 8, 128, 0); } else GEMM(k_gemm, Wgu[l], bh, bgu, 2 * F, D, T); break;
                 case 7: if (!(gufuse && pfk == 0)) { p = (params_t){0}; P_u64(&p, bgu); P_u64(&p, bact); P_u32(&p, F); LY(k_swib, (F + 255) / 256, T, 256, 0); } break;
                 case 8: GEMM(k_gemma, Wd[l], bact, bx, D, F, T); break;
             }

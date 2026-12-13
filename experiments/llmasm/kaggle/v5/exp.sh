@@ -3,7 +3,7 @@
 # Runs CMD in its own process group with a hard timeout and writes, under $RES/$LANE/NAME/:
 #   log.txt      everything CMD prints, written as it runs (an interrupted Kaggle session still keeps it)
 #   status.json  status, exit code, times, command, env, the lane's binary/cubin hashes before and after
-# Status: PASS (exit 0), FAIL (other exit codes or a stale binary), TIMEOUT (124/137 or the time limit),
+# Status: PASS (exit 0 and a clean log: no [nvt]/[nvp] FAIL, RESULT: FAIL|PARTIAL, FAILS=n>0), FAIL (other exit codes or a stale binary), TIMEOUT (124/137 or the time limit),
 #         SKIPPED (exit 77, or a missing input), INCONCLUSIVE (exit 78: ran but could not decide).
 # Stale-binary guard: before every experiment the lane's cubin and runtime header must still hash to the
 # values recorded in the manifest at start-up; afterwards the hashes are recorded again.
@@ -34,6 +34,12 @@ exp() {
     ( cd "$TREE" && exec env "${envs[@]}" setsid timeout -k 30 "$tmo" "$@" ) > "$dir/log.txt" 2>&1 < /dev/null
     rc=$?
     case $rc in 0) status=PASS;; 124|137) status=TIMEOUT;; 77) status=SKIPPED;; 78) status=INCONCLUSIVE;; *) status=FAIL;; esac
+    # exit 0 is not enough (Kaggle v8: scripts whose engine never started still exited 0): the log must not show a
+    # runtime refusal, a failed / partial script result or a nonzero failure count
+    if [ $status = PASS ]; then
+      local bad; bad=$(grep -m3 -E '\[(nvt|nvp)\] FAIL|^RESULT: (FAIL|PARTIAL)|^FAILS=[1-9]|^LOAD CHECK: FAIL' "$dir/log.txt")
+      [ -n "$bad" ] && { status=FAIL; note="exit 0 but the log shows: $(echo "$bad" | tr '\n' '|' | cut -c1-300)"; }
+    fi
   fi
   local t1=$(date +%s)
   python3 - "$dir/status.json" "$name" "$LANE" "$status" "$rc" "$t0" "$t1" "$tmo" "$note" "$GUARD_HASHES" "$(hashes)" "${envs[*]}" "$*" <<'PY'

@@ -18,7 +18,7 @@ static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM; static 
 static u8 *STG; static u64 STG_VA; static const u64 STG_SIZE = 4u << 20;
 static void run_now(double timeout) { pb_sem_release(&PB, SEM_VA, ++SEQ); nvp_submit(&PB, 0, PB.n); nvp_wait(SEM, SEQ, timeout, "run"); PB.n = 0; }
 static void launch(const char *k, u32 gx, u32 shb, params_t *p) {
-    if (QP.used + 768 > QP.cap) QP.used = 0;
+    if (QP.used + NVP_QMD_SLOT > QP.cap) QP.used = 0;
     nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, 256, shb, p->b, p->n);
 }
 static void copy_to_gpu(u64 dst, const void *src, u64 n) {
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
-    QP.mem = nvp_vram_mapped(4u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 4u << 20; QP.used = 0;
+    QP.cap = NVP_QMD_POOL(4u << 20); QP.mem = nvp_vram_mapped(QP.cap); QP.va = (u64)(uintptr_t)QP.mem; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);

@@ -388,6 +388,9 @@ typedef struct {
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
     u32 spills;           // LDL / STL instructions in the code (register spills; see mod_load)
 } kern_t;
+#define NVP_CBUF0_BYTES 768u
+#define NVP_QMD_SLOT (256u + NVP_CBUF0_BYTES)
+#define NVP_QMD_POOL(b) ((u32)((u64)(b) / 768u * NVP_QMD_SLOT))   // a pool sized for 768 B slots, same launch count
 typedef struct { kern_t k[512]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {
@@ -413,7 +416,7 @@ static void parse_info(const u8 *p, u64 n, kern_t *k) {
         else if (fmt == 0x01) i += 4;        // EIFMT_NVAL
         else break;
     }
-    if (k->param_off < 0x20 || k->param_off + k->param_size > 512 - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
+    if (k->param_off < 0x20 || k->param_off + k->param_size > NVP_CBUF0_BYTES - 16) DIE("%s: params at 0x%x+%u do not fit cbuf0", k->name, k->param_off, k->param_size);
 }
 #define NVP_CODE_BYTES (8u << 20)   // sm_75 code is ~5 MB for the merged port line (128-bit instructions)
 #define NVP_CB2_BYTES (64u << 10)
@@ -505,18 +508,20 @@ static void nvp_compute_init(pb_t *b, u64 lmem, u64 lmem_total, u64 code_va) {
 
 // QMD experiment knobs (unit tests sweep them)
 static int g_qmd_resume = 0, g_qmd_regs_min = 16, g_qmd_seq = 0;
-// launch descriptors live in a BAR1-mapped pool: 256 B QMD + 512 B cbuf0 each
+// launch descriptors live in a BAR1-mapped pool: 256 B QMD + 768 B cbuf0 each (NVP_QMD_SLOT). Turing's param bank
+// starts at 0x160, so a 512 B cbuf0 left 144 B of params and the K/V-quant rope kernels (164 B) could not load (Kaggle
+// v8, 2026-12-12); Pascal (0x140, nvp.h) keeps 512 B / 768 B slots.
 typedef struct { u8 *mem; u64 va; u32 used, cap; } qpool_t;
 #define C5C0_WAIT_FOR_IDLE 0x110
 
 // append a launch (and a WAIT_FOR_IDLE so the next launch sees its results)
 static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k, u32 gx, u32 gy, u32 bx, u32 dyn_shmem,
                        const void *params, u32 psize) {
-    if (qp->used + 768 > qp->cap) DIE("QMD pool full");
+    if (qp->used + NVP_QMD_SLOT > qp->cap) DIE("QMD pool full");
     u32 *qmd = (u32 *)(qp->mem + qp->used); u64 qmd_va = qp->va + qp->used;
     u8 *cb0 = qp->mem + qp->used + 256; u64 cb0_va = qmd_va + 256;
-    qp->used += 768;
-    memset(qmd, 0, 256); memset(cb0, 0, 512);
+    qp->used += NVP_QMD_SLOT;
+    memset(qmd, 0, 256); memset(cb0, 0, NVP_CBUF0_BYTES);
     if (k->param_size && psize > k->param_size) DIE("%s: %u param bytes, kernel takes %u", k->name, psize, k->param_size);
     // Turing (sm_75, measured on the T4 by tprobe.c): %ntid at c[0][0x0..0x8], %nctaid at c[0][0xc..0x14].
     // 0x18/0x20 hold the shared/local window bases and 0x28 the initial local stack top (tinygrad's layout).
@@ -552,7 +557,7 @@ static void nvp_launch(pb_t *b, qpool_t *qp, const module_t *m, const kern_t *k,
     if (g_qmd_seq) qmd[11] |= 1u << 18;
     qmd[30] = regs << 24;                // REGISTER_COUNT
     qmd[31] = 0x75u << 24;               // SASS_VERSION; Turing: no CRS size
-    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((512 >> 4) << 19);
+    qmd[32] = (u32)cb0_va; qmd[33] = (u32)(cb0_va >> 32) | (1u << 18) | ((NVP_CBUF0_BYTES >> 4) << 19);
     if (k->cb2_size) { u32 s = (k->cb2_size + 15) & ~15u;
         qmd[36] = (u32)k->cb2_va; qmd[37] = (u32)(k->cb2_va >> 32) | ((s >> 4) << 19); }
     // Turing: absolute program address. code_off is relative to the main module's code (qwen3_pascal.c

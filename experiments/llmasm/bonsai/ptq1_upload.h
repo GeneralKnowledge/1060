@@ -78,12 +78,12 @@ static int PTQ1_GPU_REPACK = -1; static u64 PTQ1_TABS_VA;
 // BONSAI_UPLOAD_PIPE=1 (with the GPU repack): the 4 MB staging buffer as two 2 MB halves, so the CPU copies chunk i + 1
 // into one half while the GPU repacks chunk i from the other (load_bench path H showed 3.5 -> 1.5 s warm with 3 buffers
 // in flight). No extra VRAM; the same bytes land in the same places (the kernel and its inputs are unchanged).
-// Async launches use their own pushbuffer area (12288 + 1024 h) and QMD slot (QP.used + 768 (1 + h)); every call drains.
+// Async launches use their own pushbuffer area (12288 + 1024 h) and QMD slot (QP.used + NVP_QMD_SLOT (1 + h)); every call drains.
 static int PTQ1_PIPE = -1; static u32 PTQ1_PIPE_SEQ[2];
 static void ptq1_pipe_launch(int h, u64 src_va, u64 dst, u64 nblk) {
     u32 saveq = QP.used, savepb = PB.n;
-    if (QP.used + 3 * 768 > QP.cap) DIE("QMD pool full (upload pipe)");
-    QP.used = saveq + 768 * (1 + h); PB.n = 12288 + 1024 * h;
+    if (QP.used + 3 * NVP_QMD_SLOT > QP.cap) DIE("QMD pool full (upload pipe)");
+    QP.used = saveq + NVP_QMD_SLOT * (1 + h); PB.n = 12288 + 1024 * h;
     u32 a = PB.n;
     params_t p = {0}; P_u64(&p, src_va); P_u64(&p, dst); P_u64(&p, PTQ1_TABS_VA); P_u64(&p, nblk);
     nvp_launch(&PB, &QP, &M, mod_get(&M, "k_ptq1_repack"), (u32)((nblk + 255) / 256), 1, 256, 0, p.b, p.n);

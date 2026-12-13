@@ -69,6 +69,11 @@ for e in bonsai_pascal bonsai_serve q2_bench q8_bench tune_test; do
   gcc $CF -o bonsai/$e bonsai/$e.c -lm || { echo "FATAL: build of $e failed"; exit 1; }
 done
 python3 kaggle/spill_scan.py bonsai/bonsai_kernels.cubin | tail -2
+# the runtime's own loader on every cubin, plus one launch descriptor per kernel (CPU only): catches load-time refusals
+# such as v8's cbuf0 overflow before any experiment starts
+gcc -O1 -Wall -Wno-unused-function -DRUNTIME='"nvp.h"' -Ipascal -o kaggle/load_check kaggle/load_check.c -lm \
+  && kaggle/load_check bonsai/bonsai_kernels.cubin pascal/qwen3_kernels.cubin pascal/test_kernels.cubin | tail -4 \
+  || { echo "FATAL: the runtime refuses a cubin (load_check)"; exit 1; }
 python3 kaggle/spill_scan.py pascal/qwen3_kernels.cubin | tail -1
 kaggle/v5/manifest.sh "$RES/manifest_start.json" "$ROOT"
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); s=m.get("cubin_stale_sources"); print("cubin sources stale vs stamp:", s or "none"); sys.exit(1 if s else 0)' "$RES/manifest_start.json" \

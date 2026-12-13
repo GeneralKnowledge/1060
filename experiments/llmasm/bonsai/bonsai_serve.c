@@ -45,7 +45,7 @@ static void run_now(u32 start) {
     PB.n = 0;
 }
 static void scratch_launch(const char *k, u32 gx, u32 bx, params_t *p) {
-    if (QP.used + 768 > QP.cap) DIE("QMD pool full");
+    if (QP.used + NVP_QMD_SLOT > QP.cap) DIE("QMD pool full");
     u32 save = QP.used;
     nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, 1, bx, 0, p->b, p->n);
     run_now(0);
@@ -997,7 +997,7 @@ int main(int argc, char **argv) {
     {   // agent mode (multi_agent.h) holds up to 16 prefill passes + 21 lockstep passes + room for a fused pass built
         // at run time: 24 MiB of QMDs
         u32 qc = getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS") ? 24u << 20 : getenv("BONSAI_MTP") && *getenv("BONSAI_MTP") ? 12u << 20 : 8u << 20;   // MTP: adaptive drafts (default) prebuild extra pass shapes
-        QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
+        QP.cap = NVP_QMD_POOL(qc); QP.mem = nvp_vram_mapped(QP.cap); QP.va = (u64)(uintptr_t)QP.mem; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;

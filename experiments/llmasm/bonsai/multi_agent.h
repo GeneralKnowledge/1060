@@ -1057,7 +1057,7 @@ static int ma_main(void) {
     MA_RING = 1;
     MA_PTQ1_RS = opt_env("BONSAI_AGENT_PTQ1_RS", 1);   // default 1: exact 3-4 column kernels; 2 = also 5-8; 0 = GEMM (see ma_ptq1_rs)
     MA_PTQ1_PAIRS = opt_env("BONSAI_AGENT_PTQ1_PAIRS", 0);   // default 0 (user card 2026-12-08 18:49Z + split probe 18:52Z: the exact kernels split as often, so the faster GEMM)
-    if (QP.cap < (24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
+    if (QP.cap < NVP_QMD_POOL(24u << 20)) DIE("agent mode needs the 24 MiB QMD pool");
     KV16 = 1; SV_PREP = opt_env("BONSAI_SV_PREP", 3); MTP = 0; ND = 0; T = 1;
     u32 actx = getenv("BONSAI_AGENT_CTX") ? (u32)atoi(getenv("BONSAI_AGENT_CTX")) : 8192;
     if (actx < 256 || actx > 4095u * 256) DIE("BONSAI_AGENT_CTX=%u: 256 .. %u", actx, 4095u * 256);

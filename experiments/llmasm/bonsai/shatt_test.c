@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     mod_load(&M, argv[1], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(4u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (4u << 20) / 4);
-    QP.mem = nvp_vram_mapped(8u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 8u << 20; QP.used = 0;
+    QP.cap = NVP_QMD_POOL(8u << 20); QP.mem = nvp_vram_mapped(QP.cap); QP.va = (u64)(uintptr_t)QP.mem; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);

@@ -355,6 +355,9 @@ typedef struct {
     u32 crs, local;       // EIATTR_CRS_STACK_SIZE (per warp), per-thread local frame
     u32 spills;           // LDL / STL instructions in the code (register spills; see mod_load)
 } kern_t;
+#define NVP_CBUF0_BYTES 512u
+#define NVP_QMD_SLOT (256u + NVP_CBUF0_BYTES)   // 768 (kaggle/nvt.h: 1024)
+#define NVP_QMD_POOL(b) ((u32)((u64)(b) / 768u * NVP_QMD_SLOT))
 typedef struct { kern_t k[512]; int n; u64 code_va; u8 *code; u32 code_used; } module_t;
 
 static kern_t *mod_get(module_t *m, const char *name) {

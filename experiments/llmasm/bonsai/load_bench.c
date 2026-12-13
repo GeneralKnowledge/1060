@@ -103,7 +103,7 @@ static res_t path_A(int gpu) {   // gpu: raw blocks to the staging buffer, k_ptq
             if (gpu) { P_u64(&p, STG_VA); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, n * rb / PTQ1_BLOCK_BYTES);
                        launch_at(0, "k_ptq1_repack", (u32)((n * rb / PTQ1_BLOCK_BYTES + 255) / 256), 256, &p); }
             else { P_u64(&p, STG_VA); P_u64(&p, dst_for(goff)); P_u64(&p, n * rb / 16); launch_at(0, "k_copy", 128, 256, &p); }
-            hash_launch(768, dst_for(goff), n * rb, goff);
+            hash_launch(NVP_QMD_SLOT, dst_for(goff), n * rb, goff);
             run_now(0);
             r.wait += now_s() - w0;
             gg_advise(src + rr * rb, n * rb, MADV_DONTNEED);
@@ -149,7 +149,7 @@ static res_t path_pinned(char mode) {
             else if (mode == 'C') { P_u64(&p, PIN_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, TABS_VA); P_u64(&p, bytes / PTQ1_BLOCK_BYTES);
                 launch_at(q, "k_ptq1_repack", (u32)((bytes / PTQ1_BLOCK_BYTES + 255) / 256), 256, &p); }
             else { P_u64(&p, PIN_VA[s]); P_u64(&p, dst_for(goff)); P_u64(&p, bytes / 16); launch_at(q, "k_copy", 128, 256, &p); }
-            hash_launch(q + 768, dst_for(goff), bytes, goff);
+            hash_launch(q + NVP_QMD_SLOT, dst_for(goff), bytes, goff);
             pb_sem_release(&PB, SEM_VA, base_seq + (u32)ci + 1);
             nvp_submit(&PB, a, PB.n);
         }
@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
-    QP.mem = nvp_vram_mapped(1u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 1u << 20; QP.used = 0;
+    QP.cap = NVP_QMD_POOL(1u << 20); QP.mem = nvp_vram_mapped(QP.cap); QP.va = (u64)(uintptr_t)QP.mem; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     STG = nvp_vram_mapped(STG_SIZE); STG_VA = (u64)(uintptr_t)STG;
     nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);

@@ -46,6 +46,10 @@ case "$WHAT" in
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
          EXTRA_FILES=""
          if [ "$WHAT" = v8 ]; then
+           # before anything goes to Kaggle: the Turing runtime's loader must accept the sm_75 cubins (CPU only)
+           gcc -O1 -Wall -Wno-unused-function -DRUNTIME='"nvt.h"' -I. -o "$STAGE/load_check" load_check.c -lm \
+             && "$STAGE/load_check" bonsai_kernels_sm75.cubin qwen3_kernels_sm75.cubin test_kernels_sm75.cubin | tail -4 \
+             || { echo "FAILED: load_check refuses the sm_75 cubins; not pushing"; exit 2; }
            # v8 builds its sm_75 cubins on Kaggle (5.6 MB, over the 1 MB script limit) and repacks the 9B to PTQ1_0 there
            FILES=$(echo "$FILES" | tr ' ' '\n' | grep -vE '^kaggle/.*\.cubin=|^bonsai/ra_gate/|^bonsai/serve_results/|^bonsai/kvq_corpus/' | tr '\n' ' ')
            EXTRA_FILES="littlebit/ternary_repack.py=../../littlebit/ternary_repack.py littlebit/lbprep.py=../../littlebit/lbprep.py"

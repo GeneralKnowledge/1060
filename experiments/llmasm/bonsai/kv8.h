@@ -232,7 +232,7 @@ static float KQ_LSEV[4];
 static void kq_lse(u64 logits_, u32 Tc, u32 V_) {
     params_t p = {0}; P_u64(&p, logits_); P_u32(&p, V_); P_u64(&p, KQ_LSEBUF);
     PB.n = 0;
-    if (QP.used + 768 > QP.cap) DIE("QMD pool full");
+    if (QP.used + NVP_QMD_SLOT > QP.cap) DIE("QMD pool full");
     u32 save = QP.used;
     nvp_launch(&PB, &QP, &M, mod_get(&M, "k_lse_cols"), Tc, 1, 1024, 0, p.b, p.n);
     run_now(0); QP.used = save;

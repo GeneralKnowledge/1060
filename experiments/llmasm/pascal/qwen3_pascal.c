@@ -44,7 +44,7 @@ static void copy_to_gpu(u64 dst, const void *src, u64 n) {   // n multiple of 16
         double t1 = now_s(); T_CPY += t1 - t0;
         params_t p = {0}; P_u64(&p, STG_VA); P_u64(&p, dst + o); P_u64(&p, (c + 15) / 16);
         // each copy gets its own QMD + cbuf0 (reusing one slot served stale params from the constant cache)
-        if (QP.used + 768 > QP.cap / 2) QP.used = 0;
+        if (QP.used + NVP_QMD_SLOT > QP.cap / 2) QP.used = 0;
         nvp_launch(&PB, &QP, &M, kc, 128, 1, 256, 0, p.b, p.n);
         run_now(0);
         T_GPU += now_s() - t1;
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
     mod_load(&M, argv[2], nvp_vram_mapped);
     u64 lmem = nvp_vram(NVP_LMEM_BYTES);
     PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
-    QP.mem = nvp_vram_mapped(4u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 4u << 20; QP.used = 0;
+    QP.cap = NVP_QMD_POOL(4u << 20); QP.mem = nvp_vram_mapped(QP.cap); QP.va = (u64)(uintptr_t)QP.mem; QP.used = 0;
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
     // staging: write-combined VRAM through BAR1 by default; NVP_STAGING=sys uses system memory
     // (the GPU reads it over PCIe; its CPU mapping measured only ~27 MB/s for writes)

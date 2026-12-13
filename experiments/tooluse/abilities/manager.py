@@ -244,7 +244,8 @@ class AbilityLibrary:
                 continue
             exp = t.get("expect")
             if exp is not None and not same(out, exp):
-                fails.append(f"test {i}: got {canonical(out)[:200]}, expected {canonical(exp)[:200]}")
+                fails.append(f"test {i}: got {canonical(out)[:200]}, expected {canonical(exp)[:200]}. Either the code "
+                             f"or this expected value is wrong; work it out again by hand.")
         ab.state = "validated" if not fails else "tested"
         self.log.append({"event": ab.state, "name": ab.name, "version": ab.version, "failures": len(fails)})
         return not fails, fails

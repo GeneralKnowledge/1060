@@ -57,6 +57,13 @@ after the new failure note, validated v2, then stopped without ability_publish. 
 (244 words) with counts computed, a skeleton that shows the data shape and parses the CSV, a warning when the
 same failing code is resubmitted, and "next: ability_publish now" after a passing check.
 
+9B creation rerun (32409e8): 1/3. text_readtime passed end to end (created, published after approval, used:
+244 words, 2 minutes). lab_variability: the code was right (27b-q1, cv 0.0185) but the 9B's own test guessed the
+expected value (9b-q2) and it had no way to take the test back; it then called tools it didn't have.
+news_digest: fixed its step and validated, then hit the 8-calls-a-turn cap before ability_publish (same as
+43bab6a). Fixes: ability_remove_test, a mismatch note that says the expected value may be the wrong one, test
+advice to use small hand-checkable inputs, and a 16-call turn cap (40 total) for creation.
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

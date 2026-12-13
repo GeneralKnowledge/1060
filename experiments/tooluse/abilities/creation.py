@@ -110,7 +110,18 @@ def ability_add_test(w, name, args, expect=None, data=None):
     if data is not None:
         t["data"] = data
     d["tests"].append(t)
-    return {"draft": name, "tests": len(d["tests"]), "next": "ability_check (or add more tests)"}
+    return {"draft": name, "test_index": len(d["tests"]) - 1, "tests": len(d["tests"]),
+            "next": "ability_check (or add more tests)"}
+
+
+def ability_remove_test(w, name, index):
+    """Drop a test whose expected result was wrong (the 9B at 32409e8 wrote correct code, guessed the expected
+    value of its own test, and had no way to take the test back)."""
+    d = _draft(w, name)
+    if not 0 <= index < len(d["tests"]):
+        raise ToolError("no_such_test", f"{name} has tests 0..{len(d['tests']) - 1}")
+    d["tests"].pop(index)
+    return {"draft": name, "tests": len(d["tests"]), "next": "ability_add_test with a correct expected result, or ability_check"}
 
 
 def ability_check(w, name):
@@ -126,7 +137,8 @@ def ability_check(w, name):
     d["checked_code"], d["last_failed"] = d.get("code"), not ok
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
-                "note": "Fix what the failure names (usually the code or the steps, not the tests), then ability_check again."}
+                "note": "Fix what the failure names, then ability_check again. Errors and failed steps: fix the code "
+                "or steps. A wrong result: work the expected value out again; if the test was wrong, ability_remove_test."}
     return {"name": name, "version": ab.version, "state": "validated",
             "next": "ability_publish now (a person must approve), then call the new ability to do the task."}
 
@@ -179,13 +191,18 @@ def tools():
                 "steps": {"type": "array", "items": {"type": "object", "additionalProperties": True}, "minItems": 1,
                           "maxItems": 8, "description": "list of {tool, args}"}}, ["name", "steps"]),
              ability_set_steps, effect="write"),
-        Tool("ability_add_test", "Add one test: inputs and the result you expect (leave expect out to only check it runs).",
+        Tool("ability_add_test", "Add one test: inputs and the result you expect (leave expect out to only check it runs). "
+             "Use small inputs (or small made-up data) whose result you can work out exactly by hand.",
              O({"name": S("string", maxLength=48, description="the draft"),
                 "args": S("object", additionalProperties=True, description="the inputs, e.g. {\"text\": \"a b\"}"),
                 "expect": {"additionalProperties": True, "description": "the expected result (JSON)"},
                 "data": {"additionalProperties": True,
                          "description": "script with data_from: the data to use instead of the real tool output"}},
                ["name", "args"]), ability_add_test, effect="write"),
+        Tool("ability_remove_test", "Remove a test whose expected result was wrong (tests are numbered from 0).",
+             O({"name": S("string", maxLength=48, description="the draft"),
+                "index": S("integer", minimum=0, description="which test")}, ["name", "index"]),
+             ability_remove_test, effect="write"),
         Tool("ability_check", "Check the draft and run its tests in a sandbox. Validated abilities can be published.",
              O({"name": S("string", maxLength=48, description="the draft")}, ["name"]), ability_check, effect="write",
              returns="{state, test_failures}"),
@@ -326,7 +343,7 @@ def scenarios():
         ref.append(("say", {"readtime": f"{TEXT_WORDS} words, {TEXT_MIN} minutes.", "vary": f"{_cv_winner()} varies most.",
                             "digest": "Shared and remembered."}[cid]))
         out.append(Scenario("create_" + cid, "create", [req], check, ref,
-                            tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test",
+                            tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test", "ability_remove_test",
                                    "ability_check", "ability_publish", "request_capability", "report_issue"],
                             grants=L.GRANTS + ("abilities.publish",), setup=setup, min_calls=sum(len(b) for k, b in ref if k == "call") - 1))
     return out
@@ -335,6 +352,9 @@ def scenarios():
 def main(argv):
     bench.CATEGORIES = CATS
     bench.SCENARIOS = scenarios()
+    # draft, code/steps, test, check, a fix and re-check, publish, use: 8 calls a turn cut the 9B off after a
+    # passing re-check (digest at 43bab6a and 32409e8)
+    bench.MAX_STEPS, bench.MAX_STEPS_TURN = 40, 16
     bench.main(argv)
 
 

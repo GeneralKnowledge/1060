@@ -1,4 +1,4 @@
-import http.client, json, socket, sys, time, urllib.request, random
+import http.client, urllib.error, json, socket, sys, time, urllib.request, random
 U = "http://127.0.0.1:%s" % sys.argv[1]
 def post(path, body, raw=False):
     r = urllib.request.urlopen(urllib.request.Request(U + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}), timeout=60)
@@ -91,4 +91,12 @@ h.putrequest("POST", "/v1/chat/completions"); h.putheader("Content-Type", "appli
 r = h.getresponse(); check("request body over the limit -> 413", r.status == 413, str(r.status)); h.close()
 r = post("/v1/chat/completions", {"messages": msgs, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}})
 check("server fine after a 413", r["choices"][0]["message"]["content"] == "Hello, world! This is the test.", repr(r["choices"][0]))
+big = [{"role": "user", "content": "ab cd " * 40000}]   # far past --ctx / --agent-ctx
+for st in (False, True):
+    try:
+        urllib.request.urlopen(urllib.request.Request(U + "/v1/chat/completions", data=json.dumps({"messages": big, "stream": st}).encode(),
+                                                      headers={"Content-Type": "application/json"}), timeout=60).read(); code = 200
+    except urllib.error.HTTPError as e:
+        code = e.code
+    check(f"prompt over the context -> 400 (stream {st})", code == 400, str(code))
 print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

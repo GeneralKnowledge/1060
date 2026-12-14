@@ -134,3 +134,24 @@ Log: `~/uio-runs/prefill-20261213T2224Z/`. RESULT: FAIL (1) = gufuse prefill, se
 
 Decision-rule reading (audit doc): prefill attention > 25% of a 2000-token pass -> item 4 (query-tiled GQA) is justified for
 long prompts; at 512 it is 12%, so short-prompt prefill stays GEMM-bound.
+
+## Query-tiled GQA prefill attention, Q sweep (laptop 2026-12-14 01:20Z, 20a6a89 + 6608d16; prefill-20261214T0120Z)
+
+Exact: every Q hash = baseline (512x32 PF128 258065d93d5f75b8, incl. forced global scratch Q2g/Q4g) and = k_attn_b at
+2000x16 PF256 (1a38e623bae139eb). PTX op-form gate PASS. gufuse prefill rerun (part R): PASS.
+
+| Layer-0 attention ms | Q0 (k_attn_b) | Q1 | Q2 | Q4 | Q8 |
+|---|---|---|---|---|---|
+| 512 tokens | 5.53 | 14.87 | 5.89 | **5.38** | 6.40 |
+| 2000 tokens (pass at 744-1255) | **15.01** | 29.90 | 21.18 | 19.92 | 22.19 |
+
+Prefill tok/s vs Q0: PFK0 512 Q4 1.004x, 2000 Q4 0.916x (best Q); PFK5 512 Q4 1.015x, 2000 Q4 0.885x.
+
+Reading: the explicit reuse buys nothing at 512 and loses 8-29% at 2000. k_attn_b's 2000-token attention already runs at
+~560 GB/s logical, which is the measured L2 ceiling (656-700 GB/s, audit B2): the repeated K/V reads are served by L2,
+so removing them explicitly saves little, while the tiled kernel pays for fewer CTAs (KV x T/Q instead of H x T),
+per-pair softmax phases run one after another with block barriers, lower occupancy (59-158 regs), and at 2000 tokens
+(ctx 4096) global score scratch. Q1 (head pairing only) is 2-2.7x slower: the structure costs more than the reuse.
+Not a production path as built. A version worth trying would run all pairs' softmax phases concurrently (one 128-thread
+group per pair) and keep scores in shared memory by tiling positions (needs a two-pass max: changes nothing in order only
+if the max/sum combine stays k_attn_b's) - not started.

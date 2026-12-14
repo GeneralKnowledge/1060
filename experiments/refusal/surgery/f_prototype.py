@@ -117,13 +117,15 @@ def main():
     prompts = [tok.encode(tpl.render(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": r["prompt"]}],
                                      add_generation_prompt=True, enable_thinking=False), add_special_tokens=False).ids for r in rows]
     half = len(prompts) // 2
+    label, _, path = a.adapter.rpartition("=")
+    lora, alpha = read_lora(path)               # read before the slow capture, so a bad path fails fast
+    if a.matrix not in lora:
+        raise SystemExit(f"{a.matrix} not touched by the adapter")
     m = Ref(a.base)
     t0 = time.time()
     X_fit = capture(m, prompts[:half], a.matrix)
     X_test = capture(m, prompts[half:], a.matrix)
     t_cap = time.time() - t0
-    label, _, path = a.adapter.partition("=")
-    lora, alpha = read_lora(path)
     A, B = lora[a.matrix]
     f = alpha / A.shape[0] if alpha else 1.0
     ne, typ, off = m.t[a.matrix]

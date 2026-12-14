@@ -155,3 +155,24 @@ per-pair softmax phases run one after another with block barriers, lower occupan
 Not a production path as built. A version worth trying would run all pairs' softmax phases concurrently (one 128-thread
 group per pair) and keep scores in shared memory by tiling positions (needs a two-pass max: changes nothing in order only
 if the max/sum combine stays k_attn_b's) - not started.
+
+## Weight reuse track, item A: Qwen3 multi-sequence lockstep decode (laptop 2026-12-14 10:17Z, ms-20261214T1017Z, PASS)
+
+Exactness: every sequence's logits hash (n_gen+1 positions) and ids = its solo run, for N 1/2/4/8 and every R built.
+Workload: the 3 reference prompts cycled, 128 generated tokens per sequence, ctx 512, 2 rounds (agree within 0.2%).
+
+| N | R | ms/step | tok/s per sequence | aggregate tok/s | vs solo (46.72) | weight GB/s |
+|---|---|---|---|---|---|---|
+| 1 | 1-4 | 21.3-21.4 | 46.7-47.0 | 46.7-47.0 | 1.00-1.01x | 160 |
+| 2 | 4 | 21.44 | 46.64 | 93.28 | 2.00x | 160 |
+| 4 | 1 | 33.14 | 30.17 | 120.69 | 2.58x | 104 |
+| 4 | 4 | 22.59 | 44.27 | **177.08** | **3.79x** | 152 |
+| 8 | 1 | 60.42 | 16.55 | 132.39 | 2.83x | 57 |
+| 8 | 2 | 37.84 | 26.43 | **211.41** | **4.52x** | 91 |
+
+- One weight read now serves N tokens: at N=4 R=4 a step costs 1.06x a solo token for 4 tokens.
+- R (rows per warp) matters from N=4: with R=1 each warp re-loads every sequence's activations per row; R=4 reuses
+  them across 4 rows. N=8 R=4 is not built (register pressure); N=8 is limited by activation loads, not weights.
+- Reference only (different engine and setup, not a like-for-like comparison): llama.cpp batched-bench TG at 1/4/8
+  sequences = 37.5 / 64.8 / 63.4 (bundle 2).
+- Scope: lockstep decode, short context (ctx 512). Attention and per-sequence work grow with context; not measured here.

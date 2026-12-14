@@ -194,6 +194,7 @@ static u64 sc_long, sc_short;   // prefill passes given to each class while both
 // blocks for the most full splits (ATT_S = 256 positions = 8 blocks) and k_attn_tps reads those splits' K / V once
 // for the whole run (multi_kernels.cuh). Launches are data-driven (the recorded segments stay valid): sP = 0 when no
 // two consecutive columns share a full split. ss_sh_pos: K / V positions per attention layer not re-read (ASCHED).
+static int MA_SHATT_VW;   // BONSAI_AGENT_SHATT_VW=1: narrowest shared tile that holds the pass width (16 / 32 / 64 rows)
 static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
 // planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
 // shared splits, K/V positions read once for a run (shared) per attention layer
@@ -382,7 +383,9 @@ static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
         p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, PG_KC[ai]); P_u64(&p, PG_VC[ai]); P_u64(&p, BLK_ROWS); P_u64(&p, q); P_u64(&p, pml); P_u64(&p, pacc);
         P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NS);
         if (MA_SHATT) {   // shared splits once for the run of columns, then each column's other splits
-            LA("k_attn_tps", KV, NS, 256, 0, &p);
+            if (MA_SHATT_VW && w <= 4) LA("k_attn_tps16", KV, NS, 256, 0, &p);                      // variable-width tile
+            else if (MA_SHATT_VW && w <= 8) LA("k_attn_tps32", KV, NS * ((w + 7) / 8), 256, 0, &p);
+            else LA("k_attn_tps", KV, NS, 256, 0, &p);
             LA("k_attn_tpx", KV, NS * w, 256, 0, &p);
         } else LA("k_attn_tp", KV, NS * w, 256, 0, &p);
     } else {
@@ -1165,9 +1168,11 @@ static int ma_main(void) {
     if (MA_LONG_PCT > 100) DIE("BONSAI_AGENT_LONG_PCT=%u: 0..100", MA_LONG_PCT);
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     MA_SHATT = opt_env("BONSAI_AGENT_SHATT", 0);
+    MA_SHATT_VW = opt_env("BONSAI_AGENT_SHATT_VW", 0);
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
     printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
-           MA_SHATT ? ": shared-tile attention on (k_attn_tps + k_attn_tpx)" : "");
+           MA_SHATT ? (MA_SHATT_VW ? ": shared-tile attention on (k_attn_tps16/32/64 by width + k_attn_tpx), BONSAI_AGENT_SHATT_VW=1"
+                                   : ": shared-tile attention on (k_attn_tps + k_attn_tpx)") : "");
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
         PX_CTX = actx & ~31u;   // prefix entries hold no K/V of their own: any length

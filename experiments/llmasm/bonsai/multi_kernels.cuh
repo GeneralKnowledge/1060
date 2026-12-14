@@ -274,6 +274,24 @@ extern "C" __global__ void FL_LB k_attn_tps(const MaTab *tab, const __half *kc, 
     attn_fl<__half, 64, 1>(tab->st[tab->smin], q + (size_t)c0 * H * 256, kc, vc, pml + (size_t)c0 * H * NS,
                            pacc + (size_t)c0 * H * NS * 256, H, KV, (int)tab->snc, NS, s, tab->bt[c0], blk);
 }
+// variable-width shared tiles (BONSAI_AGENT_SHATT_VW=1, opt-in; user go 2026-12-14): the 64-row tile above computes
+// all 64 query rows even when the run has 1-4 columns (4-16 useful rows); at 64K and 4 agents that padding is ~75% of
+// the shared kernel's arithmetic (measured: 122 ms of a 166 ms pass). k_attn_tps16 / k_attn_tps32 are the same code
+// through attn_fl<__half, 16 / 32, 1> (16 = the per-agent k_attn_tp tile): up to 4 / 8 columns per CTA, column
+// groups beyond that on grid y (by / NS), so any snc is computed; the host picks the narrowest that holds the pass
+// width (1-4: 16, 5-8: 32, else k_attn_tps). Exactness: as k_attn_tps (each row's arithmetic does not depend on MR;
+// attn_fl's QK sums, softmax and V accumulation run per row in the same order), checked bit for bit by shatt_test.
+// grid (KV, NS * ceil(width / (MR / 4))): split s = blockIdx.y % NS.
+#define SH_TPS_VW(NAME, MR) \
+extern "C" __global__ void FL_LB NAME(const MaTab *tab, const __half *kc, const __half *vc, size_t blk, const float *q, \
+        float2 *pml, float *pacc, int H, int KV, int NS) { \
+    int c0 = (int)tab->sc0; \
+    if ((int)(blockIdx.y % NS) >= (int)tab->sP) return; \
+    attn_fl<__half, MR, 1>(tab->st[tab->smin], q + (size_t)c0 * H * 256, kc, vc, pml + (size_t)c0 * H * NS, \
+                           pacc + (size_t)c0 * H * NS * 256, H, KV, (int)tab->snc, NS, blockIdx.y, tab->bt[c0], blk); \
+}
+SH_TPS_VW(k_attn_tps16, 16)
+SH_TPS_VW(k_attn_tps32, 32)
 // k_attn_tp without the splits k_attn_tps wrote: grid (KV, NS * width)
 extern "C" __global__ void FL_LB k_attn_tpx(const MaTab *tab, const __half *kc, const __half *vc, size_t blk, const float *q,
         float2 *pml, float *pacc, int H, int KV, int NS) {

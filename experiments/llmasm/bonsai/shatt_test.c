@@ -6,6 +6,7 @@
 // the same pool blocks for all agents (a shared context generation) and whose tails are private blocks:
 //   A  k_attn_tp (every column reads all of its splits)                      + k_attn_combine_t
 //   B  plan (as ma_shatt_plan) + k_attn_tps (shared splits once) + k_attn_tpx + k_attn_combine_t
+//   C  as B with the variable-width tile (k_attn_tps16 for W <= 4, k_attn_tps32 for W <= 8; = B above 8)
 // PASS = the attention outputs of every column are bit-identical AND every split partial (max, sum, acc) that
 // A wrote is bit-identical in B. pml / pacc are filled with a NaN pattern before each run, so a split B failed
 // to write cannot pass. Times are GPU time of one attention layer of one decode pass (the 9B has 8).
@@ -82,14 +83,20 @@ static void plan(void) {   // = ma_shatt_plan (multi_agent.h), nb = blocks cover
     for (u32 j = bc0; j < bc0 + bn; j++) TAB->sk[j] = bP;
     wmb();
 }
-static int MODE;   // 0 = A, 1 = B
+static int MODE;   // 0 = A, 1 = B, 2 = C (variable width)
 static void emit(void *u) {
     (void)u;
     u64 kc = POOL, vc = POOL + 32ull * KVH * HD * 2;
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, kc); P_u64(&p, vc); P_u64(&p, BLK); P_u64(&p, Q); P_u64(&p, PML); P_u64(&p, PACC);
     P_u32(&p, H); P_u32(&p, KVH); P_u32(&p, NS);
     if (!MODE) L("k_attn_tp", KVH, NS * W, 256, &p);
-    else { L("k_attn_tps", KVH, NS, 256, &p); L("k_attn_tpx", KVH, NS * W, 256, &p); }
+    else if (MODE == 1) { L("k_attn_tps", KVH, NS, 256, &p); L("k_attn_tpx", KVH, NS * W, 256, &p); }
+    else {   // MODE 2: variable-width tile (BONSAI_AGENT_SHATT_VW), as mt_att picks it
+        if (W <= 4) L("k_attn_tps16", KVH, NS, 256, &p);
+        else if (W <= 8) L("k_attn_tps32", KVH, NS, 256, &p);
+        else L("k_attn_tps", KVH, NS, 256, &p);
+        L("k_attn_tpx", KVH, NS * W, 256, &p);
+    }
     p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, PML); P_u64(&p, PACC); P_u64(&p, QKV); P_u32(&p, QR); P_u64(&p, OUT); P_u32(&p, H); P_u32(&p, NS);
     L("k_attn_combine_t", H, W, 256, &p);
 }
@@ -104,6 +111,19 @@ static void nan_fill(void) {   // poison the partials: a split that is not writt
     put(PACC, buf, n); put(PML, buf, (u64)MT * H * NS * 8);
 }
 
+static void cmp(const float *oa, const float *ob, const uint64_t *ma, const uint64_t *mb, const float *aa, const float *ab,
+                u64 nv, u64 *bad_out, u64 *bad_part, u64 *nsplit) {
+    for (u64 i = 0; i < nv; i++) if (memcmp(&oa[i], &ob[i], 4)) (*bad_out)++;
+    for (u32 j = 0; j < W; j++) {
+        u32 ns = (pos[j] + 1 + ATT_S - 1) / ATT_S;
+        for (u32 h = 0; h < H; h++)
+            for (u32 s = 0; s < ns; s++) {
+                u64 o = ((u64)j * H + h) * NS + s;
+                (*nsplit)++;
+                if (memcmp(&ma[o], &mb[o], 8) || memcmp(&aa[o * HD], &ab[o * HD], HD * 4)) (*bad_part)++;
+            }
+    }
+}
 // one case: W agents, the first `shared` positions in common blocks (groups of agents share different contexts when
 // groups > 1), agent j at position pos[j]
 static int run_case(const char *name, u32 w, u32 shared, u32 groups, const u32 *ps, int reps) {
@@ -138,25 +158,23 @@ static int run_case(const char *name, u32 w, u32 shared, u32 groups, const u32 *
     get(ob, OUT, nv * 4); get(mb, PML, (u64)W * H * NS * 8); get(ab, PACC, (u64)W * H * NS * HD * 4);
     double tb = timed(reps);
     u64 bad_out = 0, bad_part = 0, nsplit = 0;
-    for (u64 i = 0; i < nv; i++) if (memcmp(&oa[i], &ob[i], 4)) bad_out++;
-    for (u32 j = 0; j < W; j++) {
-        u32 ns = (pos[j] + 1 + ATT_S - 1) / ATT_S;
-        for (u32 h = 0; h < H; h++)
-            for (u32 s = 0; s < ns; s++) {
-                u64 o = ((u64)j * H + h) * NS + s;
-                nsplit++;
-                if (memcmp(&ma[o], &mb[o], 8) || memcmp(&aa[o * HD], &ab[o * HD], HD * 4)) bad_part++;
-            }
-    }
+    cmp(oa, ob, ma, mb, aa, ab, nv, &bad_out, &bad_part, &nsplit);
+    // C: variable-width tile, same plan, compared with A
+    MODE = 2; nan_fill(); emit(0); run_now(30.0);
+    get(ob, OUT, nv * 4); get(mb, PML, (u64)W * H * NS * 8); get(ab, PACC, (u64)W * H * NS * HD * 4);
+    double tc = timed(reps);
+    u64 bad_out_c = 0, bad_part_c = 0, nsplit_c = 0;
+    cmp(oa, ob, ma, mb, aa, ab, nv, &bad_out_c, &bad_part_c, &nsplit_c);
+    bad_out += bad_out_c; bad_part += bad_part_c;
     int nonfin = 0; for (u64 i = 0; i < nv; i++) if (!isfinite(oa[i])) nonfin++;
     int ok = !bad_out && !bad_part && !nonfin;
     double kv_pos_a = 0; for (u32 j = 0; j < W; j++) kv_pos_a += pos[j] + 1;
     double kv_pos_b = kv_pos_a - (double)(TAB->snc ? TAB->snc - 1 : 0) * TAB->sP * ATT_S;
-    printf("%s %-26s W %2u: plan cols %u..%u splits %3u | tp %8.1f us  tps+tpx %8.1f us  (%.2fx) | K/V read %.2f -> %.2f GB/layer-pass | "
-           "out diff %llu/%llu, split partials diff %llu/%llu%s\n",
-           ok ? "PASS" : "FAIL", name, W, TAB->sc0, TAB->sc0 + (TAB->snc ? TAB->snc - 1 : 0), TAB->sP, ta * 1e6, tb * 1e6, ta / tb,
+    printf("%s %-26s W %2u: plan cols %u..%u splits %3u | tp %8.1f us  tps+tpx %8.1f us  (%.2fx)  vw %8.1f us  (%.2fx) | K/V read %.2f -> %.2f GB/layer-pass | "
+           "out diff %llu/%llu, split partials diff %llu/%llu (B and C vs A)%s\n",
+           ok ? "PASS" : "FAIL", name, W, TAB->sc0, TAB->sc0 + (TAB->snc ? TAB->snc - 1 : 0), TAB->sP, ta * 1e6, tb * 1e6, ta / tb, tc * 1e6, ta / tc,
            kv_pos_a * KVH * HD * 2 * 2 / 1e9, kv_pos_b * KVH * HD * 2 * 2 / 1e9,
-           (unsigned long long)bad_out, (unsigned long long)nv, (unsigned long long)bad_part, (unsigned long long)nsplit, nonfin ? "  NON-FINITE" : "");
+           (unsigned long long)bad_out, (unsigned long long)(2 * nv), (unsigned long long)bad_part, (unsigned long long)(nsplit + nsplit_c), nonfin ? "  NON-FINITE" : "");
     free(oa); free(ob); free(ma); free(mb); free(aa); free(ab);
     return ok;
 }
@@ -195,6 +213,11 @@ int main(int argc, char **argv) {
         for (u32 j = 0; j < w; j++) ps[j] = 60000 + 97 * j + (j % 3) * 1000;
         char nm[64]; snprintf(nm, sizeof nm, "shared 60K + tails");
         ok &= run_case(nm, w, 60000, 1, ps, reps);
+    }
+    // 1b. variable-width boundaries: 2 / 3 / 5 / 6 agents (tps16 with 2-3 columns, tps32 with 5-6)
+    for (u32 w = 2; w <= 6; w += (w == 3 ? 2 : 1)) {
+        for (u32 j = 0; j < w; j++) ps[j] = 60000 + 97 * j + (j % 3) * 1000;
+        ok &= run_case("shared 60K + tails (vw)", w, 60000, 1, ps, reps);
     }
     // 2. whole context shared up to each agent's own position (agents that just forked from one 64K generation)
     for (u32 j = 0; j < 16; j++) ps[j] = 63488 + j;

@@ -52,7 +52,8 @@ log, pct = pp.log, pp.pct
 
 def engine(a, n, ctx, extra_env=None):
     env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "6", "BONSAI_AGENT_FUSE": "0",
-           "BONSAI_AGENT_SHATT": os.environ.get("BONSAI_AGENT_SHATT", "0")}
+           "BONSAI_AGENT_SHATT": os.environ.get("BONSAI_AGENT_SHATT", "0"),
+           "BONSAI_AGENT_SHATT_VW": os.environ.get("BONSAI_AGENT_SHATT_VW", "0")}
     env.update(extra_env or {})
     R = pp.Run(a, n, ctx, env)
     for ln in R.e.lines:

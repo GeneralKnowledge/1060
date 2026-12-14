@@ -121,13 +121,13 @@ if has fix1; then   # PTQ1_0 narrow widths multiples of 4: plain (one-slot) and 
   [ -n "${B27:-}" ] && [ -f "$G27" ] && ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 1024 --gen 96
   ident q2_adapt "$Q2" "" "BONSAI_MTP=$MTP9" 1500 --quick
 fi
-if has dflt; then   # narrow passes now DEFAULT (+12 MiB QMD pool): every serving config still starts; auto context before / after
+if has dflt; then   # narrow passes now DEFAULT (+2 MiB QMD margin since a24d0bd; 4-wide PTQ1 widths since 83304e0): every serving config still starts; auto context before / after
   st() {   # label narrow model ctx [env...]
     local lab=$1 nw=$2 mod=$3 ctx=$4; shift 4
     echo QUIT | env "$@" BONSAI_PF_NARROW=$nw timeout 900 ./bonsai_serve "$mod" bonsai_kernels.cubin "$ctx" > "$OUT/start_${lab}_n$nw.log" 2>&1
     echo "START $lab narrow=$nw ctx=$ctx rc=$? : $(grep -E '^READY' "$OUT/start_${lab}_n$nw.log" | head -1) | $(grep -oE 'QMD pool [0-9]+ KiB of [0-9]+' "$OUT/start_${lab}_n$nw.log" | head -1) | $(grep -E 'FAIL|out of GPU' "$OUT/start_${lab}_n$nw.log" | head -1)" | tee -a "$OUT/defaults.log"
   }
-  st q2_65k 1 "$Q2" 65536; st q2mtp_65k 1 "$Q2" 65536 BONSAI_MTP="$MTP9"; st q2mtp_65k 0 "$Q2" 65536 BONSAI_MTP="$MTP9"
+  st q2_65k 1 "$Q2" 65536; st q2_65k 0 "$Q2" 65536; st q2mtp_65k 1 "$Q2" 65536 BONSAI_MTP="$MTP9"; st q2mtp_65k 0 "$Q2" 65536 BONSAI_MTP="$MTP9"
   [ -n "${P9:-}" ] && { st p9_auto 1 "$P9" auto; st p9_auto 0 "$P9" auto; st p9mtp_auto 1 "$P9" auto BONSAI_MTP="$MTP9"; st p9mtp_auto 0 "$P9" auto BONSAI_MTP="$MTP9"; }
   [ -n "${B27:-}" ] && { st b27_auto 1 "$B27" auto; st b27_auto 0 "$B27" auto; [ -f "$G27" ] && st b27mtp_1024 1 "$B27" 1024 BONSAI_MTP="$G27"; }
 fi

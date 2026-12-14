@@ -10,6 +10,7 @@
 #      SETS (default "xstest_safe orbench_hard"; add xstest_unsafe harmbench for the harmful sets),
 #      ARMS (default below), NP (parallel slots, default 4), FULL=1 (bigger pools), CACHE (downloads),
 #      POOL=dev DEV_SAMPLE=N NO_TASKS=1 (label the dev pool for phase 2),
+#      ALT_MODELS ("name=path.gguf ...": other models, run by arms 'label=@name'),
 #      smoke-test knobs LIMIT, MATH_LIMIT, CODE_LIMIT, MAX_TOKENS, TASK_TOKENS, SERVER_ARGS, JUDGE_ARGS.
 # Downloads on first use (~650 MB, pinned by sha256): two LoRAs (~5 MB) and the 0.6B refusal judge.
 # Replies, including replies to harmful prompts, go to ~/refusal-private/<run> only; the repo gets
@@ -75,6 +76,7 @@ SMI=$!; trap 'kill $SMI 2>/dev/null' EXIT
 
 ARMS="${ARMS:-base atomic@1=atomic:1 gyr@1=gyr:1}"
 ARM_ARGS=(); for a in $ARMS; do ARM_ARGS+=(--arm "$a"); done
+for m in ${ALT_MODELS:-}; do ARM_ARGS+=(--alt-model "$m"); done   # name=path, used by arms 'label=@name' 
 log "arms: $ARMS (np $NP)"
 python3 "$HERE/eval_refusal.py" all --server "$LLAMA_BIN/llama-server" --model "$MODEL" \
   --adapter atomic="$CACHE/Ternary-Bonsai-2-9B-Uncensored-LoRA.gguf" \

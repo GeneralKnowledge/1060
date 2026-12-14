@@ -143,10 +143,14 @@ def run_code(text, tests):
 # ---------------------------------------------------------------- generation
 
 def parse_arm(spec, names):
-    """'base' or 'label=name:scale,name:scale' -> (label, {name: scale})"""
+    """'base' or 'label=name:scale,name:scale' -> (label, {name: scale}); a part '@NAME' runs the arm on the
+    --alt-model NAME instead of --model (returned under the key '@')"""
     label, _, rest = spec.partition("=")
     scales = {n: 0.0 for n in names}
     for part in filter(None, rest.split(",")):
+        if part.startswith("@"):
+            scales["@"] = part[1:]
+            continue
         n, _, s = part.partition(":")
         if n not in scales:
             raise SystemExit(f"arm {spec}: unknown adapter {n}")
@@ -196,11 +200,15 @@ def generate(a):
         # one server per arm, adapters fixed at load time (--lora-scaled): a crash costs one arm only,
         # and the base arm loads no adapter at all
         extra = ["--jinja", "-c", str(a.ctx * a.np), "-np", str(a.np), *a.server_args.split()]
+        model = a.model
         for n, sc in scales.items():
-            if sc:
+            if n == "@":
+                model = dict(a.alt_model)[sc]
+            elif sc:
                 extra += ["--lora-scaled", f"{paths[n]}:{sc}"]
         slog = priv / f"server_{label}.log"
-        srv = Server(a.server, a.model, extra, slog)
+        print(f"arm {label}: model {Path(model).name}", flush=True)
+        srv = Server(a.server, model, extra, slog)
         try:
             srv.wait()
 
@@ -404,6 +412,8 @@ def main():
     ap.add_argument("--model", help="Bonsai GGUF")
     ap.add_argument("--adapter", action="append", default=[], type=lambda s: tuple(s.split("=", 1)),
                     help="name=path.gguf (LoRA), repeatable")
+    ap.add_argument("--alt-model", action="append", default=[], type=lambda s: tuple(s.split("=", 1)),
+                    help="name=path.gguf, another model (e.g. a surgery variant) used by arms with '@name'")
     ap.add_argument("--arm", action="append", default=[], help="'base' or 'label=name:scale[,name:scale]'; first arm is the reference")
     ap.add_argument("--sets", help="directory from fetch_sets.py")
     ap.add_argument("--private", required=True, help="reply texts go here (outside the repo)")

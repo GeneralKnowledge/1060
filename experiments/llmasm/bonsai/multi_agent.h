@@ -567,13 +567,19 @@ static int ma_waiters(const agent_t *B, u32 c) {
 }
 // B reached save point upto (e = the entry, or NULL) or stopped (upto = ~0u): release the followers waiting for a
 // point <= upto (with one K point per agent, as before shared prefill: all of B's followers)
+// The entry is pinned for the whole loop: a follower's pg_reserve can reclaim prefix entries, and before this fix
+// (run_uio3 / run_recycle 2026-12-13/14, 16 agents x 6.8K over a 74K-token pool) it reclaimed this very entry
+// mid-loop (n = 0, used = 0), so the next followers "took the 0-token prefix": px_xfer copied the entry's stale
+// recurrent state (taken at position upto) into an agent at position 0 -> genuine divergence from solo.
 static void ma_follow_release(agent_t *B, pfx_t *e, u32 upto) {
+    int pin0 = e ? e->pin : 0; u32 n0 = e ? e->n : 0;
+    if (e) e->pin = 1;
     for (int f = 0; f < NA; f++) {
         agent_t *F = &AG[f];
         if (F->state != 5 || F->follow != (int)(B - AG) || F->fwait > upto) continue;
         F->follow = -1; F->state = 2;
         int spf = F->fspf; F->fspf = 0;
-        if (!e || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) {   // compute it after all
+        if (!e || !e->used || e->n == 0 || e->n != n0 || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) {   // compute it after all
             if (spf) spf_fallback++;
             if (MA_PAGED) { u32 upto = F->np + F->max_new + 1; if (upto > F->ctx) upto = F->ctx; if (!pg_reserve(F, upto)) F->state = 4; }
             continue;
@@ -592,6 +598,7 @@ static void ma_follow_release(agent_t *B, pfx_t *e, u32 upto) {
         ma_write_state(F);
         printf("[agents] agent %d took the %u-token prefix agent %d saved\n", f, e->n, (int)(B - AG));
     }
+    if (e) e->pin = pin0;
 }
 // the legal fork point for follower A behind leader B: the longest common prompt prefix, rounded down to a prefill
 // pass (and paged block) boundary, leaving A at least one token and inside B's prompt; 0: none

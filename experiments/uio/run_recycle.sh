@@ -12,10 +12,16 @@ echo "== run_recycle.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --shor
 . "$B/gpu_wait.sh"; gpu_wait
 gcc -O2 -Wall -Wno-unused-function -o "$B/bonsai_serve" "$B/bonsai_serve.c" -lm || exit 14
 FAILS=0
+PARTS=${PARTS:-"1 2"}
+has() { case " $PARTS " in *" $1 "*) return 0;; esac; return 1; }
+if has 1; then
 echo "== 1. W7 private long documents, 16 agents, arms B C D"
 timeout 4000 python3 "$B/spf_bench.py" --model "$MODEL" --agents 16 --ctx 8192 --gen 64 --doc 6000 --parts W7 --arms "B C D" --refs "$OUT/refs.json" --englog "$OUT/eng_w7.txt" > "$OUT/w7.log" 2>&1 || FAILS=$((FAILS+1))
-echo "== 2. W1 16 agents, arm C again"
-timeout 3000 python3 "$B/spf_bench.py" --model "$MODEL" --agents 16 --ctx 8192 --gen 64 --doc 6000 --parts W1 --arms "C" --refs "$OUT/refs.json" --englog "$OUT/eng_w1c.txt" > "$OUT/w1c.log" 2>&1 || FAILS=$((FAILS+1))
+fi
+if has 2; then
+echo "== 2. W1 16 agents, arms ${ARMS2:-C}"
+timeout 3000 python3 "$B/spf_bench.py" --model "$MODEL" --agents 16 --ctx 8192 --gen 64 --doc 6000 --parts W1 --arms "${ARMS2:-C}" --refs "$OUT/refs.json" --englog "$OUT/eng_w1c.txt" > "$OUT/w1c.log" 2>&1 || FAILS=$((FAILS+1))
+fi
 for f in w7 w1c; do echo "-- $f"; grep -E "CHECK|^\s+W[17] |pool|ADMISSION|paged K/V|RESULT|Traceback|exact" "$OUT/$f.log" | head -60; done
 cat "$OUT"/w7.log "$OUT"/w1c.log > "$OUT/run.log"
 echo "RECYCLE DONE FAILS=$FAILS"

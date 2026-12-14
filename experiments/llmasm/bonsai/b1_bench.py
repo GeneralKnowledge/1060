@@ -61,12 +61,15 @@ def main():
     ap.add_argument("--label", default="b1")
     ap.add_argument("--configs", default="plain,adapt,depth0", help="plain, adapt, depth0, k2")
     ap.add_argument("--copy", action="store_true", help="also the copy-heavy prompts (K2)")
+    ap.add_argument("--only", default="", help="comma list of prompt names")
     ap.add_argument("--k2-env", default="", help="extra env for the k2 engine")
     a = ap.parse_args()
     meta = serve.gguf_meta(a.model)
     tok, tmpl = serve.Tokenizer(meta), serve.Template(meta)
     stops = sorted({t for s in ("<|im_end|>", "<|endoftext|>") for t in tok.encode(s, special=True)})
     plist = PROMPTS + (COPY_PROMPTS if a.copy else [])
+    if a.only:
+        plist = [x for x in PROMPTS + COPY_PROMPTS if x[0] in a.only.split(",")]
     prompts = [(n, tok.encode(tmpl.render([{"role": "user", "content": p}], add_generation_prompt=True, enable_thinking=False), special=True)) for n, p in plist]
     allc = {"plain": {}, "adapt": {"BONSAI_MTP": a.mtp}, "depth0": dict({"BONSAI_MTP": a.mtp, "BONSAI_ND_DEPTH0": "1"}, **parse_env(a.d0_env)),
             "k2": dict({"BONSAI_MTP": a.mtp, "BONSAI_K2": "1"}, **parse_env(a.k2_env))}

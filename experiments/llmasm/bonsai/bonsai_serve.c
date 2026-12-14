@@ -481,6 +481,9 @@ static void lv_build(void);   // lv_bench.h (BONSAI_LV=1 only)
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
+static u32 PF_NQ = 1;   // narrow prompt pass widths: multiples of this. PTQ1_0 (and any one-slot state): 4, so a model's plain
+                        // (one-slot, NCS 2) and MTP (ring / 27B one-slot NCS 4) engines cut a prompt into the SAME passes
+                        // (stage-2 run 20261214T0142Z: 9B PTQ1_0 plain vs MTP split on an odd prompt tail with "multiple of NCS")
 static int PF_NARROW;   // BONSAI_PF_NARROW (default 1 since 2026-12-13, =0 reverts; P1): prompt passes shorter than PF on the PF kernels (S_PFN[w])
 static seg_t S_PF[TMAX + 1], S_PFB, S_PFN[16], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // BONSAI_ND_ADAPT=1 (default with MTP, not 27B one-slot; greedy passes): each pass runs 1 or 2 drafts, picked by the host from the recent draft
@@ -582,7 +585,7 @@ static void build_segments(void) {
     if (PF) for (u32 w = PF; w >= 1; w--) {   // batched prefill pass of w prompt columns (w = PF; BONSAI_PF_NARROW: also 1..PF-1):
         // state in place in slot `ring`, KV, then MTP KV in groups of 4. The narrow passes run the same kernels with
         // the 16-column GEMM for every width (PC.g16), so a column's result does not depend on the pass width
-        if (w < PF && (!PF_NARROW || ((IP || PM) && w % NCS))) continue;   // one-slot state: widths that keep pos mod NCS
+        if (w < PF && (!PF_NARROW || w % PF_NQ)) continue;   // widths that keep pos mod NCS (one-slot state), see PF_NQ
         int prof = w == PF, sv_keep = sv_n;
         if (!prof) sv_n = -1;   // the profile covers the PF pass only
         int r0_pf = sv_n;
@@ -880,7 +883,7 @@ static void cmd_gen(char *args) {
         if (PF && PF_NARROW) {   // the rest of the prompt (or up to the next checkpoint) as one narrow PF-kernel pass
             u32 w = np - 1 - live_n; if (w >= PF) w = PF - 1;
             for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] - live_n < w) w = ck_req[i] - live_n;
-            if (IP || PM) w -= w % NCS;
+            w -= w % PF_NQ;
             if (w >= 1 && S_PFN[w].b > S_PFN[w].a) {
                 u32 pb = live_n;
                 sub(S_PFN[w]); sem_submit_wait("narrow prefill pass");
@@ -1314,6 +1317,7 @@ int main(int argc, char **argv) {
     // passes shorter than PF on the PF kernels. Q2_0 prompt 0.93x, 27B 0.85x, 9B PTQ1_0 0.85x, ids identical except
     // near-ties; checkpoint restore / cuts layout-invariant. BONSAI_PF_NARROW=0 reverts (1-4 column prompt passes).
     PF_NARROW = PF ? opt_env("BONSAI_PF_NARROW", 1) : 0;
+    PF_NQ = WT == PTQ1_TYPE || IP || PM ? 4 : 1;
     if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
     // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups

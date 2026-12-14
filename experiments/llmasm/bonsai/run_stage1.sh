@@ -115,6 +115,12 @@ if has b1 || has s2; then   # Stage 2: B1 depth-0 arm (BONSAI_ND_DEPTH0) and K2 
   log "S2 A/B q2 ($CF)"; timeout 3000 python3 b1_bench.py --model "$Q2" --mtp "$MTP9" --label q2 --configs $CF $CP > "$OUT/b1_q2.log" 2>&1; log "S2 q2 exit $?"
   [ -n "${P9:-}" ] && { log "S2 A/B p9"; timeout 3000 python3 b1_bench.py --model "$P9" --mtp "$MTP9" --label p9 --configs $CF $CP > "$OUT/b1_p9.log" 2>&1; log "S2 p9 exit $?"; }
 fi
+if has fix1; then   # PTQ1_0 narrow widths multiples of 4: plain (one-slot) and MTP (ring) cut prompts the same way again
+  [ -n "${P9:-}" ] && { log "FIX1 p9 code prompt plain vs adapt"; timeout 1200 python3 b1_bench.py --model "$P9" --mtp "$MTP9" --label p9fix --configs plain,adapt --only code,prose,json,rename --rounds 1 > "$OUT/b1_p9fix.log" 2>&1; log "FIX1 exit $?"; }
+  [ -n "${P9:-}" ] && ident p9_mtp "$P9" "" "BONSAI_MTP=$MTP9" 1500
+  [ -n "${B27:-}" ] && [ -f "$G27" ] && ident b27_mtp "$B27" "" "BONSAI_MTP=$G27" 2400 --quick --ctx 1024 --gen 96
+  ident q2_adapt "$Q2" "" "BONSAI_MTP=$MTP9" 1500 --quick
+fi
 if has dflt; then   # narrow passes now DEFAULT (+12 MiB QMD pool): every serving config still starts; auto context before / after
   st() {   # label narrow model ctx [env...]
     local lab=$1 nw=$2 mod=$3 ctx=$4; shift 4

@@ -58,6 +58,8 @@ while True:
                 out(f"PROF   {k:22} x 10.0 {us:9.1f} us  50.0%")
             out("OK prof")
         elif f[0] == "AFOLLOW": out(f"OK follow {f[1] if len(f) > 1 else 0}")
+        elif f[0] == "ASPF": out("OK spf 0 min 64 points 0 follows 0 took 0 saved_tok 0 late 0 fallback 0")
+        elif f[0] == "ASCHED": out("OK sched reset" if len(f) > 1 else "OK sched policy 0 pf_tok 0 pf_ms 0.0")
         elif f[0] == "ACHUNK": out(f"OK chunk {f[1] if len(f) > 1 else 16} {f[2] if len(f) > 2 else 'each'}")
         elif f[0] == "AFUSEMIN": out(f"OK fusemin {f[1] if len(f) > 1 else 1}")
         elif f[0] == "AFUSEWIN": out(f"OK fusewin {f[1] if len(f) > 1 else 1}")

@@ -61,6 +61,10 @@
 // BONSAI_AGENT_GEMM_MIN (5: GEMM trunk from 5 agents; passes of more than 4 always use it),
 // BONSAI_AGENT_FOLLOW (1; 0 = off; 1 = an agent whose prompt starts with a prefix another agent is computing and will save
 // waits for it instead of computing it too; command AFOLLOW 0|1),
+// BONSAI_AGENT_SPF (1 since 2026-12-13; 0 = off; 1 = shared prefill: the engine finds the longest token prefix a new prompt shares with an agent
+// still prefilling, adds a save point there and the new agent follows it, no client K needed, nested prefixes included;
+// BONSAI_AGENT_SPF_MIN (64) = least shared tokens worth waiting for; command ASPF [0|1 [min]] -> counters;
+// extends FOLLOW: AFOLLOW 0 / BONSAI_AGENT_FOLLOW=0 turns it off too; experiments/uio/SHARED_PREFILL.md),
 // BONSAI_AGENT_CHUNK_MS (150 since 2026-12-07: adaptive prefill budget per iteration while agents generate; 0 = fixed chunks),
 // BONSAI_AGENT_CHUNK (16: prompt tokens per joining agent between lockstep passes, a multiple of 16) and
 // BONSAI_AGENT_FIFO (1 since 2026-12-07; 0 = each; 1 = only the longest-waiting joiner gets a chunk per iteration), command ACHUNK n [each|fifo],
@@ -105,6 +109,9 @@ typedef struct {
     // target = blocks its current request reserved (state 4: waiting for that many), last use (reclaim order)
     u32 *bt, *bth, nb, target; u64 bt_va, lru;
     int follow;           // state 5 (BONSAI_AGENT_FOLLOW): waits for agent `follow` to save the prefix both prompts start with
+    u32 fwait;            // state 5: the position of `follow` it waits for (its save point)
+    int fspf;             // state 5: the point was added by shared prefill (BONSAI_AGENT_SPF), for the counters
+    u32 sv[8], nsv; uint8_t sva[8];   // save points still ahead: ASEQ's K (sva 0) + shared-prefill points (sva 1); save_at = the next one
     u32 wend;             // fused passes (BONSAI_AGENT_FUSE): end of the prefill window it is in (0 = none)
 } agent_t;
 static agent_t AG[MA_MAX]; static int NA;
@@ -357,9 +364,32 @@ static void ma_ck_save(agent_t *A) {
     gpu_copy(A->cslots, A->ck_cs, ma_conv_bytes()); gpu_copy(A->sslots, A->ck_ss, ma_s_bytes());
     A->ck_n = A->pos; A->ck_at = 0;
 }
-static void ma_follow_release(agent_t *B, pfx_t *e);
+static void ma_follow_release(agent_t *B, pfx_t *e, u32 upto);
+// save points (UIO shared prefill, experiments/uio/SHARED_PREFILL.md): an agent keeps a short list of positions
+// to snapshot at; save_at is always the next one ahead of pos (0: none). Without BONSAI_AGENT_SPF the list only
+// ever holds ASEQ's K point, so save_at behaves exactly as the single K point did before.
+static void sv_next(agent_t *A) {
+    u32 m = 0, k = 0;
+    for (u32 i = 0; i < A->nsv; i++) if (A->sv[i] > A->pos) { A->sv[k] = A->sv[i]; A->sva[k] = A->sva[i]; k++; if (!m || A->sv[i] < m) m = A->sv[i]; }
+    A->nsv = k; A->save_at = m;
+}
+static int sv_add(agent_t *A, u32 c, int aut) {   // 2: c added, 1: c already was a save point of A, 0: list full
+    for (u32 i = 0; i < A->nsv; i++) if (A->sv[i] == c) return 1;
+    if (A->nsv >= 8) return 0;
+    A->sv[A->nsv] = c; A->sva[A->nsv] = aut; A->nsv++;
+    sv_next(A);
+    return 2;
+}
+static int sv_explicit(const agent_t *A, u32 c) { for (u32 i = 0; i < A->nsv; i++) if (A->sv[i] == c && !A->sva[i]) return 1; return 0; }
+static int ma_waiters(const agent_t *B, u32 c);
 static void ma_reached(agent_t *A) {   // between passes: KV [0, pos) and state at pos
-    if (A->save_at && A->pos == A->save_at) ma_follow_release(A, px_save(A, A->pos));
+    if (A->save_at && A->pos == A->save_at) {
+        u32 p = A->pos;
+        // an automatic (shared-prefill) point is saved only while someone still waits for it
+        pfx_t *e = sv_explicit(A, p) || ma_waiters(A, p) ? px_save(A, p) : NULL;
+        ma_follow_release(A, e, p);
+        sv_next(A);
+    }
     if (A->ck_at && A->pos == A->ck_at) ma_ck_save(A);
 }
 
@@ -476,7 +506,7 @@ static void ma_seq(char *args) {
     u32 live_ok = A->live && lcp >= A->live && n > A->live ? A->live : 0;
     u32 ck_ok = A->ck_n && lcp >= A->ck_n && n > A->ck_n ? A->ck_n : 0;
     memcpy(A->toks, nt, 4ull * n);
-    A->save_at = 0; A->ck_at = 0;
+    A->save_at = 0; A->ck_at = 0; A->nsv = 0;
     for (;;) {
         // snapshot / checkpoint points are rounded down to a prefill pass boundary (multiple of PF, so even): batched
         // prefill then stops exactly there and goes on after it, and the conv parity slot there is slot 0, where
@@ -486,7 +516,8 @@ static void ma_seq(char *args) {
         char w = *s; u32 v = strtoul(s + 1, &s, 10); if (v >= n) v = 0;
         v = PF ? v / PF * PF : v & ~1u;
         if (MA_PAGED && w == 'K') v &= ~31u;   // a shared prefix is whole blocks
-        if (w == 'K') A->save_at = v; else if (A->ck_cs) A->ck_at = v;
+        if (w == 'K') { A->nsv = 0; A->save_at = 0; if (v) { A->sv[0] = v; A->sva[0] = 0; A->nsv = 1; A->save_at = v; } }   // the last K counts, as before
+        else if (A->ck_cs) A->ck_at = v;
     }
     A->np = n; A->pos = 0; A->wend = 0;
     double t0 = now_s();
@@ -526,15 +557,36 @@ static void ma_seq(char *args) {
 // computing the same positions, then starts from the saved entry exactly as ASEQ would have ("prefix" reuse,
 // exact vs computing it). Leader stops or cannot save: the followers compute it themselves.
 static int MA_FOLLOW;
-static void ma_follow_release(agent_t *B, pfx_t *e) {   // B reached its save point (e = the entry, or NULL), or stopped
+// shared prefill (BONSAI_AGENT_SPF, default on since 2026-12-13; command ASPF [0|1 [min]]; experiments/uio/SHARED_PREFILL.md): at AGEN the
+// engine itself finds the longest token prefix the new prompt shares with an agent still prefilling (or waiting to
+// follow), adds that position to the leader's save points and lets the new agent follow it, so no client hint (K)
+// is needed and nested prefixes (system prompt -> shared document -> question) are each computed once.
+static int MA_SPF; static u32 MA_SPF_MIN = 64;
+static u64 spf_points, spf_follows, spf_took, spf_saved, spf_late, spf_fallback;
+static int ma_waiters(const agent_t *B, u32 c) {
+    for (int f = 0; f < NA; f++) if (AG[f].state == 5 && AG[f].follow == (int)(B - AG) && AG[f].fwait == c) return 1;
+    return 0;
+}
+// B reached save point upto (e = the entry, or NULL) or stopped (upto = ~0u): release the followers waiting for a
+// point <= upto (with one K point per agent, as before shared prefill: all of B's followers)
+// The entry is pinned for the whole loop: a follower's pg_reserve can reclaim prefix entries, and before this fix
+// (run_uio3 / run_recycle 2026-12-13/14, 16 agents x 6.8K over a 74K-token pool) it reclaimed this very entry
+// mid-loop (n = 0, used = 0), so the next followers "took the 0-token prefix": px_xfer copied the entry's stale
+// recurrent state (taken at position upto) into an agent at position 0 -> genuine divergence from solo.
+static void ma_follow_release(agent_t *B, pfx_t *e, u32 upto) {
+    int pin0 = e ? e->pin : 0; u32 n0 = e ? e->n : 0;
+    if (e) e->pin = 1;
     for (int f = 0; f < NA; f++) {
         agent_t *F = &AG[f];
-        if (F->state != 5 || F->follow != (int)(B - AG)) continue;
+        if (F->state != 5 || F->follow != (int)(B - AG) || F->fwait > upto) continue;
         F->follow = -1; F->state = 2;
-        if (!e || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) {   // compute it after all
+        int spf = F->fspf; F->fspf = 0;
+        if (!e || !e->used || e->n == 0 || e->n != n0 || e->n > F->np - 1 || memcmp(e->toks, F->toks, 4ull * e->n)) {   // compute it after all
+            if (spf) spf_fallback++;
             if (MA_PAGED) { u32 upto = F->np + F->max_new + 1; if (upto > F->ctx) upto = F->ctx; if (!pg_reserve(F, upto)) F->state = 4; }
             continue;
         }
+        if (spf) { spf_took++; spf_saved += e->n - F->pos; }
         px_xfer(e, F, e->n, 0); e->used = ++px_clock; F->pos = e->n;
         if (MA_PAGED) {   // share the entry's blocks, then reserve the rest of the request again
             pg_trunc(F, 0);
@@ -543,24 +595,59 @@ static void ma_follow_release(agent_t *B, pfx_t *e) {   // B reached its save po
             u32 upto = F->np + F->max_new + 1; if (upto > F->ctx) upto = F->ctx;
             if (!pg_reserve(F, upto)) F->state = 4;
         }
-        if (F->save_at && F->save_at <= F->pos) F->save_at = 0;
+        sv_next(F);   // drops save points at or behind the new position (as save_at = 0 did)
         if (F->ck_at && F->ck_at <= F->pos) F->ck_at = 0;
         ma_write_state(F);
         printf("[agents] agent %d took the %u-token prefix agent %d saved\n", f, e->n, (int)(B - AG));
     }
+    if (e) e->pin = pin0;
+}
+// the legal fork point for follower A behind leader B: the longest common prompt prefix, rounded down to a prefill
+// pass (and paged block) boundary, leaving A at least one token and inside B's prompt; 0: none
+static u32 spf_point(const agent_t *A, const agent_t *B) {
+    u32 m = A->np - 1 < B->np - 1 ? A->np - 1 : B->np - 1, c = 0;
+    if (m > PX_CTX) m = PX_CTX;
+    while (c < m && A->toks[c] == B->toks[c]) c++;
+    c = PF ? c / PF * PF : c & ~1u;
+    if (MA_PAGED) c &= ~31u;
+    return c;
 }
 static void ma_follow_check(agent_t *A, int a) {   // AGEN: follow a leader that is about to save A's prefix
-    if (!MA_FOLLOW || A->state != 2) return;
+    if (!MA_FOLLOW || A->state != 2) return;   // AFOLLOW 0 turns shared prefill off too (benches' 'computed by each' baselines)
     int best = -1; u32 bn = 0;
-    for (int b = 0; b < NA; b++) {
+    for (int b = 0; b < NA; b++) {   // a K point (the client named the shared prefix)
         agent_t *B = &AG[b];
-        if (b == a || B->state != 2 || B->follow >= 0 || !B->save_at || B->save_at <= B->pos || B->save_at <= A->pos) continue;
-        if (B->save_at >= A->np || B->save_at > PX_CTX || memcmp(A->toks, B->toks, 4ull * B->save_at)) continue;
-        if (B->save_at > bn) { bn = B->save_at; best = b; }
+        if (b == a || B->state != 2 || B->follow >= 0) continue;
+        for (u32 i = 0; i < B->nsv; i++) {   // its K point (shared-prefill points are matched below)
+            u32 k = B->sv[i];
+            if (B->sva[i] || k <= B->pos || k <= A->pos) continue;
+            if (k >= A->np || k > PX_CTX || memcmp(A->toks, B->toks, 4ull * k)) continue;
+            if (k > bn) { bn = k; best = b; }
+        }
     }
-    if (best < 0) return;
-    A->state = 5; A->follow = best;
-    printf("[agents] agent %d waits for agent %d's %u-token prefix\n", a, best, bn);
+    int sb = -1; u32 sn = 0, late = 0;
+    if (MA_SPF && NPX) for (int b = 0; b < NA; b++) {   // shared prefill: any common prefix, nested through followers
+        agent_t *B = &AG[b];
+        if (b == a || (B->state != 2 && B->state != 5)) continue;
+        u32 c = spf_point(A, B);
+        if (c < A->pos + MA_SPF_MIN) continue;
+        u32 start = B->state == 5 ? B->fwait : B->pos;   // where B's own prefill goes on from
+        if (c <= start) { late = 1; continue; }   // B is past it: its recurrent state at c is gone (hybrid model)
+        if (c > sn || (c == sn && sb >= 0 && start > (AG[sb].state == 5 ? AG[sb].fwait : AG[sb].pos))) { sn = c; sb = b; }
+    }
+    if (sb >= 0 && sn > bn) {
+        agent_t *B = &AG[sb];
+        int r = sv_add(B, sn, 1);
+        if (!r) sb = -1;
+        else {
+            if (B->wend && sn < B->wend && sn > B->pos) B->wend = sn;   // never a fused window across a save point
+            best = sb; bn = sn; spf_points += r == 2;
+        }
+    } else sb = -1;
+    if (best < 0) { if (late) spf_late++; return; }
+    A->state = 5; A->follow = best; A->fwait = bn; A->fspf = sb >= 0;
+    if (A->fspf) spf_follows++;
+    printf("[agents] agent %d waits for agent %d's %u-token prefix%s\n", a, best, bn, A->fspf ? " (shared prefill)" : "");
 }
 // BONSAI_AGENT_HASH_AT_DONE=from (default off): the AHASH fingerprint of [from, pos) at the moment an agent finishes,
 // before any of its blocks can be reclaimed for a waiting agent ("[agents] hash ..." line). Validation only (§5c).
@@ -571,7 +658,7 @@ static void ma_finish(agent_t *A, int a, const char *reason) {
     printf("A %d DONE %u %s %u %.3f %.3f %u\n", a, A->ngen, reason, A->np, (A->t_first - A->t0) * 1e3, (t1 - A->t_first) * 1e3, A->passes);
     A->state = 0; A->follow = -1;
     if (MA_HASH_DONE >= 0 && MA_PAGED) ma_hash_line(a, (u32)MA_HASH_DONE, "[agents] hash");
-    ma_follow_release(A, NULL);   // its followers compute the prefix themselves
+    ma_follow_release(A, NULL, ~0u);   // its followers compute the prefix themselves
     // keep the conversation for a next turn: positions [0, pos) are processed, toks[pos] is the last emitted
     // token (not yet processed). A turn stopped inside its prompt (ASTOP) has nothing to continue.
     A->live = A->pos >= A->np ? A->pos : 0;
@@ -935,6 +1022,13 @@ static void ma_command(char *ln) {
     } else if (!strncmp(ln, "AFOLLOW", 7)) {   // AFOLLOW 0|1: wait for a shared prefix another agent is computing
         if (ln[7]) MA_FOLLOW = atoi(ln + 7) != 0;
         printf("OK follow %d\n", MA_FOLLOW); fflush(stdout);
+    } else if (!strncmp(ln, "ASPF", 4)) {   // ASPF [0|1 [min]]: shared prefill off / on; counters
+        char *q = ln + 4; while (*q == ' ') q++;
+        if (*q) { MA_SPF = strtol(q, &q, 10) != 0; long m = strtol(q, &q, 10); if (m > 0) MA_SPF_MIN = m; }
+        printf("OK spf %d min %u points %llu follows %llu took %llu saved_tok %llu late %llu fallback %llu\n", MA_SPF, MA_SPF_MIN,
+               (unsigned long long)spf_points, (unsigned long long)spf_follows, (unsigned long long)spf_took, (unsigned long long)spf_saved,
+               (unsigned long long)spf_late, (unsigned long long)spf_fallback);
+        fflush(stdout);
     } else if (!strncmp(ln, "ACHUNK", 6)) {   // ACHUNK n|auto <ms> [each|fifo]: prompt tokens per joining agent per iteration
         char *q = ln + 6; while (*q == ' ') q++;
         if (!strncmp(q, "auto", 4)) { q += 4; MA_CHUNK_MS = strtod(q, &q); while (*q == ' ') q++; }
@@ -1149,6 +1243,7 @@ static int ma_main(void) {
     MA_FUSE_WIN = opt_env("BONSAI_AGENT_FUSE_WIN", 1); if (MA_FUSE_WIN < 1) MA_FUSE_WIN = 1;
     MA_FUSE = opt_env("BONSAI_AGENT_FUSE", 1);   // default since 2026-12-07 (user decision 08:19Z): fused + 150 ms budget
     MA_FOLLOW = opt_env("BONSAI_AGENT_FOLLOW", 1);   // default since the 2026-12-07 laptop run: 16/16 exact, group admission 49.6 -> 10.9 s
+    MA_SPF = opt_env("BONSAI_AGENT_SPF", 1); MA_SPF_MIN = opt_env("BONSAI_AGENT_SPF_MIN", 64);   // UIO shared prefill: default since 2026-12-13 (user, after 256/256 exact on the laptop); 0 reverts
     MA_CHUNK_MS = opt_env("BONSAI_AGENT_CHUNK_MS", 150);   // 0 = fixed chunks (BONSAI_AGENT_CHUNK)
     MA_SRF = opt_env("BONSAI_AGENT_SRF", 0);
     MA_CHUNK = opt_env("BONSAI_AGENT_CHUNK", 16); MA_FIFO = opt_env("BONSAI_AGENT_FIFO", 1);   // fifo default with the fused + 150 ms default (the measured config)
@@ -1168,6 +1263,7 @@ static int ma_main(void) {
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
     printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
            MA_SHATT ? ": shared-tile attention on (k_attn_tps + k_attn_tpx)" : "");
+    if (MA_SPF) printf("[agents] config: BONSAI_AGENT_SPF=1 min %u: shared prefill on (automatic common-prefix fork points)\n", MA_SPF_MIN);
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
         PX_CTX = actx & ~31u;   // prefix entries hold no K/V of their own: any length

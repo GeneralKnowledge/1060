@@ -13,7 +13,9 @@
 #      (host_probe.py, CPU only). ~1-2 min
 #   N  hardware counters: only if nvprof exists (CUDA <= 11 tools; ncu has no Pascal support): llama.cpp on the same
 #      Qwen3 BF16 file, dram_read_bytes / l2 hit rate for tg 32 and pp 512. Our engine has no libcuda, so counters
-#      cannot attach to it; its bytes come from timing x the probes above. Skipped (with a line) otherwise.
+#      cannot attach to it; its bytes come from timing x the probes above. Skipped (with a line) otherwise. nvprof
+#      --metrics hung (traced/stopped, immune to SIGTERM) on driver 550 + Pascal on 2026-12-14: SIGKILL timeout, counters
+#      from a killed sub-run count as missing.
 # Env: PARTS ("Q S A H N"), QMODEL, BMODEL. Log: ~/uio-runs/audit-<UTC>/run.log, SUMMARY.md
 HERE="$(cd "$(dirname "$0")" && pwd)"; Q3="$HERE/../qwen3_17b"; BON="$HERE/../../llmasm/bonsai"
 QMODEL=${QMODEL:-$HOME/1060/models/qwen3-1.7b/Qwen3-1.7B-BF16.gguf}
@@ -73,7 +75,7 @@ if has N; then
   else
     for w in "-p 0 -n 32" "-p 512 -n 0"; do
       echo "  -- llama-bench $w (nvprof, aggregated over kernels)"
-      timeout 900 "$NVP" --profile-child-processes --print-gpu-summary --metrics dram_read_bytes,dram_write_bytes,l2_tex_hit_rate \
+      timeout -s KILL 600 "$NVP" --profile-child-processes --print-gpu-summary --metrics dram_read_bytes,dram_write_bytes,l2_tex_hit_rate \
         "$BENCH" -m "$QMODEL" -ngl 99 -fa 1 -r 1 $w > "$OUT/n_$(echo $w | tr -d ' -').log" 2>&1
       grep -E "dram_read_bytes|dram_write_bytes|l2_tex_hit_rate|Error|error" "$OUT/n_$(echo $w | tr -d ' -').log" | sort | uniq -c | sort -rn | head -20
     done

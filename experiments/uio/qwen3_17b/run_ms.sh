@@ -35,7 +35,7 @@ if has X; then
   done
   for c in $CFGS; do
     n=${c%:*}; r=${c#*:}
-    o=$(env QWEN3_HASH=1 QWEN3_MSR=$r timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(plist $n)" 64 $CTX 2>&1)
+    o=$(env QWEN3_NSEQ=$n QWEN3_HASH=1 QWEN3_MSR=$r timeout 900 "$BIN" "$MODEL" "$CUBIN" "$(plist $n)" 64 $CTX 2>&1)
     ok=0; bad=0
     for ((s = 0; s < n; s++)); do
       h=$(echo "$o" | sed -n "s/.*seq $s logits hash[^:]*: //p"); g=$(echo "$o" | sed -n "s/.*seq $s generated: //p")
@@ -51,7 +51,7 @@ if has Y; then
   for round in 1 2; do
     for i in 0 1 2; do echo "  r$round solo p$i: $(env QWEN3_FUSE=1 timeout 300 "$BIN" "$MODEL" "$CUBIN" "${P[$i]}" 128 $CTX 2>&1 | grep -m1 '\] decode ' | sed 's/^\[qwen3bf16\] //')"; done
     for c in $CFGS; do n=${c%:*}; r=${c#*:}
-      echo "  r$round N $n R $r: $(env QWEN3_MSR=$r timeout 600 "$BIN" "$MODEL" "$CUBIN" "$(plist $n)" 128 $CTX 2>&1 | grep -m1 'multi-sequence decode:' | sed 's/^\[qwen3bf16\] multi-sequence decode: //')"
+      echo "  r$round N $n R $r: $(env QWEN3_NSEQ=$n QWEN3_MSR=$r timeout 600 "$BIN" "$MODEL" "$CUBIN" "$(plist $n)" 128 $CTX 2>&1 | grep -m1 'multi-sequence decode:' | sed 's/^\[qwen3bf16\] multi-sequence decode: //')"
     done
   done | tee "$OUT/speed.txt"
   python3 - "$OUT/speed.txt" <<'PY'

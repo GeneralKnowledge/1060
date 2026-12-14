@@ -197,7 +197,7 @@ int main(int argc, char **argv) {
                 if (!np_) DIE("empty prompt %d", s);
                 st_->token = st_->prompt[0]; st_->pos = 0; st_->n_prompt = np_; st_->best = 0; npv[s] = np_;
                 if (np_ - 1 > P0) P0 = np_ - 1;
-                if (np_ - 1 + n_gen > S) S = np_ - 1 + n_gen;
+                if (np_ + n_gen > S) S = np_ + n_gen;   // as the solo run: np + n_gen steps
                 if (nsep) tokp = strtok_r(NULL, ";", &save);
             }
             if (S + 1 > (u32)max_ctx || S + 1 > 4096) DIE("multi-sequence: %u steps need max_ctx > %u", S, S);
@@ -208,7 +208,7 @@ int main(int argc, char **argv) {
             u64 mx = MSBUF(D), mh = MSBUF(D), mqkv = MSBUF(QKV), mq = MSBUF(H * HD), matt = MSBUF(H * HD), mgu = MSBUF(2 * F), mact = MSBUF(F), mlog = MSBUF(V);
             u64 kvl = (u64)max_ctx * KV * HD * 4, cs = kvl * L;   // bytes per sequence of K (and of V)
             u64 kc = nvp_vram((N * cs + 0x1fffff) & ~0x1fffffull), vc = nvp_vram((N * cs + 0x1fffff) & ~0x1fffffull);
-            printf("[qwen3bf16] multi-sequence decode: N %d, R %d, %u steps (prompts", N, R, S);
+            printf("[qwen3bf16] multi-sequence setup: N %d, R %d, %u steps (prompts", N, R, S);
             for (int s = 0; s < N; s++) printf(" %u", npv[s]);
             printf(", gen %d); K/V fp32 %.2f GB\n", n_gen, 2.0 * N * cs / 1e9);
             char gk[40], gka[40], lk[40];
@@ -251,10 +251,10 @@ int main(int argc, char **argv) {
                     nvp_submit(&PB, tok_start, tok_end);
                     PB.n = 0; run_now(0);   // as the solo hash path: a fresh semaphore after the step, then wait
                     gpu_read(lg, mlog, (u64)N * V * 4);
-                    for (int s = 0; s < N; s++) if (i >= npv[s] - 1 && i < npv[s] - 1 + n_gen) {
+                    for (int s = 0; s < N; s++) if (i >= npv[s] - 1 && i < npv[s] + n_gen) {   // the solo hash: positions np-1 .. np-1+n_gen
                         const u8 *b = (const u8 *)(lg + (u64)s * V); for (u64 j = 0; j < (u64)V * 4; j++) { hv[s] ^= b[j]; hv[s] *= 0x100000001b3ull; } }
                 }
-                for (int s = 0; s < N; s++) printf("[qwen3bf16] seq %d logits hash (positions %u..%u): %016llx\n", s, npv[s] - 1, npv[s] - 2 + n_gen, (unsigned long long)hv[s]);
+                for (int s = 0; s < N; s++) printf("[qwen3bf16] seq %d logits hash (positions %u..%u): %016llx\n", s, npv[s] - 1, npv[s] - 1 + n_gen, (unsigned long long)hv[s]);
             } else {
                 double t0_ = now_s();
                 for (u32 i = 0; i < S; i++) { nvp_submit(&PB, tok_start, tok_end); nvp_submit(&PB, sem_start + i * sem_len, sem_start + (i + 1) * sem_len); }

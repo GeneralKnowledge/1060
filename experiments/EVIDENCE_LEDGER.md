@@ -143,9 +143,28 @@ the base engine's W8 splits vary run to run, so not every difference can be attr
 Status: **per-32 = exact compatibility reference** (`BONSAI_SV_SCALE=32 BONSAI_PF_SCALE=32`, exact vs gkdu7e,
 agents9rev). **per-64 = separate, non-exact operating point** with measured throughput benefit and documented decision
 changes; not promoted as an unconditional replacement for per-32 on this evidence. Paired follow-up: `run_scale_ab.sh`
-alternates per-32 and per-64 in one session (order 32 64 64 32, same prompts, greedy, fresh server per probe,
-~60-70 min) and reports per-split gaps, the top-2 gap distribution of changed decisions and a paired view of which
-positions split in which rounds (queued).
+alternates per-32 and per-64 in one session (order 32 64 64 32, same prompts, greedy, fresh server per probe).
+
+**Paired result (scaleab-20261214T013419Z, 8977da9, laptop, rc 0).** Counts are agents exact / near-tie / genuine per round.
+
+| Setting | 4 agents vs single-stream | 8 agents vs alone | 16 agents vs alone | Splits over 2 rounds (near / genuine) | Max logit diff | Largest genuine top-2 gap |
+|---|---|---|---|---|---|---|
+| per-32 | 4 / 0 / 0 both rounds | 4 / 3 / 1 | 4 / 8 / 4 | 32 (22 / 10) | 0.133 | 0.055 |
+| per-64 | 4 / 0 / 0 both rounds | 2 / 1 / 5 | 6 / 6 / 4 | 32 (14 / 18) | 0.152 | 0.041 |
+
+Top-2 gap (smaller side) of every split: per-32 <0.01: 12, 0.01-0.025: 17, 0.025-0.05: 2, 0.05-0.1: 1, >=0.1: 0;
+per-64 <0.01: 16, 0.01-0.025: 4, 0.025-0.05: 12, 0.05-0.1: 0, >=0.1: 0. "STATE alone on another agent slot": all
+identical in all four wide runs.
+
+Paired view: 31 split positions, only 2 split under both settings. Within a setting the splits repeat in every
+round (one exception: per-32 W8 agent 6, fr token 59 in round 1 vs token 18 in round 2). So, unlike the cross-session
+table, the per-32 vs per-64 differences here are attributable to the scale setting rather than session noise:
+per-64 changes WHICH decisions flip (16 positions, 14 of them per-64 only) and raises genuine agent-splits per
+round from 5 to 9, but every changed decision under either setting has a top-2 gap below 0.1 and per-64's genuine
+ones are all 0.041 or less (recurring: zh token 63 gap 0.030 at W16, en token 68 gap 0.041 at W8; per-32's: fr
+token 18 gap 0.010 at W16). The 4-agent probe was exact for both settings in this session (the wave 2 gate had
+0 / 2 / 2 for per-64), so the 4-agent result is not stable across sessions. Status unchanged: per-32 reference,
+per-64 separate non-exact operating point.
 
 ## 3. Gaps and stale PR text
 

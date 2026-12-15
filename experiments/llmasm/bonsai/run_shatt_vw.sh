@@ -1,5 +1,7 @@
 #!/bin/bash
-# Variable-width shared tiles (BONSAI_AGENT_SHATT_VW=1, opt-in; user go 2026-12-14 18:22Z). k_attn_tps16 (1-4 agents)
+# Variable-width shared tiles (BONSAI_AGENT_SHATT_VW=1, opt-in; user go 2026-12-14 18:22Z). Rerun 2: the tile is chosen
+# by the RUN's column count (MaTab sv16 / sv32 / sP), so the exactness arms (every pass padded to width 16) use it too.
+# k_attn_tps16 (1-4 agents)
 # and k_attn_tps32 (5-8) are the 64-row k_attn_tps through attn_fl<__half, 16 / 32>; old kernels' .text unchanged.
 #   1  shatt_test: every case, A (k_attn_tp) vs B (k_attn_tps, 64 rows) vs C (variable width): split partials and
 #      outputs of B AND C must be bit-identical to A; GPU time per attention layer for each.          (~5 min)

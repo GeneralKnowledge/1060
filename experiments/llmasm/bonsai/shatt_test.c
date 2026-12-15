@@ -6,7 +6,8 @@
 // the same pool blocks for all agents (a shared context generation) and whose tails are private blocks:
 //   A  k_attn_tp (every column reads all of its splits)                      + k_attn_combine_t
 //   B  plan (as ma_shatt_plan) + k_attn_tps (shared splits once) + k_attn_tpx + k_attn_combine_t
-//   C  as B with the variable-width tile (k_attn_tps16 for W <= 4, k_attn_tps32 for W <= 8; = B above 8)
+//   C  as B with the variable-width tiles (k_attn_tps16 / 32 / k_attn_tps all launched; only the one whose class
+//      holds the run's column count gets the shared splits: 1-4 / 5-8 / 9-16)
 // PASS = the attention outputs of every column are bit-identical AND every split partial (max, sum, acc) that
 // A wrote is bit-identical in B. pml / pacc are filled with a NaN pattern before each run, so a split B failed
 // to write cannot pass. Times are GPU time of one attention layer of one decode pass (the 9B has 8).
@@ -56,7 +57,7 @@ struct State { u32 token, pos, n_prompt, n_stop; unsigned long long best;
                unsigned long long bestm[4]; u32 amax[4], nxt[4];
                u64 prompt_va, out_va; u32 pend, pad_; };
 #define MT 16
-typedef struct { u32 W, pad; u64 st[MT], cs[MT], ss[MT], kv[MT], info[MT], bt[MT]; u32 sk[MT], sc0, snc, sP, smin; } matab_t;   // = struct MaTab
+typedef struct { u32 W, pad; u64 st[MT], cs[MT], ss[MT], kv[MT], info[MT], bt[MT]; u32 sk[MT], sc0, snc, sP, smin, sv16, sv32; } matab_t;   // = struct MaTab
 
 #define ATT_S 256
 static const u32 H = 16, KVH = 4, HD = 256, MAXCTX = 65536, NS = MAXCTX / ATT_S, MAXB = MAXCTX / 32;
@@ -65,6 +66,7 @@ static matab_t *TAB; static u64 TAB_VA, POOL, Q, PML, PACC, QKV, OUT, ST[MT], BT
 static u32 W, pos[MT], *bth[MT];
 static const u32 QR = 16 * 2 * 256 + 2 * 4 * 256;
 
+static u32 planP;   // the plan's shared splits (emit hands them to the kernel(s) of the mode)
 static void plan(void) {   // = ma_shatt_plan (multi_agent.h), nb = blocks covering pos + 1
     u32 bc0 = 0, bn = 0, bP = 0, bmin = 0; u64 best = 0, bpb = ATT_S / 32;
     for (u32 c0 = 0; c0 + 1 < W; c0++) {
@@ -79,7 +81,7 @@ static void plan(void) {   // = ma_shatt_plan (multi_agent.h), nb = blocks cover
         }
     }
     for (u32 j = 0; j < MT; j++) TAB->sk[j] = 0;
-    TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin;
+    TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin; TAB->sv16 = TAB->sv32 = 0; planP = bP;
     for (u32 j = bc0; j < bc0 + bn; j++) TAB->sk[j] = bP;
     wmb();
 }
@@ -90,11 +92,16 @@ static void emit(void *u) {
     params_t p = {0}; P_u64(&p, TAB_VA); P_u64(&p, kc); P_u64(&p, vc); P_u64(&p, BLK); P_u64(&p, Q); P_u64(&p, PML); P_u64(&p, PACC);
     P_u32(&p, H); P_u32(&p, KVH); P_u32(&p, NS);
     if (!MODE) L("k_attn_tp", KVH, NS * W, 256, &p);
-    else if (MODE == 1) { L("k_attn_tps", KVH, NS, 256, &p); L("k_attn_tpx", KVH, NS * W, 256, &p); }
+    else if (MODE == 1) {
+        TAB->sP = planP; TAB->sv16 = TAB->sv32 = 0; wmb();
+        L("k_attn_tps", KVH, NS, 256, &p); L("k_attn_tpx", KVH, NS * W, 256, &p);
+    }
     else {   // MODE 2: variable-width tile (BONSAI_AGENT_SHATT_VW), as mt_att picks it
-        if (W <= 4) L("k_attn_tps16", KVH, NS, 256, &p);
-        else if (W <= 8) L("k_attn_tps32", KVH, NS, 256, &p);
-        else L("k_attn_tps", KVH, NS, 256, &p);
+        u32 P = planP;   // as ma_sh_set: the run's splits go to exactly one shared kernel
+        TAB->sP = TAB->sv16 = TAB->sv32 = 0;
+        if (TAB->snc > 8) TAB->sP = P; else if (TAB->snc <= 4) TAB->sv16 = P; else TAB->sv32 = P;
+        wmb();
+        L("k_attn_tps16", KVH, NS, 256, &p); L("k_attn_tps32", KVH, NS, 256, &p); L("k_attn_tps", KVH, NS, 256, &p);
         L("k_attn_tpx", KVH, NS * W, 256, &p);
     }
     p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, PML); P_u64(&p, PACC); P_u64(&p, QKV); P_u32(&p, QR); P_u64(&p, OUT); P_u32(&p, H); P_u32(&p, NS);
@@ -169,10 +176,10 @@ static int run_case(const char *name, u32 w, u32 shared, u32 groups, const u32 *
     int nonfin = 0; for (u64 i = 0; i < nv; i++) if (!isfinite(oa[i])) nonfin++;
     int ok = !bad_out && !bad_part && !nonfin;
     double kv_pos_a = 0; for (u32 j = 0; j < W; j++) kv_pos_a += pos[j] + 1;
-    double kv_pos_b = kv_pos_a - (double)(TAB->snc ? TAB->snc - 1 : 0) * TAB->sP * ATT_S;
+    double kv_pos_b = kv_pos_a - (double)(TAB->snc ? TAB->snc - 1 : 0) * planP * ATT_S;
     printf("%s %-26s W %2u: plan cols %u..%u splits %3u | tp %8.1f us  tps+tpx %8.1f us  (%.2fx)  vw %8.1f us  (%.2fx) | K/V read %.2f -> %.2f GB/layer-pass | "
            "out diff %llu/%llu, split partials diff %llu/%llu (B and C vs A)%s\n",
-           ok ? "PASS" : "FAIL", name, W, TAB->sc0, TAB->sc0 + (TAB->snc ? TAB->snc - 1 : 0), TAB->sP, ta * 1e6, tb * 1e6, ta / tb, tc * 1e6, ta / tc,
+           ok ? "PASS" : "FAIL", name, W, TAB->sc0, TAB->sc0 + (TAB->snc ? TAB->snc - 1 : 0), planP, ta * 1e6, tb * 1e6, ta / tb, tc * 1e6, ta / tc,
            kv_pos_a * KVH * HD * 2 * 2 / 1e9, kv_pos_b * KVH * HD * 2 * 2 / 1e9,
            (unsigned long long)bad_out, (unsigned long long)(2 * nv), (unsigned long long)bad_part, (unsigned long long)(nsplit + nsplit_c), nonfin ? "  NON-FINITE" : "");
     free(oa); free(ob); free(ma); free(mb); free(aa); free(ab);
@@ -214,6 +221,10 @@ int main(int argc, char **argv) {
         char nm[64]; snprintf(nm, sizeof nm, "shared 60K + tails");
         ok &= run_case(nm, w, 60000, 1, ps, reps);
     }
+    // 1a. a 16-wide pass with only 4 / 8 agents sharing (the benchmark's exactness arms pad every pass to width 16)
+    for (u32 j = 0; j < 16; j++) ps[j] = 60000 + 97 * j + (j % 3) * 1000;
+    ok &= run_case("16 cols, 4 share (vw by run)", 16, 60000, 4, ps, reps);
+    ok &= run_case("16 cols, 8 share (vw by run)", 16, 60000, 2, ps, reps);
     // 1b. variable-width boundaries: 2 / 3 / 5 / 6 agents (tps16 with 2-3 columns, tps32 with 5-6)
     for (u32 w = 2; w <= 6; w += (w == 3 ? 2 : 1)) {
         for (u32 j = 0; j < w; j++) ps[j] = 60000 + 97 * j + (j % 3) * 1000;

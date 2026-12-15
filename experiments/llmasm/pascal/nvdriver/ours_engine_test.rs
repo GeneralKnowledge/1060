@@ -152,6 +152,18 @@ mod ours_engine {
 
     fn run(abi580: bool, tail: u8, sched_len: usize) -> (usize, Vec<String>) { run_on(gp106_world(), abi580, tail, sched_len) }
     fn run_on(w: World, abi580: bool, tail: u8, sched_len: usize) -> (usize, Vec<String>) {
+        let (fails, log, _) = run_session(w, abi580, tail, sched_len, None);
+        (fails, log)
+    }
+    /// One engine session. With `owner`, a fresh root client is allocated for that file
+    /// owner (a new process), and the World is returned for the next session.
+    fn run_session(
+        w: World,
+        abi580: bool,
+        tail: u8,
+        sched_len: usize,
+        owner: Option<u64>,
+    ) -> (usize, Vec<String>, World) {
         let mut r = Run { w, abi580, tail, h_root: 0, h_device: 0, log: vec![], fails: 0, no_engine_dma: std::env::var("OURS_RECORDING_ENGINE_DMA").is_err() };
         // NV_ESC_CHECK_VERSION_STR with the version nvp.h reads from /proc.
         for ver in [&b"550.163.01"[..], &b"580.178.04"[..]] {
@@ -164,7 +176,15 @@ mod ours_engine {
                 String::from_utf8_lossy(ver), rc, word(&out, 4)
             ));
         }
-        r.h_root = r.w.client; // NV01_ROOT_CLIENT (World::bare allocated it the same way)
+        r.h_root = match owner {
+            Some(o) => {
+                let h = r.w.root(o);
+                r.w.client = h;
+                r.w.who = Caller { owner: o, ..r.w.who };
+                h
+            }
+            None => r.w.client, // NV01_ROOT_CLIENT (World::bare allocated it the same way)
+        };
         // CARD_INFO -> gpu_id
         let who = r.w.who;
         let (rc, ci, _) = r.w.call(&who, 0xc8, true, &vec![0u8; 72 * 64], &[], &mut []);
@@ -235,7 +255,7 @@ mod ours_engine {
             r.log.push(format!("  channel id {} userd {:#x} pascal_bar1_userd {}", c.id, c.userd, c.pascal_bar1_userd));
         }
         r.log.push(format!("engine log: {} entries; last: {:?}", r.w.engine.log.len(), r.w.engine.log.iter().rev().take(4).collect::<Vec<_>>()));
-        (r.fails, r.log)
+        (r.fails, r.log, r.w)
     }
 
     #[test]
@@ -244,6 +264,33 @@ mod ours_engine {
         std::println!("\n=== CONTROL: 580 layout on the harness's V100: {fails} failing steps ===");
         for line in log { std::println!("{line}"); }
     }
+    /// Repeated engine start-ups: each session is a new process (new file owner) that runs
+    /// the whole 580-layout sequence, then exits; process exit is the file close, which frees
+    /// every client that file owns (`close_owner`). Checks every session passes and that
+    /// clients, resources and channels return to the starting count.
+    #[test]
+    fn ours_engine_repeated_sessions_on_gp106() {
+        let mut w = gp106_world();
+        let base = (w.node.server.client_count(), w.node.server.resource_count());
+        std::println!("\n=== REPEAT: 580 layout, 10 sessions on one GP106 node ===");
+        for i in 0..10u64 {
+            let owner = 0x2000 + i;
+            let (fails, _log, mut w2) = run_session(w, true, 0, 3, Some(owner));
+            let during = (w2.node.server.client_count(), w2.node.server.resource_count());
+            let mut engine = core::mem::take(&mut w2.engine);
+            let freed = w2.node.close_full(&mut w2.os, &mut engine, owner);
+            w2.engine = engine;
+            let after = (w2.node.server.client_count(), w2.node.server.resource_count());
+            std::println!(
+                "session {i}: {fails} failing steps; clients/resources during {:?}, after exit {:?} (start {:?}), closed {freed}",
+                during, after, base
+            );
+            assert_eq!(fails, 0, "session {i}");
+            assert_eq!(after, base, "session {i} leaked");
+            w = w2;
+        }
+    }
+
     #[test]
     fn ours_engine_sequence_on_gp106() {
         for (label, abi580, tail, sched) in [

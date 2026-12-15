@@ -1,3 +1,16 @@
+=== REPEAT: 580 layout, 10 sessions on one GP106 node ===
+session 0: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 1: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 2: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 3: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 4: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 5: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 6: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 7: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 8: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 9: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+ok
+test rmapi::channel_tests::ours_engine::ours_engine_sequence_on_gp106 ... 
 === 550 layout as nvp.h sends it, stack past structs = 0: 3 failing steps ===
 CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
 CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
@@ -101,5 +114,5 @@ RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
 engine log: 170 entries; last: ["runlist-submit rl=0", "runlist-channel 0 0 fdb96000 7", "runlist-group 80030001 1 0 0", "runlist-begin rl=0"]
 ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3134 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3134 filtered out; finished in 0.02s
 

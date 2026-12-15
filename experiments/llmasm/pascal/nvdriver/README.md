@@ -46,3 +46,10 @@ sends the same bytes as before. The version guard still allows only 550.163.01 u
 - **The map harness.** MAP_MEMORY_DMA runs with `NoEngine`. The harness's RecordingEngine refuses
   every VRAM page-table write, on the V100 too, so with it every VRAM map fails whatever the caller
   sends (`OURS_RECORDING_ENGINE_DMA=1`).
+
+## Milestone 1 (fork scope, GPFIFO and memory-clock findings, source map)
+
+See `MILESTONE1.md`. `RESULTS.txt` now also covers 10 repeated sessions (new process, full init,
+exit): all pass with no leaked clients or resources. The same three tests pass unchanged on
+nvdriver PR #1483 (914ab2bc), the branch where GP106 CUDA has run on hardware:
+`NVDRIVER_REV=914ab2bc ./run_model.sh`.

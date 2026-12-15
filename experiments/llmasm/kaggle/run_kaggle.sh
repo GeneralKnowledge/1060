@@ -75,8 +75,8 @@ case "$WHAT" in
            echo "dataset $DS: $st"; DATASETS="\"$DS\""
          fi
          if [ "$WHAT" = v11 ]; then   # + the Qwen4 distillation G0 run (experiments/distil-q4/g0), which runs after our lane
-           for f in g0_entry.sh fidelity.py g0_report.py fake_server.py; do
-             [ -f ../../distil-q4/g0/$f ] || { echo "FAILED: experiments/distil-q4/g0/$f missing"; exit 2; }
+           [ -f ../../distil-q4/g0/g0_entry.sh ] || { echo "FAILED: experiments/distil-q4/g0/g0_entry.sh missing"; exit 2; }
+           for f in $(cd ../../distil-q4/g0 && git ls-files | grep -vE '^(pack\.py|run_kaggle\.sh|README\.md|\.gitignore)$'); do
              EXTRA_FILES="$EXTRA_FILES distil-q4/g0/$f=../../distil-q4/g0/$f"; done
          fi
          ENTRY=kaggle/v5/bundle_v5.sh; [ "$WHAT" = v8 ] || ENTRY=kaggle/v5/plan_$WHAT.sh   # bundle_v5.sh defaults to PLAN v8

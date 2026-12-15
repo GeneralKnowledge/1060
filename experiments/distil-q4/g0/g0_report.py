@@ -24,6 +24,39 @@ def pct(x):
     return "-" if x is None else f"{100 * x:.1f}"
 
 
+def paired(d, a, b, reps=2000):
+    """Per-task and macro paired difference a - b over items both arms answered (sample 0), bootstrap 95% CI."""
+    import random
+    fa, fb = d / f"graded_{a}.jsonl", d / f"graded_{b}.jsonl"
+    if not (fa.exists() and fb.exists()):
+        return None
+    ra = {(r["task"], r["id"]): float(r["ok"]) for r in map(json.loads, open(fa)) if r["sample"] == 0}
+    rb = {(r["task"], r["id"]): float(r["ok"]) for r in map(json.loads, open(fb)) if r["sample"] == 0}
+    res = {}
+    for t in sorted({k[0] for k in ra} | {"macro"}):
+        keys = [k for k in ra if k in rb and (t == "macro" or k[0] == t)]
+        if not keys:
+            continue
+        if t == "macro":   # mean of per-task means, as summary.json's macro_acc
+            tl = sorted({k[0] for k in keys})
+            per = {x: [ra[k] - rb[k] for k in keys if k[0] == x] for x in tl}
+            m = sum(sum(v) / len(v) for v in per.values()) / len(per)
+            rng, bs = random.Random(0), []
+            for _ in range(reps):
+                bs.append(sum(sum(rng.choice(v) for _ in v) / len(v) for v in per.values()) / len(per))
+        else:
+            dd = [ra[k] - rb[k] for k in keys]
+            m = sum(dd) / len(dd)
+            rng, bs = random.Random(0), []
+            for _ in range(reps):
+                bs.append(sum(rng.choice(dd) for _ in dd) / len(dd))
+        bs.sort()
+        g = sum(ra[k] > rb[k] for k in keys if t == "macro" or k[0] == t)
+        l_ = sum(ra[k] < rb[k] for k in keys if t == "macro" or k[0] == t)
+        res[t] = (m, bs[int(0.025 * reps)], bs[int(0.975 * reps)], g, l_)
+    return res
+
+
 def main():
     w = Path(sys.argv[1])
     core, think = load(w / "core" / "summary.json"), load(w / "think" / "summary.json")
@@ -32,9 +65,10 @@ def main():
     if not core:
         print("No graded arms: see run.log, lane0.log, lane1.log.")
         return
-    arms = [a for a in ("T-iq2", "T-q4", "K4", "K9", "F4") if a in core]
+    arms = [a for a in ("T-iq2", "T-q4", "C1-noPLE", "K4", "K9", "F4") if a in core]
     tasks = list(next(iter(core.values()))["tasks"])
     print("Accuracy %, greedy, thinking off. T = Qwen4-35B-A3B (iq2 = UD-IQ2_XXS one T4, q4 = UD-Q4_K_XL two T4s), "
+          "C1-noPLE = T-iq2 with the n-gram table zeroed (PLE removed), "
           "K4/K9 = Ternary-Bonsai-2-4B/9B Q2_0 (PrismML fork), F4 = Qwen3.5-4B Q8_0.\n")
     print("| task | " + " | ".join(arms) + " |")
     print("|---|" + "---|" * len(arms))
@@ -66,6 +100,15 @@ def main():
                   f"{', '.join(f'{100 * x:+.1f}' for x in lo) or 'n/a'} must all be > 0)")
             if "K9" in core:
                 print(f"Headroom over the 9B shape (K9): {100 * (s['macro_acc'] - core['K9']['macro_acc']):+.1f} pts")
+    c1 = paired(w / "core", "C1-noPLE", "T-iq2")
+    if c1:
+        print("\n## C1: Qwen4 without PLE vs with (paired, same items, 2-bit)\n")
+        for t, (m, lo, hi, g, l_) in c1.items():
+            print(f"- {t}: {100 * m:+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}] (+{g}/-{l_})")
+    ex = w / "experts" / "EXPERTS.md"
+    if ex.exists():
+        print("\n## Expert routing (C2 groundwork; teacher DEV replies, 2-bit)\n")
+        print(ex.read_text())
     if think:
         print("\n## Thinking on (gsm8k, math500, mbppplus core; 4x token caps)\n")
         ta = list(think)

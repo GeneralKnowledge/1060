@@ -11,7 +11,8 @@
 #                                                                  # bigger budget (greedy: same prefix, continued)
 #
 # Arms: K0 = original GGUF; K3 = refusal-study K3 (rebuilt from its patch if missing); a suffix -think turns
-# thinking on (max_tokens x4). Env: MODEL, K3 (path), TIER core|full, AGENTS (8), AGENT_CTX (4096; 8192 for
+# thinking on (max_tokens x4); a suffix -sys adds the system helpers (Python tool, code repair loop; system.py),
+# e.g. K0-sys or K0-think-sys. TIER=dev runs the dev pool (for tuning and gap finding). Env: MODEL, K3 (path), TIER core|full, AGENTS (8), AGENT_CTX (4096; 8192 for
 # -think arms), CACHE (~/capability-cache), PRIVATE (resume a run's replies), RUN (resume a run dir), FORCE=1.
 # Replies stay in ~/capability-private/<run>; the repo gets per-item pass/fail and the summary (runs/<run>/).
 set -uo pipefail
@@ -75,9 +76,11 @@ stop() {
 trap 'stop; kill $SMI 2>/dev/null' EXIT
 FAILS=0
 for arm in $ARMS; do
-  base="${arm%-think}"; think=; [ "$base" != "$arm" ] && think=--think
+  base="$arm"; sys=; think=
+  [ "${base%-sys}" != "$base" ] && { sys=--system; base="${base%-sys}"; }     # -sys: Python tool + code repair loop
+  [ "${base%-think}" != "$base" ] && { think=--think; base="${base%-think}"; }
   case $base in K0) M="$MODEL" ;; K3) M="$K3" ;; *) echo "unknown arm $arm"; FAILS=$((FAILS + 1)); continue ;; esac
-  ctx="${AGENT_CTX:-$([ -n "$think" ] && echo 8192 || echo 4096)}"
+  ctx="${AGENT_CTX:-$([ -n "$think$sys" ] && echo 8192 || echo 4096)}"
   log="$PRIV/server_$arm.log"
   echo "##### arm $arm: $(basename "$M"), $AGENTS agents x $ctx, think ${think:-off}  $(date -u +%H:%M:%S)"
   python3 "$BON/serve.py" --model "$M" --agents "$AGENTS" --agent-ctx "$ctx" --port "$PORT" > "$log" 2>&1 & SP=$!
@@ -85,7 +88,7 @@ for arm in $ARMS; do
   for i in $(seq 1 600); do curl -sf "$URL/health" >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
   [ -z "$ok" ] && { echo "arm $arm: server did not start"; tail -20 "$log"; FAILS=$((FAILS + 1)); stop; continue; }
   "$PY" "$HERE/eval_capability.py" run --url "$URL" --arm "$arm" --items "$CACHE/items" --tier "$TIER" \
-    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} --private "$PRIV" --out "$OUT" --np "$AGENTS" $think \
+    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys \
     ${ONLY_TRUNCATED:+--only-truncated} --budget-mult "${BUDGET_MULT:-1}" --max-cap "${MAX_CAP:-$([ -n "${ONLY_TRUNCATED:-}" ] && echo $((ctx - 2304)) || echo 0)}" \
     --note "serve.py --agents $AGENTS --agent-ctx $ctx" || FAILS=$((FAILS + 1))
   grep -E "Traceback|DIE|admission" "$log" | tail -3

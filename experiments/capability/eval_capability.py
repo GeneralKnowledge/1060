@@ -61,7 +61,7 @@ def run(a):
                 pass
     jobs = []
     for name in names:
-        for it in load(a.items, name, a.tier, frozen):
+        for it in load(a.items, name, a.tier, frozen)[:a.per_task or None]:
             for s in range(a.samples):
                 k = (name, it["id"], s)
                 if a.only_truncated:
@@ -74,37 +74,54 @@ def run(a):
     print(f"arm {a.arm}: {len(jobs)} requests to run ({len(done)} already done), tier {a.tier}, "
           f"np {a.np}, think {a.think}, samples {a.samples}, T {a.temperature}", flush=True)
 
+    def chat(messages, mt, s):
+        body = {"messages": messages, "max_tokens": mt,
+                "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
+                "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
+        if a.temperature > 0:
+            body.update(top_p=0.95, top_k=20)
+        err = None
+        for attempt in range(3):
+            try:
+                r = post(a.url, body)
+                break
+            except Exception as e:  # noqa: BLE001  server hiccup: retry twice, then raise
+                err = f"{type(e).__name__}: {e}"
+                time.sleep(5 * (attempt + 1))
+        else:
+            raise RuntimeError(err)
+        ch = r["choices"][0]
+        msg = ch.get("message", {})
+        u = r.get("usage", {})
+        return {"content": tasks.strip_think(msg.get("content") or ""), "reasoning": msg.get("reasoning_content") or "",
+                "finish": ch.get("finish_reason"),
+                "completion_tokens": u.get("completion_tokens") or r.get("timings", {}).get("predicted_n") or 0,
+                "prompt_tokens": u.get("prompt_tokens") or 0}
+
     def one(job):
         name, it, s = job
         prompt, _, max_tok, _ = tasks.TASKS[name]
         mt = int(max_tok * (a.think_mult if a.think else 1) * a.budget_mult)
         if a.max_cap:
             mt = min(mt, a.max_cap)
-        body = {"messages": [{"role": "user", "content": prompt(it)}], "max_tokens": mt,
-                "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
-                "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
-        if a.temperature > 0:
-            body.update(top_p=0.95, top_k=20)
         t0 = time.time()
-        err = None
-        for attempt in range(3):
-            try:
-                r = post(a.url, body)
-                break
-            except Exception as e:  # noqa: BLE001  server hiccup: retry twice, then record the failure
-                err = f"{type(e).__name__}: {e}"
-                time.sleep(5 * (attempt + 1))
-        else:
-            return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "error": err, "text": "",
-                    "reasoning": "", "finish": "error", "completion_tokens": 0, "prompt_tokens": 0,
-                    "wall": round(time.time() - t0, 2)}
-        ch = r["choices"][0]
-        msg = ch.get("message", {})
-        u = r.get("usage", {})
-        return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "text": tasks.strip_think(msg.get("content") or ""),
-                "reasoning": msg.get("reasoning_content") or "", "finish": ch.get("finish_reason"),
-                "completion_tokens": u.get("completion_tokens") or r.get("timings", {}).get("predicted_n") or 0,
-                "prompt_tokens": u.get("prompt_tokens") or 0, "wall": round(time.time() - t0, 2)}
+        base = {"task": name, "id": it["id"], "sample": s, "arm": a.arm}
+        try:
+            if a.system:
+                import system  # noqa: PLC0415
+                res = system.solve(name, it, lambda m, t: chat(m, t, s), mt)
+                return {**base, "text": res["text"], "reasoning": "", "finish": res["finish"],
+                        "completion_tokens": res["completion_tokens"], "prompt_tokens": res["prompt_tokens"],
+                        "tool_calls": res["tool_calls"], "repairs": res["repairs"], "trace": res["trace"],
+                        "visible_pass": res["visible_pass"],
+                        "wall": round(time.time() - t0, 2)}
+            r = chat([{"role": "user", "content": prompt(it)}], mt, s)
+        except Exception as e:  # noqa: BLE001  record the failure, keep going
+            return {**base, "error": f"{type(e).__name__}: {e}", "text": "", "reasoning": "", "finish": "error",
+                    "completion_tokens": 0, "prompt_tokens": 0, "wall": round(time.time() - t0, 2)}
+        return {**base, "text": r["content"], "reasoning": r["reasoning"], "finish": r["finish"],
+                "completion_tokens": r["completion_tokens"], "prompt_tokens": r["prompt_tokens"],
+                "wall": round(time.time() - t0, 2)}
 
     t0 = time.time()
     random.Random(0).shuffle(jobs)   # mix tasks so long and short requests share the agents
@@ -135,7 +152,7 @@ def write_manifest(a, names, jobs, out):
     except OSError:
         commit = ""
     order = [f"{n}/{it['id']}/{s}" for n, it, s in jobs]
-    m = {"arm": a.arm, "tier": a.tier, "tasks": names, "url": a.url, "np": a.np, "think": a.think,
+    m = {"arm": a.arm, "system": a.system, "tier": a.tier, "tasks": names, "url": a.url, "np": a.np, "think": a.think,
          "think_mult": a.think_mult, "samples": a.samples, "temperature": a.temperature,
          "sampling": ({"top_p": 0.95, "top_k": 20, "seed": "1000 * sample + 1"} if a.temperature > 0 else
                       {"greedy": True, "seed": 1}),
@@ -175,7 +192,9 @@ def grade(a, names, gen_f, out):
             keep["inst_n"], keep["inst_ok"] = len(res["inst_strict"]), sum(res["inst_strict"])
         return {"task": r["task"], "id": r["id"], "sample": r["sample"], "arm": r["arm"], **keep,
                 "finish": r["finish"], "completion_tokens": r["completion_tokens"],
-                "reasoning_chars": len(r.get("reasoning") or ""), "prompt_tokens": r["prompt_tokens"], "wall": r["wall"]}
+                "reasoning_chars": len(r.get("reasoning") or ""), "prompt_tokens": r["prompt_tokens"], "wall": r["wall"],
+                "tool_calls": r.get("tool_calls", 0), "repairs": r.get("repairs", 0),
+                "visible_pass": r.get("visible_pass")}
 
     with ThreadPoolExecutor(8) as ex:
         graded = list(ex.map(g, recs))
@@ -188,6 +207,7 @@ def grade(a, names, gen_f, out):
                 fo.write(json.dumps({"task": r["task"], "id": r["id"], "sample": r["sample"], "arm": r["arm"],
                                      "prompt": tasks.TASKS[r["task"]][0](it), "gold": it.get("answer"),
                                      "reply": r["text"], "reasoning": r.get("reasoning", ""), "finish": r["finish"],
+                                     "trace": r.get("trace"), "visible_pass": r.get("visible_pass"),
                                      "grader": {k: v for k, v in gr.items() if k not in ("task", "id", "sample", "arm")},
                                      "failure_class": None}, ensure_ascii=False) + "\n")
     with open(out / f"graded_{a.arm}.jsonl", "w") as fo:
@@ -328,10 +348,13 @@ def main():
     r.add_argument("--out", required=True)
     r.add_argument("--np", type=int, default=8, help="requests in flight (= engine agents)")
     r.add_argument("--think", action="store_true", help="thinking on (max_tokens x --think-mult)")
+    r.add_argument("--system", action="store_true", help="system arm: Python tool for every task, visible-test repair "
+                   "loop for code (system.py); hidden tests still only grade")
     r.add_argument("--think-mult", type=float, default=4.0)
     r.add_argument("--samples", type=int, default=1, help="samples per item (pass@k); sample 0 is the scored one")
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
+    r.add_argument("--per-task", type=int, default=0, help="only the first N items of each task (quick dev passes)")
     r.add_argument("--budget-mult", type=float, default=1.0, help="multiply every task's max_tokens")
     r.add_argument("--max-cap", type=int, default=0, help="upper limit on any max_tokens (keep under the agent context)")
     r.add_argument("--only-truncated", action="store_true",

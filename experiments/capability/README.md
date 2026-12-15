@@ -37,6 +37,11 @@ unparsed replies. Each arm writes `manifest_<arm>.json` (settings, seeds, max_to
 commit) and, privately, `order_<arm>.txt` and `failures_<arm>.jsonl`: every wrong answer with prompt, reply, gold
 and grader result, plus an empty `failure_class` for the failure profile (classes are built on dev only). Replies stay in `~/capability-private/<run>`; `runs/<run>/` gets ids, pass/fail and counts.
 
+**System arm (`-sys`, `system.py`).** Bonsai never works alone: every task gets a sandboxed Python tool (calculate,
+count, brute-force, check), and code gets a syntax check plus the one visible example test with errors fed back for up
+to 3 repairs. The hidden graders never feed back. `failure_scan.py` tags what still fails (tool unused, tool error left
+unfixed, passed the example but failed hidden tests) so each gap can get a bridge: code or guidance, built on dev.
+
 Files: `build_bench.py` (sources, splits, freeze/verify), `tasks.py` (prompts and graders), `eval_capability.py`
 (run, grade, summarize), `selftest.py` (gold replies pass, junk fails, MATH equivalence cases),
 `run_capability.sh` (laptop bundle).

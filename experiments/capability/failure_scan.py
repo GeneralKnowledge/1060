@@ -52,6 +52,19 @@ def looping(text):
     return tail.count(probe) >= 4
 
 
+def system_tag(r):
+    """Extra tag for system-arm replies (they carry a trace of tool calls and repairs)."""
+    tr = r.get("trace") or []
+    if r["task"] == "mbppplus":
+        return "passed_example_failed_hidden" if r.get("visible_pass") else "example_still_failing"
+    tools = [x for x in tr if x["role"] == "tool"]
+    if not tools:
+        return "no_tool_use"
+    if any("raised an error" in x["content"] or "timed out" in x["content"] for x in tools[-1:]):
+        return "tool_error_unfixed"
+    return "used_tool"
+
+
 def tag(r):
     text = (r.get("reasoning") or "") + "\n" + (r.get("reply") or "")
     if r["finish"] == "length":
@@ -74,7 +87,10 @@ def main():
         for line in open(f):
             r = json.loads(line)
             if r["sample"] == 0:
-                c[(r["task"], tag(r))] += 1
+                t = tag(r)
+                if r.get("trace"):
+                    t += "/" + system_tag(r)
+                c[(r["task"], t)] += 1
         print(f"\n## {arm}: {sum(c.values())} wrong answers by first-pass tag")
         tasks = list(dict.fromkeys(t for t, _ in c))
         for t in tasks:

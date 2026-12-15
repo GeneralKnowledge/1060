@@ -224,15 +224,13 @@ def _limits_for(nproc):
     return f
 
 
-def run_python(code, timeout=30, python=None):
+def exec_python(code, timeout=30, python=None):
     """Runs untrusted model code: own temp dir, -I, rlimits, no stdin; under bubblewrap (no network, read-only
-    system, no home) when bwrap is installed. Returns (passed, reason)."""
-    import secrets
+    system, no home) when bwrap is installed. Returns (returncode or None on timeout, stdout, stderr)."""
     python = python or sys.executable
     with tempfile.TemporaryDirectory() as d:
-        mark = "__TESTS_DONE_" + secrets.token_hex(16) + "__"
         f = Path(d) / "t.py"
-        f.write_text(code + f"\nprint({mark!r})\n")
+        f.write_text(code)
         cmd = [python, "-I", str(f)]
         bwrap = os.environ.get("CAP_BWRAP", "auto")
         if bwrap != "0" and subprocess.run(["sh", "-c", "command -v bwrap"], capture_output=True).returncode == 0:
@@ -244,12 +242,21 @@ def run_python(code, timeout=30, python=None):
             p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
                                preexec_fn=_limits_for(_user_threads() + 64))
         except subprocess.TimeoutExpired:
-            return False, "timeout"
-        out = p.stdout.decode(errors="replace")
-        if p.returncode == 0 and out.rstrip().endswith(mark):
-            return True, "pass"
-        err = p.stderr.decode(errors="replace").strip().splitlines()
-        return False, (err[-1][:120] if err else f"exit {p.returncode}")
+            return None, "", f"timed out after {timeout} s"
+        return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
+
+
+def run_python(code, timeout=30, python=None):
+    """Returns (passed, reason): passed = exit 0 and the random end marker printed (so exit() early can't pass)."""
+    import secrets
+    mark = "__TESTS_DONE_" + secrets.token_hex(16) + "__"
+    rc, out, err = exec_python(code + f"\nprint({mark!r})\n", timeout, python)
+    if rc is None:
+        return False, "timeout"
+    if rc == 0 and out.rstrip().endswith(mark):
+        return True, "pass"
+    err = err.strip().splitlines()
+    return False, (err[-1][:120] if err else f"exit {rc}")
 
 
 def mbpp_grade(it, text):

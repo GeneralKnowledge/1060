@@ -90,7 +90,7 @@ NOT_TUNED = {
     "BONSAI_SERVE_TRACE": "debug", "BONSAI_DUMP": "debug", "BONSAI_PROFILE": "debug", "BONSAI_PF_PROFILE": "debug",
     "BONSAI_SKIP_LAYERS": "lossy (user rule)", "BONSAI_HEAD_VOCAB": "lossy (user rule)", "BONSAI_HEAD_TAIL0": "lossy (user rule)",
     "BONSAI_PF_SCALE": "lossy: per-64 prompt activation scales, default for Q2_0 by user decision (quality checked: TUNE_RESULTS run 12); 32 reverts",
-    "BONSAI_SV_SCALE": "lossy: per-64 decode mat-vec scales; agent-mode default for Q2_0 by user decision 2026-12-13 (lossy_eval bundle 3), single-stream opt-in; 32 reverts",
+    "BONSAI_SV_SCALE": "lossy: per-64 decode mat-vec scales, opt-in (fast profile); per-32 default again by user decision 2026-12-15",
     "BONSAI_UPSKIP_T": "lossy quality-only experiment (failed Tier 1, lossy_eval bundle 1)", "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
     "BONSAI_PF_SCALE_GEMM32": "experiment isolation only", "BONSAI_PASS_LOG": "debug (identity tests)",
     "BONSAI_ND_DEPTH0": "B1 depth-0 arm, opt-in until its A/B", "BONSAI_ND_D0_MIN": "B1 hysteresis", "BONSAI_ND_D0_MARGIN": "B1 hysteresis",

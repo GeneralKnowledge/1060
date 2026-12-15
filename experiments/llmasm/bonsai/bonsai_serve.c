@@ -1284,10 +1284,9 @@ int main(int argc, char **argv) {
     PTQ1_RS = opt_env("BONSAI_PTQ1_RS", 1);   // default since 2026-12-08 (laptop A/B mtp-20261208T210510Z: 9B MTP 80.9 -> 83.9 tok/s, exact per column); 0 = g8w4
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
         if (getenv("BONSAI_UPSKIP_T") && atof(getenv("BONSAI_UPSKIP_T")) > 0) DIE("BONSAI_UPSKIP_T: not in agent mode");
-        // LOSSY per-64 scales in the 1-4 agent mat-vec passes (prepc / gemvc): agent-mode DEFAULT for Q2_0 by user decision
-        // 2026-12-13 (thread "Find quality-preserving non-exact speedups", bundle 3: 4 agents 1.129x, GSM8K 41/50 + code 10/10 = per 32);
-        // BONSAI_SV_SCALE=32 reverts. PTQ1_0 has no per-64 mat-vecs (would round only), so it stays per 32.
-        SV_SCALE = opt_env("BONSAI_SV_SCALE", WT == PTQ1_TYPE ? 0 : 64); if (SV_SCALE == 32) SV_SCALE = 0;
+        // LOSSY per-64 scales in the 1-4 agent mat-vec passes (prepc / gemvc): OPT-IN (BONSAI_SV_SCALE=64, Workbench "fast" profile). Was the agent-mode default for Q2_0 from
+        // 2026-12-13 (bundle 3: 4 agents 1.129x, GSM8K 41/50 + code 10/10 = per 32) to 2026-12-15 (user: daily = exact). PTQ1_0 has no per-64 mat-vecs, so it stays per 32.
+        SV_SCALE = opt_env("BONSAI_SV_SCALE", 0); if (SV_SCALE == 32) SV_SCALE = 0;   // per-32 (EXACT) default again by user decision 2026-12-15 (Workbench: daily = exact); BONSAI_SV_SCALE=64 opts in
         if (SV_SCALE && SV_SCALE != 64) DIE("BONSAI_SV_SCALE=%d: 32 or (LOSSY) 64", SV_SCALE);
         if (SV_SCALE == 64) printf("[agents] LOSSY mat-vec pass activation scale per 64 (BONSAI_SV_SCALE=64)\n");
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");

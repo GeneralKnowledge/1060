@@ -65,10 +65,11 @@ def main():
     if not core:
         print("No graded arms: see run.log, lane0.log, lane1.log.")
         return
-    arms = [a for a in ("T-iq2", "T-q4", "C1-noPLE", "K4", "K9", "F4") if a in core]
+    arms = [a for a in ("T-iq2", "T-q4", "C1-noPLE", "C2-G192", "C2-CM128", "C2-CM96", "K4", "K9", "F4") if a in core]
     tasks = list(next(iter(core.values()))["tasks"])
     print("Accuracy %, greedy, thinking off. T = Qwen4-35B-A3B (iq2 = UD-IQ2_XXS one T4, q4 = UD-Q4_K_XL two T4s), "
           "C1-noPLE = T-iq2 with the n-gram table zeroed (PLE removed), "
+          "C2-x = T-iq2 with routed experts pruned (G192 general 192/256, CM128/CM96 maths+code keep lists), "
           "K4/K9 = Ternary-Bonsai-2-4B/9B Q2_0 (PrismML fork), F4 = Qwen3.5-4B Q8_0.\n")
     print("| task | " + " | ".join(arms) + " |")
     print("|---|" + "---|" * len(arms))
@@ -105,6 +106,12 @@ def main():
         print("\n## C1: Qwen4 without PLE vs with (paired, same items, 2-bit)\n")
         for t, (m, lo, hi, g, l_) in c1.items():
             print(f"- {t}: {100 * m:+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}] (+{g}/-{l_})")
+    for arm in ("C2-G192", "C2-CM128", "C2-CM96"):
+        c2 = paired(w / "core", arm, "T-iq2")
+        if c2:
+            print(f"\n## {arm}: pruned Qwen4 vs full (paired, same items, 2-bit)\n")
+            for t, (m, lo, hi, g, l_) in c2.items():
+                print(f"- {t}: {100 * m:+.1f} [{100 * lo:+.1f}, {100 * hi:+.1f}] (+{g}/-{l_})")
     ex = w / "experts" / "EXPERTS.md"
     if ex.exists():
         print("\n## Expert routing (C2 groundwork; teacher DEV replies, 2-bit)\n")

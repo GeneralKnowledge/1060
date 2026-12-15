@@ -20,7 +20,7 @@ done
 echo "kaggle user: $USER_"
 STAGE=$(mktemp -d)
 { echo "commit=$(git rev-parse HEAD)"; echo "dirty=$(git status --porcelain . | grep -v '^??' | wc -l)"; echo "packed_utc=$(date -u +%FT%TZ)"; } > "$STAGE/GIT_INFO"
-python3 pack.py "$STAGE/run.py" g0_entry.sh fidelity.py g0_report.py fake_server.py "GIT_INFO=$STAGE/GIT_INFO"
+python3 pack.py "$STAGE/run.py" g0_entry.sh fidelity.py g0_report.py fake_server.py make_calib.py expert_stats.py zero_engram.py c2_prune.py c2_keep_G192.json c2_keep_CM128.json c2_keep_CM96.json "GIT_INFO=$STAGE/GIT_INFO"
 SZ=$(stat -c %s "$STAGE/run.py"); echo "packed script: $SZ bytes"
 [ "$SZ" -lt 1000000 ] || { echo "FAILED: packed script over 1 MB"; exit 2; }
 cat > "$STAGE/kernel-metadata.json" <<J

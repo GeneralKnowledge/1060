@@ -1,6 +1,6 @@
 # Direct compression of Qwen4 without training (C0–C7)
 
-Status 2026-12-15. A separate track beside the distillation plan in `../PLAN.md`. **Nothing here
+Status 2026-12-15 (C1a + C1c done). A separate track beside the distillation plan in `../PLAN.md`. **Nothing here
 authorises training or paid GPU time.** Everything below ran on a cloud CPU from range reads of the
 public BF16 checkpoint; the activation parts ride on the G0 Kaggle run that is already queued.
 
@@ -65,6 +65,39 @@ activation-weighted measures (REAP's score, activation-aware SVD) can find redun
 cosines miss. Point 1–3 lower the priority of DERN and plain low-rank; they do not rule out
 activation-aware versions. C1b/C1c below measure that.
 
+
+## 2b. C1c result: activation statistics on real inputs (cloud CPU, 32.7K dev tokens)
+
+Run: CPU llama.cpp (ggml-org master 17cc846) + `c1c/moestat.cpp` (eval callback), Qwen4 UD-IQ2_XXS, DEV items only
+(`c1c/make_text.py`: GSM8K/MATH-500, MBPP+, MMLU-Pro STEM, MMLU-Pro knowledge + TriviaQA, with reference answers,
+teacher-forced), 6–10K tokens per domain, 21 tok/s on 4 cores, ~27 min. Full table: `c1c/out/C1C.md`; raw stats
+(incl. FFN-input second moments of 8 layers): project files `direct-compression/c1c_stats_iq2_32k.npz`.
+Activations come from the 2-bit model, so they carry its quantisation noise; numbers are for ranking and sizing.
+
+| measure (mean over 40 layers) | value | means |
+|---|---|---|
+| effective experts per layer (exp entropy of gate mass) | 132 of 256 | routing is spread wide |
+| experts holding 90% of gate mass, all domains pooled | 138 | – |
+| same, **union of the per-domain sets** | **182** | domains use different experts |
+| keep 64 picked on the other 3 domains: share of the held-out domain's routed contribution (gate x output norm) removed | **45–86%** per layer | a general 64-expert model would gut whole domains |
+| routed contribution removed when keeping 192 / 128 / 64 (frequency pick) | 2% / 12% / 32% | 25% pruning is cheap, 50% costs, 75% is heavy |
+| output cosine of experts chosen for the same token | 0.002–0.06 (p95 ≤ 0.24) | confirms C1a: merging co-active experts destroys them |
+| layers with the smallest update to the residual stream (input/output cosine) | 30 (0.989), 35, 34, 32, 19, 27 (~0.98) | layer-drop candidates for C4; layers 14 and 25 do the most (0.74, 0.78) |
+
+**Activation-aware low rank changes the C1a verdict.** Weighting the expert gate/up matrices by the real input
+second moment C (rank of W C^1/2, i.e. of the expected pre-activation energy):
+
+| layer | gate r90/95/99, aware (plain) | up r90/95/99, aware (plain) | one shared input basis per layer, r = 512 / 1024: aware energy (plain) |
+|---|---|---|---|
+| 3 | 192/287/433 (374/430/491) | 256/341/458 (378/433/492) | 0.89 / 0.96 (0.39 / 0.64) |
+| 20 | 225/318/449 (367/425/489) | 287/365/468 (372/428/490) | 0.85 / 0.93 (0.36 / 0.62) |
+| 30 | 203/302/442 (375/431/492) | 309/384/476 (380/434/492) | 0.86 / 0.93 (0.32 / 0.58) |
+
+The FFN inputs live in a ~900–1200-dimensional subspace of the 2048 (90% of input energy), so one shared
+input projection per layer of rank 1024 keeps 93–96% of what the gate projections compute, for all 256 experts
+at once. That halves gate and up (two thirds of every expert) before any pruning. 5% energy error is not free,
+so this needs an end-to-end eval, but it is the first real redundancy found in the experts.
+
 ## 3. Sizes: what a training-free result would be
 
 From the real Unsloth UD-IQ2_XXS header: routed experts 9.76 GB, everything else 2.1 GB (plus the
@@ -91,10 +124,10 @@ with no engine work; in our engine it needs MoE and hyper-connection support.
 | C0 baselines | Bonsai-2-4B (K0), Qwen4 IQ2 (T-iq2), frozen core | G0 Kaggle bundle (queued) | queued |
 | C1a weight redundancy | section 2 | cloud CPU, done | **done** |
 | C1b routing statistics | per-layer, per-domain routed-token counts + mean input energy per expert (llama-imatrix), effective experts, k50–k99, cross-domain top-32 overlap | G0 (distillation thread's `g0/`, dev items only) | queued |
-| C1c activation statistics | per expert: gate values and output norms (REAP score), output similarity on real inputs (DERN/diversity selection), per-layer input/output cosine (layer drop), FFN input covariance (activation-aware SVD) | cloud CPU: CPU llama.cpp build + eval-callback dump of Qwen4 IQ2 on ~32 dev prompts × 2K tokens (~1 h, free). Or the next Kaggle bundle | proposed, needs nothing paid |
+| C1c activation statistics | REAP scores, co-active output similarity, layer input/output cosine, FFN-input second moments | cloud CPU, `c1c/` (27 min, free) | **done** (section 2b) |
 | C1-noPLE | full core with the n-gram table zeroed (exact removal) | G0 | queued |
 | C2 expert pruning | frequency vs REAP vs diversity (D-optimal) vs DERN, at 192/128/64 kept, per-domain calibration | pruning = slicing expert tensors + router rows of the IQ2 GGUF (no requantisation), cloud CPU; eval = one Kaggle bundle (~3 configs x core) | after C1c |
-| C3 low-rank | activation-aware SVD on attention Q/K and DeltaNet z first (they have structure); experts only if C1c's covariance shows it | cloud CPU reconstruction error first; eval only if error is small | low priority (section 2) |
+| C3 low-rank | activation-aware shared input basis for expert gate/up (C1c: r=1024 keeps 93–96%); attention Q/K second | cloud CPU layer-output error with BF16 weights first; then eval | **promoted** (section 2b) |
 | C4 layers / width | drop the layers with the highest input/output cosine, 1–4 layers; no hidden-width cuts (every tensor and the 4 streams depend on 2048) | C1c + one eval | after C1c |
 | C5 dense reconstruction | concatenation of diversity-selected experts, training-free, measured once as the anchor for PR 48's A-lite | Kaggle eval | expected to fail without KD; kept to measure the gap |
 | C6 ternary | best C2–C4 candidate, PTQ1_0 grid with MSE-optimal group scales, dequantised back into a GGUF ("fake quant") so llama.cpp measures the ternary loss without engine work | cloud CPU + Kaggle eval | after C2 |
@@ -103,17 +136,19 @@ with no engine work; in our engine it needs MoE and hyper-connection support.
 Every step reports the loss it adds on its own (PLE removal, pruning, merging, ternary), on the
 frozen core, paired against the step before, exact/near-tie/genuine as usual.
 
-## 5. Changes to the priorities proposed on 2026-12-15
+## 5. Priorities after C1a + C1c
 
-- **REAP-style pruning first, DERN second.** DERN's recombination needs similar neuron segments
-  across experts, and Qwen4 has almost none (section 2). REAP is validated on the closest relative
-  (Qwen3-30B-A3B) at 25–50%.
-- **Low-rank last for experts.** Weight spectra are random-like; only an activation-aware check
-  could change that. Attention Q/K is the better low-rank target, but it is ~0.3B parameters of 35B.
-- **Dense conversion stays a distillation start, not a training-free result.** The one paper that
-  does it reports only post-KD numbers.
-- Calibration mix matters (REAP, REAM): use the G0 dev groups (maths/code/stem/knowledge) and
-  report per domain, so pruning can't quietly trade knowledge for code.
+1. **Expert pruning, moderate (C2): keep 192, then test 128.** Experts are domain-specialised (union 182 per layer),
+   so a general model can't drop to 64. Compare frequency, REAP and diversity picks, with calibration on all four
+   domains and per-domain scores. A 64-expert model is only realistic as a **domain-specialised** derivative
+   (e.g. code + maths), which is a product choice for the user.
+2. **Activation-aware shared input basis (C3, promoted).** One rank-1024 input basis per layer for gate/up holds
+   93–96% of the pre-activation energy. Next: measure the per-layer output error of the factored FFN on held-out
+   tokens (cloud CPU, BF16 weights), then an end-to-end eval. Stacks with pruning.
+3. **Layer drop (C4):** try 30, then 30+35, 30+35+34+32 one at a time on the core set.
+4. **Merging (DERN, REAM, MoE→dense concatenation) last.** Neurons don't match across experts (C1a) and co-active
+   experts give orthogonal outputs (C1c). Dense conversion stays a distillation start (PR 48), not a training-free result.
+5. Ternary (C6) only on the winning candidate, measured as its own loss.
 
 ## Sources
 

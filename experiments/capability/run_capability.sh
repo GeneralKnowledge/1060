@@ -7,6 +7,8 @@
 #   experiments/capability/run_capability.sh                     # core tier, arms K0 K3 K0-think
 #   ARMS="K0 K0-think" TIER=core experiments/capability/run_capability.sh
 #   LIMIT_TASKS=gsm8k,math500 ARMS=K0 ...                        # a subset of tasks
+#   RUN=<run> ONLY_TRUNCATED=1 BUDGET_MULT=4 ...                   # rerun only replies that hit max_tokens, with a
+#                                                                  # bigger budget (greedy: same prefix, continued)
 #
 # Arms: K0 = original GGUF; K3 = refusal-study K3 (rebuilt from its patch if missing); a suffix -think turns
 # thinking on (max_tokens x4). Env: MODEL, K3 (path), TIER core|full, AGENTS (8), AGENT_CTX (4096; 8192 for
@@ -84,6 +86,7 @@ for arm in $ARMS; do
   [ -z "$ok" ] && { echo "arm $arm: server did not start"; tail -20 "$log"; FAILS=$((FAILS + 1)); stop; continue; }
   "$PY" "$HERE/eval_capability.py" run --url "$URL" --arm "$arm" --items "$CACHE/items" --tier "$TIER" \
     ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} --private "$PRIV" --out "$OUT" --np "$AGENTS" $think \
+    ${ONLY_TRUNCATED:+--only-truncated} --budget-mult "${BUDGET_MULT:-1}" --max-cap "${MAX_CAP:-$([ -n "${ONLY_TRUNCATED:-}" ] && echo $((ctx - 2304)) || echo 0)}" \
     --note "serve.py --agents $AGENTS --agent-ctx $ctx" || FAILS=$((FAILS + 1))
   grep -E "Traceback|DIE|admission" "$log" | tail -3
   stop

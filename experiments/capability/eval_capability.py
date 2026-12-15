@@ -50,19 +50,26 @@ def run(a):
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     gen_f = priv / f"gen_{a.arm}.jsonl"
-    done = set()
+    done, last = set(), {}
     if gen_f.exists():
         for line in open(gen_f):
             try:
                 r = json.loads(line)
                 done.add((r["task"], r["id"], r["sample"]))
+                last[(r["task"], r["id"], r["sample"])] = r
             except Exception:  # noqa: BLE001  a torn last line from an interrupted run
                 pass
     jobs = []
     for name in names:
         for it in load(a.items, name, a.tier, frozen):
             for s in range(a.samples):
-                if (name, it["id"], s) not in done:
+                k = (name, it["id"], s)
+                if a.only_truncated:
+                    # greedy decoding: a longer budget reproduces the same prefix and continues it, so rerunning only
+                    # the items that hit max_tokens equals a full run at the larger budget; the newest record wins
+                    if k in last and last[k]["finish"] == "length":
+                        jobs.append((name, it, s))
+                elif k not in done:
                     jobs.append((name, it, s))
     print(f"arm {a.arm}: {len(jobs)} requests to run ({len(done)} already done), tier {a.tier}, "
           f"np {a.np}, think {a.think}, samples {a.samples}, T {a.temperature}", flush=True)
@@ -70,7 +77,9 @@ def run(a):
     def one(job):
         name, it, s = job
         prompt, _, max_tok, _ = tasks.TASKS[name]
-        mt = int(max_tok * (a.think_mult if a.think else 1))
+        mt = int(max_tok * (a.think_mult if a.think else 1) * a.budget_mult)
+        if a.max_cap:
+            mt = min(mt, a.max_cap)
         body = {"messages": [{"role": "user", "content": prompt(it)}], "max_tokens": mt,
                 "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
                 "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
@@ -130,20 +139,32 @@ def write_manifest(a, names, jobs, out):
          "think_mult": a.think_mult, "samples": a.samples, "temperature": a.temperature,
          "sampling": ({"top_p": 0.95, "top_k": 20, "seed": "1000 * sample + 1"} if a.temperature > 0 else
                       {"greedy": True, "seed": 1}),
-         "max_tokens": {n: int(tasks.TASKS[n][2] * (a.think_mult if a.think else 1)) for n in names},
+         "max_tokens": {n: min(int(tasks.TASKS[n][2] * (a.think_mult if a.think else 1) * a.budget_mult), a.max_cap or 10 ** 9)
+                       for n in names},
+         "budget_mult": a.budget_mult, "only_truncated": a.only_truncated, "max_cap": a.max_cap,
          "system_prompt": None, "job_shuffle_seed": 0,
          "request_order_sha256": hashlib.sha256("\n".join(order).encode()).hexdigest(), "n_requests": len(order),
          "frozen_sha256": hashlib.sha256((HERE / "frozen_v1.json").read_bytes()).hexdigest(),
          "grader": tasks.GRADER_VERSION, "lab_commit": commit, "note": a.note,
          "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    out.joinpath(f"manifest_{a.arm}.json").write_text(json.dumps(m, indent=1))
+    mf = out / f"manifest_{a.arm}.json"
+    if a.only_truncated and mf.exists():   # keep the first pass's manifest and add this pass to it
+        prev = json.loads(mf.read_text())
+        prev.setdefault("budget_passes", []).append(m)
+        m = prev
+    mf.write_text(json.dumps(m, indent=1))
     Path(a.private).expanduser().joinpath(f"order_{a.arm}.txt").write_text("\n".join(order) + "\n")
 
 
 def grade(a, names, gen_f, out):
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen)}
-    recs = [json.loads(line) for line in open(gen_f) if line.strip()]
+    newest = {}
+    for line in open(gen_f):
+        if line.strip():
+            r = json.loads(line)
+            newest[(r["task"], r["id"], r["sample"])] = r   # a budget rerun replaces the truncated record
+    recs = list(newest.values())
     recs = [r for r in recs if (r["task"], r["id"]) in items]
 
     def g(r):
@@ -311,6 +332,10 @@ def main():
     r.add_argument("--samples", type=int, default=1, help="samples per item (pass@k); sample 0 is the scored one")
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
+    r.add_argument("--budget-mult", type=float, default=1.0, help="multiply every task's max_tokens")
+    r.add_argument("--max-cap", type=int, default=0, help="upper limit on any max_tokens (keep under the agent context)")
+    r.add_argument("--only-truncated", action="store_true",
+                   help="rerun only items whose newest reply hit max_tokens (use with --budget-mult)")
     s = sub.add_parser("summarize")
     s.add_argument("--out", required=True)
     s.add_argument("--ref", default="K0")

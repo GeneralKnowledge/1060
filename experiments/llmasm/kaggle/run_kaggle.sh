@@ -4,6 +4,7 @@
 #   ./run_kaggle.sh turing           # step K2: launch raw sm_75 kernels (smoke + ntid/nctaid discovery)
 #   ./run_kaggle.sh bundle           # Qwen3 checks + Bonsai-9B (and MTP) vs llama.cpp on the T4, one queued run (~2 h on the GPU: Qwen3, Bonsai-9B, MTP, server, T4 tuning, Bonsai-27B)
 #   ./run_kaggle.sh v6               # bundle v6: Turing tensor-core prefill GEMM (bit-identity, TTFT A/B, server vs llama-server) + v5 reruns (~2.5 h)
+#   ./run_kaggle.sh v11              # CCI gate (STA + variable-width tiles, split classes) on GPU 0, then G0 (Qwen4 distillation) on both T4s, ~9-10 h
 #   ./run_kaggle.sh v8               # port check v8: today's engine ideas on Turing (both T4s, ~5-6 h); RESUME=out/llmasm-v8 reruns only what did not pass; ONLY='^(a|b)$' names experiments
 #   ./run_kaggle.sh v5               # research bundle v5: two lanes, per-experiment status, manifest, REPORT.md (~4 h on the GPU)
 #   ./run_kaggle.sh qwen3            # step K3: Qwen3-0.6B decode vs llama.cpp on the T4 (needs internet: phone-verified account)
@@ -38,14 +39,14 @@ case "$WHAT" in
          # the whole experiments/llmasm tree (tracked sources, minus sm_61 binaries and bulky data), paths kept
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
          python3 pack.py "$STAGE/run.py" kaggle/bundle_entry.sh $FILES ;;
-  v5|v6|v7|v8) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
+  v5|v6|v7|v8|v11) NET=true; WAIT_MIN=${WAIT_MIN_BUNDLE:-720}
          # research bundle v5 (kaggle/v5/bundle_v5.sh): same tree as "bundle", plus GIT_INFO for the manifest
          { echo "commit=$(git rev-parse HEAD)"; echo "branch=$(git rev-parse --abbrev-ref HEAD)"
            echo "dirty=$(cd .. && git status --porcelain pascal bonsai kaggle | grep -v '^??' | wc -l)"
            echo "packed_utc=$(date -u +%FT%TZ)"; echo "cubin_commit=$(git log -1 --format=%h -- bonsai_kernels_sm75.cubin)"; } > "$STAGE/GIT_INFO"
          FILES=$(cd .. && git ls-files pascal bonsai kaggle | grep -vE '\.(ptx|gguf)$|^bonsai/tweaks_data/|^(pascal|bonsai)/.*\.cubin$' | sed 's#.*#&=../&#')
          EXTRA_FILES=""
-         if [ "$WHAT" = v8 ]; then
+         if [ "$WHAT" = v8 ] || [ "$WHAT" = v11 ]; then
            # before anything goes to Kaggle: the Turing runtime's loader must accept the sm_75 cubins (CPU only)
            gcc -O1 -Wall -Wno-unused-function -DRUNTIME='"nvt.h"' -I. -o "$STAGE/load_check" load_check.c -lm \
              && "$STAGE/load_check" bonsai_kernels_sm75.cubin qwen3_kernels_sm75.cubin test_kernels_sm75.cubin | tail -4 \
@@ -72,6 +73,11 @@ case "$WHAT" in
            echo "$SUM" > ~/.kaggle/llmasm-kvq-corpus.sum 2>/dev/null || true
            for i in $(seq 1 60); do st=$(kaggle datasets status "$DS" 2>&1 | tail -1); case "$st" in *ready*) break;; esac; sleep 10; done
            echo "dataset $DS: $st"; DATASETS="\"$DS\""
+         fi
+         if [ "$WHAT" = v11 ]; then   # + the Qwen4 distillation G0 run (experiments/distil-q4/g0), which runs after our lane
+           for f in g0_entry.sh fidelity.py g0_report.py fake_server.py; do
+             [ -f ../../distil-q4/g0/$f ] || { echo "FAILED: experiments/distil-q4/g0/$f missing"; exit 2; }
+             EXTRA_FILES="$EXTRA_FILES distil-q4/g0/$f=../../distil-q4/g0/$f"; done
          fi
          ENTRY=kaggle/v5/bundle_v5.sh; [ "$WHAT" = v8 ] || ENTRY=kaggle/v5/plan_$WHAT.sh   # bundle_v5.sh defaults to PLAN v8
          python3 pack.py "$STAGE/run.py" $ENTRY $FILES $EXTRA_FILES "kaggle/v5/GIT_INFO=$STAGE/GIT_INFO" ;;
@@ -110,7 +116,7 @@ fi
 OUT=out/$SLUG; rm -rf "$OUT"; mkdir -p "$OUT"
 if ! kaggle kernels output "$USER_/$SLUG" -p "$OUT"; then echo "FAILED: could not download the run's output"; exit 4; fi
 echo "=== run $done_; output in $PWD/$OUT"; ls "$OUT"
-LOG="$OUT/$WHAT.log"; case "$WHAT" in v5|v6|v7|v8) LOG="$OUT/v5/REPORT.md";; esac
+LOG="$OUT/$WHAT.log"; case "$WHAT" in v5|v6|v7|v8|v11) LOG="$OUT/v5/REPORT.md";; esac
 if [ ! -s "$LOG" ]; then
   echo "FAILED: $LOG missing or empty; Kaggle's own log follows if present"
   { cat "$OUT"/*.log 2>/dev/null | tail -120; } || true

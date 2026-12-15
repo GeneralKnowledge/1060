@@ -37,7 +37,7 @@ export CUDA_DEVICE_ORDER=PCI_BUS_ID FORCE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREA
 W=/tmp/k3; [ -n "$DRY" ] && W=$(mktemp -d); M=$W/models; mkdir -p $M
 START=$(date +%s)
 [ -z "$ONLY" ] && [ -s kaggle/v5/ONLY ] && ONLY=$(cat kaggle/v5/ONLY) && echo "resume run: ONLY=$ONLY"
-export PLAN=${PLAN:-v8}   # v8 (default): port check of today's engine ideas on Turing; v7: wide passes + 16 GB autotune + 128K; v6: tensor-core prefill; v5: the full validation plan
+export PLAN=${PLAN:-v8}   # v11: CCI gate (STA + variable-width tiles) + split classes, then the Qwen4 distillation G0 run on both T4s; v8 (default): port check of today's engine ideas on Turing; v7: wide passes + 16 GB autotune + 128K; v6: tensor-core prefill; v5: the full validation plan
 stamp() { echo "[$(( $(date +%s) - START )) s] $*"; }
 echo "== Kaggle bundle v5 $(date -u +%FT%TZ) root $ROOT results $RES${DRY:+ (DRY RUN)}"
 cat kaggle/v5/GIT_INFO 2>/dev/null
@@ -46,7 +46,7 @@ df -h /tmp | tail -1; free -g | head -2; nproc
 
 # --- v8: the sm_75 cubins are built here from the shipped sources (NVRTC 12.6 from pip, as build_sm75.sh does in the
 #     cloud), because the merged engine's cubin (5.6 MB) does not fit Kaggle's 1 MB script limit
-if [ "$PLAN" = v8 ] && [ ! -s kaggle/bonsai_kernels_sm75.cubin ]; then
+if { [ "$PLAN" = v8 ] || [ "$PLAN" = v11 ]; } && [ ! -s kaggle/bonsai_kernels_sm75.cubin ]; then
   [ -n "$DRY" ] && { echo "FATAL (dry run): no kaggle/*_sm75.cubin; run kaggle/build_sm75.sh first"; exit 1; }
   pip install -q nvidia-cuda-nvrtc-cu12==12.6.85 nvidia-cuda-runtime-cu12==12.6.77 2>&1 | tail -2
   ( cd kaggle && bash build_sm75.sh ) || { echo "FATAL: sm_75 cubin build failed"; exit 1; }
@@ -323,6 +323,30 @@ lane1_v8() {
     collect autotune_runs
   else for e in t_q2bench t_autotune; do skip $e "9B / MTP download failed"; done; fi
 }
+# ---- v11: one GPU-0 lane, then G0 on both T4s (one Kaggle session; G0's optional parts fit the time left)
+#   v_shatt_vw   shared-tile attention: kernel arms A/B/C bit for bit, 64K 4/8/16 agents SHATT+VW / SHATT / off in one
+#                session, 16K VW on/off (run_shatt_vw.sh; results also go to the paper thread)
+#   v_widesplit  agent-mode splits at widths 2/3/4/8/16 classified exact / near-tie / genuine from real trajectories
+#   v_cksplit    the char-51 split of agents vs plain (checkpoint pass boundary on the 1060) classified the same way
+#   g_g0         experiments/distil-q4/g0/g0_entry.sh (Qwen4 vs Bonsai headroom, 2-bit teacher fidelity; its own
+#                downloads and llama.cpp builds; REPORT.md in /kaggle/working/g0)
+lane1_v11() { echo "v11: GPU 1 joins G0 after the GPU 0 lane"; }
+lane0_v11() {
+  if need 60 $Q9; then
+    run v_shatt_vw 5400 MODEL=$Q9 OUT=$RES/gpu0/v_shatt_vw/out -- bash bonsai/run_shatt_vw.sh
+    run v_widesplit 2400 -- bash -c 'cd bonsai && python3 wide_split_probe.py --model "$0" --widths 2,3,4,8,16 --gen 256' $Q9
+    run v_cksplit 1800 -- bash -c 'cd bonsai && python3 ck_split_probe.py --model "$0"' $Q9
+  else for e in v_shatt_vw v_widesplit v_cksplit; do skip $e "9B download failed"; done; fi
+}
+g0_v11() {   # after both lanes: G0 gets both GPUs and the time left in Kaggle's 12 h (minus 30 min for our report)
+  [ -f distil-q4/g0/g0_entry.sh ] || { skip g_g0 "distil-q4/g0 not shipped"; return; }
+  rm -f $Q9 $MTPF   # disk for G0's models
+  local used=$(( ($(date +%s) - START) / 60 )); local b=$(( 660 - used ))
+  stamp "G0 starts with BUDGET_MIN=$b"
+  [ $b -gt 240 ] || { skip g_g0 "only $b min left"; return; }
+  ( export LANE=gpu01 TREE=$ROOT CUDA_VISIBLE_DEVICES=0,1; unset NVP_GPU; . "$ROOT/kaggle/v5/exp.sh"
+    run g_g0 $(( (b + 20) * 60 )) BUDGET_MIN=$b -- bash distil-q4/g0/g0_entry.sh )
+}
 # ================= run the plan's two lanes =================
 declare -F lane1_$PLAN >/dev/null || { echo "FATAL: unknown PLAN $PLAN"; exit 1; }
 [ "$PLAN" = v8 ] && v8_setup
@@ -340,7 +364,9 @@ export LANE=gpu0 TREE=$ROOT CUDA_VISIBLE_DEVICES=0 NVP_GPU=0
 . kaggle/v5/exp.sh
 lane0_$PLAN
 stamp "GPU 0 lane done; waiting for the GPU 1 lane"
-wait $LANE1; touch $W/bundle.done
+wait $LANE1
+[ "$PLAN" = v11 ] && g0_v11
+touch $W/bundle.done
 nvidia-smi --query-gpu=index,clocks.sm,clocks.mem,temperature.gpu,power.draw,clocks_throttle_reasons.active --format=csv,noheader 2>/dev/null
 cat $RES/downloads.log 2>/dev/null | grep -E '^got|no file|attempt'
 kaggle/v5/manifest.sh "$RES/manifest.json" "$ROOT" "$M:$W"

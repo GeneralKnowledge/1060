@@ -109,13 +109,13 @@ From the real Unsloth UD-IQ2_XXS header: routed experts 9.76 GB, everything else
 | 256 (C1-noPLE only) | 11.9 GB | 8.3 GB | being measured in G0 |
 | 192 (25% pruned) | 9.4 GB | 6.5 GB | strong (REAP/REAM on Qwen3-30B) |
 | 128 (50%) | 7.0 GB | 4.7 GB | good for code/maths, weaker on knowledge MC |
-| 64 (75%) | **4.5 GB, fits the 1060** | 3.0 GB | none published at this ratio |
+| 64 (75%) | **4.5 GB, fits the 1060** | 3.0 GB | none published; C1c: only as a domain-specialised model |
 | 16 + shared, dense (A-lite) | – | 1.7 GB | none; needs KD (PR 48) |
 
 Active parameters stay ~2.8B per token in all MoE rows (still top-8), so speed stays 3B-class while
 the file shrinks. **The realistic training-free destination is a pruned MoE ("Qwen4-Lite"), not a
 dense Bonsai-shaped 4B.** At 64 experts it would run entirely on the 1060 in stock llama.cpp at IQ2
-with no engine work; in our engine it needs MoE and hyper-connection support.
+with no engine work, but C1c shows that only works for a domain-specialised derivative; in our engine it needs MoE and hyper-connection support.
 
 ## 4. The study, C0–C7
 

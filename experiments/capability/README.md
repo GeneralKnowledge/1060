@@ -27,13 +27,15 @@ GSM8K dev comes from the train split, which the refusal study's maths calibratio
 items (test split) are disjoint from both.
 
 ```
-experiments/capability/run_capability.sh      # laptop: K0 + K3, core tier, our engine with 8 agents
-ARMS="K0 K0-think" experiments/capability/run_capability.sh
+experiments/capability/run_capability.sh      # laptop: K0, K3, K0-think, core tier, our engine with 8 agents
+ARMS="K0 K3" experiments/capability/run_capability.sh
 ```
 
 Reported per arm: accuracy with 95% bootstrap CI, paired difference vs the reference arm (items gained / lost),
 pass@k when sampling, tokens generated, wall time, aggregate tok/s, accuracy per million tokens, cap hits,
-unparsed replies. Replies stay in `~/capability-private/<run>`; `runs/<run>/` gets ids, pass/fail and counts.
+unparsed replies. Each arm writes `manifest_<arm>.json` (settings, seeds, max_tokens, request-order hash, lab
+commit) and, privately, `order_<arm>.txt` and `failures_<arm>.jsonl`: every wrong answer with prompt, reply, gold
+and grader result, plus an empty `failure_class` for the failure profile (classes are built on dev only). Replies stay in `~/capability-private/<run>`; `runs/<run>/` gets ids, pass/fail and counts.
 
 Files: `build_bench.py` (sources, splits, freeze/verify), `tasks.py` (prompts and graders), `eval_capability.py`
 (run, grade, summarize), `selftest.py` (gold replies pass, junk fails, MATH equivalence cases),

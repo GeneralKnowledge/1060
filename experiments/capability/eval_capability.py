@@ -99,6 +99,7 @@ def run(a):
 
     t0 = time.time()
     random.Random(0).shuffle(jobs)   # mix tasks so long and short requests share the agents
+    write_manifest(a, names, jobs, out)
     with ThreadPoolExecutor(a.np) as ex, open(gen_f, "a") as fo:
         for k, rec in enumerate(ex.map(one, jobs)):
             fo.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -114,6 +115,29 @@ def run(a):
                 note=a.note)
     meta_f.write_text(json.dumps(meta, indent=1))
     grade(a, names, gen_f, out)
+
+
+def write_manifest(a, names, jobs, out):
+    """Everything needed to repeat this arm's requests exactly: settings, seeds, the order requests were sent."""
+    import hashlib
+    import subprocess
+    try:
+        commit = subprocess.run(["git", "-C", str(HERE), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        commit = ""
+    order = [f"{n}/{it['id']}/{s}" for n, it, s in jobs]
+    m = {"arm": a.arm, "tier": a.tier, "tasks": names, "url": a.url, "np": a.np, "think": a.think,
+         "think_mult": a.think_mult, "samples": a.samples, "temperature": a.temperature,
+         "sampling": ({"top_p": 0.95, "top_k": 20, "seed": "1000 * sample + 1"} if a.temperature > 0 else
+                      {"greedy": True, "seed": 1}),
+         "max_tokens": {n: int(tasks.TASKS[n][2] * (a.think_mult if a.think else 1)) for n in names},
+         "system_prompt": None, "job_shuffle_seed": 0,
+         "request_order_sha256": hashlib.sha256("\n".join(order).encode()).hexdigest(), "n_requests": len(order),
+         "frozen_sha256": hashlib.sha256((HERE / "frozen_v1.json").read_bytes()).hexdigest(),
+         "grader": tasks.GRADER_VERSION, "lab_commit": commit, "note": a.note,
+         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    out.joinpath(f"manifest_{a.arm}.json").write_text(json.dumps(m, indent=1))
+    Path(a.private).expanduser().joinpath(f"order_{a.arm}.txt").write_text("\n".join(order) + "\n")
 
 
 def grade(a, names, gen_f, out):
@@ -134,6 +158,17 @@ def grade(a, names, gen_f, out):
 
     with ThreadPoolExecutor(8) as ex:
         graded = list(ex.map(g, recs))
+    # every wrong answer kept (privately) with prompt, reply and grader result, for the failure profile
+    priv = Path(a.private).expanduser()
+    with open(priv / f"failures_{a.arm}.jsonl", "w") as fo:
+        for r, gr in zip(recs, graded):
+            if not gr["ok"]:
+                it = items[(r["task"], r["id"])]
+                fo.write(json.dumps({"task": r["task"], "id": r["id"], "sample": r["sample"], "arm": r["arm"],
+                                     "prompt": tasks.TASKS[r["task"]][0](it), "gold": it.get("answer"),
+                                     "reply": r["text"], "reasoning": r.get("reasoning", ""), "finish": r["finish"],
+                                     "grader": {k: v for k, v in gr.items() if k not in ("task", "id", "sample", "arm")},
+                                     "failure_class": None}, ensure_ascii=False) + "\n")
     with open(out / f"graded_{a.arm}.jsonl", "w") as fo:
         for r in sorted(graded, key=lambda r: (r["task"], r["id"], r["sample"])):
             fo.write(json.dumps(r) + "\n")

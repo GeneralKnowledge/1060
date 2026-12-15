@@ -119,7 +119,7 @@ a 4B; they stay for teacher evaluation and small checks. The laptop only runs th
 ## 5. Order and gates
 
 1. **Done (this PR):** claims checked, token space verified, R1 budgets, R2 design.
-2. **G0 (Kaggle, needs go, joins the next combined bundle):** Qwen4 vs Bonsai-2-4B/9B on frozen core.
+2. **G0 (Kaggle; user chose it 2026-12-15, built in `g0/`, joins the next combined bundle):** Qwen4 vs Bonsai-2-4B/9B on frozen core.
    If Qwen4's lead over Bonsai-2-4B on core is small (under ~5 points), the track's upside is small and
    we stop or switch the student to the 9B shape.
 3. **Dry run (rented GPU, needs go and a provider):** 1M-token teacher data + 1M-token D1 to measure

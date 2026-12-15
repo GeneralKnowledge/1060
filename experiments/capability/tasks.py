@@ -198,12 +198,30 @@ def extract_code(text):
     return text
 
 
-def _limits():
-    import resource
-    resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
-    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
-    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+def _user_threads():
+    """Threads owned by this real uid right now: RLIMIT_NPROC counts all of them, not just the child's, so the
+    cap must sit above the user's current count (a fixed 64 made clone() fail with EAGAIN on the laptop)."""
+    uid, n = os.getuid(), 0
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/status") as f:
+                    st = f.read()
+                if f"\nUid:\t{uid}\t" in st:
+                    n += int(st.split("\nThreads:\t", 1)[1].split("\n", 1)[0])
+            except (OSError, IndexError, ValueError):
+                pass
+    return n
+
+
+def _limits_for(nproc):
+    def f():
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
+        resource.setrlimit(resource.RLIMIT_NPROC, (nproc, nproc))
+        resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+    return f
 
 
 def run_python(code, timeout=30, python=None):
@@ -224,7 +242,7 @@ def run_python(code, timeout=30, python=None):
                    "--unshare-all", "--die-with-parent", "--chdir", d, *cmd]
         try:
             p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
-                               preexec_fn=_limits)
+                               preexec_fn=_limits_for(_user_threads() + 64))
         except subprocess.TimeoutExpired:
             return False, "timeout"
         out = p.stdout.decode(errors="replace")

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Bonsai capability benchmark v1, laptop bundle: K0 (original Bonsai-2-9B Q2_0) and K3 (the pure-ternary gyr edit
 # from the refusal study) on the frozen benchmark, served by our no-CUDA engine in throughput mode (8 agents).
-# Greedy, thinking off (the refusal study's settings). Estimated ~35-40 min per arm for the core tier.
+# Greedy; K0 and K3 thinking off (the refusal study's settings), K0-think thinking on with 4x max_tokens.
+# Estimated ~35-40 min per thinking-off arm and 2-3 h for K0-think on the core tier (3-4 h in all).
 #
-#   experiments/capability/run_capability.sh                     # core tier, arms K0 K3
+#   experiments/capability/run_capability.sh                     # core tier, arms K0 K3 K0-think
 #   ARMS="K0 K0-think" TIER=core experiments/capability/run_capability.sh
 #   LIMIT_TASKS=gsm8k,math500 ARMS=K0 ...                        # a subset of tasks
 #
@@ -19,7 +20,7 @@ TS=$(date -u +%Y%m%dT%H%M%SZ)
 RUN="${RUN:-$TS}"
 OUT="$HERE/runs/$RUN"; PRIV="${PRIVATE:-$HOME/capability-private/$RUN}"
 CACHE="${CACHE:-$HOME/capability-cache}"; VENV="$CACHE/venv"
-ARMS="${ARMS:-K0 K3}"; TIER="${TIER:-core}"; AGENTS="${AGENTS:-8}"
+ARMS="${ARMS:-K0 K3 K0-think}"; TIER="${TIER:-core}"; AGENTS="${AGENTS:-8}"
 PORT="${PORT:-8197}"; URL="http://127.0.0.1:$PORT"
 ORIG_SHA=1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d
 K3_SHA=87ece1dfdba3cb02223bcd90870c21acfa411b5cd111795ce4c6d06c1e5f0a86
@@ -90,4 +91,5 @@ done
 echo; echo "==================== PASTE BACK FROM HERE ===================="
 echo "run: $OUT (replies: $PRIV)  max GPU temp: $(cut -d, -f5 "$OUT/gpu.csv" 2>/dev/null | sort -n | tail -1)"
 "$PY" "$HERE/eval_capability.py" summarize --out "$OUT" --ref "$(echo $ARMS | cut -d' ' -f1)" >/dev/null && cat "$OUT/SUMMARY.md"
+echo "wrong answers kept for the failure profile: $(cat "$PRIV"/failures_*.jsonl 2>/dev/null | wc -l) (in $PRIV/failures_<arm>.jsonl)"
 echo "RESULT: $([ $FAILS = 0 ] && echo PASS || echo "FAIL ($FAILS)") (out $OUT)"

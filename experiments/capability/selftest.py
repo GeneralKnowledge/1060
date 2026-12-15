@@ -70,7 +70,8 @@ def main():
             golds = [gold_reply(name, it, raw_code) for it in items]
             gold = list(ex.map(lambda x: grade(x[0], x[1])["ok"], [(it, g) for it, g in zip(items, golds) if g is not None]))
         n_gold = sum(gold)
-        line = f"{name:13s} gold {n_gold}/{len(gold)}  junk {sum(junk)}/{len(junk)}"
+        line = f"{name:13s} gold {n_gold}/{len(gold)}  junk {sum(junk)}/{len(junk)}" + \
+            ("  (no gold replies for IFEval; checker tested on junk + fixed cases)" if name == "ifeval" else "")
         print(line)
         # gold must pass everywhere except a few MATH answers whose gold form the normaliser maps oddly,
         # and MBPP+ reference solutions that EvalPlus' stricter tests reject (known upstream)

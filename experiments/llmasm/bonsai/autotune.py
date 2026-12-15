@@ -97,6 +97,7 @@ NOT_TUNED = {
     "BONSAI_ND_D0_PROBE": "B1 probe interval", "BONSAI_ND_D0_T1": "B1 start estimate",
     "BONSAI_K2": "K2 prompt-lookup drafts, opt-in until its A/B", "BONSAI_K2_MIN": "K2 match length",
     "BONSAI_PF_NARROW": "default 1 by user decision 2026-12-13 (faster prompts, layout-invariant checkpoints; near-tie splits only); 0 reverts",
+    "BONSAI_AGENT_SHATT_VW": "default 1 with STA (exact, 0 reverts)",
     "BONSAI_AGENTS": "throughput stage", "BONSAI_AGENT_CTX": "throughput stage", "BONSAI_AGENT_RING": "A/B only (5 = old ring)",
     "BONSAI_PREFIX_SLOTS": "shared-prefix cache size (memory)", "BONSAI_PREFIX_CTX": "shared-prefix cache size (memory)",
     "BONSAI_VRAM_RESERVE_MB": "fit step (--reserve-mib)", "BONSAI_REPACK_THREADS": "load time only", "BONSAI_GPU_REPACK": "load time only",

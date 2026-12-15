@@ -138,7 +138,7 @@ static int MA_GEMM_MIN = 5, MA_GEMM_PAD = 0;   // PAD p: GEMM passes run at leas
 static int ma_nwide(void);
 static int ma_pad(int pd) { return pd < 0 ? 0 : pd > ma_nwide() ? ma_nwide() : pd; }   // p > 8 with <= 8 agents: 9 (S_GM[9])
 typedef struct { u32 W, pad; u64 st[MA_MAX], cs[MA_MAX], ss[MA_MAX], kv[MA_MAX], info[MA_MAX], bt[MA_MAX];
-                 u32 sk[MA_MAX], sc0, snc, sP, smin; } matab_t;   // = struct MaTab
+                 u32 sk[MA_MAX], sc0, snc, sP, smin, sv16, sv32; } matab_t;   // = struct MaTab
 static matab_t *TAB; static u64 TAB_VA, ma_tok, KVL;   // KVL: K/V bytes of one attention layer of one agent (K or V)
 static u64 bst_va;                // scratch State: head argmax per column
 static u64 ma_passes_w[MA_MAX + 1]; static double ma_ms_w[MA_MAX + 1];
@@ -216,6 +216,7 @@ static u64 sc_long, sc_short;   // prefill passes given to each class while both
 // blocks for the most full splits (ATT_S = 256 positions = 8 blocks) and k_attn_tps reads those splits' K / V once
 // for the whole run (multi_kernels.cuh). Launches are data-driven (the recorded segments stay valid): sP = 0 when no
 // two consecutive columns share a full split. ss_sh_pos: K / V positions per attention layer not re-read (ASCHED).
+static int MA_SHATT_VW;   // BONSAI_AGENT_SHATT_VW (default 1 when STA is on, 0 reverts): narrowest shared tile that holds the run's columns (16 / 32 / 64 rows)
 static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
 // planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
 // shared splits, K/V positions read once for a run (shared) per attention layer
@@ -607,7 +608,9 @@ static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
         p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, PG_KC[ai]); P_u64(&p, PG_VC[ai]); P_u64(&p, BLK_ROWS); P_u64(&p, q); P_u64(&p, pml); P_u64(&p, pacc);
         P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NS);
         if (MA_SHATT) {   // shared splits once for the run of columns, then each column's other splits
-            LA("k_attn_tps", KV, NS, 256, 0, &p);
+            if (MA_SHATT_VW) {   // variable-width tile: each returns unless the run's column count is in its class
+                LA("k_attn_tps16", KV, NS, 256, 0, &p); LA("k_attn_tps32", KV, NS, 256, 0, &p); LA("k_attn_tps", KV, NS, 256, 0, &p);
+            } else LA("k_attn_tps", KV, NS, 256, 0, &p);
             LA("k_attn_tpx", KV, NS * w, 256, 0, &p);
         } else LA("k_attn_tp", KV, NS * w, 256, 0, &p);
     } else {
@@ -1091,6 +1094,12 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
 // shared-tile run for columns ag[0..w): maximise (columns - 1) x shared full splits over runs of consecutive columns.
 // Split s of column j is full when (s + 1) * ATT_S <= pos (the pass reads positions [0, pos], so one spare position
 // of margin); shared by columns c0..c1 when their block tables agree on its 8 blocks.
+static u32 sh_P;   // the plan's shared splits (host copy; the GPU sees them in exactly one of sP / sv16 / sv32)
+static void ma_sh_set(u32 P, u32 nc) {   // which shared kernel computes the run's splits: 64-row k_attn_tps, or with
+    // BONSAI_AGENT_SHATT_VW the narrowest tile that holds nc columns; the other two see 0 splits
+    TAB->sP = TAB->sv16 = TAB->sv32 = 0;
+    if (!MA_SHATT_VW || nc > 8) TAB->sP = P; else if (nc <= 4) TAB->sv16 = P; else TAB->sv32 = P;
+}
 static void ma_shatt_plan(const int *ag, int w) {
     u32 bc0 = 0, bn = 0, bP = 0, bmin = 0; u64 best = 0;
     for (int c0 = 0; c0 + 1 < w; c0++) {
@@ -1109,7 +1118,8 @@ static void ma_shatt_plan(const int *ag, int w) {
         }
     }
     for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
-    TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin;
+    TAB->sc0 = bc0; TAB->snc = bn; TAB->smin = bmin; sh_P = bP;
+    ma_sh_set(bP, bn);
     for (u32 j = bc0; j < bc0 + bn && bP; j++) {   // what the plan depends on: positions + block ids of the shared range
         const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
         for (u32 k = 0; k < bP * (ATT_S_HOST / 32); k++) { h ^= A->bth[k]; h *= 0x100000001b3ull; }
@@ -1121,8 +1131,8 @@ static void ma_shatt_plan(const int *ag, int w) {
     if (bP) { ss_sh_hit++; ss_sh_cols += bn; ss_sh_splits += bP; ss_sh_once += (u64)bP * ATT_S_HOST; }
 }
 static void ma_shatt_verify(const int *ag) {
-    if (!MA_SHATT || !MA_SH_VERIFY || !TAB->sP) return;
-    u32 c0 = TAB->sc0, nc = TAB->snc, P = TAB->sP, nk = P * (ATT_S_HOST / 32); int bad = 0;
+    if (!MA_SHATT || !MA_SH_VERIFY || !sh_P) return;
+    u32 c0 = TAB->sc0, nc = TAB->snc, P = sh_P, nk = P * (ATT_S_HOST / 32); int bad = 0;
     if (MA_SH_INJ > 0) { sh_sig[c0] ^= 1; MA_SH_INJ--; }   // test hook: a simulated change after planning
     for (u32 j = c0; j < c0 + nc && !bad; j++) {
         const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
@@ -1134,7 +1144,7 @@ static void ma_shatt_verify(const int *ag) {
     ss_sh_verified++;
     if (bad) {
         ss_sh_invalid++;
-        TAB->sP = 0; for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
+        sh_P = 0; ma_sh_set(0, 0); for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
         wmb();
     }
 }
@@ -1650,9 +1660,11 @@ static int ma_main(void) {
     if (MA_LONG_PCT > 100) DIE("BONSAI_AGENT_LONG_PCT=%u: 0..100", MA_LONG_PCT);
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     MA_SHATT = opt_env("BONSAI_AGENT_SHATT", 0);
+    MA_SHATT_VW = opt_env("BONSAI_AGENT_SHATT_VW", 1);   // default with STA since 2026-12-15 (user card; bit-identical to the 64-row tile, vw-20261215T073227Z); 0 reverts
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
     printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
-           MA_SHATT ? ": shared-tile attention on (k_attn_tps + k_attn_tpx)" : "");
+           MA_SHATT ? (MA_SHATT_VW ? ": shared-tile attention on (k_attn_tps16/32/64 by run columns + k_attn_tpx), BONSAI_AGENT_SHATT_VW=1"
+                                   : ": shared-tile attention on (k_attn_tps + k_attn_tpx)") : "");
     if (MA_SPF) printf("[agents] config: BONSAI_AGENT_SPF=1 min %u: shared prefill on (automatic common-prefix fork points)\n", MA_SPF_MIN);
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;

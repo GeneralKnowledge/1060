@@ -36,29 +36,38 @@ static bool sparse_cb(ggml_tensor * t, bool ask) {
         if (std::fabs(s - 1) > 1e-3 || z > 1e-6) { fprintf(stderr, "warning: cell layout assumption off (sum valid %.4f, beyond %.4g)\n", s, z); } warned = 1; }
     const long nb = nv / 4, kb = std::min<long>(nb, budget / 4);
     if (kb >= nb) return true;           // budget covers everything
-    std::vector<double> sc(nb, 0.0);
-    if (method == "oracle") {
-        for (long h = 0; h < nh; h++) for (long b = 0; b < nb; b++) { const float * p = d + h * nkv + b * 4; sc[b] += p[0] + p[1] + p[2] + p[3]; }
-    } else if (method == "meansm" || method == "meank") {
-        if (kq_nkv != nkv) { fprintf(stderr, "kq stash mismatch\n"); exit(1); }
-        std::vector<double> m(nb);
-        for (long h = 0; h < nh; h++) {
-            const float * s = kqs.data() + h * nkv; double mx = -1e30;
-            for (long b = 0; b < nb; b++) { m[b] = (s[b*4] + s[b*4+1] + s[b*4+2] + s[b*4+3]) / 4.0 / 16.0; mx = std::max(mx, m[b]); }
-            if (method == "meank") { for (long b = 0; b < nb; b++) sc[b] += std::max(0.0, m[b]); }
-            else { double z = 0; for (long b = 0; b < nb; b++) z += std::exp(m[b] - mx); for (long b = 0; b < nb; b++) sc[b] += std::exp(m[b] - mx) / z; }
+    // per-group variants ("_g"): each KV head (4 query heads) gets its own selection; "_s": block 0 (sink) and the last
+    // 64 tokens are always kept, inside the budget
+    const bool per_group = method.size() > 2 && method.find("_g") != std::string::npos;
+    const bool sinkloc = method.find("_gs") != std::string::npos || method.find("_s") == method.size() - 2;
+    const std::string base = method.substr(0, method.find('_'));
+    const long ng = per_group ? 4 : 1, hpg = nh / ng;
+    std::vector<char> keep((size_t) ng * nv, 0);
+    for (long g = 0; g < ng; g++) {
+        std::vector<double> sc(nb, 0.0);
+        for (long h = g * hpg; h < (g + 1) * hpg; h++) {
+            if (base == "oracle") { const float * p = d + h * nkv; for (long b = 0; b < nb; b++) sc[b] += p[b*4] + p[b*4+1] + p[b*4+2] + p[b*4+3]; }
+            else if (base == "meansm" || base == "meank") {
+                if (kq_nkv != nkv) { fprintf(stderr, "kq stash mismatch\n"); exit(1); }
+                const float * sv = kqs.data() + h * nkv; double mx = -1e30; std::vector<double> m(nb);
+                for (long b = 0; b < nb; b++) { m[b] = (sv[b*4] + sv[b*4+1] + sv[b*4+2] + sv[b*4+3]) / 4.0 / 16.0; mx = std::max(mx, m[b]); }
+                if (base == "meank") { for (long b = 0; b < nb; b++) sc[b] += std::max(0.0, m[b]); }
+                else { double z = 0; for (long b = 0; b < nb; b++) z += std::exp(m[b] - mx); for (long b = 0; b < nb; b++) sc[b] += std::exp(m[b] - mx) / z; }
+            } else if (base == "recent") { for (long b = 0; b < nb; b++) sc[b] = b; }
+            else { fprintf(stderr, "unknown method %s\n", method.c_str()); exit(1); }
         }
-    } else if (method == "recent") {
-        for (long b = 0; b < nb; b++) sc[b] = b;
-    } else { fprintf(stderr, "unknown method %s\n", method.c_str()); exit(1); }
-    std::vector<long> idx(nb); for (long b = 0; b < nb; b++) idx[b] = b;
-    std::nth_element(idx.begin(), idx.begin() + kb, idx.end(), [&](long x, long y) { return sc[x] > sc[y]; });
-    std::vector<char> keep(nv, 0);
-    for (long i = 0; i < kb; i++) for (int j = 0; j < 4; j++) keep[idx[i] * 4 + j] = 1;
-    for (long j = nb * 4; j < nv; j++) keep[j] = 1;   // unfinished tail block (incl. the current token)
+        long kbg = kb;
+        if (sinkloc) { sc[0] = 1e300; long loc = std::min<long>(16, nb); for (long b = nb - loc; b < nb; b++) sc[b] = 1e300; }
+        std::vector<long> idx(nb); for (long b = 0; b < nb; b++) idx[b] = b;
+        std::nth_element(idx.begin(), idx.begin() + kbg, idx.end(), [&](long x, long y) { return sc[x] > sc[y]; });
+        char * kp = keep.data() + g * nv;
+        for (long i = 0; i < kbg; i++) for (int j = 0; j < 4; j++) kp[idx[i] * 4 + j] = 1;
+        for (long j = nb * 4; j < nv; j++) kp[j] = 1;
+    }
     for (long h = 0; h < nh; h++) {
+        const char * kp = keep.data() + (h / hpg) * nv;
         float * p = d + h * nkv; double s = 0;
-        for (long j = 0; j < nv; j++) { if (!keep[j]) p[j] = 0; s += p[j]; }
+        for (long j = 0; j < nv; j++) { if (!kp[j]) p[j] = 0; s += p[j]; }
         if (s > 0) for (long j = 0; j < nv; j++) p[j] /= s;
     }
     n_selected_total += kb * 4; n_steps++;
@@ -130,17 +139,22 @@ int main(int argc, char ** argv) {
     cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     llama_context * ctx = llama_init_from_model(model, cp);
     if (!ctx) return 1;
-    for (size_t i = 0; i < toks.size(); i += 512) {
-        int n = std::min<size_t>(512, toks.size() - i);
+    // SPARSE_FROM=q: dense prefill up to q, state saved there; sparse configs then feed toks[q..] one token at a time
+    const size_t qs = getenv("SPARSE_FROM") ? (size_t) atoi(getenv("SPARSE_FROM")) : toks.size();
+    if (getenv("SKIP_DUMP") && *getenv("SKIP_DUMP")) dumping = false;
+    std::vector<uint8_t> st;
+    for (size_t i = 0; i < toks.size(); ) {
+        size_t lim = i < qs ? qs : toks.size();
+        int n = std::min<size_t>(512, lim - i);
         llama_batch b = llama_batch_get_one(toks.data() + i, n);
         if (llama_decode(ctx, b)) { fprintf(stderr, "decode failed at %zu\n", i); return 1; }
-        fprintf(stderr, "\r%zu/%zu", i + n, toks.size());
+        i += n;
+        if (i == qs) { st.resize(llama_state_seq_get_size(ctx, 0)); llama_state_seq_get_data(ctx, st.data(), st.size(), 0); }
+        fprintf(stderr, "\r%zu/%zu", i, toks.size());
     }
     fprintf(stderr, "\n");
     const llama_vocab * vocab0 = llama_model_get_vocab(model);
     std::vector<float> last(llama_get_logits_ith(ctx, -1), llama_get_logits_ith(ctx, -1) + llama_vocab_n_tokens(vocab0));
-    std::vector<uint8_t> st(llama_state_seq_get_size(ctx, 0));
-    llama_state_seq_get_data(ctx, st.data(), st.size(), 0);
     std::vector<llama_token> gen;
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int nv = llama_vocab_n_tokens(vocab);
@@ -165,11 +179,16 @@ int main(int argc, char ** argv) {
             n_steps = 0; warned = 0;
             std::vector<llama_token> g2; const float * lg = last.data();
             active = method != "dense";
+            for (size_t i = qs; i < toks.size(); i++) {   // question tail, one token at a time (sparse when active)
+                pos = i;
+                if (llama_decode(ctx, llama_batch_get_one(&toks[i], 1))) { fprintf(stderr, "tail decode failed\n"); return 1; }
+                lg = llama_get_logits_ith(ctx, -1);
+            }
             for (int g = 0; g < ngen; g++) {
                 int best = 0; for (int j = 1; j < nv; j++) if (lg[j] > lg[best]) best = j;
                 g2.push_back(best);
                 if (llama_vocab_is_eog(vocab, best)) break;
-                pos = toks.size() + g;
+                pos = toks.size() + g;   // position of the token being fed
                 if (llama_decode(ctx, llama_batch_get_one(&g2.back(), 1))) { fprintf(stderr, "decode failed\n"); return 1; }
                 lg = llama_get_logits_ith(ctx, -1);
             }

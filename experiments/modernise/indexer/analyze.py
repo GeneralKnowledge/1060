@@ -23,7 +23,7 @@ import numpy as np
 
 H, G, D, BS = 16, 4, 256, 4
 BUDGETS = (512, 1024, 2048, 4096)
-METHODS = ("oracle", "meank", "meansm", "quest", "recent")
+METHODS = ("oracle", "meank", "meansm", "quest", "recent", "oracle_g", "meansm_g", "meansm_gs")
 
 
 def load(d, L, T):
@@ -66,37 +66,46 @@ def main():
         res = {m: {b: {"mass": [], "err_head": [], "err_layer": [], "cov_all": [], "cov_heads": [], "cov_heads_n": 0} for b in BUDGETS} for m in METHODS}
         for L in (3, 7, 11, 15, 19, 23, 27, 31):
             q, k, v = load(d, L, T)
+            NB = T // BS
+            kbf = k[:NB * BS].reshape(NB, BS, G, D)
+            KM, KMIN, KMAX = kbf.mean(1), kbf.min(1), kbf.max(1)          # [NB, G, D], once per layer
+            kT = np.ascontiguousarray(k.transpose(1, 0, 2))               # [G, T, D]
+            vT = np.ascontiguousarray(v.transpose(1, 0, 2))
             for t, kind in queries:
                 n = t + 1
-                nb = n // BS            # complete blocks
-                tail0 = nb * BS          # tail tokens tail0..t always kept
-                kk = k[:n]; vv = v[:n]
-                s = np.einsum("hd,thd->ht", q[t], kk[:, np.arange(H) // (H // G)]) / np.sqrt(D)   # [H, n]
-                p = softmax(s)                                                                       # dense probs
-                o = np.einsum("ht,thd->hd", p, vv[:, np.arange(H) // (H // G)])
+                nb = n // BS
+                tail0 = nb * BS
+                qg = q[t].reshape(G, H // G, D)                             # heads grouped by their KV head
+                s = np.einsum("gqd,gtd->gqt", qg, kT[:, :n]).reshape(H, n) / np.sqrt(D)
+                p = softmax(s)
+                vh = vT[:, :n]                                              # [G, n, D]
+                o = np.einsum("gqt,gtd->gqd", p.reshape(G, H // G, n), vh).reshape(H, D)
                 if nb == 0:
                     continue
-                pb = p[:, :nb * BS].reshape(H, nb, BS).sum(-1)           # true mass per block per head
-                kb = kk[:nb * BS].reshape(nb, BS, G, D)
-                km = kb.mean(1)                                           # [nb, G, D]
-                sm = np.einsum("hd,bhd->hb", q[t], km[:, np.arange(H) // (H // G)]) / np.sqrt(D)
-                kmin, kmax = kb.min(1), kb.max(1)
-                qh = q[t][:, None, :]
-                ub = np.maximum(qh * kmin[:, np.arange(H) // (H // G)].transpose(1, 0, 2), qh * kmax[:, np.arange(H) // (H // G)].transpose(1, 0, 2)).sum(-1) / np.sqrt(D)
+                pb = p[:, :nb * BS].reshape(H, nb, BS).sum(-1)
+                sm = np.einsum("gqd,bgd->gqb", qg, KM[:nb]).reshape(H, nb) / np.sqrt(D)
+                ub = (np.maximum(np.einsum("gqd,bgd->gqbd", qg, KMIN[:nb]), np.einsum("gqd,bgd->gqbd", qg, KMAX[:nb])).sum(-1)).reshape(H, nb) / np.sqrt(D)
                 scores = {"oracle": pb.sum(0), "meank": np.maximum(sm * np.sqrt(D), 0).sum(0),
-                          "meansm": softmax(sm).sum(0), "quest": softmax(ub).sum(0), "recent": np.arange(nb, dtype=np.float64)}
+                          "meansm": softmax(sm).sum(0), "quest": softmax(ub).sum(0), "recent": np.arange(nb, dtype=np.float64),
+                          "oracle_g": pb.reshape(G, H // G, nb).sum(1), "meansm_g": softmax(sm).reshape(G, H // G, nb).sum(1)}
+                gs = scores["meansm_g"].copy(); gs[:, 0] = 1e300; gs[:, max(0, nb - 16):] = 1e300
+                scores["meansm_gs"] = gs
                 fact_tok = [list(range(s0, s1)) for s0, s1 in spans if s1 <= tail0]
-                fact_mass = [p[:, s0:s1].sum(1) for s0, s1 in spans if s1 <= tail0]   # per head
+                fact_mass = [p[:, s0:s1].sum(1) for s0, s1 in spans if s1 <= tail0]
                 for m in METHODS:
                     for B in BUDGETS:
                         kb_n = min(nb, B // BS)
-                        sel = np.argpartition(-scores[m], kb_n - 1)[:kb_n] if kb_n < nb else np.arange(nb)
-                        mask = np.zeros(n, bool)
-                        mask[(sel[:, None] * BS + np.arange(BS)).ravel()] = True
-                        mask[tail0:] = True
-                        cap = p[:, mask].sum(1)
-                        ps = np.where(mask[None], p, 0); ps /= ps.sum(1, keepdims=True)
-                        os_ = np.einsum("ht,thd->hd", ps, vv[:, np.arange(H) // (H // G)])
+                        sc = scores[m] if scores[m].ndim == 2 else scores[m][None]
+                        gm = np.zeros((sc.shape[0], n), bool)
+                        for gi in range(sc.shape[0]):
+                            sel = np.argpartition(-sc[gi], kb_n - 1)[:kb_n] if kb_n < nb else np.arange(nb)
+                            gm[gi, (sel[:, None] * BS + np.arange(BS)).ravel()] = True
+                        gm[:, tail0:] = True
+                        hm = np.repeat(gm, H // sc.shape[0], axis=0)            # [H, n]
+                        mask = gm.all(0)                                         # evidence must be kept by every group
+                        cap = (p * hm).sum(1)
+                        ps = np.where(hm, p, 0); ps /= ps.sum(1, keepdims=True)
+                        os_ = np.einsum("gqt,gtd->gqd", ps.reshape(G, H // G, n), vh).reshape(H, D)
                         eh = np.linalg.norm(os_ - o, axis=1) / np.maximum(np.linalg.norm(o, axis=1), 1e-9)
                         r = res[m][B]
                         if kind == "random":
@@ -106,11 +115,12 @@ def main():
                             r.setdefault("mass_ans", []).extend(cap.tolist())
                             r.setdefault("err_layer_ans", []).append(float(np.linalg.norm(os_ - o) / np.linalg.norm(o)))
                             for ft, fm in zip(fact_tok, fact_mass):
-                                got = bool(mask[ft].all())
-                                r["cov_all"].append(got)
-                                heads = fm >= 0.05
-                                if heads.any():
-                                    r["cov_heads"].append(got); r["cov_heads_n"] += int(heads.sum())
+                                r["cov_all"].append(bool(mask[ft].all()))
+                                heads = np.where(fm >= 0.05)[0]
+                                if len(heads):   # every head that attends to the fact keeps all of its tokens
+                                    kept = [bool(hm[h, ft].all()) for h in heads]
+                                    r["cov_heads"].append(all(kept)); r["cov_heads_n"] += len(heads)
+                                    r.setdefault("cov_head_frac", []).extend(kept)
             print(f"{name} L{L} done", flush=True)
         S = {}
         for m in METHODS:
@@ -125,6 +135,7 @@ def main():
                     ans_err_layer_max=max(r.get("err_layer_ans", [0]) or [0]),
                     fact_cov_all=(sum(r["cov_all"]) / len(r["cov_all"])) if r["cov_all"] else None,
                     fact_cov_attending=(sum(r["cov_heads"]) / len(r["cov_heads"])) if r["cov_heads"] else None,
+                    fact_cov_head_frac=(sum(r["cov_head_frac"]) / len(r["cov_head_frac"])) if r.get("cov_head_frac") else None,
                     n_fact_checks=len(r["cov_all"]), n_attending=len(r["cov_heads"]))
         R[name] = dict(tokens=T, prompt_tokens=Tp, gen=ngen, queries=len(queries), summary=S)
         json.dump(R, open(a.out, "w"), indent=1)

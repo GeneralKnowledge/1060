@@ -113,6 +113,34 @@ if has bench; then
   RES+=("bench: $BOUT (replies $PRIV)")
 fi
 
+if has bench2; then
+  # fair rerun of an earlier bench (BENCH_FROM=<run name>, e.g. m0-20261215T1203Z): replies cut at the cap are rerun at
+  # CAP_MULT x the cap (greedy: replies that ended below the old cap would not change), every reply regraded with the
+  # current grader (MBPP+ sandbox fix). Copies the old run; the original stays as it was.
+  echo; echo "===== [$(ts)] bench2: $BENCH_FROM, capped replies at ${CAP_MULT:-2}x cap, regraded ====="
+  CACHE=${CACHE:-$HOME/capability-cache}; PY="$CACHE/venv/bin/python"; export CAP_IFEVAL_DIR="$CACHE/ifeval_code"
+  RUN=$BENCH_FROM-cap${CAP_MULT:-2}; BOUT="$CAP/runs/$RUN"; PRIV="$HOME/capability-private/$RUN"
+  [ -d "$HOME/capability-private/$BENCH_FROM" ] || { echo "no earlier run $BENCH_FROM"; exit 4; }
+  mkdir -p "$BOUT" "$PRIV"; cp -n "$HOME/capability-private/$BENCH_FROM"/gen_*.jsonl "$PRIV/"
+  "$PY" "$CAP/selftest.py" --cache "$CACHE" | tail -3
+  gcc -O2 -Wall -Wno-unused-function -o "$BON/bonsai_serve" "$BON/bonsai_serve.c" -lm || exit 1
+  . "$BON/gpu_wait.sh"; PORT=8198; URL=http://127.0.0.1:$PORT
+  for arm in B2 B25; do
+    M=${!arm}; gpu_wait
+    echo "--- [$(ts)] arm $arm: $(basename "$M"), serve.py single slot, ctx ${CTX2:-5632}"
+    python3 "$BON/serve.py" --model "$M" --ctx ${CTX2:-5632} --profile off --port $PORT > "$PRIV/server_$arm.log" 2>&1 & SP=$!
+    ok=; for i in $(seq 1 900); do curl -sf $URL/health >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
+    if [ -n "$ok" ]; then
+      "$PY" "$CAP/eval_capability.py" run --url $URL --arm $arm --items "$CACHE/items" --tier core --first "$FIRST" \
+        --private "$PRIV" --out "$BOUT" --np 1 --cap-mult ${CAP_MULT:-2} --redo-capped \
+        --note "27B serve.py single slot ctx ${CTX2:-5632}, first $FIRST/task, capped replies of $BENCH_FROM rerun at ${CAP_MULT:-2}x"
+    else echo "arm $arm: server did not start"; tail -20 "$PRIV/server_$arm.log"; fi
+    kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3; xid
+  done
+  "$PY" "$CAP/eval_capability.py" summarize --out "$BOUT" --ref B2 > /dev/null && cp "$BOUT/SUMMARY.md" "$OUT/bench_SUMMARY.md"
+  RES+=("bench2: $BOUT (replies $PRIV)")
+fi
+
 echo; echo "==================== PASTE BACK FROM HERE ===================="
 echo "run_m0 $(git -C "$ROOT" rev-parse --short HEAD) out $OUT, $(( ($(date +%s) - START) / 60 )) min, max GPU temp seen in logs: see run.log"
 grep -h -E '^hub sha256|^file sha256|^sha256|^F32 tensors' "$OUT/run.log" | head -5

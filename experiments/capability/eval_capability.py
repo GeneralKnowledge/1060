@@ -52,6 +52,14 @@ def run(a):
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     gen_f = priv / f"gen_{a.arm}.jsonl"
+    if getattr(a, "redo_capped", False) and gen_f.exists():
+        # greedy replies that ended below the old cap are what a bigger cap would also produce: keep them, rerun the
+        # ones cut at the cap (the old file is kept beside it)
+        lines = [l for l in open(gen_f) if l.strip()]
+        keep = [l for l in lines if json.loads(l).get("finish") != "length"]
+        gen_f.with_name(gen_f.stem + f".before-redo{int(time.time())}.jsonl").write_text("".join(lines))
+        gen_f.write_text("".join(keep))
+        print(f"arm {a.arm}: redo-capped drops {len(lines) - len(keep)} replies cut at the cap", flush=True)
     done = set()
     if gen_f.exists():
         for line in open(gen_f):
@@ -72,7 +80,7 @@ def run(a):
     def one(job):
         name, it, s = job
         prompt, _, max_tok, _ = tasks.TASKS[name]
-        mt = int(max_tok * (a.think_mult if a.think else 1))
+        mt = int(max_tok * (a.think_mult if a.think else 1) * getattr(a, "cap_mult", 1.0))
         body = {"messages": [{"role": "user", "content": prompt(it)}], "max_tokens": mt,
                 "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
                 "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
@@ -112,7 +120,7 @@ def run(a):
     wall = time.time() - t0
     meta_f = out / f"meta_{a.arm}.json"
     meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"gen_wall_s": 0.0}
-    meta.update(arm=a.arm, tier=a.tier, first=a.first, think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
+    meta.update(arm=a.arm, tier=a.tier, first=a.first, cap_mult=getattr(a, "cap_mult", 1.0), think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
                 tasks=names, grader=tasks.GRADER_VERSION, gen_wall_s=round(meta["gen_wall_s"] + wall, 1),
                 note=a.note)
     meta_f.write_text(json.dumps(meta, indent=1))
@@ -132,7 +140,7 @@ def write_manifest(a, names, jobs, out):
          "think_mult": a.think_mult, "samples": a.samples, "temperature": a.temperature,
          "sampling": ({"top_p": 0.95, "top_k": 20, "seed": "1000 * sample + 1"} if a.temperature > 0 else
                       {"greedy": True, "seed": 1}),
-         "max_tokens": {n: int(tasks.TASKS[n][2] * (a.think_mult if a.think else 1)) for n in names},
+         "max_tokens": {n: int(tasks.TASKS[n][2] * (a.think_mult if a.think else 1) * getattr(a, "cap_mult", 1.0)) for n in names},
          "system_prompt": None, "job_shuffle_seed": 0,
          "request_order_sha256": hashlib.sha256("\n".join(order).encode()).hexdigest(), "n_requests": len(order),
          "frozen_sha256": hashlib.sha256((HERE / "frozen_v1.json").read_bytes()).hexdigest(),
@@ -314,6 +322,8 @@ def main():
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
     r.add_argument("--first", type=int, default=0, help="only the first N items of each task in the tier (0 = all)")
+    r.add_argument("--cap-mult", type=float, default=1.0, help="multiply every task's max_tokens")
+    r.add_argument("--redo-capped", action="store_true", help="rerun only the earlier replies that hit the cap (greedy)")
     s = sub.add_parser("summarize")
     s.add_argument("--out", required=True)
     s.add_argument("--ref", default="K0")

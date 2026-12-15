@@ -36,6 +36,9 @@ on GSM8K and 38 on MATH-500. So:
    already in our format. The user's two-stage route stays as a full arm, so the loss from student
    compression and the loss from ternarisation are still measured separately.
 
+Direct structural compression of Qwen4 without training (C-series: expert pruning, DERN, low-rank, MoE-to-dense) is a
+separate track: `direct/DIRECT.md` (draft PR 49). A model made that way is a compressed derivative, not a distilled one.
+
 ## 2. R1: student architecture (budgets from `budget.py`)
 
 | design | body params | embed+head | body @PTQ1_0 | engine work |

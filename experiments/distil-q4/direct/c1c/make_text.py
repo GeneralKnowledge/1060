@@ -19,7 +19,9 @@ def mc(it):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("items"); ap.add_argument("raw"); ap.add_argument("out")
-    ap.add_argument("--per-domain-chars", type=int, default=30000); a = ap.parse_args()
+    ap.add_argument("--per-domain-chars", type=int, default=30000)
+    ap.add_argument("--skip-chars", type=int, default=0, help="skip this many chars of shuffled items first (held-out chunk)")
+    ap.add_argument("--domains", default="maths,code,stem,knowledge"); a = ap.parse_args()
     I, R, O = Path(a.items), Path(a.raw), Path(a.out); O.mkdir(parents=True, exist_ok=True)
     tr = pd.read_parquet(R / "gsm8k_train.parquet"); sol = dict(zip(tr.question, tr.answer))
     mb = pd.read_parquet(R / "mbppplus.parquet"); code = {str(t): c for t, c in zip(mb.task_id, mb.code)}
@@ -34,7 +36,12 @@ def main():
                      + [chat(it["question"], it["aliases"][-1] + ".") for it in jl(I / "trivia.dev.jsonl")],
     }
     for g, xs in dom.items():
+        if g not in a.domains.split(","): continue
         random.Random(g).shuffle(xs)
+        if a.skip_chars:
+            acc, i = 0, 0
+            while i < len(xs) and acc + len(xs[i]) <= a.skip_chars: acc += len(xs[i]); i += 1
+            xs = xs[i:]
         # pack several short items into one sample of <= ~6000 chars so batches are long
         samples, cur, used = [], "", 0
         for x in xs:

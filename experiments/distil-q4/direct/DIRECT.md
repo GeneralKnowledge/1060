@@ -1,6 +1,6 @@
 # Direct compression of Qwen4 without training (C0–C7)
 
-Status 2026-12-15 (C1a + C1c done). A separate track beside the distillation plan in `../PLAN.md`. **Nothing here
+Status 2026-12-15 (C1a, C1c, C3 error check and the first pruned models done). A separate track beside the distillation plan in `../PLAN.md`. **Nothing here
 authorises training or paid GPU time.** Everything below ran on a cloud CPU from range reads of the
 public BF16 checkpoint; the activation parts ride on the G0 Kaggle run that is already queued.
 
@@ -93,10 +93,60 @@ second moment C (rank of W C^1/2, i.e. of the expected pre-activation energy):
 | 20 | 225/318/449 (367/425/489) | 287/365/468 (372/428/490) | 0.85 / 0.93 (0.36 / 0.62) |
 | 30 | 203/302/442 (375/431/492) | 309/384/476 (380/434/492) | 0.86 / 0.93 (0.32 / 0.58) |
 
-The FFN inputs live in a ~900–1200-dimensional subspace of the 2048 (90% of input energy), so one shared
-input projection per layer of rank 1024 keeps 93–96% of what the gate projections compute, for all 256 experts
-at once. That halves gate and up (two thirds of every expert) before any pruning. 5% energy error is not free,
-so this needs an end-to-end eval, but it is the first real redundancy found in the experts.
+The FFN inputs live in a ~900–1200-dimensional subspace of the 2048 (90% of input energy), and a shared
+rank-1024 input basis keeps 93–96% of the gate *energy*. **But energy overstates it.** `c1c/factored_ffn.py`
+measures the real routed MoE output (top-8, BF16 weights, inputs drawn with the measured second moment) when
+gate and up both read one shared, activation-aware basis (`c1c/out/FACTORED.md`):
+
+| gate+up params kept | layer 3 | layer 20 | layer 30 | (median relative error of the MoE output) |
+|---|---|---|---|---|
+| 38% (r=768) | 0.40 | 0.52 | 0.59 | |
+| 50% (r=1024) | 0.32 | 0.43 | 0.50 | |
+| 76% (r=1536) | 0.18 | 0.27 | 0.31 | |
+| 94% (r=1920) | 0.07 | 0.12 | 0.14 | |
+
+93% energy is still a 26% error in the pre-activations, and SwiGLU multiplies two perturbed projections. Halving
+gate/up costs 30–50% of every MoE layer's output, which is far more than 25% pruning removes (about 2% of the routed
+contribution). **Low rank stays at the bottom of the list**; it is not a training-free lever for Qwen4's experts.
+
+## 2c. Two targets and the first pruned models (KL test on the cloud CPU)
+
+User (2026-12-15): keep a **general** derivative and a **code + maths** derivative as two targets.
+
+**Target sizing** (`c1c/target_size.py`, `c1c/out/TARGET.md`): experts picked on the first chunk of dev items,
+measured on a held-out chunk (new GSM8K/MATH dev items; HumanEval for code, since MBPP+ dev was used up).
+Share of the routed contribution on removed experts, mean over layers:
+
+| keep | general pick (all 4 domains): held-out maths / code | maths+code pick: held-out maths / code |
+|---|---|---|
+| 192 | 0.016 / 0.031 | 0.009 / 0.017 |
+| 128 | 0.087 / 0.134 | 0.063 / 0.091 |
+| 96 | 0.150 / 0.212 | 0.123 / 0.159 |
+| 64 | 0.249 / 0.319 | 0.223 / 0.265 |
+
+(total-contribution "mass" pick; frequency is close behind; the top-64 maths+code set is 86% the same across the two chunks.)
+Specialising buys less than the C1c cross-domain test suggested: maths and code on their own already spread over
+many experts.
+
+**Real pruned models.** `c1c/prune_gguf.py` slices expert tensors and router rows of the IQ2 GGUF directly
+(no requantisation; the unused MTP layer keeps its first k experts) and the result loads and runs in stock
+llama.cpp. KL divergence against the unpruned IQ2 model on 5.4K held-out maths+code tokens (`llama-perplexity
+--kl-divergence`, 512-token chunks; `c1c/out/KLD.txt`; keep sets in `c1c/keep/`):
+
+| model | experts | shard-1 file | mean KLD | same top token | PPL (base 1.543) |
+|---|---|---|---|---|---|
+| G192-mass (general) | 192 | 9.4 GB | **0.027** | **97.2%** | 1.545 |
+| G192-reap (REAP mean score) | 192 | 9.4 GB | 0.100 | 93.8% | 1.663 |
+| G128-mass (general) | 128 | 7.0 GB | 0.096 | 93.9% | 1.648 |
+| CM128-mass (maths+code) | 128 | 7.0 GB | **0.057** | 95.3% | 1.578 |
+| CM96-mass (maths+code) | 96 | 5.7 GB | 0.103 | 93.6% | 1.651 |
+| CM64-mass (maths+code) | 64 | 4.5 GB | 0.226 | 89.1% | 1.864 |
+
+For scale: Q4_K_M quantisation of Qwen3.5-4B measured KLD 0.024 in this lab. So 25% pruning costs about one 4-bit
+quantisation step, and the code+maths model at half the experts costs about two. REAP's mean-when-active score did
+much worse than total contribution here, against the paper's finding; with only ~33K calibration tokens, rarely used
+experts get noisy means, which is the likely cause (not tested). KL on reference answers is a proxy: only the
+benchmark decides.
 
 ## 3. Sizes: what a training-free result would be
 
@@ -126,8 +176,8 @@ with no engine work, but C1c shows that only works for a domain-specialised deri
 | C1b routing statistics | per-layer, per-domain routed-token counts + mean input energy per expert (llama-imatrix), effective experts, k50–k99, cross-domain top-32 overlap | G0 (distillation thread's `g0/`, dev items only) | queued |
 | C1c activation statistics | REAP scores, co-active output similarity, layer input/output cosine, FFN-input second moments | cloud CPU, `c1c/` (27 min, free) | **done** (section 2b) |
 | C1-noPLE | full core with the n-gram table zeroed (exact removal) | G0 | queued |
-| C2 expert pruning | frequency vs REAP vs diversity (D-optimal) vs DERN, at 192/128/64 kept, per-domain calibration | pruning = slicing expert tensors + router rows of the IQ2 GGUF (no requantisation), cloud CPU; eval = one Kaggle bundle (~3 configs x core) | after C1c |
-| C3 low-rank | activation-aware shared input basis for expert gate/up (C1c: r=1024 keeps 93–96%); attention Q/K second | cloud CPU layer-output error with BF16 weights first; then eval | **promoted** (section 2b) |
+| C2 expert pruning | general 192/128 and maths+code 128/96/64, mass vs REAP | GGUF slicing tool + KL test done on the cloud CPU (section 2c); benchmark = one Kaggle bundle | **KL done; benchmark needs the user's go** |
+| C3 low-rank | activation-aware shared input basis for expert gate/up | cloud CPU, `c1c/factored_ffn.py` | **done: too lossy** (30–50% MoE output error at half the params) |
 | C4 layers / width | drop the layers with the highest input/output cosine, 1–4 layers; no hidden-width cuts (every tensor and the 4 streams depend on 2048) | C1c + one eval | after C1c |
 | C5 dense reconstruction | concatenation of diversity-selected experts, training-free, measured once as the anchor for PR 48's A-lite | Kaggle eval | expected to fail without KD; kept to measure the gap |
 | C6 ternary | best C2–C4 candidate, PTQ1_0 grid with MSE-optimal group scales, dequantised back into a GGUF ("fake quant") so llama.cpp measures the ternary loss without engine work | cloud CPU + Kaggle eval | after C2 |
@@ -142,9 +192,8 @@ frozen core, paired against the step before, exact/near-tie/genuine as usual.
    so a general model can't drop to 64. Compare frequency, REAP and diversity picks, with calibration on all four
    domains and per-domain scores. A 64-expert model is only realistic as a **domain-specialised** derivative
    (e.g. code + maths), which is a product choice for the user.
-2. **Activation-aware shared input basis (C3, promoted).** One rank-1024 input basis per layer for gate/up holds
-   93–96% of the pre-activation energy. Next: measure the per-layer output error of the factored FFN on held-out
-   tokens (cloud CPU, BF16 weights), then an end-to-end eval. Stacks with pruning.
+2. **Low rank (C3): dropped as a training-free lever.** Even the activation-aware shared basis costs 30–50% MoE
+   output error at half the gate/up parameters (section 2b). Revisit only as part of recovery training (C7).
 3. **Layer drop (C4):** try 30, then 30+35, 30+35+34+32 one at a time on the core set.
 4. **Merging (DERN, REAM, MoE→dense concatenation) last.** Neurons don't match across experts (C1a) and co-active
    experts give orthogonal outputs (C1c). Dense conversion stays a distillation start (PR 48), not a training-free result.

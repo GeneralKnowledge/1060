@@ -4,8 +4,11 @@
 #
 #   capability benchmark v1, core tier (1,030 items, frozen; code from GeneralKnowledge/1060 @ CAP_SHA), greedy,
 #   served by llama-server with 4 slots:
-#     GPU 0  T-iq2      Qwen4-35B-A3B UD-IQ2_XXS, stock llama.cpp   thinking off, then fidelity dump (48 dev prompts),
-#                       then T-iq2-think on gsm8k/math500/mbppplus core (time allowing)
+#     GPU 0  T-iq2      Qwen4-35B-A3B UD-IQ2_XXS, stock llama.cpp   thinking off, then fidelity dump (48 dev prompts)
+#            T-iq2-dev  same model on DEV items (maths/code/STEM/knowledge) -> llama-imatrix per task group ->
+#                       expert routing statistics (direct-conversion study C2 groundwork; dev only, never eval)
+#            C1-noPLE   same model with the 20.5B n-gram table zeroed (= PLE removed exactly), core, thinking off
+#            T-iq2-think on gsm8k/math500/mbppplus core (time allowing)
 #     GPU 1  K4         Ternary-Bonsai-2-4B Q2_0, PrismML fork      thinking off, then K4-think on the same subset
 #            K9         Ternary-Bonsai-2-9B Q2_0, PrismML fork      thinking off
 #            F4         Qwen3.5-4B Q8_0, stock llama.cpp            thinking off (the student's FP starting point)
@@ -81,7 +84,7 @@ else
 fi
 VENV=/tmp/g0-venv   # a venv like run_capability.sh: some system pips cannot build langdetect
 { [ -x $VENV/bin/python ] || python3 -m venv $VENV; } && $VENV/bin/pip install -q pyarrow sympy==1.14.0 nltk==3.9.2 \
-  langdetect==1.0.9 immutabledict==4.2.2 absl-py==2.3.1 numpy > "$W/pip.log" 2>&1 \
+  langdetect==1.0.9 immutabledict==4.2.2 absl-py==2.3.1 numpy gguf > "$W/pip.log" 2>&1 \
   || { tail -5 "$W/pip.log"; el "FATAL: python env (pip.log)"; exit 1; }
 PY=$VENV/bin/python
 $PY -c "import nltk; nltk.download('punkt_tab', quiet=True)" > /dev/null 2>&1
@@ -101,7 +104,7 @@ cbuild() {   # cbuild DIR LOGTAG: cmake + build llama-server for sm_75
   cmake -S "$1" -B "$1/build" -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF \
         -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF -DCMAKE_BUILD_TYPE=Release \
         -DCUDAToolkit_ROOT=/usr/local/cuda -DCMAKE_LIBRARY_PATH=$CUDALIB > "$W/cmake_$2.log" 2>&1 \
-  && LIBRARY_PATH=$CUDALIB${LIBRARY_PATH:+:$LIBRARY_PATH} cmake --build "$1/build" -j"$(nproc)" --target llama-server \
+  && LIBRARY_PATH=$CUDALIB${LIBRARY_PATH:+:$LIBRARY_PATH} cmake --build "$1/build" -j"$(nproc)" --target llama-server $3 \
         > "$W/build_$2.log" 2>&1
 }
 STOCK=/tmp/g0-llama; FORK=/tmp/g0-prism
@@ -111,7 +114,7 @@ build_all() {
 d=json.load(sys.stdin); print(d["tag_name"] if d.get("published_at","")>="2026-12-04" else "")' 2>/dev/null)
   for t in 1 2 3; do rm -rf $STOCK; git -c advice.detachedHead=false clone -q --depth 1 ${REL:+--branch "$REL"} \
       https://github.com/ggml-org/llama.cpp $STOCK && break; sleep $((t * 15)); done
-  cbuild $STOCK stock && { git -C $STOCK describe --tags --always > $W/stock_version.txt; echo STOCK_OK; } || el "stock llama.cpp build failed"
+  cbuild $STOCK stock llama-imatrix && { git -C $STOCK describe --tags --always > $W/stock_version.txt; echo STOCK_OK; } || el "stock llama.cpp build failed"
   touch $W/stock.done
   for t in 1 2 3; do rm -rf $FORK; mkdir -p $FORK && git -C $FORK init -q \
       && git -C $FORK fetch -q --depth 1 https://github.com/PrismML-Eng/llama.cpp $FORK_SHA && git -C $FORK checkout -q FETCH_HEAD && break
@@ -147,11 +150,54 @@ serve_eval() {   # serve_eval ARM GPUS PORT BIN MODEL OUTDIR "EVAL ARGS" -- extr
 FID=$W/fidelity; mkdir -p "$FID"
 export PYTHONPATH=$CAP
 
+experts() {   # llama-imatrix per task group on the dev replies -> expert_stats (counts per expert per layer)
+  local E=$W/experts; mkdir -p $E
+  $PY "$SRC/make_calib.py" "$PRIV/gen_T-iq2-dev.jsonl" "$CACHE/items" $E/calib > $E/make_calib.log 2>&1 || { el "make_calib failed"; return; }
+  cat $E/make_calib.log
+  local IM=$STOCK/build/bin/llama-imatrix fmt=() args=()
+  if [ -z "$DRY" ]; then
+    [ -x $IM ] || { el "no llama-imatrix binary"; return; }
+    $IM --help 2>&1 | grep -q -- --output-format && fmt=(--output-format gguf)
+    $IM --help 2>&1 | grep -q -- --parse-special && args+=(--parse-special)
+  fi
+  local ok=()
+  for g in maths code stem knowledge; do
+    [ -s $E/calib/$g.txt ] || continue
+    if [ -n "$DRY" ]; then $PY - "$E/im_$g.gguf" <<'PYX'
+import sys, numpy as np, gguf
+w = gguf.GGUFWriter(sys.argv[1], "imatrix"); r = np.random.default_rng(len(sys.argv[1]))
+for L in range(40):
+    w.add_tensor(f"blk.{L}.ffn_gate_up_exps.weight.in_sum2", r.random((256, 64)).astype(np.float32))
+    w.add_tensor(f"blk.{L}.ffn_gate_up_exps.weight.counts", (r.dirichlet(np.full(256, .3)) * 8e3).astype(np.float32).reshape(256, 1))
+w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
+PYX
+    else
+      local t=$(date +%s)
+      CUDA_VISIBLE_DEVICES=0 timeout 1800 $IM -m "$(M "$Q4H/$Q2")" -f $E/calib/$g.txt -o $E/im_$g.gguf "${fmt[@]}" "${args[@]}" \
+        -ngl 99 -c 512 -b 512 -ot per_layer_token_embd=CPU > $E/imatrix_$g.log 2>&1 || { el "imatrix $g failed"; tail -5 $E/imatrix_$g.log; }
+      el "imatrix $g $(( $(date +%s) - t )) s"
+    fi
+    [ -s $E/im_$g.gguf ] && ok+=("$g=$E/im_$g.gguf")
+  done
+  [ ${#ok[@]} -gt 0 ] && $PY "$SRC/expert_stats.py" $E "${ok[@]}" > $E/expert_stats.log 2>&1 || el "expert_stats failed or no imatrix (see experts/)"
+  tail -3 $E/expert_stats.log 2>/dev/null
+}
 lane0() {   # Qwen4 2-bit on GPU 0
   wait_dl "$Q4H/$ENGRAM" && wait_dl "$Q4H/$Q2" && wait_build stock $STOCK || { el "SKIP T-iq2: download/build failed"; return; }
   local OT=(-ot per_layer_token_embd=CPU)
   AFTER="$PY $SRC/fidelity.py dump --url http://127.0.0.1:8301 --items $CACHE/items --out $FID/dump_iq2.jsonl > $W/fidelity_dump.log 2>&1 || el 'fidelity dump failed'" \
     serve_eval T-iq2 0 8301 $STOCK/build/bin/llama-server "$(M "$Q4H/$Q2")" "$OUT" "" -- "${OT[@]}"
+  # expert routing statistics on DEV replies (C2 groundwork)
+  serve_eval T-iq2-dev 0 8301 $STOCK/build/bin/llama-server "$(M "$Q4H/$Q2")" "$W/dev" \
+    "--tier dev --tasks gsm8k,math500,mbppplus,mmlupro_stem,mmlupro_know,trivia" -- "${OT[@]}"
+  experts
+  # C1: PLE removed exactly (n-gram table zeroed in a sparse copy of the second shard)
+  local C1D=$MD/c1; mkdir -p $C1D
+  ln -sf "$(M "$Q4H/$Q2")" "$C1D/$(basename "$Q2")"
+  if [ -n "$DRY" ] || $PY "$SRC/zero_engram.py" "$(M "$Q4H/$ENGRAM")" "$C1D/$(basename "$ENGRAM")" > "$W/zero_engram.log" 2>&1; then
+    serve_eval C1-noPLE 0 8301 $STOCK/build/bin/llama-server "$C1D/$(basename "$Q2")" "$OUT" "" -- "${OT[@]}"
+  else el "SKIP C1-noPLE: zero_engram failed"; tail -5 "$W/zero_engram.log"; fi
+  rm -f "$C1D/$(basename "$ENGRAM")"
   if [ "$(left)" -gt 300 ]; then
     serve_eval T-iq2-think 0 8301 $STOCK/build/bin/llama-server "$(M "$Q4H/$Q2")" "$OUTT" "--think --tasks $THINK_TASKS" -- "${OT[@]}"
   else el "SKIP T-iq2-think: $(left) min left"; fi

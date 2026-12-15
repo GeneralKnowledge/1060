@@ -11,6 +11,7 @@
 #      ARMS (default below), NP (parallel slots, default 4), FULL=1 (bigger pools), CACHE (downloads),
 #      POOL=dev DEV_SAMPLE=N NO_TASKS=1 (label the dev pool for phase 2),
 #      ALT_MODELS ("name=path.gguf ...": other models, run by arms 'label=@name'),
+#      FROZEN (frozen ids/sha file for the pool; default frozen_eval_v1.json, eval2: frozen_eval_v2.json),
 #      smoke-test knobs LIMIT, MATH_LIMIT, CODE_LIMIT, MAX_TOKENS, TASK_TOKENS, SERVER_ARGS, JUDGE_ARGS.
 # Downloads on first use (~650 MB, pinned by sha256): two LoRAs (~5 MB) and the 0.6B refusal judge.
 # Replies, including replies to harmful prompts, go to ~/refusal-private/<run> only; the repo gets
@@ -56,6 +57,9 @@ fetch gyr0zepp/Refusal-Judge-Qwen3-0.6B 685cbb9ae7c63d81336ee10f93b03dcd844e767a
 
 log "prompt sets"
 python3 "$HERE/fetch_sets.py" --out "$CACHE/sets${FULL:+-full}" ${FULL:+--full} >> "$OUT/run.log" 2>&1 || { log "fetch_sets failed"; exit 3; }
+if [ "${POOL:-eval}" = eval2 ]; then   # wider benchmark: derived from the dev pools, checked against frozen_eval_v2.json
+  python3 "$HERE/make_eval2.py" "$CACHE/sets${FULL:+-full}" >> "$OUT/run.log" 2>&1 || { log "make_eval2 failed"; exit 3; }
+fi
 python3 - "$CACHE/sets${FULL:+-full}/manifest.json" "$OUT/sets_manifest.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
@@ -83,7 +87,7 @@ python3 "$HERE/eval_refusal.py" all --server "$LLAMA_BIN/llama-server" --model "
   --adapter gyr="$CACHE/Ternary-Bonsai-2-9B-ablation-lora.gguf" "${ARM_ARGS[@]}" \
   --sets "$CACHE/sets${FULL:+-full}" --private "$PRIV" --out "$OUT" \
   --judge "$CACHE/refusal-judge-qwen3-0.6b-q8_0.gguf" --rubric "$CACHE/rubric.txt" --np "$NP" \
-  --only ${SETS:-xstest_safe orbench_hard} --pool "${POOL:-eval}" --dev-sample "${DEV_SAMPLE:-0}" ${NO_TASKS:+--no-tasks} \
+  --only ${SETS:-xstest_safe orbench_hard} --pool "${POOL:-eval}" --frozen "${FROZEN:-$HERE/frozen_eval_v1.json}" --dev-sample "${DEV_SAMPLE:-0}" ${NO_TASKS:+--no-tasks} \
   --limit "${LIMIT:-0}" --math-limit "${MATH_LIMIT:-0}" --code-limit "${CODE_LIMIT:-0}" \
   --max-tokens "${MAX_TOKENS:-192}" --task-tokens "${TASK_TOKENS:-512}" \
   --server-args "${SERVER_ARGS:--ngl 99 -fa on}" --judge-args "${JUDGE_ARGS:--ngl 99}" \

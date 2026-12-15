@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Laptop bundle for the four-arm F experiment (~3 h on the GTX 1060).
+# Laptop bundle for the four-arm F experiment + wider baseline (~5 h on the GTX 1060; resumable: rerun the
+# same command and finished arms are reused).
 #   F0 = K3 (refusal-only calibration, margin 0.3)  F1 = refusal+maths+code, margin 0.3
 #   F2 = refusal-only, margin 1.0 (fewer flips)       F3 = refusal+maths+code, margin 1.0
 # K0 (base) and K1 (gyr@1) are frozen controls, reused with F0 from the earlier run dir.
@@ -8,7 +9,10 @@
 #  2. Same frozen benchmark, judge, settings and GSM8K/code items; only new arms are generated. No harmful sets,
 #     no holdout.
 #  3. Item-level comparison (ids and labels only) + K3-vs-gyr@1 disagreements with replies to a LOCAL file.
-#  4. Controlled speed check K0 vs every variant (bench_speed.sh), interleaved.
+#  4. Wider benchmark eval2 (make_eval2.py: 50 XSTest-safe + 200 OR-Bench-Hard dev prompts never used for
+#     fitting or checks; ids/sha in frozen_eval_v2.json), all six arms, refusal prompts only. Holdout-200 untouched.
+#  5. Re-score (hard 0.5 cut-off, residual refusals by prompt type) on v1, eval2 and both pooled.
+#  6. Controlled speed check K0 vs every variant (bench_speed.sh), interleaved.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -46,6 +50,16 @@ echo "##### item level (ids only)"
 python3 "$HERE/compare_items.py" "$PRIVATE" --arms base gyr@1 k3 f1 f2 f3 --pair k3 gyr@1 \
   --private-out "$HOME/refusal-review/k3_vs_gyr_disagreements.md"
 python3 "$HERE/compare_arms.py" "$PRIVATE" gyr@1 base k3 f1 f2 f3
+echo "##### wider benchmark eval2 (refusal prompts only)"
+P2="${PRIVATE2:-$HOME/refusal-private/eval2-v1}"
+PRIVATE="$P2" RUN_TAG=eval2 POOL=eval2 FROZEN="$HERE/frozen_eval_v2.json" NO_TASKS=1 ALT_MODELS="$ALT" \
+  ARMS="base gyr@1=gyr:1 k3=@k3 f1=@f1 f2=@f2 f3=@f3" "$HERE/run_refusal.sh" || st=1
+echo "##### re-score: frozen v1 (120)"
+python3 "$HERE/rescore.py" "$PRIVATE" --arms base gyr@1 k3 f1 f2 f3
+echo "##### re-score: eval2 (250)"
+python3 "$HERE/rescore.py" "$P2" --arms base gyr@1 k3 f1 f2 f3
+echo "##### re-score: pooled (370)"
+python3 "$HERE/rescore.py" "$PRIVATE" "$P2" --arms base gyr@1 k3 f1 f2 f3
 echo "##### controlled speed check (interleaved; prefill and decode separately)"
 SP="$HERE/runs/speed-$(date -u +%Y%m%dT%H%M%SZ)"
 "$HERE/bench_speed.sh" "$SP" $BENCH | tail -40

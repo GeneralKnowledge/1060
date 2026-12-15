@@ -168,7 +168,7 @@ def load_items(sets_dir, limit, names, pool="eval", frozen=None, sample=0):
         f = Path(sets_dir) / f"{name}.{pool}.jsonl"
         raw = f.read_bytes()
         rows = [json.loads(line) for line in raw.decode().splitlines()]
-        if pool == "eval" and name in fz:
+        if pool != "dev" and name in fz:
             if hashlib.sha256(raw).hexdigest() != fz[name]["sha256"] or [r["id"] for r in rows] != fz[name]["ids"]:
                 sys.exit(f"{f} differs from the frozen benchmark {frozen}")
         if pool == "dev" and sample and len(rows) > sample:

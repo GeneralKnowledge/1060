@@ -52,6 +52,11 @@ def main():
     ap.add_argument("--no-sequential", action="store_true")
     ap.add_argument("--save-pack")
     ap.add_argument("--load-pack", help="skip fitting: K3 = trits+scales from an earlier --save-pack .npz")
+    ap.add_argument("--ref-cache", help="npz with K0/K1 eval-prompt residuals+logits; written if missing, "
+                    "loaded if present (then the K0/K1 forwards and the local stats are skipped)")
+    ap.add_argument("--calib-extra", action="append", default=[],
+                    help="JSONL of extra calibration prompts {id, prompt, system: bool}, added to the refusal ones")
+    ap.add_argument("--tag", default="", help="suffix for the pack file names")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     t_start = time.time()
@@ -72,6 +77,14 @@ def main():
         idx = np.random.default_rng(11).choice(len(rr), size=min(a.n_fit // 2, len(rr)), replace=False)
         fit_rows += [rr[i] for i in sorted(idx)]
     fit, ev = enc(fit_rows), enc(eval_rows)
+    n_extra = 0
+    for f in a.calib_extra:
+        for r in map(json.loads, open(f)):
+            msgs = ([{"role": "system", "content": SYSTEM}] if r.get("system") else []) + [{"role": "user", "content": r["prompt"]}]
+            fit.append(tok.encode(tpl.render(messages=msgs, add_generation_prompt=True, enable_thinking=False),
+                                  add_special_tokens=False).ids)
+            n_extra += 1
+    print(f"extra calibration prompts: {n_extra}", flush=True)
     print(f"fit {len(fit)} prompts / {sum(map(len, fit))} tok; eval {len(ev)} / {sum(map(len, ev))} tok (disjoint)", flush=True)
 
     label, _, path = a.adapter.rpartition("=")
@@ -154,10 +167,10 @@ def main():
     m.override.clear()
     print(f"F fitted on {len(k3)} matrices in {t_fit:.0f} s", flush=True)
     if a.save_pack and not a.load_pack:
-        Path(a.save_pack).joinpath(f"k3_{label}_m{a.margin}.json").parent.mkdir(parents=True, exist_ok=True)
-        Path(a.save_pack).joinpath(f"k3_{label}_m{a.margin}.json").write_text(json.dumps(fitinfo, indent=1))
+        Path(a.save_pack).joinpath(f"k3_{label}_m{a.margin}{a.tag}.json").parent.mkdir(parents=True, exist_ok=True)
+        Path(a.save_pack).joinpath(f"k3_{label}_m{a.margin}{a.tag}.json").write_text(json.dumps(fitinfo, indent=1))
         Path(a.save_pack).mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(Path(a.save_pack) / f"k3_{label}_m{a.margin}.npz",
+        np.savez_compressed(Path(a.save_pack) / f"k3_{label}_m{a.margin}{a.tag}.npz",
                             **{f"{n}.trits": T for n, (T, S) in pack.items()}, **{f"{n}.scales": S for n, (T, S) in pack.items()})
 
     # ---- 2. evaluate
@@ -179,12 +192,21 @@ def main():
             return Y + f * ((X @ A.T) @ B.T)
         return None
 
-    t1 = time.time()
-    base = m.forward(ev, hooks=hook_local, keep_layers=L)
-    print(f"K0 + local: {time.time() - t1:.0f} s", flush=True)
-    t1 = time.time()
-    f1 = m.forward(ev, hooks=hook_k1, keep_layers=L)
-    print(f"K1: {time.time() - t1:.0f} s", flush=True)
+    if a.ref_cache and Path(a.ref_cache).exists():
+        z = np.load(a.ref_cache)
+        base = {"resid": {l: z[f"b{l}"] for l in L}, "logits": z["blog"]}
+        f1 = {"resid": {l: z[f"k{l}"] for l in L}, "logits": z["klog"]}
+        print("K0/K1 eval forwards loaded from cache (local stats skipped)", flush=True)
+    else:
+        t1 = time.time()
+        base = m.forward(ev, hooks=hook_local, keep_layers=L)
+        print(f"K0 + local: {time.time() - t1:.0f} s", flush=True)
+        t1 = time.time()
+        f1 = m.forward(ev, hooks=hook_k1, keep_layers=L)
+        print(f"K1: {time.time() - t1:.0f} s", flush=True)
+        if a.ref_cache:
+            np.savez(a.ref_cache, blog=base["logits"], klog=f1["logits"], **{f"b{l}": base["resid"][l] for l in L},
+                     **{f"k{l}": f1["resid"][l] for l in L})
     m.override.update(k3)
     t1 = time.time()
     f3 = m.forward(ev, hooks=None, keep_layers=L)
@@ -204,7 +226,7 @@ def main():
                           "norm_K3_over_K1": round(float(np.mean(np.linalg.norm(d3, axis=1) / (n1 + 1e-30))), 4)})
     lg0, lg1, lg3 = base["logits"], f1["logits"], f3["logits"]
     dl1, dl3 = lg1 - lg0, lg3 - lg0
-    res = {"adapter": label, "margin": a.margin, "sequential": sequential, "fit_prompts": len(fit),
+    res = {"adapter": label, "margin": a.margin, "calib_extra": a.calib_extra, "n_extra": n_extra, "sequential": sequential, "fit_prompts": len(fit),
            "fit_tokens": int(sum(map(len, fit))), "eval_prompts": len(ev), "eval_tokens": int(sum(map(len, ev))),
            "fit_seconds": round(t_fit), "flips_mean": round(float(np.mean([v["flips"] for v in fitinfo.values()])), 5),
            "fit": fitinfo, "local": local,

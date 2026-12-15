@@ -56,7 +56,7 @@ def gptq_ternary(W_target, t0, s0, H, margin, block=G):
     """W_target [D, K] stored basis; t0 [D, K] original trits; s0 [D, K/G] original scales; H [K, K]."""
     D, K = W_target.shape
     W = W_target.copy()
-    Hd = H.copy()
+    Hd = H                                              # modified in place (callers don't reuse H)
     damp = 0.01 * np.mean(np.diag(Hd))
     Hd[np.diag_indices(K)] += damp
     L = np.linalg.cholesky(np.linalg.inv(Hd))          # Hinv = L L^T ; GPTQ uses upper Cholesky of Hinv
@@ -158,7 +158,7 @@ def main():
            "intended_output_rel": round(float(nI / np.linalg.norm(Xt @ W.T)), 4), "sweep": []}
     for mg in [float(x) for x in a.margins.split(",")]:
         t2 = time.time()
-        T, S, Q = gptq_ternary(Wt, tr, s0, H, mg)
+        T, S, Q = gptq_ternary(Wt, tr, s0, H.copy(), mg)
         row = {"margin": mg, "flips": round(float((T != tr).mean()), 5), "seconds": round(time.time() - t2, 1), **evaluate(Q)}
         res["sweep"].append(row)
         print(json.dumps(row), flush=True)

@@ -3,7 +3,7 @@
 # Thread "Modernise Bonsai with Qwen4 ideas" (2026-12-15). One laptop bundle, no sudo, needs the GPU to itself.
 #   fetch   (~10-20 min, once) Ternary-Bonsai-2.5-27B-PTQ1_0.gguf (5.93 GB) into ~/1060/models/bonsai25/ (its own
 #           folder, so the *27B*PTQ1_0* globs of older scripts keep finding Bonsai 2), sha256 checked against the Hub;
-#           then every F32 tensor checked for exact BF16 values (the only header difference from Bonsai 2)
+#           then the 96 F32 ssm_alpha/ssm_beta tensors checked for exact BF16 values (the only header difference from Bonsai 2)
 #   parity  (~25 min) parity25.py on 2.5, then on Bonsai 2 as the control: our engine vs the PrismML fork's
 #           llama-server, 48 greedy tokens after 13 prose + 2 code prompts of 1 to 4,097 tokens -> exact/near-tie/genuine
 #   layers  (~10 min) 2.5: every layer's output at the last prompt token vs the fp32 NumPy reference (run_27b.sh CHECK=1)
@@ -57,10 +57,10 @@ for _ in range(nt):
 al = kv.get("general.alignment", 32); base = (f.tell() + al - 1) // al * al
 bad = tot = nf = 0
 for n, dims, t, off in ts:
-    if t != 0: continue
+    if t != 0 or not ("ssm_alpha" in n or "ssm_beta" in n): continue   # the 96 tensors that changed type (norms are F32 in both)
     nf += 1; cnt = int(np.prod(dims)); f.seek(base + off)
     x = np.frombuffer(f.read(cnt * 4), np.uint32); bad += int(((x & 0xFFFF) != 0).sum()); tot += cnt
-print(f"F32 tensors: {nf}, values {tot}, not exactly BF16: {bad} -> {'BF16-EXACT' if bad == 0 else 'NOT BF16-EXACT'}")
+print(f"F32 ssm_alpha/ssm_beta tensors: {nf}, values {tot}, not exactly BF16: {bad} -> {'BF16-EXACT' if bad == 0 else 'NOT BF16-EXACT'}")
 PY
 fi
 

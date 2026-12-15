@@ -679,6 +679,14 @@ def tune_agents(T, a, P, env):
     that fits it, interleaved rounds. Each agent's ids must equal its prompt run alone (agents are exact by design)."""
     log("\n== 7. throughput mode: several agents in lockstep (MTP off)")
     base = {k: v for k, v in env.items() if not k.startswith(("BONSAI_ND", "BONSAI_MTP", "BONSAI_DRAFT"))}
+    # agent mode takes prompt passes of at most 16 tokens (multi_agent.h); a wider single-stream pick (the T4
+    # chose 64 in Kaggle v10) made every agent engine refuse to start, so the stage was skipped
+    try:
+        if int(base.get("BONSAI_PREFILL", "16")) > 16:
+            log(f"  BONSAI_PREFILL={base['BONSAI_PREFILL']} is single-stream only: agents use 16")
+            base["BONSAI_PREFILL"] = "16"
+    except ValueError:
+        pass
     aenv = dict(kv.split("=", 1) for kv in a.agent_env.split(",") if "=" in kv)
     if aenv:
         base.update(aenv)

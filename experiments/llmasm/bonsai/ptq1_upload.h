@@ -47,7 +47,10 @@ static double smi_query_mib(const char *field) {
     return v;
 }
 static double smi_used_mib(void) { return smi_query_mib("memory.used"); }    // includes our no-libcuda process; -1 if unavailable
-static double smi_total_mib(void) { return smi_query_mib("memory.total"); }  // -1 if unavailable
+// "total" = used + free, so total - used is what can still be allocated. nvidia-smi's memory.total also
+// counts memory the driver reserves (ECC, firmware: hundreds of MiB on a T4), which is neither used nor free;
+// sizing from memory.total - memory.used overshot by that much on Kaggle (v10 u_shatt vram alloc failure).
+static double smi_total_mib(void) { double u = smi_query_mib("memory.used"), f = u < 0 ? -1 : smi_query_mib("memory.free"); return u < 0 || f < 0 ? -1 : u + f; }
 // the host repack on BONSAI_REPACK_THREADS threads (default 4; 1 = the old single-thread loop). Each block is
 // repacked on its own, so the bytes are the same whatever the split. ~245 ns per block on one core is ~49 s
 // for the 27B's ~200M blocks, most of the warm-cache load time.

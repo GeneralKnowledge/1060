@@ -68,11 +68,16 @@ def fork_run(fork, model, prompts, ngen, ngl, ctx, port, log):
             p.kill()
 
 
+EOG = {248044, 248045, 248046}   # <|endoftext|>, <|im_start|>, <|im_end|> (Qwen3.5 vocab)
+
+
 def classify(ours, ours_gaps, ref, ref_gaps, ref_second, tie):
     n = min(len(ours), len(ref))
     d = next((i for i in range(n) if ours[i] != ref[i]), None)
     if d is None:
         return ("exact", None, None, None) if len(ours) == len(ref) else ("short", n, None, None)
+    if ours[d] in EOG:   # the fork runs with ignore_eos (end tokens masked), our engine does not: same text up to the end
+        return ("end", d, ours_gaps[d] if d < len(ours_gaps) else None, ref_gaps[d] if d < len(ref_gaps) else None)
     og = ours_gaps[d] if d < len(ours_gaps) else 99.0
     rg = ref_gaps[d] if d < len(ref_gaps) else 99.0
     swapped = ref_second[d] == ours[d] if d < len(ref_second) else False
@@ -130,7 +135,7 @@ def main():
         g = lambda x: "" if x is None else f"{x:.3f}"
         print(f"| {r['prompt']} | {r['len']} | {r['kind']} | {fd} | {g(r['our_gap'])} | {g(r['fork_gap'])} | {r['ours_tps']} | {r['fork_tps'] or 0:.2f} |")
     k = [r["kind"] for r in rows if r["kind"] != "skipped"]
-    print(f"\nPARITY: {k.count('exact')} exact, {k.count('near-tie')} near-tie, {k.count('genuine')} genuine, {k.count('short')} short "
+    print(f"\nPARITY: {k.count('exact')} exact, {k.count('end')} ended (ours stopped, fork ignores end tokens), {k.count('near-tie')} near-tie, {k.count('genuine')} genuine, {k.count('short')} short "
           f"of {len(k)} prompts -> {'PASS' if not (k.count('genuine') or k.count('short')) else 'FAIL'}")
     sys.exit(0 if not (k.count("genuine") or k.count("short")) else 1)
 

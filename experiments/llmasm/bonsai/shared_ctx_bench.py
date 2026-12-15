@@ -250,7 +250,7 @@ def main():
     base_env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "4", "BONSAI_AGENT_FUSE": "0"}
     # autotune.Engine drops BONSAI_* from the caller's environment: pass the shared-tile toggle through explicitly
     base_env["BONSAI_AGENT_SHATT"] = os.environ.get("BONSAI_AGENT_SHATT", "0")
-    base_env["BONSAI_AGENT_SHATT_VW"] = os.environ.get("BONSAI_AGENT_SHATT_VW", "0")   # variable-width shared tile
+    base_env["BONSAI_AGENT_SHATT_VW"] = os.environ.get("BONSAI_AGENT_SHATT_VW", "1")   # variable-width shared tile
     if "prof" in a.parts:
         base_env["BONSAI_AGENT_PROFILE"] = "1"
     for n in map(int, a.agents.split(",")):

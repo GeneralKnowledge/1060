@@ -275,7 +275,7 @@ extern "C" __global__ void FL_LB k_attn_tps(const MaTab *tab, const __half *kc, 
     attn_fl<__half, 64, 1>(tab->st[tab->smin], q + (size_t)c0 * H * 256, kc, vc, pml + (size_t)c0 * H * NS,
                            pacc + (size_t)c0 * H * NS * 256, H, KV, (int)tab->snc, NS, s, tab->bt[c0], blk);
 }
-// variable-width shared tiles (BONSAI_AGENT_SHATT_VW=1, opt-in; user go 2026-12-14): the 64-row tile above computes
+// variable-width shared tiles (BONSAI_AGENT_SHATT_VW, default with STA since 2026-12-15; =0 reverts): the 64-row tile above computes
 // all 64 query rows even when the run has 1-4 columns (4-16 useful rows); at 64K and 4 agents that padding is most of
 // the shared kernel's arithmetic. k_attn_tps16 / 32 are the same code through attn_fl<__half, 16 / 32, 1>
 // (16 = the per-agent k_attn_tp tile). The choice is data-driven, like the plan: all three are recorded in every

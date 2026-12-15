@@ -194,7 +194,7 @@ static u64 sc_long, sc_short;   // prefill passes given to each class while both
 // blocks for the most full splits (ATT_S = 256 positions = 8 blocks) and k_attn_tps reads those splits' K / V once
 // for the whole run (multi_kernels.cuh). Launches are data-driven (the recorded segments stay valid): sP = 0 when no
 // two consecutive columns share a full split. ss_sh_pos: K / V positions per attention layer not re-read (ASCHED).
-static int MA_SHATT_VW;   // BONSAI_AGENT_SHATT_VW=1: narrowest shared tile that holds the run's columns (16 / 32 / 64 rows)
+static int MA_SHATT_VW;   // BONSAI_AGENT_SHATT_VW (default 1 when STA is on, 0 reverts): narrowest shared tile that holds the run's columns (16 / 32 / 64 rows)
 static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
 // planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
 // shared splits, K/V positions read once for a run (shared) per attention layer
@@ -1175,7 +1175,7 @@ static int ma_main(void) {
     if (MA_LONG_PCT > 100) DIE("BONSAI_AGENT_LONG_PCT=%u: 0..100", MA_LONG_PCT);
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     MA_SHATT = opt_env("BONSAI_AGENT_SHATT", 0);
-    MA_SHATT_VW = opt_env("BONSAI_AGENT_SHATT_VW", 0);
+    MA_SHATT_VW = opt_env("BONSAI_AGENT_SHATT_VW", 1);   // default with STA since 2026-12-15 (user card; bit-identical to the 64-row tile, vw-20261215T073227Z); 0 reverts
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
     printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
            MA_SHATT ? (MA_SHATT_VW ? ": shared-tile attention on (k_attn_tps16/32/64 by run columns + k_attn_tpx), BONSAI_AGENT_SHATT_VW=1"

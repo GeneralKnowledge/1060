@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import serve   # noqa: E402
 
 
-def build_prompts(model, quick):
+def build_prompts(model, quick, prompt_set="suite"):
     import serve_check as sc
     meta = serve.gguf_meta(model)
     tok, tmpl = serve.Tokenizer(meta), serve.Template(meta)
@@ -34,6 +34,9 @@ def build_prompts(model, quick):
 
     def chat(text):
         return tok.encode(tmpl.render([{"role": "user", "content": text}], add_generation_prompt=True, enable_thinking=False), special=True)
+    if prompt_set == "table":   # the 4 table_bench prompts as wave_ab.py sends them (one user message, thinking off)
+        import table_bench as tb
+        return tok, tmpl, stops, [(f"p{i}", chat(p), None) for i, p in enumerate(tb.PROMPTS)]
 
     P = [(name, toks, None) for name, toks in sc.style_prompts(model)]
     filler = "The river runs past the old mill, and the miller counts every sack of grain. "
@@ -84,9 +87,10 @@ def main():
     ap.add_argument("--gen", type=int, default=160)
     ap.add_argument("--modes", default="G,S")
     ap.add_argument("--quick", action="store_true", help="styles + filler prompts only")
+    ap.add_argument("--prompt-set", default="suite", choices=["suite", "table"], help="table = wave_ab.py's 4 prompts")
     ap.add_argument("--verbose", action="store_true")
     a = ap.parse_args()
-    tok, tmpl, stops, prompts = build_prompts(a.model, a.quick)
+    tok, tmpl, stops, prompts = build_prompts(a.model, a.quick, a.prompt_set)
     print(f"INFO {a.label}: {len(prompts)} prompts x modes {a.modes}, gen {a.gen}, ctx {a.ctx}; A = {a.a_name} [{a.a_env or '-'}], B = {a.b_name} [{a.b_env or '-'}]", flush=True)
     ea, ra = run_engine(a, parse_env(a.a_env), a.a_name, prompts, tok, tmpl, stops)
     ea.quit()

@@ -166,6 +166,16 @@ token 18 gap 0.010 at W16). The 4-agent probe was exact for both settings in thi
 0 / 2 / 2 for per-64), so the 4-agent result is not stable across sessions. Status unchanged: per-32 reference,
 per-64 separate non-exact operating point.
 
+### 2e. Merge wave 3 trial gate (xbco12 5f46598 vs gkdu7e f55fdf0, w3-20261215T212212Z, laptop, FAILS=0)
+
+| Test | Lvl | Result | Repro |
+|---|---|---|---|
+| B: before/after, MUST-identical configs (plain9n0, ptq9n0, agents9x32, agents9x64, json9; plain27n0 too) | G | all identical to gkdu7e | S D |
+| B: report-only trial defaults (narrow prompt passes) | G | plain9 p0@484 p1@151, ptq9 p0@506 p1@51 p3@278, plain27 p0@338; deterministic; classification run `run_w3_classify.sh` queued | S D |
+| K: shatt_test, 64-row and variable-width tiles vs k_attn_tp | G | all bit-identical; VW W4 4.00x, W8 4.23x, W16 4.57x, 62K 5.13x per layer | S D |
+| P: 16 agents through a recycled pool (W7 private docs arms B/C/D; W1 shared doc follow + SPF twice) | G | 16/16 exact every arm; 0 zero-token takes; W1 SPF took 15, saved 101,280 tokens, TTFT 27.7 s vs 212 s follow | S D |
+| T: shatt_stress recycle/replace/midsplit, STA on (VW), 300 MiB pool | G | 16/16, 6/6, 8/8 exact; sh_invalid 0; cow 0 (CoW still untested) | S D |
+
 ## 3. Gaps and stale PR text
 
 **Out-of-date PR text** (the PR text understates the evidence):

@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import tasks  # noqa: E402
 
 
-def load(items_dir, name, tier, frozen):
+def load(items_dir, name, tier, frozen, first=0):
     pool = "dev" if tier == "dev" else "eval"
     rows = [json.loads(line) for line in open(Path(items_dir) / f"{name}.{pool}.jsonl")]
     want = [i for i, _ in frozen["tasks"][name][pool]]
@@ -33,6 +33,8 @@ def load(items_dir, name, tier, frozen):
         sys.exit(f"{name}.{pool}: item ids differ from frozen_v1.json (rebuild with build_bench.py)")
     if tier == "core":
         rows = rows[:frozen["tasks"][name]["core"]]
+    if first:   # a fixed prefix of the tier (quick paired comparisons; the same items for every arm)
+        rows = rows[:first]
     return rows
 
 
@@ -60,7 +62,7 @@ def run(a):
                 pass
     jobs = []
     for name in names:
-        for it in load(a.items, name, a.tier, frozen):
+        for it in load(a.items, name, a.tier, frozen, getattr(a, "first", 0)):
             for s in range(a.samples):
                 if (name, it["id"], s) not in done:
                     jobs.append((name, it, s))
@@ -109,7 +111,7 @@ def run(a):
     wall = time.time() - t0
     meta_f = out / f"meta_{a.arm}.json"
     meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"gen_wall_s": 0.0}
-    meta.update(arm=a.arm, tier=a.tier, think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
+    meta.update(arm=a.arm, tier=a.tier, first=a.first, think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
                 tasks=names, grader=tasks.GRADER_VERSION, gen_wall_s=round(meta["gen_wall_s"] + wall, 1),
                 note=a.note)
     meta_f.write_text(json.dumps(meta, indent=1))
@@ -118,7 +120,7 @@ def run(a):
 
 def grade(a, names, gen_f, out):
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
-    items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen)}
+    items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen, getattr(a, "first", 0))}
     recs = [json.loads(line) for line in open(gen_f) if line.strip()]
     recs = [r for r in recs if (r["task"], r["id"]) in items]
 
@@ -276,6 +278,7 @@ def main():
     r.add_argument("--samples", type=int, default=1, help="samples per item (pass@k); sample 0 is the scored one")
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
+    r.add_argument("--first", type=int, default=0, help="only the first N items of each task in the tier (0 = all)")
     s = sub.add_parser("summarize")
     s.add_argument("--out", required=True)
     s.add_argument("--ref", default="K0")
@@ -287,6 +290,7 @@ def main():
         p.add_argument("--tasks", default="")
         p.add_argument("--private", required=True)
         p.add_argument("--out", required=True)
+        p.add_argument("--first", type=int, default=0)
     a = ap.parse_args()
     if a.cmd == "run":
         run(a)

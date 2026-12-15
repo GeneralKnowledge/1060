@@ -127,13 +127,13 @@ if has bench2; then
   . "$BON/gpu_wait.sh"; PORT=8198; URL=http://127.0.0.1:$PORT
   for arm in B2 B25; do
     M=${!arm}; gpu_wait
-    echo "--- [$(ts)] arm $arm: $(basename "$M"), serve.py single slot, ctx ${CTX2:-5632}"
-    python3 "$BON/serve.py" --model "$M" --ctx ${CTX2:-5632} --profile off --port $PORT > "$PRIV/server_$arm.log" 2>&1 & SP=$!
+    echo "--- [$(ts)] arm $arm: $(basename "$M"), serve.py single slot, ctx ${CTX2:-4096}"
+    python3 "$BON/serve.py" --model "$M" --ctx ${CTX2:-4096} --profile off --port $PORT > "$PRIV/server_$arm.log" 2>&1 & SP=$!
     ok=; for i in $(seq 1 900); do curl -sf $URL/health >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
     if [ -n "$ok" ]; then
       "$PY" "$CAP/eval_capability.py" run --url $URL --arm $arm --items "$CACHE/items" --tier core --first "$FIRST" \
-        --private "$PRIV" --out "$BOUT" --np 1 --cap-mult ${CAP_MULT:-2} --redo-capped \
-        --note "27B serve.py single slot ctx ${CTX2:-5632}, first $FIRST/task, capped replies of $BENCH_FROM rerun at ${CAP_MULT:-2}x"
+        --private "$PRIV" --out "$BOUT" --np 1 --cap-mult ${CAP_MULT:-2} --ctx-limit ${CTX2:-4096} --redo-capped \
+        --note "27B serve.py single slot ctx ${CTX2:-4096}, first $FIRST/task, capped replies of $BENCH_FROM rerun at ${CAP_MULT:-2}x"
     else echo "arm $arm: server did not start"; tail -20 "$PRIV/server_$arm.log"; fi
     kill $SP 2>/dev/null; wait $SP 2>/dev/null; sleep 3; xid
   done

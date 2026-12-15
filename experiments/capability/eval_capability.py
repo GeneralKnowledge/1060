@@ -45,6 +45,9 @@ def post(url, body, timeout=1800):
         return json.load(r)
 
 
+PROMPT_TOK = {}
+
+
 def run(a):
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     names = a.tasks.split(",") if a.tasks else list(tasks.TASKS)
@@ -57,6 +60,10 @@ def run(a):
         # ones cut at the cap (the old file is kept beside it)
         lines = [l for l in open(gen_f) if l.strip()]
         keep = [l for l in lines if json.loads(l).get("finish") != "length"]
+        for l in lines:   # prompt length of each redone item, to fit the bigger cap inside --ctx-limit
+            r0 = json.loads(l)
+            if r0.get("finish") == "length":
+                PROMPT_TOK[(r0["task"], r0["id"])] = r0.get("prompt_tokens") or 0
         gen_f.with_name(gen_f.stem + f".before-redo{int(time.time())}.jsonl").write_text("".join(lines))
         gen_f.write_text("".join(keep))
         print(f"arm {a.arm}: redo-capped drops {len(lines) - len(keep)} replies cut at the cap", flush=True)
@@ -81,6 +88,8 @@ def run(a):
         name, it, s = job
         prompt, _, max_tok, _ = tasks.TASKS[name]
         mt = int(max_tok * (a.think_mult if a.think else 1) * getattr(a, "cap_mult", 1.0))
+        if getattr(a, "ctx_limit", 0) and (name, it["id"]) in PROMPT_TOK:   # stay inside the server's context
+            mt = min(mt, a.ctx_limit - PROMPT_TOK[(name, it["id"])] - 16)
         body = {"messages": [{"role": "user", "content": prompt(it)}], "max_tokens": mt,
                 "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
                 "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
@@ -102,7 +111,7 @@ def run(a):
         ch = r["choices"][0]
         msg = ch.get("message", {})
         u = r.get("usage", {})
-        return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "text": tasks.strip_think(msg.get("content") or ""),
+        return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "max_tokens": mt, "text": tasks.strip_think(msg.get("content") or ""),
                 "reasoning": msg.get("reasoning_content") or "", "finish": ch.get("finish_reason"),
                 "completion_tokens": u.get("completion_tokens") or r.get("timings", {}).get("predicted_n") or 0,
                 "prompt_tokens": u.get("prompt_tokens") or 0, "wall": round(time.time() - t0, 2)}
@@ -323,6 +332,7 @@ def main():
     r.add_argument("--note", default="")
     r.add_argument("--first", type=int, default=0, help="only the first N items of each task in the tier (0 = all)")
     r.add_argument("--cap-mult", type=float, default=1.0, help="multiply every task's max_tokens")
+    r.add_argument("--ctx-limit", type=int, default=0, help="with --redo-capped: cap each redone reply at ctx - its prompt - 16")
     r.add_argument("--redo-capped", action="store_true", help="rerun only the earlier replies that hit the cap (greedy)")
     s = sub.add_parser("summarize")
     s.add_argument("--out", required=True)

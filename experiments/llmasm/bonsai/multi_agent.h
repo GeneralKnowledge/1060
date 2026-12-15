@@ -47,6 +47,8 @@
 //                             GPU busy (a pass running) / idle while work was ready, decode weight + K/V bytes per decode-GPU second,
 //                             paged blocks in use / shared by several owners / held by prefix entries. ASCHED R resets;
 //                             ASCHED P 0|1 [itl [cmin [cmax]]] scheduler; ASCHED A <ms> admission bypass; ASCHED S <short_tok> <long_pct>
+//   AKVAUDIT [drop]           K/V block refcounts vs every agent table + prefix entry, free list consistency; drop first
+//                             releases idle agents' blocks and all prefix entries (harness lifecycle check)
 //   PPIN n [0|1]              pin / unpin the prefix entry of n tokens (0: all): a pinned shared context (a context
 //                             generation) is never evicted for room; PLIST -> "OK prefix n:pinned:last_use ..."
 //   QUIT
@@ -114,7 +116,7 @@ static int MA_GEMM_MIN = 5, MA_GEMM_PAD = 0;   // PAD p: GEMM passes run at leas
 static int ma_nwide(void);
 static int ma_pad(int pd) { return pd < 0 ? 0 : pd > ma_nwide() ? ma_nwide() : pd; }   // p > 8 with <= 8 agents: 9 (S_GM[9])
 typedef struct { u32 W, pad; u64 st[MA_MAX], cs[MA_MAX], ss[MA_MAX], kv[MA_MAX], info[MA_MAX], bt[MA_MAX];
-                 u32 sk[MA_MAX], sc0, snc, sP, smin; } matab_t;   // = struct MaTab
+                 u32 sk[MA_MAX], sc0, snc, sP, smin, sv16, sv32; } matab_t;   // = struct MaTab
 static matab_t *TAB; static u64 TAB_VA, ma_tok, KVL;   // KVL: K/V bytes of one attention layer of one agent (K or V)
 static u64 bst_va;                // scratch State: head argmax per column
 static u64 ma_passes_w[MA_MAX + 1]; static double ma_ms_w[MA_MAX + 1];
@@ -192,10 +194,20 @@ static u64 sc_long, sc_short;   // prefill passes given to each class while both
 // blocks for the most full splits (ATT_S = 256 positions = 8 blocks) and k_attn_tps reads those splits' K / V once
 // for the whole run (multi_kernels.cuh). Launches are data-driven (the recorded segments stay valid): sP = 0 when no
 // two consecutive columns share a full split. ss_sh_pos: K / V positions per attention layer not re-read (ASCHED).
+static int MA_SHATT_VW;   // BONSAI_AGENT_SHATT_VW (default 1 when STA is on, 0 reverts): narrowest shared tile that holds the run's columns (16 / 32 / 64 rows)
 static int MA_SHATT, ma_tab_ag[MA_MAX]; static u64 ss_sh_pos;
 // planner observability (ASCHED, user review 2026-12-12): tables planned, of which with a shared run, sums of run columns /
 // shared splits, K/V positions read once for a run (shared) per attention layer
 static u64 ss_sh_plans, ss_sh_hit, ss_sh_cols, ss_sh_splits, ss_sh_once;
+// planner safety contract (paper §4.3b, user 2026-12-13): a plan is valid only for the block tables and positions it was
+// built from. ma_shatt_plan records, per run column, the position and an FNV signature of the block ids of the shared
+// range; ma_shatt_verify re-checks them immediately before the pass is submitted (and with BONSAI_AGENT_SHATT_VERIFY=2
+// also the GPU-visible table through BAR, slow) and, on any mismatch, drops the plan for that pass (every column then
+// reads its own splits through k_attn_tpx, which is the per-agent result). ASHINJ n simulates n concurrent changes
+// (the signature of the run's first column is perturbed after planning) to test the check; ASCHED sh_verified /
+// sh_invalid count checks / dropped plans.
+static u64 ss_cow;   // copy-on-write copies of a shared partial block (pg_trunc)
+static u64 sh_sig[MA_MAX]; static u32 sh_pos[MA_MAX]; static int MA_SH_VERIFY = 1, MA_SH_INJ; static u64 ss_sh_verified, ss_sh_invalid;
 // counters (ASCHED): passes / tokens by kind, decode GPU time, K/V positions read by decode columns, prefill by class
 static double ss_t0, ss_dec_ms, ss_pf_ms; static u64 ss_dec_pass, ss_dec_tok, ss_pf_pass, ss_pf_tok, ss_kv_pos, ss_pf_long, ss_pf_short, ss_bypass;
 // profile (BONSAI_AGENT_PROFILE=1, command APROF n / APROF): the next n lockstep passes (mat-vec S_MV[w], GEMM
@@ -289,7 +301,7 @@ static int pg_trunc(agent_t *A, u32 keep) {   // 0: the copy found no free block
     while (A->nb > nk) pg_put(A->bth[--A->nb]);
     if (keep % 32 && A->nb == nk && nk && bref[A->bth[nk - 1]] > 1) {
         if (!nfree && !pg_reclaim(1, A)) return 0;
-        u32 old = A->bth[nk - 1], b = pg_alloc();
+        u32 old = A->bth[nk - 1], b = pg_alloc(); ss_cow++;
         PB.n = 0; gpu_copy(POOL + (u64)old * BLK_BYTES, POOL + (u64)b * BLK_BYTES, BLK_BYTES);
         pg_put(old); pg_set(A, nk - 1, b);
     }
@@ -371,7 +383,9 @@ static void mt_att(u32 w, u32 ai, const layer_t *y, u64 big, u64 q, u64 out) {
         p = (params_t){0}; P_u64(&p, TAB_VA); P_u64(&p, PG_KC[ai]); P_u64(&p, PG_VC[ai]); P_u64(&p, BLK_ROWS); P_u64(&p, q); P_u64(&p, pml); P_u64(&p, pacc);
         P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NS);
         if (MA_SHATT) {   // shared splits once for the run of columns, then each column's other splits
-            LA("k_attn_tps", KV, NS, 256, 0, &p);
+            if (MA_SHATT_VW) {   // variable-width tile: each returns unless the run's column count is in its class
+                LA("k_attn_tps16", KV, NS, 256, 0, &p); LA("k_attn_tps32", KV, NS, 256, 0, &p); LA("k_attn_tps", KV, NS, 256, 0, &p);
+            } else LA("k_attn_tps", KV, NS, 256, 0, &p);
             LA("k_attn_tpx", KV, NS * w, 256, 0, &p);
         } else LA("k_attn_tp", KV, NS * w, 256, 0, &p);
     } else {
@@ -768,6 +782,12 @@ static void ma_emit_fused(u32 w, u32 T, agent_t *P) {
 // shared-tile run for columns ag[0..w): maximise (columns - 1) x shared full splits over runs of consecutive columns.
 // Split s of column j is full when (s + 1) * ATT_S <= pos (the pass reads positions [0, pos], so one spare position
 // of margin); shared by columns c0..c1 when their block tables agree on its 8 blocks.
+static u32 sh_P;   // the plan's shared splits (host copy; the GPU sees them in exactly one of sP / sv16 / sv32)
+static void ma_sh_set(u32 P, u32 nc) {   // which shared kernel computes the run's splits: 64-row k_attn_tps, or with
+    // BONSAI_AGENT_SHATT_VW the narrowest tile that holds nc columns; the other two see 0 splits
+    TAB->sP = TAB->sv16 = TAB->sv32 = 0;
+    if (!MA_SHATT_VW || nc > 8) TAB->sP = P; else if (nc <= 4) TAB->sv16 = P; else TAB->sv32 = P;
+}
 static void ma_shatt_plan(const int *ag, int w) {
     u32 bc0 = 0, bn = 0, bP = 0, bmin = 0; u64 best = 0;
     for (int c0 = 0; c0 + 1 < w; c0++) {
@@ -786,11 +806,35 @@ static void ma_shatt_plan(const int *ag, int w) {
         }
     }
     for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
-    TAB->sc0 = bc0; TAB->snc = bn; TAB->sP = bP; TAB->smin = bmin;
+    TAB->sc0 = bc0; TAB->snc = bn; TAB->smin = bmin; sh_P = bP;
+    ma_sh_set(bP, bn);
+    for (u32 j = bc0; j < bc0 + bn && bP; j++) {   // what the plan depends on: positions + block ids of the shared range
+        const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
+        for (u32 k = 0; k < bP * (ATT_S_HOST / 32); k++) { h ^= A->bth[k]; h *= 0x100000001b3ull; }
+        sh_sig[j] = h; sh_pos[j] = A->pos;
+    }
     for (u32 j = bc0; j < bc0 + bn; j++) TAB->sk[j] = bP;
     ss_sh_pos += best * ATT_S_HOST;
     ss_sh_plans++;
     if (bP) { ss_sh_hit++; ss_sh_cols += bn; ss_sh_splits += bP; ss_sh_once += (u64)bP * ATT_S_HOST; }
+}
+static void ma_shatt_verify(const int *ag) {
+    if (!MA_SHATT || !MA_SH_VERIFY || !sh_P) return;
+    u32 c0 = TAB->sc0, nc = TAB->snc, P = sh_P, nk = P * (ATT_S_HOST / 32); int bad = 0;
+    if (MA_SH_INJ > 0) { sh_sig[c0] ^= 1; MA_SH_INJ--; }   // test hook: a simulated change after planning
+    for (u32 j = c0; j < c0 + nc && !bad; j++) {
+        const agent_t *A = &AG[ag[j]]; u64 h = 0xcbf29ce484222325ull;
+        for (u32 k = 0; k < nk; k++) { h ^= A->bth[k]; h *= 0x100000001b3ull; }
+        if (h != sh_sig[j] || A->pos != sh_pos[j] || A->pos < P * ATT_S_HOST || A->nb < nk) bad = 1;
+        if (MA_SH_VERIFY >= 2) for (u32 k = 0; k < nk && !bad; k++) if (A->bt[k] != A->bth[k]) bad = 1;   // BAR read
+        if (TAB->bt[j] != A->bt_va) bad = 1;
+    }
+    ss_sh_verified++;
+    if (bad) {
+        ss_sh_invalid++;
+        sh_P = 0; ma_sh_set(0, 0); for (int j = 0; j < MA_MAX; j++) TAB->sk[j] = 0;
+        wmb();
+    }
 }
 static void ma_table(const int *ag, int w) {   // column j = agent ag[j]
     TAB->W = w;
@@ -822,6 +866,7 @@ static void ma_fused_pass(const int *ag, int w, agent_t *P, int pa) {
     if (PB.n > PB.cap - 64) DIE("fused pass: pushbuffer full");
     wmb();
     double tp = now_s();
+    ma_shatt_verify(ag);
     sub(s); sem_submit_wait("fused pass");
     PB.n = 0; QP.used = DYN_QP;
     fu_passes++; fu_tok += T; fu_ms += (now_s() - tp) * 1e3; ss_pf_tok += T; ss_pf_pass++;
@@ -910,6 +955,36 @@ static void ma_command(char *ln) {
         if (a >= 0 && a < NA && AG[a].state == 3) ma_send_cands(&AG[a], a, ma_nc); else printf("A %d ERR not waiting for a pick\n", a);
         fflush(stdout);
     }
+    else if (!strncmp(ln, "ABLK ", 5)) {   // ABLK a k: agent a's K/V block k -> "OK blk a k id ref" (block identity / refcount checks)
+        char *q = ln + 5; int a = strtol(q, &q, 10); u32 k = strtoul(q, &q, 10);
+        if (!MA_PAGED || a < 0 || a >= NA || k >= AG[a].nb) printf("ERR ABLK %d %u\n", a, k);
+        else printf("OK blk %d %u %u %u\n", a, k, AG[a].bth[k], (unsigned)bref[AG[a].bth[k]]);
+        fflush(stdout);
+    }
+    else if (!strncmp(ln, "AKVAUDIT", 8)) {   // AKVAUDIT [drop]: block refcount audit; drop first releases every idle agent's
+        // blocks and every prefix entry (pinned too) -> "OK kvaudit bad_ref bad_free nfree nblk held_agents held_entries"
+        if (!MA_PAGED) printf("ERR AKVAUDIT needs paged K/V\n");
+        else {
+            if (strstr(ln + 8, "drop")) {
+                for (int a = 0; a < NA; a++) if (AG[a].state == 0 && AG[a].nb) { pg_trunc(&AG[a], 0); AG[a].live = 0; AG[a].ck_n = 0; }
+                for (int i = 0; i < NPX; i++) if (PX[i].blocks && PX[i].n) {
+                    for (u32 k = 0; k < PX[i].n / 32; k++) pg_put(PX[i].blocks[k]);
+                    PX[i].used = 0; PX[i].n = 0; PX[i].pin = 0;
+                }
+            }
+            uint16_t *c = calloc(NBLK, 2); u32 ha = 0, he = 0, bad = 0, badf = 0, held = 0;
+            for (int a = 0; a < NA; a++) for (u32 k = 0; k < AG[a].nb; k++) { c[AG[a].bth[k]]++; ha++; }
+            for (int i = 0; i < NPX; i++) if (PX[i].blocks) for (u32 k = 0; k < PX[i].n / 32; k++) { c[PX[i].blocks[k]]++; he++; }
+            for (u32 b = 0; b < NBLK; b++) { bad += c[b] != bref[b]; held += bref[b] > 0; }
+            memset(c, 0, 2ull * NBLK);
+            for (u32 i = 0; i < nfree; i++) { u32 b = bfree[i]; badf += b >= NBLK || bref[b] || c[b]++; }
+            badf += nfree + held != NBLK;
+            free(c);
+            printf("OK kvaudit %u %u %u %u %u %u\n", bad, badf, nfree, NBLK, ha, he);
+        }
+        fflush(stdout);
+    }
+    else if (!strncmp(ln, "ASHINJ", 6)) { MA_SH_INJ = atoi(ln + 6); printf("OK shatt inject %d\n", MA_SH_INJ); fflush(stdout); }
     else if (!strncmp(ln, "AHASHDONE", 9)) { MA_HASH_DONE = ln[9] ? atol(ln + 9) : -1; printf("OK hash at done %ld\n", MA_HASH_DONE); fflush(stdout); }
     else if (!strncmp(ln, "AHASH ", 6)) { ma_hash_cmd(ln + 6); fflush(stdout); }
     else if (!strncmp(ln, "ASEQ ", 5)) ma_seq(ln + 5);
@@ -1051,7 +1126,7 @@ static void ma_sched_report(void) {
     double kvpos_b = (double)(L - NREC) * 2 * KV * HD * 2;
     double gbs = ss_dec_ms > 0 ? ((double)ss_dec_pass * BYTES + ss_kv_pos * kvpos_b) / (ss_dec_ms * 1e6) : 0;
     printf("OK sched policy %d itl %.0f wall %.1f busy %.1f idle %.1f gapmax %.2f dec_pass %llu dec_tok %llu dec_ms %.1f pf_pass %llu pf_tok %llu "
-           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f paged %d shatt %d sh_plans %llu sh_hit %llu sh_cols %llu sh_splits %llu sh_once_gb %.2f tps_launch %llu tpx_launch %llu tp_launch %llu\n",
+           "pf_ms %.1f pf_long %llu pf_short %llu kv_gb %.2f dec_gbs %.1f used %llu shared %llu prefix %llu free %u total %u bypass %llu shatt_gb %.2f paged %d shatt %d sh_plans %llu sh_hit %llu sh_cols %llu sh_splits %llu sh_once_gb %.2f tps_launch %llu tpx_launch %llu tp_launch %llu sh_verified %llu sh_invalid %llu cow %llu\n",
            MA_SCHED, MA_ITL_MS, wall, SW_BUSY * 1e3, SW_IDLE * 1e3, SW_GAPMAX * 1e3, (unsigned long long)ss_dec_pass, (unsigned long long)ss_dec_tok, ss_dec_ms,
            (unsigned long long)ss_pf_pass, (unsigned long long)ss_pf_tok, ss_pf_ms, (unsigned long long)ss_pf_long, (unsigned long long)ss_pf_short,
            ss_kv_pos * kvpos_b / 1e9, gbs, (unsigned long long)used, (unsigned long long)shared, (unsigned long long)pfxb, MA_PAGED ? nfree : 0, MA_PAGED ? NBLK : 0,
@@ -1060,11 +1135,11 @@ static void ma_sched_report(void) {
            (unsigned long long)ss_sh_splits, ss_sh_once * kvpos_b / 1e9,   // sh_once_gb: shared K/V read once per pass for the run
            // launches per pass = attention layers (L - NREC): k_attn_tps + k_attn_tpx when SHATT, k_attn_tp otherwise
            (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0), (unsigned long long)(MA_SHATT ? ss_sh_plans * (L - NREC) : 0),
-           (unsigned long long)(MA_PAGED && !MA_SHATT ? ss_dec_pass * (L - NREC) : 0));
+           (unsigned long long)(MA_PAGED && !MA_SHATT ? ss_dec_pass * (L - NREC) : 0), (unsigned long long)ss_sh_verified, (unsigned long long)ss_sh_invalid, (unsigned long long)ss_cow);
 }
 static void ma_sched_reset(void) {
     ss_t0 = now_s(); SW_BUSY = SW_IDLE = SW_GAPMAX = 0; SW_LAST = 0;
-    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0; ss_sh_plans = ss_sh_hit = ss_sh_cols = ss_sh_splits = ss_sh_once = 0;
+    ss_dec_ms = ss_pf_ms = 0; ss_dec_pass = ss_dec_tok = ss_pf_pass = ss_pf_tok = ss_kv_pos = ss_pf_long = ss_pf_short = ss_bypass = 0; ss_sh_pos = 0; ss_sh_plans = ss_sh_hit = ss_sh_cols = ss_sh_splits = ss_sh_once = 0; ss_sh_verified = ss_sh_invalid = 0;
 }
 
 // VRAM of the agent engine for na agents of actx context (everything it allocates after the weights); with
@@ -1167,9 +1242,11 @@ static int ma_main(void) {
     if (MA_LONG_PCT > 100) DIE("BONSAI_AGENT_LONG_PCT=%u: 0..100", MA_LONG_PCT);
     MA_PAGED = opt_env("BONSAI_AGENT_PAGED", 0);
     MA_SHATT = opt_env("BONSAI_AGENT_SHATT", 0);
+    MA_SHATT_VW = opt_env("BONSAI_AGENT_SHATT_VW", 1);   // default with STA since 2026-12-15 (user card; bit-identical to the 64-row tile, vw-20261215T073227Z); 0 reverts
     if (MA_SHATT && !MA_PAGED) { printf("[agents] BONSAI_AGENT_SHATT needs paged K/V (BONSAI_AGENT_PAGED=1): off\n"); MA_SHATT = 0; }
     printf("[agents] config: BONSAI_AGENT_PAGED=%d BONSAI_AGENT_SHATT=%d (as seen by the engine)%s\n", MA_PAGED, MA_SHATT,
-           MA_SHATT ? ": shared-tile attention on (k_attn_tps + k_attn_tpx)" : "");
+           MA_SHATT ? (MA_SHATT_VW ? ": shared-tile attention on (k_attn_tps16/32/64 by run columns + k_attn_tpx), BONSAI_AGENT_SHATT_VW=1"
+                                   : ": shared-tile attention on (k_attn_tps + k_attn_tpx)") : "");
     if (MA_PAGED) {
         MAXB = actx / 32; BLK_ROWS = (L - NREC) * 2 * 32 * KV; BLK_BYTES = (u64)BLK_ROWS * HD * 2;
         PX_CTX = actx & ~31u;   // prefix entries hold no K/V of their own: any length
@@ -1252,6 +1329,7 @@ static int ma_main(void) {
     params_t p;
     MA_PROF = opt_env("BONSAI_AGENT_PROFILE", 0);
     MA_HASH_DONE = opt_env("BONSAI_AGENT_HASH_AT_DONE", -1);
+    MA_SH_VERIFY = opt_env("BONSAI_AGENT_SHATT_VERIFY", 1);
     if (MA_PROF) { sv_n = 0; pf_launch_hook = sv_rec; }
     if (PF) for (int a = 0; a < NA; a++) {
         int keep = sv_n; if (a && MA_PROF) sv_n = -1; else if (!a && MA_PROF) mp_j0[21] = sv_n;
@@ -1388,6 +1466,7 @@ static int ma_main(void) {
         int gemm = w >= MA_GEMM_MIN || w > 4;
         ma_table(ag, w);
         wmb();
+        ma_shatt_verify(ag);
         int hc = 0; for (int j = 0; j < w; j++) if (AG[ag[j]].pick) hc = 1;
         int wg = w > MA_GEMM_PAD ? w : MA_GEMM_PAD;
         if (mp_left && gemm) mp_run(4 + wg, S_GM[wg]);

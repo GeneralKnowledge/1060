@@ -96,6 +96,7 @@ NOT_TUNED = {
     "BONSAI_SKIP_LAYERS": "lossy (user rule)", "BONSAI_HEAD_VOCAB": "lossy (user rule)", "BONSAI_HEAD_TAIL0": "lossy (user rule)",
     "BONSAI_PF_SCALE": "lossy: per-64 prompt activation scales, default for Q2_0 by user decision (quality checked: TUNE_RESULTS run 12); 32 reverts",
     "BONSAI_PF_SCALE_GEMM32": "experiment isolation only", "BONSAI_IMPORTANCE": "bench tool", "BONSAI_REPEAT": "bench tool",
+    "BONSAI_AGENT_SHATT": "opt-in shared-tile attention (exact; paper thread)", "BONSAI_AGENT_SHATT_VW": "default 1 with STA (exact, 0 reverts)",
     "BONSAI_AGENTS": "throughput stage", "BONSAI_AGENT_CTX": "throughput stage", "BONSAI_AGENT_RING": "A/B only (5 = old ring)",
     "BONSAI_PREFIX_SLOTS": "shared-prefix cache size (memory)", "BONSAI_PREFIX_CTX": "shared-prefix cache size (memory)",
     "BONSAI_VRAM_RESERVE_MB": "fit step (--reserve-mib)", "BONSAI_REPACK_THREADS": "load time only", "BONSAI_GPU_REPACK": "load time only",

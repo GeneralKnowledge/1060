@@ -107,7 +107,7 @@ configurations; upstreaming for completeness.
 
 ## Next steps, in order
 
-1. **Cloud.** Move the patch set's base to #1483 (914ab2bc) and keep master as a second target.
+1. **Cloud.** Done 14:5xZ: `run_model.sh` runs #1483 (914ab2bc) first and master second; same result.
    The test already passes on both.
 2. **Your decision.** Install the stock 580 userspace on the laptop. nvdriver needs it, and it is
    the last Pascal branch. Our engine already supports it via `NVP_ABI=580`. This needs a stock
@@ -117,3 +117,6 @@ configurations; upstreaming for completeness.
 4. **Your decision, the first nvdriver load.** Load nvdriver (the #1483 base plus our GP106 clock
    module) on the laptop with someone present. Run the `nvp.h` probe first, then the bandwidth
    test, then 9B decode against the stock control.
+
+
+Next milestone (GP106 memory clock): see `MILESTONE2.md`.

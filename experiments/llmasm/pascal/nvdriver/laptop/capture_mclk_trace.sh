@@ -18,7 +18,7 @@ OUT="$HOME/mclk-trace/$(date -u +%Y%m%dT%H%MZ)"
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 ok=1
 VER=$(sed -n 's/.*Kernel Module *\(for [^ ]* \)\?\([0-9][0-9.]*\).*/\2/p' /proc/driver/nvidia/version 2>/dev/null | head -1)
-echo "stock driver loaded: ${VER:-none}"; case "$VER" in 580.*) ;; *) echo "  NEED the stock 580 driver loaded (install_580.sh + reboot first)"; ok=0;; esac
+echo "stock driver loaded: ${VER:-none}"; case "$VER" in 580.178.04) ;; *) echo "  NEED exactly the stock 580.178.04 driver loaded (install_580.sh + reboot first); nothing else is allowed"; ok=0;; esac
 lsmod | grep -q '^nvidia_rs' && { echo "  nvidia_rs is loaded: this must be the stock driver"; ok=0; }
 grep -q '^CONFIG_MMIOTRACE=y' /boot/config-$(uname -r) 2>/dev/null && echo "kernel mmiotrace: yes" || { echo "  kernel $(uname -r) has no CONFIG_MMIOTRACE: cannot trace (needs another kernel; stop here)"; ok=0; }
 pgrep -af 'bonsai|qwen3_pascal|llama-|run_night|run_control|nvtop' && { echo "  GPU jobs running (above): stop them first"; ok=0; }
@@ -32,6 +32,12 @@ gcc -O2 -Wall -Wno-unused-function -o "$LL/bonsai/bonsai_pascal" "$LL/bonsai/bon
 sudo -v || exit 1
 note "capture $(date -u +%FT%TZ) driver $VER kernel $(uname -r) git $(git -C "$HERE" rev-parse --short HEAD)"
 note "$(lspci -nn -D -d 10de: | head -1)"
+BDF=$(lspci -D -d 10de: | awk '/VGA|3D/{print $1; exit}')
+pm() { note "runtime PM $1: status=$(cat /sys/bus/pci/devices/$BDF/power/runtime_status 2>/dev/null) control=$(cat /sys/bus/pci/devices/$BDF/power/control 2>/dev/null) power_state=$(cat /sys/bus/pci/devices/$BDF/power_state 2>/dev/null)"; }
+pm "before unload"
+# Warm vs cold: the trace shows which entry state the stock driver found (first read of 0x132000:
+# 0x98010002 = P8 left by a driver, 0x18010000 = power-on/VBIOS state, as on GP104). A reload on an
+# Optimus laptop may hit either if the GPU dropped to D3cold in between; the analysis checks it.
 PERS=$(systemctl is-active nvidia-persistenced 2>/dev/null)
 [ "$PERS" = active ] && sudo systemctl stop nvidia-persistenced
 note "unloading the stock modules"
@@ -43,14 +49,15 @@ sleep 1
 sudo sh -c "echo mmiotrace > $T/current_tracer" || { note "could not start mmiotrace"; sudo kill $CAT; exit 1; }
 mark() { sudo sh -c "echo '$1' > $T/trace_marker"; note "$(date -u +%T) MARK $1"; }
 mark "FORGE load nvidia"; sudo modprobe nvidia && sudo modprobe nvidia_uvm
-mark "FORGE idle"; nvidia-smi --query-gpu=pstate,clocks.sm,clocks.mem --format=csv,noheader | tee -a "$N"
+pm "after load"; mark "FORGE idle"; nvidia-smi --query-gpu=pstate,clocks.sm,clocks.mem --format=csv,noheader | tee -a "$N"
 nvidia-smi --query-gpu=timestamp,pstate,clocks.sm,clocks.mem,power.draw,temperature.gpu --format=csv,noheader -lms 250 > "$OUT/clocks.csv" & SMI=$!
 sleep 5
 mark "FORGE load start (9B decode)"
 TOKS=760,6511,314,9338,369
+note "driver guard: NVP_ALLOW_UNTESTED_DRIVER=1 for stock 580.178.04 only (approved trace run; 580 layouts untested on hardware)"
 NVP_ALLOW_UNTESTED_DRIVER=1 timeout 600 "$LL/bonsai/bonsai_pascal" "$MODEL" "$LL/bonsai/bonsai_kernels.cubin" "$TOKS" 1500 2048 2>&1 | tr '\r' '\n' | grep -E 'decode|uploaded|FAIL|DIE' | tee -a "$N"
 mark "FORGE load end"
-sleep 25
+sleep 40   # stock driver drops P0 -> P8 after ~10-30 s idle; keep the down-switch in the trace
 mark "FORGE idle again"
 kill $SMI 2>/dev/null
 sudo sh -c "echo nop > $T/current_tracer"; sleep 1; sudo kill $CAT 2>/dev/null; wait $CAT 2>/dev/null

@@ -13,14 +13,24 @@ DRV=$(sed -n 's/.*Kernel Module *\(for [^ ]* \)\?\([0-9][0-9.]*\).*/\2/p' /proc/
 OUT="$HERE/control_runs/$(date -u +%Y%m%dT%H%MZ)-${DRV:-nodriver}"; mkdir -p "$OUT"
 S="$OUT/SUMMARY.txt"; : > "$S"
 say() { echo "$*" | tee -a "$S"; }
-[ "$DRV" = 550.163.01 ] || export NVP_ALLOW_UNTESTED_DRIVER=1
+# Driver guard stays conservative: nvp.h itself only trusts 550.163.01. The ONE extra version this
+# script will run against is stock 580.178.04 (the user-approved upgrade; 580 layouts are
+# model-tested only), and it says so in SUMMARY.txt. Anything else stops here.
+case "$DRV" in
+  550.163.01) GUARD="tested (no override)";;
+  580.178.04) export NVP_ALLOW_UNTESTED_DRIVER=1; GUARD="UNTESTED on hardware: NVP_ALLOW_UNTESTED_DRIVER=1 set for 580.178.04 only (approved stock-580 control run)";;
+  *) echo "driver '${DRV:-none}' is neither 550.163.01 nor 580.178.04: not running (no override)"; rmdir "$OUT" 2>/dev/null; exit 2;;
+esac
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 say "== run_control.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) driver ${DRV:-none} NVP_ABI=${NVP_ABI:-auto}"
+say "driver guard: $GUARD"
 
 say; say "== env (read-only)"
 { uname -r; cat /proc/driver/nvidia/version 2>/dev/null | head -2
   lspci -nn -D -d 10de: ; echo "kernel MMIOTRACE: $(grep -h MMIOTRACE /boot/config-$(uname -r) 2>/dev/null | tr '\n' ' ')"
   echo "secure boot: $(mokutil --sb-state 2>&1 | head -1)"; echo "persistenced: $(systemctl is-active nvidia-persistenced 2>&1)"
+  for d in /sys/bus/pci/devices/*; do [ "$(cat $d/vendor 2>/dev/null)" = 0x10de ] || continue; case "$(cat $d/class)" in 0x0300*|0x0302*) ;; *) continue;; esac
+    echo "runtime PM $(basename $d): status=$(cat $d/power/runtime_status 2>/dev/null) control=$(cat $d/power/control 2>/dev/null) d3cold_allowed=$(cat $d/d3cold_allowed 2>/dev/null) power_state=$(cat $d/power_state 2>/dev/null)"; done
   echo "modules: $(lsmod | awk '/^nvidia/{printf "%s ", $1}')"
   echo "GPU users: $(ls -l /proc/[0-9]*/fd 2>/dev/null | grep -c '/dev/nvidia') open fds (own processes only)"
   echo "installed nvidia/cuda packages:"; dpkg-query -W -f='  ${Status} ${Package} ${Version}\n' '*nvidia*' 'libcuda*' '*cuda-toolkit*' 2>/dev/null | grep '^  install ok installed' | sed 's/install ok installed //'

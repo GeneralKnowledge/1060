@@ -9,10 +9,13 @@ whether its RM layer would accept the raw ioctl sequence that `../nvp.h` sends. 
   values. It replays them through nvdriver's control node (`ControlNode::prepare` and the ioctl
   execute path, the same path its own libcuda replay tests use). The GPU is GP106 with the laptop's
   identity: PMC_BOOT_0 0x136000a1, 10de:1c20, subsystem 1028:0886.
-- `run_model.sh` clones nvdriver at a pinned commit, appends the test in that scratch clone, and runs
-  it. `RESULTS.txt` is the output at ac1dd0b (2026-12-15).
+- `run_model.sh` clones nvdriver once, then for each pinned revision makes a disposable git worktree,
+  appends the test there, and runs it; an exit trap removes the worktrees even when a build or test
+  fails, so the clone's tracked files are never modified. Default revisions: PR #1483 head 914ab2bc
+  (primary base) then master ac1dd0b (secondary). `REVS=<sha>` runs one. `RESULTS.txt` is the
+  output for both (2026-12-15); they give identical results.
 
-## Result at ac1dd0b
+## Result (identical at 914ab2bc and ac1dd0b)
 
 | Layout | Failing RM steps | What fails |
 |---|---|---|
@@ -26,8 +29,11 @@ tpcConfigID. The model accepted both zero and 0xAA in those bytes. That is why t
 be selected explicitly rather than relied on by accident.
 
 `nvp.h` now selects the 580 layouts on a 580-or-newer module, or with `NVP_ABI=580`. The 550 path
-sends the same bytes as before. The version guard still allows only 550.163.01 unless
-`NVP_ALLOW_UNTESTED_DRIVER=1` is set.
+sends the same bytes as before. The version guard is unchanged and stays conservative: only
+550.163.01 runs unless `NVP_ALLOW_UNTESTED_DRIVER=1` is set. The 580 layouts are model-tested,
+not hardware-tested. The laptop scripts set that override for exactly one other version, stock
+580.178.04 (the approved control and trace runs), write that into their output, and refuse any
+other version; nothing sets it for nvdriver.
 
 ## What this does not show
 

@@ -12,7 +12,6 @@ Nothing here is a measurement: it is a scripted run, and its records say so (eva
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 import time
 from pathlib import Path
@@ -75,7 +74,7 @@ IMG = {
                  {"kind": "missing_knowledge", "explanation": "no data on small image models' VRAM and speed",
                   "specs": [spec("Research small image models for a 6 GB GPU",
                                  "three candidates with VRAM, speed and licence, each with a source",
-                                 "verified", [("source_check", "every number cites a source")], size="s")]}),
+                                 "reviewed", [("source_check", "every number cites a source")], size="s")]}),
         ok("Chose a small distilled diffusion model (fits in 6 GB at 512 px)",
            findings=["Chosen model fits in 6 GB at 512x512 (source: research task)"])]},
     "Research small image models for a 6 GB GPU": {"attempts": [
@@ -173,33 +172,15 @@ class ScriptedBrain:
                 "artifacts": o.get("artifacts", {}), "tokens": (400, 120)}
 
     def evaluate(self, ctx, result, read):
-        """Objective checks really run ('assert' specs against the workspace); the rest are scripted."""
+        """Scripted JUDGEMENT only. The objective checks (the asserts in the script's definitions of done) are run
+        by the runtime against the files the script wrote; a script can never mark anything verified itself."""
         o = self._outcome(ctx)
-        checks, objective = [], False
-        for c in ctx["acceptance"]["checks"]:
-            m = re.match(r"artifact:(\S+) contains (.+)", c["spec"])
-            if c["kind"] == "assert" and m:
-                try:
-                    found = m.group(2).encode() in read(m.group(1))
-                except FileNotFoundError:
-                    found = False
-                checks.append({"name": c["spec"], "passed": found, "kind": "assert",
-                               "detail": "found" if found else "not found"})
-                objective = True
-            elif c["kind"] in ("test", "command", "source_check") and o.get("level") == "verified":
-                checks.append({"name": c["spec"], "passed": bool(o.get("eval", True)), "kind": c["kind"],
-                               "detail": "scripted"})
-                objective = True
-        passed = o.get("eval", True) and all(c["passed"] for c in checks)
-        if not o.get("eval", True):
-            checks.append({"name": o.get("failed_check", "criteria"), "passed": False, "kind": "review",
-                           "detail": "scripted"})
-        elif not checks:
-            checks.append({"name": "criteria", "passed": True, "kind": "review", "detail": "scripted"})
-        level = "verified" if objective and passed else o.get("level", "reviewed")
-        if level == "verified" and not objective:
-            level = "reviewed"
-        return {"passed": passed, "level": level, "checks": checks, "evaluator": "scripted"}
+        if o.get("eval", True):
+            return {"passed": True, "evaluator": "scripted",
+                    "checks": [{"name": "criteria", "passed": True, "kind": "review", "detail": "scripted"}]}
+        return {"passed": False, "evaluator": "scripted",
+                "checks": [{"name": o.get("failed_check", "criteria"), "passed": False, "kind": "review",
+                            "detail": "scripted"}]}
 
     def diagnose(self, ctx, result, ev):
         d = dict(self._outcome(ctx).get("diag") or {"kind": "wrong_approach", "explanation": "unscripted failure",

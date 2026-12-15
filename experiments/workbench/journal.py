@@ -57,6 +57,9 @@ ACTOR_KINDS = ("model", "person", "runtime", "scheduler")   # common/1.0 actor.k
 SIZES = ("xs", "s", "m", "l", "xl")
 LEVELS = ("unverified", "reviewed", "verified")           # ordered: a stronger level satisfies a weaker requirement
 CHECK_KINDS = ("test", "command", "source_check", "editorial", "feasibility", "review", "assert", "person")
+OBJECTIVE_CHECKS = ("test", "command", "assert")      # what the runtime itself can run (checks.py)
+TRUSTED_RUNNERS = ("runtime_assert", "sandbox")         # evidence that can make a result 'verified'
+BUDGET_LIMITS = ("max_tokens", "max_runtime_s")         # once hit, no new attempts in the run
 ATTEMPT_KINDS = ("solve", "integrate")
 CLAIMS = ("solved", "unsolved")
 # Diagnosis kinds and what has to happen next (enforced): the user's failure kinds plus wrong_approach.
@@ -194,6 +197,7 @@ CREATE TABLE IF NOT EXISTS attempts(
     agent_id TEXT, role TEXT NOT NULL, size TEXT, depth INTEGER NOT NULL,
     started_at_ms INTEGER NOT NULL, ended_at_ms INTEGER, claim TEXT, summary TEXT, tokens INTEGER NOT NULL DEFAULT 0,
     passed INTEGER, level TEXT, checks TEXT, evaluator TEXT, diagnosis TEXT, boundary TEXT, explanation TEXT,
+    aborted INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(task_id, n));
 CREATE TABLE IF NOT EXISTS agents(
     agent_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, task_id TEXT,
@@ -270,8 +274,8 @@ def check_acceptance(acc):
     level = acc.get("level", "reviewed")
     if level not in LEVELS:
         raise WorkbenchError(f"acceptance level must be one of {LEVELS}")
-    if level == "verified" and not any(c["kind"] in ("test", "command", "source_check", "assert") for c in checks):
-        raise WorkbenchError("level 'verified' needs an objective check (test, command, source_check or assert)")
+    if level == "verified" and not any(c["kind"] in OBJECTIVE_CHECKS for c in checks):
+        raise WorkbenchError(f"level 'verified' needs a check the runtime can run: {OBJECTIVE_CHECKS}")
     return {"criteria": acc["criteria"][:2000], "checks": [{"kind": c["kind"], "spec": str(c["spec"])[:1000]}
                                                             for c in checks][:12], "level": level}
 
@@ -567,7 +571,13 @@ class Workbench:
         Refused unless the task has acceptance criteria and, after a failure, the problem has changed shape."""
         def fn(con):
             t = self._task(con, task_id)
-            lim = self._limits(con, run_id)["max_attempts"]
+            run = self._run(con, run_id)
+            lims, hit = json.loads(run["limits"]), json.loads(run["limits_hit"])
+            for h in hit:
+                if h in BUDGET_LIMITS or h == f"max_task_tokens:{task_id}":
+                    name = h.split(":")[0]
+                    return ("refuse", name, "exhausted", lims[name], task_id, {"refused": "new attempt"})
+            lim = lims["max_attempts"]
             if t["attempts"] + 1 > lim:
                 return ("refuse", "max_attempts", t["attempts"] + 1, lim, task_id, {})
             k = kind or ("integrate" if json.loads(t["children"]) and t["last_diagnosis"] in
@@ -651,13 +661,15 @@ class Workbench:
         self._do(run_id, fn)
 
     def evaluate(self, run_id, task_id, passed, level, checks, evaluator, act=RUNTIME):
-        """Independent check of the latest attempt against the task's acceptance. checks: [{name, passed, detail}].
-        level: what this evaluation establishes (verified needs an objective check that ran). Returns whether it
-        counts as a pass: a pass below the level the task's acceptance asks for does not."""
+        """Independent check of the latest attempt against the task's acceptance. checks: [{name, passed, detail,
+        kind, evidence?}]. level: what this evaluation establishes. 'verified' is accepted only from the runtime
+        (act kind 'runtime') with trusted-runner evidence for every objective check (checks.py). Returns whether
+        it counts as a pass: a pass below the level the task's acceptance asks for does not."""
         if level not in LEVELS:
             raise WorkbenchError(f"level must be one of {LEVELS}")
-        checks = [{"name": str(c.get("name", ""))[:120], "passed": bool(c.get("passed")),
-                   "detail": str(c.get("detail", ""))[:600], "kind": c.get("kind", "review")} for c in checks][:20]
+        checks = [{"name": str(c.get("name", ""))[:1000], "passed": bool(c.get("passed")),
+                   "detail": str(c.get("detail", ""))[:600], "kind": c.get("kind", "review"),
+                   **({"evidence": c["evidence"]} if c.get("evidence") else {})} for c in checks][:20]
 
         def fn(con):
             t = self._task(con, task_id)
@@ -755,9 +767,23 @@ class Workbench:
             t = self._task(con, task_id)
             lim = self._limits(con, run_id)["max_attempts"]
             if t["retries"] + 1 > lim:
+                # giving up: whoever waits on this task has to decide what to do without it
+                self._fail_dependants(con, run_id, task_id)
                 return ("refuse", "max_attempts", t["retries"] + 1, lim, task_id, {"what": "infrastructure retries"})
             self._emit(con, run_id, "task_retried", act, task_id, reason=reason)
         self._do(run_id, fn)
+
+    def budget(self, run_id, task_id=None):
+        """What is left before a hard limit: tokens (run and, with task_id, task), seconds, and whether the run is
+        exhausted. A brain sizes its next request (max_tokens) from this; begin_attempt refuses once it is gone."""
+        r = self.run(run_id)
+        lim = r["limits"]
+        left = lim["max_tokens"] - r["tokens"]
+        if task_id:
+            left = min(left, lim["max_task_tokens"] - self.task(task_id)["tokens"])
+        secs = lim["max_runtime_s"] - (int(self.clock()) - r["created_at_ms"]) / 1000
+        hit = [h for h in r["limits_hit"] if h in BUDGET_LIMITS or (task_id and h == f"max_task_tokens:{task_id}")]
+        return {"tokens_left": max(0, left), "seconds_left": max(0, int(secs)), "exhausted": hit}
 
     def pause(self, run_id, task_id, reason="", act=RUNTIME):
         self._do(run_id, lambda con: self._emit(con, run_id, "task_paused", act, task_id, reason=reason or None))
@@ -953,7 +979,11 @@ class Workbench:
                                                              limit=50)]
         notes = [e["data"]["text"] for e in self.events(t["run_id"], types=("intervention",), task_id=task_id,
                                                          limit=50)]
+        query = " ".join([t["title"], (t["acceptance"] or {}).get("criteria", "")])
+        prior = [x for x in self.library(query, limit=12) if x["run_id"] != t["run_id"] and x["score"] >= 0.5][:3]
         return {"goal": run["goal"], "lineage": list(reversed(chain)), "title": t["title"], "brief": t["brief"],
+                "prior_solutions": prior, "working_scale": self.working_scale(),
+                "budget": self.budget(t["run_id"], task_id),
                 "acceptance": t["acceptance"], "dependencies": produced(t["deps"]),
                 "children": produced(t["children"]),
                 "attempts": [{k: a[k] for k in ("n", "kind", "approach", "claim", "summary", "passed", "level",
@@ -989,12 +1019,25 @@ class Workbench:
         out.sort(key=lambda x: -x["score"])
         return out[:limit]
 
+    def working_scale(self, min_attempts=3, min_rate=0.7):
+        """Per role: the largest task size whose first-try 'solve' attempts pass at least min_rate (over at least
+        min_attempts). The decomposer should not hand that role anything bigger. None = not enough evidence yet."""
+        out = {}
+        for s in self.scale_stats():
+            if s["kind"] != "solve" or s["size"] not in SIZES or s["attempts"] < min_attempts:
+                continue
+            if s["pass_rate"] >= min_rate:
+                cur = out.get(s["role"])
+                if cur is None or SIZES.index(s["size"]) > SIZES.index(cur):
+                    out[s["role"]] = s["size"]
+        return out
+
     def scale_stats(self):
         """Adaptive difficulty data: per (role, size, kind), how often an attempt passed its evaluation, and why the
         others failed. The decomposer can use this to choose task sizes the model has demonstrated it can handle."""
         stats = {}
-        for r in self._con().execute("SELECT role, size, kind, passed, diagnosis FROM attempts WHERE ended_at_ms "
-                                     "IS NOT NULL OR passed IS NOT NULL OR diagnosis IS NOT NULL"):
+        for r in self._con().execute("SELECT role, size, kind, passed, diagnosis FROM attempts WHERE aborted=0 AND "
+                                     "(ended_at_ms IS NOT NULL OR passed IS NOT NULL OR diagnosis IS NOT NULL)"):
             k = (r["role"], r["size"] or "?", r["kind"])
             s = stats.setdefault(k, {"attempts": 0, "passed": 0, "diagnoses": {}})
             s["attempts"] += 1
@@ -1031,7 +1074,10 @@ class Workbench:
         mem.executescript(DDL)
         for r in self._con().execute("SELECT * FROM events WHERE run_id=? ORDER BY seq", (run_id,)):
             apply_event(mem, row_to_event(r))
-        return snapshot(mem, run_id)
+        try:
+            return snapshot(mem, run_id)
+        finally:
+            mem.close()
 
     def replay_matches(self, run_id):
         return self.replay(run_id) == snapshot(self._con(), run_id)
@@ -1186,8 +1232,14 @@ def apply_event(con, ev):
             states = [task_row(c)["state"] for c in kids if c not in dropped]
             if not states or any(s != "done" for s in states):
                 raise IllegalTransition(f"integrate on {tid} needs children, all done (or dropped)")
-        if task["attempts"]:
-            prev = attempt_row(task["attempts"])
+        hit = json.loads(q("SELECT limits_hit FROM runs WHERE run_id=?", (run_id,)).fetchone()[0])
+        over = [h for h in hit if h in BUDGET_LIMITS or h == f"max_task_tokens:{tid}"]
+        if over:
+            raise IllegalTransition(f"{tid}: budget exhausted ({', '.join(over)}); no new attempts")
+        prev = attempt_row(task["attempts"]) if task["attempts"] else None
+        if prev and prev["aborted"]:
+            pass   # the last attempt was cut off by a crash or a cancel, not judged: nothing to diagnose
+        elif prev:
             if prev["passed"] == 1:
                 if not task["shape_changed"]:
                     raise IllegalTransition(f"{tid}: the last attempt passed; complete the task instead")
@@ -1242,6 +1294,18 @@ def apply_event(con, ev):
             raise IllegalTransition(f"attempt {a['n']} on {tid} is already evaluated")
         if d["level"] not in LEVELS:
             raise IllegalTransition("bad level")
+        if d["level"] == "verified":
+            # only the runtime's own objective checks, with evidence from a trusted runner, establish 'verified'
+            if ev["actor"]["kind"] != "runtime":
+                raise IllegalTransition(f"{tid}: only the runtime can record a verified evaluation")
+            need = [c for c in json.loads(task["acceptance"])["checks"] if c["kind"] in OBJECTIVE_CHECKS]
+            got = {(c.get("kind"), c["name"]): c for c in d["checks"]
+                   if (c.get("evidence") or {}).get("runner") in TRUSTED_RUNNERS}
+            if not need:
+                raise IllegalTransition(f"{tid}: its definition of done has no check the runtime can run")
+            missing = [c["spec"] for c in need if (c["kind"], c["spec"]) not in got]
+            if missing:
+                raise IllegalTransition(f"{tid}: verified needs runtime evidence for {missing[:3]}")
         passed = bool(d["passed"]) and all(c["passed"] for c in d["checks"])
         if d["passed"] and not passed:
             raise IllegalTransition("evaluation says passed but a check failed")
@@ -1338,7 +1402,8 @@ def apply_event(con, ev):
         if d["reason_kind"] == "dependency" and not json.loads(task["failed_deps"]):
             raise IllegalTransition(f"{tid}: no failed dependency or child")
         if task["open_attempt"]:
-            upd_attempt(ended_at_ms=at, claim="unsolved", summary=d["error"])
+            upd_attempt(ended_at_ms=at, claim="unsolved", summary=d["error"],
+                        aborted=1 if d["reason_kind"] in ("infrastructure", "limit") else 0)
         free_agent()
         upd(error=d["error"], reason_kind=d["reason_kind"], ended_at_ms=at, open_attempt=0)
     elif et == "task_retried":
@@ -1348,7 +1413,7 @@ def apply_event(con, ev):
             shape_changed=1)
     elif et in ("task_cancelled", "task_rejected"):
         if task["open_attempt"]:
-            upd_attempt(ended_at_ms=at, claim="unsolved", summary="cancelled")
+            upd_attempt(ended_at_ms=at, claim="unsolved", summary="cancelled", aborted=1)
         free_agent()
         upd(cancel_reason=d["reason"], ended_at_ms=at, open_attempt=0)
     elif et == "stall_detected":

@@ -11,10 +11,12 @@ import tempfile
 import threading
 import time
 import unittest
+import warnings
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
+warnings.simplefilter("ignore", ResourceWarning)   # per-thread SQLite connections of finished solver threads
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "contracts"))
 
@@ -85,6 +87,13 @@ class TestScriptedRun(Base):
         self.assertEqual(ts["Implement backend"]["attempts"], 3)
         self.assertEqual(ts["Create request handler"]["attempts"], 2)       # reopened by its parent
         self.assertEqual(ts["Test the complete workflow"]["level"], "verified")
+        self.assertEqual(ts["Research small image models for a 6 GB GPU"]["level"], "reviewed")
+        first = self.w.attempts(ts["Test the complete workflow"]["task_id"])[0]
+        self.assertEqual([c["passed"] for c in first["checks"] if c["kind"] == "assert"], [False])  # really ran
+        for t in ts.values():   # every verified result rests on evidence the runtime produced
+            if t["level"] == "verified":
+                last = self.w.attempts(t["task_id"])[-1]
+                self.assertTrue(any((c.get("evidence") or {}).get("runner") == "runtime_assert" for c in last["checks"]))
         diags = {a["diagnosis"] for t in ts.values() for a in self.w.attempts(t["task_id"]) if a["diagnosis"]}
         self.assertEqual(diags, set(J.DIAGNOSES))
         self.assertTrue(all(t["state"] in ("done", "failed") for t in ts.values()))
@@ -167,7 +176,8 @@ class TestRules(Base):
 
     def test_done_needs_passing_evaluation_at_level(self):
         run, root = self.run_with()
-        t = self.child(run, root, acceptance=acc("tests pass", "verified", ("test", "pytest -q")))
+        spec_ = "artifact:out.py contains def f"
+        t = self.child(run, root, acceptance=acc("f exists", "verified", ("assert", spec_)))
         self.wb.begin_attempt(run, t, "x")
         with self.assertRaises(IllegalTransition):
             self.wb.complete(run, t, "claimed")
@@ -177,8 +187,19 @@ class TestRules(Base):
         self.assertFalse(self.wb.evaluate(run, t, True, "reviewed", [{"name": "looks fine", "passed": True}], "r"))
         with self.assertRaises(IllegalTransition):        # reviewed < verified
             self.wb.complete(run, t, "claimed")
-        self.wb.diagnose(run, t, "wrong_approach", "tests never ran")
-        self.assertTrue(self.solve_once(run, t, "run the tests", "verified"))
+        self.wb.diagnose(run, t, "wrong_approach", "nothing was checked")
+        self.wb.begin_attempt(run, t, "write it and let the runtime check it")
+        self.wb.write_artifact(run, t, "out.py", "def f():\n    return 1\n")
+        self.wb.finish_attempt(run, t, "solved", "s")
+        claimed = [{"name": spec_, "kind": "assert", "passed": True, "evidence": {"runner": "runtime_assert"}}]
+        with self.assertRaises(IllegalTransition):        # a model cannot record 'verified', evidence or not
+            self.wb.evaluate(run, t, True, "verified", claimed, "me", act=J.actor("model", "worker"))
+        with self.assertRaises(IllegalTransition):        # the runtime needs trusted evidence for every check
+            self.wb.evaluate(run, t, True, "verified", [{"name": spec_, "kind": "assert", "passed": True}], "r")
+        import checks
+        real = checks.run_objective(self.wb, run, self.wb.task(t)["acceptance"])
+        self.assertEqual((real[0]["passed"], real[0]["evidence"]["runner"]), (True, "runtime_assert"))
+        self.assertTrue(self.wb.evaluate(run, t, True, "verified", real, "runtime"))
         self.wb.complete(run, t, "ok")
         self.assertEqual(self.wb.task(t)["level"], "verified")
         with self.assertRaises(IllegalTransition):        # solved branches take no new work
@@ -310,7 +331,7 @@ class TestLimits(Base):
         self.assertTrue(self.wb.verify(run)[0])
 
     def test_attempt_and_token_budgets(self):
-        run, root = self.run_with(limits={"max_attempts": 2, "max_tokens": 1000, "max_task_tokens": 500})
+        run, root = self.run_with(limits={"max_attempts": 2, "max_tokens": 5000, "max_task_tokens": 500})
         t = self.child(run, root)
         for i in range(2):
             self.wb.begin_attempt(run, t, f"approach {i}")
@@ -319,10 +340,11 @@ class TestLimits(Base):
             self.wb.diagnose(run, t, "wrong_approach", "no")
         with self.assertRaises(LimitReached):
             self.wb.begin_attempt(run, t, "approach 3")
-        hits = [e["data"]["limit"] for e in self.wb.events(run, types=("limit_reached",))]
-        self.assertEqual(hits.count("max_task_tokens"), 1)  # reported once, not on every call
+        evs = self.wb.events(run, types=("limit_reached",))
+        # crossing the task budget is reported once (not on every call); the refused third attempt names it
+        self.assertEqual([e["data"]["limit"] for e in evs if "refused" not in e["data"]], ["max_task_tokens"])
+        self.assertEqual(evs[-1]["data"]["refused"], "new attempt")
         self.assertIn(f"max_task_tokens:{t}", self.wb.run(run)["limits_hit"])
-        self.assertIn("max_attempts", hits)
         self.assertEqual(self.wb.task(t)["tokens"], 800)
         self.assertEqual(self.wb.attempts(t)[1]["tokens"], 400)
 
@@ -441,6 +463,172 @@ class TestSolver(Base):
         root = self.wb.task(r["root_task_id"])
         self.assertEqual(root["reason_kind"], "dependency")
         self.assertIn("needs a second GPU", root["error"])
+
+
+class CrashyBrain(ScriptedBrain):
+    """Raises on the first n attempts of one task (a worker or engine crash)."""
+
+    def __init__(self, script, title, n):
+        super().__init__(script)
+        self.title, self.left = title, n
+
+    def attempt(self, ctx, kind, approach):
+        if ctx["title"] == self.title and self.left > 0:
+            self.left -= 1
+            raise RuntimeError("engine connection reset")
+        return super().attempt(ctx, kind, approach)
+
+
+TWO = {"g": {"plan": {"decompose": [spec("a", "done", key="a"), spec("b", "done", deps=["a"])]},
+             "attempts": [ok("all done")]}}
+
+
+class TestRecovery(Base):
+    def test_crash_is_retried_and_agent_released_once(self):
+        s = Solver(self.wb, CrashyBrain(TWO, "a", 1), agents=1)
+        run = s.solve("g", acceptance=A, timeout_s=30)
+        self.assertEqual(self.wb.run(run)["state"], "done")
+        a = [t for t in self.wb.tasks(run) if t["title"] == "a"][0]
+        atts = self.wb.attempts(a["task_id"])
+        self.assertEqual([x["aborted"] for x in atts], [1, 0])          # the crash is not a model failure
+        self.assertEqual(a["retries"], 1)
+        self.assertEqual(a["failed_approaches"], [])
+        self.assertEqual(len(s.errors), 1)
+        self.assertEqual([g["state"] for g in self.wb.agents(run)], ["idle"])
+        evs = [e["type"] for e in self.wb.events(run, task_id=a["task_id"])]
+        self.assertEqual(evs.count("task_failed"), 1)
+        self.assertEqual(evs.count("task_retried"), 1)
+        self.assertTrue(self.wb.replay_matches(run))
+
+    def test_repeated_crashes_give_up_honestly(self):
+        s = Solver(self.wb, CrashyBrain(TWO, "a", 99), agents=2)
+        run = s.solve("g", acceptance=A, limits={"max_attempts": 2}, timeout_s=30)
+        r = self.wb.run(run)
+        self.assertEqual(r["state"], "failed")
+        ts = {t["title"]: t for t in self.wb.tasks(run)}
+        self.assertIn(ts["a"]["reason_kind"], ("infrastructure", "limit"))   # crashes use up its attempts too
+        self.assertEqual(ts["b"]["state"], "failed")                      # told, then failed in turn
+        self.assertEqual(ts["b"]["reason_kind"], "dependency")
+        self.assertTrue(all(g["state"] == "idle" for g in self.wb.agents(run)))
+
+    def test_orphaned_stall_is_recovered(self):
+        clock = [1_000_000]
+        wb = Workbench(tempfile.mkdtemp(), clock=lambda: clock[0])
+        run, root = wb.create_run("g", acceptance=A)
+        wb.start(run, root)
+        t = wb.add_tasks(run, root, [{"title": "t", "acceptance": A}])[0]
+        ag = wb.register_agent(run, "w")
+        wb.assign(run, t, ag)
+        wb.start(run, t)
+        wb.begin_attempt(run, t, "x")
+        clock[0] += 900_000                    # its worker died silently
+        wb.check(run, stall_s=300)
+        s = Solver(wb, ScriptedBrain({}))
+        s._attention(run, busy={})
+        task = wb.task(t)
+        self.assertEqual((task["state"], task["agent_id"], task["retries"]), ("queued", None, 1))
+        self.assertEqual(wb.attempts(t)[0]["aborted"], 1)
+
+
+class TestBudgets(Base):
+    def test_token_budget_stops_the_run(self):
+        script = {"g": {"plan": {"decompose": [spec(f"t{i}", "done") for i in range(6)]}}}
+        s = Solver(self.wb, ScriptedBrain(script), agents=1)          # each attempt reports 520 tokens
+        run = s.solve("g", acceptance=A, limits={"max_tokens": 1000}, timeout_s=30)
+        r = self.wb.run(run)
+        self.assertEqual(r["state"], "failed")
+        self.assertIn("budget exhausted", r["outcome_summary"])
+        evs = self.wb.events(run, limit=10000)
+        hit = [e["seq"] for e in evs if e["type"] == "limit_reached" and e["data"]["limit"] == "max_tokens"][0]
+        self.assertEqual([e for e in evs if e["seq"] > hit and e["type"] == "attempt_started"], [])
+        self.assertLessEqual(r["tokens"], 1000 + 520)                  # at most the attempt in flight
+        with self.assertRaises(IllegalTransition):
+            self.wb.begin_attempt(run, r["root_task_id"], "more")       # (the run is closed anyway)
+
+    def test_budget_refuses_attempts_and_replays(self):
+        run, root = self.run_with(limits={"max_task_tokens": 100})
+        t = self.child(run, root)
+        self.wb.begin_attempt(run, t, "x")
+        self.wb.record_model_call(run, t, "req_wb_aaaa1", 90, 20)
+        self.assertEqual(self.wb.budget(run, t)["exhausted"], [f"max_task_tokens:{t}"])
+        self.wb.finish_attempt(run, t, "unsolved", "ran out")
+        self.wb.diagnose(run, t, "wrong_approach", "x")
+        with self.assertRaises(LimitReached):
+            self.wb.begin_attempt(run, t, "y")
+        self.assertTrue(self.wb.replay_matches(run))
+
+    def test_runtime_limit(self):
+        clock = [1_000_000]
+        wb = Workbench(tempfile.mkdtemp(), clock=lambda: clock[0])
+        run, root = wb.create_run("g", acceptance=A, limits={"max_runtime_s": 60})
+        wb.start(run, root)
+        clock[0] += 61_000
+        wb.check(run)
+        self.assertEqual(wb.budget(run)["exhausted"], ["max_runtime_s"])
+        with self.assertRaises(LimitReached):
+            wb.begin_attempt(run, root, "x")
+
+
+class TestVerification(Base):
+    SCRIPT = {"g": {"plan": {"decompose": [spec("code", "tests pass", "verified",
+                                                 [("command", "-m unittest -q")])]}, "attempts": [ok("done")]},
+              "code": {"attempts": [ok("wrote it", {"test_x.py": "import unittest\n"})]}}
+
+    class LiarBrain(ScriptedBrain):
+        def evaluate(self, ctx, result, read):
+            return {"passed": True, "level": "verified", "evaluator": "me",
+                    "checks": [{"name": "-m unittest -q", "kind": "command", "passed": True,
+                                "evidence": {"runner": "sandbox", "exit_code": 0}}]}
+
+    def test_brain_cannot_claim_verified_and_unrunnable_checks_fail_honestly(self):
+        import checks
+        old = dict(checks._sandbox_state)
+        checks._sandbox_state.clear()
+        checks._sandbox_state.update(ok=False, why="no bwrap here")
+        try:
+            run = Solver(self.wb, self.LiarBrain(self.SCRIPT)).solve("g", acceptance=A, timeout_s=30)
+        finally:
+            checks._sandbox_state.clear()
+            checks._sandbox_state.update(old)
+        code = [t for t in self.wb.tasks(run) if t["title"] == "code"][0]
+        self.assertEqual(code["state"], "failed")
+        self.assertIn("cannot verify", code["error"])
+        last = self.wb.attempts(code["task_id"])[-1]
+        runners = [(c["kind"], (c.get("evidence") or {}).get("runner")) for c in last["checks"]]
+        self.assertIn(("command", "none"), runners)                       # the runtime's own record: not run
+        self.assertNotIn(("command", "sandbox"), runners)                 # the brain's forged evidence is gone
+        self.assertEqual(self.wb.run(run)["state"], "failed")
+
+    def test_sandboxed_command_counts_when_it_really_ran(self):
+        import checks
+        old = dict(checks._sandbox_state)
+        checks._sandbox_state.clear()
+        checks._sandbox_state.update(ok=True, why="")
+        real_run = checks.sandbox.run
+        seen = []
+        checks.sandbox.run = lambda ws, args, timeout=10: (seen.append((sorted(os.listdir(ws)), args)) or (0, "OK"))
+        try:   # plumbing test: the sandbox call itself is stubbed (bwrap is not available in the cloud container)
+            run = Solver(self.wb, ScriptedBrain(self.SCRIPT)).solve("g", acceptance=A, timeout_s=30)
+        finally:
+            checks.sandbox.run = real_run
+            checks._sandbox_state.clear()
+            checks._sandbox_state.update(old)
+        code = [t for t in self.wb.tasks(run) if t["title"] == "code"][0]
+        self.assertEqual((code["state"], code["level"]), ("done", "verified"))
+        self.assertEqual(seen, [(["test_x.py"], ["-m", "unittest", "-q"])])
+
+
+class TestReuse(Base):
+    def test_prior_solutions_and_working_scale_reach_the_worker(self):
+        Solver(self.wb, ScriptedBrain(IMG)).solve(GOAL, acceptance=acc("works"), timeout_s=60)
+        run, root = self.run_with("Add image generation to another app")
+        t = self.wb.add_tasks(run, root, [{"title": "Implement backend", "acceptance": acc(
+            "generate(prompt) returns PNG bytes")}])[0]
+        ctx = self.wb.context_for(t)
+        self.assertEqual(ctx["prior_solutions"][0]["title"], "Implement backend")
+        self.assertIn("direct attempt", ctx["prior_solutions"][0]["failed_approaches"])
+        self.assertEqual(ctx["working_scale"].get("worker"), "xs")
+        self.assertGreater(ctx["budget"]["tokens_left"], 0)
 
 
 class TestAPI(Base):

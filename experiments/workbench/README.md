@@ -47,17 +47,32 @@ gets `IllegalTransition` and nothing is written.
 5. **Remember what failed.** Every attempt keeps its approach, evaluation checks, diagnosis and failed approaches;
    `context_for(task)` hands a worker exactly that plus its lineage, dependencies' results and a person's answers.
 
-**Verification levels.** `verified` = an objective check ran and passed (test, command, source check, assert);
-`reviewed` = an independent evaluator judged it against the criteria; `unverified` = accepted without either (only
-if the task's acceptance allows it). A pass below the level a task asks for counts as a failure. Every result keeps
-its level, so the final report can separate verified, reviewed and unverified parts.
+**Verification levels.** `verified` = every objective check in the definition of done was run *by the runtime*
+(`checks.py`) and passed: `assert` checks on workspace files, and `test` / `command` checks run on a copy of the
+workspace inside the coding-agent bubblewrap sandbox. The reducer accepts `verified` only from an evaluation written
+by the runtime with trusted-runner evidence for each of those checks, so a model (or a script) can never make its own
+work verified by returning a successful JSON reply; anything a brain attaches as "evidence" is dropped. If the
+sandbox is missing, the check is recorded as not run and the task fails as "cannot verify" (boundary: capability),
+with no unsandboxed fallback. `reviewed` = an evaluator judged it against the criteria (review, editorial,
+feasibility, source checks for now). `unverified` = accepted without either, only where the acceptance allows it. A
+pass below the level a task asks for counts as a failure. Every result keeps its level.
 
 **Limits per run** (all journaled as `limit_reached` when hit): tree depth, tasks, children per task, agents, attempts
-per task, tokens per run and per task, runtime. Defaults in `journal.DEFAULT_LIMITS`.
+per task, tokens per run and per task, runtime. Defaults in `journal.DEFAULT_LIMITS`. Budgets are hard: once the run's
+token or runtime budget (or a task's token budget) is used up, no new attempt can start (refused in the reducer, so
+also on replay), the solver stops scheduling, lets the steps in flight end and finishes the run as failed with the
+reason. `budget(run, task)` tells a brain how much is left, so stage 2 can cap each request's `max_tokens`.
+
+**Recovery.** A crash in a worker step (brain, engine, this code) is an infrastructure failure: the open attempt is
+marked aborted (no diagnosis, not counted as a failed approach or in the scale statistics), the task is requeued, and
+the agent is released exactly once. A running task that stalls with no worker attached is recovered the same way.
+After `max_attempts` crashes the task gives up and whoever waits on it is told, so the run ends honestly, never stuck.
 
 **Accumulated capability.** `library(query)` returns verified or reviewed solutions from every run: what was asked,
-how it was split, what failed, what worked and how it was checked. `scale_stats()` gives the pass rate by role, task
-size and attempt kind: the data the decomposer will use to learn its own working scale (adaptive difficulty).
+how it was split, what failed, what worked and how it was checked. `context_for(task)` now hands each worker the
+closest earlier solutions from other runs (`prior_solutions`) and `working_scale()`: per role, the largest task size
+whose first-try attempts pass at least 70% (over at least 3 attempts). `scale_stats()` has the raw pass rates. The
+decomposer does not act on them yet: that needs the model (stage 2).
 
 ## Components and where they are
 
@@ -92,14 +107,16 @@ journal alone and the tests require it to equal the live tables.
 
 ```bash
 cd experiments/workbench
-python3 -m unittest discover -s tests            # 28 tests, ~2 s, CPU only
+python3 -m unittest discover -s tests            # 37 tests, ~2.5 s, CPU only
 python3 sim.py --root /tmp/wb --delay 0.3        # the scripted image-generation run (a demo, not a measurement)
 python3 wb.py --root /tmp/wb show                # the tree; also: task <id>, events --follow, verify, library, stats
 python3 wb.py --root /tmp/wb serve --port 8091   # read-only JSON API; on the laptop tunnel it like the mind dashboard
 ```
 
 The scripted run splits "Build a working image-generation feature" into 16 tasks over 5 levels and uses every
-diagnosis: the backend's first integration fails verification and sends the request handler back, the e2e test
+diagnosis. Its "verified" results come from real runtime asserts on the files the script wrote (the first e2e test
+file really fails its assert), not from the script saying so; that proves the plumbing, not the quality of any
+work. The backend's first integration fails verification and sends the request handler back, the e2e test
 replaces a mocked approach, the interface asks which UI, model choice gets a research child, and publishing hits a
 permission boundary and is dropped and reported instead of subdivided.
 
@@ -110,5 +127,5 @@ permission boundary and is dropped and reported instead of subdivided.
   with a small stand-in model, then one laptop run through the coordinator.
 - Stage 3 onwards: shared findings reuse, the live tree dashboard (reusing `mind/dashboard.py`'s approach), final
   report assembly, iPhone and Discord views over the same events.
-- Open: how the decomposer should use `scale_stats()` (target sizes per role), and whether `workbench/0.1` should
-  become a shared contract once a second consumer (dashboard, phone) reads it.
+- Open: the decomposer acting on `working_scale()` (choose task sizes per role), a runner for source checks, and
+  whether `workbench/0.1` should become a shared contract once a second consumer (dashboard, phone) reads it.

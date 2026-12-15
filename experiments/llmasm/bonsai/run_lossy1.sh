@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PARTS=${PARTS:-"fid tasks speed 27b"}
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
-M27=${M27:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+M27=${M27:-$(. "$(dirname "$0")/model27.sh"; default_27b)}
 OUT=${OUT:-$HERE/lossy_runs/$(date -u +%Y%m%dT%H%MZ)}; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 echo "== run_lossy1.sh $(date -u +%FT%TZ) git $(git -C "$HERE" rev-parse --short HEAD) parts '$PARTS' 9B $MODEL 27B ${M27:-none}"

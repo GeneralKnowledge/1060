@@ -9,7 +9,7 @@
 # Out: table27_runs/<time>/run.log + TABLE.md. Env: MODEL, FORK, FORK_K1, ROUNDS, GEN, TTFT_TOKENS, PORT, ONLY.
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-MODEL=${MODEL:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+MODEL=${MODEL:-$(. "$(dirname "$0")/model27.sh"; default_27b)}
 FORK=${FORK:-$(ls -d $HOME/1060/backends/builds/prism-d7b289683/build/bin $HOME/1060/backends/builds/prism-d7b289683/bin 2>/dev/null | head -1)}
 FORK_K1=${FORK_K1:-$(ls -d $HOME/1060/backends/builds/prism-d7b289683-k1/build/bin $HOME/1060/backends/builds/prism-d7b289683-k1/bin 2>/dev/null | head -1)}
 ROUNDS=${ROUNDS:-2}; GEN=${GEN:-128}; TT=${TTFT_TOKENS:-3000}; PORT=${PORT:-8099}; URL=http://127.0.0.1:$PORT

@@ -1,7 +1,7 @@
 #!/bin/bash
 # PTQ1_0 mat-vec unit test + GB/s on the 1060 (no CUDA), real Bonsai-27B PTQ1_0 tensors. About a minute. No sudo.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-MODEL=${MODEL:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | head -1)}
+MODEL=${MODEL:-$(. "$(dirname "$0")/model27.sh"; default_27b)}
 [ -f "$MODEL" ] || { echo "no 27B PTQ1_0 GGUF found; set MODEL=..."; exit 1; }
 nvidia-smi --query-gpu=name,memory.used,clocks.sm,clocks.mem,power.draw --format=csv,noheader
 . "$HERE/gpu_wait.sh"; gpu_wait

@@ -7,7 +7,7 @@ set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; B="$HERE/../llmasm/bonsai"
 MODEL9=${MODEL9:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP9=${MTP9:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
-MODEL27=${MODEL27:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+MODEL27=${MODEL27:-$(. "$(dirname "$0")/../llmasm/bonsai/model27.sh"; default_27b)}
 MAXNEW=${MAXNEW:-512}; LIMIT=${LIMIT:-0}
 OUT="$HERE/b1_runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1

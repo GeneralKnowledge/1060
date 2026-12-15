@@ -17,7 +17,7 @@
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 STAGES=${STAGES:-"gemm engine mtp"}; [ -n "$SKIP_MTP" ] && STAGES=${STAGES/mtp/}
-MODEL=${MODEL:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+MODEL=${MODEL:-$(. "$(dirname "$0")/model27.sh"; bonsai2_27b)}
 [ -f "$MODEL" ] || { echo "no 27B PTQ1_0 GGUF found; set MODEL=..."; exit 1; }
 FORK=${FORK:-$(ls -d $HOME/1060/backends/builds/prism-d7b289683-k1/build/bin $HOME/1060/backends/builds/prism-d7b289683-k1/bin $HOME/1060/backends/builds/prism-d7b289683/build/bin $HOME/1060/backends/builds/prism-d7b289683/bin 2>/dev/null | head -1)}
 OUT=${OUT:-$HOME/k3/out/$(date -u +%Y%m%dT%H%MZ)}; mkdir -p "$OUT"

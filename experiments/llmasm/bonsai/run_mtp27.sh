@@ -13,7 +13,7 @@
 # STAGES="ref base mtp" picks stages.
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-MODEL=${MODEL:-$(ls $HOME/1060/models/*27B*PTQ1_0*.gguf 2>/dev/null | grep -v -i mtp | head -1)}
+MODEL=${MODEL:-$(. "$(dirname "$0")/model27.sh"; bonsai2_27b)}
 GRAFT=${GRAFT:-$HOME/1060/models/Ternary-Bonsai-2-27B-PTQ1_0-MTPgraft-Q8_0.gguf}
 [ -f "$MODEL" ] || { echo "no 27B PTQ1_0 GGUF found; set MODEL=..."; exit 1; }
 [ -f "$GRAFT" ] || { echo "no MTP graft GGUF at $GRAFT; set GRAFT=..."; exit 1; }

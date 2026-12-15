@@ -104,4 +104,10 @@ for st in (False, True):
     except urllib.error.HTTPError as e:
         code = e.code
     check(f"prompt over the context -> 400 (stream {st})", code == 400, str(code))
+try:   # image input is off unless the server was started with --mmproj
+    post("/v1/chat/completions", {"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}]})
+    code = 200
+except urllib.error.HTTPError as e:
+    code = e.code
+check("image without --mmproj -> 400", code == 400, str(code))
 print("ALL OK" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

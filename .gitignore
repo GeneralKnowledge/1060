@@ -23,3 +23,6 @@ experiments/agent/runs/
 experiments/llmasm/bonsai/json_runs/
 experiments/tooluse/runs/
 experiments/tooluse/skills/chess/games/
+experiments/llmasm/bonsai/vision/mmproj_embed
+experiments/llmasm/bonsai/vision/mmproj_embed_cuda
+experiments/llmasm/bonsai/vision_runs/

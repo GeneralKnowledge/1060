@@ -38,6 +38,8 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "vision"))
+import vision as vis  # noqa: E402  (image input, --mmproj)
 # Greedy requests with a JSON schema use GEN C (argmax per column + adaptive drafts) instead of GEN S (top-64
 # candidates of every column, fixed 2 drafts). Same tokens by construction: the host's greedy pick is the first
 # schema-valid candidate in logit order, i.e. the argmax when valid. Default since the 2026-12-08 A/B
@@ -353,8 +355,9 @@ def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, 
     last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
     for i, m in enumerate(messages):
         role, content = m.get("role"), m.get("content") or ""
-        if isinstance(content, list):
-            content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+        if isinstance(content, list):   # image parts (vision.strip_images: {"type": "image"}) -> the Qwen3.5 template's vision pad
+            content = "".join(("<|vision_start|><|image_pad|><|vision_end|>" if p.get("type") == "image" else p.get("text", ""))
+                              for p in content if isinstance(p, dict))
         if role == "assistant":
             reasoning = m.get("reasoning_content") or ""
             if "</think>" in content:
@@ -760,6 +763,12 @@ class Engine:
             env["BONSAI_ND"] = str(self.args.nd)
         else:
             env.pop("BONSAI_MTP", None)
+        if getattr(self.args, "mmproj", ""):   # image input: image pool + M-RoPE kernels (otherwise the text engine, unchanged)
+            env["BONSAI_IMG_ROWS"] = str(self.args.img_rows)
+            env["BONSAI_IMG_PAD"] = str(self.args.img_pad)
+        else:
+            env.pop("BONSAI_IMG_ROWS", None)
+        self.epoch = getattr(self, "epoch", 0) + 1   # the image pool lives in this process
         cmd = [exe, self.args.model, os.path.join(HERE, getattr(self.args, "cubin", None) or "bonsai_kernels.cubin"), str(self.args.ctx)]
         log("starting engine:", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
@@ -839,6 +848,7 @@ class AgentEngine:
         env = dict(os.environ)
         env.pop("BONSAI_MTP", None)
         env["BONSAI_AGENTS"] = str(self.args.agents)
+        env.pop("BONSAI_IMG_ROWS", None)   # image input: single-conversation mode only
         env["BONSAI_AGENT_CTX"] = str(self.args.agent_ctx)
         env["BONSAI_AGENT_MARGIN_MB"] = str(self.args.vram_margin_mb)   # admission: the engine refuses a plan that leaves less free
         if getattr(self.args, "agent_policy", False):
@@ -1167,8 +1177,30 @@ class Request:
         tok = srv.tok
         self.messages, kw = template_args(body)
         self.enable_thinking = kw.get("enable_thinking", True)
+        # image parts (--mmproj): encoded here (outside the engine lock); the template renders one vision pad per image,
+        # which generate() replaces by the image's pool rows (vision.Vision.expand)
+        self.imgs = []
+        items = vis.image_items(self.messages)
+        if items:
+            if srv.vision is None:
+                raise ValueError("image input needs the server started with --mmproj" + (" (not in throughput mode)" if srv.args.agents else ""))
+            self.imgs = [srv.vision.encode(vis.decode_data_url(u)) for _, _, u in items]
+            self.messages = vis.strip_images(self.messages, items)
         self.prompt_text = srv.template.render(self.messages, add_generation_prompt=True, **kw)
         self.prompt = tok.encode(self.prompt_text, special=True)
+        if self.imgs:   # provisional rows (length and layout only); generate() assigns the real ones
+            self.prompt_pads = self.prompt
+            npad = sum(1 for t in self.prompt if t == srv.vision.pad)
+            if npad != len(self.imgs):
+                raise ValueError(f"prompt has {npad} image pads for {len(self.imgs)} images (does the chat template render images?)")
+            out, k = [], 0
+            for t in self.prompt:
+                if t == srv.vision.pad:
+                    out += [vis.IMG_BASE] * self.imgs[k][1]
+                    k += 1
+                else:
+                    out.append(t)
+            self.prompt = out
         self.temperature = float(body.get("temperature", 0.8) if body.get("temperature") is not None else 0.8)
         self.top_k = int(body.get("top_k", 40))
         self.top_p = float(body.get("top_p", 0.95))
@@ -1244,6 +1276,14 @@ class Server:
             ids.add(self.tok.eos)
         self.stop_ids = sorted(ids)
         self.model_name = os.path.basename(args.model)
+        self.vision = None
+        if getattr(args, "mmproj", ""):
+            if args.agents:
+                raise SystemExit("--mmproj: image input is not in throughput mode (--agents)")
+            self.vision = vis.Vision(args.embed_bin or os.path.join(HERE, "vision", "mmproj_embed"), args.model, args.mmproj, self.tok,
+                                     args.img_rows, gpu=args.vision_gpu, threads=args.vision_threads,
+                                     max_tokens=args.image_max_tokens, min_tokens=args.image_min_tokens, log=log)
+            args.img_pad = self.vision.pad
         self.engine = AgentEngine(args) if args.agents else Engine(args)
         self.engine.start()
 
@@ -1278,6 +1318,9 @@ class Server:
             if not rq.cache_prompt:   # llama-server's cache_prompt: false = process the whole prompt
                 eng.send("RESET")
                 eng.readline()
+            if rq.imgs:   # pool rows for this request's images (re-done here: another request may have refilled the pool)
+                rq.prompt = self.vision.expand(rq.prompt_pads, rq.imgs, eng.epoch)
+                self.vision.upload(eng, rq.imgs)
             eng.send(f"SEQ {len(rq.prompt)} {','.join(map(str, ck)) or '-'} {','.join(map(str, rq.prompt))}")
             r = eng.readline()
             if not r.startswith("OK"):
@@ -1801,6 +1844,16 @@ def main():
     ap.add_argument("--agent-bg-evict-ms", type=float, default=500, help="--agent-policy: a background request may only displace a state that costs at most this to lose")
     ap.add_argument("--agent-bg-wait-weight", type=float, default=0.0, help="--agent-policy: the bar above rises by this x the ms the background request "
                     "has waited (1: displace once the wait exceeds the expected rebuild; 0: off)")
+    ap.add_argument("--mmproj", default="", help="image input: Prism's vision projector GGUF (Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf); images as "
+                    "image_url data: URLs in chat messages. Off by default (the engine then runs without the image kernels)")
+    ap.add_argument("--embed-bin", default="", help="--mmproj: the encoder binary (default vision/mmproj_embed, built by vision/build_embed.sh)")
+    ap.add_argument("--vision-gpu", action="store_true", help="--mmproj: run the vision tower on the GPU through CUDA llama.cpp (needs ~1 GB of VRAM "
+                    "next to the engine; default CPU)")
+    ap.add_argument("--vision-threads", type=int, default=6, help="--mmproj: CPU threads for the vision tower")
+    ap.add_argument("--image-max-tokens", type=int, default=1024, help="--mmproj: most image tokens per image (smaller images use fewer)")
+    ap.add_argument("--image-min-tokens", type=int, default=0, help="--mmproj: least image tokens per image (0: the mmproj's default)")
+    ap.add_argument("--img-rows", type=int, default=4096, help="--mmproj: engine image pool in rows (16 KB of VRAM each; images of all cached "
+                    "conversations share it)")
     ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()
     apply_profile(args)
@@ -1816,6 +1869,8 @@ def main():
     def bye(*_):
         log("shutting down")
         app.engine.stop()
+        if app.vision:
+            app.vision.stop()
         os._exit(0)
 
     signal.signal(signal.SIGTERM, bye)

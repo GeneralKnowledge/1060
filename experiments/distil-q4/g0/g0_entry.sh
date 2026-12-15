@@ -9,6 +9,8 @@
 #                       expert routing statistics (direct-conversion study C2 groundwork; dev only, never eval)
 #            C1-noPLE   same model with the 20.5B n-gram table zeroed (= PLE removed exactly), core, thinking off
 #            T-iq2-think on gsm8k/math500/mbppplus core (time allowing)
+#     GPU 1  C2-G192 / C2-CM128 / C2-CM96  Qwen4 IQ2 with routed experts pruned to 192 (general) / 128 and 96
+#                       (maths+code keep lists), core, thinking off (direct-compression track, DIRECT.md 2c)
 #     GPU 1  K4         Ternary-Bonsai-2-4B Q2_0, PrismML fork      thinking off, then K4-think on the same subset
 #            K9         Ternary-Bonsai-2-9B Q2_0, PrismML fork      thinking off
 #            F4         Qwen3.5-4B Q8_0, stock llama.cpp            thinking off (the student's FP starting point)
@@ -202,6 +204,21 @@ lane0() {   # Qwen4 2-bit on GPU 0
     serve_eval T-iq2-think 0 8301 $STOCK/build/bin/llama-server "$(M "$Q4H/$Q2")" "$OUTT" "--think --tasks $THINK_TASKS" -- "${OT[@]}"
   else el "SKIP T-iq2-think: $(left) min left"; fi
 }
+c2() {   # direct-compression C2: Qwen4 IQ2 with routed experts pruned (slice of the GGUF, no requantising), GPU 1
+  # keep lists from cloud-CPU activation stats on dev items (experiments/distil-q4/direct/DIRECT.md section 2c)
+  wait_dl "$Q4H/$ENGRAM" && wait_dl "$Q4H/$Q2" && wait_build stock $STOCK || { el "SKIP C2: download/build failed"; return; }
+  local arm d
+  for arm in G192 CM128 CM96; do
+    [ "$(left)" -gt 240 ] || { el "SKIP C2-$arm: $(left) min left"; continue; }
+    d=$MD/c2-$arm; rm -rf "$d"; mkdir -p "$d"
+    if [ -n "$DRY" ]; then echo dry > "$d/$(basename "$Q2")"
+    elif ! $PY "$SRC/c2_prune.py" "$(M "$Q4H/$Q2")" "$SRC/c2_keep_$arm.json" "$d" > "$W/c2_prune_$arm.log" 2>&1; then
+      el "C2-$arm: prune failed"; tail -5 "$W/c2_prune_$arm.log"; rm -rf "$d"; continue
+    fi
+    serve_eval C2-$arm 1 8302 $STOCK/build/bin/llama-server "$d/$(basename "$Q2")" "$OUT" "" -- -ot per_layer_token_embd=CPU
+    rm -rf "$d"
+  done
+}
 lane1() {   # Bonsai students + Qwen3.5-4B on GPU 1
   if wait_dl "$B4" && wait_build fork $FORK; then
     serve_eval K4 1 8302 $FORK/build/bin/llama-server "$(M "$B4")" "$OUT" "" --
@@ -212,6 +229,7 @@ lane1() {   # Bonsai students + Qwen3.5-4B on GPU 1
   if wait_dl "$F4" && wait_build stock $STOCK; then
     serve_eval F4 1 8302 $STOCK/build/bin/llama-server "$(M "$F4")" "$OUT" "" --
   else el "SKIP F4"; fi
+  c2
   if [ "$(left)" -gt 240 ] && [ -f "$(M "$B4")" ] && wait_build fork $FORK; then
     serve_eval K4-think 1 8302 $FORK/build/bin/llama-server "$(M "$B4")" "$OUTT" "--think --tasks $THINK_TASKS" --
   else el "SKIP K4-think: $(left) min left"; fi
@@ -219,9 +237,9 @@ lane1() {   # Bonsai students + Qwen3.5-4B on GPU 1
 lane0 > "$W/lane0.log" 2>&1 & L0=$!
 lane1 > "$W/lane1.log" 2>&1 & L1=$!
 wait $L0; el "lane 0 done"; cat "$W/lane0.log" | grep -E '^\[|arm|SKIP' | tail -8
-# the 4-bit teacher needs the 2-bit file's disk space; the engram shard is shared
-rm -f "$(M "$Q4H/$Q2")"
 wait $L1; el "lane 1 done"; grep -E '^\[|SKIP' "$W/lane1.log" | tail -8
+# the 4-bit teacher needs the 2-bit file's disk space (lane 1's C2 arms prune from it, so only now); engram shared
+rm -f "$(M "$Q4H/$Q2")"
 if [ "$(left)" -gt 120 ]; then
   dl "$Q4H/$Q4" > "$W/download_q4.log" 2>&1
   ln -sf "$(M "$Q4H/$ENGRAM")" "$MD/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"

@@ -7,4 +7,5 @@ gcc -O1 -g -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-v
     -I"$HERE" -I"$B" -I"$T" -include stdarg.h -o "$T/spf_test" "$HERE/spf_test.c" -lm || { echo "RESULT: FAIL (build)"; rm -rf "$T"; exit 1; }
 "$T/spf_test" > "$T/out"; rc=$?
 if [ -n "$SPF_VERBOSE" ]; then cat "$T/out"; else grep -v '^\[agents\]\|^OK [0-9]\|^A [0-9]* DONE' "$T/out"; fi
+z=$(grep -c "took the 0-token prefix" "$T/out"); echo "  0-token takes (stale entry handed out): $z"; [ "$z" = 0 ] || rc=1
 rm -rf "$T"; exit $rc

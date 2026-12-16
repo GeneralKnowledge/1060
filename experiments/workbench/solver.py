@@ -173,6 +173,9 @@ class Solver:
             self._guard(lambda: self.wb.task(tid)["state"] in ("running", "queued", "paused")
                         and self.wb.fail(run, tid, why, reason_kind="limit"))
         except Exception as e:   # noqa: BLE001  a crash in the brain, the engine or this code
+            if self._run_over(run):
+                self.log(f"{tid}: stopped, run already finished ({e!r})"[:300])
+                return
             self.errors.append((tid, e))
             why = f"worker crashed: {e!r}"[:900]
             self.log(f"worker crash on {tid}: {e!r}")
@@ -185,6 +188,13 @@ class Solver:
             self._guard(release_db)
             if aid:
                 release(aid)
+
+    def _run_over(self, run):
+        """Work still in flight when the run ends (time limit, cancel) is stopped, not a crash."""
+        try:
+            return self.wb.run(run)["state"] not in ("running", "paused")
+        except Exception:   # noqa: BLE001
+            return False
 
     def _guard(self, fn):
         """Recovery steps must not raise (the run may have finished meanwhile); they are journaled when they work."""

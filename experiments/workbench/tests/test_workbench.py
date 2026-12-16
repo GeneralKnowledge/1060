@@ -483,7 +483,22 @@ TWO = {"g": {"plan": {"decompose": [spec("a", "done", key="a"), spec("b", "done"
              "attempts": [ok("all done")]}}
 
 
+class SlowBrain(ScriptedBrain):
+    """An attempt that is still running when the solver's time limit ends the run."""
+
+    def attempt(self, ctx, kind, approach):
+        time.sleep(1.5)
+        return super().attempt(ctx, kind, approach)
+
+
 class TestRecovery(Base):
+    def test_work_in_flight_at_timeout_is_stopped_not_crashed(self):
+        s = Solver(self.wb, SlowBrain(TWO), agents=1)
+        run = s.solve("g", acceptance=A, timeout_s=0.5)
+        self.assertEqual(self.wb.run(run)["state"], "cancelled")
+        self.assertEqual(s.errors, [])
+        self.assertTrue(self.wb.verify(run)["ok"] if isinstance(self.wb.verify(run), dict) else self.wb.verify(run))
+
     def test_crash_is_retried_and_agent_released_once(self):
         s = Solver(self.wb, CrashyBrain(TWO, "a", 1), agents=1)
         run = s.solve("g", acceptance=A, timeout_s=30)

@@ -1,0 +1,147 @@
+{
+ "kind": "eval",
+ "reports": [
+  {
+   "consistent": true,
+   "report": {
+    "baseline": {
+     "config": {
+      "agents": 1
+     },
+     "engine_build": "65ca3d4"
+    },
+    "candidate": {
+     "config": {
+      "agents": 8
+     },
+     "engine_build": "65ca3d4"
+    },
+    "contract": "eval/1.0",
+    "counts": {
+     "exact": 1,
+     "genuine": 1,
+     "near_tie": 1
+    },
+    "source": "trajectory_logits",
+    "splits": [
+     {
+      "class": "exact",
+      "prompt_id": "en"
+     },
+     {
+      "baseline_token": 1201,
+      "candidate_token": 877,
+      "class": "near_tie",
+      "diff": 0.086,
+      "gap_baseline": 0.067,
+      "gap_candidate": 0.074,
+      "line": 0.1,
+      "position": 59,
+      "prompt_id": "fr"
+     },
+     {
+      "baseline_token": 100622,
+      "candidate_token": 103751,
+      "class": "genuine",
+      "diff": 0.107,
+      "gap_baseline": 0.004,
+      "gap_candidate": 0.014,
+      "line": 0.1,
+      "position": 92,
+      "prompt_id": "zh"
+     }
+    ]
+   }
+  },
+  {
+   "consistent": false,
+   "report": {
+    "baseline": {
+     "config": {
+      "agents": 1
+     },
+     "engine_build": "65ca3d4"
+    },
+    "candidate": {
+     "config": {
+      "agents": 8
+     },
+     "engine_build": "65ca3d4"
+    },
+    "contract": "eval/1.0",
+    "counts": {
+     "exact": 2,
+     "genuine": 0,
+     "near_tie": 1
+    },
+    "source": "trajectory_logits",
+    "splits": [
+     {
+      "class": "exact",
+      "prompt_id": "en"
+     },
+     {
+      "baseline_token": 1201,
+      "candidate_token": 877,
+      "class": "near_tie",
+      "diff": 0.086,
+      "gap_baseline": 0.067,
+      "gap_candidate": 0.074,
+      "line": 0.1,
+      "position": 59,
+      "prompt_id": "fr"
+     },
+     {
+      "baseline_token": 100622,
+      "candidate_token": 103751,
+      "class": "genuine",
+      "diff": 0.107,
+      "gap_baseline": 0.004,
+      "gap_candidate": 0.014,
+      "line": 0.1,
+      "position": 92,
+      "prompt_id": "zh"
+     }
+    ]
+   }
+  },
+  {
+   "consistent": false,
+   "report": {
+    "baseline": {
+     "config": {
+      "agents": 1
+     },
+     "engine_build": "65ca3d4"
+    },
+    "candidate": {
+     "config": {
+      "agents": 8
+     },
+     "engine_build": "65ca3d4"
+    },
+    "contract": "eval/1.0",
+    "counts": {
+     "exact": 0,
+     "genuine": 0,
+     "near_tie": 1
+    },
+    "source": "trajectory_logits",
+    "splits": [
+     {
+      "baseline_token": 100622,
+      "candidate_token": 103751,
+      "class": "near_tie",
+      "diff": 0.107,
+      "gap_baseline": 0.004,
+      "gap_candidate": 0.014,
+      "line": 0.1,
+      "position": 92,
+      "prompt_id": "zh"
+     }
+    ]
+   }
+  }
+ ],
+ "why": "class follows diff vs line; counts match"
+}

@@ -1,0 +1,25 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": true,
+ "value": {
+  "call_id": "call_0002",
+  "error": {
+   "error": "invalid_args",
+   "problems": [
+    {
+     "expected": "text, up to 200 characters",
+     "issue": "missing",
+     "path": "args.reason"
+    },
+    {
+     "expected": "one of: reason, user",
+     "issue": "unexpected",
+     "path": "args.days"
+    }
+   ]
+  },
+  "status": "rejected"
+ },
+ "why": "every problem at once"
+}

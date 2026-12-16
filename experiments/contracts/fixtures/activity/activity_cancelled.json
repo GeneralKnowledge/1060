@@ -1,0 +1,18 @@
+{
+ "case": "cancel",
+ "def": "activity.schema.json#/$defs/activity",
+ "valid": true,
+ "value": {
+  "activity_id": "act_0043",
+  "cancel_reason": "the conversation moved on",
+  "class": "participate",
+  "created_at_ms": 1765573200000,
+  "priority": "interactive",
+  "producer": {
+   "app": "discord",
+   "device": "laptop"
+  },
+  "state": "cancelled"
+ },
+ "why": "cancelled with a reason"
+}

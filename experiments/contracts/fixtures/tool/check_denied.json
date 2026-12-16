@@ -1,0 +1,15 @@
+{
+ "case": "denied",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": true,
+ "value": {
+  "call_id": "call_0001",
+  "error": {
+   "capability": "discord_moderate",
+   "error": "not_permitted",
+   "target": null
+  },
+  "status": "rejected"
+ },
+ "why": "no permission for the category"
+}

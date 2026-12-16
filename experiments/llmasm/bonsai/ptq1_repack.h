@@ -12,6 +12,7 @@
 #define PTQ1_BLOCK_BYTES 28
 
 static uint8_t PTQ1_ENC5[243], PTQ1_ENC4[81];
+static uint8_t PTQ1_DEC5[256][5], PTQ1_DEC4[256][4];   // byte -> trits (2026-12-06: table decode, the 27B upload was repack-bound)
 static int ptq1_tables_ok;
 
 static void ptq1_dec_byte(uint8_t b, int n, uint8_t *t) {
@@ -29,6 +30,7 @@ static int ptq1_init_tables(void) {
         int i4 = ((t[0] * 3 + t[1]) * 3 + t[2]) * 3 + t[3];
         if (!seen4[i4]) { seen4[i4] = 1; PTQ1_ENC4[i4] = (uint8_t)b; }
     }
+    for (int b = 0; b < 256; b++) { ptq1_dec_byte((uint8_t)b, 5, PTQ1_DEC5[b]); ptq1_dec_byte((uint8_t)b, 4, PTQ1_DEC4[b]); }
     for (int i = 0; i < 243; i++) if (!seen5[i]) return 0;
     for (int i = 0; i < 81; i++) if (!seen4[i]) return 0;
     ptq1_tables_ok = 1;
@@ -36,20 +38,10 @@ static int ptq1_init_tables(void) {
 }
 
 // tr[pos] in {0,1,2} for the 128 positions of the kernel's layout (natural order for a GGUF block)
-static void ptq1_block_trits(const uint8_t *blk, uint8_t tr[128]) {
-    uint8_t t[5];
-    for (int g = 0; g < 4; g++) for (int k = 0; k < 4; k++) {
-        ptq1_dec_byte(blk[4 * g + k], 5, t);
-        for (int s = 0; s < 5; s++) tr[s * 16 + 4 * g + k] = t[s];
-    }
-    for (int g = 0; g < 2; g++) for (int k = 0; k < 4; k++) {
-        ptq1_dec_byte(blk[16 + 4 * g + k], 5, t);
-        for (int s = 0; s < 5; s++) tr[80 + s * 8 + 4 * g + k] = t[s];
-    }
-    for (int k = 0; k < 2; k++) {
-        ptq1_dec_byte(blk[24 + k], 4, t);
-        for (int s = 0; s < 4; s++) tr[120 + 2 * s + k] = t[s];
-    }
+static void ptq1_block_trits(const uint8_t *blk, uint8_t tr[128]) {   // needs ptq1_init_tables()
+    for (int j = 0; j < 16; j++) { const uint8_t *t = PTQ1_DEC5[blk[j]]; for (int s = 0; s < 5; s++) tr[s * 16 + j] = t[s]; }
+    for (int j = 0; j < 8; j++) { const uint8_t *t = PTQ1_DEC5[blk[16 + j]]; for (int s = 0; s < 5; s++) tr[80 + s * 8 + j] = t[s]; }
+    for (int k = 0; k < 2; k++) { const uint8_t *t = PTQ1_DEC4[blk[24 + k]]; for (int s = 0; s < 4; s++) tr[120 + 2 * s + k] = t[s]; }
 }
 static void ptq1_block_encode(const uint8_t tr[128], uint8_t *blk) {
     for (int g = 0; g < 4; g++) for (int k = 0; k < 4; k++) {

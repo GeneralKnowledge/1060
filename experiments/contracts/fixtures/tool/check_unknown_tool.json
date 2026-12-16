@@ -1,0 +1,15 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": true,
+ "value": {
+  "call_id": "call_0003",
+  "error": {
+   "did_you_mean": "discord_ban",
+   "error": "unknown_tool",
+   "tool": "discord_bann"
+  },
+  "status": "rejected"
+ },
+ "why": "a near name is offered"
+}

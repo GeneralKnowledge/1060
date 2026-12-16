@@ -1,0 +1,63 @@
+{
+ "case": "valid",
+ "def": "capability.schema.json#/$defs/profile",
+ "valid": true,
+ "value": {
+  "build": {
+   "engine_build": "65ca3d4"
+  },
+  "capabilities": {
+   "agents": {
+    "reason": "server started in single mode",
+    "retry_after_ms": 0,
+    "status": "unavailable"
+   },
+   "json_schema": {
+    "status": "runnable"
+   },
+   "long_context": {
+    "config": {
+     "BONSAI_KV": "8"
+    },
+    "detail": {
+     "max_tokens": 246272
+    },
+    "status": "needs_config"
+   },
+   "streaming": {
+    "status": "runnable"
+   },
+   "text": {
+    "status": "runnable"
+   },
+   "tool_calling": {
+    "config": {
+     "serve_flag": "--tools-template"
+    },
+    "reason": "the tool template is not enabled in this server",
+    "status": "needs_config"
+   },
+   "vision": {
+    "status": "not_supported"
+   }
+  },
+  "contract": "capability/1.0",
+  "engine": "nocuda",
+  "exactness": "reference",
+  "generated_at_ms": 1765573200000,
+  "limits": {
+   "context_tokens": 65536,
+   "decode_tok_s": 77.9,
+   "vram_mib": 3430
+  },
+  "model": {
+   "format": "Q2_0",
+   "name": "Ternary-Bonsai-2-9B"
+  },
+  "profile_id": "laptop.bonsai-9b.nocuda",
+  "profile_version": 3,
+  "ttl_ms": 60000,
+  "where": "laptop_gpu"
+ },
+ "why": "supported, configured and runnable are different facts"
+}

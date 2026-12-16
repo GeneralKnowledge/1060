@@ -1,0 +1,39 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": true,
+ "value": {
+  "approval": "always",
+  "args": {
+   "additionalProperties": false,
+   "properties": {
+    "reason": {
+     "description": "why",
+     "maxLength": 200,
+     "type": "string"
+    },
+    "user": {
+     "description": "member id",
+     "maxLength": 32,
+     "type": "string"
+    }
+   },
+   "required": [
+    "user",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "effect": "changes_others",
+  "name": "discord_ban",
+  "needs": [
+   "discord_moderate"
+  ],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "discord_ban (fixture)",
+  "retry_safe": false,
+  "timeout_ms": 10000
+ },
+ "why": "a portable contract"
+}

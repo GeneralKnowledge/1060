@@ -1,0 +1,37 @@
+{
+  "$id": "common.schema.json",
+  "title": "common/1.0: identifiers, times and actors shared by every contract",
+  "$defs": {
+    "request_id": {"type": "string", "pattern": "^req_[A-Za-z0-9_-]{4,80}$",
+      "description": "One submitted inference request. Assigned by the client or, if absent, by the server; always echoed back. Never reused."},
+    "activity_id": {"type": "string", "pattern": "^act_[A-Za-z0-9_-]{4,80}$",
+      "description": "One activity of an entity or application; may own several requests and tool calls."},
+    "call_id": {"type": "string", "pattern": "^call_[A-Za-z0-9_-]{4,80}$",
+      "description": "One proposed tool call (one operation with one argument set)."},
+    "approval_id": {"type": "string", "pattern": "^apr_[A-Za-z0-9_-]{4,80}$",
+      "description": "One person's decision about one call_id with one argument hash. Single use."},
+    "grant_id": {"type": "string", "pattern": "^grant_[A-Za-z0-9_-]{4,80}$",
+      "description": "One standing permission (a category of tool or a capability and target)."},
+    "audit_id": {"type": "string", "pattern": "^aud_[A-Za-z0-9_-]{4,80}$",
+      "description": "One audit record."},
+    "item_id": {"type": "string", "pattern": "^mem_[A-Za-z0-9_-]{4,80}$",
+      "description": "One memory item version."},
+    "skill_request_id": {"type": "string", "pattern": "^skill_[A-Za-z0-9_-]{4,80}$"},
+    "issue_id": {"type": "string", "pattern": "^issue_[A-Za-z0-9_-]{4,80}$"},
+    "time_ms": {"type": "integer", "minimum": 0, "maximum": 9999999999999,
+      "description": "Wall-clock time, milliseconds since the Unix epoch (UTC)."},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "app": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "Originating application, e.g. chat, steward, discord, multimodal, tooluse, phone_entity."},
+    "device": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+      "description": "Originating device, e.g. laptop, iphone, cloud."},
+    "actor": {"type": "object", "additionalProperties": false, "required": ["kind", "id"],
+      "properties": {
+        "kind": {"enum": ["model", "person", "runtime", "scheduler"]},
+        "id": {"type": "string", "minLength": 1, "maxLength": 128}
+      }},
+    "activity_class": {"enum": ["direct", "participate", "mention", "consider", "moderation", "community",
+                                "understand", "initiative", "consolidate", "research", "tool"],
+      "description": "One shared list for EAS (activity.py), the phone (activity.rs) and scheduler telemetry."}
+  }
+}

@@ -19,3 +19,7 @@ experiments/llmasm/bonsai/bonsai_serve
 experiments/llmasm/bonsai/bonsai_pascal
 experiments/llmasm/bonsai/tune_runs/
 experiments/llmasm/bonsai/tune_test
+experiments/agent/runs/
+experiments/llmasm/bonsai/json_runs/
+experiments/tooluse/runs/
+experiments/tooluse/skills/chess/games/

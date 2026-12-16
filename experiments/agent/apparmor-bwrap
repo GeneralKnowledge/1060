@@ -1,0 +1,15 @@
+# AppArmor profile that lets bubblewrap create its user namespace on Ubuntu 24.04+, where unprivileged user
+# namespaces are otherwise confined (kernel.apparmor_restrict_unprivileged_userns=1: no capabilities inside, so
+# bwrap fails with "loopback: Failed RTM_NEWADDR: Operation not permitted"). Same shape as the profiles Ubuntu ships
+# for other userns users; it changes nothing else. Install (a person, once):
+#   sudo cp experiments/agent/apparmor-bwrap /etc/apparmor.d/bwrap && sudo apparmor_parser -r /etc/apparmor.d/bwrap
+# Undo:
+#   sudo apparmor_parser -R /etc/apparmor.d/bwrap && sudo rm /etc/apparmor.d/bwrap
+abi <abi/4.0>,
+include <tunables/global>
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/bwrap>
+}

@@ -1,0 +1,11 @@
+{
+ "case": "invalid",
+ "def": "eval.schema.json#/$defs/split",
+ "valid": false,
+ "value": {
+  "class": "exact",
+  "position": 4,
+  "prompt_id": "en"
+ },
+ "why": "exact means no split"
+}

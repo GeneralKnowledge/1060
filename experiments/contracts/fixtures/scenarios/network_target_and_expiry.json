@@ -1,0 +1,229 @@
+{
+ "kind": "authority",
+ "steps": [
+  {
+   "do": "grant",
+   "grant": {
+    "audit_id": "aud_net1",
+    "expires_at_ms": 1765573260000,
+    "grant_id": "grant_net1",
+    "granted_at_ms": 1765573200000,
+    "granted_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "scope": {
+     "capability": "network",
+     "target": "example.org"
+    }
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "https://example.org/a"
+    },
+    "call_id": "call_0301",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "grant_id": "grant_net1"
+    },
+    "status": "allowed"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "https://evil.net/a"
+    },
+    "call_id": "call_0302",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "capability": "network",
+    "error": "not_permitted",
+    "status": "rejected",
+    "target": "evil.net"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "http://example.org/a"
+    },
+    "call_id": "call_0303",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "error": "invalid_args",
+    "problems": [
+     [
+      "args.url",
+      "bad"
+     ]
+    ],
+    "status": "rejected"
+   },
+   "note": "plain http only on the tailnet",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "http://100.70.1.2:8090/v1"
+    },
+    "call_id": "call_0308",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "capability": "network",
+    "error": "not_permitted",
+    "status": "rejected",
+    "target": "100.70.1.2"
+   },
+   "note": "the laptop over the tailnet is another host",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "max_kb": 999,
+     "url": "https://example.org/a"
+    },
+    "call_id": "call_0304",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "error": "invalid_args",
+    "problems": [
+     [
+      "args.max_kb",
+      "bad"
+     ]
+    ],
+    "status": "rejected"
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "https://example.org/a"
+    },
+    "call_id": "call_0305",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "capability": "network",
+    "error": "not_permitted",
+    "status": "rejected",
+    "target": "example.org"
+   },
+   "now_ms": 1765573260000
+  },
+  {
+   "do": "grant",
+   "grant": {
+    "audit_id": "aud_net2",
+    "grant_id": "grant_net2",
+    "granted_at_ms": 1765573200000,
+    "granted_by": {
+     "id": "reuben",
+     "kind": "person"
+    },
+    "scope": {
+     "capability": "network"
+    }
+   },
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "https://evil.net/a"
+    },
+    "call_id": "call_0307",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "covered_by": {
+     "grant_id": "grant_net2"
+    },
+    "status": "allowed"
+   },
+   "note": "the broad grant covers any host",
+   "now_ms": 1765573260000
+  },
+  {
+   "do": "revoke",
+   "grant_id": "grant_net2",
+   "now_ms": 1765573200000
+  },
+  {
+   "call": {
+    "args": {
+     "url": "https://example.org/a"
+    },
+    "call_id": "call_0306",
+    "tool": "web_fetch"
+   },
+   "do": "propose",
+   "expect": {
+    "capability": "network",
+    "error": "not_permitted",
+    "status": "rejected",
+    "target": "example.org"
+   },
+   "note": "revoked, and grant_net1 has expired",
+   "now_ms": 1765573260000
+  }
+ ],
+ "tools": [
+  {
+   "approval": "never",
+   "args": {
+    "additionalProperties": false,
+    "properties": {
+     "max_kb": {
+      "description": "size cap",
+      "maximum": 512,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "url": {
+      "description": "page address",
+      "format": "url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "effect": "read_only",
+   "name": "web_fetch",
+   "needs": [
+    "network"
+   ],
+   "origin": "core",
+   "output": "JSON",
+   "purpose": "web_fetch (fixture)",
+   "retry_safe": true,
+   "timeout_ms": 10000
+  }
+ ],
+ "why": "a grant for one host covers only that host, and only until it expires"
+}

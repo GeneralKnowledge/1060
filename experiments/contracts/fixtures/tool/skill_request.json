@@ -1,0 +1,13 @@
+{
+ "case": "pending_approval",
+ "def": "tool.schema.json#/$defs/skill_request",
+ "valid": true,
+ "value": {
+  "capability_wanted": "play chess on Discord with Stockfish",
+  "requested_at_ms": 1765573200000,
+  "skill_request_id": "skill_0001",
+  "status": "pending",
+  "why": "members asked for a game"
+ },
+ "why": "asking is not getting"
+}

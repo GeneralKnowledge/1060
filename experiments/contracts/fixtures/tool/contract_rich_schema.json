@@ -1,0 +1,28 @@
+{
+ "case": "invalid",
+ "def": "tool.schema.json#/$defs/tool_contract",
+ "valid": false,
+ "value": {
+  "approval": "never",
+  "args": {
+   "additionalProperties": false,
+   "properties": {
+    "tags": {
+     "description": "x",
+     "type": "array"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "effect": "read_only",
+  "name": "clock_now",
+  "needs": [],
+  "origin": "core",
+  "output": "JSON",
+  "purpose": "clock_now (fixture)",
+  "retry_safe": true,
+  "timeout_ms": 10000
+ },
+ "why": "arrays and objects are outside the portable argument subset"
+}

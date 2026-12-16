@@ -1,0 +1,13 @@
+{
+ "case": "valid",
+ "def": "tool.schema.json#/$defs/check_result",
+ "valid": true,
+ "value": {
+  "call_id": "call_0001",
+  "covered_by": {
+   "approval_id": "apr_0001"
+  },
+  "status": "allowed"
+ },
+ "why": "covered by one approval"
+}

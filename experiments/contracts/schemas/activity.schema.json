@@ -1,0 +1,102 @@
+{
+  "$id": "activity.schema.json",
+  "title": "activity/1.0: request metadata, cancellation and the activity lifecycle",
+  "description": "The entity decides what work is worthwhile; the scheduler decides when and how it runs. Absent metadata means exactly today's behaviour. Cancellation is a separate operation on a request_id; it never rolls back an external action (see tool.schema.json execution.effect_status).",
+  "$defs": {
+    "request_metadata": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "priority": {"enum": ["interactive", "background"], "description": "default interactive"},
+        "class": {"$ref": "common.schema.json#/$defs/activity_class"},
+        "rank": {"type": "integer", "minimum": 0, "maximum": 9, "description": "order within a priority, lower first; default 0"},
+        "deadline_ms": {"type": ["number", "null"], "exclusiveMinimum": 0, "description": "relative to arrival; null = none"},
+        "pausable": {"type": "boolean", "description": "default true"},
+        "conversation": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "chat_request_body": {
+      "description": "A /v1/chat/completions body: any OpenAI fields plus the optional metadata. A cancel handle in the body is refused: cancellation goes through POST /v1/cancel.",
+      "type": "object",
+      "required": ["messages"],
+      "properties": {
+        "messages": {"type": "array", "minItems": 1},
+        "request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "priority": {"enum": ["interactive", "background"]},
+        "class": {"$ref": "common.schema.json#/$defs/activity_class"},
+        "rank": {"type": "integer", "minimum": 0, "maximum": 9},
+        "deadline_ms": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "pausable": {"type": "boolean"},
+        "conversation": {"type": "string", "minLength": 1, "maxLength": 128}
+      },
+      "not": {"anyOf": [{"required": ["cancel"]}, {"required": ["cancel_handle"]}]}
+    },
+    "cancel_request": {
+      "description": "POST /v1/cancel",
+      "type": "object", "additionalProperties": false, "required": ["request_id"],
+      "properties": {"request_id": {"$ref": "common.schema.json#/$defs/request_id"}}
+    },
+    "cancel_response": {
+      "description": "completed: it was waiting and never ran; it ends now with finish_reason cancelled. accepted: it was running; the stop is delivered and it ends at the next pass boundary with finish_reason cancelled; tokens already sent stay sent. too_late: it had already finished; nothing changed. unknown: the server never saw this id or has forgotten it (HTTP 404). A repeated cancel answers from the request's current state.",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["request_id", "result", "state_before"],
+         "properties": {"request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+                        "result": {"const": "completed"}, "state_before": {"const": "waiting"}}},
+        {"type": "object", "additionalProperties": false, "required": ["request_id", "result", "state_before"],
+         "properties": {"request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+                        "result": {"const": "accepted"}, "state_before": {"enum": ["running", "paused"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["request_id", "result", "state_before", "final_reason"],
+         "properties": {"request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+                        "result": {"const": "too_late"}, "state_before": {"const": "finished"},
+                        "final_reason": {"$ref": "#/$defs/finish_reason"}}},
+        {"type": "object", "additionalProperties": false, "required": ["request_id", "result", "state_before"],
+         "properties": {"request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+                        "result": {"const": "unknown"}, "state_before": {"type": "null"}}}
+      ]
+    },
+    "finish_reason": {"enum": ["stop", "length", "cancelled", "deadline", "error"]},
+    "lifecycle_event": {
+      "description": "What a producer receives about its request. Order: queued, admitted, (paused, resumed)*, first_token, finished. finished is always last and always sent once, also after a cancel.",
+      "type": "object", "additionalProperties": false, "required": ["request_id", "event", "at_ms"],
+      "properties": {
+        "request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "event": {"enum": ["queued", "admitted", "paused", "resumed", "first_token", "finished"]},
+        "at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "finish_reason": {"$ref": "#/$defs/finish_reason"}
+      },
+      "oneOf": [
+        {"properties": {"event": {"const": "finished"}}, "required": ["finish_reason"]},
+        {"properties": {"event": {"enum": ["queued", "admitted", "paused", "resumed", "first_token"]}},
+         "not": {"required": ["finish_reason"]}}
+      ]
+    },
+    "activity": {
+      "description": "An activity as its producer keeps it (EAS activity.py, phone activity.rs). The scheduler only sees its requests.",
+      "type": "object", "additionalProperties": false,
+      "required": ["activity_id", "class", "priority", "state", "producer", "created_at_ms"],
+      "properties": {
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "class": {"$ref": "common.schema.json#/$defs/activity_class"},
+        "priority": {"enum": ["interactive", "background"]},
+        "rank": {"type": "integer", "minimum": 0, "maximum": 9},
+        "deadline_ms": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "pausable": {"type": "boolean"},
+        "state": {"enum": ["proposed", "queued", "running", "paused", "done", "cancelled", "failed"]},
+        "cancel_reason": {"type": "string", "minLength": 1, "maxLength": 500},
+        "producer": {"type": "object", "additionalProperties": false, "required": ["app", "device"],
+                     "properties": {"app": {"$ref": "common.schema.json#/$defs/app"},
+                                    "device": {"$ref": "common.schema.json#/$defs/device"}}},
+        "created_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "requests": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/request_id"}},
+        "tool_calls": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/call_id"}}
+      },
+      "oneOf": [
+        {"properties": {"state": {"const": "cancelled"}}, "required": ["cancel_reason"]},
+        {"properties": {"state": {"enum": ["proposed", "queued", "running", "paused", "done", "failed"]}}}
+      ]
+    }
+  }
+}

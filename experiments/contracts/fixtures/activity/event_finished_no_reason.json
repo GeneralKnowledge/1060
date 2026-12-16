@@ -1,0 +1,11 @@
+{
+ "case": "invalid",
+ "def": "activity.schema.json#/$defs/lifecycle_event",
+ "valid": false,
+ "value": {
+  "at_ms": 1765573200900,
+  "event": "finished",
+  "request_id": "req_a001"
+ },
+ "why": "finished needs a reason"
+}

@@ -2,3 +2,5 @@ q2_bench
 bonsai_pascal
 bonsai_dump.bin
 *.log
+autotune_runs/
+q8_bench

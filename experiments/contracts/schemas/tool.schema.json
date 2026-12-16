@@ -1,0 +1,212 @@
+{
+  "$id": "tool.schema.json",
+  "title": "tool/1.0: governed tool contract",
+  "description": "The model proposes, the runtime executes. Four separate things: permission (a standing grant for a category), approval (one person's yes to one call_id with one argument hash, used once), execution (what ran and what it did), audit (the hash-chained record of all of it). A permission never approves an operation; an approval never approves another operation.",
+  "$defs": {
+    "tool_name": {"type": "string", "pattern": "^[a-z][a-z0-9]*_[a-z0-9_]+$", "maxLength": 64,
+      "description": "area_verb: the area is the part before the first underscore"},
+    "capability": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31})?$",
+      "description": "e.g. network, notes, microphone, community.moderate"},
+    "arg_schema": {
+      "description": "Portable subset of JSON Schema both runtimes implement: string (maxLength in characters, enum, format relative_path|url), integer (minimum, maximum), boolean. relative_path: not empty, no leading /, no backslash or NUL, no empty, . or .. segment. url: https://, or http:// to a tailnet address (100.64.0.0/10); no user@.",
+      "type": "object", "additionalProperties": false, "required": ["type", "description"],
+      "properties": {
+        "type": {"enum": ["string", "integer", "boolean"]},
+        "description": {"type": "string", "minLength": 1, "maxLength": 300},
+        "maxLength": {"type": "integer", "minimum": 1},
+        "enum": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "format": {"enum": ["relative_path", "url"]},
+        "minimum": {"type": "integer"},
+        "maximum": {"type": "integer"}
+      }
+    },
+    "tool_contract": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "purpose", "args", "output", "needs", "effect", "retry_safe", "approval", "origin", "timeout_ms"],
+      "properties": {
+        "name": {"$ref": "#/$defs/tool_name"},
+        "purpose": {"type": "string", "minLength": 1, "maxLength": 300},
+        "args": {"type": "object", "additionalProperties": false, "required": ["type", "properties", "required", "additionalProperties"],
+          "properties": {
+            "type": {"const": "object"},
+            "properties": {"type": "object", "additionalProperties": {"$ref": "#/$defs/arg_schema"}},
+            "required": {"type": "array", "items": {"type": "string"}},
+            "additionalProperties": {"const": false}
+          }},
+        "output": {"type": "string", "maxLength": 300},
+        "needs": {"type": "array", "items": {"$ref": "#/$defs/capability"}},
+        "effect": {"enum": ["read_only", "changes_own", "changes_others"]},
+        "retry_safe": {"type": "boolean"},
+        "approval": {"enum": ["never", "first_use", "always"],
+          "description": "never: a permission grant for its needs is enough. first_use: the first call asks the person for a standing permission grant for this tool. always: every operation needs its own approval, bound to its call_id and arguments, used once. Which consequential tools (ban, delete, spend) declare always is the tool owner's call; changing what others see with approval never needs at least one capability a person granted."},
+        "origin": {"enum": ["core", "community", "experimental", "external"]},
+        "runtime": {"enum": ["native", "java_script", "wasm", "python", "workflow", "remote"]},
+        "timeout_ms": {"type": "integer", "minimum": 1},
+        "max_output_bytes": {"type": "integer", "minimum": 1}
+      },
+      "allOf": [
+        {"not": {"required": ["effect", "approval", "needs"], "properties": {"effect": {"const": "changes_others"}, "approval": {"const": "never"}, "needs": {"type": "array", "not": {"minItems": 1}}}}},
+        {"not": {"required": ["origin", "effect", "approval"], "properties": {"origin": {"const": "experimental"}, "effect": {"enum": ["changes_own", "changes_others"]}, "approval": {"enum": ["never", "first_use"]}}}},
+        {"not": {"required": ["origin", "approval"], "properties": {"origin": {"enum": ["experimental", "external"]}, "approval": {"const": "never"}}}}
+      ]
+    },
+    "permission_grant": {
+      "description": "A standing permission. Covers tools whose approval is never or first_use. It never covers an approval: always tool.",
+      "type": "object", "additionalProperties": false,
+      "required": ["grant_id", "scope", "granted_by", "granted_at_ms", "audit_id"],
+      "properties": {
+        "grant_id": {"$ref": "common.schema.json#/$defs/grant_id"},
+        "scope": {"oneOf": [
+          {"type": "object", "additionalProperties": false, "required": ["tool"], "properties": {"tool": {"$ref": "#/$defs/tool_name"}}},
+          {"type": "object", "additionalProperties": false, "required": ["capability"],
+           "properties": {"capability": {"$ref": "#/$defs/capability"}, "target": {"type": "string", "minLength": 1, "maxLength": 256}}}
+        ]},
+        "granted_by": {"$ref": "common.schema.json#/$defs/actor"},
+        "granted_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "expires_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "audit_id": {"$ref": "common.schema.json#/$defs/audit_id"}
+      },
+      "allOf": [{"properties": {"granted_by": {"properties": {"kind": {"const": "person"}}}}}]
+    },
+    "call_proposal": {
+      "type": "object", "additionalProperties": false, "required": ["call_id", "tool", "args"],
+      "properties": {
+        "call_id": {"$ref": "common.schema.json#/$defs/call_id"},
+        "request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "tool": {"type": "string", "minLength": 1, "maxLength": 128},
+        "args": {"type": "object"}
+      }
+    },
+    "check_result": {
+      "description": "What the runtime answers to a proposal before anything runs.",
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["call_id", "status", "covered_by"],
+         "properties": {"call_id": {"$ref": "common.schema.json#/$defs/call_id"}, "status": {"const": "allowed"},
+                        "covered_by": {"oneOf": [
+                          {"type": "object", "additionalProperties": false, "required": ["grant_id"], "properties": {"grant_id": {"$ref": "common.schema.json#/$defs/grant_id"}}},
+                          {"type": "object", "additionalProperties": false, "required": ["approval_id"], "properties": {"approval_id": {"$ref": "common.schema.json#/$defs/approval_id"}}},
+                          {"type": "object", "additionalProperties": false, "required": ["no_permission_needed"], "properties": {"no_permission_needed": {"const": true}}}
+                        ]}}},
+        {"type": "object", "additionalProperties": false, "required": ["call_id", "status", "approval_request"],
+         "properties": {"call_id": {"$ref": "common.schema.json#/$defs/call_id"}, "status": {"const": "pending_approval"},
+                        "approval_request": {"$ref": "#/$defs/approval_request"}}},
+        {"type": "object", "additionalProperties": false, "required": ["call_id", "status", "error"],
+         "properties": {"call_id": {"$ref": "common.schema.json#/$defs/call_id"}, "status": {"const": "rejected"},
+                        "error": {"$ref": "#/$defs/call_error"}}}
+      ]
+    },
+    "approval_request": {
+      "type": "object", "additionalProperties": false, "required": ["call_id", "tool", "args", "args_sha256", "effect", "kind"],
+      "properties": {
+        "call_id": {"$ref": "common.schema.json#/$defs/call_id"},
+        "tool": {"$ref": "#/$defs/tool_name"},
+        "args": {"type": "object"},
+        "args_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "effect": {"enum": ["read_only", "changes_own", "changes_others"]},
+        "kind": {"enum": ["operation", "permission"],
+          "description": "operation: approve exactly this call (approval: always). permission: grant this tool standing permission (approval: first_use)."},
+        "reason": {"type": "string", "maxLength": 500}
+      }
+    },
+    "approval": {
+      "description": "One person's decision on one call_id with one argument hash. Consumed by one execution; a second execution needs a new approval even with identical arguments.",
+      "type": "object", "additionalProperties": false,
+      "required": ["approval_id", "call_id", "tool", "args_sha256", "decision", "decided_by", "decided_at_ms", "single_use"],
+      "properties": {
+        "approval_id": {"$ref": "common.schema.json#/$defs/approval_id"},
+        "call_id": {"$ref": "common.schema.json#/$defs/call_id"},
+        "tool": {"$ref": "#/$defs/tool_name"},
+        "args_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "decision": {"enum": ["approved", "declined"]},
+        "decided_by": {"type": "object", "additionalProperties": false, "required": ["kind", "id"],
+                       "properties": {"kind": {"const": "person"}, "id": {"type": "string", "minLength": 1, "maxLength": 128}}},
+        "decided_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "single_use": {"const": true}
+      }
+    },
+    "call_error": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["error", "tool", "did_you_mean"],
+         "properties": {"error": {"const": "unknown_tool"}, "tool": {"type": "string"}, "did_you_mean": {"type": ["string", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["error", "problems"],
+         "properties": {"error": {"const": "invalid_args"}, "message": {"type": "string"},
+                        "problems": {"type": "array", "minItems": 1, "items": {
+                          "type": "object", "additionalProperties": false, "required": ["path", "issue", "expected"],
+                          "properties": {"path": {"type": "string", "pattern": "^args(\\.[A-Za-z0-9_]+)*$"},
+                                         "issue": {"enum": ["missing", "unexpected", "bad"]},
+                                         "expected": {"type": "string"}}}}}},
+        {"type": "object", "additionalProperties": false, "required": ["error", "capability", "target"],
+         "properties": {"error": {"const": "not_permitted"}, "capability": {"$ref": "#/$defs/capability"},
+                        "target": {"type": ["string", "null"]}}}
+      ]
+    },
+    "execution": {
+      "description": "What happened to an allowed call. effect_status says what is known about effects outside the runtime: a cancel never turns applied or unknown into not_applied.",
+      "type": "object", "additionalProperties": false,
+      "required": ["call_id", "state", "effect_status", "audit_id"],
+      "properties": {
+        "call_id": {"$ref": "common.schema.json#/$defs/call_id"},
+        "approval_id": {"$ref": "common.schema.json#/$defs/approval_id"},
+        "grant_id": {"$ref": "common.schema.json#/$defs/grant_id"},
+        "state": {"enum": ["running", "done", "failed", "cancelled"]},
+        "outcome": {"oneOf": [
+          {"type": "object", "additionalProperties": false, "required": ["status", "output", "changed"],
+           "properties": {"status": {"const": "done"}, "output": {}, "changed": {"type": "array", "items": {"type": "string"}}}},
+          {"type": "object", "additionalProperties": false, "required": ["status", "kind", "message", "retry_safe"],
+           "properties": {"status": {"const": "failed"},
+                          "kind": {"enum": ["unavailable", "bad_input", "declined", "timed_out", "cancelled", "internal"]},
+                          "message": {"type": "string"}, "retry_safe": {"type": "boolean"}}}
+        ]},
+        "effect_status": {"enum": ["none", "not_applied", "applied", "unknown"],
+          "description": "none: the tool changes nothing. not_applied: confirmed nothing changed. applied: the change happened. unknown: it may have happened (e.g. cancelled after submitting)."},
+        "started_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "ended_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "audit_id": {"$ref": "common.schema.json#/$defs/audit_id"}
+      },
+      "allOf": [
+        {"oneOf": [
+          {"properties": {"state": {"const": "running"}}, "not": {"required": ["outcome"]}},
+          {"properties": {"state": {"enum": ["done", "failed", "cancelled"]}}, "required": ["outcome"]}
+        ]},
+        {"not": {"required": ["state", "outcome"], "properties": {"state": {"const": "done"}, "outcome": {"properties": {"status": {"const": "failed"}}}}}},
+        {"not": {"required": ["state", "outcome"], "properties": {"state": {"enum": ["failed", "cancelled"]}, "outcome": {"properties": {"status": {"const": "done"}}}}}},
+        {"not": {"required": ["approval_id", "grant_id"]}}
+      ]
+    },
+    "skill_request": {
+      "description": "The model asks for a new ability. Creates a pending item for a person; never a grant.",
+      "type": "object", "additionalProperties": false, "required": ["skill_request_id", "capability_wanted", "why", "status", "requested_at_ms"],
+      "properties": {
+        "skill_request_id": {"$ref": "common.schema.json#/$defs/skill_request_id"},
+        "capability_wanted": {"type": "string", "minLength": 1, "maxLength": 200},
+        "why": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "status": {"enum": ["pending", "accepted", "declined", "built"]},
+        "requested_at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"}
+      }
+    },
+    "audit_record": {
+      "description": "Append-only, hash-chained. hash = sha256 of the canonical JSON of the record without its hash field; prev_hash = the previous record's hash, or 64 zeros for the first.",
+      "type": "object", "additionalProperties": false, "required": ["audit_id", "seq", "at_ms", "actor", "event", "prev_hash", "hash"],
+      "properties": {
+        "audit_id": {"$ref": "common.schema.json#/$defs/audit_id"},
+        "seq": {"type": "integer", "minimum": 0},
+        "at_ms": {"$ref": "common.schema.json#/$defs/time_ms"},
+        "actor": {"$ref": "common.schema.json#/$defs/actor"},
+        "event": {"enum": ["grant", "revoke", "proposal", "check", "approval", "decline", "execute_start", "execute_end",
+                           "cancel", "skill_request", "issue"]},
+        "request_id": {"$ref": "common.schema.json#/$defs/request_id"},
+        "activity_id": {"$ref": "common.schema.json#/$defs/activity_id"},
+        "call_id": {"$ref": "common.schema.json#/$defs/call_id"},
+        "approval_id": {"$ref": "common.schema.json#/$defs/approval_id"},
+        "grant_id": {"$ref": "common.schema.json#/$defs/grant_id"},
+        "tool": {"type": "string", "maxLength": 128},
+        "args_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "detail": {"type": "object"},
+        "prev_hash": {"$ref": "common.schema.json#/$defs/sha256"},
+        "hash": {"$ref": "common.schema.json#/$defs/sha256"}
+      }
+    }
+  }
+}

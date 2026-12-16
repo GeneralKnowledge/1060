@@ -9,6 +9,17 @@ Endpoints: POST /v1/chat/completions (stream or not; temperature/top_p/top_k/min
 response_format json_schema / json_object, chat_template_kwargs.enable_thinking), GET /v1/models, GET /health,
 and llama-server style helpers POST /tokenize, /detokenize, /apply-template (used by the tests).
 One request at a time (one slot); a request reuses the longest token prefix still cached by the engine.
+Throughput mode (--agents N, 1..16, opt-in): N requests run at once, decoded together over one copy of the
+weights (no MTP). Each request takes a free agent (preferring the one whose last conversation it continues, so
+only the new tokens are processed); system prompts are snapshotted in a shared prefix cache. Judge it by total
+tok/s across requests: one request alone is as fast as the default path without MTP.
+K/V memory in throughput mode comes in two layouts. Contiguous (default): every agent owns K/V for its whole
+--agent-ctx from the start, so any agent can always grow to --agent-ctx, and agents x context is bounded by VRAM.
+Paged (BONSAI_AGENT_PAGED=1, which `--mode` sets when the profile picked it): agents share one pool of 32-token
+blocks; --agent-ctx is then the most one conversation may use, a request reserves prompt + max_tokens blocks when
+it starts (a running generation never loses its K/V), and if the pool is short the request waits, oldest first,
+while idle agents' cached conversations are freed (their next turn re-reads its history). The engine's log line
+"paged K/V: ... pool N blocks = T tokens" gives the pool; T / agents is what each gets when all are long at once.
 """
 import argparse
 import codecs
@@ -27,6 +38,13 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Greedy requests with a JSON schema use GEN C (argmax per column + adaptive drafts) instead of GEN S (top-64
+# candidates of every column, fixed 2 drafts). Same tokens by construction: the host's greedy pick is the first
+# schema-valid candidate in logit order, i.e. the argmax when valid. Default since the 2026-12-08 A/B
+# (json_runs/20261208T0247Z, db47f3c): 6/6 texts identical to GEN S, 73.2 vs 61.2 tok/s (= no schema 73.2;
+# fork llama-server 59.4). BONSAI_JSON_GREEDY=0 reverts to GEN S.
+JSON_GREEDY = os.environ.get("BONSAI_JSON_GREEDY", "1") == "1"
+JSON_DEBUG = int(os.environ.get("BONSAI_JSON_DEBUG") or 0)
 TRACE = open(os.environ["BONSAI_SERVE_TRACE"], "a") if os.environ.get("BONSAI_SERVE_TRACE") else None
 
 
@@ -265,13 +283,73 @@ class Tokenizer:
         return b"".join(self.token_bytes(t) for t in ids).decode("utf-8", "replace")
 
 
+def template_args(body):
+    """Messages and template kwargs from a request body. "tools" (OpenAI format) goes to the chat template, which
+    renders the model's own tool format; assistant tool_calls with JSON-string arguments become dicts (the Qwen3.5
+    template iterates arguments|items). Output is not parsed server-side: the reply text carries <tool_call> blocks."""
+    kw = dict(body.get("chat_template_kwargs") or {})
+    if body.get("tools"):
+        kw["tools"] = body["tools"]
+    msgs = []
+    for m in body.get("messages") or []:
+        if isinstance(m, dict) and m.get("tool_calls"):
+            m = dict(m)
+            tcs = []
+            for tc in m["tool_calls"]:
+                tc = json.loads(json.dumps(tc))
+                f = tc.get("function", tc)
+                if isinstance(f.get("arguments"), str):
+                    try:
+                        f["arguments"] = json.loads(f["arguments"] or "{}")
+                    except json.JSONDecodeError:
+                        f["arguments"] = {}
+                tcs.append(tc)
+            m["tool_calls"] = tcs
+        msgs.append(m)
+    return msgs, kw
+
+
 # ------------------------------------------------------------------ chat template
 FALLBACK_NOTE = "built-in Qwen ChatML template"
 
 
-def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, **_):
-    """Qwen3-style ChatML: system first, reasoning stripped from earlier assistant turns, thinking switch."""
+FALLBACK_TOOLS = ("\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n"
+                  "<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n"
+                  "<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n"
+                  "</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the "
+                  "specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> "
+                  "XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function "
+                  "call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, "
+                  "answer the question like normal with your current knowledge and do not tell the user about function calls\n"
+                  "</IMPORTANT>")
+
+
+def _fallback_tool_calls(content, tool_calls):
+    out = ""
+    for i, tc in enumerate(tool_calls or []):
+        f = tc.get("function", tc)
+        sep = ("\n\n" if content.strip() else "") if i == 0 else "\n"
+        out += f"{sep}<tool_call>\n<function={f.get('name')}>\n"
+        for k, v in (f.get("arguments") or {}).items():
+            v = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
+            out += f"<parameter={k}>\n{v}\n</parameter>\n"
+        out += "</function>\n</tool_call>"
+    return out
+
+
+def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, tools=None, **_):
+    """Qwen3-style ChatML: system first, reasoning stripped from earlier assistant turns, thinking switch.
+    With tools: the Qwen3.5 tools block in the system turn and <function=...> tool calls (its own template's form)."""
     out = []
+    if tools:
+        sysc = messages[0].get("content") or "" if messages and messages[0].get("role") == "system" else ""
+        if isinstance(sysc, list):
+            sysc = "".join(p.get("text", "") for p in sysc if isinstance(p, dict))
+        block = "# Tools\n\nYou have access to the following functions:\n\n<tools>" + "".join(
+            "\n" + json.dumps(t, ensure_ascii=False) for t in tools) + "\n</tools>" + FALLBACK_TOOLS
+        out.append(f"<|im_start|>system\n{block}" + (f"\n\n{sysc.strip()}" if sysc.strip() else "") + "<|im_end|>\n")
+        if messages and messages[0].get("role") == "system":
+            messages = messages[1:]
     last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
     for i, m in enumerate(messages):
         role, content = m.get("role"), m.get("content") or ""
@@ -282,12 +360,16 @@ def render_fallback(messages, add_generation_prompt=True, enable_thinking=True, 
             if "</think>" in content:
                 reasoning = content.split("</think>")[0].rstrip("\n").split("<think>")[-1].lstrip("\n")
                 content = content.split("</think>")[-1].lstrip("\n")
+            calls = _fallback_tool_calls(content, m.get("tool_calls"))
             if i > last_user and reasoning:
-                out.append(f"<|im_start|>assistant\n<think>\n{reasoning.strip()}\n</think>\n\n{content.lstrip()}<|im_end|>\n")
+                out.append(f"<|im_start|>assistant\n<think>\n{reasoning.strip()}\n</think>\n\n{content.lstrip()}{calls}<|im_end|>\n")
             else:
-                out.append(f"<|im_start|>assistant\n{content}<|im_end|>\n")
-        elif role == "tool":
-            out.append(f"<|im_start|>user\n<tool_response>\n{content}\n</tool_response><|im_end|>\n")
+                out.append(f"<|im_start|>assistant\n{content}{calls}<|im_end|>\n")
+        elif role == "tool":   # consecutive tool results share one user turn (as the Qwen3.5 template does)
+            prev = messages[i - 1].get("role") if i else None
+            nxt = messages[i + 1].get("role") if i + 1 < len(messages) else None
+            out.append(("<|im_start|>user" if prev != "tool" else "") + f"\n<tool_response>\n{content}\n</tool_response>"
+                       + ("<|im_end|>\n" if nxt != "tool" else ""))
         else:
             out.append(f"<|im_start|>{role}\n{content}<|im_end|>\n")
     if add_generation_prompt:
@@ -333,6 +415,7 @@ class Template:
 class JsonState:
     """Character-level pushdown checker: is the text so far a prefix of a JSON value matching the schema?
     Supports object (properties in schema order, required), string (maxLength, enum/const), number, integer,
+    enum/const of numbers, booleans, null (alone or mixed with strings: exact JSON spelling),
     boolean, null, array (items), enum of strings, and untyped values. Whitespace between tokens is capped."""
     WS_MAX = 20
 
@@ -397,6 +480,15 @@ class JsonState:
         return not any(p in req for p in props[f["idx"]:])
 
     def _start_value(self, c, s):
+        if ("enum" in s or "const" in s) and self._kinds(s) is None:
+            vals = s["enum"] if "enum" in s else [s["const"]]
+            if not any(isinstance(v, (list, dict)) for v in vals):
+                opts = [json.dumps(v, ensure_ascii=False) for v in vals]
+                if not any(o.startswith(c) for o in opts):
+                    return False
+                self.stack[-1] = {"t": "E", "buf": c, "opts": opts}
+                self._enum_check_end()
+                return True
         kinds = self._kinds(s)
         ok = lambda k: kinds is None or k in kinds  # noqa: E731
         if c == '"' and ok("string"):
@@ -492,6 +584,18 @@ class JsonState:
             if self.done:
                 return False   # top-level number followed by a char
             return self.feed(c)
+        if t == "E":
+            b = f["buf"] + c
+            if any(o.startswith(b) for o in f["opts"]):
+                f["buf"] = b
+                self._enum_check_end()
+                return True
+            if f["buf"] not in f["opts"]:
+                return False
+            self._value_done()
+            if self.done:
+                return False
+            return self.feed(c)
         if t == "L":
             if f["rem"] and c == f["rem"][0]:
                 f["rem"] = f["rem"][1:]
@@ -548,6 +652,13 @@ class JsonState:
                 return self.feed(c)
             return False
         return False
+
+    def _enum_check_end(self):
+        f = self.stack[-1]
+        if f["buf"] in f["opts"] and not any(o != f["buf"] and o.startswith(f["buf"]) for o in f["opts"]):
+            if not f["buf"][-1].isdigit():
+                self._value_done()
+                self.ws = 0
 
     @staticmethod
     def _str_len_ok(f):
@@ -649,7 +760,7 @@ class Engine:
             env["BONSAI_ND"] = str(self.args.nd)
         else:
             env.pop("BONSAI_MTP", None)
-        cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.ctx)]
+        cmd = [exe, self.args.model, os.path.join(HERE, getattr(self.args, "cubin", None) or "bonsai_kernels.cubin"), str(self.args.ctx)]
         log("starting engine:", " ".join(cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
         if TRACE:
@@ -703,6 +814,319 @@ class Engine:
                 self.proc.kill()
 
 
+class AgentEngine:
+    """Throughput mode (--agents N): bonsai_serve with BONSAI_AGENTS=N runs N conversations in lockstep over one
+    copy of the weights (multi_agent.h). Each request takes a free agent for its whole generation; a request
+    prefers the free agent whose last conversation its prompt continues (the engine then processes only the new
+    tokens). Agent state and the prefix cache are reserved when the engine starts. K/V: contiguous (default) =
+    every agent's full --agent-ctx reserved at start, so a request is admitted only onto an agent that already
+    owns its memory; paged (BONSAI_AGENT_PAGED=1) = one shared block pool, a request reserves prompt + max_tokens
+    when it starts and may wait inside the engine for blocks (it shows as a longer time to first token). Requests
+    beyond the free agents wait in a bounded queue here."""
+    def __init__(self, args):
+        self.args = args
+        self.proc = None
+        self.lock = threading.Lock()   # restart
+        self.cmd_lock = threading.Lock()   # one command with a reply (ASEQ, ASTAT, PCLEAR) at a time
+        self.cv = threading.Condition()
+        self.ready = False
+        self.has_mtp = 0
+        self.T = 1
+
+    def start(self):
+        import queue
+        exe = os.environ.get("BONSAI_SERVE_EXE") or os.path.join(HERE, "bonsai_serve")
+        env = dict(os.environ)
+        env.pop("BONSAI_MTP", None)
+        env["BONSAI_AGENTS"] = str(self.args.agents)
+        env["BONSAI_AGENT_CTX"] = str(self.args.agent_ctx)
+        env["BONSAI_AGENT_MARGIN_MB"] = str(self.args.vram_margin_mb)   # admission: the engine refuses a plan that leaves less free
+        if getattr(self.args, "agent_policy", False):
+            env["BONSAI_AGENT_POLICY"] = "1"   # priority / rank / deadline / pausing / HRRN prompt order (multi_agent.h MA_POLICY)
+        cmd = [exe, self.args.model, os.path.join(HERE, "bonsai_kernels.cubin"), str(self.args.agent_ctx)]
+        log(f"starting engine in throughput mode ({self.args.agents} agents, context {self.args.agent_ctx} each):", " ".join(cmd))
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, bufsize=0)
+        self.out = self.proc.stdout
+        while True:
+            ln = self.out.readline()
+            if not ln:
+                code = self.proc.wait()
+                raise EngineError(f"engine exited while starting (code {code})" + (": admission refused, the agents do not fit the free VRAM "
+                                  "(the engine log line above says how many fit); use fewer --agents or a smaller --agent-ctx" if code == 3 else ""))
+            ln = ln.decode("utf-8", "replace").rstrip("\n")
+            if ln.startswith("["):
+                log("engine:", ln)
+                continue
+            if ln.startswith("READY"):
+                v, ctx, na, pf = (int(x) for x in ln.split()[1:5])
+                break
+        self.vocab, self.ctx, self.n = v, ctx, na
+        self.replies = queue.Queue()
+        self.queues = [queue.Queue() for _ in range(na)]
+        self.free = list(range(na))
+        self.seqs = [[] for _ in range(na)]   # each agent's last conversation (prompt + generated tokens)
+        self.used = [0] * na
+        self.clock = 0
+        self.waiting = 0
+        self.wq = []                        # --agent-policy: waiting requests in arrival order (interactive served first)
+        self.slot_conv = [None] * na        # conversation id of each agent's cached state
+        self.slot_keep = [True] * na        # whether that state is worth protecting (the request's "keep")
+        self.slot_t = [0.0] * na            # when each agent's state was last used
+        self.conv_gap = {}                  # conversation -> EWMA of the gap between its uses (s)
+        self.conv_last = {}
+        self.active = {}                    # request_id -> (rq, agent, queue): for POST /v1/cancel
+        self.finished = {}                  # request_id -> final reason (recent ones), for too_late
+        self.ready = True
+        threading.Thread(target=self._reader, args=(self.proc, self.out, self.replies, self.queues), daemon=True).start()
+        log(f"engine ready (throughput mode): {na} agents, context {ctx} each, vocab {v}, prefill pass {pf}")
+        self._vram_check()
+
+    def _vram_check(self):   # what is left after the engine reserved everything: report, warn under the margin
+        try:
+            r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=10)
+            used, free = (int(x) for x in r.stdout.split("\n")[0].split(","))
+        except Exception:   # noqa: BLE001  no nvidia-smi (tests)
+            return
+        log(f"VRAM after the engine reserved {self.n} agents: {used} MiB used, {free} MiB free")
+        if free < self.args.vram_margin_mb:
+            log(f"WARNING: only {free} MiB VRAM free, below the --vram-margin-mb {self.args.vram_margin_mb}: "
+                "other GPU programs may fail; use fewer --agents or a smaller --agent-ctx")
+
+    @staticmethod
+    def _reader(proc, out, replies, queues):
+        while True:
+            ln = out.readline()
+            if not ln:
+                break
+            ln = ln.decode("utf-8", "replace").rstrip("\n")
+            if ln.startswith("["):
+                log("engine:", ln)
+                continue
+            if ln.startswith("A "):
+                try:
+                    queues[int(ln.split(" ", 2)[1])].put(ln)
+                except (ValueError, IndexError):
+                    log("engine: unexpected line", ln)
+                continue
+            replies.put(ln)
+        log(f"engine exited (code {proc.wait()})")
+        replies.put(None)
+        for q in queues:
+            q.put(None)
+
+    def send(self, s):
+        try:
+            self.proc.stdin.write((s + "\n").encode())
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError) as e:
+            raise EngineError(f"engine gone: {e}") from e
+
+    def command(self, s):   # a command the engine answers with one line
+        with self.cmd_lock:
+            self.send(s)
+            r = self.replies.get()
+        if r is None:
+            raise EngineError("engine exited")
+        return r
+
+    def _lcp(self, a, prompt):
+        s, n = self.seqs[a], 0
+        for x, y in zip(s, prompt):
+            if x != y:
+                break
+            n += 1
+        return n
+
+    def evict_cost_ms(self, a, now):
+        """expected cost of losing agent a's cached conversation: rebuild tokens x prefill ms per token x P(it comes back),
+        P = exp(-idle / max(120 s, 3 x that conversation's EWMA gap between uses)) (entity-activity-scheduling round 2)"""
+        n = len(self.seqs[a])
+        if not n or not self.slot_keep[a]:
+            return 0.0
+        c = self.slot_conv[a]
+        gap = self.conv_gap.get(c, 0.0) if c is not None else 0.0
+        return n * self.args.agent_rebuild_ms * math.exp(-max(0.0, now - self.slot_t[a]) / max(120.0, 3 * gap))
+
+    def _best_slot(self, rq, now):
+        """(score, agent) of the free agent this request would take, or None if it may take none now. A request without
+        contract metadata takes the agent the plain rule picks (longest common prefix, then least recently used);
+        interactive requests with metadata: longest common prefix, then the cheapest state to lose, then LRU;
+        background: the lowest (cost of the state lost - prefill saved) among states it may displace."""
+        if not rq.background:
+            if not self.free:
+                return None
+            if not rq.has_meta:
+                a = max(self.free, key=lambda a: (self._lcp(a, rq.prompt), -self.used[a]))
+            else:
+                a = min(self.free, key=lambda a: (-self._lcp(a, rq.prompt), self.evict_cost_ms(a, now), self.used[a]))
+            return (0.0, a)
+        best = None
+        aged = rq.background and now - rq.t_arrive >= self.args.agent_bg_max_wait_s   # starvation bound
+        for a in self.free:
+            k = self._lcp(a, rq.prompt)
+            own = rq.conversation is not None and self.slot_conv[a] == rq.conversation
+            ev = 0.0 if (own or k >= len(self.seqs[a]) - 1) else self.evict_cost_ms(a, now)
+            # the wait itself has a price (--agent-bg-wait-weight W, default 0 = off): the bar rises by W x ms waited
+            lim = self.args.agent_bg_evict_ms + getattr(self.args, "agent_bg_wait_weight", 0.0) * (now - rq.t_arrive) * 1e3
+            if rq.background and not aged and ev > lim:
+                continue
+            score = ev - k * self.args.agent_rebuild_ms
+            if best is None or score < best[0] or (score == best[0] and self.used[a] < self.used[best[1]]):
+                best = (score, a)
+        return best
+
+    def acquire_policy(self, rq):
+        """--agent-policy: interactive requests are served before background ones (FIFO among interactive); each takes the
+        free agent with the lowest (cost of the state it destroys - prefill it saves by continuing there). A background
+        request takes an agent only while no interactive request waits, only one whose state costs <= --agent-bg-evict-ms
+        to lose (its own conversation costs 0; a finished request with keep=false costs 0), unless it has waited
+        --agent-bg-max-wait-s; background requests go in arrival order among those that can be placed (a blocked one does
+        not hold up the others)."""
+        prompt = rq.prompt  # noqa: F841
+        with self.cv:
+            if not self.free and self.waiting >= self.args.agent_queue:
+                raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
+            self.waiting += 1
+            self.wq.append(rq)
+            try:
+                while True:
+                    if rq.cancelled:
+                        raise Cancelled(rq.request_id)
+                    now = time.time()
+                    first_fg = next((r for r in self.wq if not r.background), None)
+                    best = None
+                    if self.free:
+                        if not rq.background:
+                            if first_fg is rq:
+                                best = self._best_slot(rq, now)
+                        elif first_fg is None:
+                            best = self._best_slot(rq, now)
+                            if best is not None:   # an earlier background request that can be placed goes first
+                                for r in self.wq:
+                                    if r is rq:
+                                        break
+                                    if r.background and self._best_slot(r, now) is not None:
+                                        best = None
+                                        break
+                    if best is not None:
+                        break
+                    self.cv.wait(timeout=5.0 if rq.background else None)   # background: the cost of idle states decays with time
+            finally:
+                self.waiting -= 1
+                self.wq.remove(rq)
+                self.cv.notify_all()
+            a = best[1]
+            self.free.remove(a)
+            self.clock += 1
+            self.used[a] = self.clock
+            c = rq.conversation
+            if c is not None:
+                if c in self.conv_last:
+                    g = now - self.conv_last[c]
+                    self.conv_gap[c] = g if c not in self.conv_gap else 0.7 * self.conv_gap[c] + 0.3 * g
+                self.conv_last[c] = now
+            self.slot_conv[a] = c
+            self.slot_keep[a] = rq.keep
+            q = self.queues[a]
+            while not q.empty():
+                q.get_nowait()
+            self.active[rq.request_id] = (rq, a, q)
+            return a, q
+
+    def cancel(self, request_id):
+        """POST /v1/cancel (activity/1.0): a waiting request leaves the queue (completed); a running one is stopped by its
+        own handler thread at the next pass (accepted: a CANCEL line in its agent's queue, so a late cancel can never stop
+        the agent's next request); a finished one is too_late (with its final reason); else unknown."""
+        out = {"request_id": request_id}
+        with self.cv:
+            for r in self.wq:
+                if r.request_id == request_id:
+                    r.cancelled = True
+                    self.cv.notify_all()
+                    return dict(out, result="completed", state_before="waiting")
+            e = self.active.get(request_id)
+            if e:
+                e[0].cancelled = True
+                e[2].put("CANCEL")
+                return dict(out, result="accepted", state_before="running")
+            if request_id in self.finished:
+                return dict(out, result="too_late", state_before="finished", final_reason=self.finished[request_id])
+        return dict(out, result="unknown", state_before=None)
+
+    def note_finished(self, rq, reason):   # remembered (last 4096) so a late cancel answers too_late
+        with self.cv:
+            self.finished[rq.request_id] = reason
+            while len(self.finished) > 4096:
+                self.finished.pop(next(iter(self.finished)))
+
+    def acquire(self, prompt, rq=None):
+        """A free agent for this prompt (waits while all are busy): the one whose last conversation the prompt
+        continues the furthest, else the least recently used."""
+        if rq is not None and getattr(self.args, "agent_policy", False):
+            return self.acquire_policy(rq)
+        with self.cv:
+            if not self.free and self.waiting >= self.args.agent_queue:
+                raise Overloaded(f"all {self.n} agents busy and {self.waiting} requests waiting (--agent-queue)")
+            self.waiting += 1
+            try:
+                while not self.free:
+                    self.cv.wait()
+            finally:
+                self.waiting -= 1
+
+            def lcp(a):
+                s, n = self.seqs[a], 0
+                for x, y in zip(s, prompt):
+                    if x != y:
+                        break
+                    n += 1
+                return n
+            a = max(self.free, key=lambda a: (lcp(a), -self.used[a]))
+            self.free.remove(a)
+            self.clock += 1
+            self.used[a] = self.clock
+            q = self.queues[a]
+            while not q.empty():   # nothing of an earlier request may leak into this one
+                q.get_nowait()
+            return a, q
+
+    def release(self, a, q, rq=None):
+        with self.cv:
+            if rq is not None:
+                self.active.pop(rq.request_id, None)
+            self.slot_t[a] = time.time()
+            if q is self.queues[a] and a not in self.free:   # not after a restart (new queues, all agents free)
+                self.free.append(a)
+                self.cv.notify_all() if getattr(self.args, "agent_policy", False) else self.cv.notify()
+
+    def restart(self):
+        self.ready = False
+        try:
+            if self.proc and self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait(timeout=60)
+        except Exception:   # noqa: BLE001
+            pass
+        self.start()
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.send("QUIT")
+                self.proc.wait(timeout=30)
+            except Exception:   # noqa: BLE001
+                self.proc.kill()
+
+
+class Overloaded(Exception):
+    pass
+
+
+class Cancelled(Exception):
+    pass
+
+
 # ------------------------------------------------------------------ sampling
 def pick_sampled(cands, temp, top_k, top_p, min_p, rng):
     """cands: [(id, logit)] in logit order (already filtered). llama.cpp order: top_k, top_p, min_p, temperature."""
@@ -732,12 +1156,16 @@ def pick_sampled(cands, temp, top_k, top_p, min_p, rng):
     return cands[-1][0]
 
 
+ACTIVITY_FIELDS = ("priority", "class", "rank", "deadline_ms", "pausable", "conversation", "request_id", "keep", "activity_id")
+ACTIVITY_CLASSES = ("direct", "participate", "mention", "consider", "moderation", "community", "understand", "initiative",
+                    "consolidate", "research", "tool")   # common/1.0 activity_class
+
+
 class Request:
     def __init__(self, body, srv):
         self.srv = srv
         tok = srv.tok
-        self.messages = body.get("messages") or []
-        kw = dict(body.get("chat_template_kwargs") or {})
+        self.messages, kw = template_args(body)
         self.enable_thinking = kw.get("enable_thinking", True)
         self.prompt_text = srv.template.render(self.messages, add_generation_prompt=True, **kw)
         self.prompt = tok.encode(self.prompt_text, special=True)
@@ -762,6 +1190,39 @@ class Request:
             self.schema = {"type": "object"}
         if body.get("json_schema"):
             self.schema = body["json_schema"]
+        # scheduling contract (throughput mode with --agent-policy; ignored otherwise): priority interactive|background,
+        # class (label, reported only), rank (lower first), deadline_ms (from arrival), pausable, conversation (id for
+        # state-aware slot choice), keep (protect the agent's state afterwards), request_id (handle for POST /v1/cancel)
+        # (activity/1.0 of experiments/contracts on the integration line: field rules checked here, absent fields = the
+        # behaviour without --agent-policy)
+        if "cancel" in body:
+            raise ValueError("cancel is not a request field: cancel with POST /v1/cancel {request_id}")
+        self.has_meta = any(k in body for k in ACTIVITY_FIELDS)
+        pr = str(body.get("priority") or "interactive").lower()
+        if pr not in ("interactive", "background"):
+            raise ValueError("priority: interactive or background")
+        self.background = pr == "background"
+        self.klass = str(body.get("class") or "")
+        if self.klass and self.klass not in ACTIVITY_CLASSES:
+            raise ValueError("class: one of " + ", ".join(ACTIVITY_CLASSES))
+        rk = body.get("rank")
+        if rk is not None and (isinstance(rk, bool) or not isinstance(rk, int) or not 0 <= rk <= 9):
+            raise ValueError("rank: an integer 0..9")
+        self.rank = rk or 0
+        dl = body.get("deadline_ms")
+        self.deadline_ms = float(dl) if dl is not None and float(dl) > 0 else 0.0
+        self.pausable = body.get("pausable", True) is not False
+        self.conversation = body.get("conversation")
+        # keep: whether the agent's state is worth protecting afterwards (default: a conversation, or interactive);
+        # a finished one-shot background job's state costs nothing to lose
+        kp = body.get("keep")
+        self.keep = bool(kp) if kp is not None else (self.conversation is not None or not self.background)
+        rid = body.get("request_id")
+        if rid is not None and not (isinstance(rid, str) and re.fullmatch(r"req_[A-Za-z0-9_-]{4,80}", rid)):
+            raise ValueError("request_id: req_ followed by 4-80 of [A-Za-z0-9_-]")
+        self.request_id = rid or "req_%012x" % random.getrandbits(48)
+        self.cancelled = False
+        self.t_arrive = time.time()
         # thinking: the template's generation prompt may leave a <think> block open
         tail = self.prompt_text[-40:]
         self.in_think = tail.rstrip().endswith("<think>")
@@ -783,17 +1244,29 @@ class Server:
             ids.add(self.tok.eos)
         self.stop_ids = sorted(ids)
         self.model_name = os.path.basename(args.model)
-        self.engine = Engine(args)
+        self.engine = AgentEngine(args) if args.agents else Engine(args)
         self.engine.start()
+
+    def engine_failed(self, e):
+        eng = self.engine
+        with eng.lock:
+            if self.args.agents and eng.proc.poll() is None:   # one request failed (or the engine was already restarted)
+                log("engine error:", e)
+                return
+            log("engine error:", e, "- restarting the engine")
+            eng.restart()
 
     # one generation; emit(text_delta) is called as text becomes final (stop strings held back)
     def generate(self, rq, emit=None):
+        if self.args.agents:
+            return self.generate_agent(rq, emit)
         eng, tok = self.engine, self.tok
         if len(rq.prompt) + 8 > eng.ctx:
             raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context is {eng.ctx}")
         max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - eng.T - 4)
-        constrained = rq.schema is not None
-        mode = "S" if (rq.temperature > 0 or constrained) else "G"
+        mode = "S" if (rq.temperature > 0 or rq.schema is not None) else "G"
+        if mode == "S" and rq.temperature <= 0 and JSON_GREEDY:
+            mode = "C"   # greedy + schema: the engine sends argmaxes only, candidates when argmax 0 breaks the schema
         # checkpoint at the last "<|im_start|>" (start of the assistant header): the next turn's prompt
         # shares at least that prefix even when the template re-renders this turn differently
         ims = tok.special.get("<|im_start|>")
@@ -811,73 +1284,40 @@ class Server:
                 raise EngineError(r)
             reused = int(r.split()[1])
             eng.send(f"GEN {mode} {max_new} {','.join(map(str, self.stop_ids)) or '-'}")
-            gen_ids = []
-            dec = codecs.getincrementaldecoder("utf-8")("replace")
-            text, emitted = "", [0, 0]   # chars of reasoning / content already streamed
-            hold = max((len(s) for s in rq.stops), default=1) - 1
-
-            gone = [False]   # the streaming client went away: stop the engine cleanly, keep the protocol in step
-
-            def flush(final):   # stream what is final: stop strings and unfinished tags held back
-                if not emit or gone[0]:
-                    return
-                vis = text if final else text[:max(0, len(text) - hold)]
-                r, c = split_think(vis, rq.in_think, final)
-                if r is not None and not final:
-                    r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
-                for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
-                    if len(v) > emitted[i]:
-                        try:
-                            emit(kind, v[emitted[i]:])
-                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
-                            gone[0] = True
-                            return
-                        emitted[i] = len(v)
-            finished, reason, stop_sent = False, None, False
-            in_think = rq.in_think
-            con = Constraint(rq.schema) if constrained and not in_think else None
-            think_buf = ""
-
-            def accept(t):   # host-side bookkeeping for a generated token; returns True when finished
-                nonlocal text, finished, reason, in_think, con, think_buf
-                if finished:
-                    return True
-                gen_ids.append(t)
-                if t in self.stop_ids:
-                    finished, reason = True, "stop"
-                    return True
-                piece = dec.decode(tok.token_bytes(t))
-                text += piece
-                if in_think:
-                    think_buf += piece
-                    if "</think>" in think_buf:
-                        in_think = False
-                        if constrained:
-                            con = Constraint(rq.schema)
-                for s in rq.stops:
-                    k = text.find(s, max(0, len(text) - len(piece) - len(s)))
-                    if k >= 0:
-                        text = text[:k]
-                        finished, reason = True, "stop"
-                        break
-                flush(finished)
-                if gone[0] and not finished:
-                    finished, reason = True, "abort"
-                if not finished and len(gen_ids) >= max_new:
-                    finished, reason = True, "length"
-                return finished
-
+            D = Decode(self, rq, max_new, emit)
+            stop_sent = False
             while True:
                 ln = eng.readline()
                 if ln.startswith("T"):
                     ids = [int(x) for x in ln.split()[1:]]
                     if mode == "G":
                         for t in ids:
-                            if accept(t):
+                            if D.accept(t):
                                 break
-                        if finished and not stop_sent and (reason == "abort" or (reason == "stop" and gen_ids[-1] not in self.stop_ids)):
+                        if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
                             eng.send("STOP")
                             stop_sent = True
+                    continue
+                if ln.startswith("A"):   # GEN C pass: "A Tc argmax.. drafts.."
+                    f = [int(x) for x in ln.split()[1:]]
+                    tc, amax, drafts = f[0], f[1:1 + f[0]], f[1 + f[0]:]
+                    if D.finished:
+                        eng.send("X")
+                        continue
+                    picks = []
+                    for c in range(tc):
+                        t = D.choose([(amax[c], 0.0)])
+                        if t is None:   # column 0: let the engine send candidates; later columns: the next pass redoes it
+                            break
+                        picks.append(t)
+                        if D.accept(t):
+                            break
+                        if c + 1 >= tc or t != drafts[c]:
+                            break
+                    eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)) if picks else "W")
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:   # BONSAI_JSON_DEBUG=n: the first n GEN C passes
+                        D.npass += 1
+                        log(f"json C pass: {ln!r} -> picks {picks} {[tok.token_bytes(t) for t in picks]} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("S"):
                     drafts = [int(x) for x in ln.split()[2:]]
@@ -886,33 +1326,19 @@ class Server:
                         k = eng.readline()
                         if k == "E":
                             break
-                        parts = k.split()
-                        cand.append([(int(a), float(b)) for a, b in (p.split(":") for p in parts[2:])])
-                    if finished:
+                        cand.append(parse_cands(k.split()[2:]))
+                    if D.finished:
                         eng.send("X")
                         continue
                     picks, need_all = [], False
                     got_all = len(cand[0]) > 64 if cand else True
                     for c in range(len(cand)):
-                        valid = []
-                        for t, l in cand[c]:
-                            if con is not None and not in_think:
-                                if t in tok.special_ids:
-                                    if not (con.js.done and t in self.stop_ids):
-                                        continue
-                                elif con.try_bytes(tok.token_bytes(t)) is None:
-                                    continue
-                            valid.append((t, l))
-                            if rq.temperature <= 0:
-                                break
-                        if not valid:
+                        t = D.choose(cand[c])
+                        if t is None:
                             need_all = not picks and not got_all
                             break
-                        t = valid[0][0] if rq.temperature <= 0 else pick_sampled(valid, rq.temperature, rq.top_k, rq.top_p, rq.min_p, rq.rng)
-                        if con is not None and not in_think and t not in tok.special_ids:
-                            con = con.try_bytes(tok.token_bytes(t))
                         picks.append(t)
-                        if accept(t):
+                        if D.accept(t):
                             break
                         if c + 1 >= len(cand) or t != drafts[c]:
                             break
@@ -920,37 +1346,239 @@ class Server:
                         eng.send("W")   # the engine resends S/K/E with every candidate
                         continue
                     if not picks:   # nothing the schema allows among all candidates
-                        finished, reason = True, "stop"
+                        D.finished, D.reason = True, "stop"
                         eng.send("X")
                         continue
                     eng.send("P " + str(len(picks)) + " " + " ".join(map(str, picks)))
+                    if JSON_DEBUG and D.npass < JSON_DEBUG:
+                        D.npass += 1
+                        log(f"json S pass: drafts {drafts} -> picks {picks} text {D.text[-60:]!r}")
                     continue
                 if ln.startswith("DONE"):
                     f = ln.split()
-                    ngen, ereason = int(f[1]), f[2]
+                    ereason = f[2]
                     prompt_new, prompt_ms, dec_ms = int(f[3]), float(f[4]), float(f[5])
                     passes, drafted, acc = int(f[6]), int(f[7]), int(f[8])
                     break
                 if ln.startswith("ERR"):
                     raise EngineError(ln)
-            if gone[0]:   # the engine is idle again (DONE read); the next request starts cleanly
-                log(f"client disconnected after {len(gen_ids)} tokens; generation stopped")
-                raise BrokenPipeError("client disconnected")
-            if not finished:
-                reason = "length" if ereason == "length" else "stop"
-            tail = dec.decode(b"", final=True)
-            if tail and not finished:
-                text += tail
-            flush(True)
+            D.end(ereason)
             wall = (time.time() - t0) * 1e3
-        reasoning, content = split_think(text, rq.in_think, final=True)
-        n_out = len([t for t in gen_ids if t not in self.stop_ids])
+        content, reasoning, reason, n_out = D.result()
         timings = {"prompt_n": prompt_new, "prompt_ms": prompt_ms, "cache_n": reused,
                    "predicted_n": n_out, "predicted_ms": dec_ms,
                    "prompt_per_second": prompt_new / prompt_ms * 1e3 if prompt_ms > 0 else 0,
                    "predicted_per_second": max(n_out - 1, 0) / dec_ms * 1e3 if dec_ms > 0 else 0,
                    "draft_n": drafted, "draft_n_accepted": acc, "passes": passes, "wall_ms": wall}
         return content, reasoning, reason, timings, len(rq.prompt), n_out
+
+    # throughput mode (--agents N): the request runs on a free agent, next to the other agents' requests
+    def generate_agent(self, rq, emit=None):
+        eng, tok = self.engine, self.tok
+        if len(rq.prompt) + 8 > eng.ctx:
+            raise ValueError(f"prompt is {len(rq.prompt)} tokens; the context per agent is {eng.ctx} (--agent-ctx)")
+        max_new = min(rq.max_tokens, eng.ctx - len(rq.prompt) - 4)
+        pick = rq.temperature > 0 or rq.schema is not None
+        # snapshot point for the shared prefix cache: the end of the system prompt (second "<|im_start|>"),
+        # which other conversations with the same system prompt share
+        ims = tok.special.get("<|im_start|>")
+        starts = [i for i, t in enumerate(rq.prompt) if t == ims] if ims is not None else []
+        save = starts[1] if len(starts) > 1 else 0
+        # and a checkpoint of the agent's own state at the last one (the assistant header): the next turn re-renders
+        # this answer (templates drop the thinking), so it shares the conversation only up to there
+        ck = starts[-1] if starts else 0
+        t0 = time.time()
+        a, q = eng.acquire(rq.prompt, rq)
+        done = False
+        try:
+            r = eng.command(f"ASEQ {a} {len(rq.prompt)} {','.join(map(str, rq.prompt))}" + (f" K {save}" if save else "") + (f" C {ck}" if ck else ""))
+            if not r.startswith(f"OK {a} "):
+                raise EngineError(r)
+            f = r.split()
+            reused, how = int(f[2]), f[4]
+            eng.seqs[a] = list(rq.prompt)
+            fl = ""
+            if getattr(self.args, "agent_policy", False):   # scheduling contract flags (multi_agent.h AGEN)
+                left = rq.deadline_ms - (time.time() - rq.t_arrive) * 1e3 if rq.deadline_ms else 0
+                fl = (" B" if rq.background else "") + ("" if rq.pausable else " N") + (f" R{rq.rank}" if rq.rank else "") + (f" D{max(1.0, left):.0f}" if rq.deadline_ms else "")
+            eng.send(f"AGEN {a} {max_new} {','.join(map(str, self.stop_ids)) or '-'}" + (" S" if pick else "") + fl)
+            D = Decode(self, rq, max_new, emit)
+            stop_sent = False
+            while True:
+                ln = q.get()
+                if ln is None:
+                    raise EngineError("engine exited")
+                if ln == "CANCEL":   # POST /v1/cancel
+                    if not stop_sent:
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    if not D.finished:
+                        D.finished, D.reason = True, "cancelled"
+                    continue
+                f = ln.split(" ", 3)
+                kind = f[2]
+                if kind == "T":
+                    t = int(f[3])
+                    eng.seqs[a].append(t)
+                    if not D.finished:
+                        D.accept(t)
+                    if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and D.gen_ids[-1] not in self.stop_ids)):
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    continue
+                if kind == "C":
+                    cands = parse_cands(f[3].split())
+                    t = None if D.finished else D.choose(cands)
+                    if t is None and not D.finished and len(cands) <= 64:
+                        eng.send(f"AALL {a}")   # the engine resends every candidate
+                        continue
+                    if t is None:   # finished, or nothing the schema allows among all candidates
+                        if not D.finished:
+                            D.finished, D.reason = True, "stop"
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                        continue
+                    eng.send(f"APICK {a} {t}")
+                    eng.seqs[a].append(t)
+                    D.accept(t)
+                    if D.finished and not stop_sent and (D.reason == "abort" or (D.reason == "stop" and t not in self.stop_ids)):
+                        eng.send(f"ASTOP {a}")
+                        stop_sent = True
+                    continue
+                if kind == "DONE":
+                    g = f[3].split()
+                    ereason, prompt_ms, dec_ms, passes = g[1], float(g[3]), float(g[4]), int(g[5])
+                    done = True
+                    break
+                if kind == "ERR":
+                    raise EngineError(ln)
+        finally:
+            if not done and eng.proc.poll() is None and q is eng.queues[a]:   # failed mid-way: stop the agent, wait for its DONE
+                try:
+                    eng.send(f"ASTOP {a}")
+                    t1 = time.time() + 5
+                    while time.time() < t1:
+                        ln = q.get(timeout=max(0.01, t1 - time.time()))
+                        if ln is None or ln.split(" ", 3)[2] == "DONE":
+                            break
+                except Exception:   # noqa: BLE001
+                    pass
+            eng.release(a, q, rq)
+            if getattr(self.args, "agent_policy", False):
+                eng.note_finished(rq, D.reason if D.finished else ereason)
+        D.end(ereason)
+        wall = (time.time() - t0) * 1e3
+        content, reasoning, reason, n_out = D.result()
+        prompt_new = len(rq.prompt) - reused
+        timings = {"prompt_n": prompt_new, "prompt_ms": prompt_ms, "cache_n": reused, "cache_from": how, "agent": a,
+                   "predicted_n": n_out, "predicted_ms": dec_ms,
+                   "prompt_per_second": prompt_new / prompt_ms * 1e3 if prompt_ms > 0 else 0,
+                   "predicted_per_second": max(n_out - 1, 0) / dec_ms * 1e3 if dec_ms > 0 else 0,
+                   "draft_n": 0, "draft_n_accepted": 0, "passes": passes, "wall_ms": wall}
+        return content, reasoning, reason, timings, len(rq.prompt), n_out
+
+
+def parse_cands(parts):
+    return [(int(a), float(b)) for a, b in (p.split(":") for p in parts)]
+
+
+class Decode:
+    """Host-side bookkeeping of one generation: text, stop strings, thinking split, streaming, JSON schema."""
+    def __init__(self, srv, rq, max_new, emit):
+        self.srv, self.rq, self.max_new, self.emit = srv, rq, max_new, emit
+        self.tok = srv.tok
+        self.gen_ids = []
+        self.dec = codecs.getincrementaldecoder("utf-8")("replace")
+        self.text, self.emitted = "", [0, 0]   # chars of reasoning / content already streamed
+        self.hold = max((len(s) for s in rq.stops), default=1) - 1
+        self.gone = False   # the streaming client went away: stop the engine cleanly, keep the protocol in step
+        self.finished, self.reason = False, None
+        self.in_think = rq.in_think
+        self.constrained = rq.schema is not None
+        self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
+        self.think_buf = ""
+        self.npass = 0
+
+    def flush(self, final):   # stream what is final: stop strings and unfinished tags held back
+        if not self.emit or self.gone:
+            return
+        vis = self.text if final else self.text[:max(0, len(self.text) - self.hold)]
+        r, c = split_think(vis, self.rq.in_think, final)
+        if r is not None and not final:
+            r = r.rstrip("\n") if not c else r   # trailing newlines before </think> are stripped at the end
+        for i, (kind, v) in enumerate((("reasoning_content", r or ""), ("content", c))):
+            if len(v) > self.emitted[i]:
+                try:
+                    self.emit(kind, v[self.emitted[i]:])
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+                    self.gone = True
+                    return
+                self.emitted[i] = len(v)
+
+    def accept(self, t):   # a generated token; returns True when finished
+        if self.finished:
+            return True
+        rq = self.rq
+        self.gen_ids.append(t)
+        if t in self.srv.stop_ids:
+            self.finished, self.reason = True, "stop"
+            return True
+        piece = self.dec.decode(self.tok.token_bytes(t))
+        self.text += piece
+        if self.in_think:
+            self.think_buf += piece
+            if "</think>" in self.think_buf:
+                self.in_think = False
+                if self.constrained:
+                    self.con = Constraint(rq.schema)
+        for s in rq.stops:
+            k = self.text.find(s, max(0, len(self.text) - len(piece) - len(s)))
+            if k >= 0:
+                self.text = self.text[:k]
+                self.finished, self.reason = True, "stop"
+                break
+        self.flush(self.finished)
+        if self.gone and not self.finished:
+            self.finished, self.reason = True, "abort"
+        if not self.finished and len(self.gen_ids) >= self.max_new:
+            self.finished, self.reason = True, "length"
+        return self.finished
+
+    def choose(self, cands):   # host pick among [(id, logit)] (logit order): schema filter, then greedy or sampled
+        rq, tok = self.rq, self.tok
+        valid = []
+        for t, l in cands:
+            if self.con is not None and not self.in_think:
+                if t in tok.special_ids:
+                    if not (self.con.js.done and t in self.srv.stop_ids):
+                        continue
+                elif self.con.try_bytes(tok.token_bytes(t)) is None:
+                    continue
+            valid.append((t, l))
+            if rq.temperature <= 0:
+                break
+        if not valid:
+            return None
+        t = valid[0][0] if rq.temperature <= 0 else pick_sampled(valid, rq.temperature, rq.top_k, rq.top_p, rq.min_p, rq.rng)
+        if self.con is not None and not self.in_think and t not in tok.special_ids:
+            self.con = self.con.try_bytes(tok.token_bytes(t))
+        return t
+
+    def end(self, ereason):   # the engine is idle again (DONE read)
+        if self.gone:   # the next request starts cleanly
+            log(f"client disconnected after {len(self.gen_ids)} tokens; generation stopped")
+            raise BrokenPipeError("client disconnected")
+        if not self.finished:
+            self.reason = "length" if ereason in ("length", "context") else "stop"
+        tail = self.dec.decode(b"", final=True)
+        if tail and not self.finished:
+            self.text += tail
+        self.flush(True)
+
+    def result(self):
+        reasoning, content = split_think(self.text, self.rq.in_think, final=True)
+        n_out = len([t for t in self.gen_ids if t not in self.srv.stop_ids])
+        return content, reasoning, self.reason, n_out
 
 
 # ------------------------------------------------------------------ HTTP
@@ -1006,17 +1634,24 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/detokenize"):
                 return self._json(200, {"content": S.tok.decode(body.get("tokens", []))})
             if self.path.startswith("/apply-template"):
-                kw = dict(body.get("chat_template_kwargs") or {})
-                return self._json(200, {"prompt": S.template.render(body.get("messages", []), add_generation_prompt=True, **kw)})
+                msgs, kw = template_args(body)
+                return self._json(200, {"prompt": S.template.render(msgs, add_generation_prompt=True, **kw)})
+            if self.path.startswith("/v1/cancel"):   # activity/1.0: cancel a request by its request_id
+                rid = str(body.get("request_id", ""))
+                r = S.engine.cancel(rid) if S.args.agents and getattr(S.args, "agent_policy", False) else \
+                    {"request_id": rid, "result": "unknown", "state_before": None}
+                return self._json(200, r)
             if self.path.startswith("/v1/chat/completions") or self.path.startswith("/chat/completions"):
                 return self.chat(S, body)
         except (ValueError, KeyError, TypeError) as e:
             return self._json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
+        except Overloaded as e:
+            return self._json(503, {"error": {"message": str(e), "type": "server_busy"}})
+        except Cancelled as e:
+            return self._json(409, {"error": {"message": f"request {e} cancelled while waiting for an agent", "type": "cancelled", "request_id": str(e)}})
         except EngineError as e:
-            log("engine error:", e, "- restarting the engine")
             self._json(500, {"error": {"message": f"engine error: {e}"}})
-            with S.engine.lock:
-                S.engine.restart()
+            S.engine_failed(e)
             return None
         return self._json(404, {"error": {"message": "not found"}})
 
@@ -1030,10 +1665,16 @@ class Handler(BaseHTTPRequestHandler):
             msg = {"role": "assistant", "content": content}
             if reasoning is not None:
                 msg["reasoning_content"] = reasoning
+            if getattr(S.args, "agent_policy", False):
+                base["request_id"] = rq.request_id   # activity/1.0: always echoed
             return self._json(200, dict(base, object="chat.completion",
                                         choices=[{"index": 0, "message": msg, "finish_reason": reason}],
                                         usage={"prompt_tokens": pn, "completion_tokens": gn, "total_tokens": pn + gn},
                                         timings=tm))
+        # refuse what can be refused before the 200 + event-stream header: after it, a 400 can't be sent
+        if len(rq.prompt) + 8 > S.engine.ctx:
+            what = "the context per agent is %d (--agent-ctx)" % S.engine.ctx if S.args.agents else "the context is %d" % S.engine.ctx
+            raise ValueError(f"prompt is {len(rq.prompt)} tokens; {what}")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -1055,23 +1696,118 @@ class Handler(BaseHTTPRequestHandler):
             return
         except EngineError as e:
             chunk({}, "error", {"error": {"message": str(e)}})
-            with S.engine.lock:
-                S.engine.restart()
+            S.engine_failed(e)
+        except (ValueError, KeyError, TypeError, Overloaded, Cancelled) as e:   # headers already sent: end the stream with an error
+            kind = {Overloaded: "server_busy", Cancelled: "cancelled"}.get(type(e), "invalid_request_error")
+            err = {"message": str(e), "type": kind}
+            if isinstance(e, Cancelled):
+                err["request_id"] = str(e)
+            chunk({}, "error", {"error": err})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
+
+
+def apply_profile(args):
+    """settings from autotune.py for this GPU, driver and model files (tune_key.py). Explicit --ctx / --nd and
+    BONSAI_* / NVP_* variables already in the environment win over the profile."""
+    prof, path = None, ""
+    if args.profile not in ("off", "none", ""):
+        try:
+            import tune_key
+            if args.profile == "auto":
+                prof, path = tune_key.load_profile(args.model, args.mtp)
+            else:
+                path = args.profile
+                with open(path) as f:
+                    prof = json.load(f)
+        except Exception as e:   # a broken profile must not stop the server
+            log(f"profile: not used ({e})")
+            prof = None
+    if prof is None:
+        if args.profile == "auto":
+            log(f"profile: none for this GPU/driver/model ({os.path.basename(path) if path else '?'}); engine defaults. "
+                "Run autotune.py to make one.")
+        if args.mode != "single" and not args.agents:
+            log(f"--mode {args.mode}: no profile, so one conversation at a time (give --agents N, or run autotune.py)")
+    else:
+        env = {k: str(v) for k, v in prof.get("env", {}).items()}
+        nd = env.pop("BONSAI_ND", None)
+        applied = {k: v for k, v in env.items() if k not in os.environ}
+        os.environ.update(applied)
+        if args.nd is None and nd is not None:
+            if nd == "off":
+                args.mtp = ""
+            else:
+                args.nd = int(nd)
+        if args.ctx is None and prof.get("ctx"):
+            args.ctx = int(prof["ctx"])
+        md = (prof.get("modes") or {}).get(args.mode) if args.mode else None
+        if args.mode in ("throughput", "interactive") and not args.agents:
+            if md is None and args.mode == "throughput" and (prof.get("throughput") or {}).get("recommended"):
+                b = prof["throughput"]["recommended"]   # profiles made before modes existed
+                md = {"agents": b["agents"], "agent_ctx": b["ctx_per_agent"]}
+            if md is None:
+                log(f"profile: no {args.mode} mode in it (re-run autotune.py); one conversation at a time")
+            elif md.get("agents"):
+                args.agents = int(md["agents"])
+                menv = {k: str(v) for k, v in (md.get("env") or {}).items() if k not in os.environ}
+                os.environ.update(menv)
+                if menv:
+                    log(f"profile: {args.mode} mode env {menv}")
+                if args.agent_ctx is None:
+                    args.agent_ctx = int(md["agent_ctx"])
+                log(f"profile: {args.mode} mode: {args.agents} agents x {args.agent_ctx} tokens"
+                    + (f" ({md['decode_tok_s']} tok/s total, {md.get('per_agent_tok_s')} each when tuned)" if md.get("decode_tok_s") else ""))
+            else:
+                log(f"profile: {args.mode} mode = one conversation at a time ({md.get('why', '')})")
+        git = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        tuned_on = prof.get("machine", {}).get("engine_git", "")
+        log(f"profile: {path}: ctx {args.ctx}, nd {nd or 'default'}, env {applied or '(none)'}"
+            + (f"; tuned on engine {tuned_on}, now {git}: re-run autotune.py to re-check" if tuned_on and git and tuned_on != git else ""))
+    if args.nd is None:
+        args.nd = 2
+    if args.ctx is None:
+        args.ctx = 32768
+    if args.agent_ctx is None:
+        args.agent_ctx = 8192
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="Bonsai Q2_0 GGUF (trunk)")
     ap.add_argument("--mtp", default="", help="PQ2_0-MTP GGUF whose Q8_0 MTP layer drafts tokens (empty: no MTP)")
-    ap.add_argument("--nd", type=int, default=2, help="drafts per pass (1 or 2)")
-    ap.add_argument("--ctx", type=int, default=32768)
+    ap.add_argument("--nd", type=int, default=None, help="drafts per pass (1 or 2; default: tuned profile, else 2). Fixed only with BONSAI_ND_ADAPT=0: by default the engine picks 1 or 2 per pass")
+    ap.add_argument("--ctx", type=int, default=None, help="max context (default: tuned profile, else 32768)")
+    ap.add_argument("--cubin", default="bonsai_kernels.cubin", help="kernel file next to this script (Track A tests: q2width_test.cubin for --nd 3)")
+    ap.add_argument("--profile", default="auto", help="autotune.py profile: auto (this GPU + driver + model), off, or a path")
     ap.add_argument("--host", default="127.0.0.1", help="listen address (loopback by default: there is no authentication)")
     ap.add_argument("--max-body-mb", type=float, default=16, help="largest request body accepted (HTTP 413 above it)")
     ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--builtin-template", action="store_true", help="ignore the GGUF's chat template")
+    ap.add_argument("--agents", type=int, default=0, help="throughput mode: N (1..16) conversations decoded together on one copy of "
+                    "the weights (no MTP; judge by total tok/s). 0 (default): one conversation at a time, MTP if --mtp")
+    ap.add_argument("--agent-ctx", type=int, default=None, help="throughput mode: context per agent (default: profile mode, else 8192). Contiguous K/V reserves it for every agent "
+                    "at start; with paged K/V (BONSAI_AGENT_PAGED=1) it is the most one conversation may use and the agents share one pool")
+    ap.add_argument("--mode", choices=("single", "throughput", "interactive"), default="single",
+                    help="workload profile from autotune.py: single = one conversation at a time, lowest latency (MTP); throughput = the "
+                    "agent count with the most total tok/s (batch jobs); interactive = the most total tok/s that keeps each conversation "
+                    "readable and joins short. --agents N overrides the mode's agent count")
+    ap.add_argument("--agent-queue", type=int, default=64, help="throughput mode: requests that may wait for a free agent (more: HTTP 503)")
+    ap.add_argument("--agent-policy", action="store_true", help="throughput mode: the scheduling contract (opt-in): request fields priority "
+                    "interactive|background, class, rank, deadline_ms, pausable, conversation, request_id (+ POST /v1/cancel); background "
+                    "requests pause while interactive ones run; cost-based agent choice that protects warm conversation state")
+    ap.add_argument("--agent-rebuild-ms", type=float, default=3.5, help="--agent-policy: prefill ms per token, for the cost of rebuilding a lost state")
+    ap.add_argument("--agent-bg-max-wait-s", type=float, default=60, help="--agent-policy: a background request that waited this long may displace any state (starvation bound)")
+    ap.add_argument("--agent-bg-evict-ms", type=float, default=500, help="--agent-policy: a background request may only displace a state that costs at most this to lose")
+    ap.add_argument("--agent-bg-wait-weight", type=float, default=0.0, help="--agent-policy: the bar above rises by this x the ms the background request "
+                    "has waited (1: displace once the wait exceeds the expected rebuild; 0: off)")
+    ap.add_argument("--vram-margin-mb", type=int, default=200, help="throughput mode: VRAM that must stay free after the engine reserved every agent (else it refuses to start)")
     args = ap.parse_args()
+    apply_profile(args)
+    if args.agents and not 1 <= args.agents <= 16:
+        ap.error("--agents: 1..16")
+    if args.agents and args.mtp:
+        log("throughput mode: --mtp ignored (MTP is off with several agents)")
     app = Server(args)
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     httpd.app = app

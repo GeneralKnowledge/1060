@@ -1,0 +1,9 @@
+{
+ "case": "cancel",
+ "def": "activity.schema.json#/$defs/cancel_request",
+ "valid": true,
+ "value": {
+  "request_id": "req_eas_42"
+ },
+ "why": "POST /v1/cancel body"
+}

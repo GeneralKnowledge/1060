@@ -59,6 +59,8 @@ def system_tag(r):
         return "passed_example_failed_hidden" if r.get("visible_pass") else "example_still_failing"
     tools = [x for x in tr if x["role"] == "tool"]
     if not tools:
+        if any(x["role"] == "assistant" and "```py" in x["content"] for x in tr):
+            return "code_written_not_run"     # answered with a guessed output beside its own unrun code
         return "no_tool_use"
     if any("raised an error" in x["content"] or "timed out" in x["content"] for x in tools[-1:]):
         return "tool_error_unfixed"

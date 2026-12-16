@@ -30,7 +30,8 @@ PY_BLOCK = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S)
 
 
 def is_final(name, text):
-    """True when the reply already holds the answer in the task's required form."""
+    """True when the reply holds the answer in the task's required form OUTSIDE any code block."""
+    text = PY_BLOCK.sub("", text)
     if name == "gsm8k":
         return tasks.numeric_answer(text) is not None
     if name == "math500":
@@ -112,7 +113,9 @@ def solve(name, it, chat, max_tokens):
         text = r["content"]
         trace.append({"role": "assistant", "content": text, "finish": r["finish"]})
         code = PY_BLOCK.findall(text)
-        if is_final(name, text) or not code or r["finish"] == "length":
+        # A reply that writes code AND states an answer has guessed the code's output (sys-dev 2026-12-16: GSM8K
+        # 92.5 -> 45.0, all failures with no tool run). Run the code and let the model answer from the real output.
+        if not code or r["finish"] == "length":
             break
         if rnd == TOOL_ROUNDS:
             break

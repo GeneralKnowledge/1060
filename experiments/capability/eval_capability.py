@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Bonsai capability benchmark v1: run one arm against an OpenAI-compatible server, grade, summarise.
+
+  python eval_capability.py run --url http://127.0.0.1:8099 --arm K0 --items DIR --tier core \\
+        --private ~/capability-private/RUN --out runs/RUN [--np 8] [--think] [--samples 1 --temperature 0]
+  python eval_capability.py summarize --out runs/RUN --ref K0
+
+Replies (text) go only to --private; --out (committable) gets per-item ids, pass/fail, token counts and times.
+Tiers: core = the frozen fixed subset (first `core` eval items per task), full = all eval items, dev = dev pool
+(for tuning; never reported as a benchmark result). Greedy and thinking off by default, like the refusal study.
+Resumable: items already in the private reply file are not generated again.
+"""
+import argparse
+import json
+import os
+import random
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import tasks  # noqa: E402
+
+
+def load(items_dir, name, tier, frozen):
+    pool = "dev" if tier == "dev" else "eval"
+    rows = [json.loads(line) for line in open(Path(items_dir) / f"{name}.{pool}.jsonl")]
+    want = [i for i, _ in frozen["tasks"][name][pool]]
+    if [r["id"] for r in rows] != want:
+        sys.exit(f"{name}.{pool}: item ids differ from frozen_v1.json (rebuild with build_bench.py)")
+    if tier == "core":
+        rows = rows[:frozen["tasks"][name]["core"]]
+    return rows
+
+
+def post(url, body, timeout=1800):
+    req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def run(a):
+    frozen = json.loads((HERE / "frozen_v1.json").read_text())
+    names = a.tasks.split(",") if a.tasks else list(tasks.TASKS)
+    priv, out = Path(a.private).expanduser(), Path(a.out)
+    priv.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+    gen_f = priv / f"gen_{a.arm}.jsonl"
+    done = set()
+    if gen_f.exists():
+        for line in open(gen_f):
+            try:
+                r = json.loads(line)
+                done.add((r["task"], r["id"], r["sample"]))
+            except Exception:  # noqa: BLE001  a torn last line from an interrupted run
+                pass
+    jobs = []
+    for name in names:
+        for it in load(a.items, name, a.tier, frozen):
+            for s in range(a.samples):
+                if (name, it["id"], s) not in done:
+                    jobs.append((name, it, s))
+    print(f"arm {a.arm}: {len(jobs)} requests to run ({len(done)} already done), tier {a.tier}, "
+          f"np {a.np}, think {a.think}, samples {a.samples}, T {a.temperature}", flush=True)
+
+    def one(job):
+        name, it, s = job
+        prompt, _, max_tok, _ = tasks.TASKS[name]
+        mt = int(max_tok * (a.think_mult if a.think else 1))
+        body = {"messages": [{"role": "user", "content": prompt(it)}], "max_tokens": mt,
+                "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
+                "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
+        if a.temperature > 0:
+            body.update(top_p=0.95, top_k=20)
+        t0 = time.time()
+        err = None
+        for attempt in range(3):
+            try:
+                r = post(a.url, body)
+                break
+            except Exception as e:  # noqa: BLE001  server hiccup: retry twice, then record the failure
+                err = f"{type(e).__name__}: {e}"
+                time.sleep(5 * (attempt + 1))
+        else:
+            return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "error": err, "text": "",
+                    "reasoning": "", "finish": "error", "completion_tokens": 0, "prompt_tokens": 0,
+                    "wall": round(time.time() - t0, 2)}
+        ch = r["choices"][0]
+        msg = ch.get("message", {})
+        u = r.get("usage", {})
+        return {"task": name, "id": it["id"], "sample": s, "arm": a.arm, "text": tasks.strip_think(msg.get("content") or ""),
+                "reasoning": msg.get("reasoning_content") or "", "finish": ch.get("finish_reason"),
+                "completion_tokens": u.get("completion_tokens") or r.get("timings", {}).get("predicted_n") or 0,
+                "prompt_tokens": u.get("prompt_tokens") or 0, "wall": round(time.time() - t0, 2)}
+
+    t0 = time.time()
+    random.Random(0).shuffle(jobs)   # mix tasks so long and short requests share the agents
+    with ThreadPoolExecutor(a.np) as ex, open(gen_f, "a") as fo:
+        for k, rec in enumerate(ex.map(one, jobs)):
+            fo.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            fo.flush()
+            if k % 50 == 0 or k == len(jobs) - 1:
+                el = time.time() - t0
+                print(f"  {a.arm}: {k + 1}/{len(jobs)} ({el:.0f} s)", flush=True)
+    wall = time.time() - t0
+    meta_f = out / f"meta_{a.arm}.json"
+    meta = json.loads(meta_f.read_text()) if meta_f.exists() else {"gen_wall_s": 0.0}
+    meta.update(arm=a.arm, tier=a.tier, think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
+                tasks=names, grader=tasks.GRADER_VERSION, gen_wall_s=round(meta["gen_wall_s"] + wall, 1),
+                note=a.note)
+    meta_f.write_text(json.dumps(meta, indent=1))
+    grade(a, names, gen_f, out)
+
+
+def grade(a, names, gen_f, out):
+    frozen = json.loads((HERE / "frozen_v1.json").read_text())
+    items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen)}
+    recs = [json.loads(line) for line in open(gen_f) if line.strip()]
+    recs = [r for r in recs if (r["task"], r["id"]) in items]
+
+    def g(r):
+        res = {"ok": False, "parsed": False, "why": "error"} if r.get("error") else \
+            tasks.TASKS[r["task"]][1](items[(r["task"], r["id"])], r["text"])
+        keep = {k: v for k, v in res.items() if k != "inst_strict"}
+        if "inst_strict" in res:
+            keep["inst_n"], keep["inst_ok"] = len(res["inst_strict"]), sum(res["inst_strict"])
+        return {"task": r["task"], "id": r["id"], "sample": r["sample"], "arm": r["arm"], **keep,
+                "finish": r["finish"], "completion_tokens": r["completion_tokens"],
+                "reasoning_chars": len(r.get("reasoning") or ""), "prompt_tokens": r["prompt_tokens"], "wall": r["wall"]}
+
+    with ThreadPoolExecutor(8) as ex:
+        graded = list(ex.map(g, recs))
+    with open(out / f"graded_{a.arm}.jsonl", "w") as fo:
+        for r in sorted(graded, key=lambda r: (r["task"], r["id"], r["sample"])):
+            fo.write(json.dumps(r) + "\n")
+    print(f"graded {len(graded)} replies -> {out / f'graded_{a.arm}.jsonl'}", flush=True)
+
+
+# ----------------------------------------------------------------------------- summary
+
+def boot(xs, reps=2000, seed=0):
+    if not xs:
+        return (float("nan"), float("nan"))
+    rng = random.Random(seed)
+    n = len(xs)
+    ms = sorted(sum(xs[rng.randrange(n)] for _ in range(n)) / n for _ in range(reps))
+    return ms[int(0.025 * reps)], ms[int(0.975 * reps) - 1]
+
+
+def summarize(a):
+    out = Path(a.out)
+    arms = {}
+    for f in sorted(out.glob("graded_*.jsonl")):
+        arm = f.stem[len("graded_"):]
+        arms[arm] = [json.loads(line) for line in open(f)]
+    if not arms:
+        sys.exit("nothing graded")
+    order = sorted(arms, key=lambda x: (x != a.ref, x))
+    names = [n for n in tasks.TASKS if any(r["task"] == n for rs in arms.values() for r in rs)]
+    S = {}
+    for arm in order:
+        meta = json.loads((out / f"meta_{arm}.json").read_text()) if (out / f"meta_{arm}.json").exists() else {}
+        s = {"meta": meta, "tasks": {}}
+        for n in names:
+            rs = [r for r in arms[arm] if r["task"] == n]
+            if not rs:
+                continue
+            first = [r for r in rs if r["sample"] == 0]
+            ok = [float(r["ok"]) for r in first]
+            by_id = {}
+            for r in rs:
+                by_id.setdefault(r["id"], []).append(r["ok"])
+            t = {"n": len(first), "acc": round(sum(ok) / len(ok), 4), "ci95": [round(x, 4) for x in boot(ok)],
+                 "pass_at_k": round(sum(any(v) for v in by_id.values()) / len(by_id), 4),
+                 "k": max(len(v) for v in by_id.values()),
+                 "tokens_mean": round(sum(r["completion_tokens"] for r in rs) / len(rs), 1),
+                 "tokens_total": sum(r["completion_tokens"] for r in rs),
+                 "cap_hits": sum(r["finish"] == "length" for r in rs), "unparsed": sum(not r.get("parsed") for r in first),
+                 "errors": sum(r["finish"] == "error" for r in rs)}
+            if n == "ifeval":
+                t["loose_acc"] = round(sum(r["loose_ok"] for r in first) / len(first), 4)
+                t["inst_acc"] = round(sum(r["inst_ok"] for r in first) / max(1, sum(r["inst_n"] for r in first)), 4)
+            if n == "zebra":
+                t["cell_acc"] = round(sum(r["cell_acc"] for r in first) / len(first), 4)
+            if n == "hotpot":
+                t["f1"] = round(sum(r["f1"] for r in first) / len(first), 4)
+            if n == "trivia":
+                t["em"] = round(sum(r["em"] for r in first) / len(first), 4)
+            s["tasks"][n] = t
+        accs = [t["acc"] for t in s["tasks"].values()]
+        s["macro_acc"] = round(sum(accs) / len(accs), 4)
+        tok = sum(t["tokens_total"] for t in s["tasks"].values())
+        s["tokens_total"] = tok
+        s["gen_wall_s"] = meta.get("gen_wall_s")
+        s["tok_per_s"] = round(tok / meta["gen_wall_s"], 1) if meta.get("gen_wall_s") else None
+        S[arm] = s
+    # paired comparison with the reference arm, item by item (sample 0)
+    if a.ref in arms:
+        ref = {(r["task"], r["id"]): r["ok"] for r in arms[a.ref] if r["sample"] == 0}
+        for arm in order[1:]:
+            for n in names:
+                d, b, c = [], 0, 0
+                for r in arms[arm]:
+                    k = (r["task"], r["id"])
+                    if r["task"] == n and r["sample"] == 0 and k in ref:
+                        d.append(float(r["ok"]) - float(ref[k]))
+                        b += r["ok"] and not ref[k]
+                        c += ref[k] and not r["ok"]
+                if d and n in S[arm]["tasks"]:
+                    S[arm]["tasks"][n]["delta_vs_ref"] = {"mean": round(sum(d) / len(d), 4),
+                                                          "ci95": [round(x, 4) for x in boot(d)], "gained": b, "lost": c}
+    (out / "summary.json").write_text(json.dumps(S, indent=1))
+    hdr = "| task | " + " | ".join(order) + " |"
+    lines = [hdr, "|---|" + "---|" * len(order)]
+    for n in names:
+        cells = []
+        for arm in order:
+            t = S[arm]["tasks"].get(n)
+            if not t:
+                cells.append("not run")
+                continue
+            c = f"{100 * t['acc']:.1f} [{100 * t['ci95'][0]:.0f}–{100 * t['ci95'][1]:.0f}]"
+            if "delta_vs_ref" in t:
+                dv = t["delta_vs_ref"]
+                c += f" Δ{100 * dv['mean']:+.1f} (+{dv['gained']}/−{dv['lost']})"
+            if t["k"] > 1:
+                c += f" pass@{t['k']} {100 * t['pass_at_k']:.0f}"
+            cells.append(c)
+        lines.append(f"| {n} (n={S[order[0]]['tasks'].get(n, {}).get('n', '?')}) | " + " | ".join(cells) + " |")
+    lines.append("| macro average | " + " | ".join(f"{100 * S[x]['macro_acc']:.1f}" for x in order) + " |")
+    lines.append("| tokens generated | " + " | ".join(f"{S[x]['tokens_total']:,}" for x in order) + " |")
+    lines.append("| generation time | " + " | ".join(f"{S[x]['gen_wall_s'] or 0:.0f} s" for x in order) + " |")
+    lines.append("| aggregate tok/s | " + " | ".join(f"{S[x]['tok_per_s'] or 0}" for x in order) + " |")
+    lines.append("| macro acc per 1M tokens | " + " | ".join(
+        f"{100 * S[x]['macro_acc'] / max(1e-9, S[x]['tokens_total'] / 1e6):.0f}" for x in order) + " |")
+    extra = []
+    for arm in order:
+        t = S[arm]["tasks"]
+        bits = []
+        if "ifeval" in t:
+            bits.append(f"IFEval loose {100 * t['ifeval']['loose_acc']:.1f}, instruction-level {100 * t['ifeval']['inst_acc']:.1f}")
+        if "zebra" in t:
+            bits.append(f"Zebra cell accuracy {100 * t['zebra']['cell_acc']:.1f}")
+        if "hotpot" in t:
+            bits.append(f"HotpotQA F1 {100 * t['hotpot']['f1']:.1f}")
+        caps = sum(v["cap_hits"] for v in t.values())
+        unp = sum(v["unparsed"] for v in t.values())
+        errs = sum(v["errors"] for v in t.values())
+        bits.append(f"cap hits {caps}, unparsed {unp}, request errors {errs}")
+        extra.append(f"- {arm}: " + "; ".join(bits))
+    txt = "\n".join(lines) + "\n\n" + "\n".join(extra)
+    (out / "SUMMARY.md").write_text(
+        "# Capability benchmark v1\n\nAccuracy % [95% bootstrap CI]; Δ = paired difference vs "
+        f"{a.ref} on the same items (+gained/−lost items).\n\n" + txt + "\n")
+    print(txt)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--url", required=True)
+    r.add_argument("--arm", required=True)
+    r.add_argument("--items", required=True)
+    r.add_argument("--tier", choices=("core", "full", "dev"), default="core")
+    r.add_argument("--tasks", default="", help="comma list (default: all)")
+    r.add_argument("--private", required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("--np", type=int, default=8, help="requests in flight (= engine agents)")
+    r.add_argument("--think", action="store_true", help="thinking on (max_tokens x --think-mult)")
+    r.add_argument("--think-mult", type=float, default=4.0)
+    r.add_argument("--samples", type=int, default=1, help="samples per item (pass@k); sample 0 is the scored one")
+    r.add_argument("--temperature", type=float, default=0.0)
+    r.add_argument("--note", default="")
+    s = sub.add_parser("summarize")
+    s.add_argument("--out", required=True)
+    s.add_argument("--ref", default="K0")
+    g = sub.add_parser("grade")
+    for p in (g,):
+        p.add_argument("--arm", required=True)
+        p.add_argument("--items", required=True)
+        p.add_argument("--tier", choices=("core", "full", "dev"), default="core")
+        p.add_argument("--tasks", default="")
+        p.add_argument("--private", required=True)
+        p.add_argument("--out", required=True)
+    a = ap.parse_args()
+    if a.cmd == "run":
+        run(a)
+    elif a.cmd == "grade":
+        names = a.tasks.split(",") if a.tasks else list(tasks.TASKS)
+        grade(a, names, Path(a.private).expanduser() / f"gen_{a.arm}.jsonl", Path(a.out))
+    else:
+        summarize(a)
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONHASHSEED", "0")
+    main()

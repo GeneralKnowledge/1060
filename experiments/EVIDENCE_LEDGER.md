@@ -122,6 +122,61 @@ Columns: **Lvl** (evidence level), **Repro** (S/D/N/X), **Needed by** (who relie
 | PR 35 MHFP-0 tests | L | cloud CPU | 6f77ab4 | 52 pass | S D | 35 |
 | PR 35 training run | – | – | – | **not run** (needs go + data download) | X | 35 |
 
+### 2d. Agent-mode scales: per-32 vs per-64 (PR 43 trade-off, merged in wave 2)
+
+Same probe, same prompts (autotune set: en, code, fr, zh), same widths, **different sessions**. Rows: exact / near-tie / genuine
+agents by the 0.1-nat line; "genuine" details give the smaller top-2 gap and the largest logit difference over shared top-16.
+
+| Setting (run) | 4 agents vs single-stream | 8 agents vs alone | 16 agents vs alone | Genuine splits: gaps, max logit diff | Run to run |
+|---|---|---|---|---|---|
+| per-32, gkdu7e base (w1-…121523Z) | – | 5 / 2 / 1 | 4 / 8 / 4 | W8 fr@59 gap 0.067, diff 0.123; W16 fr@18 ×4 gap 0.027, diff 0.129 | **varies** (2 vs 4 W8 splits, w1-…124609Z) |
+| per-32, wave 1 merged (w1-…124609Z) | 0 / 4 / 0 (w1-…055834Z) | 4 / 3 / 1 | 4 / 8 / 4 | W8 fr@18 gap 0.027, diff 0.133 | same twice |
+| **per-64, wave 2 merged (w2-…191601Z)** | 0 / 2 / 2 | 2 / 1 / 5 | 6 / 6 / 4 | W8 en@68 ×2 gap 0.041 diff 0.111; fr@59 gap 0.096 diff 0.130; zh@47 ×2 gap 0.016 diff 0.104/0.109. W16 zh@63 ×4 gap 0.030 diff 0.152 | same twice |
+
+Reading (user wording, 19:51Z): per-64 shows a measurable increase in near-boundary decision changes, with some
+genuine ranking changes, and no observed benchmark-score regression (bundle 3: GSM8K 41/50 and code 10/10 for both,
+1 flip each way). Observed genuine counts are 0 vs 2 (4 agents), 1 vs 5 (W8), 4 vs 4 (W16); the largest logit
+difference at a split is 0.133 vs 0.152, and every per-64 genuine split has a top-2 gap of 0.096 or less, mostly
+0.041 or less. These are **observed results under two operating points in different sessions, not a causal count**:
+the base engine's W8 splits vary run to run, so not every difference can be attributed to per-64.
+
+Status: **per-32 = exact compatibility reference** (`BONSAI_SV_SCALE=32 BONSAI_PF_SCALE=32`, exact vs gkdu7e,
+agents9rev). **per-64 = separate, non-exact operating point** with measured throughput benefit and documented decision
+changes; not promoted as an unconditional replacement for per-32 on this evidence. Paired follow-up: `run_scale_ab.sh`
+alternates per-32 and per-64 in one session (order 32 64 64 32, same prompts, greedy, fresh server per probe).
+
+**Paired result (scaleab-20261214T013419Z, 8977da9, laptop, rc 0).** Counts are agents exact / near-tie / genuine per round.
+
+| Setting | 4 agents vs single-stream | 8 agents vs alone | 16 agents vs alone | Splits over 2 rounds (near / genuine) | Max logit diff | Largest genuine top-2 gap |
+|---|---|---|---|---|---|---|
+| per-32 | 4 / 0 / 0 both rounds | 4 / 3 / 1 | 4 / 8 / 4 | 32 (22 / 10) | 0.133 | 0.055 |
+| per-64 | 4 / 0 / 0 both rounds | 2 / 1 / 5 | 6 / 6 / 4 | 32 (14 / 18) | 0.152 | 0.041 |
+
+Top-2 gap (smaller side) of every split: per-32 <0.01: 12, 0.01-0.025: 17, 0.025-0.05: 2, 0.05-0.1: 1, >=0.1: 0;
+per-64 <0.01: 16, 0.01-0.025: 4, 0.025-0.05: 12, 0.05-0.1: 0, >=0.1: 0. "STATE alone on another agent slot": all
+identical in all four wide runs.
+
+Paired view: 31 split positions, only 2 split under both settings. Within a setting the splits repeat in every
+round (one exception: per-32 W8 agent 6, fr token 59 in round 1 vs token 18 in round 2). So, unlike the cross-session
+table, the per-32 vs per-64 differences here are attributable to the scale setting rather than session noise:
+per-64 changes WHICH decisions flip (16 positions, 14 of them per-64 only) and raises genuine agent-splits per
+round from 5 to 9, but every changed decision under either setting has a top-2 gap below 0.1 and per-64's genuine
+ones are all 0.041 or less (recurring: zh token 63 gap 0.030 at W16, en token 68 gap 0.041 at W8; per-32's: fr
+token 18 gap 0.010 at W16). The 4-agent probe was exact for both settings in this session (the wave 2 gate had
+0 / 2 / 2 for per-64), so the 4-agent result is not stable across sessions. Status unchanged: per-32 reference,
+per-64 separate non-exact operating point.
+
+### 2e. Merge wave 3 trial gate (xbco12 5f46598 vs gkdu7e f55fdf0, w3-20261215T212212Z, laptop, FAILS=0)
+
+| Test | Lvl | Result | Repro |
+|---|---|---|---|
+| B: before/after, MUST-identical configs (plain9n0, ptq9n0, agents9x32, agents9x64, json9; plain27n0 too) | G | all identical to gkdu7e | S D |
+| B: report-only trial defaults (narrow prompt passes) | G | plain9 p0@484 p1@151, ptq9 p0@506 p1@51 p3@278, plain27 p0@338; deterministic | S D |
+| B classification, engine level, cold, same 4 prompts (w3cls-20261216T063048Z, 22d33b1) | G | 2 of 6 reproduce, both near-tie: plain9 p0 token 106, gaps 0.015 / 0.051, max logit diff 0.061; ptq9 p3 token 55, gap 0.046 (cold re-prefill at the split gives both engines the same pick, so the split comes from the generated history's layout, not from different logits at that point). plain27 4/4 exact. The other 4 appear only through serve.py with the laptop's tuned profile: unclassified | S D |
+| K: shatt_test, 64-row and variable-width tiles vs k_attn_tp | G | all bit-identical; VW W4 4.00x, W8 4.23x, W16 4.57x, 62K 5.13x per layer | S D |
+| P: 16 agents through a recycled pool (W7 private docs arms B/C/D; W1 shared doc follow + SPF twice) | G | 16/16 exact every arm; 0 zero-token takes; W1 SPF took 15, saved 101,280 tokens, TTFT 27.7 s vs 212 s follow | S D |
+| T: shatt_stress recycle/replace/midsplit, STA on (VW), 300 MiB pool | G | 16/16, 6/6, 8/8 exact; sh_invalid 0; cow 0 (CoW still untested) | S D |
+
 ## 3. Gaps and stale PR text
 
 **Out-of-date PR text** (the PR text understates the evidence):

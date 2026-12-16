@@ -16,6 +16,7 @@ import tasks
 TOOL_ROUNDS = 4
 REPAIRS = 3
 OUT_LIMIT = 1500
+NO_TOOL_TASKS = {"ifeval"}   # per-task policy: tools only where they help
 
 CONTRACT = ("You can run Python 3 (standard library, numpy, sympy). To run code, write ONE ```python block that "
             "prints what you need, then stop and wait: the next message will contain its output. Use Python for "
@@ -103,6 +104,11 @@ def solve(name, it, chat, max_tokens):
             trace.append({"role": "harness", "content": fb})
         return {"text": r["content"], "finish": r["finish"], "completion_tokens": toks, "prompt_tokens": ptoks,
                 "tool_calls": 0, "repairs": repairs, "trace": trace, "visible_pass": fb is None}
+    if name in NO_TOOL_TASKS:   # sys-dev.v2 2026-12-16: IFEval 90 -> 70 (+0/-8) with the tool contract
+        r = chat([{"role": "user", "content": prompt}], max_tokens)
+        return {"text": r["content"], "finish": r["finish"], "completion_tokens": r["completion_tokens"],
+                "prompt_tokens": r["prompt_tokens"], "tool_calls": 0, "repairs": 0,
+                "trace": [{"role": "assistant", "content": r["content"], "finish": r["finish"]}], "visible_pass": None}
     user = CONTRACT + "\n\n" + prompt + (IFEVAL_TAIL if name == "ifeval" else "")
     msgs = [{"role": "user", "content": user}]
     r = None

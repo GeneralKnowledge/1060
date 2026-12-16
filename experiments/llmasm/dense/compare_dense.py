@@ -15,6 +15,7 @@ PROMPTS = [
     {"chat": "Explain in three sentences why the sky is blue."},
 ]
 N_GEN = 64
+EOG = {1, 130073}   # MiniCPM5 eos_token_id list (config.json); llama-server masks these under ignore_eos
 
 
 def post(url, path, body):
@@ -55,7 +56,9 @@ def check(refs_f, ours_dir, url):
         ours = [int(x) for x in m.group(1).split(",")] if m else []
         ll = r["llama"][:len(ours)]
         k = next((j for j, (a, b) in enumerate(zip(ours, ll)) if a != b), None)
-        if k is None and len(ours) >= len(ll):
+        if k is not None and ours[k] in EOG:   # llama-server ran with ignore_eos (end tokens masked); we picked the end
+            exact += 1; verdict = f"identical up to the end of the reply (our token {k} = end token {ours[k]})"
+        elif k is None and len(ours) >= len(ll):
             exact += 1; verdict = f"identical over {len(ll)} tokens"
         else:
             g = r["gaps"][k] if k is not None and k < len(r["gaps"]) else None

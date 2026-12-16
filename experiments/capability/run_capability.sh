@@ -79,7 +79,7 @@ stop() {
 trap 'stop; kill $SMI 2>/dev/null' EXIT
 FAILS=0
 for arm in $ARMS; do
-  base="$arm"; sys=; think=
+  base="${arm%%.*}"; sys=; think=                                              # K0-sys.v2: ".v2" only names a rerun
   [ "${base%-sys}" != "$base" ] && { sys=--system; base="${base%-sys}"; }     # -sys: Python tool + code repair loop
   [ "${base%-think}" != "$base" ] && { think=--think; base="${base%-think}"; }
   case $base in K0) M="$MODEL" ;; K3) M="$K3" ;; *) echo "unknown arm $arm"; FAILS=$((FAILS + 1)); continue ;; esac

@@ -276,18 +276,18 @@ static int PTQ1_C34;   // BONSAI_PTQ1_C34=1: 3-4 column passes on k_ptq1c3 / c4 
 static int PTQ1_DEC, PTQ1_SMALL;   // BONSAI_PTQ1_DEC=t (telescoping decode, k_ptq1t_*), BONSAI_PTQ1_SMALL=rows (r1 below); both bit-identical, opt-in
 static u64 PTQ1_SCR;   // PTQ1_0 + MTP: logits of a 3-4 column head pass (4 x V floats), then k_amax_cols
 static int PTQ1_R8;   // BONSAI_PTQ1_R=8: k_ptq1_r8 / k_ptq1_add_r8 (64 rows per CTA) for the one-column mat-vecs
-static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
-    if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
-        int add = !strcmp(kind, "add"), arg = !strcmp(kind, "arg"), argm = !strcmp(kind, "argm");
-        if (!add && !arg && !argm && strcmp(kind, "set")) DIE("PTQ1_0 head kind %s unsupported", kind);
-        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+// one PTQ1_0 mat-vec column (the decode kernels) with explicit activation / output pointers: Tc == 1 passes, and the
+// identity guard below (multi-column passes with no per-column-identical multi-column kernel run this once per column)
+static u32 GUARD_COLS, GUARD_MATS;   // identity guard (gemvc): multi-column mat-vecs emitted as 1-column kernels per column
+static void ptq1_col1(int add, int arg, int argm, mat_t m, u64 xq, u64 xf, u64 y) {
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xq); P_u64(&p, xf); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
         u32 nbk = m.K / 128, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;   // PTQ1C2_CW: staging words per column (k_ptq1c2 / k_ptq1d)
-        if (Tc == 1 && PTQ1_VEC && m.K <= 17408) {   // 128-bit shared loads of the staged activations (k_ptq1v_*), same arithmetic
+        if (PTQ1_VEC && m.K <= 17408) {   // 128-bit shared loads of the staged activations (k_ptq1v_*), same arithmetic
             const char *k = argm ? "k_ptq1v_argm" : arg ? "k_ptq1v_argc" : add ? (PTQ1_R8 ? "k_ptq1v_add_r8" : "k_ptq1v_add") : (PTQ1_R8 ? "k_ptq1v_r8" : "k_ptq1v_r4");
             u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * 44 * nbk, &p); return;
         }
-        if (Tc == 1 && PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
+        if (PTQ1_DYN && m.K <= 17408) {   // staging sized to K (more CTAs per SM), same arithmetic as k_ptq1_r4 / _r8
             // BONSAI_PTQ1_DEC=t: telescoping decode k_ptq1t_* (no masks, bit-identical); BONSAI_PTQ1_SMALL=n: mat-vecs
             // with fewer than n rows use one row per warp (_r1: 8x the CTAs of _r8), so small ones fill the 10 SMs
             const int t = PTQ1_DEC == 1, r1 = !arg && !argm && m.rows < PTQ1_SMALL;
@@ -298,11 +298,19 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             u32 rpc = r1 ? 8 : !arg && !argm && PTQ1_R8 ? 64 : 32;
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 4 * cw, &p); return;
         }
-        if (Tc == 1) {
+        {
             const char *k = argm ? "k_ptq1_argm" : arg ? "k_ptq1_argc" : add ? (PTQ1_R8 ? "k_ptq1_add_r8" : "k_ptq1_add") : (PTQ1_R8 ? "k_ptq1_r8" : "k_ptq1_r4");
             u32 rpc = !arg && !argm && PTQ1_R8 ? 64 : 32;
             LA(k, (m.rows + rpc - 1) / rpc, 1, 256, 0, &p); return;
         }
+}
+static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, add, arg, argm
+    if (m.type == PTQ1_TYPE) {   // ptq1_kernels.cuh: 1 column = the mat-vec (8 warps x 4 rows), more = the T <= 8 GEMM
+        int add = !strcmp(kind, "add"), arg = !strcmp(kind, "arg"), argm = !strcmp(kind, "argm");
+        if (!add && !arg && !argm && strcmp(kind, "set")) DIE("PTQ1_0 head kind %s unsupported", kind);
+        params_t p = {0}; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, y); P_u32(&p, m.rows); P_u32(&p, m.K);
+        u32 nbk = m.K / 128, cw = nbk * 41 + ((nbk + 31) / 32) * 16 + 1;   // PTQ1C2_CW: staging words per column (k_ptq1c2 / k_ptq1d)
+        if (Tc == 1) { ptq1_col1(add, arg, argm, m, xqT, xfT, y); return; }
         if (Tc == 2 && m.K <= 17408) {   // decode pass with one draft: both columns from one decode of the trits (bit-identical per column)
             if (argm) DIE("PTQ1_0: 2-column MTP draft head (MTP_PICK runs it on one column)");
             if (PTQ1_VEC2) { LA(arg ? "k_ptq1vc2_arg" : add ? "k_ptq1vc2_add" : "k_ptq1vc2_set", (m.rows + 31) / 32, 1, 256, 8 * 44 * nbk, &p); return; }
@@ -316,24 +324,29 @@ static void gemvc(const char *kind, mat_t m, u64 y, u32 Tc) {   // kind: set, ad
             if (arg) { params_t q = {0}; P_u64(&q, PTQ1_SCR); P_u32(&q, m.rows); P_u64(&q, y); LA("k_amax_cols", 64, Tc, 256, 0, &q); }
             return;
         }
-        if ((Tc == 3 || Tc == 4) && PTQ1_C34 && !(PTQ1_C34 == 2 && (add || arg)) && !argm && !(arg && Tc == 4) && 4ull * Tc * cw <= 49152) {   // decode-style 3-4 columns (k_ptq1c3 / c4)
+        // decode-style 3-4 columns (k_ptq1c3 / c4): per column exact vs k_ptq1d_r8 only measured where K % 4096 == 0 (9B;
+        // stage-1 unit test 2026-12-13). On the 27B's K 5120 k_ptq1c4 differs (~30% of values, max rel 6.6e-3; likely cause: lanes
+        // add 1-2 blocks per row when K / 128 is not a multiple of 32, so the float contraction of the partial sums
+        // matters, while c2 / c3 happened to match). So: only K % 4096 == 0, opt-in with BONSAI_PTQ1_C34, and inside the identity guard below (set / add).
+        int c34_ok = (Tc == 3 || Tc == 4) && m.K % 4096 == 0 && !argm && 4ull * Tc * cw <= 49152;
+        if (c34_ok && (PTQ1_C34 ? !(PTQ1_C34 == 2 && (add || arg)) && !(arg && Tc == 4) : !arg)) {
             char k[24]; snprintf(k, sizeof k, "k_ptq1c%u_%s", Tc, arg ? "arg" : add ? "add" : "set");
             static char names[6][24]; static int nn; const char *kn = 0;   // interned (the profiler keeps the pointer)
             for (int i = 0; i < nn; i++) if (!strcmp(names[i], k)) kn = names[i];
             if (!kn) { strcpy(names[nn], k); kn = names[nn++]; }
             LA(kn, (m.rows + 31) / 32, 1, 256, 4 * Tc * cw, &p); return;
         }
-        if (argm) arg = 1;
-        if (Tc > 8 || (arg && Tc > 4)) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
-        if (arg) {   // 3-4 columns (adaptive MTP drafts on the slot ring): GEMM into a scratch, then a per-column argmax
-            if (!PTQ1_SCR || m.rows > V) DIE("PTQ1_0 %u-column arg pass: no scratch (MTP only)", Tc);
-            u64 scratch = PTQ1_SCR;
-            p.n = 0; P_u64(&p, m.qs); P_u64(&p, xqT); P_u64(&p, xfT); P_u64(&p, scratch); P_u32(&p, m.rows); P_u32(&p, m.K); P_u32(&p, Tc);
-            LA("k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p);
-            params_t q = {0}; P_u64(&q, scratch); P_u32(&q, m.rows); P_u64(&q, y);
-            LA("k_amax_cols", 64, Tc, 256, 0, &q); return;
-        }
-        P_u32(&p, Tc); LA(add ? "k_ptq1g8w4_add" : "k_ptq1g8w4_set", (m.rows + 127) / 128, 1, 256, 0, &p); return;
+        // IDENTITY GUARD (upstream llm.asm PR #241 class "different kernels in batch verify", 2026-12-13): no
+        // multi-column kernel with the 1-column arithmetic fits this shape (K % 4096 != 0 for k_ptq1ra* / c3 / c4, e.g.
+        // the 27B's K 5120 / 17408; BONSAI_PTQ1_RS=0 with c3 / c4 too big or an arg head). The GEMM k_ptq1g8w4 used here before is NOT per-column
+        // identical, so an MTP verify pass (or a 3-4 column prompt pass) could pick other tokens than 1-column decoding.
+        // Unconditionally: one 1-column kernel per column instead (column c: activations at c*K, outputs at c*rows, or
+        // State.bestc[c] / bestm[c] via the State pointer + 8c), identical to plain decoding by construction.
+        if (Tc > 4) DIE("PTQ1_0: %u-column %s pass unsupported", Tc, kind);
+        for (u32 c = 0; c < Tc; c++)
+            ptq1_col1(add, arg, argm, m, xqT + (u64)c * m.K, xfT + (u64)c * (m.K / 32) * 8, arg || argm ? y + 8ull * c : y + 4ull * c * m.rows);
+        GUARD_COLS += Tc; GUARD_MATS++;
+        return;
     }
     if (sv_coarse && Tc <= 4 && !(Tc == 4 && !strcmp(kind, "argm"))) {   // LOSSY per-64 activation scales (BONSAI_SV_SCALE=64)
         char k[40]; snprintf(k, sizeof k, "k_q2c%u_%s_c64", Tc, kind);
@@ -497,7 +510,11 @@ static void lv_build(void);   // lv_bench.h (BONSAI_LV=1 only)
 #define SCR_END 16384           // PB[0, SCR_END): scratch launches (copies)
 #define SEMR SCR_END            // PB[SEMR, SEMR+64): the semaphore release of the current pass
 typedef struct { u32 a, b; } seg_t;
-static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
+static u32 PF_NQ = 1;   // narrow prompt pass widths: multiples of this. PTQ1_0 (and any one-slot state): 4, so a model's plain
+                        // (one-slot, NCS 2) and MTP (ring / 27B one-slot NCS 4) engines cut a prompt into the SAME passes
+                        // (stage-2 run 20261214T0142Z: 9B PTQ1_0 plain vs MTP split on an odd prompt tail with "multiple of NCS")
+static int PF_NARROW;   // BONSAI_PF_NARROW (default 1 since 2026-12-13, =0 reverts; P1): prompt passes shorter than PF on the PF kernels (S_PFN[w])
+static seg_t S_PF[TMAX + 1], S_PFB, S_PFN[16], S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // BONSAI_ND_ADAPT=1 (default with MTP, not 27B one-slot; greedy passes): each pass runs 1 or 2 drafts, picked by the host from the recent draft
 // acceptance a (an EMA of "draft accepted, given the earlier drafts were", kept across requests) and the measured
 // wall time of 2- and 3-column passes (EMAs; a 2-column time also rescales the 3-column estimate, so the ratio follows
@@ -508,6 +525,35 @@ static seg_t S_PF[TMAX + 1], S_PFB, S_TRUNK, S_HEADG, S_HEADS, S_TAKE, S_TAIL;
 // Output identical by construction (the trunk verifies every draft); only the drafts tried per pass change.
 static int ND_ADAPT; static double NDA_EMA = 0.80, NDA_A = 0.125, NDA_T2 = 23.5, NDA_T3 = 32.3;
 static seg_t S_TRUNK2, S_HEADG2, S_TAILV[2][2];
+// BONSAI_ND_DEPTH0=1 (opt-in, B1 from the upstream study 2026-12-13, BeeLlama's profit controller): a third arm, depth 0 =
+// 1-column greedy passes (trunk + head + the MTP tail without the chained draft, so the MTP layer's K/V stays complete and
+// drafting can resume at once). Rates: depth 0 1 / t1, depth 1 (1 + a) / t2, depth 2 (1 + a + a^2) / t3. Hysteresis:
+// enter only after NDA_MIN acceptance samples and when depth 0 beats the best drafting arm by NDA_MARGIN; while at depth
+// 0 no drafts are verified, so every NDA_PROBE-th pass is a 2-column probe that refreshes a and t2 (its tokens count,
+// its cost is part of the measured throughput); leave when the best drafting arm is at least as fast. Output identical
+// by construction (every pass shape verifies its drafts; depth 0 has none). GEN G only.
+static int NDA_D0, NDA_MIN = 32, NDA_PROBE = 8; static double NDA_T1 = 19.0, NDA_MARGIN = 0.05;
+static int nda_in0, nda_since_probe; static u32 nda_nobs, nda_p0, nda_probes, nda_enter;
+static seg_t S_TRUNK1, S_HEADG1, S_TAIL1;
+// BONSAI_K2=1 (opt-in, K2 from the upstream study 2026-12-13, ik_llama-style prompt lookup): before a greedy adaptive pass
+// the host looks for the longest earlier occurrence (>= BONSAI_K2_MIN tokens, default 4) of the newest tokens in the
+// request's known tokens (prompt + generated) and, when it finds one, replaces the MTP drafts of the next pass with
+// the two tokens that followed it (a 3-column pass). The drafts go into State.vtok[1..2] by one 16-byte copy of
+// {d1, d2, vtok[3], nacc} (those four words are 16-byte aligned). Exact by construction: the trunk verifies every draft.
+static u32 *seq;   // (defined below with the request state)
+static int K2, K2_MIN = 4; static u32 *k2buf; static u64 k2buf_va; static seg_t S_K2;
+static u32 k2_passes, k2_acc;
+static int k2_find(u32 n, u32 *d) {   // known tokens seq[0..n]: drafts d[0..1] after the longest earlier match of the tail
+    if (n < 3) return 0;
+    u32 best = 0, bj = 0;
+    for (u32 j = n - 1; j >= 2 && n - j < 4096; j--) {   // scan back over a bounded window (cheap next to a ~20 ms pass)
+        if (seq[j] != seq[n] || seq[j - 1] != seq[n - 1] || seq[j - 2] != seq[n - 2]) continue;
+        u32 m = 3; while (m < j + 1 && m < 64 && seq[j - m] == seq[n - m]) m++;
+        if (j + 2 <= n && m > best) { best = m; bj = j; if (m >= 64) break; }
+    }
+    if (best < (u32)K2_MIN) return 0;
+    d[0] = seq[bj + 1]; d[1] = seq[bj + 2]; return (int)best;
+}
 static seg_t S_HEADC, S_HEADC2, S_TAKE2;   // GEN C: argmax head + copy of st->amax to info[64..68); k_sv_take over 2 columns   // ND_ADAPT: T = 2 trunk / head; tail [T - 2][chain step for the next pass]
 static seg_t seg_begin(void) { return (seg_t){PB.n, 0}; }
 // profile: launch-record ranges of the profiled segments, and the timestamp releases after the segments
@@ -565,9 +611,14 @@ static void build_segments(void) {
         if (PM) { p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p); }   // the pass applied any pending update
         seg_end(&S_PF[t]);
     }
-    if (PF) {   // batched prefill pass of PF prompt columns: state in place in slot `ring`, KV, then MTP KV in groups of 4
+    if (PF) for (u32 w = PF; w >= 1; w--) {   // batched prefill pass of w prompt columns (w = PF; BONSAI_PF_NARROW: also 1..PF-1):
+        // state in place in slot `ring`, KV, then MTP KV in groups of 4. The narrow passes run the same kernels with
+        // the 16-column GEMM for every width (PC.g16), so a column's result does not depend on the pass width
+        if (w < PF && (!PF_NARROW || w % PF_NQ)) continue;   // widths that keep pos mod NCS (one-slot state), see PF_NQ
+        int prof = w == PF, sv_keep = sv_n;
+        if (!prof) sv_n = -1;   // the profile covers the PF pass only
         int r0_pf = sv_n;
-        S_PFB = seg_begin();
+        seg_t sg = seg_begin();
         if (sv_n >= 0) pf_rec_n = 0;
         if (PM) {   // apply the pending draft-column update, then conv slot = pos & 3
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, sslots); P_u64(&p, (u64)NVH * 128 * 128); P_u64(&p, pendb); P_u64(&p, (u64)NVH * PM_PEND);
@@ -575,22 +626,23 @@ static void build_segments(void) {
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 0); LA("k_sv_setpend", 1, 1, 32, 0, &p);
             p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, NCS); LA("k_sv_ring_mod", 1, 1, 32, 0, &p);
         } else if (IP) { p = (params_t){0}; P_u64(&p, st_va); LA("k_sv_ring_par", 1, 1, 32, 0, &p); }   // conv slot = pos & 1
-        int nl = pf_emit_pass(&PC, PF);
+        int nl = pf_emit_pass(&PC, w);
         if (pf_rec_n >= 0) {   // the pass builder records its own launches: merge them into the profile list
             if (pf_rec_n >= PF_REC_MAX) DIE("profile: too many prefill launches");
             for (int i = 0; i < pf_rec_n && sv_n < SV_REC_MAX; i++) { sv_lb[sv_n] = pf_rec_lb[i]; sv_nm[sv_n++] = pf_rec_name[i]; }
             pf_rec_n = -1;
         }
-        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, PF); P_u32(&p, PF); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
-        else for (u32 c0 = 0; c0 < PF; c0 += TMAX) {
-            u32 tc = PF - c0 < TMAX ? PF - c0 : TMAX;
+        if (!MTP) { p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, w); P_u32(&p, w); LA("k_sv_pf_adv", 1, 1, 32, 0, &p); }
+        else for (u32 c0 = 0; c0 < w; c0 += TMAX) {
+            u32 tc = w - c0 < TMAX ? w - c0 : TMAX;
             kcopy(hpf + (u64)c0 * D * 4, hnT, (u64)tc * D * 4);
             p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, zin); P_u32(&p, tc); LA("k_sv_take", 1, 1, 32, 0, &p);   // nxt = next prompt tokens
             emit_mtp(0, tc, 1);
-            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == PF ? PF : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
+            p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, info_va); P_u32(&p, tc); P_u32(&p, c0 + tc == w ? w : 0); LA("k_sv_pf_adv", 1, 1, 32, 0, &p);
         }
-        seg_end(&S_PFB); pr_mark("prefill pass", S_PFB, r0_pf);
-        printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl);
+        seg_end(&sg);
+        if (prof) { S_PFB = sg; pr_mark("prefill pass", S_PFB, r0_pf); printf("[serve] prefill pass of %u tokens: %d trunk launches\n", PF, nl); }
+        else { S_PFN[w] = sg; sv_n = sv_keep; if (w == 1 || ((IP || PM) && w == NCS)) printf("[serve] narrow prefill passes (BONSAI_PF_NARROW): widths 1..%u on the 16-column GEMM\n", PF - 1); }
     }
     r0 = sv_n; S_TRUNK = seg_begin(); emit_trunk(T); seg_end(&S_TRUNK); pr_mark("decode trunk", S_TRUNK, r0);
     r0 = sv_n; S_HEADG = seg_begin();
@@ -625,6 +677,18 @@ static void build_segments(void) {
         S_TAKE2 = seg_begin();
         p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, hostin_va); P_u32(&p, 2); LA("k_sv_take", 1, 1, 32, 0, &p);
         seg_end(&S_TAKE2);
+        if (K2) {   // host drafts -> State.vtok[1..2] (16-byte window vtok[1..3], nacc)
+            if ((offsetof(struct State, vtok) + 4) % 16 || offsetof(struct State, nacc) != offsetof(struct State, vtok) + 16) DIE("K2: State layout changed");
+            S_K2 = seg_begin(); kcopy(k2buf_va, st_va + offsetof(struct State, vtok) + 4, 16); seg_end(&S_K2);
+        }
+        if (NDA_D0) {   // depth 0: 1-column trunk + greedy head + MTP tail (draft 1 only)
+            S_TRUNK1 = seg_begin(); emit_trunk(1); seg_end(&S_TRUNK1);
+            S_HEADG1 = seg_begin();
+            gemvch("arg", OUT, st_va, 1, TW_HEAD);
+            p = (params_t){0}; P_u64(&p, st_va); P_u32(&p, 1); LA("k_spec_amax", 1, 1, 32, 0, &p);
+            seg_end(&S_HEADG1);
+            S_TAIL1 = seg_begin(); emit_tail(1, 0); seg_end(&S_TAIL1);
+        }
         for (u32 t = 2; t <= 3; t++)
             for (int c = 0; c < 2; c++) {
                 if (t == 3 && c == 1) { S_TAILV[1][1] = S_TAIL; continue; }
@@ -763,6 +827,7 @@ static u32 parse_list(char **s, u32 *out, u32 max) {   // "a,b,c" or "-"
     *s = p; return n;
 }
 
+static int PASS_LOG;   // BONSAI_PASS_LOG=1: one "[pass]" / "[prompt]" line per pass on stdout (identity tests: which pass shape made which token)
 static int DBG = -1;   // BONSAI_SV_DEBUG=n: trace the first n passes of each GEN (State, logits argmax, candidates, picks)
 static void dbg_state(const char *tag) {
     static struct State h; PB.n = 0; gpu_read(&h, st_va, sizeof h);
@@ -840,6 +905,22 @@ static void cmd_gen(char *args) {
                 sub(S_PFB); sem_submit_wait("prefill pass");
                 if (info[0] != pb || info[2] != pb + PF || info[3] != ring) DIE("prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + PF, ring);
                 live_n = info[2]; PEND = 0;
+                if (PASS_LOG) printf("[prompt] pos %u cols %u kind pf\n", pb, PF);
+                for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
+                for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
+                continue;
+            }
+        }
+        if (PF && PF_NARROW) {   // the rest of the prompt (or up to the next checkpoint) as one narrow PF-kernel pass
+            u32 w = np - 1 - live_n; if (w >= PF) w = PF - 1;
+            for (int i = 0; i < n_ck_req; i++) if (ck_req[i] > live_n && ck_req[i] - live_n < w) w = ck_req[i] - live_n;
+            w -= w % PF_NQ;
+            if (w >= 1 && S_PFN[w].b > S_PFN[w].a) {
+                u32 pb = live_n;
+                sub(S_PFN[w]); sem_submit_wait("narrow prefill pass");
+                if (info[0] != pb || info[2] != pb + w || info[3] != ring) DIE("narrow prefill pass: pos %u -> %u ring %u, expected %u -> %u ring %u", info[0], info[2], info[3], pb, pb + w, ring);
+                live_n = info[2]; PEND = 0;
+                if (PASS_LOG) printf("[prompt] pos %u cols %u kind pfn\n", pb, w);
                 for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
                 for (int i = 0; i < n_ck_req; i++) if (ck_req[i] == live_n) ck_save(live_n, ring);
                 continue;
@@ -851,6 +932,7 @@ static void cmd_gen(char *args) {
         u32 pb = info[0], k = info[1], rb = info[3];
         if (pb != live_n || k != tp) DIE("prompt pass: pos %u k %u, expected %u %u", pb, k, live_n, tp);
         live_n = info[2]; ring = ring_after(rb, k); PEND = 0;
+        if (PASS_LOG) printf("[prompt] pos %u cols %u kind cols\n", pb, k);
         for (int c = 0; c < 4; c++) hv[c] = info[8 + c];
         ck_after_pass(pb, live_n, rb);
     }
@@ -862,13 +944,24 @@ static void cmd_gen(char *args) {
     if (ada) want2 = 0;
     for (;;) {
         if (live_n + Tp + 1 > MAXCTX) { reason = "length"; break; }
-        u32 pb = live_n, rb = ring;
+        u32 pb = live_n, rb = ring, cols_used = ((ada && mode == 'G') || mode == 'C') ? Tp : T;
         int dbg_on = DBG > 0 && passes < (u32)DBG;
         if (dbg_on) dbg_state(mode == 'G' ? "G pass, before" : "S pass, before");
         double tpass = 0;
+        int k2_on = 0;
+        if (K2 && ada && mode == 'G' && Tp >= 2 && live_n >= np && live_n + 4 <= MAXCTX) {   // prompt-lookup drafts
+            u32 d[2];
+            if (k2_find(live_n, d) && (d[0] != hv[1] || Tp < 3 || d[1] != hv[2])) {
+                k2buf[0] = d[0]; k2buf[1] = d[1]; k2buf[2] = hv[3]; k2buf[3] = info[1]; wmb();   // nacc of the last (decode) pass, unchanged
+                sub(S_K2); hv[1] = d[0]; hv[2] = d[1]; Tp = 3; k2_on = 1; k2_passes++;
+                cols_used = Tp;
+            }
+        }
         if (ada && mode == 'G') {   // GEN C adapts too, in its own branch below
             double ta = now_s();
-            sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); sem_submit_wait("decode pass");
+            if (Tp == 1) { sub(S_TRUNK1); sub(S_HEADG1); sub(S_TAIL1); }
+            else { sub(Tp == 3 ? S_TRUNK : S_TRUNK2); sub(Tp == 3 ? S_HEADG : S_HEADG2); sub(S_TAILV[Tp - 2][want2]); }
+            sem_submit_wait("decode pass");
             tpass = (now_s() - ta) * 1e3;
         } else if (mode == 'G') {
             sub(S_TRUNK); sub(S_HEADG); sub(S_TAIL); sem_submit_wait("decode pass");
@@ -908,6 +1001,7 @@ static void cmd_gen(char *args) {
             if (info[1] != (u32)decided) DIE("sampled pass accepted %u of %d decided tokens", info[1], decided);
         }
         u32 k = info[1];
+        if (PASS_LOG) printf("[pass] %u mode %c pos %u cols %u accepted %u\n", passes, mode, pb, cols_used, k);
         if (dbg_on) { printf("[dbg]   after: info pos %u k %u newpos %u ring %u amax %u,%u,%u next vtok %u,%u,%u\n", info[0], info[1], info[2], info[3],
                              info[4], info[5], info[6], info[8], info[9], info[10]); dbg_state("after"); }
         if (info[0] != pb) DIE("pass at pos %u, expected %u", info[0], pb);
@@ -916,18 +1010,30 @@ static void cmd_gen(char *args) {
         ck_after_pass(pb, live_n, rb);
         if (!t_first) t_first = now_s();
         if (pb >= np) { drafted += Tp - 1; accepted += k - 1; }
+        if (k2_on) k2_acc += k - 1;
         if (ada) {   // update the acceptance EMA from this pass's drafts (draft c is seen only if drafts < c were accepted)
-            if (pb >= np) {
+            if (pb >= np && !k2_on) {   // (prompt-lookup passes measure the lookup, not MTP: kept out of the EMAs)
                 n_t3 += Tp == 3;
-                for (u32 c = 1; c < Tp && c <= k; c++) NDA_EMA += NDA_A * ((k > c ? 1.0 : 0.0) - NDA_EMA);
+                for (u32 c = 1; c < Tp && c <= k; c++) { NDA_EMA += NDA_A * ((k > c ? 1.0 : 0.0) - NDA_EMA); nda_nobs++; }
+                nda_p0 += Tp == 1;
             }
-            if (pb >= np && tpass > 0) {   // pass time EMAs (a 2-column pass rescales the 3-column estimate too)
-                if (Tp == 2) { double n2 = NDA_T2 + 0.25 * (tpass - NDA_T2); NDA_T3 *= n2 / NDA_T2; NDA_T2 = n2; }
+            if (pb >= np && tpass > 0 && !k2_on) {   // pass time EMAs (a 2-column pass rescales the 3- and 1-column estimates too)
+                if (Tp == 2) { double n2 = NDA_T2 + 0.25 * (tpass - NDA_T2); NDA_T3 *= n2 / NDA_T2; NDA_T1 *= n2 / NDA_T2; NDA_T2 = n2; }
+                else if (Tp == 1) NDA_T1 += 0.25 * (tpass - NDA_T1);
                 else NDA_T3 += 0.25 * (tpass - NDA_T3);
             }
-            Tp = want2 ? 3 : 2;   // the tail just run drafted for this many columns
+            Tp = Tp == 1 ? 2 : want2 ? 3 : 2;   // the tail just run drafted for this many columns (the 1-column tail: one draft)
             double a = NDA_EMA, r1 = (1 + a) / NDA_T2, r2 = (1 + a + a * a) / NDA_T3;
             want2 = want2 ? r2 > 0.98 * r1 : r2 > 1.02 * r1;
+            if (NDA_D0 && mode == 'G') {   // depth-0 arm with hysteresis and probes
+                double r0 = 1.0 / NDA_T1, rb = r1 > r2 ? r1 : r2;
+                if (!nda_in0 && nda_nobs >= (u32)NDA_MIN && r0 > rb * (1 + NDA_MARGIN)) { nda_in0 = 1; nda_since_probe = 0; nda_enter++; }
+                else if (nda_in0 && rb >= r0) nda_in0 = 0;
+                if (nda_in0) {
+                    if (++nda_since_probe >= NDA_PROBE) { nda_since_probe = 0; nda_probes++; Tp = 2; want2 = 0; }   // probe: 1 draft
+                    else { Tp = 1; want2 = 0; }
+                }
+            }
         }
         // generated tokens: column c's pick is the token at position pb + c + 1
         int o = snprintf(obuf, sizeof obuf, "T"); int stop = 0; u32 c_last = 0;
@@ -949,6 +1055,8 @@ static void cmd_gen(char *args) {
     if (!t_first) t_first = t1;
     // ms to the first token (prompt passes + first decode pass), then the rest
     if (ada) printf("[serve] adaptive drafts: %u of %u passes with 2 drafts, acceptance EMA %.3f, pass ms t2 %.2f t3 %.2f\n", n_t3, passes, NDA_EMA, NDA_T2, NDA_T3);
+    if (ada && K2) printf("[serve] prompt lookup (BONSAI_K2): %u passes with lookup drafts (total), %u of their drafts accepted\n", k2_passes, k2_acc);
+    if (ada && NDA_D0) printf("[serve] depth 0: %u passes without drafts (total), %u probes, entered %u times, now %s, t1 %.2f ms, samples %u\n", nda_p0, nda_probes, nda_enter, nda_in0 ? "on" : "off", NDA_T1, nda_nobs);
     printf("DONE %u %s %u %.3f %.3f %u %u %u %u\n", ngen, reason, np - pre0, (t_first - t0) * 1e3, (t1 - t_first) * 1e3, passes, drafted, accepted, live_n);
     fflush(stdout);
 }
@@ -989,6 +1097,34 @@ static void cmd_seq(char *args) {
     for (u32 i = 0; i < nck; i++) if (ck[i] > reuse && ck[i] < n) ck_req[n_ck_req++] = ck[i];
     if (n - 1 > reuse) ck_req[n_ck_req++] = n - 1;
     printf("OK %u %s\n", reuse, how); fflush(stdout);
+}
+
+// HASH: fingerprints of what the engine holds now (identity tests, stage 1 P1 2026-12-13): the recurrent state of the
+// current slot (conv + DeltaNet, every recurrent layer), the K/V rows [0, live_n) of every attention layer, and column 0
+// of the head logits buffer (valid after a GEN S pass: the full-vocabulary logits of the last pass's first column).
+// Reply: "H n <live_n> ring <ring> state <hex> kv <hex> logits <hex>". Read-only; the next request is unaffected.
+static u64 fnv_buf(u64 h, const u8 *b, u64 n) {
+    const u64 *w = (const u64 *)b; u64 nw = n / 8;
+    for (u64 i = 0; i < nw; i++) { h ^= w[i]; h *= 0x100000001b3ull; }
+    for (u64 i = nw * 8; i < n; i++) { h ^= b[i]; h *= 0x100000001b3ull; }
+    return h;
+}
+static u64 fnv_gpu(u64 h, u64 va, u64 n) {   // n multiple of 16
+    static u8 *buf; if (!buf) buf = malloc(STG_SIZE);
+    for (u64 o = 0; o < n; o += STG_SIZE) { u64 c = n - o < STG_SIZE ? n - o : STG_SIZE; gpu_read(buf, va + o, c); h = fnv_buf(h, buf, c); }
+    return h;
+}
+static void cmd_hash(void) {
+    u32 qs = QP.used; PB.n = 0;
+    u64 hs = 0xcbf29ce484222325ull, hk = hs, hl = hs;
+    u64 cb = 3ull * CC * 4, sb = (u64)NVH * 128 * 128 * 4;
+    for (u32 r = 0; r < NREC; r++) { hs = fnv_gpu(hs, conv_slot(r, ring), cb); hs = fnv_gpu(hs, s_slot(r, ring), sb); }
+    u64 row = (u64)KV * HD * (KV16 ? 2 : 4), nb = ((u64)live_n * row + 15) & ~15ull;
+    if (nb) for (u32 i = 0; i < L - NREC; i++) { hk = fnv_gpu(hk, KC[i], nb); hk = fnv_gpu(hk, VC[i], nb); }
+    hl = fnv_gpu(hl, logits, ((u64)V * 4 + 15) & ~15ull);
+    QP.used = qs;
+    printf("H %u ring %u state %016llx kv %016llx logits %016llx\n", live_n, ring, (unsigned long long)hs, (unsigned long long)hk, (unsigned long long)hl);
+    fflush(stdout);
 }
 
 // BONSAI_LV=1: long-verify mode + LVB cost benchmark for the NCM-to-LLM bridge (opt-in, lv_bench.h)
@@ -1088,6 +1224,7 @@ int main(int argc, char **argv) {
         LV_NARROW = LV && getenv("BONSAI_LV_NARROW") && atoi(getenv("BONSAI_LV_NARROW")) == 1;
         if (LV) qc += 24u << 20;   // long-verify segments (38 prefill-sized passes)
         if (LV_NARROW) qc += 8u << 20;   // 8 narrow-tile verify passes
+        if (!(getenv("BONSAI_PF_NARROW") && !atoi(getenv("BONSAI_PF_NARROW")))) qc += 2u << 20;   // narrow prefill passes (default on): +3.6-4.3 MiB measured, fits the 8 / 12 MiB pools; 2 MiB margin (12 cost the 9B 256 auto-ctx positions)
         QP.mem = nvp_vram_mapped(qc); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = qc; QP.used = 0;
     }
     SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
@@ -1147,10 +1284,9 @@ int main(int argc, char **argv) {
     PTQ1_RS = opt_env("BONSAI_PTQ1_RS", 1);   // default since 2026-12-08 (laptop A/B mtp-20261208T210510Z: 9B MTP 80.9 -> 83.9 tok/s, exact per column); 0 = g8w4
     if (getenv("BONSAI_AGENTS") && *getenv("BONSAI_AGENTS")) {   // Q2_0 or PTQ1_0 (PTQ1_0 port 2026-12-08)
         if (getenv("BONSAI_UPSKIP_T") && atof(getenv("BONSAI_UPSKIP_T")) > 0) DIE("BONSAI_UPSKIP_T: not in agent mode");
-        // LOSSY per-64 scales in the 1-4 agent mat-vec passes (prepc / gemvc): agent-mode DEFAULT for Q2_0 by user decision
-        // 2026-12-13 (thread "Find quality-preserving non-exact speedups", bundle 3: 4 agents 1.129x, GSM8K 41/50 + code 10/10 = per 32);
-        // BONSAI_SV_SCALE=32 reverts. PTQ1_0 has no per-64 mat-vecs (would round only), so it stays per 32.
-        SV_SCALE = opt_env("BONSAI_SV_SCALE", WT == PTQ1_TYPE ? 0 : 64); if (SV_SCALE == 32) SV_SCALE = 0;
+        // LOSSY per-64 scales in the 1-4 agent mat-vec passes (prepc / gemvc): OPT-IN (BONSAI_SV_SCALE=64, Workbench "fast" profile). Was the agent-mode default for Q2_0 from
+        // 2026-12-13 (bundle 3: 4 agents 1.129x, GSM8K 41/50 + code 10/10 = per 32) to 2026-12-15 (user: daily = exact). PTQ1_0 has no per-64 mat-vecs, so it stays per 32.
+        SV_SCALE = opt_env("BONSAI_SV_SCALE", 0); if (SV_SCALE == 32) SV_SCALE = 0;   // per-32 (EXACT) default again by user decision 2026-12-15 (Workbench: daily = exact); BONSAI_SV_SCALE=64 opts in
         if (SV_SCALE && SV_SCALE != 64) DIE("BONSAI_SV_SCALE=%d: 32 or (LOSSY) 64", SV_SCALE);
         if (SV_SCALE == 64) printf("[agents] LOSSY mat-vec pass activation scale per 64 (BONSAI_SV_SCALE=64)\n");
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
@@ -1182,6 +1318,17 @@ int main(int argc, char **argv) {
         if (PM) DIE("BONSAI_ND_ADAPT=1: not on the 27B one-slot MTP path");
         ND = 2; T = 3;
         printf("[serve] adaptive drafts: 1 or 2 per pass from acceptance and measured pass times (BONSAI_ND_ADAPT=0: fixed BONSAI_ND)\n");
+        K2 = opt_env("BONSAI_K2", 0); K2_MIN = opt_env("BONSAI_K2_MIN", 4);
+        if (K2 && K2_MIN < 3) DIE("BONSAI_K2_MIN=%d: at least 3", K2_MIN);
+        if (K2) printf("[serve] prompt lookup drafts (BONSAI_K2): matches of >= %d tokens replace the MTP drafts\n", K2_MIN);
+        NDA_D0 = opt_env("BONSAI_ND_DEPTH0", 0);
+        if (NDA_D0) {
+            NDA_MIN = opt_env("BONSAI_ND_D0_MIN", 32); NDA_PROBE = opt_env("BONSAI_ND_D0_PROBE", 8);
+            if (getenv("BONSAI_ND_D0_MARGIN")) NDA_MARGIN = atof(getenv("BONSAI_ND_D0_MARGIN"));
+            if (getenv("BONSAI_ND_D0_T1")) NDA_T1 = atof(getenv("BONSAI_ND_D0_T1"));
+            if (NDA_PROBE < 2) DIE("BONSAI_ND_D0_PROBE=%d: at least 2", NDA_PROBE);
+            printf("[serve] depth 0 arm (BONSAI_ND_DEPTH0): min %d samples, margin %.2f, probe every %d passes, t1 start %.1f ms\n", NDA_MIN, NDA_MARGIN, NDA_PROBE, NDA_T1);
+        }
     }
     if ((H / KV) * (TMAXR > T ? TMAXR : T) > 16) DIE("k_attn_split handles at most 16 query heads x columns per KV head");
     OUTD = OUT;
@@ -1206,6 +1353,11 @@ int main(int argc, char **argv) {
     PF = getenv("BONSAI_PREFILL") ? (u32)atoi(getenv("BONSAI_PREFILL")) : 16;
     if (PF > 16) DIE("BONSAI_PREFILL=%u: 0 (off) or up to 16", PF);
     if (PF <= TMAXR) PF = 0;   // no gain over the 4-column prompt passes
+    // DEFAULT since 2026-12-13 (user: default after a PTQ1_0 check; laptop runs 20261213T1847Z / 1944Z / 2052Z): prompt
+    // passes shorter than PF on the PF kernels. Q2_0 prompt 0.93x, 27B 0.85x, 9B PTQ1_0 0.85x, ids identical except
+    // near-ties; checkpoint restore / cuts layout-invariant. BONSAI_PF_NARROW=0 reverts (1-4 column prompt passes).
+    PF_NARROW = PF ? opt_env("BONSAI_PF_NARROW", 1) : 0;
+    PF_NQ = WT == PTQ1_TYPE || IP || PM ? 4 : 1;
     if (IP && (PF % NCS)) DIE("BONSAI_PREFILL=%u: the one-slot state needs prefill passes of a multiple of %u tokens (conv slot = position mod %u)", PF, NCS, NCS);
     u32 TA = PF > TMAX ? PF : TMAX;   // columns of the split-attention partials
     // attention kernels: the tiled ones need 16 (decode) / 64 (prefill) query rows to be whole KV-head groups
@@ -1222,6 +1374,7 @@ int main(int argc, char **argv) {
             .out_norm = out_norm, .r4 = getenv("BONSAI_PF_R4") && PF <= 8, .wr = opt_env("BONSAI_PF_WR", 4), .prep_g = opt_env("BONSAI_PF_PREP_G", 1),
             .delta_ver = opt_env("BONSAI_PF_DELTA", 4), .pf_scale = opt_env("BONSAI_PF_SCALE", WT == PTQ1_TYPE ? 32 : 64),   /* merge wave 1 (2026-12-13): PTQ1_0 prompts per-32 by default again (exact vs gkdu7e, attribution run w1-20261213T124609Z); BONSAI_PF_SCALE=64 = PR 32 per-64 (lossy) */   /* LOSSY per-64 prompt scales: user decision 2026-12-07 (9B only; 32 reverts); PTQ1_0: 9B (D 4096) too, the 27B stays per-32 */ .pf_scale_gemm32 = opt_env("BONSAI_PF_SCALE_GEMM32", 0), .prep_ver = opt_env("BONSAI_PF_PREP", 3),   // measured defaults (PF_DELTA 4: tune run 11, bit-identical to 2, TTFT 1.04x)
             .att_ver = opt_env("BONSAI_PF_ATT", 64 % GQ ? 1 : 3), .ptq1_g = getenv("BONSAI_PF_PTQ1G") ? getenv("BONSAI_PF_PTQ1G") : WT == PTQ1_TYPE ? "k_ptq1g16w4" : NULL };   /* wave 1: full-block GEMM default (bit-identical to gkdu7e); BONSAI_PF_PTQ1G=k_ptq1h16r2w4 = PR 32 half-block (float order differs) */   // tune thread: tiled prefill attention
+        PC.g16 = PF_NARROW;   // narrow prompt passes: the 16-column GEMM at every width (unchanged at width PF = 16)
         if (PC.pf_scale && PC.pf_scale != 32)
             fprintf(stderr, "[serve] prefill activation scale per %d (lossy vs per 32; BONSAI_PF_SCALE=32 reverts), %s GEMM\n", PC.pf_scale, PC.pf_scale_gemm32 ? "per-32" : "per-64");
         for (int i = 0; i < 3; i++) { PC.sign[i] = SIGN[i]; PC.signw[i] = SIGNW[i]; }
@@ -1244,6 +1397,7 @@ int main(int argc, char **argv) {
     cand = nvp_sys(((u64)T * NB * TOPK * 8 + 4095) & ~4095ull); cand_va = (u64)(uintptr_t)cand;
     info = nvp_sys(4096); info_va = (u64)(uintptr_t)info; memset(info, 0, 4096);
     hostin = nvp_vram_mapped(4096); hostin_va = (u64)(uintptr_t)hostin; memset(hostin, 0, 64);
+    if (K2) { k2buf = nvp_vram_mapped(4096); k2buf_va = (u64)(uintptr_t)k2buf; memset(k2buf, 0, 64); }
     DBG = getenv("BONSAI_SV_DEBUG") ? atoi(getenv("BONSAI_SV_DEBUG")) : 0;
     SV_SCALE = opt_env("BONSAI_SV_SCALE", 0); UPSKIP_T = getenv("BONSAI_UPSKIP_T") ? atof(getenv("BONSAI_UPSKIP_T")) : 0.f;
     if (SV_SCALE && SV_SCALE != 32 && SV_SCALE != 64) DIE("BONSAI_SV_SCALE=%d: 32 or (LOSSY) 64", SV_SCALE);
@@ -1253,6 +1407,7 @@ int main(int argc, char **argv) {
     uskip_cnt = nvp_sys(4096); uskip_va = (u64)(uintptr_t)uskip_cnt; memset(uskip_cnt, 0, 4096);
     if (UPSKIP_T > 0.f) printf("[serve] LOSSY up-row mask: up[j] = 0 where |silu(gate[j])| < %g (BONSAI_UPSKIP_T, quality only)\n", UPSKIP_T);
     PC.upskip_t = UPSKIP_T; PC.upskip_cnt = uskip_va;
+    PASS_LOG = opt_env("BONSAI_PASS_LOG", 0);
     SV_PREP = opt_env("BONSAI_SV_PREP", 3); FUSE_DELTA = opt_env("BONSAI_FUSE_DELTA", 1); SV_ATT = opt_env("BONSAI_SV_ATT", 16 % GQ ? 1 : 2); MTP_PICK = opt_env("BONSAI_MTP_PICK", 1);
     kq_check_runtime(0, SV_ATT, PF ? PC.att_ver : 0, PF);
     if (SV_ATT == 2 && 16 % GQ) DIE("BONSAI_SV_ATT=2: tiled decode attention needs 16 %% (H / KV) == 0 (H / KV = %u)", GQ);
@@ -1346,6 +1501,7 @@ int main(int argc, char **argv) {
     write_state(1, 0, 0);
     T_BUF = now_s();
     build_segments();
+    if (GUARD_MATS) printf("[serve] identity guard: %u multi-column PTQ1_0 mat-vecs in the built passes have no per-column-identical multi-column kernel; they run as %u one-column kernels (exact vs plain decoding)\n", GUARD_MATS, GUARD_COLS);
     { double e = now_s();
       printf("[serve] startup %.1f s: open+GPU init %.1f, embedding %.1f, weights %.1f, MTP %.1f, buffers+context %.1f, pushbuffer %.1f\n",
              e - T_START, T_INIT - T_START, T_EMB ? T_EMB - T_INIT : 0, T_W - (T_EMB ? T_EMB : T_INIT), T_MTP - T_W, T_BUF - T_MTP, e - T_BUF); }
@@ -1358,6 +1514,7 @@ int main(int argc, char **argv) {
         else if (!strncmp(ln, "RESET", 5)) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("OK 0 reset\n"); fflush(stdout); }
         else if (!strncmp(ln, "QUIT", 4)) break;
         else if (!strncmp(ln, "PROF", 4)) cmd_prof();
+        else if (!strncmp(ln, "HASH", 4)) cmd_hash();
         else if (!strncmp(ln, "LVB", 3)) cmd_lvb(ln + 3);
         else if (!strncmp(ln, "USKIP", 5)) { __sync_synchronize(); printf("OK uskip %llu %llu\n", uskip_cnt[0], uskip_cnt[1]); uskip_cnt[0] = uskip_cnt[1] = 0; wmb(); fflush(stdout); }
         else if (!strncmp(ln, "LSE ", 4)) { KQ_LSE = atoi(ln + 4); printf("OK lse %d\n", KQ_LSE); fflush(stdout); }

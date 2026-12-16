@@ -152,6 +152,16 @@ def main():
             "ptq9rev": (p9, ["--model", p9]),
             "agents9rev": (m9, ["--model", m9, "--agents", "4", "--agent-ctx", "8192"]),
             "plain27rev": (m27, ["--model", m27, "--ctx", "2048"])}
+    # wave 3 (2026-12-15): per-side environments. n0 = the merged tree with PF_NARROW off (PR 45's only default change in
+    # single-stream mode); agents9x32 = per-32 on both (base forced, merged default since 2026-12-15); agents9x64 = per-64 on
+    # both (base default, merged opted in).
+    for k in ("plain9", "ptq9", "plain27"):
+        cfgs[k + "n0"] = cfgs[k]
+    cfgs["agents9x32"] = cfgs["agents9x64"] = cfgs["agents9"]
+    SIDE_ENV = {"plain9n0": ({}, {"BONSAI_PF_NARROW": "0"}), "ptq9n0": ({}, {"BONSAI_PF_NARROW": "0"}),
+                "plain27n0": ({}, {"BONSAI_PF_NARROW": "0"}),
+                "agents9x32": ({"BONSAI_SV_SCALE": "32", "BONSAI_PF_SCALE": "32"}, {}),
+                "agents9x64": ({}, {"BONSAI_SV_SCALE": "64", "BONSAI_PF_SCALE": "64"})}
     url = f"http://127.0.0.1:{a.port}"
     res, bad, failed = {}, 0, 0
     for cfg in a.configs.split(","):
@@ -160,7 +170,8 @@ def main():
             print(f"SKIP {cfg}: model file not found in {MD}", flush=True)
             continue
         cs = cases(cfg, a.gen)
-        sides = ((("base", a.merged, {"BONSAI_JSON_GREEDY": "0"}), ("merged", a.merged, {})) if cfg == "json9"
+        sides = ((("base", a.base, SIDE_ENV[cfg][0]), ("merged", a.merged, SIDE_ENV[cfg][1])) if cfg in SIDE_ENV
+                 else (("base", a.merged, {"BONSAI_JSON_GREEDY": "0"}), ("merged", a.merged, {})) if cfg == "json9"
                  else (("base", a.base, {}), ("merged", a.merged, AGENT_REVERT if cfg == "agents9rev" else PF_REVERT)) if cfg.endswith("rev")
                  else (("base", a.base, {}), ("merged", a.merged, {})))
         for side, tree, env in sides:

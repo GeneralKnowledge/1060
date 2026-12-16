@@ -1,0 +1,103 @@
+{
+ "matrix": "blk.12.ffn_down.weight",
+ "adapter": "gyr",
+ "shape": [
+  4096,
+  12288
+ ],
+ "fit_tokens": 3017,
+ "test_tokens": 3124,
+ "capture_s": 485,
+ "hessian_s": 3.4,
+ "delta_rel_size": 0.1748,
+ "intended_output_rel": 0.3435,
+ "sweep": [
+  {
+   "margin": 10.0,
+   "flips": 0.0,
+   "seconds": 58.4,
+   "output_error_left": 0.9722,
+   "kept": 0.0349,
+   "cos": 0.2855,
+   "stray": 0.1173
+  },
+  {
+   "margin": 1.0,
+   "flips": 0.01423,
+   "seconds": 56.4,
+   "output_error_left": 0.4805,
+   "kept": 0.7404,
+   "cos": 0.8776,
+   "stray": 0.4043
+  },
+  {
+   "margin": 0.5,
+   "flips": 0.02431,
+   "seconds": 57.1,
+   "output_error_left": 0.4409,
+   "kept": 0.8303,
+   "cos": 0.8979,
+   "stray": 0.407
+  },
+  {
+   "margin": 0.3,
+   "flips": 0.02999,
+   "seconds": 56.7,
+   "output_error_left": 0.4354,
+   "kept": 0.86,
+   "cos": 0.9018,
+   "stray": 0.4123
+  },
+  {
+   "margin": 0.2,
+   "flips": 0.03378,
+   "seconds": 56.2,
+   "output_error_left": 0.435,
+   "kept": 0.8761,
+   "cos": 0.9029,
+   "stray": 0.417
+  },
+  {
+   "margin": 0.1,
+   "flips": 0.03852,
+   "seconds": 55.5,
+   "output_error_left": 0.4381,
+   "kept": 0.8921,
+   "cos": 0.903,
+   "stray": 0.4246
+  },
+  {
+   "margin": 0.05,
+   "flips": 0.04142,
+   "seconds": 55.6,
+   "output_error_left": 0.4411,
+   "kept": 0.8996,
+   "cos": 0.9024,
+   "stray": 0.4295
+  },
+  {
+   "margin": 0.0,
+   "flips": 0.04473,
+   "seconds": 56.1,
+   "output_error_left": 0.4455,
+   "kept": 0.9077,
+   "cos": 0.9015,
+   "stray": 0.4359
+  }
+ ],
+ "baseline_fixed_trits_ls_scales": {
+  "output_error_left": 0.9934,
+  "kept": 0.0075,
+  "cos": 0.1756,
+  "stray": 0.042
+ },
+ "baseline_free_refit": {
+  "output_error_left": 0.83,
+  "kept": 0.2356,
+  "cos": 0.5889,
+  "stray": 0.3233,
+  "flips": 0.0071
+ },
+ "peak_rss_gb": 10.07,
+ "total_s": 972
+}

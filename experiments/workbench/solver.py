@@ -48,9 +48,13 @@ class Solver:
         self.errors = []
 
     # ------------------------------------------------------------------ one run
-    def solve(self, goal, acceptance=None, limits=None, timeout_s=None):
+    def solve(self, goal, acceptance=None, limits=None, timeout_s=None, seed_files=None):
+        """seed_files: {path: text} a person puts in the run's workspace before work starts (a spec, a test the
+        result must pass); journaled as the person's artifacts on the root task."""
         wb = self.wb
         run, root = wb.create_run(goal, acceptance=acceptance, limits=limits)
+        for p, body in (seed_files or {}).items():
+            wb.write_artifact(run, root, p, body, kind="seed", act=actor("person", "user"))
         self.run_id, self.root = run, root
         agents = [wb.register_agent(run, "worker") for _ in range(self.n_agents)]
         idle = list(agents)

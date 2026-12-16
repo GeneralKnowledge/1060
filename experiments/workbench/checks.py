@@ -30,6 +30,8 @@ try:
 except ImportError:          # pragma: no cover
     sandbox = None
 
+from journal import WorkbenchError, safe_relpath  # noqa: E402
+
 OBJECTIVE = ("assert", "test", "command")
 _sandbox_state = {}
 
@@ -52,14 +54,14 @@ def _sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def run_assert(wb, run_id, spec):
+def run_assert(ws, spec):
     m = re.fullmatch(r"artifact:(\S+) (contains (.+)|exists)", spec.strip())
     if not m:
         return False, f"unsupported assert spec: {spec!r}", {"runner": "none", "ran": spec}
     path = m.group(1)
     try:
-        body = wb.read_artifact(run_id, path)
-    except (FileNotFoundError, IsADirectoryError):
+        body = (Path(ws) / safe_relpath(path)).read_bytes()
+    except (FileNotFoundError, IsADirectoryError, WorkbenchError):
         return False, f"{path} not found", {"runner": "runtime_assert", "ran": spec}
     if m.group(2) == "exists":
         return True, f"{path} exists ({len(body)} B)", {"runner": "runtime_assert", "ran": spec,
@@ -69,7 +71,7 @@ def run_assert(wb, run_id, spec):
                                                       "artifact_sha256": hashlib.sha256(body).hexdigest()}
 
 
-def run_sandboxed(wb, run_id, spec, timeout=60):
+def run_sandboxed(ws, spec, timeout=60):
     ok, why = sandbox_ready()
     if not ok:
         return False, f"not run: sandbox unavailable ({why})", {"runner": "none", "ran": spec}
@@ -77,23 +79,29 @@ def run_sandboxed(wb, run_id, spec, timeout=60):
         args = shlex.split(spec)
     except ValueError as e:
         return False, f"bad command spec: {e}", {"runner": "none", "ran": spec}
+    src = ws
     with tempfile.TemporaryDirectory() as d:
         ws = Path(d) / "ws"
-        shutil.copytree(wb.workspace(run_id), ws)
+        shutil.copytree(src, ws)
         code, out = sandbox.run(str(ws), args, timeout=timeout)
     return code == 0, f"exit {code}: {out[-300:]}", {"runner": "sandbox", "ran": spec, "exit_code": code,
                                                      "output_sha256": _sha(out)}
 
 
 def run_objective(wb, run_id, acceptance, timeout=60):
-    """Run every objective check of a definition of done. Returns check records for an evaluation."""
+    """Run every objective check of a definition of done on the run's workspace. Returns check records."""
+    return run_objective_dir(wb.workspace(run_id), acceptance, timeout)
+
+
+def run_objective_dir(ws, acceptance, timeout=60):
+    """The same checks on any workspace folder (e.g. a staged candidate during best-of-N selection)."""
     out = []
     for c in (acceptance or {}).get("checks", []):
         if c["kind"] not in OBJECTIVE:
             continue
         if c["kind"] == "assert":
-            passed, detail, ev = run_assert(wb, run_id, c["spec"])
+            passed, detail, ev = run_assert(ws, c["spec"])
         else:
-            passed, detail, ev = run_sandboxed(wb, run_id, c["spec"], timeout)
+            passed, detail, ev = run_sandboxed(ws, c["spec"], timeout)
         out.append({"name": c["spec"], "kind": c["kind"], "passed": passed, "detail": detail, "evidence": ev})
     return out

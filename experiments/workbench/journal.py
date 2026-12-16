@@ -139,8 +139,8 @@ TRANSITIONS = {
     "attempt_started":    (("running",), None),
     "progress":           (("running",), None),
     "finding_published":  (("running", "paused"), None),
-    "artifact_created":   (("running", "paused"), None),
-    "model_call":         (("running", "paused"), None),
+    "artifact_created":   (OPEN, None),       # queued: e.g. a person seeding the root's workspace
+    "model_call":         (OPEN, None),       # e.g. a brain deciding about a failed dependency of a queued task
     "tool_call":          (("running", "paused"), None),
     "attempt_finished":   (("running",), None),
     "evaluation":         (("running",), None),
@@ -612,7 +612,7 @@ class Workbench:
 
         def fn(con):   # the write lock also serialises file writes to one path
             t = self._task(con, task_id)
-            if t["state"] not in ("running", "paused"):
+            if t["state"] not in ("running", "paused") and act[0] != "person":
                 raise IllegalTransition(f"task {task_id} is {t['state']}")
             dest = self.workspace(run_id) / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -981,7 +981,10 @@ class Workbench:
                                                          limit=50)]
         query = " ".join([t["title"], (t["acceptance"] or {}).get("criteria", "")])
         prior = [x for x in self.library(query, limit=12) if x["run_id"] != t["run_id"] and x["score"] >= 0.5][:3]
-        return {"goal": run["goal"], "lineage": list(reversed(chain)), "title": t["title"], "brief": t["brief"],
+        return {"task_id": task_id, "run_id": t["run_id"], "depth": t["depth"], "role": t["role"],
+                "size": t["size"], "max_depth": run["limits"]["max_depth"],
+                "attempts_left": run["limits"]["max_attempts"] - t["attempts"],
+                "goal": run["goal"], "lineage": list(reversed(chain)), "title": t["title"], "brief": t["brief"],
                 "prior_solutions": prior, "working_scale": self.working_scale(),
                 "budget": self.budget(t["run_id"], task_id),
                 "acceptance": t["acceptance"], "dependencies": produced(t["deps"]),

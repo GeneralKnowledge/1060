@@ -171,7 +171,8 @@ per-64 separate non-exact operating point.
 | Test | Lvl | Result | Repro |
 |---|---|---|---|
 | B: before/after, MUST-identical configs (plain9n0, ptq9n0, agents9x32, agents9x64, json9; plain27n0 too) | G | all identical to gkdu7e | S D |
-| B: report-only trial defaults (narrow prompt passes) | G | plain9 p0@484 p1@151, ptq9 p0@506 p1@51 p3@278, plain27 p0@338; deterministic; classification run `run_w3_classify.sh` queued | S D |
+| B: report-only trial defaults (narrow prompt passes) | G | plain9 p0@484 p1@151, ptq9 p0@506 p1@51 p3@278, plain27 p0@338; deterministic | S D |
+| B classification, engine level, cold, same 4 prompts (w3cls-20261216T063048Z, 22d33b1) | G | 2 of 6 reproduce, both near-tie: plain9 p0 token 106, gaps 0.015 / 0.051, max logit diff 0.061; ptq9 p3 token 55, gap 0.046 (cold re-prefill at the split gives both engines the same pick, so the split comes from the generated history's layout, not from different logits at that point). plain27 4/4 exact. The other 4 appear only through serve.py with the laptop's tuned profile: unclassified | S D |
 | K: shatt_test, 64-row and variable-width tiles vs k_attn_tp | G | all bit-identical; VW W4 4.00x, W8 4.23x, W16 4.57x, 62K 5.13x per layer | S D |
 | P: 16 agents through a recycled pool (W7 private docs arms B/C/D; W1 shared doc follow + SPF twice) | G | 16/16 exact every arm; 0 zero-token takes; W1 SPF took 15, saved 101,280 tokens, TTFT 27.7 s vs 212 s follow | S D |
 | T: shatt_stress recycle/replace/midsplit, STA on (VW), 300 MiB pool | G | 16/16, 6/6, 8/8 exact; sh_invalid 0; cow 0 (CoW still untested) | S D |

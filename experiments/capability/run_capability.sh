@@ -7,6 +7,9 @@
 #   experiments/capability/run_capability.sh                     # core tier, arms K0 K3 K0-think
 #   ARMS="K0 K0-think" TIER=core experiments/capability/run_capability.sh
 #   LIMIT_TASKS=gsm8k,math500 ARMS=K0 ...                        # a subset of tasks
+#   SAMPLES=8 TEMPERATURE=0.7 TIER=dev PER_TASK=40 LIMIT_TASKS=gsm8k,mbppplus,zebra ARMS=K0   # Track 1: k
+#                                                                  # samples per item, then selection.py (first /
+#                                                                  # majority / verifier / oracle)
 #   RUN=<run> ONLY_TRUNCATED=1 BUDGET_MULT=4 ...                   # rerun only replies that hit max_tokens, with a
 #                                                                  # bigger budget (greedy: same prefix, continued)
 #
@@ -76,7 +79,7 @@ stop() {
 trap 'stop; kill $SMI 2>/dev/null' EXIT
 FAILS=0
 for arm in $ARMS; do
-  base="$arm"; sys=; think=
+  base="${arm%%.*}"; sys=; think=                                              # K0-sys.v2: ".v2" only names a rerun
   [ "${base%-sys}" != "$base" ] && { sys=--system; base="${base%-sys}"; }     # -sys: Python tool + code repair loop
   [ "${base%-think}" != "$base" ] && { think=--think; base="${base%-think}"; }
   case $base in K0) M="$MODEL" ;; K3) M="$K3" ;; *) echo "unknown arm $arm"; FAILS=$((FAILS + 1)); continue ;; esac
@@ -88,7 +91,7 @@ for arm in $ARMS; do
   for i in $(seq 1 600); do curl -sf "$URL/health" >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
   [ -z "$ok" ] && { echo "arm $arm: server did not start"; tail -20 "$log"; FAILS=$((FAILS + 1)); stop; continue; }
   "$PY" "$HERE/eval_capability.py" run --url "$URL" --arm "$arm" --items "$CACHE/items" --tier "$TIER" \
-    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys \
+    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --samples "${SAMPLES:-1}" --temperature "${TEMPERATURE:-0}" --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys \
     ${ONLY_TRUNCATED:+--only-truncated} --budget-mult "${BUDGET_MULT:-1}" --max-cap "${MAX_CAP:-$([ -n "${ONLY_TRUNCATED:-}" ] && echo $((ctx - 2304)) || echo 0)}" \
     --note "serve.py --agents $AGENTS --agent-ctx $ctx" || FAILS=$((FAILS + 1))
   grep -E "Traceback|DIE|admission" "$log" | tail -3
@@ -97,5 +100,11 @@ done
 echo; echo "==================== PASTE BACK FROM HERE ===================="
 echo "run: $OUT (replies: $PRIV)  max GPU temp: $(cut -d, -f5 "$OUT/gpu.csv" 2>/dev/null | sort -n | tail -1)"
 "$PY" "$HERE/eval_capability.py" summarize --out "$OUT" --ref "$(echo $ARMS | cut -d' ' -f1)" >/dev/null && cat "$OUT/SUMMARY.md"
+if [ "${SAMPLES:-1}" -gt 1 ]; then
+  for arm in $ARMS; do
+    echo; echo "## selection, arm $arm (k=$SAMPLES, T=${TEMPERATURE:-0})"
+    "$PY" "$HERE/selection.py" --items "$CACHE/items" --private "$PRIV" --arm "$arm" --tier "$TIER" --out "$OUT" || FAILS=$((FAILS + 1))
+  done
+fi
 echo "wrong answers kept for the failure profile: $(cat "$PRIV"/failures_*.jsonl 2>/dev/null | wc -l) (in $PRIV/failures_<arm>.jsonl)"
 echo "RESULT: $([ $FAILS = 0 ] && echo PASS || echo "FAIL ($FAILS)") (out $OUT)"

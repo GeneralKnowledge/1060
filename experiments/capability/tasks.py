@@ -217,7 +217,9 @@ def _user_threads():
 def _limits_for(nproc):
     def f():
         import resource
-        resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+        # 4 GiB address space: one MBPP+ reference test (item 255) peaks at 2.2 GB resident, and NumPy/OpenBLAS
+        # reserve address space per thread (10 gold solutions hit MemoryError at 2 GiB on the 12-thread laptop)
+        resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
         resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
         resource.setrlimit(resource.RLIMIT_NPROC, (nproc, nproc))
         resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
@@ -239,7 +241,9 @@ def exec_python(code, timeout=30, python=None):
                    "--ro-bind", sys.prefix, sys.prefix, "--bind", d, d, "--proc", "/proc", "--dev", "/dev",
                    "--unshare-all", "--die-with-parent", "--chdir", d, *cmd]
         try:
-            p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+            env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+                   "MKL_NUM_THREADS": "1"}
+            p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env,
                                preexec_fn=_limits_for(_user_threads() + 64))
         except subprocess.TimeoutExpired:
             return None, "", f"timed out after {timeout} s"

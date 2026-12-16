@@ -16,6 +16,7 @@ import tasks
 TOOL_ROUNDS = 4
 REPAIRS = 3
 OUT_LIMIT = 1500
+NO_TOOL_TASKS = {"ifeval"}   # per-task policy: tools only where they help
 
 CONTRACT = ("You can run Python 3 (standard library, numpy, sympy). To run code, write ONE ```python block that "
             "prints what you need, then stop and wait: the next message will contain its output. Use Python for "
@@ -30,7 +31,8 @@ PY_BLOCK = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S)
 
 
 def is_final(name, text):
-    """True when the reply already holds the answer in the task's required form."""
+    """True when the reply holds the answer in the task's required form OUTSIDE any code block."""
+    text = PY_BLOCK.sub("", text)
     if name == "gsm8k":
         return tasks.numeric_answer(text) is not None
     if name == "math500":
@@ -102,6 +104,11 @@ def solve(name, it, chat, max_tokens):
             trace.append({"role": "harness", "content": fb})
         return {"text": r["content"], "finish": r["finish"], "completion_tokens": toks, "prompt_tokens": ptoks,
                 "tool_calls": 0, "repairs": repairs, "trace": trace, "visible_pass": fb is None}
+    if name in NO_TOOL_TASKS:   # sys-dev.v2 2026-12-16: IFEval 90 -> 70 (+0/-8) with the tool contract
+        r = chat([{"role": "user", "content": prompt}], max_tokens)
+        return {"text": r["content"], "finish": r["finish"], "completion_tokens": r["completion_tokens"],
+                "prompt_tokens": r["prompt_tokens"], "tool_calls": 0, "repairs": 0,
+                "trace": [{"role": "assistant", "content": r["content"], "finish": r["finish"]}], "visible_pass": None}
     user = CONTRACT + "\n\n" + prompt + (IFEVAL_TAIL if name == "ifeval" else "")
     msgs = [{"role": "user", "content": user}]
     r = None
@@ -112,7 +119,9 @@ def solve(name, it, chat, max_tokens):
         text = r["content"]
         trace.append({"role": "assistant", "content": text, "finish": r["finish"]})
         code = PY_BLOCK.findall(text)
-        if is_final(name, text) or not code or r["finish"] == "length":
+        # A reply that writes code AND states an answer has guessed the code's output (sys-dev 2026-12-16: GSM8K
+        # 92.5 -> 45.0, all failures with no tool run). Run the code and let the model answer from the real output.
+        if not code or r["finish"] == "length":
             break
         if rnd == TOOL_ROUNDS:
             break

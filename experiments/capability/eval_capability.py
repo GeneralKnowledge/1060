@@ -139,6 +139,7 @@ def run(a):
     meta.update(arm=a.arm, tier=a.tier, think=a.think, samples=a.samples, temperature=a.temperature, np=a.np,
                 tasks=names, grader=tasks.GRADER_VERSION, gen_wall_s=round(meta["gen_wall_s"] + wall, 1),
                 note=a.note)
+    meta.setdefault("windows", []).append([round(t0, 1), round(t0 + wall, 1)])   # epoch s, for GPU energy from gpu.csv
     meta_f.write_text(json.dumps(meta, indent=1))
     grade(a, names, gen_f, out)
 
@@ -227,6 +228,31 @@ def boot(xs, reps=2000, seed=0):
     return ms[int(0.025 * reps)], ms[int(0.975 * reps) - 1]
 
 
+def gpu_energy_wh(csv_path, windows):
+    """Integrate nvidia-smi power.draw samples (gpu.csv, ~5 s apart) over the arm's generation windows."""
+    if not windows or not csv_path.exists():
+        return None
+    from datetime import datetime, timezone
+    pts = []
+    for line in open(csv_path):
+        f = [x.strip() for x in line.split(",")]
+        try:
+            ts = datetime.strptime(f[0], "%Y/%m/%d %H:%M:%S.%f").astimezone(timezone.utc).timestamp()
+            pts.append((ts, float(f[3].split()[0])))
+        except (ValueError, IndexError):
+            continue
+    pts.sort()
+    j = 0.0
+    for (t1, w1), (t2, w2) in zip(pts, pts[1:]):
+        if t2 - t1 > 60:
+            continue
+        for a0, a1 in windows:
+            lo, hi = max(t1, a0), min(t2, a1)
+            if hi > lo:
+                j += (w1 + w2) / 2 * (hi - lo)
+    return round(j / 3600, 2) if j else None
+
+
 def summarize(a):
     out = Path(a.out)
     arms = {}
@@ -273,6 +299,10 @@ def summarize(a):
         s["tokens_total"] = tok
         s["gen_wall_s"] = meta.get("gen_wall_s")
         s["tok_per_s"] = round(tok / meta["gen_wall_s"], 1) if meta.get("gen_wall_s") else None
+        s["gpu_wh"] = gpu_energy_wh(out / "gpu.csv", meta.get("windows"))
+        s["acc_per_mtok"] = round(100 * s["macro_acc"] / max(1e-9, tok / 1e6), 1)
+        s["acc_per_hour"] = round(100 * s["macro_acc"] / (meta["gen_wall_s"] / 3600), 1) if meta.get("gen_wall_s") else None
+        s["acc_per_wh"] = round(100 * s["macro_acc"] / s["gpu_wh"], 2) if s["gpu_wh"] else None
         S[arm] = s
     # paired comparison with the reference arm, item by item (sample 0)
     if a.ref in arms:
@@ -311,8 +341,12 @@ def summarize(a):
     lines.append("| tokens generated | " + " | ".join(f"{S[x]['tokens_total']:,}" for x in order) + " |")
     lines.append("| generation time | " + " | ".join(f"{S[x]['gen_wall_s'] or 0:.0f} s" for x in order) + " |")
     lines.append("| aggregate tok/s | " + " | ".join(f"{S[x]['tok_per_s'] or 0}" for x in order) + " |")
-    lines.append("| macro acc per 1M tokens | " + " | ".join(
-        f"{100 * S[x]['macro_acc'] / max(1e-9, S[x]['tokens_total'] / 1e6):.0f}" for x in order) + " |")
+    lines.append("| GPU energy (generation) | " + " | ".join(
+        f"{S[x]['gpu_wh']} Wh" if S[x]['gpu_wh'] else "not logged" for x in order) + " |")
+    lines.append("| macro acc per 1M tokens | " + " | ".join(f"{S[x]['acc_per_mtok']:.0f}" for x in order) + " |")
+    lines.append("| macro acc per generation hour | " + " | ".join(f"{S[x]['acc_per_hour'] or 0:.0f}" for x in order) + " |")
+    lines.append("| macro acc per GPU Wh | " + " | ".join(
+        f"{S[x]['acc_per_wh']:.2f}" if S[x]['acc_per_wh'] else "n/a" for x in order) + " |")
     extra = []
     for arm in order:
         t = S[arm]["tasks"]

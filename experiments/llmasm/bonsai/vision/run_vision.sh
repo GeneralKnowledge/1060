@@ -62,6 +62,9 @@ TIMEV=""; [ -x /usr/bin/time ] && TIMEV="/usr/bin/time -v"
 grep -E "Maximum resident|Elapsed" "$OUT/encoder.err"; rm -f "$OUT"/enc_*.f32
 [ "$(grep -c '^OK' "$OUT/encoder.out")" = 4 ] && stage encoder PASS || stage encoder FAIL "$(grep -m1 ERR "$OUT/encoder.out")"
 
+echo; echo "== build bonsai_serve"
+gcc -O2 -Wall -Wno-unused-function -o "$B/bonsai_serve" "$B/bonsai_serve.c" -lm -lpthread || { stage build FAIL "bonsai_serve build"; finish; }
+stage build PASS
 . "$B/gpu_wait.sh"; gpu_wait
 SERVE=(python3 "$B/serve.py" --model "$MODEL" --mtp "$MTP" --ctx "$CTX" --port "$PORT" --profile off)
 echo; echo "== 3. text-only identity: serve.py without vs with image input (ctx $CTX)"

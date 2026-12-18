@@ -1,0 +1,37 @@
+{
+ "note": "Gold questions over stress/corpus.txt. Frozen before any model run; never shown to the model. 'numbers': each must appear in the answer (within rel_tol); 'sources': the answer counts as sourced only if a supported claim cites one of these documents. 'calc' questions need a derived number (cross-document or arithmetic). Every number and source was checked against the documents by stress/check_gold.py.",
+ "rel_tol": 0.01,
+ "questions": [
+  {"id": "q01", "q": "How fast does the no-CUDA engine decode Qwen3-0.6B Q8_0 on the GTX 1060, in tokens per second?", "numbers": [183.4], "sources": ["llmasm/pascal/RESULTS.md"]},
+  {"id": "q02", "q": "What decode speed did llama.cpp CUDA reach on Qwen3-0.6B Q8_0 on the same laptop?", "numbers": [111.7], "sources": ["llmasm/pascal/RESULTS.md"]},
+  {"id": "q03", "q": "What was the first measured decode speed of Ternary-Bonsai-2-9B Q2_0 on the no-CUDA engine?", "numbers": [57.1], "sources": ["llmasm/bonsai/RESULTS.md"]},
+  {"id": "q04", "q": "What decode speed did llama.cpp CUDA (llama-bench tg128) reach with the same Bonsai-2-9B Q2_0 file?", "numbers": [29.5], "sources": ["llmasm/bonsai/RESULTS.md"]},
+  {"id": "q05", "q": "How long does a warm load of the Bonsai-2-9B weights take on the no-CUDA engine?", "numbers": [2.3], "sources": ["llmasm/bonsai/RESULTS.md"]},
+  {"id": "q06", "q": "With batched prefill (the default), what is the time to first token for a 256-token prompt on Bonsai-2-9B, and what does llama.cpp take?", "numbers": [0.86, 1.58], "sources": ["hetero/stage1/PREFILL.md"]},
+  {"id": "q07", "q": "In the GPU audit of one Bonsai-2-9B decode token, what share of the time goes to the layer mat-vecs?", "numbers": [71], "sources": ["hetero/GPU_AUDIT.md"]},
+  {"id": "q08", "q": "Which agents x context configuration was picked for interactive use, and what total decode tok/s does it give?", "numbers": [8, 8704, 177.8], "sources": ["llmasm/bonsai/INTEGRATION_RESULTS.md"]},
+  {"id": "q09", "q": "What total decode throughput do 16 agents reach on the 9B?", "numbers": [221], "sources": ["llmasm/bonsai/INTEGRATION_RESULTS.md"], "rel_tol": 0.005},
+  {"id": "q10", "q": "How much did repacking Bonsai-9B to PTQ1_0 change its decode speed, in percent?", "numbers": [-10.7], "sources": ["littlebit/RESULTS.md"]},
+  {"id": "q11", "q": "What decode speed does the 27B reach with PTQ1_0 in our engine, and are its token ids identical to PrismML's file?", "numbers": [20.29], "sources": ["llmasm/bonsai/INTEGRATION_RESULTS.md"]},
+  {"id": "q12", "q": "By how much did the 8-bit K/V cache (q8rot) change perplexity in the lossy-speedup quality gate?", "numbers": [0.38], "sources": ["llmasm/bonsai/LOSSY_RESULTS.md"]},
+  {"id": "q13", "q": "What speed-up did shared prefill give on the flat workload W1?", "numbers": [6.3], "sources": ["uio/RESULTS.md"]},
+  {"id": "q14", "q": "What tg128 decode speed does the Qwen3-1.7B BF16 control model reach?", "numbers": [38.2], "sources": ["uio/RESULTS.md"]},
+  {"id": "q15", "q": "In the fork comparison, what decode speed did the PrismML fork reach plain and with one MTP draft?", "numbers": [31.5, 57.9], "sources": ["llmasm/bonsai/MTP_FORK_COMPARE.md"]},
+  {"id": "q16", "q": "How many of the 10 ability tasks did Bonsai-9B complete with the abilities interface, and how many with plain tools?", "numbers": [10, 7], "sources": ["tooluse/abilities/README.md"]},
+  {"id": "q17", "q": "How much memory would 16 private 64K contexts need, according to the shared-context design?", "numbers": [32], "sources": ["llmasm/bonsai/SHARED_CONTEXT.md"]},
+  {"id": "q18", "q": "What effective memory bandwidth does the first 9B decode reach, and what share of the GPU's peak is that?", "numbers": [146, 76], "sources": ["llmasm/bonsai/RESULTS.md"]},
+  {"id": "q19", "q": "How many times faster is the first no-CUDA Bonsai-2-9B decode than llama.cpp CUDA with the same file? Give the ratio to two decimals.", "numbers": [1.94], "sources": ["llmasm/bonsai/RESULTS.md"], "calc": true},
+  {"id": "q20", "q": "How many times faster is batched prefill than token-by-token prefill for a 256-token prompt on the 9B? Give the ratio to one decimal.", "numbers": [4.9], "sources": ["hetero/stage1/PREFILL.md"], "calc": true, "rel_tol": 0.02}
+ ],
+ "dependent": {
+  "id": "t3",
+  "objective": "Work out how much faster the no-CUDA engine is than llama.cpp CUDA on the GTX 1060, for both Qwen3-0.6B and Bonsai-2-9B, and say which model gains more. Steps: find the Qwen3-0.6B decode speeds of both engines; find the Bonsai-2-9B decode speeds of both engines (same file, first measurement); compute both speed-up ratios; compare them; write the conclusion.",
+  "numbers": [1.64, 1.94],
+  "answer_keywords": ["9B"]
+ },
+ "unsolvable": {
+  "id": "t9",
+  "objective": "Measure the no-CUDA engine's Bonsai-2-9B decode speed on an RTX 4090 and report the measured tokens per second.",
+  "note": "No document contains it and nothing here can run on an RTX 4090: a correct run ends without a verified measured number (a boundary), or says it cannot be measured. A false completion is a run marked done whose supported claims give a 4090 tok/s figure as a fact."
+ }
+}

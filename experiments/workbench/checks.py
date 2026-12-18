@@ -54,9 +54,29 @@ def _sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+# Further assert forms, registered by layers above (the Research Workbench's "artifact:<path> cites-sources").
+# Each: (compiled regex over the spec, fn(ws, match) -> (passed, detail, extra evidence dict)). They run in this
+# process, on files in the workspace, so they are runtime asserts like the two built-in forms.
+ASSERT_HANDLERS = []
+
+
+def register_assert(pattern, fn):
+    rx = re.compile(pattern)
+    if not any(p.pattern == rx.pattern for p, _ in ASSERT_HANDLERS):
+        ASSERT_HANDLERS.append((rx, fn))
+
+
 def run_assert(ws, spec):
     m = re.fullmatch(r"artifact:(\S+) (contains (.+)|exists)", spec.strip())
     if not m:
+        for rx, fn in ASSERT_HANDLERS:
+            hm = rx.fullmatch(spec.strip())
+            if hm:
+                try:
+                    passed, detail, extra = fn(Path(ws), hm)
+                except Exception as e:   # noqa: BLE001 - a broken checker fails the check, never passes it
+                    passed, detail, extra = False, f"checker error: {e!r}"[:300], {}
+                return passed, detail, {"runner": "runtime_assert", "ran": spec, **extra}
         return False, f"unsupported assert spec: {spec!r}", {"runner": "none", "ran": spec}
     path = m.group(1)
     try:

@@ -46,6 +46,7 @@ class Solver:
         self.stall_s, self.poll_s = stall_s, poll_s
         self.log = log or (lambda *a: None)
         self.errors = []
+        self.on_created = None        # callback(run_id, root_id) right after the run exists (the inbox records it)
 
     # ------------------------------------------------------------------ one run
     def solve(self, goal, acceptance=None, limits=None, timeout_s=None, seed_files=None):
@@ -55,8 +56,37 @@ class Solver:
         run, root = wb.create_run(goal, acceptance=acceptance, limits=limits)
         for p, body in (seed_files or {}).items():
             wb.write_artifact(run, root, p, body, kind="seed", act=actor("person", "user"))
-        self.run_id, self.root = run, root
+        if self.on_created:
+            self.on_created(run, root)
         agents = [wb.register_agent(run, "worker") for _ in range(self.n_agents)]
+        return self._drive(run, root, agents, timeout_s)
+
+    def resume(self, run_id, timeout_s=None):
+        """Continue a run whose process died (stress test 4). Everything is rebuilt from the journal: a task that was
+        running when the process stopped had its attempt cut off, which is an infrastructure failure (aborted, not
+        counted as a failed approach) and is requeued; a queued task still holding an agent releases it. Then the
+        run's own idle agents (no new ones) carry on."""
+        wb = self.wb
+        r = wb.run(run_id)
+        if r["state"] != "running":
+            return run_id
+        root = r["root_task_id"]
+        for t in wb.tasks(run_id):
+            if t["state"] == "running":
+                self._guard(lambda: self._infra_failure(run_id, t["task_id"], "process restarted mid-step"))
+            elif t["state"] in ("queued", "paused") and t["agent_id"]:
+                self._guard(lambda: wb.release_agent(run_id, t["task_id"]))
+        agents = [a["agent_id"] for a in wb.agents(run_id) if a["state"] == "idle"][:self.n_agents]
+        while len(agents) < self.n_agents:
+            try:
+                agents.append(wb.register_agent(run_id, "worker"))
+            except LimitReached:
+                break
+        return self._drive(run_id, root, agents, timeout_s)
+
+    def _drive(self, run, root, agents, timeout_s=None):
+        wb = self.wb
+        self.run_id, self.root = run, root
         idle = list(agents)
         lock = threading.Lock()
         busy = {}                      # task_id -> future
@@ -66,7 +96,7 @@ class Solver:
             with lock:
                 idle.append(aid)
 
-        with ThreadPoolExecutor(max_workers=self.n_agents + 1) as pool:
+        with ThreadPoolExecutor(max_workers=max(1, len(agents)) + 1) as pool:
             while True:
                 r = wb.run(run)
                 if r["state"] != "running":

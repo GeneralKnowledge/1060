@@ -26,7 +26,12 @@ import numpy as np
 from ..agents.neat_agent import NeatAgent, load_neat_config
 from ..environments.mario import EnvConfig, make_env
 from ..evaluation.episode import run_episode
+import gzip
+import json
+
+from ..environments.observations import ObservationEncoder
 from ..storage.experiments import RunDir, file_sha256, write_json
+from .budget import Budget, StopTraining
 
 
 def episode_seed(run_seed: int, generation: int, genome_key: int, state: str, episode: int) -> int:
@@ -67,8 +72,9 @@ def evaluate_genome(genome, generation: int) -> dict:
                 episodes.append({"state": state, "seed": seed, "fitness": float("nan"),
                                  "error": f"environment: {exc!r}", "components": {}, "behaviour": {}})
                 continue
-            r = run_episode(agent, env, spec["fitness"]["name"], spec["fitness"].get("params"), seed=seed)
-            episodes.append(r.to_dict())
+            r = run_episode(agent, env, spec["fitness"]["name"], spec["fitness"].get("params"), seed=seed,
+                            keep_actions=True)
+            episodes.append(r.to_dict(with_trace=True))
     errors = [e["error"] for e in episodes if e.get("error")]
     if errors:
         fitness = float(t["failure_fitness"])
@@ -147,15 +153,58 @@ class PopulationEvaluator:
         self.seconds = time.perf_counter() - t0
 
 
+def behaviour_diversity(details: dict) -> float | None:
+    """Mean pairwise L1 distance between genomes' behaviour descriptors
+    (button rates and progress / 1000), averaged over their episodes."""
+    keys = ("jump_rate", "spin_rate", "run_rate", "right_rate", "left_rate", "idle_rate")
+    vecs = []
+    for d in details.values():
+        bs = [e.get("behaviour") for e in d["episodes"] if e.get("behaviour")]
+        if bs:
+            vecs.append([np.mean([b[k] for b in bs]) for k in keys] + [np.mean([b["progress"] for b in bs]) / 1000.0])
+    if len(vecs) < 2:
+        return None
+    v = np.array(vecs)
+    dist = np.abs(v[:, None, :] - v[None, :, :]).sum(axis=2)
+    n = len(v)
+    return float(dist.sum() / (n * (n - 1)))
+
+
 class LabReporter(neat.reporting.BaseReporter):
-    def __init__(self, run: RunDir, evaluator: PopulationEvaluator, quiet: bool = False):
+    """Writes everything a generation produced: metrics, every episode with
+    its button trace (episodes/gen-NNNNN.jsonl.gz), lineage, champions."""
+
+    def __init__(self, run: RunDir, evaluator: PopulationEvaluator, budget: Budget | None = None,
+                 reproduction=None, quiet: bool = False):
         self.run = run
         self.evaluator = evaluator
+        self.budget = budget
+        self.reproduction = reproduction
         self.quiet = quiet
         self.best_ever = -math.inf
+        (run.path / "episodes").mkdir(exist_ok=True)
 
     def start_generation(self, generation):
         self.evaluator.generation = generation
+        if self.budget is not None:
+            self.budget.before_generation()
+
+    def _write_episodes(self, generation, population, species):
+        ev = self.evaluator
+        ancestors = getattr(self.reproduction, "ancestors", {}) or {}
+        path = self.run.path / "episodes" / f"gen-{generation:05d}.jsonl.gz"
+        with gzip.open(path, "wt") as fh:
+            for key, d in sorted(ev.details.items()):
+                parents = list(ancestors.get(key, ()))
+                try:
+                    sid = species.get_species_id(key)
+                except Exception:  # noqa: BLE001
+                    sid = None
+                fh.write(json.dumps({"generation": generation, "key": key, "fitness": population[key].fitness,
+                                     "parents": parents, "species": sid, "errors": d["errors"],
+                                     "episodes": d["episodes"]}, default=str) + "\n")
+                self.run.append("lineage.jsonl", {"key": key, "generation": generation, "parents": parents,
+                                                  "species": sid, "fitness": population[key].fitness})
 
     def post_evaluate(self, config, population, species, best_genome):
         ev = self.evaluator
@@ -184,8 +233,12 @@ class LabReporter(neat.reporting.BaseReporter):
             "frames": frames,
             "eval_seconds": round(ev.seconds, 3),
             "frames_per_second": round(frames / ev.seconds, 1) if ev.seconds else None,
+            "behaviour_diversity": behaviour_diversity(ev.details),
+            "stop_reasons": _count(e.get("stop_reason") for d in ev.details.values() for e in d["episodes"]),
+            "cpu_temp_c": self.budget.temperature() if self.budget is not None else None,
         }
         self.run.append("metrics.jsonl", record)
+        self._write_episodes(ev.generation, population, species)
         if best_genome.fitness > self.best_ever:
             self.best_ever = best_genome.fitness
             NeatAgent(best_genome, config, ev.spec["network"]).save(
@@ -194,7 +247,18 @@ class LabReporter(neat.reporting.BaseReporter):
             print(f"gen {ev.generation:4d}  best {record['best_fitness']:9.1f}  mean {record['mean_fitness']:9.1f}  "
                   f"species {record['species']:2d}  progress {record['max_progress']:5d}  "
                   f"done {record['completion_rate']:.2f}  fails {record['failures']}  "
-                  f"{record['frames_per_second']} fps  {record['eval_seconds']:.1f}s", flush=True)
+                  f"{record['frames_per_second']} fps  {record['eval_seconds']:.1f}s  "
+                  f"cpu {record['cpu_temp_c']}C", flush=True)
+        if self.budget is not None:
+            self.budget.after_generation(ev.generation, frames, float(best_genome.fitness))
+
+
+def _count(items) -> dict:
+    out: dict = {}
+    for i in items:
+        i = str(i or "error")
+        out[i] = out.get(i, 0) + 1
+    return out
 
 
 def train(cfg: dict, run_root, generations: int | None = None, resume: str | None = None,
@@ -208,15 +272,22 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
              "generations_requested": gens, "workers": workers}
     run.write_manifest(cfg, extra, backend=cfg["env"]["backend"])
 
+    neat_cfg = load_neat_config(cfg["neat_config_path"])
+    obs = ObservationEncoder(cfg["env"]["observation"], downscale=cfg["env"]["downscale"],
+                             radius=cfg["env"]["grid_radius"])
+    if neat_cfg.genome_config.num_inputs != obs.size:
+        raise ValueError(f"{cfg['neat_config']} expects {neat_cfg.genome_config.num_inputs} inputs but the "
+                         f"'{cfg['env']['observation']}' observation has {obs.size}")
     if resume:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             pop = neat.Checkpointer.restore_checkpoint(resume)  # restores the RNG state too
     else:
         random.seed(int(t["seed"]))
-        pop = neat.Population(load_neat_config(cfg["neat_config_path"]))
+        pop = neat.Population(neat_cfg)
     evaluator = PopulationEvaluator(cfg, workers)
-    reporter = LabReporter(run, evaluator, quiet=quiet)
+    budget = Budget(t["budget"], t["thermal"])
+    reporter = LabReporter(run, evaluator, budget=budget, reproduction=pop.reproduction, quiet=quiet)
     pop.add_reporter(reporter)
     pop.add_reporter(neat.Checkpointer(int(t["checkpoint_every"]), time_interval_seconds=None,
                                        filename_prefix=str(run.path / "checkpoints" / "neat-checkpoint-")))
@@ -228,6 +299,8 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
         status = "extinct"
     except KeyboardInterrupt:
         status = "interrupted"
+    except StopTraining as stop:
+        status = f"stopped: {stop.reason}"
     finally:
         evaluator.close()
     # Always leave a final checkpoint so a run can be resumed or inspected.
@@ -235,7 +308,8 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
         pop.config, pop.population, pop.species, pop.generation)
     summary = {"status": status, "generations_run": pop.generation, "seconds": round(time.time() - started, 1),
                "best_fitness": None if pop.best_genome is None else float(pop.best_genome.fitness),
-               "best_key": None if pop.best_genome is None else pop.best_genome.key}
+               "best_key": None if pop.best_genome is None else pop.best_genome.key,
+               "budget": budget.usage()}
     if pop.best_genome is not None:
         NeatAgent(pop.best_genome, pop.config, cfg["network"]).save(run.path / "champions" / "best.pkl.gz")
     write_json(run.path / "summary.json", summary)

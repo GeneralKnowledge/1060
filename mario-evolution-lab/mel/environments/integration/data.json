@@ -39,6 +39,10 @@
     "translevel": {
       "address": 8262591,
       "type": "|u1"
+    },
+    "level_flags": {
+      "address": 8262606,
+      "type": "|u1"
     }
   }
 }

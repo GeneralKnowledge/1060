@@ -27,10 +27,15 @@ class EpisodeResult:
     error: str | None = None
     actions: list | None = field(default=None, repr=False)
 
-    def to_dict(self, with_actions: bool = False) -> dict:
+    def to_dict(self, with_actions: bool = False, with_trace: bool = False) -> dict:
         d = asdict(self)
-        if not with_actions:
-            d.pop("actions", None)
+        actions = d.pop("actions", None)
+        if with_actions:
+            d["actions"] = actions
+        if with_trace and actions is not None:
+            from .traces import encode_trace
+
+            d["trace"] = encode_trace(actions) if actions else []
         return d
 
 
@@ -98,4 +103,5 @@ def run_episode(agent, env, fitness: str, fitness_params: dict | None = None,
             components={}, behaviour={}, stop_reason="error", frames=len(masks),
             seconds=time.perf_counter() - t0, action_hash=digest.hexdigest(),
             error=traceback.format_exc(limit=6),
+            actions=np.array(masks, dtype=np.uint8).reshape(-1, 12).tolist() if keep_actions else None,
         )

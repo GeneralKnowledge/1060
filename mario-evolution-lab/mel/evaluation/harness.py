@@ -24,18 +24,26 @@ from .episode import run_episode
 
 def evaluate_agent(agent, io_env: EnvConfig, states: list[str], seeds: list[int], noop_max: int,
                    fitness: str = "progress_v1", fitness_params: dict | None = None,
-                   max_frames: int | None = None) -> dict:
+                   max_frames: int | None = None, heldout_states: list[str] | None = None) -> dict:
+    """Seen states and held-out (never trained on) states are run the same
+    way and summarised separately."""
+    heldout_states = [s for s in (heldout_states or []) if s not in states]
     episodes = []
-    for state in states:
+    for state in list(states) + heldout_states:
         cfg = replace(io_env, state=state, noop_max=noop_max, episode_end="life",
                       max_frames=max_frames or io_env.max_frames)
         env = make_env(cfg)
         for seed in seeds:
-            episodes.append(run_episode(agent, env, fitness, fitness_params, seed=seed).to_dict())
+            ep = run_episode(agent, env, fitness, fitness_params, seed=seed).to_dict()
+            ep["split"] = "unseen" if state in heldout_states else "seen"
+            episodes.append(ep)
         env.close()
-    return {"agent": agent.describe(), "suite": {"states": states, "seeds": seeds, "noop_max": noop_max,
-            "fitness": fitness, "fitness_params": fitness_params or {}}, "episodes": episodes,
-            "summary": summarise(episodes)}
+    seen = [e for e in episodes if e["split"] == "seen"]
+    unseen = [e for e in episodes if e["split"] == "unseen"]
+    return {"agent": agent.describe(), "suite": {"states": states, "heldout_states": heldout_states, "seeds": seeds,
+            "noop_max": noop_max, "fitness": fitness, "fitness_params": fitness_params or {}},
+            "episodes": episodes, "summary": summarise(seen),
+            "summary_unseen": summarise(unseen) if unseen else None}
 
 
 def summarise(episodes: list[dict]) -> dict:

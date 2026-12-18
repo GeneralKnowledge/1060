@@ -173,3 +173,46 @@ class SyntheticGame:
         y0, y1 = max(0, my - 16), min(H, max(0, my))
         img[y0:y1, 60:68] = (228, 0, 88)
         return img
+
+
+class SyntheticView:
+    """The synthetic game seen through the same interface as RamView, in
+    Super Mario World-like level coordinates (ground surface at y = 384,
+    Mario's top at y = 352 when standing)."""
+
+    GROUND = 384
+    vertical_level = False
+
+    def __init__(self, game: SyntheticGame):
+        self.g = game
+
+    @property
+    def mario_x(self) -> int:
+        return int(self.g.px)
+
+    @property
+    def mario_y(self) -> int:
+        return int(352 - self.g.py)
+
+    @property
+    def x_speed(self) -> int:
+        return int(round(self.g.vx * 16))
+
+    @property
+    def y_speed(self) -> int:
+        return int(round(-self.g.vy * 8))
+
+    @property
+    def airborne(self) -> bool:
+        return not self.g.on_ground
+
+    def solid(self, px: int, py: int) -> bool:
+        if px < 0:
+            return True
+        for a, b, h in self.g.walls:
+            if a <= px < b and py >= self.GROUND - h:
+                return True
+        return py >= self.GROUND and px <= self.g.length and not self.g._in_gap(px)
+
+    def sprites(self) -> list:
+        return []

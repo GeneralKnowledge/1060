@@ -22,8 +22,9 @@ from pathlib import Path
 import numpy as np
 
 from .actions import NUM_BUTTONS, ActionDecoder
-from .observations import PixelEncoder
-from .synthetic import DEATH_ANIMATION, SyntheticGame
+from .observations import ObservationEncoder
+from .structured import RamView
+from .synthetic import DEATH_ANIMATION, SyntheticGame, SyntheticView
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 INTEGRATION_DIR = PACKAGE_DIR / "integration"
@@ -53,6 +54,7 @@ class EnvConfig:
     noop_max: int = 0  # reset() waits a seeded random 0..noop_max frames
     frame_skip: int = 1
     downscale: int = 6  # 6 gives the original 37x42 = 1554 inputs
+    grid_radius: int = 6  # structured/hybrid: (2r+1)^2 cells around Mario
     info_path: str = str(INTEGRATION_DIR / "data.json")
     scenario_path: str = str(INTEGRATION_DIR / "scenario.json")
 
@@ -115,6 +117,9 @@ class _RetroBackend:
         frame, reward, done, _trunc, info = self.env.step(mask)
         return frame, float(reward), bool(done), dict(info)
 
+    def view(self) -> RamView:
+        return RamView.from_blocks(self.env.data.memory.blocks)
+
     def close(self):
         pass  # the emulator is reused by the next env in this process
 
@@ -139,6 +144,9 @@ class _SyntheticBackend:
         reward = float(self.game.score - before)  # same scale as score * 10
         done = info["lives"] == -1
         return self.game.screen(), reward, done, info
+
+    def view(self) -> SyntheticView:
+        return SyntheticView(self.game)
 
     def close(self):
         pass
@@ -173,7 +181,7 @@ class MarioEnv:
             raise ValueError("frame_skip must be >= 1")
         self.cfg = cfg
         self.decoder = ActionDecoder(cfg.action_decoder, mask_start_select=cfg.mask_start_select)
-        self.encoder = PixelEncoder(cfg.observation, downscale=cfg.downscale)
+        self.encoder = ObservationEncoder(cfg.observation, downscale=cfg.downscale, radius=cfg.grid_radius)
         if cfg.backend == "retro":
             self.backend = _RetroBackend(cfg)
         elif cfg.backend == "synthetic":
@@ -204,7 +212,7 @@ class MarioEnv:
         self.last_frame = frame
         info = self._info(raw)
         info.update(noops=noops, seed=seed)
-        return self.encoder.encode(frame), info
+        return self._encode(frame), info
 
     def step(self, outputs):
         return self.step_mask(self.decoder.decode(outputs))
@@ -229,12 +237,19 @@ class MarioEnv:
         self.last_frame = frame
         truncated = not terminated and self._frame >= self.cfg.max_frames
         info["buttons"] = mask
-        return self.encoder.encode(frame), total, terminated, truncated, info
+        return self._encode(frame), total, terminated, truncated, info
 
     def close(self):
         self.backend.close()
 
+    def view(self):
+        """Structured view of the current game state (RamView or SyntheticView)."""
+        return self.backend.view()
+
     # ---------------------------------------------------------------------------
+    def _encode(self, frame):
+        return self.encoder.encode(frame, self.backend.view() if self.encoder.needs_view else None)
+
     def _info(self, raw: dict) -> dict:
         lives = int(raw.get("lives", 0))
         dead = int(raw.get("player_animation", 0)) == DEATH_ANIMATION or lives < self._start_lives
@@ -246,7 +261,11 @@ class MarioEnv:
             "score": int(raw.get("score", 0)),
             "coins": int(raw.get("coins", 0)),
             "dead": bool(dead),
-            "level_complete": int(raw.get("end_level_timer", 0)) > 0,
+            # Goal tape/orb timer, the "level beaten" bit, or the goal walk
+            # animation (the same three signals SimpleNEAT's Mario example uses).
+            "level_complete": (int(raw.get("end_level_timer", 0)) > 0
+                               or int(raw.get("level_flags", 0)) >= 0x80
+                               or int(raw.get("player_animation", 0)) == 12),
             "raw": dict(raw),
         }
 

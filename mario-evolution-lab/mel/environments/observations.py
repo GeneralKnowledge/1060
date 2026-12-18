@@ -29,6 +29,7 @@ import cv2
 import numpy as np
 
 ENCODERS = ("legacy_pixels", "modern_pixels")
+OBSERVATIONS = ENCODERS + ("structured", "hybrid")
 
 
 class ObservationContractError(ValueError):
@@ -69,3 +70,40 @@ class PixelEncoder:
         img = cv2.resize(frame, self.grid, interpolation=cv2.INTER_AREA)
         gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
         return gray.flatten().astype(np.float64) / 255.0
+
+
+class ObservationEncoder:
+    """Picks the observation mode for an environment.
+
+    legacy_pixels / modern_pixels  the image only (see PixelEncoder)
+    structured                     the tile/sprite grid + scalars (structured.py)
+    hybrid                         modern pixels at ``downscale`` + structured
+    """
+
+    def __init__(self, mode: str = "modern_pixels", downscale: int = 6, radius: int = 6):
+        from .structured import StructuredEncoder
+
+        if mode not in OBSERVATIONS:
+            raise ValueError(f"unknown observation {mode!r}; expected one of {OBSERVATIONS}")
+        self.mode = mode
+        self.pixels = None
+        self.structured = None
+        if mode in ENCODERS:
+            self.pixels = PixelEncoder(mode, downscale=downscale)
+        elif mode == "hybrid":
+            self.pixels = PixelEncoder("modern_pixels", downscale=downscale)
+        if mode in ("structured", "hybrid"):
+            self.structured = StructuredEncoder(radius)
+        self.size = (self.pixels.size if self.pixels else 0) + (self.structured.size if self.structured else 0)
+
+    @property
+    def needs_view(self) -> bool:
+        return self.structured is not None
+
+    def encode(self, frame, view=None) -> np.ndarray:
+        parts = []
+        if self.pixels is not None:
+            parts.append(self.pixels.encode(frame))
+        if self.structured is not None:
+            parts.append(self.structured.encode(view))
+        return parts[0] if len(parts) == 1 else np.concatenate(parts)

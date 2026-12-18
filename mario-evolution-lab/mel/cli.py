@@ -55,14 +55,19 @@ def cmd_evaluate(a):
     noop = a.noop_max if a.noop_max is not None else ev["noop_max"]
     fit = a.fitness or ev["fitness"]["name"]
     params = {} if a.fitness else ev["fitness"].get("params", {})
+    heldout = [] if a.states else ev.get("heldout_states", [])
+    if a.heldout is not None:
+        heldout = [x for x in a.heldout.split(",") if x]
     io_env = EnvConfig.from_dict(cfg["env"])
     results = []
     for agent in _agents(a, cfg):
-        r = evaluate_agent(agent, io_env, states, seeds, noop, fit, params, max_frames=a.max_frames)
+        r = evaluate_agent(agent, io_env, states, seeds, noop, fit, params, max_frames=a.max_frames,
+                           heldout_states=heldout)
         results.append(r)
-        s = r["summary"]
-        print(f"{json.dumps(r['agent'])}: completion {s.get('completion_rate')}, progress "
-              f"{s.get('progress_mean')} ± {s.get('progress_std')}, errors {s['errors']}", file=sys.stderr)
+        for label, s in (("seen", r["summary"]), ("unseen", r.get("summary_unseen"))):
+            if s:
+                print(f"{json.dumps(r['agent'])} [{label}]: completion {s.get('completion_rate')}, progress "
+                      f"{s.get('progress_mean')} ± {s.get('progress_std')}, errors {s['errors']}", file=sys.stderr)
     out = {"config": cfg["name"], "source": a.agent or a.checkpoint, "results": results}
     if a.out:
         Path(a.out).write_text(json.dumps(out, indent=2, default=str))
@@ -106,6 +111,70 @@ def cmd_replay(a):
     _print(out, a.json)
 
 
+def cmd_compare(a):
+    from .evaluation.compare import compare
+
+    A = json.loads(Path(a.a).read_text())["results"][0]
+    B = json.loads(Path(a.b).read_text())["results"][0]
+    out = compare(A, B)
+    if a.json:
+        print(json.dumps(out, indent=2))
+        return
+    print(f"A = {a.a}\nB = {a.b}")
+    for split, r in out.items():
+        print(f"[{split}] {r['pairs']} paired episodes: progress A {r['progress_a']:.1f} vs B {r['progress_b']:.1f} "
+              f"(diff {r['progress_diff_mean']:+.1f}), completion A {r['completion_a']:.2f} vs B {r['completion_b']:.2f}; "
+              f"B wins {r['wins_b']}, loses {r['losses_b']}, ties {r['ties']}, sign test p = {r['sign_test_p']:.3g}")
+
+
+def cmd_report(a):
+    from .evaluation.report import write_report
+
+    path = write_report(a.run)
+    print(path.read_text())
+
+
+def cmd_replay_trace(a):
+    """Replay a recorded training episode from its button trace and check it
+    reproduces the recorded fitness exactly."""
+    import gzip
+
+    import cv2
+    import numpy as np
+
+    from .environments.mario import EnvConfig, make_env
+    from .evaluation.traces import replay_trace
+
+    run = Path(a.run)
+    manifest = json.loads((run / "manifest.json").read_text())
+    cfg = manifest["config"]
+    record = None
+    with gzip.open(run / "episodes" / f"gen-{a.generation:05d}.jsonl.gz", "rt") as fh:
+        for line in fh:
+            g = json.loads(line)
+            if g["key"] == a.key:
+                record = g["episodes"][a.episode]
+                break
+    if record is None:
+        raise SystemExit(f"genome {a.key} not in generation {a.generation}")
+    env = make_env(EnvConfig.from_dict(dict(cfg["env"], state=record["state"])))
+    writer = None
+    if a.video:
+        writer = cv2.VideoWriter(a.video, cv2.VideoWriter_fourcc(*"mp4v"), 60, (512, 448))
+
+    def on_frame(frame, _info):
+        if writer is not None:
+            big = np.repeat(np.repeat(frame, 2, axis=0), 2, axis=1)
+            writer.write(cv2.cvtColor(big, cv2.COLOR_RGB2BGR))
+
+    r = replay_trace(env, record, cfg["fitness"]["name"], cfg["fitness"].get("params"), frame_callback=on_frame)
+    if writer is not None:
+        writer.release()
+    _print(r, a.json)
+    if not r["identical"]:
+        raise SystemExit(1)
+
+
 def cmd_doctor(a):
     """Check everything a real run needs, without training."""
     import numpy as np
@@ -132,8 +201,14 @@ def cmd_doctor(a):
                     trace.append(step["x"])
                     if term or trunc:
                         break
+                from .environments.structured import StructuredEncoder
+
+                view = env.view()
                 probes[state] = {"reset_info": info["raw"], "obs_shape": list(obs.shape),
-                                 "x_after": trace[-1] if trace else None, "frames": len(trace)}
+                                 "x_after": trace[-1] if trace else None, "frames": len(trace),
+                                 "speed_after": [view.x_speed, view.y_speed], "airborne_after": view.airborne,
+                                 "sprites_after": view.sprites(),
+                                 "grid_after": StructuredEncoder().ascii(view).splitlines()}
             except Exception as exc:  # noqa: BLE001
                 probes[state] = {"error": repr(exc)}
         report["probes"] = probes
@@ -158,6 +233,11 @@ def cmd_inspect_state(a):
             "game_mode": ram[0x100], "powerup": ram[0x19], "translevel": ram[0x13BF],
             "timer": int("".join(str(d) for d in ram[0xF31:0xF34])),
         }
+        if a.grid:
+            from .environments.structured import RamView, StructuredEncoder
+
+            print(f"{Path(path).name} (M = Mario, # = solid, e = enemy):")
+            print(StructuredEncoder(a.radius).ascii(RamView(ram)))
     _print(out, a.json)
 
 
@@ -188,6 +268,7 @@ def main(argv=None):
         e.add_argument("--out")
         if name == "evaluate":
             e.add_argument("--states")
+            e.add_argument("--heldout", help="comma list of unseen states ('' for none)")
             e.add_argument("--seeds")
             e.add_argument("--max-frames", type=int)
         else:
@@ -197,6 +278,23 @@ def main(argv=None):
             e.add_argument("--scale", type=int, default=2)
         e.set_defaults(func=fn)
 
+    c = sub.add_parser("compare", help="paired comparison of two `evaluate --out` files (B vs A)")
+    c.add_argument("a")
+    c.add_argument("b")
+    c.set_defaults(func=cmd_compare)
+
+    r = sub.add_parser("report", help="write REPORT.md for a training run")
+    r.add_argument("run")
+    r.set_defaults(func=cmd_report)
+
+    rt = sub.add_parser("replay-trace", help="replay a recorded episode from its button trace and verify it")
+    rt.add_argument("--run", required=True)
+    rt.add_argument("--generation", type=int, required=True)
+    rt.add_argument("--key", type=int, required=True)
+    rt.add_argument("--episode", type=int, default=0)
+    rt.add_argument("--video")
+    rt.set_defaults(func=cmd_replay_trace)
+
     d = sub.add_parser("doctor", help="check emulator, ROM, legacy files and a short probe")
     d.add_argument("--states", default="YoshiIsland2Yellow")
     d.add_argument("--frames", type=int, default=300)
@@ -204,6 +302,8 @@ def main(argv=None):
 
     s = sub.add_parser("inspect-state", help="read RAM fields from save states")
     s.add_argument("files", nargs="+")
+    s.add_argument("--grid", action="store_true", help="also print the structured tile/sprite grid")
+    s.add_argument("--radius", type=int, default=6)
     s.set_defaults(func=cmd_inspect_state)
 
     a = p.parse_args(argv)

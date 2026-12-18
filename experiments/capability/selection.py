@@ -101,6 +101,9 @@ def main():
     ap.add_argument("--tier", default="dev")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    ok, why = tasks.sandbox_check()      # candidate code runs only inside a working bubblewrap sandbox
+    if not ok:
+        sys.exit(f"STOP: no working sandbox ({why})")
     priv = Path(a.private).expanduser()
     recs = defaultdict(dict)
     for line in open(priv / f"gen_{a.arm}.jsonl"):

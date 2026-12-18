@@ -8,7 +8,7 @@ Every grader is code; no language model judges anything here.
 |---|---|---|---|---|---|---|
 | gsm8k | arithmetic word problems | openai/gsm8k test (dev: train) | 500 | 200 | 150 | last `Answer: <number>` |
 | math500 | advanced maths | HuggingFaceH4/MATH-500, stratified by level | 350 | 150 | 120 | last `\boxed{}`, normalised + SymPy |
-| mbppplus | programming | evalplus/mbppplus (EvalPlus tests) | 300 | 78 | 100 | run tests (bubblewrap if installed, rlimits) |
+| mbppplus | programming | evalplus/mbppplus (EvalPlus tests) | 300 | 78 | 100 | run tests (bubblewrap required, plus rlimits) |
 | mmlupro_stem | scientific reasoning | TIGER-Lab/MMLU-Pro maths/physics/chem/eng/CS/bio | 300 | 150 | 100 | `Answer: X`, 10 options |
 | mmlupro_know | knowledge, reasoned | MMLU-Pro law/history/econ/health/psych/business/philosophy/other | 300 | 150 | 100 | `Answer: X` |
 | zebra | logical constraints | WildEval/ZebraLogic grid mode, stratified by size 2x2..6x6 | 200 | 100 | 60 | JSON grid, whole puzzle (cell accuracy also kept) |
@@ -45,3 +45,16 @@ unfixed, passed the example but failed hidden tests) so each gap can get a bridg
 Files: `build_bench.py` (sources, splits, freeze/verify), `tasks.py` (prompts and graders), `eval_capability.py`
 (run, grade, summarize), `selftest.py` (gold replies pass, junk fails, MATH equivalence cases),
 `run_capability.sh` (laptop bundle).
+
+## Sandbox (required)
+
+Every piece of model-written code (MBPP+ grading, the `-sys` arm's Python tool and repair loop, `selection.py`)
+runs only inside bubblewrap: no network, read-only system, no home directory, its own temp dir, plus rlimits.
+Before any code runs, `tasks.sandbox_check()` proves the isolation (a host file is invisible, `/usr` is read-only,
+home is hidden, no network). If bubblewrap is missing or fails that check, `run_capability.sh`, `eval_capability.py`
+and `selection.py` stop. There is no rlimits-only fallback. On Ubuntu 24.04, bubblewrap also needs the AppArmor
+profile in `experiments/agent/apparmor-bwrap`.
+
+Tool use is reported apart from accuracy: SUMMARY.md has a per-arm table of items using the tool, tool calls, tool
+errors, errors still unfixed at the end, code written but never run, repair rounds, visible-test passes, and accuracy
+with and without the tool.

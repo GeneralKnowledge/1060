@@ -44,8 +44,11 @@ fi
 PY="$VENV/bin/python"
 "$PY" "$HERE/build_bench.py" --cache "$CACHE" || { echo "RESULT: FAIL (benchmark items differ or download failed)"; exit 3; }
 export CAP_IFEVAL_DIR="$CACHE/ifeval_code"
+# model-written code (MBPP+ grading, the -sys arm, selection) runs only inside a bubblewrap sandbox that passes its
+# isolation check (host files hidden, /usr read-only, no home, no network); no rlimits-only fallback
+"$PY" -c "import sys; sys.path.insert(0, '$HERE'); import tasks; ok, why = tasks.sandbox_check(); print('sandbox:', why); sys.exit(0 if ok else 1)" \
+  || { echo "RESULT: FAIL (no working bubblewrap sandbox: model-written code will not run; sudo apt install bubblewrap)"; exit 4; }
 "$PY" "$HERE/selftest.py" --cache "$CACHE" | tail -12 || { echo "RESULT: FAIL (grader self-test)"; exit 3; }
-command -v bwrap >/dev/null && echo "code tests run under bubblewrap" || echo "note: bubblewrap missing, code tests run with rlimits only (sudo apt install bubblewrap)"
 
 # ---- models
 if [ -z "${MODEL:-}" ]; then

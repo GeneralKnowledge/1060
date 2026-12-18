@@ -46,6 +46,7 @@ def post(url, body, timeout=1800):
 def run(a):
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     names = a.tasks.split(",") if a.tasks else list(tasks.TASKS)
+    require_sandbox(a.system or "mbppplus" in names)
     priv, out = Path(a.private).expanduser(), Path(a.out)
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -116,6 +117,8 @@ def run(a):
                         "visible_pass": res["visible_pass"],
                         "wall": round(time.time() - t0, 2)}
             r = chat([{"role": "user", "content": prompt(it)}], mt, s)
+        except tasks.SandboxError:
+            raise                          # no sandbox = stop the run, never record it as a wrong answer
         except Exception as e:  # noqa: BLE001  record the failure, keep going
             return {**base, "error": f"{type(e).__name__}: {e}", "text": "", "reasoning": "", "finish": "error",
                     "completion_tokens": 0, "prompt_tokens": 0, "wall": round(time.time() - t0, 2)}
@@ -174,7 +177,31 @@ def write_manifest(a, names, jobs, out):
     Path(a.private).expanduser().joinpath(f"order_{a.arm}.txt").write_text("\n".join(order) + "\n")
 
 
+def tool_stats(r):
+    """Tool use, kept apart from accuracy: errors returned by the tool, whether the last tool run still failed,
+    and code written beside an answer but never run."""
+    tr = r.get("trace") or []
+    if r["task"] == "mbppplus":       # code there is always run, by the visible-test repair loop (see repairs)
+        tr = []
+    tools = [x for x in tr if x.get("role") == "tool"]
+    err = [("raised an error" in x["content"] or "timed out" in x["content"] or x["content"].startswith("Error:"))
+           for x in tools]
+    return {"tool_errors": sum(err), "tool_error_unfixed": bool(err and err[-1]),
+            "code_not_run": bool(not tools and any(x.get("role") == "assistant" and "```py" in x.get("content", "")
+                                                   for x in tr))}
+
+
+def require_sandbox(needed):
+    """Model-written code runs only inside a bubblewrap sandbox that passed its isolation check."""
+    if needed:
+        ok, why = tasks.sandbox_check()
+        if not ok:
+            sys.exit(f"STOP: model-written code would run without a sandbox ({why}). Install/fix bubblewrap.")
+        print(f"sandbox: {why}", flush=True)
+
+
 def grade(a, names, gen_f, out):
+    require_sandbox("mbppplus" in names)
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen)}
     newest = {}
@@ -195,7 +222,7 @@ def grade(a, names, gen_f, out):
                 "finish": r["finish"], "completion_tokens": r["completion_tokens"],
                 "reasoning_chars": len(r.get("reasoning") or ""), "prompt_tokens": r["prompt_tokens"], "wall": r["wall"],
                 "tool_calls": r.get("tool_calls", 0), "repairs": r.get("repairs", 0),
-                "visible_pass": r.get("visible_pass")}
+                "visible_pass": r.get("visible_pass"), **tool_stats(r)}
 
     with ThreadPoolExecutor(8) as ex:
         graded = list(ex.map(g, recs))
@@ -363,6 +390,33 @@ def summarize(a):
         bits.append(f"cap hits {caps}, unparsed {unp}, request errors {errs}")
         extra.append(f"- {arm}: " + "; ".join(bits))
     txt = "\n".join(lines) + "\n\n" + "\n".join(extra)
+    tool_lines = []
+    for arm in order:
+        rs0 = [r for r in arms[arm] if r["sample"] == 0]
+        if not any(r.get("tool_calls") or r.get("repairs") for r in rs0):
+            continue
+        tool_lines += [f"\n### Tool use, arm {arm} (separate from accuracy)\n",
+                       "| task | items using the tool | tool calls | tool errors | still failing at the end | "
+                       "code written but not run | repair rounds | visible test passed | acc with tool | acc without |",
+                       "|---|---|---|---|---|---|---|---|---|---|"]
+        for n in names:
+            rs = [r for r in rs0 if r["task"] == n]
+            if not rs:
+                continue
+            used = [r for r in rs if r.get("tool_calls")]
+            unused = [r for r in rs if not r.get("tool_calls")]
+            vis = [r for r in rs if r.get("visible_pass") is not None]
+            vis_txt = f"{sum(bool(r['visible_pass']) for r in vis)}/{len(vis)}" if vis else "-"
+
+            def acc(xs):
+                return f"{100 * sum(r['ok'] for r in xs) / len(xs):.0f}% (n={len(xs)})" if xs else "none"
+            tool_lines.append(
+                f"| {n} | {len(used)}/{len(rs)} | {sum(r.get('tool_calls', 0) for r in rs)} | "
+                f"{sum(r.get('tool_errors', 0) for r in rs)} | {sum(bool(r.get('tool_error_unfixed')) for r in rs)} | "
+                f"{sum(bool(r.get('code_not_run')) for r in rs)} | {sum(r.get('repairs', 0) for r in rs)} | "
+                f"{vis_txt} | "
+                f"{acc(used)} | {acc(unused)} |")
+    txt += "\n" + "\n".join(tool_lines) if tool_lines else ""
     (out / "SUMMARY.md").write_text(
         "# Capability benchmark v1\n\nAccuracy % [95% bootstrap CI]; Δ = paired difference vs "
         f"{a.ref} on the same items (+gained/−lost items).\n\n" + txt + "\n")

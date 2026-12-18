@@ -1,0 +1,101 @@
+# Mario Evolution Lab (MEL)
+
+A research platform for evolving game-playing agents, with Super Mario World
+as the first environment. The original
+[MarioWorldAI-NEAT](https://github.com/healthpotionstudios/MarioWorldAI-NEAT)
+(MIT, commit `41df8eb`) is kept as the permanent baseline. Every new technique
+has to beat that baseline on a frozen evaluation suite.
+
+Status: Milestone 1 tickets MEL-001 to MEL-005 are built and tested on the
+synthetic stand-in game. No Super Mario World run has happened yet: that
+needs the ROM on the laptop (see "Running it").
+
+## Layout
+
+| Path | What |
+|---|---|
+| `legacy/original_neat/` | The original scripts, config and data files, byte for byte. `legacy/fetch_legacy.sh` fetches the save states and the three 21 MB checkpoints at the pinned commit and checks their SHA-256 |
+| `mel/environments/` | `MarioEnv` (Gymnasium-style `reset(seed)` / `step` → 5-tuple, headless), the action contract (`actions.py`), observation encoders (`observations.py`), the extended RAM map (`integration/data.json`), and `synthetic.py`, a small deterministic side-scroller so everything runs without the ROM |
+| `mel/agents/` | The `Agent` contract (`act`, `reset`, `save`, `load`) and `NeatAgent` |
+| `mel/evolution/neat_runner.py` | Seeded, checkpointed NEAT training with process-parallel, fault-isolated evaluation |
+| `mel/evaluation/` | Fitness rules (`legacy`, `progress_v1`), episode runner with behaviour descriptors, evaluation suite, determinism check |
+| `mel/storage/experiments.py` | Run directories: manifest (config, seeds, git revision, package versions, hardware, ROM hash), metrics, failures, champions, checkpoints |
+| `configs/` | `legacy_neat.yaml` (NEAT v1 as originally run), `baseline_neat.yaml` (same NEAT, corrected environment), `smoke_synthetic.yaml` |
+| `scripts/laptop_m1.sh` | The first real run on the laptop (about 30 minutes, CPU only) |
+
+## Legacy versus modern baseline
+
+Both use neat-python 0.92 (the version the original ran on; it loads the
+2020 checkpoints and config unchanged) and the identical NEAT config. They
+differ only in the environment handling, and every difference is a named
+switch in the config, so it can be ablated one at a time:
+
+| Setting | Legacy (`legacy_neat.yaml`) | Modern (`baseline_neat.yaml`) |
+|---|---|---|
+| `observation` | `legacy_pixels`: the exact original code, including a BGR/RGB swap before grey conversion (blue is weighted as red) and a 37-wide by 42-high resize | `modern_pixels`: same 37x42 grid (still 1,554 inputs), correct grey, area resampling, scaled to [0, 1] |
+| `action_decoder` | `legacy_truncate`: retro does `int(output)`, so a button is pressed only when a sigmoid output is exactly 1.0 | `threshold`: pressed at >= 0.5 |
+| `fitness` | `legacy`: game reward (score x 10) + final score; stops after 350 frames without a *score* increase or at the first lost life; `xMax` is computed but never used | `progress_v1`: distance + completion bonus + time bonus; stops at death, completion, or 600 frames without new *distance* |
+| `episode_end` | `scenario` (lives == -1) | `life` (first death or completion) |
+| workers | 1 (the original was sequential) | 3 |
+
+Legacy and modern results are reported separately. For a comparison, both
+champions run the same evaluation suite (same states, seeds, no-op starts,
+`progress_v1` scoring), each with its own input/output contract.
+
+Facts found while porting:
+
+* The original code reads `info['x']`, but the repository's `data.json` has
+  no `x`, so it could not have run as published. The lab's RAM map adds `x`
+  (`$7E0094`), `y`, player animation (death = 9), end-of-level timer, game
+  mode, power-up and level number. Reading the six original save states
+  directly (`mel inspect-state`) gives plausible values (x = 16, lives = 4,
+  game mode 20, timers 300 or 400). Completion and death detection still
+  need confirming on the emulator: `mel doctor` and the laptop run do that.
+* Every original state starts with 4 lives, so the original `lives == 3`
+  rule means the first death ends the episode.
+* The original checkpoints hold the population after reproduction: only
+  the elite genome has a fitness. "Which genome finished the level" has to
+  be found by replaying all 20, which `laptop_m1.sh` does.
+* The YoshiIsland2 champion's outputs are saturated (exactly 1.0 or about
+  1e-26), which fits having evolved under the truncating decoder.
+
+## Reproducibility
+
+* `random.seed(training.seed)` before the population is built; checkpoints
+  carry the RNG state, so a resumed run continues the same sequence.
+* Each episode's seed is derived from (run seed, generation, genome,
+  state, episode), never from worker scheduling, so 1 worker and N workers
+  produce identical metrics (tested).
+* The emulator is deterministic; seeds only change the number of no-op
+  frames before the agent starts (`noop_max`). The suite records the
+  SHA-256 of every button trace, so identical play is checkable.
+* A genome that raises, or whose worker process dies (retried once in a
+  fresh pool), gets `failure_fitness` and a line in `failures.jsonl`; the
+  rest of the generation is unaffected (tested).
+
+## Running it
+
+```bash
+python3 -m venv ~/mel-venv && ~/mel-venv/bin/pip install -e '.[retro,test]'
+./legacy/fetch_legacy.sh
+~/mel-venv/bin/python -m stable_retro.import /dir/with/your/rom   # Super Mario World (USA), SHA-1 6b47bb75...
+mel doctor --states YoshiIsland2Yellow,YoshiIsland1
+mel train --config configs/baseline_neat.yaml --generations 5
+mel evaluate --config configs/baseline_neat.yaml --agent runs/<run>/champions/best.pkl.gz
+mel replay --config configs/baseline_neat.yaml --agent <agent> --video replay.mp4
+python -m pytest -q          # no ROM needed
+```
+
+The ROM is not included and cannot be: it has to be a copy you own.
+
+## Notes for later milestones
+
+* neat-python 2.x refuses the 2020 config (new required keys). Moving to
+  it is its own controlled experiment, not part of the baseline.
+* neat-python 0.92 checkpoints pickle `itertools.count`, which Python 3.14
+  drops. The laptop runs Python 3.12.
+* Speed: the 1,554-input recurrent network costs about 1.4 ms per frame in
+  pure Python (about 680 frames/s with the synthetic game on the cloud
+  machine). On the laptop the emulator adds its own cost; the run reports
+  frames per second per generation. A vectorised network that gives
+  identical outputs is the obvious first speed-up.

@@ -1,0 +1,44 @@
+{
+  "info": {
+    "coins": {
+      "address": 8261055,
+      "type": "|u1"
+    },
+    "lives": {
+      "address": 8261054,
+      "type": "|i1"
+    },
+    "score": {
+      "address": 8261428,
+      "type": "<u4"
+    },
+    "x": {
+      "address": 8257684,
+      "type": "<u2"
+    },
+    "y": {
+      "address": 8257686,
+      "type": "<u2"
+    },
+    "player_animation": {
+      "address": 8257649,
+      "type": "|u1"
+    },
+    "end_level_timer": {
+      "address": 8262803,
+      "type": "|u1"
+    },
+    "game_mode": {
+      "address": 8257792,
+      "type": "|u1"
+    },
+    "powerup": {
+      "address": 8257561,
+      "type": "|u1"
+    },
+    "translevel": {
+      "address": 8262591,
+      "type": "|u1"
+    }
+  }
+}

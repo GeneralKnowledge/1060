@@ -1,0 +1,243 @@
+"""Headless, seeded, checkpointed NEAT training.
+
+The NEAT algorithm itself is neat-python 0.92, unchanged. This module adds:
+* evaluation in worker processes (one emulator each; results do not depend
+  on the worker count, because every episode's seed is derived from the run
+  seed, generation, genome and episode, never from scheduling);
+* fault isolation (an exception or a crashed worker gives that genome the
+  configured failure fitness and a line in failures.jsonl);
+* per-generation metrics, champions and checkpoints in a run directory.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import random
+import time
+import warnings
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+import multiprocessing as mp
+
+import neat
+import numpy as np
+
+from ..agents.neat_agent import NeatAgent, load_neat_config
+from ..environments.mario import EnvConfig, make_env
+from ..evaluation.episode import run_episode
+from ..storage.experiments import RunDir, file_sha256, write_json
+
+
+def episode_seed(run_seed: int, generation: int, genome_key: int, state: str, episode: int) -> int:
+    text = f"{run_seed}:{generation}:{genome_key}:{state}:{episode}".encode()
+    return int.from_bytes(hashlib.sha256(text).digest()[:4], "little") & 0x7FFFFFFF
+
+
+# -- worker side -----------------------------------------------------------------
+_WORKER: dict = {}
+
+
+def _init_worker(spec: dict) -> None:
+    _WORKER.clear()
+    _WORKER["spec"] = spec
+    _WORKER["config"] = load_neat_config(spec["neat_config_path"])
+    _WORKER["envs"] = {}
+
+
+def _env(state: str):
+    envs = _WORKER["envs"]
+    if state not in envs:
+        cfg = dict(_WORKER["spec"]["env"], state=state)
+        envs[state] = make_env(EnvConfig.from_dict(cfg))
+    return envs[state]
+
+
+def evaluate_genome(genome, generation: int) -> dict:
+    spec = _WORKER["spec"]
+    t = spec["training"]
+    agent = NeatAgent(genome, _WORKER["config"], spec["network"])
+    episodes = []
+    for state in t["states"]:
+        for ep in range(t["episodes_per_state"]):
+            seed = episode_seed(t["seed"], generation, genome.key, state, ep)
+            try:
+                env = _env(state)
+            except Exception as exc:  # noqa: BLE001
+                episodes.append({"state": state, "seed": seed, "fitness": float("nan"),
+                                 "error": f"environment: {exc!r}", "components": {}, "behaviour": {}})
+                continue
+            r = run_episode(agent, env, spec["fitness"]["name"], spec["fitness"].get("params"), seed=seed)
+            episodes.append(r.to_dict())
+    errors = [e["error"] for e in episodes if e.get("error")]
+    if errors:
+        fitness = float(t["failure_fitness"])
+    else:
+        values = [e["fitness"] for e in episodes]
+        fitness = float(np.mean(values) if t["aggregate"] == "mean" else np.min(values))
+    return {"key": genome.key, "fitness": fitness, "episodes": episodes, "errors": errors}
+
+
+# -- main side --------------------------------------------------------------------
+class PopulationEvaluator:
+    """neat-python fitness function: evaluates a generation, serially or in a pool."""
+
+    def __init__(self, spec: dict, workers: int):
+        self.spec = spec
+        self.workers = max(1, int(workers))
+        self.generation = 0
+        self.details: dict[int, dict] = {}
+        self.pool = None
+        if self.workers == 1:
+            _init_worker(spec)
+
+    def __getstate__(self):
+        # neat-python pickles the reporters (and so this object) into every
+        # checkpoint; the process pool cannot and should not go with it.
+        state = dict(self.__dict__)
+        state["pool"] = None
+        state["details"] = {}
+        return state
+
+    def _new_pool(self):
+        if self.pool is not None:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+        self.pool = ProcessPoolExecutor(
+            max_workers=self.workers, mp_context=mp.get_context("spawn"),
+            initializer=_init_worker, initargs=(self.spec,),
+        )
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.shutdown(wait=True, cancel_futures=True)
+            self.pool = None
+
+    def __call__(self, genomes, config):
+        t0 = time.perf_counter()
+        results: dict[int, dict] = {}
+        if self.workers == 1:
+            for _key, g in genomes:
+                results[g.key] = evaluate_genome(g, self.generation)
+        else:
+            pending = dict(genomes)
+            for attempt in range(2):
+                if not pending:
+                    break
+                if self.pool is None or attempt > 0:
+                    self._new_pool()
+                futures = {k: self.pool.submit(evaluate_genome, g, self.generation) for k, g in pending.items()}
+                for k, f in futures.items():
+                    try:
+                        results[k] = f.result()
+                        pending.pop(k)
+                    except BrokenProcessPool:
+                        continue  # retried once in a fresh pool, then given up
+                    except Exception as exc:  # noqa: BLE001
+                        results[k] = {"key": k, "fitness": float(self.spec["training"]["failure_fitness"]),
+                                      "episodes": [], "errors": [f"worker: {exc!r}"]}
+                        pending.pop(k)
+            for k in pending:
+                results[k] = {"key": k, "fitness": float(self.spec["training"]["failure_fitness"]),
+                              "episodes": [], "errors": ["worker process crashed twice"]}
+        for _key, g in genomes:
+            r = results[g.key]
+            f = r["fitness"]
+            g.fitness = float(self.spec["training"]["failure_fitness"]) if (f is None or math.isnan(f)) else f
+        self.details = results
+        self.seconds = time.perf_counter() - t0
+
+
+class LabReporter(neat.reporting.BaseReporter):
+    def __init__(self, run: RunDir, evaluator: PopulationEvaluator, quiet: bool = False):
+        self.run = run
+        self.evaluator = evaluator
+        self.quiet = quiet
+        self.best_ever = -math.inf
+
+    def start_generation(self, generation):
+        self.evaluator.generation = generation
+
+    def post_evaluate(self, config, population, species, best_genome):
+        ev = self.evaluator
+        fits = np.array([g.fitness for g in population.values()], dtype=float)
+        best = ev.details.get(best_genome.key, {})
+        frames = sum(e.get("frames", 0) for d in ev.details.values() for e in d["episodes"])
+        failures = [d for d in ev.details.values() if d["errors"]]
+        for d in failures:
+            self.run.append("failures.jsonl", {"generation": ev.generation, "key": d["key"], "errors": d["errors"]})
+        comps = [e.get("components", {}) for d in ev.details.values() for e in d["episodes"]]
+        record = {
+            "generation": ev.generation,
+            "best_fitness": float(best_genome.fitness),
+            "mean_fitness": float(fits.mean()),
+            "std_fitness": float(fits.std()),
+            "median_fitness": float(np.median(fits)),
+            "species": len(species.species),
+            "population": len(population),
+            "best_key": best_genome.key,
+            "best_nodes": len(best_genome.nodes),
+            "best_connections": sum(1 for c in best_genome.connections.values() if c.enabled),
+            "best_episodes": [{k: e.get(k) for k in ("state", "seed", "fitness", "components", "behaviour", "stop_reason", "action_hash")} for e in best.get("episodes", [])],
+            "completion_rate": float(np.mean([c.get("completed", False) for c in comps])) if comps else 0.0,
+            "max_progress": max((c.get("progress", 0) for c in comps), default=0),
+            "failures": len(failures),
+            "frames": frames,
+            "eval_seconds": round(ev.seconds, 3),
+            "frames_per_second": round(frames / ev.seconds, 1) if ev.seconds else None,
+        }
+        self.run.append("metrics.jsonl", record)
+        if best_genome.fitness > self.best_ever:
+            self.best_ever = best_genome.fitness
+            NeatAgent(best_genome, config, ev.spec["network"]).save(
+                self.run.path / "champions" / f"gen{ev.generation:05d}-key{best_genome.key}.pkl.gz")
+        if not self.quiet:
+            print(f"gen {ev.generation:4d}  best {record['best_fitness']:9.1f}  mean {record['mean_fitness']:9.1f}  "
+                  f"species {record['species']:2d}  progress {record['max_progress']:5d}  "
+                  f"done {record['completion_rate']:.2f}  fails {record['failures']}  "
+                  f"{record['frames_per_second']} fps  {record['eval_seconds']:.1f}s", flush=True)
+
+
+def train(cfg: dict, run_root, generations: int | None = None, resume: str | None = None,
+          workers: int | None = None, quiet: bool = False) -> dict:
+    t = cfg["training"]
+    gens = int(generations if generations is not None else t["generations"])
+    workers = int(workers if workers is not None else t["workers"])
+    run = RunDir.create(run_root, cfg["name"])
+    extra = {"neat_config_sha256": file_sha256(cfg["neat_config_path"]),
+             "neat_config_text": open(cfg["neat_config_path"]).read(), "resume": resume,
+             "generations_requested": gens, "workers": workers}
+    run.write_manifest(cfg, extra, backend=cfg["env"]["backend"])
+
+    if resume:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            pop = neat.Checkpointer.restore_checkpoint(resume)  # restores the RNG state too
+    else:
+        random.seed(int(t["seed"]))
+        pop = neat.Population(load_neat_config(cfg["neat_config_path"]))
+    evaluator = PopulationEvaluator(cfg, workers)
+    reporter = LabReporter(run, evaluator, quiet=quiet)
+    pop.add_reporter(reporter)
+    pop.add_reporter(neat.Checkpointer(int(t["checkpoint_every"]), time_interval_seconds=None,
+                                       filename_prefix=str(run.path / "checkpoints" / "neat-checkpoint-")))
+    started = time.time()
+    status = "completed"
+    try:
+        pop.run(evaluator, gens)
+    except neat.CompleteExtinctionException:
+        status = "extinct"
+    except KeyboardInterrupt:
+        status = "interrupted"
+    finally:
+        evaluator.close()
+    # Always leave a final checkpoint so a run can be resumed or inspected.
+    neat.Checkpointer(1, None, str(run.path / "checkpoints" / "neat-checkpoint-")).save_checkpoint(
+        pop.config, pop.population, pop.species, pop.generation)
+    summary = {"status": status, "generations_run": pop.generation, "seconds": round(time.time() - started, 1),
+               "best_fitness": None if pop.best_genome is None else float(pop.best_genome.fitness),
+               "best_key": None if pop.best_genome is None else pop.best_genome.key}
+    if pop.best_genome is not None:
+        NeatAgent(pop.best_genome, pop.config, cfg["network"]).save(run.path / "champions" / "best.pkl.gz")
+    write_json(run.path / "summary.json", summary)
+    summary["run_dir"] = str(run.path)
+    return summary

@@ -1,0 +1,30 @@
+# NEAT v1, legacy reproduction: marioworld.py as the original ran it, headless.
+# Same NEAT config file, same state, same preprocessing (including the
+# channel swap), the same truncating action rule and the same fitness rule.
+# Results from this config are reported separately from the modern baseline.
+name: legacy_neat
+neat_config: legacy/original_neat/config-feedforward-mw
+network: recurrent
+env:
+  backend: retro
+  state: YoshiIsland2Yellow
+  observation: legacy_pixels
+  action_decoder: legacy_truncate
+  mask_start_select: true      # retro's FILTERED mode dropped START/SELECT
+  episode_end: scenario        # only lives == -1 ends it; the fitness rule stops earlier
+  max_frames: 1000000          # the original had no frame cap
+  noop_max: 0
+fitness:
+  name: legacy
+training:
+  states: [YoshiIsland2Yellow]
+  episodes_per_state: 1
+  generations: 300
+  workers: 1                   # the original evaluated sequentially
+  seed: 1
+  checkpoint_every: 10
+evaluation:
+  states: [YoshiIsland2Yellow]
+  seeds: [0, 1, 2, 3, 4]
+  noop_max: 30
+  fitness: {name: progress_v1}

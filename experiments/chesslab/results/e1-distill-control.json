@@ -1,0 +1,37 @@
+{
+ "experiment": "D1 vs teacher control C1 (plan 'teacher_control', 7a97235)",
+ "c1_net_sha256": "a27ee6acde118f6feba393585f715c89e4a86f7c3893a5024b0bddfe4629c033",
+ "per_seed": {
+  "500001": {
+   "elo_d1_vs_c1": 113.68,
+   "elo_err": 18.34,
+   "games": 1000,
+   "ptnml_from_C1_side": [
+    144,
+    104,
+    191,
+    46,
+    15
+   ]
+  },
+  "500002": {
+   "elo_d1_vs_c1": 114.84,
+   "elo_err": 18.74,
+   "games": 1000,
+   "ptnml_from_C1_side": [
+    142,
+    120,
+    173,
+    45,
+    20
+   ]
+  }
+ },
+ "pooled": {
+  "elo_d1_vs_c1": 114.2591872687162,
+  "elo_err": 13.10206973504014,
+  "games": 2000
+ },
+ "verdict": "PASSED predeclared rule: big teacher credited (pooled interval above 0, both seeds positive)",
+ "caveat": "C1 vs original (secondary) still running; if C1 is weaker than the original, part of the margin reflects the control's own damage"
+}

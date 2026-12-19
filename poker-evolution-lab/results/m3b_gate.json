@@ -1,14 +1,14 @@
 {
  "hashes": {
-  "w1": "537f909801bdda156779580a",
-  "w4": "537f909801bdda156779580a",
-  "kill": "537f909801bdda156779580a"
+  "w1": "89213f2fd070e606ae22274c",
+  "w4": "89213f2fd070e606ae22274c",
+  "kill": "89213f2fd070e606ae22274c"
  },
  "identical": true,
- "w1_s": 54.9,
- "w4_s": 16.3,
- "plain_runner_w4_s": 12.6,
- "recording_overhead": 0.293,
- "hands": 5760,
- "decisions": 9908
+ "w1_s": 8.0,
+ "w4_s": 4.7,
+ "plain_runner_w4_s": 4.3,
+ "recording_overhead": 0.1,
+ "hands": 1440,
+ "decisions": 2459
 }

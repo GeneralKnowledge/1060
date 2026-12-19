@@ -1,20 +1,20 @@
 {
  "stats": {
-  "runs": 1,
+  "runs": 2,
   "jobs": {
-   "done": 4
+   "done": 8
   },
-  "hands": 1200,
-  "decisions": 2134
+  "hands": 2400,
+  "decisions": 4268
  },
- "content_hash": "b5598b445ba3b3655a02abbc",
- "build_s": 7.4,
+ "content_hash": "f032537d276182a91ba8264b",
+ "build_s": 6.7,
  "replay": {
-  "hands_matched": 1200,
+  "hands_matched": 2400,
   "jobs_mismatched": [],
   "jobs_code_changed": [],
   "sampled_hands": 1000,
-  "jobs_replayed": 4
+  "jobs_replayed": 8
  },
- "replay_s": 23.7
+ "replay_s": 23.4
 }

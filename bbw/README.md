@@ -10,7 +10,7 @@ Independent parody watchdog: not affiliated with the BBC. See
 [docs/METHOD.md](docs/METHOD.md) for the method and the rules.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install trafilatura langgraph langgraph-checkpoint-sqlite pytest
+python3 -m venv .venv && .venv/bin/pip install trafilatura langgraph langgraph-checkpoint-sqlite pytest jsonschema
 .venv/bin/python -m pytest -q tests            # 39 tests: fictional stories end to end, gates, registries, robots, Claude backend (fake SDK); no network
 .venv/bin/python -m bbw scout --requested       # a run you asked for: discover + archive (robots.txt: BBW-research, Claude-User)
 .venv/bin/python -m bbw sources --probe         # are the evidence sources reachable, do their searches work

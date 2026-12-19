@@ -10,7 +10,7 @@ MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 OUT="$HERE/bench/results/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 echo "== bench run $(date -u +%FT%TZ) git $(git rev-parse --short HEAD)"
-.venv/bin/pip install -q trafilatura langgraph langgraph-checkpoint-sqlite anthropic >/dev/null 2>&1 || { echo "RESULT: FAIL pip"; exit 1; }
+.venv/bin/pip install -q trafilatura langgraph langgraph-checkpoint-sqlite anthropic jsonschema >/dev/null 2>&1 || { echo "RESULT: FAIL pip"; exit 1; }
 PY=.venv/bin/python
 $PY bench/freeze.py check || { echo "RESULT: FAIL cases not frozen"; exit 1; }
 # key from the environment, else from an env file (value never printed)

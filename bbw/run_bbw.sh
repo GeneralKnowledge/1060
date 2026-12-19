@@ -12,7 +12,7 @@ OUT="$HERE/runs/$(date -u +%Y%m%dT%H%MZ)"; mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 echo "== run_bbw.sh $(date -u +%FT%TZ) git $(git rev-parse --short HEAD) N=$N"
 python3 -m venv .venv >/dev/null 2>&1 || true
-.venv/bin/pip install -q trafilatura langgraph langgraph-checkpoint-sqlite >/dev/null 2>&1 || { echo "RESULT: FAIL pip install"; exit 1; }
+.venv/bin/pip install -q trafilatura langgraph langgraph-checkpoint-sqlite jsonschema >/dev/null 2>&1 || { echo "RESULT: FAIL pip install"; exit 1; }
 PY=.venv/bin/python
 # a run the user asked for: one robots rule (BBW-research + Claude-User) for BBC and evidence fetches
 export BBW_FETCH_MODE=user_requested

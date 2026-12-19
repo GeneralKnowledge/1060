@@ -42,6 +42,12 @@ class Obs:
     history: list[Event]
     button: int
     players: list[str]  # public screen names, stable across hands (never the agent type)
+    # Forced bets of this hand (public). Defaults keep cash-game callers unchanged.
+    sb: int = 0
+    ante: int = 0  # per-player ante of this hand (0 = none)
+    blinds: list[int] | None = None  # chips each seat posted as a blind (short stacks post less)
+    antes: list[int] | None = None  # chips each seat posted as ante
+    start_stacks: list[int] | None = None  # stacks before antes and blinds
 
     @property
     def n_active(self) -> int:
@@ -79,6 +85,9 @@ class HandRecord:
     allin_equity: list[float] | None = None  # equity when all money went in before the river
     allin_pot: int = 0
     allin_invested: list[int] | None = None
+    burns: list[str] | None = None
+    antes: list[int] | None = None  # chips posted as ante, per seat
+    blinds: list[int] | None = None  # chips posted as blinds, per seat
 
     def allin_adjusted(self) -> list[float]:
         """Payoffs with all-in luck removed: equity share of the pot instead of the actual runout."""

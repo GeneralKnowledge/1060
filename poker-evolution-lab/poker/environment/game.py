@@ -35,10 +35,13 @@ def _board(st) -> list[str]:
 
 def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int = 100,
               allin_samples: int = 0, rng: random.Random | None = None,
-              players: list[str] | None = None, stacks: list[int] | None = None) -> HandRecord:
+              players: list[str] | None = None, stacks: list[int] | None = None,
+              ante: int = 0, tournament: bool = False) -> HandRecord:
     """Play one hand. agents[i] sits in PokerKit seat i (0 = small blind, n-1 = button).
 
-    Every hand starts from equal stacks (cash-game evaluation, no carry-over).
+    Cash games start every hand from equal stacks (no carry-over). Tournaments pass `stacks`,
+    a uniform per-player `ante` and `tournament=True` (PokerKit tournament mode: no run-it-twice).
+    Heads-up, PokerKit seat 1 (the button) posts the small blind and acts first preflop.
     Illegal choices are corrected, never rejected: a fold when checking is free
     becomes a check, a raise when raising is closed becomes a call, raise sizes
     are clamped to the legal range.
@@ -47,8 +50,15 @@ def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int
     players = list(players or [f"p{i}" for i in range(n)])
     start = list(stacks or [stack] * n)
     st = NoLimitTexasHoldem.create_state(
-        AUTOMATIONS, True, 0, (sb, bb), bb, tuple(stacks or (stack,) * n), n, mode=Mode.CASH_GAME
+        AUTOMATIONS, True, ante, (sb, bb), bb, tuple(start), n,
+        mode=Mode.TOURNAMENT if tournament else Mode.CASH_GAME
     )
+    # Forced bets as PokerKit posted them (a short stack posts less than the full ante or blind).
+    antes_paid = [0] * n
+    for op in st.operations:
+        if type(op).__name__ == "AntePosting":
+            antes_paid[op.player_index] += op.amount
+    blinds_paid = list(st.bets)
     pos = 0
 
     def take(k: int) -> list[str]:
@@ -61,6 +71,7 @@ def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int
     for h in holes:
         st.deal_hole("".join(h))
     history: list[Event] = []
+    burns: list[str] = []
     button = n - 1
     allin_equity = None
     allin_pot = 0
@@ -71,7 +82,9 @@ def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int
         warnings.simplefilter("ignore")  # PokerKit warns when we choose the cards
         while st.status:
             if st.can_burn_card():
-                st.burn_card(take(1)[0])
+                c = take(1)[0]
+                burns.append(c)
+                st.burn_card(c)
                 continue
             if st.can_deal_board():
                 if allin_equity is None and allin_samples:
@@ -105,6 +118,9 @@ def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int
                 max_raise_to=st.max_completion_betting_or_raising_to_amount if can_raise else 0,
                 bb=bb, history=list(history), button=button, players=players,
             )
+            if tournament:  # cash-game Obs stay exactly as before (the C0 exact layer encodes those)
+                obs.sb, obs.ante, obs.blinds, obs.antes, obs.start_stacks = \
+                    sb, ante, list(blinds_paid), list(antes_paid), list(start)
             act: Action = agents[i].act(obs)
             street = st.street_index
             if act.kind == FOLD and obs.can_fold:
@@ -122,7 +138,7 @@ def play_hand(agents, deck: list[str], stack: int = 10000, sb: int = 50, bb: int
     showdown = alive if sum(alive) > 1 else [False] * n
     board = _board(st)
     rec = HandRecord(list(st.payoffs), holes, board, showdown, history, allin_equity, allin_pot,
-                     allin_invested)
+                     allin_invested, burns=burns, antes=antes_paid, blinds=blinds_paid)
     public = PublicResult(list(st.payoffs), board,
                           [list(holes[i]) if showdown[i] else None for i in range(n)],
                           list(history), n, bb, players)

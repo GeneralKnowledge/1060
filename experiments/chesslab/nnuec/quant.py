@@ -38,27 +38,33 @@ class QTensor:
 
 
 def _groups(w: np.ndarray, axis: int, group: int) -> np.ndarray:
-    """View w as (..., n_groups, group) with groups running along `axis`."""
+    """View w as (..., n_groups, group) with groups running along `axis`.
+
+    If the axis length is not a multiple of `group`, the last group is zero-padded
+    (zeros never change a group's max and are dropped again by _ungroup)."""
     a = np.moveaxis(w, axis, -1)
     n = a.shape[-1]
     g = n if group in (0, None) else group
-    if n % g:
-        raise ValueError(f"axis length {n} not divisible by group {g}")
-    return a.reshape(a.shape[:-1] + (n // g, g))
+    pad = (-n) % g
+    if pad:
+        a = np.concatenate([a, np.zeros(a.shape[:-1] + (pad,), a.dtype)], axis=-1)
+    return a.reshape(a.shape[:-1] + ((n + pad) // g, g))
 
 
 def _expand(scales: np.ndarray, shape, axis: int, group: int) -> np.ndarray:
     moved = list(shape)
     n = moved.pop(axis)
     g = n if group in (0, None) else group
-    s = np.repeat(scales.reshape(tuple(moved) + (n // g,)), g, axis=-1)
+    ng = -(-n // g)
+    s = np.repeat(scales.reshape(tuple(moved) + (ng,)), g, axis=-1)[..., :n]
     return np.moveaxis(s, -1, axis)
 
 
 def _ungroup(x: np.ndarray, shape, axis: int) -> np.ndarray:
     moved = list(shape)
     n = moved.pop(axis)
-    return np.moveaxis(x.reshape(tuple(moved) + (n,)), -1, axis)
+    flat = x.reshape(tuple(moved) + (-1,))[..., :n]
+    return np.moveaxis(flat, -1, axis)
 
 
 def uniform(w: np.ndarray, bits: int, axis: int = 0, group: int = 0,

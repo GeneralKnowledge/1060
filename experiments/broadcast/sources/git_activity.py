@@ -44,6 +44,9 @@ class GitSource(Source):
         self.repo, self.label = repo, label or "repository"
         rows = log(repo)
         self.seen = {r["sha"] for r in rows[announce_existing:]}
+        self.hub.try_publish(E.make("git", "status", f"{self.label}: {len(rows)} recent commits", f"git:{rows[0]['sha']}"
+                                    if rows else "git:empty", "info",
+                                    {"panel": {"kind": "engineering", "repo": self.label, "commits": rows[:8]}}))
 
     def poll(self):
         rows = log(self.repo)

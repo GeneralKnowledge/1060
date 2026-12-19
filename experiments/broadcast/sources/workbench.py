@@ -143,7 +143,7 @@ class WorkbenchSource(Source):
                  "tasks": rows, "more": max(0, len(flat) - len(rows)),
                  "findings": [_short(f["text"], 120) for _, t in flat for f in t["findings"]][-3:]}
         headline = {"kicker": "CURRENT EXPERIMENT", "title": _short(run["goal"], 90),
-                    "subtitle": f"Workbench run · {len(flat)} tasks · root {root['state']}",
+                    "subtitle": f"Workbench run · {len(flat)} task{'' if len(flat) == 1 else 's'} · root {root['state']}",
                     "progress": {"done": done, "total": len(flat), "label": "tasks verified or done"}}
         metrics = {"queued": {"label": "TASKS QUEUED", "value": queued, "unit": "", "max_age": 10},
                    "workers": {"label": "WORKERS", "value": working, "unit": f"of {len(tree['agents'])}", "max_age": 10}}

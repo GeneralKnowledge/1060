@@ -32,7 +32,7 @@ KINDS = {
                   "question", "model", "status"),
     "chess": ("game_started", "move", "analysis", "game_over", "explanation", "status"),
     "dreamforge": ("painting_started", "phase", "painting_done", "status"),
-    "git": ("commit",),
+    "git": ("commit", "status"),
     "results": ("result",),
     "system": ("telemetry",),
     "programme": ("schedule",),

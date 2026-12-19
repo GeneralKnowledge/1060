@@ -205,6 +205,10 @@ def publish(conn, st, reason="first analysis"):
     if rev > 1:
         old = read_json(d / f"r{rev - 1}.json")
         _own_goal(sid, rev, old, st, reason)
+    from .export import article_json, write_article
+    revs = [{"rev": r["rev"], "t": r["t"], "status": r["status"], "reason": r["reason"]}
+            for r in conn.execute("SELECT rev,t,status,reason FROM publications WHERE story=? ORDER BY rev", (sid,))]
+    write_article(SITE, article_json(st, rev, revs, demo=os.environ.get("BBW_DEMO") == "1"))
     render_index(conn)
     return rev
 
@@ -217,9 +221,10 @@ def _own_goal(sid, rev, old, new, reason):
            "status": [old.get("status"), new.get("status")],
            "dropped": [f for k, f in of.items() if k not in nf],
            "added": [f for k, f in nf.items() if k not in of]}
-    p = SITE / "own-goals.json"
-    log = read_json(p) if p.exists() else []
-    write_json(p, log + [rec])
+    for p in (SITE / "own-goals.json", SITE / "api" / "own-goals.json"):
+        log = read_json(p) if p.exists() else []
+        write_json(p, log + [{**rec, "dropped": [x.get("finding") for x in rec["dropped"]],
+                              "added": [x.get("finding") for x in rec["added"]]} if "api" in str(p) else rec])
 
 
 def render_index(conn):

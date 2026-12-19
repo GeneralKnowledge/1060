@@ -46,7 +46,8 @@ def reader(state):
     sids = {s["id"] for s in doc["sentences"]} | {"h", "sf"}
     claims = [c for c in out.get("claims", []) if c.get("id") and
               all(x in sids for x in c.get("sentences", []))][:12]
-    return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls,
+    section = out.get("section") if out.get("section") in ("uk", "politics", "economy", "society") else "uk"
+    return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls, "section": section,
             "log": _log(state, "reader", f"v{v['n']}: {len(doc['sentences'])} sentences, {len(claims)} claims")}
 
 

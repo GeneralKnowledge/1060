@@ -1,0 +1,47 @@
+[
+  {
+    "id": "ce5fd2a7b335",
+    "rev": 1,
+    "demo": true,
+    "section": "politics",
+    "status": "disagreement",
+    "published_at": "2026-12-19T08:54:30Z",
+    "read_minutes": 3,
+    "original_headline": "New Northvale rail line will create 10,000 jobs, minister says",
+    "bbw_headline": "Minister says Northvale rail line will bring 10,000 jobs; independent review expects fewer",
+    "problems": 3,
+    "credits": 1,
+    "overturned": 0,
+    "lead": "Transport Minister Alex Penrose said a new £2bn rail line between Northvale and Easton would create 10,000 jobs and \"transform the region\"."
+  },
+  {
+    "id": "546157563502",
+    "rev": 1,
+    "demo": true,
+    "section": "economy",
+    "status": "published",
+    "published_at": "2026-12-19T08:54:30Z",
+    "read_minutes": 2,
+    "original_headline": "Fernbrook Water bills to rise by 6% from April",
+    "bbw_headline": "Fernbrook Water bills to rise 6% from April",
+    "problems": 0,
+    "credits": 4,
+    "overturned": 1,
+    "lead": "Fernbrook Water said the money would fund £300m of pipe repairs over five years, a figure in its approved plan."
+  },
+  {
+    "id": "3a704f0af1b5",
+    "rev": 1,
+    "demo": true,
+    "section": "society",
+    "status": "uncertain",
+    "published_at": "2026-12-19T08:54:30Z",
+    "read_minutes": 4,
+    "original_headline": "Fury as council axes weekly bin collections",
+    "bbw_headline": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+    "problems": 5,
+    "credits": 2,
+    "overturned": 1,
+    "lead": "Fictiontown Council will collect general waste every two weeks instead of weekly from 1 March, a change it expects to save £1.2m a year."
+  }
+]

@@ -18,6 +18,7 @@ class Story(TypedDict, total=False):
     story_id: str
     version: int
     url: str
+    section: str
     doc: Any
     claims: list
     evidence: list

@@ -1617,5 +1617,115 @@
 "nelo_b_vs_a": -4913.54
 },
 "time": "2026-12-19T12:07:39Z"
+},
+{
+"net": "big",
+"variant": "Kt",
+"spec": {
+"ft.psq": [
+"ternary",
+0,
+64
+],
+"ft.threat": [
+"ternary",
+0,
+64
+]
+},
+"sf_name": "nn-a65308abe0ef.nnue",
+"sf_file_bytes": 108583699,
+"packed_bytes": 27667662,
+"packed_xz_bytes": 18609388,
+"tensors": {
+"ft.threat": {
+"scheme": "ternary",
+"group": 64,
+"weights": 81772544,
+"rel_rmse": 0.4766703950790569,
+"zero_frac": 0.6612711841275233,
+"entropy_bits": 1.261282164872458
+},
+"ft.psq": {
+"scheme": "ternary",
+"group": 64,
+"weights": 23068672,
+"rel_rmse": 0.3336410120344002,
+"zero_frac": 0.4455533027648926,
+"entropy_bits": 1.545862651542213
+}
+},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 193.53180381944443,
+"rmse": 261.54266398776207,
+"mae_rel": 0.3518756165268964,
+"pearson": 0.9602020244882129,
+"spearman": 0.8889020048835641,
+"sign_agree": 0.9010181724449027
+},
+"opening": {
+"n": 3000,
+"mae": 200.30445833333334,
+"rmse": 248.63254638119105,
+"mae_rel": 0.9015096662019424,
+"pearson": 0.7939935283339299,
+"spearman": 0.7839957702217522,
+"sign_agree": 0.8786919831223629
+},
+"middlegame": {
+"n": 3000,
+"mae": 197.27098958333335,
+"rmse": 257.4124601111675,
+"mae_rel": 0.4436523199694228,
+"pearson": 0.9054119159383673,
+"spearman": 0.871009371001041,
+"sign_agree": 0.8895988640397586
+},
+"endgame": {
+"n": 3000,
+"mae": 183.01996354166667,
+"rmse": 277.730764440974,
+"mae_rel": 0.18615446983255668,
+"pearson": 0.9824518271691289,
+"spearman": 0.9272664670296074,
+"sign_agree": 0.9466158245948523
+}
+},
+"bench": {
+"nps": 829126,
+"bench_nodes": 2887849,
+"peak_rss_mb": 2307.6
+},
+"match": {
+"elo": 485.85,
+"elo_err": 95.91,
+"nelo": 772.21,
+"nelo_err": 48.15,
+"games": 200,
+"wins": 184,
+"losses": 7,
+"draws": 9,
+"points": 188.5,
+"ptnml": [
+0,
+0,
+7,
+9,
+84
+],
+"a": "K0",
+"b": "Kt",
+"net": "big",
+"nodes": 20000,
+"pairs": 100,
+"seed": 1,
+"seconds": 416.5,
+"sprt": null,
+"elo_b_vs_a": -485.85,
+"nelo_b_vs_a": -772.21
+},
+"time": "2026-12-19T12:15:33Z"
 }
 ]

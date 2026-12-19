@@ -19,6 +19,7 @@ training:
   seed: 7
   checkpoint_every: 2
 evaluation:
-  states: [level-0, level-1, level-2]
+  states: [level-0]
+  heldout_states: [level-1, level-2]
   seeds: [0, 1]
   noop_max: 10

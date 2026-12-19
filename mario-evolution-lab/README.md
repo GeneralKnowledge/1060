@@ -6,9 +6,29 @@ as the first environment. The original
 (MIT, commit `41df8eb`) is kept as the permanent baseline. Every new technique
 has to beat that baseline on a frozen evaluation suite.
 
-Status: Milestone 1 tickets MEL-001 to MEL-005 are built and tested on the
-synthetic stand-in game. No Super Mario World run has happened yet: that
-needs the ROM on the laptop (see "Running it").
+Status: Milestone 1 (expanded, see below) is built and tested on the
+synthetic stand-in game. The first Super Mario World run is
+`scripts/laptop_m1.sh` on the laptop. Reuse decisions (stable-retro,
+neat-python, pyribs, SimpleNEAT, NeuroArena) are in
+[docs/adr-001-reuse.md](docs/adr-001-reuse.md).
+
+Milestone 1 covers:
+
+* the original `marioworld.py` running **byte for byte unchanged** under
+  `legacy/run_original.py`, which swaps in substitutes for the Windows/GUI/old-Gym
+  pieces only; a test shows it gives the same per-genome fitness as the
+  lab's legacy mode over two generations;
+* legacy and modern NEAT baselines, each environment change a named switch;
+* raw, structured (MarI/O-style tile/sprite grid read from RAM) and hybrid
+  observations (`configs/structured_neat.yaml`, `configs/hybrid_neat.yaml`);
+* every episode of every genome recorded with its button trace, parents and
+  species (`episodes/gen-NNNNN.jsonl.gz`, `lineage.jsonl`), replayable
+  exactly (`mel replay-trace`, checked against the recorded fitness);
+* evaluation on the training level plus held-out levels, reported
+  separately; paired comparison of two agents (`mel compare`, sign test);
+* budgets (frames, minutes, stall generations) and a CPU temperature guard
+  that pauses or stops between generations;
+* `mel report RUN`: where and why agents die or stall, diversity, progress.
 
 ## Layout
 

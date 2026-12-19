@@ -1,0 +1,51 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Investigations (api/investigations.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "required": [
+   "id",
+   "title",
+   "question",
+   "primary_category",
+   "areas",
+   "demo",
+   "stories"
+  ],
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "question": {
+    "type": "string"
+   },
+   "primary_category": {
+    "type": "string"
+   },
+   "areas": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "demo": {
+    "type": "boolean"
+   },
+   "stories": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "id",
+      "findings"
+     ]
+    }
+   }
+  },
+  "additionalProperties": true
+ }
+}

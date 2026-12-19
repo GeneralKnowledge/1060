@@ -1,0 +1,299 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "One published analysis (api/articles/<id>.json)",
+ "type": "object",
+ "required": [
+  "id",
+  "rev",
+  "revisions",
+  "demo",
+  "status",
+  "audit_status",
+  "classification",
+  "source",
+  "original",
+  "bbw",
+  "claims",
+  "coverage",
+  "findings",
+  "overruled",
+  "measurements",
+  "evidence",
+  "audit"
+ ],
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "rev": {
+   "type": "integer"
+  },
+  "status": {
+   "enum": [
+    "published",
+    "uncertain",
+    "disagreement",
+    "withheld"
+   ]
+  },
+  "audit_status": {
+   "enum": [
+    "awaiting_analysis",
+    "under_review",
+    "published",
+    "insufficient_evidence",
+    "withheld",
+    "failed"
+   ]
+  },
+  "classification": {
+   "type": "object",
+   "required": [
+    "primary_category",
+    "secondary_categories",
+    "areas",
+    "nations",
+    "places"
+   ],
+   "properties": {
+    "primary_category": {
+     "type": "string"
+    },
+    "secondary_categories": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "subtopics": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "areas": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "nations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "places": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": true
+  },
+  "source": {
+   "type": "object",
+   "required": [
+    "id",
+    "name"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "publisher": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": true
+  },
+  "original": {
+   "type": "object",
+   "required": [
+    "headline",
+    "url"
+   ],
+   "properties": {
+    "headline": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": true
+  },
+  "claims": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "text",
+     "type",
+     "grounded"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "attributed_to": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sentences": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "grounded": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": true
+   }
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "assessment",
+     "polarity",
+     "finding",
+     "label",
+     "basis",
+     "skeptic"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "assessment": {
+      "enum": [
+       "headline",
+       "evidence",
+       "attribution",
+       "context",
+       "language",
+       "framing"
+      ]
+     },
+     "polarity": {
+      "enum": [
+       "problem",
+       "credit"
+      ]
+     },
+     "excerpt": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "finding": {
+      "type": "string"
+     },
+     "label": {
+      "enum": [
+       "SUPPORTED",
+       "REFUTED",
+       "NOT_ENOUGH_INFO",
+       "CONFLICTING",
+       null
+      ]
+     },
+     "basis": {
+      "enum": [
+       "evidence",
+       "text",
+       "interpretation"
+      ]
+     },
+     "evidence": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "skeptic": {
+      "type": "object"
+     }
+    },
+    "additionalProperties": true
+   }
+  },
+  "evidence": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "url",
+     "title",
+     "fetched_at",
+     "sha256",
+     "authority"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "fetched_at": {
+      "type": "string"
+     },
+     "sha256": {
+      "type": "string"
+     },
+     "authority": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": true
+   }
+  },
+  "audit": {
+   "type": "object",
+   "required": [
+    "models",
+    "log"
+   ],
+   "properties": {
+    "models": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "log": {
+     "type": "array"
+    },
+    "usage": {
+     "type": "object"
+    }
+   },
+   "additionalProperties": true
+  }
+ },
+ "additionalProperties": true
+}

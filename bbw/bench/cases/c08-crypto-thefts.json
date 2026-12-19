@@ -1,0 +1,78 @@
+{
+ "id": "c08-crypto-thefts",
+ "kind": "bbc got it right",
+ "url": "https://www.bbc.co.uk/news/articles/cr15ee24ll50o",
+ "headline": "Crypto thefts soar past $9bn to new high, researchers say",
+ "text_file": "c08-crypto-thefts.txt",
+ "evidence_file": "c08-crypto-thefts.evidence.json",
+ "text_sha256": "adde0b373293378cd5955605acfa2d08fcb24e0d60b7beb68939ca8bb6c91442",
+ "areas": [],
+ "feed": "bbc-technology",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s4",
+    "s14"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s16"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "SUPPORTED",
+  "k3": "SUPPORTED",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s6"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s5"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "attributed to researchers"
+  },
+  {
+   "target": "s13",
+   "why": "consistent with the Binance figure in the evidence"
+  }
+ ],
+ "must_keep": [
+  "$9bn",
+  "$6.3bn",
+  "$8bn",
+  "210%",
+  "$1.5bn"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

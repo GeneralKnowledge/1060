@@ -1,0 +1,888 @@
+{
+ "source": "BBW category registry. Edit here; the newsroom, the Reader prompt and the website all read this file.",
+ "categories": [
+  {
+   "id": "politics",
+   "name": "Politics & democracy",
+   "nav": "Politics",
+   "description": "Westminster, devolved governments, elections, Parliament, councils, public policy, political parties and polling.",
+   "children": [
+    {
+     "id": "politics/westminster",
+     "name": "Westminster & government",
+     "keywords": [
+      "prime minister",
+      "minister",
+      "cabinet",
+      "downing street",
+      "government",
+      "whitehall"
+     ]
+    },
+    {
+     "id": "politics/devolved",
+     "name": "Devolved governments",
+     "keywords": [
+      "holyrood",
+      "senedd",
+      "stormont",
+      "first minister",
+      "scottish government",
+      "welsh government",
+      "executive"
+     ]
+    },
+    {
+     "id": "politics/elections",
+     "name": "Elections & polling",
+     "keywords": [
+      "election",
+      "by-election",
+      "poll",
+      "polling",
+      "vote",
+      "voters",
+      "ballot",
+      "referendum"
+     ]
+    },
+    {
+     "id": "politics/parliament",
+     "name": "Parliament",
+     "keywords": [
+      "parliament",
+      "mps",
+      "commons",
+      "lords",
+      "bill",
+      "committee"
+     ]
+    },
+    {
+     "id": "politics/councils",
+     "name": "Councils & local government",
+     "keywords": [
+      "council",
+      "councillor",
+      "mayor",
+      "local authority",
+      "combined authority"
+     ]
+    },
+    {
+     "id": "politics/parties",
+     "name": "Political parties",
+     "keywords": [
+      "party",
+      "labour",
+      "conservative",
+      "reform uk",
+      "liberal democrat",
+      "snp",
+      "plaid cymru",
+      "green party",
+      "dup",
+      "sinn féin",
+      "sinn fein"
+     ]
+    },
+    {
+     "id": "politics/policy",
+     "name": "Public policy",
+     "keywords": [
+      "policy",
+      "consultation",
+      "white paper",
+      "strategy"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "economy",
+   "name": "Economy & business",
+   "nav": "Economy",
+   "description": "Cost of living, inflation, taxation, budgets, employment, wages, businesses, trade, banking and public finances.",
+   "children": [
+    {
+     "id": "economy/cost-of-living",
+     "name": "Cost of living",
+     "keywords": [
+      "cost of living",
+      "prices",
+      "bills",
+      "household",
+      "energy bills",
+      "food prices"
+     ]
+    },
+    {
+     "id": "economy/inflation",
+     "name": "Inflation & interest rates",
+     "keywords": [
+      "inflation",
+      "interest rate",
+      "bank of england",
+      "cpi"
+     ]
+    },
+    {
+     "id": "economy/tax",
+     "name": "Tax & budgets",
+     "keywords": [
+      "tax",
+      "budget",
+      "spending review",
+      "treasury",
+      "chancellor"
+     ]
+    },
+    {
+     "id": "economy/jobs",
+     "name": "Jobs & wages",
+     "keywords": [
+      "jobs",
+      "employment",
+      "unemployment",
+      "wages",
+      "pay",
+      "strike",
+      "workers",
+      "redundancies"
+     ]
+    },
+    {
+     "id": "economy/business",
+     "name": "Business & trade",
+     "keywords": [
+      "business",
+      "company",
+      "firm",
+      "trade",
+      "tariff",
+      "exports",
+      "retail"
+     ]
+    },
+    {
+     "id": "economy/banking",
+     "name": "Banking & finance",
+     "keywords": [
+      "bank",
+      "banking",
+      "mortgage lender",
+      "pensions",
+      "savings"
+     ]
+    },
+    {
+     "id": "economy/public-finances",
+     "name": "Public finances",
+     "keywords": [
+      "borrowing",
+      "debt",
+      "deficit",
+      "public finances",
+      "obr"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "health",
+   "name": "Health & social care",
+   "nav": "Health",
+   "description": "NHS, hospitals, waiting lists, mental health, social care, public health and medicines.",
+   "children": [
+    {
+     "id": "health/nhs",
+     "name": "NHS & hospitals",
+     "keywords": [
+      "nhs",
+      "hospital",
+      "a&e",
+      "ambulance",
+      "gp",
+      "doctors",
+      "nurses"
+     ]
+    },
+    {
+     "id": "health/waiting-lists",
+     "name": "Waiting lists",
+     "keywords": [
+      "waiting list",
+      "waiting times",
+      "backlog",
+      "treatment target"
+     ]
+    },
+    {
+     "id": "health/mental-health",
+     "name": "Mental health",
+     "keywords": [
+      "mental health",
+      "psychiatric",
+      "camhs",
+      "wellbeing"
+     ]
+    },
+    {
+     "id": "health/social-care",
+     "name": "Social care",
+     "keywords": [
+      "social care",
+      "care home",
+      "carers",
+      "care workers"
+     ]
+    },
+    {
+     "id": "health/public-health",
+     "name": "Public health",
+     "keywords": [
+      "public health",
+      "vaccine",
+      "obesity",
+      "smoking",
+      "outbreak"
+     ]
+    },
+    {
+     "id": "health/medicines",
+     "name": "Medicines",
+     "keywords": [
+      "medicine",
+      "drug",
+      "prescription",
+      "nice"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "education",
+   "name": "Education",
+   "nav": "Education",
+   "description": "Schools, universities, colleges, exams, skills, student finance and educational policy.",
+   "children": [
+    {
+     "id": "education/schools",
+     "name": "Schools",
+     "keywords": [
+      "school",
+      "pupils",
+      "teachers",
+      "headteacher",
+      "ofsted",
+      "estyn"
+     ]
+    },
+    {
+     "id": "education/universities",
+     "name": "Universities & colleges",
+     "keywords": [
+      "university",
+      "universities",
+      "college",
+      "students",
+      "tuition"
+     ]
+    },
+    {
+     "id": "education/exams",
+     "name": "Exams & results",
+     "keywords": [
+      "exam",
+      "exams",
+      "gcse",
+      "a-level",
+      "highers",
+      "results"
+     ]
+    },
+    {
+     "id": "education/skills",
+     "name": "Skills & apprenticeships",
+     "keywords": [
+      "apprenticeship",
+      "skills",
+      "training",
+      "further education"
+     ]
+    },
+    {
+     "id": "education/student-finance",
+     "name": "Student finance",
+     "keywords": [
+      "student loan",
+      "student finance",
+      "tuition fees"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "housing",
+   "name": "Housing & communities",
+   "nav": "Housing",
+   "description": "Housing supply, rents, mortgages, homelessness, planning, local services, poverty and regional inequality.",
+   "children": [
+    {
+     "id": "housing/supply",
+     "name": "Housing supply & planning",
+     "keywords": [
+      "housebuilding",
+      "new homes",
+      "planning",
+      "housing target",
+      "green belt",
+      "developers"
+     ]
+    },
+    {
+     "id": "housing/rents",
+     "name": "Rents & tenants",
+     "keywords": [
+      "rent",
+      "rents",
+      "renters",
+      "tenants",
+      "landlords",
+      "eviction"
+     ]
+    },
+    {
+     "id": "housing/mortgages",
+     "name": "Mortgages & ownership",
+     "keywords": [
+      "mortgage",
+      "house prices",
+      "first-time buyers"
+     ]
+    },
+    {
+     "id": "housing/homelessness",
+     "name": "Homelessness",
+     "keywords": [
+      "homeless",
+      "homelessness",
+      "rough sleeping",
+      "temporary accommodation"
+     ]
+    },
+    {
+     "id": "housing/local-services",
+     "name": "Local services",
+     "keywords": [
+      "bins",
+      "libraries",
+      "potholes",
+      "local services",
+      "leisure centre"
+     ]
+    },
+    {
+     "id": "housing/inequality",
+     "name": "Poverty & regional inequality",
+     "keywords": [
+      "poverty",
+      "deprivation",
+      "levelling up",
+      "inequality",
+      "food bank"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "justice",
+   "name": "Crime & justice",
+   "nav": "Justice",
+   "description": "Policing, courts, prisons, law, public safety, fraud, victims and justice reform.",
+   "children": [
+    {
+     "id": "justice/policing",
+     "name": "Policing",
+     "keywords": [
+      "police",
+      "officers",
+      "arrest",
+      "constable",
+      "force"
+     ]
+    },
+    {
+     "id": "justice/courts",
+     "name": "Courts",
+     "keywords": [
+      "court",
+      "trial",
+      "judge",
+      "jury",
+      "sentenced",
+      "backlog"
+     ]
+    },
+    {
+     "id": "justice/prisons",
+     "name": "Prisons & probation",
+     "keywords": [
+      "prison",
+      "prisons",
+      "inmates",
+      "probation",
+      "early release"
+     ]
+    },
+    {
+     "id": "justice/fraud",
+     "name": "Fraud & economic crime",
+     "keywords": [
+      "fraud",
+      "scam",
+      "money laundering"
+     ]
+    },
+    {
+     "id": "justice/victims",
+     "name": "Victims & public safety",
+     "keywords": [
+      "victims",
+      "knife crime",
+      "violence",
+      "safety"
+     ]
+    },
+    {
+     "id": "justice/reform",
+     "name": "Law & justice reform",
+     "keywords": [
+      "law",
+      "legislation",
+      "legal aid",
+      "sentencing",
+      "reform"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "environment",
+   "name": "Environment & energy",
+   "nav": "Environment",
+   "description": "Climate, energy prices, renewables, oil and gas, nature, pollution, farming and extreme weather.",
+   "children": [
+    {
+     "id": "environment/climate",
+     "name": "Climate",
+     "keywords": [
+      "climate",
+      "net zero",
+      "emissions",
+      "carbon"
+     ]
+    },
+    {
+     "id": "environment/energy",
+     "name": "Energy & prices",
+     "keywords": [
+      "energy",
+      "electricity",
+      "gas",
+      "price cap",
+      "grid"
+     ]
+    },
+    {
+     "id": "environment/renewables",
+     "name": "Renewables",
+     "keywords": [
+      "wind farm",
+      "solar",
+      "renewable",
+      "offshore wind"
+     ]
+    },
+    {
+     "id": "environment/oil-gas",
+     "name": "Oil & gas",
+     "keywords": [
+      "oil",
+      "north sea",
+      "fracking",
+      "licences"
+     ]
+    },
+    {
+     "id": "environment/nature",
+     "name": "Nature & farming",
+     "keywords": [
+      "farming",
+      "farmers",
+      "wildlife",
+      "nature",
+      "countryside"
+     ]
+    },
+    {
+     "id": "environment/pollution",
+     "name": "Pollution & water",
+     "keywords": [
+      "pollution",
+      "sewage",
+      "water company",
+      "air quality"
+     ]
+    },
+    {
+     "id": "environment/weather",
+     "name": "Extreme weather",
+     "keywords": [
+      "flood",
+      "flooding",
+      "storm",
+      "heatwave",
+      "drought"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "science",
+   "name": "Science & technology",
+   "nav": "Science & Tech",
+   "description": "AI, research, cybersecurity, digital policy, space, innovation and scientific discoveries.",
+   "children": [
+    {
+     "id": "science/ai",
+     "name": "Artificial intelligence",
+     "keywords": [
+      "ai",
+      "artificial intelligence",
+      "algorithm",
+      "chatbot"
+     ]
+    },
+    {
+     "id": "science/research",
+     "name": "Research & discoveries",
+     "keywords": [
+      "research",
+      "scientists",
+      "study",
+      "discovery"
+     ]
+    },
+    {
+     "id": "science/cyber",
+     "name": "Cybersecurity",
+     "keywords": [
+      "cyber",
+      "hack",
+      "hackers",
+      "data breach"
+     ]
+    },
+    {
+     "id": "science/digital",
+     "name": "Digital policy",
+     "keywords": [
+      "online safety",
+      "broadband",
+      "digital",
+      "social media"
+     ]
+    },
+    {
+     "id": "science/space",
+     "name": "Space",
+     "keywords": [
+      "space",
+      "satellite",
+      "rocket",
+      "launch"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "transport",
+   "name": "Transport & infrastructure",
+   "nav": "Transport",
+   "description": "Railways, roads, aviation, public transport, major construction, infrastructure and connectivity.",
+   "children": [
+    {
+     "id": "transport/rail",
+     "name": "Railways",
+     "keywords": [
+      "rail",
+      "railway",
+      "train",
+      "trains",
+      "hs2",
+      "station"
+     ]
+    },
+    {
+     "id": "transport/roads",
+     "name": "Roads",
+     "keywords": [
+      "road",
+      "roads",
+      "motorway",
+      "potholes",
+      "speed limit"
+     ]
+    },
+    {
+     "id": "transport/aviation",
+     "name": "Aviation",
+     "keywords": [
+      "airport",
+      "flights",
+      "airline",
+      "runway"
+     ]
+    },
+    {
+     "id": "transport/public-transport",
+     "name": "Buses & public transport",
+     "keywords": [
+      "bus",
+      "buses",
+      "tram",
+      "ferry",
+      "ferries",
+      "public transport"
+     ]
+    },
+    {
+     "id": "transport/construction",
+     "name": "Major projects & infrastructure",
+     "keywords": [
+      "infrastructure",
+      "construction",
+      "bridge",
+      "tunnel",
+      "project"
+     ]
+    }
+   ],
+   "main_nav": false
+  },
+  {
+   "id": "culture",
+   "name": "Culture & media",
+   "nav": "Culture",
+   "description": "Arts, television, film, music, publishing, heritage, media ownership and journalism.",
+   "children": [
+    {
+     "id": "culture/arts",
+     "name": "Arts & heritage",
+     "keywords": [
+      "arts",
+      "theatre",
+      "museum",
+      "gallery",
+      "heritage"
+     ]
+    },
+    {
+     "id": "culture/screen",
+     "name": "Television & film",
+     "keywords": [
+      "television",
+      "tv",
+      "film",
+      "broadcaster",
+      "streaming"
+     ]
+    },
+    {
+     "id": "culture/music",
+     "name": "Music",
+     "keywords": [
+      "music",
+      "festival",
+      "concert",
+      "band"
+     ]
+    },
+    {
+     "id": "culture/publishing",
+     "name": "Books & publishing",
+     "keywords": [
+      "book",
+      "books",
+      "publisher",
+      "author"
+     ]
+    },
+    {
+     "id": "culture/media",
+     "name": "Media & journalism",
+     "keywords": [
+      "journalism",
+      "newspaper",
+      "media ownership",
+      "ofcom",
+      "licence fee"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "sport",
+   "name": "Sport",
+   "nav": "Sport",
+   "description": "Football, rugby, cricket, athletics, motorsport, other sports and sporting governance.",
+   "children": [
+    {
+     "id": "sport/football",
+     "name": "Football",
+     "keywords": [
+      "football",
+      "premier league",
+      "fa",
+      "club"
+     ]
+    },
+    {
+     "id": "sport/rugby",
+     "name": "Rugby",
+     "keywords": [
+      "rugby",
+      "six nations"
+     ]
+    },
+    {
+     "id": "sport/cricket",
+     "name": "Cricket",
+     "keywords": [
+      "cricket",
+      "ecb",
+      "test match"
+     ]
+    },
+    {
+     "id": "sport/athletics",
+     "name": "Athletics",
+     "keywords": [
+      "athletics",
+      "marathon",
+      "olympics"
+     ]
+    },
+    {
+     "id": "sport/motorsport",
+     "name": "Motorsport",
+     "keywords": [
+      "formula 1",
+      "f1",
+      "motorsport"
+     ]
+    },
+    {
+     "id": "sport/governance",
+     "name": "Sporting governance",
+     "keywords": [
+      "governing body",
+      "regulator",
+      "doping",
+      "ticketing"
+     ]
+    }
+   ],
+   "main_nav": true
+  },
+  {
+   "id": "society",
+   "name": "Society & public life",
+   "nav": "Society",
+   "description": "Demographics, immigration, disability, equality, religion, family, public attitudes and major social issues.",
+   "children": [
+    {
+     "id": "society/demographics",
+     "name": "Demographics",
+     "keywords": [
+      "census",
+      "population",
+      "births",
+      "ageing"
+     ]
+    },
+    {
+     "id": "society/immigration",
+     "name": "Immigration",
+     "keywords": [
+      "immigration",
+      "migrants",
+      "asylum",
+      "visa",
+      "small boats"
+     ]
+    },
+    {
+     "id": "society/disability",
+     "name": "Disability",
+     "keywords": [
+      "disability",
+      "disabled",
+      "benefits",
+      "pip"
+     ]
+    },
+    {
+     "id": "society/equality",
+     "name": "Equality",
+     "keywords": [
+      "equality",
+      "discrimination",
+      "race",
+      "gender"
+     ]
+    },
+    {
+     "id": "society/religion",
+     "name": "Religion & belief",
+     "keywords": [
+      "church",
+      "faith",
+      "religion",
+      "religious"
+     ]
+    },
+    {
+     "id": "society/family",
+     "name": "Family & children",
+     "keywords": [
+      "children",
+      "families",
+      "childcare",
+      "parents"
+     ]
+    },
+    {
+     "id": "society/attitudes",
+     "name": "Public attitudes",
+     "keywords": [
+      "survey",
+      "attitudes",
+      "public opinion"
+     ]
+    }
+   ],
+   "main_nav": false
+  }
+ ]
+}

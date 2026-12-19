@@ -1,0 +1,424 @@
+{
+  "id": "ce5fd2a7b335",
+  "rev": 1,
+  "revisions": [
+    {
+      "rev": 1,
+      "t": "2026-12-19T09:43:53Z",
+      "status": "disagreement",
+      "reason": "first analysis"
+    }
+  ],
+  "demo": true,
+  "section": "transport",
+  "status": "disagreement",
+  "audit_status": "published",
+  "uncertain_why": null,
+  "published_at": "2026-12-19T09:43:53Z",
+  "classification": {
+    "primary_category": "transport",
+    "secondary_categories": [
+      "politics",
+      "economy"
+    ],
+    "subtopics": [
+      "transport/rail",
+      "economy/jobs"
+    ],
+    "areas": [
+      "scotland"
+    ],
+    "nations": [
+      "scotland"
+    ],
+    "places": [
+      "Northvale",
+      "Easton"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
+  "read_minutes": 3,
+  "original": {
+    "headline": "New Northvale rail line will create 10,000 jobs, minister says",
+    "url": "https://example.invalid/demo/northvale-rail-jobs",
+    "first_archived": "2026-12-19T09:43:53Z",
+    "versions_seen": 1,
+    "analysed_version": 1,
+    "source": "user-supplied"
+  },
+  "bbw": {
+    "headline": "Minister says Northvale rail line will bring 10,000 jobs; independent review expects fewer",
+    "sentences": [
+      {
+        "text": "Transport Minister Alex Penrose said a new £2bn rail line between Northvale and Easton would create 10,000 jobs and \"transform the region\".",
+        "from": [
+          "c1",
+          "c2"
+        ]
+      },
+      {
+        "text": "The scheme's business case puts the figure at 10,000 jobs, of which 6,000 are temporary construction jobs.",
+        "from": [
+          "c1",
+          "eb9aaf90b62"
+        ]
+      },
+      {
+        "text": "An independent review of regional rail schemes estimates between 4,000 and 6,000 additional permanent jobs.",
+        "from": [
+          "ef57e15a068"
+        ]
+      },
+      {
+        "text": "Construction is due to begin next year, with completion possible by 2031, according to the report; comparable schemes have slipped by three years on average, the review found.",
+        "from": [
+          "c3",
+          "ef57e15a068"
+        ]
+      },
+      {
+        "text": "Critics, who were not named, said the line was a vanity project.",
+        "from": [
+          "c4"
+        ]
+      }
+    ],
+    "changes": [
+      {
+        "finding": "f1",
+        "original": "will create 10,000 jobs",
+        "bbw": "10,000 jobs, of which 6,000 are temporary; an independent review estimates 4,000 to 6,000 permanent",
+        "why": "The two estimates disagree; we show both."
+      },
+      {
+        "finding": "f4",
+        "original": "could finish by 2031",
+        "bbw": "completion possible by 2031; comparable schemes have slipped by three years on average",
+        "why": "Context on how reliable such dates are."
+      }
+    ],
+    "uncertain": [
+      "How many permanent jobs the line will create: the estimates disagree.",
+      "Who the critics are."
+    ]
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "text": "The line will create 10,000 jobs",
+      "type": "attributed",
+      "attributed_to": "Alex Penrose",
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c2",
+      "text": "The project costs £2bn",
+      "type": "attributed",
+      "attributed_to": "Alex Penrose",
+      "sentences": [
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c3",
+      "text": "Construction starts next year and could finish by 2031",
+      "type": "prediction",
+      "attributed_to": null,
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c4",
+      "text": "The line is a vanity project",
+      "type": "opinion",
+      "attributed_to": "critics",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    }
+  ],
+  "coverage": {
+    "worthy": 2,
+    "with_evidence": 2
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "assessment": "evidence",
+      "polarity": "problem",
+      "excerpt": "will create 10,000 jobs",
+      "finding": "The business case counts 10,000 jobs including 6,000 temporary construction jobs; an independent review estimates 4,000 to 6,000 permanent jobs. The figures cannot both be the headline number.",
+      "suggested": "will support up to 10,000 jobs, most of them temporary, according to the business case",
+      "label": "CONFLICTING",
+      "severity": "significant",
+      "confidence": "medium",
+      "basis": "evidence",
+      "uncertain": "Job estimates for rail schemes are forecasts, not counts.",
+      "evidence": [
+        "eb9aaf90b62",
+        "ef57e15a068"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "The article attributes the figure, which helps, but repeating it in the headline without the temporary/permanent split still overstates it. The review's lower number is itself an estimate.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f2",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The jobs figure is attributed to the minister, not stated as fact.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f3",
+      "assessment": "attribution",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "The critics are not named, so readers cannot weigh who they are.",
+      "suggested": null,
+      "label": null,
+      "severity": "minor",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "Unnamed critics are common in short reports, but the line adds a charge with no source.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f4",
+      "assessment": "context",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "Comparable schemes have slipped by three years on average; the date is the promoter's.",
+      "suggested": null,
+      "label": null,
+      "severity": "minor",
+      "confidence": "low",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "ef57e15a068"
+      ],
+      "skeptic": {
+        "verdict": "weakened",
+        "argument": "'Could' already signals uncertainty; the slippage figure is for other schemes.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    }
+  ],
+  "overruled": [],
+  "measurements": {
+    "sentences": 4,
+    "with_quotes": 1,
+    "attributed": 3,
+    "unattributed_with_numbers": 1,
+    "loaded_hits": 0,
+    "speculative": 2,
+    "claims_by_type": {
+      "attributed": 2,
+      "prediction": 1,
+      "opinion": 1
+    },
+    "checks_by_result": {
+      "CONFLICTING": 1
+    },
+    "problems": 3,
+    "credits": 1,
+    "overturned": 0
+  },
+  "evidence": [
+    {
+      "id": "eb9aaf90b62",
+      "url": "https://example.invalid/demo/doc/case",
+      "title": "Northvale-Easton line business case (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:43:53Z",
+      "sha256": "d5c4572d4e80cd31",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c1",
+          "label": "SUPPORTS",
+          "snippet": "The scheme is estimated to support 10,000 jobs, including 6,000 temporary construction jobs.",
+          "note": "promoter's figure, mostly temporary"
+        },
+        {
+          "claim": "c2",
+          "label": "SUPPORTS",
+          "snippet": "The central cost estimate is £2.0bn.",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "ef57e15a068",
+      "url": "https://example.invalid/demo/doc/review",
+      "title": "Independent review of regional rail schemes (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:43:53Z",
+      "sha256": "eff5b7ad5c1e6856",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c1",
+          "label": "REFUTES",
+          "snippet": "For the Northvale-Easton line we estimate between 4,000 and 6,000 additional permanent jobs, lower than the promoter's figure.",
+          "note": "independent estimate"
+        },
+        {
+          "claim": "c3",
+          "label": "CONTEXT",
+          "snippet": "Completion dates for comparable schemes have slipped by an average of three years.",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "models": [
+      "demo-script (fictional)"
+    ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
+    "log": [
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "reader",
+        "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; transport / scotland"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "researcher",
+        "msg": "2 searches, 2 documents, 4 snippets kept, 0 rejected (exists/relevance)"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "auditor",
+        "msg": "4 findings kept, 0 rejected"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "skeptic",
+        "msg": "0 overturned, 4 stand"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "writer",
+        "msg": "5 sentences"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "verifier",
+        "msg": "5 sentences pass, 0 removed"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "desk",
+        "msg": "decision: disagreement"
+      }
+    ],
+    "rejected": 0,
+    "rejected_reasons": []
+  }
+}

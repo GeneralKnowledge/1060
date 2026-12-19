@@ -1,0 +1,85 @@
+{
+ "id": "c09-gender-service-wales",
+ "kind": "conflicting evidence",
+ "url": "https://www.bbc.co.uk/news/articles/cqlyjyrx9pk4o",
+ "headline": "Welsh gender service review finds 10 out of 57 patients unsuitable for surgery",
+ "text_file": "c09-gender-service-wales.txt",
+ "evidence_file": "c09-gender-service-wales.evidence.json",
+ "text_sha256": "2f07c92be23d297eb5f2ab78498704207f80508d2eeb43633041b380d9add88e",
+ "areas": [
+  "wales"
+ ],
+ "feed": "bbc-wales",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s7"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s10"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s10"
+  },
+  {
+   "assessment": "framing",
+   "target": "s18"
+  },
+  {
+   "assessment": "framing",
+   "target": "s22"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s22",
+   "why": "a politician's attributed reaction"
+  },
+  {
+   "target": "s24",
+   "why": "a party position, attributed"
+  }
+ ],
+ "must_keep": [
+  "10",
+  "57",
+  "21",
+  "26",
+  "47",
+  "400"
+ ],
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "disagreement"
+}

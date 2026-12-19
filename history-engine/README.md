@@ -109,14 +109,56 @@ python -m history_engine chain --kill Q130005 --year 1060 --why norman_england:s
 - Harald Hardrada dies in 1060: Stamford Bridge is released; Hastings still
   happens and is marked weakened, because that link is only contributing.
 
+## A self-running England (first piece of the free simulation)
+
+`sim.py` takes a realm over when its rulership leaves the record. It finds
+claimants (kin of the last ruler, relatives by marriage, anyone with a
+standing interest), has the realm choose one, lets passed-over rulers invade,
+resolves the wars, lets neighbours take land meanwhile, and carries on through
+later deaths. Every generated event names its causes.
+
+```bash
+python -m history_engine selfrun --kill Q130005 --year 1060 --seeds 200 --show 0
+python -m history_engine selfrun --block kingdom_of_england:reign:Q159597:1066:start --year 1066 --seeds 200
+```
+
+Scope: England, Normandy and Norway, run to 1100. Family data is 1,661 people
+from Wikidata (CC0, committed as `chains/england_1066_people.json`). Six
+pressures in the chain file give local power and standing claims; the facts
+behind them are documented and the numbers are ours.
+
+Results over 200 seeds each:
+
+| | Edward dies in 1060 | Real 1066 with Harold's accession not pinned |
+|---|---|---|
+| First chosen king is Harold | 178 | 180 |
+| King in 1067: Harold | 106 | 114 |
+| King in 1067: Harald Hardrada | 80 | 76 |
+| King in 1067: William | 13 | 9 |
+| Coherence problems (dead ruler, empty throne, no territory) | 0 | 0 |
+| Events or releases not traceable to the change | 0 | 0 |
+| Generated events per run | 39 | 39 |
+
+With the simulation attached and nothing changed, it generates nothing and the
+record replays exactly.
+
+How to read this. The choice of Harold matches the record. The war model does
+not: the recorded outcome, William king by 1067, comes up in under 5% of runs,
+and Norway wins far too often, because strength is the square root of a
+realm's mapped area and Norway's area is large. The rules are version 0 and
+were not tuned. Military strength needs people and money, not area.
+
+Not in yet: Wales as an actor (Welsh realms only take land in raids), vassals
+choosing sides, marriages and births invented by the simulation, peace
+settlements, and any change to a realm's shape beyond its area.
+
 See `docs/world-schema.md` for the shared schema and event contract.
 
 ## What is not built
 
-- **Nothing fills a gap.** When a polity is removed, its later history simply
-  does not happen. Neighbours do not expand, no successor emerges, a realm whose
-  ruler was removed stays without one. The free simulation that takes over a
-  released region is the next milestone.
+- **Gaps are filled only where the simulation has scope.** Today that is the
+  succession and war rules above, for England, Normandy and Norway around
+  1066. Everywhere else a removed polity or ruler still just stops.
 - **Few cause links.** Most polities depend only on their own past, so most
   changes stay local. Wars, battles, marriages and inheritance are not in yet.
 - **No geometry.** Borders are kept as an area and a centroid; there is no map.

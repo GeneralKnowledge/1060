@@ -121,7 +121,7 @@ def apply_overlay(anchors: list, overlay: dict) -> list:
             spec["id"], spec["year"], spec["kind"], spec["subject"], requires=hard,
             alive=tuple(spec.get("alive", ())), persons=tuple(spec.get("persons", ())), soft=soft,
             tier=spec.get("tier", "conditional" if hard else "hard"), evidence=spec.get("evidence", {}),
-            data={"text": spec["text"], "name": spec["text"], "links": spec.get("requires", []),
+            data={"text": spec["text"], "name": spec.get("name", spec["text"]), "person": spec.get("person"), "links": spec.get("requires", []),
                   "overlay": overlay["id"]})
     for spec in overlay.get("extend", []):
         a = by_id[spec["anchor"]]

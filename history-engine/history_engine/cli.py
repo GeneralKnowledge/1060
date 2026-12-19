@@ -153,6 +153,43 @@ def cmd_chain(a):
             print(f"  <- {nxt}   [{how}]")
 
 
+def cmd_selfrun(a):
+    """Let the simulation take over after one change, over many seeds."""
+    from collections import Counter
+    from .anchors import apply_overlay
+    from .sim import Succession
+    here = os.path.join(os.path.dirname(__file__), "chains")
+    ov = json.load(open(os.path.join(here, a.overlay + ".json")))
+    people = json.load(open(os.path.join(here, a.overlay + "_people.json")))
+    world = _load(a.world)
+    world["people"] = {k: v["name"] for k, v in people.items()}
+    anchors = apply_overlay(build_anchors(world)[0], ov)
+    iv = Intervention("1", a.year, "block" if a.block else "kill_person", a.block or a.kill)
+    base = run(anchors, world, until=a.until)
+    who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
+    first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
+    for seed in range(a.seeds):
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed)
+        res = run(anchors, world, [iv], sim=sim, until=a.until)
+        gen = [e for e in res.chronicle if e["status"] == "generated"]
+        acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
+        if acc:
+            first[who(acc[0])] += 1
+            final[who([e for e in acc if e["year"] <= a.at][-1]) if [e for e in acc if e["year"] <= a.at] else "nobody"] += 1
+        conq.update(who(e) for e in acc if "conquest" in e["text"])
+        problems += len(sim.problems) + sum(sim.vacant_years.values())
+        untraced += len(compare(base, res)["untraced_releases"]) + sum(1 for e in gen if res.trace(e["id"]) is None)
+        events += len(gen)
+        if seed == a.show:
+            for e in res.chronicle:
+                if e["status"] != "recorded":
+                    print(e["year"], e["status"][:3], e["text"])
+    print(json.dumps({"seeds": a.seeds, "first_chosen": first.most_common(5), f"ruler_in_{a.at}": final.most_common(6),
+                      "conquests": conq.most_common(5), "generated_events_per_run": round(events / a.seeds, 1),
+                      "coherence_problems": problems, "untraced": untraced}, indent=1))
+    return 0 if not problems and not untraced else 1
+
+
 def cmd_find(a):
     world = _load(a.world)
     anchors, _ = build_anchors(world)
@@ -205,6 +242,18 @@ def main(argv=None):
     ch.add_argument("--year", type=int, default=0)
     ch.add_argument("--why", nargs="*", help="anchor ids to explain")
     ch.set_defaults(fn=cmd_chain)
+    sr = sub.add_parser("selfrun", help="change one thing and let the simulation continue the affected realms")
+    sr.add_argument("--overlay", default="england_1066")
+    sr.add_argument("--world", default="build/world.json")
+    sr.add_argument("--kill", help="person id who dies at the start of --year")
+    sr.add_argument("--block", help="anchor id that does not happen")
+    sr.add_argument("--year", type=int, required=True)
+    sr.add_argument("--scope", nargs="+", default=["kingdom_of_england", "duchy_of_normandy", "old_kingdom_of_norway"])
+    sr.add_argument("--seeds", type=int, default=100)
+    sr.add_argument("--until", type=int, default=1100)
+    sr.add_argument("--at", type=int, default=1067, help="report who rules the first scope polity in this year")
+    sr.add_argument("--show", type=int, default=-1, help="print this seed's chronicle")
+    sr.set_defaults(fn=cmd_selfrun)
     a = p.parse_args(argv)
     return a.fn(a) or 0
 

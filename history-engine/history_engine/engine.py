@@ -43,15 +43,19 @@ class Result:
     weakened: dict = field(default_factory=dict)   # fired anchor id -> contributing anchors that were lost
     dead: dict = field(default_factory=dict)       # person -> id of what killed them
     pressures: list = field(default_factory=list)  # carried through unchanged
+    causes: dict = field(default_factory=dict)     # alternative or generated event id -> first cause
 
     def trace(self, anchor_id: str) -> list | None:
         """Chain of ids from a released anchor back to an intervention, or None
         if the chain does not end at one."""
         chain, cur = [anchor_id], anchor_id
         for _ in range(100000):
-            if cur not in self.released:
+            if cur in self.released:
+                ref = self.released[cur][1]
+            elif cur in self.causes:
+                ref = self.causes[cur]
+            else:
                 return None
-            ref = self.released[cur][1]
             chain.append(ref)
             if ref.startswith("iv:"):
                 return chain
@@ -82,7 +86,11 @@ def _text(a: Anchor, polities: dict) -> str:
     return f"{d['name']} ends."
 
 
-def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = ()) -> Result:
+def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = (), sim=None,
+        until: int | None = None) -> Result:
+    """`sim` is an optional Simulation Core (see sim.py). It is told what fires
+    and what is released, may take over polities whose rulership has left the
+    record, and is stepped once a year. `until` stops the run early."""
     res = Result()
     res.pressures = list(world.get("pressures", []))
     polities = world["polities"]
@@ -100,15 +108,26 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
     rel_parts: dict[str, tuple] = {}
 
     def alt(year, kind, subject, text, cause, entities):
-        res.chronicle.append({"id": f"alt:{kind}:{subject}:{year}", "year": year, "kind": kind,
+        eid = f"alt:{kind}:{subject}:{year}"
+        res.causes[eid] = cause
+        res.chronicle.append({"id": eid, "year": year, "kind": kind,
                               "subject": subject, "text": text, "status": "alternative",
                               "cause": cause, "entities": entities})
+        return eid
 
     def end_reign(pid, rid, year, cause):
         name = res.rulers[pid].pop(rid)
         cut_short[rid + ":end"] = cause
         pname = polities.get(pid, {}).get("name", pid)
-        alt(year, "reign_end", rid, f"{name}'s rule of {pname} ends early.", cause, [pid])
+        eid = alt(year, "reign_end", rid, f"{name}'s rule of {pname} ends early.", cause, [pid])
+        if sim:
+            sim.vacancy(pid, eid, year)
+
+    def end_person_reigns(person, year, cause):
+        for pid in sorted(res.rulers):
+            for rid in sorted(res.rulers[pid]):
+                if f":reign:{person}:" in rid and not rid.endswith(":gen"):
+                    end_reign(pid, rid, year, cause)
 
     def end_relation(rid, year, cause):
         name = res.relations.pop(rid)
@@ -152,6 +171,10 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
     def why_released(a: Anchor) -> tuple | None:
         if a.id in blocked:
             return ("blocked", blocked[a.id])
+        if sim:
+            ref = sim.supersedes(a)
+            if ref:
+                return ("superseded", ref)
         for r in a.requires:
             if r not in res.fired:
                 return ("requires", r)
@@ -172,8 +195,13 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
         return None
 
     years = sorted({a.year for a in anchors} | set(timed))
+    if sim:
+        years = list(range(years[0], years[-1] + 1))
+        sim.attach(res, world, end_person_reigns)
     i = 0
     for year in years:
+        if until is not None and year > until:
+            break
         for iv in sorted(timed.get(year, []), key=lambda v: v.id):
             apply(iv)
         todo = []
@@ -197,6 +225,8 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
             why = why_released(a)
             if why:
                 res.released[a.id] = why
+                if sim:
+                    sim.released(a, year)
                 continue
             res.fired.add(a.id)
             if a.kind in ("polity_start", "border"):
@@ -222,6 +252,8 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
                                   "text": _text(a, polities), "status": "recorded",
                                   "cause": list(a.requires), "tier": a.tier, "evidence": a.evidence,
                                   "entities": sorted({a.subject, *a.alive} & set(polities))})
+        if sim:
+            sim.step(year)
     res.rulers = {p: r for p, r in res.rulers.items() if r}
     return res
 

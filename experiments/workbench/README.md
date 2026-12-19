@@ -107,7 +107,7 @@ journal alone and the tests require it to equal the live tables.
 
 ```bash
 cd experiments/workbench
-python3 -m unittest discover -s tests            # 37 tests, ~2.5 s, CPU only
+python3 -m unittest discover -s tests            # 58 tests, ~6 s, CPU only
 python3 sim.py --root /tmp/wb --delay 0.3        # the scripted image-generation run (a demo, not a measurement)
 python3 wb.py --root /tmp/wb show                # the tree; also: task <id>, events --follow, verify, library, stats
 python3 wb.py --root /tmp/wb serve --port 8091   # read-only JSON API; on the laptop tunnel it like the mind dashboard
@@ -129,3 +129,43 @@ permission boundary and is dropped and reported instead of subdivided.
   report assembly, iPhone and Discord views over the same events.
 - Open: the decomposer acting on `working_scale()` (choose task sizes per role), a runner for source checks, and
   whether `workbench/0.1` should become a shared contract once a second consumer (dashboard, phone) reads it.
+
+## Research Workbench RW1 (the app layer on top)
+
+Design: [Research Workbench audit and design](https://claude.ai/artifact/SB6TBwr3AFuAPdJn9dqrLM). RW1 is one
+service, `rw.py`, wiring pieces that already existed instead of adding a second orchestrator: this Workbench is the
+task engine, `serve.py` the only inference runtime, the PR 39 tool runtime (`experiments/tooluse/runtime.py`) the
+only way the model acts, and the Memory Steward store (`experiments/memory/memstore.py`) the project memory.
+
+| File | What |
+|---|---|
+| `project.py` | Projects (one folder each: corpus, Workbench journal, memory, exports, tool audit), the inbox (interactive first, then due date, then arrival; atomic claim), project memory with provenance (source, time, app, method explicit/inferred, confidence) |
+| `corpus.py` | Document ingest (text, Markdown, CSV/TSV, PDF via pdftotext; unreadable files recorded, not dropped; same content = no-op; names keep folders; a changed document is a new version with its own id, the earlier version's file and chunks are never rewritten, only marked superseded and left out of search, so a citation always means the text that was cited; files over 64 MiB are refused before they are read), heading-aware chunks, SQLite FTS5 BM25 search, every search and read logged per run and task, `check_quote` |
+| `rtools.py` | The research tools through the governed runtime: `doc_search`, `doc_read`, `calculate` (AST arithmetic), `memory_recall`, `memory_note` (write, permission `project.memory`), `python_run` (sandbox only), `find_tools` (progressive disclosure). Every call audited and journaled as a `tool_call` with an args hash |
+| `claims.py` | The definition of done of a research task: claims JSON where each fact cites a chunk and quotes it; the runtime checks the quote is really in that passage and recomputes calculations. Labels: source checked, calculation checked, unsupported, guess. Registered as a Workbench assert (`artifact:X cites-sources`), so these results reach **verified** only by code |
+| `research.py` | `ResearchBrain`: the Bonsai brain with a native tool loop (up to `max_steps`) for research tasks, then a JSON result that is written as the claims file and answer; non-research tasks fall back to the normal brain |
+| `rwreport.py` | Reports rebuilt from the journal alone: answer, per-claim labels, task table, unknowns (failed tasks, unsupported claims, open questions), cost, and "left the laptop: nothing" |
+| `diag.py` | Diagnostics v1: tok/s per workload, call p50/p95, tool latency and errors, done/verified rates, fault classes (runtime/hardware, context exhaustion, tool, verification, retrieval, model), checks-vs-review disagreement, **work done twice** (same prompt hash, same tool+args, repeated searches, same-title subtasks), retrieval usefulness; resource sampler (nvidia-smi, RAM, temperature, load) |
+| `rw.py` | CLI and dispatcher: the only thing that starts work; resumes runs a killed dispatcher left open (`Solver.resume`), writes reports and memory entries when a run ends |
+| `rwapi.py` | `rw.py serve`: read-only page + JSON on 127.0.0.1; writes (submit, answer, cancel) need `RW_TOKEN` |
+| `stress.py`, `stress/` | Stress tests 1, 3, 4, 5, 9 scored by code against 20 frozen gold questions (`stress/gold.json`, never shown to the model; `stress/check_gold.py` proves every gold number is in its document) |
+| `run_rw1.sh` | Laptop gate: Bonsai-2-9B via serve.py, quick (tests 1 x5, 4, 9) or `FULL=1` |
+
+```bash
+python3 rw.py --root ~/rw project create "1060 results"
+python3 rw.py --root ~/rw docs add "1060 results" experiments/llmasm/bonsai/RESULTS.md ...
+python3 rw.py --root ~/rw submit "1060 results" "Is the 27B practical for daily use compared with the 9B?"
+python3 rw.py --root ~/rw dispatch --url http://127.0.0.1:8196 --once
+python3 rw.py --root ~/rw report ITEM ; python3 rw.py --root ~/rw diag "1060 results"
+python3 stress.py --root /tmp/rws --url http://127.0.0.1:8199 --no-meta --model qwen --smoke   # CPU stand-in
+```
+
+Changes to the stage 1-2 files are additive: `Solver.resume(run_id)` (tasks running when the process died fail as
+infrastructure and are retried; queued work continues), `on_created` hook, registered assert handlers in
+`checks.py`, prompt hash/role/workload on `model_call` and args hash/latency/error code on `tool_call`, optional
+`tools` in `brain.Client.chat`.
+
+Known RW1 gaps (RW2): a run waiting for a person holds a dispatcher slot (no "waiting" inbox state yet);
+`max_runtime_s` counts from run creation, so a run resumed days later hits it; the steward does not yet distil
+conversations into memory (RW1 writes run outcomes, decisions, open questions and failed approaches by code only);
+memory/1.0 contract conformance is not claimed; retrieval is keyword-only (embeddings only if test 1 shows the need).

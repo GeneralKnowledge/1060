@@ -628,11 +628,14 @@ class Workbench:
         return (self.workspace(run_id) / safe_relpath(path)).read_bytes()
 
     def record_model_call(self, run_id, task_id, request_id, tokens_in, tokens_out, finish_reason=None, ms=None,
-                          act=RUNTIME):
-        """One model request made for this task (activity/1.0 request_id). Charges the run, task and attempt."""
+                          act=RUNTIME, prompt_sha256=None, role=None, workload=None):
+        """One model request made for this task (activity/1.0 request_id). Charges the run, task and attempt.
+        prompt_sha256 (of the exact messages sent), role and workload feed diagnostics (repeated calls, tok/s per
+        workload); they are optional so older journals replay unchanged."""
         def fn(con):
             self._emit(con, run_id, "model_call", act, task_id, request_id=request_id, tokens_in=int(tokens_in),
-                       tokens_out=int(tokens_out), finish_reason=finish_reason, ms=ms)
+                       tokens_out=int(tokens_out), finish_reason=finish_reason, ms=ms, prompt_sha256=prompt_sha256,
+                       role=role, workload=workload)
             run, t = self._run(con, run_id), self._task(con, task_id)
             lim, hit = json.loads(run["limits"]), json.loads(run["limits_hit"])
             if run["tokens"] > lim["max_tokens"] and "max_tokens" not in hit:
@@ -644,10 +647,12 @@ class Workbench:
         self._do(run_id, fn)
 
     def record_tool_call(self, run_id, task_id, call_id, tool, status, effect_status=None, audit_id=None,
-                         act=RUNTIME):
-        """Link to a tool runtime execution (tool/1.0 call_id, audit_id); the tool runtime keeps the details."""
+                         act=RUNTIME, args_sha256=None, ms=None, error_code=None):
+        """Link to a tool runtime execution (tool/1.0 call_id, audit_id); the tool runtime keeps the details.
+        args_sha256 / ms / error_code feed diagnostics (repeated operations, tool latency, tool failures)."""
         self._do(run_id, lambda con: self._emit(con, run_id, "tool_call", act, task_id, call_id=call_id, tool=tool,
-                                                status=status, effect_status=effect_status, audit_id=audit_id))
+                                                status=status, effect_status=effect_status, audit_id=audit_id,
+                                                args_sha256=args_sha256, ms=ms, error_code=error_code))
 
     def finish_attempt(self, run_id, task_id, claim, summary, outputs=(), act=RUNTIME):
         """The worker's own claim: solved (now needs an evaluation) or unsolved (now needs a diagnosis)."""

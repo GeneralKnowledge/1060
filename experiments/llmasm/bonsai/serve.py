@@ -460,6 +460,42 @@ class JsonState:
             p["st"] = "comma"
             p["n"] += 1
 
+    def forced_text(self):
+        """The text the schema requires next when only names are allowed (an object key, a string enum), else None.
+        Used only when no candidate token the engine sent fits the schema: rather than stop mid-JSON, write the
+        first allowed name (schema order, so a required key is always reachable)."""
+        if self.done or not self.stack:
+            return None
+        f = self.stack[-1]
+        if f["t"] == "S" and f["esc"] == 0:
+            ml = f["s"].get("maxLength")
+            if f["opts"] is None and not f["key"] and ml is not None and f["n"] >= ml:
+                return '"'   # a string at its maxLength can only close
+            opts = f["opts"] if f["opts"] is not None else (self._obj_allowed(self.stack[-2]) if f["key"] else None)
+            if opts:
+                for o in opts:
+                    if isinstance(o, str) and o.startswith(f["buf"]):
+                        return o[len(f["buf"]):] + '"'
+            return None
+        if f["t"] == "O":
+            allowed = self._obj_allowed(f)
+            if f["st"] == "colon":
+                return ":"
+            if f["st"] in ("start", "next"):
+                if allowed and not (f["st"] == "start" and self._obj_can_close(f)):
+                    return '"'
+                return "}" if f["st"] == "start" and self._obj_can_close(f) else None
+            if f["st"] == "comma":   # a required key still to come: go on; else close
+                return "}" if self._obj_can_close(f) else ("," if allowed else None)
+            return None
+        if f["t"] == "A" and f["st"] in ("start", "comma"):
+            return "]"
+        if f["t"] == "V":   # a value of one known kind starts with one character
+            k = self._kinds(f["s"])
+            if k and len(k) == 1:
+                return {"string": '"', "array": "[", "object": "{"}.get(next(iter(k)))
+        return None
+
     def _obj_allowed(self, f):
         s = f["s"]
         props = list(s.get("properties", {}))
@@ -540,6 +576,8 @@ class JsonState:
             if c == "\\":
                 if f["opts"] is not None or f["key"]:
                     return False   # keep keys / enums literal
+                if not self._str_len_ok(dict(f, n=f["n"] + 1)):
+                    return False   # an escape at maxLength could never finish (the gate's review cut at '\\u6f0')
                 f["esc"] = 1
                 return True
             if c == '"':
@@ -706,8 +744,13 @@ class Constraint:
             for ch in text:
                 if not js.feed(ch):
                     return None
-        if rest and not js.in_free_string():
-            return None
+        if rest:   # an unfinished character is only allowed where a whole one still fits (else a dead end at maxLength)
+            if not js.in_free_string():
+                return None
+            f = js.stack[-1]
+            ml = f["s"].get("maxLength")
+            if ml is not None and f["n"] + 1 > ml:
+                return None
         c = Constraint.__new__(Constraint)
         c.js, c.pend = js, rest
         return c
@@ -1345,7 +1388,12 @@ class Server:
                     if need_all:
                         eng.send("W")   # the engine resends S/K/E with every candidate
                         continue
-                    if not picks:   # nothing the schema allows among all candidates
+                    if not picks:   # nothing the schema allows among all candidates: forced text, else stop
+                        ft = D.force()
+                        if ft is not None:
+                            D.accept(ft)
+                            eng.send(f"P 1 {ft}")
+                            continue
                         D.finished, D.reason = True, "stop"
                         eng.send("X")
                         continue
@@ -1432,7 +1480,9 @@ class Server:
                     if t is None and not D.finished and len(cands) <= 64:
                         eng.send(f"AALL {a}")   # the engine resends every candidate
                         continue
-                    if t is None:   # finished, or nothing the schema allows among all candidates
+                    if t is None and not D.finished:   # nothing the schema allows among all candidates
+                        t = D.force()
+                    if t is None:   # finished, or nothing the schema allows (and nothing forced)
                         if not D.finished:
                             D.finished, D.reason = True, "stop"
                         eng.send(f"ASTOP {a}")
@@ -1495,6 +1545,7 @@ class Decode:
         self.finished, self.reason = False, None
         self.in_think = rq.in_think
         self.constrained = rq.schema is not None
+        self.forced = 0   # tokens written by force() (schema dead ends)
         self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
         self.think_buf = ""
         self.npass = 0
@@ -1543,6 +1594,23 @@ class Decode:
         if not self.finished and len(self.gen_ids) >= self.max_new:
             self.finished, self.reason = True, "length"
         return self.finished
+
+    def force(self):
+        """A token for the schema's required next text (JsonState.forced_text), or None. Called only after the full
+        candidate set had nothing the schema allows, where generation used to stop with cut-off JSON."""
+        if self.con is None or self.in_think:
+            return None
+        txt = self.con.js.forced_text()
+        if not txt:
+            return None
+        for t in self.tok.encode_plain(txt)[:1]:
+            c = self.con.try_bytes(self.tok.token_bytes(t))
+            if c is not None:
+                self.con = c
+                self.forced += 1
+                log(f"json: no candidate fits the schema; forced {txt!r} (token {t}) after {self.text[-40:]!r}")
+                return t
+        return None
 
     def choose(self, cands):   # host pick among [(id, logit)] (logit order): schema filter, then greedy or sampled
         rq, tok = self.rq, self.tok

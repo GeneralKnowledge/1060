@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -86,11 +87,16 @@ class Client:
     def __init__(self, url, meta=True, timeout=1800, model="bonsai"):
         self.url, self.meta, self.timeout, self.model = url.rstrip("/"), meta, timeout, model
 
-    def chat(self, messages, schema, max_tokens, temperature=0.0, seed=1, metadata=None):
+    def chat(self, messages, schema, max_tokens, temperature=0.0, seed=1, metadata=None, tools=None):
+        """schema: a JSON schema the server enforces while decoding, or None. tools: OpenAI tool definitions, passed
+        to the model's own chat template (native tool calls; the reply's tool_calls are returned in the usage dict)."""
         body = {"model": self.model, "messages": messages, "max_tokens": int(max_tokens),
                 "temperature": temperature, "seed": seed, "top_p": 0.95, "top_k": 20,
-                "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
                 "chat_template_kwargs": {"enable_thinking": False}}
+        if schema is not None:
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}}
+        if tools:
+            body["tools"] = tools
         if self.meta and metadata:
             body.update(metadata)
         req = urllib.request.Request(self.url + "/v1/chat/completions", data=json.dumps(body).encode(),
@@ -101,8 +107,21 @@ class Client:
         ch = out["choices"][0]
         text = ch["message"].get("content") or ""
         u = out.get("usage") or {}
+        if os.environ.get("RW_TRANSCRIPT"):     # every request and reply, for diagnosing model behaviour
+            with open(os.environ["RW_TRANSCRIPT"], "a") as f:
+                f.write(json.dumps({"at": round(t0, 3), "conversation": (metadata or {}).get("conversation"),
+                                    "messages": messages, "schema": bool(schema), "tools": [t["function"]["name"]
+                                    for t in tools or []], "reply": text, "tool_calls": ch["message"].get("tool_calls"),
+                                    "finish": ch.get("finish_reason"), "usage": u,
+                                    "ms": int((time.time() - t0) * 1000)}, ensure_ascii=False) + "\n")
         return text, {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
-                      "finish_reason": ch.get("finish_reason"), "ms": int((time.time() - t0) * 1000)}
+                      "finish_reason": ch.get("finish_reason"), "ms": int((time.time() - t0) * 1000),
+                      "tool_calls": ch["message"].get("tool_calls")}
+
+
+def prompt_sha256(messages, schema=None, tools=None):
+    """Identity of a request for the repeated-work counter: same messages, schema and tools = the same call."""
+    return hashlib.sha256(json.dumps([messages, schema, tools], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def parse_json(text):
@@ -129,6 +148,8 @@ class BonsaiBrain:
         self.samples, self.temperature, self.max_out = max(1, samples), temperature, max_out
         self.log = log or (lambda *a: None)
         self.selection = []      # (task_id, report) for the run summary
+        self.workload = "workbench"   # tag on every model_call (diagnostics: tok/s per workload)
+        self.stage_dir = None    # where best-of-k candidates are staged (None: the system temp folder)
 
     # ------------------------------------------------------------------ plumbing
     def _call(self, ctx, role, user, schema, temperature=0.0, seed=1, conv="", max_out=None):
@@ -139,10 +160,16 @@ class BonsaiBrain:
             raise LimitReached("max_task_tokens" if b["tokens_left"] < 64 else b["exhausted"][0], "exhausted", cap)
         meta = self.wb.request_metadata(ctx["task_id"])
         meta["conversation"] = (ctx["task_id"] + conv)[:128]
+        # a one-shot structured call: its engine state is not worth protecting afterwards. Kept states block the next
+        # background request from an agent slot for up to --agent-bg-max-wait-s (60 s): the RW1 gate's 65-80 s calls
+        meta["keep"] = False
         msgs = [{"role": "system", "content": SYSTEM + f" Your role now: {role}."}, {"role": "user", "content": user}]
         text, u = self.client.chat(msgs, schema, cap, temperature=temperature, seed=seed, metadata=meta)
         self.wb.record_model_call(ctx["run_id"], ctx["task_id"], meta["request_id"], u["prompt_tokens"],
-                                  u["completion_tokens"], u["finish_reason"], u["ms"])
+                                  u["completion_tokens"], u["finish_reason"], u["ms"],
+                                  prompt_sha256=prompt_sha256(msgs, schema) + (f":{temperature}:{seed}" if temperature
+                                                                                 else ""),
+                                  role=role, workload=self.workload)
         obj = parse_json(text)
         if obj is None:
             self.log(f"{role}: unparseable reply ({u['finish_reason']}): {text[:120]!r}")
@@ -323,7 +350,7 @@ class BonsaiBrain:
             if not any(x["kind"] in checks.OBJECTIVE for x in acc["checks"]):
                 scores.append(0)
                 continue
-            with tempfile.TemporaryDirectory() as d:
+            with tempfile.TemporaryDirectory(dir=self.stage_dir) as d:
                 stage = Path(d) / "ws"
                 shutil.copytree(ws, stage)
                 for p, body in c["artifacts"].items():

@@ -21,7 +21,9 @@ LS=$(srv); [ -n "$LS" ] || { echo "RESULT: FAIL no llama-server build found"; ex
 [ -f "$MODEL" ] || { echo "RESULT: FAIL missing $MODEL"; exit 1; }
 [ -f "$HOME/1060/experiments/llmasm/bonsai/gpu_wait.sh" ] && . "$HOME/1060/experiments/llmasm/bonsai/gpu_wait.sh" && gpu_wait
 echo "== 1. scout (RSS + robots.txt; fetch only where permitted)"
-$PY -m bbw scout --requested 2>&1 | tail -3
+$PY -m bbw scout --requested > "$OUT/scout.log" 2>&1; RC=$?
+tail -3 "$OUT/scout.log"
+[ $RC -eq 0 ] || { echo "RESULT: FAIL scout (exit $RC)"; tail -20 "$OUT/scout.log"; exit 1; }
 $PY -c "
 import sys; sys.path.insert(0,'.')
 from bbw import db
@@ -35,10 +37,11 @@ for i in $(seq 1 240); do curl -sf localhost:$PORT/health >/dev/null && break; s
 curl -sf localhost:$PORT/health >/dev/null || { echo "RESULT: FAIL server did not start"; tail -20 "$OUT/llama-server.log"; exit 1; }
 echo "== 3. newsroom (N=$N)"
 T0=$(date +%s)
-BBW_BACKEND=openai BBW_LLM_URL=http://127.0.0.1:$PORT/v1 timeout 3000 $PY -m bbw analyse $N
+BBW_BACKEND=openai BBW_LLM_URL=http://127.0.0.1:$PORT/v1 timeout 3000 $PY -m bbw analyse $N; RC=$?
+[ $RC -eq 0 ] || { echo "RESULT: FAIL analyse (exit $RC)"; exit 1; }
 echo "analyse took $(( $(date +%s) - T0 )) s"
 echo "== 4. public-safe summary (PASTE BACK FROM HERE)"
-$PY -m bbw.report
+$PY -m bbw.report || { echo "RESULT: FAIL report"; exit 1; }
 grep -E "eval time|prompt eval time" "$OUT/llama-server.log" | tail -4
 echo "site: $HERE/site/index.html"
 echo "RESULT: DONE"

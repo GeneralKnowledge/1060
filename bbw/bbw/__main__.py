@@ -52,7 +52,7 @@ def main(argv):
         done = {p.name for p in (RUNS / "mailbox" / "answers").glob("*.json")} if (RUNS / "mailbox" / "answers").exists() else set()
         print("pending prompts:", [p.stem for p in pend if p.name not in done])
     elif cmd == "sources":
-        from . import ingest, research, sources
+        from . import research, sources
         ingest.user_requested()          # the user asked for this check
         for src in sources.sources():
             if src["role"] != "evidence":

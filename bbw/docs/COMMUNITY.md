@@ -30,9 +30,9 @@ is published as BBW reporting until the gates, the Skeptic and a human reviewer 
 5. **Resolved.** Public outcome and reasoning appear beside the original finding, which stays
    visible. If BBW changes its finding, a new revision is published and listed on Our own goals.
 
-Outcomes: supported by evidence; partially supported; evidence insufficient; evidence
-contradicts the original claim; disagreement is interpretative, not factual; duplicate or
-irrelevant. (Tones in `design/tokens.json`, `status.dispute`.)
+Outcomes (API values): `supported`; `partly_supported`; `insufficient` (evidence insufficient);
+`contradicted` (evidence contradicts the original claim); `interpretative` (the disagreement is
+interpretative, not factual); `rejected` (duplicate, irrelevant or refused). (Tones in `design/tokens.json`, `status.dispute`.)
 
 ## Safeguards
 
@@ -59,10 +59,19 @@ irrelevant. (Tones in `design/tokens.json`, `status.dispute`.)
   people[] (role, right-of-reply state), assistant notes, review notes, tier, state.
 - Public JSON: `api/disputes/<id>.json` for resolved disputes; open ones only as counts on the claim.
 
-## Build order (after the reading release)
+## Build status
 
-1. Write path: a small authenticated queue service (accounts, rate limits); nothing is
-   published by it.
-2. Disputes on claims, end to end, with a reviewer screen.
-3. The reporter workspace (guided builder, timeline, research assistant).
-4. Moderation, editorial review and publication tiers; appeals.
+Built (`apiserver/`, tests in `tests/test_apiserver.py`): accounts (Sign in with Apple, dev
+sign-in for development only), disputes pinned to a claim and revision, investigation proposals
+with questions, allegations, known facts and a timeline kept separate, evidence links, quotations
+and signed private uploads, automatic routing checks (personal data, allegations, confidential
+material, duplicates, rate limits), editor endpoints with an append-only decision log, editors'
+questions and contributor answers, appeals (at most two), in-app notifications, public dispute
+outcomes, and hand-off to the newsroom as untrusted input.
+
+Contributor credit: `named`, `pseudonymous` (a public pseudonym; identity known privately) or
+`confidential` (shown as "a confidential source"; identity only to editors).
+
+Still to build: the newsroom reading the inbox (machine checking, Auditor and Skeptic on
+submissions), the editors' screen, right-of-reply tracking, push notifications, and a second
+reviewer for appeals.

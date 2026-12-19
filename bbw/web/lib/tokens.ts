@@ -16,13 +16,19 @@ export const STATUS_TONE: Record<string, Record<string, Tone>> = {
   "CONFLICTING": "info"
  },
  "dispute": {
-  "awaiting_review": "neutral",
+  "draft": "neutral",
+  "submitted": "neutral",
+  "initial_checks": "neutral",
+  "editorial_review": "warning",
+  "evidence_assessment": "warning",
+  "appealed": "warning",
+  "closed": "neutral",
   "supported": "success",
-  "partially_supported": "info",
+  "partly_supported": "info",
   "insufficient": "warning",
-  "contradicts": "danger",
+  "contradicted": "danger",
   "interpretative": "info",
-  "duplicate_or_irrelevant": "neutral"
+  "rejected": "neutral"
  },
  "content": {
   "real": "accent",

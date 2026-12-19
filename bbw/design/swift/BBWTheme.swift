@@ -48,7 +48,7 @@ public enum BBWTheme {
 public enum BBWStatusTone {
     public static let audit: [String: ForgeTone] = ["awaiting_analysis": .neutral, "under_review": .warning, "published": .success, "insufficient_evidence": .warning, "withheld": .danger, "failed": .danger]
     public static let verdict: [String: ForgeTone] = ["SUPPORTED": .success, "REFUTED": .danger, "NOT_ENOUGH_INFO": .warning, "CONFLICTING": .info]
-    public static let dispute: [String: ForgeTone] = ["awaiting_review": .neutral, "supported": .success, "partially_supported": .info, "insufficient": .warning, "contradicts": .danger, "interpretative": .info, "duplicate_or_irrelevant": .neutral]
+    public static let dispute: [String: ForgeTone] = ["draft": .neutral, "submitted": .neutral, "initial_checks": .neutral, "editorial_review": .warning, "evidence_assessment": .warning, "appealed": .warning, "closed": .neutral, "supported": .success, "partly_supported": .info, "insufficient": .warning, "contradicted": .danger, "interpretative": .info, "rejected": .neutral]
     public static let content: [String: ForgeTone] = ["real": .accent, "demo": .neutral, "briefing": .info]
 }
 

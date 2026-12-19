@@ -27,10 +27,17 @@ Rules
 
 The test suite builds the demo and validates every file against these schemas.
 
-## Next (not built): community endpoints
+## Two surfaces, one service
 
-Disputes and evidence submissions need a write path, so they cannot be static files. Plan:
-a small authenticated service that only **queues** submissions (`POST /v1/disputes`,
-`POST /v1/submissions`); the newsroom pulls the queue and runs each item through the existing
-agents as untrusted input; results come back as public JSON in this API (`api/disputes/<id>.json`).
-See `docs/COMMUNITY.md`.
+1. **Public read API**: the files above, also served by `apiserver/` at `/api/v1/stories`,
+   `/stories/{id}`, `/categories`, `/regions`, `/sources`, `/investigations`, `/search`, with
+   filters and paging. The service reads only these exports.
+2. **Authenticated contribution API** (`apiserver/`): Sign in with Apple, saved stories, follows,
+   disputes pinned to `story id + rev + claim id`, investigation proposals, evidence (links,
+   quotations, signed uploads), clarifications, appeals, and the editors' review endpoints.
+   Statuses: draft, submitted, initial checks, editorial review, evidence assessment, decided
+   (supported, partly supported, insufficient, contradicted, interpretative, rejected),
+   published or closed, appealed. Only published dispute outcomes are public
+   (`/stories/{id}/disputes`). Details: `apiserver/README.md`, `docs/COMMUNITY.md`.
+
+The OpenAPI description is served at `/api/v1/openapi.json`.

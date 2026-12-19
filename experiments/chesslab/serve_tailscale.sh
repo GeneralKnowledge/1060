@@ -16,7 +16,7 @@ case "$IP" in 100.*) ;; *) echo "RESULT: FAIL no Tailscale address (is tailscale
 mkdir -p serve
 refresh() {
   git fetch -q origin "$BRANCH" 2>/dev/null && \
-    git archive FETCH_HEAD experiments/chesslab/site | tar -x -C serve --strip-components=3 2>/dev/null || true
+    git archive FETCH_HEAD ':(top)experiments/chesslab/site' | tar -x -C serve --strip-components=3 2>/dev/null || true
 }
 refresh
 [ -f serve/index.html ] || { echo "RESULT: FAIL no page yet on $BRANCH"; exit 1; }

@@ -6,14 +6,14 @@
 #
 #   experiments/workbench/run_rw1.sh                # QUICK: tests 1 (5 questions), 4, 9   ~25-40 min
 #   FULL=1 experiments/workbench/run_rw1.sh         # FULL: tests 1 (20 questions), 3, 4, 5, 9   ~1.5-2.5 h
-# Env: MODEL (Ternary-Bonsai-2-9B-Q2_0.gguf), AGENTS (8), AGENT_CTX (16384), PORT (8196), OUT, TESTS, QUESTIONS, K.
+# Env: MODEL (Ternary-Bonsai-2-9B-Q2_0.gguf), AGENTS (5; 8 x 16K does not fit next to the 9B in 6 GB), AGENT_CTX (16384), PORT (8196), OUT, TESTS, QUESTIONS, K.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 BON="$ROOT/experiments/llmasm/bonsai"
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 OUT="${OUT:-$HOME/rw-runs/rw1-$TS}"
-AGENTS="${AGENTS:-8}"; AGENT_CTX="${AGENT_CTX:-16384}"; PORT="${PORT:-8196}"; URL="http://127.0.0.1:$PORT"
+AGENTS="${AGENTS:-5}"; AGENT_CTX="${AGENT_CTX:-16384}"; PORT="${PORT:-8196}"; URL="http://127.0.0.1:$PORT"
 if [ -n "${FULL:-}" ]; then TESTS="${TESTS:-1 3 4 5 9}"; QUESTIONS="${QUESTIONS:-20}"
 else TESTS="${TESTS:-1 4 9}"; QUESTIONS="${QUESTIONS:-5}"; fi
 K="${K:-1}"

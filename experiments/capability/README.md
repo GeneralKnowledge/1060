@@ -58,3 +58,12 @@ profile in `experiments/agent/apparmor-bwrap`.
 Tool use is reported apart from accuracy: SUMMARY.md has a per-arm table of items using the tool, tool calls, tool
 errors, errors still unfixed at the end, code written but never run, repair rounds, visible-test passes, and accuracy
 with and without the tool.
+
+## Pre-registered held-out evaluation (v1)
+
+`PREREG_v1.md` fixes the question, arms, policy, checkers, measures, hypotheses and rules before any of the 1,920
+held-out eval items (`--tier heldout`: eval minus core) is run; `run_prereg.sh` runs it. The combined policy
+(`policy_v1.json`) goes through the Workbench path `experiments/workbench/question.py`: one question = one Workbench
+run with k answers, a sandboxed independent checker, then select-and-verify or "none passed", under the journal's
+hard budgets and crash recovery. `zebra_z3.py` proves the ZebraLogic checker exact per puzzle with Z3
+(`zebra_proved_v1.json`: ids and verdicts only).

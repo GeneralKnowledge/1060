@@ -156,3 +156,19 @@ def check(pz, grid):
             ok += {"next": abs(pa - pb) == 1, "gap": abs(pa - pb) == k, "dleft": pb - pa == 1, "left": pa < pb,
                    "diff": pa != pb, "same": pa == pb}[kind]
     return ok, len(pz.clues), valid
+
+
+def grid_from_text(text):
+    """The candidate's grid from a reply: the last parseable JSON block ({"solution": {...}} or the grid itself)."""
+    import json
+    blocks = re.findall(r"```(?:json)?\s*\n(.*?)```", text, re.S)
+    for b in reversed(blocks or [text[text.find("{"):text.rfind("}") + 1]]):
+        try:
+            g = json.loads(b)
+        except ValueError:
+            continue
+        if isinstance(g, dict) and isinstance(g.get("solution"), dict):
+            g = g["solution"]
+        if isinstance(g, dict):
+            return g
+    return None

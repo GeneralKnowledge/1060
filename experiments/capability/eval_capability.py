@@ -15,6 +15,7 @@ import json
 import os
 import random
 import sys
+import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +34,8 @@ def load(items_dir, name, tier, frozen):
         sys.exit(f"{name}.{pool}: item ids differ from frozen_v1.json (rebuild with build_bench.py)")
     if tier == "core":
         rows = rows[:frozen["tasks"][name]["core"]]
+    if tier == "heldout":          # eval items outside core: untouched until the pre-registered run
+        rows = rows[frozen["tasks"][name]["core"]:]
     return rows
 
 
@@ -46,7 +49,8 @@ def post(url, body, timeout=1800):
 def run(a):
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     names = a.tasks.split(",") if a.tasks else list(tasks.TASKS)
-    require_sandbox(a.system or "mbppplus" in names)
+    policy = json.loads(Path(a.policy).read_text()) if a.policy else None
+    require_sandbox(a.system or "mbppplus" in names or policy is not None)
     priv, out = Path(a.private).expanduser(), Path(a.out)
     priv.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -75,16 +79,20 @@ def run(a):
     print(f"arm {a.arm}: {len(jobs)} requests to run ({len(done)} already done), tier {a.tier}, "
           f"np {a.np}, think {a.think}, samples {a.samples}, T {a.temperature}", flush=True)
 
-    def chat(messages, mt, s):
+    inflight = threading.Semaphore(a.np)   # never more requests in flight than the engine has agents
+
+    def chat(messages, mt, s, temperature=None, think=None, seed=None):
+        temp = a.temperature if temperature is None else temperature
         body = {"messages": messages, "max_tokens": mt,
-                "temperature": a.temperature, "seed": 1000 * s + 1 if a.temperature > 0 else 1,
-                "chat_template_kwargs": {"enable_thinking": bool(a.think)}}
-        if a.temperature > 0:
+                "temperature": temp, "seed": seed if seed is not None else (1000 * s + 1 if temp > 0 else 1),
+                "chat_template_kwargs": {"enable_thinking": bool(a.think if think is None else think)}}
+        if temp > 0:
             body.update(top_p=0.95, top_k=20)
         err = None
         for attempt in range(3):
             try:
-                r = post(a.url, body)
+                with inflight:
+                    r = post(a.url, body)
                 break
             except Exception as e:  # noqa: BLE001  server hiccup: retry twice, then raise
                 err = f"{type(e).__name__}: {e}"
@@ -99,6 +107,68 @@ def run(a):
                 "completion_tokens": u.get("completion_tokens") or r.get("timings", {}).get("predicted_n") or 0,
                 "prompt_tokens": u.get("prompt_tokens") or 0}
 
+    reuse = {}
+    if policy is not None:
+        for arm in {e.get("reuse") for e in policy["tasks"].values() if e.get("reuse")}:
+            f = priv / f"gen_{arm}.jsonl"
+            if not f.exists():
+                sys.exit(f"policy {policy['id']}: reuse arm {arm} has no replies in {priv} (run it first)")
+            for line in open(f):
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r["sample"] == 0 and not r.get("error"):
+                    reuse[(arm, r["task"], r["id"])] = r       # newest record wins (budget reruns)
+        sys.path.insert(0, str(HERE.parent / "workbench"))
+        import journal  # noqa: PLC0415
+        import question  # noqa: PLC0415
+        import selection  # noqa: PLC0415
+        wb = journal.Workbench(Path(a.wb).expanduser() if a.wb else priv / "workbench")
+        import checks  # noqa: PLC0415
+        ok, why = checks.sandbox_ready()   # the checkers run in the coding-agent sandbox: no sandbox, no run
+        if not ok:
+            sys.exit(f"STOP: Workbench checker sandbox unavailable ({why}); not running the policy arm")
+
+    def policy_one(name, it):
+        """One question through the Workbench path (question.py) with the frozen policy entry for its task.
+        Candidate 0 of a greedy configuration that a baseline arm already ran is that arm's reply (identical
+        settings), recorded as reused; everything else is generated here."""
+        e = policy["tasks"][name]
+        prompt, _, max_tok, _ = tasks.TASKS[name]
+        mt = int(max_tok * (a.think_mult if e.get("think") else 1) * a.budget_mult)
+        if a.max_cap:
+            mt = min(mt, a.max_cap)
+
+        def gen(i, seed, temp):
+            if i == 0 and temp == 0 and e.get("reuse") and (e["reuse"], name, it["id"]) in reuse:
+                r = reuse[(e["reuse"], name, it["id"])]
+                return {"text": r["text"], "finish": r["finish"], "completion_tokens": r["completion_tokens"],
+                        "prompt_tokens": r["prompt_tokens"], "tool_calls": r.get("tool_calls", 0),
+                        "repairs": r.get("repairs", 0), "reused_from": e["reuse"]}
+            if e.get("system"):
+                import system  # noqa: PLC0415
+                res = system.solve(name, it, lambda m, t: chat(m, t, 0, temp, e.get("think", False), seed), mt)
+                return {k: res[k] for k in ("text", "finish", "completion_tokens", "prompt_tokens", "tool_calls",
+                                            "repairs")}
+            r = chat([{"role": "user", "content": prompt(it)}], mt, 0, temp, e.get("think", False), seed)
+            return {"text": r["content"], "finish": r["finish"], "completion_tokens": r["completion_tokens"],
+                    "prompt_tokens": r["prompt_tokens"]}
+
+        k = int(e.get("k", 1))
+        res = question.solve(wb, f"{policy['id']}/{a.arm}/{a.tier}/{name}/{it['id']}", e, it, gen,
+                             lambda t: selection.answer_key(name, it, t), budget_tokens=k * (mt + 6000) + 1000,
+                             budget_s=a.item_timeout)
+        return {"text": res["text"], "reasoning": "", "finish": res["finish"],
+                "completion_tokens": res["completion_tokens"], "prompt_tokens": res["prompt_tokens"],
+                "policy": {kk: res[kk] for kk in ("mode", "k", "picked", "verified", "none_passed", "budget_stop",
+                                                   "vote_share", "run_id")},
+                "candidates": res["candidates"],
+                "reused_tokens": sum(c.get("completion_tokens") or 0 for c in res["candidates"]
+                                     if c.get("reused_from")),
+                "tool_calls": sum(c.get("tool_calls") or 0 for c in res["candidates"]),
+                "repairs": sum(c.get("repairs") or 0 for c in res["candidates"])}
+
     def one(job):
         name, it, s = job
         prompt, _, max_tok, _ = tasks.TASKS[name]
@@ -108,6 +178,8 @@ def run(a):
         t0 = time.time()
         base = {"task": name, "id": it["id"], "sample": s, "arm": a.arm}
         try:
+            if policy is not None:
+                return {**base, **policy_one(name, it), "wall": round(time.time() - t0, 2)}
             if a.system:
                 import system  # noqa: PLC0415
                 res = system.solve(name, it, lambda m, t: chat(m, t, s), mt)
@@ -167,6 +239,10 @@ def write_manifest(a, names, jobs, out):
          "request_order_sha256": hashlib.sha256("\n".join(order).encode()).hexdigest(), "n_requests": len(order),
          "frozen_sha256": hashlib.sha256((HERE / "frozen_v1.json").read_bytes()).hexdigest(),
          "grader": tasks.GRADER_VERSION, "lab_commit": commit, "note": a.note,
+         "policy": a.policy and {"file": Path(a.policy).name,
+                                 "sha256": hashlib.sha256(Path(a.policy).read_bytes()).hexdigest(),
+                                 "candidate_seeds": "until_pass: 1 (greedy) then 1000*i+1; sample_check: 1000*i+1",
+                                 "no_tool_tasks": os.environ.get("CAP_NO_TOOL_TASKS", "ifeval")},
          "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     mf = out / f"manifest_{a.arm}.json"
     if a.only_truncated and mf.exists():   # keep the first pass's manifest and add this pass to it
@@ -191,6 +267,23 @@ def tool_stats(r):
                                                    for x in tr))}
 
 
+def policy_stats(r):
+    """--policy records: grade every candidate too (pass@k = some candidate correct), and keep the selection facts.
+    The hidden graders score candidates only here, after selection; they never took part in it."""
+    pol = r.get("policy")
+    if not pol:
+        return {}
+    it = _GRADE_ITEMS[(r["task"], r["id"])]
+    oks = [bool(tasks.TASKS[r["task"]][1](it, c.get("text") or "")["ok"]) for c in r.get("candidates", [])]
+    return {"policy_mode": pol["mode"], "n_candidates": len(oks), "pass_any": any(oks),
+            "verified": bool(pol["verified"]), "none_passed": bool(pol["none_passed"]),
+            "budget_stop": bool(pol["budget_stop"]), "vote_share": pol["vote_share"],
+            "reused_tokens": r.get("reused_tokens", 0)}
+
+
+_GRADE_ITEMS = {}
+
+
 def require_sandbox(needed):
     """Model-written code runs only inside a bubblewrap sandbox that passed its isolation check."""
     if needed:
@@ -204,6 +297,7 @@ def grade(a, names, gen_f, out):
     require_sandbox("mbppplus" in names)
     frozen = json.loads((HERE / "frozen_v1.json").read_text())
     items = {(n, it["id"]): it for n in names for it in load(a.items, n, a.tier, frozen)}
+    _GRADE_ITEMS.update(items)
     newest = {}
     for line in open(gen_f):
         if line.strip():
@@ -222,7 +316,7 @@ def grade(a, names, gen_f, out):
                 "finish": r["finish"], "completion_tokens": r["completion_tokens"],
                 "reasoning_chars": len(r.get("reasoning") or ""), "prompt_tokens": r["prompt_tokens"], "wall": r["wall"],
                 "tool_calls": r.get("tool_calls", 0), "repairs": r.get("repairs", 0),
-                "visible_pass": r.get("visible_pass"), **tool_stats(r)}
+                "visible_pass": r.get("visible_pass"), **tool_stats(r), **policy_stats(r)}
 
     with ThreadPoolExecutor(8) as ex:
         graded = list(ex.map(g, recs))
@@ -365,6 +459,27 @@ def summarize(a):
             cells.append(c)
         lines.append(f"| {n} (n={S[order[0]]['tasks'].get(n, {}).get('n', '?')}) | " + " | ".join(cells) + " |")
     lines.append("| macro average | " + " | ".join(f"{100 * S[x]['macro_acc']:.1f}" for x in order) + " |")
+    if a.ref in arms:   # paired macro difference vs the reference, stratified bootstrap over items within tasks
+        ref0 = {(r["task"], r["id"]): float(r["ok"]) for r in arms[a.ref] if r["sample"] == 0}
+        cells = []
+        for arm in order:
+            if arm == a.ref:
+                cells.append("reference")
+                continue
+            per = {}
+            for r in arms[arm]:
+                if r["sample"] == 0 and (r["task"], r["id"]) in ref0:
+                    per.setdefault(r["task"], []).append(float(r["ok"]) - ref0[(r["task"], r["id"])])
+            if not per:
+                cells.append("-")
+                continue
+            rng = random.Random(0)
+            pt = sum(sum(v) / len(v) for v in per.values()) / len(per)
+            bs = sorted(sum(sum(v[rng.randrange(len(v))] for _ in v) / len(v) for v in per.values()) / len(per)
+                        for _ in range(2000))
+            S[arm]["macro_delta_vs_ref"] = {"mean": round(pt, 4), "ci95": [round(bs[50], 4), round(bs[1949], 4)]}
+            cells.append(f"{100 * pt:+.1f} [{100 * bs[50]:+.1f}, {100 * bs[1949]:+.1f}]")
+        lines.append(f"| macro Δ vs {a.ref} (paired, 95% CI) | " + " | ".join(cells) + " |")
     lines.append("| tokens generated | " + " | ".join(f"{S[x]['tokens_total']:,}" for x in order) + " |")
     lines.append("| generation time | " + " | ".join(f"{S[x]['gen_wall_s'] or 0:.0f} s" for x in order) + " |")
     lines.append("| aggregate tok/s | " + " | ".join(f"{S[x]['tok_per_s'] or 0}" for x in order) + " |")
@@ -417,6 +532,32 @@ def summarize(a):
                 f"{vis_txt} | "
                 f"{acc(used)} | {acc(unused)} |")
     txt += "\n" + "\n".join(tool_lines) if tool_lines else ""
+    pol_lines = []
+    for arm in order:
+        rs0 = [r for r in arms[arm] if r["sample"] == 0 and r.get("policy_mode")]
+        if not rs0:
+            continue
+        pol_lines += [f"\n### Selection, arm {arm} (pass@k is an upper bound, not a deployable score)\n",
+                      "| task | mode | candidates per item | pass@k (any correct) | checker-selected accuracy | "
+                      "verified share | none passed | end-to-end accuracy | budget stops |",
+                      "|---|---|---|---|---|---|---|---|---|"]
+        for n in names:
+            rs = [r for r in rs0 if r["task"] == n]
+            if not rs:
+                continue
+            ver = [r for r in rs if r["verified"]]
+            mode = rs[0]["policy_mode"]
+            sel = (f"{100 * sum(r['ok'] for r in ver) / len(ver):.1f} (n={len(ver)})" if ver else
+                   "none verified" if mode in ("sample_check", "until_pass") else "no checker")
+            pol_lines.append(
+                f"| {n} | {mode} | {sum(r['n_candidates'] for r in rs) / len(rs):.2f} | "
+                f"{100 * sum(r['pass_any'] for r in rs) / len(rs):.1f} | {sel} | "
+                f"{100 * len(ver) / len(rs):.0f}% | {sum(r['none_passed'] for r in rs)} | "
+                f"{100 * sum(r['ok'] for r in rs) / len(rs):.1f} | {sum(r['budget_stop'] for r in rs)} |")
+        reused = sum(r.get("reused_tokens", 0) for r in rs0)
+        pol_lines.append(f"\nTokens reused from baseline arms with identical settings: {reused:,} "
+                         f"(counted in this arm's token total).")
+    txt += "\n" + "\n".join(pol_lines) if pol_lines else ""
     (out / "SUMMARY.md").write_text(
         "# Capability benchmark v1\n\nAccuracy % [95% bootstrap CI]; Δ = paired difference vs "
         f"{a.ref} on the same items (+gained/−lost items).\n\n" + txt + "\n")
@@ -430,7 +571,7 @@ def main():
     r.add_argument("--url", required=True)
     r.add_argument("--arm", required=True)
     r.add_argument("--items", required=True)
-    r.add_argument("--tier", choices=("core", "full", "dev"), default="core")
+    r.add_argument("--tier", choices=("core", "full", "dev", "heldout"), default="core")
     r.add_argument("--tasks", default="", help="comma list (default: all)")
     r.add_argument("--private", required=True)
     r.add_argument("--out", required=True)
@@ -440,6 +581,10 @@ def main():
                    "loop for code (system.py); hidden tests still only grade")
     r.add_argument("--think-mult", type=float, default=4.0)
     r.add_argument("--samples", type=int, default=1, help="samples per item (pass@k); sample 0 is the scored one")
+    r.add_argument("--policy", default="", help="frozen policy file (policy_v1.json): every question through the "
+                   "Workbench path (k answers, independent checker, select or none passed)")
+    r.add_argument("--wb", default="", help="Workbench journal folder for --policy (default: <private>/workbench)")
+    r.add_argument("--item-timeout", type=int, default=3600, help="--policy: hard runtime budget per question (s)")
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
     r.add_argument("--per-task", type=int, default=0, help="only the first N items of each task (quick dev passes)")
@@ -454,7 +599,7 @@ def main():
     for p in (g,):
         p.add_argument("--arm", required=True)
         p.add_argument("--items", required=True)
-        p.add_argument("--tier", choices=("core", "full", "dev"), default="core")
+        p.add_argument("--tier", choices=("core", "full", "dev", "heldout"), default="core")
         p.add_argument("--tasks", default="")
         p.add_argument("--private", required=True)
         p.add_argument("--out", required=True)

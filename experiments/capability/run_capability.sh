@@ -82,11 +82,12 @@ stop() {
 trap 'stop; kill $SMI 2>/dev/null' EXIT
 FAILS=0
 for arm in $ARMS; do
-  base="${arm%%.*}"; sys=; think=                                              # K0-sys.v2: ".v2" only names a rerun
+  base="${arm%%.*}"; sys=; think=; pol=                                         # K0-sys.v2: ".v2" only names a rerun
+  [ "${base%-policy}" != "$base" ] && { pol="--policy $HERE/${POLICY:-policy_v1.json}"; base="${base%-policy}"; }   # -policy: Workbench path
   [ "${base%-sys}" != "$base" ] && { sys=--system; base="${base%-sys}"; }     # -sys: Python tool + code repair loop
   [ "${base%-think}" != "$base" ] && { think=--think; base="${base%-think}"; }
   case $base in K0) M="$MODEL" ;; K3) M="$K3" ;; *) echo "unknown arm $arm"; FAILS=$((FAILS + 1)); continue ;; esac
-  ctx="${AGENT_CTX:-$([ -n "$think$sys" ] && echo 8192 || echo 4096)}"
+  ctx="${AGENT_CTX:-$([ -n "$think$sys$pol" ] && echo 8192 || echo 4096)}"
   log="$PRIV/server_$arm.log"
   echo "##### arm $arm: $(basename "$M"), $AGENTS agents x $ctx, think ${think:-off}  $(date -u +%H:%M:%S)"
   python3 "$BON/serve.py" --model "$M" --agents "$AGENTS" --agent-ctx "$ctx" --port "$PORT" > "$log" 2>&1 & SP=$!
@@ -94,7 +95,7 @@ for arm in $ARMS; do
   for i in $(seq 1 600); do curl -sf "$URL/health" >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
   [ -z "$ok" ] && { echo "arm $arm: server did not start"; tail -20 "$log"; FAILS=$((FAILS + 1)); stop; continue; }
   "$PY" "$HERE/eval_capability.py" run --url "$URL" --arm "$arm" --items "$CACHE/items" --tier "$TIER" \
-    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --samples "${SAMPLES:-1}" --temperature "${TEMPERATURE:-0}" --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys \
+    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --samples "${SAMPLES:-1}" --temperature "${TEMPERATURE:-0}" --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys $pol \
     ${ONLY_TRUNCATED:+--only-truncated} --budget-mult "${BUDGET_MULT:-1}" --max-cap "${MAX_CAP:-$([ -n "${ONLY_TRUNCATED:-}" ] && echo $((ctx - 2304)) || echo 0)}" \
     --note "serve.py --agents $AGENTS --agent-ctx $ctx" || FAILS=$((FAILS + 1))
   grep -E "Traceback|DIE|admission" "$log" | tail -3

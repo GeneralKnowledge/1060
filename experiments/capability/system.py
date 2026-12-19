@@ -17,13 +17,12 @@ TOOL_ROUNDS = 4
 REPAIRS = 3
 OUT_LIMIT = 1500
 import os
-# Per-task policy v4 (2026-12-19, by mechanism, not picked from eval scores): the Python tool where answers can be
-# computed or checked (ZebraLogic, MATH-500) and the prompt contract for multi-hop (HotpotQA: +11/-6 on core with the
-# tool almost unused); no tool where it adds a fallible set-up step or burns a short budget (GSM8K -16 on core,
-# TriviaQA 54 cut off writing code, MMLU-Pro truncation) or breaks format (IFEval). MBPP+ keeps its repair loop.
-# CAP_NO_TOOL_TASKS overrides, e.g. "ifeval" reproduces v3.
+# Which tasks run WITHOUT the tool contract. Default = v3 (IFEval only: the contract broke its format, 90 -> 70 on
+# dev). v4 (2026-12-19) also dropped GSM8K, TriviaQA and MMLU-Pro: no gain on dev (68.6 vs K0 69.7), so v3 stays the
+# default and the pre-registered tools arm. CAP_NO_TOOL_TASKS overrides (v4: "ifeval,gsm8k,trivia,mmlupro_stem,
+# mmlupro_know").
 NO_TOOL_TASKS = set(filter(None, os.environ.get(
-    "CAP_NO_TOOL_TASKS", "ifeval,gsm8k,trivia,mmlupro_stem,mmlupro_know").split(",")))
+    "CAP_NO_TOOL_TASKS", "ifeval").split(",")))
 
 CONTRACT = ("You can run Python 3 (standard library, numpy, sympy). To run code, write ONE ```python block that "
             "prints what you need, then stop and wait: the next message will contain its output. Use Python for "

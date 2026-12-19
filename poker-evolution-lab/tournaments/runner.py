@@ -36,10 +36,10 @@ def deck_for(seed: int, k: int) -> list[str]:
 
 
 def _work(args):
-    lineup, seed, start, stop, cfg = args
+    lineup, seed, start, stop, cfg, allow_heldout = args
     preflop_percentile_table()
     n = len(lineup)
-    agents = [make(name, seed * 7919 + i * 104729 + start) for i, name in enumerate(lineup)]
+    agents = [make(name, seed * 7919 + i * 104729 + start, allow_heldout) for i, name in enumerate(lineup)]
     names = [f"P{i + 1}" for i in range(n)]  # anonymous screen names, stable for the whole chunk
     stats = [AgentStats() for _ in range(n)]
     blocks = [[0.0] * (stop - start) for _ in range(n)]
@@ -64,10 +64,10 @@ def _work(args):
 
 
 def run_match(lineup: list[str], decks: int, seed: int, workers: int = 4, chunk: int = 250,
-              cfg: TableConfig | None = None, progress: bool = False) -> dict:
+              cfg: TableConfig | None = None, progress: bool = False, allow_heldout: bool = False) -> dict:
     cfg = cfg or TableConfig()
     n = len(lineup)
-    jobs = [(lineup, seed, s, min(decks, s + chunk), cfg) for s in range(0, decks, chunk)]
+    jobs = [(lineup, seed, s, min(decks, s + chunk), cfg, allow_heldout) for s in range(0, decks, chunk)]
     t0 = time.time()
     stats = [AgentStats() for _ in range(n)]
     blocks: list[list[float]] = [[0.0] * decks for _ in range(n)]

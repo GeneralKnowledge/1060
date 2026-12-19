@@ -35,6 +35,7 @@ class MathematicalAgent(Agent):
         "bet_frac": 1.0,       # value bet size (pot fraction)
         "exploit": 1.0,        # 0 = ignore opponent statistics, 1 = full adjustment
         "narrow": 0.5,         # 0 = opponents' bets do not narrow their range, 1 = full narrowing
+        "position": 0.0,       # 0 = E1-A (no extra positional play); 1 = much looser/bluffier late, tighter early
     }
 
     def __init__(self, seed: int = 0, samples: int = 150, adapt: bool = True, params: dict | None = None):
@@ -91,7 +92,8 @@ class MathematicalAgent(Agent):
         limpers = [e for e in pre if e.kind == "c" and e.to_call > 0]
         self.last = {"street": 0, "rank": round(r, 3), "pos": pos, "raises": len(raises)}
         if not raises:
-            width = min(1.0, OPEN_WIDTH_6.get(pos, 0.25) * self.p["open_scale"])
+            pf = (obs.position() - 0.5) * 2  # -1 first to act post-flop .. +1 button
+            width = min(1.0, OPEN_WIDTH_6.get(pos, 0.25) * self.p["open_scale"] * (1 + 0.5 * self.p["position"] * pf))
             if limpers:
                 width *= 0.6
             if pos == "BB":
@@ -156,6 +158,7 @@ class MathematicalAgent(Agent):
                     p += P["cbet"]
                 if not last_street and eq > 0.3:
                     p += P["semi"]  # semi-bluff with outs
+                p *= 1 + 0.5 * P["position"] * (obs.position() - 0.5) * 2
                 if self.rng.random() < min(0.7, p):
                     self.last["why"] = "bluff / continuation bet"
                     return bs.bet(obs, 0.5)

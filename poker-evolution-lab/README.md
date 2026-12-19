@@ -15,7 +15,10 @@ on a private PokerTH server, and only with the owner's go.
 | `poker/strategy/` | Cards, Monte Carlo equity (phevaluator), ranges, pot odds, bet sizing |
 | `poker/agents/` | Agent base, the five E1 opponents, the E1-A mathematical agent, opponent model |
 | `poker/evaluation/` | Per-agent metrics and confidence intervals |
-| `tournaments/` | Seat rotation, duplicate decks, parallel runner, E1 gate, throughput benchmark |
+| `poker/representation/` | C0: layer 1 exact state (lossless packing), layer 2 strategic features, stratum tags |
+| `tournaments/` | Seat rotation, duplicate decks, parallel runner, E1 gate, throughput benchmark, leaderboards, Hall of Fame, decision recorder |
+| `benchmark/` | Protected held-out opponents and tables (seeds 500-999); never imported by `poker/` or `training/` |
+| `research/` | C1 feature analysis, report renderers |
 | `training/` | Population, evolution and PPO (M2 onwards) |
 | `tests/` | M0 gate: settlement, side pots, information isolation, replay, duplicate dealing |
 | `results/` | Run outputs (JSON) and logs |
@@ -28,7 +31,10 @@ on a private PokerTH server, and only with the owner's go.
 - Cards come from a seeded deck, so every hand can be replayed, and deck `k` of seed `s`
   is the same for every lineup (paired comparisons).
 - Each deck is played once per seat rotation (a block). Confidence intervals are over blocks.
-- Seeds 1-999 are evaluation seeds. Tuning uses seeds 1000 and above.
+- Seeds 1-499 are development evaluation seeds, 500-999 belong to the held-out benchmark, 1000 and above are for tuning and training data.
+- Held-out opponents load only with `allow_heldout=True` (benchmark runs); a test fails if `poker/` or `training/` mention the benchmark.
+- E1-A is frozen: a test fingerprints a short E1-A match from the M1 gate commit.
+- Promotion: lower 95% bound of the paired generalisation difference against the champion above zero, and not significantly worse on any held-out table (`tournaments/hall_of_fame.py`).
 
 ## Run it
 
@@ -37,6 +43,12 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q tests
 .venv/bin/python -m tournaments.benchmark --decks 300 --workers 1 4
 .venv/bin/python -m tournaments.e1 --decks 17000 --seed 1 --out results/e1_gate_seed1.json
+```
+
+```bash
+.venv/bin/python -m tournaments.leaderboards --decks 2000      # population, development, generalisation boards
+.venv/bin/python -m tournaments.record --decks 3000             # C0: log E1-A decisions (dev tables only)
+.venv/bin/python -m research.c1_features results/c0_decisions.npz results/c1_features
 ```
 
 `tournaments.e1` seats the subject with Random, Calling station, Tight, Aggressive and

@@ -576,6 +576,8 @@ class JsonState:
             if c == "\\":
                 if f["opts"] is not None or f["key"]:
                     return False   # keep keys / enums literal
+                if not self._str_len_ok(dict(f, n=f["n"] + 1)):
+                    return False   # an escape at maxLength could never finish (the gate's review cut at '\\u6f0')
                 f["esc"] = 1
                 return True
             if c == '"':

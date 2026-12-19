@@ -160,6 +160,9 @@ class BonsaiBrain:
             raise LimitReached("max_task_tokens" if b["tokens_left"] < 64 else b["exhausted"][0], "exhausted", cap)
         meta = self.wb.request_metadata(ctx["task_id"])
         meta["conversation"] = (ctx["task_id"] + conv)[:128]
+        # a one-shot structured call: its engine state is not worth protecting afterwards. Kept states block the next
+        # background request from an agent slot for up to --agent-bg-max-wait-s (60 s): the RW1 gate's 65-80 s calls
+        meta["keep"] = False
         msgs = [{"role": "system", "content": SYSTEM + f" Your role now: {role}."}, {"role": "user", "content": user}]
         text, u = self.client.chat(msgs, schema, cap, temperature=temperature, seed=seed, metadata=meta)
         self.wb.record_model_call(ctx["run_id"], ctx["task_id"], meta["request_id"], u["prompt_tokens"],

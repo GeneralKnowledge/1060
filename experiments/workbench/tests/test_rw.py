@@ -55,7 +55,7 @@ class FakeClient:
 
     def chat(self, messages, schema, max_tokens, temperature=0.0, seed=1, metadata=None, tools=None):
         with self.lock:
-            self.calls.append({"schema": schema, "tools": bool(tools), "n": len(messages)})
+            self.calls.append({"schema": schema, "tools": bool(tools), "n": len(messages), "meta": dict(metadata or {})})
         u = {"prompt_tokens": 100, "completion_tokens": 20, "finish_reason": self.finish, "ms": 5, "tool_calls": None}
         sysmsg = messages[0]["content"]
         if self.fail_on and self.fail_on in sysmsg + json.dumps(schema or {}):
@@ -316,6 +316,20 @@ class TestResearchRuns(unittest.TestCase):
         self.assertEqual(d["tools"]["by_status"], {"ok": 2})
         self.assertEqual(d["retrieval"]["cited_checked"], 1)
         self.assertEqual(d["model"]["by_workload"]["research"]["calls"], 6)
+
+    def test_engine_slots_are_released(self):
+        """serve.py --agent-policy keeps a background request off a slot whose state is 'kept' for up to 60 s; the
+        laptop gate's 65-80 s calls. One-shot calls give their state up, a tool loop is one conversation."""
+        rw, p, _ = make_rw()
+        fc = FakeClient()
+        self._run(fc, p)
+        research = [c["meta"] for c in fc.calls if c["tools"]]
+        final = [c["meta"] for c in fc.calls if c["schema"] is RESEARCH]
+        oneshot = [c["meta"] for c in fc.calls if not c["tools"] and c["schema"] is not RESEARCH]
+        self.assertTrue(research and final and oneshot)
+        self.assertEqual(len({m["conversation"] for m in research + final}), 1)
+        self.assertTrue(all(m["keep"] for m in research))
+        self.assertFalse(any(m["keep"] for m in final + oneshot))
 
     def test_invented_quote_is_not_verified(self):
         rw, p, _ = make_rw()

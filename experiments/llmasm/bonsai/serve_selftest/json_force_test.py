@@ -49,6 +49,11 @@ c3 = c.try_bytes("x".encode())                       # now at the limit
 check("at maxLength an unfinished character is refused", c3 is not None and c3.try_bytes("澄".encode()[:1]) is None)
 check("at maxLength the closing quote fits", c3.try_bytes(b'"') is not None and c3.js.forced_text() == '"')
 
+c4 = serve.Constraint({"type": "object", "properties": {"a": S(5)}, "required": ["a"]}).try_bytes(b'{"a": "abcde')
+check("at maxLength an escape cannot start", c4.try_bytes(b"\\") is None and c4.try_bytes(b'"') is not None)
+c5 = serve.Constraint({"type": "object", "properties": {"a": S(5)}, "required": ["a"]}).try_bytes(b'{"a": "abcd')
+check("an escape that fits is fine", c5.try_bytes(b"\\u6f0c") is not None)
+
 # a model that never offers anything the schema allows except free text: everything else is forced
 js = serve.JsonState(SCHEMA)
 out = ""

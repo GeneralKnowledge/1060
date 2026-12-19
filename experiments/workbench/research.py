@@ -167,7 +167,7 @@ class ResearchBrain(BonsaiBrain):
         msgs = [{"role": "system", "content": RESEARCH_SYSTEM}, {"role": "user", "content": user}]
         steps, calls = 0, 0
         for steps in range(1, self.max_steps + 1):
-            text, u = self._chat(ctx, "researcher", msgs, None, tt.specs(), f"#r{steps}")
+            text, u = self._chat(ctx, "researcher", msgs, None, tt.specs(), "#r", keep=True)
             act, _err = parse_native(text, u.get("tool_calls"), tt.registry.tools)
             if not act or not act["calls"]:
                 msgs.append({"role": "assistant", "content": (act or {}).get("text") or text or "(no reply)"})
@@ -183,7 +183,7 @@ class ResearchBrain(BonsaiBrain):
                 msgs.append({"role": "tool", "tool_call_id": f"call_{steps}_{i}",
                              "content": _short(json.dumps(res, ensure_ascii=False), self.tool_chars)})
         msgs.append({"role": "user", "content": FINAL_BOOK if self.book else FINAL})
-        text, u = self._chat(ctx, "researcher (result)", msgs, BOOK if self.book else RESEARCH, None, "#final")
+        text, u = self._chat(ctx, "researcher (result)", msgs, BOOK if self.book else RESEARCH, None, "#r", keep=False)
         try:
             o = json.loads(text)
         except (TypeError, ValueError):
@@ -192,14 +192,17 @@ class ResearchBrain(BonsaiBrain):
         res["summary"] = (res["summary"] + f" [{steps} step(s), {calls} tool call(s)]").strip()
         return res
 
-    def _chat(self, ctx, role, msgs, schema, tools, conv):
+    def _chat(self, ctx, role, msgs, schema, tools, conv, keep=True):
         """One request in the tool loop, journaled like every other model call (and charged to the task)."""
         b = self.wb.budget(ctx["run_id"], ctx["task_id"])
         cap = min(self.max_out, b["tokens_left"])
         if b["exhausted"] or cap < 64:
             raise LimitReached("max_task_tokens" if b["tokens_left"] < 64 else b["exhausted"][0], "exhausted", cap)
         meta = self.wb.request_metadata(ctx["task_id"])
+        # one conversation for the whole tool loop (each step extends the last one, so the engine continues the
+        # same agent state); the last call gives it up so it does not hold a slot from the next background request
         meta["conversation"] = (ctx["task_id"] + conv)[:128]
+        meta["keep"] = keep
         text, u = self.client.chat(msgs, schema, cap, temperature=0.0, seed=1, metadata=meta, tools=tools)
         self.wb.record_model_call(ctx["run_id"], ctx["task_id"], meta["request_id"], u["prompt_tokens"],
                                   u["completion_tokens"], u["finish_reason"], u["ms"],

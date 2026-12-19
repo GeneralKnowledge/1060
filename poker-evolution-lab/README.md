@@ -16,6 +16,7 @@ on a private PokerTH server, and only with the owner's go.
 | `poker/agents/` | Agent base, the five E1 opponents, the E1-A mathematical agent, opponent model |
 | `poker/evaluation/` | Per-agent metrics and confidence intervals |
 | `poker/representation/` | C0: layer 1 exact state (lossless packing), layer 2 strategic features, stratum tags |
+| `sng/` | Six-entrant Sit & Go simulator: schedule, payouts, ICM, complete histories, independent replay, paired runner ([sng/README.md](sng/README.md)) |
 | `tournaments/` | Seat rotation, duplicate decks, parallel runner, E1 gate, throughput benchmark, leaderboards, Hall of Fame, decision recorder |
 | `benchmark/` | Protected held-out opponents and tables (seeds 500-999); never imported by `poker/` or `training/` |
 | `research/` | C1 feature analysis, report renderers |
@@ -49,6 +50,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m tournaments.leaderboards --decks 2000      # population, development, generalisation boards
 .venv/bin/python -m tournaments.record --decks 3000             # C0: log E1-A decisions (dev tables only)
 .venv/bin/python -m research.c1_features results/c0_decisions.npz results/c1_features
+```
+
+```bash
+.venv/bin/python research/sng_baselines.py --port 8090 --blocks 500   # SNG baselines (E1-A, SHARINGAN), dev seeds 31-34
+.venv/bin/python research/sng_sharingan_compat.py --port 8090         # SHARINGAN in tournaments: refusals, repairs, replay
 ```
 
 `tournaments.e1` seats the subject with Random, Calling station, Tight, Aggressive and

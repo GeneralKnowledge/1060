@@ -19,6 +19,8 @@ _EV = struct.Struct("<BBBIII")
 
 
 def encode(obs: Obs) -> bytes:
+    if obs.start_stacks is not None:
+        raise ValueError("tournament Obs (antes, posted blinds) are outside the C0 cash-game exact format")
     flags = (1 if obs.can_fold else 0) | (2 if obs.can_raise else 0)
     out = [_HEAD.pack(obs.seat, obs.n_players, obs.street, obs.button, flags, obs.bb, obs.pot, obs.to_call,
                       obs.my_bet, obs.my_stack, obs.min_raise_to, obs.max_raise_to)]

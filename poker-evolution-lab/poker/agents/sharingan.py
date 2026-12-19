@@ -23,12 +23,20 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 def to_request(obs, hand_id: str, sample_seed: int, search: bool) -> dict:
     """Our Obs (seat 0 = small blind, button = n-1) -> TABLE_API request; amounts are street 'to' levels."""
     n, bb = obs.n_players, obs.bb
-    sb = bb // 2
-    street_to = [0] * n
-    contributed = [0] * n
+    if obs.blinds is not None:
+        # Tournament hand: the blinds PokerKit actually posted (short stacks post less; heads-up seat 1, the
+        # button, posts the small blind). The server has no antes: they are dead money it does not see, and
+        # stacks are sent after the ante.
+        sb = obs.sb
+        street_to = list(obs.blinds)
+        contributed = list(obs.blinds)  # unused for stacks in tournaments (see below)
+    else:
+        sb = bb // 2
+        street_to = [0] * n
+        contributed = [0] * n
+        street_to[0], street_to[1] = sb, bb  # blinds (posted by PokerKit before any action)
+        contributed[0], contributed[1] = sb, bb
     street = 0
-    street_to[0], street_to[1] = sb, bb  # blinds (posted by PokerKit before any action)
-    contributed[0], contributed[1] = sb, bb
     hist = []
     for e in obs.history:
         if e.street != street:
@@ -44,7 +52,12 @@ def to_request(obs, hand_id: str, sample_seed: int, search: bool) -> dict:
             hist.append({"seat": e.seat, "type": "raise" if bet_open else "bet", "to": int(e.amount)})
             contributed[e.seat] += e.amount - street_to[e.seat]
             street_to[e.seat] = e.amount
-    players = [{"seat": s, "stack_start": int(obs.stacks[s] + contributed[s])} for s in range(n)]
+    if obs.start_stacks is not None:
+        # Chips behind before the blinds = start - ante (exact even after short all-in calls). A player all in
+        # for the ante alone would be 0, which the server refuses: send 1 chip.
+        players = [{"seat": s, "stack_start": max(1, int(obs.start_stacks[s] - obs.antes[s]))} for s in range(n)]
+    else:
+        players = [{"seat": s, "stack_start": int(obs.stacks[s] + contributed[s])} for s in range(n)]
     return {"hand_id": hand_id, "small_blind": sb, "big_blind": bb, "button_seat": n - 1, "hero_seat": obs.seat,
             "hole_cards": list(obs.hole), "board": list(obs.board), "players": players, "history": hist,
             "options": {"seed": sample_seed, "sample": True, "search": search, "include_probs": True}}

@@ -26,6 +26,7 @@ GOLD_KEYS = ["key_claims", "verdicts", "problems", "credits", "fine", "must_keep
 
 
 def collect(per_feed=4):
+    ingest.user_requested()          # user's decision: BBW-research + Claude-User for fetches they ask for
     PRIV.mkdir(parents=True, exist_ok=True)
     cands = json.loads(CAND.read_text()) if CAND.exists() else {}
     for src in sources.audited(enabled_only=False):

@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:31:56Z",
+      "t": "2026-12-19T09:43:53Z",
       "status": "uncertain",
       "reason": "first analysis"
     }
@@ -14,7 +14,7 @@
   "status": "uncertain",
   "audit_status": "published",
   "uncertain_why": "confidence",
-  "published_at": "2026-12-19T09:31:56Z",
+  "published_at": "2026-12-19T09:43:53Z",
   "classification": {
     "primary_category": "housing",
     "secondary_categories": [
@@ -43,7 +43,7 @@
   "original": {
     "headline": "Glenmorran rents rocket by 12% as tenants priced out",
     "url": "https://example.invalid/demo/glenmorran-rents",
-    "first_archived": "2026-12-19T09:31:56Z",
+    "first_archived": "2026-12-19T09:43:53Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -235,7 +235,7 @@
       "url": "https://example.invalid/demo/doc/market",
       "title": "Glenmorran rental market report 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:31:56Z",
+      "fetched_at": "2026-12-19T09:43:53Z",
       "sha256": "5cd891f8f9bd6101",
       "authority": "unclassified",
       "doc_date": null,
@@ -333,37 +333,37 @@
     },
     "log": [
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "reader",
         "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; housing / scotland"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "auditor",
         "msg": "3 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "skeptic",
         "msg": "0 overturned, 3 stand"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "writer",
         "msg": "4 sentences"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "verifier",
         "msg": "4 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "desk",
         "msg": "decision: uncertain"
       }

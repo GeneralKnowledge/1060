@@ -45,7 +45,7 @@ def run_story(story, answers_fn, monkeypatch, tweak=None):
         tweak(answers, E)
     script = Script(answers)
     monkeypatch.setattr(agents, "get_backend", lambda: script)
-    ingest.add_manual(story["url"], story["headline"], story["text"])
+    ingest.add_manual(story["url"], story["headline"], story["text"], areas=story.get("areas", []))
     sid = article_id(story["url"])
     conn = db.connect()
     conn.execute("INSERT OR IGNORE INTO stories(id,url,title,first_seen,state,bbc_version) VALUES(?,?,?,'t','queued',1)",

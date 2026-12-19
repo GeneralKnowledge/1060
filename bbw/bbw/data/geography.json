@@ -10,7 +10,10 @@
     "uk",
     "united kingdom",
     "britain",
-    "british"
+    "british",
+    "uk-wide",
+    "nationwide",
+    "westminster"
    ]
   },
   {
@@ -20,7 +23,26 @@
    "parent": "uk",
    "keywords": [
     "england",
-    "english"
+    "english",
+    "nhs england",
+    "london",
+    "manchester",
+    "birmingham",
+    "leeds",
+    "liverpool",
+    "sheffield",
+    "bristol",
+    "newcastle",
+    "nottingham",
+    "leicester",
+    "southampton",
+    "plymouth",
+    "norwich",
+    "york",
+    "cornwall",
+    "kent",
+    "yorkshire",
+    "devon"
    ]
   },
   {
@@ -31,7 +53,17 @@
    "keywords": [
     "scotland",
     "scottish",
-    "holyrood"
+    "holyrood",
+    "msp",
+    "msps",
+    "glasgow",
+    "edinburgh",
+    "aberdeen",
+    "dundee",
+    "inverness",
+    "stirling",
+    "perth",
+    "highlands"
    ]
   },
   {
@@ -42,7 +74,14 @@
    "keywords": [
     "wales",
     "welsh",
-    "senedd"
+    "senedd",
+    "cardiff",
+    "swansea",
+    "newport",
+    "wrexham",
+    "aberystwyth",
+    "bangor",
+    "gwynedd"
    ]
   },
   {
@@ -52,7 +91,16 @@
    "parent": "uk",
    "keywords": [
     "northern ireland",
-    "stormont"
+    "stormont",
+    "belfast",
+    "derry",
+    "londonderry",
+    "mla",
+    "mlas",
+    "newry",
+    "armagh",
+    "lisburn",
+    "psni"
    ]
   },
   {

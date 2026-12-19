@@ -190,8 +190,20 @@ or a key claim is Not Enough Info), withheld, analysis failed.
 
 Every source is in `bbw/data/sources.json` with its role (audited, other reporting,
 evidence) and permissions: whether full text may be fetched, what is kept, what is
-shown, and the conditions. The Researcher is told which evidence sources usually
-hold evidence for the story's subject. Other outlets are headline and link only,
+shown, and the conditions. The evidence engine allows exactly the hosts of
+enabled evidence sources in the registry (an environment variable can only narrow
+that list) and checks robots.txt on every evidence host, as it does for the BBC. The
+Researcher's tools are built from the registry for the story's subject and nations:
+a Scottish health story gets the Scottish Government and Public Health Scotland, a
+Welsh one the Welsh Government, StatsWales and the Senedd, a Northern Irish one the
+Executive departments, NISRA and the Assembly, alongside the UK-wide sources. A
+source's search page is used only once `python -m bbw sources --probe` has shown it
+works.
+
+A nation or region on a story must be supported: either it comes from the feed
+(BBC Scotland, for instance) or the article names it, one of its cities, its
+legislature or one of its regions. Unsupported areas are dropped and logged; if
+none is left, the nations the article itself names are used. Other outlets are headline and link only,
 via GDELT; BBW never fetches their pages.
 
 ## Model backends
@@ -202,6 +214,12 @@ failures. Every model call records backend, answering model, tokens, estimated c
 and latency in the audit trail and in `runs/usage.jsonl`.
 
 ## Fetching
+
+robots.txt is checked before every BBC fetch. A fetch the user asked for (the
+benchmark collection, a pilot run) must be allowed for BBW-research and Claude-User.
+The unattended scout and monitor must also be allowed for ClaudeBot, because they run
+like a crawler; while the BBC disallows ClaudeBot they fetch nothing (user decision,
+19 December 2026). Evidence hosts are checked for all three.
 
 Every redirect is checked: evidence fetches may only redirect to allowlisted
 hosts, and BBC fetches only to BBC hosts that robots.txt allows us.

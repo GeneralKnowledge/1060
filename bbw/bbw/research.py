@@ -1,18 +1,26 @@
 """Evidence engine. The model may only suggest searches; this module does the
 fetching, stores every document it fetched (hash + time), and is the only
 place an evidence id can come from."""
-import json, math, os, re, time, urllib.parse, urllib.request
+import json, math, os, re, time, urllib.error, urllib.parse, urllib.request
 from collections import Counter
 
 from .util import STORE, norm, now, read_json, sha256, write_json
 
-ALLOWED_HOSTS = set(os.environ.get("BBW_EVIDENCE_HOSTS", ",".join([
-    "en.wikipedia.org", "api.gdeltproject.org", "commonslibrary.parliament.uk",
-    "researchbriefings.files.parliament.uk", "members-api.parliament.uk",
-    "commonsvotes-api.parliament.uk", "www.nomisweb.co.uk", "search.electoralcommission.org.uk",
-    "www.ons.gov.uk", "www.gov.uk", "www.legislation.gov.uk", "hansard.parliament.uk",
-])).split(","))
+from . import sources as _sources
+
+
+def _registry_hosts():
+    """Exactly the hosts of enabled evidence and comparison sources in bbw/data/sources.json.
+    BBW_EVIDENCE_HOSTS may narrow this (never widen it)."""
+    hosts = {h for s in _sources.sources() if s["role"] in ("evidence", "comparison") and s["enabled"]
+             for h in s.get("hosts", [])}
+    only = os.environ.get("BBW_EVIDENCE_HOSTS")
+    return hosts & set(only.split(",")) if only else hosts
+
+
+ALLOWED_HOSTS = _registry_hosts()
 UA = "BBW-research/0.1 (private, non-commercial media analysis prototype)"
+ALSO_RESPECT = [a for a in os.environ.get("BBW_ALSO_RESPECT", "Claude-User,ClaudeBot").split(",") if a]
 EVID = STORE / "evidence"
 _last = {}
 
@@ -34,7 +42,40 @@ class _AllowlistRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_robots = {}
+
+
+def robots_ok(url):
+    """Evidence hosts get the same robots.txt rule as the BBC: every agent we answer to must be allowed."""
+    import urllib.robotparser
+    p = urllib.parse.urlsplit(url)
+    base = f"{p.scheme}://{p.netloc}"
+    if base not in _robots:
+        rp = urllib.robotparser.RobotFileParser()
+        try:
+            rp.parse(_raw_get(base + "/robots.txt")[0].decode("utf-8", "replace").splitlines())
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 410):        # no robots.txt: no restrictions declared
+                rp.parse([])
+            else:
+                _robots[base] = None
+                return False
+        except Exception:
+            _robots[base] = None             # unreadable: do not fetch
+            return False
+        _robots[base] = rp
+    rp = _robots[base]
+    return bool(rp) and all(rp.can_fetch(a, url) for a in ["BBW-research"] + ALSO_RESPECT)
+
+
 def _get(url, accept="*/*"):
+    _check_url(url)
+    if not robots_ok(url):
+        raise NotAllowed(f"robots.txt disallows {url}")
+    return _raw_get(url, accept)
+
+
+def _raw_get(url, accept="*/*"):
     _check_url(url)
     host = urllib.parse.urlsplit(url).netloc
     wait = _last.get(host, 0) + 1.5 - time.time()
@@ -50,7 +91,7 @@ def _get(url, accept="*/*"):
 
 
 # What kind of source each host is, so readers can judge whether it is appropriate evidence.
-AUTHORITY = {
+_AUTH_FIXED = {
     "www.ons.gov.uk": "official statistics", "www.nomisweb.co.uk": "official statistics",
     "www.gov.uk": "government publication", "www.legislation.gov.uk": "legislation",
     "hansard.parliament.uk": "parliamentary record", "commonslibrary.parliament.uk": "parliamentary research briefing",
@@ -59,6 +100,7 @@ AUTHORITY = {
     "search.electoralcommission.org.uk": "regulator records", "en.wikipedia.org": "encyclopedia (background only)",
     "api.gdeltproject.org": "other outlets' headlines (coverage only)",
 }
+AUTHORITY = {**_AUTH_FIXED, **{h: s["authority"] for s in _sources.sources() if s.get("authority") for h in s.get("hosts", [])}}
 
 
 def store_doc(url, title, text, kind, raw=None, doc_date=None):
@@ -158,7 +200,42 @@ def fetch_url(url):
     return [store_doc(url, title, text, "primary")]
 
 
+def site_search(source, query, n=2):
+    """Search a registry source with its own search page; fetch the top results on the same host."""
+    sr = source["search"]
+    url = sr["url"].replace("{q}", urllib.parse.quote_plus(query))
+    host = urllib.parse.urlsplit(url).netloc
+    html = _get(url)[0].decode("utf-8", "replace")
+    links = []
+    for m in re.finditer(r'href="([^"#?]+)"', html):
+        u = urllib.parse.urljoin(url, m.group(1))
+        if urllib.parse.urlsplit(u).netloc == host and re.search(sr["result"], urllib.parse.urlsplit(u).path) \
+                and u not in links and u.rstrip("/") != url.split("?")[0].rstrip("/"):
+            links.append(u)
+    docs = []
+    for u in links[:n]:
+        docs += fetch_url(u)
+    return docs
+
+
 TOOLS = {"wikipedia": wikipedia, "gdelt": gdelt, "commons_library": commons_library, "fetch_url": fetch_url}
+for _s in _sources.sources():
+    if _s["role"] == "evidence" and _s["enabled"] and _s.get("search"):
+        TOOLS[f"search:{_s['id']}"] = (lambda q, _s=_s: site_search(_s, q))
+
+
+def tools_block(category, nations):
+    """The tools and hosts the Researcher may use for this story, from the registry."""
+    rel = [s for s in _sources.sources() if s["role"] == "evidence" and s["enabled"]
+           and (not s["categories"] or category in s["categories"])
+           and ("uk" in s["areas"] or set(s["areas"]) & set(nations))]
+    lines = ["- commons_library: House of Commons Library briefings (query text)",
+             "- wikipedia: background only, never decisive for a contested fact (query text)",
+             "- gdelt: other UK outlets' headlines on the same story (query text, 2-5 words)"]
+    lines += [f"- search:{s['id']}: search {s['name']} ({s['authority']}) (query text)" for s in rel if s.get("search")]
+    hosts = sorted({h for s in rel for h in s.get("hosts", [])} & ALLOWED_HOSTS)
+    lines.append("- fetch_url: a specific page you know the address of, on one of: " + ", ".join(hosts) + " (url)")
+    return "\n".join(lines)
 
 
 def run_queries(queries, log):

@@ -894,7 +894,10 @@
         "uk",
         "united kingdom",
         "britain",
-        "british"
+        "british",
+        "uk-wide",
+        "nationwide",
+        "westminster"
       ]
     },
     {
@@ -904,7 +907,26 @@
       "parent": "uk",
       "keywords": [
         "england",
-        "english"
+        "english",
+        "nhs england",
+        "london",
+        "manchester",
+        "birmingham",
+        "leeds",
+        "liverpool",
+        "sheffield",
+        "bristol",
+        "newcastle",
+        "nottingham",
+        "leicester",
+        "southampton",
+        "plymouth",
+        "norwich",
+        "york",
+        "cornwall",
+        "kent",
+        "yorkshire",
+        "devon"
       ]
     },
     {
@@ -915,7 +937,17 @@
       "keywords": [
         "scotland",
         "scottish",
-        "holyrood"
+        "holyrood",
+        "msp",
+        "msps",
+        "glasgow",
+        "edinburgh",
+        "aberdeen",
+        "dundee",
+        "inverness",
+        "stirling",
+        "perth",
+        "highlands"
       ]
     },
     {
@@ -926,7 +958,14 @@
       "keywords": [
         "wales",
         "welsh",
-        "senedd"
+        "senedd",
+        "cardiff",
+        "swansea",
+        "newport",
+        "wrexham",
+        "aberystwyth",
+        "bangor",
+        "gwynedd"
       ]
     },
     {
@@ -936,7 +975,16 @@
       "parent": "uk",
       "keywords": [
         "northern ireland",
-        "stormont"
+        "stormont",
+        "belfast",
+        "derry",
+        "londonderry",
+        "mla",
+        "mlas",
+        "newry",
+        "armagh",
+        "lisburn",
+        "psni"
       ]
     },
     {
@@ -1193,7 +1241,7 @@
         "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
         "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
       },
-      "enabled": false,
+      "enabled": true,
       "authority": null
     },
     {
@@ -1217,7 +1265,7 @@
         "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
         "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
       },
-      "enabled": false,
+      "enabled": true,
       "authority": null
     },
     {
@@ -1241,7 +1289,7 @@
         "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
         "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
       },
-      "enabled": false,
+      "enabled": true,
       "authority": null
     },
     {
@@ -1265,7 +1313,7 @@
         "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
         "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
       },
-      "enabled": false,
+      "enabled": true,
       "authority": null
     },
     {
@@ -1491,7 +1539,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "www.ons.gov.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1521,7 +1569,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "www.nomisweb.co.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1547,7 +1595,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "www.gov.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1583,7 +1631,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "www.legislation.gov.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1609,7 +1657,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "hansard.parliament.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1634,7 +1682,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "commonslibrary.parliament.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1670,7 +1718,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "search.electoralcommission.org.uk",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1695,7 +1743,7 @@
       "role": "evidence",
       "kind": "web",
       "url": null,
-      "host": "en.wikipedia.org",
+      "host": null,
       "areas": [
         "uk"
       ],
@@ -1710,6 +1758,315 @@
       },
       "enabled": true,
       "authority": "encyclopedia (background only)"
+    },
+    {
+      "id": "scot-gov",
+      "name": "Scottish Government",
+      "publisher": "Scottish Government",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "scotland"
+      ],
+      "categories": [
+        "politics",
+        "economy",
+        "health",
+        "education",
+        "housing",
+        "justice",
+        "environment",
+        "science",
+        "transport",
+        "culture",
+        "sport",
+        "society"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "government publication"
+    },
+    {
+      "id": "scot-parl",
+      "name": "Scottish Parliament",
+      "publisher": "Scottish Parliament",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "scotland"
+      ],
+      "categories": [
+        "politics",
+        "justice",
+        "health",
+        "education",
+        "housing",
+        "economy"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "parliamentary record"
+    },
+    {
+      "id": "phs",
+      "name": "Public Health Scotland",
+      "publisher": "Public Health Scotland",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "scotland"
+      ],
+      "categories": [
+        "health",
+        "society"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "official statistics"
+    },
+    {
+      "id": "welsh-gov",
+      "name": "Welsh Government",
+      "publisher": "Welsh Government",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "wales"
+      ],
+      "categories": [
+        "politics",
+        "economy",
+        "health",
+        "education",
+        "housing",
+        "justice",
+        "environment",
+        "science",
+        "transport",
+        "culture",
+        "sport",
+        "society"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "government publication"
+    },
+    {
+      "id": "statswales",
+      "name": "StatsWales",
+      "publisher": "StatsWales",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "wales"
+      ],
+      "categories": [
+        "economy",
+        "health",
+        "education",
+        "housing",
+        "society",
+        "transport"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "official statistics"
+    },
+    {
+      "id": "senedd",
+      "name": "Senedd Cymru",
+      "publisher": "Senedd Cymru",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "wales"
+      ],
+      "categories": [
+        "politics",
+        "justice",
+        "health",
+        "education",
+        "housing",
+        "economy"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "parliamentary record"
+    },
+    {
+      "id": "ni-exec",
+      "name": "Northern Ireland Executive and departments",
+      "publisher": "Northern Ireland Executive and departments",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "northern-ireland"
+      ],
+      "categories": [
+        "politics",
+        "economy",
+        "health",
+        "education",
+        "housing",
+        "justice",
+        "environment",
+        "science",
+        "transport",
+        "culture",
+        "sport",
+        "society"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "government publication"
+    },
+    {
+      "id": "nisra",
+      "name": "Northern Ireland Statistics and Research Agency",
+      "publisher": "Northern Ireland Statistics and Research Agency",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "northern-ireland"
+      ],
+      "categories": [
+        "economy",
+        "health",
+        "education",
+        "housing",
+        "society",
+        "justice"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "official statistics"
+    },
+    {
+      "id": "ni-assembly",
+      "name": "Northern Ireland Assembly",
+      "publisher": "Northern Ireland Assembly",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "northern-ireland"
+      ],
+      "categories": [
+        "politics",
+        "justice",
+        "health",
+        "education",
+        "housing",
+        "economy"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "parliamentary record"
+    },
+    {
+      "id": "nhs-england",
+      "name": "NHS England statistics",
+      "publisher": "NHS England statistics",
+      "role": "evidence",
+      "kind": "web",
+      "url": null,
+      "host": null,
+      "areas": [
+        "england"
+      ],
+      "categories": [
+        "health"
+      ],
+      "permissions": {
+        "discover": "search",
+        "fetch_full_text": true,
+        "store_original": "evidence archive (hash-checked)",
+        "analyse": false,
+        "public_text": "title, link, snippets of at most 40 words",
+        "conditions": "evidence host allowlist; redirects re-checked at every hop"
+      },
+      "enabled": true,
+      "authority": "official statistics"
     }
   ]
 }

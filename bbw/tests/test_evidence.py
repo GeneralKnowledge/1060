@@ -1,0 +1,69 @@
+"""Evidence engine driven by the source registry: hosts, robots.txt, devolved sources, site search."""
+import http.server, threading
+
+import pytest
+
+
+def test_registry_decides_hosts(env):
+    from bbw import research
+    for h in ("www.gov.scot", "www.gov.wales", "www.northernireland.gov.uk", "www.niassembly.gov.uk", "www.ons.gov.uk"):
+        assert h in research.ALLOWED_HOSTS
+    with pytest.raises(research.NotAllowed):
+        research._check_url("https://www.example.com/x")
+
+
+def test_env_can_only_narrow(env, monkeypatch):
+    monkeypatch.setenv("BBW_EVIDENCE_HOSTS", "www.gov.scot,www.example.com")
+    from bbw import research
+    assert research._registry_hosts() == {"www.gov.scot"}
+
+
+def test_tools_follow_subject_and_nation(env):
+    from bbw import research
+    scot = research.tools_block("health", ["scotland"])
+    assert "www.publichealthscotland.scot" in scot and "search:scot-gov" in scot and "www.gov.wales" not in scot
+    ni = research.tools_block("education", ["northern-ireland"])
+    assert "www.education-ni.gov.uk" in ni and "www.gov.scot" not in ni
+    uk = research.tools_block("health", ["uk"])
+    assert "www.ons.gov.uk" in uk and "www.gov.scot" not in uk
+
+
+def _server(pages):
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = pages.get(self.path.split("?")[0])
+            if body is None:
+                self.send_response(404); self.end_headers(); return
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+            self.wfile.write(body.encode())
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"127.0.0.1:{srv.server_address[1]}"
+
+
+@pytest.fixture
+def noproxy(monkeypatch):
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def test_robots_disallowing_claude_is_respected(env, monkeypatch, noproxy):
+    from bbw import research
+    srv, host = _server({"/robots.txt": "User-agent: ClaudeBot\nDisallow: /\n", "/doc": "<p>hi</p>"})
+    monkeypatch.setattr(research, "ALLOWED_HOSTS", {host})
+    with pytest.raises(research.NotAllowed, match="robots"):
+        research._get(f"http://{host}/doc")
+    srv.shutdown()
+
+
+def test_site_search_fetches_results_on_same_host(env, monkeypatch, noproxy):
+    from bbw import research
+    doc = "<html><body><article><h1>Waiting times statistics</h1>" + "<p>Median wait was 12 weeks in 2026 across all boards in the period.</p>" * 5 + "</article></body></html>"
+    srv, host = _server({"/search/": '<a href="/publications/waits-2026/">r</a><a href="https://evil.example/publications/x/">x</a><a href="/about/">a</a>',
+                         "/publications/waits-2026/": doc})
+    monkeypatch.setattr(research, "ALLOWED_HOSTS", {host})
+    src = {"id": "t", "search": {"url": f"http://{host}/search/?q={{q}}", "result": "/publications/[a-z0-9-]+/?"}}
+    docs = research.site_search(src, "waiting times")
+    assert [d["url"] for d in docs] == [f"http://{host}/publications/waits-2026/"]
+    srv.shutdown()

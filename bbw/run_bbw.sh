@@ -19,7 +19,7 @@ LS=$(srv); [ -n "$LS" ] || { echo "RESULT: FAIL no llama-server build found"; ex
 [ -f "$MODEL" ] || { echo "RESULT: FAIL missing $MODEL"; exit 1; }
 [ -f "$HOME/1060/experiments/llmasm/bonsai/gpu_wait.sh" ] && . "$HOME/1060/experiments/llmasm/bonsai/gpu_wait.sh" && gpu_wait
 echo "== 1. scout (RSS + robots.txt; fetch only where permitted)"
-$PY -m bbw scout 2>&1 | tail -3
+$PY -m bbw scout --requested 2>&1 | tail -3
 $PY -c "
 import sys; sys.path.insert(0,'.')
 from bbw import db

@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:31:55Z",
+      "t": "2026-12-19T09:43:53Z",
       "status": "published",
       "reason": "first analysis"
     }
@@ -14,7 +14,7 @@
   "status": "published",
   "audit_status": "published",
   "uncertain_why": null,
-  "published_at": "2026-12-19T09:31:55Z",
+  "published_at": "2026-12-19T09:43:53Z",
   "classification": {
     "primary_category": "economy",
     "secondary_categories": [
@@ -43,7 +43,7 @@
   "original": {
     "headline": "Fernbrook Water bills to rise by 6% from April",
     "url": "https://example.invalid/demo/fernbrook-water-bills",
-    "first_archived": "2026-12-19T09:31:55Z",
+    "first_archived": "2026-12-19T09:43:53Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -249,7 +249,7 @@
       "url": "https://example.invalid/demo/doc/reg",
       "title": "Water Services Regulator final determination 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:31:55Z",
+      "fetched_at": "2026-12-19T09:43:53Z",
       "sha256": "9543886760bd4c85",
       "authority": "unclassified",
       "doc_date": null,
@@ -347,37 +347,37 @@
     },
     "log": [
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "reader",
         "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original; economy / wales"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "auditor",
         "msg": "4 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "skeptic",
         "msg": "1 overturned, 4 stand"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "writer",
         "msg": "4 sentences"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "verifier",
         "msg": "3 sentences pass, 1 removed"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "desk",
         "msg": "decision: published"
       }

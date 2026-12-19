@@ -52,7 +52,8 @@ def prompt_block():
 
 
 def _hits(text, words):
-    t = " " + re.sub(r"[^a-z0-9&'\- ]", " ", text.lower()) + " "
+    t = re.sub(r"['’]s\b", "", text.lower())
+    t = " " + re.sub(r"[^a-z0-9&'\- ]", " ", t) + " "
     return sum(t.count(f" {w} ") for w in words)
 
 
@@ -61,6 +62,21 @@ def keyword_guess(text):
     best = max(categories(), key=lambda c: sum(_hits(text, s["keywords"]) for s in c["children"]))
     score = sum(_hits(text, s["keywords"]) for s in best["children"])
     return best["id"] if score else "society"
+
+
+def area_supported(aid, text):
+    """An area must be named in the article: itself, a keyword (city, legislature, adjective),
+    or one of its regions. A region also needs its own name or keyword."""
+    a = area(aid)
+    if not a:
+        return False
+    if _hits(text, a.get("keywords", [])):
+        return True
+    return any(_hits(text, c.get("keywords", [])) for c in areas() if c["parent"] == aid and c["kind"] == "region")
+
+
+def detected_nations(text):
+    return [a["id"] for a in areas() if a["kind"] == "nation" and _hits(text, a.get("keywords", []))]
 
 
 def classify(out, text, default_areas=()):
@@ -83,11 +99,23 @@ def classify(out, text, default_areas=()):
             and s.split("/")[0] in [primary] + secondary]
     known = {a["id"] for a in areas()}
     geo = []
-    for a in list(default_areas) + list(out.get("areas") or []):
+    for a in default_areas:                    # the feed's own area (e.g. BBC Scotland) is evidence enough
         if a in known and a not in geo:
             geo.append(a)
-        elif a not in known:
+    for a in out.get("areas") or []:
+        if a not in known:
             problems.append(f"area {a!r} not in registry; dropped")
+        elif a in geo:
+            continue
+        elif area_supported(a, text):
+            geo.append(a)
+        else:
+            problems.append(f"area {a!r} not supported by the article text; dropped")
+    if not geo or geo == ["uk"]:
+        found = detected_nations(text)
+        if found and not default_areas:
+            problems.append(f"areas from article keywords: {', '.join(found)}")
+            geo = [g for g in geo if g != "uk"] + found
     places = []
     low = text.lower()
     for p in out.get("places") or []:

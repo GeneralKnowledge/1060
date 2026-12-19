@@ -6,7 +6,7 @@
     "section": "health",
     "status": "uncertain",
     "audit_status": "insufficient_evidence",
-    "published_at": "2026-12-19T09:31:56Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 2,
     "classification": {
       "primary_category": "health",
@@ -44,7 +44,7 @@
     "section": "housing",
     "status": "published",
     "audit_status": "published",
-    "published_at": "2026-12-19T09:31:56Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 3,
     "classification": {
       "primary_category": "housing",
@@ -81,7 +81,7 @@
     "section": "housing",
     "status": "uncertain",
     "audit_status": "published",
-    "published_at": "2026-12-19T09:31:56Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 2,
     "classification": {
       "primary_category": "housing",
@@ -121,7 +121,7 @@
     "section": "transport",
     "status": "disagreement",
     "audit_status": "published",
-    "published_at": "2026-12-19T09:31:56Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 3,
     "classification": {
       "primary_category": "transport",
@@ -163,7 +163,7 @@
     "section": "economy",
     "status": "published",
     "audit_status": "published",
-    "published_at": "2026-12-19T09:31:55Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 2,
     "classification": {
       "primary_category": "economy",
@@ -203,7 +203,7 @@
     "section": "housing",
     "status": "uncertain",
     "audit_status": "published",
-    "published_at": "2026-12-19T09:31:55Z",
+    "published_at": "2026-12-19T09:43:53Z",
     "read_minutes": 4,
     "classification": {
       "primary_category": "housing",

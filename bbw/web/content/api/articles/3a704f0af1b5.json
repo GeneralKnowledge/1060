@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:31:55Z",
+      "t": "2026-12-19T09:43:53Z",
       "status": "uncertain",
       "reason": "first analysis"
     }
@@ -14,7 +14,7 @@
   "status": "uncertain",
   "audit_status": "published",
   "uncertain_why": "confidence",
-  "published_at": "2026-12-19T09:31:55Z",
+  "published_at": "2026-12-19T09:43:53Z",
   "classification": {
     "primary_category": "housing",
     "secondary_categories": [
@@ -43,7 +43,7 @@
   "original": {
     "headline": "Fury as council axes weekly bin collections",
     "url": "https://example.invalid/demo/fictiontown-bins",
-    "first_archived": "2026-12-19T09:31:55Z",
+    "first_archived": "2026-12-19T09:43:53Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -367,7 +367,7 @@
       "url": "https://example.invalid/demo/doc/budget",
       "title": "Fictiontown Council budget report 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:31:55Z",
+      "fetched_at": "2026-12-19T09:43:53Z",
       "sha256": "a6b41d90ea00fb1b",
       "authority": "unclassified",
       "doc_date": null,
@@ -471,37 +471,37 @@
     },
     "log": [
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "reader",
         "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original; housing / england"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "auditor",
         "msg": "7 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "skeptic",
         "msg": "1 overturned, 7 stand"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "writer",
         "msg": "6 sentences"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "verifier",
         "msg": "6 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T09:31:55Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "desk",
         "msg": "decision: uncertain"
       }

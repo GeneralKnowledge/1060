@@ -171,3 +171,10 @@ def test_decompose_counts():
     assert d["counts"]["sentences"] == 6
     assert "soared" in d["sentences"][3]["loaded"]
     assert "claimed" in d["sentences"][2]["loaded_say"]
+
+
+def test_robots_agents_by_who_asked(env):
+    from bbw import ingest
+    assert ingest.EXTRA_AGENTS == ["Claude-User", "ClaudeBot"]      # autonomous default
+    ingest.user_requested()
+    assert ingest.EXTRA_AGENTS == ["Claude-User"]

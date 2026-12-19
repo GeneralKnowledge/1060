@@ -1,12 +1,14 @@
 """bbw command line.
 
-  python -m bbw scout [--no-fetch]     discover new BBC UK stories (and archive if permitted)
+  python -m bbw scout [--no-fetch] [--requested]   discover new BBC stories (and archive if permitted);
+                                       --requested: a run the user asked for (robots.txt: BBW-research + Claude-User)
   python -m bbw add URL HEADLINE FILE  archive article text you supplied (when fetching is not permitted)
   python -m bbw analyse                run the newsroom on queued stories (resumes paused ones)
   python -m bbw monitor                re-check analysed stories for BBC changes
   python -m bbw loop [SECONDS]         scout + monitor + analyse forever
   python -m bbw status                 stories, states and pending model prompts
   python -m bbw site                   re-render index pages
+  python -m bbw sources --probe        check every evidence source: robots.txt, and that its search page returns results
   python -m bbw usage                  model calls, tokens and estimated cost per backend, agent and story
 """
 import sys
@@ -21,6 +23,8 @@ def main(argv):
         return
     cmd, conn = argv[0], db.connect()
     if cmd == "scout":
+        if "--requested" in argv:
+            ingest.user_requested()
         print("added", newsroom.scout(conn, fetch="--no-fetch" not in argv))
     elif cmd == "add":
         url, headline, path = argv[1], argv[2], argv[3]
@@ -47,6 +51,24 @@ def main(argv):
         pend = sorted((RUNS / "mailbox" / "pending").glob("*.json")) if (RUNS / "mailbox" / "pending").exists() else []
         done = {p.name for p in (RUNS / "mailbox" / "answers").glob("*.json")} if (RUNS / "mailbox" / "answers").exists() else set()
         print("pending prompts:", [p.stem for p in pend if p.name not in done])
+    elif cmd == "sources":
+        from . import research, sources
+        for src in sources.sources():
+            if src["role"] != "evidence":
+                continue
+            line = [src["id"]]
+            for h in src.get("hosts", []):
+                try:
+                    line.append(f"{h} robots {'ok' if research.robots_ok(f'https://{h}/') else 'DISALLOWED'}")
+                except Exception as e:
+                    line.append(f"{h} unreachable ({type(e).__name__})")
+            if "--probe" in argv and src.get("search"):
+                try:
+                    docs = research.site_search(src, "waiting times" if "health" in src["categories"] else "budget", n=1)
+                    line.append(f"search {'OK' if docs else 'NO RESULTS'}")
+                except Exception as e:
+                    line.append(f"search failed ({type(e).__name__}: {e})")
+            print(" | ".join(line))
     elif cmd == "usage":
         import json
         from collections import defaultdict

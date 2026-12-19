@@ -1,97 +1,5 @@
 [
   {
-    "id": "a60ae87cadb2",
-    "headline": "Glenmorran rents rocket by 12% as tenants priced out",
-    "url": "https://example.invalid/demo/glenmorran-rents",
-    "source": {
-      "id": "demo",
-      "name": "Fictional demonstration",
-      "publisher": "none (fictional)"
-    },
-    "first_seen": "2026-12-19 09:31:56",
-    "audit_status": "published",
-    "article": "a60ae87cadb2",
-    "demo": true,
-    "primary_category": "housing",
-    "categories": [
-      "economy"
-    ],
-    "areas": [
-      "scotland"
-    ],
-    "places": [
-      "Glenmorran"
-    ],
-    "classified_by": "reader"
-  },
-  {
-    "id": "6f6adfa5cdb5",
-    "headline": "Afoncaster meets affordable homes target two years early",
-    "url": "https://example.invalid/demo/afoncaster-homes",
-    "source": {
-      "id": "demo",
-      "name": "Fictional demonstration",
-      "publisher": "none (fictional)"
-    },
-    "first_seen": "2026-12-19 09:31:56",
-    "audit_status": "published",
-    "article": "6f6adfa5cdb5",
-    "demo": true,
-    "primary_category": "housing",
-    "categories": [],
-    "areas": [
-      "wales"
-    ],
-    "places": [
-      "Afoncaster"
-    ],
-    "classified_by": "reader"
-  },
-  {
-    "id": "13cb17f73cde",
-    "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
-    "url": "https://example.invalid/demo/carrickdale-waiting-times",
-    "source": {
-      "id": "demo",
-      "name": "Fictional demonstration",
-      "publisher": "none (fictional)"
-    },
-    "first_seen": "2026-12-19 09:31:56",
-    "audit_status": "insufficient_evidence",
-    "article": "13cb17f73cde",
-    "demo": true,
-    "primary_category": "health",
-    "categories": [],
-    "areas": [
-      "northern-ireland"
-    ],
-    "places": [
-      "Carrickdale"
-    ],
-    "classified_by": "reader"
-  },
-  {
-    "id": "de3486d3b87e",
-    "headline": "Pupils in Brynhafod to sit new reading tests from September",
-    "url": "https://example.invalid/demo/queue/0",
-    "source": {
-      "id": "demo",
-      "name": "Fictional demonstration",
-      "publisher": "none (fictional)"
-    },
-    "first_seen": "2026-12-19 09:31:56",
-    "audit_status": "awaiting_analysis",
-    "article": null,
-    "demo": true,
-    "primary_category": "education",
-    "categories": [],
-    "areas": [
-      "wales"
-    ],
-    "places": [],
-    "classified_by": "demo label"
-  },
-  {
     "id": "3a704f0af1b5",
     "headline": "Fury as council axes weekly bin collections",
     "url": "https://example.invalid/demo/fictiontown-bins",
@@ -100,7 +8,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 09:31:55",
+    "first_seen": "2026-12-19 09:43:53",
     "audit_status": "published",
     "article": "3a704f0af1b5",
     "demo": true,
@@ -125,7 +33,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 09:31:55",
+    "first_seen": "2026-12-19 09:43:53",
     "audit_status": "published",
     "article": "546157563502",
     "demo": true,
@@ -150,7 +58,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 09:31:55",
+    "first_seen": "2026-12-19 09:43:53",
     "audit_status": "published",
     "article": "ce5fd2a7b335",
     "demo": true,
@@ -169,6 +77,98 @@
     "classified_by": "reader"
   },
   {
+    "id": "a60ae87cadb2",
+    "headline": "Glenmorran rents rocket by 12% as tenants priced out",
+    "url": "https://example.invalid/demo/glenmorran-rents",
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "first_seen": "2026-12-19 09:43:53",
+    "audit_status": "published",
+    "article": "a60ae87cadb2",
+    "demo": true,
+    "primary_category": "housing",
+    "categories": [
+      "economy"
+    ],
+    "areas": [
+      "scotland"
+    ],
+    "places": [
+      "Glenmorran"
+    ],
+    "classified_by": "reader"
+  },
+  {
+    "id": "6f6adfa5cdb5",
+    "headline": "Afoncaster meets affordable homes target two years early",
+    "url": "https://example.invalid/demo/afoncaster-homes",
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "first_seen": "2026-12-19 09:43:53",
+    "audit_status": "published",
+    "article": "6f6adfa5cdb5",
+    "demo": true,
+    "primary_category": "housing",
+    "categories": [],
+    "areas": [
+      "wales"
+    ],
+    "places": [
+      "Afoncaster"
+    ],
+    "classified_by": "reader"
+  },
+  {
+    "id": "13cb17f73cde",
+    "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
+    "url": "https://example.invalid/demo/carrickdale-waiting-times",
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "first_seen": "2026-12-19 09:43:53",
+    "audit_status": "insufficient_evidence",
+    "article": "13cb17f73cde",
+    "demo": true,
+    "primary_category": "health",
+    "categories": [],
+    "areas": [
+      "northern-ireland"
+    ],
+    "places": [
+      "Carrickdale"
+    ],
+    "classified_by": "reader"
+  },
+  {
+    "id": "de3486d3b87e",
+    "headline": "Pupils in Brynhafod to sit new reading tests from September",
+    "url": "https://example.invalid/demo/queue/0",
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "first_seen": "2026-12-19 09:43:53",
+    "audit_status": "awaiting_analysis",
+    "article": null,
+    "demo": true,
+    "primary_category": "education",
+    "categories": [],
+    "areas": [
+      "wales"
+    ],
+    "places": [],
+    "classified_by": "demo label"
+  },
+  {
     "id": "f07f5c8a679a",
     "headline": "Mereford court backlog falls for third month",
     "url": "https://example.invalid/demo/queue/1",
@@ -177,7 +177,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 06:31:56",
+    "first_seen": "2026-12-19 06:43:53",
     "audit_status": "awaiting_analysis",
     "article": null,
     "demo": true,
@@ -198,7 +198,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 03:31:56",
+    "first_seen": "2026-12-19 03:43:53",
     "audit_status": "under_review",
     "article": null,
     "demo": true,
@@ -219,7 +219,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-19 00:31:56",
+    "first_seen": "2026-12-19 00:43:53",
     "audit_status": "awaiting_analysis",
     "article": null,
     "demo": true,
@@ -240,7 +240,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-18 21:31:56",
+    "first_seen": "2026-12-18 21:43:53",
     "audit_status": "awaiting_analysis",
     "article": null,
     "demo": true,
@@ -261,7 +261,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-18 18:31:56",
+    "first_seen": "2026-12-18 18:43:53",
     "audit_status": "under_review",
     "article": null,
     "demo": true,
@@ -282,7 +282,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-18 15:31:56",
+    "first_seen": "2026-12-18 15:43:53",
     "audit_status": "awaiting_analysis",
     "article": null,
     "demo": true,
@@ -303,7 +303,7 @@
       "name": "Fictional demonstration",
       "publisher": "none (fictional)"
     },
-    "first_seen": "2026-12-18 12:31:56",
+    "first_seen": "2026-12-18 12:43:53",
     "audit_status": "awaiting_analysis",
     "article": null,
     "demo": true,

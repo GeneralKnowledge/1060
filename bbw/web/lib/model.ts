@@ -49,7 +49,7 @@ export type Category = { id: string; name: string; nav: string; description: str
   children: { id: string; name: string; keywords: string[] }[] };
 export type Area = { id: string; name: string; kind: "uk" | "nation" | "region"; parent: string | null };
 export type Source = { id: string; name: string; publisher: string; role: "audited" | "comparison" | "evidence"; kind: string;
-  url?: string; host?: string; areas: string[]; categories: string[]; enabled: boolean; authority?: string;
+  url?: string; hosts?: string[]; areas: string[]; categories: string[]; enabled: boolean; authority?: string;
   permissions: Record<string, string | boolean> };
 export type Registry = { categories: Category[]; areas: Area[]; sources: Source[] };
 

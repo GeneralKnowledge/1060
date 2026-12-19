@@ -154,12 +154,12 @@ def judge_relevance(state, items, claims):
 
 def researcher(state):
     claims = [c for c in grounded(state) if c.get("check_worthy", 0) >= 1]
-    from . import sources
-    cat = (state.get("classification") or {}).get("primary_category", "")
-    pref = ", ".join(f"{s['name']} ({s['host']})" for s in sources.for_category(cat) if s.get("host"))
-    user = (f"HEADLINE: {state['doc']['headline']['text']}\nSUBJECT: {cat}; sources that usually hold evidence"
-            f" for it: {pref}\nCLAIMS:\n{_claims_block(claims)}")
-    plan, calls = _ask(state, "researcher_plan", prompts.RESEARCHER_PLAN, user)
+    cls = state.get("classification") or {}
+    cat, nations = cls.get("primary_category", ""), cls.get("nations") or ["uk"]
+    user = (f"HEADLINE: {state['doc']['headline']['text']}\nSUBJECT: {cat}; NATIONS: {', '.join(nations)}"
+            f"\nCLAIMS:\n{_claims_block(claims)}")
+    plan, calls = _ask(state, "researcher_plan",
+                       prompts.RESEARCHER_PLAN.replace("{tools}", research.tools_block(cat, nations)), user)
     logs = []
     docs = research.run_queries(plan.get("queries", []), logs.append)
     st = {**state, "calls": calls}

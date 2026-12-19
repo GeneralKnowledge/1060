@@ -78,7 +78,7 @@ export default async function CategoryPage({ params }: Props) {
             <ul>{bbc.map((s) => <li key={s.id}>{s.name} {s.enabled ? "" : <small>(registered, not yet polled)</small>}</li>)}
               <li>BBC News: UK and the four nation feeds (all subjects)</li></ul></div>
           <div><h3>Evidence we check against</h3>
-            <ul>{evidence.map((s) => <li key={s.id}>{s.name} <small>({s.authority})</small></li>)}</ul></div>
+            <ul>{evidence.map((s) => <li key={s.id}>{s.name} <small>({s.authority}{s.areas.includes("uk") ? "" : `, ${s.areas.map((a) => reg.areas.find((x) => x.id === a)?.name ?? a).join(", ")}`})</small></li>)}</ul></div>
           <div><h3>Other reporting</h3>
             <ul><li>Other UK outlets' headlines on the same story, via GDELT (headline and link only; BBW does not fetch their pages)</li></ul></div>
         </div>

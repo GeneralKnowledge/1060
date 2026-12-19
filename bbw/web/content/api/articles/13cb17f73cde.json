@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:31:56Z",
+      "t": "2026-12-19T09:43:53Z",
       "status": "uncertain",
       "reason": "first analysis"
     }
@@ -14,7 +14,7 @@
   "status": "uncertain",
   "audit_status": "insufficient_evidence",
   "uncertain_why": "evidence",
-  "published_at": "2026-12-19T09:31:56Z",
+  "published_at": "2026-12-19T09:43:53Z",
   "classification": {
     "primary_category": "health",
     "secondary_categories": [],
@@ -41,7 +41,7 @@
   "original": {
     "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
     "url": "https://example.invalid/demo/carrickdale-waiting-times",
-    "first_archived": "2026-12-19T09:31:56Z",
+    "first_archived": "2026-12-19T09:43:53Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -222,7 +222,7 @@
       "url": "https://example.invalid/demo/doc/board",
       "title": "Carrickdale Health Trust board papers 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:31:56Z",
+      "fetched_at": "2026-12-19T09:43:53Z",
       "sha256": "fb3882a62b8cfb49",
       "authority": "unclassified",
       "doc_date": null,
@@ -302,37 +302,37 @@
     },
     "log": [
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "reader",
         "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; health / northern-ireland"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 1 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "auditor",
         "msg": "3 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "skeptic",
         "msg": "0 overturned, 3 stand"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "writer",
         "msg": "4 sentences"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "verifier",
         "msg": "4 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T09:31:56Z",
+        "t": "2026-12-19T09:43:53Z",
         "agent": "desk",
         "msg": "decision: uncertain (evidence found for only 1 of 3 check-worthy claims)"
       }

@@ -28,11 +28,8 @@ At most 12 claims; prefer the check-worthy ones."""
 RESEARCHER_PLAN = COMMON + """
 You are the Researcher. Plan searches that could SUPPORT or REFUTE the check-worthy claims,
 and searches for context a reader would need. Look for primary sources and official
-statistics first. Tools:
-- commons_library: House of Commons Library briefings (query text)
-- wikipedia: background only, never decisive for a contested fact (query text)
-- gdelt: other UK outlets' headlines on the same story (query text, 2-5 words)
-- fetch_url: a specific page on www.ons.gov.uk, www.gov.uk, www.legislation.gov.uk, hansard.parliament.uk or commonslibrary.parliament.uk (url)
+statistics first. Tools (use the ones for the story's nation; devolved matters need devolved sources):
+{tools}
 Schema: {"queries":[{"claim":"c1 or context","tool":"...","query":"..." or "url":"..."}]}
 At most 6 queries."""
 

@@ -8,7 +8,8 @@ describe: for each photo, turn 1 asks for a prompt-style description (what an im
 setting, layout, colours, light, style), turn 2 asks for one clear change to it (season, time of day, weather,
 art style ...) as CHANGE + PROMPT. Greedy, thinking off.
 
-judge: shows the original (image A) and a generated image (image B) in one chat and asks for a 0-10 score of how
+judge: "pick" items show the photo and two caption-only images (its own and another photo's, random order) and
+ask which came from the photo: an objective check, chance = 50%. Other items show the original (image A) and a generated image (image B) in one chat and asks for a 0-10 score of how
 well B matches A, then, for edited prompts, whether B shows the asked change. Pairs with kind "shuffled" are
 originals against a different photo's generated image: their scores show what "unrelated" looks like.
 """
@@ -32,6 +33,8 @@ EDIT = ("Now pick one clear, visible change to this scene, for example a differe
 JUDGE = ("Image A is a photo. Image B was generated from a text description of it. Rate how closely image B "
          "matches image A in subject, layout, colours and style, from 0 (unrelated) to 10 (the same scene). "
          "Reply with the number first, then one short sentence.")
+PICK = ("Image A is a photo. Images 1 and 2 were each generated from a text description of a photo, and only one of "
+        "them from image A's description. Which one, 1 or 2? Answer with the number only.")
 CHECK = "Image B was meant to show image A with this change: {change}. Does it show that change? Answer yes or no first, then a few words."
 
 
@@ -77,6 +80,16 @@ def judge():
     for p in map(json.loads, open(IN)):
         rec = dict(p)
         try:
+            if p["kind"] == "pick":
+                one, two = (p["gen"], p["alt"]) if p["right"] == 1 else (p["alt"], p["gen"])
+                parts = [{"type": "text", "text": "Image A:"}, img(p["orig"]), {"type": "text", "text": "Image 1:"}, img(one),
+                         {"type": "text", "text": "Image 2:"}, img(two), {"type": "text", "text": PICK}]
+                out, rec["t"] = chat([{"role": "user", "content": parts}], 8)
+                rec["judge"] = out
+                n = re.search(r"[12]", out)
+                rec["picked"] = int(n.group(0)) if n else None
+                emit(rec)
+                continue
             ab = [{"type": "text", "text": "Image A:"}, img(p["orig"]), {"type": "text", "text": "Image B:"}, img(p["gen"])]
             out, rec["t"] = chat([{"role": "user", "content": ab + [{"type": "text", "text": JUDGE}]}], 48)
             rec["judge"] = out

@@ -66,10 +66,13 @@ def pairs(man_f, cap_f, jobs_f, out_f):
         while any(i == p for i, p in enumerate(perm)):
             rng.shuffle(perm)
         out += [{"id": t2i[i]["id"], "kind": "shuffled", "orig": files[t2i[i]["id"]], "gen": t2i[p]["out"], "change": ""} for i, p in enumerate(perm)]
+        # forced choice: the photo, then its own t2i image and another photo's, in a random order; chance = 50%
+        out += [{"id": t2i[i]["id"], "kind": "pick", "orig": files[t2i[i]["id"]], "gen": t2i[i]["out"], "alt": t2i[p]["out"],
+                 "right": 1 if rng.random() < 0.5 else 2, "change": ""} for i, p in enumerate(perm)]
     with open(out_f, "w") as f:
         for p in out:
             f.write(json.dumps(p) + "\n")
-    print(f"{len(out)} judge pairs ({len(out) - len(js)} shuffled controls)")
+    print(f"{len(out)} judge items ({len(js)} pairs, {len(out) - len(js)} shuffled controls + forced choices)")
 
 
 def report(man_f, cap_f, jobs_f, judged_f, sdlog, outdir):
@@ -78,11 +81,12 @@ def report(man_f, cap_f, jobs_f, judged_f, sdlog, outdir):
     lines = [f"photos {len(man)}, captions {sum(1 for c in caps.values() if c.get('caption'))}, "
              f"edited captions {sum(1 for c in caps.values() if c.get('edit_prompt'))}, image jobs {len(js)}, "
              f"images made {sum(1 for j in js if os.path.exists(j['out']))}"]
-    t1 = [c["t1"]["timings"] for c in caps.values() if c.get("t1", {}).get("timings")]
+    t1 = [c["t1"] for c in caps.values() if c.get("t1", {}).get("timings")]
     if t1:
+        med = lambda xs: statistics.median(xs) if xs else 0   # noqa: E731
         lines.append("9B caption: prompt %.0f tok, prompt time %.1f s, gen %.1f tok/s (medians)" % (
-            statistics.median(c["usage"]["prompt_tokens"] for c in caps.values() if c.get("t1", {}).get("usage")) if any(c.get("t1", {}).get("usage") for c in caps.values()) else 0,
-            statistics.median(t.get("prompt_ms", 0) for t in t1) / 1000, statistics.median(t.get("predicted_per_second", 0) for t in t1)))
+            med([t["usage"]["prompt_tokens"] for t in t1 if t.get("usage")]),
+            med([t["timings"].get("prompt_ms", 0) for t in t1]) / 1000, med([t["timings"].get("predicted_per_second", 0) for t in t1])))
     walls = [c["t1"]["wall_s"] for c in caps.values() if c.get("t1")]
     if walls:
         lines.append(f"9B caption wall per photo (encode + prompt + answer): median {statistics.median(walls):.1f} s")
@@ -104,10 +108,15 @@ def report(man_f, cap_f, jobs_f, judged_f, sdlog, outdir):
         s = [r["score"] for r in jd if r["kind"] == kind and r.get("score") is not None]
         if s:
             lines.append(f"  {kind:8s} n={len(s):3d}  mean {statistics.mean(s):.2f}  median {statistics.median(s):.1f}  min {min(s):.0f}  max {max(s):.0f}")
+    pk = [r for r in jd if r["kind"] == "pick" and r.get("picked") in (1, 2)]
+    if pk:
+        lines.append(f"  forced choice (which of two caption-only images came from this photo; chance 50%): "
+                     f"{sum(r['picked'] == r['right'] for r in pk)}/{len(pk)} right"
+                     f"{'' if len(pk) == sum(r['kind'] == 'pick' for r in jd) else ', unparsed replies: ' + str(sum(r['kind'] == 'pick' for r in jd) - len(pk))}")
     ch = [r for r in jd if r["kind"] == "edit" and "change_ok" in r]
     if ch:
         lines.append(f"  edit: 9B says the asked change is visible in {sum(r['change_ok'] for r in ch)}/{len(ch)}")
-    bad = [r for r in jd if r.get("error") or r.get("score") is None]
+    bad = [r for r in jd if r.get("error") or (r["kind"] != "pick" and r.get("score") is None)]
     if bad:
         lines.append(f"  judge replies without a score / errors: {len(bad)}")
     open(os.path.join(outdir, "summary.txt"), "w").write("\n".join(lines) + "\n")

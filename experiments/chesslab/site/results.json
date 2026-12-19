@@ -772,5 +772,154 @@
 "nelo_b_vs_a": -1399.5
 },
 "time": "2026-12-19T11:29:04Z"
+},
+{
+"net": "big",
+"variant": "K0",
+"spec": {},
+"sf_name": "nn-c288c895ea92.nnue",
+"sf_file_bytes": 108919594,
+"packed_bytes": 131332449,
+"packed_xz_bytes": 69677016,
+"tensors": {},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 1.0,
+"spearman": 1.0,
+"sign_agree": 1.0
+},
+"opening": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 0.9999999999999999,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+},
+"middlegame": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 0.9999999999999998,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+},
+"endgame": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 1.0,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+}
+},
+"bench": {
+"nps": 810034,
+"bench_nodes": 2827019,
+"peak_rss_mb": 2099.3
+},
+"match": null,
+"time": "2026-12-19T11:31:58Z"
+},
+{
+"net": "big",
+"variant": "K1",
+"spec": {
+"ft.psq": [
+"int16",
+0,
+0
+]
+},
+"sf_name": "nn-c288c895ea92.nnue",
+"sf_file_bytes": 108919594,
+"packed_bytes": 131332449,
+"packed_xz_bytes": 69677016,
+"tensors": {
+"ft.psq": {
+"scheme": "int16",
+"weights": 23068672,
+"rel_rmse": 0.0
+}
+},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 1.0,
+"spearman": 1.0,
+"sign_agree": 1.0
+},
+"opening": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 0.9999999999999999,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+},
+"middlegame": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 0.9999999999999998,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+},
+"endgame": {
+"n": 3000,
+"mae": 0.0,
+"rmse": 0.0,
+"mae_rel": 0.0,
+"pearson": 1.0,
+"spearman": 0.9999999999999999,
+"sign_agree": 1.0
+}
+},
+"bench": {
+"nps": 808875,
+"bench_nodes": 2827019,
+"peak_rss_mb": 2099.3
+},
+"match": {
+"elo": -0.0,
+"elo_err": 0.0,
+"nelo": NaN,
+"nelo_err": NaN,
+"games": 200,
+"wins": 62,
+"losses": 62,
+"draws": 76,
+"points": 100.0,
+"ptnml": [
+0,
+0,
+100,
+0,
+0
+],
+"a": "K0",
+"b": "K1",
+"net": "big",
+"nodes": 20000,
+"pairs": 100,
+"seed": 1,
+"seconds": 246.5,
+"sprt": null,
+"elo_b_vs_a": 0.0,
+"nelo_b_vs_a": NaN
+},
+"time": "2026-12-19T11:39:08Z"
 }
 ]

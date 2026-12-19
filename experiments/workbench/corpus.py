@@ -293,7 +293,7 @@ class Corpus:
         if fq:
             rows = self._con().execute(
                 "SELECT chunk_id, name, heading, bm25(chunks_fts, 1.0, 0.5, 0.5) AS score, "
-                "snippet(chunks_fts, 0, '[', ']', ' … ', 24) AS snip FROM chunks_fts WHERE chunks_fts MATCH ? "
+                "snippet(chunks_fts, 0, '', '', ' … ', 24) AS snip FROM chunks_fts WHERE chunks_fts MATCH ? "
                 "ORDER BY score LIMIT ?", (fq, int(k))).fetchall()
             out = [{"chunk_id": r["chunk_id"], "doc": r["name"], "heading": r["heading"],
                     "score": round(-r["score"], 3), "snippet": r["snip"]} for r in rows]

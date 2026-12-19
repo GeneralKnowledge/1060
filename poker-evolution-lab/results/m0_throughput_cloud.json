@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "cpu": "x86_64",
+    "cpus": 4,
+    "python": "3.13.18",
+    "time": "2026-12-19T11:22:11Z"
+  },
+  "rows": [
+    {
+      "lineup": "engine_only (all check/call)",
+      "workers": 1,
+      "hands": 1800,
+      "hands_per_s": 124.4,
+      "decisions_per_s": 2984.5,
+      "decisions_per_hand": 24.0
+    },
+    {
+      "lineup": "engine_only (all check/call)",
+      "workers": 4,
+      "hands": 1800,
+      "hands_per_s": 375.0,
+      "decisions_per_s": 9000.0,
+      "decisions_per_hand": 24.0
+    },
+    {
+      "lineup": "random x6",
+      "workers": 1,
+      "hands": 1800,
+      "hands_per_s": 207.6,
+      "decisions_per_s": 3254.8,
+      "decisions_per_hand": 15.68
+    },
+    {
+      "lineup": "random x6",
+      "workers": 4,
+      "hands": 1800,
+      "hands_per_s": 542.4,
+      "decisions_per_s": 8620.2,
+      "decisions_per_hand": 15.89
+    },
+    {
+      "lineup": "E1 lineup",
+      "workers": 1,
+      "hands": 1800,
+      "hands_per_s": 132.1,
+      "decisions_per_s": 1926.3,
+      "decisions_per_hand": 14.58
+    },
+    {
+      "lineup": "E1 lineup",
+      "workers": 4,
+      "hands": 1800,
+      "hands_per_s": 370.7,
+      "decisions_per_s": 5450.1,
+      "decisions_per_hand": 14.7
+    }
+  ]
+}

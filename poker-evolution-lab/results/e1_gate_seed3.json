@@ -1,0 +1,39 @@
+{
+  "seed": 3,
+  "gate_seed": true,
+  "hands_per_lineup": 102000,
+  "margin": 5.0,
+  "subject": "mathematical",
+  "control": "balanced",
+  "subject_bb100": 617.840637254902,
+  "subject_ci95": [
+    595.9803027997089,
+    639.7009717100952
+  ],
+  "subject_adj_bb100": 614.1206342456427,
+  "subject_adj_ci95": [
+    594.1556705672832,
+    634.0855979240022
+  ],
+  "control_bb100": 448.0306176470588,
+  "control_adj_bb100": 455.6344938861656,
+  "paired_diff_adj": {
+    "diff_bb_per_100": 158.4861403594771,
+    "ci95": [
+      137.86865174076212,
+      179.1036289781921
+    ],
+    "adjusted": true
+  },
+  "paired_diff_raw": {
+    "diff_bb_per_100": 169.81001960784315,
+    "ci95": [
+      146.6856422580116,
+      192.9343969576747
+    ],
+    "adjusted": false
+  },
+  "pass_profit": true,
+  "pass_noninferior": true,
+  "minutes": 5.590841678778331
+}

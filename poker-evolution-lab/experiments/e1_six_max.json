@@ -1,0 +1,17 @@
+{
+  "experiment": "E1 six-max competitive baseline",
+  "game": "No-Limit Hold'em, 6 players, blinds 1/2 (50/100 chips), 100 bb stacks, no rake, equal stacks every hand",
+  "opponents": ["random", "station", "tight", "aggressive", "balanced"],
+  "subject": "mathematical",
+  "control": "balanced",
+  "session_decks": 250,
+  "gate_seeds": [1, 2, 3],
+  "decks_per_seed": 17000,
+  "hands_per_lineup_per_seed": 102000,
+  "gate": {
+    "profit": "subject bb/100 lower 95% bound > 0 (raw and all-in adjusted)",
+    "non_inferiority": "lower 95% bound of paired (subject - balanced) all-in adjusted bb/100 > -5",
+    "seeds": "must pass on every gate seed"
+  },
+  "command": "python -m tournaments.e1 --decks 17000 --seed <s> --out results/e1_gate_seed<s>.json"
+}

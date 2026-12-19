@@ -1,0 +1,6 @@
+# Rules engine (we do not write our own), research algorithms, fast hand evaluation
+pokerkit==0.7.8
+open_spiel==2.0.2
+phevaluator==0.6.0
+numpy
+pytest

@@ -1,0 +1,27 @@
+{
+ "about": "Frozen DreamForge conversion test set: 20 images we generate ourselves with Z-Image-Turbo (Apache 2.0), so they can be committed and shared. Fixed prompts, seeds, size and steps; make_frozen_set.py writes jobs for ../i2t2i/make_dgl.py. Do not edit: add a new set instead.",
+ "version": 1,
+ "width": 512, "height": 512, "steps": 8,
+ "images": [
+  {"id": "land-01", "cat": "landscape", "seed": 101, "prompt": "A wide alpine valley at golden hour, a winding river, pine forests on the slopes, snow-capped peaks, scattered clouds, warm low sunlight, landscape photograph"},
+  {"id": "land-02", "cat": "landscape", "seed": 102, "prompt": "Rolling green hills in Tuscany with a row of cypress trees along a dirt road, a stone farmhouse, soft morning haze, pastel sky"},
+  {"id": "land-03", "cat": "landscape", "seed": 103, "prompt": "A rocky sea coast with crashing waves, a lighthouse on a cliff, dramatic storm clouds, shafts of light on the water"},
+  {"id": "land-04", "cat": "landscape", "seed": 104, "prompt": "Red sandstone desert canyon at sunset, long shadows, a lone juniper tree, deep blue sky with a thin crescent moon"},
+  {"id": "land-05", "cat": "landscape", "seed": 105, "prompt": "A calm lake in autumn reflecting orange and yellow birch trees, a wooden jetty, light mist on the water, overcast soft light"},
+  {"id": "port-01", "cat": "portrait", "seed": 201, "prompt": "Portrait of an elderly fisherman with a white beard and a knitted cap, weathered skin, soft window light, dark background, head and shoulders"},
+  {"id": "port-02", "cat": "portrait", "seed": 202, "prompt": "Portrait of a young woman with curly red hair and freckles, wearing a green scarf, standing in a sunlit garden, shallow depth of field"},
+  {"id": "port-03", "cat": "portrait", "seed": 203, "prompt": "Character illustration of a friendly fox knight in silver armour holding a lantern, standing in a forest at dusk, storybook style"},
+  {"id": "port-04", "cat": "portrait", "seed": 204, "prompt": "Portrait of a jazz trumpet player on a small stage, warm spotlight, smoky club, blue and amber tones"},
+  {"id": "port-05", "cat": "portrait", "seed": 205, "prompt": "Character illustration of a young astronaut girl with a round helmet under her arm, standing on a moon surface, Earth in the sky, soft colours"},
+  {"id": "nat-01", "cat": "natural", "seed": 301, "prompt": "Close-up of a cherry blossom branch in full bloom against a pale blue sky, many delicate pink petals, a few buds, fine detail"},
+  {"id": "nat-02", "cat": "natural", "seed": 302, "prompt": "A dense tropical rainforest floor with ferns, moss-covered roots, a small stream, a blue morpho butterfly, dappled light"},
+  {"id": "nat-03", "cat": "natural", "seed": 303, "prompt": "A coral reef with colourful corals, sea anemones and a school of small yellow fish, sunlight rays through clear water"},
+  {"id": "nat-04", "cat": "natural", "seed": 304, "prompt": "A meadow of wildflowers, poppies, cornflowers and daisies, bees, tall grass, late afternoon light, close and detailed"},
+  {"id": "nat-05", "cat": "natural", "seed": 305, "prompt": "A snowy owl perched on a frosted branch in a winter forest, falling snow, detailed feathers, cold blue light"},
+  {"id": "sur-01", "cat": "surreal", "seed": 401, "prompt": "A giant cherry blossom tree growing on a floating island in a cosmic nebula, glowing petals drifting like stars, deep blue and violet space"},
+  {"id": "sur-02", "cat": "surreal", "seed": 402, "prompt": "A whale swimming through clouds above a small town at sunset, a castle growing out of its back, dreamlike"},
+  {"id": "sur-03", "cat": "surreal", "seed": 403, "prompt": "A forest growing inside an enormous antique pocket watch, gears and roots intertwined, warm golden light"},
+  {"id": "sur-04", "cat": "surreal", "seed": 404, "prompt": "Abstract composition of flowing ribbons of liquid colour, teal, coral and gold, swirling and overlapping, smooth gradients"},
+  {"id": "sur-05", "cat": "surreal", "seed": 405, "prompt": "A city floating on an ocean of stars, bridges of light connecting towers, a large ringed planet on the horizon"}
+ ]
+}

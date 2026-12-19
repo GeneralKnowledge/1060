@@ -1,0 +1,22 @@
+{
+ "name": "Oil Painter",
+ "version": 1,
+ "about": "DreamForge default conversion preset (Reuben, 2026-12-19). Stored with every conversion so it can be reproduced.",
+ "treatment": "oil",
+ "vector_detail": 0.85,
+ "paint_texture": 0.7,
+ "layer_structure": "separate",
+ "output": "hybrid",
+ "texture_intensity": 1.0,
+ "brush_detail": 0.85,
+ "edge_recovery": 0.5,
+ "colours": 32,
+ "max_side": 0,
+ "denoise": 3,
+ "segments": 8,
+ "overlap_px": 2,
+ "path_budget": 20000,
+ "size_budget_mb": 12,
+ "texture_jpeg_quality": 90,
+ "seed": 1
+}

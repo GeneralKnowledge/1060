@@ -33,23 +33,20 @@ j = serve.JsonState(SCHEMA)
 [j.feed(c) for c in '{"summary": "free te']
 check("free string: nothing forced", j.forced_text() is None)
 
-# a model that never offers a key: values are its own, every key comes from forced_text; the result must parse
+j = serve.JsonState({"type": "object", "properties": {"a": S(5)}, "required": ["a"]})
+[j.feed(c) for c in '{"a": "abcde']
+check("string at maxLength: closing quote forced", j.forced_text() == '"', repr(j.forced_text()))
+
+# a model that never offers anything the schema allows except free text: everything else is forced
 js = serve.JsonState(SCHEMA)
-out, vals = "", iter(['{', '"s"', '"solved"', "[", "{", '"t"', '"fact"', '"D1:1"', "}", "]", "}"])
-seps = {"key": ": "}
-for _ in range(60):
+out = ""
+for _ in range(200):
     if js.done:
         break
-    ft = js.forced_text()
-    piece = ft if ft else None
+    piece = js.forced_text() or ("t\"" if js.in_free_string() else None)
     if piece is None:
-        f = js.stack[-1]
-        if f["t"] == "O" and f["st"] == "colon":
-            piece = ": "
-        elif f["t"] == "O" and f["st"] == "comma" and js._obj_allowed(f):
-            piece = ", "
-        else:
-            piece = next(vals)
+        check("stubborn model completes", False, f"nothing forced after {out!r}")
+        sys.exit(1)
     for c in piece:
         if not js.feed(c):
             check("stubborn model completes", False, f"rejected {c!r} after {out!r}")
@@ -57,7 +54,7 @@ for _ in range(60):
     out += piece
 try:
     o = json.loads(out)
-    check("stubborn model completes a valid object", js.done and o["claims"][0]["chunk"] == "D1:1", out)
+    check("stubborn model completes a valid object", js.done and o["claim"] == "solved", out)
 except ValueError as e:
     check("stubborn model completes a valid object", False, f"{e}: {out!r}")
 print("ALL OK" if not bad else "SOME FAILED")

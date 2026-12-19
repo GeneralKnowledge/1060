@@ -468,16 +468,32 @@ class JsonState:
             return None
         f = self.stack[-1]
         if f["t"] == "S" and f["esc"] == 0:
+            ml = f["s"].get("maxLength")
+            if f["opts"] is None and not f["key"] and ml is not None and f["n"] >= ml:
+                return '"'   # a string at its maxLength can only close
             opts = f["opts"] if f["opts"] is not None else (self._obj_allowed(self.stack[-2]) if f["key"] else None)
             if opts:
                 for o in opts:
                     if isinstance(o, str) and o.startswith(f["buf"]):
                         return o[len(f["buf"]):] + '"'
             return None
-        if f["t"] == "O" and f["st"] in ("start", "next"):
+        if f["t"] == "O":
             allowed = self._obj_allowed(f)
-            if allowed and not (f["st"] == "start" and self._obj_can_close(f)):
-                return '"'
+            if f["st"] == "colon":
+                return ":"
+            if f["st"] in ("start", "next"):
+                if allowed and not (f["st"] == "start" and self._obj_can_close(f)):
+                    return '"'
+                return "}" if f["st"] == "start" and self._obj_can_close(f) else None
+            if f["st"] == "comma":   # a required key still to come: go on; else close
+                return "}" if self._obj_can_close(f) else ("," if allowed else None)
+            return None
+        if f["t"] == "A" and f["st"] in ("start", "comma"):
+            return "]"
+        if f["t"] == "V":   # a value of one known kind starts with one character
+            k = self._kinds(f["s"])
+            if k and len(k) == 1:
+                return {"string": '"', "array": "[", "object": "{"}.get(next(iter(k)))
         return None
 
     def _obj_allowed(self, f):

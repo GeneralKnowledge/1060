@@ -44,8 +44,14 @@ for r in range(ROUNDS):
         db.add_job(rid, Job(L, seed, a, a + CHUNK, record=[0]))
     s = time.time(); drain("/tmp/m3o/exp.sqlite", workers=4); t["store_sync"].append(time.time() - s)
 med = {k: statistics.median(v) for k, v in t.items()}
+per_round = {k: [round(t[k][i] / t["off"][i] - 1, 3) for i in range(ROUNDS)] for k in ("compute", "store_sync")}
 out = {"seconds": {k: [round(x, 2) for x in v] for k, v in t.items()},
        "overhead_vs_off": {k: round(med[k] / med["off"] - 1, 3) for k in ("compute", "store_sync")},
+       "per_round_overhead": per_round,
+       "per_round_median": {k: statistics.median(v) for k, v in per_round.items()},
+       "per_round_max": {k: max(v) for k, v in per_round.items()},
+       "per_round_stdev": {k: round(statistics.stdev(v), 3) for k, v in per_round.items()},
+       "feature_samples": __import__("poker.representation.features", fromlist=["x"]).DEFAULT_SAMPLES,
        "decks": DECKS, "rounds": ROUNDS}
 print(json.dumps(out))
 json.dump(out, open("results/m3_overhead_modes.json", "w"), indent=1)

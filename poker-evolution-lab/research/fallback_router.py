@@ -196,7 +196,7 @@ def evaluate(a):
     for ti, ((kind, t), opps) in enumerate(tables.items()):
         for seed in a.seeds:
             s = seed + ti
-            assert 3000 <= s <= 9999
+            assert (3000 <= s <= 9999) or (a.confirm and 450 <= s <= 499)
             t0 = time.time()
             ref = run_match(["mathematical"] + opps, a.decks, s, workers=4, chunk=50)
             for name, spec in subjects.items():
@@ -214,7 +214,7 @@ def evaluate(a):
     out = {"note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, monitor seeds; ORACLE is an upper bound "
                    "(knows future cards), not an agent", "router": {k: r[k] for k in ("threshold", "val_seed")},
            "decks_per_lineup": a.decks, "summary": summary, "runs": res}
-    json.dump(out, open("results/fallback_eval.json", "w"), indent=1)
+    json.dump(out, open(a.out, "w"), indent=1)
     print(json.dumps(summary, indent=1))
 
 
@@ -223,6 +223,8 @@ if __name__ == "__main__":
     ap.add_argument("stage", choices=["collect", "fit", "eval"])
     ap.add_argument("--decks", type=int, default=300)
     ap.add_argument("--seeds", type=int, nargs="+", default=None)
+    ap.add_argument("--confirm", action="store_true", help="allow confirmation seeds 450-499 (frozen router only)")
+    ap.add_argument("--out", default="results/fallback_eval.json")
     a = ap.parse_args()
     if a.stage == "collect":
         a.seeds = a.seeds or [10400, 10500, 10600]

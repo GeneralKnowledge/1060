@@ -1,0 +1,726 @@
+{
+ "note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, monitor seeds; ORACLE is an upper bound (knows future cards), not an agent",
+ "router": {
+  "threshold": 0.02,
+  "val_seed": 10601
+ },
+ "decks_per_lineup": 1000,
+ "summary": {
+  "E1-A-wrapper": {
+   "soft": 12.5,
+   "styles": 7.0,
+   "adversarial": 9.3,
+   "5xE1-A": 3.7,
+   "mixed": -21.3
+  },
+  "H-fixed-0.25": {
+   "soft": -331.8,
+   "styles": 22.2,
+   "adversarial": -333.4,
+   "5xE1-A": 33.1,
+   "mixed": -289.0
+  },
+  "H-conf-0.5": {
+   "soft": -314.7,
+   "styles": 10.0,
+   "adversarial": -303.7,
+   "5xE1-A": 9.4,
+   "mixed": -237.1
+  },
+  "FB-thresh": {
+   "soft": 2.4,
+   "styles": 16.7,
+   "adversarial": -3.7,
+   "5xE1-A": 16.9,
+   "mixed": -49.9
+  },
+  "FB-router": {
+   "soft": 68.8,
+   "styles": 60.6,
+   "adversarial": 62.8,
+   "5xE1-A": 50.0,
+   "mixed": 7.4
+  },
+  "ORACLE": {
+   "soft": 411.1,
+   "styles": 296.1,
+   "adversarial": 422.3,
+   "5xE1-A": 285.2,
+   "mixed": 409.6
+  }
+ },
+ "runs": {
+  "E1-A-wrapper": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": 0.09160388888888424,
+     "ci95": [
+      -45.642306270069476,
+      45.82551404784724
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": 24.81519935185185,
+     "ci95": [
+      -22.525489107417147,
+      72.15588781112085
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": -10.964294444444445,
+     "ci95": [
+      -41.5818365118683,
+      19.653247622979414
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": 24.984024444444444,
+     "ci95": [
+      -4.574129897578825,
+      54.542178786467716
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": 12.615967592592595,
+     "ci95": [
+      -31.11942821237608,
+      56.35136339756127
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": 6.036756944444443,
+     "ci95": [
+      -33.68442273829733,
+      45.75793662718621
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": -14.34490277777778,
+     "ci95": [
+      -44.64238773784597,
+      15.952582182290413
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 21.761263888888887,
+     "ci95": [
+      -11.042240189931999,
+      54.56476796770977
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": 6.308990740740741,
+     "ci95": [
+      -32.079296109211946,
+      44.697277590693425
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": -48.99968666666667,
+     "ci95": [
+      -92.31346681677566,
+      -5.685906516557679
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "H-fixed-0.25": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": -345.19188296296295,
+     "ci95": [
+      -425.8121332305253,
+      -264.5716326954006
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": -318.4025838425926,
+     "ci95": [
+      -400.99617660839203,
+      -235.80899107679318
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": 20.238825000000002,
+     "ci95": [
+      -20.23843175083702,
+      60.71608175083702
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": 24.247180555555552,
+     "ci95": [
+      -16.099257256905418,
+      64.59361836801652
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": -327.19510120370364,
+     "ci95": [
+      -404.463152996632,
+      -249.92704941077528
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": -339.51114314814816,
+     "ci95": [
+      -425.32352706926315,
+      -253.69875922703318
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": 33.118402777777774,
+     "ci95": [
+      -2.1993673357110097,
+      68.43617289126655
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 33.10933333333334,
+     "ci95": [
+      -6.684809220939393,
+      72.90347588760608
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": -245.40396425925925,
+     "ci95": [
+      -317.8911744406676,
+      -172.9167540778509
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": -332.6456989814815,
+     "ci95": [
+      -409.6967933588962,
+      -255.59460460406677
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "H-conf-0.5": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": -319.8813288888889,
+     "ci95": [
+      -395.90401845687677,
+      -243.85863932090103
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": -309.4412598148148,
+     "ci95": [
+      -387.30053505260105,
+      -231.58198457702858
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": 21.714019444444446,
+     "ci95": [
+      -17.38151653784835,
+      60.80955542673724
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": -1.774347222222228,
+     "ci95": [
+      -43.11529661581502,
+      39.56660217137057
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": -305.38010305555554,
+     "ci95": [
+      -380.0341465530141,
+      -230.72605955809692
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": -301.98123240740745,
+     "ci95": [
+      -382.8039057004189,
+      -221.15855911439598
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": -0.1767500000000009,
+     "ci95": [
+      -36.266227821937086,
+      35.91272782193709
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 18.938222222222223,
+     "ci95": [
+      -18.848002478451946,
+      56.72444692289639
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": -169.05466101851852,
+     "ci95": [
+      -236.5999329310988,
+      -101.50938910593821
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": -305.20336333333336,
+     "ci95": [
+      -379.3423623480629,
+      -231.0643643186038
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "FB-thresh": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": -5.291311481481485,
+     "ci95": [
+      -51.59890062369873,
+      41.01627766073576
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": 10.063141018518516,
+     "ci95": [
+      -36.45879449677244,
+      56.58507653380947
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": -0.6494055555555536,
+     "ci95": [
+      -35.41649406378723,
+      34.11768295267613
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": 34.13242722222222,
+     "ci95": [
+      3.2907258569283613,
+      64.97412858751608
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": 1.947268981481481,
+     "ci95": [
+      -46.4881326402869,
+      50.382670603249856
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": -9.339798611111116,
+     "ci95": [
+      -52.22663955290852,
+      33.547042330686295
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": 9.319958333333332,
+     "ci95": [
+      -24.19067641716896,
+      42.83059308383562
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 24.46873611111111,
+     "ci95": [
+      -7.92454925283813,
+      56.862021475060345
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": -39.53338888888889,
+     "ci95": [
+      -77.13591750063446,
+      -1.930860277143303
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": -60.32905685185185,
+     "ci95": [
+      -104.21472718992001,
+      -16.4433865137837
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "FB-router": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": 95.45969657407407,
+     "ci95": [
+      31.675375188254165,
+      159.244017959894
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": 42.109675092592596,
+     "ci95": [
+      -23.646884805484092,
+      107.86623499066928
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": 70.44521388888889,
+     "ci95": [
+      26.901860835822326,
+      113.98856694195544
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": 50.84736111111111,
+     "ci95": [
+      7.189457509411234,
+      94.505264712811
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": 58.5694100925926,
+     "ci95": [
+      -10.964954306758337,
+      128.10377449194354
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": 66.99024398148147,
+     "ci95": [
+      2.2614220032156567,
+      131.7190659597473
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": 45.87433722222222,
+     "ci95": [
+      5.046545472736582,
+      86.70212897170786
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 54.08825,
+     "ci95": [
+      10.624285630402184,
+      97.55221436959782
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": 36.71450842592592,
+     "ci95": [
+      -21.35333128490624,
+      94.78234813675809
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": -21.99633787037037,
+     "ci95": [
+      -86.43610623644958,
+      42.44343049570884
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "ORACLE": {
+   "soft": [
+    {
+     "seed": 6000,
+     "opponents": "seen",
+     "diff_bb_per_100": 398.3322567592593,
+     "ci95": [
+      335.7067756354393,
+      460.95773788307923
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6100,
+     "opponents": "seen",
+     "diff_bb_per_100": 423.79620222222223,
+     "ci95": [
+      357.1071242450546,
+      490.4852801993899
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 6001,
+     "opponents": "seen",
+     "diff_bb_per_100": 298.6783527777778,
+     "ci95": [
+      255.7272450090537,
+      341.6294605465019
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6101,
+     "opponents": "seen",
+     "diff_bb_per_100": 293.48723611111114,
+     "ci95": [
+      250.57367850380507,
+      336.4007937184172
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 6002,
+     "opponents": "unseen",
+     "diff_bb_per_100": 412.7232075925926,
+     "ci95": [
+      342.55786630950035,
+      482.8885488756848
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6102,
+     "opponents": "unseen",
+     "diff_bb_per_100": 431.9755544444444,
+     "ci95": [
+      366.723185942904,
+      497.2279229459848
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 6003,
+     "opponents": "unseen",
+     "diff_bb_per_100": 271.53780555555556,
+     "ci95": [
+      227.4095176371264,
+      315.6660934739847
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6103,
+     "opponents": "unseen",
+     "diff_bb_per_100": 298.8726666666667,
+     "ci95": [
+      256.83440312595036,
+      340.91093020738305
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 6004,
+     "opponents": "unseen",
+     "diff_bb_per_100": 418.3450575,
+     "ci95": [
+      358.83487825127395,
+      477.85523674872604
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 6104,
+     "opponents": "unseen",
+     "diff_bb_per_100": 400.8218348148148,
+     "ci95": [
+      337.05779894717494,
+      464.58587068245464
+     ],
+     "adjusted": true
+    }
+   ]
+  }
+ }
+}

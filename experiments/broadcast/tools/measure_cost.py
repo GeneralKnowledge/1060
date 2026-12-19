@@ -132,7 +132,11 @@ class Sampler(threading.Thread):
 
 
 def find_browser(name):
-    for b in ([name] if name else []) + ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]:
+    """A system Chromium/Chrome, else Playwright's own full Chromium (not its headless_shell, which lacks
+    --headless=new)."""
+    import glob
+    pw = sorted(glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome")), reverse=True)
+    for b in ([name] if name else []) + ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"] + pw:
         p = shutil.which(b) or (b if os.path.isfile(b) else None)
         if p:
             return p

@@ -1,0 +1,61 @@
+{
+ "declared_at": "see commit time",
+ "category": "training + compression (low-bit students)",
+ "requested_by": "project owner 23:44Z: train the student to be low-bit (QAT) from a strong teacher; compare INT8 / INT4 / ternary / hybrid at identical conditions",
+ "question": "How much of D1's gain over the original survives when the student is trained under each precision constraint?",
+ "common_training": {
+  "init": "D1 student (/tmp/clw/g1-Gp/student.pt)",
+  "data": "distill-big.npz (619,276 positions, big-net static targets, same split and order as D1)",
+  "epochs": 3,
+  "batch": 4096,
+  "lr": "as D1",
+  "psqt8": true,
+  "group": 64,
+  "tier_ranking": "decision impact (/tmp/clw/impact.npy), tiers by share of impact mass",
+  "export": "SF integer grid (fake quant); size = packed container + xz"
+ },
+ "candidates": [
+  {
+   "name": "S8",
+   "scheme": "int8",
+   "bytes_est": 2657436
+  },
+  {
+   "name": "S4",
+   "scheme": "int4",
+   "bytes_est": 1188620
+  },
+  {
+   "name": "St",
+   "scheme": "ternary",
+   "bytes_est": 714992
+  },
+  {
+   "name": "SH1",
+   "tiers": "0.96:int8,0.04:ternary",
+   "bytes_est": 980656
+  },
+  {
+   "name": "SH15",
+   "tiers": "0.98:int8,0.02:int4",
+   "bytes_est": 1534312
+  }
+ ],
+ "no_screening_selection": "all five are predeclared and all go to confirmation (screening ranks proved unreliable in E1)",
+ "confirmation": {
+  "opponent": "K0 original small net, small-net mode, 20k nodes",
+  "book": "UHO_distill_disjoint.epd",
+  "seeds": [
+   600001,
+   600002
+  ],
+  "pairs_per_seed": 500
+ },
+ "rules": {
+  "stronger_than_original": "pooled 95% interval above 0 AND both seeds positive",
+  "not_measurably_weaker": "lower end of pooled 95% interval above -20 AND both seeds above -20 (not equivalence)",
+  "multiplicity": "5 candidates form one family; Holm correction applied to the 'stronger' claims and reported beside the raw rule"
+ },
+ "descriptive_comparisons": "against E1 confirmed post-training results at similar size (0.75 MB sens -174, 1 MB sens -69, 1.25 MB -28/-29, 1.5 MB hand -19) and against D1 (+54)",
+ "also_reported": "static wp-error vs big net and decision-test agreement per phase (diagnostic only)"
+}

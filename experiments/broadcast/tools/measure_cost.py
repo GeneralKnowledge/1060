@@ -271,8 +271,14 @@ def main():
                 segs = [f for f in os.listdir(hls_out[i]) if f.endswith(".ts")] if os.path.isdir(hls_out[i]) else []
                 alive = br.poll() is None
                 hls_out[i] = {"phase": ph, "segments_now": len(segs), "running_at_end": alive}
+                if not alive or not segs:
+                    print(f"RESULT: FAIL (the streamer stopped during {ph}; its numbers don't measure encoding)", flush=True)
+                    broken = True
             if br:
-                os.killpg(br.pid, signal.SIGTERM)
+                try:
+                    os.killpg(br.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
                 try:
                     br.wait(timeout=15)
                 except subprocess.TimeoutExpired:
@@ -306,7 +312,8 @@ def main():
         h["log_tail"] = tail[0] if tail else ""
     md = summarise(results, sam.rows, sam.too_hot, phases, hls_out)
     if broken:
-        md += "\nRESULT: FAIL (see the line above: a studio process died, so the 'on' numbers would be meaningless)\n"
+        md = md.replace("RESULT: DONE (a measurement, no pass/fail threshold was set in advance)",
+                        "RESULT: FAIL (a studio process died, see the FAIL line; its phase doesn't measure what it says)")
     open(os.path.join(a.out, "SUMMARY.md"), "w").write(md)
     print(md)
     return 3 if broken else 0

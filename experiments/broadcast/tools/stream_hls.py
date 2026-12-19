@@ -134,21 +134,15 @@ def main(argv=None):
         if f.endswith((".ts", ".m3u8")):
             os.remove(os.path.join(a.out, f))
     blog = open(os.path.join(a.out, "browser.log"), "w")
-    cdp = CDP(browser, a.url, w, h, stderr=blog)
+    cdp = CDP(browser, "about:blank", w, h, stderr=blog)
     latest = {"jpg": None, "frames": 0}
     stop = threading.Event()
     ff = None
     try:
-        # the start-up tab can take a moment to appear (or not appear at all in some builds): wait, then make one
-        tid = None
-        for _ in range(50):
-            pages = [t for t in cdp.send("Target.getTargets")["targetInfos"] if t["type"] == "page"]
-            if pages:
-                tid = pages[0]["targetId"]
-                break
-            time.sleep(0.1)
-        if tid is None:
-            tid = cdp.send("Target.createTarget", {"url": a.url})["targetId"]
+        ver = cdp.send("Browser.getVersion")
+        print(f"browser {ver.get('product')}", flush=True)
+        # Our own fresh tab (the browser starts on about:blank): the start-up tab is not always a rendering target
+        tid = cdp.send("Target.createTarget", {"url": "about:blank"})["targetId"]
         sess = cdp.send("Target.attachToTarget", {"targetId": tid, "flatten": True})["sessionId"]
 
         def on_frame(m):
@@ -160,14 +154,44 @@ def main(argv=None):
         cdp.send("Page.enable", session=sess)
         cdp.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1,
                                                         "mobile": False}, session=sess)
+        # close every other tab so ours is the active, rendering one ("Not attached to an active page" otherwise)
+        for t in cdp.send("Target.getTargets")["targetInfos"]:
+            if t["type"] == "page" and t["targetId"] != tid:
+                cdp.send("Target.closeTarget", {"targetId": t["targetId"]})
+        cdp.send("Page.bringToFront", session=sess)
+        cdp.send("Page.navigate", {"url": a.url}, session=sess)
+        time.sleep(0.5)
         cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 85, "maxWidth": w, "maxHeight": h,
                                           "everyNthFrame": 1}, session=sess)
         t0 = time.time()
-        while latest["jpg"] is None and time.time() - t0 < 20:
+        while latest["jpg"] is None and time.time() - t0 < 8:
             time.sleep(0.1)
+        mode = "screencast"
         if latest["jpg"] is None:
-            print("FAIL: no frames from the browser")
+            # Some builds send no screencast frames headless: fall back to asking for screenshots as fast as
+            # they come (slower, costs more CPU; the log says which mode ran).
+            mode = "screenshots"
+            cdp.send("Page.stopScreencast", session=sess)
+
+            def grab():
+                while not stop.is_set():
+                    try:
+                        r = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 85}, session=sess)
+                        latest["jpg"] = base64.b64decode(r["data"])
+                        latest["frames"] += 1
+                    except (TimeoutError, RuntimeError, OSError) as e:
+                        print(f"screenshot failed: {e}", flush=True)
+                        time.sleep(0.5)
+                    time.sleep(max(0.0, 1.0 / a.fps - 0.005))
+            threading.Thread(target=grab, daemon=True).start()
+            t0 = time.time()
+            while latest["jpg"] is None and time.time() - t0 < 10:
+                time.sleep(0.1)
+        if latest["jpg"] is None:
+            tg = [(t["type"], t["url"][:60]) for t in cdp.send("Target.getTargets")["targetInfos"]]
+            print(f"FAIL: no frames from the browser (screencast nor screenshots); targets {tg}")
             return 3
+        print(f"frames by {mode}", flush=True)
         g = str(a.fps * 2)
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(a.fps),
                "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={w}:{h},format=yuv420p", *ENC[a.encoder],

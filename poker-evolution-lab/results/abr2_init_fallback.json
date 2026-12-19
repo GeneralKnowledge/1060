@@ -1,0 +1,32 @@
+{
+ "status": "EXPLORATORY: approximate best response on monitor seeds; a lower bound on exploitability at this budget, not a formal exploitability result and not a promotion gate",
+ "target": "fallback:8090,router,results/fallback_router.json",
+ "init": "training/checkpoints/bc_s48.pt",
+ "budget": {
+  "iters": 0,
+  "hands": 0
+ },
+ "train_minutes": 1.3,
+ "eval": [
+  {
+   "seed": 4100,
+   "diff_bb_per_100": -68.26108333333335,
+   "ci95": [
+    -129.2608423805176,
+    -7.26132428614909
+   ],
+   "adjusted": true
+  },
+  {
+   "seed": 4101,
+   "diff_bb_per_100": -43.484411111111115,
+   "ci95": [
+    -92.39497865751474,
+    5.426156435292505
+   ],
+   "adjusted": true
+  }
+ ],
+ "note": "approximate best response: a lower bound on exploitability at this budget, table = exploiter + 5 targets",
+ "train_log": []
+}

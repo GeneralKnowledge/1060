@@ -5,6 +5,7 @@
   mathematical:value_hu=0.55,cbet=0.4            E1-A with parameter overrides (tuning only)
   style:<name>                                   a starting style of the M2 genome (poker/agents/genome.py)
   genome:looseness=1.2,aggression=0.5,...        any genome (missing genes default to 'mathematical')
+  neural:<path.npz>                              a trained neural policy (greedy), e.g. a checkpoint
   heldout:<name>                                 a held-out benchmark opponent; only allowed when the
                                                  caller passes allow_heldout=True (benchmark runs)
 """
@@ -32,6 +33,9 @@ def make(name: str, seed: int, allow_heldout: bool = False):
             raise HeldoutAccessError(f"{name}: held-out opponents are for benchmark runs only")
         from benchmark.heldout import HELDOUT
         return HELDOUT[args](seed)
+    if base == "neural":
+        from poker.agents.neural import NeuralAgent, load
+        return NeuralAgent(seed, load(args), greedy=True)
     if base == "style":
         return GenomeAgent(seed, STARTING_STYLES[args])
     if base == "genome":

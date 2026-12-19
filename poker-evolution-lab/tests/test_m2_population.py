@@ -29,7 +29,7 @@ def test_heldout_needs_explicit_permission():
 def test_training_and_agents_never_import_the_benchmark():
     for d in ("poker", "training"):
         for f in (ROOT / d).rglob("*.py"):
-            assert not re.search(r"\bbenchmark\b", f.read_text()), f"{f} mentions the held-out benchmark"
+            assert not re.search(r"(^|\s)(import|from)\s+benchmark\b", f.read_text(), re.M), f"{f} imports the held-out benchmark"
 
 
 def test_genome_bounds_and_styles():

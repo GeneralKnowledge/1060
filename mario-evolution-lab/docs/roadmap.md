@@ -17,14 +17,14 @@ There are two kinds of generalisation, and they are measured separately:
 |---|---|---|
 | M1 | Reproduce the original; legacy vs modern vs structured baseline on Yoshi's Island 2 | done (laptop 2026-12-19) |
 | M2 | Generalise within Mario: train on YI1-4 with varied starts, validation levels pick a generalist champion, test levels held out; x≈1,300 obstacle study alongside | built, quick laptop run queued |
+| M2b | Novelty + progress with a pyribs archive on Mario (plain NEAT as control), before DKC (user, 08:34Z: "Yes" to novelty first) | planned |
 | M3 | Cross-game environment adapters, Donkey Kong Country first: reliable observations, actions, reset, completion detection, repeatable scoring | planned |
 | M4 | Transfer: Mario-trained agents on DKC with no retraining, after a fixed adaptation budget, and against DKC-from-scratch | planned |
 | M5 | Multi-game evolution: rotate games during evolution, keep species diversity, measure reusable skills | planned |
 | M6 | Broader games: Kirby, Super Metroid, then F-Zero, each genre evaluated on its own objective | planned |
 
 Mario-side work from the 2026-12-19 review still stands, but this table doesn't
-number it yet: novelty + progress with a pyribs archive (plain NEAT as control),
-hybrid observations, curriculum, and a generalisation benchmark. PPO and world
+number it yet: hybrid observations, curriculum, and a generalisation benchmark. PPO and world
 models come only once there is evidence of where NEAT fails.
 
 ## Cross-game design (M3 to M6)
@@ -57,6 +57,8 @@ Evolution lab -> shared Agent API -> controller
 * **Later idea:** reusable skills (navigate to objective, avoid hazards, time
   jumps, manage momentum, explore, recover), chosen per game by a higher-level
   controller.
+
+External projects reviewed for reuse: [adr-002-external-reuse.md](adr-002-external-reuse.md). First games: Super Mario World, Donkey Kong Country, then Super Mario Kart (user, 08:34Z).
 
 ## What stable-retro 1.0.2 supports (checked 2026-12-19)
 

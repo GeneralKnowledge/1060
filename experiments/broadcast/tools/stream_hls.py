@@ -89,7 +89,7 @@ class CDP:
                 elif "method" in m and m["method"] in self.handlers:
                     self.handlers[m["method"]](m)
 
-    def send(self, method, params=None, session=None, wait=True):
+    def send(self, method, params=None, session=None, wait=True, timeout=20):
         with self.lock:
             self.id += 1
             i = self.id
@@ -101,7 +101,7 @@ class CDP:
             self.waiting[i] = ev
         self.wf.write(json.dumps(msg).encode() + b"\0")
         if wait:
-            if not ev.wait(20):
+            if not ev.wait(timeout):
                 raise TimeoutError(f"{method} (browser {'exited ' + str(self.proc.returncode) if self.proc.poll() is not None else 'running'})")
             if "error" in ev.result:
                 raise RuntimeError(f"{method}: {ev.result['error']}")
@@ -165,10 +165,23 @@ def main(argv=None):
                 cdp.send("Target.closeTarget", {"targetId": t["targetId"]})
         cdp.send("Page.bringToFront", session=sess)
         # don't block on the navigation's reply (one laptop build never answered it): frames show it loaded
+        # Wait for the page to finish loading before asking for frames: a command sent while the tab swaps from
+        # about:blank to the studio's renderer can be lost (seen on the laptop: startScreencast never answered).
+        loaded = threading.Event()
+        cdp.handlers["Page.loadEventFired"] = lambda m: loaded.set()
         cdp.send("Page.navigate", {"url": a.url}, session=sess, wait=False)
+        if not loaded.wait(30):
+            print("note: no load event after 30 s, asking for frames anyway", flush=True)
         time.sleep(0.5)
-        cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 85, "maxWidth": w, "maxHeight": h,
-                                          "everyNthFrame": 1}, session=sess)
+        for attempt in range(3):
+            try:
+                cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 85, "maxWidth": w, "maxHeight": h,
+                                                  "everyNthFrame": 1}, session=sess, timeout=8)
+                break
+            except TimeoutError:
+                print(f"note: startScreencast not answered (try {attempt + 1}/3)", flush=True)
+        else:
+            print("note: screencast never started; using screenshots", flush=True)
         t0 = time.time()
         while latest["jpg"] is None and time.time() - t0 < 8:
             time.sleep(0.1)

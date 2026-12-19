@@ -1,0 +1,239 @@
+######## nvdriver 914ab2bc14b02cb514c3f291d6f6574a14e0e4a3 (PR #1483, primary)
+=== REPEAT: 580 layout, 10 sessions on one GP106 node ===
+session 0: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 1: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 2: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 3: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 4: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 5: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 6: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 7: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 8: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 9: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+ok
+test rmapi::channel_tests::ours_engine::ours_engine_sequence_on_gp106 ... 
+=== 550 layout as nvp.h sends it, stack past structs = 0: 3 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc -22  RM status 0x0000  FAIL
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc -22  RM status 0x0000  FAIL
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (2 B)             ioctl rc   0  RM status 0x001f  FAIL
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 165 entries; last: ["gr-alloc group=0 ch=0 veid=0 external=1 first=1", "end 7fdb96000 Userd", "write 7fdb96000+c = 0", "write 7fdb96000+8 = 0"]
+
+=== 550 layout, stack past structs = 0xAA: 3 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc -22  RM status 0x0000  FAIL
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc -22  RM status 0x0000  FAIL
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (2 B)             ioctl rc   0  RM status 0x001f  FAIL
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 165 entries; last: ["gr-alloc group=0 ch=0 veid=0 external=1 first=1", "end 7fdb96000 Userd", "write 7fdb96000+c = 0", "write 7fdb96000+8 = 0"]
+
+=== 580 layout (nvt.h sizes): 0 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc   0  RM status 0x0000  OK
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc   0  RM status 0x0000  OK
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (3 B)             ioctl rc   0  RM status 0x0000  OK
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 171 entries; last: ["runlist-submit rl=0", "runlist-channel 0 0 fdb96000 7", "runlist-group 80030001 1 0 0", "runlist-begin rl=0"]
+ok
+test rmapi::channel_tests::ours_engine::ours_engine_sequence_on_v100_control ... 
+=== CONTROL: 580 layout on the harness's V100: 2 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc   0  RM status 0x0000  OK
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc   0  RM status 0x0000  OK
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0022  FAIL
+  PASCAL_COMPUTE_A (0xc0c0)                  ioctl rc   0  RM status 0x0022  FAIL
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (3 B)             ioctl rc   0  RM status 0x0000  OK
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 170 entries; last: ["runlist-submit rl=0", "runlist-channel 0 0 fdb96000 7", "runlist-group 80030001 1 0 0", "runlist-begin rl=0"]
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2005 filtered out; finished in 0.02s
+
+######## nvdriver ac1dd0bbb00263890f507cda1f340e8ddedc342b (master, secondary)
+=== REPEAT: 580 layout, 10 sessions on one GP106 node ===
+session 0: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 1: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 2: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 3: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 4: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 5: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 6: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 7: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 8: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+session 9: 0 failing steps; clients/resources during (2, 14), after exit (1, 0) (start (1, 0)), closed 1
+ok
+test rmapi::channel_tests::ours_engine::ours_engine_sequence_on_gp106 ... 
+=== 550 layout as nvp.h sends it, stack past structs = 0: 3 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc -22  RM status 0x0000  FAIL
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc -22  RM status 0x0000  FAIL
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (2 B)             ioctl rc   0  RM status 0x001f  FAIL
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 165 entries; last: ["gr-alloc group=0 ch=0 veid=0 external=1 first=1", "end 7fdb96000 Userd", "write 7fdb96000+c = 0", "write 7fdb96000+8 = 0"]
+
+=== 550 layout, stack past structs = 0xAA: 3 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc -22  RM status 0x0000  FAIL
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc -22  RM status 0x0000  FAIL
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (2 B)             ioctl rc   0  RM status 0x001f  FAIL
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 165 entries; last: ["gr-alloc group=0 ch=0 veid=0 external=1 first=1", "end 7fdb96000 Userd", "write 7fdb96000+c = 0", "write 7fdb96000+8 = 0"]
+
+=== 580 layout (nvt.h sizes): 0 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc   0  RM status 0x0000  OK
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc   0  RM status 0x0000  OK
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0000  OK
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (3 B)             ioctl rc   0  RM status 0x0000  OK
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 171 entries; last: ["runlist-submit rl=0", "runlist-channel 0 0 fdb96000 7", "runlist-group 80030001 1 0 0", "runlist-begin rl=0"]
+ok
+test rmapi::channel_tests::ours_engine::ours_engine_sequence_on_v100_control ... 
+=== CONTROL: 580 layout on the harness's V100: 2 failing steps ===
+CHECK_VERSION_STR 550.163.01                 ioctl rc   0  reply 1 (1 = recognised)
+CHECK_VERSION_STR 580.178.04                 ioctl rc   0  reply 1 (1 = recognised)
+CARD_INFO                                    ioctl rc   0  gpu_id 0xb300 device 0x1db5
+0x205 GET_ID_INFO_V2                         ioctl rc   0  RM status 0x0000  OK
+NV01_DEVICE_0 (0x80)                         ioctl rc   0  RM status 0x0000  OK
+NV20_SUBDEVICE_0 (0x2080)                    ioctl rc   0  RM status 0x0000  OK
+NV01_MEMORY_VIRTUAL (0x70)                   ioctl rc   0  RM status 0x0000  OK
+FERMI_VASPACE_A (0x90f1)                     ioctl rc   0  RM status 0x0000  OK
+0x2080014a GET_GID_INFO                      ioctl rc   0  RM status 0x0000  OK
+KEPLER_CHANNEL_GROUP_A (0xa06c)              ioctl rc   0  RM status 0x0000  OK
+GPFIFO ring: VRAM 1 MiB (0x40)               ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY ring (BAR1, WC)              ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA ring                     ioctl rc   0  RM status 0x0000  OK
+error notifier: sysmem 4 MiB (0x3e)          ioctl rc   0  RM status 0x0000  OK
+  RM_MAP_MEMORY_DMA notifier                 ioctl rc   0  RM status 0x0000  OK
+PASCAL_CHANNEL_GPFIFO_A (0xc06f)             ioctl rc   0  RM status 0x0000  OK
+0x20801701 MC_GET_ARCH_INFO                  ioctl rc   0  RM status 0x0000  OK
+PASCAL_COMPUTE_B (0xc1c0)                    ioctl rc   0  RM status 0x0022  FAIL
+  PASCAL_COMPUTE_A (0xc0c0)                  ioctl rc   0  RM status 0x0022  FAIL
+(UVM_REGISTER_CHANNEL effect applied: channel context-bound)
+0xa06c0101 GPFIFO_SCHEDULE (3 B)             ioctl rc   0  RM status 0x0000  OK
+RM_MAP_MEMORY channel -> USERD (0x200)       ioctl rc   0  RM status 0x0000  OK
+  channel id 0 userd 0x0 pascal_bar1_userd false
+engine log: 170 entries; last: ["runlist-submit rl=0", "runlist-channel 0 0 fdb96000 7", "runlist-group 80030001 1 0 0", "runlist-begin rl=0"]
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3134 filtered out; finished in 0.02s
+
+rc=0

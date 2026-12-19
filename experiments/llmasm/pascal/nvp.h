@@ -26,18 +26,20 @@ typedef struct { u32 hRoot, hObjectParent, hObjectNew, hClass; u64 pAllocParms; 
 typedef struct { u32 hClient, hObject, cmd, flags; u64 params; u32 paramsSize; u32 status; } NVOS54; // 32
 typedef struct { u32 hClient, hDevice, hMemory, pad; u64 offset, length, pLinearAddress; u32 status, flags; u32 fd; u32 pad2; } NVOS33FD; // 56
 typedef struct { u32 hClient, hDevice, hDma, hMemory; u64 offset, length; u32 flags, flags2; u64 dmaOffset; u32 status, pad; } NVOS46; // 56
+// 580 ABI (R580 = last Pascal branch, also what nvdriver speaks): kindOverride inserted before dmaOffset
+typedef struct { u32 hClient, hDevice, hDma, hMemory; u64 offset, length; u32 flags, flags2, kindOverride, pad; u64 dmaOffset; u32 status, pad2; } NVOS46_580; // 64
 typedef struct { u32 hRoot, hObjectParent, hObjectOld, status; } NVOS00; // 16
 typedef struct { u32 cmd, reply; char ver[64]; } rm_api_version_t; // 72
 typedef struct { u32 deviceId, hClientShare, hTargetClient, hTargetDevice, flags, pad; u64 vaSpaceSize, vaStartInternal, vaLimitInternal; u32 vaMode, pad2; } NV0080_ALLOC; // 56
 typedef struct { u64 offset, limit; u32 hVASpace, pad; } MEMVIRT; // 24
-typedef struct { u32 index, flags; u64 vaSize, vaStartInternal, vaLimitInternal; u32 bigPageSize, pad; u64 vaBase; } VASPACE; // 48
+typedef struct { u32 index, flags; u64 vaSize, vaStartInternal, vaLimitInternal; u32 bigPageSize, pad; u64 vaBase; u32 pasid, pad2; } VASPACE; // 48 on 550, 56 on 580 (pasid): size sent per ABI
 typedef struct { u32 owner, type, flags, width, height; int32_t pitch; u32 attr, attr2, format, comprCovg, zcullCovg, pad;
                  u64 rangeLo, rangeHi, size, alignment, offset, limit, address; u32 ctagOffset, hVASpace, internalflags, tag; int32_t numaNode; u32 pad2; } MEMALLOC; // 128
 typedef struct { u32 hObjectError, hObjectEccError, hVASpace, engineType; u8 bVgpu; u8 pad[3]; } CHGRP; // 20
 typedef struct { u32 hVASpace, flags, subctxId; } CTXSHARE; // 12
 typedef struct { u32 hObjectError, hObjectBuffer; u64 gpFifoOffset; u32 gpFifoEntries, flags, hContextShare, hVASpace;
                  u32 hUserdMemory[8]; u64 userdOffset[8]; u32 engineType, cid, subDeviceId, hObjectEccError;
-                 u8 rest[360 - 144]; } CHANALLOC; // 360
+                 u8 rest[368 - 144]; } CHANALLOC; // 360 on 550, 368 on 580 (tpcConfigID): size sent per ABI
 typedef struct { u32 gpuId, gpuFlags, deviceInstance, subDeviceInstance, sliStatus, boardId, gpuInstance; int32_t numaId; } IDINFO_V2; // 32
 typedef struct { u32 index, flags, length; u8 data[256]; } GIDINFO; // 268
 // UVM (identical in 550 and 610)
@@ -51,9 +53,9 @@ typedef struct { u64 base, length, offset; struct { u8 uuid[16]; u32 mappingType
                  u64 gpuAttributesCount; int32_t rmCtrlFd; u32 hClient, hMemory; u32 rmStatus; } UVM_MAPEXT; // 9264
 
 _Static_assert(sizeof(card_info_t) == 72, "card"); _Static_assert(sizeof(NVOS33FD) == 56, "33");
-_Static_assert(sizeof(NVOS46) == 56, "46"); _Static_assert(sizeof(NV0080_ALLOC) == 56, "0080");
-_Static_assert(sizeof(VASPACE) == 48, "va"); _Static_assert(sizeof(MEMALLOC) == 128, "mem");
-_Static_assert(sizeof(CHANALLOC) == 360, "chan"); _Static_assert(sizeof(UVM_MAPEXT) == 9264, "mapext");
+_Static_assert(sizeof(NVOS46) == 56, "46"); _Static_assert(sizeof(NVOS46_580) == 64, "46_580"); _Static_assert(sizeof(NV0080_ALLOC) == 56, "0080");
+_Static_assert(sizeof(VASPACE) == 56, "va"); _Static_assert(sizeof(MEMALLOC) == 128, "mem");
+_Static_assert(sizeof(CHANALLOC) == 368, "chan"); _Static_assert(sizeof(UVM_MAPEXT) == 9264, "mapext");
 _Static_assert(sizeof(UVM_REGCH) == 56, "regch"); _Static_assert(sizeof(UVM_REGGPU) == 40, "reggpu");
 
 #define ESC_CARD_INFO     IOWR(200, sizeof(card_info_t) * 64)
@@ -64,6 +66,7 @@ _Static_assert(sizeof(UVM_REGCH) == 56, "regch"); _Static_assert(sizeof(UVM_REGG
 #define ESC_RM_ALLOC      IOWR(0x2b, sizeof(NVOS21))
 #define ESC_RM_MAP_MEMORY IOWR(0x4e, sizeof(NVOS33FD))
 #define ESC_RM_MAP_DMA    IOWR(0x57, sizeof(NVOS46))
+#define ESC_RM_MAP_DMA_580 IOWR(0x57, sizeof(NVOS46_580))
 #define UVM_INITIALIZE 0x30000001
 #define UVM_MM_INITIALIZE 75
 #define UVM_REGISTER_GPU 37
@@ -112,6 +115,15 @@ static u32 last_status;
 
 #define STEP(...) do { printf("[nvp] " __VA_ARGS__); printf("\n"); fflush(stdout); } while (0)
 #define DIE(...) do { printf("[nvp] FAIL: " __VA_ARGS__); printf(" (status 0x%x, errno %d)\n", last_status, errno); exit(1); } while (0)
+
+// RM ABI of the loaded kernel module, set in nvp_init from its version: 0 = 550 layouts (default,
+// checked on the laptop), 1 = 580 layouts (kaggle/nvt.h sizes; checked against nvdriver's RM model
+// in the cloud, never on Pascal hardware). Only the struct sizes differ; the 550 path sends the
+// same bytes as before.
+static int g_abi580;
+#define ABI_VASPACE_SIZE (g_abi580 ? 56u : 48u)
+#define ABI_CHANALLOC_SIZE (g_abi580 ? 368u : 360u)
+#define ABI_SCHEDULE_SIZE (g_abi580 ? 3u : 2u)
 
 static u32 rm_alloc(u32 parent, u32 cls, void *p, u32 sz) {
     NVOS21 a = { .hRoot = hRoot, .hObjectParent = parent, .hClass = cls, .pAllocParms = (u64)(uintptr_t)p, .paramsSize = sz };
@@ -194,9 +206,15 @@ static u64 gpu_alloc(u64 size, int sysmem, int cpu, int contig, int wc, u32 *hMe
     if (cpu && map_cpu(hMem, size, va, sysmem, wc) != (void *)(uintptr_t)va) { STEP("  cpu map failed"); return 0; }
     UVM_EXTRANGE er = { .base = va, .length = size };
     if (uvm(UVM_CREATE_EXTERNAL_RANGE, &er, &er.rmStatus)) { STEP("  UVM_CREATE_EXTERNAL_RANGE failed"); return 0; }
-    NVOS46 d = { .hClient = hRoot, .hDevice = hDevice, .hDma = hVirtMem, .hMemory = hMem, .length = size,
-                 .flags = 0x00008110, .dmaOffset = va };
-    if (ioctl(fd_ctl, ESC_RM_MAP_DMA, &d) < 0 || d.status) { last_status = d.status; STEP("  MAP_MEMORY_DMA failed 0x%x", d.status); return 0; }
+    if (g_abi580) {
+        NVOS46_580 d = { .hClient = hRoot, .hDevice = hDevice, .hDma = hVirtMem, .hMemory = hMem, .length = size,
+                         .flags = 0x00008110, .dmaOffset = va };
+        if (ioctl(fd_ctl, ESC_RM_MAP_DMA_580, &d) < 0 || d.status) { last_status = d.status; STEP("  MAP_MEMORY_DMA failed 0x%x", d.status); return 0; }
+    } else {
+        NVOS46 d = { .hClient = hRoot, .hDevice = hDevice, .hDma = hVirtMem, .hMemory = hMem, .length = size,
+                     .flags = 0x00008110, .dmaOffset = va };
+        if (ioctl(fd_ctl, ESC_RM_MAP_DMA, &d) < 0 || d.status) { last_status = d.status; STEP("  MAP_MEMORY_DMA failed 0x%x", d.status); return 0; }
+    }
     static UVM_MAPEXT me; memset(&me, 0, sizeof me);
     me.base = va; me.length = size; memcpy(me.attrs[0].uuid, uuid, 16); me.attrs[0].mappingType = 1;
     me.gpuAttributesCount = 1; me.rmCtrlFd = fd_ctl; me.hClient = hRoot; me.hMemory = hMem;
@@ -237,6 +255,11 @@ static void nvp_init(int gpu_index) {
       int ok = 0; for (unsigned i = 0; i < sizeof tested / sizeof *tested; i++) ok |= !strcmp(ver, tested[i]);
       if (!ok && !getenv("NVP_ALLOW_UNTESTED_DRIVER"))
           DIE("driver '%s' is untested (nvp.h is checked against 550.163.01 only); set NVP_ALLOW_UNTESTED_DRIVER=1 to try anyway", ver); }
+    // struct layouts: 580 and newer (incl. nvdriver, which reports 580.178.04) use the 580 sizes;
+    // NVP_ABI=550|580 forces one
+    { const char *a = getenv("NVP_ABI");
+      g_abi580 = a ? atoi(a) >= 580 : atoi(ver) >= 580;
+      if (g_abi580 && g_verbose) STEP("using 580 RM struct layouts (untested on Pascal hardware)"); }
     rm_api_version_t rv = { .cmd = 0 }; memcpy(rv.ver, ver, sizeof rv.ver - 1);
     if (ioctl(fd_ctl, ESC_CHECK_VERSION, &rv) < 0 || rv.reply != 1)   // NV_RM_API_VERSION_REPLY_RECOGNIZED
         DIE("RM API version check failed for '%s' (reply %u)", ver, rv.reply);
@@ -262,7 +285,7 @@ static void nvp_init(int gpu_index) {
     MEMVIRT mv = { .limit = 0x0001ffffffffffffull };
     if (!(hVirtMem = rm_alloc(hDevice, NV01_MEMORY_VIRTUAL, &mv, sizeof mv))) DIE("NV01_MEMORY_VIRTUAL");
     VASPACE vs = { .flags = 0x48, .vaSize = 0x0001fffffb000000ull, .vaBase = 0x1000 };
-    if (!(hVASpace = rm_alloc(hDevice, FERMI_VASPACE_A, &vs, sizeof vs))) DIE("FERMI_VASPACE_A");
+    if (!(hVASpace = rm_alloc(hDevice, FERMI_VASPACE_A, &vs, ABI_VASPACE_SIZE))) DIE("FERMI_VASPACE_A");
     GIDINFO gi = { .flags = 2, .length = 16 };
     if (rm_control(hSubdev, 0x2080014a, &gi, sizeof gi)) DIE("GET_GID_INFO");
     memcpy(uuid, gi.data, 16);
@@ -281,9 +304,9 @@ static void nvp_init(int gpu_index) {
     ch.hObjectError = hNotifier; ch.hObjectBuffer = hGpfifoMem; ch.gpFifoOffset = gpfifo; ch.gpFifoEntries = 0x10000;
     ch.engineType = 1;     // USERD left to RM (client USERD is not polled on Pascal)
     // the channel takes its VA space from the channel group; passing hVASpace too is NV_ERR_INVALID_ARGUMENT
-    if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) {
+    if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, ABI_CHANALLOC_SIZE))) {
         ch.hVASpace = hVASpace;
-        if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, sizeof ch))) DIE("PASCAL_CHANNEL_GPFIFO_A");
+        if (!(hChan = rm_alloc(hChGrp, PASCAL_CHANNEL_GPFIFO_A, &ch, ABI_CHANALLOC_SIZE))) DIE("PASCAL_CHANNEL_GPFIFO_A");
     }
     // GPU guard: Pascal only (NV2080_CTRL_CMD_MC_GET_ARCH_INFO architecture 0x130 = GP100 family).
     { struct { u32 arch, impl, rev; u8 subrev, pad[3]; } ai = {0};
@@ -296,8 +319,8 @@ static void nvp_init(int gpu_index) {
     // checked and reported, not fatal: until 2026-12-05 its result was ignored and every engine worked,
     // so its status on 550.163.01 is unverified; a warning shows it without breaking known-good runs
     { int r = uvm(UVM_REGISTER_CHANNEL, &rc, &rc.rmStatus); if (r) STEP("warning: UVM_REGISTER_CHANNEL returned %d (rmStatus 0x%x)", r, rc.rmStatus); }
-    u8 sched[2] = {1, 0};
-    if (rm_control(hChGrp, 0xa06c0101, sched, 2)) DIE("GPFIFO_SCHEDULE");
+    u8 sched[3] = {1, 0, 0};   // bEnable (+ bSkipSubmit on 550; + bSkipEnable on 580)
+    if (rm_control(hChGrp, 0xa06c0101, sched, ABI_SCHEDULE_SIZE)) DIE("GPFIFO_SCHEDULE");
     void *u = map_obj(hChan, 0x200, 0x1000);
     if (!u) DIE("map channel USERD");
     g_userd = u; g_ring = (u64 *)(uintptr_t)gpfifo; g_put = 0;

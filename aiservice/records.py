@@ -9,12 +9,15 @@ Record schema (RECORD_SCHEMA = "aiservice.call/1"), JSON with these keys:
   started_at (unix s), latency_ms, attempts (1 + technical retries),
   prompt_tokens, completion_tokens, total_tokens (None when the server sent no usage), cost_usd (profile prices; 0 local),
   finish_reason, outcome ("ok" | "error"), error_kind, error_message (<= 300 chars), technical (bool),
-  structured ("none" | "json_schema" | "json_object"), repaired (bool), tool_calls (count), tool_call_errors (count),
+  structured ("none" | "json_schema" | "json_object"),
+  validation ("full" | "partial": schema had keywords the client can't check, listed in tags.unchecked_keywords |
+              "unchecked": check_output=False | "none"), repaired (bool), tool_calls (count), tool_call_errors (count),
   server_request_id (what serve.py echoed, else None), prompt_sha256, tags (caller's dict: role, workload, ...)
 """
 from __future__ import annotations
 
 import dataclasses
+import fcntl
 import hashlib
 import json
 import os
@@ -65,6 +68,7 @@ class CallRecord:
     started_at: float
     prompt_sha256: str
     structured: str = "none"
+    validation: str = "none"
     answered_by: str | None = None
     latency_ms: int | None = None
     attempts: int = 0
@@ -102,8 +106,12 @@ class CallRecord:
 
 
 class JsonlSink:
-    """Appends records to a JSONL file. Threads share a lock; across processes each line is one O_APPEND write, which
-    local Linux filesystems keep whole (network filesystems may not: give each process its own file there)."""
+    """Appends records to a JSONL file, one whole line per record, from any number of threads and processes.
+
+    Each record is written under an exclusive flock on the file, in a loop until every byte is out, with O_APPEND:
+    whole lines never interleave, whatever their size (tests/aiservice/test_units.py runs 8 processes, including
+    records over 1 MB). flock is advisory and local: writers that don't use this class, or a network filesystem
+    without lock support, are not covered; give each machine its own file there."""
 
     def __init__(self, path):
         self.path = str(path)
@@ -112,14 +120,18 @@ class JsonlSink:
         if d:
             os.makedirs(d, exist_ok=True)
 
-    def __call__(self, record: CallRecord):
-        line = (json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True) + "\n").encode()
+    def __call__(self, record):
+        d = record.to_dict() if isinstance(record, CallRecord) else record
+        line = (json.dumps(d, ensure_ascii=False, sort_keys=True) + "\n").encode()
         with self._lock:
             fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
             try:
-                os.write(fd, line)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                view = memoryview(line)
+                while view:
+                    view = view[os.write(fd, view):]
             finally:
-                os.close(fd)
+                os.close(fd)   # closing releases the lock
 
 
 def read_records(path) -> list[dict]:

@@ -7,11 +7,15 @@ Steps, each recorded with its time and evidence:
   json     one tiny schema-constrained completion (probe only)
 
 Capabilities are reported with a status, never assumed from the interface:
-  verified     seen working in this check
-  absent       checked and missing (e.g. no request_id echoed, /v1/cancel 404)
+  verified       seen working in this check
+  unsupported    the server said no: it rejected the request (4xx), has no such route (404), or plainly doesn't do it
+                 in this mode (request_id not echoed)
+  probe_failed   the server took the request but the capability could not be demonstrated (e.g. the model's answer
+                 was cut off or broke the schema; that says as much about the model as about the server)
   endpoint_only  the endpoint answers, but the behaviour behind it was not exercised (cancel: a random id is
-               answered "unknown"; that proves the route exists, not that cancelling works)
-  unverified   not checked by this stage (streaming, server-side tool-call parsing)
+                 answered "unknown"; that proves the route exists, not that cancelling works)
+  unverified     not tested (streaming, server-side tool-call parsing, anything when the probe isn't run)
+CAPABILITY_STATUSES lists them.
 Readiness never cancels or changes anything on the server.
 
 serve.py's /health says "ok" as soon as the HTTP server runs (the engine loads before it binds), so ready = health ok
@@ -25,6 +29,10 @@ import time
 from .client import ModelClient
 from .errors import AIServiceError
 from .records import new_request_id
+
+CAPABILITY_STATUSES = ("verified", "unsupported", "probe_failed", "endpoint_only", "unverified")
+# a probe error of these kinds means the server refused; any other means it took the request and it didn't work out
+REFUSED = ("invalid_request", "auth")
 
 PROBE_SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"],
                 "additionalProperties": False}
@@ -81,16 +89,18 @@ def check_ready(profile, probe: bool = False, timeout: float = 10.0, client: Mod
             elif echo == rid:
                 caps["request_id_echo"] = {"status": "verified", "evidence": f"sent {rid}, echoed"}
             else:
-                caps["request_id_echo"] = {"status": "absent",
+                caps["request_id_echo"] = {"status": "unsupported",
                                            "evidence": f"sent {rid}, echoed {echo!r} (serve.py echoes only with "
                                                        "--agents N --agent-policy)"}
         rep["json"] = _step(lambda: {"data": c.chat([{"role": "user", "content": 'Reply {"ok": true} as JSON.'}],
                                                     schema=PROBE_SCHEMA, max_tokens=32, temperature=0,
                                                     tags={"purpose": "readiness"}).data})
-        caps["json_schema"] = ({"status": "verified", "evidence": "schema-constrained answer parsed and validated"}
-                               if rep["json"]["ok"] else
-                               {"status": "absent", "evidence": f"{rep['json'].get('error_kind')}: "
-                                                                f"{rep['json'].get('error', '')[:150]}"})
+        if rep["json"]["ok"]:
+            caps["json_schema"] = {"status": "verified", "evidence": "schema-constrained answer parsed and validated"}
+        else:
+            caps["json_schema"] = {"status": "unsupported" if rep["json"].get("error_kind") in REFUSED else
+                                   "probe_failed", "evidence": f"{rep['json'].get('error_kind')}: "
+                                                               f"{rep['json'].get('error', '')[:150]}"}
         if profile.server == "serve":
             def cancel_route():
                 out = c.request_json("POST", profile.root_url + "/v1/cancel", {"request_id": new_request_id()},
@@ -99,7 +109,9 @@ def check_ready(profile, probe: bool = False, timeout: float = 10.0, client: Mod
             st = _step(cancel_route)
             caps["cancel"] = ({"status": "endpoint_only", "evidence": f"random id answered {st.get('result')!r}; "
                                                                        "cancelling itself not exercised"}
-                              if st["ok"] else {"status": "absent", "evidence": st.get("error", "")[:150]})
+                              if st["ok"] else
+                              {"status": "unsupported" if st.get("error_kind") in REFUSED else "probe_failed",
+                               "evidence": st.get("error", "")[:150]})
         else:
             caps["cancel"] = {"status": "unverified", "evidence": "no cancel route in the OpenAI API"}
     else:

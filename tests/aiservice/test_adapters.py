@@ -1,16 +1,13 @@
-"""The adapters against each consumer's CURRENT code, taken read-only from its branch with git archive.
+"""The adapters against each consumer's own code at the commit pinned in consumers.json (git archive, read-only).
 
 For the same scripted server answers, the consumer's own client and the shared-client adapter must send the same
-request bodies and return the same results. Skipped when the consumer branch isn't fetched (e.g. a shallow CI clone):
-    git fetch origin claude/project-thread-qor2th claude/project-thread-wcwgau claude/project-thread-w9tu9t
+request bodies and return the same results. Skipped when a pinned commit isn't in the clone (a failure with AISERVICE_REQUIRE_CONSUMERS=1, as in CI):
+    python3 tests/aiservice/consumers.py --fetch
 Nothing on those branches is changed.
 """
-import io
-import subprocess
 import sys
-import tarfile
-from pathlib import Path
 
+import consumers
 import pytest
 from fake_server import FakeServer
 
@@ -20,22 +17,9 @@ from aiservice.adapters.broadcast import commentary_line
 from aiservice.adapters.workbench import WorkbenchClient
 from aiservice.profiles import Profile
 
-REPO = Path(__file__).resolve().parents[2]
-BRANCHES = {"bbw": "claude/project-thread-qor2th", "workbench": "claude/project-thread-wcwgau",
-            "broadcast": "claude/project-thread-w9tu9t"}
-
 
 def extract(tmp_path, app, path):
-    branch = BRANCHES[app]
-    for ref in (f"origin/{branch}", branch):
-        r = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", ref, path], capture_output=True)
-        if r.returncode == 0:
-            dest = tmp_path / app
-            dest.mkdir()
-            tarfile.open(fileobj=io.BytesIO(r.stdout)).extractall(dest, filter="data")
-            return dest / path, subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", ref],
-                                               capture_output=True, text=True).stdout.strip()
-    pytest.skip(f"{branch} not fetched")
+    return consumers.archive(app, path, tmp_path)
 
 
 @pytest.fixture

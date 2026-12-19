@@ -1,0 +1,25 @@
+name: aiservice
+on:
+  pull_request:
+    paths: ["aiservice/**", "tests/aiservice/**", ".github/workflows/aiservice.yml"]
+  push:
+    branches: [main]
+    paths: ["aiservice/**", "tests/aiservice/**", ".github/workflows/aiservice.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # BBW's llm.py (compared against) needs 3.12 f-strings
+      - run: pip install pytest
+      # the consumer code the adapter and serve.py tests compare against, at the pinned commits (read-only)
+      - run: python3 tests/aiservice/consumers.py --fetch
+      # a pinned commit that can't be found fails the run instead of skipping; -rs lists any skip
+      - run: python3 -m pytest -rs tests/aiservice
+        env:
+          AISERVICE_REQUIRE_CONSUMERS: "1"

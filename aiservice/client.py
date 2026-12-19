@@ -24,7 +24,7 @@ import urllib.request
 from .errors import AIServiceError
 from .profiles import Profile
 from .records import CallRecord, Usage, new_call_id, new_request_id, prompt_sha256
-from .structured import extract_json, validate
+from .structured import extract_json, unsupported_keywords, validate
 from .tools import Tool, parse_tool_calls
 
 # activity/1.0 request fields that serve.py accepts (experiments/contracts on the integration line). "cancel" is not
@@ -178,15 +178,19 @@ class ModelClient:
              seed: int | None = None, think: bool | None = None, stop=None, request_id: str | None = None,
              activity: dict | None = None, tags: dict | None = None, repair: bool = False,
              strict_tools: bool = False, check_output: bool = True,
-             repair_prompt: str | None = None) -> Reply:
+             repair_prompt: str | None = None, partial_schema: bool = False) -> Reply:
         """One chat completion. Raises AIServiceError (with .record) on failure; the record goes to the sink either way.
         schema / json_object: the answer must be JSON (and fit the schema): Reply.data. A cut-off answer is a 'length'
         error, an unreadable one 'invalid_json', a misfit 'schema_mismatch'. repair=True allows ONE follow-up turn
         asking for valid JSON (recorded as repaired; never for a cut-off answer); repair_prompt replaces the wording
         ("{why}" is filled with the reason).
+        A schema with keywords the local validator doesn't check (e.g. pattern, format) is refused before anything is
+        sent ('invalid_request'), so a constraint can never pass unchecked. partial_schema=True sends it anyway and
+        records validation="partial" with the unchecked keywords in tags["unchecked_keywords"].
         tools: Reply.tool_calls, each validated; strict_tools=True raises 'invalid_tool_call' if any has errors.
         check_output=False: the schema still goes to the server, but the answer is returned as it came (data parsed
-        when possible, else None; no structured error), for callers that grade answers themselves."""
+        when possible, else None; no structured error; validation="unchecked"), for callers that grade answers
+        themselves."""
         p = self.profile
         request_id = request_id or new_request_id()
         structured = "json_schema" if schema is not None else "json_object" if json_object else "none"
@@ -198,6 +202,15 @@ class ModelClient:
         usage = Usage()
         out = None
         try:
+            if schema is not None and check_output:
+                bad = unsupported_keywords(schema)
+                if bad and not partial_schema:
+                    raise AIServiceError("invalid_request", "schema uses keywords the client cannot check: "
+                                         f"{', '.join(sorted(bad))} (pass partial_schema=True to accept a partial check)")
+                if bad:
+                    rec.tags["unchecked_keywords"] = sorted(bad)
+            rec.validation = ("none" if structured == "none" else "unchecked" if not check_output else
+                              "partial" if rec.tags.get("unchecked_keywords") else "full")
             body = self.build_body(messages, schema=schema, json_object=json_object, tools=tools, max_tokens=max_tokens,
                                    temperature=temperature, seed=seed, think=think, stop=stop, request_id=request_id,
                                    activity=activity)
@@ -210,7 +223,6 @@ class ModelClient:
             self._transcript(rec, body, content, server_calls, finish)
             data = None
             if structured != "none" and not check_output:
-                rec.tags["output_checked"] = False
                 try:
                     data = extract_json(content)
                 except ValueError:

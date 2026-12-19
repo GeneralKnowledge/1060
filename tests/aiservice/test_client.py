@@ -73,7 +73,28 @@ def test_repair_once_never_for_cutoff(fake):
 def test_check_output_false_returns_raw(fake):
     fake.steps = [{"content": '{"answer": 4', "finish_reason": "length"}]
     r = ModelClient(prof(fake)).chat([{"role": "user", "content": "q"}], schema=SCHEMA, check_output=False)
-    assert r.data is None and r.finish_reason == "length" and r.record.tags["output_checked"] is False
+    assert r.data is None and r.finish_reason == "length" and r.record.validation == "unchecked"
+
+
+def test_unsupported_schema_keywords_refused_unless_partial(fake):
+    """A constraint the client can't check (pattern) must never pass as fully validated."""
+    recs = []
+    c = ModelClient(prof(fake), sink=recs.append)
+    pat = {"type": "object", "required": ["code"], "properties": {"code": {"type": "string", "pattern": "^[A-Z]{3}$"}}}
+    with pytest.raises(AIServiceError) as e:
+        c.chat([{"role": "user", "content": "q"}], schema=pat)
+    assert e.value.kind == "invalid_request" and "pattern" in str(e.value) and fake.bodies == []
+    assert recs[-1].outcome == "error" and recs[-1].attempts == 0
+    fake.steps = [{"content": '{"code": "not three capitals"}'}]
+    r = c.chat([{"role": "user", "content": "q"}], schema=pat, partial_schema=True)
+    assert r.data == {"code": "not three capitals"}          # accepted, but marked as a partial check
+    assert r.record.validation == "partial" and r.record.tags["unchecked_keywords"] == ["pattern"]
+    nested = {"type": "object", "properties": {"xs": {"type": "array", "items": {"$ref": "#/$defs/x"}}},
+              "$defs": {"x": {"type": "string"}}}
+    with pytest.raises(AIServiceError, match=r"\$defs, \$ref"):
+        c.chat([{"role": "user", "content": "q"}], schema=nested)
+    fake.steps = [{"content": '{"answer": "a"}'}]
+    assert c.chat([{"role": "user", "content": "q"}], schema=SCHEMA).record.validation == "full"
 
 
 def test_tool_calls_serve_text_and_llama_parsed(fake):
@@ -148,8 +169,16 @@ def test_ready_probe_reports_capabilities(fake):
     fake.steps = [{"content": "ok"}, {"content": "nope"}]
     fake.cancel = False
     caps = check_ready(prof(fake), probe=True)["capabilities"]
-    assert caps["request_id_echo"]["status"] == "absent" and caps["json_schema"]["status"] == "absent"
-    assert caps["cancel"]["status"] == "absent"
+    # the server took the schema request but the answer didn't fit: the capability wasn't shown, not refused
+    assert caps["request_id_echo"]["status"] == "unsupported" and caps["json_schema"]["status"] == "probe_failed"
+    assert caps["cancel"]["status"] == "unsupported"                 # 404 on /v1/cancel
+    fake.steps = [{"content": "ok"}, 400]                               # the server rejects response_format
+    caps = check_ready(prof(fake), probe=True)["capabilities"]
+    assert caps["json_schema"]["status"] == "unsupported"
+    fake.steps = [{"content": "ok"}, {"content": '{"ok": tr', "finish_reason": "length"}]
+    assert check_ready(prof(fake), probe=True)["capabilities"]["json_schema"]["status"] == "probe_failed"
+    from aiservice.readiness import CAPABILITY_STATUSES
+    assert {c["status"] for c in caps.values()} <= set(CAPABILITY_STATUSES)
 
 
 def test_ready_states(fake):

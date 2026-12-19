@@ -30,11 +30,11 @@ python -m aiservice summary runs/ai_calls.jsonl                       # calls, e
 | Part | File | Notes |
 |---|---|---|
 | Profiles | `profiles.py` | TOML (`config/ai_profiles.example.toml`), built-ins `local-serve`, `local-llama`. Keys only by variable name; a key in the file is refused. `server = serve \| llama \| generic` says which extensions may be sent. |
-| Readiness | `readiness.py` | `/health` + `/models` (+ `--probe`: one 8-token answer and one schema answer). Capabilities reported as verified / absent / endpoint_only / unverified, never assumed. |
+| Readiness | `readiness.py` | `/health` + `/models` (+ `--probe`: one 8-token answer and one schema answer). Capabilities reported as verified / unsupported (server refused) / probe_failed (taken but not demonstrated) / endpoint_only / unverified, never assumed. |
 | Requests | `client.py` | `/v1/chat/completions`, thinking off by default, activity/1.0 fields only to `server = "serve"`. Retries only after technical failures. |
-| Structured output | `structured.py` | Schema sent to the server AND checked here. Errors: `length` (cut off), `invalid_json`, `schema_mismatch`. Optional single repair turn, never for a cut-off. |
+| Structured output | `structured.py` | Schema sent to the server AND checked here. Errors: `length` (cut off), `invalid_json`, `schema_mismatch`. A schema with keywords the client can't check (`pattern`, `format`, `$ref`...) is refused unless `partial_schema=True`, which records `validation = "partial"` and the unchecked keywords. Optional single repair turn, never for a cut-off. |
 | Tool calls | `tools.py` | Reads `message.tool_calls` (llama-server) and `<tool_call>` text in Qwen3.5 XML or JSON form (serve.py). Validates arguments; unknown tools and bad arguments come back as errors. |
-| Records | `records.py` | `aiservice.call/1`: one per call, success or failure; tokens, cost estimate, latency, attempts, error kind, request ids, prompt sha256. No prompt or answer text (opt-in `transcript_path` for that). |
+| Records | `records.py` | `aiservice.call/1`: one per call, success or failure; tokens, cost estimate, latency, attempts, error kind, validation level, request ids, prompt sha256. No prompt or answer text (opt-in `transcript_path` for that). `JsonlSink` writes each line under an exclusive flock, so lines never interleave across processes (stress test: 8 processes, records over 1 MB). |
 | Errors | `errors.py` | One `AIServiceError` with a `kind`; `technical` is true only for connection, timeout, server_busy, server_error. |
 
 Later stages, each to be implemented and verified against serve.py before anyone relies on it: streaming,
@@ -49,6 +49,7 @@ and with `--agents 2 --agent-policy`. Found:
 - `request_id` is echoed only with `--agent-policy`; without it the client records `server_request_id = None`.
 - `POST /v1/cancel` exists in both modes but answers `unknown` for every id unless `--agents N --agent-policy`. That
   proves the route, not cancelling: reported as `endpoint_only`. Real cancel = a later stage.
+- Without `--agent-policy`, `request_id` echo is reported `unsupported` (not echoed in that mode).
 - serve.py renders `tools` into the chat template but does not parse calls: they arrive as text. The client parses them.
 - A malformed activity field (e.g. `rank: 99`) is a 400, mapped to `invalid_request` (not retried, no fallback).
 - The served model id is the GGUF file name; a profile's `model` that differs is accepted when one model is served
@@ -59,7 +60,7 @@ The GPU engine itself was not run: model behaviour (e.g. whether the 9B emits va
 ## Consumers
 
 `adapters/` holds drop-in shims with each consumer's current call shape. `tests/aiservice/test_adapters.py` runs each
-consumer's OWN code, read-only from its branch, and the shim against the same scripted answers, and compares request
+consumer's OWN code, read-only at the commit pinned in `tests/aiservice/consumers.json`, and the shim against the same scripted answers, and compares request
 bodies and results. The consumer branches are not changed; switching one over is that consumer's own PR.
 
 | Consumer | Current code | Shim | Result |
@@ -75,7 +76,11 @@ reports only the last attempt's tokens.
 ## Tests
 
 ```
-python3 -m pytest -q tests/aiservice          # 46 tests, ~20 s, CPU only
-git fetch origin claude/project-thread-qor2th claude/project-thread-wcwgau claude/project-thread-w9tu9t
+python3 tests/aiservice/consumers.py --fetch  # the pinned consumer commits (BBW, Workbench, Broadcast, serve.py)
+python3 -m pytest -q tests/aiservice          # 48 tests, ~25 s, CPU only
+python3 tests/aiservice/consumers.py --repin  # move the pins to the consumers' current tips (review the diff)
 ```
-Without those branches fetched, the adapter and serve.py tests skip (the rest still run).
+Every run ends with a line saying how many consumer integration tests passed or were skipped. A pinned commit missing
+from the clone skips those tests locally but FAILS them with `AISERVICE_REQUIRE_CONSUMERS=1`, which the
+`aiservice` GitHub Actions workflow sets after fetching the pins (Python 3.12: BBW's own code needs it; aiservice
+itself runs on 3.11+).

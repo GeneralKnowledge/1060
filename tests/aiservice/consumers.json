@@ -1,0 +1,8 @@
+{
+  "_comment": "Consumer revisions the adapter and serve.py tests run against (read-only). Refresh with: python3 tests/aiservice/consumers.py --repin",
+  "bbw": {"pr": 58, "branch": "claude/project-thread-qor2th", "rev": "b3dd2e919157b1c667d1e96d398e03606632f251"},
+  "workbench": {"pr": 55, "branch": "claude/project-thread-wcwgau", "rev": "f66d748397c56a619aab7b610022caf91140525c"},
+  "broadcast": {"pr": 57, "branch": "claude/project-thread-w9tu9t", "rev": "025a5e235331f536eb5c48e062295bb0c4052dee"},
+  "serve": {"pr": 55, "branch": "claude/project-thread-wcwgau", "rev": "f66d748397c56a619aab7b610022caf91140525c",
+            "note": "the newest serve.py is on the Workbench branch"}
+}

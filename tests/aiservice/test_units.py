@@ -148,3 +148,27 @@ def test_records_sink_and_summary(tmp_path):
     assert len(rows) == 3 and rows[0]["schema"] == "aiservice.call/1"
     s = summarise(rows)["p"]
     assert s["calls"] == 3 and s["ok"] == 2 and s["errors"] == {"timeout": 1} and s["prompt_tokens"] == 30
+
+
+def _writer(path, wid, n, big):
+    sink = JsonlSink(path)
+    for i in range(n):
+        size = 1_200_000 if (big and i % 10 == 0) else 200      # some records far beyond PIPE_BUF and page size
+        sink(CallRecord(f"call_{wid}_{i}", f"req_{wid:04d}{i:04d}", "p", "openai", "serve", "m", 0.0, "x" * size,
+                        tags={"w": wid, "i": i}))
+
+
+def test_sink_whole_lines_across_processes(tmp_path):
+    import multiprocessing as mp
+    path = tmp_path / "calls.jsonl"
+    ctx = mp.get_context("spawn")
+    procs = [ctx.Process(target=_writer, args=(str(path), w, 60, w % 2 == 0)) for w in range(8)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(120)
+        assert p.exitcode == 0
+    rows = read_records(path)                       # every line parses: no torn or interleaved lines
+    assert len(rows) == 8 * 60
+    assert {(r["tags"]["w"], r["tags"]["i"]) for r in rows} == {(w, i) for w in range(8) for i in range(60)}
+    assert sum(len(r["prompt_sha256"]) > 1_000_000 for r in rows) == 4 * 6

@@ -3,24 +3,21 @@ on CPU: serve.py's own selftest kit stands in for the GPU engine (a synthetic to
 bonsai_serve that "wants" to write a fixed answer). This proves the HTTP contract the client relies on, not model
 quality. --builtin-template: the tiny GGUF's own template has no tools block; the built-in one is serve.py's Qwen3.5
 form (serve.py's template_tools.py checks the real template separately). Two server modes: single (the default) and --agents 2 --agent-policy (the scheduling contract).
-Skipped when the branch isn't fetched:  git fetch origin claude/project-thread-wcwgau
+Pinned in consumers.json ("serve"); skipped when that commit isn't in the clone (fails with
+AISERVICE_REQUIRE_CONSUMERS=1, as in CI): python3 tests/aiservice/consumers.py --fetch
 """
-import io
 import os
 import socket
 import subprocess
 import sys
-import tarfile
 import time
-from pathlib import Path
 
+import consumers
 import pytest
 
 from aiservice import AIServiceError, ModelClient, Tool, check_ready
 from aiservice.profiles import Profile
 
-REPO = Path(__file__).resolve().parents[2]
-REF = "claude/project-thread-wcwgau"
 BONSAI = "experiments/llmasm/bonsai"
 
 
@@ -32,19 +29,8 @@ def _free_port():
 
 @pytest.fixture(scope="module", params=["single", "policy"])
 def serve(request, tmp_path_factory):
-    tar = None
-    for ref in (f"origin/{REF}", REF):
-        r = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", ref, BONSAI], capture_output=True)
-        if r.returncode == 0:
-            tar = r.stdout
-            rev = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", ref], capture_output=True,
-                                 text=True).stdout.strip()
-            break
-    if tar is None:
-        pytest.skip(f"{REF} not fetched")
     t = tmp_path_factory.mktemp("serve")
-    tarfile.open(fileobj=io.BytesIO(tar)).extractall(t, filter="data")
-    d = t / BONSAI
+    d, rev = consumers.archive("serve", BONSAI, t)
     subprocess.run([sys.executable, str(d / "serve_selftest/make_gguf.py"), str(t / "tiny.gguf")], check=True,
                    capture_output=True)
     fake = t / "fake_serve"
@@ -77,7 +63,7 @@ def test_readiness_and_capabilities(serve):
     caps = rep["capabilities"]
     assert caps["json_schema"]["status"] == "verified", caps
     # request_id is echoed only with --agent-policy; cancel answers "unknown" for a random id in both modes
-    assert caps["request_id_echo"]["status"] == ("verified" if mode == "policy" else "absent"), caps
+    assert caps["request_id_echo"]["status"] == ("verified" if mode == "policy" else "unsupported"), caps
     assert caps["cancel"]["status"] == "endpoint_only"
 
 

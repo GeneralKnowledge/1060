@@ -37,6 +37,18 @@ j = serve.JsonState({"type": "object", "properties": {"a": S(5)}, "required": ["
 [j.feed(c) for c in '{"a": "abcde']
 check("string at maxLength: closing quote forced", j.forced_text() == '"', repr(j.forced_text()))
 
+# the gate's last dead end: at maxLength the first byte of a multi-byte character was accepted as "unfinished", so
+# neither the rest of it nor the closing quote fitted any more (replies ended on 跑 or 澄 exactly at the limit)
+c = serve.Constraint({"type": "object", "properties": {"a": S(5)}, "required": ["a"]})
+c = c.try_bytes('{"a": "abc'.encode())
+c = c.try_bytes("跑".encode())                       # 4 characters
+check("whole character inside the limit accepted", c is not None)
+c2 = c.try_bytes("澄".encode()[:1])                  # lead byte of the 5th character: still fits
+check("unfinished character that still fits accepted", c2 is not None)
+c3 = c.try_bytes("x".encode())                       # now at the limit
+check("at maxLength an unfinished character is refused", c3 is not None and c3.try_bytes("澄".encode()[:1]) is None)
+check("at maxLength the closing quote fits", c3.try_bytes(b'"') is not None and c3.js.forced_text() == '"')
+
 # a model that never offers anything the schema allows except free text: everything else is forced
 js = serve.JsonState(SCHEMA)
 out = ""

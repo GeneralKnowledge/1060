@@ -742,8 +742,13 @@ class Constraint:
             for ch in text:
                 if not js.feed(ch):
                     return None
-        if rest and not js.in_free_string():
-            return None
+        if rest:   # an unfinished character is only allowed where a whole one still fits (else a dead end at maxLength)
+            if not js.in_free_string():
+                return None
+            f = js.stack[-1]
+            ml = f["s"].get("maxLength")
+            if ml is not None and f["n"] + 1 > ml:
+                return None
         c = Constraint.__new__(Constraint)
         c.js, c.pend = js, rest
         return c

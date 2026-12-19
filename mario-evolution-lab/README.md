@@ -144,6 +144,8 @@ tile grid. Save states taken 200 px before the obstacle form an
 obstacle-specific evaluation set. `scripts/laptop_m2.sh` runs the study on
 the M1 runs and then M2 for all three tracks.
 
+Roadmap (M2 Mario levels, then M3-M6 cross-game generalisation starting with Donkey Kong Country): [docs/roadmap.md](docs/roadmap.md).
+
 ## Notes for later milestones
 
 * neat-python 2.x refuses the 2020 config (new required keys). Moving to

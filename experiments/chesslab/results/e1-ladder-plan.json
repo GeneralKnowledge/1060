@@ -1,5 +1,5 @@
 {
- "declared_at": "2026-12-19T20:35Z",
+ "declared_at": "2026-12-19T20:17:57+00:00 (commit 6fb4be6)",
  "requested_by": "project owner, 20:05Z and 20:09Z: strength is the headline metric; compression and distillation reported as separate categories",
  "common": {
   "opponent": "K0 = original SF18 small net nn-37f18f62d772 (sha256 37f18f62d772f310...)",
@@ -72,9 +72,14 @@
  },
  "amendments": [
   {
-   "at": "2026-12-19T20:40Z",
+   "at": "2026-12-19T20:28:39+00:00 (commit 603deb9)",
    "before_any_game": true,
    "change": "distillation match uses an opening book disjoint from the openings of the training games (overlap was 1,599 of 2.6M, ~0.06%, removed anyway)"
   }
- ]
+ ],
+ "timeline": {
+  "ladder_screening_started": "see lab2 jobs table (no games in screening)",
+  "distillation_first_game": "2026-12-19T20:29:03Z, after the amendment commit"
+ },
+ "note": "declared_at/amendment times corrected at 20:45Z to the actual commit times; the earlier values were typed ahead of time and were wrong"
 }

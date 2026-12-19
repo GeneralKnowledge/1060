@@ -125,6 +125,7 @@ def main(argv=None):
     ap.add_argument("--encoder", choices=tuple(ENC), default="nvenc")
     ap.add_argument("--bitrate", default="3000k")
     ap.add_argument("--browser")
+    ap.add_argument("--ffmpeg-log", help="where FFmpeg's messages go (default: OUT/ffmpeg.log)")
     ap.add_argument("--browser-log", help="where Chromium's stderr goes (default: OUT/browser.log)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = until killed)")
     a = ap.parse_args(argv)
@@ -204,13 +205,20 @@ def main(argv=None):
                "-f", "hls", "-hls_time", "2", "-hls_list_size", "6",
                "-hls_flags", "delete_segments+omit_endlist+independent_segments",
                "-hls_segment_filename", os.path.join(a.out, "seg%05d.ts"), os.path.join(a.out, "stream.m3u8")]
-        ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        flog_path = a.ffmpeg_log or os.path.join(a.out, "ffmpeg.log")
+        flog = open(flog_path, "w")
+        flog.write(" ".join(cmd) + "\n")
+        flog.flush()
+        ff = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=flog)
         print(f"streaming {w}x{h}@{a.fps} {a.encoder} -> {a.out}/stream.m3u8", flush=True)
         period, nxt, written = 1.0 / a.fps, time.time(), 0
         end = time.time() + a.seconds if a.seconds else None
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
         while not stop.is_set() and ff.poll() is None and (end is None or time.time() < end):
-            ff.stdin.write(latest["jpg"])
+            try:
+                ff.stdin.write(latest["jpg"])
+            except BrokenPipeError:
+                break
             written += 1
             nxt += period
             d = nxt - time.time()
@@ -219,7 +227,12 @@ def main(argv=None):
             elif d < -1:                     # fell behind (machine busy): drop, don't pile up
                 nxt = time.time()
         print(f"done: {written} frames written, {latest['frames']} distinct frames from the browser", flush=True)
-        return 0 if ff.poll() in (None, 0) else 4
+        if ff.poll() not in (None, 0):
+            time.sleep(0.2)
+            tail = open(flog_path).read().strip().splitlines()[1:][-6:]
+            print(f"FAIL: ffmpeg exited {ff.returncode}: " + " | ".join(tail), flush=True)
+            return 4
+        return 0
     finally:
         if ff:
             try:

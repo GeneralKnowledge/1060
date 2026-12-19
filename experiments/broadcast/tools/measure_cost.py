@@ -236,7 +236,8 @@ def main():
                     hdir = os.path.join(tmp, f"hls-{i}")
                     br = subprocess.Popen([sys.executable, os.path.join(HERE, "tools", "stream_hls.py"), "--url", url + "/",
                                            "--out", hdir, "--size", f"{w}x{h}", "--encoder", ph.split("-")[1],
-                                           "--browser", browser, "--browser-log", os.path.join(a.out, f"hls-{i}-browser.log")],
+                                           "--browser", browser, "--browser-log", os.path.join(a.out, f"hls-{i}-browser.log"),
+                                           "--ffmpeg-log", os.path.join(a.out, f"hls-{i}-ffmpeg.log")],
                                           stdout=open(os.path.join(a.out, f"hls-{i}.log"), "w"), stderr=subprocess.STDOUT,
                                           start_new_session=True)
                     hls_out[i] = hdir

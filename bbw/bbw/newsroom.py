@@ -118,6 +118,11 @@ def analyse(conn, graph=None, limit=5):
 
 
 def loop(interval=300, fetch=True):
+    """Unattended: always the autonomous robots rule, whatever the environment says."""
+    import os
+    from . import policy
+    os.environ.pop("BBW_FETCH_MODE", None)
+    policy._mode = "autonomous"
     conn = db.connect()
     graph = build()
     while True:

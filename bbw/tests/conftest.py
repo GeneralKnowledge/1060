@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "demo"))
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BBW_HOME", str(tmp_path))
+    monkeypatch.setenv("BBW_FETCH_MODE", "")          # each test starts autonomous; user_requested() may set it
     monkeypatch.setenv("BBW_SITE", str(tmp_path / "site"))
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "METHOD.md").write_text("method")

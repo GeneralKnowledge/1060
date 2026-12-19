@@ -9,13 +9,16 @@ import os
 OWN_AGENT = "BBW-research"
 AUTONOMOUS = ["Claude-User", "ClaudeBot"]
 USER_REQUESTED = ["Claude-User"]
-_mode = "autonomous"
+# BBW_FETCH_MODE=user_requested carries the user's request across processes (run_bbw.sh sets it
+# for scout AND analyse, so BBC and evidence fetches in one requested run follow one rule).
+_mode = "user_requested" if os.environ.get("BBW_FETCH_MODE") == "user_requested" else "autonomous"
 
 
 def user_requested():
     """Call once at the start of a run the user explicitly asked for."""
     global _mode
     _mode = "user_requested"
+    os.environ["BBW_FETCH_MODE"] = "user_requested"   # child processes inherit it
 
 
 def mode():

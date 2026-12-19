@@ -5,7 +5,7 @@ import urllib.error
 
 import pytest
 
-from conftest import run_story
+from conftest import ROOT, run_story
 from stories import A1, A2, A3, S1, S2, S3
 
 
@@ -182,3 +182,12 @@ def test_one_robots_policy_for_both_fetch_paths(env, monkeypatch):
     assert research.policy is policy and ingest.policy is policy               # evidence and BBC share it
     monkeypatch.setenv("BBW_ALSO_RESPECT", "SomeBot")
     assert policy.agents() == ["BBW-research", "Claude-User", "SomeBot"]       # env can add, not remove
+
+
+def test_fetch_mode_crosses_processes(env, monkeypatch):
+    import subprocess, sys
+    monkeypatch.setenv("BBW_FETCH_MODE", "user_requested")
+    monkeypatch.delenv("BBW_ALSO_RESPECT", raising=False)
+    out = subprocess.run([sys.executable, "-c", "from bbw import policy; print(policy.agents())"],
+                         capture_output=True, text=True, cwd=str(ROOT)).stdout
+    assert "ClaudeBot" not in out and "Claude-User" in out

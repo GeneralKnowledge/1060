@@ -14,6 +14,8 @@ echo "== run_bbw.sh $(date -u +%FT%TZ) git $(git rev-parse --short HEAD) N=$N"
 python3 -m venv .venv >/dev/null 2>&1 || true
 .venv/bin/pip install -q trafilatura langgraph langgraph-checkpoint-sqlite >/dev/null 2>&1 || { echo "RESULT: FAIL pip install"; exit 1; }
 PY=.venv/bin/python
+# a run the user asked for: one robots rule (BBW-research + Claude-User) for BBC and evidence fetches
+export BBW_FETCH_MODE=user_requested
 srv() { for d in ${LLAMA_BIN:-} $HOME/1060/backends/builds/prism*/build/bin $HOME/1060/backends/builds/*/build/bin; do [ -x "$d/llama-server" ] && { echo "$d/llama-server"; return; }; done; }
 LS=$(srv); [ -n "$LS" ] || { echo "RESULT: FAIL no llama-server build found"; exit 1; }
 [ -f "$MODEL" ] || { echo "RESULT: FAIL missing $MODEL"; exit 1; }

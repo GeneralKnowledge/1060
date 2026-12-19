@@ -2241,5 +2241,185 @@
 "nelo_b_vs_a": -284.45
 },
 "time": "2026-12-19T12:40:09Z"
+},
+{
+"net": "small",
+"variant": "Q4",
+"spec": {
+"trained": {
+"scheme": "ternary",
+"group": 64,
+"epochs": 25.0,
+"tiers": "0.9:int8,0.1:ternary",
+"psqt8": true
+}
+},
+"sf_name": "nn-be4aa0f20802.nnue",
+"sf_file_bytes": 3433076,
+"packed_bytes": 1184717,
+"packed_xz_bytes": 947000,
+"tensors": {},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 109.89061458333333,
+"rmse": 179.01399029064967,
+"mae_rel": 0.18428495802019293,
+"pearson": 0.9814851289479453,
+"spearman": 0.9653007125428074,
+"sign_agree": 0.9586846543001686
+},
+"opening": {
+"n": 3000,
+"mae": 32.25776041666666,
+"rmse": 51.16093971779269,
+"mae_rel": 0.10652351231917986,
+"pearson": 0.9904490422783728,
+"spearman": 0.9905520220613356,
+"sign_agree": 0.9912376779846659
+},
+"middlegame": {
+"n": 3000,
+"mae": 104.38948697916666,
+"rmse": 155.32742754524418,
+"mae_rel": 0.25314373452827876,
+"pearson": 0.9612302461635391,
+"spearman": 0.959594698621633,
+"sign_agree": 0.9517720131530873
+},
+"endgame": {
+"n": 3000,
+"mae": 193.02459635416668,
+"rmse": 263.4273612567832,
+"mae_rel": 0.17977030803592317,
+"pearson": 0.9838327970106686,
+"spearman": 0.9721218266802027,
+"sign_agree": 0.9338287331917905
+}
+},
+"bench": {
+"nps": 1736637,
+"bench_nodes": 3244039,
+"peak_rss_mb": 425.4
+},
+"match": {
+"elo": 112.65,
+"elo_err": 34.76,
+"nelo": 137.12,
+"nelo_err": 39.32,
+"games": 300,
+"wins": 168,
+"losses": 74,
+"draws": 58,
+"points": 197.0,
+"ptnml": [
+9,
+9,
+52,
+39,
+41
+],
+"a": "K0",
+"b": "Q4",
+"net": "small",
+"nodes": 20000,
+"pairs": 150,
+"seed": 1,
+"seconds": 171.1,
+"sprt": null,
+"elo_b_vs_a": -112.65,
+"nelo_b_vs_a": -137.12
+},
+"time": "2026-12-19T13:08:26Z"
+},
+{
+"net": "small",
+"variant": "Q5",
+"spec": {
+"trained": {
+"scheme": "ternary",
+"group": 64,
+"epochs": 25.0,
+"tiers": "0.95:int8,0.05:ternary",
+"psqt8": true
+}
+},
+"sf_name": "nn-ee2465544689.nnue",
+"sf_file_bytes": 3441834,
+"packed_bytes": 1392793,
+"packed_xz_bytes": 1127456,
+"tensors": {},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 89.17268055555556,
+"rmse": 153.98742940608275,
+"mae_rel": 0.14954128480432563,
+"pearson": 0.9863339440612268,
+"spearman": 0.9738785162207227,
+"sign_agree": 0.9702481329800048
+},
+"opening": {
+"n": 3000,
+"mae": 25.565286458333333,
+"rmse": 36.25048129451054,
+"mae_rel": 0.08442322318137684,
+"pearson": 0.995335041512761,
+"spearman": 0.9954711790523532,
+"sign_agree": 0.9974443227455275
+},
+"middlegame": {
+"n": 3000,
+"mae": 75.45590625,
+"rmse": 116.07066394242553,
+"mae_rel": 0.18298001506754002,
+"pearson": 0.9786503103977425,
+"spearman": 0.9779981073331229,
+"sign_agree": 0.9704055535257581
+},
+"endgame": {
+"n": 3000,
+"mae": 166.49684895833335,
+"rmse": 237.3813152359739,
+"mae_rel": 0.155064123379031,
+"pearson": 0.9868950543823041,
+"spearman": 0.9761748293527588,
+"sign_agree": 0.9437367303609342
+}
+},
+"bench": {
+"nps": 1583168,
+"bench_nodes": 3837601,
+"peak_rss_mb": 425.6
+},
+"match": {
+"elo": 64.42,
+"elo_err": 36.14,
+"nelo": 71.99,
+"nelo_err": 39.32,
+"games": 300,
+"wins": 146,
+"losses": 91,
+"draws": 63,
+"points": 177.5,
+"ptnml": [
+15,
+18,
+51,
+29,
+37
+],
+"a": "K0",
+"b": "Q5",
+"net": "small",
+"nodes": 20000,
+"pairs": 150,
+"seed": 1,
+"seconds": 168.2,
+"sprt": null,
+"elo_b_vs_a": -64.42,
+"nelo_b_vs_a": -71.99
+},
+"time": "2026-12-19T13:11:20Z"
 }
 ]

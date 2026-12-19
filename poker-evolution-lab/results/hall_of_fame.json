@@ -1,0 +1,53 @@
+{
+  "champion": "mathematical",
+  "entries": [
+    {
+      "agent": "mathematical",
+      "generation": 0,
+      "role": "champion",
+      "note": "E1-A, frozen M1 baseline"
+    },
+    {
+      "agent": "style:tight",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    },
+    {
+      "agent": "style:aggressive",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    },
+    {
+      "agent": "style:mathematical",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    },
+    {
+      "agent": "style:bluffer",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    },
+    {
+      "agent": "style:positional",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    },
+    {
+      "agent": "style:adaptive",
+      "generation": 0,
+      "role": "starting style",
+      "note": "",
+      "added": "2026-12-19T16:36:34Z"
+    }
+  ]
+}

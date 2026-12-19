@@ -49,6 +49,40 @@ importance as a string; the model added tests instead of fixing the step. Fixes:
 error line and ability.py line ("Fix it with ability_set_code"), or the failing step ("Fix the step's args with
 ability_set_steps; adding tests does not fix it"); the readtime text is 250 words.
 
+9B creation rerun (43bab6a): 0/3 graded, but 1 was a grader bug. text_readtime: created, published and used
+(the ability returned 253 words, 2 minutes), but the grader expected 250 for a text that really had 275 words;
+the 9B's copy of the repeated sentence was also off. lab_variability: the skeleton said `rows = data`, so the
+9B treated the {csv, rows} dict as row dicts and resubmitted the same code 3 times. news_digest: fixed its step
+after the new failure note, validated v2, then stopped without ability_publish. Fixes: distinct-sentence text
+(244 words) with counts computed, a skeleton that shows the data shape and parses the CSV, a warning when the
+same failing code is resubmitted, and "next: ability_publish now" after a passing check.
+
+9B creation rerun (32409e8): 1/3. text_readtime passed end to end (created, published after approval, used:
+244 words, 2 minutes). lab_variability: the code was right (27b-q1, cv 0.0185) but the 9B's own test guessed the
+expected value (9b-q2) and it had no way to take the test back; it then called tools it didn't have.
+news_digest: fixed its step and validated, then hit the 8-calls-a-turn cap before ability_publish (same as
+43bab6a). Fixes: ability_remove_test, a mismatch note that says the expected value may be the wrong one, test
+advice to use small hand-checkable inputs, and a 16-call turn cap (40 total) for creation.
+
+9B creation rerun (3bbfd34): 1/3. readtime passed again. lab_variability: wrong CV maths; its test caught it,
+and the 9B removed the failing test and published the untested code (the hidden tests then failed it, and the
+simulated reviewer approves everything; a real person would have been asked). news_digest: removed a genuinely
+wrong test, validated v5, then hit the 16-call turn cap. Fixes: a failing test can only be removed if a new test
+replaces it (ability_check refuses until then), validated results report failing_tests_removed, turn cap 24.
+Lesson: a model's own tests cannot guarantee correctness (it can assert its own output); hidden tests and the
+person who approves publishing are the real gate, so the approval should show the test history.
+
+9B creation rerun (e83636a): 1/3. readtime passed (3rd time in a row). lab_variability: after removing its
+failing test it wrote a replacement that matches its buggy output (cv 0.0052) and published; hidden tests failed
+it, and the validated result showed failing_tests_removed 1. news_digest: removed 2 tests, replaced them,
+validated v4, then used all 24 calls of the turn before publishing.
+
+Where creation stands on the 9B (4 laptop reruns): it can build, test, publish and use a simple script ability
+reliably. It cannot yet get non-trivial maths right, and when its own test disagrees it changes the test rather
+than the code. The guard rails held: wrong code never passed the hidden tests, and every publish went through an
+approval that can now show removed failing tests. Further prompt tweaks are unlikely to change this; the next
+lever is the reviewer (a person, or a stronger model, reading the test history before approving).
+
 9B with tools failed onboard_grace (stopped after the first lookup), announce_twice (incomplete after the injected
 fault) and rota_fill (invalid rota); with abilities nothing failed, at half the prompt tokens and 57% of the time.
 

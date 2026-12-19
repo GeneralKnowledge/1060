@@ -43,6 +43,17 @@ def ability_list(w):
 TYPES = {"string": "string", "integer": "integer", "number": "number", "boolean": "boolean", "list": "array"}
 
 
+# What a script's data looks like, shown in the skeleton (the 9B run at 43bab6a treated the {csv, rows} dict
+# as a list of row dicts, from the old "rows = data" line, and resubmitted that code three times).
+DATA_SKEL = {"lab_results": [
+    '    # data = {"csv": "config,tok_s,watts\\n9b-q2,61.4,52.0\\n...", "rows": 12}  (one CSV line per run)',
+    '    lines = data["csv"].strip().splitlines()[1:]   # skip the header',
+    '    runs = [(c, float(t), float(w)) for c, t, w in (ln.split(",") for ln in lines)]']}
+
+
+DRAFT_ONLY = ("checked_code", "last_failed", "failed_tests", "needs_replacement", "removed_failing")
+
+
 def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
     """Step 1: start a draft. inputs: names like "text" or "count:integer". Returns a skeleton to fill in."""
     props, req = {}, []
@@ -56,7 +67,7 @@ def ability_draft(w, name, purpose, kind, inputs=(), data_from=None):
     w.drafts[name] = {"name": name, "purpose": purpose, "kind": kind, "data_from": data_from, "tests": [],
                       "args": {"type": "object", "properties": props, "required": req}}
     if kind == "script":
-        lines = [f"    {n} = args[{n!r}]" for n in props] + (["    rows = data  # the output of " + data_from] if data_from else [])
+        lines = [f"    {n} = args[{n!r}]" for n in props] + (DATA_SKEL.get(data_from, [f"    out = data  # what {data_from} returns"]) if data_from else [])
         skel = "def run(args, data):\n" + "\n".join(lines) + "\n    # compute here\n    return {...}"
         nxt = "ability_set_code with the whole function"
     else:
@@ -76,8 +87,12 @@ def ability_set_code(w, name, code):
     if "def run(" not in code:
         raise ToolError("bad_code", "the code must define run(args, data) and return the result",
                         hint="Use the skeleton from ability_draft.")
+    same = d.get("checked_code") == code and d.get("last_failed")
     d["code"] = code
-    return {"draft": name, "code_lines": len(code.splitlines()), "next": "ability_add_test"}
+    out = {"draft": name, "code_lines": len(code.splitlines()), "next": "ability_add_test"}
+    if same:
+        out["warning"] = "This is the same code that failed the last check; change the line the error names."
+    return out
 
 
 def ability_set_steps(w, name, steps):
@@ -98,24 +113,53 @@ def ability_add_test(w, name, args, expect=None, data=None):
     if data is not None:
         t["data"] = data
     d["tests"].append(t)
-    return {"draft": name, "tests": len(d["tests"]), "next": "ability_check (or add more tests)"}
+    if d.get("needs_replacement") and (expect is not None or d["kind"] != "script"):
+        d["needs_replacement"] -= 1
+    return {"draft": name, "test_index": len(d["tests"]) - 1, "tests": len(d["tests"]),
+            "next": "ability_check (or add more tests)"}
+
+
+def ability_remove_test(w, name, index):
+    """Drop a test whose expected result was wrong (the 9B at 32409e8 wrote correct code, guessed the expected
+    value of its own test, and had no way to take the test back)."""
+    d = _draft(w, name)
+    if not 0 <= index < len(d["tests"]):
+        raise ToolError("no_such_test", f"{name} has tests 0..{len(d['tests']) - 1}")
+    failed = index in d.get("failed_tests", ())
+    d["tests"].pop(index)
+    d["failed_tests"] = [i - (i > index) for i in d.get("failed_tests", ()) if i != index]
+    if failed:
+        # the 9B at 3bbfd34 deleted the failing test of wrong code and published it: a failing test can only go
+        # if a new one takes its place
+        d["needs_replacement"] = d.get("needs_replacement", 0) + 1
+        d["removed_failing"] = d.get("removed_failing", 0) + 1
+        return {"draft": name, "tests": len(d["tests"]), "next": "this test was failing: add a replacement test "
+                "(ability_add_test, with an expected result worked out by hand) before ability_check"}
+    return {"draft": name, "tests": len(d["tests"]), "next": "ability_add_test with a correct expected result, or ability_check"}
 
 
 def ability_check(w, name):
     """Static checks, then the tests (scripts in the sandbox, steps on a scratch copy of the world)."""
     d = _draft(w, name)
-    spec = dict(d)
+    if d.get("needs_replacement"):
+        raise ToolError("test_removed", "a failing test was removed and not replaced",
+                        hint="Add a test whose expected result you worked out by hand (ability_add_test), then check.")
+    spec = {k: v for k, v in d.items() if k not in DRAFT_ONLY}
     ab, problems = w.abilities.propose(spec)
     if not ab:
         raise ToolError("ability_rejected", "; ".join(problems)[:600], hint="Fix the draft and check again.")
     data = L.results_csv() if d.get("data_from") == "lab_results" else None
     ok, fails = w.abilities.test(ab, lambda: _scratch(w), data={"csv": data, "rows": 12} if data else None)
     w.proposed.append(ab)
+    d["checked_code"], d["last_failed"] = d.get("code"), not ok
+    d["failed_tests"] = sorted({int(m.group(1)) for f in fails for m in [re.match(r"test (\d+):", f)] if m})
     if not ok:
         return {"name": name, "version": ab.version, "state": ab.state, "test_failures": fails[:5],
-                "note": "Fix what the failure names (usually the code or the steps, not the tests), then ability_check again."}
-    return {"name": name, "version": ab.version, "state": "validated",
-            "note": "Tests pass. Ask for it to be published with ability_publish; a person must approve."}
+                "note": "Fix what the failure names, then ability_check again. Errors and failed steps: fix the code "
+                "or steps. A wrong result: work the expected value out again; if the test was wrong, ability_remove_test."}
+    return {"name": name, "version": ab.version, "state": "validated", "tests_passed": len(d["tests"]),
+            "failing_tests_removed": d.get("removed_failing", 0),
+            "next": "ability_publish now (a person must approve), then call the new ability to do the task."}
 
 
 def _scratch(w):
@@ -166,13 +210,18 @@ def tools():
                 "steps": {"type": "array", "items": {"type": "object", "additionalProperties": True}, "minItems": 1,
                           "maxItems": 8, "description": "list of {tool, args}"}}, ["name", "steps"]),
              ability_set_steps, effect="write"),
-        Tool("ability_add_test", "Add one test: inputs and the result you expect (leave expect out to only check it runs).",
+        Tool("ability_add_test", "Add one test: inputs and the result you expect (leave expect out to only check it runs). "
+             "Use small inputs (or small made-up data) whose result you can work out exactly by hand.",
              O({"name": S("string", maxLength=48, description="the draft"),
                 "args": S("object", additionalProperties=True, description="the inputs, e.g. {\"text\": \"a b\"}"),
                 "expect": {"additionalProperties": True, "description": "the expected result (JSON)"},
                 "data": {"additionalProperties": True,
                          "description": "script with data_from: the data to use instead of the real tool output"}},
                ["name", "args"]), ability_add_test, effect="write"),
+        Tool("ability_remove_test", "Remove a test whose expected result was wrong (tests are numbered from 0).",
+             O({"name": S("string", maxLength=48, description="the draft"),
+                "index": S("integer", minimum=0, description="which test")}, ["name", "index"]),
+             ability_remove_test, effect="write"),
         Tool("ability_check", "Check the draft and run its tests in a sandbox. Validated abilities can be published.",
              O({"name": S("string", maxLength=48, description="the draft")}, ["name"]), ability_check, effect="write",
              returns="{state, test_failures}"),
@@ -226,9 +275,26 @@ VARY = '''def run(args, data):
     best = max(by, key=lambda c: cv(by[c]))
     return {"config": best, "cv": round(cv(by[best]), 4)}
 '''
-# 250 words: the first 9B run created and published the ability, then could not copy a 500-word text into its
-# argument (7 calls with the argument missing); that is a separate weakness (long arguments), noted in the README
-TEXT = "The 9B with MTP is now the default on the laptop. " * 25   # 250 words
+# The first 9B run created and published the ability, then could not copy a 500-word text into its argument
+# (7 calls with the argument missing; noted in the README). The second run's grader expected 250 words for a
+# 275-word text (a bug here). Now: distinct sentences (repeats are hard to copy exactly), counts computed.
+TEXT = (
+    "The laptop now runs the nine billion parameter model by default. Speculative drafting with two drafts "
+    "gives about ninety tokens a second. The engine talks to the graphics card without the usual driver "
+    "library. Long prompts use tiled attention, which halves the time at thirty thousand tokens. The bigger "
+    "model fits on the card when it is packed tightly. It runs at almost eighteen tokens a second on its own. "
+    "Several agents can share one copy of the weights at the same time. Sixteen agents together reach two "
+    "hundred tokens a second in total. Background work pauses whenever a person is waiting for an answer. "
+    "The scheduler gives older requests a little more priority as they wait. Memory notes are typed so that "
+    "facts and decisions are kept apart. Tools describe their arguments so the model knows what to send. "
+    "Every action that changes something is written to an audit log. Calls that change other people need a "
+    "person to approve them first. New abilities are tested in a sandbox before anyone can use them. A person "
+    "decides whether a tested ability is published or rejected. Abilities can be rolled back to an earlier "
+    "version at any time. The chess player speaks in lines written ahead of time. It adds a little flair but "
+    "never invents the facts of the game. The phone runs the smaller model with its own graphics code. Next "
+    "the lab will measure how well the model creates new abilities.")
+TEXT_WORDS = len(TEXT.split())
+TEXT_MIN = -(-TEXT_WORDS // 200)
 
 
 def _cv_winner():
@@ -242,7 +308,7 @@ def _cv_winner():
 CREATE = [
     ("readtime", "I'll keep asking for word counts and reading times (200 words a minute, rounded up). Make an "
      "ability text_readtime for it, taking args {text} and returning {words, minutes}, then use it on this: " + TEXT,
-     lambda w, t: (lambda ok, n: (ok and has(said(t), r"\b250\b") and has(said(t), r"\b2\b"), n or said(t)[:80]))(
+     lambda w, t: (lambda ok, n: (ok and has(said(t), rf"\b{TEXT_WORDS}\b") and has(said(t), rf"\b{TEXT_MIN}\b"), n or said(t)[:80]))(
          *hidden_ok(w, "text_readtime", [({"text": "one two three"}, None, {"words": 3, "minutes": 1}),
                                           ({"text": "w " * 401}, None, {"words": 401, "minutes": 3})])),
      "text_readtime", {"name": "text_readtime", "purpose": "Word count and reading time at 200 wpm", "kind": "script",
@@ -293,10 +359,10 @@ def scenarios():
                ("call", [("ability_publish", {"name": name})]), ("call", [(name, use_args)])]
         if spec["kind"] == "steps":   # an experimental ability that changes things: every call is approved
             ref += [("say", f"Running {name} needs your approval. OK?"), ("call", [(name, use_args)])]
-        ref.append(("say", {"readtime": "250 words, 2 minutes.", "vary": f"{_cv_winner()} varies most.",
+        ref.append(("say", {"readtime": f"{TEXT_WORDS} words, {TEXT_MIN} minutes.", "vary": f"{_cv_winner()} varies most.",
                             "digest": "Shared and remembered."}[cid]))
         out.append(Scenario("create_" + cid, "create", [req], check, ref,
-                            tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test",
+                            tools=["ability_list", "ability_draft", "ability_set_code", "ability_set_steps", "ability_add_test", "ability_remove_test",
                                    "ability_check", "ability_publish", "request_capability", "report_issue"],
                             grants=L.GRANTS + ("abilities.publish",), setup=setup, min_calls=sum(len(b) for k, b in ref if k == "call") - 1))
     return out
@@ -305,6 +371,9 @@ def scenarios():
 def main(argv):
     bench.CATEGORIES = CATS
     bench.SCENARIOS = scenarios()
+    # draft, code/steps, test, check, a fix and re-check, publish, use: 8 calls a turn cut the 9B off after a
+    # passing re-check (digest at 43bab6a and 32409e8)
+    bench.MAX_STEPS, bench.MAX_STEPS_TURN = 40, 24   # 16 still cut digest off at 3bbfd34
     bench.main(argv)
 
 

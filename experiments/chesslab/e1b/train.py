@@ -155,6 +155,10 @@ class Student(SmallNet):
                 continue                      # stored as tier map + per-tier codes above
             if k not in entries:
                 entries[k] = v
+        # The tested net is rebuilt from the container itself (fp16 scales), so the
+        # file Stockfish plays and the packed file are the same weights.
+        from e1.variants import from_container
+        net = from_container(base, pack.pack(entries))
         return net, entries
 
 
@@ -229,6 +233,7 @@ def main():
             print(json.dumps(log[-1]), flush=True)
     torch.save(m.state_dict(), os.path.join(a.out, "student.pt"))
     net, entries = m.export(base)
+    open(os.path.join(a.out, "net.nqc"), "wb").write(pack.pack(entries))
     name = sf18.save(net, os.path.join(a.out, "net.nnue"))
     size = pack.size_report(entries)
     json.dump({"args": vars(a), "log": log, "sf_name": name, **size}, open(os.path.join(a.out, "train.json"), "w"), indent=1)

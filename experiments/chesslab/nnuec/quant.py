@@ -29,6 +29,12 @@ class QTensor:
     scale_bits: int = 16     # bits per stored scale (fp16)
     midrise: bool = False    # codes are odd integers (-(L-1)..L-1 step 2), no zero level
 
+    def __post_init__(self):
+        # Scales are stored as fp16, so every consumer (dequant, packed file, runtime)
+        # sees exactly the stored value: round them once, here.
+        if self.scale_bits == 16:
+            self.scales = np.asarray(self.scales, np.float32).astype(np.float16).astype(np.float32)
+
     def dequant(self) -> np.ndarray:
         g = _expand(self.scales, self.codes.shape, self.axis, self.group)
         return self.codes.astype(np.float32) * g

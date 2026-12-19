@@ -82,6 +82,14 @@ def main():
         stats["sf_name"] = sf18.save(net, path)
         stats["sf_file_bytes"] = os.path.getsize(path)
         stats["build_seconds"] = round(time.time() - t, 1)
+        entries = stats.pop("_entries", None)
+        if entries is not None:                   # the packed container is the artefact
+            blob = __import__("nnuec.pack", fromlist=["pack"]).pack(entries)
+            open(os.path.join(d, "net.nqc"), "wb").write(blob)
+            rebuilt = variants.from_container(base, blob)
+            stats["roundtrip_exact"] = sf18.serialize(rebuilt) == sf18.serialize(net)
+            if not stats["roundtrip_exact"]:
+                raise SystemExit(f"{v}: container does not reproduce the tested net")
         json.dump(stats, open(os.path.join(d, "stats.json"), "w"), indent=1)
 
         big = path if a.net == "big" else orig["big"]

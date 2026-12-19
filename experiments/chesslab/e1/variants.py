@@ -109,4 +109,19 @@ def build(net: sf18.Net, spec: dict, importance: dict | None = None) -> tuple[sf
             "entropy_bits": quant.entropy_bits(qt.codes),
         }
     stats.update(pack.size_report(entries))
+    stats["_entries"] = entries
     return out, stats
+
+
+def from_container(base: sf18.Net, blob: bytes) -> sf18.Net:
+    """Rebuild the exact Stockfish net from a packed container (the inverse of build()'s
+    packing): materialise every entry, then round and clip onto Stockfish's grid."""
+    tensors = pack.materialise(pack.unpack(blob))
+    net = base.copy()
+    for name, w in net.t.items():
+        v = tensors[name]
+        cls = tensor_class(name)
+        dt = GRID.get(cls, w.dtype.type)
+        info = np.iinfo(dt)
+        net.t[name] = np.clip(np.round(v), info.min, info.max).astype(w.dtype).reshape(w.shape)
+    return net

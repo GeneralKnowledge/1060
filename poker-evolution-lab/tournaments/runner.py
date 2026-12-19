@@ -32,6 +32,7 @@ class TableConfig:
 
 
 def deck_for(seed: int, k: int) -> list[str]:
+    assert 0 <= k < 1_000_003, "deck index would collide with the next seed"
     return new_deck(random.Random(seed * 1_000_003 + k))
 
 

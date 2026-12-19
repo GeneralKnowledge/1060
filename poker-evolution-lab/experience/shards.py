@@ -14,11 +14,16 @@ COLUMNS = {
 }
 
 
-def write(path: str, cols: dict) -> str:
+def canonical(cols: dict) -> dict:
+    """Cast to the stored dtypes, so hashes are taken over exactly what is written."""
     bad = set(cols) - set(COLUMNS)
     assert not bad, f"unknown columns {bad}"
+    return {k: np.ascontiguousarray(np.asarray(v, dtype=COLUMNS[k])) for k, v in cols.items()}
+
+
+def write(path: str, cols: dict) -> str:
     buf = io.BytesIO()
-    np.savez(buf, **{k: np.asarray(v, dtype=COLUMNS[k]) for k, v in cols.items()})
+    np.savez(buf, **canonical(cols))
     data = buf.getvalue()
     with open(path, "wb") as f:
         f.write(data)

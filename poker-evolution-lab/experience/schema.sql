@@ -1,15 +1,17 @@
--- M3 experience store. Purposes: dev (seeds 1-449), confirm (450-499), heldout (500-999), train (>= 1000).
+-- M3 experience store. Purposes and seed ranges: experience/seeds.py.
 CREATE TABLE IF NOT EXISTS runs (
   run_id INTEGER PRIMARY KEY,
   created TEXT NOT NULL,
-  purpose TEXT NOT NULL CHECK (purpose IN ('dev', 'confirm', 'heldout', 'train')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('dev', 'confirm', 'heldout', 'monitor', 'train')),
   manifest_json TEXT NOT NULL            -- git sha, code hash, requirements hash, config, agent fingerprints
 );
 CREATE TABLE IF NOT EXISTS agents (
-  spec TEXT PRIMARY KEY,                 -- e.g. "mathematical", "neural:training/checkpoints/bc.npz"
+  agent_key TEXT PRIMARY KEY,            -- spec + '@' + artifact hash (checkpoint/blueprint) + probe fingerprint
+  spec TEXT NOT NULL,                    -- e.g. "mathematical", "neural:training/checkpoints/bc.npz"
+  artifact TEXT NOT NULL,                -- sha of the checkpoint file / served blueprint identity, '-' for code-only agents
   fingerprint TEXT NOT NULL,             -- behaviour hash from a fixed probe match
   provenance TEXT NOT NULL CHECK (provenance IN
-    ('e1a', 'imitation', 'ppo', 'mccfr', 'champion', 'population', 'fixture', 'heldout', 'outcome', 'historical', 'solver'))
+    ('e1a', 'imitation', 'ppo', 'mccfr', 'champion', 'population', 'fixture', 'heldout', 'outcome', 'historical', 'solver', 'external'))
 );
 CREATE TABLE IF NOT EXISTS jobs (
   job_id INTEGER PRIMARY KEY,
@@ -38,7 +40,7 @@ CREATE TABLE IF NOT EXISTS shards (
   shard_id INTEGER PRIMARY KEY,
   job_id INTEGER NOT NULL REFERENCES jobs(job_id),
   lineup_index INTEGER NOT NULL,         -- which agent of the lineup made these decisions
-  agent_spec TEXT NOT NULL REFERENCES agents(spec),
+  agent_key TEXT NOT NULL REFERENCES agents(agent_key),
   target_kind TEXT NOT NULL CHECK (target_kind IN ('sampled_action', 'action_distribution')),
   path TEXT NOT NULL,
   n_rows INTEGER NOT NULL,

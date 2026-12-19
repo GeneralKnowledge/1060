@@ -15,9 +15,9 @@ L = ["mathematical", "random", "station", "tight", "aggressive", "balanced"]
 path = sys.argv[1] if len(sys.argv) > 1 else "/tmp/m3gate/exp.sqlite"
 db = ExperienceDB(path)
 fp = {s: db.register_agent(s) for s in L}
-assert fp["mathematical"] == "5cabe30562e51f0f", fp
+assert fp["mathematical"].endswith("#5cabe30562e51f0f"), fp
 rid = db.add_run("train", manifest.build({"gate": "m3a", "lineup": L}, fp))
-jobs = [db.add_job(rid, Job(L, 1200, s, s + 50, record=[0], teacher_k=4)) for s in range(0, 200, 50)]
+jobs = [db.add_job(rid, Job(L, 10200, s, s + 50, record=[0], teacher_k=4)) for s in range(0, 200, 50)]
 t = time.time()
 with mp.get_context("fork").Pool(4) as pool:
     for jid, res in zip(jobs, pool.map(run, [db.job(j) for j in jobs])):

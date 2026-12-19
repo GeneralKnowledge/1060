@@ -9,22 +9,38 @@ FIXTURES = {"random", "station", "tight", "aggressive", "balanced"}
 
 
 def provenance_of(spec: str) -> str:
-    """Default provenance class for an agent spec. Neural checkpoints must say what they are."""
+    """Default provenance class for code-defined agents. Checkpoints (neural:) are never guessed from the
+    file name: register them with an explicit provenance."""
     if spec == "mathematical" or spec.startswith("mathematical:"):
         return "e1a"
     if spec in FIXTURES:
         return "fixture"
     if spec.startswith("heldout:"):
         return "heldout"
+    if spec.startswith("sharingan:"):
+        return "external"
     if spec.startswith(("style:", "genome:")):
         return "population"
-    if spec.startswith("neural:"):
-        path = spec.split(":", 1)[1]
-        if "bc" in path.rsplit("/", 1)[-1]:
-            return "imitation"
-        if "ppo" in path:
-            return "ppo"
     raise ValueError(f"no default provenance for {spec!r}; register it explicitly")
+
+
+def artifact_hash(spec: str) -> str:
+    """Hash of what a spec loads: the checkpoint bytes for neural agents, the served blueprint's identity
+    (/v1/info) for SHARINGAN, '-' for agents defined by code alone (code changes show in run manifests
+    and in the behaviour probe)."""
+    base, _, args = spec.partition(":")
+    if base == "neural":
+        with open(args, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    if base == "sharingan":
+        import http.client
+        port = int(args.partition(",")[0])
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.request("GET", "/v1/info")
+        info = json.loads(c.getresponse().read())
+        ident = {k: info.get(k) for k in ("model_id", "blueprint", "sizing", "search")}
+        return hashlib.sha256(json.dumps(ident, sort_keys=True).encode()).hexdigest()[:16]
+    return "-"
 
 
 def fingerprint(spec: str) -> str:

@@ -8,13 +8,14 @@ import time
 
 sys.path.insert(0, ".")
 from experience.db import ExperienceDB  # noqa: E402
+from sim import manifest  # noqa: E402
 from sim.play import Job  # noqa: E402
 from sim.worker import drain  # noqa: E402
 from tournaments.runner import run_match  # noqa: E402
 
 L = ["mathematical", "random", "station", "tight", "aggressive", "balanced"]
 FP = {"mathematical": "5cabe30562e51f0f"}
-DECKS, CHUNK, SEED = int(os.environ.get("DECKS", 240)), 30, 1300
+DECKS, CHUNK, SEED = int(os.environ.get("DECKS", 240)), 30, 10300
 
 
 def build(path):
@@ -24,7 +25,7 @@ def build(path):
     db = ExperienceDB(path)
     for s in L:
         db.register_agent(s, fingerprint=FP.get(s, "fixture"))
-    rid = db.add_run("train", {"gate": "m3b"})
+    rid = db.add_run("train", manifest.build({"gate": "m3b"}, {}))
     for s in range(0, DECKS, CHUNK):
         db.add_job(rid, Job(L, SEED, s, s + CHUNK, record=[0]))
     return db

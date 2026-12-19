@@ -31,7 +31,7 @@ on a private PokerTH server, and only with the owner's go.
 - Cards come from a seeded deck, so every hand can be replayed, and deck `k` of seed `s`
   is the same for every lineup (paired comparisons).
 - Each deck is played once per seat rotation (a block). Confidence intervals are over blocks.
-- Seeds 1-499 are development evaluation seeds, 500-999 belong to the held-out benchmark, 1000 and above are for tuning and training data.
+- Seed ranges (`experience/seeds.py`): 1-449 development evaluation, 450-499 reserved for confirmation, 500-999 held-out benchmark, 1000-2999 legacy (used for tuning and ad-hoc evaluation before M3; refused for new runs), 3000-9999 in-training monitoring, 10000 and above training data.
 - Held-out opponents load only with `allow_heldout=True` (benchmark runs); a test fails if `poker/` or `training/` mention the benchmark.
 - E1-A is frozen: a test fingerprints a short E1-A match from the M1 gate commit.
 - Promotion: lower 95% bound of the paired generalisation difference against the champion above zero, and not significantly worse on any held-out table (`tournaments/hall_of_fame.py`).

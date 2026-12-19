@@ -27,8 +27,28 @@ def git_sha() -> str:
         return "unknown"
 
 
+def git_dirty() -> bool:
+    try:
+        out = subprocess.run(["git", "status", "--porcelain", "--", *CODE_DIRS], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout
+        return bool(out.strip())
+    except Exception:
+        return True
+
+
+def packages() -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+    out = {}
+    for p in ("pokerkit", "phevaluator", "numpy", "open_spiel"):
+        try:
+            out[p] = version(p)
+        except PackageNotFoundError:
+            out[p] = None
+    return out
+
+
 def build(config: dict, fingerprints: dict) -> dict:
     req = (ROOT / "requirements.txt").read_bytes()
-    return {"git_sha": git_sha(), "code_hash": code_hash(),
+    return {"git_sha": git_sha(), "git_dirty": git_dirty(), "packages": packages(), "code_hash": code_hash(),
             "requirements_hash": hashlib.sha256(req).hexdigest()[:16], "python": platform.python_version(),
             "config": config, "agent_fingerprints": fingerprints}

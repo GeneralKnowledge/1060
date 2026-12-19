@@ -36,6 +36,10 @@ def make(name: str, seed: int, allow_heldout: bool = False):
     if base == "neural":
         from poker.agents.neural import NeuralAgent, load
         return NeuralAgent(seed, load(args), greedy=True)
+    if base == "sharingan":  # "sharingan:<local port>[,search]" -> frozen external blueprint (local server)
+        from poker.agents.sharingan import SharinganAgent
+        port, _, opt = args.partition(",")
+        return SharinganAgent(seed, f"http://127.0.0.1:{port}", search=(opt == "search"))
     if base == "style":
         return GenomeAgent(seed, STARTING_STYLES[args])
     if base == "genome":

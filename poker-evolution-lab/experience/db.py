@@ -1,6 +1,8 @@
 """ExperienceDB: SQLite index + npz shards. Guards provenance and the evaluation seed ranges.
 
-Seed ranges: dev 1-449, confirm 450-499 (reserved for PC2 confirmation), heldout 500-999, train >= 1000.
+Seed ranges (experience/seeds.py): dev 1-449, confirm 450-499, heldout 500-999, legacy 1000-2999 (used
+for tuning and ad-hoc evaluation before M3: refused for new runs), monitor 3000-9999 (in-training
+progress evaluation only), train >= 10000.
 """
 from __future__ import annotations
 
@@ -14,9 +16,9 @@ import numpy as np
 
 from . import shards
 from .provenance import fingerprint as probe_fingerprint
-from .provenance import provenance_of
+from .provenance import artifact_hash, provenance_of
 
-SEED_RANGES = {"dev": (1, 449), "confirm": (450, 499), "heldout": (500, 999), "train": (1000, 2**31 - 1)}
+from .seeds import SEED_RANGES, purpose_of_seed  # noqa: E402,F401
 SCHEMA = os.path.join(os.path.dirname(__file__), "schema.sql")
 
 
@@ -24,11 +26,6 @@ class GuardError(Exception):
     """A request that would leak evaluation data into training or mix teachers silently."""
 
 
-def purpose_of_seed(seed: int) -> str:
-    for p, (lo, hi) in SEED_RANGES.items():
-        if lo <= seed <= hi:
-            return p
-    raise ValueError(f"seed {seed} is outside every range")
 
 
 class ExperienceDB:
@@ -42,20 +39,27 @@ class ExperienceDB:
 
     # ---- registration -------------------------------------------------------------------------
     def register_agent(self, spec: str, provenance: str | None = None, fingerprint: str | None = None) -> str:
-        row = self.con.execute("SELECT fingerprint, provenance FROM agents WHERE spec=?", (spec,)).fetchone()
-        if row and provenance is None:
+        """Identity = spec + artifact hash (checkpoint file / served blueprint) + behaviour probe, so a
+        retrained checkpoint at the same path is a different teacher. Returns the agent key."""
+        art = artifact_hash(spec)
+        row = self.con.execute("SELECT agent_key, provenance FROM agents WHERE spec=? AND artifact=?",
+                               (spec, art)).fetchone()
+        if row:
+            if provenance is not None and row[1] != provenance:
+                raise GuardError(f"{spec} already registered as {row[1]}, not {provenance}")
             return row[0]
         prov = provenance or provenance_of(spec)
-        if row:
-            if row[1] != prov:
-                raise GuardError(f"{spec} already registered as {row[1]}, not {prov}")
-            return row[0]
         fp = fingerprint or probe_fingerprint(spec)
-        self.con.execute("INSERT INTO agents VALUES (?,?,?)", (spec, fp, prov))
+        key = f"{spec}@{art}#{fp}"
+        self.con.execute("INSERT INTO agents (agent_key, spec, artifact, fingerprint, provenance) VALUES (?,?,?,?,?)",
+                         (key, spec, art, fp, prov))
         self.con.commit()
-        return fp
+        return key
 
     def add_run(self, purpose: str, manifest: dict) -> int:
+        missing = {"code_hash", "git_sha", "git_dirty", "packages"} - set(manifest)
+        if missing:
+            raise GuardError(f"manifest lacks {sorted(missing)}: build it with sim.manifest.build")
         cur = self.con.execute("INSERT INTO runs (created, purpose, manifest_json) VALUES (?,?,?)",
                                (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), purpose,
                                 json.dumps(manifest, sort_keys=True)))
@@ -64,6 +68,8 @@ class ExperienceDB:
 
     def add_job(self, run_id: int, job) -> int:
         purpose = self.con.execute("SELECT purpose FROM runs WHERE run_id=?", (run_id,)).fetchone()[0]
+        if purpose_of_seed(job.seed) == "legacy":
+            raise GuardError(f"seed {job.seed} is in the legacy range 1000-2999 (used before M3); refused")
         if purpose_of_seed(job.seed) != purpose:
             raise GuardError(f"seed {job.seed} belongs to {purpose_of_seed(job.seed)}, run is {purpose}")
         has_heldout = any(s.startswith("heldout:") for s in job.lineup)
@@ -71,9 +77,8 @@ class ExperienceDB:
             raise GuardError("held-out opponents only in heldout/confirm runs")
         if any(job.lineup[i].startswith("heldout:") for i in job.record):
             raise GuardError("held-out agents' decisions are never recorded")
-        for i in job.record:
-            self.register_agent(job.lineup[i])
-        rec = json.dumps({"record": job.record, "teacher_k": job.teacher_k, "cfg": asdict(job.cfg),
+        keys = {i: self.register_agent(job.lineup[i]) for i in job.record}
+        rec = json.dumps({"record": job.record, "agent_keys": {str(i): k for i, k in keys.items()}, "teacher_k": job.teacher_k, "cfg": asdict(job.cfg),
                           "allow_heldout": job.allow_heldout})
         cur = self.con.execute(
             "INSERT OR IGNORE INTO jobs (run_id, lineup_json, record_json, seed, deck_start, deck_stop) "
@@ -95,6 +100,10 @@ class ExperienceDB:
         return Job(json.loads(lineup), seed, a, b, r["record"], r["teacher_k"], r["allow_heldout"],
                    TableConfig(**r["cfg"]))
 
+    def job_agent_keys(self, job_id: int) -> dict:
+        r = json.loads(self.con.execute("SELECT record_json FROM jobs WHERE job_id=?", (job_id,)).fetchone()[0])
+        return {int(i): k for i, k in r["agent_keys"].items()}
+
     # ---- results ------------------------------------------------------------------------------
     def store(self, job_id: int, result: dict) -> None:
         """Write a finished job atomically (hands, shards, status). Idempotent for an equal result."""
@@ -103,7 +112,7 @@ class ExperienceDB:
             if row[1] != result["result_hash"]:
                 raise GuardError(f"job {job_id} replay differs: {row[1]} vs {result['result_hash']}")
             return
-        job = self.job(job_id)
+        keys = self.job_agent_keys(job_id)
         paths = []
         with self.con:
             self.con.execute("DELETE FROM hands WHERE job_id=?", (job_id,))
@@ -119,35 +128,46 @@ class ExperienceDB:
                 sha = shards.write(os.path.join(self.dir, path), cols)
                 paths.append(path)
                 kind = "action_distribution" if "teacher_probs" in cols else "sampled_action"
-                self.con.execute("INSERT INTO shards (job_id, lineup_index, agent_spec, target_kind, path, "
+                self.con.execute("INSERT INTO shards (job_id, lineup_index, agent_key, target_kind, path, "
                                  "n_rows, sha256) VALUES (?,?,?,?,?,?,?)",
-                                 (job_id, i, job.lineup[i], kind, path, len(cols["action"]), sha))
+                                 (job_id, i, keys[i], kind, path, len(cols["action"]), sha))
             self.con.execute("UPDATE jobs SET status='done', result_hash=?, lease_until=NULL WHERE job_id=?",
                              (result["result_hash"], job_id))
 
     # ---- loading for training -----------------------------------------------------------------
+    REPLAY_COLUMNS = ("seed", "deck", "rotation")  # with deck_for they rebuild every player's hole cards
+
     def load(self, teacher: str, target_kind: str = "action_distribution", purposes=("train",),
-             allow_mix: list[str] | None = None, confirmation: bool = False) -> dict:
-        """Decisions of one teacher (or an explicit allow_mix list), training purposes only by default."""
-        specs = [teacher] + list(allow_mix or [])
-        if any(p in ("heldout", "confirm") for p in purposes) and not confirmation:
-            raise GuardError("held-out/confirmation data is only readable by the confirmation path")
-        q = ("SELECT s.path, s.sha256, s.agent_spec, a.fingerprint, a.provenance, r.purpose FROM shards s "
+             allow_mix: list[str] | None = None, evaluation_only: bool = False,
+             replay_ids: bool = False) -> dict:
+        """Decisions of one teacher identity (current artifact of `teacher`), from training runs only.
+        Other purposes need evaluation_only=True and come back marked not_for_training. Seed/deck/rotation
+        columns are dropped unless replay_ids=True, because they would reveal opponents' hole cards."""
+        if any(p != "train" for p in purposes) and not evaluation_only:
+            raise GuardError(f"purposes {purposes}: only 'train' data is loadable for training")
+        keys = {self.register_agent(s) if self._known(s) else None for s in [teacher] + list(allow_mix or [])}
+        keys.discard(None)
+        q = ("SELECT s.path, s.sha256, s.agent_key, a.provenance, r.purpose, s.job_id FROM shards s "
              "JOIN jobs j ON j.job_id=s.job_id JOIN runs r ON r.run_id=j.run_id "
-             "JOIN agents a ON a.spec=s.agent_spec WHERE s.target_kind=? ORDER BY s.shard_id")
-        rows = [r for r in self.con.execute(q, (target_kind,)) if r[2] in specs and r[5] in purposes]
-        provs = {(r[2], r[3], r[4]) for r in rows}
-        if len({p[2] for p in provs}) > 1 and not allow_mix:
-            raise GuardError(f"mixed provenance {sorted(provs)}")
-        if len({p[1] for p in provs if p[0] == teacher}) > 1:
-            raise GuardError(f"teacher {teacher} has more than one fingerprint")
+             "JOIN agents a ON a.agent_key=s.agent_key WHERE s.target_kind=? ORDER BY s.shard_id")
+        rows = [r for r in self.con.execute(q, (target_kind,)) if r[2] in keys and r[4] in purposes]
+        provs = sorted({(r[2], r[3]) for r in rows})
+        if len({p[1] for p in provs}) > 1 and not allow_mix:
+            raise GuardError(f"mixed provenance {provs}")
         parts = [shards.read(os.path.join(self.dir, r[0]), r[1]) for r in rows]
         if not parts:
             return {}
-        out = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+        out = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]
+               if replay_ids or k not in self.REPLAY_COLUMNS}
         out["row_source"] = np.concatenate([np.full(len(p["action"]), r[2]) for p, r in zip(parts, rows)])
-        out["provenance"] = sorted(provs)
+        out["row_job"] = np.concatenate([np.full(len(p["action"]), r[5]) for p, r in zip(parts, rows)])
+        out["provenance"] = provs
+        if evaluation_only:
+            out["not_for_training"] = True
         return out
+
+    def _known(self, spec: str) -> bool:
+        return self.con.execute("SELECT 1 FROM agents WHERE spec=?", (spec,)).fetchone() is not None
 
     def stats(self) -> dict:
         c = self.con
@@ -160,7 +180,7 @@ class ExperienceDB:
         """Hash of all job results in a canonical order: independent of worker count and timing."""
         import hashlib
         h = hashlib.sha256()
-        for row in self.con.execute("SELECT lineup_json, seed, deck_start, result_hash FROM jobs "
-                                    "ORDER BY lineup_json, seed, deck_start"):
+        for row in self.con.execute("SELECT lineup_json, record_json, seed, deck_start, result_hash FROM jobs "
+                                    "ORDER BY lineup_json, record_json, seed, deck_start"):
             h.update(json.dumps(row).encode())
         return h.hexdigest()[:24]

@@ -97,7 +97,8 @@ def ppo_update(net, opt, data, device, epochs=4, mb=2048, clip=0.2, vcoef=0.5, e
 
 
 def dev_eval(pool, path, decks, seed, workers):
-    """Paired against E1-A at the E1 development table (dev seeds only). Uses the actor pool,
+    """Paired against E1-A at the E1 development table, on monitor-range seeds (progress only, never a
+    gate or a selection rule). Uses the actor pool,
     which was forked before CUDA started."""
     from poker.evaluation.metrics import mean_ci
     from tournaments.runner import TableConfig, _work
@@ -182,7 +183,7 @@ def main():
             history = (history + [ck])[-12:]
             torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "it": it, "hands": hands_total,
                         "history": history}, state_path)
-            row["eval"] = dev_eval(pool, ck, a.eval_decks, 2000 + it, a.workers)
+            row["eval"] = dev_eval(pool, ck, a.eval_decks, 3000 + it, a.workers)  # monitor range (experience/seeds.py)
         print(json.dumps(row), flush=True)
         log.write(json.dumps(row) + "\n")
         log.flush()

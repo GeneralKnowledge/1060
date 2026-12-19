@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from experience import shards
 from poker.agents.neural import legal_mask
 from poker.agents.teacher import bucket, distribution
 from poker.environment.game import play_hand
@@ -59,7 +60,7 @@ class _Tap:
         seed, deck, rot, n = self.ctx
         probs = None
         if self.teacher_k:
-            probs = distribution(self.inner, obs, self.teacher_k, (seed * 100_003 + deck) * 64 + rot * 8 + n)
+            probs = distribution(self.inner, obs, self.teacher_k, ((seed * 1_000_003 + deck) * 8 + rot) * 4096 + n)
         object.__setattr__(self, "ctx", (seed, deck, rot, n + 1))
         a = self.inner.act(obs)
         b, frac = bucket(obs, a)
@@ -77,8 +78,10 @@ class _Tap:
 
 
 def _digest(rec) -> str:
+    """Everything that defines the hand: hole cards, board, every action, payoffs and all-in equities."""
     h = [(e.street, e.seat, e.kind, e.amount) for e in rec.history]
-    return hashlib.sha256(json.dumps([h, rec.payoffs, rec.board]).encode()).hexdigest()[:20]
+    return hashlib.sha256(json.dumps([rec.hole, rec.board, h, rec.payoffs, rec.allin_equity, rec.allin_pot,
+                                      rec.allin_invested]).encode()).hexdigest()[:20]
 
 
 def run(job: Job) -> dict:
@@ -118,7 +121,7 @@ def run(job: Job) -> dict:
                     row["outcome_bb"] = by_idx_adj[i] / cfg.bb
                 rows[i].extend(t.pending)
                 t.pending.clear()
-    decisions = {i: _columns(rs, job.teacher_k) for i, rs in rows.items()}
+    decisions = {i: shards.canonical(_columns(rs, job.teacher_k)) for i, rs in rows.items()}
     h = hashlib.sha256(json.dumps([(x["deck"], x["rotation"], x["digest"]) for x in hands]).encode())
     for i in sorted(decisions):
         for key in sorted(decisions[i]):

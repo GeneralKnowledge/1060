@@ -41,8 +41,13 @@ def drain(db_path: str, run_id: int | None = None, workers: int = 4, max_jobs: i
                     failed += 1
                     print(f"job {job_id} failed:\n{err}")
                 else:
-                    db.store(job_id, res)
-                    done += 1
+                    try:
+                        db.store(job_id, res)
+                        done += 1
+                    except Exception:
+                        q.fail(db, job_id)
+                        failed += 1
+                        print(f"job {job_id} store failed:\n{traceback.format_exc()}")
                 if progress:
                     print(f"{done} done, {failed} failed, {time.time() - t0:.0f}s", flush=True)
     return {"done": done, "failed": failed, "seconds": round(time.time() - t0, 1), **db.stats()}

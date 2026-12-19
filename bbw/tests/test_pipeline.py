@@ -236,3 +236,15 @@ def test_reader_citing_sentence_text_is_matched_to_ids(env, monkeypatch):
             c["sentences"] = [f"[{r}] placeholder" for r in c["sentences"]]
     out, st, *_ = run_story(S1, A1, monkeypatch, tweak2)
     assert sum(c["grounded"] for c in st["claims"]) >= 3
+
+
+def test_named_rerun_is_a_fresh_analysis(env, monkeypatch):
+    from bbw import newsroom
+    out, st, conn, sid, E, script = run_story(S1, A1, monkeypatch)
+    from bbw.util import RUNS
+    calls_before = sum(1 for _ in open(RUNS / "usage.jsonl"))
+    out2 = newsroom.analyse(conn, ids=[sid])
+    assert out2[0][1].endswith("r2")
+    reason = conn.execute("SELECT reason FROM publications WHERE story=? AND rev=2", (sid,)).fetchone()[0]
+    assert reason == "re-analysed after a change to BBW's own checks"
+    assert sum(1 for _ in open(RUNS / "usage.jsonl")) > calls_before   # asked again, not the old state re-gated

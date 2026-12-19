@@ -71,9 +71,11 @@ def build(checkpoint=True):
     return g.compile(checkpointer=saver)
 
 
-def run_story(graph, story_id, bbc_version):
-    """Run or resume one analysis. Raises llm.Pending if a model answer is awaited."""
-    cfg = {"configurable": {"thread_id": f"{story_id}-v{bbc_version}"}}
+def run_story(graph, story_id, bbc_version, rerun=None):
+    """Run or resume one analysis. Raises llm.Pending if a model answer is awaited.
+    rerun=n starts a fresh analysis of the same version (thread "<id>-v<ver>-rerun<n>"), so a
+    finished earlier run is not simply returned again; pausing and resuming it works the same way."""
+    cfg = {"configurable": {"thread_id": f"{story_id}-v{bbc_version}" + (f"-rerun{rerun}" if rerun else "")}}
     snap = graph.get_state(cfg)
     if snap.values and not snap.next:
         return snap.values                     # already finished

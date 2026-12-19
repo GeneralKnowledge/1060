@@ -45,7 +45,7 @@ def main():
         for g, n in gates_hit.most_common():
             print(f"  rejected x{n}: {clip(g, 30)}")
         if st.get("withheld_reasons"):
-            print("  withheld because:", "; ".join(st["withheld_reasons"]))
+            print("  withheld because:" if st.get("status") == "withheld" else "  desk notes:", "; ".join(st["withheld_reasons"]))
         for l in st.get("log", []):
             print(f"  log {l['t']} {l['agent']}: {l['msg']}")
     for r in conn.execute("SELECT id, state, note FROM stories WHERE state IN ('needs_text','failed','retry','paused')"):

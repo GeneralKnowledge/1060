@@ -97,7 +97,11 @@ def analyse(conn, graph=None, limit=5, ids=None):
     for r in rows:
         sid, v = r["id"], r["bbc_version"]
         try:
-            st = run_story(graph, sid, v)
+            rerun = None
+            if ids:   # a named story: a fresh run, numbered after the revisions already published
+                rerun = (conn.execute("SELECT MAX(rev) FROM publications WHERE story=?", (sid,)).fetchone()[0] or 0) + 1
+                rerun = rerun if rerun > 1 else None
+            st = run_story(graph, sid, v, rerun=rerun)
         except Pending as p:
             conn.execute("UPDATE stories SET state='paused', note=? WHERE id=?", (f"awaiting model answer {p}", sid))
             summary.append((sid, "paused"))

@@ -232,33 +232,30 @@ def main():
                     except OSError:
                         time.sleep(0.2)
                 w, h = size_of(ph)
+                # every phase opens the studio through stream_hls.py's own tab ("none" = just show it): the browser's
+                # start-up tab never rendered on the laptop, which made the first studio-cost runs measure nothing
+                enc = ph.split("-")[1] if ph.startswith("hls") else "none"
+                hdir = os.path.join(tmp, f"hls-{i}")
+                br = subprocess.Popen([sys.executable, os.path.join(HERE, "tools", "stream_hls.py"), "--url", url + "/",
+                                       "--out", hdir, "--size", f"{w}x{h}", "--encoder", enc, "--browser", browser,
+                                       "--browser-log", os.path.join(a.out, f"browser-{i}.log"),
+                                       "--ffmpeg-log", os.path.join(a.out, f"hls-{i}-ffmpeg.log")],
+                                      stdout=open(os.path.join(a.out, f"hls-{i}.log"), "w"), stderr=subprocess.STDOUT,
+                                      start_new_session=True)
                 if ph.startswith("hls"):
-                    hdir = os.path.join(tmp, f"hls-{i}")
-                    br = subprocess.Popen([sys.executable, os.path.join(HERE, "tools", "stream_hls.py"), "--url", url + "/",
-                                           "--out", hdir, "--size", f"{w}x{h}", "--encoder", ph.split("-")[1],
-                                           "--browser", browser, "--browser-log", os.path.join(a.out, f"hls-{i}-browser.log"),
-                                           "--ffmpeg-log", os.path.join(a.out, f"hls-{i}-ffmpeg.log")],
-                                          stdout=open(os.path.join(a.out, f"hls-{i}.log"), "w"), stderr=subprocess.STDOUT,
-                                          start_new_session=True)
                     hls_out[i] = hdir
-                else:
-                    br = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-zygote", "--disable-dev-shm-usage", f"--window-size={w},{h}", "--hide-scrollbars",
-                                           "--mute-audio", "--no-first-run", "--disable-background-networking",
-                                           "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
-                                           "--autoplay-policy=no-user-gesture-required",
-                                           "--no-sandbox", url + "/"],   # our own local page only; Ubuntu 24.04
-                                          stdout=subprocess.DEVNULL,                # blocks the userns sandbox
-                                          stderr=open(os.path.join(a.out, f"browser-{i}.log"), "w"),
-                                          start_new_session=True)
                 sam.browser, sam.server = br.pid, proc.pid
             time.sleep(a.settle_s)
             if br and br.poll() is not None:
-                log = os.path.join(a.out, f"browser-{i}.log" if not ph.startswith("hls") else f"hls-{i}.log")
+                log = os.path.join(a.out, f"hls-{i}.log")
                 tail = open(log).read().strip().splitlines()[-3:] if os.path.exists(log) else []
                 print(f"RESULT: FAIL (the {'streamer' if ph.startswith('hls') else 'browser'} exited in phase {ph}, "
                       f"code {br.returncode}): {' | '.join(tail)[:400]}", flush=True)
                 broken = True
                 break
+            t_wait = time.time() + 40         # a cold browser start can take a while: give the page time to open
+            while br and not viewers(url) and time.time() < t_wait and br.poll() is None:
+                time.sleep(1)
             if br and not viewers(url):
                 print(f"RESULT: FAIL (the studio page is not open in the browser in phase {ph}: no live viewer on "
                       f"/api/stream, so nothing is rendering)", flush=True)

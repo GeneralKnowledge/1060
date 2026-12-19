@@ -122,7 +122,9 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="HLS folder (stream.m3u8 + segments)")
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--fps", type=int, default=30)
-    ap.add_argument("--encoder", choices=tuple(ENC), default="nvenc")
+    ap.add_argument("--encoder", choices=(*ENC, "none"), default="nvenc",
+                    help="none = only show the studio in our own tab (no frames, no FFmpeg): the plain viewer for "
+                         "measurements; the browser's start-up tab doesn't render on the laptop")
     ap.add_argument("--bitrate", default="3000k")
     ap.add_argument("--browser")
     ap.add_argument("--ffmpeg-log", help="where FFmpeg's messages go (default: OUT/ffmpeg.log)")
@@ -131,7 +133,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     w, h = (int(x) for x in a.size.split("x"))
     browser, ffmpeg = find_browser(a.browser), shutil.which("ffmpeg")
-    if not browser or not ffmpeg:
+    if not browser or (not ffmpeg and a.encoder != "none"):
         print(f"FAIL: needs a Chromium ({browser}) and ffmpeg ({ffmpeg})")
         return 2
     os.makedirs(a.out, exist_ok=True)
@@ -170,9 +172,16 @@ def main(argv=None):
         loaded = threading.Event()
         cdp.handlers["Page.loadEventFired"] = lambda m: loaded.set()
         cdp.send("Page.navigate", {"url": a.url}, session=sess, wait=False)
-        if not loaded.wait(30):
+        if a.encoder != "none" and not loaded.wait(30):
             print("note: no load event after 30 s, asking for frames anyway", flush=True)
         time.sleep(0.5)
+        if a.encoder == "none":
+            print(f"viewing {a.url} at {w}x{h} (no capture, no encoding)", flush=True)
+            signal.signal(signal.SIGTERM, lambda *_: stop.set())
+            end = time.time() + a.seconds if a.seconds else None
+            while not stop.is_set() and cdp.proc.poll() is None and (end is None or time.time() < end):
+                time.sleep(0.5)
+            return 0 if cdp.proc.poll() is None else 5
         for attempt in range(3):
             try:
                 cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 85, "maxWidth": w, "maxHeight": h,

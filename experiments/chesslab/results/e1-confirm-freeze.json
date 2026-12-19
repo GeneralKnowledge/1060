@@ -509,5 +509,16 @@
    },
    "training_data_sha256": "e04b5c90ff67aa5ea235891954071de3b91bee3f0dcf49890d9c63fe053fd1c5"
   }
- ]
+ ],
+ "protocol": {
+  "confirmation": "Each finalist that reaches confirmation plays 2 x 200 game pairs vs the original small net on seeds 100001 and 100002; results reported per seed and pooled (pentanomial, 95% CI).",
+  "primary_per_budget": "Declared before confirmation: in each budget the primary candidate is the evo-sensitivity finalist (the hypothesis under test). Hand layout and reference (Q4/Q5) are predeclared secondary comparisons; evo-activity is the baseline.",
+  "acceptance": "Primary hypothesis per budget: the evo-sensitivity finalist is stronger than the evo-activity finalist. Confirmed if the pooled confirmation Elo difference exceeds 1.96 x sqrt(se_a^2 + se_b^2) and the difference has the same sign on seed 100001 and on seed 100002. Every finalist's Elo vs the original is reported with its 95% interval, per seed and pooled; no other comparison is called confirmed.",
+  "final_selection": "If a single best candidate is picked from confirmation results, it is re-measured on untouched seeds 200001 and 200002 and that number is the one reported as final.",
+  "final_seeds": [
+   200001,
+   200002
+  ],
+  "declared_at": "2026-12-19T18:20Z, before any confirmation game"
+ }
 }

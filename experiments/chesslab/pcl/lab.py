@@ -57,6 +57,7 @@ class Lab:
         self.lock = threading.Lock()
         self.stages = {s["name"]: i for i, s in enumerate(pipeline.STAGES)}
         self.reserved = {sd for s in pipeline.STAGES if s.get("heldout") for sd in s.get("seeds", [])}
+        self.reserved |= set(getattr(pipeline, "FINAL_SEEDS", []))
         self.root = os.path.dirname(os.path.abspath(path))
 
     # --- datasets -------------------------------------------------------------------

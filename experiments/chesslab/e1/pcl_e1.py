@@ -37,6 +37,9 @@ CLW = os.environ.get("PCL_CLW", "/tmp/clw")
 
 BUDGETS = [750_000, 1_000_000, 1_250_000, 1_500_000]
 CONFIRM_SEEDS = [100001, 100002]
+# Untouched until a winner is picked from the confirmation results: that winner (and only it)
+# is then re-measured on these seeds, so the reported final number carries no selection bias.
+FINAL_SEEDS = [200001, 200002]
 
 STAGES = [
     {"name": "static", "kind": "static", "metric": "mae", "keep": 6, "per_population": True, "need": {"cpu": 1}},
@@ -71,8 +74,9 @@ HANDLERS = {k: _sub for k in NEEDS}
 def pool(lab, st, c, parts):
     from e1.site import combine
     m = combine(parts)
+    per = {str(p.get("seed")): {"elo": p["elo"], "elo_err": p["elo_err"], "games": p["games"]} for p in parts}
     return {"elo": m["elo_b_vs_a"], "elo_err": m["elo_err"], "games": m["games"], "ptnml": m["ptnml"],
-            "seeds": [p.get("seed") for p in parts]}
+            "seeds": [p.get("seed") for p in parts], "per_seed": per}
 
 
 # ---------------------------------------------------------------- job side (own process)

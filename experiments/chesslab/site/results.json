@@ -1727,5 +1727,115 @@
 "nelo_b_vs_a": -772.21
 },
 "time": "2026-12-19T12:15:33Z"
+},
+{
+"net": "big",
+"variant": "Kb",
+"spec": {
+"ft.psq": [
+"binary",
+0,
+64
+],
+"ft.threat": [
+"binary",
+0,
+64
+]
+},
+"sf_name": "nn-f1c87fc0ccb7.nnue",
+"sf_file_bytes": 107974359,
+"packed_bytes": 19804570,
+"packed_xz_bytes": 14751692,
+"tensors": {
+"ft.threat": {
+"scheme": "binary",
+"group": 64,
+"weights": 81772544,
+"rel_rmse": 0.7421326705014872,
+"zero_frac": 0.0,
+"entropy_bits": 0.979493251167691
+},
+"ft.psq": {
+"scheme": "binary",
+"group": 64,
+"weights": 23068672,
+"rel_rmse": 0.5170523780055304,
+"zero_frac": 0.0,
+"entropy_bits": 0.9979700425089004
+}
+},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 410.4699644097222,
+"rmse": 557.1128825407312,
+"mae_rel": 0.746308198146049,
+"pearson": 0.8313744673944454,
+"spearman": 0.6863926405892098,
+"sign_agree": 0.7685268720195901
+},
+"opening": {
+"n": 3000,
+"mae": 496.86935416666665,
+"rmse": 622.8602760275901,
+"mae_rel": 2.236258390591321,
+"pearson": 0.4595954747386216,
+"spearman": 0.4543314589257176,
+"sign_agree": 0.7021800281293952
+},
+"middlegame": {
+"n": 3000,
+"mae": 407.4990390625,
+"rmse": 518.8749072093606,
+"mae_rel": 0.9164444019226566,
+"pearson": 0.6710497244690966,
+"spearman": 0.6113416123712903,
+"sign_agree": 0.7188498402555911
+},
+"endgame": {
+"n": 3000,
+"mae": 327.0415,
+"rmse": 523.3910573307874,
+"mae_rel": 0.33264260284853553,
+"pearson": 0.9378486041668622,
+"spearman": 0.892702353855817,
+"sign_agree": 0.9251668255481411
+}
+},
+"bench": {
+"nps": 720994,
+"bench_nodes": 3178864,
+"peak_rss_mb": 2307.6
+},
+"match": {
+"elo": Infinity,
+"elo_err": NaN,
+"nelo": Infinity,
+"nelo_err": NaN,
+"games": 200,
+"wins": 200,
+"losses": 0,
+"draws": 0,
+"points": 200.0,
+"ptnml": [
+0,
+0,
+0,
+0,
+100
+],
+"a": "K0",
+"b": "Kb",
+"net": "big",
+"nodes": 20000,
+"pairs": 100,
+"seed": 1,
+"seconds": 294.9,
+"sprt": null,
+"elo_b_vs_a": -Infinity,
+"nelo_b_vs_a": -Infinity
+},
+"time": "2026-12-19T12:20:55Z"
 }
 ]

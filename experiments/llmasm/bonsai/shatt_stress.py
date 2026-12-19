@@ -52,7 +52,8 @@ log, pct = pp.log, pp.pct
 
 def engine(a, n, ctx, extra_env=None):
     env = {"BONSAI_AGENT_PAGED": "1", "BONSAI_AGENT_CKPT": "0", "BONSAI_PREFIX_SLOTS": "6", "BONSAI_AGENT_FUSE": "0",
-           "BONSAI_AGENT_SHATT": os.environ.get("BONSAI_AGENT_SHATT", "0")}
+           "BONSAI_AGENT_SHATT": os.environ.get("BONSAI_AGENT_SHATT", "0"),
+           "BONSAI_AGENT_SHATT_VW": os.environ.get("BONSAI_AGENT_SHATT_VW", "1")}
     env.update(extra_env or {})
     R = pp.Run(a, n, ctx, env)
     for ln in R.e.lines:
@@ -352,6 +353,8 @@ def main():
         or any(r.get("all_plans_dropped") is False for r in rows) or any(r.get("cow_ok") is False for r in rows) or any(r.get("release_ok") is False for r in rows) \
         or any(r.get("other_state_vs_solo") is False for r in rows)
     log("\nRESULT: " + ("PARTIAL (see above)" if bad else "DONE"))
+    if bad:
+        sys.exit(3)   # a failed check fails the run (val3: FAILS=0 did not by itself prove cow_ok / release_ok)
 
 
 if __name__ == "__main__":

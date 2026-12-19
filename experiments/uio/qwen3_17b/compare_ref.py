@@ -7,7 +7,8 @@ Prints exact / near-tie (reference top-2 gap < 0.1 at the first split) / genuine
 import json
 import sys
 
-R = json.load(open(sys.argv[1]))["runs"][int(sys.argv[2])]
+RUNS = json.load(open(sys.argv[1]))["runs"]
+R = RUNS[sys.argv[2]] if isinstance(RUNS, dict) else RUNS[int(sys.argv[2])]   # ref_long_fp32.json: keyed "512" / "2000"
 ours = [int(x) for x in sys.argv[3].split(",") if x]
 ref = R["ids"]
 n = min(len(ours), len(ref))

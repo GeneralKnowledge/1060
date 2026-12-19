@@ -26,6 +26,13 @@ def cmd_train(a):
     import contextlib
 
     cfg = load_config(a.config)
+    t = cfg["training"]
+    if a.pause_c is not None:
+        t["thermal"]["pause_c"] = a.pause_c
+    if a.resume_c is not None:
+        t["thermal"]["resume_c"] = a.resume_c
+    if a.max_minutes is not None:
+        t["budget"]["max_minutes"] = a.max_minutes
     # Progress lines (ours and neat-python's) go to stderr so --json stays clean.
     with contextlib.redirect_stdout(sys.stderr):
         summary = train(cfg, a.runs_dir, generations=a.generations, resume=a.resume, workers=a.workers, quiet=a.quiet)
@@ -38,7 +45,11 @@ def _agents(a, cfg):
     if a.agent:
         return [NeatAgent.load(a.agent)]
     gen, config, genomes = genomes_from_checkpoint(a.checkpoint)
-    if not a.all:
+    if getattr(a, "genome_key", None) is not None:
+        genomes = [g for g in genomes if g.key == a.genome_key]
+        if not genomes:
+            raise SystemExit(f"genome {a.genome_key} not in {a.checkpoint}")
+    elif not a.all:
         evaluated = [g for g in genomes if g.fitness is not None]
         genomes = [max(evaluated, key=lambda g: g.fitness)] if evaluated else genomes[:1]
     return [NeatAgent(g, config, cfg["network"]) for g in genomes]
@@ -253,6 +264,9 @@ def main(argv=None):
     t.add_argument("--resume", help="neat-python checkpoint to continue from")
     t.add_argument("--runs-dir", default=str(LAB_ROOT / "runs"))
     t.add_argument("--quiet", action="store_true")
+    t.add_argument("--pause-c", type=float, help="CPU °C at which to pause between generations")
+    t.add_argument("--resume-c", type=float, help="CPU °C to cool down to before resuming")
+    t.add_argument("--max-minutes", type=float, help="wall-clock budget for this run")
     t.set_defaults(func=cmd_train)
 
     for name, fn, help_ in (("evaluate", cmd_evaluate, "run the evaluation suite"),
@@ -263,6 +277,7 @@ def main(argv=None):
         src.add_argument("--agent", help="saved agent (.pkl.gz)")
         src.add_argument("--checkpoint", help="neat-python checkpoint (best evaluated genome)")
         e.add_argument("--all", action="store_true", help="every genome in the checkpoint")
+        e.add_argument("--genome-key", type=int, help="one genome of the checkpoint")
         e.add_argument("--fitness", help="override the scoring rule (e.g. legacy)")
         e.add_argument("--noop-max", type=int)
         e.add_argument("--out")

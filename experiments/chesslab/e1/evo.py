@@ -65,6 +65,12 @@ class Problem:
     def build(self, g):
         tiers = cuts_to_tiers(g)
         tier = mixed.assign_tiers(self.imps[g.get("imp", "activity")], tiers)
+        if g.get("floor") and "peak" in self.imps:
+            # hand rule: rows with the highest peak sensitivity (rare but decisive) never fall
+            # below tier floor["tier"], whatever their activity or summed impact
+            pk = self.imps["peak"]
+            hot = pk >= np.quantile(pk, g["floor"]["peak_q"])
+            tier = np.where(hot, np.minimum(tier, g["floor"]["tier"]), tier).astype(tier.dtype)
         deq, parts = mixed.quantize_rows(self.base.t["ft.psq"], tier, tiers, group=g["group"])
         net = self.base.copy()
         net.t["ft.psq"] = np.clip(np.round(deq), -32768, 32767).astype(np.int16)

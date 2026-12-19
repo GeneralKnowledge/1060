@@ -23,6 +23,12 @@ exec > >(tee "$out/log.txt") 2>&1
 "$venv/bin/pip" install -q -e '.[retro,test]' || exit 1
 export PATH="$venv/bin:$PATH"
 ./legacy/fetch_legacy.sh > /dev/null || exit 1
+nt=/sys/devices/system/cpu/intel_pstate/no_turbo
+turbo="unknown"; [ -r $nt ] && { [ "$(cat $nt)" = 1 ] && turbo=off || turbo=ON; }
+echo "CPU turbo: $turbo"
+if [ "$turbo" = ON ] && [ -z "${ALLOW_TURBO:-}" ]; then
+  echo "Turbo is on: turn it off first (echo 1 | sudo tee $nt) or set ALLOW_TURBO=1"; exit 3
+fi
 echo "M2 run $out  gens=$GENS workers=$WORKERS cap=${CAP}min tracks=[$TRACKS] baseline=$BASELINE  cpu=$(python -c 'from mel.evolution.budget import read_cpu_temp as r;print(r())')C"
 
 # 1. Obstacle study on the M1 runs (replays only, a few minutes).

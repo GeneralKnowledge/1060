@@ -94,3 +94,35 @@ def test_wikidata_links_cover_the_catalogue():
     if not links:
         pytest.skip("wikidata_links.json not generated")
     assert sum(1 for e in EVENTS if links.get(e.id, {}).get("qid")) >= 0.9 * len(EVENTS)
+
+
+def test_linked_people_were_alive_at_their_events():
+    from atlas.bridge import load_entities
+    ents = load_entities()
+    if not ents:
+        pytest.skip("entities.json not generated")
+    linked = sum(1 for v in ents.values() if v.get("qid"))
+    assert linked >= 0.9 * len(ents)
+    for e in EVENTS:
+        for p in e.participants:
+            en = ents.get(p, {})
+            if en.get("born") is not None:
+                assert en["born"] <= e.end.year, (p, e.id)
+            if en.get("died") is not None:
+                assert e.start.year <= en["died"] + 1, (p, e.id)
+
+
+def test_killing_a_person_releases_only_their_later_events():
+    from atlas.bridge import load_entities
+    ents = load_entities()
+    if not ents.get("c:napoleon", {}).get("qid"):
+        pytest.skip("entities.json not generated")
+    qid = ents["c:napoleon"]["qid"]
+    anchors = apply_overlay([], to_overlay(EVENTS, {}, ents))
+    res = run(anchors, {"polities": {}}, [Intervention("k", 1800, "kill_person", qid)])
+    released = {a[6:] for a in res.released}
+    assert "napoleonic_wars" in released and "waterloo" in released
+    assert "levee_en_masse" not in released          # started before 1800
+    for a in res.released:
+        assert BY_ID[a[6:]].start.year >= 1800
+        assert res.trace(a)[-1] == "iv:k"

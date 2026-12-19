@@ -15,6 +15,8 @@ python -m atlas after hastings        # what depends on it (add --all for pressu
 python -m atlas block hastings        # replay in the History Engine with Hastings blocked
 python -m atlas export                # engine overlay -> build/atlas_overlay.json
 python -m atlas wikidata              # rematch to Wikidata (needs query.wikidata.org)
+python -m atlas entities              # link participants to Wikidata -> entities.json
+python -m atlas kill c:napoleon 1800  # replay with a person dead from that year
 python -m pytest -q tests
 ```
 
@@ -31,6 +33,7 @@ directory up.
 | Causal links | 369: necessary 119, enabling 128, contributing 115, triggering 7 |
 | Battles with a recorded winner | 53 of 54 (Kosovo 1389 left open: disputed) |
 | Wikidata | 283 of 283 matched to an item; start date agrees for 163, falls inside our span for 15, differs for 18, no date on the item for 87 |
+| Participants | 829 distinct; 788 linked to a Wikidata item (586 by Wikipedia title, 202 by label search, picked by type and lifespan checks), 41 unlinked (mostly descriptive groups) |
 | Evidence status | all `inferred` (curator); no record claims more |
 
 Untouched replay through the engine fires all 283 anchors and releases none.
@@ -48,8 +51,12 @@ every release traces back to the block (tests).
   necessarily dependent on the loss of Normandy).
 - **Europe is over-represented**: Western Europe and the British Isles carry
   99 region tags; Oceania 1, the Americas 27, sub-Saharan Africa 21.
-- **Participants are slugs**, not yet reconciled to `wd:Q…` or `clio:` ids, so
-  the overlay sets no `alive` or `persons` conditions yet.
+- **Participant links are automatic.** A person must be human and alive at
+  the event; states and groups must not be people. 33 picks are not the first
+  search hit, so some wrong matches will remain. Linked people become engine
+  `persons`, so killing one releases only their later events (Napoleon dead in
+  1800: 7 released, 3 weakened; Genghis Khan dead in 1200: 12 released, 7
+  weakened). States are not yet `clio:` polities, so no `alive` conditions.
 - Pressure links chain everything into one component (180 events sit
   downstream of the Bronze Age collapse through soft links). Pressure needs a
   strength that fades with distance before the simulation reads it.

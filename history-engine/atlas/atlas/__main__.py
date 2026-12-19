@@ -5,6 +5,8 @@
   why <event>            the causal chain behind an event
   after <event> [--all]  what depends on an event (necessary/triggering; --all adds pressure links)
   block <event>          replay the Atlas in the History Engine with that event blocked
+  kill <c:slug> <year>   replay with that person dying at the start of <year>
+  entities               link participants to Wikidata (network) and rewrite entities.json
   export [path]          write the engine overlay (default build/atlas_overlay.json)
   wikidata               match events to Wikidata (network) and rewrite wikidata_links.json
 """
@@ -67,6 +69,25 @@ def main(argv: list[str]) -> int:
             print(f"  released  {by_id[aid[6:]].raw['start']:>12}  {by_id[aid[6:]].raw['name']}")
         for aid in sorted(res.weakened, key=lambda a: by_id[a[6:]].start.key()):
             print(f"  weakened  {by_id[aid[6:]].raw['start']:>12}  {by_id[aid[6:]].raw['name']}")
+        return 0
+    if cmd == "kill":
+        sys.path.insert(0, str(cat.ROOT.parent))
+        from history_engine.anchors import apply_overlay
+        from history_engine.engine import Intervention, run
+        from .bridge import load_entities
+        qid = load_entities()[rest[0]]["qid"]
+        anchors = apply_overlay([], to_overlay(events))
+        res = run(anchors, {"polities": {}}, [Intervention("x", int(rest[1]), "kill_person", qid)])
+        print(f"{rest[0]} ({qid}) dies in {rest[1]}: {len(res.released)} released, {len(res.weakened)} weakened")
+        for kind, ids in (("released", res.released), ("weakened", res.weakened)):
+            for aid in sorted(ids, key=lambda a: by_id[a[6:]].start.key()):
+                print(f"  {kind:9} {by_id[aid[6:]].raw['start']:>12}  {by_id[aid[6:]].raw['name']}")
+        return 0
+    if cmd == "entities":
+        from .entities import run as ent_run
+        ents, problems = ent_run()
+        print("\n".join(problems))
+        print(f"{sum(1 for v in ents.values() if v.get('qid'))}/{len(ents)} linked")
         return 0
     if cmd == "export":
         out = Path(rest[0]) if rest else cat.ROOT / "build" / "atlas_overlay.json"

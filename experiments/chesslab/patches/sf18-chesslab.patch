@@ -1,0 +1,264 @@
+diff --git a/src/engine.cpp b/src/engine.cpp
+index dfd2099..dcd09af 100644
+--- a/src/engine.cpp
++++ b/src/engine.cpp
+@@ -19,6 +19,8 @@
+ #include "engine.h"
+ 
+ #include <algorithm>
++#include <fstream>
++#include <sstream>
+ #include <cassert>
+ #include <deque>
+ #include <iosfwd>
+@@ -147,6 +149,16 @@ Engine::Engine(std::optional<std::string> path) :
+           return std::nullopt;
+       }));
+ 
++    options.add(  //
++      "EvalFileSmall2", Option(EvalFileDefaultNameSmall, [this](const Option& o) {
++          networks.modify_and_replicate([this, &o](NN::Networks& networks_) {
++              networks_.small2.load(binaryDirectory, std::string(o));
++          });
++          threads.clear();
++          threads.ensure_network_replicated();
++          return std::nullopt;
++      }));
++
+     load_networks();
+     resize_threads();
+ }
+@@ -298,6 +310,7 @@ void Engine::load_networks() {
+     networks.modify_and_replicate([this](NN::Networks& networks_) {
+         networks_.big.load(binaryDirectory, options["EvalFile"]);
+         networks_.small.load(binaryDirectory, options["EvalFileSmall"]);
++        networks_.small2.load(binaryDirectory, options["EvalFileSmall2"]);
+     });
+     threads.clear();
+     threads.ensure_network_replicated();
+@@ -336,6 +349,30 @@ void Engine::trace_eval() const {
+     sync_cout << "\n" << Eval::trace(p, *networks) << sync_endl;
+ }
+ 
++// chesslab: raw NNUE outputs (psqt, positional) of both nets for each FEN in a file,
++// side-to-move view, internal units. One line per FEN: "bigPsqt bigPos smallPsqt smallPos".
++void Engine::chesslab_raw_evals(const std::string& file) const {
++    verify_networks();
++    std::ifstream in(file);
++    std::string   fen;
++    auto          accumulators = std::make_unique<Eval::NNUE::AccumulatorStack>();
++    auto          caches       = std::make_unique<Eval::NNUE::AccumulatorCaches>(*networks);
++    std::ostringstream out;
++    while (std::getline(in, fen))
++    {
++        if (fen.empty()) continue;
++        StateInfo st;
++        Position  p;
++        p.set(fen, false, &st);
++        accumulators->reset();
++        auto [bp, bq] = networks->big.evaluate(p, *accumulators, caches->big);
++        accumulators->reset();
++        auto [sp, sq] = networks->small.evaluate(p, *accumulators, caches->small);
++        out << bp << ' ' << bq << ' ' << sp << ' ' << sq << '\n';
++    }
++    sync_cout << out.str() << "rawevals done" << sync_endl;
++}
++
+ const OptionsMap& Engine::get_options() const { return options; }
+ OptionsMap&       Engine::get_options() { return options; }
+ 
+diff --git a/src/engine.h b/src/engine.h
+index 10c92d7..0cf9661 100644
+--- a/src/engine.h
++++ b/src/engine.h
+@@ -94,6 +94,7 @@ class Engine {
+     // utility functions
+ 
+     void trace_eval() const;
++    void chesslab_raw_evals(const std::string& file) const;
+ 
+     const OptionsMap& get_options() const;
+     OptionsMap&       get_options();
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index 745bd3e..02549fc 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -46,7 +46,22 @@ int Eval::simple_eval(const Position& pos) {
+          - pos.non_pawn_material(~c);
+ }
+ 
+-bool Eval::use_smallnet(const Position& pos) { return std::abs(simple_eval(pos)) > 962; }
++// chesslab: CHESSLAB_NET=big|small forces one network (default: Stockfish's own choice)
++static int chesslab_net_mode() {
++    static const int mode = [] {
++        const char* e = std::getenv("CHESSLAB_NET");
++        if (!e) return 0;
++        std::string m(e);
++        return m == "big" ? 1 : m == "small" ? 2 : 0;
++    }();
++    return mode;
++}
++
++bool Eval::use_smallnet(const Position& pos) {
++    int mode = chesslab_net_mode();
++    if (mode) return mode == 2;
++    return std::abs(simple_eval(pos)) > 962;
++}
+ 
+ // Evaluate is the evaluator for the outer world. It returns a static evaluation
+ // of the position from the point of view of the side to move.
+@@ -54,18 +69,33 @@ Value Eval::evaluate(const Eval::NNUE::Networks&    networks,
+                      const Position&                pos,
+                      Eval::NNUE::AccumulatorStack&  accumulators,
+                      Eval::NNUE::AccumulatorCaches& caches,
+-                     int                            optimism) {
++                     int                            optimism,
++                     Eval::NNUE::AccumulatorStack*  accumulators2,
++                     void*                          cache2) {
+ 
+     assert(!pos.checkers());
+ 
++    // chesslab: CHESSLAB_SPLIT=N sends positions with at most N pieces (kings and pawns
++    // included) to the phase specialist networks.small2 (EvalFileSmall2), small-net mode only
++    static const int split = [] {
++        const char* e = std::getenv("CHESSLAB_SPLIT");
++        return e ? std::atoi(e) : 0;
++    }();
++
+     bool smallNet           = use_smallnet(pos);
+-    auto [psqt, positional] = smallNet ? networks.small.evaluate(pos, accumulators, caches.small)
+-                                       : networks.big.evaluate(pos, accumulators, caches.big);
++    bool special            = smallNet && split > 0 && accumulators2 && cache2
++                  && pos.count<ALL_PIECES>() <= split;
++    auto [psqt, positional] = special
++      ? networks.small2.evaluate(
++          pos, *accumulators2,
++          *static_cast<Eval::NNUE::AccumulatorCaches::Cache<Eval::NNUE::TransformedFeatureDimensionsSmall>*>(cache2))
++      : smallNet ? networks.small.evaluate(pos, accumulators, caches.small)
++                 : networks.big.evaluate(pos, accumulators, caches.big);
+ 
+     Value nnue = (125 * psqt + 131 * positional) / 128;
+ 
+     // Re-evaluate the position when higher eval accuracy is worth the time spent
+-    if (smallNet && (std::abs(nnue) < 277))
++    if (smallNet && chesslab_net_mode() == 0 && (std::abs(nnue) < 277))
+     {
+         std::tie(psqt, positional) = networks.big.evaluate(pos, accumulators, caches.big);
+         nnue                       = (125 * psqt + 131 * positional) / 128;
+diff --git a/src/evaluate.h b/src/evaluate.h
+index b4f54a3..2b57b15 100644
+--- a/src/evaluate.h
++++ b/src/evaluate.h
+@@ -50,7 +50,9 @@ Value evaluate(const NNUE::Networks&          networks,
+                const Position&                pos,
+                Eval::NNUE::AccumulatorStack&  accumulators,
+                Eval::NNUE::AccumulatorCaches& caches,
+-               int                            optimism);
++               int                            optimism,
++               Eval::NNUE::AccumulatorStack*  accumulators2 = nullptr,
++               void*                          cache2 = nullptr);  // chesslab: small-net Cache of small2
+ }  // namespace Eval
+ 
+ }  // namespace Stockfish
+diff --git a/src/nnue/network.h b/src/nnue/network.h
+index cb43371..2b3e45c 100644
+--- a/src/nnue/network.h
++++ b/src/nnue/network.h
+@@ -131,10 +131,12 @@ using NetworkSmall = Network<SmallNetworkArchitecture, SmallFeatureTransformer>;
+ struct Networks {
+     Networks(EvalFile bigFile, EvalFile smallFile) :
+         big(bigFile, EmbeddedNNUEType::BIG),
+-        small(smallFile, EmbeddedNNUEType::SMALL) {}
++        small(smallFile, EmbeddedNNUEType::SMALL),
++        small2(smallFile, EmbeddedNNUEType::SMALL) {}
+ 
+     NetworkBig   big;
+     NetworkSmall small;
++    NetworkSmall small2;  // chesslab: phase specialist, used when CHESSLAB_SPLIT routes to it
+ };
+ 
+ 
+@@ -154,6 +156,7 @@ struct std::hash<Stockfish::Eval::NNUE::Networks> {
+         std::size_t h = 0;
+         Stockfish::hash_combine(h, networks.big);
+         Stockfish::hash_combine(h, networks.small);
++        Stockfish::hash_combine(h, networks.small2);
+         return h;
+     }
+ };
+diff --git a/src/search.cpp b/src/search.cpp
+index 40ba2ef..76d6c6a 100644
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -183,6 +183,7 @@ void Search::Worker::ensure_network_replicated() {
+ void Search::Worker::start_searching() {
+ 
+     accumulatorStack.reset();
++    accumulatorStack2.reset();
+ 
+     // Non-main threads go directly to iterative_deepening()
+     if (!is_mainthread())
+@@ -556,6 +557,7 @@ void Search::Worker::do_move(
+ 
+     auto [dirtyPiece, dirtyThreats] = accumulatorStack.push();
+     pos.do_move(move, st, givesCheck, dirtyPiece, dirtyThreats, &tt, &sharedHistory);
++    accumulatorStack2.push().first = dirtyPiece;  // chesslab: same move for the specialist's stack
+ 
+     if (ss != nullptr)
+     {
+@@ -577,6 +579,7 @@ void Search::Worker::do_null_move(Position& pos, StateInfo& st, Stack* const ss)
+ void Search::Worker::undo_move(Position& pos, const Move move) {
+     pos.undo_move(move);
+     accumulatorStack.pop();
++    accumulatorStack2.pop();
+ }
+ 
+ void Search::Worker::undo_null_move(Position& pos) { pos.undo_null_move(); }
+@@ -607,6 +610,7 @@ void Search::Worker::clear() {
+         reductions[i] = int(2747 / 128.0 * std::log(i));
+ 
+     refreshTable.clear(networks[numaAccessToken]);
++    refreshTable2.clear(networks[numaAccessToken].small2);
+ }
+ 
+ 
+@@ -1753,7 +1757,7 @@ TimePoint Search::Worker::elapsed_time() const { return main_manager()->tm.elaps
+ 
+ Value Search::Worker::evaluate(const Position& pos) {
+     return Eval::evaluate(networks[numaAccessToken], pos, accumulatorStack, refreshTable,
+-                          optimism[pos.side_to_move()]);
++                          optimism[pos.side_to_move()], &accumulatorStack2, &refreshTable2);
+ }
+ 
+ namespace {
+diff --git a/src/search.h b/src/search.h
+index 202f7c8..4c65275 100644
+--- a/src/search.h
++++ b/src/search.h
+@@ -361,6 +361,9 @@ class Worker {
+     // Used by NNUE
+     Eval::NNUE::AccumulatorStack  accumulatorStack;
+     Eval::NNUE::AccumulatorCaches refreshTable;
++    // chesslab: second accumulator stack + cache for the phase specialist (networks.small2)
++    Eval::NNUE::AccumulatorStack accumulatorStack2;
++    Eval::NNUE::AccumulatorCaches::Cache<Eval::NNUE::TransformedFeatureDimensionsSmall> refreshTable2;
+ 
+     friend class Stockfish::ThreadPool;
+     friend class SearchManager;
+diff --git a/src/uci.cpp b/src/uci.cpp
+index 9270076..ae8f371 100644
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -148,6 +148,12 @@ void UCIEngine::loop() {
+             sync_cout << engine.visualize() << sync_endl;
+         else if (token == "eval")
+             engine.trace_eval();
++        else if (token == "rawevals")
++        {
++            std::string file;
++            is >> file;
++            engine.chesslab_raw_evals(file);
++        }
+         else if (token == "compiler")
+             sync_cout << compiler_info() << sync_endl;
+         else if (token == "export_net")

@@ -18,7 +18,7 @@ Per photo there are three images:
 |---|---|---|
 | `t2i` | the 9B's caption only | how much of the photo survives as text |
 | `i2i` | caption + the photo, strength 0.6 | redrawn photo, close to the original |
-| `edit` | the 9B's edited caption (one change: season, time of day, style ...) + the photo, strength 0.8 | image editing through text |
+| `edit` | the 9B's edited caption (one change: season, time of day, style ...) + the photo, strength 0.95 (0.8 kept the photo: the change was seen in 0/8 on the laptop, 2026-12-19) | image editing through text |
 
 The judge is the same 9B, shown both images in one chat. Its scores are only a rough signal, so each run also
 scores every photo against a different photo's `t2i` image (`shuffled`): that is what "unrelated" looks like.
@@ -63,7 +63,7 @@ FETCH=1 ./run_i2t2i.sh          # first run: downloads 6.5 GB of models, builds 
 N=32 ./run_i2t2i.sh             # more photos
 ```
 
-Env: N (8), SEED, AREA (512: about 512x512 pixels, photo aspect kept), STEPS (8), I2I (0.6), EDIT (0.8),
+Env: N (8), SEED, AREA (512: about 512x512 pixels, photo aspect kept), STEPS (8), I2I (0.6), EDIT (0.95),
 CTX (16384). If the batch runs out of VRAM, the missing images are retried once with VAE tiling.
 
 ## Cloud checks (2026-12-18, 4 CPU cores, no GPU)

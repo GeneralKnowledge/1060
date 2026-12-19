@@ -2,7 +2,7 @@
 """Glue for run_i2t2i.sh: turn captions into image jobs, generated images into judge pairs, and results into a
 summary + a local contact sheet.
 
-    pipeline.py jobs   MANIFEST CAPTIONS OUTDIR JOBS.jsonl [--area 512] [--i2i 0.6] [--edit 0.8]
+    pipeline.py jobs   MANIFEST CAPTIONS OUTDIR JOBS.jsonl [--area 512] [--i2i 0.6] [--edit 0.95]
     pipeline.py pairs  MANIFEST CAPTIONS JOBS.jsonl PAIRS.jsonl
     pipeline.py report MANIFEST CAPTIONS JOBS.jsonl JUDGED.jsonl SDLOG OUTDIR
 
@@ -34,7 +34,7 @@ def size_for(aspect, area):
     return max(256, w), max(256, h)
 
 
-def jobs(man_f, cap_f, outdir, out_f, area=512, s_i2i=0.6, s_edit=0.8):
+def jobs(man_f, cap_f, outdir, out_f, area=512, s_i2i=0.6, s_edit=0.95):
     caps = {c["id"]: c for c in load(cap_f)}
     out = []
     for k, m in enumerate(load(man_f)):
@@ -153,7 +153,7 @@ if __name__ == "__main__":
             ap.add_argument(n)
         ap.add_argument("--area", type=int, default=512)
         ap.add_argument("--i2i", type=float, default=0.6)
-        ap.add_argument("--edit", type=float, default=0.8)
+        ap.add_argument("--edit", type=float, default=0.95)
         a = ap.parse_args(args)
         jobs(a.man, a.cap, a.outdir, a.out, a.area, a.i2i, a.edit)
     elif cmd == "pairs":

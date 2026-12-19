@@ -10,12 +10,12 @@
 #   5  9B again: judge each generated image against its photo (0-10) + shuffled pairs as the "unrelated" baseline,
 #      and whether the edit's change is visible
 #   6  summary: scores, timings, GPU memory peaks; sheet.html side by side (open locally)
-# Env: N (8), SEED (1), DATA (~/i2t2i-data), AREA (512), STEPS (8), I2I (0.6), EDIT (0.8), CTX (16384), FETCH (0),
+# Env: N (8), SEED (1), DATA (~/i2t2i-data), AREA (512), STEPS (8), I2I (0.6), EDIT (0.95), CTX (16384), FETCH (0),
 #      MODEL, MTP, MMPROJ, EMBED_BIN, SD_CLI, ZDIR, PORT (8099)
 set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; B="$(cd "$HERE/../llmasm/bonsai" && pwd)"
 N=${N:-8}; SEED=${SEED:-1}; DATA=${DATA:-$HOME/i2t2i-data}; AREA=${AREA:-512}; STEPS=${STEPS:-8}
-I2I=${I2I:-0.6}; EDIT=${EDIT:-0.8}; CTX=${CTX:-16384}; PORT=${PORT:-8099}
+I2I=${I2I:-0.6}; EDIT=${EDIT:-0.95}; CTX=${CTX:-16384}; PORT=${PORT:-8099}
 MODEL=${MODEL:-$HOME/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf}
 MTP=${MTP:-$HOME/1060/models/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf}
 MMPROJ=${MMPROJ:-$HOME/1060/models/Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf}

@@ -1,0 +1,244 @@
+"""The newsroom's agents. Each is a function state -> partial state update.
+Model calls go through llm.get_backend(); everything checkable is checked here."""
+import json
+
+from . import gates, prompts, research
+from .decompose import decompose
+from .ingest import load
+from .llm import get_backend
+from .util import norm, now
+
+LEVELS = ["low", "medium", "high"]
+
+
+def _log(state, agent, msg):
+    return state.get("log", []) + [{"t": now(), "agent": agent, "msg": msg}]
+
+
+def _article_block(state, numbered=True):
+    d = state["doc"]
+    lines = [f"[h] HEADLINE: {d['headline']['text']}"]
+    if d.get("standfirst"):
+        lines.append(f"[sf] STANDFIRST: {d['standfirst']['text']}")
+    for s in d["sentences"]:
+        hints = []
+        if s["loaded"] or s["loaded_say"]:
+            hints.append("lexicon:" + ",".join(s["loaded"] + s["loaded_say"]))
+        if s["speculative"]:
+            hints.append("speculative:" + ",".join(s["speculative"]))
+        lines.append(f"[{s['id']}] {s['text']}" + (f"   <{'; '.join(hints)}>" if hints else ""))
+    return "\n".join(lines)
+
+
+def _ask(state, role, system, user):
+    be = get_backend()
+    out, meta = be.ask(role, system, user)
+    calls = state.get("calls", []) + [{"role": role, **meta}]
+    return out, calls
+
+
+# 1. Reader --------------------------------------------------------------------
+def reader(state):
+    meta, v, text = load(state["story_id"])
+    doc = decompose(meta.get("headline", ""), text, meta.get("standfirst", ""))
+    st = {**state, "doc": doc, "version": v["n"], "url": meta["url"]}
+    out, calls = _ask(st, "reader", prompts.READER, _article_block(st))
+    sids = {s["id"] for s in doc["sentences"]} | {"h", "sf"}
+    claims = [c for c in out.get("claims", []) if c.get("id") and
+              all(x in sids for x in c.get("sentences", []))][:12]
+    return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls,
+            "log": _log(state, "reader", f"v{v['n']}: {len(doc['sentences'])} sentences, {len(claims)} claims")}
+
+
+# 2. Researcher ----------------------------------------------------------------
+def _claims_block(claims):
+    return "\n".join(f"[{c['id']}] ({c.get('type')}, worthy={c.get('check_worthy')}"
+                     f"{', by ' + c['attributed_to'] if c.get('attributed_to') else ''}) {c.get('text')}"
+                     f" | to settle: {c.get('question')}" for c in claims)
+
+
+def _read_evidence(state, docs, claims, role):
+    blocks = []
+    for d in docs:
+        q = " ".join(c.get("text", "") + " " + (c.get("question") or "") for c in claims)
+        meta, ps = research.passages(d["id"], q, k=4)
+        if ps:
+            blocks.append(f"DOC {d['id']} | {meta['title']} | {meta['url']}\n" + "\n---\n".join(ps))
+    if not blocks:
+        return [], state.get("calls", [])
+    user = "CLAIMS:\n" + _claims_block(claims) + "\n\nPASSAGES:\n" + "\n\n".join(blocks)
+    out, calls = _ask(state, role, prompts.RESEARCHER_READ, user)
+    return out.get("evidence", []), calls
+
+
+def researcher(state):
+    claims = [c for c in state["claims"] if c.get("check_worthy", 0) >= 1]
+    user = (f"HEADLINE: {state['doc']['headline']['text']}\nCLAIMS:\n{_claims_block(claims)}")
+    plan, calls = _ask(state, "researcher_plan", prompts.RESEARCHER_PLAN, user)
+    logs = []
+    docs = research.run_queries(plan.get("queries", []), logs.append)
+    st = {**state, "calls": calls}
+    picked, calls = _read_evidence(st, docs, claims, "researcher_read")
+    good, bad = gates.g2_evidence(picked)
+    msg = (f"{len(plan.get('queries', []))} searches, {len(docs)} documents, {len(good)} snippets kept"
+           f", {len(bad)} rejected by G2" + (f"; {'; '.join(logs)}" if logs else ""))
+    return {"evidence": good, "evidence_docs": [d["id"] for d in docs],
+            "rejected": state.get("rejected", []) + [{"gate": "G2", "item": b} for b in bad],
+            "calls": calls, "log": _log(state, "researcher", msg)}
+
+
+# 3. Auditor -------------------------------------------------------------------
+def _evidence_block(evidence):
+    return "\n".join(f"- {e['claim']} {e['label']} {e['doc']}: \"{e['snippet']}\"" for e in evidence) or "(none found)"
+
+
+def auditor(state):
+    user = ("ARTICLE:\n" + _article_block(state) + "\n\nCLAIMS:\n" + _claims_block(state["claims"]) +
+            "\n\nEVIDENCE (verified snippets):\n" + _evidence_block(state["evidence"]) +
+            f"\n\nCOUNTS: {json.dumps(state['doc']['counts'])}")
+    out, calls = _ask(state, "auditor", prompts.AUDITOR, user)
+    kept, rejected = [], []
+    for f in out.get("findings", []):
+        if f.get("assessment") not in gates.ASSESSMENTS:
+            rejected.append({"gate": "schema", "item": f})
+            continue
+        if not gates.g1_excerpt(state["doc"], f):
+            rejected.append({"gate": "G1", "item": f})
+            continue
+        ev, bad = gates.g2_evidence(f.get("evidence"))
+        rejected += [{"gate": "G2", "item": b} for b in bad]
+        f["evidence"] = ev
+        if f["assessment"] in ("evidence", "context") and f.get("polarity") == "problem" and not ev:
+            # a factual or context problem needs evidence; keep it only as an open question
+            f["label"], f["confidence"] = "NOT_ENOUGH_INFO", "low"
+            f["uncertain"] = (f.get("uncertain") or "") + " (no verified evidence: open question only)"
+        kept.append(f)
+    return {"findings": kept, "rejected": state.get("rejected", []) + rejected, "calls": calls,
+            "log": _log(state, "auditor", f"{len(kept)} findings kept, {len(rejected)} rejected")}
+
+
+# 4. Skeptic -------------------------------------------------------------------
+def skeptic(state):
+    fblock = json.dumps([{k: f.get(k) for k in ("id", "assessment", "polarity", "target", "excerpt",
+                                                 "finding", "label", "severity", "confidence", "evidence")}
+                         for f in state["findings"]], ensure_ascii=False, indent=1)
+    user = ("ARTICLE:\n" + _article_block(state) + "\n\nEVIDENCE:\n" + _evidence_block(state["evidence"]) +
+            "\n\nAUDITOR FINDINGS:\n" + fblock)
+    out, calls = _ask(state, "skeptic", prompts.SKEPTIC, user)
+    logs = []
+    extra_docs = research.run_queries(out.get("searches", [])[:3], logs.append) if out.get("searches") else []
+    st = {**state, "calls": calls}
+    counter = []
+    if extra_docs:
+        counter, calls = _read_evidence(st, extra_docs, state["claims"], "skeptic_read")
+        counter, _ = gates.g2_evidence(counter)
+    reviews = {r.get("finding"): r for r in out.get("reviews", [])}
+    findings, overruled = [], []
+    for f in state["findings"]:
+        r = reviews.get(f["id"], {"verdict": "upheld", "argument": "(not reviewed)"})
+        ce, _ = gates.g2_evidence(r.get("counter_evidence"))
+        f = {**f, "skeptic": {"verdict": r.get("verdict"), "argument": r.get("argument"), "counter_evidence": ce}}
+        if r.get("verdict") == "overturned":
+            overruled.append(f)
+            continue
+        if r.get("verdict") == "weakened":
+            f["confidence"] = LEVELS[max(0, LEVELS.index(f.get("confidence", "medium")) - 1)]
+            if f.get("severity") == "significant":
+                f["severity"] = "minor"
+        if ce and f.get("label") in ("SUPPORTED", "REFUTED"):
+            f["label"] = "CONFLICTING"
+        findings.append(f)
+    for i, m in enumerate(out.get("missed_credit", []), 1):
+        cf = {"id": f"k{i}", "assessment": "evidence" if "evidence" in m.get("finding", "").lower() else "attribution",
+              "polarity": "credit", "target": m.get("target"), "excerpt": m.get("excerpt"),
+              "finding": m.get("finding"), "severity": "note", "confidence": "medium",
+              "evidence": [], "label": None, "uncertain": "", "skeptic": {"verdict": "added by Skeptic"}}
+        if gates.g1_excerpt(state["doc"], cf):
+            findings.append(cf)
+    return {"findings": findings, "overruled": overruled, "evidence": state["evidence"] + counter, "calls": calls,
+            "log": _log(state, "skeptic", f"{len(overruled)} overturned, {len(findings)} stand"
+                        + (f"; {'; '.join(logs)}" if logs else ""))}
+
+
+# 5. Writer --------------------------------------------------------------------
+def writer(state):
+    fl = [{k: f.get(k) for k in ("id", "assessment", "polarity", "excerpt", "finding", "suggested", "label")}
+          for f in state["findings"]]
+    user = ("ARTICLE:\n" + _article_block(state) + "\n\nCLAIMS:\n" + _claims_block(state["claims"]) +
+            "\n\nEVIDENCE:\n" + _evidence_block(state["evidence"]) +
+            "\n\nFINDINGS THAT STAND:\n" + json.dumps(fl, ensure_ascii=False, indent=1))
+    out, calls = _ask(state, "writer", prompts.WRITER, user)
+    return {"rewrite": out, "calls": calls, "log": _log(state, "writer", f"{len(out.get('sentences', []))} sentences")}
+
+
+# 6. Verifier ------------------------------------------------------------------
+def verifier(state):
+    meta, v, text = load(state["story_id"], state["version"])
+    ev_ids = sorted({e["doc"] for e in state["evidence"]})
+    rw = state["rewrite"]
+    kept, rejected = gates.check_rewrite(rw, state["doc"], state["claims"], ev_ids, text)
+    # model check of meaning, on the mechanically clean sentences
+    by_c = {c["id"]: c for c in state["claims"]}
+    by_e = {}
+    for e in state["evidence"]:
+        by_e.setdefault(e["doc"], []).append(e["snippet"])
+    lines = []
+    for i, s in enumerate(kept, 1):
+        srcs = [f"{x}: {by_c[x]['text']} ({by_c[x].get('type')}"
+                f"{', by ' + by_c[x]['attributed_to'] if by_c[x].get('attributed_to') else ''})"
+                if x in by_c else f"{x}: " + " / ".join(by_e.get(x, [])) for x in s.get("from", [])]
+        lines.append(f"{i}. {s['text']}\n   sources: " + " | ".join(srcs))
+    calls = state.get("calls", [])
+    if lines:
+        out, calls = _ask(state, "verifier", prompts.VERIFIER, "\n".join(lines))
+        bad = {c.get("n"): c.get("problem") for c in out.get("checks", []) if c.get("ok") is False}
+        final = []
+        for i, s in enumerate(kept, 1):
+            if i in bad:
+                rejected.append((s, [f"Verifier: {bad[i]}"]))
+            else:
+                final.append(s)
+        kept = final
+    hl_ok = gates.check_rewrite({"sentences": [rw.get("headline", {})]}, state["doc"], state["claims"], ev_ids, text)[0]
+    return {"rewrite_checked": {"headline": rw.get("headline") if hl_ok else None, "sentences": kept,
+                                "changes": [c for c in rw.get("changes", []) if gates.g1_excerpt(
+                                    state["doc"], {"excerpt": c.get("original"), "target": _find_target(state["doc"], c.get("original"))})],
+                                "uncertain": rw.get("uncertain", [])},
+            "rewrite_rejected": [{"sentence": s, "reasons": r} for s, r in rejected], "calls": calls,
+            "log": _log(state, "verifier", f"{len(kept)} sentences pass, {len(rejected)} removed"
+                        + ("" if hl_ok else "; headline failed")),
+            }
+
+
+def _find_target(doc, excerpt):
+    ex = norm(excerpt or "")
+    for t in ["h", "sf"] + [s["id"] for s in doc["sentences"]]:
+        if ex and ex in norm(gates.target_text(doc, t)):
+            return t
+    return ""
+
+
+# 7. Desk (publication decision) -------------------------------------------------
+def desk(state):
+    rc = state["rewrite_checked"]
+    n_all = len(state["rewrite"].get("sentences", [])) or 1
+    removed = len(state.get("rewrite_rejected", []))
+    reasons = []
+    if not rc["headline"]:
+        reasons.append("rewrite headline failed the gates")
+    if removed / n_all > 0.4:   # more than 40% of the rewrite failed: do not publish it
+        reasons.append(f"{removed}/{n_all} rewrite sentences failed the gates")
+    if not gates.g6_no_score({"f": state["findings"], "r": rc}):
+        reasons.append("G6: an aggregate score appeared")
+    labels = [f.get("label") for f in state["findings"] if f["assessment"] == "evidence"]
+    if reasons:
+        status = "withheld"
+    elif "CONFLICTING" in labels:
+        status = "disagreement"
+    elif any(f.get("label") == "NOT_ENOUGH_INFO" or f.get("confidence") == "low"
+             for f in state["findings"] if f.get("polarity") == "problem"):
+        status = "uncertain"
+    else:
+        status = "published"
+    return {"status": status, "withheld_reasons": reasons,
+            "log": _log(state, "desk", f"decision: {status}" + (f" ({'; '.join(reasons)})" if reasons else ""))}

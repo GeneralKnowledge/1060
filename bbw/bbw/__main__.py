@@ -1,0 +1,55 @@
+"""bbw command line.
+
+  python -m bbw scout [--no-fetch]     discover new BBC UK stories (and archive if permitted)
+  python -m bbw add URL HEADLINE FILE  archive article text you supplied (when fetching is not permitted)
+  python -m bbw analyse                run the newsroom on queued stories (resumes paused ones)
+  python -m bbw monitor                re-check analysed stories for BBC changes
+  python -m bbw loop [SECONDS]         scout + monitor + analyse forever
+  python -m bbw status                 stories, states and pending model prompts
+  python -m bbw site                   re-render index pages
+"""
+import sys
+
+from . import db, ingest, newsroom, publisher
+from .util import RUNS, article_id, now
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    cmd, conn = argv[0], db.connect()
+    if cmd == "scout":
+        print("added", newsroom.scout(conn, fetch="--no-fetch" not in argv))
+    elif cmd == "add":
+        url, headline, path = argv[1], argv[2], argv[3]
+        standfirst = argv[4] if len(argv) > 4 else ""
+        meta, new = ingest.add_manual(url, headline, open(path).read(), standfirst)
+        sid = article_id(url)
+        v = meta["versions"][-1]["n"]
+        conn.execute("INSERT OR IGNORE INTO stories(id,url,title,first_seen,state) VALUES(?,?,?,?,?)",
+                     (sid, url, headline, now(), "queued"))
+        conn.execute("UPDATE stories SET bbc_version=?, state=CASE WHEN analysed_version<? THEN 'queued' ELSE state END WHERE id=?",
+                     (v, v, sid))
+        conn.commit()
+        print(sid, f"v{v}", "new" if new else "unchanged")
+    elif cmd == "analyse":
+        for s in newsroom.analyse(conn, limit=int(argv[1]) if len(argv) > 1 else 5):
+            print(*s)
+    elif cmd == "monitor":
+        print("checked", newsroom.monitor(conn))
+    elif cmd == "loop":
+        newsroom.loop(int(argv[1]) if len(argv) > 1 else 300)
+    elif cmd == "status":
+        for r in conn.execute("SELECT id,state,bbc_version,analysed_version,title,note FROM stories ORDER BY first_seen"):
+            print(r["id"], r["state"], f"bbc v{r['bbc_version']}", f"analysed v{r['analysed_version']}", r["title"][:60], r["note"] or "")
+        pend = sorted((RUNS / "mailbox" / "pending").glob("*.json")) if (RUNS / "mailbox" / "pending").exists() else []
+        done = {p.name for p in (RUNS / "mailbox" / "answers").glob("*.json")} if (RUNS / "mailbox" / "answers").exists() else set()
+        print("pending prompts:", [p.stem for p in pend if p.name not in done])
+    elif cmd == "site":
+        publisher.render_index(conn)
+    else:
+        print(__doc__)
+
+
+main(sys.argv[1:])

@@ -56,7 +56,7 @@ nvidia-smi --query-gpu=timestamp,temperature.gpu,utilization.gpu,utilization.mem
   --format=csv,noheader -lms 500 > "$OUT/gpu_monitor.csv" 2>/dev/null & MON=$!
 JOB_PID_FILE="$OUT/job.pid"
 watchdog() {
-  while sleep 1; do
+  while :; do
     local g c; g=$(gpu_c); c=$(cpu_c)
     echo "$(date -u +%H:%M:%S) $g $c" >> "$OUT/temps.log"
     if [ "${g:-0}" -ge "$MAX_GPU_C" ] || [ "${c:-0}" -ge "$MAX_CPU_C" ]; then
@@ -64,6 +64,7 @@ watchdog() {
       [ -f "$JOB_PID_FILE" ] && kill "$(cat "$JOB_PID_FILE")" 2>/dev/null
       return
     fi
+    sleep 1
   done
 }
 watchdog & WD=$!
@@ -83,7 +84,7 @@ for set in real edge; do
 done
 cleanup
 journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | tee -a "$OUT/run.log" || true
-[ -f "$OUT/STATUS" ] || echo "COMPLETED rc=$RC" > "$OUT/STATUS"
+[ -f "$OUT/STATUS" ] || echo "FINISHED rc=$RC (non-zero = kernel error or output mismatches)" > "$OUT/STATUS"
 log "status: $(cat "$OUT/STATUS"); peak temps (GPU, CPU): $(awk '{if($2>g)g=$2; if($3>c)c=$3} END{print g, c}' "$OUT/temps.log")"
 
 python3 "$HERE/compare.py" --cpu "$HERE/results/cpu_cloud4.json" --pascal "$OUT/nnue_pascal_real.json" \

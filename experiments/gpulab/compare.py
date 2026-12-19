@@ -53,7 +53,14 @@ def gates_abc(label, rows, cpu_ref, cpu_note, mism_total, mism_detail, L, gates)
 
 
 def load(p):
-    return json.load(open(p)) if p else None
+    """A result file, or None if absent or unreadable (a crashed GPU run leaves an empty file)."""
+    if not p:
+        return None
+    try:
+        return json.load(open(p))
+    except (OSError, ValueError) as e:
+        print(f"note: {p} unreadable ({e.__class__.__name__}); treated as not run")
+        return None
 
 
 def runs(res):

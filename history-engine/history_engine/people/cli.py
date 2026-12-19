@@ -94,7 +94,8 @@ def cmd_journey(a):
     for x in journey(tl, pid):
         unc = f" ±{x['uncertainty_days']} d" if x["uncertainty_days"] else ""
         km_ = f" ±{x['km']} km" if x["km"] else ""
-        print(f"  {str(x['from_date']):>14} – {str(x['to_date']):<14} {_mark(x)}  {x['name']}{km_}{unc}  ({x['how']})")
+        print(f"  {str(x['from_date']):>14} – {str(x['to_date']):<14} {_mark(x)}  {x['name']}{km_}{unc}  "
+              f"({x['how']}) [{x['label']}]")
 
 
 def cmd_relations(a):
@@ -128,7 +129,8 @@ def cmd_alt(a):
                 print(f"  {t:<38} never born")
                 continue
             d = life_["died"]
-            death = f"dies {d['date']} aged {d['age']} ({d['how']}; {d['origin']})" if d else "alive at the end of the run"
+            death = ("death unknown" if d and d["date"] == "unknown" else
+                     f"dies {d['date']} aged {d['age']} ({d['how']}; {d['origin']})" if d else "alive at the end of the run")
             off = f"; leaves the record {life_['off_record_from']}" if life_["off_record_from"] else ""
             held = f"; holds {', '.join(life_['held'])}" if life_["held"] else ""
             print(f"  {t:<38} {death}; {life_['places']} places{held}{off}")

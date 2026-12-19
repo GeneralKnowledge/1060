@@ -124,3 +124,42 @@ def test_relationships_have_dates_and_labels(ds):
     kinds = {(r["name"], r["kind"]) for r in rel}
     assert ("Ptolemy I Soter", "ally") in kinds and ("Ptolemy I Soter", "rival") in kinds
     assert all(r["label"] for r in rel)
+
+
+# ---------------------------------------------------------------- the disciples: an uneven record
+@pytest.fixture(scope="module")
+def dd():
+    return load("disciples")
+
+
+def test_disciples_labels_never_promote(dd):
+    tl = simulate(dd)
+    cls = {e: dd.att(dd.events[e])["class"] for e in dd.events}
+    assert cls["crucifixion"] == "independent"            # Tacitus and Josephus as well as the gospels
+    assert cls["resurrection_reports"] == "religious"     # a report in religious texts, nothing more
+    assert cls["execution_of_james_brother"] == "single"  # Josephus
+    assert cls["last_supper"] == "religious"
+    # Peter in Rome is tradition, not fact
+    rome = [x for x in journey(tl, "simon_peter") if x["place"] == "rome"]
+    assert rome and all(x["label"] == "later tradition" for x in rome)
+    # every record stays "inferred" or weaker, whatever it rests on
+    assert all(dd.events[e]["status"] == "inferred" for e in dd.events)
+
+
+def test_competing_versions_and_unknowns_are_kept(dd):
+    tl = simulate(dd)
+    judas = next(x for x in life(tl, "judas_iscariot") if x.get("event") == "death_of_judas")
+    assert judas["versions"] and "Acts" in judas["versions"][0]["note"]
+    bart = life(tl, "bartholomew")
+    assert any("date and place unknown" in x["text"] and x["label"] == "unknown" for x in bart)
+    thomas = life(tl, "thomas_apostle")
+    assert any("Competing version of death" in x["text"] and "parthia" in x["text"] for x in thomas)
+
+
+def test_the_twelve_change_membership(dd):
+    tl = simulate(dd)
+    before = {m["person"] for m in group_at(tl, "the_twelve", Date.parse("29-06"))}
+    after = {m["person"] for m in group_at(tl, "the_twelve", Date.parse("30-06"))}
+    assert "judas_iscariot" in before and "judas_iscariot" not in after and "matthias" in after
+    rel = {(r["name"], r["kind"]) for r in relationships(tl, "paul_the_apostle")}
+    assert ("Peter", "rival") in rel and ("Peter", "ally") in rel     # the Antioch disagreement

@@ -51,7 +51,7 @@ def km(a: dict, b: dict) -> float:
 # ------------------------------------------------------------------- anchors
 def death_anchor(ds: Dataset, pid: str) -> str | None:
     d = ds.people[pid].get("died")
-    if not d:
+    if not d or d.get("unknown"):
         return None
     ev = d.get("event")
     if ev and ds.events[ev]["kind"] == "death" and ds.events[ev].get("subject") == pid:
@@ -143,7 +143,8 @@ class Recorded:
     def __init__(self, ds: Dataset):
         self.ds = ds
         self.legs: dict[str, list] = {}
-        for s in ds.stays:
+        for i, s in enumerate(ds.stays):
+            s["index"] = i
             self.legs.setdefault(s["person"], []).append(s)
         self.ev: dict[str, list] = {}
         for e in ds.events.values():
@@ -159,7 +160,9 @@ class Recorded:
         for e in self.ev.get(pid, []):
             if fired is not None and e["id"] not in fired:
                 continue
-            if e["start"].first() - 10 <= day <= e["end_date"].last() + 10:
+            a, b = Date(e["start"].year, e["start"].month, e["start"].day), \
+                Date(e["end_date"].year, e["end_date"].month, e["end_date"].day)   # without the ± span
+            if a.first() - 10 <= day <= b.last() + 10:
                 return e.get("role_places", {}).get(pid, e["place"]), "event:" + e["id"]
         best = None
         for s in self.legs.get(pid, []):
@@ -167,7 +170,7 @@ class Recorded:
                 if best is None or s["from"].first() >= best["from"].first():
                     best = s
         if best:
-            return best["place"], "stay"
+            return best["place"], f"stay:{best['index']}"
         # between two recorded stops less than a year apart: on the road
         legs = self.legs.get(pid, [])
         before = max((s for s in legs if s["to"].last() < day), key=lambda s: s["to"].last(), default=None)

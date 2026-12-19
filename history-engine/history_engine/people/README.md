@@ -57,7 +57,7 @@ military engine is wired in. Natural deaths keep their recorded date (as in
 `sim.py`); violent deaths that no longer happen become an ordinary lifespan.
 
 Results on the Alexander dataset (2026-12-19): 46 events fire untouched;
-192 changed runs (every person killed or saved, every event blocked, the four
+192 changed runs (142 more for the disciples) (every person killed or saved, every event blocked, the four
 scenarios, two seeds) all trace back to the change, none generates an
 untraceable event. Wikidata check: 41 of 46 birth/death years agree within
 the stated uncertainty; 49 of 51 places within tolerance (Artacoana and
@@ -70,3 +70,16 @@ and ours are kept).
 |---|---|
 | `data/sources.toml` | The ancient and early texts cited, with kind, root and date |
 | `data/alexander.toml` | Alexander, 22 companions, rivals and family; 46 events; 63 places; 3 groups; scenarios granicus, gaugamela, babylon, hephaestion |
+| `data/disciples.toml` | Jesus, the Twelve (with Matthias), Paul, James the brother of Jesus, Mary Magdalene and the rulers around them; 27 events; 22 places; 2 groups; scenarios james_survives, no_paul |
+
+The disciples are the test of an uneven record. Of 27 events, 1 rests on
+independent historical sources (the crucifixion under Pilate: Tacitus and
+Josephus besides the gospels), 2 on a single historian (Josephus on James's
+execution, Tacitus on Nero's persecution) and 24 on religious texts, shown
+with how many independent strands carry them (Mark, John, Paul and Luke-Acts
+count separately; Matthew and Luke count with Mark). The disciples' later
+journeys and deaths (Peter in Rome, Thomas in India, Andrew at Patras or in
+Scythia, John at Ephesus) are labelled later tradition, often with a
+competing version; five of the Twelve have no known death at all and the
+profile says so. Claims of the miraculous are recorded as what the texts
+report, never as events.

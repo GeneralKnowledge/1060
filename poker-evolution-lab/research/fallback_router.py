@@ -211,7 +211,7 @@ def evaluate(a):
                   f"[{d['ci95'][0]:+.1f}, {d['ci95'][1]:+.1f}]  ({time.time() - t0:.0f}s)", flush=True)
     summary = {n: {t: round(sum(x["diff_bb_per_100"] for x in v) / len(v), 1) for t, v in tb.items()}
                for n, tb in res.items()}
-    out = {"note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, monitor seeds; ORACLE is an upper bound "
+    out = {"note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, " + ("confirmation" if a.confirm else "monitor") + " seeds " + " ".join(map(str, a.seeds)) + " (+table index); ORACLE is an upper bound "
                    "(knows future cards), not an agent", "router": {k: r[k] for k in ("threshold", "val_seed")},
            "decks_per_lineup": a.decks, "summary": summary, "runs": res}
     json.dump(out, open(a.out, "w"), indent=1)

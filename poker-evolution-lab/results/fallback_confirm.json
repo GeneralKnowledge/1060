@@ -1,5 +1,5 @@
 {
- "note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, monitor seeds; ORACLE is an upper bound (knows future cards), not an agent",
+ "note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, CONFIRMATION seeds 450-454 and 470-474 (pre-registered in results/fallback_confirm_prereg.json); ORACLE is an upper bound (knows future cards), not an agent",
  "router": {
   "threshold": 0.02,
   "val_seed": 10601

@@ -21,7 +21,8 @@ from .anchors import Anchor
 class Intervention:
     """kind: `block` (target = anchor id: that recorded event does not happen),
     `end_polity` (target = polity id: it ceases to exist at the start of `year`),
-    `end_reign` (target = reign start anchor id: that reign ends at the start of `year`)."""
+    `end_reign` (target = reign start anchor id: that reign ends at the start of `year`),
+    `kill_person` (target = person id: they die at the start of `year`)."""
 
     id: str
     year: int
@@ -39,6 +40,9 @@ class Result:
     rulers: dict = field(default_factory=dict)     # polity -> {reign id: name}
     relations: dict = field(default_factory=dict)  # relation id -> name
     never_applied: list = field(default_factory=list)
+    weakened: dict = field(default_factory=dict)   # fired anchor id -> contributing anchors that were lost
+    dead: dict = field(default_factory=dict)       # person -> id of what killed them
+    pressures: list = field(default_factory=list)  # carried through unchanged
 
     def trace(self, anchor_id: str) -> list | None:
         """Chain of ids from a released anchor back to an intervention, or None
@@ -58,6 +62,8 @@ class Result:
 def _text(a: Anchor, polities: dict) -> str:
     name = polities.get(a.subject, {}).get("name", a.subject)
     d = a.data
+    if "text" in d:
+        return d["text"]
     if a.kind == "polity_start":
         if d.get("initial"):
             return f"{name} exists at the start of the record."
@@ -78,6 +84,7 @@ def _text(a: Anchor, polities: dict) -> str:
 
 def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = ()) -> Result:
     res = Result()
+    res.pressures = list(world.get("pressures", []))
     polities = world["polities"]
     by_id = {a.id: a for a in anchors}
     blocked = {iv.target: "iv:" + iv.id for iv in interventions if iv.kind == "block"}
@@ -124,6 +131,14 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
             name = polities.get(iv.target, {}).get("name", iv.target)
             alt(iv.year, "polity_end", iv.target, f"{name} ceases to exist.", cause, [iv.target])
             remove_polity(iv.target, iv.year, cause, recorded=False)
+        elif iv.kind == "kill_person" and iv.target not in res.dead:
+            res.dead[iv.target] = cause
+            name = world.get("people", {}).get(iv.target, iv.target)
+            alt(iv.year, "death", iv.target, f"{name} dies.", cause, [])
+            for pid in sorted(res.rulers):
+                for rid in sorted(res.rulers[pid]):
+                    if f":reign:{iv.target}:" in rid:
+                        end_reign(pid, rid, iv.year, cause)
         elif iv.kind == "end_reign":
             a = by_id.get(iv.target)
             rid = iv.target.rsplit(":", 1)[0]
@@ -140,6 +155,11 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
         for r in a.requires:
             if r not in res.fired:
                 return ("requires", r)
+        for person in a.persons:
+            if person in res.dead and not (a.kind == "death" and res.dead[person] == a.id):
+                return ("person_dead", res.dead[person])
+        if a.kind == "death" and a.subject in res.dead:
+            return ("already_dead", res.dead[a.subject])
         for p in a.alive:
             if p not in res.alive:
                 if p in gone:
@@ -165,7 +185,10 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
         queue = []
         while todo:
             undecided = {a.id for a in todo}
-            ready = [a for a in todo if not any(r in undecided for r in a.requires)]
+            ready = [a for a in todo if not any(r in undecided for r in a.requires + a.soft)]
+            # a death waits for everything else that year which needs the person alive
+            needed = {p for a in todo if a.kind != "death" for p in a.persons}
+            ready = [a for a in ready if not (a.kind == "death" and a.subject in needed)] or ready
             if not ready:          # a cycle in the record: keep the usual order
                 ready = todo[:1]
             queue.append(ready[0])
@@ -190,9 +213,14 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
                 rel_parts[a.subject] = tuple(a.data["components"])
             elif a.kind == "relation_end":
                 res.relations.pop(a.subject, None)
+            elif a.kind == "death":
+                res.dead[a.subject] = a.id
+            lost = [r for r in a.soft if r in res.released]
+            if lost:
+                res.weakened[a.id] = lost
             res.chronicle.append({"id": a.id, "year": year, "kind": a.kind, "subject": a.subject,
                                   "text": _text(a, polities), "status": "recorded",
-                                  "cause": list(a.requires),
+                                  "cause": list(a.requires), "tier": a.tier, "evidence": a.evidence,
                                   "entities": sorted({a.subject, *a.alive} & set(polities))})
     res.rulers = {p: r for p, r in res.rulers.items() if r}
     return res
@@ -212,8 +240,8 @@ def compare(base: Result, alt: Result) -> dict:
         "lost_by_kind": _count(e["kind"] for e in lost),
         "polities_only_in_alternative": sorted(set(alt.alive) - set(base.alive)),
         "polities_only_in_recorded": sorted(set(base.alive) - set(alt.alive)),
-        "polities_touched": sorted({e["subject"].split(":")[0] if e["kind"].startswith(("polity", "border", "reign"))
-                                    else e["subject"] for e in lost}),
+        "polities_touched": sorted({p for e in lost for p in e["entities"]}),
+        "weakened_events": dict(alt.weakened),
         "untraced_releases": untraced,
     }
 

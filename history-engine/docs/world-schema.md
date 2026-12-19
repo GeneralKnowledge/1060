@@ -1,0 +1,123 @@
+# World-state schema and event contract (draft 1)
+
+One world, four components. This page fixes the names that cross between
+them so that new systems plug in without redesigning the rest. It is a draft:
+the parts marked *implemented* exist in this package, the rest is the contract
+the next milestones build to.
+
+## Components
+
+| Component | Owns | Reads | Writes |
+|---|---|---|---|
+| Historical Knowledge Base (`kb.py`, implemented) | Entities, statements, evidence, identity links | Sources | Statements |
+| World Model | The current state of every entity at a moment | Knowledge base (initial state), events | Nothing by itself: state changes only by applying events |
+| Simulation Core | Rules, scheduler, decisions | World Model | Events with status `generated` |
+| Historical Engine (`anchors.py`, `engine.py`, implemented for replay and branching) | Anchors, pressures, interventions, timelines | Knowledge base, World Model | Events with status `recorded` or `alternative`, releases |
+| World Explorer | Map, chronicle, coverage, explanations | Everything | Interventions only |
+
+Rule: the knowledge base is evidence, not instructions. Only the Historical
+Engine turns a statement into an anchor, and only statements from independent
+sources may become anchors.
+
+## Entities
+
+Every entity has `id`, `type`, `name` and free attributes. Ids carry their
+origin as a prefix (`wd:Q37594`, `clio:kingdom_of_england`, `ck3:k_england`).
+Two ids for the same thing are joined by a `same_as` statement, never merged.
+
+Types: `location`, `territory`, `settlement`, `population`, `character`,
+`dynasty`, `institution`, `political_entity`, `government`, `title`,
+`economic_organisation`, `military_organisation`, `cultural_group`,
+`religious_organisation`. (Implemented so far: character, dynasty,
+political_entity, title, territory, settlement, institution, cultural_group,
+religious_organisation.)
+
+A title is not a polity and a polity is not a territory. They are linked by
+dated statements (`same_realm_as`, `part_of`, `controls`), many-to-many.
+
+## Statements (the common record)
+
+| Field | Meaning |
+|---|---|
+| `subject`, `predicate`, `object` | What is claimed |
+| `valid_from`, `valid_to` | When it was true, as (year, month, day); 0 = unknown part |
+| `resolution`, `to_resolution` | Precision of each date separately: day, year, decade, century, interval, placeholder |
+| `observed` | When the source recorded it |
+| `calendar` | Calendar note where it matters (Julian, year starting 25 March) |
+| `location`, `spatial_resolution` | Coordinates, cell or geometry reference, and its own precision |
+| `source` | Source id; the source carries `licence`, `evidence_type`, `independent`, `visibility`, `root_source` |
+| `status` | verified, corroborated, inferred, unknown, generated |
+| `confidence` | high, medium, low, disputed |
+| `derived_from` | For inferred or generated values: model, inputs, assumptions |
+| `note`, `data` | Free text and predicate-specific values |
+
+Rules that the code enforces:
+
+- A statement from a non-independent source (a game or mod) can never be
+  `verified` or `corroborated`.
+- Corroboration needs two independent sources with different `root_source`.
+- Sources marked `visibility = private` are left out of public exports, along
+  with every statement and identity link that rests on them.
+- Precision is per field. A precise location never implies a precise date.
+- Conflicting statements are all kept. Choosing between them is a view, not an edit.
+
+Gridded layers (climate, soil, land cover) are not statements. They are
+registered as a layer (source, grid, period, variable, resolution, licence)
+and sampled by cell.
+
+## Anchors, links and pressures
+
+| Kind | Example | Behaviour |
+|---|---|---|
+| Hard anchor | A documented death | Replays unless an intervention reaches it |
+| Conditional anchor | A succession, a war that needs a claim | Released when a necessary condition fails |
+| Pressure | A region's tendency to fragment | Carried through every timeline; influences the simulation, forces nothing |
+
+Anchor fields: `id`, `year`, `kind`, `subject`, `requires`, `soft`, `alive`
+(political entities that must exist), `persons` (people who must be alive),
+`tier`, `evidence`, `data`.
+
+Causal links have a type and a basis:
+
+| Type | Effect when the cause is lost |
+|---|---|
+| `necessary`, `triggering` | The dependent anchor is released |
+| `contributing`, `enabling` | The dependent anchor still fires and is marked weakened |
+
+Basis is `documented` (sources state the connection) or `inferred` (our
+reading). Probabilistic links are not implemented; a `strength` field on a
+link is reserved for them.
+
+## Events (what every component emits and consumes)
+
+```
+{ id, time: {year, month?, day?, resolution},
+  kind, subject, participants: [entity ids],
+  status: recorded | alternative | generated,
+  cause: [event or intervention ids], weakened_by: [ids],
+  changes: [ {entity, field, from, to} ],
+  tier, evidence, text }
+```
+
+- `recorded`: an anchor fired. `alternative`: a direct result of an
+  intervention. `generated`: produced by simulation rules.
+- Every event names its causes, so any outcome can be walked back to either
+  the record, an intervention or a rule. This is what "the world explains
+  itself" rests on.
+- State changes happen only through `changes`. A subsystem never edits
+  another subsystem's state directly.
+- (Implemented today: id, year, kind, subject, entities, status, cause, tier,
+  evidence, text. Not yet: `changes`, sub-year time, `generated`.)
+
+## Scheduler
+
+Subsystems register an update period (day, month, season, year, decade) and a
+scope. The core advances one shared clock and calls what is due; quiet regions
+are skipped. Not implemented: the engine steps by year.
+
+## Timelines
+
+A timeline is the baseline record plus an ordered list of interventions.
+Unaffected anchors stay pinned; released anchors hand their region and
+entities to the Simulation Core. Not implemented: the hand-over. Today a
+released region simply stops.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 // nnue_kernels.cu - batched NNUE evaluation for the no-CUDA Pascal path (nvp.h from
 // experiments/llmasm/pascal, the Bonsai engine's driver layer). Build with that directory's
 // build_cubin.py (NVRTC from pip, no CUDA toolkit):

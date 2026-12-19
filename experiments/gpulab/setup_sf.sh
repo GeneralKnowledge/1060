@@ -2,7 +2,8 @@
 # Build Stockfish 18 with the gpulab eval probe (patches/sf18-evalprobe.patch) into $GPULAB_HOME/sf18.
 # Nets: pass the directory holding nn-c288c895ea92.nnue + nn-37f18f62d772.nnue as $1, or let this
 # script recover them from npm stockfish@18.0.8 with the chess lab's e1/get_nets.py ($CHESSLAB).
-# Nothing GPL-licensed is copied into this repository. Checks the release bench signature 2050811.
+# No Stockfish source or net is committed; the patch itself is GPL-3.0-or-later (see LICENSING.md).
+# Checks the release bench signature 2050811.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 W="${GPULAB_HOME:-$HOME/gpulab-work}"

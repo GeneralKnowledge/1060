@@ -165,3 +165,19 @@ def test_edge_net_is_deterministic_and_matches_committed_sha():
     import hashlib
     assert hashlib.sha256(gnue.gnue_bytes(net.t)).hexdigest() == meta["real"]["gnue_sha256"]
     assert hashlib.sha256(gnue.gnue_bytes(gnue.edge_tensors(net.t))).hexdigest() == meta["edge"]["gnue_sha256"]
+
+
+def test_compare_reports_failed_gpu_runs_as_not_run(tmp_path):
+    """A crashed GPU run leaves an empty or missing result file: the report must still be written."""
+    empty = tmp_path / "gpu_empty.json"; empty.write_text("")
+    pas = tmp_path / "nnue_empty.json"; pas.write_text("")
+    md = tmp_path / "r.md"
+    r = subprocess.run([sys.executable, os.path.join(HERE, "compare.py"), "--cpu",
+                        os.path.join(HERE, "results", "cpu_cloud4.json"), "--gpu", str(empty), str(tmp_path / "absent.json"),
+                        "--pascal", str(pas), "--pascal-edge", str(tmp_path / "absent2.json"),
+                        "--search", os.path.join(HERE, "results", "search_probe_cloudcpu.json"), "--md", str(md)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    text = md.read_text()
+    assert "gpu_empty.json" in text and "absent.json" in text and "NOT RUN" in text
+    assert "| FAIL |" not in text.split("## Gates")[1]

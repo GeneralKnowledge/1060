@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later (modification of Stockfish 18; see LICENSING.md)
 # Stockfish 18 eval probe for gpulab (diff against official-stockfish tag sf_18; GPL-3.0 like Stockfish).
 # Off unless GPULAB_* environment variables are set; bench signature stays 2050811.
 diff --git a/src/evaluate.cpp b/src/evaluate.cpp

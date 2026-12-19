@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 // nnue_emu.c - CPU emulation of k_nnue_eval: the same phases (nnue_body.h), run for tid = 0..127 in
 // turn between the barriers. Checks the kernel's arithmetic against expected outputs with no GPU.
 //   gcc -O2 -o nnue_emu nnue_emu.c && ./nnue_emu weights.gnue inputs.bin expected.bin

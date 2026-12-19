@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 """Torch-free writer for the no-CUDA kernel's files, and the Gate A edge net.
 
 Needs only numpy and the chess lab's net parser (nnuec/sf18.py, numpy only), so the laptop can

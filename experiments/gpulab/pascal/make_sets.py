@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 """Gate A position sets for the no-CUDA kernel (cloud side; needs torch, python-chess, the chess lab
 and the probe-patched Stockfish from setup_sf.sh). Writes results/sets/*.bin.xz + sets.json.
 

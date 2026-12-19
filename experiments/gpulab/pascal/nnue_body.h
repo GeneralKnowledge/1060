@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 // nnue_body.h - one NNUE evaluation (Stockfish 18 small-net layout, L1 = 128) as a sequence of
 // barrier-separated phases. The GPU kernel (nnue_kernels.cu) runs one 128-thread CTA per position
 // and puts __syncthreads() between the phases; the CPU emulation (nnue_emu.c) runs each phase for

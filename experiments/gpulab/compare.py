@@ -24,7 +24,8 @@ def batch_class(b):
 def gates_abc(label, rows, cpu_ref, cpu_note, mism_total, mism_detail, L, gates):
     """Gate A (numerical), B (end-to-end speedup S = T_CPU / T_GPU over the whole workload), C (scaling).
     rows: {batch: gpu e2e items/s}; cpu_ref: items/s (constant) or {batch: items/s}."""
-    gates.append((f"A numerical {label}", "PASS" if mism_total == 0 else "FAIL", mism_detail))
+    gates.append((f"A numerical {label}", "INCOMPLETE" if mism_total is None else "PASS" if mism_total == 0 else "FAIL",
+                  mism_detail))
     ref = (lambda b: cpu_ref.get(b)) if isinstance(cpu_ref, dict) else (lambda b: cpu_ref)
     L.append(f"### {label}: end-to-end speedup S = T_CPU / T_GPU per batch (CPU = {cpu_note})\n")
     L.append("| batch | class | GPU e2e items/s | CPU items/s | S |")
@@ -86,7 +87,14 @@ def main():
     ap.add_argument("--md", required=True)
     a = ap.parse_args()
     cpu = load(a.cpu)
-    gpus = [load(p) for p in a.gpu]
+    gpus, missing = [], []
+    for p in a.gpu:
+        g = load(p)
+        # a GPU file that is missing, empty or not a benchmark result is reported as NOT RUN, by file name
+        if isinstance(g, dict) and isinstance(g.get("fingerprint"), dict) and isinstance(g.get("runs"), list):
+            gpus.append(g)
+        else:
+            missing.append(p)
     L, gates = [], []
     fp = cpu["fingerprint"]
     L.append(f"# Paired benchmark: chess NNUE + poker\n")
@@ -94,6 +102,9 @@ def main():
     for g in gpus:
         f = g["fingerprint"]
         L.append(f"GPU: {f.get('gpu')} (sm {f.get('gpu_capability')}), torch {f['torch']} CUDA {f.get('cuda_runtime')}; host CPU {f['cpu']}")
+    for p in missing:
+        L.append(f"GPU result `{p}`: NOT RUN (file missing, empty or unreadable)")
+        gates.append((f"GPU run {p}", "NOT RUN", "result file missing, empty or unreadable; no GPU gate evaluated for it"))
     L.append("")
     cr = runs(cpu)
     thr = fp["torch_threads"]
@@ -252,7 +263,7 @@ def main():
                     f"{pe.get('batches_with_mismatches', '?')} batch sizes with mismatches")
         else:
             det += "; edge set NOT RUN (Gate A needs it)"
-            mt += 1
+            mt = mt if mt else None          # mismatches on the real set still FAIL; otherwise incomplete
         sp = load(a.search)
         rows = {x["batch"]: x["e2e_items_per_s"] for x in pas["batches"]}
         if sp:

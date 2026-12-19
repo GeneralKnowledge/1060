@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 """Chess workload: batched NNUE position evaluation (Stockfish 18 small-net layout).
 
 Lives apart from the shared layer. It needs a Chess Evolution Lab checkout (for the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later (written from Stockfish 18; see LICENSING.md)
 """Write the no-CUDA kernel's input files from a Stockfish 18 small net and a position set.
 
   weights.gnue   net arrays in the kernel's layout (derived from the GPL net: keep out of git)

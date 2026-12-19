@@ -22,8 +22,12 @@ the laptop and Kaggle parts wait for the user's go.
 | `pascal/gnue.py`, `pascal/make_sets.py`, `results/sets/` | Gate A: torch-free weight writer + edge net; committed position sets (real search 41,903, edge 60,000) with Stockfish's own outputs |
 | `results/` | CPU results from the cloud (4 vCPU), the search dump (`search_evals_bench_d13.tsv.xz`) |
 
-Nothing GPL is committed: the nets come from npm `stockfish@18.0.8` via the chess lab's `e1/get_nets.py`;
-Stockfish is cloned and patched at run time; the exported `weights.gnue` stays outside git. The chess
+No Stockfish net, net-derived weight file or Stockfish source is committed: the nets come from npm
+`stockfish@18.0.8` via the chess lab's `e1/get_nets.py` (only their sha256 is recorded), and Stockfish is cloned
+and patched at run time. Some committed files ARE GPL-3.0-or-later: the probe patch
+(`patches/sf18-evalprobe.patch`, a modification of Stockfish) and the code written from Stockfish's NNUE sources
+(the kernel, its emulation, the chess workload, the set builders). The committed position sets hold Stockfish's
+evaluation outputs. [LICENSING.md](LICENSING.md) lists each file's status and the datasets' provenance. The chess
 and poker labs are imported from their own checkouts, never copied.
 
 ## Run (CPU, here)

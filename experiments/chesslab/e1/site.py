@@ -222,6 +222,45 @@ document.querySelectorAll('.pt').forEach(g=>{
 """
 
 
+def lab_section(lab_db: str | None) -> str:
+    """Funnel and finalists from the Parallel Compression Lab database (pcl/lab.py)."""
+    if not lab_db or not os.path.exists(lab_db):
+        return ""
+    import sqlite3
+    d = sqlite3.connect(lab_db)
+    stages = ["static", "phase", "decision", "prelim", "confirm"]
+    names = {"static": "Static error (search positions)", "phase": "Phase error (held-out positions)",
+             "decision": "Decision test (1,119 positions)", "prelim": "Preliminary match (200 games)",
+             "confirm": "Confirmation (800 games, reserved seeds)"}
+    entered = {s: d.execute("select count(distinct cand) from jobs where stage=?", (s,)).fetchone()[0] for s in stages}
+    done = {s: d.execute("select count(*) from results where stage=?", (s,)).fetchone()[0] for s in stages}
+    funnel = "".join(f"<tr><td>{names[s]}</td><td>{entered[s]}</td><td>{done[s]}</td></tr>" for s in stages)
+    rows = []
+    q = ("select c.id, c.population, c.budget, c.bytes, c.status, c.note from candidates c "
+         "where exists(select 1 from results r where r.cand=c.id and r.stage='decision') order by c.budget, c.population, c.id")
+    for cid, pop, budget, b, status, note in d.execute(q).fetchall():
+        res = {st: json.loads(m) for st, m in d.execute("select stage, metrics from results where cand=?", (cid,))}
+        def elo(st):
+            m = res.get(st)
+            if not m:
+                return "pending" if status in ("running", "queued") and st in ("prelim", "confirm") else ""
+            return f"{m['elo']:+.0f} ± {m['elo_err']:.0f}" if m.get("elo_err") == m.get("elo_err") else f"{m['elo']}"
+        rows.append(f"<tr><td>{fmt_bytes(budget)}</td><td>{html.escape(pop)}</td><td>{fmt_bytes(b)}</td>"
+                    f"<td>{res['static']['mae']:.0f}</td><td>{res['phase']['phase_score']:.1f}</td>"
+                    f"<td>{100 * res['decision']['agree']:.1f}%</td><td>{100 * res['decision']['agree_endgame']:.1f}%</td>"
+                    f"<td>{elo('prelim')}</td><td>{elo('confirm')}</td><td>{html.escape(status)}</td></tr>")
+    return f"""<h2>Parallel lab: the selection funnel</h2>
+<div class="card"><p>Candidates from four populations (evolved by activity, evolved by decision sensitivity,
+a sensitivity-informed hand layout, and distilled reference nets) pass the same funnel. Each stage keeps the best few
+per size budget and population; only matches decide.</p>
+<div class="scroll"><table><tr><th>Stage</th><th>Entered</th><th>Scored</th></tr>{funnel}</table></div></div>
+<div class="card"><div class="scroll"><table><tr><th>Budget</th><th>Population</th><th>Size</th><th>Static MAE</th><th>Phase score</th>
+<th>Same move</th><th>Endgame same move</th><th>Prelim Elo</th><th>Confirmed Elo</th><th>Status</th></tr>{''.join(rows)}</table></div>
+<p class="muted">Phase score = mean over opening, middlegame and endgame of the eval error relative to plain INT8 (1.0 = as good as INT8).
+Elo is against the uncompressed small net. Confirmation uses opening seeds no exploration stage may use.</p></div>
+"""
+
+
 def page(rows: list[dict], meta: dict) -> str:
     best = None
     for r in rows:
@@ -259,9 +298,12 @@ and each compressed net plays the original under identical conditions.</p>
 <li><b>Below 8 bits, plain rounding breaks down.</b> At INT4 the big net loses 89 Elo and the small net 342; ternary, 2-bit and binary nets lose nearly every game.</li>
 <li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) costs about 36 Elo (±19, 800 games) at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
 <li><b>Around 1 MB, the small net now loses about 110 Elo.</b> Rounding alone loses 149 (U2, 1.02 MB). Distillation from the original on 477k game positions brings that to −113 at 947 KB (Q4), and to −64 at 1.13 MB (Q5). More game data helped (−151 → −113 for the same layout).</li>
+<li><b>Ranking inputs by their effect on decisions beats ranking by how often they occur.</b> The evolutionary search with decision sensitivity cut eval error by 13% at 1 MB and 24% at 0.75 MB. Activity ranking had put 245 rare but decisive features into the lowest-precision tier.</li>
+<li><b>Decision test:</b> on 1,119 positions with one clearly best move, INT8 keeps 96.6% of the original's choices, Q5 94.7%, U1 94.0%, Q4 93.4%, U2 92.5%, ternary 79.9%. Endgames lose the most.</li>
 <li><b>The lossless floor is about 2.4 MB</b> (about 6.8 bits per weight), so 1 MB cannot be reached without some loss.</li>
 </ul></div>
 
+{meta.get('lab', '')}
 <h2>Size against playing strength</h2>
 <div class="card"><div class="legend"><span><i style="background:var(--s-big)"></i>Big net</span>
 <span><i style="background:var(--s-small)"></i>Small net</span>
@@ -301,10 +343,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--pairs", type=int, default=100)
     ap.add_argument("--nodes", type=int, default=20000)
+    ap.add_argument("--lab", help="lab.db of the Parallel Compression Lab")
     a = ap.parse_args()
     rows = load(a.work)
     os.makedirs(a.out, exist_ok=True)
-    meta = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "pairs": a.pairs, "nodes": a.nodes}
+    meta = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "pairs": a.pairs, "nodes": a.nodes,
+            "lab": lab_section(a.lab)}
     open(os.path.join(a.out, "index.html"), "w").write(page(rows, meta))
     json.dump(rows, open(os.path.join(a.out, "results.json"), "w"), default=str, indent=0)
     print(f"wrote {a.out}/index.html with {len(rows)} variants")

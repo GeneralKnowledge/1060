@@ -8,6 +8,7 @@ fastchess.log so the page always shows what the logs say.
 from __future__ import annotations
 
 import argparse
+import glob
 import html
 import json
 import math
@@ -33,6 +34,8 @@ DESC = {
     "Q1": "Trained (distilled from the original): ternary feature transformer",
     "Q2": "Trained: INT8 for features covering 90% of activity, ternary for the rest; INT8 PSQT",
     "Q3": "Trained: INT8 for 80% of activity, ternary for the rest; INT8 PSQT",
+    "Q4": "As Q2, trained longer on 477k game positions",
+    "Q5": "Trained on game positions: INT8 for 95% of activity, ternary for the rest; INT8 PSQT",
 }
 NETS = {"small": "Small net (nn-37f18f62d772, 3.5 MB file)",
         "big": "Big net (nn-c288c895ea92, 109 MB file)"}
@@ -47,14 +50,36 @@ def load(work: str) -> list[dict]:
         return []
     for line in open(path):
         r = json.loads(line)
-        mlog = os.path.join(work, r["net"], r["variant"], "match", "fastchess.log")
-        if os.path.exists(mlog):
-            m = matchmod.parse(open(mlog).read())
-            if "elo" in m:
-                m["elo_b_vs_a"] = -m["elo"]
-            r["match"] = {**(r.get("match") or {}), **m}
+        vdir = os.path.join(work, r["net"], r["variant"])
+        logs = sorted(glob.glob(os.path.join(vdir, "match*", "fastchess.log")))
+        parts = [matchmod.parse(open(f).read()) for f in logs]
+        parts = [m for m in parts if "ptnml" in m]
+        if parts:
+            r["match"] = {**(r.get("match") or {}), **combine(parts)}
         rows[(r["net"], r["variant"])] = r
     return list(rows.values())
+
+
+def combine(parts: list[dict]) -> dict:
+    """Pool several matches (same pairing, different opening seeds) by pentanomial counts.
+    Counts are from the reference's side; Elo is returned from the candidate's side."""
+    p = [sum(m["ptnml"][i] for m in parts) for i in range(5)]
+    n = sum(p)
+    out = {"ptnml": p, "games": sum(m["games"] for m in parts), "wins": sum(m["wins"] for m in parts),
+           "losses": sum(m["losses"] for m in parts), "draws": sum(m["draws"] for m in parts),
+           "matches": len(parts)}
+    v = [0, 0.25, 0.5, 0.75, 1.0]
+    mu = sum(a * b for a, b in zip(p, v)) / n
+    if mu <= 0 or mu >= 1:
+        out["elo_b_vs_a"] = math.inf if mu <= 0 else -math.inf
+        out["elo_err"] = math.nan
+        return out
+    var = sum(a * (b - mu) ** 2 for a, b in zip(p, v)) / n
+    se = math.sqrt(var / n)
+    elo = lambda s: -400 * math.log10(1 / min(max(s, 1e-9), 1 - 1e-9) - 1)
+    out["elo_b_vs_a"] = -elo(mu)
+    out["elo_err"] = (elo(mu + 1.96 * se) - elo(mu - 1.96 * se)) / 2
+    return out
 
 
 def fmt_bytes(b: float) -> str:
@@ -232,8 +257,8 @@ and each compressed net plays the original under identical conditions.</p>
 <div class="card"><ul>
 <li><b>8 bits is free.</b> INT8 feature transformers play level with the originals (big net +2 ± 28 Elo, small net −2 ± 35).</li>
 <li><b>Below 8 bits, plain rounding breaks down.</b> At INT4 the big net loses 89 Elo and the small net 342; ternary, 2-bit and binary nets lose nearly every game.</li>
-<li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) keeps full strength at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
-<li><b>Around 1 MB, the small net loses about 150 Elo today.</b> That holds both with rounding alone (U2, 1.02 MB) and with a first distillation run (Q2, 945 KB). Training helps ternary a lot (−759 → −342) but needs more and better positions.</li>
+<li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) costs about 36 Elo (±19, 800 games) at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
+<li><b>Around 1 MB, the small net now loses about 110 Elo.</b> Rounding alone loses 149 (U2, 1.02 MB). Distillation from the original on 477k game positions brings that to −113 at 947 KB (Q4), and to −64 at 1.13 MB (Q5). More game data helped (−151 → −113 for the same layout).</li>
 <li><b>The lossless floor is about 2.4 MB</b> (about 6.8 bits per weight), so 1 MB cannot be reached without some loss.</li>
 </ul></div>
 

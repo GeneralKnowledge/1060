@@ -21,7 +21,14 @@ from dataclasses import asdict, dataclass, field
 
 STATUSES = ("verified", "corroborated", "inferred", "unknown", "generated")
 ENTITY_TYPES = ("character", "dynasty", "political_entity", "title", "territory", "settlement",
-                "institution", "cultural_group", "religious_organisation")
+                "institution", "cultural_group", "religious_organisation", "group", "location")
+# Source.evidence_type values. The last two never support a verified or
+# corroborated statement on their own: a religious text or a later tradition
+# is recorded as what it is, never promoted to established fact.
+EVIDENCE_TYPES = ("reference_dataset", "map_dataset", "draft_dataset", "game_files", "derived",
+                  "historical_narrative", "inscription", "archaeology", "letter", "curator",
+                  "religious_text", "tradition")
+UNPROMOTABLE = ("religious_text", "tradition")
 
 
 @dataclass
@@ -30,7 +37,7 @@ class Source:
     name: str
     licence: str
     independent: bool          # False = game- or mod-derived comparison material
-    evidence_type: str         # reference_dataset | map_dataset | draft_dataset | game_files | derived
+    evidence_type: str         # one of EVIDENCE_TYPES
     visibility: str = "public"     # private = local comparison only, never exported or committed
     root_source: str = ""          # what the dataset itself derives from; two sources with one
                                    # root do not corroborate each other
@@ -81,6 +88,11 @@ class KB:
         # A record that only a game asserts can never be more than unknown.
         if not src.independent and st.status in ("verified", "corroborated"):
             raise ValueError("game-derived statement cannot be verified or corroborated")
+        # Likewise a statement that rests only on religious texts or later tradition.
+        cited = [self.sources[x] for x in st.data.get("attested", [])] or [src]
+        if st.status in ("verified", "corroborated") and all(c.evidence_type in UNPROMOTABLE for c in cited):
+            raise ValueError("a statement resting only on religious texts or tradition "
+                             "cannot be verified or corroborated")
         self.statements.append(st)
         return st
 

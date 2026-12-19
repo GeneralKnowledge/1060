@@ -1,0 +1,91 @@
+{
+ "rev": "0a50247",
+ "branch": "claude/project-thread-gkdu7e",
+ "note": "Every card quotes its source file at rev; tools/check_results.py checks the quotes, and every number on the card against the quotes, the card's names (model/GPU names) or a derived ratio it recomputes.",
+ "cards": [
+  {
+   "title": "Bonsai-9B on the lab laptop's GPU",
+   "value": "92.6",
+   "unit": "tok/s",
+   "compare": "llama.cpp CUDA on the same GGUF: 27.5 tok/s (3.37x)",
+   "detail": "Our no-CUDA engine on the GTX 1060, with 2 MTP drafts per pass",
+   "outcome": "win",
+   "date": "2026-12-06",
+   "file": "experiments/llmasm/bonsai/RESULTS.md",
+   "quote": [
+    "| llama.cpp CUDA, `llama-server` (`bench_bonsai.sh`) | 27.5 | 1.00x |",
+    "| **this engine + MTP, 2 drafts, draft head limited to ids < 32768** (`BONSAI_DRAFT_VOCAB=32768`) | **92.6** | 3.37x |"
+   ],
+   "names": [
+    "1060",
+    "9"
+   ]
+  },
+  {
+   "title": "A GPU kernel launched with no CUDA at all",
+   "value": "183.4",
+   "unit": "tok/s",
+   "compare": "llama.cpp CUDA: 111.7 tok/s (1.64x)",
+   "detail": "Qwen3-0.6B Q8_0 on the GTX 1060, driven straight through /dev/nvidia",
+   "outcome": "win",
+   "date": "2026-12-05",
+   "file": "experiments/llmasm/pascal/RESULTS.md",
+   "quote": [
+    "| llama.cpp CUDA (llama-bench tg128) | 111.7 tok/s | ±0.04; same with flash attention on |",
+    "| **qwen3_pascal (this port, no libcuda)** | **183.4 tok/s** (5.45 ms/token) | static per-token pushbuffer, 284 launches per token |"
+   ],
+   "names": [
+    "1060",
+    "0.6"
+   ],
+   "derived": {
+    "1.64": "183.4/111.7"
+   }
+  },
+  {
+   "title": "Reading a 256-token prompt",
+   "value": "0.86",
+   "unit": "s",
+   "compare": "llama.cpp CUDA: 1.58 s; token by token: 4.19 s",
+   "detail": "Batched prefill, generated ids identical to token-by-token",
+   "outcome": "win",
+   "date": "2026-12-06",
+   "file": "hetero/stage1/PREFILL.md",
+   "quote": [
+    "| token by token | 4.19 s | 61 | - |",
+    "| prefill T=16 (default), repetitive prompt | **0.86 s** | 299 | identical |",
+    "| llama.cpp CUDA (same GGUF, llama-bench pp256) | 1.58 s | 161.5 | - |"
+   ],
+   "names": [
+    "256"
+   ]
+  },
+  {
+   "title": "Sixteen agents on one 6 GB GPU",
+   "value": "221.1",
+   "unit": "tok/s total",
+   "compare": "16 conversations x 16384 tokens each, paged K/V",
+   "detail": "A capacity figure for batch work, not per-person speed",
+   "outcome": "win",
+   "date": "2026-12-13",
+   "file": "experiments/llmasm/bonsai/INTEGRATION_RESULTS.md",
+   "quote": [
+    "- throughput = 16 x 16384 paged, 221.1 tok/s total (most total decode)."
+   ]
+  },
+  {
+   "title": "An idea that didn't work: concept plans as drafts",
+   "value": "0.936",
+   "unit": "x",
+   "compare": "needed 1.15x to beat the MTP drafter",
+   "detail": "The NCM bridge was stopped: semantic plans are not exact next-token predictions",
+   "outcome": "negative",
+   "date": "2026-12-12",
+   "file": "experiments/ncm_bridge/B1_RESULTS.md",
+   "quote": [
+    "| Best: k=4, ring, cool-down gate | 0.936x |",
+    "Verdict: B1a STOP for the lossless track (< 1.15x even with an oracle-quality 27B plan). As the user predicted, the lossless version loses to MTP."
+   ]
+  }
+ ]
+}

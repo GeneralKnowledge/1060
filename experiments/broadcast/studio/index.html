@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Laboratory Live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/studio/studio.css">
+</head>
+<body>
+<div id="viewport">
+<div id="stage" data-scene="standby" data-focus="">
+  <div class="bg"><div class="grid"></div><div class="glow g1"></div><div class="glow g2"></div><div class="scan"></div></div>
+
+  <!-- ===================== LAB SCENE ===================== -->
+  <section id="lab" class="scene" aria-label="Laboratory live">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="29" class="ring"/>
+          <path class="tree" d="M32 50 V34 M32 40 L24 33 M32 37 L41 29 M24 33 l-7 -3 M24 33 l-2 -7 M41 29 l7 -2 M41 29 l1 -7"/>
+          <circle cx="17" cy="30" r="3.2" class="leaf"/><circle cx="22" cy="25" r="3.6" class="leaf"/>
+          <circle cx="48" cy="27" r="3.4" class="leaf"/><circle cx="42" cy="21" r="3.8" class="leaf"/>
+          <circle cx="32" cy="31" r="2.6" class="leaf"/>
+          <path d="M22 50 H42" class="pot"/>
+        </svg>
+        <div class="brandtext"><div class="title" data-bind="title">BONSAI LABORATORY</div><div class="sub" data-bind="nowline">AI LABORATORY LIVE</div></div>
+      </div>
+      <nav class="tabs" aria-label="Focus">
+        <span data-tab="ai">AI AT WORK</span><span data-tab="chess">CHESS</span>
+        <span data-tab="dreamforge">DREAMFORGE</span><span data-tab="engineering">ENGINEERING</span>
+        <span data-tab="results">RESULTS</span>
+      </nav>
+      <div class="status">
+        <span class="onair"><i></i><b data-bind="mode">LIVE</b></span>
+        <span class="sysline">SYSTEM ONLINE</span>
+        <span class="clock" data-bind="clock">--:--:--</span>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="focal">
+        <div class="headline">
+          <div class="kicker" data-bind="kicker">CURRENT EXPERIMENT</div>
+          <h1 data-bind="htitle">Waiting for the next event</h1>
+          <div class="hsub" data-bind="hsub"></div>
+          <div class="progress" hidden>
+            <div class="plabel"><span data-bind="plabel">progress</span><b data-bind="pvalue">0%</b></div>
+            <div class="pbar"><i></i></div>
+          </div>
+          <div class="ref" data-bind="href"></div>
+        </div>
+        <div class="stagearea">
+          <div class="panel" data-panel="ai"></div>
+          <div class="panel" data-panel="chess"></div>
+          <div class="panel" data-panel="dreamforge"></div>
+          <div class="panel" data-panel="engineering"></div>
+          <div class="panel" data-panel="results"></div>
+          <div class="panel empty" data-panel="none"><div class="pulse"></div><p>No panel for this source yet</p></div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="tiles"></div>
+        <div class="feedbox">
+          <div class="boxhead">ACTIVITY FEED</div>
+          <ol class="feed"></ol>
+        </div>
+      </aside>
+    </main>
+
+    <div class="caption" hidden>
+      <div class="caplabel">BONSAI COMMENTARY <em>AI-generated opinion on the events shown</em></div>
+      <div class="captext"></div>
+    </div>
+
+    <footer class="ticker">
+      <div class="tlabel">LATEST</div>
+      <div class="tview"><div class="ttrack"></div></div>
+    </footer>
+  </section>
+
+  <!-- ===================== STANDBY SCENE ===================== -->
+  <section id="standby" class="scene" aria-label="Standby">
+    <div class="sb-center">
+      <div class="orbit">
+        <div class="o o1"></div><div class="o o2"></div><div class="o o3"></div>
+        <svg class="sb-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="29" class="ring"/>
+          <path class="tree" d="M32 50 V34 M32 40 L24 33 M32 37 L41 29 M24 33 l-7 -3 M24 33 l-2 -7 M41 29 l7 -2 M41 29 l1 -7"/>
+          <circle cx="17" cy="30" r="3.2" class="leaf"/><circle cx="22" cy="25" r="3.6" class="leaf"/>
+          <circle cx="48" cy="27" r="3.4" class="leaf"/><circle cx="42" cy="21" r="3.8" class="leaf"/>
+          <circle cx="32" cy="31" r="2.6" class="leaf"/>
+          <path d="M22 50 H42" class="pot"/>
+        </svg>
+      </div>
+      <div class="sb-title" data-bind="title">BONSAI LABORATORY</div>
+      <div class="sb-sub"><span class="dot"></span> SYSTEM ONLINE · STANDING BY</div>
+      <div class="sb-clock" data-bind="clock">--:--:--</div>
+      <div class="sb-date" data-bind="date"></div>
+      <p class="sb-note" data-bind="sbnote">Nothing is running right now. The lab comes back on air when the next experiment starts.</p>
+    </div>
+    <div class="sb-cols">
+      <div class="sb-col">
+        <div class="boxhead">COMING UP <em>planned</em></div>
+        <ol class="sb-programme"></ol>
+      </div>
+      <div class="sb-col">
+        <div class="boxhead">LAST ON AIR</div>
+        <ol class="sb-last"></ol>
+      </div>
+      <div class="sb-col">
+        <div class="boxhead">LAB SYSTEMS</div>
+        <div class="sb-tiles"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wipe"></div>
+</div>
+</div>
+<script src="/studio/studio.js"></script>
+</body>
+</html>

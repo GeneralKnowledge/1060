@@ -1,0 +1,28 @@
+{
+ "self_play": {
+  "decisions": 1063,
+  "source:blueprint": 1063
+ },
+ "vs_e1_opponents": {
+  "decisions": 187,
+  "source:blueprint": 187
+ },
+ "reproducible": true,
+ "latency_ms": {
+  "median": 0.42,
+  "p99": 3.36
+ },
+ "max_prob_sum_error": 1.1920928955078125e-07,
+ "screen_vs_e1a_dev_seed23": {
+  "diff_bb_per_100": -331.0370060185185,
+  "ci95": [
+   -537.0950447419576,
+   -124.97896729507946
+  ],
+  "adjusted": true,
+  "hands": 1200,
+  "sharingan_bb100_adj": null,
+  "seconds": 9.5,
+  "note": "EXPLORATORY screen, not a gate"
+ }
+}

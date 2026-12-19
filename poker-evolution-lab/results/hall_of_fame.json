@@ -1,0 +1,60 @@
+{
+ "champion": "mathematical",
+ "entries": [
+  {
+   "agent": "mathematical",
+   "generation": 0,
+   "role": "champion",
+   "note": "E1-A, frozen M1 baseline"
+  },
+  {
+   "agent": "style:tight",
+   "generation": 0,
+   "role": "starting style",
+   "note": "",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "style:aggressive",
+   "generation": 0,
+   "role": "challenger",
+   "note": "+24.4 [18.6, 30.2] bb/100 vs E1-A on held-out seeds 503-505 (306K hands). Picked on held-out seeds 500-502, so promotion needs 1M hands on fresh held-out seeds (507 and up; used seeds in experience/seeds.py).",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "style:mathematical",
+   "generation": 0,
+   "role": "starting style",
+   "note": "",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "style:bluffer",
+   "generation": 0,
+   "role": "starting style",
+   "note": "",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "style:positional",
+   "generation": 0,
+   "role": "starting style",
+   "note": "",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "style:adaptive",
+   "generation": 0,
+   "role": "starting style",
+   "note": "",
+   "added": "2026-12-19T16:36:34Z"
+  },
+  {
+   "agent": "neural:training/checkpoints/ppo_cloud_it115.npz",
+   "generation": 0,
+   "role": "archived",
+   "note": "OVERFITTED: +190 bb/100 vs E1-A at the training (dev) table, negative on all three held-out tables (seed 506). Not a challenger.",
+   "added": "2026-12-19T16:50:00Z"
+  }
+ ]
+}

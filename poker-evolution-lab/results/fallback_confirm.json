@@ -1,0 +1,726 @@
+{
+ "note": "paired vs E1-A (plain) in slot 0, adjusted bb/100, CONFIRMATION seeds 450-454 and 470-474 (pre-registered in results/fallback_confirm_prereg.json); ORACLE is an upper bound (knows future cards), not an agent",
+ "router": {
+  "threshold": 0.02,
+  "val_seed": 10601
+ },
+ "decks_per_lineup": 1000,
+ "summary": {
+  "E1-A-wrapper": {
+   "soft": 6.6,
+   "styles": -27.8,
+   "adversarial": -15.1,
+   "5xE1-A": -11.3,
+   "mixed": 10.4
+  },
+  "H-fixed-0.25": {
+   "soft": -345.3,
+   "styles": 27.8,
+   "adversarial": -376.2,
+   "5xE1-A": 5.1,
+   "mixed": -243.5
+  },
+  "H-conf-0.5": {
+   "soft": -293.2,
+   "styles": 22.5,
+   "adversarial": -278.0,
+   "5xE1-A": 9.2,
+   "mixed": -201.8
+  },
+  "FB-thresh": {
+   "soft": -15.0,
+   "styles": -9.4,
+   "adversarial": -11.0,
+   "5xE1-A": -5.5,
+   "mixed": 0.6
+  },
+  "FB-router": {
+   "soft": 35.0,
+   "styles": 49.8,
+   "adversarial": 19.0,
+   "5xE1-A": 49.4,
+   "mixed": 38.9
+  },
+  "ORACLE": {
+   "soft": 390.7,
+   "styles": 285.2,
+   "adversarial": 373.1,
+   "5xE1-A": 273.8,
+   "mixed": 455.6
+  }
+ },
+ "runs": {
+  "E1-A-wrapper": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": 20.62251685185185,
+     "ci95": [
+      -16.63347581088594,
+      57.87850951458964
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": -7.446048148148143,
+     "ci95": [
+      -46.48768467227209,
+      31.5955883759758
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": -30.23916666666667,
+     "ci95": [
+      -62.32841198035084,
+      1.8500786470175044
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": -25.407791666666668,
+     "ci95": [
+      -55.088924817028655,
+      4.273341483695319
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": -14.139149490740746,
+     "ci95": [
+      -69.94396859947685,
+      41.66566961799535
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": -16.066898148148148,
+     "ci95": [
+      -62.20410275477489,
+      30.07030645847859
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": -4.617041666666666,
+     "ci95": [
+      -34.54849323689868,
+      25.314409903565345
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": -18.038055555555555,
+     "ci95": [
+      -49.99371737348172,
+      13.917606262370612
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": -8.754031481481478,
+     "ci95": [
+      -49.422319816381616,
+      31.914256853418664
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": 29.61135,
+     "ci95": [
+      -16.114700804231596,
+      75.3374008042316
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "H-fixed-0.25": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": -320.46907504629627,
+     "ci95": [
+      -396.5914939111399,
+      -244.34665618145266
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": -370.1784673148148,
+     "ci95": [
+      -449.35372948293616,
+      -291.0032051466934
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": 42.400327777777775,
+     "ci95": [
+      -0.9757667802047791,
+      85.77642233576033
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": 13.292180555555557,
+     "ci95": [
+      -24.925740885946045,
+      51.51010199705716
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": -383.7171572685185,
+     "ci95": [
+      -465.6938149463747,
+      -301.74049959066235
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": -368.5863850925926,
+     "ci95": [
+      -453.28787788743364,
+      -283.88489229775155
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": 1.6053194444444456,
+     "ci95": [
+      -31.665274153368074,
+      34.87591304225697
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": 8.600124999999997,
+     "ci95": [
+      -27.697878315679866,
+      44.89812831567986
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": -271.0383400925926,
+     "ci95": [
+      -342.72369595579084,
+      -199.3529842293943
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": -215.86706074074073,
+     "ci95": [
+      -290.50100147643894,
+      -141.2331200050425
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "H-conf-0.5": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": -287.21573328703704,
+     "ci95": [
+      -357.8781514017513,
+      -216.55331517232273
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": -299.1884822222222,
+     "ci95": [
+      -372.3545098279144,
+      -226.02245461653
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": 30.27009722222222,
+     "ci95": [
+      -12.221880797994416,
+      72.76207524243885
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": 14.755296296296297,
+     "ci95": [
+      -22.91782519961691,
+      52.4284177922095
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": -273.8034213888889,
+     "ci95": [
+      -347.3550056769826,
+      -200.25183710079523
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": -282.1893758333334,
+     "ci95": [
+      -366.40269016165047,
+      -197.97606150501628
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": 15.273138888888889,
+     "ci95": [
+      -17.873131757363154,
+      48.41940953514093
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": 3.032934999999999,
+     "ci95": [
+      -31.44859897646533,
+      37.51446897646533
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": -233.98831592592592,
+     "ci95": [
+      -302.1421262660274,
+      -165.83450558582445
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": -169.51313518518518,
+     "ci95": [
+      -241.33530144108772,
+      -97.69096892928263
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "FB-thresh": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": -5.068008240740742,
+     "ci95": [
+      -45.82723471978511,
+      35.69121823830362
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": -24.930422407407406,
+     "ci95": [
+      -67.17305508489042,
+      17.312210270075603
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": -6.292736111111113,
+     "ci95": [
+      -38.68251324251047,
+      26.097041020288245
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": -12.439152777777778,
+     "ci95": [
+      -41.979407364485155,
+      17.101101808929595
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": -23.066089305555558,
+     "ci95": [
+      -75.64304596323908,
+      29.510867352127967
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": 1.0463564814814839,
+     "ci95": [
+      -46.397797165902766,
+      48.49051012886573
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": 0.3511805555555568,
+     "ci95": [
+      -30.78045335048263,
+      31.482814461593748
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": -11.431055555555554,
+     "ci95": [
+      -41.69590651416091,
+      18.8337954030498
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": -5.952895740740735,
+     "ci95": [
+      -48.5739982233717,
+      36.66820674189023
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": 7.07238703703704,
+     "ci95": [
+      -39.63049003892162,
+      53.7752641129957
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "FB-router": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": 51.360651481481476,
+     "ci95": [
+      -10.395365804490588,
+      113.11666876745355
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": 18.6911962962963,
+     "ci95": [
+      -37.426545836824175,
+      74.80893842941677
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": 65.05766666666668,
+     "ci95": [
+      21.073732304454673,
+      109.04160102887869
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": 34.45359259259259,
+     "ci95": [
+      -6.473783436617481,
+      75.38096862180267
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": 22.441283240740734,
+     "ci95": [
+      -43.68862849701806,
+      88.57119497849952
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": 15.561572777777776,
+     "ci95": [
+      -48.70618013473236,
+      79.8293256902879
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": 50.68604166666667,
+     "ci95": [
+      10.297490812484675,
+      91.07459252084865
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": 48.193194444444444,
+     "ci95": [
+      5.908669531785868,
+      90.47771935710301
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": 49.92366472222223,
+     "ci95": [
+      -11.702987461855876,
+      111.55031690630034
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": 27.782933055555553,
+     "ci95": [
+      -34.63182352988074,
+      90.19768964099185
+     ],
+     "adjusted": true
+    }
+   ]
+  },
+  "ORACLE": {
+   "soft": [
+    {
+     "seed": 450,
+     "opponents": "seen",
+     "diff_bb_per_100": 388.74792305555553,
+     "ci95": [
+      325.2914646624753,
+      452.2043814486358
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 470,
+     "opponents": "seen",
+     "diff_bb_per_100": 392.5747250925926,
+     "ci95": [
+      326.9373625107427,
+      458.2120876744425
+     ],
+     "adjusted": true
+    }
+   ],
+   "styles": [
+    {
+     "seed": 451,
+     "opponents": "seen",
+     "diff_bb_per_100": 286.81173611111114,
+     "ci95": [
+      242.40382190247828,
+      331.219650319744
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 471,
+     "opponents": "seen",
+     "diff_bb_per_100": 283.6588194444444,
+     "ci95": [
+      242.0278338893842,
+      325.28980499950467
+     ],
+     "adjusted": true
+    }
+   ],
+   "adversarial": [
+    {
+     "seed": 452,
+     "opponents": "unseen",
+     "diff_bb_per_100": 375.56342083333334,
+     "ci95": [
+      305.94021587187353,
+      445.18662579479314
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 472,
+     "opponents": "unseen",
+     "diff_bb_per_100": 370.7237684259259,
+     "ci95": [
+      300.145698225983,
+      441.30183862586887
+     ],
+     "adjusted": true
+    }
+   ],
+   "5xE1-A": [
+    {
+     "seed": 453,
+     "opponents": "unseen",
+     "diff_bb_per_100": 263.4655833333333,
+     "ci95": [
+      221.27807389390216,
+      305.65309277276447
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 473,
+     "opponents": "unseen",
+     "diff_bb_per_100": 284.153875,
+     "ci95": [
+      244.39344553655872,
+      323.91430446344134
+     ],
+     "adjusted": true
+    }
+   ],
+   "mixed": [
+    {
+     "seed": 454,
+     "opponents": "unseen",
+     "diff_bb_per_100": 432.23833953703706,
+     "ci95": [
+      373.04078310243307,
+      491.43589597164106
+     ],
+     "adjusted": true
+    },
+    {
+     "seed": 474,
+     "opponents": "unseen",
+     "diff_bb_per_100": 478.8922646296296,
+     "ci95": [
+      414.39092315236985,
+      543.3936061068894
+     ],
+     "adjusted": true
+    }
+   ]
+  }
+ }
+}

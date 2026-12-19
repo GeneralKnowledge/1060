@@ -1,0 +1,41 @@
+{
+ "bc": {
+  "description": "BC imitation of E1-A (test acc 0.918)",
+  "strength_evidence": "results/m5_ppo_cloud.md (BC rows)",
+  "params": 21895,
+  "fp32_weight_bytes": 87580,
+  "pcm1_bytes": 89456,
+  "pcm1_xz_bytes": 81732,
+  "latency_us_batch1_numpy": 9.6,
+  "latency_us_per_decision_batch256_numpy": 0.6,
+  "reference_greedy_action_mix": [
+   28777,
+   17760,
+   6273,
+   7392,
+   0,
+   738
+  ],
+  "agreement_with_e1a_actions": 0.9304
+ },
+ "ppo_cloud_it115": {
+  "description": "first PPO run, final checkpoint; OVERFITTED (dev +190, held-out negative)",
+  "strength_evidence": "results/m5_ppo_cloud_confirm.json, results/m5_ppo_cloud_heldout.json",
+  "params": 21895,
+  "fp32_weight_bytes": 87580,
+  "pcm1_bytes": 89518,
+  "pcm1_xz_bytes": 81980,
+  "latency_us_batch1_numpy": 10.0,
+  "latency_us_per_decision_batch256_numpy": 0.59,
+  "reference_greedy_action_mix": [
+   24255,
+   11437,
+   13694,
+   11002,
+   0,
+   552
+  ],
+  "agreement_with_e1a_actions": 0.7529
+ },
+ "note": "Network forward is microseconds; a decision at the table is dominated by feature computation (48-sample MC equity) and PokerKit, so compression gains here are storage and multi-agent residency first, speed second."
+}

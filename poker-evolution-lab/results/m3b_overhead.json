@@ -1,0 +1,14 @@
+{
+ "status": "SUPERSEDED (historical): 3-round measurement at 100 equity samples before the 48-sample feature change; the current gate result is results/m3_overhead_modes.json (10 interleaved rounds, median 6.2% compute / 8.5% stored, pass)",
+ "plain_s": [
+  12.4,
+  12.8,
+  12.5
+ ],
+ "recorded_s": [
+  15.0,
+  15.9,
+  14.9
+ ],
+ "overhead_median": 0.201
+}

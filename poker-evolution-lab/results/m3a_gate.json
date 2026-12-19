@@ -1,0 +1,20 @@
+{
+ "stats": {
+  "runs": 2,
+  "jobs": {
+   "done": 8
+  },
+  "hands": 2400,
+  "decisions": 4268
+ },
+ "content_hash": "f032537d276182a91ba8264b",
+ "build_s": 6.7,
+ "replay": {
+  "hands_matched": 2400,
+  "jobs_mismatched": [],
+  "jobs_code_changed": [],
+  "sampled_hands": 1000,
+  "jobs_replayed": 8
+ },
+ "replay_s": 23.4
+}

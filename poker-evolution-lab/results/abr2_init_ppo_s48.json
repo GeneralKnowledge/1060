@@ -1,0 +1,32 @@
+{
+ "status": "EXPLORATORY: approximate best response on monitor seeds; a lower bound on exploitability at this budget, not a formal exploitability result and not a promotion gate",
+ "target": "neural:training/checkpoints/ppo_s48.npz",
+ "init": "training/checkpoints/bc_s48.pt",
+ "budget": {
+  "iters": 0,
+  "hands": 0
+ },
+ "train_minutes": 0.2,
+ "eval": [
+  {
+   "seed": 4100,
+   "diff_bb_per_100": -139.75347222222223,
+   "ci95": [
+    -198.84136221859566,
+    -80.6655822258488
+   ],
+   "adjusted": true
+  },
+  {
+   "seed": 4101,
+   "diff_bb_per_100": -117.96331944444445,
+   "ci95": [
+    -178.98385505132626,
+    -56.94278383756264
+   ],
+   "adjusted": true
+  }
+ ],
+ "note": "approximate best response: a lower bound on exploitability at this budget, table = exploiter + 5 targets",
+ "train_log": []
+}

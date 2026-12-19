@@ -1,0 +1,32 @@
+{
+ "status": "EXPLORATORY: approximate best response on monitor seeds; a lower bound on exploitability at this budget, not a formal exploitability result and not a promotion gate",
+ "target": "mathematical",
+ "init": "training/checkpoints/bc_s48.pt",
+ "budget": {
+  "iters": 0,
+  "hands": 0
+ },
+ "train_minutes": 0.4,
+ "eval": [
+  {
+   "seed": 4100,
+   "diff_bb_per_100": -30.10733333333333,
+   "ci95": [
+    -85.1178772653057,
+    24.903210598639035
+   ],
+   "adjusted": true
+  },
+  {
+   "seed": 4101,
+   "diff_bb_per_100": 21.457527777777777,
+   "ci95": [
+    -27.696867112655347,
+    70.6119226682109
+   ],
+   "adjusted": true
+  }
+ ],
+ "note": "approximate best response: a lower bound on exploitability at this budget, table = exploiter + 5 targets",
+ "train_log": []
+}

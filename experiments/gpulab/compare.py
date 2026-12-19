@@ -228,6 +228,8 @@ def main():
                      f"max {max(ut):.0f}%.\n")
         except Exception as e:  # monitor is informational
             L.append(f"GPU monitor unreadable: {e}\n")
+    if a.pascal and not pas:
+        gates.append((f"A/B/C {a.pascal_label} no-CUDA chess NNUE", "NOT RUN", "the GPU run produced no result (see run.log)"))
     if pas:
         L.append(f"## Chess NNUE on the {a.pascal_label} (no-CUDA kernel)\n")
         L.append(f"Dispatch round trip {pas['dispatch_round_trip_us']} us, read bandwidth {pas['read_bandwidth_gb_s']} GB/s, "

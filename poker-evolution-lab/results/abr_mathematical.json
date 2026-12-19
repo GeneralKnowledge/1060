@@ -1,4 +1,5 @@
 {
+ "status": "EXPLORATORY: approximate best response on monitor seeds; a lower bound on exploitability at this budget, not a formal exploitability result and not a promotion gate",
  "target": "mathematical",
  "init": "training/checkpoints/bc_s48.pt",
  "budget": {

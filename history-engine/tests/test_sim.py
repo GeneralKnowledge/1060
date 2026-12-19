@@ -94,3 +94,39 @@ def test_england_runs_itself_after_1060_and_stays_coherent():
         assert all(res.trace(e["id"])[-1] == "iv:1" for e in gen)
         assert any(e["kind"] == "reign_start" and e["year"] == 1060 for e in gen)
         assert res.rulers.get("kingdom_of_england")           # someone rules England in 1100
+
+
+def test_armies_come_from_population_and_estimates_are_labelled():
+    w = world()
+    for k, c in (("alba", [0, 50]), ("cora", [2, 50])):
+        w["polities"][k]["centroid"] = c
+    anchors, _ = build_anchors(w)
+    s = sim()
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    assert s.population("cora", 1030) == (res.alive["cora"] * 10, "generated")   # no estimate: area times a flat density
+    assert s.population("kingdom_of_england", 1050) == (1700000, "inferred")
+    assert s.armies and all(a["attacker_men"] > 0 and a["defender_men"] > 0 for a in s.armies)
+    battles = [e for e in res.chronicle if e["kind"] == "battle"]
+    assert battles and "attacker_men" in battles[0]["changes"][0]
+    assert all(res.trace(e["id"])[-1] == "iv:1" for e in res.chronicle if e["kind"] == "peace")
+
+
+def test_a_second_invasion_meets_a_smaller_army():
+    press = PRESS + [{"id": "p2", "kind": "claim_interest", "person": "Q5", "polity": "alba", "base": "brega",
+                      "strength": 0.9, "from": 1000, "to": 1099}]
+    for seed in range(40):
+        w = world()
+        anchors, _ = build_anchors(w)
+        s = Succession(people(), press, ["alba"], seed)
+        run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+        for a, b in zip(s.armies, s.armies[1:]):
+            if a["year"] == b["year"] and a["defender"] == b["defender"]:
+                assert b["defender_men"] < a["defender_men"] and b["defender_already_fought"] == 1
+
+
+def test_version_0_strength_is_still_selectable():
+    w = world()
+    anchors, _ = build_anchors(w)
+    s = Succession(people(), PRESS, ["alba"], 1, {"strength": "area"})
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    assert s.armies == [] and any(e["kind"] == "battle" for e in res.chronicle)

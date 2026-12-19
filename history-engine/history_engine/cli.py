@@ -168,9 +168,11 @@ def cmd_selfrun(a):
     base = run(anchors, world, until=a.until)
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
+    armies: list = []
     for seed in range(a.seeds):
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed)
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength})
         res = run(anchors, world, [iv], sim=sim, until=a.until)
+        armies += sim.armies
         gen = [e for e in res.chronicle if e["status"] == "generated"]
         acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
         if acc:
@@ -184,9 +186,18 @@ def cmd_selfrun(a):
             for e in res.chronicle:
                 if e["status"] != "recorded":
                     print(e["year"], e["status"][:3], e["text"])
-    print(json.dumps({"seeds": a.seeds, "first_chosen": first.most_common(5), f"ruler_in_{a.at}": final.most_common(6),
+    print(json.dumps({"seeds": a.seeds, "first_chosen": first.most_common(5), f"ruler_in_{a.at}": final.most_common(),
                       "conquests": conq.most_common(5), "generated_events_per_run": round(events / a.seeds, 1),
                       "coherence_problems": problems, "untraced": untraced}, indent=1))
+    if armies:
+        import statistics
+        for label, key, pick in (("attacking army", "attacker_men", "attacker"), ("fresh defending army", "defender_men", "defender")):
+            by = {}
+            for x in armies:
+                if key == "attacker_men" or x["defender_already_fought"] == 0:
+                    by.setdefault(x[pick], []).append(x[key])
+            for q, v in sorted(by.items(), key=lambda kv: -len(kv[1]))[:3]:
+                print(f"  {label}: {world['people'].get(q, q)}: median {statistics.median(v):,.0f} men over {len(v)} battles")
     return 0 if not problems and not untraced else 1
 
 
@@ -253,6 +264,8 @@ def main(argv=None):
     sr.add_argument("--until", type=int, default=1100)
     sr.add_argument("--at", type=int, default=1067, help="report who rules the first scope polity in this year")
     sr.add_argument("--show", type=int, default=-1, help="print this seed's chronicle")
+    sr.add_argument("--strength", default="population", choices=["population", "area"],
+                    help="population = mobilisation model (version 1); area = version 0, for comparison")
     sr.set_defaults(fn=cmd_selfrun)
     a = p.parse_args(argv)
     return a.fn(a) or 0

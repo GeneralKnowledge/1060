@@ -1,0 +1,89 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Subjects, places and sources (api/registry.json)",
+ "type": "object",
+ "required": [
+  "categories",
+  "areas",
+  "sources"
+ ],
+ "properties": {
+  "categories": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "nav",
+     "description",
+     "children",
+     "main_nav"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "children": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "name"
+       ],
+       "properties": {},
+       "additionalProperties": true
+      }
+     }
+    },
+    "additionalProperties": true
+   }
+  },
+  "areas": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "parent"
+    ],
+    "properties": {
+     "kind": {
+      "enum": [
+       "uk",
+       "nation",
+       "region"
+      ]
+     }
+    },
+    "additionalProperties": true
+   }
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "role",
+     "permissions",
+     "enabled"
+    ],
+    "properties": {
+     "role": {
+      "enum": [
+       "audited",
+       "comparison",
+       "evidence"
+      ]
+     }
+    },
+    "additionalProperties": true
+   }
+  }
+ }
+}

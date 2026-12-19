@@ -1,0 +1,142 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Published analyses, newest first (api/articles.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "required": [
+   "id",
+   "rev",
+   "demo",
+   "status",
+   "audit_status",
+   "published_at",
+   "classification",
+   "source",
+   "original_headline",
+   "bbw_headline",
+   "problems",
+   "credits",
+   "overturned"
+  ],
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "rev": {
+    "type": "integer"
+   },
+   "demo": {
+    "type": "boolean"
+   },
+   "status": {
+    "enum": [
+     "published",
+     "uncertain",
+     "disagreement",
+     "withheld"
+    ]
+   },
+   "audit_status": {
+    "enum": [
+     "awaiting_analysis",
+     "under_review",
+     "published",
+     "insufficient_evidence",
+     "withheld",
+     "failed"
+    ]
+   },
+   "published_at": {
+    "type": "string"
+   },
+   "classification": {
+    "type": "object",
+    "required": [
+     "primary_category",
+     "secondary_categories",
+     "areas",
+     "nations",
+     "places"
+    ],
+    "properties": {
+     "primary_category": {
+      "type": "string"
+     },
+     "secondary_categories": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "subtopics": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "areas": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "nations": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "places": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": true
+   },
+   "source": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "publisher": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": true
+   },
+   "original_headline": {
+    "type": "string"
+   },
+   "bbw_headline": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "problems": {
+    "type": "integer"
+   },
+   "credits": {
+    "type": "integer"
+   },
+   "overturned": {
+    "type": "integer"
+   },
+   "lead": {
+    "type": "string"
+   }
+  },
+  "additionalProperties": true
+ }
+}

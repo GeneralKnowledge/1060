@@ -117,3 +117,28 @@ def test_story_cost_cap(env, monkeypatch):
     with pytest.raises(llm.BackendError) as e:
         agents._ask({"story_id": "x", "calls": [{"cost_usd": 0.6}]}, "auditor", "S", "U")
     assert e.value.permanent
+
+
+def test_openai_cut_off_answer_retries_with_more_room(monkeypatch):
+    from bbw import llm
+    b = llm.OpenAIBackend(base_url="http://x/v1", max_tokens=2048)
+    sent = []
+
+    def post(body):
+        sent.append(body["max_tokens"])
+        if body["max_tokens"] < 4096:
+            return {"choices": [{"finish_reason": "length", "message": {"content": '{"a": [1,'}}]}
+        return {"choices": [{"finish_reason": "stop", "message": {"content": '{"a": [1, 2]}'}}]}
+    monkeypatch.setattr(b, "_post", post)
+    out, _ = b.ask("reader", "s", "u")
+    assert out == {"a": [1, 2]} and sent == [2048, 4096]
+
+
+def test_openai_cut_off_twice_fails_clearly(monkeypatch):
+    import pytest
+    from bbw import llm
+    monkeypatch.setenv("BBW_MAX_TOKENS_CAP", "4096")
+    b = llm.OpenAIBackend(base_url="http://x/v1", max_tokens=2048)
+    monkeypatch.setattr(b, "_post", lambda body: {"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})
+    with pytest.raises(llm.BackendError, match="max_tokens \\(4096\\)"):
+        b.ask("reader", "s", "u")

@@ -41,7 +41,7 @@ def _extract_json(text: str):
 
 
 class OpenAIBackend:
-    def __init__(self, base_url=None, model=None, temperature=0.2, max_tokens=int(os.environ.get("BBW_MAX_TOKENS", "2048"))):
+    def __init__(self, base_url=None, model=None, temperature=0.2, max_tokens=int(os.environ.get("BBW_MAX_TOKENS", "4096"))):
         self.base = (base_url or os.environ.get("BBW_LLM_URL", "http://127.0.0.1:8080/v1")).rstrip("/")
         self.model = model or os.environ.get("BBW_LLM_MODEL", "bonsai-9b")
         self.temperature, self.max_tokens = temperature, max_tokens
@@ -66,6 +66,15 @@ class OpenAIBackend:
                 "response_format": {"type": "json_object"},
                 "chat_template_kwargs": {"enable_thinking": os.environ.get("BBW_THINK", "0") == "1"}}
         out = self._post(body)
+        if out["choices"][0].get("finish_reason") == "length":
+            # a cut-off answer is never valid JSON, and asking for a repair only cuts it off again:
+            # try once with twice the room (BBW_MAX_TOKENS_CAP, default 8192), then fail clearly
+            cap = int(os.environ.get("BBW_MAX_TOKENS_CAP", "8192"))
+            if body["max_tokens"] < cap:
+                body["max_tokens"] = min(cap, body["max_tokens"] * 2)
+                out = self._post(body)
+            if out["choices"][0].get("finish_reason") == "length":
+                raise BackendError(f"{self.name}: {role} answer hit max_tokens ({body['max_tokens']})")
         text = out["choices"][0]["message"]["content"]
         u = out.get("usage") or {}
         meta = {"backend": self.name, "model": self.model, "input_tokens": u.get("prompt_tokens"),

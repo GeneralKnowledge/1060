@@ -37,8 +37,12 @@ for i in $(seq 1 240); do curl -sf localhost:$PORT/health >/dev/null && break; s
 curl -sf localhost:$PORT/health >/dev/null || { echo "RESULT: FAIL server did not start"; tail -20 "$OUT/llama-server.log"; exit 1; }
 echo "== 3. newsroom (N=$N)"
 T0=$(date +%s)
-BBW_BACKEND=openai BBW_LLM_URL=http://127.0.0.1:$PORT/v1 timeout 3000 $PY -m bbw analyse $N; RC=$?
+BBW_BACKEND=openai BBW_LLM_URL=http://127.0.0.1:$PORT/v1 timeout 3000 $PY -m bbw analyse $N > "$OUT/analyse.txt"; RC=$?
+cat "$OUT/analyse.txt"
 [ $RC -eq 0 ] || { echo "RESULT: FAIL analyse (exit $RC)"; exit 1; }
+OK=$(grep -cvE " (paused|retry|failed)$" "$OUT/analyse.txt")
+echo "analysed $OK of $(wc -l < "$OUT/analyse.txt")"
+[ "$OK" -gt 0 ] || { $PY -m bbw status | head -$N; echo "RESULT: FAIL no story analysed"; exit 1; }
 echo "analyse took $(( $(date +%s) - T0 )) s"
 echo "== 4. public-safe summary (PASTE BACK FROM HERE)"
 $PY -m bbw.report || { echo "RESULT: FAIL report"; exit 1; }

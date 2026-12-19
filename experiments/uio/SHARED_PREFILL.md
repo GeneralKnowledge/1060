@@ -60,6 +60,31 @@ Controls: env `BONSAI_AGENT_SPF` (0), `BONSAI_AGENT_SPF_MIN` (64), and the comma
 
 `late` measures how much a pure transformer, or periodic state checkpoints, would add.
 
+## Saved entries: what is stored, lifetime, invalidation (user review 2026-12-13 18:31Z)
+
+Shared prefill hands a prefix over in one of two ways. A **live follow** happens when the follower waits and takes the leader's state the moment the leader reaches c. An **entry** is a saved copy that later arrivals use; W3, W5 and W6 rely on entries, and all of this is the existing prefix cache in `multi_agent.h` (`px_save` / `px_find` / `px_xfer`).
+
+- **What an entry holds.** It is a snapshot of one agent after exactly n prompt tokens:
+  - The K/V of positions [0, n) of every attention layer. With paged K/V these are references to the leader's 32-position blocks, with each block's refcount raised (`pg_px_take`). Without paging they are copies.
+  - The recurrent state at n, copied: the DeltaNet slot and both conv parity slots.
+  - The n tokens themselves, and the engine key. The key is the model file size, a hash of the GGUF metadata (which includes the tokenizer), and every setting that changes the numbers: KV precision, prefill width, kernel versions, state layout and rope.
+- **When it is written.** When the leader reaches a save point c in `ma_reached`. This happens only if c is an explicit K point or some agent is waiting for c. Fork points are multiples of 32 when K/V is paged, so an entry never ends inside a partly written block.
+- **Immutability.** Nobody reads an entry in place.
+  - A consumer copies the recurrent state into its own slots. Paged K/V blocks are shared read-only, and the consumer writes positions ≥ n into its own new blocks.
+  - A block that would be written while shared is copied first (`pg_trunc` copy-on-write; there is a counter for it).
+  - A slot being rewritten is marked invalid (`used = 0`) until the copy is complete.
+- **Lookup.** At ASEQ, `px_find` picks the longest entry whose key matches and whose n tokens equal the request's first n tokens, and which leaves at least one token to compute. An exact token match plus an exact key match is the whole identity test, so an entry cannot be applied to a different model, a different setting or a different text.
+- **Lifetime.** Entries live in `BONSAI_PREFIX_SLOTS` slots; the benchmark uses 4 and the maximum is 8.
+  - LRU on save: a new entry replaces the least recently used slot that isn't pinned. `PPIN` pins an entry so it is never evicted.
+  - Pool pressure (paged): `pg_reclaim` frees idle agents' cached conversations first, then the least recently used unpinned entries.
+  - `PCLEAR` drops all entries, and a process restart drops everything.
+- **Invalidation.** Entries are never mutated, so there is nothing to invalidate in place. A change of model or settings changes the key, so old entries stop matching. Eviction removes an entry, and the next arrival either computes the prefix itself or follows a live leader.
+  - Not handled, and not needed today: weights changing under a running process (not possible in the engine).
+- **The hybrid limit.** A late arrival can use a prefix that a leader has already passed only if an entry was saved at that point. Without one, the DeltaNet state at c is gone and the arrival is counted as `late`. On a pure transformer (Qwen3), K/V alone is the whole state, so this restriction disappears.
+- **Tests.**
+  - `spf_selftest` (CPU) checks the planner: follows, `late` counting, leader and follower stops, and no orphan entries.
+  - `spf_bench.py` checks exactness against solo runs on the GPU. W3 is half the agents arriving late. W5 has arrivals spread over the whole run, so one entry serves many arrivals over time. W6 has 4 documents with interleaved arrivals, so entries compete for the slots.
+
 ## What this does not do (and why)
 
 - **Late join.** This would mean sharing a prefix that a running agent has *already* computed. For attention-only models it is cheap and exact: K/V [0, c) are immutable, so the follower takes the leader's blocks and continues. For Bonsai it needs the DeltaNet + conv state at c, which no longer exists. The options are periodic state checkpoints during long prefills (50 MB per checkpoint on the 9B) or recomputation. This belongs on the Qwen3-1.7B control model (priority 2 and the full-precision benchmark), where it should be the first new mechanism tested.

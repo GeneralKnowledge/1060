@@ -1,0 +1,555 @@
+{
+ "same_layout": true,
+ "differing": [
+  {
+   "name": "blk.9.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3277,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0038013458251953125,
+    "scale_max": 0.046905517578125
+   },
+   "new": {
+    "zero_trit": 0.3263,
+    "plus": 0.3369,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0038204193115234375,
+    "scale_max": 0.04962158203125
+   },
+   "flipped": 0.04585
+  },
+  {
+   "name": "blk.9.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3275,
+    "plus": 0.3364,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0033130645751953125,
+    "scale_max": 0.12274169921875
+   },
+   "new": {
+    "zero_trit": 0.3266,
+    "plus": 0.3369,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0034027099609375,
+    "scale_max": 0.1282958984375
+   },
+   "flipped": 0.04023
+  },
+  {
+   "name": "blk.10.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3277,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00424957275390625,
+    "scale_max": 0.05645751953125
+   },
+   "new": {
+    "zero_trit": 0.3274,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.004177093505859375,
+    "scale_max": 0.0562744140625
+   },
+   "flipped": 0.02377
+  },
+  {
+   "name": "blk.10.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3275,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0030517578125,
+    "scale_max": 0.126953125
+   },
+   "new": {
+    "zero_trit": 0.327,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00312042236328125,
+    "scale_max": 0.1246337890625
+   },
+   "flipped": 0.03288
+  },
+  {
+   "name": "blk.11.attn_output.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3274,
+    "plus": 0.3364,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0020885467529296875,
+    "scale_max": 0.0849609375
+   },
+   "new": {
+    "zero_trit": 0.3264,
+    "plus": 0.3368,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00212860107421875,
+    "scale_max": 0.129638671875
+   },
+   "flipped": 0.04223
+  },
+  {
+   "name": "blk.11.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3276,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00339508056640625,
+    "scale_max": 0.049957275390625
+   },
+   "new": {
+    "zero_trit": 0.3267,
+    "plus": 0.3366,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.003261566162109375,
+    "scale_max": 0.05743408203125
+   },
+   "flipped": 0.03521
+  },
+  {
+   "name": "blk.12.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3276,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0036220550537109375,
+    "scale_max": 0.045379638671875
+   },
+   "new": {
+    "zero_trit": 0.3271,
+    "plus": 0.3364,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0030956268310546875,
+    "scale_max": 0.05169677734375
+   },
+   "flipped": 0.02838
+  },
+  {
+   "name": "blk.12.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3274,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0036067962646484375,
+    "scale_max": 0.111083984375
+   },
+   "new": {
+    "zero_trit": 0.3266,
+    "plus": 0.3367,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0035457611083984375,
+    "scale_max": 0.111572265625
+   },
+   "flipped": 0.04167
+  },
+  {
+   "name": "blk.13.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3275,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0032024383544921875,
+    "scale_max": 0.046356201171875
+   },
+   "new": {
+    "zero_trit": 0.327,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0030422210693359375,
+    "scale_max": 0.046844482421875
+   },
+   "flipped": 0.02926
+  },
+  {
+   "name": "blk.13.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3273,
+    "plus": 0.3364,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0037937164306640625,
+    "scale_max": 0.09820556640625
+   },
+   "new": {
+    "zero_trit": 0.3192,
+    "plus": 0.3405,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0002193450927734375,
+    "scale_max": 0.1263427734375
+   },
+   "flipped": 0.11816
+  },
+  {
+   "name": "blk.14.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3275,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0028667449951171875,
+    "scale_max": 0.050567626953125
+   },
+   "new": {
+    "zero_trit": 0.3273,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0028705596923828125,
+    "scale_max": 0.05078125
+   },
+   "flipped": 0.01978
+  },
+  {
+   "name": "blk.14.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3273,
+    "plus": 0.3364,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0035648345947265625,
+    "scale_max": 0.10565185546875
+   },
+   "new": {
+    "zero_trit": 0.3268,
+    "plus": 0.3367,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0032100677490234375,
+    "scale_max": 0.1295166015625
+   },
+   "flipped": 0.03063
+  },
+  {
+   "name": "blk.15.attn_output.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3271,
+    "plus": 0.3369,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00260162353515625,
+    "scale_max": 0.0751953125
+   },
+   "new": {
+    "zero_trit": 0.3259,
+    "plus": 0.3375,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0026340484619140625,
+    "scale_max": 0.09075927734375
+   },
+   "flipped": 0.03778
+  },
+  {
+   "name": "blk.15.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3274,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.002902984619140625,
+    "scale_max": 0.048370361328125
+   },
+   "new": {
+    "zero_trit": 0.3269,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0027103424072265625,
+    "scale_max": 0.06353759765625
+   },
+   "flipped": 0.0328
+  },
+  {
+   "name": "blk.16.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3275,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.003204345703125,
+    "scale_max": 0.0484619140625
+   },
+   "new": {
+    "zero_trit": 0.3275,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00315093994140625,
+    "scale_max": 0.050048828125
+   },
+   "flipped": 0.01057
+  },
+  {
+   "name": "blk.16.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3272,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0024433135986328125,
+    "scale_max": 0.08050537109375
+   },
+   "new": {
+    "zero_trit": 0.3268,
+    "plus": 0.3366,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00261688232421875,
+    "scale_max": 0.11651611328125
+   },
+   "flipped": 0.02614
+  },
+  {
+   "name": "blk.17.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3276,
+    "plus": 0.3361,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00337982177734375,
+    "scale_max": 0.04241943359375
+   },
+   "new": {
+    "zero_trit": 0.3275,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.003276824951171875,
+    "scale_max": 0.042022705078125
+   },
+   "flipped": 0.0128
+  },
+  {
+   "name": "blk.17.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3272,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0025272369384765625,
+    "scale_max": 0.08056640625
+   },
+   "new": {
+    "zero_trit": 0.3264,
+    "plus": 0.3369,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0025787353515625,
+    "scale_max": 0.09454345703125
+   },
+   "flipped": 0.03876
+  },
+  {
+   "name": "blk.18.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3277,
+    "plus": 0.3361,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.006572723388671875,
+    "scale_max": 0.048492431640625
+   },
+   "new": {
+    "zero_trit": 0.3276,
+    "plus": 0.3362,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00611114501953125,
+    "scale_max": 0.048248291015625
+   },
+   "flipped": 0.01203
+  },
+  {
+   "name": "blk.18.ssm_out.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3273,
+    "plus": 0.3365,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0028285980224609375,
+    "scale_max": 0.062347412109375
+   },
+   "new": {
+    "zero_trit": 0.3271,
+    "plus": 0.3366,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.0027637481689453125,
+    "scale_max": 0.0645751953125
+   },
+   "flipped": 0.01799
+  },
+  {
+   "name": "blk.19.attn_output.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3277,
+    "plus": 0.3363,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.006336212158203125,
+    "scale_max": 0.06884765625
+   },
+   "new": {
+    "zero_trit": 0.3263,
+    "plus": 0.337,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.006198883056640625,
+    "scale_max": 0.07305908203125
+   },
+   "flipped": 0.04017
+  },
+  {
+   "name": "blk.19.ffn_down.weight",
+   "type": 42,
+   "K0": {
+    "zero_trit": 0.3278,
+    "plus": 0.336,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.00494384765625,
+    "scale_max": 0.038818359375
+   },
+   "new": {
+    "zero_trit": 0.3277,
+    "plus": 0.336,
+    "code3": 0,
+    "nonfinite_scales": 0,
+    "subnormal_scales": 0,
+    "zero_scales": 0,
+    "scale_min": 0.004947662353515625,
+    "scale_max": 0.03753662109375
+   },
+   "flipped": 0.00966
+  }
+ ]
+}

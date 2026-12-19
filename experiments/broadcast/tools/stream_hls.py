@@ -139,9 +139,17 @@ def main(argv=None):
     stop = threading.Event()
     ff = None
     try:
-        targets = cdp.send("Target.getTargets")["targetInfos"]
-        page = next(t for t in targets if t["type"] == "page")
-        sess = cdp.send("Target.attachToTarget", {"targetId": page["targetId"], "flatten": True})["sessionId"]
+        # the start-up tab can take a moment to appear (or not appear at all in some builds): wait, then make one
+        tid = None
+        for _ in range(50):
+            pages = [t for t in cdp.send("Target.getTargets")["targetInfos"] if t["type"] == "page"]
+            if pages:
+                tid = pages[0]["targetId"]
+                break
+            time.sleep(0.1)
+        if tid is None:
+            tid = cdp.send("Target.createTarget", {"url": a.url})["targetId"]
+        sess = cdp.send("Target.attachToTarget", {"targetId": tid, "flatten": True})["sessionId"]
 
         def on_frame(m):
             p = m["params"]

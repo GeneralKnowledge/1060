@@ -298,7 +298,9 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
 
     json.dump(results, open(os.path.join(a.out, "requests.json"), "w"), indent=1)
-    for i, h in hls_out.items():
+    for i, h in list(hls_out.items()):
+        if not isinstance(h, dict):          # the phase stopped before its summary (streamer died)
+            h = hls_out[i] = {"phase": order[i], "segments_now": 0, "running_at_end": False}
         log = os.path.join(a.out, f"hls-{i}.log")
         tail = open(log).read().strip().splitlines()[-1:] if os.path.exists(log) else []
         h["log_tail"] = tail[0] if tail else ""

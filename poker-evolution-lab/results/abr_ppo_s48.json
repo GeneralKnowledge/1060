@@ -1,0 +1,873 @@
+{
+ "status": "EXPLORATORY: approximate best response on monitor seeds; a lower bound on exploitability at this budget, not a formal exploitability result and not a promotion gate",
+ "target": "neural:training/checkpoints/ppo_s48.npz",
+ "init": "training/checkpoints/bc_s48.pt",
+ "budget": {
+  "iters": 120,
+  "hands": 23040
+ },
+ "train_minutes": 0.7,
+ "eval": [
+  {
+   "seed": 4000,
+   "diff_bb_per_100": 39.244916666666654,
+   "ci95": [
+    -14.40309080777402,
+    92.89292414110733
+   ],
+   "adjusted": true
+  },
+  {
+   "seed": 4001,
+   "diff_bb_per_100": 75.64188888888889,
+   "ci95": [
+    15.991840650579938,
+    135.29193712719783
+   ],
+   "adjusted": true
+  }
+ ],
+ "note": "approximate best response: a lower bound on exploitability at this budget, table = exploiter + 5 targets",
+ "train_log": [
+  {
+   "it": 1,
+   "hands": 192,
+   "train_bb100": -142.3,
+   "entropy": 0.187,
+   "s": 0.8
+  },
+  {
+   "it": 2,
+   "hands": 192,
+   "train_bb100": -66.7,
+   "entropy": 0.194,
+   "s": 0.2
+  },
+  {
+   "it": 3,
+   "hands": 192,
+   "train_bb100": -43.3,
+   "entropy": 0.171,
+   "s": 0.2
+  },
+  {
+   "it": 4,
+   "hands": 192,
+   "train_bb100": 16.8,
+   "entropy": 0.17,
+   "s": 0.2
+  },
+  {
+   "it": 5,
+   "hands": 192,
+   "train_bb100": -207.9,
+   "entropy": 0.198,
+   "s": 0.2
+  },
+  {
+   "it": 6,
+   "hands": 192,
+   "train_bb100": -21.6,
+   "entropy": 0.156,
+   "s": 0.2
+  },
+  {
+   "it": 7,
+   "hands": 192,
+   "train_bb100": -39.4,
+   "entropy": 0.191,
+   "s": 0.2
+  },
+  {
+   "it": 8,
+   "hands": 192,
+   "train_bb100": -33.7,
+   "entropy": 0.111,
+   "s": 0.3
+  },
+  {
+   "it": 9,
+   "hands": 192,
+   "train_bb100": 47.4,
+   "entropy": 0.127,
+   "s": 0.2
+  },
+  {
+   "it": 10,
+   "hands": 192,
+   "train_bb100": -39.1,
+   "entropy": 0.15,
+   "s": 0.3
+  },
+  {
+   "it": 11,
+   "hands": 192,
+   "train_bb100": -31.4,
+   "entropy": 0.13,
+   "s": 0.2
+  },
+  {
+   "it": 12,
+   "hands": 192,
+   "train_bb100": -19.3,
+   "entropy": 0.118,
+   "s": 0.2
+  },
+  {
+   "it": 13,
+   "hands": 192,
+   "train_bb100": -13.1,
+   "entropy": 0.13,
+   "s": 0.2
+  },
+  {
+   "it": 14,
+   "hands": 192,
+   "train_bb100": 49.1,
+   "entropy": 0.134,
+   "s": 0.2
+  },
+  {
+   "it": 15,
+   "hands": 192,
+   "train_bb100": -82.2,
+   "entropy": 0.173,
+   "s": 0.2
+  },
+  {
+   "it": 16,
+   "hands": 192,
+   "train_bb100": -109.8,
+   "entropy": 0.135,
+   "s": 0.2
+  },
+  {
+   "it": 17,
+   "hands": 192,
+   "train_bb100": 209.3,
+   "entropy": 0.168,
+   "s": 0.2
+  },
+  {
+   "it": 18,
+   "hands": 192,
+   "train_bb100": -47.6,
+   "entropy": 0.181,
+   "s": 0.2
+  },
+  {
+   "it": 19,
+   "hands": 192,
+   "train_bb100": -21.9,
+   "entropy": 0.168,
+   "s": 0.2
+  },
+  {
+   "it": 20,
+   "hands": 192,
+   "train_bb100": -20.9,
+   "entropy": 0.181,
+   "s": 0.2
+  },
+  {
+   "it": 21,
+   "hands": 192,
+   "train_bb100": 147.5,
+   "entropy": 0.187,
+   "s": 0.2
+  },
+  {
+   "it": 22,
+   "hands": 192,
+   "train_bb100": 27.0,
+   "entropy": 0.215,
+   "s": 0.2
+  },
+  {
+   "it": 23,
+   "hands": 192,
+   "train_bb100": -11.3,
+   "entropy": 0.241,
+   "s": 0.2
+  },
+  {
+   "it": 24,
+   "hands": 192,
+   "train_bb100": -50.8,
+   "entropy": 0.241,
+   "s": 0.2
+  },
+  {
+   "it": 25,
+   "hands": 192,
+   "train_bb100": -127.8,
+   "entropy": 0.232,
+   "s": 0.2
+  },
+  {
+   "it": 26,
+   "hands": 192,
+   "train_bb100": -50.5,
+   "entropy": 0.225,
+   "s": 0.2
+  },
+  {
+   "it": 27,
+   "hands": 192,
+   "train_bb100": 99.7,
+   "entropy": 0.288,
+   "s": 0.2
+  },
+  {
+   "it": 28,
+   "hands": 192,
+   "train_bb100": -40.0,
+   "entropy": 0.226,
+   "s": 0.2
+  },
+  {
+   "it": 29,
+   "hands": 192,
+   "train_bb100": -103.1,
+   "entropy": 0.243,
+   "s": 0.2
+  },
+  {
+   "it": 30,
+   "hands": 192,
+   "train_bb100": -98.0,
+   "entropy": 0.235,
+   "s": 0.2
+  },
+  {
+   "it": 31,
+   "hands": 192,
+   "train_bb100": -67.0,
+   "entropy": 0.234,
+   "s": 0.2
+  },
+  {
+   "it": 32,
+   "hands": 192,
+   "train_bb100": 184.8,
+   "entropy": 0.226,
+   "s": 0.2
+  },
+  {
+   "it": 33,
+   "hands": 192,
+   "train_bb100": -9.1,
+   "entropy": 0.228,
+   "s": 0.2
+  },
+  {
+   "it": 34,
+   "hands": 192,
+   "train_bb100": 124.9,
+   "entropy": 0.232,
+   "s": 0.2
+  },
+  {
+   "it": 35,
+   "hands": 192,
+   "train_bb100": 95.4,
+   "entropy": 0.237,
+   "s": 0.2
+  },
+  {
+   "it": 36,
+   "hands": 192,
+   "train_bb100": 69.1,
+   "entropy": 0.258,
+   "s": 0.2
+  },
+  {
+   "it": 37,
+   "hands": 192,
+   "train_bb100": 101.0,
+   "entropy": 0.282,
+   "s": 0.2
+  },
+  {
+   "it": 38,
+   "hands": 192,
+   "train_bb100": 50.3,
+   "entropy": 0.261,
+   "s": 0.2
+  },
+  {
+   "it": 39,
+   "hands": 192,
+   "train_bb100": 138.5,
+   "entropy": 0.279,
+   "s": 0.2
+  },
+  {
+   "it": 40,
+   "hands": 192,
+   "train_bb100": 163.5,
+   "entropy": 0.285,
+   "s": 0.2
+  },
+  {
+   "it": 41,
+   "hands": 192,
+   "train_bb100": -154.3,
+   "entropy": 0.292,
+   "s": 0.2
+  },
+  {
+   "it": 42,
+   "hands": 192,
+   "train_bb100": 46.4,
+   "entropy": 0.294,
+   "s": 0.2
+  },
+  {
+   "it": 43,
+   "hands": 192,
+   "train_bb100": -100.1,
+   "entropy": 0.303,
+   "s": 0.2
+  },
+  {
+   "it": 44,
+   "hands": 192,
+   "train_bb100": -15.0,
+   "entropy": 0.285,
+   "s": 0.2
+  },
+  {
+   "it": 45,
+   "hands": 192,
+   "train_bb100": 36.5,
+   "entropy": 0.303,
+   "s": 0.2
+  },
+  {
+   "it": 46,
+   "hands": 192,
+   "train_bb100": -56.0,
+   "entropy": 0.291,
+   "s": 0.2
+  },
+  {
+   "it": 47,
+   "hands": 192,
+   "train_bb100": 10.9,
+   "entropy": 0.326,
+   "s": 0.2
+  },
+  {
+   "it": 48,
+   "hands": 192,
+   "train_bb100": -13.8,
+   "entropy": 0.298,
+   "s": 0.2
+  },
+  {
+   "it": 49,
+   "hands": 192,
+   "train_bb100": -2.4,
+   "entropy": 0.314,
+   "s": 0.2
+  },
+  {
+   "it": 50,
+   "hands": 192,
+   "train_bb100": 192.7,
+   "entropy": 0.314,
+   "s": 0.2
+  },
+  {
+   "it": 51,
+   "hands": 192,
+   "train_bb100": 6.6,
+   "entropy": 0.31,
+   "s": 0.2
+  },
+  {
+   "it": 52,
+   "hands": 192,
+   "train_bb100": 181.7,
+   "entropy": 0.294,
+   "s": 0.2
+  },
+  {
+   "it": 53,
+   "hands": 192,
+   "train_bb100": 107.0,
+   "entropy": 0.312,
+   "s": 0.2
+  },
+  {
+   "it": 54,
+   "hands": 192,
+   "train_bb100": 111.1,
+   "entropy": 0.315,
+   "s": 0.2
+  },
+  {
+   "it": 55,
+   "hands": 192,
+   "train_bb100": 13.9,
+   "entropy": 0.346,
+   "s": 0.2
+  },
+  {
+   "it": 56,
+   "hands": 192,
+   "train_bb100": 162.7,
+   "entropy": 0.317,
+   "s": 0.2
+  },
+  {
+   "it": 57,
+   "hands": 192,
+   "train_bb100": 14.2,
+   "entropy": 0.327,
+   "s": 0.2
+  },
+  {
+   "it": 58,
+   "hands": 192,
+   "train_bb100": 226.6,
+   "entropy": 0.309,
+   "s": 0.2
+  },
+  {
+   "it": 59,
+   "hands": 192,
+   "train_bb100": 88.8,
+   "entropy": 0.3,
+   "s": 0.2
+  },
+  {
+   "it": 60,
+   "hands": 192,
+   "train_bb100": 119.5,
+   "entropy": 0.336,
+   "s": 0.2
+  },
+  {
+   "it": 61,
+   "hands": 192,
+   "train_bb100": 123.6,
+   "entropy": 0.325,
+   "s": 0.2
+  },
+  {
+   "it": 62,
+   "hands": 192,
+   "train_bb100": -80.6,
+   "entropy": 0.322,
+   "s": 0.2
+  },
+  {
+   "it": 63,
+   "hands": 192,
+   "train_bb100": 219.5,
+   "entropy": 0.309,
+   "s": 0.2
+  },
+  {
+   "it": 64,
+   "hands": 192,
+   "train_bb100": 213.2,
+   "entropy": 0.301,
+   "s": 0.2
+  },
+  {
+   "it": 65,
+   "hands": 192,
+   "train_bb100": 92.2,
+   "entropy": 0.29,
+   "s": 0.2
+  },
+  {
+   "it": 66,
+   "hands": 192,
+   "train_bb100": -51.8,
+   "entropy": 0.285,
+   "s": 0.2
+  },
+  {
+   "it": 67,
+   "hands": 192,
+   "train_bb100": -144.7,
+   "entropy": 0.289,
+   "s": 0.2
+  },
+  {
+   "it": 68,
+   "hands": 192,
+   "train_bb100": 115.9,
+   "entropy": 0.294,
+   "s": 0.2
+  },
+  {
+   "it": 69,
+   "hands": 192,
+   "train_bb100": 376.0,
+   "entropy": 0.284,
+   "s": 0.2
+  },
+  {
+   "it": 70,
+   "hands": 192,
+   "train_bb100": 181.9,
+   "entropy": 0.296,
+   "s": 0.2
+  },
+  {
+   "it": 71,
+   "hands": 192,
+   "train_bb100": 240.1,
+   "entropy": 0.279,
+   "s": 0.2
+  },
+  {
+   "it": 72,
+   "hands": 192,
+   "train_bb100": -183.9,
+   "entropy": 0.316,
+   "s": 0.2
+  },
+  {
+   "it": 73,
+   "hands": 192,
+   "train_bb100": -44.5,
+   "entropy": 0.314,
+   "s": 0.2
+  },
+  {
+   "it": 74,
+   "hands": 192,
+   "train_bb100": -88.6,
+   "entropy": 0.293,
+   "s": 0.2
+  },
+  {
+   "it": 75,
+   "hands": 192,
+   "train_bb100": 31.8,
+   "entropy": 0.28,
+   "s": 0.2
+  },
+  {
+   "it": 76,
+   "hands": 192,
+   "train_bb100": -52.5,
+   "entropy": 0.29,
+   "s": 0.2
+  },
+  {
+   "it": 77,
+   "hands": 192,
+   "train_bb100": 229.8,
+   "entropy": 0.29,
+   "s": 0.2
+  },
+  {
+   "it": 78,
+   "hands": 192,
+   "train_bb100": 474.3,
+   "entropy": 0.283,
+   "s": 0.2
+  },
+  {
+   "it": 79,
+   "hands": 192,
+   "train_bb100": 188.7,
+   "entropy": 0.308,
+   "s": 0.2
+  },
+  {
+   "it": 80,
+   "hands": 192,
+   "train_bb100": 376.1,
+   "entropy": 0.286,
+   "s": 0.2
+  },
+  {
+   "it": 81,
+   "hands": 192,
+   "train_bb100": 334.4,
+   "entropy": 0.254,
+   "s": 0.2
+  },
+  {
+   "it": 82,
+   "hands": 192,
+   "train_bb100": -19.9,
+   "entropy": 0.276,
+   "s": 0.2
+  },
+  {
+   "it": 83,
+   "hands": 192,
+   "train_bb100": 276.0,
+   "entropy": 0.29,
+   "s": 0.2
+  },
+  {
+   "it": 84,
+   "hands": 192,
+   "train_bb100": -116.4,
+   "entropy": 0.277,
+   "s": 0.2
+  },
+  {
+   "it": 85,
+   "hands": 192,
+   "train_bb100": 249.6,
+   "entropy": 0.277,
+   "s": 0.2
+  },
+  {
+   "it": 86,
+   "hands": 192,
+   "train_bb100": 105.3,
+   "entropy": 0.278,
+   "s": 0.2
+  },
+  {
+   "it": 87,
+   "hands": 192,
+   "train_bb100": 247.7,
+   "entropy": 0.242,
+   "s": 0.2
+  },
+  {
+   "it": 88,
+   "hands": 192,
+   "train_bb100": 45.0,
+   "entropy": 0.254,
+   "s": 0.2
+  },
+  {
+   "it": 89,
+   "hands": 192,
+   "train_bb100": 198.5,
+   "entropy": 0.299,
+   "s": 0.2
+  },
+  {
+   "it": 90,
+   "hands": 192,
+   "train_bb100": 89.5,
+   "entropy": 0.277,
+   "s": 0.2
+  },
+  {
+   "it": 91,
+   "hands": 192,
+   "train_bb100": 35.2,
+   "entropy": 0.29,
+   "s": 0.2
+  },
+  {
+   "it": 92,
+   "hands": 192,
+   "train_bb100": 95.2,
+   "entropy": 0.248,
+   "s": 0.2
+  },
+  {
+   "it": 93,
+   "hands": 192,
+   "train_bb100": 221.1,
+   "entropy": 0.249,
+   "s": 0.2
+  },
+  {
+   "it": 94,
+   "hands": 192,
+   "train_bb100": 343.6,
+   "entropy": 0.266,
+   "s": 0.2
+  },
+  {
+   "it": 95,
+   "hands": 192,
+   "train_bb100": 328.7,
+   "entropy": 0.216,
+   "s": 0.2
+  },
+  {
+   "it": 96,
+   "hands": 192,
+   "train_bb100": 95.8,
+   "entropy": 0.253,
+   "s": 0.3
+  },
+  {
+   "it": 97,
+   "hands": 192,
+   "train_bb100": 132.9,
+   "entropy": 0.269,
+   "s": 0.2
+  },
+  {
+   "it": 98,
+   "hands": 192,
+   "train_bb100": 286.5,
+   "entropy": 0.282,
+   "s": 0.2
+  },
+  {
+   "it": 99,
+   "hands": 192,
+   "train_bb100": 135.7,
+   "entropy": 0.251,
+   "s": 0.2
+  },
+  {
+   "it": 100,
+   "hands": 192,
+   "train_bb100": 251.7,
+   "entropy": 0.276,
+   "s": 0.2
+  },
+  {
+   "it": 101,
+   "hands": 192,
+   "train_bb100": 352.6,
+   "entropy": 0.266,
+   "s": 0.2
+  },
+  {
+   "it": 102,
+   "hands": 192,
+   "train_bb100": 143.0,
+   "entropy": 0.244,
+   "s": 0.2
+  },
+  {
+   "it": 103,
+   "hands": 192,
+   "train_bb100": 86.9,
+   "entropy": 0.239,
+   "s": 0.2
+  },
+  {
+   "it": 104,
+   "hands": 192,
+   "train_bb100": -181.2,
+   "entropy": 0.253,
+   "s": 0.2
+  },
+  {
+   "it": 105,
+   "hands": 192,
+   "train_bb100": -158.0,
+   "entropy": 0.252,
+   "s": 0.2
+  },
+  {
+   "it": 106,
+   "hands": 192,
+   "train_bb100": 79.6,
+   "entropy": 0.222,
+   "s": 0.2
+  },
+  {
+   "it": 107,
+   "hands": 192,
+   "train_bb100": 174.6,
+   "entropy": 0.262,
+   "s": 0.2
+  },
+  {
+   "it": 108,
+   "hands": 192,
+   "train_bb100": 20.9,
+   "entropy": 0.251,
+   "s": 0.2
+  },
+  {
+   "it": 109,
+   "hands": 192,
+   "train_bb100": 70.8,
+   "entropy": 0.274,
+   "s": 0.2
+  },
+  {
+   "it": 110,
+   "hands": 192,
+   "train_bb100": 115.9,
+   "entropy": 0.257,
+   "s": 0.2
+  },
+  {
+   "it": 111,
+   "hands": 192,
+   "train_bb100": 89.1,
+   "entropy": 0.246,
+   "s": 0.2
+  },
+  {
+   "it": 112,
+   "hands": 192,
+   "train_bb100": 207.8,
+   "entropy": 0.249,
+   "s": 0.2
+  },
+  {
+   "it": 113,
+   "hands": 192,
+   "train_bb100": -46.7,
+   "entropy": 0.23,
+   "s": 0.2
+  },
+  {
+   "it": 114,
+   "hands": 192,
+   "train_bb100": 60.4,
+   "entropy": 0.238,
+   "s": 0.2
+  },
+  {
+   "it": 115,
+   "hands": 192,
+   "train_bb100": 7.7,
+   "entropy": 0.201,
+   "s": 0.2
+  },
+  {
+   "it": 116,
+   "hands": 192,
+   "train_bb100": -7.8,
+   "entropy": 0.218,
+   "s": 0.2
+  },
+  {
+   "it": 117,
+   "hands": 192,
+   "train_bb100": 57.4,
+   "entropy": 0.224,
+   "s": 0.2
+  },
+  {
+   "it": 118,
+   "hands": 192,
+   "train_bb100": 145.2,
+   "entropy": 0.229,
+   "s": 0.2
+  },
+  {
+   "it": 119,
+   "hands": 192,
+   "train_bb100": 51.2,
+   "entropy": 0.255,
+   "s": 0.2
+  },
+  {
+   "it": 120,
+   "hands": 192,
+   "train_bb100": 24.2,
+   "entropy": 0.222,
+   "s": 0.2
+  }
+ ]
+}

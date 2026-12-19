@@ -1,0 +1,81 @@
+{
+ "listing": {
+  "single files": {
+   "files": 5,
+   "bytes": 5474
+  },
+  "annual-computer-poker-competition": {
+   "files": 245116,
+   "bytes": 228655726346
+  },
+  "handhq": {
+   "files": 36210,
+   "bytes": 27832967661
+  },
+  "pluribus": {
+   "files": 10000,
+   "bytes": 5445703
+  },
+  "wsop": {
+   "files": 83,
+   "bytes": 70129
+  }
+ },
+ "blocks": {
+  "54": {
+   "hands": 103864,
+   "seat_count_field": 76484,
+   "stack_unknown": 1929,
+   "sixmax": 71486,
+   "sixmax_6players": 36107,
+   "strict_6p_80bb": 8317,
+   "strict_6p_80bb_showdown": 1025,
+   "sixmax_showdown": 12466,
+   "head_of": "FTP 25NL"
+  },
+  "55": {
+   "hands": 181004,
+   "stack_unknown": 180814,
+   "head_of": "IPN 200NL"
+  },
+  "56": {
+   "hands": 110219,
+   "sixmax": 95879,
+   "sixmax_6players": 0,
+   "strict_6p_80bb": 0,
+   "strict_6p_80bb_showdown": 0,
+   "sixmax_showdown": 16811,
+   "head_of": "ONG 200NL"
+  },
+  "57": {
+   "hands": 118256,
+   "seat_count_field": 117741,
+   "sixmax": 53475,
+   "sixmax_6players": 32465,
+   "strict_6p_80bb": 3002,
+   "strict_6p_80bb_showdown": 392,
+   "sixmax_showdown": 8356,
+   "head_of": "PS 200NL"
+  },
+  "58": {
+   "hands": 112502,
+   "seat_count_field": 111951,
+   "sixmax": 77697,
+   "sixmax_6players": 44124,
+   "strict_6p_80bb": 1435,
+   "strict_6p_80bb_showdown": 168,
+   "sixmax_showdown": 13037,
+   "head_of": "PS 400NL"
+  },
+  "59": {
+   "hands": 117235,
+   "sixmax": 100392,
+   "sixmax_6players": 45550,
+   "strict_6p_80bb": 17125,
+   "strict_6p_80bb_showdown": 1886,
+   "sixmax_showdown": 13115,
+   "stack_unknown": 10,
+   "head_of": "PTY 200NL"
+  }
+ }
+}

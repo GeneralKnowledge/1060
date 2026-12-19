@@ -1,0 +1,600 @@
+30545 decisions, exact layer 185.8 bytes/decision, features 34 x float32 = 136 bytes/decision -> /tmp/fs/c0_s48.npz
+record s48 32s
+behaviour cloning: test accuracy 0.917 on 7856 held-back decisions -> training/checkpoints/bc_s48.npz
+30545 decisions, exact layer 185.8 bytes/decision, features 34 x float32 = 136 bytes/decision -> /tmp/fs/c0_s100.npz
+record s100 41s
+behaviour cloning: test accuracy 0.922 on 7856 held-back decisions -> training/checkpoints/bc_s100.npz
+{"device": "cpu", "gpu": null, "workers": 4, "decks": 8, "torch": "2.16.0+cu132"}
+{"it": 1, "hands": 192, "decisions": 406, "actor_s": 1.23, "learner_s": 0.025, "hands_per_s": 153.6, "train_bb100": 535.7, "pg": -0.0097, "vloss": 3.5551, "entropy": 0.175}
+{"it": 2, "hands": 384, "decisions": 471, "actor_s": 0.34, "learner_s": 0.013, "hands_per_s": 550.3, "train_bb100": 330.6, "pg": -0.0031, "vloss": 1.871, "entropy": 0.174}
+{"it": 3, "hands": 576, "decisions": 558, "actor_s": 0.3, "learner_s": 0.009, "hands_per_s": 615.5, "train_bb100": 282.7, "pg": -0.0034, "vloss": 2.47, "entropy": 0.243}
+{"it": 4, "hands": 768, "decisions": 474, "actor_s": 0.3, "learner_s": 0.008, "hands_per_s": 623.6, "train_bb100": 89.8, "pg": -0.0015, "vloss": 1.7265, "entropy": 0.21}
+{"it": 5, "hands": 960, "decisions": 389, "actor_s": 0.35, "learner_s": 0.01, "hands_per_s": 532.7, "train_bb100": -24.9, "pg": -0.0037, "vloss": 0.57, "entropy": 0.223}
+{"it": 6, "hands": 1152, "decisions": 352, "actor_s": 0.39, "learner_s": 0.01, "hands_per_s": 484.2, "train_bb100": 60.3, "pg": -0.0058, "vloss": 1.4883, "entropy": 0.187}
+{"it": 7, "hands": 1344, "decisions": 371, "actor_s": 0.32, "learner_s": 0.009, "hands_per_s": 577.3, "train_bb100": 375.5, "pg": -0.0031, "vloss": 1.561, "entropy": 0.18}
+{"it": 8, "hands": 1536, "decisions": 365, "actor_s": 0.36, "learner_s": 0.009, "hands_per_s": 522.1, "train_bb100": -23.0, "pg": -0.0056, "vloss": 2.7202, "entropy": 0.209}
+{"it": 9, "hands": 1728, "decisions": 556, "actor_s": 0.29, "learner_s": 0.011, "hands_per_s": 634.9, "train_bb100": 40.0, "pg": -0.0031, "vloss": 1.1683, "entropy": 0.177}
+{"it": 10, "hands": 1920, "decisions": 415, "actor_s": 0.29, "learner_s": 0.01, "hands_per_s": 635.6, "train_bb100": 116.8, "pg": -0.0046, "vloss": 2.1251, "entropy": 0.17, "eval": {"bb100_adj": 567.8, "diff_vs_e1a": -6.8, "diff_ci95": [-109.8, 96.1], "seed": 3010, "hands": 2400}}
+{"it": 11, "hands": 2112, "decisions": 447, "actor_s": 0.29, "learner_s": 0.01, "hands_per_s": 643.0, "train_bb100": 168.5, "pg": -0.0033, "vloss": 1.4903, "entropy": 0.243}
+{"it": 12, "hands": 2304, "decisions": 416, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 557.7, "train_bb100": 697.3, "pg": -0.0027, "vloss": 2.4932, "entropy": 0.181}
+{"it": 13, "hands": 2496, "decisions": 428, "actor_s": 0.26, "learner_s": 0.009, "hands_per_s": 712.3, "train_bb100": 25.0, "pg": -0.0014, "vloss": 1.1728, "entropy": 0.242}
+{"it": 14, "hands": 2688, "decisions": 372, "actor_s": 0.25, "learner_s": 0.01, "hands_per_s": 729.9, "train_bb100": 92.0, "pg": -0.0052, "vloss": 1.5654, "entropy": 0.199}
+{"it": 15, "hands": 2880, "decisions": 424, "actor_s": 0.24, "learner_s": 0.01, "hands_per_s": 756.3, "train_bb100": -125.9, "pg": -0.0014, "vloss": 1.6032, "entropy": 0.222}
+{"it": 16, "hands": 3072, "decisions": 488, "actor_s": 0.24, "learner_s": 0.009, "hands_per_s": 764.7, "train_bb100": 112.0, "pg": -0.0024, "vloss": 1.8867, "entropy": 0.259}
+{"it": 17, "hands": 3264, "decisions": 504, "actor_s": 0.28, "learner_s": 0.011, "hands_per_s": 663.5, "train_bb100": 181.3, "pg": -0.0036, "vloss": 2.9378, "entropy": 0.208}
+{"it": 18, "hands": 3456, "decisions": 535, "actor_s": 0.32, "learner_s": 0.011, "hands_per_s": 575.1, "train_bb100": 419.7, "pg": -0.0023, "vloss": 2.5515, "entropy": 0.158}
+{"it": 19, "hands": 3648, "decisions": 413, "actor_s": 0.25, "learner_s": 0.009, "hands_per_s": 745.2, "train_bb100": 65.0, "pg": -0.0018, "vloss": 1.795, "entropy": 0.182}
+{"it": 20, "hands": 3840, "decisions": 405, "actor_s": 0.23, "learner_s": 0.009, "hands_per_s": 794.6, "train_bb100": 261.7, "pg": -0.0039, "vloss": 1.8256, "entropy": 0.221, "eval": {"bb100_adj": 823.4, "diff_vs_e1a": 60.4, "diff_ci95": [-48.7, 169.4], "seed": 3020, "hands": 2400}}
+{"it": 21, "hands": 4032, "decisions": 471, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 572.6, "train_bb100": 504.0, "pg": -0.0008, "vloss": 1.9803, "entropy": 0.165}
+{"it": 22, "hands": 4224, "decisions": 579, "actor_s": 0.27, "learner_s": 0.01, "hands_per_s": 684.5, "train_bb100": 210.6, "pg": -0.0033, "vloss": 1.8177, "entropy": 0.188}
+{"it": 23, "hands": 4416, "decisions": 467, "actor_s": 0.34, "learner_s": 0.009, "hands_per_s": 551.4, "train_bb100": -90.9, "pg": 0.0001, "vloss": 3.6268, "entropy": 0.192}
+{"it": 24, "hands": 4608, "decisions": 561, "actor_s": 0.36, "learner_s": 0.013, "hands_per_s": 512.7, "train_bb100": 146.3, "pg": -0.0025, "vloss": 2.1959, "entropy": 0.205}
+{"it": 25, "hands": 4800, "decisions": 449, "actor_s": 0.34, "learner_s": 0.009, "hands_per_s": 553.4, "train_bb100": -45.5, "pg": -0.0023, "vloss": 2.7046, "entropy": 0.214}
+{"it": 26, "hands": 4992, "decisions": 474, "actor_s": 0.29, "learner_s": 0.01, "hands_per_s": 648.5, "train_bb100": -39.1, "pg": -0.0025, "vloss": 4.3456, "entropy": 0.187}
+{"it": 27, "hands": 5184, "decisions": 583, "actor_s": 0.35, "learner_s": 0.01, "hands_per_s": 535.0, "train_bb100": 129.7, "pg": -0.0006, "vloss": 3.7914, "entropy": 0.172}
+{"it": 28, "hands": 5376, "decisions": 432, "actor_s": 0.36, "learner_s": 0.009, "hands_per_s": 515.3, "train_bb100": 44.9, "pg": -0.0015, "vloss": 0.7309, "entropy": 0.174}
+{"it": 29, "hands": 5568, "decisions": 440, "actor_s": 0.29, "learner_s": 0.008, "hands_per_s": 644.5, "train_bb100": 194.7, "pg": -0.0032, "vloss": 2.9705, "entropy": 0.181}
+{"it": 30, "hands": 5760, "decisions": 540, "actor_s": 0.39, "learner_s": 0.01, "hands_per_s": 478.6, "train_bb100": 308.6, "pg": -0.0047, "vloss": 2.3929, "entropy": 0.221, "eval": {"bb100_adj": 729.3, "diff_vs_e1a": 156.1, "diff_ci95": [54.6, 257.6], "seed": 3030, "hands": 2400}}
+{"it": 31, "hands": 5952, "decisions": 291, "actor_s": 0.27, "learner_s": 0.009, "hands_per_s": 694.7, "train_bb100": 50.0, "pg": -0.0061, "vloss": 2.5729, "entropy": 0.19}
+{"it": 32, "hands": 6144, "decisions": 323, "actor_s": 0.4, "learner_s": 0.012, "hands_per_s": 468.3, "train_bb100": 58.9, "pg": -0.0046, "vloss": 0.5492, "entropy": 0.185}
+{"it": 33, "hands": 6336, "decisions": 355, "actor_s": 0.36, "learner_s": 0.012, "hands_per_s": 521.5, "train_bb100": -124.7, "pg": -0.0028, "vloss": 2.3536, "entropy": 0.181}
+{"it": 34, "hands": 6528, "decisions": 373, "actor_s": 0.44, "learner_s": 0.009, "hands_per_s": 431.6, "train_bb100": -50.7, "pg": -0.0019, "vloss": 1.2657, "entropy": 0.164}
+{"it": 35, "hands": 6720, "decisions": 406, "actor_s": 0.45, "learner_s": 0.013, "hands_per_s": 416.4, "train_bb100": 164.9, "pg": -0.0023, "vloss": 1.3248, "entropy": 0.161}
+{"it": 36, "hands": 6912, "decisions": 560, "actor_s": 0.51, "learner_s": 0.012, "hands_per_s": 371.0, "train_bb100": 424.5, "pg": -0.0023, "vloss": 2.524, "entropy": 0.178}
+{"it": 37, "hands": 7104, "decisions": 459, "actor_s": 0.3, "learner_s": 0.012, "hands_per_s": 609.7, "train_bb100": 223.2, "pg": -0.0024, "vloss": 1.4957, "entropy": 0.171}
+{"it": 38, "hands": 7296, "decisions": 557, "actor_s": 0.55, "learner_s": 0.014, "hands_per_s": 343.3, "train_bb100": 530.8, "pg": -0.0009, "vloss": 1.8665, "entropy": 0.149}
+{"it": 39, "hands": 7488, "decisions": 384, "actor_s": 0.64, "learner_s": 0.014, "hands_per_s": 293.0, "train_bb100": 68.5, "pg": -0.004, "vloss": 0.9032, "entropy": 0.21}
+{"it": 40, "hands": 7680, "decisions": 412, "actor_s": 0.43, "learner_s": 0.015, "hands_per_s": 430.6, "train_bb100": 39.9, "pg": -0.0049, "vloss": 1.3133, "entropy": 0.17, "eval": {"bb100_adj": 544.0, "diff_vs_e1a": -35.6, "diff_ci95": [-149.1, 77.8], "seed": 3040, "hands": 2400}}
+{"it": 41, "hands": 7872, "decisions": 420, "actor_s": 0.4, "learner_s": 0.364, "hands_per_s": 251.8, "train_bb100": 110.9, "pg": -0.004, "vloss": 1.4871, "entropy": 0.184}
+{"it": 42, "hands": 8064, "decisions": 490, "actor_s": 0.41, "learner_s": 0.356, "hands_per_s": 249.1, "train_bb100": 207.1, "pg": -0.0014, "vloss": 1.6253, "entropy": 0.156}
+{"it": 43, "hands": 8256, "decisions": 551, "actor_s": 0.38, "learner_s": 0.063, "hands_per_s": 429.0, "train_bb100": 87.4, "pg": -0.0047, "vloss": 1.2723, "entropy": 0.197}
+{"it": 44, "hands": 8448, "decisions": 459, "actor_s": 0.38, "learner_s": 0.768, "hands_per_s": 167.8, "train_bb100": 14.6, "pg": -0.0034, "vloss": 0.9127, "entropy": 0.172}
+{"it": 45, "hands": 8640, "decisions": 414, "actor_s": 0.42, "learner_s": 0.084, "hands_per_s": 381.3, "train_bb100": 151.3, "pg": -0.0048, "vloss": 1.9281, "entropy": 0.206}
+{"it": 46, "hands": 8832, "decisions": 540, "actor_s": 0.33, "learner_s": 0.572, "hands_per_s": 212.5, "train_bb100": 172.9, "pg": -0.0009, "vloss": 3.3244, "entropy": 0.189}
+{"it": 47, "hands": 9024, "decisions": 413, "actor_s": 0.34, "learner_s": 0.01, "hands_per_s": 546.1, "train_bb100": 248.5, "pg": -0.0025, "vloss": 1.3618, "entropy": 0.242}
+{"it": 48, "hands": 9216, "decisions": 466, "actor_s": 0.45, "learner_s": 0.021, "hands_per_s": 405.7, "train_bb100": 494.7, "pg": -0.0044, "vloss": 2.5926, "entropy": 0.212}
+{"it": 49, "hands": 9408, "decisions": 482, "actor_s": 0.43, "learner_s": 0.014, "hands_per_s": 433.3, "train_bb100": 146.6, "pg": -0.0004, "vloss": 2.4774, "entropy": 0.197}
+{"it": 50, "hands": 9600, "decisions": 589, "actor_s": 0.39, "learner_s": 0.013, "hands_per_s": 478.2, "train_bb100": 384.8, "pg": -0.0031, "vloss": 2.2554, "entropy": 0.214, "eval": {"bb100_adj": 709.8, "diff_vs_e1a": 71.5, "diff_ci95": [-49.0, 192.1], "seed": 3050, "hands": 2400}}
+{"it": 51, "hands": 9792, "decisions": 671, "actor_s": 0.52, "learner_s": 0.016, "hands_per_s": 358.0, "train_bb100": 299.0, "pg": -0.0011, "vloss": 2.756, "entropy": 0.225}
+{"it": 52, "hands": 9984, "decisions": 465, "actor_s": 0.6, "learner_s": 0.013, "hands_per_s": 312.0, "train_bb100": 621.8, "pg": 0.0001, "vloss": 3.0956, "entropy": 0.246}
+{"it": 53, "hands": 10176, "decisions": 399, "actor_s": 0.32, "learner_s": 0.01, "hands_per_s": 585.0, "train_bb100": 103.8, "pg": -0.0026, "vloss": 1.4276, "entropy": 0.224}
+{"it": 54, "hands": 10368, "decisions": 662, "actor_s": 0.35, "learner_s": 0.01, "hands_per_s": 535.3, "train_bb100": 60.7, "pg": -0.002, "vloss": 0.558, "entropy": 0.241}
+{"it": 55, "hands": 10560, "decisions": 429, "actor_s": 0.54, "learner_s": 0.012, "hands_per_s": 349.3, "train_bb100": 659.4, "pg": -0.0018, "vloss": 2.6983, "entropy": 0.207}
+{"it": 56, "hands": 10752, "decisions": 496, "actor_s": 0.42, "learner_s": 0.009, "hands_per_s": 444.4, "train_bb100": 315.1, "pg": -0.0026, "vloss": 2.6846, "entropy": 0.229}
+{"it": 57, "hands": 10944, "decisions": 488, "actor_s": 0.36, "learner_s": 0.009, "hands_per_s": 520.0, "train_bb100": 304.8, "pg": -0.0029, "vloss": 2.9547, "entropy": 0.223}
+{"it": 58, "hands": 11136, "decisions": 575, "actor_s": 0.27, "learner_s": 0.024, "hands_per_s": 656.6, "train_bb100": 346.3, "pg": -0.0046, "vloss": 1.4205, "entropy": 0.264}
+{"it": 59, "hands": 11328, "decisions": 679, "actor_s": 0.45, "learner_s": 0.015, "hands_per_s": 417.0, "train_bb100": 375.4, "pg": -0.005, "vloss": 2.6942, "entropy": 0.251}
+{"it": 60, "hands": 11520, "decisions": 558, "actor_s": 0.61, "learner_s": 0.014, "hands_per_s": 306.3, "train_bb100": 616.5, "pg": -0.0042, "vloss": 2.9555, "entropy": 0.228, "eval": {"bb100_adj": 674.9, "diff_vs_e1a": 138.7, "diff_ci95": [6.8, 270.6], "seed": 3060, "hands": 2400}}
+{"it": 61, "hands": 11712, "decisions": 489, "actor_s": 0.32, "learner_s": 0.011, "hands_per_s": 583.6, "train_bb100": 96.0, "pg": -0.0038, "vloss": 2.617, "entropy": 0.254}
+{"it": 62, "hands": 11904, "decisions": 589, "actor_s": 0.28, "learner_s": 0.022, "hands_per_s": 635.0, "train_bb100": 307.2, "pg": -0.0023, "vloss": 2.4542, "entropy": 0.245}
+{"it": 63, "hands": 12096, "decisions": 492, "actor_s": 0.26, "learner_s": 0.008, "hands_per_s": 706.0, "train_bb100": 346.5, "pg": -0.0019, "vloss": 1.94, "entropy": 0.248}
+{"it": 64, "hands": 12288, "decisions": 592, "actor_s": 0.27, "learner_s": 0.01, "hands_per_s": 681.1, "train_bb100": 288.3, "pg": -0.0012, "vloss": 1.8011, "entropy": 0.238}
+{"it": 65, "hands": 12480, "decisions": 512, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 497.6, "train_bb100": 427.0, "pg": -0.0006, "vloss": 4.3672, "entropy": 0.226}
+{"it": 66, "hands": 12672, "decisions": 622, "actor_s": 0.29, "learner_s": 0.012, "hands_per_s": 625.7, "train_bb100": 188.6, "pg": -0.0012, "vloss": 1.7758, "entropy": 0.274}
+{"it": 67, "hands": 12864, "decisions": 537, "actor_s": 0.45, "learner_s": 0.009, "hands_per_s": 421.6, "train_bb100": 829.8, "pg": -0.002, "vloss": 2.142, "entropy": 0.226}
+{"it": 68, "hands": 13056, "decisions": 568, "actor_s": 0.27, "learner_s": 0.01, "hands_per_s": 697.9, "train_bb100": 56.0, "pg": -0.0054, "vloss": 1.4316, "entropy": 0.228}
+{"it": 69, "hands": 13248, "decisions": 660, "actor_s": 0.37, "learner_s": 0.01, "hands_per_s": 505.0, "train_bb100": 185.1, "pg": -0.0028, "vloss": 2.71, "entropy": 0.263}
+{"it": 70, "hands": 13440, "decisions": 540, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 602.1, "train_bb100": 260.2, "pg": -0.0046, "vloss": 2.4104, "entropy": 0.262, "eval": {"bb100_adj": 627.1, "diff_vs_e1a": 86.7, "diff_ci95": [-34.3, 207.6], "seed": 3070, "hands": 2400}}
+{"it": 71, "hands": 13632, "decisions": 408, "actor_s": 0.34, "learner_s": 0.01, "hands_per_s": 548.4, "train_bb100": 321.2, "pg": -0.002, "vloss": 0.9713, "entropy": 0.245}
+{"it": 72, "hands": 13824, "decisions": 628, "actor_s": 0.31, "learner_s": 0.016, "hands_per_s": 585.0, "train_bb100": 184.4, "pg": -0.0037, "vloss": 2.8504, "entropy": 0.256}
+{"it": 73, "hands": 14016, "decisions": 625, "actor_s": 0.3, "learner_s": 0.017, "hands_per_s": 600.7, "train_bb100": 250.6, "pg": -0.0033, "vloss": 1.5553, "entropy": 0.228}
+{"it": 74, "hands": 14208, "decisions": 492, "actor_s": 0.47, "learner_s": 0.013, "hands_per_s": 401.7, "train_bb100": 756.4, "pg": -0.0022, "vloss": 3.9175, "entropy": 0.186}
+{"it": 75, "hands": 14400, "decisions": 577, "actor_s": 0.64, "learner_s": 0.01, "hands_per_s": 296.4, "train_bb100": 383.1, "pg": -0.005, "vloss": 3.0822, "entropy": 0.243}
+{"it": 76, "hands": 14592, "decisions": 610, "actor_s": 0.27, "learner_s": 0.012, "hands_per_s": 686.5, "train_bb100": 211.2, "pg": -0.001, "vloss": 3.0491, "entropy": 0.298}
+{"it": 77, "hands": 14784, "decisions": 497, "actor_s": 0.69, "learner_s": 0.012, "hands_per_s": 272.5, "train_bb100": 230.0, "pg": -0.002, "vloss": 1.0932, "entropy": 0.25}
+{"it": 78, "hands": 14976, "decisions": 641, "actor_s": 0.42, "learner_s": 0.014, "hands_per_s": 441.4, "train_bb100": -60.0, "pg": -0.0032, "vloss": 2.9759, "entropy": 0.288}
+{"it": 79, "hands": 15168, "decisions": 495, "actor_s": 0.64, "learner_s": 0.013, "hands_per_s": 292.2, "train_bb100": 78.9, "pg": -0.0042, "vloss": 2.6508, "entropy": 0.275}
+{"it": 80, "hands": 15360, "decisions": 662, "actor_s": 0.5, "learner_s": 0.011, "hands_per_s": 372.8, "train_bb100": 753.2, "pg": -0.0016, "vloss": 3.3027, "entropy": 0.248, "eval": {"bb100_adj": 849.2, "diff_vs_e1a": 143.0, "diff_ci95": [-5.5, 291.4], "seed": 3080, "hands": 2400}}
+{"it": 81, "hands": 15552, "decisions": 462, "actor_s": 0.25, "learner_s": 0.009, "hands_per_s": 733.2, "train_bb100": -42.0, "pg": -0.0025, "vloss": 1.7609, "entropy": 0.292}
+{"it": 82, "hands": 15744, "decisions": 645, "actor_s": 0.29, "learner_s": 0.01, "hands_per_s": 633.4, "train_bb100": 79.5, "pg": -0.0045, "vloss": 2.8127, "entropy": 0.289}
+{"it": 83, "hands": 15936, "decisions": 649, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 432.4, "train_bb100": 135.6, "pg": -0.0053, "vloss": 1.5993, "entropy": 0.28}
+{"it": 84, "hands": 16128, "decisions": 599, "actor_s": 0.42, "learner_s": 0.01, "hands_per_s": 442.4, "train_bb100": -84.2, "pg": 0.0, "vloss": 1.267, "entropy": 0.261}
+{"it": 85, "hands": 16320, "decisions": 739, "actor_s": 0.51, "learner_s": 0.011, "hands_per_s": 366.9, "train_bb100": 52.4, "pg": -0.0022, "vloss": 1.6804, "entropy": 0.283}
+{"it": 86, "hands": 16512, "decisions": 549, "actor_s": 0.3, "learner_s": 0.01, "hands_per_s": 611.2, "train_bb100": 378.4, "pg": -0.0016, "vloss": 4.1738, "entropy": 0.263}
+{"it": 87, "hands": 16704, "decisions": 681, "actor_s": 0.33, "learner_s": 0.013, "hands_per_s": 563.3, "train_bb100": 302.5, "pg": -0.0012, "vloss": 2.3999, "entropy": 0.285}
+{"it": 88, "hands": 16896, "decisions": 581, "actor_s": 0.39, "learner_s": 0.011, "hands_per_s": 475.8, "train_bb100": 214.3, "pg": -0.0044, "vloss": 2.4009, "entropy": 0.261}
+{"it": 89, "hands": 17088, "decisions": 533, "actor_s": 0.42, "learner_s": 0.014, "hands_per_s": 446.2, "train_bb100": 401.8, "pg": -0.0015, "vloss": 2.0491, "entropy": 0.289}
+{"it": 90, "hands": 17280, "decisions": 609, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 599.8, "train_bb100": -66.8, "pg": 0.0006, "vloss": 1.4043, "entropy": 0.26, "eval": {"bb100_adj": 902.8, "diff_vs_e1a": 311.8, "diff_ci95": [166.6, 457.1], "seed": 3090, "hands": 2400}}
+{"it": 91, "hands": 17472, "decisions": 749, "actor_s": 0.41, "learner_s": 0.011, "hands_per_s": 455.6, "train_bb100": 651.1, "pg": -0.003, "vloss": 3.6683, "entropy": 0.252}
+{"it": 92, "hands": 17664, "decisions": 508, "actor_s": 0.33, "learner_s": 0.013, "hands_per_s": 562.8, "train_bb100": 221.1, "pg": -0.0022, "vloss": 1.9765, "entropy": 0.274}
+{"it": 93, "hands": 17856, "decisions": 407, "actor_s": 0.27, "learner_s": 0.01, "hands_per_s": 693.0, "train_bb100": 262.7, "pg": -0.0046, "vloss": 3.0706, "entropy": 0.248}
+{"it": 94, "hands": 18048, "decisions": 632, "actor_s": 0.4, "learner_s": 0.016, "hands_per_s": 466.1, "train_bb100": -163.8, "pg": -0.002, "vloss": 3.325, "entropy": 0.274}
+{"it": 95, "hands": 18240, "decisions": 718, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 602.5, "train_bb100": 250.4, "pg": -0.0026, "vloss": 1.8672, "entropy": 0.265}
+{"it": 96, "hands": 18432, "decisions": 628, "actor_s": 0.3, "learner_s": 0.01, "hands_per_s": 611.9, "train_bb100": 117.7, "pg": -0.001, "vloss": 2.4805, "entropy": 0.285}
+{"it": 97, "hands": 18624, "decisions": 749, "actor_s": 0.42, "learner_s": 0.019, "hands_per_s": 438.2, "train_bb100": 64.4, "pg": -0.0042, "vloss": 2.3409, "entropy": 0.255}
+{"it": 98, "hands": 18816, "decisions": 631, "actor_s": 0.48, "learner_s": 0.01, "hands_per_s": 389.1, "train_bb100": 260.9, "pg": -0.0047, "vloss": 1.8559, "entropy": 0.277}
+{"it": 99, "hands": 19008, "decisions": 659, "actor_s": 0.49, "learner_s": 0.013, "hands_per_s": 379.3, "train_bb100": 689.9, "pg": -0.0015, "vloss": 3.0365, "entropy": 0.259}
+{"it": 100, "hands": 19200, "decisions": 689, "actor_s": 0.61, "learner_s": 0.021, "hands_per_s": 303.3, "train_bb100": 1060.5, "pg": -0.0034, "vloss": 2.6406, "entropy": 0.247, "eval": {"bb100_adj": 934.4, "diff_vs_e1a": 323.7, "diff_ci95": [176.8, 470.6], "seed": 3100, "hands": 2400}}
+{"it": 101, "hands": 19392, "decisions": 763, "actor_s": 0.53, "learner_s": 0.015, "hands_per_s": 350.5, "train_bb100": 618.1, "pg": -0.0025, "vloss": 2.97, "entropy": 0.221}
+{"it": 102, "hands": 19584, "decisions": 695, "actor_s": 0.52, "learner_s": 0.015, "hands_per_s": 358.1, "train_bb100": 1082.6, "pg": -0.0005, "vloss": 5.2016, "entropy": 0.261}
+{"it": 103, "hands": 19776, "decisions": 598, "actor_s": 0.5, "learner_s": 0.014, "hands_per_s": 376.6, "train_bb100": 444.9, "pg": -0.0011, "vloss": 3.5966, "entropy": 0.264}
+{"it": 104, "hands": 19968, "decisions": 625, "actor_s": 0.4, "learner_s": 0.014, "hands_per_s": 460.0, "train_bb100": 180.6, "pg": -0.0009, "vloss": 4.66, "entropy": 0.262}
+{"it": 105, "hands": 20160, "decisions": 809, "actor_s": 0.46, "learner_s": 0.015, "hands_per_s": 400.2, "train_bb100": 595.5, "pg": -0.0015, "vloss": 2.5241, "entropy": 0.279}
+{"it": 106, "hands": 20352, "decisions": 519, "actor_s": 0.6, "learner_s": 0.013, "hands_per_s": 310.8, "train_bb100": 285.6, "pg": -0.0006, "vloss": 4.8699, "entropy": 0.233}
+{"it": 107, "hands": 20544, "decisions": 661, "actor_s": 0.56, "learner_s": 0.015, "hands_per_s": 334.6, "train_bb100": 691.1, "pg": -0.0013, "vloss": 4.8878, "entropy": 0.215}
+{"it": 108, "hands": 20736, "decisions": 603, "actor_s": 0.48, "learner_s": 0.014, "hands_per_s": 385.9, "train_bb100": -215.8, "pg": -0.0027, "vloss": 4.6519, "entropy": 0.288}
+{"it": 109, "hands": 20928, "decisions": 666, "actor_s": 0.72, "learner_s": 0.014, "hands_per_s": 263.3, "train_bb100": 651.3, "pg": -0.0033, "vloss": 3.897, "entropy": 0.205}
+{"it": 110, "hands": 21120, "decisions": 923, "actor_s": 0.59, "learner_s": 0.015, "hands_per_s": 319.4, "train_bb100": 632.2, "pg": -0.0028, "vloss": 3.5204, "entropy": 0.229, "eval": {"bb100_adj": 884.7, "diff_vs_e1a": 174.0, "diff_ci95": [36.0, 312.0], "seed": 3110, "hands": 2400}}
+{"it": 111, "hands": 21312, "decisions": 899, "actor_s": 0.49, "learner_s": 0.011, "hands_per_s": 380.9, "train_bb100": 503.1, "pg": -0.0031, "vloss": 3.2987, "entropy": 0.231}
+{"it": 112, "hands": 21504, "decisions": 710, "actor_s": 0.32, "learner_s": 0.011, "hands_per_s": 574.4, "train_bb100": 12.8, "pg": -0.0016, "vloss": 3.5299, "entropy": 0.25}
+{"it": 113, "hands": 21696, "decisions": 514, "actor_s": 0.32, "learner_s": 0.012, "hands_per_s": 577.9, "train_bb100": 239.5, "pg": -0.0003, "vloss": 1.8835, "entropy": 0.253}
+{"it": 114, "hands": 21888, "decisions": 760, "actor_s": 0.41, "learner_s": 0.013, "hands_per_s": 455.5, "train_bb100": 417.3, "pg": -0.0009, "vloss": 2.4788, "entropy": 0.215}
+{"it": 115, "hands": 22080, "decisions": 826, "actor_s": 0.41, "learner_s": 0.013, "hands_per_s": 449.1, "train_bb100": 399.6, "pg": -0.0025, "vloss": 2.4665, "entropy": 0.264}
+{"it": 116, "hands": 22272, "decisions": 545, "actor_s": 0.34, "learner_s": 0.011, "hands_per_s": 543.7, "train_bb100": -115.5, "pg": -0.0011, "vloss": 1.8182, "entropy": 0.269}
+{"it": 117, "hands": 22464, "decisions": 822, "actor_s": 0.52, "learner_s": 0.012, "hands_per_s": 361.3, "train_bb100": 374.7, "pg": -0.0024, "vloss": 3.2449, "entropy": 0.252}
+{"it": 118, "hands": 22656, "decisions": 603, "actor_s": 0.37, "learner_s": 0.015, "hands_per_s": 498.0, "train_bb100": 371.1, "pg": -0.0018, "vloss": 3.7137, "entropy": 0.243}
+{"it": 119, "hands": 22848, "decisions": 928, "actor_s": 0.56, "learner_s": 0.013, "hands_per_s": 336.2, "train_bb100": 755.6, "pg": -0.0002, "vloss": 3.2166, "entropy": 0.243}
+{"it": 120, "hands": 23040, "decisions": 711, "actor_s": 0.65, "learner_s": 0.012, "hands_per_s": 288.2, "train_bb100": 495.4, "pg": -0.003, "vloss": 2.4911, "entropy": 0.284, "eval": {"bb100_adj": 1069.7, "diff_vs_e1a": 412.5, "diff_ci95": [246.2, 578.8], "seed": 3120, "hands": 2400}}
+{"it": 121, "hands": 23232, "decisions": 837, "actor_s": 0.35, "learner_s": 0.009, "hands_per_s": 539.9, "train_bb100": 276.9, "pg": -0.0028, "vloss": 3.2101, "entropy": 0.25}
+{"it": 122, "hands": 23424, "decisions": 772, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 558.3, "train_bb100": 343.3, "pg": -0.0013, "vloss": 2.0558, "entropy": 0.251}
+{"it": 123, "hands": 23616, "decisions": 445, "actor_s": 0.33, "learner_s": 0.008, "hands_per_s": 564.4, "train_bb100": 439.4, "pg": -0.0019, "vloss": 3.6283, "entropy": 0.229}
+{"it": 124, "hands": 23808, "decisions": 702, "actor_s": 0.38, "learner_s": 0.009, "hands_per_s": 496.6, "train_bb100": 252.4, "pg": -0.001, "vloss": 3.4396, "entropy": 0.237}
+{"it": 125, "hands": 24000, "decisions": 558, "actor_s": 0.38, "learner_s": 0.009, "hands_per_s": 495.8, "train_bb100": 231.0, "pg": -0.0015, "vloss": 1.851, "entropy": 0.262}
+{"it": 126, "hands": 24192, "decisions": 730, "actor_s": 0.3, "learner_s": 0.011, "hands_per_s": 625.9, "train_bb100": 322.3, "pg": -0.001, "vloss": 3.2081, "entropy": 0.274}
+{"it": 127, "hands": 24384, "decisions": 926, "actor_s": 0.31, "learner_s": 0.009, "hands_per_s": 594.2, "train_bb100": -26.5, "pg": -0.0027, "vloss": 2.6715, "entropy": 0.267}
+{"it": 128, "hands": 24576, "decisions": 914, "actor_s": 0.32, "learner_s": 0.009, "hands_per_s": 577.6, "train_bb100": 274.4, "pg": -0.0013, "vloss": 4.8047, "entropy": 0.217}
+{"it": 129, "hands": 24768, "decisions": 783, "actor_s": 0.4, "learner_s": 0.014, "hands_per_s": 466.7, "train_bb100": 368.4, "pg": -0.0023, "vloss": 2.9162, "entropy": 0.26}
+{"it": 130, "hands": 24960, "decisions": 917, "actor_s": 0.52, "learner_s": 0.015, "hands_per_s": 358.9, "train_bb100": 524.2, "pg": 0.0004, "vloss": 3.1877, "entropy": 0.227, "eval": {"bb100_adj": 988.2, "diff_vs_e1a": 335.3, "diff_ci95": [185.1, 485.5], "seed": 3130, "hands": 2400}}
+{"it": 131, "hands": 25152, "decisions": 498, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 436.1, "train_bb100": 143.2, "pg": -0.0023, "vloss": 4.2065, "entropy": 0.257}
+{"it": 132, "hands": 25344, "decisions": 668, "actor_s": 0.48, "learner_s": 0.013, "hands_per_s": 385.8, "train_bb100": 378.2, "pg": -0.0028, "vloss": 2.9006, "entropy": 0.225}
+{"it": 133, "hands": 25536, "decisions": 684, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 602.8, "train_bb100": 160.2, "pg": -0.0021, "vloss": 2.2922, "entropy": 0.275}
+{"it": 134, "hands": 25728, "decisions": 798, "actor_s": 0.36, "learner_s": 0.011, "hands_per_s": 522.6, "train_bb100": 334.6, "pg": -0.0031, "vloss": 2.9179, "entropy": 0.241}
+{"it": 135, "hands": 25920, "decisions": 588, "actor_s": 0.37, "learner_s": 0.012, "hands_per_s": 501.2, "train_bb100": 405.8, "pg": 0.0013, "vloss": 3.1708, "entropy": 0.255}
+{"it": 136, "hands": 26112, "decisions": 946, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 469.2, "train_bb100": 718.5, "pg": -0.0002, "vloss": 3.3469, "entropy": 0.233}
+{"it": 137, "hands": 26304, "decisions": 723, "actor_s": 0.38, "learner_s": 0.009, "hands_per_s": 494.2, "train_bb100": 851.6, "pg": -0.002, "vloss": 3.3487, "entropy": 0.211}
+{"it": 138, "hands": 26496, "decisions": 639, "actor_s": 0.24, "learner_s": 0.009, "hands_per_s": 770.7, "train_bb100": 33.7, "pg": -0.0017, "vloss": 1.9995, "entropy": 0.298}
+{"it": 139, "hands": 26688, "decisions": 648, "actor_s": 0.53, "learner_s": 0.012, "hands_per_s": 357.2, "train_bb100": 632.7, "pg": -0.0031, "vloss": 3.259, "entropy": 0.242}
+{"it": 140, "hands": 26880, "decisions": 421, "actor_s": 0.48, "learner_s": 0.013, "hands_per_s": 390.6, "train_bb100": 335.9, "pg": -0.0028, "vloss": 2.4383, "entropy": 0.242, "eval": {"bb100_adj": 989.1, "diff_vs_e1a": 269.8, "diff_ci95": [115.5, 424.2], "seed": 3140, "hands": 2400}}
+{"it": 141, "hands": 27072, "decisions": 866, "actor_s": 0.58, "learner_s": 0.012, "hands_per_s": 326.4, "train_bb100": 910.2, "pg": -0.0016, "vloss": 4.1632, "entropy": 0.223}
+{"it": 142, "hands": 27264, "decisions": 675, "actor_s": 0.34, "learner_s": 0.011, "hands_per_s": 549.0, "train_bb100": 208.1, "pg": -0.002, "vloss": 2.3232, "entropy": 0.266}
+{"it": 143, "hands": 27456, "decisions": 458, "actor_s": 0.42, "learner_s": 0.018, "hands_per_s": 442.9, "train_bb100": 511.9, "pg": -0.0025, "vloss": 5.2378, "entropy": 0.297}
+{"it": 144, "hands": 27648, "decisions": 647, "actor_s": 0.54, "learner_s": 0.013, "hands_per_s": 346.8, "train_bb100": -1.9, "pg": -0.003, "vloss": 3.6569, "entropy": 0.284}
+{"it": 145, "hands": 27840, "decisions": 814, "actor_s": 0.61, "learner_s": 0.011, "hands_per_s": 306.7, "train_bb100": 717.5, "pg": -0.0002, "vloss": 3.6347, "entropy": 0.238}
+{"it": 146, "hands": 28032, "decisions": 747, "actor_s": 0.47, "learner_s": 0.016, "hands_per_s": 398.3, "train_bb100": 298.1, "pg": -0.0026, "vloss": 4.4069, "entropy": 0.299}
+{"it": 147, "hands": 28224, "decisions": 747, "actor_s": 0.44, "learner_s": 0.015, "hands_per_s": 423.2, "train_bb100": 257.6, "pg": -0.0017, "vloss": 4.0706, "entropy": 0.27}
+{"it": 148, "hands": 28416, "decisions": 651, "actor_s": 0.54, "learner_s": 0.013, "hands_per_s": 349.0, "train_bb100": 395.1, "pg": -0.0035, "vloss": 3.6953, "entropy": 0.305}
+{"it": 149, "hands": 28608, "decisions": 654, "actor_s": 0.46, "learner_s": 0.015, "hands_per_s": 400.6, "train_bb100": 819.8, "pg": -0.0013, "vloss": 3.0319, "entropy": 0.276}
+{"it": 150, "hands": 28800, "decisions": 853, "actor_s": 0.55, "learner_s": 0.012, "hands_per_s": 343.5, "train_bb100": 321.1, "pg": -0.0022, "vloss": 4.0914, "entropy": 0.247, "eval": {"bb100_adj": 883.2, "diff_vs_e1a": 227.4, "diff_ci95": [78.0, 376.7], "seed": 3150, "hands": 2400}}
+{"it": 151, "hands": 28992, "decisions": 741, "actor_s": 0.7, "learner_s": 0.014, "hands_per_s": 267.8, "train_bb100": 218.9, "pg": -0.0028, "vloss": 3.5266, "entropy": 0.25}
+{"it": 152, "hands": 29184, "decisions": 561, "actor_s": 0.61, "learner_s": 0.015, "hands_per_s": 307.8, "train_bb100": 701.2, "pg": -0.0031, "vloss": 3.9177, "entropy": 0.231}
+{"it": 153, "hands": 29376, "decisions": 674, "actor_s": 0.55, "learner_s": 0.011, "hands_per_s": 342.0, "train_bb100": 462.1, "pg": -0.0049, "vloss": 2.4893, "entropy": 0.277}
+{"it": 154, "hands": 29568, "decisions": 865, "actor_s": 0.54, "learner_s": 0.016, "hands_per_s": 344.1, "train_bb100": 426.8, "pg": -0.0024, "vloss": 2.3004, "entropy": 0.286}
+{"it": 155, "hands": 29760, "decisions": 630, "actor_s": 0.41, "learner_s": 0.011, "hands_per_s": 458.1, "train_bb100": 571.4, "pg": -0.0026, "vloss": 4.7504, "entropy": 0.255}
+{"it": 156, "hands": 29952, "decisions": 489, "actor_s": 0.54, "learner_s": 0.013, "hands_per_s": 345.2, "train_bb100": 729.4, "pg": -0.0043, "vloss": 3.6291, "entropy": 0.244}
+{"it": 157, "hands": 30144, "decisions": 889, "actor_s": 0.6, "learner_s": 0.015, "hands_per_s": 314.3, "train_bb100": 633.5, "pg": -0.0005, "vloss": 3.0888, "entropy": 0.242}
+{"it": 158, "hands": 30336, "decisions": 729, "actor_s": 0.64, "learner_s": 0.014, "hands_per_s": 295.1, "train_bb100": 444.0, "pg": -0.0015, "vloss": 3.3532, "entropy": 0.26}
+{"it": 159, "hands": 30528, "decisions": 833, "actor_s": 0.45, "learner_s": 0.017, "hands_per_s": 407.4, "train_bb100": 57.6, "pg": -0.0027, "vloss": 2.0337, "entropy": 0.262}
+{"it": 160, "hands": 30720, "decisions": 621, "actor_s": 0.58, "learner_s": 0.014, "hands_per_s": 324.3, "train_bb100": 910.6, "pg": -0.0018, "vloss": 2.104, "entropy": 0.177, "eval": {"bb100_adj": 992.4, "diff_vs_e1a": 347.4, "diff_ci95": [167.1, 527.8], "seed": 3160, "hands": 2400}}
+{"it": 161, "hands": 30912, "decisions": 723, "actor_s": 0.69, "learner_s": 0.017, "hands_per_s": 270.4, "train_bb100": 134.9, "pg": -0.0016, "vloss": 2.8822, "entropy": 0.223}
+{"it": 162, "hands": 31104, "decisions": 745, "actor_s": 0.4, "learner_s": 0.015, "hands_per_s": 468.1, "train_bb100": 420.8, "pg": -0.0027, "vloss": 3.2744, "entropy": 0.275}
+{"it": 163, "hands": 31296, "decisions": 772, "actor_s": 0.61, "learner_s": 0.012, "hands_per_s": 307.2, "train_bb100": 399.5, "pg": -0.0016, "vloss": 1.6841, "entropy": 0.16}
+{"it": 164, "hands": 31488, "decisions": 484, "actor_s": 0.44, "learner_s": 0.012, "hands_per_s": 422.3, "train_bb100": 748.9, "pg": -0.0044, "vloss": 2.4227, "entropy": 0.238}
+{"it": 165, "hands": 31680, "decisions": 763, "actor_s": 0.47, "learner_s": 0.014, "hands_per_s": 395.2, "train_bb100": 515.6, "pg": -0.0001, "vloss": 4.8111, "entropy": 0.22}
+{"it": 166, "hands": 31872, "decisions": 803, "actor_s": 0.43, "learner_s": 0.012, "hands_per_s": 431.4, "train_bb100": 331.6, "pg": -0.0014, "vloss": 4.7435, "entropy": 0.257}
+{"it": 167, "hands": 32064, "decisions": 990, "actor_s": 0.49, "learner_s": 0.013, "hands_per_s": 384.5, "train_bb100": 804.8, "pg": -0.0014, "vloss": 3.1057, "entropy": 0.213}
+{"it": 168, "hands": 32256, "decisions": 683, "actor_s": 0.46, "learner_s": 0.011, "hands_per_s": 406.6, "train_bb100": 332.1, "pg": -0.0013, "vloss": 1.868, "entropy": 0.244}
+{"it": 169, "hands": 32448, "decisions": 752, "actor_s": 0.41, "learner_s": 0.016, "hands_per_s": 449.0, "train_bb100": 442.6, "pg": -0.003, "vloss": 2.2453, "entropy": 0.226}
+{"it": 170, "hands": 32640, "decisions": 586, "actor_s": 0.61, "learner_s": 0.011, "hands_per_s": 309.7, "train_bb100": 276.8, "pg": -0.0005, "vloss": 4.4709, "entropy": 0.233, "eval": {"bb100_adj": 1040.6, "diff_vs_e1a": 557.4, "diff_ci95": [392.2, 722.7], "seed": 3170, "hands": 2400}}
+{"it": 171, "hands": 32832, "decisions": 1056, "actor_s": 0.5, "learner_s": 0.023, "hands_per_s": 366.6, "train_bb100": 389.9, "pg": -0.0013, "vloss": 3.3282, "entropy": 0.206}
+{"it": 172, "hands": 33024, "decisions": 766, "actor_s": 0.55, "learner_s": 0.014, "hands_per_s": 338.4, "train_bb100": 789.9, "pg": -0.0019, "vloss": 3.6081, "entropy": 0.215}
+{"it": 173, "hands": 33216, "decisions": 592, "actor_s": 0.43, "learner_s": 0.03, "hands_per_s": 415.2, "train_bb100": -396.9, "pg": -0.0022, "vloss": 3.955, "entropy": 0.248}
+{"it": 174, "hands": 33408, "decisions": 886, "actor_s": 0.44, "learner_s": 0.015, "hands_per_s": 422.9, "train_bb100": 486.5, "pg": -0.0038, "vloss": 3.5115, "entropy": 0.225}
+{"it": 175, "hands": 33600, "decisions": 585, "actor_s": 0.45, "learner_s": 0.015, "hands_per_s": 413.0, "train_bb100": 81.9, "pg": -0.0044, "vloss": 2.6217, "entropy": 0.274}
+{"it": 176, "hands": 33792, "decisions": 691, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 494.4, "train_bb100": -9.6, "pg": -0.0045, "vloss": 1.942, "entropy": 0.2}
+{"it": 177, "hands": 33984, "decisions": 545, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 563.4, "train_bb100": 398.2, "pg": 0.0008, "vloss": 2.425, "entropy": 0.252}
+{"it": 178, "hands": 34176, "decisions": 595, "actor_s": 0.56, "learner_s": 0.014, "hands_per_s": 334.2, "train_bb100": 538.4, "pg": -0.0025, "vloss": 3.1777, "entropy": 0.155}
+{"it": 179, "hands": 34368, "decisions": 675, "actor_s": 0.4, "learner_s": 0.014, "hands_per_s": 458.3, "train_bb100": 353.5, "pg": -0.0026, "vloss": 2.8006, "entropy": 0.186}
+{"it": 180, "hands": 34560, "decisions": 873, "actor_s": 0.53, "learner_s": 0.015, "hands_per_s": 351.4, "train_bb100": 343.4, "pg": -0.0023, "vloss": 1.7097, "entropy": 0.225, "eval": {"bb100_adj": 887.4, "diff_vs_e1a": 237.2, "diff_ci95": [75.4, 399.0], "seed": 3180, "hands": 2400}}
+{"it": 181, "hands": 34752, "decisions": 555, "actor_s": 0.42, "learner_s": 0.009, "hands_per_s": 452.0, "train_bb100": 300.7, "pg": -0.0045, "vloss": 1.6959, "entropy": 0.233}
+{"it": 182, "hands": 34944, "decisions": 744, "actor_s": 0.49, "learner_s": 0.011, "hands_per_s": 383.3, "train_bb100": 285.1, "pg": -0.0023, "vloss": 2.2009, "entropy": 0.241}
+{"it": 183, "hands": 35136, "decisions": 742, "actor_s": 0.33, "learner_s": 0.013, "hands_per_s": 554.4, "train_bb100": 38.6, "pg": -0.0004, "vloss": 2.3472, "entropy": 0.249}
+{"it": 184, "hands": 35328, "decisions": 770, "actor_s": 0.62, "learner_s": 0.011, "hands_per_s": 305.5, "train_bb100": 460.5, "pg": -0.0003, "vloss": 3.2332, "entropy": 0.202}
+{"it": 185, "hands": 35520, "decisions": 694, "actor_s": 0.45, "learner_s": 0.014, "hands_per_s": 414.7, "train_bb100": 420.3, "pg": -0.0011, "vloss": 2.7481, "entropy": 0.233}
+{"it": 186, "hands": 35712, "decisions": 774, "actor_s": 0.47, "learner_s": 0.01, "hands_per_s": 401.3, "train_bb100": 752.0, "pg": -0.0023, "vloss": 3.7517, "entropy": 0.193}
+{"it": 187, "hands": 35904, "decisions": 705, "actor_s": 0.48, "learner_s": 0.015, "hands_per_s": 387.8, "train_bb100": 634.3, "pg": -0.0031, "vloss": 2.3153, "entropy": 0.277}
+{"it": 188, "hands": 36096, "decisions": 661, "actor_s": 0.48, "learner_s": 0.011, "hands_per_s": 395.0, "train_bb100": 616.7, "pg": -0.0023, "vloss": 4.7009, "entropy": 0.241}
+{"it": 189, "hands": 36288, "decisions": 855, "actor_s": 0.61, "learner_s": 0.013, "hands_per_s": 310.0, "train_bb100": 496.9, "pg": -0.001, "vloss": 3.4261, "entropy": 0.264}
+{"it": 190, "hands": 36480, "decisions": 599, "actor_s": 0.64, "learner_s": 0.014, "hands_per_s": 295.9, "train_bb100": 287.7, "pg": -0.001, "vloss": 3.1193, "entropy": 0.28, "eval": {"bb100_adj": 1124.7, "diff_vs_e1a": 481.9, "diff_ci95": [295.5, 668.4], "seed": 3190, "hands": 2400}}
+{"it": 191, "hands": 36672, "decisions": 673, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 433.2, "train_bb100": 654.6, "pg": -0.001, "vloss": 3.9351, "entropy": 0.194}
+{"it": 192, "hands": 36864, "decisions": 494, "actor_s": 0.45, "learner_s": 0.014, "hands_per_s": 411.8, "train_bb100": 631.1, "pg": -0.0022, "vloss": 6.284, "entropy": 0.218}
+{"it": 193, "hands": 37056, "decisions": 756, "actor_s": 0.41, "learner_s": 0.013, "hands_per_s": 449.8, "train_bb100": 784.8, "pg": -0.0012, "vloss": 3.9151, "entropy": 0.23}
+{"it": 194, "hands": 37248, "decisions": 509, "actor_s": 0.45, "learner_s": 0.012, "hands_per_s": 419.4, "train_bb100": 1424.2, "pg": -0.0012, "vloss": 5.0988, "entropy": 0.222}
+{"it": 195, "hands": 37440, "decisions": 825, "actor_s": 0.33, "learner_s": 0.013, "hands_per_s": 556.9, "train_bb100": 187.5, "pg": -0.0006, "vloss": 2.8526, "entropy": 0.27}
+{"it": 196, "hands": 37632, "decisions": 806, "actor_s": 0.5, "learner_s": 0.012, "hands_per_s": 377.9, "train_bb100": 552.3, "pg": -0.0016, "vloss": 2.5338, "entropy": 0.274}
+{"it": 197, "hands": 37824, "decisions": 655, "actor_s": 0.47, "learner_s": 0.015, "hands_per_s": 398.3, "train_bb100": 333.0, "pg": -0.0014, "vloss": 2.9375, "entropy": 0.242}
+{"it": 198, "hands": 38016, "decisions": 1079, "actor_s": 0.47, "learner_s": 0.014, "hands_per_s": 397.1, "train_bb100": -179.1, "pg": -0.0008, "vloss": 5.6912, "entropy": 0.229}
+{"it": 199, "hands": 38208, "decisions": 969, "actor_s": 0.47, "learner_s": 0.012, "hands_per_s": 398.9, "train_bb100": -99.7, "pg": -0.0004, "vloss": 4.5851, "entropy": 0.249}
+{"it": 200, "hands": 38400, "decisions": 705, "actor_s": 0.48, "learner_s": 0.012, "hands_per_s": 393.2, "train_bb100": 1058.5, "pg": 0.0003, "vloss": 4.1849, "entropy": 0.17, "eval": {"bb100_adj": 1234.9, "diff_vs_e1a": 579.0, "diff_ci95": [398.0, 760.1], "seed": 3200, "hands": 2400}}
+{"it": 201, "hands": 38592, "decisions": 773, "actor_s": 0.42, "learner_s": 0.009, "hands_per_s": 446.5, "train_bb100": 876.0, "pg": -0.0007, "vloss": 4.6223, "entropy": 0.224}
+{"it": 202, "hands": 38784, "decisions": 663, "actor_s": 0.51, "learner_s": 0.011, "hands_per_s": 369.9, "train_bb100": 529.1, "pg": -0.0011, "vloss": 3.3976, "entropy": 0.219}
+{"it": 203, "hands": 38976, "decisions": 814, "actor_s": 0.39, "learner_s": 0.021, "hands_per_s": 462.8, "train_bb100": 620.4, "pg": -0.0008, "vloss": 5.4005, "entropy": 0.203}
+{"it": 204, "hands": 39168, "decisions": 461, "actor_s": 0.47, "learner_s": 0.013, "hands_per_s": 394.9, "train_bb100": 152.2, "pg": -0.003, "vloss": 2.4698, "entropy": 0.27}
+{"it": 205, "hands": 39360, "decisions": 748, "actor_s": 0.58, "learner_s": 0.014, "hands_per_s": 323.0, "train_bb100": -87.3, "pg": -0.0013, "vloss": 3.0027, "entropy": 0.244}
+{"it": 206, "hands": 39552, "decisions": 813, "actor_s": 0.61, "learner_s": 0.017, "hands_per_s": 304.8, "train_bb100": 483.3, "pg": -0.0008, "vloss": 3.1042, "entropy": 0.215}
+{"it": 207, "hands": 39744, "decisions": 683, "actor_s": 0.61, "learner_s": 0.022, "hands_per_s": 306.0, "train_bb100": 642.0, "pg": -0.0026, "vloss": 3.3944, "entropy": 0.212}
+{"it": 208, "hands": 39936, "decisions": 1001, "actor_s": 0.73, "learner_s": 0.02, "hands_per_s": 255.2, "train_bb100": 273.0, "pg": -0.0011, "vloss": 4.6462, "entropy": 0.195}
+{"it": 209, "hands": 40128, "decisions": 717, "actor_s": 0.62, "learner_s": 0.02, "hands_per_s": 299.0, "train_bb100": 373.1, "pg": -0.0015, "vloss": 3.3823, "entropy": 0.221}
+{"it": 210, "hands": 40320, "decisions": 753, "actor_s": 0.67, "learner_s": 0.013, "hands_per_s": 280.4, "train_bb100": 119.5, "pg": -0.003, "vloss": 2.7421, "entropy": 0.281, "eval": {"bb100_adj": 1229.3, "diff_vs_e1a": 533.0, "diff_ci95": [346.2, 719.8], "seed": 3210, "hands": 2400}}
+{"it": 211, "hands": 40512, "decisions": 746, "actor_s": 0.74, "learner_s": 0.012, "hands_per_s": 256.6, "train_bb100": 126.8, "pg": -0.0014, "vloss": 2.1416, "entropy": 0.266}
+{"it": 212, "hands": 40704, "decisions": 758, "actor_s": 0.66, "learner_s": 0.042, "hands_per_s": 275.0, "train_bb100": 374.4, "pg": -0.0027, "vloss": 3.0399, "entropy": 0.243}
+{"it": 213, "hands": 40896, "decisions": 884, "actor_s": 0.57, "learner_s": 0.013, "hands_per_s": 331.0, "train_bb100": 411.3, "pg": -0.0007, "vloss": 3.8445, "entropy": 0.234}
+{"it": 214, "hands": 41088, "decisions": 814, "actor_s": 0.59, "learner_s": 0.012, "hands_per_s": 318.7, "train_bb100": 301.0, "pg": -0.0009, "vloss": 3.0507, "entropy": 0.225}
+{"it": 215, "hands": 41280, "decisions": 1005, "actor_s": 0.5, "learner_s": 0.016, "hands_per_s": 375.8, "train_bb100": 575.2, "pg": -0.0016, "vloss": 4.1158, "entropy": 0.203}
+{"it": 216, "hands": 41472, "decisions": 680, "actor_s": 0.45, "learner_s": 0.014, "hands_per_s": 414.0, "train_bb100": 491.2, "pg": -0.002, "vloss": 3.2936, "entropy": 0.259}
+{"it": 217, "hands": 41664, "decisions": 822, "actor_s": 0.63, "learner_s": 0.014, "hands_per_s": 299.2, "train_bb100": 1687.3, "pg": -0.0019, "vloss": 3.981, "entropy": 0.221}
+{"it": 218, "hands": 41856, "decisions": 951, "actor_s": 0.72, "learner_s": 0.014, "hands_per_s": 261.2, "train_bb100": 1294.2, "pg": -0.0014, "vloss": 4.8394, "entropy": 0.206}
+{"it": 219, "hands": 42048, "decisions": 871, "actor_s": 0.44, "learner_s": 0.015, "hands_per_s": 421.4, "train_bb100": 177.2, "pg": -0.0012, "vloss": 2.5851, "entropy": 0.282}
+{"it": 220, "hands": 42240, "decisions": 852, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 491.5, "train_bb100": 747.8, "pg": -0.0012, "vloss": 3.4949, "entropy": 0.221, "eval": {"bb100_adj": 1267.1, "diff_vs_e1a": 647.0, "diff_ci95": [458.1, 835.8], "seed": 3220, "hands": 2400}}
+{"it": 221, "hands": 42432, "decisions": 796, "actor_s": 0.52, "learner_s": 0.012, "hands_per_s": 361.1, "train_bb100": 481.8, "pg": -0.0013, "vloss": 2.7863, "entropy": 0.207}
+{"it": 222, "hands": 42624, "decisions": 532, "actor_s": 0.52, "learner_s": 0.013, "hands_per_s": 358.3, "train_bb100": 927.4, "pg": -0.0009, "vloss": 4.906, "entropy": 0.215}
+{"it": 223, "hands": 42816, "decisions": 545, "actor_s": 0.48, "learner_s": 0.015, "hands_per_s": 385.7, "train_bb100": 830.1, "pg": -0.0017, "vloss": 4.3245, "entropy": 0.234}
+{"it": 224, "hands": 43008, "decisions": 840, "actor_s": 0.44, "learner_s": 0.017, "hands_per_s": 419.1, "train_bb100": 1246.8, "pg": -0.0021, "vloss": 4.3714, "entropy": 0.203}
+{"it": 225, "hands": 43200, "decisions": 769, "actor_s": 0.63, "learner_s": 0.019, "hands_per_s": 295.5, "train_bb100": 924.1, "pg": -0.002, "vloss": 3.482, "entropy": 0.24}
+{"it": 226, "hands": 43392, "decisions": 616, "actor_s": 0.54, "learner_s": 0.017, "hands_per_s": 344.8, "train_bb100": 514.9, "pg": -0.0007, "vloss": 3.8812, "entropy": 0.274}
+{"it": 227, "hands": 43584, "decisions": 903, "actor_s": 0.57, "learner_s": 0.013, "hands_per_s": 331.8, "train_bb100": 388.0, "pg": -0.0019, "vloss": 2.5624, "entropy": 0.277}
+{"it": 228, "hands": 43776, "decisions": 782, "actor_s": 0.59, "learner_s": 0.018, "hands_per_s": 316.6, "train_bb100": 502.7, "pg": -0.002, "vloss": 3.4492, "entropy": 0.268}
+{"it": 229, "hands": 43968, "decisions": 782, "actor_s": 0.56, "learner_s": 0.02, "hands_per_s": 329.2, "train_bb100": 630.6, "pg": -0.0029, "vloss": 3.923, "entropy": 0.276}
+{"it": 230, "hands": 44160, "decisions": 932, "actor_s": 0.56, "learner_s": 0.018, "hands_per_s": 334.4, "train_bb100": 24.0, "pg": 0.0009, "vloss": 4.2391, "entropy": 0.25, "eval": {"bb100_adj": 1401.9, "diff_vs_e1a": 684.1, "diff_ci95": [491.0, 877.3], "seed": 3230, "hands": 2400}}
+{"it": 231, "hands": 44352, "decisions": 705, "actor_s": 0.47, "learner_s": 0.014, "hands_per_s": 400.8, "train_bb100": 732.7, "pg": -0.0017, "vloss": 5.32, "entropy": 0.213}
+{"it": 232, "hands": 44544, "decisions": 818, "actor_s": 0.5, "learner_s": 0.013, "hands_per_s": 372.9, "train_bb100": 423.3, "pg": -0.0004, "vloss": 2.7695, "entropy": 0.236}
+{"it": 233, "hands": 44736, "decisions": 805, "actor_s": 0.51, "learner_s": 0.012, "hands_per_s": 367.4, "train_bb100": 806.1, "pg": -0.0012, "vloss": 4.1997, "entropy": 0.243}
+{"it": 234, "hands": 44928, "decisions": 925, "actor_s": 0.51, "learner_s": 0.012, "hands_per_s": 365.0, "train_bb100": 457.6, "pg": -0.0013, "vloss": 4.6674, "entropy": 0.214}
+{"it": 235, "hands": 45120, "decisions": 881, "actor_s": 0.65, "learner_s": 0.014, "hands_per_s": 291.3, "train_bb100": 909.3, "pg": -0.0016, "vloss": 4.0804, "entropy": 0.194}
+{"it": 236, "hands": 45312, "decisions": 987, "actor_s": 0.61, "learner_s": 0.011, "hands_per_s": 308.6, "train_bb100": 192.4, "pg": 0.0008, "vloss": 5.1157, "entropy": 0.236}
+{"it": 237, "hands": 45504, "decisions": 827, "actor_s": 0.5, "learner_s": 0.012, "hands_per_s": 372.9, "train_bb100": 679.6, "pg": -0.0011, "vloss": 4.0321, "entropy": 0.225}
+{"it": 238, "hands": 45696, "decisions": 1006, "actor_s": 0.61, "learner_s": 0.011, "hands_per_s": 311.1, "train_bb100": 557.1, "pg": -0.0024, "vloss": 4.7398, "entropy": 0.236}
+{"it": 239, "hands": 45888, "decisions": 964, "actor_s": 0.48, "learner_s": 0.016, "hands_per_s": 384.9, "train_bb100": 624.5, "pg": -0.002, "vloss": 5.0751, "entropy": 0.261}
+{"it": 240, "hands": 46080, "decisions": 862, "actor_s": 0.63, "learner_s": 0.015, "hands_per_s": 296.2, "train_bb100": 894.3, "pg": -0.0012, "vloss": 5.5845, "entropy": 0.194, "eval": {"bb100_adj": 1297.1, "diff_vs_e1a": 665.0, "diff_ci95": [482.5, 847.5], "seed": 3240, "hands": 2400}}
+{"it": 241, "hands": 46272, "decisions": 706, "actor_s": 0.48, "learner_s": 0.01, "hands_per_s": 394.1, "train_bb100": 720.0, "pg": -0.0014, "vloss": 4.6304, "entropy": 0.272}
+{"it": 242, "hands": 46464, "decisions": 822, "actor_s": 0.44, "learner_s": 0.011, "hands_per_s": 428.6, "train_bb100": 619.5, "pg": -0.0021, "vloss": 4.5599, "entropy": 0.253}
+{"it": 243, "hands": 46656, "decisions": 748, "actor_s": 0.44, "learner_s": 0.014, "hands_per_s": 422.3, "train_bb100": 233.8, "pg": -0.0011, "vloss": 2.9757, "entropy": 0.254}
+{"it": 244, "hands": 46848, "decisions": 729, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 405.0, "train_bb100": 218.9, "pg": -0.0024, "vloss": 3.8479, "entropy": 0.253}
+{"it": 245, "hands": 47040, "decisions": 682, "actor_s": 0.64, "learner_s": 0.012, "hands_per_s": 292.7, "train_bb100": 978.9, "pg": -0.0014, "vloss": 3.8569, "entropy": 0.228}
+{"it": 246, "hands": 47232, "decisions": 817, "actor_s": 0.63, "learner_s": 0.013, "hands_per_s": 297.0, "train_bb100": 782.6, "pg": -0.0026, "vloss": 3.2252, "entropy": 0.257}
+{"it": 247, "hands": 47424, "decisions": 686, "actor_s": 0.53, "learner_s": 0.012, "hands_per_s": 355.0, "train_bb100": 289.5, "pg": 0.0021, "vloss": 5.2293, "entropy": 0.263}
+{"it": 248, "hands": 47616, "decisions": 736, "actor_s": 0.49, "learner_s": 0.011, "hands_per_s": 385.8, "train_bb100": 801.6, "pg": -0.0006, "vloss": 4.3677, "entropy": 0.256}
+{"it": 249, "hands": 47808, "decisions": 781, "actor_s": 0.28, "learner_s": 0.011, "hands_per_s": 662.0, "train_bb100": 8.4, "pg": -0.0022, "vloss": 2.3888, "entropy": 0.3}
+{"it": 250, "hands": 48000, "decisions": 725, "actor_s": 0.35, "learner_s": 0.018, "hands_per_s": 523.8, "train_bb100": 429.7, "pg": -0.001, "vloss": 3.4235, "entropy": 0.268, "eval": {"bb100_adj": 1110.8, "diff_vs_e1a": 533.5, "diff_ci95": [349.6, 717.5], "seed": 3250, "hands": 2400}}
+{"it": 251, "hands": 48192, "decisions": 613, "actor_s": 0.34, "learner_s": 0.039, "hands_per_s": 501.1, "train_bb100": 786.5, "pg": -0.0002, "vloss": 4.4613, "entropy": 0.258}
+{"it": 252, "hands": 48384, "decisions": 844, "actor_s": 0.37, "learner_s": 0.014, "hands_per_s": 494.7, "train_bb100": 550.3, "pg": -0.0011, "vloss": 4.1879, "entropy": 0.272}
+{"it": 253, "hands": 48576, "decisions": 716, "actor_s": 0.53, "learner_s": 0.013, "hands_per_s": 354.5, "train_bb100": 187.0, "pg": -0.001, "vloss": 4.1449, "entropy": 0.279}
+{"it": 254, "hands": 48768, "decisions": 937, "actor_s": 0.66, "learner_s": 0.014, "hands_per_s": 286.2, "train_bb100": 1008.7, "pg": -0.0042, "vloss": 3.5504, "entropy": 0.274}
+{"it": 255, "hands": 48960, "decisions": 829, "actor_s": 0.69, "learner_s": 0.02, "hands_per_s": 269.8, "train_bb100": 373.6, "pg": -0.0013, "vloss": 4.7725, "entropy": 0.23}
+{"it": 256, "hands": 49152, "decisions": 815, "actor_s": 0.46, "learner_s": 0.013, "hands_per_s": 407.9, "train_bb100": 165.5, "pg": -0.0024, "vloss": 2.5453, "entropy": 0.313}
+{"it": 257, "hands": 49344, "decisions": 667, "actor_s": 0.57, "learner_s": 0.015, "hands_per_s": 330.3, "train_bb100": 801.2, "pg": -0.001, "vloss": 4.6345, "entropy": 0.266}
+{"it": 258, "hands": 49536, "decisions": 750, "actor_s": 0.41, "learner_s": 0.011, "hands_per_s": 461.6, "train_bb100": 315.5, "pg": -0.0019, "vloss": 2.6343, "entropy": 0.31}
+{"it": 259, "hands": 49728, "decisions": 553, "actor_s": 0.52, "learner_s": 0.016, "hands_per_s": 358.3, "train_bb100": 71.5, "pg": -0.0037, "vloss": 3.2767, "entropy": 0.333}
+{"it": 260, "hands": 49920, "decisions": 720, "actor_s": 0.51, "learner_s": 0.014, "hands_per_s": 364.1, "train_bb100": 585.7, "pg": -0.0001, "vloss": 3.8, "entropy": 0.279, "eval": {"bb100_adj": 1059.7, "diff_vs_e1a": 463.2, "diff_ci95": [272.5, 653.9], "seed": 3260, "hands": 2400}}
+{"it": 261, "hands": 50112, "decisions": 578, "actor_s": 0.39, "learner_s": 0.011, "hands_per_s": 483.2, "train_bb100": 326.7, "pg": -0.0027, "vloss": 2.6324, "entropy": 0.304}
+{"it": 262, "hands": 50304, "decisions": 668, "actor_s": 0.42, "learner_s": 0.019, "hands_per_s": 437.7, "train_bb100": 467.1, "pg": 0.0018, "vloss": 2.6997, "entropy": 0.303}
+{"it": 263, "hands": 50496, "decisions": 1004, "actor_s": 0.41, "learner_s": 0.012, "hands_per_s": 452.3, "train_bb100": 921.5, "pg": -0.0021, "vloss": 4.0375, "entropy": 0.26}
+{"it": 264, "hands": 50688, "decisions": 725, "actor_s": 0.58, "learner_s": 0.016, "hands_per_s": 322.4, "train_bb100": 961.2, "pg": -0.002, "vloss": 5.8588, "entropy": 0.276}
+{"it": 265, "hands": 50880, "decisions": 624, "actor_s": 0.42, "learner_s": 0.014, "hands_per_s": 442.1, "train_bb100": 496.0, "pg": -0.0022, "vloss": 4.1211, "entropy": 0.313}
+{"it": 266, "hands": 51072, "decisions": 606, "actor_s": 0.57, "learner_s": 0.012, "hands_per_s": 327.1, "train_bb100": 393.1, "pg": -0.0011, "vloss": 4.3488, "entropy": 0.309}
+{"it": 267, "hands": 51264, "decisions": 754, "actor_s": 0.51, "learner_s": 0.013, "hands_per_s": 369.8, "train_bb100": 893.5, "pg": -0.0022, "vloss": 2.8792, "entropy": 0.302}
+{"it": 268, "hands": 51456, "decisions": 704, "actor_s": 0.39, "learner_s": 0.013, "hands_per_s": 474.2, "train_bb100": 651.0, "pg": -0.0023, "vloss": 5.708, "entropy": 0.262}
+{"it": 269, "hands": 51648, "decisions": 805, "actor_s": 0.4, "learner_s": 0.055, "hands_per_s": 420.9, "train_bb100": 547.5, "pg": -0.0, "vloss": 3.8332, "entropy": 0.292}
+{"it": 270, "hands": 51840, "decisions": 689, "actor_s": 0.45, "learner_s": 0.013, "hands_per_s": 413.6, "train_bb100": 555.6, "pg": -0.001, "vloss": 4.4633, "entropy": 0.289, "eval": {"bb100_adj": 1305.5, "diff_vs_e1a": 674.7, "diff_ci95": [484.2, 865.2], "seed": 3270, "hands": 2400}}
+{"it": 271, "hands": 52032, "decisions": 658, "actor_s": 0.37, "learner_s": 0.01, "hands_per_s": 507.0, "train_bb100": 797.5, "pg": -0.0017, "vloss": 3.9164, "entropy": 0.291}
+{"it": 272, "hands": 52224, "decisions": 932, "actor_s": 0.34, "learner_s": 0.011, "hands_per_s": 549.4, "train_bb100": 45.8, "pg": -0.0012, "vloss": 3.5811, "entropy": 0.334}
+{"it": 273, "hands": 52416, "decisions": 977, "actor_s": 0.41, "learner_s": 0.011, "hands_per_s": 457.2, "train_bb100": 739.0, "pg": -0.0014, "vloss": 4.9939, "entropy": 0.289}
+{"it": 274, "hands": 52608, "decisions": 885, "actor_s": 0.57, "learner_s": 0.009, "hands_per_s": 330.6, "train_bb100": 765.0, "pg": -0.001, "vloss": 4.4475, "entropy": 0.287}
+{"it": 275, "hands": 52800, "decisions": 532, "actor_s": 0.47, "learner_s": 0.011, "hands_per_s": 397.8, "train_bb100": 295.9, "pg": -0.0026, "vloss": 3.2189, "entropy": 0.343}
+{"it": 276, "hands": 52992, "decisions": 785, "actor_s": 0.58, "learner_s": 0.011, "hands_per_s": 322.0, "train_bb100": 690.8, "pg": -0.0027, "vloss": 5.8205, "entropy": 0.271}
+{"it": 277, "hands": 53184, "decisions": 785, "actor_s": 0.48, "learner_s": 0.014, "hands_per_s": 385.3, "train_bb100": 422.2, "pg": -0.0022, "vloss": 2.1136, "entropy": 0.307}
+{"it": 278, "hands": 53376, "decisions": 598, "actor_s": 0.42, "learner_s": 0.019, "hands_per_s": 432.9, "train_bb100": 377.1, "pg": -0.0017, "vloss": 1.8432, "entropy": 0.345}
+{"it": 279, "hands": 53568, "decisions": 748, "actor_s": 0.35, "learner_s": 0.014, "hands_per_s": 532.7, "train_bb100": 712.2, "pg": -0.0027, "vloss": 5.1706, "entropy": 0.294}
+{"it": 280, "hands": 53760, "decisions": 821, "actor_s": 0.47, "learner_s": 0.014, "hands_per_s": 398.9, "train_bb100": 1213.1, "pg": -0.0009, "vloss": 4.6674, "entropy": 0.247, "eval": {"bb100_adj": 962.0, "diff_vs_e1a": 427.7, "diff_ci95": [248.5, 606.9], "seed": 3280, "hands": 2400}}
+{"it": 281, "hands": 53952, "decisions": 660, "actor_s": 0.31, "learner_s": 0.011, "hands_per_s": 606.8, "train_bb100": 87.9, "pg": -0.0033, "vloss": 3.956, "entropy": 0.295}
+{"it": 282, "hands": 54144, "decisions": 755, "actor_s": 0.47, "learner_s": 0.011, "hands_per_s": 396.9, "train_bb100": 148.7, "pg": -0.0018, "vloss": 3.3482, "entropy": 0.269}
+{"it": 283, "hands": 54336, "decisions": 665, "actor_s": 0.54, "learner_s": 0.015, "hands_per_s": 349.2, "train_bb100": 811.7, "pg": -0.001, "vloss": 4.3771, "entropy": 0.261}
+{"it": 284, "hands": 54528, "decisions": 699, "actor_s": 0.36, "learner_s": 0.011, "hands_per_s": 520.1, "train_bb100": 700.3, "pg": -0.0018, "vloss": 4.905, "entropy": 0.264}
+{"it": 285, "hands": 54720, "decisions": 796, "actor_s": 0.45, "learner_s": 0.013, "hands_per_s": 415.9, "train_bb100": 663.0, "pg": -0.0004, "vloss": 3.1203, "entropy": 0.268}
+{"it": 286, "hands": 54912, "decisions": 742, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 469.9, "train_bb100": 318.7, "pg": -0.0015, "vloss": 3.5013, "entropy": 0.238}
+{"it": 287, "hands": 55104, "decisions": 688, "actor_s": 0.37, "learner_s": 0.01, "hands_per_s": 502.7, "train_bb100": 301.9, "pg": -0.0028, "vloss": 2.589, "entropy": 0.29}
+{"it": 288, "hands": 55296, "decisions": 835, "actor_s": 0.64, "learner_s": 0.014, "hands_per_s": 292.0, "train_bb100": 827.5, "pg": -0.0006, "vloss": 3.8486, "entropy": 0.236}
+{"it": 289, "hands": 55488, "decisions": 765, "actor_s": 0.42, "learner_s": 0.012, "hands_per_s": 441.6, "train_bb100": -117.4, "pg": -0.0018, "vloss": 3.1486, "entropy": 0.291}
+{"it": 290, "hands": 55680, "decisions": 417, "actor_s": 0.42, "learner_s": 0.012, "hands_per_s": 448.3, "train_bb100": 138.4, "pg": -0.0045, "vloss": 1.5653, "entropy": 0.316, "eval": {"bb100_adj": 1057.7, "diff_vs_e1a": 478.8, "diff_ci95": [308.4, 649.2], "seed": 3290, "hands": 2400}}
+{"it": 291, "hands": 55872, "decisions": 731, "actor_s": 0.62, "learner_s": 0.012, "hands_per_s": 305.2, "train_bb100": 825.3, "pg": -0.0008, "vloss": 4.4344, "entropy": 0.236}
+{"it": 292, "hands": 56064, "decisions": 648, "actor_s": 0.73, "learner_s": 0.02, "hands_per_s": 254.8, "train_bb100": 1391.1, "pg": -0.0021, "vloss": 2.8692, "entropy": 0.249}
+{"it": 293, "hands": 56256, "decisions": 543, "actor_s": 0.41, "learner_s": 0.014, "hands_per_s": 453.0, "train_bb100": 16.6, "pg": 0.0006, "vloss": 3.6038, "entropy": 0.306}
+{"it": 294, "hands": 56448, "decisions": 734, "actor_s": 0.69, "learner_s": 0.015, "hands_per_s": 271.5, "train_bb100": 898.7, "pg": -0.0013, "vloss": 2.3088, "entropy": 0.262}
+{"it": 295, "hands": 56640, "decisions": 801, "actor_s": 0.44, "learner_s": 0.015, "hands_per_s": 420.6, "train_bb100": 999.8, "pg": -0.0036, "vloss": 3.1556, "entropy": 0.285}
+{"it": 296, "hands": 56832, "decisions": 566, "actor_s": 0.57, "learner_s": 0.015, "hands_per_s": 327.0, "train_bb100": 512.7, "pg": -0.003, "vloss": 2.0016, "entropy": 0.31}
+{"it": 297, "hands": 57024, "decisions": 529, "actor_s": 0.36, "learner_s": 0.013, "hands_per_s": 512.4, "train_bb100": 307.0, "pg": -0.0061, "vloss": 1.7708, "entropy": 0.319}
+{"it": 298, "hands": 57216, "decisions": 899, "actor_s": 0.59, "learner_s": 0.015, "hands_per_s": 318.3, "train_bb100": 781.1, "pg": -0.0008, "vloss": 5.3237, "entropy": 0.244}
+{"it": 299, "hands": 57408, "decisions": 516, "actor_s": 0.55, "learner_s": 0.01, "hands_per_s": 342.5, "train_bb100": 382.1, "pg": -0.002, "vloss": 3.8, "entropy": 0.275}
+{"it": 300, "hands": 57600, "decisions": 681, "actor_s": 0.3, "learner_s": 0.057, "hands_per_s": 542.8, "train_bb100": 925.7, "pg": -0.0026, "vloss": 3.2805, "entropy": 0.283, "eval": {"bb100_adj": 1181.1, "diff_vs_e1a": 633.6, "diff_ci95": [453.4, 813.8], "seed": 3300, "hands": 2400}}
+{"device": "cpu", "gpu": null, "workers": 4, "decks": 8, "torch": "2.16.0+cu132"}
+{"it": 1, "hands": 192, "decisions": 402, "actor_s": 1.64, "learner_s": 0.016, "hands_per_s": 115.7, "train_bb100": 454.1, "pg": -0.0108, "vloss": 3.1661, "entropy": 0.155}
+{"it": 2, "hands": 384, "decisions": 486, "actor_s": 0.4, "learner_s": 0.012, "hands_per_s": 462.0, "train_bb100": 398.3, "pg": -0.0047, "vloss": 3.2591, "entropy": 0.173}
+{"it": 3, "hands": 576, "decisions": 534, "actor_s": 0.35, "learner_s": 0.011, "hands_per_s": 536.7, "train_bb100": 277.2, "pg": -0.0048, "vloss": 1.5334, "entropy": 0.226}
+{"it": 4, "hands": 768, "decisions": 497, "actor_s": 0.41, "learner_s": 0.02, "hands_per_s": 443.9, "train_bb100": 208.7, "pg": -0.001, "vloss": 4.2828, "entropy": 0.202}
+{"it": 5, "hands": 960, "decisions": 432, "actor_s": 0.44, "learner_s": 0.01, "hands_per_s": 428.4, "train_bb100": 132.5, "pg": -0.0057, "vloss": 2.3769, "entropy": 0.228}
+{"it": 6, "hands": 1152, "decisions": 396, "actor_s": 0.58, "learner_s": 0.014, "hands_per_s": 322.7, "train_bb100": 290.0, "pg": -0.0062, "vloss": 2.8454, "entropy": 0.166}
+{"it": 7, "hands": 1344, "decisions": 431, "actor_s": 0.42, "learner_s": 0.013, "hands_per_s": 444.1, "train_bb100": 403.0, "pg": -0.0037, "vloss": 1.7396, "entropy": 0.224}
+{"it": 8, "hands": 1536, "decisions": 455, "actor_s": 0.62, "learner_s": 0.012, "hands_per_s": 304.5, "train_bb100": -225.8, "pg": -0.001, "vloss": 4.326, "entropy": 0.251}
+{"it": 9, "hands": 1728, "decisions": 675, "actor_s": 0.49, "learner_s": 0.015, "hands_per_s": 380.5, "train_bb100": 190.8, "pg": -0.0021, "vloss": 2.4106, "entropy": 0.197}
+{"it": 10, "hands": 1920, "decisions": 521, "actor_s": 0.33, "learner_s": 0.015, "hands_per_s": 561.0, "train_bb100": 188.9, "pg": -0.0039, "vloss": 2.8845, "entropy": 0.231, "eval": {"bb100_adj": 783.2, "diff_vs_e1a": 208.5, "diff_ci95": [92.8, 324.2], "seed": 3010, "hands": 2400}}
+{"it": 11, "hands": 2112, "decisions": 568, "actor_s": 0.49, "learner_s": 0.016, "hands_per_s": 378.7, "train_bb100": 24.5, "pg": -0.0016, "vloss": 3.1848, "entropy": 0.262}
+{"it": 12, "hands": 2304, "decisions": 505, "actor_s": 0.51, "learner_s": 0.013, "hands_per_s": 364.9, "train_bb100": 898.7, "pg": -0.0, "vloss": 2.8716, "entropy": 0.22}
+{"it": 13, "hands": 2496, "decisions": 541, "actor_s": 0.52, "learner_s": 0.014, "hands_per_s": 360.8, "train_bb100": 43.6, "pg": -0.0027, "vloss": 2.4127, "entropy": 0.264}
+{"it": 14, "hands": 2688, "decisions": 436, "actor_s": 0.39, "learner_s": 0.028, "hands_per_s": 463.1, "train_bb100": 11.7, "pg": -0.0035, "vloss": 3.8687, "entropy": 0.24}
+{"it": 15, "hands": 2880, "decisions": 489, "actor_s": 0.46, "learner_s": 0.011, "hands_per_s": 410.4, "train_bb100": -4.6, "pg": -0.0024, "vloss": 2.2389, "entropy": 0.25}
+{"it": 16, "hands": 3072, "decisions": 548, "actor_s": 0.5, "learner_s": 0.011, "hands_per_s": 376.6, "train_bb100": 239.2, "pg": -0.0025, "vloss": 1.7405, "entropy": 0.274}
+{"it": 17, "hands": 3264, "decisions": 546, "actor_s": 0.48, "learner_s": 0.012, "hands_per_s": 387.0, "train_bb100": 382.9, "pg": -0.0034, "vloss": 3.0243, "entropy": 0.257}
+{"it": 18, "hands": 3456, "decisions": 602, "actor_s": 0.5, "learner_s": 0.012, "hands_per_s": 377.2, "train_bb100": 640.1, "pg": -0.003, "vloss": 3.0212, "entropy": 0.184}
+{"it": 19, "hands": 3648, "decisions": 514, "actor_s": 0.44, "learner_s": 0.012, "hands_per_s": 420.7, "train_bb100": 18.1, "pg": 0.0012, "vloss": 2.0773, "entropy": 0.226}
+{"it": 20, "hands": 3840, "decisions": 483, "actor_s": 0.42, "learner_s": 0.012, "hands_per_s": 439.4, "train_bb100": 348.8, "pg": -0.0062, "vloss": 1.8804, "entropy": 0.259, "eval": {"bb100_adj": 932.8, "diff_vs_e1a": 169.7, "diff_ci95": [48.4, 291.1], "seed": 3020, "hands": 2400}}
+{"it": 21, "hands": 4032, "decisions": 519, "actor_s": 0.38, "learner_s": 0.011, "hands_per_s": 491.3, "train_bb100": 614.3, "pg": -0.0015, "vloss": 3.6295, "entropy": 0.202}
+{"it": 22, "hands": 4224, "decisions": 632, "actor_s": 0.42, "learner_s": 0.013, "hands_per_s": 440.3, "train_bb100": 268.3, "pg": -0.0049, "vloss": 3.4258, "entropy": 0.245}
+{"it": 23, "hands": 4416, "decisions": 495, "actor_s": 0.47, "learner_s": 0.01, "hands_per_s": 399.0, "train_bb100": 96.8, "pg": -0.0009, "vloss": 3.9385, "entropy": 0.244}
+{"it": 24, "hands": 4608, "decisions": 640, "actor_s": 0.43, "learner_s": 0.013, "hands_per_s": 430.4, "train_bb100": 303.4, "pg": -0.0002, "vloss": 2.9542, "entropy": 0.26}
+{"it": 25, "hands": 4800, "decisions": 497, "actor_s": 0.44, "learner_s": 0.01, "hands_per_s": 426.6, "train_bb100": 224.1, "pg": -0.0018, "vloss": 3.8423, "entropy": 0.26}
+{"it": 26, "hands": 4992, "decisions": 540, "actor_s": 0.43, "learner_s": 0.012, "hands_per_s": 437.9, "train_bb100": 256.1, "pg": -0.0044, "vloss": 5.6114, "entropy": 0.257}
+{"it": 27, "hands": 5184, "decisions": 671, "actor_s": 0.37, "learner_s": 0.014, "hands_per_s": 495.9, "train_bb100": 106.3, "pg": -0.001, "vloss": 3.8561, "entropy": 0.206}
+{"it": 28, "hands": 5376, "decisions": 528, "actor_s": 0.43, "learner_s": 0.011, "hands_per_s": 437.9, "train_bb100": 412.7, "pg": -0.0005, "vloss": 3.1911, "entropy": 0.259}
+{"it": 29, "hands": 5568, "decisions": 528, "actor_s": 0.33, "learner_s": 0.013, "hands_per_s": 559.5, "train_bb100": -45.6, "pg": -0.0056, "vloss": 3.0693, "entropy": 0.262}
+{"it": 30, "hands": 5760, "decisions": 654, "actor_s": 0.43, "learner_s": 0.011, "hands_per_s": 435.1, "train_bb100": 532.3, "pg": -0.0019, "vloss": 2.7619, "entropy": 0.289, "eval": {"bb100_adj": 807.6, "diff_vs_e1a": 234.4, "diff_ci95": [118.6, 350.3], "seed": 3030, "hands": 2400}}
+{"it": 31, "hands": 5952, "decisions": 351, "actor_s": 0.42, "learner_s": 0.017, "hands_per_s": 435.5, "train_bb100": 272.5, "pg": -0.0017, "vloss": 4.3337, "entropy": 0.271}
+{"it": 32, "hands": 6144, "decisions": 396, "actor_s": 0.34, "learner_s": 0.01, "hands_per_s": 547.0, "train_bb100": 82.0, "pg": -0.0033, "vloss": 2.8966, "entropy": 0.313}
+{"it": 33, "hands": 6336, "decisions": 466, "actor_s": 0.49, "learner_s": 0.009, "hands_per_s": 382.5, "train_bb100": -61.0, "pg": -0.0015, "vloss": 3.1146, "entropy": 0.254}
+{"it": 34, "hands": 6528, "decisions": 456, "actor_s": 0.39, "learner_s": 0.052, "hands_per_s": 436.0, "train_bb100": 262.1, "pg": -0.0003, "vloss": 2.5826, "entropy": 0.23}
+{"it": 35, "hands": 6720, "decisions": 559, "actor_s": 0.44, "learner_s": 0.012, "hands_per_s": 426.1, "train_bb100": -18.2, "pg": -0.0034, "vloss": 2.2587, "entropy": 0.274}
+{"it": 36, "hands": 6912, "decisions": 723, "actor_s": 0.39, "learner_s": 0.015, "hands_per_s": 477.4, "train_bb100": 759.7, "pg": -0.0018, "vloss": 4.7327, "entropy": 0.227}
+{"it": 37, "hands": 7104, "decisions": 624, "actor_s": 0.43, "learner_s": 0.013, "hands_per_s": 433.8, "train_bb100": 463.8, "pg": -0.0019, "vloss": 3.2515, "entropy": 0.248}
+{"it": 38, "hands": 7296, "decisions": 705, "actor_s": 0.61, "learner_s": 0.014, "hands_per_s": 308.4, "train_bb100": 403.7, "pg": -0.002, "vloss": 5.4279, "entropy": 0.21}
+{"it": 39, "hands": 7488, "decisions": 513, "actor_s": 0.68, "learner_s": 0.013, "hands_per_s": 275.3, "train_bb100": 164.2, "pg": -0.0063, "vloss": 3.0571, "entropy": 0.293}
+{"it": 40, "hands": 7680, "decisions": 508, "actor_s": 0.64, "learner_s": 0.011, "hands_per_s": 296.3, "train_bb100": 331.5, "pg": 0.0, "vloss": 3.345, "entropy": 0.265, "eval": {"bb100_adj": 833.3, "diff_vs_e1a": 253.6, "diff_ci95": [116.1, 391.2], "seed": 3040, "hands": 2400}}
+{"it": 41, "hands": 7872, "decisions": 506, "actor_s": 0.26, "learner_s": 0.012, "hands_per_s": 700.9, "train_bb100": -32.7, "pg": -0.0011, "vloss": 4.0844, "entropy": 0.257}
+{"it": 42, "hands": 8064, "decisions": 688, "actor_s": 0.48, "learner_s": 0.013, "hands_per_s": 391.2, "train_bb100": 362.4, "pg": -0.0045, "vloss": 3.917, "entropy": 0.271}
+{"it": 43, "hands": 8256, "decisions": 659, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 403.7, "train_bb100": 288.5, "pg": -0.001, "vloss": 3.1977, "entropy": 0.241}
+{"it": 44, "hands": 8448, "decisions": 564, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 408.6, "train_bb100": -10.7, "pg": -0.0065, "vloss": 2.6591, "entropy": 0.241}
+{"it": 45, "hands": 8640, "decisions": 480, "actor_s": 0.37, "learner_s": 0.013, "hands_per_s": 498.5, "train_bb100": 247.5, "pg": -0.0, "vloss": 3.716, "entropy": 0.24}
+{"it": 46, "hands": 8832, "decisions": 628, "actor_s": 0.38, "learner_s": 0.013, "hands_per_s": 488.1, "train_bb100": 107.0, "pg": -0.001, "vloss": 4.113, "entropy": 0.233}
+{"it": 47, "hands": 9024, "decisions": 507, "actor_s": 0.53, "learner_s": 0.015, "hands_per_s": 351.6, "train_bb100": 301.1, "pg": -0.0023, "vloss": 1.8591, "entropy": 0.219}
+{"it": 48, "hands": 9216, "decisions": 492, "actor_s": 0.4, "learner_s": 0.01, "hands_per_s": 465.0, "train_bb100": 258.8, "pg": -0.0028, "vloss": 2.8182, "entropy": 0.208}
+{"it": 49, "hands": 9408, "decisions": 556, "actor_s": 0.39, "learner_s": 0.018, "hands_per_s": 470.0, "train_bb100": 552.3, "pg": -0.0034, "vloss": 3.1511, "entropy": 0.23}
+{"it": 50, "hands": 9600, "decisions": 700, "actor_s": 0.43, "learner_s": 0.019, "hands_per_s": 428.0, "train_bb100": 656.1, "pg": -0.0026, "vloss": 3.1781, "entropy": 0.248, "eval": {"bb100_adj": 925.8, "diff_vs_e1a": 287.5, "diff_ci95": [139.7, 435.2], "seed": 3050, "hands": 2400}}
+{"it": 51, "hands": 9792, "decisions": 702, "actor_s": 0.41, "learner_s": 0.012, "hands_per_s": 450.1, "train_bb100": 568.4, "pg": 0.0004, "vloss": 4.2694, "entropy": 0.212}
+{"it": 52, "hands": 9984, "decisions": 530, "actor_s": 0.44, "learner_s": 0.011, "hands_per_s": 423.1, "train_bb100": 520.4, "pg": -0.0018, "vloss": 4.766, "entropy": 0.247}
+{"it": 53, "hands": 10176, "decisions": 490, "actor_s": 0.38, "learner_s": 0.012, "hands_per_s": 494.9, "train_bb100": 138.1, "pg": -0.0027, "vloss": 4.6625, "entropy": 0.258}
+{"it": 54, "hands": 10368, "decisions": 847, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 486.6, "train_bb100": 279.1, "pg": -0.002, "vloss": 3.3218, "entropy": 0.291}
+{"it": 55, "hands": 10560, "decisions": 501, "actor_s": 0.38, "learner_s": 0.013, "hands_per_s": 491.2, "train_bb100": 891.1, "pg": -0.0017, "vloss": 3.6045, "entropy": 0.21}
+{"it": 56, "hands": 10752, "decisions": 588, "actor_s": 0.43, "learner_s": 0.011, "hands_per_s": 439.0, "train_bb100": 666.5, "pg": -0.0027, "vloss": 4.3496, "entropy": 0.214}
+{"it": 57, "hands": 10944, "decisions": 539, "actor_s": 0.55, "learner_s": 0.012, "hands_per_s": 340.1, "train_bb100": 672.0, "pg": -0.001, "vloss": 3.9672, "entropy": 0.199}
+{"it": 58, "hands": 11136, "decisions": 735, "actor_s": 0.53, "learner_s": 0.02, "hands_per_s": 349.4, "train_bb100": 73.4, "pg": -0.0016, "vloss": 3.6742, "entropy": 0.273}
+{"it": 59, "hands": 11328, "decisions": 728, "actor_s": 0.88, "learner_s": 0.015, "hands_per_s": 215.4, "train_bb100": -41.5, "pg": -0.0014, "vloss": 5.1355, "entropy": 0.22}
+{"it": 60, "hands": 11520, "decisions": 665, "actor_s": 0.59, "learner_s": 0.013, "hands_per_s": 319.1, "train_bb100": 511.7, "pg": -0.0024, "vloss": 5.1061, "entropy": 0.225, "eval": {"bb100_adj": 830.7, "diff_vs_e1a": 294.5, "diff_ci95": [146.9, 442.1], "seed": 3060, "hands": 2400}}
+{"it": 61, "hands": 11712, "decisions": 635, "actor_s": 0.39, "learner_s": 0.01, "hands_per_s": 477.8, "train_bb100": -26.0, "pg": -0.0007, "vloss": 4.5597, "entropy": 0.28}
+{"it": 62, "hands": 11904, "decisions": 610, "actor_s": 0.37, "learner_s": 0.013, "hands_per_s": 505.7, "train_bb100": 394.1, "pg": -0.0012, "vloss": 3.0399, "entropy": 0.247}
+{"it": 63, "hands": 12096, "decisions": 616, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 559.8, "train_bb100": 291.1, "pg": -0.0009, "vloss": 3.8468, "entropy": 0.269}
+{"it": 64, "hands": 12288, "decisions": 730, "actor_s": 0.32, "learner_s": 0.01, "hands_per_s": 584.9, "train_bb100": 72.3, "pg": -0.0016, "vloss": 3.3914, "entropy": 0.272}
+{"it": 65, "hands": 12480, "decisions": 543, "actor_s": 0.38, "learner_s": 0.012, "hands_per_s": 489.6, "train_bb100": 625.4, "pg": -0.0035, "vloss": 5.0668, "entropy": 0.23}
+{"it": 66, "hands": 12672, "decisions": 653, "actor_s": 0.43, "learner_s": 0.014, "hands_per_s": 434.7, "train_bb100": -26.1, "pg": -0.003, "vloss": 3.7712, "entropy": 0.271}
+{"it": 67, "hands": 12864, "decisions": 585, "actor_s": 0.53, "learner_s": 0.012, "hands_per_s": 357.6, "train_bb100": 430.8, "pg": -0.0016, "vloss": 3.6721, "entropy": 0.235}
+{"it": 68, "hands": 13056, "decisions": 613, "actor_s": 0.35, "learner_s": 0.012, "hands_per_s": 535.6, "train_bb100": -7.0, "pg": -0.0043, "vloss": 2.3901, "entropy": 0.266}
+{"it": 69, "hands": 13248, "decisions": 681, "actor_s": 0.58, "learner_s": 0.013, "hands_per_s": 324.1, "train_bb100": 324.4, "pg": -0.0042, "vloss": 4.226, "entropy": 0.217}
+{"it": 70, "hands": 13440, "decisions": 538, "actor_s": 0.52, "learner_s": 0.011, "hands_per_s": 363.1, "train_bb100": 429.0, "pg": -0.0022, "vloss": 4.1253, "entropy": 0.264, "eval": {"bb100_adj": 684.7, "diff_vs_e1a": 144.2, "diff_ci95": [5.0, 283.4], "seed": 3070, "hands": 2400}}
+{"it": 71, "hands": 13632, "decisions": 445, "actor_s": 0.32, "learner_s": 0.012, "hands_per_s": 579.2, "train_bb100": 327.0, "pg": -0.0029, "vloss": 1.9682, "entropy": 0.302}
+{"it": 72, "hands": 13824, "decisions": 672, "actor_s": 0.41, "learner_s": 0.017, "hands_per_s": 448.0, "train_bb100": 552.8, "pg": 0.0005, "vloss": 3.4833, "entropy": 0.262}
+{"it": 73, "hands": 14016, "decisions": 692, "actor_s": 0.28, "learner_s": 0.009, "hands_per_s": 656.0, "train_bb100": 324.1, "pg": -0.0045, "vloss": 2.8946, "entropy": 0.272}
+{"it": 74, "hands": 14208, "decisions": 523, "actor_s": 0.39, "learner_s": 0.011, "hands_per_s": 479.6, "train_bb100": 558.4, "pg": 0.0001, "vloss": 6.0889, "entropy": 0.207}
+{"it": 75, "hands": 14400, "decisions": 621, "actor_s": 0.47, "learner_s": 0.009, "hands_per_s": 403.4, "train_bb100": 903.8, "pg": -0.0032, "vloss": 5.4548, "entropy": 0.261}
+{"it": 76, "hands": 14592, "decisions": 599, "actor_s": 0.3, "learner_s": 0.009, "hands_per_s": 619.2, "train_bb100": -220.4, "pg": -0.0017, "vloss": 4.7992, "entropy": 0.277}
+{"it": 77, "hands": 14784, "decisions": 522, "actor_s": 0.52, "learner_s": 0.009, "hands_per_s": 361.9, "train_bb100": 168.3, "pg": -0.0021, "vloss": 4.5918, "entropy": 0.268}
+{"it": 78, "hands": 14976, "decisions": 630, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 438.2, "train_bb100": 259.6, "pg": -0.0001, "vloss": 2.6172, "entropy": 0.292}
+{"it": 79, "hands": 15168, "decisions": 487, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 494.6, "train_bb100": -235.5, "pg": -0.0019, "vloss": 4.7234, "entropy": 0.284}
+{"it": 80, "hands": 15360, "decisions": 648, "actor_s": 0.44, "learner_s": 0.018, "hands_per_s": 422.8, "train_bb100": 883.3, "pg": -0.0014, "vloss": 4.256, "entropy": 0.247, "eval": {"bb100_adj": 850.4, "diff_vs_e1a": 144.1, "diff_ci95": [-10.3, 298.6], "seed": 3080, "hands": 2400}}
+{"it": 81, "hands": 15552, "decisions": 457, "actor_s": 0.5, "learner_s": 0.012, "hands_per_s": 377.1, "train_bb100": -174.8, "pg": -0.0019, "vloss": 4.2524, "entropy": 0.305}
+{"it": 82, "hands": 15744, "decisions": 612, "actor_s": 0.37, "learner_s": 0.009, "hands_per_s": 506.3, "train_bb100": 101.5, "pg": -0.0011, "vloss": 5.5152, "entropy": 0.298}
+{"it": 83, "hands": 15936, "decisions": 627, "actor_s": 0.73, "learner_s": 0.01, "hands_per_s": 259.3, "train_bb100": 345.7, "pg": -0.0047, "vloss": 4.4565, "entropy": 0.303}
+{"it": 84, "hands": 16128, "decisions": 586, "actor_s": 0.68, "learner_s": 0.011, "hands_per_s": 276.7, "train_bb100": 331.7, "pg": -0.0009, "vloss": 3.5829, "entropy": 0.29}
+{"it": 85, "hands": 16320, "decisions": 630, "actor_s": 0.56, "learner_s": 0.011, "hands_per_s": 334.9, "train_bb100": -82.5, "pg": -0.0003, "vloss": 4.0525, "entropy": 0.29}
+{"it": 86, "hands": 16512, "decisions": 474, "actor_s": 0.6, "learner_s": 0.01, "hands_per_s": 316.2, "train_bb100": 714.5, "pg": -0.0014, "vloss": 5.8279, "entropy": 0.276}
+{"it": 87, "hands": 16704, "decisions": 571, "actor_s": 0.6, "learner_s": 0.013, "hands_per_s": 315.4, "train_bb100": 72.5, "pg": -0.0021, "vloss": 3.536, "entropy": 0.246}
+{"it": 88, "hands": 16896, "decisions": 511, "actor_s": 0.4, "learner_s": 0.016, "hands_per_s": 465.3, "train_bb100": 460.0, "pg": -0.0029, "vloss": 4.8168, "entropy": 0.218}
+{"it": 89, "hands": 17088, "decisions": 487, "actor_s": 0.61, "learner_s": 0.015, "hands_per_s": 305.2, "train_bb100": -72.9, "pg": 0.0002, "vloss": 4.0233, "entropy": 0.255}
+{"it": 90, "hands": 17280, "decisions": 539, "actor_s": 0.64, "learner_s": 0.02, "hands_per_s": 292.2, "train_bb100": 233.8, "pg": -0.0028, "vloss": 3.0422, "entropy": 0.296, "eval": {"bb100_adj": 745.7, "diff_vs_e1a": 154.7, "diff_ci95": [11.4, 297.9], "seed": 3090, "hands": 2400}}
+{"it": 91, "hands": 17472, "decisions": 657, "actor_s": 0.61, "learner_s": 0.012, "hands_per_s": 309.0, "train_bb100": 594.4, "pg": -0.0017, "vloss": 6.1444, "entropy": 0.255}
+{"it": 92, "hands": 17664, "decisions": 519, "actor_s": 0.37, "learner_s": 0.01, "hands_per_s": 500.5, "train_bb100": 326.6, "pg": -0.005, "vloss": 5.646, "entropy": 0.293}
+{"it": 93, "hands": 17856, "decisions": 367, "actor_s": 0.47, "learner_s": 0.015, "hands_per_s": 395.6, "train_bb100": 497.6, "pg": -0.0011, "vloss": 3.0514, "entropy": 0.283}
+{"it": 94, "hands": 18048, "decisions": 582, "actor_s": 0.52, "learner_s": 0.014, "hands_per_s": 362.7, "train_bb100": -122.3, "pg": 0.0012, "vloss": 6.2024, "entropy": 0.3}
+{"it": 95, "hands": 18240, "decisions": 691, "actor_s": 0.53, "learner_s": 0.013, "hands_per_s": 355.1, "train_bb100": -183.6, "pg": -0.0019, "vloss": 6.4631, "entropy": 0.288}
+{"it": 96, "hands": 18432, "decisions": 589, "actor_s": 0.45, "learner_s": 0.016, "hands_per_s": 411.6, "train_bb100": 7.4, "pg": -0.0028, "vloss": 4.7042, "entropy": 0.303}
+{"it": 97, "hands": 18624, "decisions": 676, "actor_s": 0.28, "learner_s": 0.01, "hands_per_s": 660.6, "train_bb100": 39.6, "pg": -0.0026, "vloss": 4.6458, "entropy": 0.291}
+{"it": 98, "hands": 18816, "decisions": 569, "actor_s": 0.36, "learner_s": 0.009, "hands_per_s": 525.1, "train_bb100": 261.5, "pg": -0.0033, "vloss": 4.2871, "entropy": 0.296}
+{"it": 99, "hands": 19008, "decisions": 586, "actor_s": 0.38, "learner_s": 0.011, "hands_per_s": 497.0, "train_bb100": 540.5, "pg": -0.0032, "vloss": 5.0555, "entropy": 0.291}
+{"it": 100, "hands": 19200, "decisions": 563, "actor_s": 0.4, "learner_s": 0.01, "hands_per_s": 472.2, "train_bb100": 913.9, "pg": 0.0008, "vloss": 5.0326, "entropy": 0.28, "eval": {"bb100_adj": 822.0, "diff_vs_e1a": 211.3, "diff_ci95": [72.9, 349.8], "seed": 3100, "hands": 2400}}
+{"it": 101, "hands": 19392, "decisions": 599, "actor_s": 0.33, "learner_s": 0.014, "hands_per_s": 563.0, "train_bb100": 345.1, "pg": -0.0025, "vloss": 5.3556, "entropy": 0.258}
+{"it": 102, "hands": 19584, "decisions": 536, "actor_s": 0.52, "learner_s": 0.01, "hands_per_s": 362.5, "train_bb100": 1020.6, "pg": -0.0014, "vloss": 6.1092, "entropy": 0.263}
+{"it": 103, "hands": 19776, "decisions": 479, "actor_s": 0.51, "learner_s": 0.019, "hands_per_s": 361.7, "train_bb100": 349.8, "pg": -0.0036, "vloss": 5.7777, "entropy": 0.296}
+{"it": 104, "hands": 19968, "decisions": 462, "actor_s": 0.54, "learner_s": 0.01, "hands_per_s": 348.9, "train_bb100": 119.2, "pg": -0.0031, "vloss": 5.7913, "entropy": 0.282}
+{"it": 105, "hands": 20160, "decisions": 565, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 464.2, "train_bb100": 277.2, "pg": -0.002, "vloss": 3.2741, "entropy": 0.266}
+{"it": 106, "hands": 20352, "decisions": 382, "actor_s": 0.69, "learner_s": 0.012, "hands_per_s": 275.1, "train_bb100": 137.5, "pg": -0.0, "vloss": 5.2245, "entropy": 0.257}
+{"it": 107, "hands": 20544, "decisions": 483, "actor_s": 0.69, "learner_s": 0.013, "hands_per_s": 273.2, "train_bb100": 720.8, "pg": -0.0043, "vloss": 5.0055, "entropy": 0.234}
+{"it": 108, "hands": 20736, "decisions": 389, "actor_s": 0.45, "learner_s": 0.014, "hands_per_s": 415.7, "train_bb100": -171.0, "pg": -0.0015, "vloss": 1.9885, "entropy": 0.27}
+{"it": 109, "hands": 20928, "decisions": 516, "actor_s": 0.66, "learner_s": 0.015, "hands_per_s": 283.0, "train_bb100": 507.2, "pg": -0.0017, "vloss": 4.6632, "entropy": 0.235}
+{"it": 110, "hands": 21120, "decisions": 657, "actor_s": 0.53, "learner_s": 0.014, "hands_per_s": 353.2, "train_bb100": 647.2, "pg": -0.0023, "vloss": 4.6774, "entropy": 0.272, "eval": {"bb100_adj": 833.3, "diff_vs_e1a": 122.6, "diff_ci95": [-25.2, 270.4], "seed": 3110, "hands": 2400}}
+{"it": 111, "hands": 21312, "decisions": 686, "actor_s": 0.5, "learner_s": 0.014, "hands_per_s": 373.9, "train_bb100": 254.9, "pg": -0.003, "vloss": 5.9354, "entropy": 0.245}
+{"it": 112, "hands": 21504, "decisions": 521, "actor_s": 0.4, "learner_s": 0.015, "hands_per_s": 459.9, "train_bb100": 43.1, "pg": -0.0015, "vloss": 4.3941, "entropy": 0.261}
+{"it": 113, "hands": 21696, "decisions": 401, "actor_s": 0.5, "learner_s": 0.013, "hands_per_s": 373.4, "train_bb100": 10.7, "pg": -0.0039, "vloss": 3.0731, "entropy": 0.261}
+{"it": 114, "hands": 21888, "decisions": 628, "actor_s": 0.56, "learner_s": 0.015, "hands_per_s": 331.4, "train_bb100": 667.3, "pg": -0.0007, "vloss": 4.0649, "entropy": 0.266}
+{"it": 115, "hands": 22080, "decisions": 632, "actor_s": 0.59, "learner_s": 0.015, "hands_per_s": 315.2, "train_bb100": 277.4, "pg": -0.0029, "vloss": 4.1083, "entropy": 0.273}
+{"it": 116, "hands": 22272, "decisions": 400, "actor_s": 0.4, "learner_s": 0.012, "hands_per_s": 460.9, "train_bb100": -410.7, "pg": -0.0039, "vloss": 2.1964, "entropy": 0.269}
+{"it": 117, "hands": 22464, "decisions": 580, "actor_s": 0.51, "learner_s": 0.014, "hands_per_s": 368.6, "train_bb100": 370.3, "pg": -0.0047, "vloss": 3.6354, "entropy": 0.256}
+{"it": 118, "hands": 22656, "decisions": 436, "actor_s": 0.57, "learner_s": 0.017, "hands_per_s": 329.5, "train_bb100": 215.9, "pg": -0.0007, "vloss": 3.4819, "entropy": 0.265}
+{"it": 119, "hands": 22848, "decisions": 657, "actor_s": 0.65, "learner_s": 0.013, "hands_per_s": 287.9, "train_bb100": 306.6, "pg": -0.0014, "vloss": 4.641, "entropy": 0.277}
+{"it": 120, "hands": 23040, "decisions": 515, "actor_s": 0.43, "learner_s": 0.018, "hands_per_s": 425.4, "train_bb100": 642.8, "pg": -0.0023, "vloss": 3.3869, "entropy": 0.248, "eval": {"bb100_adj": 919.0, "diff_vs_e1a": 261.7, "diff_ci95": [103.2, 420.3], "seed": 3120, "hands": 2400}}
+{"it": 121, "hands": 23232, "decisions": 571, "actor_s": 0.46, "learner_s": 0.014, "hands_per_s": 405.6, "train_bb100": 196.4, "pg": -0.0002, "vloss": 3.1325, "entropy": 0.232}
+{"it": 122, "hands": 23424, "decisions": 559, "actor_s": 0.55, "learner_s": 0.014, "hands_per_s": 339.8, "train_bb100": 239.1, "pg": -0.0005, "vloss": 2.3732, "entropy": 0.234}
+{"it": 123, "hands": 23616, "decisions": 320, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 410.3, "train_bb100": 360.6, "pg": -0.002, "vloss": 3.4375, "entropy": 0.233}
+{"it": 124, "hands": 23808, "decisions": 520, "actor_s": 0.44, "learner_s": 0.025, "hands_per_s": 413.1, "train_bb100": 439.3, "pg": -0.0012, "vloss": 4.3201, "entropy": 0.245}
+{"it": 125, "hands": 24000, "decisions": 388, "actor_s": 0.48, "learner_s": 0.011, "hands_per_s": 392.8, "train_bb100": 58.6, "pg": -0.0038, "vloss": 1.1647, "entropy": 0.248}
+{"it": 126, "hands": 24192, "decisions": 541, "actor_s": 0.4, "learner_s": 0.012, "hands_per_s": 463.2, "train_bb100": 162.6, "pg": -0.0042, "vloss": 3.4562, "entropy": 0.269}
+{"it": 127, "hands": 24384, "decisions": 673, "actor_s": 0.41, "learner_s": 0.012, "hands_per_s": 450.7, "train_bb100": 85.0, "pg": -0.0033, "vloss": 2.7667, "entropy": 0.263}
+{"it": 128, "hands": 24576, "decisions": 773, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 404.7, "train_bb100": 539.2, "pg": -0.0012, "vloss": 5.1669, "entropy": 0.249}
+{"it": 129, "hands": 24768, "decisions": 683, "actor_s": 0.44, "learner_s": 0.014, "hands_per_s": 421.6, "train_bb100": 237.2, "pg": -0.0032, "vloss": 4.3312, "entropy": 0.268}
+{"it": 130, "hands": 24960, "decisions": 780, "actor_s": 0.62, "learner_s": 0.013, "hands_per_s": 304.7, "train_bb100": 613.5, "pg": -0.0026, "vloss": 3.7484, "entropy": 0.285, "eval": {"bb100_adj": 955.6, "diff_vs_e1a": 302.7, "diff_ci95": [149.6, 455.8], "seed": 3130, "hands": 2400}}
+{"it": 131, "hands": 25152, "decisions": 466, "actor_s": 0.44, "learner_s": 0.011, "hands_per_s": 424.8, "train_bb100": -156.1, "pg": -0.0016, "vloss": 3.4605, "entropy": 0.272}
+{"it": 132, "hands": 25344, "decisions": 634, "actor_s": 0.71, "learner_s": 0.01, "hands_per_s": 266.0, "train_bb100": 340.5, "pg": -0.0005, "vloss": 3.0574, "entropy": 0.257}
+{"it": 133, "hands": 25536, "decisions": 622, "actor_s": 0.54, "learner_s": 0.014, "hands_per_s": 346.1, "train_bb100": 371.9, "pg": -0.0023, "vloss": 3.9784, "entropy": 0.3}
+{"it": 134, "hands": 25728, "decisions": 713, "actor_s": 0.53, "learner_s": 0.015, "hands_per_s": 350.1, "train_bb100": -0.4, "pg": -0.0017, "vloss": 2.9872, "entropy": 0.247}
+{"it": 135, "hands": 25920, "decisions": 526, "actor_s": 0.42, "learner_s": 0.014, "hands_per_s": 446.9, "train_bb100": 188.2, "pg": -0.0047, "vloss": 2.8243, "entropy": 0.264}
+{"it": 136, "hands": 26112, "decisions": 834, "actor_s": 0.52, "learner_s": 0.013, "hands_per_s": 358.5, "train_bb100": 702.4, "pg": -0.0007, "vloss": 3.9237, "entropy": 0.244}
+{"it": 137, "hands": 26304, "decisions": 663, "actor_s": 0.6, "learner_s": 0.016, "hands_per_s": 310.5, "train_bb100": 960.8, "pg": -0.0011, "vloss": 4.9288, "entropy": 0.238}
+{"it": 138, "hands": 26496, "decisions": 521, "actor_s": 0.35, "learner_s": 0.014, "hands_per_s": 527.8, "train_bb100": 253.7, "pg": -0.0046, "vloss": 1.9624, "entropy": 0.272}
+{"it": 139, "hands": 26688, "decisions": 602, "actor_s": 0.46, "learner_s": 0.011, "hands_per_s": 409.7, "train_bb100": 416.9, "pg": 0.0011, "vloss": 3.8564, "entropy": 0.261}
+{"it": 140, "hands": 26880, "decisions": 402, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 437.8, "train_bb100": 461.9, "pg": -0.001, "vloss": 3.6338, "entropy": 0.246, "eval": {"bb100_adj": 958.7, "diff_vs_e1a": 239.4, "diff_ci95": [78.9, 399.9], "seed": 3140, "hands": 2400}}
+{"it": 141, "hands": 27072, "decisions": 733, "actor_s": 0.57, "learner_s": 0.014, "hands_per_s": 327.5, "train_bb100": 788.0, "pg": -0.0016, "vloss": 5.4307, "entropy": 0.217}
+{"it": 142, "hands": 27264, "decisions": 551, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 462.8, "train_bb100": 215.8, "pg": -0.0044, "vloss": 2.7385, "entropy": 0.259}
+{"it": 143, "hands": 27456, "decisions": 376, "actor_s": 0.47, "learner_s": 0.011, "hands_per_s": 400.1, "train_bb100": 1228.9, "pg": -0.0026, "vloss": 4.907, "entropy": 0.238}
+{"it": 144, "hands": 27648, "decisions": 558, "actor_s": 0.52, "learner_s": 0.016, "hands_per_s": 359.9, "train_bb100": 175.4, "pg": -0.0038, "vloss": 3.4532, "entropy": 0.287}
+{"it": 145, "hands": 27840, "decisions": 754, "actor_s": 0.48, "learner_s": 0.013, "hands_per_s": 387.7, "train_bb100": 657.2, "pg": 0.0003, "vloss": 5.0308, "entropy": 0.278}
+{"it": 146, "hands": 28032, "decisions": 659, "actor_s": 0.5, "learner_s": 0.015, "hands_per_s": 372.3, "train_bb100": 496.0, "pg": -0.0014, "vloss": 4.1176, "entropy": 0.276}
+{"it": 147, "hands": 28224, "decisions": 723, "actor_s": 0.51, "learner_s": 0.015, "hands_per_s": 364.2, "train_bb100": 734.4, "pg": -0.0019, "vloss": 5.9628, "entropy": 0.261}
+{"it": 148, "hands": 28416, "decisions": 613, "actor_s": 0.38, "learner_s": 0.011, "hands_per_s": 486.7, "train_bb100": 203.5, "pg": -0.0023, "vloss": 4.5851, "entropy": 0.281}
+{"it": 149, "hands": 28608, "decisions": 571, "actor_s": 0.48, "learner_s": 0.01, "hands_per_s": 390.2, "train_bb100": 576.7, "pg": -0.001, "vloss": 2.9936, "entropy": 0.266}
+{"it": 150, "hands": 28800, "decisions": 743, "actor_s": 0.47, "learner_s": 0.014, "hands_per_s": 400.7, "train_bb100": 595.3, "pg": -0.0022, "vloss": 4.8446, "entropy": 0.244, "eval": {"bb100_adj": 1089.6, "diff_vs_e1a": 433.8, "diff_ci95": [264.5, 603.2], "seed": 3150, "hands": 2400}}
+{"it": 151, "hands": 28992, "decisions": 676, "actor_s": 0.52, "learner_s": 0.015, "hands_per_s": 358.0, "train_bb100": 402.1, "pg": -0.0004, "vloss": 4.8754, "entropy": 0.24}
+{"it": 152, "hands": 29184, "decisions": 481, "actor_s": 0.41, "learner_s": 0.011, "hands_per_s": 453.4, "train_bb100": 115.5, "pg": -0.0007, "vloss": 3.5779, "entropy": 0.247}
+{"it": 153, "hands": 29376, "decisions": 567, "actor_s": 0.32, "learner_s": 0.01, "hands_per_s": 573.7, "train_bb100": 814.3, "pg": -0.0013, "vloss": 2.4184, "entropy": 0.283}
+{"it": 154, "hands": 29568, "decisions": 726, "actor_s": 0.32, "learner_s": 0.01, "hands_per_s": 585.7, "train_bb100": 313.5, "pg": -0.0025, "vloss": 3.3581, "entropy": 0.297}
+{"it": 155, "hands": 29760, "decisions": 500, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 609.3, "train_bb100": 516.8, "pg": -0.0014, "vloss": 4.7486, "entropy": 0.239}
+{"it": 156, "hands": 29952, "decisions": 444, "actor_s": 0.39, "learner_s": 0.011, "hands_per_s": 475.3, "train_bb100": 399.9, "pg": -0.0023, "vloss": 5.2164, "entropy": 0.25}
+{"it": 157, "hands": 30144, "decisions": 780, "actor_s": 0.41, "learner_s": 0.013, "hands_per_s": 455.4, "train_bb100": 253.0, "pg": -0.0008, "vloss": 4.283, "entropy": 0.258}
+{"it": 158, "hands": 30336, "decisions": 617, "actor_s": 0.36, "learner_s": 0.012, "hands_per_s": 521.7, "train_bb100": 266.1, "pg": -0.0015, "vloss": 4.091, "entropy": 0.273}
+{"it": 159, "hands": 30528, "decisions": 699, "actor_s": 0.44, "learner_s": 0.012, "hands_per_s": 422.9, "train_bb100": 145.5, "pg": -0.0008, "vloss": 2.0173, "entropy": 0.274}
+{"it": 160, "hands": 30720, "decisions": 579, "actor_s": 0.49, "learner_s": 0.012, "hands_per_s": 380.5, "train_bb100": 572.9, "pg": -0.0019, "vloss": 3.8826, "entropy": 0.242, "eval": {"bb100_adj": 947.6, "diff_vs_e1a": 302.7, "diff_ci95": [133.0, 472.3], "seed": 3160, "hands": 2400}}
+{"it": 161, "hands": 30912, "decisions": 663, "actor_s": 0.56, "learner_s": 0.018, "hands_per_s": 331.7, "train_bb100": 242.6, "pg": -0.001, "vloss": 3.1541, "entropy": 0.253}
+{"it": 162, "hands": 31104, "decisions": 682, "actor_s": 0.49, "learner_s": 0.014, "hands_per_s": 382.7, "train_bb100": 263.4, "pg": -0.0023, "vloss": 3.9639, "entropy": 0.283}
+{"it": 163, "hands": 31296, "decisions": 739, "actor_s": 0.66, "learner_s": 0.038, "hands_per_s": 274.5, "train_bb100": 516.4, "pg": -0.0032, "vloss": 3.2457, "entropy": 0.249}
+{"it": 164, "hands": 31488, "decisions": 429, "actor_s": 0.41, "learner_s": 0.01, "hands_per_s": 459.5, "train_bb100": 543.5, "pg": -0.0031, "vloss": 3.2601, "entropy": 0.288}
+{"it": 165, "hands": 31680, "decisions": 645, "actor_s": 0.5, "learner_s": 0.012, "hands_per_s": 375.9, "train_bb100": 254.8, "pg": 0.0004, "vloss": 5.5567, "entropy": 0.253}
+{"it": 166, "hands": 31872, "decisions": 637, "actor_s": 0.51, "learner_s": 0.015, "hands_per_s": 369.1, "train_bb100": 241.3, "pg": -0.0027, "vloss": 5.1819, "entropy": 0.269}
+{"it": 167, "hands": 32064, "decisions": 821, "actor_s": 0.44, "learner_s": 0.013, "hands_per_s": 422.7, "train_bb100": 520.8, "pg": -0.0011, "vloss": 4.1402, "entropy": 0.254}
+{"it": 168, "hands": 32256, "decisions": 548, "actor_s": 0.39, "learner_s": 0.012, "hands_per_s": 471.4, "train_bb100": 272.6, "pg": -0.0027, "vloss": 2.4182, "entropy": 0.268}
+{"it": 169, "hands": 32448, "decisions": 643, "actor_s": 0.56, "learner_s": 0.015, "hands_per_s": 335.2, "train_bb100": 479.3, "pg": -0.0059, "vloss": 3.9223, "entropy": 0.277}
+{"it": 170, "hands": 32640, "decisions": 511, "actor_s": 0.58, "learner_s": 0.014, "hands_per_s": 325.1, "train_bb100": 241.7, "pg": 0.0001, "vloss": 5.7844, "entropy": 0.233, "eval": {"bb100_adj": 1005.7, "diff_vs_e1a": 522.6, "diff_ci95": [351.8, 693.4], "seed": 3170, "hands": 2400}}
+{"it": 171, "hands": 32832, "decisions": 860, "actor_s": 0.36, "learner_s": 0.018, "hands_per_s": 505.7, "train_bb100": 71.1, "pg": -0.0024, "vloss": 3.5123, "entropy": 0.282}
+{"it": 172, "hands": 33024, "decisions": 689, "actor_s": 0.4, "learner_s": 0.013, "hands_per_s": 463.2, "train_bb100": 578.4, "pg": -0.0016, "vloss": 3.965, "entropy": 0.252}
+{"it": 173, "hands": 33216, "decisions": 505, "actor_s": 0.43, "learner_s": 0.015, "hands_per_s": 427.6, "train_bb100": 19.4, "pg": -0.0023, "vloss": 4.3356, "entropy": 0.289}
+{"it": 174, "hands": 33408, "decisions": 768, "actor_s": 0.53, "learner_s": 0.012, "hands_per_s": 356.6, "train_bb100": 261.1, "pg": -0.0016, "vloss": 3.5358, "entropy": 0.297}
+{"it": 175, "hands": 33600, "decisions": 476, "actor_s": 0.4, "learner_s": 0.013, "hands_per_s": 460.2, "train_bb100": -3.9, "pg": -0.0043, "vloss": 3.2262, "entropy": 0.298}
+{"it": 176, "hands": 33792, "decisions": 629, "actor_s": 0.45, "learner_s": 0.013, "hands_per_s": 414.4, "train_bb100": -4.5, "pg": -0.0025, "vloss": 2.4501, "entropy": 0.271}
+{"it": 177, "hands": 33984, "decisions": 481, "actor_s": 0.35, "learner_s": 0.013, "hands_per_s": 535.4, "train_bb100": 355.3, "pg": -0.0005, "vloss": 5.0439, "entropy": 0.267}
+{"it": 178, "hands": 34176, "decisions": 604, "actor_s": 0.56, "learner_s": 0.015, "hands_per_s": 336.7, "train_bb100": 713.9, "pg": -0.001, "vloss": 4.9677, "entropy": 0.243}
+{"it": 179, "hands": 34368, "decisions": 619, "actor_s": 0.52, "learner_s": 0.015, "hands_per_s": 361.2, "train_bb100": 311.9, "pg": -0.0013, "vloss": 5.166, "entropy": 0.224}
+{"it": 180, "hands": 34560, "decisions": 804, "actor_s": 0.52, "learner_s": 0.02, "hands_per_s": 355.2, "train_bb100": 294.1, "pg": -0.0006, "vloss": 3.4573, "entropy": 0.258, "eval": {"bb100_adj": 1062.8, "diff_vs_e1a": 412.6, "diff_ci95": [232.3, 592.9], "seed": 3180, "hands": 2400}}
+{"it": 181, "hands": 34752, "decisions": 543, "actor_s": 0.39, "learner_s": 0.052, "hands_per_s": 430.0, "train_bb100": 418.6, "pg": -0.0033, "vloss": 2.9396, "entropy": 0.267}
+{"it": 182, "hands": 34944, "decisions": 657, "actor_s": 0.56, "learner_s": 0.014, "hands_per_s": 335.5, "train_bb100": 42.2, "pg": -0.0034, "vloss": 2.9263, "entropy": 0.267}
+{"it": 183, "hands": 35136, "decisions": 612, "actor_s": 0.33, "learner_s": 0.014, "hands_per_s": 556.1, "train_bb100": 182.6, "pg": -0.0014, "vloss": 2.9751, "entropy": 0.26}
+{"it": 184, "hands": 35328, "decisions": 626, "actor_s": 0.59, "learner_s": 0.014, "hands_per_s": 316.3, "train_bb100": 177.0, "pg": -0.0011, "vloss": 2.9899, "entropy": 0.269}
+{"it": 185, "hands": 35520, "decisions": 561, "actor_s": 0.42, "learner_s": 0.01, "hands_per_s": 451.2, "train_bb100": 299.8, "pg": -0.0009, "vloss": 3.4121, "entropy": 0.246}
+{"it": 186, "hands": 35712, "decisions": 649, "actor_s": 0.48, "learner_s": 0.012, "hands_per_s": 392.6, "train_bb100": 587.3, "pg": -0.003, "vloss": 4.6686, "entropy": 0.233}
+{"it": 187, "hands": 35904, "decisions": 522, "actor_s": 0.42, "learner_s": 0.011, "hands_per_s": 445.2, "train_bb100": 308.9, "pg": -0.0041, "vloss": 2.4216, "entropy": 0.243}
+{"it": 188, "hands": 36096, "decisions": 534, "actor_s": 0.41, "learner_s": 0.01, "hands_per_s": 458.9, "train_bb100": 664.2, "pg": -0.0007, "vloss": 4.6863, "entropy": 0.257}
+{"it": 189, "hands": 36288, "decisions": 659, "actor_s": 0.56, "learner_s": 0.012, "hands_per_s": 337.0, "train_bb100": 691.1, "pg": -0.0013, "vloss": 3.283, "entropy": 0.234}
+{"it": 190, "hands": 36480, "decisions": 447, "actor_s": 0.63, "learner_s": 0.011, "hands_per_s": 299.4, "train_bb100": 406.6, "pg": -0.0052, "vloss": 3.7436, "entropy": 0.273, "eval": {"bb100_adj": 998.6, "diff_vs_e1a": 355.8, "diff_ci95": [179.5, 532.0], "seed": 3190, "hands": 2400}}
+{"it": 191, "hands": 36672, "decisions": 560, "actor_s": 0.4, "learner_s": 0.008, "hands_per_s": 471.4, "train_bb100": 478.2, "pg": -0.0045, "vloss": 3.0627, "entropy": 0.251}
+{"it": 192, "hands": 36864, "decisions": 399, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 559.4, "train_bb100": 288.1, "pg": 0.0008, "vloss": 5.8284, "entropy": 0.238}
+{"it": 193, "hands": 37056, "decisions": 593, "actor_s": 0.32, "learner_s": 0.011, "hands_per_s": 581.7, "train_bb100": 838.7, "pg": -0.0001, "vloss": 3.6176, "entropy": 0.231}
+{"it": 194, "hands": 37248, "decisions": 422, "actor_s": 0.36, "learner_s": 0.008, "hands_per_s": 517.0, "train_bb100": 733.3, "pg": -0.0033, "vloss": 4.3473, "entropy": 0.244}
+{"it": 195, "hands": 37440, "decisions": 595, "actor_s": 0.23, "learner_s": 0.008, "hands_per_s": 814.3, "train_bb100": 30.6, "pg": -0.002, "vloss": 1.31, "entropy": 0.264}
+{"it": 196, "hands": 37632, "decisions": 643, "actor_s": 0.35, "learner_s": 0.018, "hands_per_s": 518.6, "train_bb100": 359.9, "pg": -0.0021, "vloss": 2.4109, "entropy": 0.247}
+{"it": 197, "hands": 37824, "decisions": 535, "actor_s": 0.3, "learner_s": 0.009, "hands_per_s": 619.2, "train_bb100": 666.3, "pg": -0.0036, "vloss": 3.2745, "entropy": 0.232}
+{"it": 198, "hands": 38016, "decisions": 847, "actor_s": 0.36, "learner_s": 0.012, "hands_per_s": 520.0, "train_bb100": 371.6, "pg": -0.0002, "vloss": 4.5034, "entropy": 0.225}
+{"it": 199, "hands": 38208, "decisions": 778, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 604.4, "train_bb100": -87.2, "pg": 0.0004, "vloss": 4.7352, "entropy": 0.262}
+{"it": 200, "hands": 38400, "decisions": 599, "actor_s": 0.43, "learner_s": 0.018, "hands_per_s": 431.0, "train_bb100": 957.7, "pg": -0.0001, "vloss": 2.8428, "entropy": 0.216, "eval": {"bb100_adj": 1136.4, "diff_vs_e1a": 480.5, "diff_ci95": [303.6, 657.5], "seed": 3200, "hands": 2400}}
+{"it": 201, "hands": 38592, "decisions": 619, "actor_s": 0.55, "learner_s": 0.015, "hands_per_s": 339.3, "train_bb100": 597.5, "pg": -0.0037, "vloss": 4.7375, "entropy": 0.242}
+{"it": 202, "hands": 38784, "decisions": 510, "actor_s": 0.51, "learner_s": 0.014, "hands_per_s": 363.8, "train_bb100": 344.3, "pg": -0.0032, "vloss": 3.413, "entropy": 0.244}
+{"it": 203, "hands": 38976, "decisions": 641, "actor_s": 0.52, "learner_s": 0.015, "hands_per_s": 357.0, "train_bb100": 139.0, "pg": -0.0018, "vloss": 3.3761, "entropy": 0.219}
+{"it": 204, "hands": 39168, "decisions": 357, "actor_s": 0.4, "learner_s": 0.012, "hands_per_s": 465.3, "train_bb100": 86.7, "pg": -0.0022, "vloss": 2.9452, "entropy": 0.251}
+{"it": 205, "hands": 39360, "decisions": 570, "actor_s": 0.38, "learner_s": 0.012, "hands_per_s": 495.9, "train_bb100": 61.7, "pg": -0.0013, "vloss": 2.2466, "entropy": 0.256}
+{"it": 206, "hands": 39552, "decisions": 633, "actor_s": 0.44, "learner_s": 0.009, "hands_per_s": 427.3, "train_bb100": 420.7, "pg": -0.0013, "vloss": 3.503, "entropy": 0.23}
+{"it": 207, "hands": 39744, "decisions": 558, "actor_s": 0.58, "learner_s": 0.012, "hands_per_s": 323.4, "train_bb100": 516.5, "pg": -0.0024, "vloss": 4.5034, "entropy": 0.239}
+{"it": 208, "hands": 39936, "decisions": 815, "actor_s": 0.62, "learner_s": 0.013, "hands_per_s": 304.2, "train_bb100": 470.2, "pg": -0.0017, "vloss": 4.2674, "entropy": 0.22}
+{"it": 209, "hands": 40128, "decisions": 548, "actor_s": 0.65, "learner_s": 0.012, "hands_per_s": 288.1, "train_bb100": 399.3, "pg": -0.0017, "vloss": 3.1164, "entropy": 0.236}
+{"it": 210, "hands": 40320, "decisions": 589, "actor_s": 0.44, "learner_s": 0.013, "hands_per_s": 419.5, "train_bb100": -96.1, "pg": 0.001, "vloss": 4.3452, "entropy": 0.28, "eval": {"bb100_adj": 1133.4, "diff_vs_e1a": 437.0, "diff_ci95": [241.8, 632.3], "seed": 3210, "hands": 2400}}
+{"it": 211, "hands": 40512, "decisions": 586, "actor_s": 0.33, "learner_s": 0.011, "hands_per_s": 569.4, "train_bb100": 77.1, "pg": -0.003, "vloss": 1.7692, "entropy": 0.274}
+{"it": 212, "hands": 40704, "decisions": 596, "actor_s": 0.48, "learner_s": 0.013, "hands_per_s": 388.3, "train_bb100": 137.8, "pg": -0.0017, "vloss": 1.8163, "entropy": 0.243}
+{"it": 213, "hands": 40896, "decisions": 719, "actor_s": 0.42, "learner_s": 0.011, "hands_per_s": 450.1, "train_bb100": 423.5, "pg": -0.0009, "vloss": 3.6455, "entropy": 0.238}
+{"it": 214, "hands": 41088, "decisions": 690, "actor_s": 0.69, "learner_s": 0.014, "hands_per_s": 274.4, "train_bb100": 513.9, "pg": -0.0014, "vloss": 2.8212, "entropy": 0.236}
+{"it": 215, "hands": 41280, "decisions": 823, "actor_s": 0.34, "learner_s": 0.011, "hands_per_s": 542.6, "train_bb100": 660.6, "pg": -0.0022, "vloss": 3.1723, "entropy": 0.223}
+{"it": 216, "hands": 41472, "decisions": 540, "actor_s": 0.32, "learner_s": 0.01, "hands_per_s": 576.0, "train_bb100": 496.0, "pg": -0.0023, "vloss": 2.9519, "entropy": 0.246}
+{"it": 217, "hands": 41664, "decisions": 726, "actor_s": 0.52, "learner_s": 0.02, "hands_per_s": 356.8, "train_bb100": 1475.1, "pg": -0.0004, "vloss": 2.7764, "entropy": 0.204}
+{"it": 218, "hands": 41856, "decisions": 816, "actor_s": 0.58, "learner_s": 0.014, "hands_per_s": 323.3, "train_bb100": 1024.6, "pg": -0.003, "vloss": 3.606, "entropy": 0.214}
+{"it": 219, "hands": 42048, "decisions": 774, "actor_s": 0.86, "learner_s": 0.012, "hands_per_s": 219.1, "train_bb100": 106.6, "pg": -0.0004, "vloss": 3.8676, "entropy": 0.285}
+{"it": 220, "hands": 42240, "decisions": 784, "actor_s": 0.68, "learner_s": 0.017, "hands_per_s": 276.5, "train_bb100": 538.3, "pg": -0.0016, "vloss": 3.6204, "entropy": 0.213, "eval": {"bb100_adj": 1073.5, "diff_vs_e1a": 453.4, "diff_ci95": [257.0, 649.8], "seed": 3220, "hands": 2400}}
+{"it": 221, "hands": 42432, "decisions": 750, "actor_s": 0.48, "learner_s": 0.012, "hands_per_s": 387.9, "train_bb100": 480.6, "pg": -0.0002, "vloss": 2.8524, "entropy": 0.225}
+{"it": 222, "hands": 42624, "decisions": 505, "actor_s": 0.31, "learner_s": 0.01, "hands_per_s": 599.5, "train_bb100": 675.4, "pg": 0.0006, "vloss": 4.5206, "entropy": 0.214}
+{"it": 223, "hands": 42816, "decisions": 512, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 467.0, "train_bb100": 984.4, "pg": -0.0013, "vloss": 3.9885, "entropy": 0.232}
+{"it": 224, "hands": 43008, "decisions": 745, "actor_s": 0.3, "learner_s": 0.011, "hands_per_s": 625.9, "train_bb100": 710.5, "pg": -0.0016, "vloss": 3.8549, "entropy": 0.215}
+{"it": 225, "hands": 43200, "decisions": 719, "actor_s": 0.4, "learner_s": 0.009, "hands_per_s": 469.8, "train_bb100": 672.8, "pg": -0.002, "vloss": 3.5305, "entropy": 0.253}
+{"it": 226, "hands": 43392, "decisions": 594, "actor_s": 0.33, "learner_s": 0.009, "hands_per_s": 559.5, "train_bb100": 737.8, "pg": -0.002, "vloss": 4.1366, "entropy": 0.251}
+{"it": 227, "hands": 43584, "decisions": 795, "actor_s": 0.37, "learner_s": 0.011, "hands_per_s": 506.8, "train_bb100": 202.5, "pg": -0.0007, "vloss": 2.4906, "entropy": 0.275}
+{"it": 228, "hands": 43776, "decisions": 707, "actor_s": 0.39, "learner_s": 0.009, "hands_per_s": 481.2, "train_bb100": 388.7, "pg": -0.0019, "vloss": 2.8437, "entropy": 0.239}
+{"it": 229, "hands": 43968, "decisions": 703, "actor_s": 0.48, "learner_s": 0.009, "hands_per_s": 395.0, "train_bb100": 705.0, "pg": -0.0032, "vloss": 3.5442, "entropy": 0.239}
+{"it": 230, "hands": 44160, "decisions": 862, "actor_s": 0.42, "learner_s": 0.011, "hands_per_s": 441.5, "train_bb100": 732.9, "pg": -0.005, "vloss": 4.0986, "entropy": 0.228, "eval": {"bb100_adj": 1277.3, "diff_vs_e1a": 559.5, "diff_ci95": [356.3, 762.7], "seed": 3230, "hands": 2400}}
+{"it": 231, "hands": 44352, "decisions": 661, "actor_s": 0.47, "learner_s": 0.009, "hands_per_s": 404.1, "train_bb100": 694.1, "pg": -0.0018, "vloss": 4.3883, "entropy": 0.209}
+{"it": 232, "hands": 44544, "decisions": 761, "actor_s": 0.37, "learner_s": 0.013, "hands_per_s": 497.2, "train_bb100": 184.2, "pg": -0.0001, "vloss": 2.8667, "entropy": 0.213}
+{"it": 233, "hands": 44736, "decisions": 740, "actor_s": 0.37, "learner_s": 0.009, "hands_per_s": 502.3, "train_bb100": 525.4, "pg": -0.0018, "vloss": 3.7768, "entropy": 0.208}
+{"it": 234, "hands": 44928, "decisions": 895, "actor_s": 0.38, "learner_s": 0.009, "hands_per_s": 494.8, "train_bb100": 283.8, "pg": -0.0013, "vloss": 4.7401, "entropy": 0.195}
+{"it": 235, "hands": 45120, "decisions": 840, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 404.8, "train_bb100": 475.0, "pg": -0.0012, "vloss": 3.7594, "entropy": 0.179}
+{"it": 236, "hands": 45312, "decisions": 955, "actor_s": 0.54, "learner_s": 0.011, "hands_per_s": 346.5, "train_bb100": 366.1, "pg": -0.0016, "vloss": 3.8305, "entropy": 0.236}
+{"it": 237, "hands": 45504, "decisions": 827, "actor_s": 0.37, "learner_s": 0.011, "hands_per_s": 509.5, "train_bb100": 810.6, "pg": 0.0005, "vloss": 2.8446, "entropy": 0.214}
+{"it": 238, "hands": 45696, "decisions": 957, "actor_s": 0.49, "learner_s": 0.013, "hands_per_s": 380.6, "train_bb100": 471.3, "pg": -0.0006, "vloss": 3.6898, "entropy": 0.203}
+{"it": 239, "hands": 45888, "decisions": 933, "actor_s": 0.36, "learner_s": 0.018, "hands_per_s": 502.4, "train_bb100": 381.0, "pg": -0.0017, "vloss": 2.7178, "entropy": 0.245}
+{"it": 240, "hands": 46080, "decisions": 862, "actor_s": 0.66, "learner_s": 0.01, "hands_per_s": 288.2, "train_bb100": 922.5, "pg": -0.0023, "vloss": 4.083, "entropy": 0.192, "eval": {"bb100_adj": 1129.9, "diff_vs_e1a": 497.8, "diff_ci95": [310.5, 685.0], "seed": 3240, "hands": 2400}}
+{"it": 241, "hands": 46272, "decisions": 663, "actor_s": 0.45, "learner_s": 0.011, "hands_per_s": 417.3, "train_bb100": 1013.9, "pg": -0.0025, "vloss": 2.6096, "entropy": 0.251}
+{"it": 242, "hands": 46464, "decisions": 782, "actor_s": 0.49, "learner_s": 0.014, "hands_per_s": 378.5, "train_bb100": 976.2, "pg": -0.0011, "vloss": 3.8427, "entropy": 0.236}
+{"it": 243, "hands": 46656, "decisions": 741, "actor_s": 0.42, "learner_s": 0.014, "hands_per_s": 443.5, "train_bb100": 559.6, "pg": -0.0009, "vloss": 2.7024, "entropy": 0.239}
+{"it": 244, "hands": 46848, "decisions": 749, "actor_s": 0.46, "learner_s": 0.015, "hands_per_s": 403.9, "train_bb100": 539.0, "pg": -0.0027, "vloss": 2.6918, "entropy": 0.216}
+{"it": 245, "hands": 47040, "decisions": 702, "actor_s": 0.64, "learner_s": 0.013, "hands_per_s": 293.4, "train_bb100": 1047.3, "pg": -0.0025, "vloss": 3.5004, "entropy": 0.19}
+{"it": 246, "hands": 47232, "decisions": 889, "actor_s": 0.58, "learner_s": 0.012, "hands_per_s": 326.1, "train_bb100": 581.9, "pg": -0.0013, "vloss": 3.1664, "entropy": 0.199}
+{"it": 247, "hands": 47424, "decisions": 761, "actor_s": 0.7, "learner_s": 0.016, "hands_per_s": 267.6, "train_bb100": 620.0, "pg": -0.0018, "vloss": 3.8218, "entropy": 0.198}
+{"it": 248, "hands": 47616, "decisions": 876, "actor_s": 0.63, "learner_s": 0.015, "hands_per_s": 296.3, "train_bb100": 683.3, "pg": -0.0014, "vloss": 3.9173, "entropy": 0.201}
+{"it": 249, "hands": 47808, "decisions": 971, "actor_s": 0.43, "learner_s": 0.014, "hands_per_s": 428.3, "train_bb100": 73.1, "pg": -0.003, "vloss": 2.323, "entropy": 0.221}
+{"it": 250, "hands": 48000, "decisions": 826, "actor_s": 0.5, "learner_s": 0.011, "hands_per_s": 375.1, "train_bb100": 605.9, "pg": -0.0003, "vloss": 2.8441, "entropy": 0.171, "eval": {"bb100_adj": 1174.0, "diff_vs_e1a": 596.8, "diff_ci95": [402.2, 791.4], "seed": 3250, "hands": 2400}}
+{"it": 251, "hands": 48192, "decisions": 733, "actor_s": 0.42, "learner_s": 0.01, "hands_per_s": 441.9, "train_bb100": 803.0, "pg": -0.0027, "vloss": 3.6552, "entropy": 0.201}
+{"it": 252, "hands": 48384, "decisions": 1011, "actor_s": 0.43, "learner_s": 0.013, "hands_per_s": 430.9, "train_bb100": 433.5, "pg": -0.0007, "vloss": 3.806, "entropy": 0.199}
+{"it": 253, "hands": 48576, "decisions": 849, "actor_s": 0.45, "learner_s": 0.009, "hands_per_s": 417.6, "train_bb100": 463.1, "pg": -0.0025, "vloss": 3.3242, "entropy": 0.196}
+{"it": 254, "hands": 48768, "decisions": 1105, "actor_s": 0.53, "learner_s": 0.009, "hands_per_s": 356.4, "train_bb100": 650.6, "pg": -0.0004, "vloss": 3.0118, "entropy": 0.192}
+{"it": 255, "hands": 48960, "decisions": 928, "actor_s": 0.49, "learner_s": 0.012, "hands_per_s": 381.5, "train_bb100": 196.3, "pg": -0.0021, "vloss": 3.0907, "entropy": 0.142}
+{"it": 256, "hands": 49152, "decisions": 983, "actor_s": 0.42, "learner_s": 0.011, "hands_per_s": 446.0, "train_bb100": 628.9, "pg": 0.0002, "vloss": 2.5125, "entropy": 0.192}
+{"it": 257, "hands": 49344, "decisions": 753, "actor_s": 0.53, "learner_s": 0.014, "hands_per_s": 353.0, "train_bb100": 1110.3, "pg": -0.0008, "vloss": 2.8442, "entropy": 0.17}
+{"it": 258, "hands": 49536, "decisions": 952, "actor_s": 0.33, "learner_s": 0.016, "hands_per_s": 555.3, "train_bb100": 481.7, "pg": -0.0028, "vloss": 2.8856, "entropy": 0.223}
+{"it": 259, "hands": 49728, "decisions": 660, "actor_s": 0.41, "learner_s": 0.012, "hands_per_s": 450.5, "train_bb100": 188.7, "pg": 0.0006, "vloss": 1.9063, "entropy": 0.239}
+{"it": 260, "hands": 49920, "decisions": 853, "actor_s": 0.49, "learner_s": 0.014, "hands_per_s": 382.4, "train_bb100": 442.8, "pg": -0.0025, "vloss": 3.0114, "entropy": 0.203, "eval": {"bb100_adj": 1151.1, "diff_vs_e1a": 554.5, "diff_ci95": [359.0, 750.0], "seed": 3260, "hands": 2400}}
+{"it": 261, "hands": 50112, "decisions": 651, "actor_s": 0.51, "learner_s": 0.212, "hands_per_s": 264.7, "train_bb100": 138.0, "pg": -0.0011, "vloss": 2.7693, "entropy": 0.232}
+{"it": 262, "hands": 50304, "decisions": 815, "actor_s": 0.41, "learner_s": 0.339, "hands_per_s": 255.3, "train_bb100": 339.1, "pg": -0.0027, "vloss": 1.5897, "entropy": 0.236}
+{"it": 263, "hands": 50496, "decisions": 1193, "actor_s": 0.46, "learner_s": 0.013, "hands_per_s": 404.0, "train_bb100": 561.0, "pg": -0.0003, "vloss": 2.8995, "entropy": 0.178}
+{"it": 264, "hands": 50688, "decisions": 839, "actor_s": 0.51, "learner_s": 0.01, "hands_per_s": 371.5, "train_bb100": 919.2, "pg": -0.0031, "vloss": 2.8178, "entropy": 0.209}
+{"it": 265, "hands": 50880, "decisions": 682, "actor_s": 0.33, "learner_s": 0.011, "hands_per_s": 556.4, "train_bb100": 492.8, "pg": -0.0058, "vloss": 3.0445, "entropy": 0.22}
+{"it": 266, "hands": 51072, "decisions": 678, "actor_s": 0.35, "learner_s": 0.011, "hands_per_s": 535.9, "train_bb100": 130.7, "pg": -0.0007, "vloss": 3.425, "entropy": 0.229}
+{"it": 267, "hands": 51264, "decisions": 859, "actor_s": 0.42, "learner_s": 0.011, "hands_per_s": 447.1, "train_bb100": 792.1, "pg": -0.0009, "vloss": 2.596, "entropy": 0.223}
+{"it": 268, "hands": 51456, "decisions": 762, "actor_s": 0.45, "learner_s": 0.013, "hands_per_s": 414.5, "train_bb100": 952.5, "pg": -0.0053, "vloss": 3.3853, "entropy": 0.186}
+{"it": 269, "hands": 51648, "decisions": 882, "actor_s": 0.52, "learner_s": 0.016, "hands_per_s": 359.2, "train_bb100": 215.1, "pg": -0.0026, "vloss": 3.4523, "entropy": 0.206}
+{"it": 270, "hands": 51840, "decisions": 726, "actor_s": 0.46, "learner_s": 0.012, "hands_per_s": 402.8, "train_bb100": 765.7, "pg": -0.0011, "vloss": 3.4779, "entropy": 0.194, "eval": {"bb100_adj": 1266.1, "diff_vs_e1a": 635.3, "diff_ci95": [442.1, 828.5], "seed": 3270, "hands": 2400}}
+{"it": 271, "hands": 52032, "decisions": 703, "actor_s": 0.43, "learner_s": 0.014, "hands_per_s": 431.9, "train_bb100": 766.9, "pg": -0.0022, "vloss": 2.5612, "entropy": 0.171}
+{"it": 272, "hands": 52224, "decisions": 1051, "actor_s": 0.48, "learner_s": 0.012, "hands_per_s": 389.2, "train_bb100": 126.6, "pg": 0.0, "vloss": 2.52, "entropy": 0.223}
+{"it": 273, "hands": 52416, "decisions": 1073, "actor_s": 0.66, "learner_s": 0.013, "hands_per_s": 285.6, "train_bb100": 686.1, "pg": -0.0013, "vloss": 3.248, "entropy": 0.186}
+{"it": 274, "hands": 52608, "decisions": 987, "actor_s": 0.43, "learner_s": 0.01, "hands_per_s": 432.9, "train_bb100": 754.8, "pg": -0.0022, "vloss": 2.6377, "entropy": 0.179}
+{"it": 275, "hands": 52800, "decisions": 573, "actor_s": 0.37, "learner_s": 0.012, "hands_per_s": 507.5, "train_bb100": 301.0, "pg": -0.0008, "vloss": 1.6885, "entropy": 0.231}
+{"it": 276, "hands": 52992, "decisions": 899, "actor_s": 0.47, "learner_s": 0.013, "hands_per_s": 398.6, "train_bb100": 636.6, "pg": -0.0016, "vloss": 3.898, "entropy": 0.159}
+{"it": 277, "hands": 53184, "decisions": 907, "actor_s": 0.4, "learner_s": 0.027, "hands_per_s": 452.8, "train_bb100": 559.5, "pg": -0.0021, "vloss": 2.2824, "entropy": 0.204}
+{"it": 278, "hands": 53376, "decisions": 729, "actor_s": 0.4, "learner_s": 0.009, "hands_per_s": 470.4, "train_bb100": 100.5, "pg": -0.0024, "vloss": 1.5396, "entropy": 0.228}
+{"it": 279, "hands": 53568, "decisions": 804, "actor_s": 0.28, "learner_s": 0.009, "hands_per_s": 670.6, "train_bb100": 199.9, "pg": -0.002, "vloss": 2.7871, "entropy": 0.205}
+{"it": 280, "hands": 53760, "decisions": 907, "actor_s": 0.46, "learner_s": 0.014, "hands_per_s": 401.5, "train_bb100": 1180.2, "pg": -0.0005, "vloss": 3.1318, "entropy": 0.161, "eval": {"bb100_adj": 1137.5, "diff_vs_e1a": 603.2, "diff_ci95": [399.8, 806.6], "seed": 3280, "hands": 2400}}
+{"it": 281, "hands": 53952, "decisions": 735, "actor_s": 0.35, "learner_s": 0.01, "hands_per_s": 540.3, "train_bb100": 111.3, "pg": -0.0012, "vloss": 1.6997, "entropy": 0.183}
+{"it": 282, "hands": 54144, "decisions": 819, "actor_s": 0.5, "learner_s": 0.013, "hands_per_s": 377.8, "train_bb100": 371.1, "pg": -0.0029, "vloss": 3.2119, "entropy": 0.204}
+{"it": 283, "hands": 54336, "decisions": 710, "actor_s": 0.38, "learner_s": 0.01, "hands_per_s": 491.1, "train_bb100": 700.0, "pg": -0.0002, "vloss": 2.4499, "entropy": 0.184}
+{"it": 284, "hands": 54528, "decisions": 774, "actor_s": 0.4, "learner_s": 0.011, "hands_per_s": 470.3, "train_bb100": 894.2, "pg": -0.0028, "vloss": 3.3761, "entropy": 0.186}
+{"it": 285, "hands": 54720, "decisions": 897, "actor_s": 0.48, "learner_s": 0.014, "hands_per_s": 390.0, "train_bb100": 914.8, "pg": -0.0019, "vloss": 2.4225, "entropy": 0.182}
+{"it": 286, "hands": 54912, "decisions": 888, "actor_s": 0.45, "learner_s": 0.012, "hands_per_s": 411.8, "train_bb100": 280.3, "pg": -0.0009, "vloss": 3.7697, "entropy": 0.163}
+{"it": 287, "hands": 55104, "decisions": 853, "actor_s": 0.39, "learner_s": 0.019, "hands_per_s": 465.9, "train_bb100": 510.9, "pg": -0.0018, "vloss": 2.8595, "entropy": 0.218}
+{"it": 288, "hands": 55296, "decisions": 877, "actor_s": 0.45, "learner_s": 0.012, "hands_per_s": 419.8, "train_bb100": 926.0, "pg": -0.0023, "vloss": 3.9876, "entropy": 0.18}
+{"it": 289, "hands": 55488, "decisions": 902, "actor_s": 0.8, "learner_s": 0.009, "hands_per_s": 238.6, "train_bb100": 198.9, "pg": -0.0013, "vloss": 4.7631, "entropy": 0.204}
+{"it": 290, "hands": 55680, "decisions": 487, "actor_s": 0.4, "learner_s": 0.01, "hands_per_s": 468.1, "train_bb100": 507.0, "pg": 0.0, "vloss": 2.3382, "entropy": 0.224, "eval": {"bb100_adj": 1196.1, "diff_vs_e1a": 617.2, "diff_ci95": [413.6, 820.9], "seed": 3290, "hands": 2400}}
+{"it": 291, "hands": 55872, "decisions": 868, "actor_s": 0.46, "learner_s": 0.015, "hands_per_s": 408.4, "train_bb100": 907.2, "pg": -0.0014, "vloss": 4.0076, "entropy": 0.136}
+PIPE DONE

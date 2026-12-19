@@ -1,0 +1,38 @@
+{
+  "dataset": "Poker Hand Histories (PHH) dataset",
+  "source": "Zenodo",
+  "record_id": 24632964,
+  "concept_record_id": 10796885,
+  "doi": "10.5281/zenodo.24632964",
+  "version_published": "2026-11-28",
+  "creators": ["Kim, Juho"],
+  "maintainer": "uoftcprg (University of Toronto Computer Poker Research Group)",
+  "licence": "CC BY 4.0",
+  "attribution": "Kim, Juho. Poker Hand Histories (PHH) dataset. Zenodo. doi:10.5281/zenodo.24632964. Licensed CC BY 4.0.",
+  "file": {"name": "data.7z", "bytes": 13924073951, "md5": "e65f9f4f5cfd45edcc8a180985d3c87e"},
+  "download_status": "NOT downloaded. Read so far: 7z start header (32 B), end header (42 B), packed header (2.86 MB), and the first 6 MB packed of solid blocks 54-59 (36 MB) for sampling. Total fetched about 39 MB of 13.9 GB.",
+  "local_checksums": "Not applicable until a full or per-block download; per-block sha256 will be recorded here when one is fetched.",
+  "variants": {
+    "annual-computer-poker-competition": "245,116 files, 228.7 GB uncompressed. ACPC bot logs, heads-up and 3-player, limit and no-limit. Excluded: not 6-max human play.",
+    "handhq": "36,210 files, 27.8 GB uncompressed, solid blocks 53-59 (1.86 GB packed; block 53 also holds 946 ACPC files). 2009-07-01..23 online cash NLHE, sites ABS/FTP/IPN/ONG/PS/PTY, 25NL..1000NL, player names obfuscated, hole cards only at showdown.",
+    "pluribus": "10,000 hands, 6-max 100 bb NLHE (also in the MIT GitHub subset; replays 10,000/10,000 in PokerKit).",
+    "wsop": "83 hands, mostly not NLHE cash; 11 NLHE.",
+    "single files": "a handful of famous hands; ignored."
+  },
+  "filtering_decisions": [
+    "Keep variant NT only.",
+    "Six-max: seat_count == 6 where the field exists (FTP, PS); otherwise inferred from tables never seen with more than 6 players (ONG, PTY) and labelled inferred.",
+    "Drop hands with any unknown starting stack (IPN block: stacks are inf on 99.9% of hands, so IPN is unusable).",
+    "Strict set for our 6-max 100 bb setting: 6 players seated and every stack >= 80 bb.",
+    "Hole-card labels exist only for showdown hands; behavioural statistics can use all hands, imitation of actions given cards only showdown hands (selection bias, to be stated).",
+    "Observed human behaviour is never mixed with solver supervision; provenance class 'historical'."
+  ],
+  "sample_results": "results/phh_zenodo_sample.json",
+  "estimate_handhq": {
+    "method": "Rates measured on the decompressed head of one solid block per site (one stake each), scaled by each site's uncompressed bytes at the sample's bytes per hand. Exploratory: a single stake per site, could be off by about 2x.",
+    "total_hands": "about 36 M",
+    "sixmax_known_stacks": "about 21 M (FTP 3.3 M, PS 5.6 M, ONG 5.5 M inferred, PTY 6.3 M inferred, ABS not sampled, IPN 0)",
+    "strict_6p_80bb": "about 1.6 M (FTP 0.38 M, PS 0.19 M, PTY 1.08 M; ONG 0, IPN 0)",
+    "strict_with_showdown_cards": "about 0.19 M"
+  }
+}

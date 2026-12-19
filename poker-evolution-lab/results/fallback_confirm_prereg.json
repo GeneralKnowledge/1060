@@ -1,0 +1,15 @@
+{
+ "written": "2026-12-19T19:40Z, before any confirmation run",
+ "frozen": {"router": "results/fallback_router.json (as in commit a0e8bfc)", "threshold": 0.02,
+            "agent_code": "poker/agents/fallback.py at a0e8bfc", "feature_samples": 48},
+ "seeds": "confirmation range: bases 450 and 470, one seed per table (450-454, 470-474), 1000 decks per lineup",
+ "tables": ["soft", "styles", "adversarial", "5xE1-A", "mixed"],
+ "primary": "FB-router minus plain E1-A, paired, adjusted bb/100",
+ "rule": [
+  "pooled 95% interval over both seeds and all five tables above 0",
+  "pooled effect positive on each seed separately",
+  "no table significantly negative after Holm-Bonferroni across the five tables at family-wise 5%",
+  "if any condition fails, the router is recorded as not confirmed; no retuning on monitor or confirmation seeds"
+ ],
+ "not_claimed": "exploitability (needs best-response measurement), held-out opponents (separate check after confirmation)"
+}

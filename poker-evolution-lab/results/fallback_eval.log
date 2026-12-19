@@ -1,0 +1,104 @@
+seen   soft         6000 E1-A-wrapper      +0.1 [-45.6, +45.8]
+seen   soft         6000 H-fixed-0.25    -345.2 [-425.8, -264.6]
+seen   soft         6000 H-conf-0.5      -319.9 [-395.9, -243.9]
+seen   soft         6000 FB-thresh         -5.3 [-51.6, +41.0]
+seen   soft         6000 FB-router        +95.5 [+31.7, +159.2]
+seen   soft         6000 ORACLE          +398.3 [+335.7, +461.0]  (124s)
+seen   soft         6100 E1-A-wrapper     +24.8 [-22.5, +72.2]
+seen   soft         6100 H-fixed-0.25    -318.4 [-401.0, -235.8]
+seen   soft         6100 H-conf-0.5      -309.4 [-387.3, -231.6]
+seen   soft         6100 FB-thresh        +10.1 [-36.5, +56.6]
+seen   soft         6100 FB-router        +42.1 [-23.6, +107.9]
+seen   soft         6100 ORACLE          +423.8 [+357.1, +490.5]  (128s)
+seen   styles       6001 E1-A-wrapper     -11.0 [-41.6, +19.7]
+seen   styles       6001 H-fixed-0.25     +20.2 [-20.2, +60.7]
+seen   styles       6001 H-conf-0.5       +21.7 [-17.4, +60.8]
+seen   styles       6001 FB-thresh         -0.6 [-35.4, +34.1]
+seen   styles       6001 FB-router        +70.4 [+26.9, +114.0]
+seen   styles       6001 ORACLE          +298.7 [+255.7, +341.6]  (151s)
+seen   styles       6101 E1-A-wrapper     +25.0 [-4.6, +54.5]
+seen   styles       6101 H-fixed-0.25     +24.2 [-16.1, +64.6]
+seen   styles       6101 H-conf-0.5        -1.8 [-43.1, +39.6]
+seen   styles       6101 FB-thresh        +34.1 [+3.3, +65.0]
+seen   styles       6101 FB-router        +50.8 [+7.2, +94.5]
+seen   styles       6101 ORACLE          +293.5 [+250.6, +336.4]  (143s)
+unseen adversarial  6002 E1-A-wrapper     +12.6 [-31.1, +56.4]
+unseen adversarial  6002 H-fixed-0.25    -327.2 [-404.5, -249.9]
+unseen adversarial  6002 H-conf-0.5      -305.4 [-380.0, -230.7]
+unseen adversarial  6002 FB-thresh         +1.9 [-46.5, +50.4]
+unseen adversarial  6002 FB-router        +58.6 [-11.0, +128.1]
+unseen adversarial  6002 ORACLE          +412.7 [+342.6, +482.9]  (119s)
+unseen adversarial  6102 E1-A-wrapper      +6.0 [-33.7, +45.8]
+unseen adversarial  6102 H-fixed-0.25    -339.5 [-425.3, -253.7]
+unseen adversarial  6102 H-conf-0.5      -302.0 [-382.8, -221.2]
+unseen adversarial  6102 FB-thresh         -9.3 [-52.2, +33.5]
+unseen adversarial  6102 FB-router        +67.0 [+2.3, +131.7]
+unseen adversarial  6102 ORACLE          +432.0 [+366.7, +497.2]  (119s)
+unseen 5xE1-A       6003 E1-A-wrapper     -14.3 [-44.6, +16.0]
+unseen 5xE1-A       6003 H-fixed-0.25     +33.1 [-2.2, +68.4]
+unseen 5xE1-A       6003 H-conf-0.5        -0.2 [-36.3, +35.9]
+unseen 5xE1-A       6003 FB-thresh         +9.3 [-24.2, +42.8]
+unseen 5xE1-A       6003 FB-router        +45.9 [+5.0, +86.7]
+unseen 5xE1-A       6003 ORACLE          +271.5 [+227.4, +315.7]  (143s)
+unseen 5xE1-A       6103 E1-A-wrapper     +21.8 [-11.0, +54.6]
+unseen 5xE1-A       6103 H-fixed-0.25     +33.1 [-6.7, +72.9]
+unseen 5xE1-A       6103 H-conf-0.5       +18.9 [-18.8, +56.7]
+unseen 5xE1-A       6103 FB-thresh        +24.5 [-7.9, +56.9]
+unseen 5xE1-A       6103 FB-router        +54.1 [+10.6, +97.6]
+unseen 5xE1-A       6103 ORACLE          +298.9 [+256.8, +340.9]  (143s)
+unseen mixed        6004 E1-A-wrapper      +6.3 [-32.1, +44.7]
+unseen mixed        6004 H-fixed-0.25    -245.4 [-317.9, -172.9]
+unseen mixed        6004 H-conf-0.5      -169.1 [-236.6, -101.5]
+unseen mixed        6004 FB-thresh        -39.5 [-77.1, -1.9]
+unseen mixed        6004 FB-router        +36.7 [-21.4, +94.8]
+unseen mixed        6004 ORACLE          +418.3 [+358.8, +477.9]  (167s)
+unseen mixed        6104 E1-A-wrapper     -49.0 [-92.3, -5.7]
+unseen mixed        6104 H-fixed-0.25    -332.6 [-409.7, -255.6]
+unseen mixed        6104 H-conf-0.5      -305.2 [-379.3, -231.1]
+unseen mixed        6104 FB-thresh        -60.3 [-104.2, -16.4]
+unseen mixed        6104 FB-router        -22.0 [-86.4, +42.4]
+unseen mixed        6104 ORACLE          +400.8 [+337.1, +464.6]  (177s)
+{
+ "E1-A-wrapper": {
+  "soft": 12.5,
+  "styles": 7.0,
+  "adversarial": 9.3,
+  "5xE1-A": 3.7,
+  "mixed": -21.3
+ },
+ "H-fixed-0.25": {
+  "soft": -331.8,
+  "styles": 22.2,
+  "adversarial": -333.4,
+  "5xE1-A": 33.1,
+  "mixed": -289.0
+ },
+ "H-conf-0.5": {
+  "soft": -314.7,
+  "styles": 10.0,
+  "adversarial": -303.7,
+  "5xE1-A": 9.4,
+  "mixed": -237.1
+ },
+ "FB-thresh": {
+  "soft": 2.4,
+  "styles": 16.7,
+  "adversarial": -3.7,
+  "5xE1-A": 16.9,
+  "mixed": -49.9
+ },
+ "FB-router": {
+  "soft": 68.8,
+  "styles": 60.6,
+  "adversarial": 62.8,
+  "5xE1-A": 50.0,
+  "mixed": 7.4
+ },
+ "ORACLE": {
+  "soft": 411.1,
+  "styles": 296.1,
+  "adversarial": 422.3,
+  "5xE1-A": 285.2,
+  "mixed": 409.6
+ }
+}

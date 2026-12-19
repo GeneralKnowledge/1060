@@ -1,0 +1,38 @@
+{
+ "written": "2026-12-19T20:2xZ, before any run of these experiments",
+ "comparison": {
+  "A": "neural:training/checkpoints/ppo_s48.npz (as in 86a42e3)",
+  "B": "fallback:8090,router,results/fallback_router.json (as confirmed in 81237aa)",
+  "seeds": "confirmation range, unused bases 460 and 480 (460-464, 480-484), one seed per table, 1000 decks per lineup",
+  "tables": [
+   "soft",
+   "styles",
+   "adversarial",
+   "5xE1-A",
+   "mixed"
+  ],
+  "rule": "A better if the pooled A-B interval is above 0, A-B is positive on each base seed, and B has no Holm-significant table win; B better symmetrically; otherwise 'no established difference'. Per-table and per-seed effects always reported."
+ },
+ "exploitability": {
+  "method": "research/exploit_abr.py: PPO exploiter from bc_s48, table = exploiter + 5 copies of the target, 120 iterations x 4 workers x 8 decks (about 23K training hands) per target, train seeds 3,000,000+",
+  "targets": [
+   "mathematical (E1-A)",
+   "neural:training/checkpoints/ppo_s48.npz",
+   "fallback:8090,router,results/fallback_router.json"
+  ],
+  "eval": "monitor seeds 4000 and 4001, 500 decks each, exploiter edge over the target in the same seat",
+  "reading": "a lower bound on exploitability at equal budget; targets compared only at this budget; no claim of unexploitability from a small value"
+ },
+ "exploitability_round2": {
+  "written": "2026-12-19T20:2xZ, after round 1 (23K hands) was too small to separate training from init; before any round-2 run",
+  "budget": "3000 iterations x 4 workers x 8 decks = about 576K training hands per target, same init (bc_s48), same seeds scheme",
+  "control": "--iters 0: the untrained init exploiter against each target, same eval seeds; the ABR value reported is trained minus untrained as well as raw",
+  "targets": [
+   "mathematical",
+   "neural:training/checkpoints/ppo_s48.npz",
+   "fallback:8090,router,results/fallback_router.json"
+  ],
+  "eval": "monitor seeds 4100 and 4101, 500 decks each (fresh, not round 1's 4000/4001)",
+  "reading": "lower bound on exploitability at equal budget; no unexploitability claim from small values"
+ }
+}

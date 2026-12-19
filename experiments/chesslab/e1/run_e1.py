@@ -54,6 +54,8 @@ def main():
     ap.add_argument("--nets", required=True, help="dir with the two original SF18 nets")
     ap.add_argument("--work", required=True)
     ap.add_argument("--skip-match", action="store_true")
+    ap.add_argument("--prebuilt", nargs="*", default=[],
+                    help="NAME=DIR with net.nnue + train.json (e.g. from e1b/train.py)")
     ap.add_argument("--usage", help="npy of per-feature activation counts (for tiered variants)")
     a = ap.parse_args()
 
@@ -63,13 +65,20 @@ def main():
     ref_raw = evalerr.raw_evals(a.sf, fens, orig["big"], orig["small"])
     k0_path = os.path.join(a.work, a.net, "K0", "net.nnue")
 
-    for v in a.variants.split(","):
+    jobs = [(v, None) for v in a.variants.split(",") if v] + [tuple(p.split("=", 1)) for p in a.prebuilt]
+    for v, pre in jobs:
         d = os.path.join(a.work, a.net, v)
         os.makedirs(d, exist_ok=True)
         t = time.time()
-        imp = {"ft.psq": __import__("numpy").load(a.usage)} if a.usage else None
-        net, stats = variants.build(base, variants.VARIANTS[v], imp)
         path = os.path.join(d, "net.nnue")
+        if pre:
+            tj = json.load(open(os.path.join(pre, "train.json")))
+            net = sf18.load(os.path.join(pre, "net.nnue"))
+            stats = {"packed_bytes": tj["packed_bytes"], "packed_xz_bytes": tj["packed_xz_bytes"],
+                     "tensors": {}, "train": {k: tj["args"][k] for k in ("scheme", "group", "epochs", "tiers", "psqt8") if k in tj["args"]}}
+        else:
+            imp = {"ft.psq": __import__("numpy").load(a.usage)} if a.usage else None
+            net, stats = variants.build(base, variants.VARIANTS[v], imp)
         stats["sf_name"] = sf18.save(net, path)
         stats["sf_file_bytes"] = os.path.getsize(path)
         stats["build_seconds"] = round(time.time() - t, 1)
@@ -93,7 +102,9 @@ def main():
                                 "--conc", str(a.conc), "--out", mdir],
                                capture_output=True, text=True)
             match = json.load(open(os.path.join(mdir, "result.json"))) if p.returncode == 0 else {"error": p.stderr[-500:]}
-        row = {"net": a.net, "variant": v, "spec": {k: list(s) if s else None for k, s in variants.VARIANTS[v].items()},
+        spec = ({k: list(s) if s else None for k, s in variants.VARIANTS[v].items()} if not pre
+                else {"trained": stats.get("train")})
+        row = {"net": a.net, "variant": v, "spec": spec,
                "sf_name": stats["sf_name"], "sf_file_bytes": stats["sf_file_bytes"],
                "packed_bytes": stats["packed_bytes"], "packed_xz_bytes": stats["packed_xz_bytes"],
                "tensors": stats["tensors"], "evalerr": ee, "bench": bb,

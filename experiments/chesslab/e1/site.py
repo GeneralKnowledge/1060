@@ -30,6 +30,9 @@ DESC = {
     "K3s": "INT4 feature transformer, small groups (16 inputs per scale)",
     "U1": "Usage-tiered: INT8 for features covering 95% of activity, INT4 next, ternary for rare ones; INT8 PSQT",
     "U2": "Usage-tiered: INT8 for 90% of activity, INT4 next, rarest pruned; INT8 PSQT",
+    "Q1": "Trained (distilled from the original): ternary feature transformer",
+    "Q2": "Trained: INT8 for features covering 90% of activity, ternary for the rest; INT8 PSQT",
+    "Q3": "Trained: INT8 for 80% of activity, ternary for the rest; INT8 PSQT",
 }
 NETS = {"small": "Small net (nn-37f18f62d772, 3.5 MB file)",
         "big": "Big net (nn-c288c895ea92, 109 MB file)"}
@@ -129,8 +132,8 @@ def table(rows: list[dict], net: str) -> str:
     if not rs:
         return ""
     h = [f'<h3>{html.escape(NETS[net])}</h3><div class="scroll"><table><thead><tr>'
-         '<th>Variant</th><th>What</th><th>Size (packed + xz)</th><th>Packed</th><th>Stockfish file</th><th>Elo vs original</th>'
-         '<th>W / D / L</th><th>Eval MAE (open / mid / end)</th><th>Eval corr.</th><th>Speed</th>'
+         '<th>Variant</th><th>Size (packed + xz)</th><th>Elo vs original</th><th>What</th><th>W / D / L</th>'
+         '<th>Eval MAE (open / mid / end)</th><th>Eval corr.</th><th>Packed</th><th>Stockfish file</th><th>Speed</th>'
          '</tr></thead><tbody>']
     for r in rs:
         m = r.get("match") or {}
@@ -142,11 +145,10 @@ def table(rows: list[dict], net: str) -> str:
         if m.get("games"):
             wdl = f'{m["losses"]} / {m["draws"]} / {m["wins"]}'
         nps = r["bench"].get("nps")
-        h.append(f'<tr><td><b>{r["variant"]}</b></td><td>{html.escape(DESC.get(r["variant"], ""))}</td>'
-                 f'<td><b>{fmt_bytes(r["packed_xz_bytes"])}</b></td><td>{fmt_bytes(r["packed_bytes"])}</td>'
-                 f'<td>{fmt_bytes(r["sf_file_bytes"])}</td>'
-                 f'<td>{txt}</td><td>{wdl}</td><td>{mae}</td>'
-                 f'<td>{ee["all"]["pearson"]:.3f}</td><td>{nps / 1e6:.2f} M nps</td></tr>')
+        h.append(f'<tr><td><b>{r["variant"]}</b></td><td><b>{fmt_bytes(r["packed_xz_bytes"])}</b></td><td>{txt}</td>'
+                 f'<td>{html.escape(DESC.get(r["variant"], ""))}</td><td>{wdl}</td><td>{mae}</td>'
+                 f'<td>{ee["all"]["pearson"]:.3f}</td><td>{fmt_bytes(r["packed_bytes"])}</td>'
+                 f'<td>{fmt_bytes(r["sf_file_bytes"])}</td><td>{nps / 1e6:.2f} M nps</td></tr>')
     h.append("</tbody></table></div>")
     return "".join(h)
 
@@ -167,7 +169,7 @@ h3{font-size:1rem;margin:1.5em 0 .5em}.sub{color:var(--ink2);margin-top:0}
 .tile .v{font-size:1.5rem;font-weight:650}.tile .k{color:var(--ink2);font-size:.85rem}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%%;font-size:.86rem;background:var(--surface)}
 th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-td:nth-child(2){white-space:normal;min-width:180px}th{color:var(--ink2);font-weight:600}
+td:nth-child(4){white-space:normal;min-width:200px}th{color:var(--ink2);font-weight:600}
 .chart{width:100%%;height:auto;display:block}.grid{stroke:var(--grid);stroke-width:1}
 .zero{stroke:var(--ink2);stroke-width:1}.mb{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 4}
 .mbl{fill:var(--accent);font-size:13px}.tick,.axis{fill:var(--ink2);font-size:12px}

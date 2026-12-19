@@ -1837,5 +1837,141 @@
 "nelo_b_vs_a": -Infinity
 },
 "time": "2026-12-19T12:20:55Z"
+},
+{
+"net": "big",
+"variant": "M1",
+"spec": {
+"ft.psq": [
+"ternary",
+0,
+64
+],
+"ft.threat": [
+"ternary",
+0,
+64
+],
+"ft.psqt": [
+"int8",
+0,
+64
+],
+"ft.threat_psqt": [
+"int8",
+0,
+64
+]
+},
+"sf_name": "nn-79c1a6ea89f6.nnue",
+"sf_file_bytes": 108583803,
+"packed_bytes": 25236102,
+"packed_xz_bytes": 18237660,
+"tensors": {
+"ft.threat": {
+"scheme": "ternary",
+"group": 64,
+"weights": 81772544,
+"rel_rmse": 0.4766703950790569,
+"zero_frac": 0.6612711841275233,
+"entropy_bits": 1.261282164872458
+},
+"ft.psq": {
+"scheme": "ternary",
+"group": 64,
+"weights": 23068672,
+"rel_rmse": 0.3336410120344002,
+"zero_frac": 0.4455533027648926,
+"entropy_bits": 1.545862651542213
+},
+"ft.threat_psqt": {
+"scheme": "int8",
+"group": 64,
+"weights": 638848,
+"rel_rmse": 0.006018513919225352,
+"zero_frac": 0.3006521113003406,
+"entropy_bits": 6.180141475951
+},
+"ft.psqt": {
+"scheme": "int8",
+"group": 64,
+"weights": 180224,
+"rel_rmse": 0.002355347485724192,
+"zero_frac": 0.003545587713068182,
+"entropy_bits": 6.529493805943561
+}
+},
+"evalerr": {
+"all": {
+"n": 9000,
+"mae": 193.7302204861111,
+"rmse": 261.7806521268824,
+"mae_rel": 0.3522363737023821,
+"pearson": 0.9601357321394266,
+"spearman": 0.888671638625576,
+"sign_agree": 0.9019203505606392
+},
+"opening": {
+"n": 3000,
+"mae": 200.8086640625,
+"rmse": 249.22870039194936,
+"mae_rel": 0.9037789433931754,
+"pearson": 0.7929058443509456,
+"spearman": 0.7829251354361261,
+"sign_agree": 0.879395218002813
+},
+"middlegame": {
+"n": 3000,
+"mae": 197.2745859375,
+"rmse": 257.46799040697886,
+"mae_rel": 0.4436604079851662,
+"pearson": 0.9054277028640733,
+"spearman": 0.8710503554500394,
+"sign_agree": 0.8913738019169329
+},
+"endgame": {
+"n": 3000,
+"mae": 183.10741145833333,
+"rmse": 277.81759897576535,
+"mae_rel": 0.1862434154330804,
+"pearson": 0.9824358744102253,
+"spearman": 0.9271734714637189,
+"sign_agree": 0.9466158245948523
+}
+},
+"bench": {
+"nps": 795462,
+"bench_nodes": 2617867,
+"peak_rss_mb": 2307.6
+},
+"match": {
+"elo": 511.5,
+"elo_err": 104.52,
+"nelo": 835.7,
+"nelo_err": 48.15,
+"games": 200,
+"wins": 186,
+"losses": 6,
+"draws": 8,
+"points": 190.0,
+"ptnml": [
+0,
+0,
+6,
+8,
+86
+],
+"a": "K0",
+"b": "M1",
+"net": "big",
+"nodes": 20000,
+"pairs": 100,
+"seed": 1,
+"seconds": 226.9,
+"sprt": null,
+"elo_b_vs_a": -511.5,
+"nelo_b_vs_a": -835.7
+},
+"time": "2026-12-19T12:25:33Z"
 }
 ]

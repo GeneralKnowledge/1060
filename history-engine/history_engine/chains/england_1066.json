@@ -240,6 +240,62 @@
      "note": "He died in the battle."
     }
    ]
+  },
+  {
+   "id": "old_kingdom_of_norway:reign:Q203647:1056:start",
+   "year": 1056,
+   "kind": "reign_start",
+   "subject": "old_kingdom_of_norway",
+   "alive": [
+    "old_kingdom_of_norway"
+   ],
+   "persons": [
+    "Q203647"
+   ],
+   "name": "Harald Hardrada",
+   "person": "Q203647",
+   "text": "Harald Hardrada begins to rule Old Kingdom of Norway.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true,
+    "note": "Missing from the ruler list our build fetched; added by hand."
+   },
+   "tier": "hard"
+  },
+  {
+   "id": "old_kingdom_of_norway:reign:Q203647:1056:end",
+   "year": 1066,
+   "kind": "reign_end",
+   "subject": "old_kingdom_of_norway",
+   "alive": [
+    "old_kingdom_of_norway"
+   ],
+   "name": "Harald Hardrada",
+   "person": "Q203647",
+   "text": "Harald Hardrada's rule of Old Kingdom of Norway ends.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true,
+    "note": "Missing from the ruler list our build fetched; added by hand."
+   },
+   "requires": [
+    {
+     "anchor": "old_kingdom_of_norway:reign:Q203647:1056:start",
+     "type": "necessary",
+     "basis": "documented",
+     "note": ""
+    },
+    {
+     "anchor": "death:Q203647",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The reign ended with his death."
+    }
+   ]
   }
  ],
  "extend": [
@@ -319,6 +375,101 @@
      "note": "The map source merges Normandy into Norman England from 1072."
     }
    ]
+  }
+ ],
+ "pressures": [
+  {
+   "id": "p:harold_power",
+   "kind": "local_power",
+   "person": "Q159597",
+   "polity": "kingdom_of_england",
+   "strength": 0.9,
+   "from": 1053,
+   "to": 1066,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Wessex and the dominant magnate after 1053. The fact is documented; the number is ours."
+   }
+  },
+  {
+   "id": "p:tostig_power",
+   "kind": "local_power",
+   "person": "Q345420",
+   "polity": "kingdom_of_england",
+   "strength": 0.4,
+   "from": 1055,
+   "to": 1065,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Northumbria 1055 to 1065."
+   }
+  },
+  {
+   "id": "p:edwin_power",
+   "kind": "local_power",
+   "person": "Q1249648",
+   "polity": "kingdom_of_england",
+   "strength": 0.4,
+   "from": 1062,
+   "to": 1071,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Mercia from about 1062."
+   }
+  },
+  {
+   "id": "p:william_interest",
+   "kind": "claim_interest",
+   "person": "Q37594",
+   "polity": "kingdom_of_england",
+   "base": "duchy_of_normandy",
+   "strength": 0.8,
+   "from": 1051,
+   "to": 1087,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Norman sources say Edward promised him the throne about 1051."
+   }
+  },
+  {
+   "id": "p:hardrada_interest",
+   "kind": "claim_interest",
+   "person": "Q203647",
+   "polity": "kingdom_of_england",
+   "base": "old_kingdom_of_norway",
+   "strength": 0.6,
+   "from": 1047,
+   "to": 1066,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Claim through the agreement between Magnus of Norway and Harthacnut."
+   }
+  },
+  {
+   "id": "p:sweyn_interest",
+   "kind": "claim_interest",
+   "person": "Q246812",
+   "polity": "kingdom_of_england",
+   "base": "kingdom_of_denmark",
+   "strength": 0.4,
+   "from": 1047,
+   "to": 1076,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Nephew of Cnut; sent fleets to England in 1069 and 1075."
+   }
   }
  ]
 }

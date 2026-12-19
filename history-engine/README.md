@@ -109,14 +109,167 @@ python -m history_engine chain --kill Q130005 --year 1060 --why norman_england:s
 - Harald Hardrada dies in 1060: Stamford Bridge is released; Hastings still
   happens and is marked weakened, because that link is only contributing.
 
+## A self-running England (first piece of the free simulation)
+
+`sim.py` takes a realm over when its rulership leaves the record. It finds
+claimants (kin of the last ruler, relatives by marriage, anyone with a
+standing interest), has the realm choose one, lets passed-over rulers invade,
+resolves the wars, lets neighbours take land meanwhile, and carries on through
+later deaths. Every generated event names its causes.
+
+```bash
+python -m history_engine selfrun --kill Q130005 --year 1060 --seeds 200 --show 0
+python -m history_engine selfrun --block kingdom_of_england:reign:Q159597:1066:start --year 1066 --seeds 200
+```
+
+Scope: England, Normandy and Norway, run to 1100. Family data is 1,661 people
+from Wikidata (CC0, committed as `chains/england_1066_people.json`). Six
+pressures in the chain file give local power and standing claims; the facts
+behind them are documented and the numbers are ours.
+
+Armies come from people, not area (version 1). The defender raises a levy
+from its estimated population, scaled by how many magnates turn out for this
+ruler and reduced for a large realm that cannot concentrate. The attacker
+raises an expedition scaled by its interest and reduced by distance. Losses
+carry into the next battle that year. A beaten defender is killed, deposed or
+buys peace with land; a beaten attacker is killed or withdraws under a truce.
+Population estimates, with source and assumptions, are in
+`data/population_estimates.json` and are labelled inferred, never recorded.
+
+Results over 200 seeds, the real 1066 with Harold's accession left open, king
+of England in 1067:
+
+| Strength model | Harold | William | Hardrada | Someone else |
+|---|---|---|---|---|
+| Version 0, square root of area | 114 | 9 | 76 | 1 |
+| Version 1, population and mobilisation | 90 | 98 | 5 | 7 |
+
+Harold is the first choice in 180 of 200 runs under both. No run in either has
+a dead ruler, an empty throne, or an event that cannot be traced to the
+change. With the simulation attached and nothing changed, it generates nothing.
+
+The rates were set before the runs and not adjusted afterwards. Changing each
+by a third either way moves William between 67 and 119 of 200; Hardrada stays
+at 12 or fewer.
+
+Army sizes the model produces, against historians' ranges:
+
+| | Model (median) | Historians |
+|---|---|---|
+| William's expedition | 5,600 | 7,000 to 12,000 |
+| Harold's army | 4,300 | 5,000 to 13,000 |
+| Hardrada's expedition | 800 | perhaps 7,500 to 15,000 |
+
+So the armies are the right order for England and Normandy and far too small
+for Norway: a levy drawn only from Norway's own 200,000 people cannot produce
+the fleet he brought. Allies, hired men and ship levies are not modelled.
+
+## Battles fought in rounds (version 2)
+
+`military.py` replaces the single roll on army totals. Mobilisation is
+unchanged; what changes is how the two armies fight. Nothing about a period or
+a culture is in the code: unit types, the counter table, tactics, terrains,
+army compositions and every rule constant come from a content pack
+(`packs/nw_europe_1000_1100.json`). A pack for another period needs no code,
+and a test fights a battle from a made-up two-unit pack to prove it.
+
+Each round, each side deals damage D = B x R x T x C x S:
+
+- **B**, the troops that can reach the enemy: attack by unit type, weighted
+  by the counter table against the enemy's mix, limited by the terrain's
+  frontage. Archers shoot over the line; cavalry can reach troops behind it.
+- **R**, two dice. A 7 counts as 1.0 and each pip is a tenth.
+- **T**, this side's tactic against the other's, and how well it suits the
+  troops. Commanders choose by troops and boldness; skill is the chance of
+  reading the enemy's last move and answering it.
+- **C**, commander skill, worth up to 20% either way.
+- **S**, supply: distance from home for the attacker, earlier battles this
+  year for the defender.
+
+The defender picks the ground, and a better commander finds better ground.
+Casualties lower morale, a morale test with one die decides when an army
+breaks, a broken army is pursued (worst by cavalry), and a battle nobody
+breaks in is indecisive. The beaten commander may die, more likely in a
+bloody defeat and if bold. Every round is stored on the battle event: tactic,
+dice, the five factors, losses and morale for both sides.
+
+```bash
+python -m history_engine battle                      # unit against unit
+python -m history_engine battle --attacker norman --defender anglo_saxon --terrain hill --show 3
+python -m history_engine selfrun --block kingdom_of_england:reign:Q159597:1066:start --year 1066 --seeds 200
+python -m history_engine selfrun ... --strength population    # version 1, for comparison
+```
+
+The pack has four unit types: household infantry, levy spearmen, archers and
+mounted knights. All their numbers are design values, not historical combat
+statistics, and none was fitted to a recorded battle. How much each thing
+matters, from 200 to 400 battles per cell between otherwise equal armies:
+
+| Change to the attacker | Attacker wins |
+|---|---|
+| Nothing (even fight) | 53% |
+| 10% more men | 68% |
+| 20% more men | 78% |
+| 50% more men | 96% |
+| Twice the men | 100% |
+| Commander skill 0.2 instead of 0.5 | 28% |
+| Commander skill 0.8 instead of 0.5 | 74% |
+| Supply 0.85 instead of 1 | 25% |
+
+Counters, tested by swapping 30% of a levy army for one unit type (row
+attacks column, open ground):
+
+| | + household infantry | + archers | + knights |
+|---|---|---|---|
+| + household infantry | 49% | 63% | 88% |
+| + archers | 40% | 53% | 38% |
+| + knights | 10% | 58% | 52% |
+
+Infantry stops knights and knights ride down archers. Archers beat household
+infantry only where the ground is narrow (96% in marsh, 44% against 22% on a
+ridge), and knights are close to useless in marsh. So the triangle is not
+clean on open ground: household infantry is the best all-round addition
+there.
+
+Commander profiles for seven people are in
+`chains/england_1066_commanders.json`: the facts in each note are documented,
+the numbers are the curator's judgement and labelled inferred. Anyone else
+gets a middling generated profile.
+
+The real 1066 again, 200 seeds, king of England in 1067:
+
+| Model | Harold | William | Hardrada | Someone else |
+|---|---|---|---|---|
+| Version 1, one roll on totals | 90 | 98 | 5 | 7 |
+| Version 2, battles in rounds | 41 | 155 | 0 | 4 |
+| Version 2, English troops rated the same as Norman | 111 | 82 | 0 | 7 |
+| Version 2, twice the housecarl share | 45 | 151 | 0 | 4 |
+
+With Edward dying in 1060 instead: Harold 48, William 151, someone else 1.
+No run has a coherence problem or an untraceable event, an untouched world
+still generates nothing, and the frozen baseline is identical.
+
+What this shows, and its weakness: William beats Harold in 178 of 180 battles
+between them, and Harold's 41 are runs where he loses and buys peace with
+land. That is too certain. It comes from the pack, not the dice: William has
+5,600 men against 4,300, and the pack rates a mixed Norman army well above a
+mostly levy English one. Rating the two armies alike gives Harold the edge
+(third row). The values were set before the 1066 runs and not changed after.
+Hardrada still arrives with 800 men and always loses, for the reason above.
+
+Not in yet: wealth and treasury, ships, allies, sieges, weather, losses
+reducing population, the winner's commander dying, Wales as an actor, vassals
+as individuals bringing their own troops, a conquered realm changing its army,
+marriages and births invented by the simulation, and any change to a realm's
+shape beyond its area.
+
 See `docs/world-schema.md` for the shared schema and event contract.
 
 ## What is not built
 
-- **Nothing fills a gap.** When a polity is removed, its later history simply
-  does not happen. Neighbours do not expand, no successor emerges, a realm whose
-  ruler was removed stays without one. The free simulation that takes over a
-  released region is the next milestone.
+- **Gaps are filled only where the simulation has scope.** Today that is the
+  succession and war rules above, for England, Normandy and Norway around
+  1066. Everywhere else a removed polity or ruler still just stops.
 - **Few cause links.** Most polities depend only on their own past, so most
   changes stay local. Wars, battles, marriages and inheritance are not in yet.
 - **No geometry.** Borders are kept as an area and a centroid; there is no map.

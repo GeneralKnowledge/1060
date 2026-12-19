@@ -102,6 +102,11 @@ def canonical(anchors: list) -> str:
                       separators=(",", ":"))
 
 
+def person_key(ref: str) -> str:
+    """The engine keys people by bare Wikidata id; overlays may write wd:Q...."""
+    return ref[3:] if ref.startswith("wd:") else ref
+
+
 def apply_overlay(anchors: list, overlay: dict) -> list:
     """Add a hand-built causal chain to a set of anchors. New anchors are added
     and existing ones gain extra conditions. Each link says whether it is
@@ -114,22 +119,38 @@ def apply_overlay(anchors: list, overlay: dict) -> list:
         assert len(hard) + len(soft) == len(links), "unknown link type"
         return hard, soft
 
+    def roles_of(spec):
+        """Roles as [{person, role, needed}]. A needed person is the event; anyone
+        else holds a role someone else could fill."""
+        roles = spec.get("roles") or spec.get("data", {}).get("roles") or []
+        for r in roles:
+            assert {"person", "role"} <= set(r), f"{spec.get('id', spec.get('anchor'))}: a role needs person and role"
+        return [{**r, "needed": bool(r.get("needed", False))} for r in roles]
+
+    def needed(roles, persons):
+        extra = [person_key(r["person"]) for r in roles if r["needed"] and r["person"].startswith(("wd:", "Q"))]
+        return tuple(dict.fromkeys(list(persons) + extra))
+
     for spec in overlay.get("anchors", []):
         assert spec["id"] not in by_id, spec["id"]
         hard, soft = split(spec.get("requires", []))
+        roles = roles_of(spec)
         by_id[spec["id"]] = Anchor(
             spec["id"], spec["year"], spec["kind"], spec["subject"], requires=hard,
-            alive=tuple(spec.get("alive", ())), persons=tuple(spec.get("persons", ())), soft=soft,
+            alive=tuple(spec.get("alive", ())), persons=needed(roles, spec.get("persons", ())), soft=soft,
             tier=spec.get("tier", "conditional" if hard else "hard"), evidence=spec.get("evidence", {}),
-            data={"text": spec["text"], "name": spec["text"], "links": spec.get("requires", []),
-                  "overlay": overlay["id"]})
+            data={**spec.get("data", {}),
+                  "text": spec["text"], "name": spec.get("name", spec["text"]), "person": spec.get("person"), "links": spec.get("requires", []),
+                  "roles": roles, "overlay": overlay["id"]})
     for spec in overlay.get("extend", []):
         a = by_id[spec["anchor"]]
         hard, soft = split(spec.get("requires", []))
         data = dict(a.data)
         data["links"] = data.get("links", []) + spec.get("requires", [])
+        roles = roles_of(spec)
+        data["roles"] = data.get("roles", []) + roles
         by_id[a.id] = replace(a, requires=a.requires + tuple(h for h in hard if h not in a.requires),
-                              soft=a.soft + soft, persons=a.persons + tuple(spec.get("persons", ())),
+                              soft=a.soft + soft, persons=needed(roles, a.persons + tuple(spec.get("persons", ()))),
                               tier="conditional" if hard else a.tier, data=data)
     out = sorted(by_id.values(), key=lambda a: a.order)
     for a in out:

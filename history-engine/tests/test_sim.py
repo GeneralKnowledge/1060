@@ -1,0 +1,132 @@
+"""The simulation that takes over released realms."""
+
+import json
+import pathlib
+
+import pytest
+
+from history_engine.anchors import apply_overlay, build_anchors
+from history_engine.engine import Intervention, compare, run
+from history_engine.sim import Succession
+from test_engine import world
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def people():
+    def p(name, birth, death, father=None, sex="m"):
+        return {"name": name, "birth": birth, "death": death, "sex": sex, "father": father, "mother": None, "spouses": []}
+    return {"Q1": p("Ann", 960, 1020), "Q2": p("Bea", 985, 1020, "Q1"), "Q3": p("Cat", 990, 1059, "Q1"),
+            "Q7": p("Dov", 1015, 1080, "Q3"), "Q8": p("Eli", 1045, 1095, "Q7"), "Q9": p("Fen", 1018, 1070, "Q3", "f"),
+            "Q5": p("Eve", 980, 1050), "Q6": p("Fay", 1000, 1070, "Q1")}
+
+
+PRESS = [{"id": "p", "kind": "claim_interest", "person": "Q6", "polity": "alba", "base": "cora", "strength": 0.9,
+          "from": 1000, "to": 1099}]
+
+
+def sim(seed=0):
+    return Succession(people(), PRESS, ["alba"], seed)
+
+
+def test_untouched_world_generates_nothing():
+    w = world()
+    anchors, _ = build_anchors(w)
+    res = run(anchors, w, sim=sim())
+    assert res.released == {} and all(e["status"] == "recorded" for e in res.chronicle)
+
+
+def test_vacancy_is_filled_and_explained():
+    w = world()
+    anchors, _ = build_anchors(w)
+    s = sim()
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    gen = [e for e in res.chronicle if e["status"] == "generated"]
+    kinds = [e["kind"] for e in gen]
+    assert "claim" in kinds and "reign_start" in kinds
+    first = next(e for e in gen if e["kind"] == "reign_start")
+    assert first["year"] == 1030 and "alba" in first["entities"]
+    assert "Fen" not in first["text"]                       # the period rule excludes daughters
+    assert all(res.trace(e["id"])[-1] == "iv:1" for e in gen)
+    assert compare(run(anchors, w), res)["untraced_releases"] == []
+    assert s.problems == [] and s.vacant_years == {}
+    assert all(e["evidence"]["status"] == "generated" for e in gen)
+    # the standing foreign claim leads to a war, whoever wins it
+    assert "war_start" in kinds and "battle" in kinds
+
+
+def test_same_seed_same_history_and_seeds_differ():
+    w = world()
+    anchors, _ = build_anchors(w)
+    iv = [Intervention("1", 1030, "kill_person", "Q3")]
+    a = run(anchors, w, iv, sim=sim(3)).chronicle
+    assert a == run(anchors, w, iv, sim=sim(3)).chronicle
+    texts = {json.dumps([e["text"] for e in run(anchors, w, iv, sim=sim(k)).chronicle if e["status"] == "generated"])
+             for k in range(12)}
+    assert len(texts) > 1
+
+
+def test_recorded_reigns_of_a_freed_realm_are_superseded_not_replayed():
+    w = world()
+    anchors, _ = build_anchors(w)
+    res = run(anchors, w, [Intervention("1", 1005, "kill_person", "Q1")], sim=sim())
+    assert res.released["alba:reign:Q3:1020:start"][0] == "superseded"
+    assert res.trace("alba:reign:Q3:1020:start")[-1] == "iv:1"
+
+
+@pytest.mark.skipif(not (ROOT / "build" / "world.json").exists(), reason="no build/world.json")
+def test_england_runs_itself_after_1060_and_stays_coherent():
+    w = json.loads((ROOT / "build" / "world.json").read_text())
+    ov = json.loads((ROOT / "history_engine" / "chains" / "england_1066.json").read_text())
+    ppl = json.loads((ROOT / "history_engine" / "chains" / "england_1066_people.json").read_text())
+    w["people"] = {k: v["name"] for k, v in ppl.items()}
+    anchors = apply_overlay(build_anchors(w)[0], ov)
+    scope = ["kingdom_of_england", "duchy_of_normandy", "old_kingdom_of_norway"]
+    quiet = run(anchors, w, sim=Succession(dict(ppl), ov["pressures"], scope, 0))
+    assert quiet.released == {} and not any(e["status"] == "generated" for e in quiet.chronicle)
+    base = run(anchors, w, until=1100)
+    for seed in range(15):
+        s = Succession(dict(ppl), ov["pressures"], scope, seed)
+        res = run(anchors, w, [Intervention("1", 1060, "kill_person", "Q130005")], sim=s, until=1100)
+        gen = [e for e in res.chronicle if e["status"] == "generated"]
+        assert s.problems == [] and s.vacant_years == {}
+        assert compare(base, res)["untraced_releases"] == []
+        assert all(res.trace(e["id"])[-1] == "iv:1" for e in gen)
+        assert any(e["kind"] == "reign_start" and e["year"] == 1060 for e in gen)
+        assert res.rulers.get("kingdom_of_england")           # someone rules England in 1100
+
+
+def test_armies_come_from_population_and_estimates_are_labelled():
+    w = world()
+    for k, c in (("alba", [0, 50]), ("cora", [2, 50])):
+        w["polities"][k]["centroid"] = c
+    anchors, _ = build_anchors(w)
+    s = sim()
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    assert s.population("cora", 1030) == (res.alive["cora"] * 10, "generated")   # no estimate: area times a flat density
+    assert s.population("kingdom_of_england", 1050) == (1700000, "inferred")
+    assert s.armies and all(a["attacker_men"] > 0 and a["defender_men"] > 0 for a in s.armies)
+    battles = [e for e in res.chronicle if e["kind"] == "battle"]
+    assert battles and "attacker_men" in battles[0]["changes"][0]
+    assert all(res.trace(e["id"])[-1] == "iv:1" for e in res.chronicle if e["kind"] == "peace")
+
+
+def test_a_second_invasion_meets_a_smaller_army():
+    press = PRESS + [{"id": "p2", "kind": "claim_interest", "person": "Q5", "polity": "alba", "base": "brega",
+                      "strength": 0.9, "from": 1000, "to": 1099}]
+    for seed in range(40):
+        w = world()
+        anchors, _ = build_anchors(w)
+        s = Succession(people(), press, ["alba"], seed)
+        run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+        for a, b in zip(s.armies, s.armies[1:]):
+            if a["year"] == b["year"] and a["defender"] == b["defender"]:
+                assert b["defender_men"] < a["defender_men"] and b["defender_already_fought"] == 1
+
+
+def test_version_0_strength_is_still_selectable():
+    w = world()
+    anchors, _ = build_anchors(w)
+    s = Succession(people(), PRESS, ["alba"], 1, {"strength": "area"})
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    assert s.armies == [] and any(e["kind"] == "battle" for e in res.chronicle)

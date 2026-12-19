@@ -1,0 +1,65 @@
+{
+ "note": "Population estimates used by the mobilisation model. Every figure is an estimate with low confidence; none is a recorded fact. Interpolated linearly between the two dates.",
+ "polities": {
+  "kingdom_of_england": {
+   "1000": 1600000,
+   "1100": 1800000,
+   "status": "inferred",
+   "confidence": "low",
+   "source": "Urlanis 1941, as tabulated in Wikipedia 'Medieval demography' (read 2026-12)",
+   "derived_from": {
+    "model": "direct",
+    "assumptions": "The source figure is for England and Wales together; used for England unreduced. Domesday-based estimates for 1086 range from 1.25 to 2 million."
+   }
+  },
+  "norman_england": {
+   "same_as": "kingdom_of_england"
+  },
+  "old_kingdom_of_norway": {
+   "1000": 200000,
+   "1100": 200000,
+   "status": "inferred",
+   "confidence": "low",
+   "source": "Urlanis 1941, as tabulated in Wikipedia 'Medieval demography' (read 2026-12)",
+   "derived_from": {
+    "model": "direct",
+    "assumptions": "None."
+   }
+  },
+  "kingdom_of_denmark": {
+   "1000": 500000,
+   "1100": 500000,
+   "status": "inferred",
+   "confidence": "low",
+   "source": "Urlanis 1941, as tabulated in Wikipedia 'Medieval demography' (read 2026-12)",
+   "derived_from": {
+    "model": "direct",
+    "assumptions": "None."
+   }
+  },
+  "duchy_of_normandy": {
+   "1000": 640000,
+   "1100": 790000,
+   "status": "inferred",
+   "confidence": "low",
+   "source": "Urlanis 1941, as tabulated in Wikipedia 'Medieval demography' (read 2026-12)",
+   "derived_from": {
+    "model": "area share",
+    "inputs": {
+     "france_population": {
+      "1000": 9000000,
+      "1100": 11000000
+     },
+     "france_area_km2": 551000,
+     "normandy_area_km2": 39372
+    },
+    "assumptions": "Normandy at France's average density, with France taken at its modern area. Normandy was probably denser than average, so this is likely low."
+   }
+  }
+ },
+ "fallback": {
+  "density_per_km2": 10,
+  "status": "generated",
+  "note": "Used for any polity without an estimate: mapped area times a flat density."
+ }
+}

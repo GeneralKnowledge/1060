@@ -47,6 +47,8 @@ DEFAULTS = {
         "validation_seeds": [0, 1, 2],
         "seeds": [0, 1, 2],
         "noop_max": 30,
+        # Sticky actions at evaluation (0 = off, the reference condition).
+        "sticky_prob": 0.0,
         "fitness": {"name": "progress_v1", "params": {}},
     },
 }

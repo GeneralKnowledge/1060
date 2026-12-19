@@ -53,6 +53,11 @@ class EnvConfig:
     max_frames: int = 20_000
     noop_max: int = 0  # reset() waits a seeded random 0..noop_max frames
     frame_skip: int = 1
+    # Sticky actions (Machado et al. 2018): each step, with this probability
+    # the previous step's buttons are repeated instead of the agent's choice.
+    # Seeded from the reset seed, so an episode stays reproducible; the
+    # buttons actually pressed are what info["buttons"] and traces record.
+    sticky_prob: float = 0.0
     downscale: int = 6  # 6 gives the original 37x42 = 1554 inputs
     grid_radius: int = 6  # structured/hybrid: (2r+1)^2 cells around Mario
     info_path: str = str(INTEGRATION_DIR / "data.json")
@@ -203,6 +208,8 @@ class MarioEnv:
         frame, raw = self.backend.reset()
         self._frame = 0
         self._start_lives = int(raw.get("lives", 0))
+        self._sticky_rng = np.random.default_rng([0 if seed is None else int(seed), 0x571C])
+        self._prev_mask = None
         noops = 0
         if self.cfg.noop_max:
             noops = int(np.random.default_rng(seed).integers(0, self.cfg.noop_max + 1))
@@ -215,7 +222,13 @@ class MarioEnv:
         return self._encode(frame), info
 
     def step(self, outputs):
-        return self.step_mask(self.decoder.decode(outputs))
+        mask = self.decoder.decode(outputs)
+        if self.cfg.sticky_prob > 0:
+            stick = self._sticky_rng.random() < self.cfg.sticky_prob  # drawn every step
+            if stick and self._prev_mask is not None:
+                mask = self._prev_mask
+            self._prev_mask = mask
+        return self.step_mask(mask)
 
     def step_mask(self, mask):
         mask = np.asarray(mask, dtype=np.uint8)

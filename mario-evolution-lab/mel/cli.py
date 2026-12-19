@@ -64,6 +64,7 @@ def cmd_evaluate(a):
     states = a.states.split(",") if a.states else ev["states"]
     seeds = [int(s) for s in a.seeds.split(",")] if a.seeds else ev["seeds"]
     noop = a.noop_max if a.noop_max is not None else ev["noop_max"]
+    sticky = a.sticky if a.sticky is not None else ev.get("sticky_prob", 0.0)
     fit = a.fitness or ev["fitness"]["name"]
     params = {} if a.fitness else ev["fitness"].get("params", {})
     heldout = [] if a.states else ev.get("heldout_states", [])
@@ -73,7 +74,7 @@ def cmd_evaluate(a):
     results = []
     for agent in _agents(a, cfg):
         r = evaluate_agent(agent, io_env, states, seeds, noop, fit, params, max_frames=a.max_frames,
-                           heldout_states=heldout)
+                           heldout_states=heldout, sticky_prob=sticky)
         results.append(r)
         for label, s in (("seen", r["summary"]), ("unseen", r.get("summary_unseen"))):
             if s:
@@ -304,6 +305,7 @@ def main(argv=None):
         e.add_argument("--genome-key", type=int, help="one genome of the checkpoint")
         e.add_argument("--fitness", help="override the scoring rule (e.g. legacy)")
         e.add_argument("--noop-max", type=int)
+        e.add_argument("--sticky", type=float, help="sticky-action probability (evaluate; default evaluation.sticky_prob)")
         e.add_argument("--out")
         if name == "evaluate":
             e.add_argument("--states")

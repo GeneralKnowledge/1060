@@ -147,3 +147,63 @@ def test_obstacle_study_replays_deaths_and_compares_with_crossers(tmp_path, smok
         assert row["death_frame"] is not None  # the replay reproduced the death
         assert row["sheet"] and (tmp_path / "study" / "sheets").joinpath(row["sheet"].split("/")[-1]).is_file()
     assert (tmp_path / "study" / "OBSTACLE.md").read_text().startswith("# Obstacle study")
+
+
+def test_sticky_actions_repeat_buttons_reproducibly_and_replay_exactly():
+    import numpy as np
+
+    from mel.environments.mario import EnvConfig, make_env
+    from mel.evaluation.episode import run_episode
+    from mel.evaluation.traces import encode_trace, replay_trace
+
+    class Flip:  # alternates RIGHT and RIGHT+B every step
+        t = 0
+
+        def reset(self):
+            self.t = 0
+
+        def act(self, obs):
+            self.t += 1
+            out = np.zeros(12)
+            out[7] = 1.0
+            out[0] = float(self.t % 2)
+            return out
+
+        def describe(self):
+            return {"kind": "flip"}
+
+    def play(p, seed):
+        env = make_env(EnvConfig(backend="synthetic", state="level-0", max_frames=400, sticky_prob=p))
+        r = run_episode(Flip(), env, "progress_v1", {"stall_frames": 400, "max_frames": 400}, seed=seed,
+                        keep_actions=True)
+        return env, r
+
+    _, off = play(0.0, 1)
+    assert off.error is None and off.frames > 50
+    acts = np.array(off.actions)
+    assert (acts[1:, 0] != acts[:-1, 0]).all()  # no stickiness: B toggles every step
+    env, on = play(0.25, 1)
+    a = np.array(on.actions)
+    repeats = (a[1:, 0] == a[:-1, 0]).mean()
+    # each stick repeats twice for an alternating agent (its next choice equals
+    # the stuck buttons), so ~2p(1-p) + p^2 of steps repeat
+    assert 0.3 < repeats < 0.6
+    assert play(0.25, 1)[1].action_hash == on.action_hash  # same seed, same sticks
+    assert play(0.25, 2)[1].action_hash != on.action_hash
+    rec = on.to_dict(with_trace=True)
+    assert rec["trace"] == encode_trace(a)
+    env_replay = make_env(EnvConfig(backend="synthetic", state="level-0", max_frames=400, sticky_prob=0.25))
+    assert replay_trace(env_replay, rec, "progress_v1", {"stall_frames": 400, "max_frames": 400})["identical"]
+
+
+@pytest.mark.parametrize("arm", ["sticky", "varied", "both"])
+def test_sticky_varied_arms_differ_from_reference_only_where_intended(arm):
+    ref = load_config(LAB_ROOT / "configs" / "m2_structured_p100.yaml")
+    cfg = load_config(LAB_ROOT / "configs" / f"m2s_{arm}.yaml")
+    assert cfg["env"]["sticky_prob"] == (0.0 if arm == "varied" else 0.25)
+    assert (len(cfg["training"]["states"]) > 4) == (arm != "sticky")
+    assert set(ref["training"]["states"]) <= set(cfg["training"]["states"])
+    for k in ("evaluation", "neat_config", "fitness"):
+        assert cfg[k] == ref[k]
+    assert {**cfg["training"], "states": None} == {**ref["training"], "states": None}
+    assert {**cfg["env"], "sticky_prob": 0.0} == ref["env"]

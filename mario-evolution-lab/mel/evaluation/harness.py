@@ -24,13 +24,14 @@ from .episode import run_episode
 
 def evaluate_agent(agent, io_env: EnvConfig, states: list[str], seeds: list[int], noop_max: int,
                    fitness: str = "progress_v1", fitness_params: dict | None = None,
-                   max_frames: int | None = None, heldout_states: list[str] | None = None) -> dict:
+                   max_frames: int | None = None, heldout_states: list[str] | None = None,
+                   sticky_prob: float = 0.0) -> dict:
     """Seen states and held-out (never trained on) states are run the same
     way and summarised separately."""
     heldout_states = [s for s in (heldout_states or []) if s not in states]
     episodes = []
     for state in list(states) + heldout_states:
-        cfg = replace(io_env, state=state, noop_max=noop_max, episode_end="life",
+        cfg = replace(io_env, state=state, noop_max=noop_max, episode_end="life", sticky_prob=sticky_prob,
                       max_frames=max_frames or io_env.max_frames)
         env = make_env(cfg)
         for seed in seeds:
@@ -41,7 +42,7 @@ def evaluate_agent(agent, io_env: EnvConfig, states: list[str], seeds: list[int]
     seen = [e for e in episodes if e["split"] == "seen"]
     unseen = [e for e in episodes if e["split"] == "unseen"]
     return {"agent": agent.describe(), "suite": {"states": states, "heldout_states": heldout_states, "seeds": seeds,
-            "noop_max": noop_max, "fitness": fitness, "fitness_params": fitness_params or {}},
+            "noop_max": noop_max, "sticky_prob": sticky_prob, "fitness": fitness, "fitness_params": fitness_params or {}},
             "episodes": episodes, "summary": summarise(seen),
             "summary_unseen": summarise(unseen) if unseen else None}
 

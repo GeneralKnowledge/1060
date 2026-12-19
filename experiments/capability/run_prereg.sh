@@ -11,10 +11,16 @@
 #                     that B/C/D already produced with identical settings are reused, not regenerated
 #
 #   RUN=prereg-v1-... experiments/capability/run_prereg.sh          (resumable: rerun the same line after a crash)
-#   PARTS="A B C D E" (default) to run a subset in order; PER_TASK=N for a smoke test (NOT the pre-registered run)
+#   PARTS="A B C D E" (default) to run a subset in order
+#   SMOKE=1 experiments/capability/run_prereg.sh   # 3 DEV items per task through all five arms (~30-45 min)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-export RUN="${RUN:-prereg-v1-$(date -u +%Y%m%dT%H%MZ)}" TIER=heldout CAP_NO_TOOL_TASKS=ifeval
+if [ -n "${SMOKE:-}" ]; then   # plumbing check on DEV items (never held-out ones): 3 per task, all five arms
+  export RUN="${RUN:-prereg-smoke-$(date -u +%Y%m%dT%H%MZ)}" TIER=dev PER_TASK="${PER_TASK:-3}" CAP_NO_TOOL_TASKS=ifeval
+else
+  [ -n "${PER_TASK:-}" ] && { echo "RESULT: FAIL (PER_TASK would touch held-out items outside the registered run; use SMOKE=1)"; exit 2; }
+  export RUN="${RUN:-prereg-v1-$(date -u +%Y%m%dT%H%MZ)}" TIER=heldout CAP_NO_TOOL_TASKS=ifeval
+fi
 PRIV="${PRIVATE:-$HOME/capability-private/$RUN}"
 PARTS="${PARTS:-A B C D E}"
 FAILS=0
@@ -39,7 +45,7 @@ echo; echo "==================== PASTE BACK FROM HERE ===================="
 PY="${CACHE:-$HOME/capability-cache}/venv/bin/python"
 export CAP_IFEVAL_DIR="${CACHE:-$HOME/capability-cache}/ifeval_code"
 [ -f "$PRIV/gen_K0.first.jsonl" ] && "$PY" "$HERE/eval_capability.py" grade --arm K0.first --items "${CACHE:-$HOME/capability-cache}/items" \
-  --tier heldout ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} --private "$PRIV" --out "$HERE/runs/$RUN" >/dev/null
+  --tier "$TIER" ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} --private "$PRIV" --out "$HERE/runs/$RUN" >/dev/null
 # paired comparisons two ways: every arm vs the first run (A), then every arm vs the policy (E)
 "$PY" "$HERE/eval_capability.py" summarize --out "$HERE/runs/$RUN" --ref K0-policy.v1 >/dev/null 2>&1 \
   && mv "$HERE/runs/$RUN/SUMMARY.md" "$HERE/runs/$RUN/SUMMARY_vs_policy.md"

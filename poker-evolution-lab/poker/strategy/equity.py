@@ -8,6 +8,7 @@ import zlib
 from phevaluator import evaluate_cards
 
 from .cards import DECK, hand_class
+from .fasteval import ID, ev
 
 
 def equity(hole: list[str], board: list[str], n_opp: int, samples: int, rng: random.Random) -> float:
@@ -15,19 +16,19 @@ def equity(hole: list[str], board: list[str], n_opp: int, samples: int, rng: ran
     if n_opp <= 0:
         return 1.0
     dead = set(hole) | set(board)
-    live = [c for c in DECK if c not in dead]
+    live = [ID[c] for c in DECK if c not in dead]  # same order as the card list: identical draws
+    hole_i, board_i = [ID[c] for c in hole], [ID[c] for c in board]
     need_board = 5 - len(board)
     k = need_board + 2 * n_opp
     total = 0.0
     for _ in range(samples):
         draw = rng.sample(live, k)
-        full = board + draw[:need_board]
-        mine = evaluate_cards(*(full + hole))
-        best = mine
+        full = board_i + draw[:need_board]
+        mine = ev(full + hole_i)
         ties = 1
         win = True
         for o in range(n_opp):
-            opp = evaluate_cards(*(full + draw[need_board + 2 * o: need_board + 2 * o + 2]))
+            opp = ev(full + draw[need_board + 2 * o: need_board + 2 * o + 2])
             if opp < mine:  # lower is better in phevaluator
                 win = False
                 break

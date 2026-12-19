@@ -9,10 +9,11 @@ from __future__ import annotations
 import functools
 import random
 
-from phevaluator import evaluate_cards
+from phevaluator import evaluate_cards  # noqa: F401  (kept for callers)
 
 from .cards import DECK, hand_class
 from .equity import preflop_percentile_table
+from .fasteval import ID, ev
 
 # 6-max seat names in PokerKit order (seat 0 posts the small blind, seat n-1 is the button).
 SEAT_NAMES_6 = ["SB", "BB", "UTG", "HJ", "CO", "BTN"]
@@ -59,8 +60,9 @@ def sample_from_range(width: float, dead: set[str], rng: random.Random) -> tuple
 
 def board_threshold(board: list[str], keep: float, rng: random.Random, dead: set[str], n: int = 120) -> int:
     """phevaluator score a hand must beat (<=) to be in the top `keep` share of hands on this board."""
-    live = [c for c in DECK if c not in dead]
-    scores = sorted(evaluate_cards(*(board + rng.sample(live, 2))) for _ in range(n))
+    live = [ID[c] for c in DECK if c not in dead]
+    b = [ID[c] for c in board]
+    scores = sorted(ev(b + rng.sample(live, 2)) for _ in range(n))
     return scores[min(n - 1, max(0, int(keep * n) - 1))]
 
 
@@ -79,6 +81,7 @@ def equity_vs_ranges(hole: list[str], board: list[str], widths: list[float], sam
     thresholds = [board_threshold(board, k, rng, base_dead) if (k < 0.999 and len(board) >= 3) else None
                   for k in keeps]
     need = 5 - len(board)
+    board_i, hole_i = [ID[c] for c in board], [ID[c] for c in hole]
     total = 0.0
     for _ in range(samples):
         dead = set(base_dead)
@@ -87,18 +90,18 @@ def equity_vs_ranges(hole: list[str], board: list[str], widths: list[float], sam
             h = sample_from_range(w, dead, rng)
             if th is not None:
                 for _ in range(30):
-                    if evaluate_cards(*(board + list(h))) <= th:
+                    if ev(board_i + [ID[h[0]], ID[h[1]]]) <= th:
                         break
                     h = sample_from_range(w, dead, rng)
             dead.update(h)
             opp.append(h)
-        live = [c for c in DECK if c not in dead]
-        full = board + (rng.sample(live, need) if need else [])
-        mine = evaluate_cards(*(full + hole))
+        live = [ID[c] for c in DECK if c not in dead]
+        full = board_i + (rng.sample(live, need) if need else [])
+        mine = ev(full + hole_i)
         ties = 1
         lost = False
         for h in opp:
-            s = evaluate_cards(*(full + list(h)))
+            s = ev(full + [ID[h[0]], ID[h[1]]])
             if s < mine:
                 lost = True
                 break

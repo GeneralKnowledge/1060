@@ -1,0 +1,84 @@
+soft         seed 400 SHARINGAN        -455.4 [-516.1, -394.6]
+soft         seed 400 H-fixed-0.25     -346.7 [-404.3, -289.2]
+soft         seed 400 H-conf-0.5       -261.3 [-316.9, -205.8]
+soft         seed 400 H-conf-1.0        -97.9 [-140.1, -55.7]
+  (123s)
+styles       seed 401 SHARINGAN         +53.3 [+28.7, +78.0]
+styles       seed 401 H-fixed-0.25      +39.0 [+12.0, +66.1]
+styles       seed 401 H-conf-0.5        +34.6 [+9.0, +60.1]
+styles       seed 401 H-conf-1.0        +15.2 [-11.4, +41.7]
+  (155s)
+5xE1-A       seed 402 SHARINGAN          +4.0 [-20.3, +28.3]
+5xE1-A       seed 402 H-fixed-0.25       -1.0 [-27.7, +25.8]
+5xE1-A       seed 402 H-conf-0.5         -7.7 [-34.5, +19.1]
+5xE1-A       seed 402 H-conf-1.0        -15.4 [-41.0, +10.1]
+  (177s)
+5xSHARINGAN  seed 403 SHARINGAN         +18.8 [-2.9, +40.6]
+5xSHARINGAN  seed 403 H-fixed-0.25      +22.1 [+1.0, +43.3]
+5xSHARINGAN  seed 403 H-conf-0.5        +16.4 [-4.7, +37.6]
+5xSHARINGAN  seed 403 H-conf-1.0        +18.4 [-0.6, +37.5]
+  (269s)
+adversarial  seed 404 SHARINGAN        -318.6 [-379.3, -258.0]
+adversarial  seed 404 H-fixed-0.25     -249.9 [-307.7, -192.0]
+adversarial  seed 404 H-conf-0.5       -199.9 [-254.8, -144.9]
+adversarial  seed 404 H-conf-1.0        -15.2 [-61.2, +30.9]
+  (129s)
+mixed        seed 405 SHARINGAN        -318.2 [-371.2, -265.1]
+mixed        seed 405 H-fixed-0.25     -254.9 [-306.7, -203.1]
+mixed        seed 405 H-conf-0.5       -232.4 [-281.1, -183.8]
+mixed        seed 405 H-conf-1.0       -100.9 [-142.6, -59.2]
+  (203s)
+{
+ "SHARINGAN": {
+  "per_table": {
+   "soft": -455.4,
+   "styles": 53.3,
+   "5xE1-A": 4.0,
+   "5xSHARINGAN": 18.8,
+   "adversarial": -318.6,
+   "mixed": -318.2
+  },
+  "mean_over_tables": -169.3,
+  "worst_table": "soft",
+  "worst": -455.4
+ },
+ "H-fixed-0.25": {
+  "per_table": {
+   "soft": -346.7,
+   "styles": 39.0,
+   "5xE1-A": -1.0,
+   "5xSHARINGAN": 22.1,
+   "adversarial": -249.9,
+   "mixed": -254.9
+  },
+  "mean_over_tables": -131.9,
+  "worst_table": "soft",
+  "worst": -346.7
+ },
+ "H-conf-0.5": {
+  "per_table": {
+   "soft": -261.3,
+   "styles": 34.6,
+   "5xE1-A": -7.7,
+   "5xSHARINGAN": 16.4,
+   "adversarial": -199.9,
+   "mixed": -232.4
+  },
+  "mean_over_tables": -108.4,
+  "worst_table": "soft",
+  "worst": -261.3
+ },
+ "H-conf-1.0": {
+  "per_table": {
+   "soft": -97.9,
+   "styles": 15.2,
+   "5xE1-A": -15.4,
+   "5xSHARINGAN": 18.4,
+   "adversarial": -15.2,
+   "mixed": -100.9
+  },
+  "mean_over_tables": -32.6,
+  "worst_table": "mixed",
+  "worst": -100.9
+ }
+}

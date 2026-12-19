@@ -49,10 +49,13 @@ def main():
         te = sum(E.tool_stats(r)["tool_errors"] for r in s)
         row = {"answered": len(s), "errors": sum(bool(r.get("error")) for r in s),
                "empty": sum(not (r.get("text") or "").strip() and not r.get("error") for r in s),
+               # model behaviour, not a fault: cut at the cap (often mid-thinking) or stopped without an answer
+               "empty_ok": sum(not (r.get("text") or "").strip() and not r.get("error")
+                               and r.get("finish") in ("length", "stop") for r in s),
                "caps": sum(r.get("finish") == "length" for r in s),
                "budget": sum(bool(p.get("budget_stop")) for p in pol), "none": sum(bool(p.get("none_passed")) for p in pol),
                "verified": sum(bool(p.get("verified")) for p in pol)}
-        print(f"| {arm} | {row['answered']}/{len(mine)} | {row['errors']} | {row['empty']} | {row['caps']} | {te} | "
+        print(f"| {arm} | {row['answered']}/{len(mine)} | {row['errors']} | {row['empty']} ({row['empty_ok']} cut/stopped) | {row['caps']} | {te} | "
               f"{sum(r.get('repairs') or 0 for r in s)} | {row['budget'] if pol else '-'} | "
               f"{row['none'] if pol else '-'} | {row['verified'] if pol else '-'} | "
               f"{sum(1 for k in recs if k in every)}/{len(every)} | {sum(r.get('completion_tokens') or 0 for r in s):,} | "
@@ -62,8 +65,10 @@ def main():
         if row["errors"]:
             problems.append(f"{arm}: {row['errors']} request errors, e.g. "
                             + next(r["error"] for r in s if r.get("error"))[:160])
-        if row["empty"]:
-            problems.append(f"{arm}: {row['empty']} empty replies")
+        if row["empty"] > row["empty_ok"]:
+            problems.append(f"{arm}: {row['empty'] - row['empty_ok']} empty replies with finish "
+                            + ", ".join(sorted({str(r.get('finish')) for r in s if not (r.get('text') or '').strip()
+                                                and r.get('finish') not in ('length', 'stop')})))
     print("\nPROBLEMS: " + ("; ".join(problems) if problems else "none"))
 
 

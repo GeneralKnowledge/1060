@@ -17,6 +17,8 @@ python -m atlas export                # engine overlay -> build/atlas_overlay.js
 python -m atlas wikidata              # rematch to Wikidata (needs query.wikidata.org)
 python -m atlas entities              # link participants to Wikidata -> entities.json
 python -m atlas kill c:napoleon 1800  # replay with a person dead from that year
+python -m atlas candidates            # harvest unreviewed Wikidata events -> candidates.json.gz
+python -m atlas queue 30              # next candidates to review, thin regions first
 python -m pytest -q tests
 ```
 
@@ -35,6 +37,27 @@ directory up.
 | Wikidata | 283 of 283 matched to an item; start date agrees for 163, falls inside our span for 15, differs for 18, no date on the item for 87 |
 | Participants | 829 distinct; 788 linked to a Wikidata item (586 by Wikipedia title, 202 by label search, picked by type and lifespan checks), 41 unlinked (mostly descriptive groups) |
 | Evidence status | all `inferred` (curator); no record claims more |
+
+### Candidate layer (unreviewed)
+
+`candidates.json.gz` holds 19,608 Wikidata events from 800 BCE to 1900 that
+the curated catalogue does not: 13,318 battles and sieges, 2,560 wars and
+campaigns, 1,529 treaties, 819 revolts and revolutions, 584 disasters, 546
+massacres and movements, 138 expeditions, 114 coups. Every one is
+`status: unknown`, source `wikidata`, and lives outside `catalogue/`.
+
+- Regions (from item, location or country coordinates, rough boxes): 7,313
+  outside Europe, 2,448 unplaced. Thinnest: Africa east 71, west 88, central
+  and south 147; central Asia 171; Oceania 215.
+- Joins to the curated Atlas come only from Wikidata statements: 2,339 are
+  `part of` a curated event (the American Civil War alone has 531) and become
+  `necessary` requirements with `basis: documented`; 102 of those are dated
+  before their curated parent, so they are flagged and not required. 5,448
+  share a participant with the Atlas.
+- Only 6 carry a winner and 8,115 any participant, so outcomes still have to
+  come from elsewhere.
+- With the candidates loaded, the untouched replay fires 19,891 anchors and
+  releases none; blocking the Thirty Years' War releases its 135 dated parts.
 
 Untouched replay through the engine fires all 283 anchors and releases none.
 Blocking an event releases exactly its necessary/triggering dependants, and

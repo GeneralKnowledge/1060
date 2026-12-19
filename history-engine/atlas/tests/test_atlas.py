@@ -126,3 +126,42 @@ def test_killing_a_person_releases_only_their_later_events():
     for a in res.released:
         assert BY_ID[a[6:]].start.year >= 1800
         assert res.trace(a)[-1] == "iv:k"
+
+
+# --- Wikidata candidates (unreviewed layer) ---------------------------------
+
+from atlas import candidates as cand  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def cands():
+    return cand.load()
+
+
+def test_candidates_are_unreviewed_and_separate(cands):
+    assert len(cands) > 10_000
+    curated = {v["qid"] for v in cat.load_wikidata_links().values() if v.get("qid")}
+    assert all(c["status"] == "unknown" and c["source"] == "wikidata" for c in cands)
+    assert not curated & {c["qid"] for c in cands}, "a curated event is duplicated as a candidate"
+    ov = cand.to_overlay(cands)
+    assert all(a["evidence"]["candidate"] and a["evidence"]["status"] == "unknown" for a in ov["anchors"])
+    assert all(r["basis"] == "documented" for a in ov["anchors"] for r in a["requires"])
+
+
+def test_candidates_replay_untouched_and_follow_their_war(cands):
+    anchors = apply_overlay(apply_overlay([], to_overlay()), cand.to_overlay(cands))
+    world = {"polities": {}}
+    assert not run(anchors, world).released
+    parts = {f"wd:{c['qid']}" for c in cands
+             if "thirty_years_war" in c["atlas_parent"] and not c["parent_date_conflict"]}
+    res = run(anchors, world, [Intervention("x", 1618, "block", "atlas:thirty_years_war")])
+    assert parts and parts <= set(res.released)
+
+
+def test_region_boxes():
+    assert cand.region_of(35.8, 55.5) == "europe_east"      # Borodino
+    assert cand.region_of(14.5, 35.9) == "mediterranean"    # Malta
+    assert cand.region_of(44.0, 32.6) == "middle_east"      # Karbala
+    assert cand.region_of(-0.1, 51.5) == "british_isles"
+    assert cand.region_of(116.4, 39.9) == "china"
+    assert cand.region_of(-77.0, -12.0) == "americas_andes"

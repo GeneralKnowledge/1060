@@ -8,6 +8,8 @@
   kill <c:slug> <year>   replay with that person dying at the start of <year>
   entities               link participants to Wikidata (network) and rewrite entities.json
   export [path]          write the engine overlay (default build/atlas_overlay.json)
+  candidates             harvest unreviewed Wikidata events (network) into candidates.json.gz
+  queue [n]              next candidates to review: thin regions first, then most-linked
   wikidata               match events to Wikidata (network) and rewrite wikidata_links.json
 """
 
@@ -93,7 +95,19 @@ def main(argv: list[str]) -> int:
         out = Path(rest[0]) if rest else cat.ROOT / "build" / "atlas_overlay.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(to_overlay(events), indent=1, ensure_ascii=False), encoding="utf-8")
-        print(out)
+        from .candidates import to_overlay as cand_overlay
+        cand = out.with_name("atlas_candidates_overlay.json")
+        cand.write_text(json.dumps(cand_overlay(), ensure_ascii=False), encoding="utf-8")
+        print(out, cand, sep="\n")
+        return 0
+    if cmd == "candidates":
+        from .candidates import run as cand_run
+        print(json.dumps(cand_run(), indent=1))
+        return 0
+    if cmd == "queue":
+        from .candidates import load, review_queue
+        for c in review_queue(load(), int(rest[0]) if rest else 30):
+            print(f"{c['year']:>6}  {c['region'] or '-':22} {c['sitelinks']:>3}  {c['label'] or c['qid']}  ({c['qid']})")
         return 0
     if cmd == "wikidata":
         from .wikidata import run as wd_run

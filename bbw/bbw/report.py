@@ -31,10 +31,19 @@ def main():
                   f" | evidence: {[e['doc'] for e in f.get('evidence', [])]}")
         for f in st.get("overruled", []):
             print(f"x OVERRULED [{f['assessment']}] {f.get('finding')} | {(f.get('skeptic') or {}).get('argument')}")
-        gates_hit = Counter((x.get("gate") or "?") + (f" [{(x.get('item') or {}).get('ground_problem')}]"
-                            if (x.get("item") or {}).get("ground_problem") else "") for x in st.get("rejected", []))
+        # reasons only (gate names, claim problems), never article text
+        gates_hit = Counter(f"claim not grounded: {(c.get('ground_problem') or '?').split(' (')[0]}"
+                            for c in st.get("claims") or [] if not c.get("grounded"))
+        gates_hit.update((x.get("gate") or "?").split(":")[0] for x in st.get("rejected") or []
+                         if not (x.get("item") or {}).get("ground_problem"))
+        gates_hit.update(g.split(":")[0] for r in st.get("rewrite_rejected") or [] for g in r.get("reasons", []))
+        for c in st.get("claims") or []:
+            if not c.get("grounded"):
+                print(f"  claim {c.get('id')} cites {c.get('sentences')}: {clip(c.get('ground_problem'), 25)}")
         for g, n in gates_hit.most_common():
             print(f"  rejected x{n}: {clip(g, 30)}")
+        if st.get("withheld_reasons"):
+            print("  withheld because:", "; ".join(st["withheld_reasons"]))
         for l in st.get("log", []):
             print(f"  log {l['t']} {l['agent']}: {l['msg']}")
     for r in conn.execute("SELECT id, state, note FROM stories WHERE state IN ('needs_text','failed','retry','paused')"):

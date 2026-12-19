@@ -203,3 +203,15 @@ def test_small_model_answer_shapes_still_ground(env, monkeypatch):
                                                     for i in range(1, sum(l[:1].isdigit() for l in user.splitlines()) + 1)]}
     out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
     assert sum(c["grounded"] for c in st["claims"]) >= 3
+
+
+def test_report_lists_why_claims_failed(env, monkeypatch, capsys):
+    def tweak(a, E):
+        a["reader"]["claims"].append({"id": "x2", "sentences": ["s2"], "text": "The council will close three libraries",
+                                      "type": "fact", "check_worthy": 2})
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    from bbw import report
+    report.main()
+    txt = capsys.readouterr().out
+    assert "rejected x1: claim not grounded: G10 claim wording not in its sentences" in txt
+    assert "claim x2 cites ['s2']" in txt and "status:" in txt

@@ -197,7 +197,8 @@ def publish(conn, st, reason="first analysis"):
     (d / f"r{rev}.html").write_text(htmltext)
     (d / "index.html").write_text(htmltext)
     write_json(d / f"r{rev}.json", {k: st.get(k) for k in ("story_id", "version", "status", "findings", "overruled",
-                                                         "rewrite_checked", "claims", "log", "calls")})
+                                                         "rewrite_checked", "claims", "log", "calls", "rejected",
+                                                         "rewrite_rejected", "withheld_reasons", "coverage")})
     conn.execute("INSERT INTO publications VALUES(?,?,?,?,?,?,?)",
                  (sid, rev, now(), st["version"], st["status"], str(d / f"r{rev}.html"), reason))
     conn.commit()

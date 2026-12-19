@@ -161,6 +161,8 @@ def cmd_selfrun(a):
     here = os.path.join(os.path.dirname(__file__), "chains")
     ov = json.load(open(os.path.join(here, a.overlay + ".json")))
     people = json.load(open(os.path.join(here, a.overlay + "_people.json")))
+    cpath = os.path.join(here, a.overlay + "_commanders.json")
+    commanders = json.load(open(cpath))["commanders"] if os.path.exists(cpath) else {}
     world = _load(a.world)
     world["people"] = {k: v["name"] for k, v in people.items()}
     anchors = apply_overlay(build_anchors(world)[0], ov)
@@ -169,10 +171,12 @@ def cmd_selfrun(a):
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
     armies: list = []
+    battles: list = []
     for seed in range(a.seeds):
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength})
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack}, commanders)
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
+        battles += sim.battles
         gen = [e for e in res.chronicle if e["status"] == "generated"]
         acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
         if acc:
@@ -198,7 +202,49 @@ def cmd_selfrun(a):
                     by.setdefault(x[pick], []).append(x[key])
             for q, v in sorted(by.items(), key=lambda kv: -len(kv[1]))[:3]:
                 print(f"  {label}: {world['people'].get(q, q)}: median {statistics.median(v):,.0f} men over {len(v)} battles")
+    if battles:
+        nm = lambda q: world["people"].get(q, q)
+        pairs = Counter()
+        for b in battles:
+            out = {"attacker": "attacker wins", "defender": "defender wins", None: "indecisive"}[b["winner"]]
+            pairs[(nm(b["attacker"]), nm(b["defender"]), "fresh defender" if not b["fought_before"] else "defender fought earlier", out)] += 1
+        print(f"  battles: {len(battles)}, mean rounds {sum(len(b['rounds']) for b in battles) / len(battles):.1f}, "
+              f"terrain {dict(Counter(b['terrain'] for b in battles).most_common())}")
+        for (x, y, st, out), n in sorted(pairs.items(), key=lambda kv: -kv[1])[:12]:
+            print(f"    {x} attacks {y} ({st}): {out} {n}")
     return 0 if not problems and not untraced else 1
+
+
+def cmd_battle(a):
+    """Try the battle engine on its own: unit against unit, or culture against culture."""
+    import random
+    from collections import Counter
+    from . import military as M
+    pack = M.load_pack(a.pack)
+    print(pack["name"], "-", pack["note"])
+    if a.attacker and a.defender:
+        skill = lambda v: {"skill": v, "boldness": 0.5}
+        n = Counter()
+        for s in range(a.seeds):
+            rng = random.Random(f"battle:{s}")
+            att = M.raise_army(pack, a.attacker, a.men, a.attacker, skill(a.attacker_skill))
+            dfd = M.raise_army(pack, a.defender, a.defender_men or a.men, a.defender, skill(a.defender_skill))
+            ter = a.terrain or M.choose_terrain(pack, "default", dfd, att, rng)
+            res = M.fight(pack, att, dfd, ter, rng)
+            n[res["winner"] or "indecisive"] += 1
+            if s == a.show:
+                print(M.describe(pack, res, a.attacker, a.defender))
+                for r in res["rounds"]:
+                    print("  round", r["round"], *(f"| {k}: {r[k]['tactic']}, dice {r[k]['dice']}, D={r[k]['B']}x{r[k]['R']}x{r[k]['T']}x{r[k]['C']}x{r[k]['S']}={r[k]['D']}, lost {r[k]['lost']}, morale {r[k]['morale']}" for k in ("attacker", "defender")))
+        print(json.dumps({"battles": a.seeds, "attacker_wins": n["attacker"], "defender_wins": n["defender"], "indecisive": n["indecisive"]}))
+        return 0
+    m = M.matchups(pack, a.men, a.terrain or "open", a.seeds, random)
+    units = list(pack["units"])
+    print(f"Attacker (row) win share against defender (column), {a.men} men each on {a.terrain or 'open'}, {a.seeds} battles per cell:")
+    print(" " * 16 + " ".join(f"{u[:14]:>14}" for u in units))
+    for u in units:
+        print(f"{u:16}" + " ".join(f"{m[(u, v)][0]:>14.2f}" for v in units))
+    return 0
 
 
 def cmd_find(a):
@@ -264,9 +310,22 @@ def main(argv=None):
     sr.add_argument("--until", type=int, default=1100)
     sr.add_argument("--at", type=int, default=1067, help="report who rules the first scope polity in this year")
     sr.add_argument("--show", type=int, default=-1, help="print this seed's chronicle")
-    sr.add_argument("--strength", default="population", choices=["population", "area"],
-                    help="population = mobilisation model (version 1); area = version 0, for comparison")
+    sr.add_argument("--strength", default="units", choices=["units", "population", "area"],
+                    help="units = battles fought in rounds (version 2); population = one roll on army totals (version 1); area = version 0")
+    sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
     sr.set_defaults(fn=cmd_selfrun)
+    bt = sub.add_parser("battle", help="try the battle engine: unit matchup table, or one culture's army against another's")
+    bt.add_argument("--pack", default="nw_europe_1000_1100")
+    bt.add_argument("--attacker", help="culture name from the pack")
+    bt.add_argument("--defender", help="culture name from the pack")
+    bt.add_argument("--men", type=int, default=5000)
+    bt.add_argument("--defender-men", type=int, default=0)
+    bt.add_argument("--attacker-skill", type=float, default=0.5)
+    bt.add_argument("--defender-skill", type=float, default=0.5)
+    bt.add_argument("--terrain", help="terrain name from the pack; default lets the defender choose")
+    bt.add_argument("--seeds", type=int, default=200)
+    bt.add_argument("--show", type=int, default=-1, help="print this battle round by round")
+    bt.set_defaults(fn=cmd_battle)
     a = p.parse_args(argv)
     return a.fn(a) or 0
 

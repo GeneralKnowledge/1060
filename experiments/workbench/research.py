@@ -64,7 +64,8 @@ RESEARCH_SYSTEM = (
 
 FINAL = (
     "Now give your result as JSON. 'answer': the answer to this task in a few sentences. 'claims': up to 8 separate "
-    "findings the answer rests on. For each claim: 'kind' is 'fact' (stated in a document), 'estimate' (worked out "
+    "findings the answer rests on. Write each claim's fields in this order: text, kind, chunk, quote, sources, calc, "
+    "value. 'text' is the finding in one sentence; 'kind' is 'fact' (stated in a document), 'estimate' (worked out "
     "from facts) or 'guess' (neither); 'chunk' is the id of the passage you read it in (like D3:7) and 'quote' is "
     "a short phrase copied EXACTLY from that passage's text (at least four words, no changes); 'calc' is an "
     "arithmetic expression that produces an estimate's number and 'value' that number; leave unused fields empty. "
@@ -72,7 +73,8 @@ FINAL = (
 
 FINAL_BOOK = (
     "Now give your result as JSON. 'answer': the answer to this task in a few sentences. 'claims': up to 8 separate "
-    "findings the answer rests on. For each claim, 'kind' is one of:\n"
+    "findings the answer rests on. Write each claim's fields in this order: text, kind, chunk, quote, sources, calc, "
+    "value. 'text' is the finding in one sentence; 'kind' is one of:\n"
     "- 'stated': the book says it. Give 'chunk' (the passage id, like D1:57) and 'quote' (words copied EXACTLY "
     "from that passage, at least four words).\n"
     "- 'inferred': it follows from two or more passages. Give the first in 'chunk' and 'quote', and the others in "

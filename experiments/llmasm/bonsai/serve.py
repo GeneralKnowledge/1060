@@ -460,6 +460,26 @@ class JsonState:
             p["st"] = "comma"
             p["n"] += 1
 
+    def forced_text(self):
+        """The text the schema requires next when only names are allowed (an object key, a string enum), else None.
+        Used only when no candidate token the engine sent fits the schema: rather than stop mid-JSON, write the
+        first allowed name (schema order, so a required key is always reachable)."""
+        if self.done or not self.stack:
+            return None
+        f = self.stack[-1]
+        if f["t"] == "S" and f["esc"] == 0:
+            opts = f["opts"] if f["opts"] is not None else (self._obj_allowed(self.stack[-2]) if f["key"] else None)
+            if opts:
+                for o in opts:
+                    if isinstance(o, str) and o.startswith(f["buf"]):
+                        return o[len(f["buf"]):] + '"'
+            return None
+        if f["t"] == "O" and f["st"] in ("start", "next"):
+            allowed = self._obj_allowed(f)
+            if allowed and not (f["st"] == "start" and self._obj_can_close(f)):
+                return '"'
+        return None
+
     def _obj_allowed(self, f):
         s = f["s"]
         props = list(s.get("properties", {}))
@@ -1345,7 +1365,12 @@ class Server:
                     if need_all:
                         eng.send("W")   # the engine resends S/K/E with every candidate
                         continue
-                    if not picks:   # nothing the schema allows among all candidates
+                    if not picks:   # nothing the schema allows among all candidates: forced text, else stop
+                        ft = D.force()
+                        if ft is not None:
+                            D.accept(ft)
+                            eng.send(f"P 1 {ft}")
+                            continue
                         D.finished, D.reason = True, "stop"
                         eng.send("X")
                         continue
@@ -1432,7 +1457,9 @@ class Server:
                     if t is None and not D.finished and len(cands) <= 64:
                         eng.send(f"AALL {a}")   # the engine resends every candidate
                         continue
-                    if t is None:   # finished, or nothing the schema allows among all candidates
+                    if t is None and not D.finished:   # nothing the schema allows among all candidates
+                        t = D.force()
+                    if t is None:   # finished, or nothing the schema allows (and nothing forced)
                         if not D.finished:
                             D.finished, D.reason = True, "stop"
                         eng.send(f"ASTOP {a}")
@@ -1495,6 +1522,7 @@ class Decode:
         self.finished, self.reason = False, None
         self.in_think = rq.in_think
         self.constrained = rq.schema is not None
+        self.forced = 0   # tokens written by force() (schema dead ends)
         self.con = Constraint(rq.schema) if self.constrained and not self.in_think else None
         self.think_buf = ""
         self.npass = 0
@@ -1543,6 +1571,23 @@ class Decode:
         if not self.finished and len(self.gen_ids) >= self.max_new:
             self.finished, self.reason = True, "length"
         return self.finished
+
+    def force(self):
+        """A token for the schema's required next text (JsonState.forced_text), or None. Called only after the full
+        candidate set had nothing the schema allows, where generation used to stop with cut-off JSON."""
+        if self.con is None or self.in_think:
+            return None
+        txt = self.con.js.forced_text()
+        if not txt:
+            return None
+        for t in self.tok.encode_plain(txt)[:1]:
+            c = self.con.try_bytes(self.tok.token_bytes(t))
+            if c is not None:
+                self.con = c
+                self.forced += 1
+                log(f"json: no candidate fits the schema; forced {txt!r} (token {t}) after {self.text[-40:]!r}")
+                return t
+        return None
 
     def choose(self, cands):   # host pick among [(id, logit)] (logit order): schema filter, then greedy or sampled
         rq, tok = self.rq, self.tok

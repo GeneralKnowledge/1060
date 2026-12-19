@@ -179,6 +179,8 @@ def main():
     ap.add_argument("--lr-psqt", type=float, default=1.0)
     ap.add_argument("--scale", type=float, default=400.0)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--val-games", type=float, default=0.05, help="share of games held out")
+    ap.add_argument("--balance-phases", action="store_true", help="equal opening/middlegame/endgame share per batch")
     ap.add_argument("--tiers", help="e.g. 0.9:int8,0.1:ternary (share of activation mass:scheme)")
     ap.add_argument("--usage", help="npy of per-feature activation counts (for --tiers)")
     ap.add_argument("--psqt8", action="store_true", help="also fake-quantise PSQT to int8 (per bucket, 64 rows)")
@@ -193,8 +195,22 @@ def main():
     stm = torch.from_numpy(d["stm"].astype(np.int64)); bucket = torch.from_numpy(d["bucket"].astype(np.int64))
     tgt = torch.from_numpy(blend(d["psqt"].astype(np.float32), d["pos"].astype(np.float32)))
     N = len(tgt)
-    perm = torch.randperm(N)
-    val, tr = perm[:8192], perm[8192:]
+    # Validation = whole held-out games (positions of one game are strongly correlated).
+    game = d["game"] if "game" in d.files else np.arange(N)
+    games = np.unique(game)
+    rng = np.random.default_rng(0)
+    held = set(rng.choice(games, size=max(1, int(len(games) * a.val_games)), replace=False).tolist())
+    is_val = np.isin(game, list(held))
+    val, tr = torch.from_numpy(np.flatnonzero(is_val)), torch.from_numpy(np.flatnonzero(~is_val))
+    phase = d["phase"] if "phase" in d.files else np.zeros(N, np.int8)
+    # Sampling weights: optionally give each phase an equal share of every batch.
+    if a.balance_phases:
+        counts = np.bincount(phase[~is_val], minlength=3).astype(np.float64)
+        wts = torch.from_numpy(1.0 / counts[phase[~is_val]])
+    else:
+        wts = None
+    print(json.dumps({"train": int(len(tr)), "val": int(len(val)), "val_games": len(held),
+                      "phase_counts": np.bincount(phase, minlength=3).tolist()}), flush=True)
     base = sf18.load(a.net)
     tiers = tier_of_row = None
     if a.tiers:
@@ -212,16 +228,25 @@ def main():
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
     sig = lambda x: torch.sigmoid(x / a.scale)
 
+    vph = torch.from_numpy(phase[val.numpy()])
+
     def evaluate():
         with torch.no_grad():
-            p, q = m(W[val], B[val], stm[val], bucket[val])
-            e = blend(p, q) - tgt[val]
-            return float(e.abs().mean())
-    log = [{"step": 0, "val_mae": evaluate()}]
+            es = []
+            for s0 in range(0, len(val), 16384):
+                v = val[s0:s0 + 16384]
+                p, q = m(W[v], B[v], stm[v], bucket[v])
+                es.append((blend(p, q) - tgt[v]).abs())
+            e = torch.cat(es)
+            return {"val_mae": float(e.mean()),
+                    **{f"val_mae_{n}": float(e[vph == i].mean()) for i, n in enumerate(("open", "mid", "end"))
+                       if (vph == i).any()}}
+    log = [{"step": 0, **evaluate()}]
     print(json.dumps(log[-1]), flush=True)
     t0 = time.time()
     for step in range(1, steps + 1):
-        idx = tr[torch.randint(len(tr), (a.batch,))]
+        pick = torch.multinomial(wts, a.batch, replacement=True) if wts is not None else torch.randint(len(tr), (a.batch,))
+        idx = tr[pick]
         p, q = m(W[idx], B[idx], stm[idx], bucket[idx])
         loss = ((sig(blend(p, q)) - sig(tgt[idx])) ** 2).mean()
         opt.zero_grad()
@@ -229,7 +254,7 @@ def main():
         opt.step()
         sched.step()
         if step % 100 == 0 or step == steps:
-            log.append({"step": step, "loss": float(loss.detach()), "val_mae": evaluate(), "sec": round(time.time() - t0)})
+            log.append({"step": step, "loss": float(loss.detach()), **evaluate(), "sec": round(time.time() - t0)})
             print(json.dumps(log[-1]), flush=True)
     torch.save(m.state_dict(), os.path.join(a.out, "student.pt"))
     net, entries = m.export(base)

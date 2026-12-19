@@ -28,6 +28,20 @@ from e1b.smallnet import SmallNet, batch_features  # noqa: E402
 SCHEMES = ["int8", "int6", "int5", "int4", "int3", "ternary", "binary", "zero"]
 GROUPS = [16, 32, 64, 128]
 PSQT = ["keep", "int8", "int6"]
+IMPS = ["activity", "impact", "peak", "blend"]
+
+
+def load_importances(usage: str, sens: str | None) -> dict[str, np.ndarray]:
+    """activity = how often a feature is active; impact = its summed sensitivity-weighted
+    eval change under quantisation (e1b/sensitivity.py); peak = its largest single
+    change (protects rare but decisive features); blend = impact + peak, each normalised."""
+    imps = {"activity": np.load(usage).astype(np.float64)}
+    if sens:
+        z = np.load(sens)
+        imps["impact"] = z["sum"].astype(np.float64)
+        imps["peak"] = z["peak"].astype(np.float64)
+        imps["blend"] = imps["impact"] / imps["impact"].sum() + imps["peak"] / imps["peak"].sum()
+    return imps
 
 
 def cuts_to_tiers(g):
@@ -40,9 +54,9 @@ def cuts_to_tiers(g):
 
 
 class Problem:
-    def __init__(self, net_path, usage, positions):
+    def __init__(self, net_path, usage, positions, sens=None):
         self.base = sf18.load(net_path)
-        self.imp = np.load(usage).astype(np.float64)
+        self.imps = load_importances(usage, sens)
         fens = [l.rstrip("\n").split("\t")[1] for l in open(positions)]
         self.feats = batch_features([chess.Board(f) for f in fens], sf18)
         p, q = SmallNet(self.base.t).forward_int(*self.feats)
@@ -50,7 +64,7 @@ class Problem:
 
     def build(self, g):
         tiers = cuts_to_tiers(g)
-        tier = mixed.assign_tiers(self.imp, tiers)
+        tier = mixed.assign_tiers(self.imps[g.get("imp", "activity")], tiers)
         deq, parts = mixed.quantize_rows(self.base.t["ft.psq"], tier, tiers, group=g["group"])
         net = self.base.copy()
         net.t["ft.psq"] = np.clip(np.round(deq), -32768, 32767).astype(np.int16)
@@ -85,7 +99,10 @@ def random_genome(rng):
     k = rng.choice([1, 2, 3])
     return {"cuts": sorted(round(rng.random(), 3) for _ in range(k)),
             "schemes": [rng.choice(SCHEMES[:-1]) for _ in range(k)] + [rng.choice(SCHEMES)],
-            "group": rng.choice(GROUPS), "psqt": rng.choice(PSQT)}
+            "group": rng.choice(GROUPS), "psqt": rng.choice(PSQT), "imp": rng.choice(IMPS_ACTIVE)}
+
+
+IMPS_ACTIVE = ["activity"]
 
 
 def mutate(g, rng):
@@ -101,8 +118,10 @@ def mutate(g, rng):
             g["cuts"].sort()
         elif op < 0.75:
             g["group"] = rng.choice(GROUPS)
-        elif op < 0.85:
+        elif op < 0.80:
             g["psqt"] = rng.choice(PSQT)
+        elif op < 0.85:
+            g["imp"] = rng.choice(IMPS_ACTIVE)
         elif op < 0.93 and len(g["cuts"]) < 3:            # split a tier
             g["cuts"] = sorted(g["cuts"] + [round(rng.random(), 3)])
             i = rng.randrange(len(g["schemes"]))
@@ -118,7 +137,7 @@ def crossover(a, b, rng):
     pick = lambda k: json.loads(json.dumps(a[k] if rng.random() < 0.5 else b[k]))
     base = a if rng.random() < 0.5 else b
     return {"cuts": list(base["cuts"]), "schemes": list(base["schemes"]),
-            "group": pick("group"), "psqt": pick("psqt")}
+            "group": pick("group"), "psqt": pick("psqt"), "imp": base.get("imp", "activity")}
 
 
 SEEDS = [  # hand-made layouts from rounds 1-2, so the search starts from what we know
@@ -140,11 +159,14 @@ def main():
     ap.add_argument("--generations", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--sens", help="npz from e1b/sensitivity.py (enables impact/peak/blend importance)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     os.makedirs(a.out, exist_ok=True)
-    prob = Problem(a.net, a.usage, a.positions)
+    prob = Problem(a.net, a.usage, a.positions, a.sens)
+    global IMPS_ACTIVE
+    IMPS_ACTIVE = list(prob.imps)
 
     def on_gen(gen, pop, allr):
         front = sorted(evolve.pareto(allr, ["bytes", "mae"]), key=lambda r: r["bytes"])
@@ -156,7 +178,7 @@ def main():
 
     evolve.run(random_genome, mutate, crossover, prob.evaluate, ["bytes", "mae"], pop=a.pop,
                generations=a.generations, seed=a.seed, log_path=os.path.join(a.out, "evals.jsonl"),
-               seeds=SEEDS, on_generation=on_gen)
+               seeds=[{**g, "imp": i} for g in SEEDS for i in prob.imps], on_generation=on_gen)
 
 
 if __name__ == "__main__":

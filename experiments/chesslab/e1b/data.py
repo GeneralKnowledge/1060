@@ -35,31 +35,37 @@ def main():
     ap.add_argument("--epd-n", type=int, default=0)
     ap.add_argument("--exclude")
     ap.add_argument("--seed", type=int, default=2)
+    ap.add_argument("--include-check", action="store_true",
+                    help="keep in-check positions (Stockfish never statically evaluates them)")
     a = ap.parse_args()
     excl = set()
     if a.exclude:
         excl = {key(l.split("\t")[1]) for l in open(a.exclude)}
-    seen, boards = set(), []
+    seen, boards, game_of = set(), [], []
 
-    def add(b):
+    def add(b, gid):
         k = key(b.fen())
-        if k in excl or k in seen or b.is_check():
+        if k in excl or k in seen or (b.is_check() and not a.include_check):
             return
         seen.add(k)
         boards.append(b.copy(stack=False))
+        game_of.append(gid)
 
+    gid = 0
     for p in a.pgn:
         with open(p) as fh:
             while (g := chess.pgn.read_game(fh)) is not None:
                 b = g.board()
                 for mv in g.mainline_moves():
                     b.push(mv)
-                    add(b)
+                    add(b, gid)
+                gid += 1
     n_games = len(boards)
     if a.epd and a.epd_n:
         lines = open(a.epd).readlines()
         for line in random.Random(a.seed).sample(lines, a.epd_n):
-            add(chess.Board(" ".join(line.split()[:4]) + " 0 1"))
+            add(chess.Board(" ".join(line.split()[:4]) + " 0 1"), gid)   # each book line = own "game"
+            gid += 1
     N = len(boards)
     W = np.full((N, 32), -1, np.int16 if sf18.PSQ_DIMS < 32768 else np.int32)
     B = np.full((N, 32), -1, W.dtype)
@@ -78,7 +84,11 @@ def main():
         p, q = m.forward_int(torch.from_numpy(W[sl].astype(np.int64)), torch.from_numpy(B[sl].astype(np.int64)),
                              torch.from_numpy(stm[sl].astype(np.int64)), torch.from_numpy(bucket[sl].astype(np.int64)))
         ps.append(p.numpy()); po.append(q.numpy())
-    np.savez_compressed(a.out, W=W, B=B, stm=stm, bucket=bucket,
+    pieces = np.array([len(b.piece_map()) - 2 for b in boards])
+    phase = np.where(pieces >= 26, 0, np.where(pieces >= 12, 1, 2)).astype(np.int8)   # as e1/positions.py
+    check = np.array([b.is_check() for b in boards], np.bool_)
+    np.savez_compressed(a.out, W=W, B=B, stm=stm, bucket=bucket, game=np.array(game_of, np.int32),
+                        phase=phase, check=check,
                         psqt=np.concatenate(ps).astype(np.int32), pos=np.concatenate(po).astype(np.int32))
     print(f"{N} positions ({n_games} from games), saved {a.out}")
 

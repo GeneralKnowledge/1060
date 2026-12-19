@@ -40,7 +40,7 @@ ENC = {
 class CDP:
     """Chrome DevTools Protocol over --remote-debugging-pipe (messages are JSON, NUL-terminated)."""
 
-    def __init__(self, browser, url, w, h):
+    def __init__(self, browser, url, w, h, stderr=subprocess.DEVNULL):
         r_cmd, w_cmd = os.pipe()           # we write commands -> chrome reads fd 3
         r_out, w_out = os.pipe()           # chrome writes fd 4 -> we read
         # Lift the child's ends above 4 so dup2 onto 3/4 can't clobber them. Popen closes every fd not in
@@ -55,12 +55,13 @@ class CDP:
             os.dup2(hi_cmd, 3)             # dup2 clears close-on-exec on 3 and 4 only
             os.dup2(hi_out, 4)
             os.setsid()
-        extra = ["--no-sandbox"] if os.geteuid() == 0 else []   # Chromium refuses to sandbox as root
+        # our own local page only: Chromium can't sandbox as root, and Ubuntu 24.04 blocks its user-namespace sandbox
+        extra = ["--no-sandbox"]
         self.proc = subprocess.Popen(
             [browser, "--headless=new", "--remote-debugging-pipe", f"--window-size={w},{h}", "--hide-scrollbars",
              "--mute-audio", "--no-first-run", "--disable-background-networking", "--disable-component-update",
              f"--user-data-dir={self.profile}", *extra, url],
-            close_fds=False, preexec_fn=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            close_fds=False, preexec_fn=child, stdout=subprocess.DEVNULL, stderr=stderr)
         os.close(hi_cmd)
         os.close(hi_out)
         self.wf, self.rf = os.fdopen(w_cmd, "wb", buffering=0), os.fdopen(r_out, "rb", buffering=0)
@@ -98,7 +99,7 @@ class CDP:
         self.wf.write(json.dumps(msg).encode() + b"\0")
         if wait:
             if not ev.wait(20):
-                raise TimeoutError(method)
+                raise TimeoutError(f"{method} (browser {'exited ' + str(self.proc.returncode) if self.proc.poll() is not None else 'running'})")
             if "error" in ev.result:
                 raise RuntimeError(f"{method}: {ev.result['error']}")
             return ev.result.get("result", {})
@@ -132,7 +133,8 @@ def main(argv=None):
     for f in os.listdir(a.out):
         if f.endswith((".ts", ".m3u8")):
             os.remove(os.path.join(a.out, f))
-    cdp = CDP(browser, a.url, w, h)
+    blog = open(os.path.join(a.out, "browser.log"), "w")
+    cdp = CDP(browser, a.url, w, h, stderr=blog)
     latest = {"jpg": None, "frames": 0}
     stop = threading.Event()
     ff = None

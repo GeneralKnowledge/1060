@@ -206,6 +206,7 @@ def main():
     results = []
     proc = br = None
     hls_out = {}
+    broken = False
     try:
         for i, ph in enumerate(order):
             sam.phase = f"{ph}#{i}"
@@ -236,10 +237,23 @@ def main():
                                            "--mute-audio", "--no-first-run", "--disable-background-networking",
                                            "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
                                            "--autoplay-policy=no-user-gesture-required",
-                                           *(["--no-sandbox"] if os.geteuid() == 0 else []), url + "/"],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                           "--no-sandbox", url + "/"],   # our own local page only; Ubuntu 24.04
+                                          stdout=subprocess.DEVNULL,                # blocks the userns sandbox
+                                          stderr=open(os.path.join(a.out, f"browser-{i}.log"), "w"),
+                                          start_new_session=True)
                 sam.browser, sam.server = br.pid, proc.pid
             time.sleep(a.settle_s)
+            if br and br.poll() is not None:
+                log = os.path.join(a.out, f"browser-{i}.log" if not ph.startswith("hls") else f"hls-{i}.log")
+                tail = open(log).read().strip().splitlines()[-3:] if os.path.exists(log) else []
+                print(f"RESULT: FAIL (the {'streamer' if ph.startswith('hls') else 'browser'} exited in phase {ph}, "
+                      f"code {br.returncode}): {' | '.join(tail)[:400]}", flush=True)
+                broken = True
+                break
+            if proc and proc.poll() is not None:
+                print(f"RESULT: FAIL (the broadcast server exited in phase {ph}; see server.log)", flush=True)
+                broken = True
+                break
             t_end, n, cycle = time.time() + a.phase_s, 0, 0
             foci = [("lab", "ai"), ("lab", "chess"), ("lab", "dreamforge"), ("lab", "engineering"), ("standby", "auto")]
             next_switch = time.time()
@@ -289,9 +303,11 @@ def main():
         tail = open(log).read().strip().splitlines()[-1:] if os.path.exists(log) else []
         h["log_tail"] = tail[0] if tail else ""
     md = summarise(results, sam.rows, sam.too_hot, phases, hls_out)
+    if broken:
+        md += "\nRESULT: FAIL (see the line above: a studio process died, so the 'on' numbers would be meaningless)\n"
     open(os.path.join(a.out, "SUMMARY.md"), "w").write(md)
     print(md)
-    return 0
+    return 3 if broken else 0
 
 
 def med(xs):

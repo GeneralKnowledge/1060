@@ -2,7 +2,9 @@
 
 Every run has limits (generations, emulator frames, wall-clock minutes, and
 optionally "stop when the best fitness hasn't improved for N generations").
-Between generations the guard reads the CPU package temperature; above
+Before every genome (not only between generations: on the laptop one
+generation is long enough to go from 85 to 96 °C) the guard reads the CPU
+temperature; above
 ``pause_c`` it waits (workers idle) until the CPU is back under
 ``resume_c``, and above ``stop_c``, or after ``max_pause_minutes`` of
 waiting, it stops the run cleanly with a checkpoint. On machines without a
@@ -49,7 +51,7 @@ def read_cpu_temp() -> float | None:
 
 
 class Budget:
-    def __init__(self, budget: dict, thermal: dict, read_temp=read_cpu_temp, sleep=time.sleep):
+    def __init__(self, budget: dict, thermal: dict, read_temp=None, sleep=time.sleep):
         self.max_frames = budget.get("max_frames")
         self.max_minutes = budget.get("max_minutes")
         self.stall_generations = budget.get("stall_generations")
@@ -57,7 +59,7 @@ class Budget:
         self.resume_c = thermal.get("resume_c", (self.pause_c or 0) - 15)
         self.stop_c = thermal.get("stop_c")
         self.max_pause_s = 60 * float(thermal.get("max_pause_minutes", 30))
-        self.read_temp = read_temp
+        self._read_temp = read_temp  # None = the real sensor (looked up at call time)
         self.sleep = sleep
         self.started = time.time()
         self.frames = 0
@@ -67,7 +69,7 @@ class Budget:
         self.max_temp = None
 
     def temperature(self) -> float | None:
-        t = self.read_temp()
+        t = self._read_temp() if self._read_temp is not None else read_cpu_temp()
         if t is not None:
             self.max_temp = t if self.max_temp is None else max(self.max_temp, t)
         return t

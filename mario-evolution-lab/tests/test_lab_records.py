@@ -121,3 +121,19 @@ def test_budget_stop_leaves_a_clean_run(tmp_path, smoke_cfg):
     s = train(smoke_cfg(training={"generations": 5, "budget": {"stall_generations": 1}}), tmp_path, quiet=True)
     assert s["status"].startswith("stopped") and s["budget"]["frames"] > 0
     assert (RunDir(s["run_dir"]).path / "champions" / "best.pkl.gz").is_file()
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_thermal_guard_runs_before_every_genome(tmp_path, smoke_cfg, monkeypatch, workers):
+    import mel.evolution.budget as budget_mod
+
+    calls = []
+
+    def fake_temp():
+        calls.append(1)
+        return 50.0
+
+    monkeypatch.setattr(budget_mod, "read_cpu_temp", fake_temp)
+    s = train(smoke_cfg(training={"generations": 1, "thermal": {"pause_c": 85}}), tmp_path, workers=workers, quiet=True)
+    pop = RunDir(s["run_dir"]).read_jsonl("metrics.jsonl")[0]["population"]
+    assert len(calls) >= pop  # at least one reading per genome

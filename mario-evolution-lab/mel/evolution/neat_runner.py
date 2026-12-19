@@ -16,7 +16,7 @@ import math
 import random
 import time
 import warnings
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 import multiprocessing as mp
 
@@ -94,8 +94,13 @@ class PopulationEvaluator:
         self.generation = 0
         self.details: dict[int, dict] = {}
         self.pool = None
+        self.budget = None  # set by train(); its guard runs before every genome
         if self.workers == 1:
             _init_worker(spec)
+
+    def _cool_down(self):
+        if self.budget is not None:
+            self.budget.before_generation()
 
     def __getstate__(self):
         # neat-python pickles the reporters (and so this object) into every
@@ -120,9 +125,11 @@ class PopulationEvaluator:
 
     def __call__(self, genomes, config):
         t0 = time.perf_counter()
+        paused0 = self.budget.paused_s if self.budget is not None else 0.0
         results: dict[int, dict] = {}
         if self.workers == 1:
             for _key, g in genomes:
+                self._cool_down()
                 results[g.key] = evaluate_genome(g, self.generation)
         else:
             pending = dict(genomes)
@@ -131,17 +138,28 @@ class PopulationEvaluator:
                     break
                 if self.pool is None or attempt > 0:
                     self._new_pool()
-                futures = {k: self.pool.submit(evaluate_genome, g, self.generation) for k, g in pending.items()}
-                for k, f in futures.items():
-                    try:
-                        results[k] = f.result()
-                        pending.pop(k)
-                    except BrokenProcessPool:
-                        continue  # retried once in a fresh pool, then given up
-                    except Exception as exc:  # noqa: BLE001
-                        results[k] = {"key": k, "fitness": float(self.spec["training"]["failure_fitness"]),
-                                      "episodes": [], "errors": [f"worker: {exc!r}"]}
-                        pending.pop(k)
+                # At most `workers` genomes in flight; the temperature guard
+                # runs before each new one, so a hot CPU idles mid-generation.
+                queue = list(pending.items())
+                running: dict = {}
+                broken = False
+                while (queue or running) and not broken:
+                    while queue and len(running) < self.workers:
+                        self._cool_down()
+                        k, g = queue.pop(0)
+                        running[self.pool.submit(evaluate_genome, g, self.generation)] = k
+                    done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                    for f in done:
+                        k = running.pop(f)
+                        try:
+                            results[k] = f.result()
+                            pending.pop(k)
+                        except BrokenProcessPool:
+                            broken = True  # retried once in a fresh pool, then given up
+                        except Exception as exc:  # noqa: BLE001
+                            results[k] = {"key": k, "fitness": float(self.spec["training"]["failure_fitness"]),
+                                          "episodes": [], "errors": [f"worker: {exc!r}"]}
+                            pending.pop(k)
             for k in pending:
                 results[k] = {"key": k, "fitness": float(self.spec["training"]["failure_fitness"]),
                               "episodes": [], "errors": ["worker process crashed twice"]}
@@ -150,7 +168,9 @@ class PopulationEvaluator:
             f = r["fitness"]
             g.fitness = float(self.spec["training"]["failure_fitness"]) if (f is None or math.isnan(f)) else f
         self.details = results
-        self.seconds = time.perf_counter() - t0
+        paused = (self.budget.paused_s if self.budget is not None else 0.0) - paused0
+        self.paused_seconds = paused
+        self.seconds = max(1e-9, time.perf_counter() - t0 - paused)
 
 
 def behaviour_diversity(details: dict) -> float | None:
@@ -186,8 +206,6 @@ class LabReporter(neat.reporting.BaseReporter):
 
     def start_generation(self, generation):
         self.evaluator.generation = generation
-        if self.budget is not None:
-            self.budget.before_generation()
 
     def _write_episodes(self, generation, population, species):
         ev = self.evaluator
@@ -236,6 +254,7 @@ class LabReporter(neat.reporting.BaseReporter):
             "behaviour_diversity": behaviour_diversity(ev.details),
             "stop_reasons": _count(e.get("stop_reason") for d in ev.details.values() for e in d["episodes"]),
             "cpu_temp_c": self.budget.temperature() if self.budget is not None else None,
+            "thermal_pause_seconds": round(getattr(ev, "paused_seconds", 0.0), 1),
         }
         self.run.append("metrics.jsonl", record)
         self._write_episodes(ev.generation, population, species)
@@ -287,6 +306,7 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
         pop = neat.Population(neat_cfg)
     evaluator = PopulationEvaluator(cfg, workers)
     budget = Budget(t["budget"], t["thermal"])
+    evaluator.budget = budget
     reporter = LabReporter(run, evaluator, budget=budget, reproduction=pop.reproduction, quiet=quiet)
     pop.add_reporter(reporter)
     pop.add_reporter(neat.Checkpointer(int(t["checkpoint_every"]), time_interval_seconds=None,

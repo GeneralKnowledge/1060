@@ -26,6 +26,6 @@ training:
 evaluation:
   states: [YoshiIsland2Yellow]
   heldout_states: [YoshiIsland1, YoshiIsland3Yellow, YoshiIsland4Yellow]   # never trained on
-  seeds: [0, 1, 2, 3, 4]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]   # 5 seeds cannot reach p < 0.0625
   noop_max: 30
   fitness: {name: progress_v1}

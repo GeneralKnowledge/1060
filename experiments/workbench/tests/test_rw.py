@@ -113,6 +113,10 @@ class TestCorpus(unittest.TestCase):
         self.assertFalse(p.corpus.check_quote("D2:1", QUOTE_A)[0])
         self.assertFalse(p.corpus.check_quote("D1:1", "57.1")[0])         # too short to prove anything
         self.assertTrue(p.corpus.check_quote("D1:1", "57.1 tok/s")[0])    # a number with its unit is enough
+        # a real quote does not carry a claim about something else: its numbers must be in the source
+        self.assertEqual(p.corpus.numbers_missing("D1:1", "The engine decodes the 9B at 57.1 tok/s"), [])
+        self.assertEqual(p.corpus.numbers_missing("D1:1", "On an RTX 4090 it decodes at 57.1 tok/s"), ["4090"])
+        self.assertEqual(p.corpus.numbers_missing("D1:1", "It decodes at 75.1 tok/s"), ["75.1"])
         r = p.corpus.add_file(d / "engine.md")
         self.assertEqual(r["status"], "unchanged")
         self.assertEqual(sum(x["outcome"] == "unchanged" for x in p.corpus.ingest_log()), 1)

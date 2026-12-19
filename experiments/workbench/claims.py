@@ -72,6 +72,10 @@ def check(corpus, claims):
             (r["evidence"] if ok else r["problems"]).append(("source: " if ok else "quote: ") + d)
             if ok:
                 r["doc"] = corpus.doc_of(r["chunk"])
+                miss = corpus.numbers_missing(r["chunk"], r["text"]) if not r["calc"] else []
+                if miss:   # the quote is real, but the claim states numbers its source does not have
+                    r["evidence"] = [e for e in r["evidence"] if not e.startswith("source")]
+                    r["problems"].append(f"numbers not in the cited source: {', '.join(miss[:4])}")
         if r["calc"]:
             ok, d = calc_matches(r["calc"], r["value"] or None)
             (r["evidence"] if ok else r["problems"]).append(("calculation: " if ok else "calc: ") + d)

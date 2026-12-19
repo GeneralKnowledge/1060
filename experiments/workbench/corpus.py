@@ -344,6 +344,33 @@ class Corpus:
             return False, f"quote is in {c['name']} but not in chunk {c['chunk_id']}"
         return False, f"quote not found in {c['chunk_id']} ({c['name']})"
 
+    MEASURE_RX = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?=\s*(?:tok/s|tokens?/s|ms|s\b|sec|GB|GiB|MB|MiB|%|x\b|W\b|Wh|°C))"
+                            r"|(?<![\w.])(\d+\.\d+)(?![\w.])")
+    INT_RX = re.compile(r"(?<![\w.])(\d{2,})(?![\w.])")
+
+    def numbers_missing(self, chunk_id, claim_text):
+        """Numbers a claim states that its cited evidence does not contain: measurements (decimals, numbers with a
+        unit) must be in the cited passage, other numbers (a device like '4090', a count) in the same document.
+        A real quote next to a claim about something else is the case this catches."""
+        c = self.chunk(chunk_id)
+        if not c:
+            return []
+        _, nxt = self.neighbours(chunk_id)
+        passage = c["text"] + " " + (nxt["text"][:400] if nxt else "")
+        pnums = {float(x) for x in re.findall(r"\d+(?:\.\d+)?", passage.replace(",", ""))}
+        doc = self._con().execute("SELECT text FROM doctext WHERE doc_id=?", (c["doc_id"],)).fetchone()
+        dnums = {x for x in re.findall(r"\d+", (doc["text"] if doc else "") + " " + c["name"])}
+        out = []
+        t = (claim_text or "").replace(",", "")
+        for m in self.MEASURE_RX.finditer(t):
+            v = m.group(1) or m.group(2)
+            if float(v) not in pnums:
+                out.append(v)
+        for m in self.INT_RX.finditer(t):
+            if m.group(1) not in dnums and m.group(1) not in out:
+                out.append(m.group(1))
+        return out
+
     def doc_of(self, chunk_id):
         c = self.chunk(chunk_id)
         return c["name"] if c else None

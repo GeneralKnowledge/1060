@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE.parent / "tooluse"))
 from bench import parse_native  # noqa: E402  (the tool-use study's parser: tool_calls or <tool_call> blocks)
 
 import claims as C  # noqa: E402
-from brain import S, SYSTEM, BonsaiBrain, _short, prompt_sha256  # noqa: E402
+from brain import REVIEW, S, SYSTEM, BonsaiBrain, _short, prompt_sha256  # noqa: E402
 from journal import LimitReached, safe_relpath  # noqa: E402
 from corpus import parse_scope, scope_str  # noqa: E402
 from rtools import TaskTools  # noqa: E402
@@ -191,6 +191,49 @@ class ResearchBrain(BonsaiBrain):
         res = self._research_result(ctx, o, path)
         res["summary"] = (res["summary"] + f" [{steps} step(s), {calls} tool call(s)]").strip()
         return res
+
+    def evaluate(self, ctx, result, read):
+        """The independent review of a research result. It sees what it needs to judge support: each claim with the
+        runtime check's verdict and the text of the passages it cites (document, section, words around the quote), not
+        the raw claims JSON (shown cut, which reviewers read as malformed). Its verdict still decides with the checks."""
+        path = claims_path(ctx["acceptance"])
+        if not path:
+            return super().evaluate(ctx, result, read)
+        try:
+            cl = json.loads(read(path))
+        except Exception:   # noqa: BLE001 - no claims file: the plain review
+            return super().evaluate(ctx, result, read)
+        res, _ = C.check(self.project.corpus, cl, scope=self.scope)
+        cor = self.project.corpus
+        lines = []
+        for r in res[:8]:
+            lines.append(f"Claim {r['i'] + 1} ({r['kind']}): {r['text']}\n  Runtime check: {r['status']}"
+                         + (f" ({'; '.join(r['problems'])[:200]})" if r["problems"] else ""))
+            for ch in (r["chunks_ok"] or ([r["chunk"]] if r["chunk"] else []))[:2]:
+                c = cor.chunk(ch)
+                if not c:
+                    continue
+                q = (r["quote"] or "").strip()
+                k = c["text"].lower().find(q.lower()[:40]) if q else -1
+                lo = max(0, (k if k >= 0 else 0) - 500)
+                lines.append(f"  Passage {ch} from {c['name']}" + (f" ({c['where']})" if c.get("where") else "")
+                             + f", section '{c['heading'][:120]}':\n  \"{c['text'][lo:lo + 1100].strip()}\"")
+        acc = ctx["acceptance"]
+        o, _ = self._call(ctx, "independent reviewer",
+                          f"OVERALL GOAL: {ctx['goal']}\nTASK: {ctx['title']}\nDone when: {acc['criteria']}\n\n"
+                          f"The worker's answer: {result.get('answer') or result['summary']}\n\n" + "\n".join(lines)
+                          + "\n\nYou did not write this. The runtime has already checked that every quote is really in "
+                          "its passage. Judge only two things: (1) does the answer address the task, and (2) does each "
+                          "passage, read with its document name and section heading, support its claim? A passage "
+                          "supports a claim when a careful reader of that document would accept it, even in other "
+                          "words; do not demand that it repeats the task's wording. Do not judge formatting. List "
+                          "concrete problems; passed is true only if there are none that matter.",
+                          REVIEW, conv="#review")
+        o = o or {"passed": False, "problems": ["the review reply was not valid JSON"], "verdict": "no review"}
+        detail = o.get("verdict", "") + ("; problems: " + "; ".join(o["problems"][:4]) if o.get("problems") else "")
+        return {"passed": bool(o.get("passed")), "evaluator": "model reviewer (with cited passages)",
+                "checks": [{"name": acc["criteria"][:200], "passed": bool(o.get("passed")), "detail": detail[:600],
+                            "kind": "review"}]}
 
     def _chat(self, ctx, role, msgs, schema, tools, conv, keep=True):
         """One request in the tool loop, journaled like every other model call (and charged to the task)."""

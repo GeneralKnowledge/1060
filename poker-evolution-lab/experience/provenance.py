@@ -30,7 +30,7 @@ def artifact_hash(spec: str) -> str:
     and in the behaviour probe)."""
     base, _, args = spec.partition(":")
     if base == "neural":
-        with open(args, "rb") as f:
+        with open(args.partition(",samples=")[0], "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()[:16]
     if base == "sharingan":
         import http.client

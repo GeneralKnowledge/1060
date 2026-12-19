@@ -70,10 +70,15 @@ NAMES = [
 ]
 
 
+# Monte Carlo equity samples for the equity feature. Training data and play must use the same value:
+# a checkpoint records the value it was trained on (key "feature_samples") and NeuralAgent plays with it.
+DEFAULT_SAMPLES = 48  # was 100 until 2026-12-19; older data records its own value
+
+
 class FeatureBuilder:
     """Holds its own opponent model (public information only) and an rng separate from any agent's."""
 
-    def __init__(self, seed: int = 0, samples: int = 100):
+    def __init__(self, seed: int = 0, samples: int = DEFAULT_SAMPLES):
         self.model = OpponentModel()
         self.rng = random.Random(seed)
         self.samples = samples

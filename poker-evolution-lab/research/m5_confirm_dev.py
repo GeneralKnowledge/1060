@@ -5,7 +5,7 @@ opps = ["random", "station", "tight", "aggressive", "balanced"]
 out = {}
 for name, path in [("bc", "training/checkpoints/bc.npz"), ("ppo115", "training/checkpoints/ppo_cloud_it115.npz")]:
     for seed in (1201, 1202):
-        a = run_match([f"neural:{path}"] + opps, 2000, seed, workers=4)
+        a = run_match([f"neural:{path},samples=48"] + opps, 2000, seed, workers=4)
         b = run_match(["mathematical"] + opps, 2000, seed, workers=4)
         d = paired_diff(a, b)
         out[f"{name}_s{seed}"] = d

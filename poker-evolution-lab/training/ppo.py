@@ -130,6 +130,7 @@ def main():
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--decks", type=int, default=8, help="decks per actor per iteration (x6 hands)")
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--feature-samples", type=int, default=0, help="only for an --init without the value")
     ap.add_argument("--eval-every", type=int, default=10)
     ap.add_argument("--eval-decks", type=int, default=400)
     a = ap.parse_args()
@@ -146,12 +147,18 @@ def main():
     it, hands_total, history = 0, 0, []
     if state_path.exists():
         st = torch.load(state_path, map_location=device)
-        net.load_state_dict(st["net"])
+        net.load_legacy(st["net"])
         opt.load_state_dict(st["opt"])
         it, hands_total, history = st["it"], st["hands"], st["history"]
         print(f"resumed at iteration {it}, {hands_total} hands")
     else:
-        net.load_state_dict(torch.load(a.init, map_location=device))
+        net.load_legacy(torch.load(a.init, map_location=device))
+        if a.feature_samples:
+            if int(net.feature_samples) not in (0, a.feature_samples):
+                raise SystemExit(f"--init was trained with {int(net.feature_samples)} samples")
+            net.feature_samples.fill_(a.feature_samples)
+        if not int(net.feature_samples):
+            raise SystemExit("--init has no feature_samples; pass --feature-samples")
     log = open(run / "log.jsonl", "a")
     meta = {"device": device, "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
             "workers": a.workers, "decks": a.decks, "torch": torch.__version__}

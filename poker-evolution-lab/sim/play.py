@@ -15,7 +15,7 @@ from poker.agents.neural import legal_mask
 from poker.agents.teacher import bucket, distribution
 from poker.environment.game import play_hand
 from poker.representation import exact
-from poker.representation.features import FeatureBuilder, strata
+from poker.representation.features import DEFAULT_SAMPLES, FeatureBuilder, strata
 from poker.strategy.equity import preflop_percentile_table
 from tournaments.opponents import make
 from tournaments.runner import TableConfig, deck_for
@@ -34,6 +34,7 @@ class Job:
     teacher_k: int = 0  # > 0: also record the agent's action distribution from k samples
     allow_heldout: bool = False
     cfg: TableConfig = field(default_factory=TableConfig)
+    feature_samples: int = DEFAULT_SAMPLES  # equity samples of the recorded features (versioned per job)
 
 
 class _Tap:
@@ -56,13 +57,18 @@ class _Tap:
         self.inner.new_hand(seat, n)
 
     def act(self, obs):
-        x = self.fb.compute(obs)
+        # Agents that compute the model features themselves (neural) expose them as last_x: record those
+        # values, bit-identical, instead of computing them a second time.
+        reuse = hasattr(self.inner, "last_x")
+        x = None if reuse else self.fb.compute(obs)
         seed, deck, rot, n = self.ctx
         probs = None
         if self.teacher_k:
             probs = distribution(self.inner, obs, self.teacher_k, ((seed * 1_000_003 + deck) * 8 + rot) * 4096 + n)
         object.__setattr__(self, "ctx", (seed, deck, rot, n + 1))
         a = self.inner.act(obs)
+        if reuse:
+            x = self.inner.last_x.copy()
         b, frac = bucket(obs, a)
         st = strata(obs)
         self.pending.append({"exact": exact.encode(obs), "X": x, "mask": legal_mask(obs), "action": b,
@@ -73,7 +79,8 @@ class _Tap:
         return a
 
     def end_hand(self, result):
-        self.fb.end_hand(result)
+        if not hasattr(self.inner, "last_x"):
+            self.fb.end_hand(result)
         self.inner.end_hand(result)
 
 
@@ -92,7 +99,8 @@ def run(job: Job) -> dict:
               for i, name in enumerate(job.lineup)]
     taps = {}
     for i in job.record:
-        taps[i] = _Tap(agents[i], FeatureBuilder(job.seed * 7919 + i * 104729 + job.start + 17), job.teacher_k)
+        taps[i] = _Tap(agents[i], FeatureBuilder(job.seed * 7919 + i * 104729 + job.start + 17, job.feature_samples),
+                        job.teacher_k)
     seated_agents = [taps.get(i, a) for i, a in enumerate(agents)]
     names = [f"P{i + 1}" for i in range(n)]
     rng = random.Random(job.seed ^ 0x5EED ^ job.start)

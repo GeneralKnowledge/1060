@@ -47,17 +47,36 @@ def forward(w: dict, x: np.ndarray):
     return h @ w["Wp"] + w["bp"], (h @ w["Wv"] + w["bv"]).reshape(-1)
 
 
+def feature_samples(weights: dict | None, override: int | None = None) -> int:
+    """Equity samples to play with: the value the checkpoint was trained on.
+
+    Checkpoints written before the value was stored carry no "feature_samples" key; they need an
+    explicit value (neural:<path>,samples=N) so a train/play mismatch is never silent. An explicit
+    value that differs from the checkpoint's own is refused.
+    """
+    stored = None if weights is None or "feature_samples" not in weights else int(weights["feature_samples"])
+    if override is None:
+        if stored is None:
+            raise ValueError("checkpoint has no feature_samples; pass it explicitly (neural:<path>,samples=N)")
+        return stored
+    if stored is not None and int(override) != stored:
+        raise ValueError(f"checkpoint was trained with {stored} equity samples, not {override}")
+    return int(override)
+
+
 class NeuralAgent(Agent):
     name = "neural"
 
     def __init__(self, seed: int = 0, weights: dict | None = None, greedy: bool = False, record: bool = False,
-                 equity_samples: int = 48):
+                 equity_samples: int | None = None):
         super().__init__(seed)
         self.w = weights
+        equity_samples = feature_samples(weights, equity_samples)
         self.greedy = greedy
         self.record = record
         self.fb = FeatureBuilder(seed + 101, samples=equity_samples)
         self.hand: list = []
+        self.last_x = None
         self.buffer: list = []  # (features, mask, action, logp, value, reward_bb)
 
     def new_hand(self, seat, n):
@@ -67,6 +86,7 @@ class NeuralAgent(Agent):
     def act(self, obs):
         self.fb.rng = self.rng  # one rng stream per agent: reproducible per block
         x = self.fb.compute(obs)
+        self.last_x = x  # a recorder reuses exactly what the policy saw (no second computation)
         mask = legal_mask(obs)
         logits, v = forward(self.w, x[None])
         logits = np.where(mask, logits[0], -1e9)

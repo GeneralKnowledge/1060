@@ -87,6 +87,11 @@ class SharinganAgent(Agent):
         super().new_hand(seat, n)
         self.hand_no += 1
 
+    def __getstate__(self):  # copies (counterfactual replays) open their own connection
+        d = dict(self.__dict__)
+        d["conn"] = None
+        return d
+
     def query(self, obs) -> dict:
         body = json.dumps(to_request(obs, f"h{self.hand_no}", self.rng.getrandbits(31), self.search))
         for attempt in range(2):

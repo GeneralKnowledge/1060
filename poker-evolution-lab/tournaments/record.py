@@ -18,7 +18,7 @@ import numpy as np
 from poker.agents.base import Agent
 from poker.environment.game import play_hand
 from poker.representation import exact
-from poker.representation.features import NAMES, FeatureBuilder, strata
+from poker.representation.features import DEFAULT_SAMPLES, NAMES, FeatureBuilder, strata
 from tournaments.opponents import make
 from tournaments.runner import deck_for
 from tournaments.seating import rotations
@@ -32,10 +32,10 @@ STYLE_IDS: list[str] = []
 
 
 class Recorder(Agent):
-    def __init__(self, inner, seed, lineup_names):
+    def __init__(self, inner, seed, lineup_names, samples=DEFAULT_SAMPLES):
         super().__init__(seed)
         self.inner = inner
-        self.fb = FeatureBuilder(seed + 17)
+        self.fb = FeatureBuilder(seed + 17, samples=samples)
         self.names = lineup_names  # seat -> lineup name, set per hand by the runner
         self.rows = []
 
@@ -65,10 +65,10 @@ class Recorder(Agent):
 
 
 def _work(args):
-    table, seed, opps, start, stop = args
+    table, seed, opps, start, stop, samples = args
     lineup = ["mathematical"] + opps
     agents = [make(n, seed * 7919 + i * 104729 + start) for i, n in enumerate(lineup)]
-    rec = Recorder(agents[0], seed + start, [])
+    rec = Recorder(agents[0], seed + start, [], samples)
     agents[0] = rec
     names = [f"P{i + 1}" for i in range(6)]
     for k in range(start, stop):
@@ -88,8 +88,9 @@ def main():
     ap.add_argument("--chunk", type=int, default=250)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--out", default="results/c0_decisions.npz")
+    ap.add_argument("--samples", type=int, default=DEFAULT_SAMPLES, help="equity samples for the features")
     a = ap.parse_args()
-    jobs = [(t, seed, opps, s, min(a.decks, s + a.chunk)) for t, (seed, opps) in TABLES.items()
+    jobs = [(t, seed, opps, s, min(a.decks, s + a.chunk), a.samples) for t, (seed, opps) in TABLES.items()
             for s in range(0, a.decks, a.chunk)]
     rows = []
     with mp.get_context("fork").Pool(a.workers) as pool:
@@ -99,7 +100,7 @@ def main():
     bufs = [r[2] for r in rows]
     lens = np.array([len(b) for b in bufs], dtype=np.int32)
     np.savez_compressed(
-        a.out, X=X, names=np.array(NAMES), action=np.array([r[4] for r in rows], dtype=np.int8),
+        a.out, X=X, names=np.array(NAMES), feature_samples=np.int64(a.samples), action=np.array([r[4] for r in rows], dtype=np.int8),
         raise_frac=np.array([r[5] for r in rows], dtype=np.float32),
         table=np.array([r[0] for r in rows]), session=np.array([r[1] for r in rows], dtype=np.int32),
         street=np.array([r[6]["street"] for r in rows], dtype=np.int8),

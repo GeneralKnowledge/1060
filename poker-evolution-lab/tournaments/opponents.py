@@ -5,7 +5,8 @@
   mathematical:value_hu=0.55,cbet=0.4            E1-A with parameter overrides (tuning only)
   style:<name>                                   a starting style of the M2 genome (poker/agents/genome.py)
   genome:looseness=1.2,aggression=0.5,...        any genome (missing genes default to 'mathematical')
-  neural:<path.npz>                              a trained neural policy (greedy), e.g. a checkpoint
+  neural:<path.npz>[,samples=N]                  a trained neural policy (greedy), e.g. a checkpoint;
+                                                 N only for old checkpoints that don't record it
   heldout:<name>                                 a held-out benchmark opponent; only allowed when the
                                                  caller passes allow_heldout=True (benchmark runs)
 """
@@ -35,11 +36,22 @@ def make(name: str, seed: int, allow_heldout: bool = False):
         return HELDOUT[args](seed)
     if base == "neural":
         from poker.agents.neural import NeuralAgent, load
-        return NeuralAgent(seed, load(args), greedy=True)
+        path, _, opt = args.partition(",samples=")
+        return NeuralAgent(seed, load(path), greedy=True, equity_samples=int(opt) if opt else None)
     if base == "sharingan":  # "sharingan:<local port>[,search]" -> frozen external blueprint (local server)
         from poker.agents.sharingan import SharinganAgent
         port, _, opt = args.partition(",")
         return SharinganAgent(seed, f"http://127.0.0.1:{port}", search=(opt == "search"))
+    if base == "fallback":  # "fallback:<port>,<e1a|thresh|router>,<param or router.json>"
+        from poker.agents.fallback import FallbackAgent
+        port, mode, param = args.split(",")
+        if mode == "router":
+            import json as _j
+            import numpy as _np
+            r = _j.load(open(param))
+            return FallbackAgent(seed, int(port), mode, router={"w": _np.asarray(r["w"], dtype=_np.float32),
+                                                               "b": float(r["b"])})
+        return FallbackAgent(seed, int(port), mode, float(param))
     if base == "hybrid":  # "hybrid:<port>,<fixed|conf>,<lam_max>"
         from poker.agents.hybrid import HybridAgent
         port, mode, lam = args.split(",")

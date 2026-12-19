@@ -42,6 +42,8 @@ def train(path, out, epochs=30, device="cpu", seed=0):
     uniq = sorted(set(sess))
     te = np.isin(sess, [uniq[i] for i in range(0, len(uniq), 4)])
     net = PolicyNet().to(device)
+    # c0_decisions.npz files written before the key existed were recorded at 100 samples
+    net.feature_samples.fill_(int(d["feature_samples"]) if "feature_samples" in d.files else 100)
     net.mu.copy_(torch.tensor(X[~te].mean(0)))
     net.sd.copy_(torch.tensor(X[~te].std(0) + 1e-6))
     Xt, Mt, yt = (torch.tensor(v, device=device) for v in (X, M, y))

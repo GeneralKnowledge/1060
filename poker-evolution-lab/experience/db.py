@@ -79,7 +79,7 @@ class ExperienceDB:
             raise GuardError("held-out agents' decisions are never recorded")
         keys = {i: self.register_agent(job.lineup[i]) for i in job.record}
         rec = json.dumps({"record": job.record, "agent_keys": {str(i): k for i, k in keys.items()}, "teacher_k": job.teacher_k, "cfg": asdict(job.cfg),
-                          "allow_heldout": job.allow_heldout})
+                          "allow_heldout": job.allow_heldout, "feature_samples": job.feature_samples})
         cur = self.con.execute(
             "INSERT OR IGNORE INTO jobs (run_id, lineup_json, record_json, seed, deck_start, deck_stop) "
             "VALUES (?,?,?,?,?,?)", (run_id, json.dumps(job.lineup), rec, job.seed, job.start, job.stop))
@@ -97,8 +97,9 @@ class ExperienceDB:
             "SELECT lineup_json, record_json, seed, deck_start, deck_stop FROM jobs WHERE job_id=?",
             (job_id,)).fetchone()
         r = json.loads(rec)
+        # jobs stored before the field existed were recorded at 100 equity samples
         return Job(json.loads(lineup), seed, a, b, r["record"], r["teacher_k"], r["allow_heldout"],
-                   TableConfig(**r["cfg"]))
+                   TableConfig(**r["cfg"]), r.get("feature_samples", 100))
 
     def job_agent_keys(self, job_id: int) -> dict:
         r = json.loads(self.con.execute("SELECT record_json FROM jobs WHERE job_id=?", (job_id,)).fetchone()[0])
@@ -147,13 +148,16 @@ class ExperienceDB:
             raise GuardError(f"purposes {purposes}: only 'train' data is loadable for training")
         keys = {self.register_agent(s) if self._known(s) else None for s in [teacher] + list(allow_mix or [])}
         keys.discard(None)
-        q = ("SELECT s.path, s.sha256, s.agent_key, a.provenance, r.purpose, s.job_id FROM shards s "
+        q = ("SELECT s.path, s.sha256, s.agent_key, a.provenance, r.purpose, s.job_id, j.record_json FROM shards s "
              "JOIN jobs j ON j.job_id=s.job_id JOIN runs r ON r.run_id=j.run_id "
              "JOIN agents a ON a.agent_key=s.agent_key WHERE s.target_kind=? ORDER BY s.shard_id")
         rows = [r for r in self.con.execute(q, (target_kind,)) if r[2] in keys and r[4] in purposes]
         provs = sorted({(r[2], r[3]) for r in rows})
         if len({p[1] for p in provs}) > 1 and not allow_mix:
             raise GuardError(f"mixed provenance {provs}")
+        fs = sorted({json.loads(r[6]).get("feature_samples", 100) for r in rows})
+        if len(fs) > 1:
+            raise GuardError(f"features recorded with different equity sample counts {fs}; load them separately")
         parts = [shards.read(os.path.join(self.dir, r[0]), r[1]) for r in rows]
         if not parts:
             return {}
@@ -162,6 +166,7 @@ class ExperienceDB:
         out["row_source"] = np.concatenate([np.full(len(p["action"]), r[2]) for p, r in zip(parts, rows)])
         out["row_job"] = np.concatenate([np.full(len(p["action"]), r[5]) for p, r in zip(parts, rows)])
         out["provenance"] = provs
+        out["feature_samples"] = fs[0]
         if evaluation_only:
             out["not_for_training"] = True
         return out

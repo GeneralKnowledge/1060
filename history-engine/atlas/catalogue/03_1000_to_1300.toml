@@ -1,0 +1,853 @@
+# World Events Atlas: validation period 1000 - 1300.
+# Curated from general historical knowledge (status "inferred", source "curator").
+
+[[event]]
+id = "basil_ii_bulgaria"
+name = "Basil II conquers Bulgaria"
+family = "campaign"
+sub = "conquest"
+start = "1014-07-29"
+end = "1018"
+region = ["balkans_anatolia"]
+place = "Kleidion, Ohrid"
+enwiki = "Battle_of_Kleidion"
+tier = 2
+sides = [["p:byzantine_empire", "c:basil_ii"], ["p:first_bulgarian_empire", "c:samuel_of_bulgaria"]]
+winner = 0
+outcome = "Bulgarian army destroyed at Kleidion (1014); Bulgaria annexed (1018)."
+consequences = ["Byzantine power at its medieval peak"]
+
+[[event]]
+id = "cnut_north_sea_empire"
+name = "Cnut's North Sea Empire"
+family = "state_formation"
+sub = "personal_union"
+start = "1016"
+end = "1035"
+region = ["british_isles", "europe_north"]
+place = "England, Denmark, Norway"
+enwiki = "North_Sea_Empire"
+tier = 2
+sides = [["c:cnut", "p:kingdom_of_denmark"], ["p:kingdom_of_england", "c:edmund_ironside"]]
+winner = 0
+causes = ["athelstan_brunanburh:enabling", "great_heathen_army:contributing"]
+outcome = "Cnut king of England (1016), Denmark (1018) and Norway (1028)."
+consequences = ["Union ends at Cnut's death (1035)", "Godwin family's rise in England"]
+
+[[event]]
+id = "chola_srivijaya_raid"
+name = "Chola naval expedition against Srivijaya"
+family = "campaign"
+sub = "naval_expedition"
+start = "1025"
+region = ["south_asia", "southeast_asia"]
+place = "Kadaram (Kedah), Palembang"
+enwiki = "Chola_invasion_of_Srivijaya"
+tier = 2
+sides = [["p:chola_dynasty", "c:rajendra_i"], ["p:srivijaya"]]
+winner = 0
+causes = ["srivijaya_maritime:necessary"]
+outcome = "Chola fleet raids Srivijayan ports."
+consequences = ["Srivijaya weakened; Indian Ocean trade competition"]
+
+[[event]]
+id = "seljuk_rise_dandanaqan"
+name = "Seljuk Turks take Iran and Baghdad"
+family = "migration"
+sub = "steppe_conquest"
+start = "1040-05-23"
+end = "1055"
+region = ["iran", "middle_east", "central_asia_steppe"]
+place = "Dandanaqan, Baghdad"
+enwiki = "Battle_of_Dandanaqan"
+tier = 1
+sides = [["p:seljuk_empire", "c:tughril_beg", "g:oghuz_turks"], ["p:ghaznavid_empire", "c:masud_i_of_ghazni"]]
+winner = 0
+causes = ["gokturk_khaganate:enabling"]
+outcome = "Ghaznavids defeated (1040); Tughril enters Baghdad as sultan (1055)."
+consequences = ["Turkic military rule under the Abbasid caliph", "Turkic migration toward Anatolia"]
+
+[[event]]
+id = "east_west_schism"
+name = "East-West Schism"
+family = "religious"
+sub = "schism"
+start = "1054-07-16"
+region = ["mediterranean", "balkans_anatolia"]
+place = "Constantinople, Rome"
+enwiki = "East–West_Schism"
+tier = 1
+actors = ["c:michael_i_cerularius", "c:humbert_of_silva_candida", "c:pope_leo_ix", "r:catholic_church", "r:eastern_orthodox_church"]
+causes = ["charlemagne_coronation:contributing", "constantine_conversion:enabling"]
+factors = ["Papal claims of supremacy", "Filioque dispute", "Rivalry in southern Italy"]
+outcome = "Legates and patriarch exchange excommunications."
+consequences = ["Separate Catholic and Orthodox churches", "Hardened by 1204"]
+debated = ["Whether 1054 itself was decisive or one step in a long estrangement"]
+
+[[event]]
+id = "manzikert"
+name = "Battle of Manzikert"
+family = "battle"
+sub = "field_battle"
+start = "1071-08-26"
+region = ["balkans_anatolia"]
+place = "Manzikert (Malazgirt)"
+enwiki = "Battle_of_Manzikert"
+tier = 1
+sides = [["p:seljuk_empire", "c:alp_arslan"], ["p:byzantine_empire", "c:romanos_iv_diogenes", "c:andronikos_doukas"]]
+winner = 0
+causes = ["seljuk_rise_dandanaqan:necessary"]
+outcome = "Emperor Romanos IV captured; Byzantine army breaks after Doukas withdraws."
+consequences = ["Byzantine civil war lets Turkmen settle Anatolia", "Sultanate of Rum", "Byzantine appeal to the West (1095)"]
+debated = ["Whether the defeat itself or the civil war after it lost Anatolia"]
+
+[[event]]
+id = "norman_conquest_of_southern_italy"
+name = "Norman conquest of southern Italy and Sicily"
+family = "campaign"
+sub = "conquest"
+start = "1030"
+end = "1091"
+region = ["mediterranean"]
+place = "Apulia, Calabria, Sicily"
+enwiki = "Norman_conquest_of_southern_Italy"
+tier = 2
+sides = [["d:hauteville", "c:robert_guiscard", "c:roger_i_of_sicily"], ["p:byzantine_empire", "p:emirate_of_sicily", "g:lombards"]]
+winner = 0
+causes = ["normandy_founded:enabling"]
+outcome = "Bari falls (1071); Sicily conquered by 1091."
+consequences = ["Kingdom of Sicily (1130)", "Normans as papal vassals"]
+
+[[event]]
+id = "hastings"
+name = "Battle of Hastings"
+family = "battle"
+sub = "field_battle"
+start = "1066-10-14"
+region = ["british_isles"]
+place = "Battle, East Sussex"
+enwiki = "Battle_of_Hastings"
+tier = 1
+sides = [["p:duchy_of_normandy", "c:william_the_conqueror"], ["p:kingdom_of_england", "c:harold_godwinson"]]
+winner = 0
+causes = ["succession_crisis_1066:necessary", "stamford_bridge:contributing", "normandy_founded:enabling"]
+resources = ["Norman knights", "archers", "Channel fleet", "Anglo-Saxon housecarls and shield wall"]
+outcome = "Harold killed; English army defeated."
+consequences = ["William crowned at Westminster (25 Dec 1066)"]
+
+[[event]]
+id = "succession_crisis_1066"
+name = "English succession crisis of 1066"
+family = "succession"
+sub = "succession_crisis"
+start = "1066-01-05"
+region = ["british_isles", "europe_west", "europe_north"]
+place = "Westminster"
+enwiki = "Edward_the_Confessor"
+tier = 1
+actors = ["c:edward_the_confessor", "c:harold_godwinson", "c:william_the_conqueror", "c:harald_hardrada", "c:edgar_atheling", "p:kingdom_of_england"]
+causes = ["cnut_north_sea_empire:contributing", "normandy_founded:enabling"]
+factors = ["Edward dies childless", "Competing claims: designation, kinship, earlier treaties"]
+outcome = "Harold Godwinson crowned; William and Harald Hardrada prepare invasions."
+debated = ["Whether Edward promised the throne to William; Harold's oath"]
+
+[[event]]
+id = "stamford_bridge"
+name = "Battle of Stamford Bridge"
+family = "battle"
+sub = "field_battle"
+start = "1066-09-25"
+region = ["british_isles"]
+place = "Stamford Bridge, Yorkshire"
+enwiki = "Battle_of_Stamford_Bridge"
+tier = 2
+sides = [["p:kingdom_of_england", "c:harold_godwinson"], ["p:kingdom_of_norway", "c:harald_hardrada", "c:tostig_godwinson"]]
+winner = 0
+causes = ["succession_crisis_1066:necessary"]
+outcome = "Hardrada and Tostig killed."
+consequences = ["Harold's army forced south to meet William within three weeks", "Often called the end of the Viking Age"]
+
+[[event]]
+id = "norman_consolidation"
+name = "Norman consolidation of England (Harrying of the North, Domesday)"
+family = "state_formation"
+sub = "conquest_settlement"
+start = "1067"
+end = "1086"
+region = ["british_isles"]
+place = "England"
+enwiki = "Harrying_of_the_North"
+tier = 1
+actors = ["c:william_the_conqueror", "p:kingdom_of_england", "g:anglo_norman_aristocracy"]
+causes = ["hastings:necessary"]
+resources = ["motte-and-bailey castles", "land redistribution to Norman tenants-in-chief"]
+outcome = "Revolts crushed (1069-70); English elite replaced; Domesday survey (1086)."
+consequences = ["Feudal landholding; Anglo-Norman French elite", "Kings of England as French vassals for Normandy"]
+
+[[event]]
+id = "investiture_controversy"
+name = "Investiture Controversy"
+family = "religious"
+sub = "church_state_conflict"
+start = "1076"
+end = "1122-09-23"
+region = ["europe_central", "mediterranean"]
+place = "Canossa, Worms"
+enwiki = "Investiture_Controversy"
+tier = 1
+sides = [["i:papacy", "c:pope_gregory_vii"], ["p:holy_roman_empire", "c:henry_iv_holy_roman_emperor"]]
+causes = ["lechfeld_otto:enabling", "east_west_schism:contributing"]
+outcome = "Henry IV's penance at Canossa (1077); Concordat of Worms (1122) compromise."
+consequences = ["Papal monarchy", "Weakened imperial authority in Germany and Italy"]
+
+[[event]]
+id = "almoravid_expansion"
+name = "Almoravid empire and the Battle of Sagrajas"
+family = "state_formation"
+sub = "religious_movement_conquest"
+start = "1040"
+end = "1147"
+region = ["africa_north", "africa_west", "europe_west"]
+place = "Marrakesh, Sagrajas"
+enwiki = "Almoravid_dynasty"
+tier = 2
+actors = ["p:almoravid_dynasty", "c:yusuf_ibn_tashfin", "g:sanhaja_berbers"]
+causes = ["ghana_empire_gold:enabling", "caliphate_of_cordoba:contributing"]
+outcome = "Marrakesh founded (c. 1070); Castile defeated at Sagrajas (1086); taifas annexed."
+consequences = ["Reconquista slowed", "Almohads replace them (1147)"]
+
+[[event]]
+id = "fall_of_toledo"
+name = "Castile takes Toledo"
+family = "battle"
+sub = "capture_of_city"
+start = "1085-05-25"
+region = ["europe_west"]
+place = "Toledo"
+enwiki = "Siege_of_Toledo_(1085)"
+tier = 2
+sides = [["p:kingdom_of_castile", "c:alfonso_vi"], ["p:taifa_of_toledo"]]
+winner = 0
+causes = ["caliphate_of_cordoba:enabling"]
+factors = ["Collapse of the Córdoba caliphate into taifas (1031)"]
+outcome = "Former Visigothic capital taken."
+alternatives = [{field = "start", value = "1081", source = "wikidata:Q18008716", status = "inferred", note = "Siege or blockade start; the city surrendered in 1085"}]
+consequences = ["Toledo translation school brings Arabic learning to Latin Europe", "Almoravid intervention (1086)"]
+
+[[event]]
+id = "first_crusade"
+name = "First Crusade"
+family = "campaign"
+sub = "crusade"
+start = "1096"
+end = "1099"
+region = ["balkans_anatolia", "middle_east"]
+place = "Nicaea, Antioch, Jerusalem"
+enwiki = "First_Crusade"
+tier = 1
+sides = [["i:papacy", "c:pope_urban_ii", "c:godfrey_of_bouillon", "c:bohemond_of_taranto", "c:raymond_iv_of_toulouse", "p:byzantine_empire"], ["p:sultanate_of_rum", "p:fatimid_caliphate", "g:seljuk_emirs"]]
+winner = 0
+causes = ["manzikert:triggering", "investiture_controversy:contributing", "east_west_schism:contributing"]
+factors = ["Alexios I's appeal for mercenaries", "Council of Clermont (1095)", "Seljuk fragmentation after Malik-Shah (1092)"]
+resources = ["armoured knights", "Genoese and Pisan fleets", "Byzantine supplies"]
+outcome = "Nicaea (1097), Antioch (1098) and Jerusalem (1099) taken."
+consequences = ["Crusader states", "Military orders", "Massacres including of Rhineland Jews (1096)"]
+
+[[event]]
+id = "siege_of_jerusalem_1099"
+name = "Siege of Jerusalem (1099)"
+family = "battle"
+sub = "siege"
+start = "1099-06-07"
+end = "1099-07-15"
+region = ["middle_east"]
+place = "Jerusalem"
+enwiki = "Siege_of_Jerusalem_(1099)"
+tier = 2
+sides = [["c:godfrey_of_bouillon", "c:raymond_iv_of_toulouse", "c:tancred"], ["p:fatimid_caliphate", "c:iftikhar_al_dawla"]]
+winner = 0
+causes = ["first_crusade:necessary"]
+outcome = "City stormed; inhabitants massacred."
+consequences = ["Kingdom of Jerusalem"]
+
+[[event]]
+id = "military_orders_founded"
+name = "Founding of the Templars and Hospitallers"
+family = "religious"
+sub = "institution_founding"
+start = "1113"
+end = "1129"
+region = ["middle_east", "europe_west"]
+place = "Jerusalem, Troyes"
+enwiki = "Knights_Templar"
+tier = 2
+actors = ["i:knights_templar", "i:knights_hospitaller", "c:hugues_de_payens", "c:bernard_of_clairvaux"]
+causes = ["siege_of_jerusalem_1099:necessary"]
+resources = ["donated estates across Europe", "banking and credit networks"]
+outcome = "Hospitallers recognised (1113); Templars endorsed at Troyes (1129)."
+consequences = ["Standing professional garrisons for the crusader states", "International finance (Templar credit)"]
+
+[[event]]
+id = "anarchy_england"
+name = "The Anarchy"
+family = "succession"
+sub = "succession_war"
+start = "1135"
+end = "1153"
+region = ["british_isles", "europe_west"]
+place = "England, Normandy"
+enwiki = "The_Anarchy"
+tier = 2
+sides = [["c:empress_matilda", "c:henry_ii_of_england", "c:robert_of_gloucester"], ["c:stephen_of_england"]]
+causes = ["norman_consolidation:necessary"]
+factors = ["White Ship disaster (1120) kills Henry I's only legitimate son"]
+outcome = "Treaty of Wallingford (1153): Stephen keeps the crown, Henry of Anjou is heir."
+consequences = ["Angevin Empire under Henry II (1154)"]
+
+[[event]]
+id = "angevin_empire"
+name = "Henry II's Angevin Empire"
+family = "state_formation"
+sub = "composite_monarchy"
+start = "1154-12-19"
+end = "1189"
+region = ["british_isles", "europe_west"]
+place = "England, Normandy, Anjou, Aquitaine"
+enwiki = "Angevin_Empire"
+tier = 1
+actors = ["c:henry_ii_of_england", "c:eleanor_of_aquitaine", "d:plantagenet", "p:kingdom_of_england", "p:kingdom_of_france"]
+causes = ["anarchy_england:necessary"]
+factors = ["Marriage to Eleanor of Aquitaine (1152)"]
+outcome = "Plantagenets hold England and half of France as French vassals."
+consequences = ["Common law, royal courts and juries", "Capetian-Plantagenet rivalry; Anglo-Norman invasion of Ireland (1169-71)"]
+
+[[event]]
+id = "song_commercial_revolution"
+name = "Song commercial revolution, paper money and printing"
+family = "economic"
+sub = "commercialisation"
+start = "1024"
+end = "1200"
+region = ["china"]
+place = "Kaifeng, Hangzhou, Sichuan"
+enwiki = "Economy_of_the_Song_dynasty"
+tier = 1
+actors = ["p:song_dynasty", "c:bi_sheng", "c:wang_anshi"]
+causes = ["song_founding:necessary", "han_paper_cai_lun:enabling"]
+resources = ["Champa rice", "jiaozi paper money (1024)", "movable type (Bi Sheng, 1040s)", "coal and iron", "compass at sea"]
+outcome = "World's most commercialised economy; state paper currency; urban growth."
+consequences = ["Wang Anshi's New Policies (1069-1085)", "Maritime trade from Quanzhou and Guangzhou"]
+
+[[event]]
+id = "jingkang_incident"
+name = "Jingkang incident: Jurchen Jin takes Kaifeng"
+family = "campaign"
+sub = "invasion"
+start = "1127-01-09"
+region = ["china"]
+place = "Kaifeng"
+enwiki = "Jingkang_incident"
+tier = 1
+sides = [["p:jin_dynasty", "g:jurchens"], ["p:song_dynasty", "c:emperor_huizong_of_song", "c:emperor_qinzong_of_song"]]
+winner = 0
+factors = ["Song alliance with the Jurchen against the Liao (1120) backfires"]
+outcome = "Two Song emperors captured; north China lost."
+alternatives = [{field = "start", value = "1125", source = "wikidata:Q1326831", status = "inferred", note = "Dates the incident from the Jin invasion (1125) rather than the fall of Kaifeng (1127)"}]
+consequences = ["Southern Song capital at Hangzhou", "North and south China divided until the Mongols"]
+
+[[event]]
+id = "angkor_wat"
+name = "Angkor Wat and the Khmer hydraulic city"
+family = "economic"
+sub = "monumental_infrastructure"
+start = "1113"
+end = "1150"
+circa = true
+region = ["southeast_asia"]
+place = "Angkor"
+enwiki = "Angkor_Wat"
+tier = 2
+actors = ["c:suryavarman_ii", "p:khmer_empire"]
+causes = ["khmer_empire_founded:necessary"]
+resources = ["West Baray reservoir", "corvée labour", "rice surplus"]
+outcome = "Largest religious monument built at the heart of a low-density urban network."
+consequences = ["Jayavarman VII's Angkor Thom (after the Cham sack of 1177)"]
+
+[[event]]
+id = "gempei_war"
+name = "Genpei War and the Kamakura shogunate"
+family = "succession"
+sub = "clan_war"
+start = "1180"
+end = "1192"
+region = ["japan_korea"]
+place = "Dan-no-ura, Kamakura"
+enwiki = "Genpei_War"
+tier = 1
+sides = [["d:minamoto", "c:minamoto_no_yoritomo", "c:minamoto_no_yoshitsune"], ["d:taira", "c:taira_no_kiyomori"]]
+winner = 0
+outcome = "Taira destroyed at Dan-no-ura (1185); Yoritomo appointed shogun (1192)."
+consequences = ["Warrior government (bakufu) alongside the imperial court for nearly 700 years"]
+
+[[event]]
+id = "hattin"
+name = "Battle of Hattin and Saladin's capture of Jerusalem"
+family = "battle"
+sub = "field_battle"
+start = "1187-07-04"
+region = ["middle_east"]
+place = "Horns of Hattin, Galilee"
+enwiki = "Battle_of_Hattin"
+tier = 1
+sides = [["p:ayyubid_sultanate", "c:saladin"], ["p:kingdom_of_jerusalem", "c:guy_of_lusignan", "c:raynald_of_chatillon", "i:knights_templar"]]
+winner = 0
+causes = ["first_crusade:enabling"]
+factors = ["Saladin unites Egypt and Syria (1174-1186)", "Raynald's attacks on caravans", "Water shortage on the march"]
+outcome = "Crusader field army destroyed; Jerusalem surrenders (2 October 1187)."
+consequences = ["Third Crusade"]
+
+[[event]]
+id = "third_crusade"
+name = "Third Crusade"
+family = "campaign"
+sub = "crusade"
+start = "1189"
+end = "1192-09-02"
+region = ["middle_east"]
+place = "Acre, Arsuf, Jaffa"
+enwiki = "Third_Crusade"
+tier = 2
+sides = [["c:richard_i_of_england", "c:philip_ii_of_france", "c:frederick_barbarossa"], ["p:ayyubid_sultanate", "c:saladin"]]
+causes = ["hattin:necessary"]
+outcome = "Acre retaken (1191); Treaty of Jaffa leaves Jerusalem with Saladin, pilgrims allowed."
+consequences = ["Crusader coastal kingdom based at Acre", "Saladin tithe precedent for royal taxation"]
+
+[[event]]
+id = "philip_ii_takes_normandy"
+name = "Philip II takes Normandy; Bouvines"
+family = "campaign"
+sub = "conquest"
+start = "1202"
+end = "1214-07-27"
+region = ["europe_west"]
+place = "Château Gaillard, Rouen, Bouvines"
+enwiki = "Battle_of_Bouvines"
+tier = 1
+sides = [["p:kingdom_of_france", "c:philip_ii_of_france", "d:capetian"], ["p:kingdom_of_england", "c:john_of_england", "c:otto_iv", "p:county_of_flanders"]]
+winner = 0
+causes = ["angevin_empire:necessary"]
+outcome = "Normandy and Anjou lost by John (1204); coalition defeated at Bouvines (1214)."
+consequences = ["Capetian monarchy dominant in France", "John's failure leads to Magna Carta"]
+
+[[event]]
+id = "fourth_crusade"
+name = "Fourth Crusade and the sack of Constantinople"
+family = "battle"
+sub = "sack"
+start = "1204-04-12"
+region = ["balkans_anatolia"]
+place = "Constantinople"
+enwiki = "Sack_of_Constantinople"
+tier = 1
+sides = [["p:republic_of_venice", "c:enrico_dandolo", "c:boniface_of_montferrat"], ["p:byzantine_empire", "c:alexios_v_doukas"]]
+winner = 0
+causes = ["third_crusade:contributing", "east_west_schism:contributing"]
+factors = ["Crusaders' debt to Venice for the fleet", "Byzantine succession dispute (Alexios IV)"]
+outcome = "Constantinople sacked; Latin Empire founded."
+consequences = ["Byzantium fragments (Nicaea, Epirus, Trebizond)", "Venetian maritime empire in the Aegean", "Schism hardens"]
+
+[[event]]
+id = "magna_carta"
+name = "Magna Carta"
+family = "treaty"
+sub = "constitutional_settlement"
+start = "1215-06-15"
+region = ["british_isles"]
+place = "Runnymede"
+enwiki = "Magna_Carta"
+tier = 1
+actors = ["c:john_of_england", "g:english_barons", "c:stephen_langton", "p:kingdom_of_england"]
+causes = ["philip_ii_takes_normandy:necessary"]
+factors = ["Heavy taxation to recover Normandy"]
+outcome = "Charter limiting royal power; annulled by the pope within weeks; reissued 1216, 1217, 1225."
+consequences = ["First Barons' War", "Principle that the king is under the law; later parliaments"]
+debated = ["Its contemporary importance versus later constitutional myth"]
+
+[[event]]
+id = "albigensian_crusade"
+name = "Albigensian Crusade"
+family = "religious"
+sub = "crusade_against_heresy"
+start = "1209"
+end = "1229"
+region = ["europe_west"]
+place = "Languedoc"
+enwiki = "Albigensian_Crusade"
+tier = 2
+sides = [["i:papacy", "c:pope_innocent_iii", "c:simon_de_montfort_5th_earl_of_leicester", "p:kingdom_of_france"], ["r:cathars", "c:raymond_vi_of_toulouse"]]
+winner = 0
+outcome = "Cathars suppressed; Languedoc absorbed by the French crown (Treaty of Paris 1229)."
+consequences = ["Papal Inquisition (1230s)", "French crown reaches the Mediterranean"]
+
+[[event]]
+id = "las_navas_de_tolosa"
+name = "Battle of Las Navas de Tolosa"
+family = "battle"
+sub = "field_battle"
+start = "1212-07-16"
+region = ["europe_west"]
+place = "Sierra Morena"
+enwiki = "Battle_of_Las_Navas_de_Tolosa"
+tier = 2
+sides = [["p:kingdom_of_castile", "p:crown_of_aragon", "p:kingdom_of_navarre", "c:alfonso_viii"], ["p:almohad_caliphate", "c:muhammad_al_nasir"]]
+winner = 0
+causes = ["almoravid_expansion:contributing", "fall_of_toledo:enabling"]
+outcome = "Almohad army routed."
+consequences = ["Córdoba (1236) and Seville (1248) fall; only Granada remains Muslim"]
+
+[[event]]
+id = "genghis_unification"
+name = "Temüjin unites the Mongol tribes"
+family = "state_formation"
+sub = "nomadic_confederation"
+start = "1206"
+region = ["central_asia_steppe"]
+place = "Onon river kurultai"
+enwiki = "Genghis_Khan"
+tier = 1
+actors = ["c:genghis_khan", "p:mongol_empire", "g:mongols", "g:keraites", "g:naimans", "g:tatars"]
+factors = ["Steppe wars after the Jin played tribes against each other", "Unusually wet, mild climate (1211-1225) boosting pasture"]
+resources = ["decimal army organisation", "keshig guard", "horse herds", "loyalty-based promotion across tribes"]
+outcome = "Kurultai proclaims Temüjin Genghis Khan."
+consequences = ["Mongol conquests across Eurasia"]
+debated = ["Weight of climate in the rise (tree-ring evidence)"]
+
+[[event]]
+id = "mongol_conquest_of_jin"
+name = "Mongol conquest of the Jin dynasty"
+family = "campaign"
+sub = "conquest"
+start = "1211"
+end = "1234"
+region = ["china"]
+place = "Zhongdu (Beijing), Kaifeng, Caizhou"
+enwiki = "Mongol_conquest_of_the_Jin_dynasty"
+tier = 1
+sides = [["p:mongol_empire", "c:genghis_khan", "c:ogedei_khan", "c:subutai", "p:song_dynasty"], ["p:jin_dynasty"]]
+winner = 0
+causes = ["genghis_unification:necessary", "jingkang_incident:enabling"]
+resources = ["captured Chinese siege engineers"]
+outcome = "Zhongdu taken (1215); Jin destroyed at Caizhou (1234)."
+consequences = ["North China under Mongol rule; Song-Mongol war follows"]
+
+[[event]]
+id = "khwarazm_conquest"
+name = "Mongol conquest of the Khwarazmian Empire"
+family = "campaign"
+sub = "conquest"
+start = "1219"
+end = "1221"
+region = ["central_asia_steppe", "iran"]
+place = "Otrar, Bukhara, Samarkand, Urgench, Merv, Nishapur"
+enwiki = "Mongol_invasion_of_the_Khwarazmian_Empire"
+tier = 1
+sides = [["p:mongol_empire", "c:genghis_khan", "c:jebe", "c:subutai"], ["p:khwarazmian_empire", "c:muhammad_ii_of_khwarazm", "c:jalal_al_din_mangburni"]]
+winner = 0
+causes = ["genghis_unification:necessary"]
+factors = ["Otrar governor massacres a Mongol trade caravan; Mongol envoys killed (1218)"]
+resources = ["Chinese siege engineering", "intelligence from merchants"]
+outcome = "Khwarazm destroyed; great cities of Transoxiana and Khurasan sacked."
+consequences = ["Mongols reach Iran and, via Jebe and Subutai's raid, the Caucasus and Kalka (1223)", "Massive population loss in Khurasan"]
+debated = ["Death tolls in chronicles are not credible as counts"]
+
+[[event]]
+id = "mongol_western_campaign"
+name = "Mongol invasion of Rus' and Eastern Europe"
+family = "campaign"
+sub = "invasion"
+start = "1236"
+end = "1242"
+region = ["europe_east", "europe_central"]
+place = "Volga Bulgaria, Ryazan, Kiev, Poland, Hungary"
+enwiki = "Mongol_invasion_of_Europe"
+tier = 1
+sides = [["p:mongol_empire", "c:batu_khan", "c:subutai"], ["p:kievan_rus", "p:kingdom_of_hungary", "p:kingdom_of_poland"]]
+winner = 0
+causes = ["khwarazm_conquest:enabling", "genghis_unification:necessary"]
+outcome = "Rus' principalities subjugated; Kiev sacked (1240); Legnica and Mohi (1241)."
+consequences = ["Golden Horde overlordship of Rus'", "Rise of Moscow as tribute collector"]
+
+[[event]]
+id = "legnica"
+name = "Battle of Legnica"
+family = "battle"
+sub = "field_battle"
+start = "1241-04-09"
+region = ["europe_central"]
+place = "Legnica, Silesia"
+enwiki = "Battle_of_Legnica"
+tier = 3
+sides = [["p:mongol_empire", "c:baidar", "c:kadan"], ["p:duchy_of_silesia", "c:henry_ii_the_pious", "i:teutonic_order"]]
+winner = 0
+causes = ["mongol_western_campaign:necessary"]
+outcome = "Polish-German army defeated; Duke Henry II killed."
+
+[[event]]
+id = "mohi"
+name = "Battle of Mohi"
+family = "battle"
+sub = "field_battle"
+start = "1241-04-11"
+region = ["europe_central"]
+place = "Sajó river, Hungary"
+enwiki = "Battle_of_Mohi"
+tier = 2
+sides = [["p:mongol_empire", "c:batu_khan", "c:subutai"], ["p:kingdom_of_hungary", "c:bela_iv_of_hungary"]]
+winner = 0
+causes = ["mongol_western_campaign:necessary"]
+outcome = "Hungarian army destroyed; Hungary occupied for a year."
+consequences = ["Béla IV's castle-building programme"]
+
+[[event]]
+id = "death_of_ogedei"
+name = "Death of Ögedei and Mongol withdrawal from Europe"
+family = "succession"
+sub = "succession_pause"
+start = "1241-12-11"
+region = ["central_asia_steppe", "europe_central"]
+place = "Karakorum"
+enwiki = "Ögedei_Khan"
+tier = 2
+actors = ["c:ogedei_khan", "c:batu_khan", "c:guyuk_khan", "p:mongol_empire"]
+causes = ["mongol_western_campaign:enabling"]
+outcome = "Mongol armies leave Hungary in 1242."
+debated = ["Whether Ögedei's death caused the withdrawal, or logistics, pasture and the 1242 thaw did"]
+
+[[event]]
+id = "sack_of_baghdad"
+name = "Mongol sack of Baghdad"
+family = "battle"
+sub = "sack"
+start = "1258-02-10"
+region = ["middle_east"]
+place = "Baghdad"
+enwiki = "Siege_of_Baghdad"
+tier = 1
+sides = [["p:mongol_empire", "c:hulagu_khan"], ["p:abbasid_caliphate", "c:al_mustasim"]]
+winner = 0
+causes = ["genghis_unification:necessary", "khwarazm_conquest:enabling"]
+outcome = "Baghdad sacked; last Abbasid caliph of Baghdad executed."
+consequences = ["Ilkhanate in Iran", "Caliphate re-established in Mamluk Cairo"]
+
+[[event]]
+id = "ain_jalut"
+name = "Battle of Ain Jalut"
+family = "battle"
+sub = "field_battle"
+start = "1260-09-03"
+region = ["middle_east"]
+place = "Ain Jalut, Galilee"
+enwiki = "Battle_of_Ain_Jalut"
+tier = 1
+sides = [["p:mamluk_sultanate", "c:qutuz", "c:baibars"], ["p:mongol_empire", "c:kitbuqa"]]
+winner = 0
+causes = ["sack_of_baghdad:necessary"]
+factors = ["Hulagu withdraws most of his army after Möngke's death (1259)"]
+outcome = "Mongol army defeated; Kitbuqa killed."
+consequences = ["Mamluks hold Egypt and Syria; Mongol westward advance stops"]
+
+[[event]]
+id = "mongol_fragmentation"
+name = "Toluid Civil War and the split into successor khanates"
+family = "state_fragmentation"
+sub = "succession_war"
+start = "1260"
+end = "1264"
+region = ["central_asia_steppe", "china", "iran", "europe_east"]
+place = "Mongol Empire"
+enwiki = "Toluid_Civil_War"
+tier = 1
+sides = [["c:kublai_khan"], ["c:ariq_boke"]]
+winner = 0
+causes = ["genghis_unification:necessary", "death_of_ogedei:contributing", "sack_of_baghdad:contributing"]
+factors = ["Death of Möngke (1259)", "Open succession by kurultai"]
+outcome = "Kublai wins; Golden Horde, Chagatai Khanate and Ilkhanate act independently."
+consequences = ["Yuan dynasty in China", "Unified Mongol empire ends in practice"]
+
+[[event]]
+id = "yuan_conquest_of_song"
+name = "Yuan conquest of the Southern Song"
+family = "campaign"
+sub = "conquest"
+start = "1268"
+end = "1279-03-19"
+region = ["china"]
+place = "Xiangyang, Hangzhou, Yamen"
+enwiki = "Mongol_conquest_of_the_Song_dynasty"
+tier = 1
+sides = [["p:yuan_dynasty", "c:kublai_khan", "c:bayan_of_the_baarin"], ["p:song_dynasty"]]
+winner = 0
+causes = ["mongol_fragmentation:necessary", "mongol_conquest_of_jin:necessary"]
+resources = ["Muslim counterweight trebuchets at Xiangyang", "riverine fleet"]
+outcome = "Xiangyang falls (1273); last Song resistance destroyed at Yamen (1279)."
+consequences = ["All China under Mongol rule for the first time", "Failed invasions of Japan (1274, 1281)"]
+
+[[event]]
+id = "mongol_invasions_of_japan"
+name = "Mongol invasions of Japan"
+family = "campaign"
+sub = "invasion"
+start = "1274-11"
+end = "1281-08"
+region = ["japan_korea"]
+place = "Hakata Bay"
+enwiki = "Mongol_invasions_of_Japan"
+tier = 2
+sides = [["p:kamakura_shogunate", "c:hojo_tokimune"], ["p:yuan_dynasty", "c:kublai_khan", "p:goryeo"]]
+winner = 0
+causes = ["yuan_conquest_of_song:enabling", "gempei_war:enabling"]
+resources = ["Hakata stone wall", "typhoons"]
+outcome = "Both fleets defeated, the second wrecked by a typhoon (kamikaze)."
+consequences = ["Kamakura shogunate strained by unrewarded defence costs"]
+
+[[event]]
+id = "sundiata_founds_mali"
+name = "Sundiata founds the Mali Empire"
+family = "state_formation"
+sub = "foundation"
+start = "1235"
+circa = true
+span = 5
+region = ["africa_west"]
+place = "Kirina, Niani"
+enwiki = "Battle_of_Kirina"
+tier = 1
+sides = [["c:sundiata_keita", "p:mali_empire", "g:mandinka"], ["c:sumanguru", "p:sosso"]]
+winner = 0
+causes = ["ghana_empire_gold:enabling"]
+outcome = "Sosso defeated at Kirina; Kouroukan Fouga assembly organises the empire."
+consequences = ["Mali controls the gold fields and Niger trade"]
+debated = ["Dating and details rely mainly on oral epic tradition (griots)"]
+
+[[event]]
+id = "delhi_sultanate"
+name = "Founding of the Delhi Sultanate"
+family = "state_formation"
+sub = "conquest"
+start = "1192"
+end = "1206"
+region = ["south_asia"]
+place = "Tarain, Delhi"
+enwiki = "Delhi_Sultanate"
+tier = 1
+sides = [["p:ghurid_dynasty", "c:muhammad_of_ghor", "c:qutb_ud_din_aibak"], ["d:chahamanas", "c:prithviraj_chauhan"]]
+winner = 0
+causes = ["seljuk_rise_dandanaqan:enabling"]
+outcome = "Second Battle of Tarain (1192); Aibak founds the Mamluk dynasty of Delhi (1206)."
+consequences = ["Persianate Muslim rule in north India", "Refuge from the Mongols for Persian scholars"]
+
+[[event]]
+id = "simon_de_montfort_parliament"
+name = "Simon de Montfort's Parliament"
+family = "revolution"
+sub = "constitutional"
+start = "1265-01-20"
+region = ["british_isles"]
+place = "Westminster"
+enwiki = "Simon_de_Montfort's_Parliament"
+tier = 2
+actors = ["c:simon_de_montfort_6th_earl_of_leicester", "c:henry_iii_of_england", "p:kingdom_of_england", "i:parliament_of_england"]
+causes = ["magna_carta:enabling"]
+factors = ["Second Barons' War (1264-1267)", "Provisions of Oxford (1258)"]
+outcome = "Knights of the shires and burgesses summoned to parliament."
+consequences = ["Commons in parliament; Montfort killed at Evesham (1265)"]
+
+[[event]]
+id = "edwardian_conquest_of_wales"
+name = "Edward I's conquest of Wales"
+family = "campaign"
+sub = "conquest"
+start = "1277"
+end = "1284-03-03"
+region = ["british_isles"]
+place = "Gwynedd"
+enwiki = "Conquest_of_Wales_by_Edward_I"
+tier = 2
+sides = [["p:kingdom_of_england", "c:edward_i_of_england"], ["p:principality_of_wales", "c:llywelyn_ap_gruffudd", "c:dafydd_ap_gruffydd"]]
+winner = 0
+causes = ["norman_consolidation:enabling"]
+resources = ["castles (Caernarfon, Conwy, Harlech)", "Italian bankers' loans"]
+outcome = "Llywelyn killed (1282); Statute of Rhuddlan (1284)."
+consequences = ["Wales under the English crown"]
+
+[[event]]
+id = "fall_of_acre"
+name = "Fall of Acre"
+family = "battle"
+sub = "siege"
+start = "1291-04-05"
+end = "1291-05-28"
+region = ["middle_east"]
+place = "Acre"
+enwiki = "Siege_of_Acre_(1291)"
+tier = 2
+sides = [["p:mamluk_sultanate", "c:al_ashraf_khalil"], ["p:kingdom_of_jerusalem", "i:knights_templar", "i:knights_hospitaller"]]
+winner = 0
+causes = ["ain_jalut:enabling", "third_crusade:enabling"]
+outcome = "Last major crusader city falls."
+consequences = ["End of the crusader states on the mainland", "Military orders move to Cyprus and Rhodes"]
+
+[[event]]
+id = "wars_of_scottish_independence"
+name = "First War of Scottish Independence"
+family = "campaign"
+sub = "independence_war"
+start = "1296"
+end = "1328"
+region = ["british_isles"]
+place = "Stirling Bridge, Bannockburn"
+enwiki = "First_War_of_Scottish_Independence"
+tier = 2
+sides = [["p:kingdom_of_scotland", "c:william_wallace", "c:robert_the_bruce"], ["p:kingdom_of_england", "c:edward_i_of_england", "c:edward_ii_of_england"]]
+winner = 0
+causes = ["edwardian_conquest_of_wales:contributing"]
+factors = ["Scottish succession crisis after the Maid of Norway's death (1290); Edward I as arbiter"]
+outcome = "Bannockburn (1314); Treaty of Edinburgh-Northampton (1328) recognises Scotland."
+consequences = ["Auld Alliance with France", "Scottish identity"]
+
+[[event]]
+id = "ottoman_founding"
+name = "Osman I founds the Ottoman state"
+family = "state_formation"
+sub = "foundation"
+start = "1299"
+circa = true
+span = 3
+region = ["balkans_anatolia"]
+place = "Söğüt, Bithynia"
+enwiki = "Osman_I"
+tier = 1
+actors = ["c:osman_i", "d:ottoman", "p:ottoman_empire"]
+causes = ["manzikert:enabling", "fourth_crusade:enabling", "mongol_fragmentation:contributing"]
+factors = ["Decline of the Sultanate of Rum after the Mongol victory at Köse Dağ (1243)"]
+outcome = "Small frontier beylik on the Byzantine border."
+consequences = ["Bursa taken (1326); Ottoman expansion into the Balkans"]
+debated = ["1299 is traditional; ghazi thesis versus mixed frontier coalition"]
+
+[[event]]
+id = "marco_polo_pax_mongolica"
+name = "Pax Mongolica: Marco Polo and Eurasian exchange"
+family = "economic"
+sub = "trade_system"
+start = "1271"
+end = "1295"
+region = ["global", "china", "central_asia_steppe"]
+place = "Venice to Khanbaliq"
+enwiki = "Pax_Mongolica"
+tier = 2
+actors = ["c:marco_polo", "c:kublai_khan", "p:yuan_dynasty", "p:republic_of_venice"]
+causes = ["mongol_fragmentation:enabling", "yuan_conquest_of_song:enabling"]
+resources = ["yam relay-post system", "paiza safe-conduct tablets"]
+outcome = "Overland routes protected across Eurasia; merchants, missionaries and envoys travel."
+consequences = ["European knowledge of Asia", "Routes that also carried the Black Death"]
+debated = ["Reliability of Polo's account"]

@@ -1,0 +1,1009 @@
+# World Events Atlas: 200 - 1000 CE (late antiquity and the validation period 600 - 900).
+# Curated from general historical knowledge (status "inferred", source "curator").
+
+# ---------------------------------------------------------------- late antiquity
+
+[[event]]
+id = "three_kingdoms_china"
+name = "End of Han and the Three Kingdoms"
+family = "state_fragmentation"
+sub = "dynastic_collapse"
+start = "220"
+end = "280"
+region = ["china"]
+place = "China"
+enwiki = "Three_Kingdoms"
+tier = 1
+actors = ["p:cao_wei", "p:shu_han", "p:eastern_wu", "c:cao_cao", "c:cao_pi", "c:liu_bei", "c:sun_quan"]
+causes = ["yellow_turban_rebellion:necessary"]
+outcome = "Cao Pi deposes the last Han emperor (220); Jin reunifies China in 280."
+consequences = ["Population decline and northern dislocation", "Model of a fragmented empire in Chinese memory"]
+
+[[event]]
+id = "red_cliffs"
+name = "Battle of Red Cliffs"
+family = "battle"
+sub = "naval_battle"
+start = "208"
+circa = true
+span = 1
+region = ["china"]
+place = "Yangtze river"
+enwiki = "Battle_of_Red_Cliffs"
+tier = 2
+sides = [["c:sun_quan", "c:liu_bei", "c:zhou_yu"], ["c:cao_cao"]]
+winner = 0
+causes = ["yellow_turban_rebellion:enabling"]
+outcome = "Cao Cao's southern advance halted."
+consequences = ["China stays divided north and south"]
+debated = ["Exact site and scale; fire-ship tactics in later tradition"]
+
+[[event]]
+id = "sasanian_rise"
+name = "Ardashir I founds the Sasanian Empire"
+family = "state_formation"
+sub = "dynastic_change"
+start = "224"
+region = ["iran", "middle_east"]
+place = "Hormozgan (Battle of Hormozdgan)"
+enwiki = "Battle_of_Hormozdgan"
+tier = 1
+sides = [["p:sasanian_empire", "c:ardashir_i"], ["p:parthian_empire", "c:artabanus_iv"]]
+winner = 0
+causes = ["parthian_empire_rise:contributing"]
+outcome = "Last Parthian king killed; Sasanian dynasty rules Iran."
+consequences = ["Centralised Iranian state with Zoroastrian church", "Four centuries of Roman-Persian wars"]
+
+[[event]]
+id = "crisis_of_third_century"
+name = "Crisis of the Third Century"
+family = "state_fragmentation"
+sub = "systemic_crisis"
+start = "235"
+end = "284"
+region = ["mediterranean", "europe_west", "balkans_anatolia"]
+place = "Roman Empire"
+enwiki = "Crisis_of_the_Third_Century"
+tier = 1
+actors = ["p:roman_empire", "p:gallic_empire", "p:palmyrene_empire", "c:aurelian", "c:valerian"]
+causes = ["antonine_plague:contributing", "sasanian_rise:contributing"]
+factors = ["Debasement of the silver coinage", "Army-made emperors", "Gothic and Persian pressure", "Plague of Cyprian (249-262)"]
+outcome = "About 26 claimed emperors in 50 years; Valerian captured by Shapur I (260); Aurelian reunites the empire (274)."
+consequences = ["Diocletian's reforms", "Walled cities and a larger army"]
+
+[[event]]
+id = "diocletian_reforms"
+name = "Diocletian's reforms and the Tetrarchy"
+family = "economic"
+sub = "state_administration"
+start = "284"
+end = "305"
+region = ["mediterranean", "balkans_anatolia"]
+place = "Nicomedia"
+enwiki = "Diocletian"
+tier = 1
+actors = ["c:diocletian", "p:roman_empire"]
+causes = ["crisis_of_third_century:necessary"]
+resources = ["capitation and land tax (iugatio-capitatio)", "smaller provinces grouped in dioceses", "larger army"]
+outcome = "Empire divided among four rulers; taxes and administration rebuilt."
+consequences = ["Administrative east-west division", "Great Persecution of Christians (303)"]
+
+[[event]]
+id = "constantine_conversion"
+name = "Constantine, the Milvian Bridge and the Christianisation of the empire"
+family = "religious"
+sub = "state_religion"
+start = "312-10-28"
+end = "380"
+region = ["mediterranean", "balkans_anatolia"]
+place = "Rome, Constantinople"
+enwiki = "Constantine_the_Great_and_Christianity"
+tier = 1
+actors = ["c:constantine_i", "c:theodosius_i", "r:christianity", "p:roman_empire"]
+causes = ["diocletian_reforms:contributing", "life_of_jesus_and_early_church:necessary"]
+outcome = "Edict of Milan (313); Council of Nicaea (325); Christianity the state religion under Theodosius (380)."
+consequences = ["Church as an institution of the state", "Constantinople founded (330)"]
+debated = ["Sincerity and timing of Constantine's conversion"]
+
+[[event]]
+id = "founding_of_constantinople"
+name = "Founding of Constantinople"
+family = "state_formation"
+sub = "new_capital"
+start = "330-05-11"
+region = ["balkans_anatolia"]
+place = "Byzantium"
+enwiki = "Constantinople"
+tier = 1
+actors = ["c:constantine_i", "p:roman_empire"]
+causes = ["diocletian_reforms:enabling", "constantine_conversion:contributing"]
+resources = ["Bosporus position", "Egyptian grain fleet"]
+outcome = "New imperial capital dedicated."
+consequences = ["Eastern capital that outlasts the West by a thousand years"]
+
+[[event]]
+id = "gupta_empire"
+name = "Gupta Empire"
+family = "state_formation"
+sub = "imperial_peak"
+start = "320"
+end = "550"
+circa = true
+span = 10
+region = ["south_asia"]
+place = "Pataliputra"
+enwiki = "Gupta_Empire"
+tier = 1
+actors = ["p:gupta_empire", "c:chandragupta_i", "c:samudragupta", "c:chandragupta_ii"]
+outcome = "North India united; classical Sanskrit culture, mathematics (decimal place value, zero) and astronomy flourish."
+consequences = ["Hindu temple culture", "Indian numerals later spread through the Islamic world to Europe"]
+
+[[event]]
+id = "hunnic_migration"
+name = "Huns arrive in Europe"
+family = "migration"
+sub = "steppe_migration"
+start = "370"
+circa = true
+span = 5
+region = ["europe_east", "central_asia_steppe"]
+place = "Pontic steppe"
+enwiki = "Huns"
+tier = 1
+actors = ["g:huns", "g:alans", "g:goths"]
+outcome = "Alans and Greuthungi defeated; Goths flee toward the Danube."
+consequences = ["Gothic crossing of the Danube (376)", "Chain of Germanic migrations"]
+debated = ["Link between the Huns and the earlier Xiongnu"]
+
+[[event]]
+id = "adrianople"
+name = "Battle of Adrianople"
+family = "battle"
+sub = "field_battle"
+start = "378-08-09"
+region = ["balkans_anatolia"]
+place = "Adrianople (Edirne)"
+enwiki = "Battle_of_Adrianople"
+tier = 1
+sides = [["g:goths", "c:fritigern"], ["p:roman_empire", "c:valens"]]
+winner = 0
+causes = ["hunnic_migration:necessary"]
+factors = ["Roman officials' abuse of Gothic refugees after 376"]
+outcome = "Eastern Roman field army destroyed; Emperor Valens killed."
+consequences = ["Goths settled inside the empire as federates (382)"]
+
+[[event]]
+id = "division_of_empire_395"
+name = "Final division of the Roman Empire"
+family = "state_fragmentation"
+sub = "partition"
+start = "395-01-17"
+region = ["mediterranean", "balkans_anatolia", "europe_west"]
+place = "Milan, Constantinople"
+enwiki = "Theodosius_I"
+tier = 1
+actors = ["c:theodosius_i", "c:arcadius", "c:honorius", "p:western_roman_empire", "p:eastern_roman_empire"]
+causes = ["diocletian_reforms:enabling", "adrianople:contributing"]
+outcome = "Theodosius dies; empire split between his sons, never reunited under one ruler."
+
+[[event]]
+id = "sack_of_rome_410"
+name = "Visigothic sack of Rome"
+family = "battle"
+sub = "sack"
+start = "410-08-24"
+region = ["mediterranean"]
+place = "Rome"
+enwiki = "Sack_of_Rome_(410)"
+tier = 1
+sides = [["g:visigoths", "c:alaric_i"], ["p:western_roman_empire", "c:honorius"]]
+winner = 0
+causes = ["adrianople:contributing", "division_of_empire_395:contributing"]
+outcome = "Rome sacked for the first time in 800 years."
+consequences = ["Augustine's City of God", "Visigoths settle in Aquitaine (418)"]
+
+[[event]]
+id = "end_of_roman_britain"
+name = "End of Roman rule in Britain and Anglo-Saxon settlement"
+family = "migration"
+sub = "settlement"
+start = "410"
+end = "550"
+circa = true
+region = ["british_isles"]
+place = "Britain"
+enwiki = "Anglo-Saxon_settlement_of_Britain"
+tier = 1
+actors = ["g:britons", "g:anglo_saxons", "p:western_roman_empire"]
+causes = ["roman_conquest_of_britain:necessary", "sack_of_rome_410:contributing"]
+outcome = "Roman administration ends; Angles, Saxons and Jutes settle eastern Britain."
+consequences = ["Anglo-Saxon kingdoms", "Old English language", "British kingdoms in the west (Wales, Cornwall, Strathclyde)"]
+debated = ["Scale of migration versus elite takeover"]
+
+[[event]]
+id = "vandal_carthage"
+name = "Vandals take Carthage"
+family = "campaign"
+sub = "conquest"
+start = "439-10-19"
+region = ["africa_north"]
+place = "Carthage"
+enwiki = "Vandal_Kingdom"
+tier = 2
+sides = [["g:vandals", "c:genseric"], ["p:western_roman_empire"]]
+winner = 0
+causes = ["hunnic_migration:contributing"]
+resources = ["African grain and tax", "Vandal fleet"]
+outcome = "Rome loses its richest province; Vandals sack Rome in 455."
+consequences = ["Western fiscal collapse"]
+
+[[event]]
+id = "catalaunian_plains"
+name = "Battle of the Catalaunian Plains"
+family = "battle"
+sub = "field_battle"
+start = "451-06-20"
+region = ["europe_west"]
+place = "Champagne"
+enwiki = "Battle_of_the_Catalaunian_Plains"
+tier = 2
+sides = [["p:western_roman_empire", "g:visigoths", "c:flavius_aetius", "c:theodoric_i"], ["g:huns", "c:attila"]]
+winner = 0
+causes = ["hunnic_migration:necessary"]
+outcome = "Attila withdraws from Gaul; invades Italy (452) and dies (453)."
+consequences = ["Hunnic empire breaks up after Nedao (454)"]
+debated = ["Whether the result was a decisive victory or a draw"]
+
+[[event]]
+id = "fall_of_western_rome"
+name = "Deposition of Romulus Augustulus"
+family = "state_fragmentation"
+sub = "fall_of_empire"
+start = "476-09-04"
+region = ["mediterranean", "europe_west"]
+place = "Ravenna"
+enwiki = "Fall_of_the_Western_Roman_Empire"
+tier = 1
+actors = ["c:odoacer", "c:romulus_augustulus", "p:western_roman_empire"]
+causes = ["vandal_carthage:contributing", "sack_of_rome_410:contributing", "division_of_empire_395:enabling", "catalaunian_plains:contributing"]
+factors = ["Loss of tax base", "Reliance on federate armies"]
+outcome = "Odoacer deposes the last western emperor and rules Italy as king."
+consequences = ["Germanic successor kingdoms in the West"]
+debated = ["Whether 476 was a 'fall' or a transformation; the 'decline and fall' debate"]
+
+[[event]]
+id = "clovis_franks"
+name = "Clovis unites the Franks and converts to Catholicism"
+family = "state_formation"
+sub = "conquest_unification"
+start = "481"
+end = "511"
+region = ["europe_west"]
+place = "Soissons, Vouillé, Reims"
+enwiki = "Clovis_I"
+tier = 1
+actors = ["c:clovis_i", "p:frankish_kingdom", "d:merovingian", "r:catholic_church"]
+causes = ["fall_of_western_rome:enabling"]
+outcome = "Franks rule most of Gaul; Visigoths defeated at Vouillé (507)."
+consequences = ["Alliance of the Frankish crown with the Catholic church", "Foundation of France"]
+debated = ["Date of Clovis' baptism (496-508)"]
+
+[[event]]
+id = "justinian_reconquests"
+name = "Justinian's reconquests"
+family = "campaign"
+sub = "reconquest"
+start = "533"
+end = "554"
+region = ["mediterranean", "africa_north", "europe_west"]
+place = "North Africa, Italy, southern Spain"
+enwiki = "Justinian_I"
+tier = 1
+sides = [["p:byzantine_empire", "c:justinian_i", "c:belisarius", "c:narses"], ["p:vandal_kingdom", "p:ostrogothic_kingdom"]]
+winner = 0
+causes = ["fall_of_western_rome:enabling", "founding_of_constantinople:enabling"]
+outcome = "Vandal Africa (534), Ostrogothic Italy (by 554) and part of Spain retaken."
+consequences = ["Italy devastated by twenty years of war", "Code of Justinian (529-534)"]
+
+[[event]]
+id = "plague_of_justinian"
+name = "Plague of Justinian"
+family = "disaster"
+sub = "pandemic"
+start = "541"
+end = "549"
+region = ["mediterranean", "middle_east", "europe_west"]
+place = "Constantinople and the Mediterranean"
+enwiki = "Plague_of_Justinian"
+tier = 1
+actors = ["p:byzantine_empire", "p:sasanian_empire"]
+causes = ["justinian_reconquests:contributing"]
+factors = ["Late Antique Little Ice Age after the 536 and 540 eruptions", "Grain trade from Egypt"]
+outcome = "First pandemic of Yersinia pestis in the Mediterranean, recurring until about 750."
+consequences = ["Manpower and tax losses for Byzantium and Persia"]
+debated = ["Death toll (from minor to catastrophic)"]
+
+[[event]]
+id = "volcanic_winter_536"
+name = "Volcanic winter of 536"
+family = "disaster"
+sub = "climate_shock"
+start = "536"
+end = "545"
+region = ["global"]
+place = "Northern hemisphere"
+enwiki = "Volcanic_winter_of_536"
+tier = 2
+outcome = "Eruptions in 536 and 540 cause a decade of cold, crop failures and famine."
+consequences = ["Late Antique Little Ice Age (536-660)"]
+debated = ["Which volcanoes erupted"]
+
+[[event]]
+id = "gokturk_khaganate"
+name = "First Turkic Khaganate"
+family = "state_formation"
+sub = "nomadic_confederation"
+start = "552"
+region = ["central_asia_steppe"]
+place = "Mongolian steppe, Altai"
+enwiki = "First_Turkic_Khaganate"
+tier = 1
+actors = ["p:gokturk_khaganate", "c:bumin_qaghan", "p:rouran_khaganate"]
+outcome = "Göktürks overthrow the Rouran and rule the steppe from Manchuria to the Black Sea."
+consequences = ["Turkic peoples spread west", "Diplomacy with Byzantium and Persia over silk", "Split into eastern and western khaganates (581-603)"]
+
+[[event]]
+id = "sui_reunification"
+name = "Sui dynasty reunifies China"
+family = "state_formation"
+sub = "conquest_unification"
+start = "581"
+end = "589"
+region = ["china"]
+place = "Chang'an, Jiankang"
+enwiki = "Sui_dynasty"
+tier = 1
+sides = [["p:sui_dynasty", "c:emperor_wen_of_sui"], ["p:chen_dynasty"]]
+winner = 0
+causes = ["three_kingdoms_china:contributing"]
+outcome = "North and south reunited after nearly three centuries."
+consequences = ["Grand Canal (605-611)", "Examination system begins"]
+
+[[event]]
+id = "grand_canal"
+name = "Construction of the Grand Canal"
+family = "economic"
+sub = "infrastructure"
+start = "605"
+end = "611"
+region = ["china"]
+place = "Yellow River to the Yangtze"
+enwiki = "Grand_Canal_(China)"
+tier = 1
+actors = ["c:emperor_yang_of_sui", "p:sui_dynasty"]
+causes = ["sui_reunification:necessary"]
+resources = ["corvée labour (millions)", "southern grain"]
+outcome = "Canal network links the rice south to the political north."
+consequences = ["Economic unity of China for a millennium", "Labour burdens that helped topple the Sui"]
+
+# ---------------------------------------------------------------- 600 - 900: Islam, Tang, Byzantium, early medieval Europe
+
+[[event]]
+id = "byzantine_sasanian_war_602"
+name = "Byzantine-Sasanian War of 602-628"
+family = "campaign"
+sub = "great_power_war"
+start = "602"
+end = "628"
+region = ["middle_east", "balkans_anatolia", "africa_north"]
+place = "Levant, Egypt, Anatolia, Mesopotamia"
+enwiki = "Byzantine–Sasanian_War_of_602–628"
+tier = 1
+sides = [["p:byzantine_empire", "c:heraclius"], ["p:sasanian_empire", "c:khosrow_ii"]]
+winner = 0
+causes = ["plague_of_justinian:contributing", "sasanian_rise:contributing"]
+outcome = "Persia takes Jerusalem (614) and Egypt (619) but Heraclius wins at Nineveh (627); exhausted peace (628)."
+consequences = ["Both empires exhausted on the eve of the Arab conquests"]
+
+[[event]]
+id = "hijra_and_rise_of_islam"
+name = "Muhammad, the Hijra and the unification of Arabia"
+family = "religious"
+sub = "founding_of_religion"
+start = "622-09"
+end = "632-06-08"
+region = ["middle_east"]
+place = "Mecca, Medina"
+enwiki = "Hijrah"
+tier = 1
+actors = ["c:muhammad", "r:islam", "p:rashidun_caliphate"]
+outcome = "Muhammad's community moves to Medina (622) and unites Arabia by his death (632)."
+consequences = ["Islamic calendar", "Rashidun caliphate and the Arab conquests"]
+
+[[event]]
+id = "yarmouk"
+name = "Battle of the Yarmouk"
+family = "battle"
+sub = "field_battle"
+start = "636-08"
+region = ["middle_east"]
+place = "Yarmouk river"
+enwiki = "Battle_of_the_Yarmuk"
+tier = 1
+sides = [["p:rashidun_caliphate", "c:khalid_ibn_al_walid", "c:abu_ubayda"], ["p:byzantine_empire", "c:vahan"]]
+winner = 0
+causes = ["hijra_and_rise_of_islam:necessary", "byzantine_sasanian_war_602:enabling"]
+resources = ["mobile Arab cavalry and camels"]
+outcome = "Byzantine army destroyed; Syria lost."
+consequences = ["Jerusalem surrenders (637)", "Egypt open"]
+
+[[event]]
+id = "qadisiyyah_conquest_of_persia"
+name = "Arab conquest of Persia (al-Qadisiyyah to Nahavand)"
+family = "campaign"
+sub = "conquest"
+start = "636"
+end = "651"
+region = ["iran", "middle_east"]
+place = "al-Qadisiyyah, Ctesiphon, Nahavand"
+enwiki = "Muslim_conquest_of_Persia"
+tier = 1
+sides = [["p:rashidun_caliphate", "c:umar", "c:saad_ibn_abi_waqqas"], ["p:sasanian_empire", "c:yazdegerd_iii", "c:rostam_farrokhzad"]]
+winner = 0
+causes = ["hijra_and_rise_of_islam:necessary", "byzantine_sasanian_war_602:enabling"]
+outcome = "Sasanian Empire destroyed; last shah killed at Merv (651)."
+consequences = ["Iran enters the Islamic world; Persian administration shapes the caliphate"]
+
+[[event]]
+id = "conquest_of_egypt_arab"
+name = "Arab conquest of Egypt"
+family = "campaign"
+sub = "conquest"
+start = "639"
+end = "642"
+region = ["africa_north"]
+place = "Babylon fortress, Alexandria"
+enwiki = "Arab_conquest_of_Egypt"
+tier = 1
+sides = [["p:rashidun_caliphate", "c:amr_ibn_al_as"], ["p:byzantine_empire"]]
+winner = 0
+causes = ["yarmouk:enabling"]
+resources = ["Egyptian grain (now to Arabia, not Constantinople)"]
+outcome = "Alexandria surrenders (641-642); Fustat founded."
+consequences = ["Byzantium loses its granary", "Base for conquest of North Africa"]
+
+[[event]]
+id = "first_fitna"
+name = "First Fitna and the Sunni-Shia split"
+family = "succession"
+sub = "civil_war"
+start = "656"
+end = "661"
+region = ["middle_east"]
+place = "Medina, Siffin, Kufa"
+enwiki = "First_Fitna"
+tier = 1
+sides = [["c:ali_ibn_abi_talib"], ["c:muawiya_i", "d:umayyad"]]
+winner = 1
+causes = ["qadisiyyah_conquest_of_persia:contributing", "conquest_of_egypt_arab:contributing"]
+factors = ["Murder of Uthman (656)", "Distribution of conquest wealth"]
+outcome = "Ali assassinated (661); Muawiya founds the Umayyad caliphate in Damascus."
+consequences = ["Lasting Sunni-Shia division (Karbala 680)", "Dynastic caliphate"]
+
+[[event]]
+id = "tang_founding"
+name = "Founding of the Tang dynasty"
+family = "succession"
+sub = "dynastic_change"
+start = "618"
+region = ["china"]
+place = "Chang'an"
+enwiki = "Tang_dynasty"
+tier = 1
+actors = ["c:emperor_gaozu_of_tang", "c:emperor_taizong_of_tang", "p:tang_dynasty", "p:sui_dynasty"]
+causes = ["grand_canal:contributing", "sui_reunification:enabling"]
+factors = ["Failed Sui campaigns against Goguryeo (612-614)"]
+outcome = "Li Yuan founds Tang; Taizong takes the throne after the Xuanwu Gate incident (626)."
+consequences = ["Tang cosmopolitan empire, equal-field system, examinations"]
+
+[[event]]
+id = "tang_defeats_eastern_turks"
+name = "Tang conquest of the Eastern Turks and the Tarim Basin"
+family = "campaign"
+sub = "conquest"
+start = "630"
+end = "657"
+region = ["china", "central_asia_steppe"]
+place = "Mongolian steppe, Tarim Basin"
+enwiki = "Tang_campaign_against_the_Eastern_Turks"
+tier = 2
+sides = [["p:tang_dynasty", "c:emperor_taizong_of_tang", "c:li_jing"], ["p:gokturk_khaganate"]]
+winner = 0
+causes = ["tang_founding:necessary", "gokturk_khaganate:enabling"]
+outcome = "Eastern Turks submit (630); Western Turks defeated (657); Tang controls Silk Road oases."
+consequences = ["Taizong hailed as 'Heavenly Khagan'", "Tang power reaches the Pamirs"]
+
+[[event]]
+id = "umayyad_conquest_of_hispania"
+name = "Umayyad conquest of Hispania"
+family = "campaign"
+sub = "conquest"
+start = "711"
+end = "718"
+region = ["europe_west", "africa_north"]
+place = "Guadalete, Toledo"
+enwiki = "Muslim_conquest_of_the_Iberian_Peninsula"
+tier = 1
+sides = [["p:umayyad_caliphate", "c:tariq_ibn_ziyad", "c:musa_ibn_nusayr"], ["p:visigothic_kingdom", "c:roderic"]]
+winner = 0
+causes = ["first_fitna:enabling", "conquest_of_egypt_arab:enabling"]
+factors = ["Visigothic succession dispute"]
+outcome = "Visigothic kingdom collapses after Guadalete (711); al-Andalus established."
+consequences = ["Al-Andalus for nearly eight centuries", "Christian kingdoms in the north (Asturias, Covadonga c. 722)"]
+
+[[event]]
+id = "siege_of_constantinople_717"
+name = "Second Arab siege of Constantinople"
+family = "battle"
+sub = "siege"
+start = "717-07"
+end = "718-08"
+region = ["balkans_anatolia"]
+place = "Constantinople"
+enwiki = "Siege_of_Constantinople_(717–718)"
+tier = 1
+sides = [["p:byzantine_empire", "c:leo_iii_the_isaurian", "p:first_bulgarian_empire"], ["p:umayyad_caliphate", "c:maslama_ibn_abd_al_malik"]]
+winner = 0
+causes = ["first_fitna:enabling"]
+resources = ["Theodosian Walls", "Greek fire", "Bulgar allies"]
+outcome = "Arab army and fleet destroyed by winter, Greek fire and Bulgar attacks."
+consequences = ["Byzantium survives as a bulwark in Anatolia"]
+
+[[event]]
+id = "battle_of_tours"
+name = "Battle of Tours"
+aka = ["Battle of Poitiers (732)"]
+family = "battle"
+sub = "field_battle"
+start = "732-10"
+region = ["europe_west"]
+place = "Between Tours and Poitiers"
+enwiki = "Battle_of_Tours"
+tier = 2
+sides = [["p:frankish_kingdom", "c:charles_martel"], ["p:umayyad_caliphate", "c:abd_al_rahman_al_ghafiqi"]]
+winner = 0
+causes = ["umayyad_conquest_of_hispania:necessary"]
+outcome = "Umayyad raid defeated; its commander killed."
+consequences = ["Prestige of Charles Martel and the Carolingian house"]
+debated = ["Whether it 'saved Europe' or stopped a raid; date 732 or 733"]
+
+[[event]]
+id = "abbasid_revolution"
+name = "Abbasid Revolution"
+family = "revolution"
+sub = "dynastic_revolution"
+start = "747"
+end = "750"
+region = ["middle_east", "iran"]
+place = "Khurasan, Battle of the Zab"
+enwiki = "Abbasid_Revolution"
+tier = 1
+sides = [["d:abbasid", "c:abu_muslim", "c:as_saffah"], ["p:umayyad_caliphate", "c:marwan_ii"]]
+winner = 0
+causes = ["first_fitna:contributing", "qadisiyyah_conquest_of_persia:enabling"]
+factors = ["Grievances of non-Arab converts (mawali)", "Shia and Khurasani support"]
+outcome = "Umayyads overthrown at the Zab (750); Abbasid caliphate."
+consequences = ["Centre moves to Iraq; Baghdad founded (762)", "Umayyad survivor founds the Emirate of Córdoba (756)"]
+
+[[event]]
+id = "talas"
+name = "Battle of Talas"
+family = "battle"
+sub = "field_battle"
+start = "751-07"
+region = ["central_asia_steppe"]
+place = "Talas river"
+enwiki = "Battle_of_Talas"
+tier = 2
+sides = [["p:abbasid_caliphate", "p:tibetan_empire", "g:karluks"], ["p:tang_dynasty", "c:gao_xianzhi"]]
+winner = 0
+causes = ["abbasid_revolution:enabling", "tang_defeats_eastern_turks:enabling"]
+outcome = "Tang army defeated after Karluk defection."
+consequences = ["Tang westward expansion ends", "Paper-making in Samarkand (traditional story)"]
+debated = ["Whether captured Chinese brought paper-making to the Islamic world"]
+
+[[event]]
+id = "an_lushan_rebellion"
+name = "An Lushan Rebellion"
+family = "social"
+sub = "military_rebellion"
+start = "755-12-16"
+end = "763-02-17"
+region = ["china"]
+place = "Hebei, Luoyang, Chang'an"
+enwiki = "An_Lushan_rebellion"
+tier = 1
+sides = [["c:an_lushan", "c:shi_siming", "p:yan_dynasty"], ["p:tang_dynasty", "c:emperor_xuanzong_of_tang", "g:uyghurs"]]
+winner = 1
+causes = ["talas:contributing", "tang_defeats_eastern_turks:enabling"]
+factors = ["Powerful frontier military governors (jiedushi)"]
+outcome = "Rebellion suppressed with Uyghur help after eight years."
+consequences = ["Tang central power never recovers; regional governors", "Registered population collapses", "Withdrawal from Central Asia"]
+debated = ["Death toll (registered population fall reflects lost records as much as deaths)"]
+
+[[event]]
+id = "baghdad_founded"
+name = "Founding of Baghdad and the House of Wisdom"
+family = "economic"
+sub = "urban_and_intellectual_centre"
+start = "762"
+end = "850"
+region = ["middle_east"]
+place = "Baghdad"
+enwiki = "History_of_Baghdad"
+tier = 1
+actors = ["c:al_mansur", "c:harun_al_rashid", "c:al_mamun", "p:abbasid_caliphate", "i:house_of_wisdom"]
+causes = ["abbasid_revolution:necessary"]
+resources = ["Tigris-Euphrates trade", "paper"]
+outcome = "Round City founded (762); translation movement under al-Ma'mun."
+consequences = ["Greek, Persian and Indian learning preserved and extended (algebra, astronomy, medicine)"]
+
+[[event]]
+id = "pepin_coronation"
+name = "Pepin the Short deposes the Merovingians"
+family = "succession"
+sub = "dynastic_change"
+start = "751"
+region = ["europe_west"]
+place = "Soissons"
+enwiki = "Pepin_the_Short"
+tier = 2
+actors = ["c:pepin_the_short", "d:carolingian", "d:merovingian", "c:pope_zachary"]
+causes = ["battle_of_tours:contributing", "clovis_franks:enabling"]
+outcome = "Pepin becomes king with papal approval; Donation of Pepin (756) founds the Papal States."
+consequences = ["Frankish-papal alliance"]
+
+[[event]]
+id = "charlemagne_coronation"
+name = "Charlemagne crowned emperor"
+family = "state_formation"
+sub = "imperial_coronation"
+start = "800-12-25"
+region = ["europe_west", "europe_central"]
+place = "St Peter's, Rome"
+enwiki = "Charlemagne"
+tier = 1
+actors = ["c:charlemagne", "c:pope_leo_iii", "p:carolingian_empire", "r:catholic_church"]
+causes = ["pepin_coronation:necessary"]
+factors = ["Conquests of the Lombards (774) and Saxons (772-804)"]
+outcome = "Charlemagne crowned emperor of the Romans in the West."
+consequences = ["Revival of the western empire idea (later Holy Roman Empire)", "Carolingian Renaissance", "Rift with Byzantium over the imperial title"]
+
+[[event]]
+id = "lindisfarne_raid"
+name = "Viking raid on Lindisfarne"
+family = "campaign"
+sub = "raid"
+start = "793-06-08"
+region = ["british_isles", "europe_north"]
+place = "Lindisfarne, Northumbria"
+enwiki = "Lindisfarne"
+tier = 2
+sides = [["g:norse"], ["i:lindisfarne_priory", "p:northumbria"]]
+winner = 0
+resources = ["longships"]
+outcome = "Monastery plundered."
+consequences = ["Conventional start of the Viking Age"]
+debated = ["Whether it was the first raid (Portland c. 789 earlier)"]
+
+[[event]]
+id = "treaty_of_verdun"
+name = "Treaty of Verdun"
+family = "treaty"
+sub = "partition"
+start = "843-08"
+region = ["europe_west", "europe_central"]
+place = "Verdun"
+enwiki = "Treaty_of_Verdun"
+tier = 1
+actors = ["c:lothair_i", "c:louis_the_german", "c:charles_the_bald", "p:carolingian_empire"]
+causes = ["charlemagne_coronation:necessary"]
+factors = ["Frankish partible inheritance", "Civil war among Louis the Pious' sons (Fontenoy 841)"]
+outcome = "Empire divided into West, Middle and East Francia."
+consequences = ["Origins of France and Germany", "Contested middle lands (Lotharingia, Burgundy, Italy)"]
+
+[[event]]
+id = "great_heathen_army"
+name = "Great Heathen Army invades England"
+family = "campaign"
+sub = "invasion"
+start = "865"
+end = "878"
+region = ["british_isles"]
+place = "East Anglia, Northumbria, Mercia, Wessex"
+enwiki = "Great_Heathen_Army"
+tier = 1
+sides = [["g:norse", "c:ivar_the_boneless", "c:guthrum"], ["p:northumbria", "p:east_anglia", "p:mercia", "p:wessex"]]
+winner = 0
+causes = ["lindisfarne_raid:contributing"]
+outcome = "Northumbria, East Anglia and half of Mercia fall; Wessex nearly lost (878)."
+consequences = ["Danish settlement in eastern England"]
+
+[[event]]
+id = "alfred_edington_danelaw"
+name = "Alfred's victory at Edington and the Danelaw"
+family = "treaty"
+sub = "partition"
+start = "878-05"
+end = "886"
+circa = true
+region = ["british_isles"]
+place = "Edington, Wiltshire"
+enwiki = "Battle_of_Edington"
+tier = 1
+sides = [["p:wessex", "c:alfred_the_great"], ["g:norse", "c:guthrum"]]
+winner = 0
+causes = ["great_heathen_army:necessary"]
+resources = ["burh fortress network", "reorganised fyrd", "navy"]
+outcome = "Guthrum defeated and baptised; England split between Wessex/English Mercia and the Danelaw."
+consequences = ["West Saxon kingship becomes the core of an English kingdom"]
+
+[[event]]
+id = "rurik_kievan_rus"
+name = "Varangian rule in Novgorod and Kiev"
+family = "state_formation"
+sub = "foundation"
+start = "862"
+end = "882"
+circa = true
+region = ["europe_east", "europe_north"]
+place = "Novgorod, Kiev"
+enwiki = "Kievan_Rus'"
+tier = 1
+actors = ["c:rurik", "c:oleg_of_novgorod", "g:varangians", "g:east_slavs", "p:kievan_rus", "d:rurikid"]
+causes = ["lindisfarne_raid:contributing"]
+resources = ["river trade routes (Volga, Dnieper)", "furs and slaves for Byzantine and Abbasid silver"]
+outcome = "Oleg takes Kiev (882) and unites the northern and southern centres."
+consequences = ["Kievan Rus' and the Rurikid dynasty", "Varangian Guard in Byzantium (from 988)"]
+debated = ["Normanist debate over Scandinavian versus Slavic origins of the state"]
+
+[[event]]
+id = "magyar_settlement"
+name = "Hungarian conquest of the Carpathian Basin"
+family = "migration"
+sub = "steppe_migration"
+start = "895"
+end = "907"
+circa = true
+region = ["europe_central"]
+place = "Carpathian Basin"
+enwiki = "Hungarian_conquest_of_the_Carpathian_Basin"
+tier = 2
+actors = ["g:magyars", "c:arpad", "p:great_moravia", "p:east_francia"]
+outcome = "Magyars settle the basin; Great Moravia collapses."
+consequences = ["Magyar raids across Europe until Lechfeld (955)", "Kingdom of Hungary"]
+
+[[event]]
+id = "tang_collapse"
+name = "Huang Chao rebellion and the fall of the Tang"
+family = "state_fragmentation"
+sub = "dynastic_collapse"
+start = "874"
+end = "907"
+region = ["china"]
+place = "China"
+enwiki = "Huang_Chao"
+tier = 1
+actors = ["c:huang_chao", "c:zhu_wen", "p:tang_dynasty"]
+causes = ["an_lushan_rebellion:contributing"]
+factors = ["Salt monopoly smuggling networks", "Famine"]
+outcome = "Rebels sack Chang'an (881); Zhu Wen ends the Tang (907)."
+consequences = ["Five Dynasties and Ten Kingdoms", "Decline of the old aristocracy"]
+
+[[event]]
+id = "classic_maya_collapse"
+name = "Classic Maya collapse"
+family = "state_fragmentation"
+sub = "systemic_collapse"
+start = "800"
+end = "950"
+circa = true
+span = 25
+region = ["americas_meso"]
+place = "Southern Maya lowlands (Tikal, Calakmul, Copán)"
+enwiki = "Classic_Maya_collapse"
+tier = 1
+actors = ["p:tikal", "p:calakmul", "p:copan"]
+factors = ["Prolonged droughts", "Endemic warfare", "Environmental degradation", "Trade shifts to the north and coasts"]
+outcome = "Southern lowland cities stop erecting monuments and empty."
+consequences = ["Power shifts to northern Yucatán (Chichen Itza, later Mayapan)"]
+debated = ["Relative weight of drought, war and social factors"]
+
+[[event]]
+id = "khmer_empire_founded"
+name = "Jayavarman II founds the Khmer Empire"
+family = "state_formation"
+sub = "foundation"
+start = "802"
+region = ["southeast_asia"]
+place = "Phnom Kulen"
+enwiki = "Jayavarman_II"
+tier = 1
+actors = ["c:jayavarman_ii", "p:khmer_empire"]
+resources = ["rice agriculture", "baray reservoirs (later)"]
+outcome = "Jayavarman II proclaimed universal monarch (devaraja)."
+consequences = ["Angkor capital (from c. 890)", "Hydraulic urban network"]
+debated = ["The 802 date rests on a later (1052) inscription"]
+
+[[event]]
+id = "srivijaya_maritime"
+name = "Srivijaya dominates the Strait of Malacca"
+family = "economic"
+sub = "maritime_trade_empire"
+start = "683"
+end = "1025"
+circa = true
+region = ["southeast_asia"]
+place = "Palembang, Strait of Malacca"
+enwiki = "Srivijaya"
+tier = 2
+actors = ["p:srivijaya"]
+resources = ["control of the Malacca and Sunda straits", "monsoon trade", "Buddhist learning centres"]
+outcome = "Thalassocracy taxing China-India sea trade for three centuries."
+consequences = ["Chola raids (1025) weaken it"]
+
+[[event]]
+id = "ghana_empire_gold"
+name = "Ghana Empire and trans-Saharan gold trade"
+family = "economic"
+sub = "trade_system"
+start = "700"
+end = "1076"
+circa = true
+span = 50
+region = ["africa_west"]
+place = "Koumbi Saleh"
+enwiki = "Ghana_Empire"
+tier = 1
+actors = ["p:ghana_empire", "g:soninke", "g:berber_traders"]
+causes = ["conquest_of_egypt_arab:enabling"]
+resources = ["gold from Bambuk", "camel caravans", "Saharan salt"]
+outcome = "Soninke kingdom taxes the gold-salt trade (described by al-Bakri, 1068)."
+consequences = ["Islam spreads among West African traders and elites"]
+debated = ["Whether the Almoravids conquered Ghana in 1076 or only weakened it"]
+
+[[event]]
+id = "polynesian_east_expansion"
+name = "Polynesian settlement of remote East Polynesia"
+family = "exploration"
+sub = "oceanic_settlement"
+start = "1000"
+end = "1300"
+circa = true
+span = 50
+region = ["oceania"]
+place = "Society Islands to Hawai'i, Rapa Nui and Aotearoa"
+enwiki = "Polynesian_navigation"
+tier = 1
+actors = ["g:polynesians"]
+resources = ["double-hulled voyaging canoes", "star and swell navigation", "transported crops and animals"]
+outcome = "Rapid settlement of the last large unpeopled areas, ending with New Zealand around 1250-1300."
+consequences = ["Contact with South America (sweet potato)"]
+debated = ["Chronology revised later by radiocarbon studies"]
+
+# ---------------------------------------------------------------- 900 - 1000
+
+[[event]]
+id = "normandy_founded"
+name = "Treaty of Saint-Clair-sur-Epte: founding of Normandy"
+family = "treaty"
+sub = "land_grant"
+start = "911"
+region = ["europe_west"]
+place = "Saint-Clair-sur-Epte"
+enwiki = "Treaty_of_Saint-Clair-sur-Epte"
+tier = 2
+actors = ["c:rollo", "c:charles_the_simple", "g:norse", "p:west_francia", "p:duchy_of_normandy"]
+causes = ["lindisfarne_raid:contributing", "treaty_of_verdun:enabling"]
+outcome = "Rollo's Norsemen granted land around Rouen in return for defence."
+consequences = ["Duchy of Normandy", "Normans later conquer England, southern Italy and Sicily"]
+debated = ["The treaty text does not survive; 911 is traditional"]
+
+[[event]]
+id = "caliphate_of_cordoba"
+name = "Abd al-Rahman III proclaims the Caliphate of Córdoba"
+family = "state_formation"
+sub = "imperial_title"
+start = "929"
+region = ["europe_west"]
+place = "Córdoba"
+enwiki = "Caliphate_of_Córdoba"
+tier = 2
+actors = ["c:abd_al_rahman_iii", "p:caliphate_of_cordoba"]
+causes = ["abbasid_revolution:enabling"]
+outcome = "Umayyad emir takes the caliphal title, rivalling Baghdad and the Fatimids."
+consequences = ["Peak of al-Andalus; collapse into taifas after 1031"]
+
+[[event]]
+id = "athelstan_brunanburh"
+name = "Athelstan's Brunanburh and the unified English kingdom"
+family = "state_formation"
+sub = "conquest_unification"
+start = "927"
+end = "937"
+region = ["british_isles"]
+place = "York, Brunanburh"
+enwiki = "Battle_of_Brunanburh"
+tier = 2
+sides = [["p:kingdom_of_england", "c:athelstan"], ["p:kingdom_of_alba", "p:kingdom_of_dublin", "p:strathclyde", "c:olaf_guthfrithson", "c:constantine_ii_of_scotland"]]
+winner = 0
+causes = ["alfred_edington_danelaw:necessary"]
+outcome = "Athelstan takes York (927) and defeats the northern coalition (937)."
+consequences = ["Kingdom of England"]
+debated = ["Location of Brunanburh"]
+
+[[event]]
+id = "lechfeld_otto"
+name = "Battle of Lechfeld and Otto I's imperial coronation"
+family = "state_formation"
+sub = "imperial_coronation"
+start = "955-08-10"
+end = "962-02-02"
+region = ["europe_central"]
+place = "Lechfeld near Augsburg, Rome"
+enwiki = "Battle_of_Lechfeld"
+tier = 1
+sides = [["p:east_francia", "c:otto_i"], ["g:magyars"]]
+winner = 0
+causes = ["magyar_settlement:necessary", "charlemagne_coronation:enabling", "treaty_of_verdun:enabling"]
+outcome = "Magyar raids end; Otto crowned emperor in Rome (962)."
+consequences = ["Holy Roman Empire (German-Italian imperial union)", "Magyars settle and Christianise (Stephen I, 1000)"]
+
+[[event]]
+id = "song_founding"
+name = "Founding of the Song dynasty"
+family = "state_formation"
+sub = "dynastic_change"
+start = "960"
+end = "979"
+region = ["china"]
+place = "Kaifeng"
+enwiki = "Song_dynasty"
+tier = 1
+actors = ["c:emperor_taizu_of_song", "p:song_dynasty"]
+causes = ["tang_collapse:enabling"]
+outcome = "Zhao Kuangyin's coup (960); southern kingdoms absorbed by 979."
+consequences = ["Civil-service state; military under civilian control", "Commercial revolution, paper money, printing"]
+
+[[event]]
+id = "baptism_of_rus"
+name = "Christianisation of Kievan Rus'"
+family = "religious"
+sub = "royal_conversion"
+start = "988"
+region = ["europe_east"]
+place = "Kiev, Chersonesus"
+enwiki = "Christianization_of_Kievan_Rus'"
+tier = 1
+actors = ["c:vladimir_the_great", "p:kievan_rus", "p:byzantine_empire", "r:eastern_orthodox_church"]
+causes = ["rurik_kievan_rus:necessary"]
+outcome = "Vladimir converts and marries Basil II's sister Anna."
+consequences = ["Orthodox Christianity and Cyrillic culture in Rus'", "Varangian Guard"]
+
+[[event]]
+id = "norse_north_atlantic"
+name = "Norse settlement of Iceland, Greenland and Vinland"
+family = "exploration"
+sub = "settlement_voyages"
+start = "874"
+end = "1000"
+circa = true
+region = ["europe_north", "americas_north"]
+place = "Iceland, Greenland, L'Anse aux Meadows"
+enwiki = "Norse_settlement_of_North_America"
+tier = 2
+actors = ["g:norse", "c:erik_the_red", "c:leif_erikson"]
+causes = ["lindisfarne_raid:contributing"]
+resources = ["ocean-going knarr ships"]
+outcome = "Iceland settled from c. 874; Greenland c. 985; short-lived Vinland camp c. 1000 (confirmed by wood cut in 1021)."
+consequences = ["Althing (930)", "First European contact with the Americas, without lasting effect"]

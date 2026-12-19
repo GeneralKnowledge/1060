@@ -1,0 +1,3238 @@
+{
+ "abbasid_revolution": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Abbasid Revolution",
+  "participants": 0,
+  "qid": "Q5933860",
+  "wikidata_years": [
+   746
+  ],
+  "winner": false
+ },
+ "abolition_slave_trade": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Slave Trade Act 1807",
+  "participants": 0,
+  "qid": "Q770832",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "accession_of_alexander": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Philip II of Macedon",
+  "participants": 0,
+  "qid": "Q130650",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "actium": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Actium",
+  "participants": 7,
+  "qid": "Q160387",
+  "wikidata_years": [
+   -31
+  ],
+  "winner": false
+ },
+ "acts_of_union_1707": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Acts of Union 1707",
+  "participants": 0,
+  "qid": "Q193515",
+  "wikidata_years": [
+   1707
+  ],
+  "winner": false
+ },
+ "adrianople": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Adrianople",
+  "participants": 2,
+  "qid": "Q192473",
+  "wikidata_years": [
+   378
+  ],
+  "winner": false
+ },
+ "adwa": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Adwa",
+  "participants": 2,
+  "qid": "Q302519",
+  "wikidata_years": [
+   1896
+  ],
+  "winner": false
+ },
+ "agincourt": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Agincourt",
+  "participants": 2,
+  "qid": "Q188495",
+  "wikidata_years": [
+   1415
+  ],
+  "winner": false
+ },
+ "ain_jalut": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Ain Jalut",
+  "participants": 5,
+  "qid": "Q244356",
+  "wikidata_years": [
+   1260
+  ],
+  "winner": false
+ },
+ "akbar_mughal_consolidation": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Akbar",
+  "participants": 0,
+  "qid": "Q8597",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "albigensian_crusade": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Albigensian Crusade",
+  "participants": 0,
+  "qid": "Q51657",
+  "wikidata_years": [
+   1209
+  ],
+  "winner": false
+ },
+ "alesia": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Alesia",
+  "participants": 1,
+  "qid": "Q131386",
+  "wikidata_years": [
+   -52
+  ],
+  "winner": false
+ },
+ "alexander_central_asia_india": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Indian campaign of Alexander the Great",
+  "participants": 9,
+  "qid": "Q4200795",
+  "wikidata_years": [
+   -327
+  ],
+  "winner": false
+ },
+ "alfred_edington_danelaw": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Edington",
+  "participants": 2,
+  "qid": "Q2305651",
+  "wikidata_years": [
+   878
+  ],
+  "winner": false
+ },
+ "almoravid_expansion": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Almoravid dynasty",
+  "participants": 0,
+  "qid": "Q75613",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "american_civil_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "American Civil War",
+  "participants": 2,
+  "qid": "Q8676",
+  "wikidata_years": [
+   1861,
+   1865
+  ],
+  "winner": false
+ },
+ "american_revolution": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "American Revolution",
+  "participants": 0,
+  "qid": "Q192769",
+  "wikidata_years": [
+   1763,
+   1765
+  ],
+  "winner": false
+ },
+ "an_lushan_rebellion": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "An Lushan Rebellion",
+  "participants": 0,
+  "qid": "Q253774",
+  "wikidata_years": [
+   755
+  ],
+  "winner": false
+ },
+ "anarchy_england": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "The Anarchy",
+  "participants": 1,
+  "qid": "Q743768",
+  "wikidata_years": [
+   1135
+  ],
+  "winner": false
+ },
+ "angevin_empire": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Angevin Empire",
+  "participants": 0,
+  "qid": "Q538677",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "angkor_wat": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Angkor Wat",
+  "participants": 0,
+  "qid": "Q43473",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "antonine_plague": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Antonine Plague",
+  "participants": 0,
+  "qid": "Q599141",
+  "wikidata_years": [
+   165
+  ],
+  "winner": false
+ },
+ "assassination_of_caesar": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "assassination of Julius Caesar",
+  "participants": 8,
+  "qid": "Q1025466",
+  "wikidata_years": [
+   -44
+  ],
+  "winner": false
+ },
+ "athelstan_brunanburh": {
+  "coordinates": true,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Battle of Brunanburh",
+  "participants": 4,
+  "qid": "Q2246615",
+  "wikidata_years": [
+   937
+  ],
+  "winner": false
+ },
+ "atlantic_slave_trade_peak": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Atlantic slave trade",
+  "participants": 0,
+  "qid": "Q10701282",
+  "wikidata_years": [
+   1526
+  ],
+  "winner": false
+ },
+ "augustus_principate": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Augustus",
+  "participants": 0,
+  "qid": "Q1405",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "austerlitz_end_hre": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Dissolution of the Holy Roman Empire",
+  "participants": 2,
+  "qid": "Q19902208",
+  "wikidata_years": [
+   1806
+  ],
+  "winner": false
+ },
+ "ayutthaya_takes_angkor": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Ayutthaya Kingdom",
+  "participants": 0,
+  "qid": "Q841364",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "aztec_triple_alliance": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Aztec Triple Alliance",
+  "participants": 0,
+  "qid": "Q794210",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "babylonian_captivity": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Babylonian captivity",
+  "participants": 0,
+  "qid": "Q175447",
+  "wikidata_years": [
+   -597
+  ],
+  "winner": false
+ },
+ "baghdad_founded": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "history of Baghdad",
+  "participants": 0,
+  "qid": "Q3394486",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "baptism_of_rus": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Christianization of Kievan Rus'",
+  "participants": 0,
+  "qid": "Q573211",
+  "wikidata_years": [
+   988
+  ],
+  "winner": false
+ },
+ "barcid_spain": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Carthaginian Iberia",
+  "participants": 0,
+  "qid": "Q2577600",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "basil_ii_bulgaria": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Kleidion",
+  "participants": 0,
+  "qid": "Q584047",
+  "wikidata_years": [
+   1014
+  ],
+  "winner": false
+ },
+ "battle_of_tours": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Tours",
+  "participants": 2,
+  "qid": "Q173077",
+  "wikidata_years": [
+   732
+  ],
+  "winner": false
+ },
+ "black_death": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Black Death",
+  "participants": 0,
+  "qid": "Q42005",
+  "wikidata_years": [
+   1346
+  ],
+  "winner": false
+ },
+ "bosworth": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Bosworth Field",
+  "participants": 3,
+  "qid": "Q222013",
+  "wikidata_years": [
+   1485
+  ],
+  "winner": false
+ },
+ "bronze_age_collapse": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Bronze Age collapse",
+  "participants": 0,
+  "qid": "Q1059758",
+  "wikidata_years": [
+   -1200
+  ],
+  "winner": false
+ },
+ "byzantine_sasanian_war_602": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Byzantine–Sassanid War of 602–628",
+  "participants": 8,
+  "qid": "Q2326099",
+  "wikidata_years": [
+   602
+  ],
+  "winner": false
+ },
+ "caliphate_of_cordoba": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Caliphate of Córdoba",
+  "participants": 0,
+  "qid": "Q171740",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "cannae": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Cannae",
+  "participants": 10,
+  "qid": "Q179591",
+  "wikidata_years": [
+   -216
+  ],
+  "winner": false
+ },
+ "catalaunian_plains": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of the Maureaco Fields",
+  "participants": 17,
+  "qid": "Q139808",
+  "wikidata_years": [
+   451
+  ],
+  "winner": false
+ },
+ "chaeronea": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Chaeronea",
+  "participants": 14,
+  "qid": "Q200716",
+  "wikidata_years": [
+   -338
+  ],
+  "winner": false
+ },
+ "charlemagne_coronation": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Q3044",
+  "participants": 0,
+  "qid": "Q3044",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "chola_srivijaya_raid": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Chola invasion of Srivijaya",
+  "participants": 0,
+  "qid": "Q16957926",
+  "wikidata_years": [
+   1025
+  ],
+  "winner": false
+ },
+ "classic_maya_collapse": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Classic Maya collapse",
+  "participants": 0,
+  "qid": "Q2736642",
+  "wikidata_years": [
+   900
+  ],
+  "winner": false
+ },
+ "clovis_franks": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Clovis I",
+  "participants": 0,
+  "qid": "Q82339",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "cnut_north_sea_empire": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "North Sea Empire",
+  "participants": 0,
+  "qid": "Q3281269",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "columbian_exchange_epidemics": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Columbian Exchange",
+  "participants": 0,
+  "qid": "Q767253",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "columbus_voyage": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "voyages by Christopher Columbus",
+  "participants": 0,
+  "qid": "Q18578423",
+  "wikidata_years": [
+   1492
+  ],
+  "winner": false
+ },
+ "congress_of_vienna": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Congress of Vienna",
+  "participants": 47,
+  "qid": "Q46362",
+  "wikidata_years": [
+   1814,
+   1815
+  ],
+  "winner": false
+ },
+ "conquest_of_egypt_alexander": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Alexandria",
+  "participants": 0,
+  "qid": "Q87",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "conquest_of_egypt_arab": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Arab conquest of Egypt",
+  "participants": 2,
+  "qid": "Q317519",
+  "wikidata_years": [
+   639
+  ],
+  "winner": false
+ },
+ "constantine_conversion": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Constantine the Great and Christianity",
+  "participants": 0,
+  "qid": "Q1568524",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "copernicus": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "De revolutionibus orbium coelestium",
+  "participants": 0,
+  "qid": "Q845981",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "crecy": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Crécy",
+  "participants": 3,
+  "qid": "Q27759",
+  "wikidata_years": [
+   1346
+  ],
+  "winner": false
+ },
+ "crisis_of_third_century": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Crisis of the Third Century",
+  "participants": 0,
+  "qid": "Q329838",
+  "wikidata_years": [
+   235,
+   300
+  ],
+  "winner": false
+ },
+ "crossing_the_rubicon": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "crossing the Rubicon",
+  "participants": 2,
+  "qid": "Q25238182",
+  "wikidata_years": [
+   -49
+  ],
+  "winner": false
+ },
+ "da_gama_india": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Vasco da Gama",
+  "participants": 0,
+  "qid": "Q7328",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "darwin_origin": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "On the Origin of Species",
+  "participants": 0,
+  "qid": "Q20124",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "death_of_alexander": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "death of Alexander the Great",
+  "participants": 0,
+  "qid": "Q5247391",
+  "wikidata_years": [
+   -323
+  ],
+  "winner": false
+ },
+ "death_of_ogedei": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Ögedei Khan",
+  "participants": 0,
+  "qid": "Q7519",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "decline_of_mughals_nadir_shah": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Nadir Shah's invasion of India",
+  "participants": 4,
+  "qid": "Q6957844",
+  "wikidata_years": [
+   1738
+  ],
+  "winner": false
+ },
+ "delhi_sultanate": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Delhi Sultanate",
+  "participants": 0,
+  "qid": "Q229411",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "delian_league": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Delian League",
+  "participants": 0,
+  "qid": "Q193235",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "diocletian_reforms": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Diocletian",
+  "participants": 0,
+  "qid": "Q43107",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "division_of_empire_395": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Theodosius I",
+  "participants": 0,
+  "qid": "Q46696",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "dutch_east_india_company": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Dutch East India Company",
+  "participants": 0,
+  "qid": "Q159766",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "dutch_revolt": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Eighty Years' War",
+  "participants": 13,
+  "qid": "Q164432",
+  "wikidata_years": [
+   1568
+  ],
+  "winner": false
+ },
+ "east_west_schism": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "East-West Schism",
+  "participants": 0,
+  "qid": "Q51648",
+  "wikidata_years": [
+   1054
+  ],
+  "winner": false
+ },
+ "edwardian_conquest_of_wales": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Conquest of Wales by Edward I of England",
+  "participants": 2,
+  "qid": "Q5162450",
+  "wikidata_years": [
+   1277
+  ],
+  "winner": false
+ },
+ "emancipation_of_serfs_russia": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Emancipation reform of 1861",
+  "participants": 0,
+  "qid": "Q1192212",
+  "wikidata_years": [
+   1861
+  ],
+  "winner": false
+ },
+ "end_hundred_years_war": {
+  "coordinates": true,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Battle of Castillon",
+  "participants": 0,
+  "qid": "Q932613",
+  "wikidata_years": [
+   1453
+  ],
+  "winner": false
+ },
+ "end_of_roman_britain": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Anglo-Saxon settlement of England",
+  "participants": 1,
+  "qid": "Q3435247",
+  "wikidata_years": [
+   450
+  ],
+  "winner": false
+ },
+ "english_civil_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Wars of the Three Kingdoms",
+  "participants": 23,
+  "qid": "Q2577772",
+  "wikidata_years": [
+   1638
+  ],
+  "winner": false
+ },
+ "english_reformation": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "English Reformation",
+  "participants": 0,
+  "qid": "Q1645505",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "ethiopia_adal_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Ethiopian–Adal War",
+  "participants": 7,
+  "qid": "Q2915203",
+  "wikidata_years": [
+   1529
+  ],
+  "winner": false
+ },
+ "fall_of_achaemenid_empire": {
+  "coordinates": true,
+  "date": "differs",
+  "event_item": true,
+  "label": "Achaemenid Empire",
+  "participants": 0,
+  "qid": "Q389688",
+  "wikidata_years": [
+   -550
+  ],
+  "winner": false
+ },
+ "fall_of_acre": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Acre",
+  "participants": 8,
+  "qid": "Q325985",
+  "wikidata_years": [
+   1291
+  ],
+  "winner": false
+ },
+ "fall_of_babylon_539": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Fall of Babylon",
+  "participants": 2,
+  "qid": "Q28169617",
+  "wikidata_years": [
+   -539
+  ],
+  "winner": false
+ },
+ "fall_of_constantinople": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Fall of Constantinople",
+  "participants": 2,
+  "qid": "Q160077",
+  "wikidata_years": [
+   1453
+  ],
+  "winner": false
+ },
+ "fall_of_nineveh": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Fall of Nineveh",
+  "participants": 0,
+  "qid": "Q612286",
+  "wikidata_years": [
+   -612
+  ],
+  "winner": false
+ },
+ "fall_of_qin_rise_of_han": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Chu–Han Contention",
+  "participants": 0,
+  "qid": "Q1151705",
+  "wikidata_years": [
+   -206
+  ],
+  "winner": false
+ },
+ "fall_of_toledo": {
+  "coordinates": true,
+  "date": "differs",
+  "event_item": true,
+  "label": "Siege of Toledo",
+  "participants": 1,
+  "qid": "Q18008716",
+  "wikidata_years": [
+   1081
+  ],
+  "winner": false
+ },
+ "fall_of_western_rome": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "fall of the western Roman Empire",
+  "participants": 0,
+  "qid": "Q608613",
+  "wikidata_years": [
+   476
+  ],
+  "winner": false
+ },
+ "first_crusade": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Crusade",
+  "participants": 41,
+  "qid": "Q51649",
+  "wikidata_years": [
+   1090,
+   1096
+  ],
+  "winner": false
+ },
+ "first_fitna": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Fitna",
+  "participants": 8,
+  "qid": "Q1417059",
+  "wikidata_years": [
+   656
+  ],
+  "winner": false
+ },
+ "first_jewish_roman_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Jewish-Roman War",
+  "participants": 6,
+  "qid": "Q202578",
+  "wikidata_years": [
+   66
+  ],
+  "winner": false
+ },
+ "first_punic_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Punic War",
+  "participants": 3,
+  "qid": "Q6286",
+  "wikidata_years": [
+   -264
+  ],
+  "winner": false
+ },
+ "founding_achaemenid_empire": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Cyrus the Great",
+  "participants": 0,
+  "qid": "Q8423",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "founding_maurya": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Maurya empire",
+  "participants": 0,
+  "qid": "Q62943",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "founding_of_constantinople": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Constantinople",
+  "participants": 0,
+  "qid": "Q16869",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "fourth_crusade": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Constantinople",
+  "participants": 0,
+  "qid": "Q1750892",
+  "wikidata_years": [
+   1204
+  ],
+  "winner": false
+ },
+ "french_revolution": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "French Revolution",
+  "participants": 1,
+  "qid": "Q6534",
+  "wikidata_years": [
+   1789
+  ],
+  "winner": false
+ },
+ "french_wars_of_religion": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "French Wars of Religion",
+  "participants": 0,
+  "qid": "Q673175",
+  "wikidata_years": [
+   1562,
+   1598
+  ],
+  "winner": false
+ },
+ "fronde": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Fronde",
+  "participants": 0,
+  "qid": "Q656186",
+  "wikidata_years": [
+   1648
+  ],
+  "winner": false
+ },
+ "gallic_wars": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Gallic War",
+  "participants": 8,
+  "qid": "Q202161",
+  "wikidata_years": [
+   -58
+  ],
+  "winner": false
+ },
+ "gaugamela": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Gaugamela",
+  "participants": 3,
+  "qid": "Q179670",
+  "wikidata_years": [
+   -331
+  ],
+  "winner": false
+ },
+ "gempei_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Genpei War",
+  "participants": 2,
+  "qid": "Q737542",
+  "wikidata_years": [
+   1180
+  ],
+  "winner": false
+ },
+ "genghis_unification": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Genghis Khan",
+  "participants": 0,
+  "qid": "Q720",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "german_unification": {
+  "coordinates": true,
+  "date": "within_span",
+  "event_item": true,
+  "label": "unification of Germany",
+  "participants": 0,
+  "qid": "Q154705",
+  "wikidata_years": [
+   1866,
+   1871
+  ],
+  "winner": false
+ },
+ "ghana_empire_gold": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Ghana Empire",
+  "participants": 0,
+  "qid": "Q206789",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "glorious_revolution": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Glorious Revolution",
+  "participants": 0,
+  "qid": "Q189508",
+  "wikidata_years": [
+   1688
+  ],
+  "winner": false
+ },
+ "gokturk_khaganate": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "First Turkic Khaganate",
+  "participants": 0,
+  "qid": "Q15146034",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "gracchi_reforms": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Gracchi",
+  "participants": 0,
+  "qid": "Q3135206",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "granada_and_unification_of_spain": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Granada War",
+  "participants": 7,
+  "qid": "Q1552718",
+  "wikidata_years": [
+   1482
+  ],
+  "winner": false
+ },
+ "grand_canal": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Grand Canal",
+  "participants": 0,
+  "qid": "Q31347",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "granicus": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of the Granicus",
+  "participants": 3,
+  "qid": "Q192938",
+  "wikidata_years": [
+   -334
+  ],
+  "winner": false
+ },
+ "great_famine_1315": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Great Famine of 1315–1317",
+  "participants": 0,
+  "qid": "Q1988505",
+  "wikidata_years": [
+   1315
+  ],
+  "winner": false
+ },
+ "great_heathen_army": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Great Heathen Army",
+  "participants": 0,
+  "qid": "Q1419965",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "great_irish_famine": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Great Irish Famine",
+  "participants": 0,
+  "qid": "Q188371",
+  "wikidata_years": [
+   1845
+  ],
+  "winner": false
+ },
+ "great_northern_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Great Northern War",
+  "participants": 16,
+  "qid": "Q151616",
+  "wikidata_years": [
+   1700
+  ],
+  "winner": false
+ },
+ "great_zimbabwe": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Great Zimbabwe",
+  "participants": 0,
+  "qid": "Q209217",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "gupta_empire": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Gupta Empire",
+  "participants": 0,
+  "qid": "Q11774",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "haitian_revolution": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Haitian Revolution",
+  "participants": 0,
+  "qid": "Q689128",
+  "wikidata_years": [
+   1791,
+   1804
+  ],
+  "winner": false
+ },
+ "hammurabi_unifies_mesopotamia": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Hammurabi",
+  "participants": 0,
+  "qid": "Q36359",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "han_paper_cai_lun": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Cai Lun",
+  "participants": 0,
+  "qid": "Q229235",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "han_wudi_expansion": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Han–Xiongnu Wars",
+  "participants": 2,
+  "qid": "Q744969",
+  "wikidata_years": [
+   -139
+  ],
+  "winner": false
+ },
+ "hannibal_crosses_alps": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Hannibal's crossing of the Alps",
+  "participants": 2,
+  "qid": "Q1337302",
+  "wikidata_years": [
+   -218
+  ],
+  "winner": false
+ },
+ "hastings": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Hastings",
+  "participants": 2,
+  "qid": "Q83224",
+  "wikidata_years": [
+   1066
+  ],
+  "winner": false
+ },
+ "hattin": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Hattin",
+  "participants": 8,
+  "qid": "Q233568",
+  "wikidata_years": [
+   1187
+  ],
+  "winner": false
+ },
+ "hijra_and_rise_of_islam": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Hijra",
+  "participants": 2,
+  "qid": "Q131482",
+  "wikidata_years": [
+   622
+  ],
+  "winner": false
+ },
+ "hundred_years_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Hundred Years' War",
+  "participants": 2,
+  "qid": "Q12551",
+  "wikidata_years": [
+   1337
+  ],
+  "winner": false
+ },
+ "hunnic_migration": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Huns",
+  "participants": 0,
+  "qid": "Q45813",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "imjin_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Japanese invasions of Korea",
+  "participants": 5,
+  "qid": "Q576338",
+  "wikidata_years": [
+   1592
+  ],
+  "winner": false
+ },
+ "inca_civil_war": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Inca Civil War",
+  "participants": 0,
+  "qid": "Q1763918",
+  "wikidata_years": [
+   1529
+  ],
+  "winner": false
+ },
+ "inca_expansion": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Inca Empire",
+  "participants": 0,
+  "qid": "Q28573",
+  "wikidata_years": [
+   1438
+  ],
+  "winner": false
+ },
+ "indian_rebellion_1857": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Indian Mutiny of 1857",
+  "participants": 14,
+  "qid": "Q129864",
+  "wikidata_years": [
+   1857
+  ],
+  "winner": false
+ },
+ "industrial_revolution_britain": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Industrial Revolution",
+  "participants": 0,
+  "qid": "Q2269",
+  "wikidata_years": [
+   1760
+  ],
+  "winner": false
+ },
+ "invasion_of_russia_1812": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "French invasion of Russia",
+  "participants": 2,
+  "qid": "Q179250",
+  "wikidata_years": [
+   1812
+  ],
+  "winner": false
+ },
+ "investiture_controversy": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Investiture controversy",
+  "participants": 0,
+  "qid": "Q154764",
+  "wikidata_years": [
+   1075
+  ],
+  "winner": false
+ },
+ "ionian_revolt": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Ionian Revolt",
+  "participants": 8,
+  "qid": "Q208261",
+  "wikidata_years": [
+   -499
+  ],
+  "winner": false
+ },
+ "issus": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Issus",
+  "participants": 0,
+  "qid": "Q201526",
+  "wikidata_years": [
+   -333
+  ],
+  "winner": false
+ },
+ "italian_unification": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Unification of Italy",
+  "participants": 0,
+  "qid": "Q51122",
+  "wikidata_years": [
+   1815
+  ],
+  "winner": false
+ },
+ "jamestown_and_atlantic_colonies": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Jamestown",
+  "participants": 0,
+  "qid": "Q323813",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "jingkang_incident": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Jingkang Incident",
+  "participants": 0,
+  "qid": "Q1326831",
+  "wikidata_years": [
+   1125
+  ],
+  "winner": false
+ },
+ "justinian_reconquests": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Justinian I",
+  "participants": 0,
+  "qid": "Q41866",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "kalinga_war_ashoka": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Kalinga War",
+  "participants": 3,
+  "qid": "Q714557",
+  "wikidata_years": [
+   -262
+  ],
+  "winner": false
+ },
+ "khmer_empire_founded": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Jayavaraman II",
+  "participants": 0,
+  "qid": "Q379239",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "khwarazm_conquest": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Mongol invasion of Khwarazmian Empire and Eastern Iran",
+  "participants": 2,
+  "qid": "Q431177",
+  "wikidata_years": [
+   1219
+  ],
+  "winner": false
+ },
+ "kilwa_swahili_coast": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Kilwa Sultanate",
+  "participants": 0,
+  "qid": "Q3107156",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "kosovo_1389": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Kosovo",
+  "participants": 1,
+  "qid": "Q179288",
+  "wikidata_years": [
+   1389
+  ],
+  "winner": false
+ },
+ "kushan_empire": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Kanishka",
+  "participants": 0,
+  "qid": "Q312544",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "labour_movements": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "labor movement",
+  "participants": 0,
+  "qid": "Q208701",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "laki_eruption": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Laki",
+  "participants": 0,
+  "qid": "Q203726",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "las_navas_de_tolosa": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Las Navas de Tolosa",
+  "participants": 4,
+  "qid": "Q219697",
+  "wikidata_years": [
+   1212
+  ],
+  "winner": false
+ },
+ "latin_american_independence": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Spanish American wars of independence",
+  "participants": 7,
+  "qid": "Q1123201",
+  "wikidata_years": [
+   1808
+  ],
+  "winner": false
+ },
+ "lechfeld_otto": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Lechfeld",
+  "participants": 1,
+  "qid": "Q273069",
+  "wikidata_years": [
+   955
+  ],
+  "winner": false
+ },
+ "legnica": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Legnica",
+  "participants": 4,
+  "qid": "Q159512",
+  "wikidata_years": [
+   1241
+  ],
+  "winner": false
+ },
+ "lepanto": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Lepanto",
+  "participants": 11,
+  "qid": "Q165425",
+  "wikidata_years": [
+   1571
+  ],
+  "winner": false
+ },
+ "levee_en_masse": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "French Revolutionary Wars",
+  "participants": 24,
+  "qid": "Q207318",
+  "wikidata_years": [
+   1792
+  ],
+  "winner": false
+ },
+ "life_of_jesus_and_early_church": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "crucifixion of Jesus",
+  "participants": 0,
+  "qid": "Q51636",
+  "wikidata_years": [
+   30,
+   33
+  ],
+  "winner": false
+ },
+ "lindisfarne_raid": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Lindisfarne",
+  "participants": 0,
+  "qid": "Q213804",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "magellan_circumnavigation": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Magellan-Elcano expedition",
+  "participants": 14,
+  "qid": "Q1225170",
+  "wikidata_years": [
+   1519
+  ],
+  "winner": false
+ },
+ "magna_carta": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Magna Carta",
+  "participants": 0,
+  "qid": "Q12519",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "magyar_settlement": {
+  "coordinates": true,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Hungarian conquest of the Carpathian Basin",
+  "participants": 1,
+  "qid": "Q4218",
+  "wikidata_years": [
+   900
+  ],
+  "winner": false
+ },
+ "majapahit_peak": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Majapahit",
+  "participants": 0,
+  "qid": "Q49326",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "mansa_musa_hajj": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Mansa Musa",
+  "participants": 0,
+  "qid": "Q309333",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "manzikert": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Manzikert",
+  "participants": 2,
+  "qid": "Q200032",
+  "wikidata_years": [
+   1071
+  ],
+  "winner": false
+ },
+ "marathon": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Marathon",
+  "participants": 3,
+  "qid": "Q31900",
+  "wikidata_years": [
+   -490
+  ],
+  "winner": false
+ },
+ "marco_polo_pax_mongolica": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Pax Mongolica",
+  "participants": 0,
+  "qid": "Q1473258",
+  "wikidata_years": [
+   1300
+  ],
+  "winner": false
+ },
+ "marian_reforms_social_war": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Social War of 91-87 BCE",
+  "participants": 14,
+  "qid": "Q677316",
+  "wikidata_years": [
+   -91
+  ],
+  "winner": false
+ },
+ "mass_migration_1850_1914": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "European emigration",
+  "participants": 0,
+  "qid": "Q3819571",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "meiji_restoration": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Meiji Restoration",
+  "participants": 0,
+  "qid": "Q8707",
+  "wikidata_years": [
+   1868
+  ],
+  "winner": false
+ },
+ "military_orders_founded": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Knights Templar",
+  "participants": 0,
+  "qid": "Q41300",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "ming_founding": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Red Turban Rebellion",
+  "participants": 0,
+  "qid": "Q112524",
+  "wikidata_years": [
+   1351
+  ],
+  "winner": false
+ },
+ "ming_maritime_ban_and_wokou": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": true,
+  "label": "Haijin",
+  "participants": 0,
+  "qid": "Q1569008",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "mohacs": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Mohács",
+  "participants": 2,
+  "qid": "Q178510",
+  "wikidata_years": [
+   1526
+  ],
+  "winner": false
+ },
+ "mohi": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Mohi",
+  "participants": 0,
+  "qid": "Q705874",
+  "wikidata_years": [
+   1241
+  ],
+  "winner": false
+ },
+ "mongol_conquest_of_jin": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Mongol conquest of the Jin dynasty",
+  "participants": 5,
+  "qid": "Q1014253",
+  "wikidata_years": [
+   1211
+  ],
+  "winner": false
+ },
+ "mongol_fragmentation": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Toluid Civil War",
+  "participants": 0,
+  "qid": "Q16871984",
+  "wikidata_years": [
+   1260
+  ],
+  "winner": false
+ },
+ "mongol_invasions_of_japan": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Mongol invasions of Japan",
+  "participants": 3,
+  "qid": "Q208156",
+  "wikidata_years": [
+   1274,
+   1281
+  ],
+  "winner": false
+ },
+ "mongol_western_campaign": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Mongol invasion of Europe",
+  "participants": 0,
+  "qid": "Q852171",
+  "wikidata_years": [
+   1223
+  ],
+  "winner": false
+ },
+ "napoleon_coup": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "coup of 18 Brumaire",
+  "participants": 1,
+  "qid": "Q620965",
+  "wikidata_years": [
+   1799
+  ],
+  "winner": false
+ },
+ "napoleonic_wars": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Napoleonic Wars",
+  "participants": 0,
+  "qid": "Q78994",
+  "wikidata_years": [
+   1803
+  ],
+  "winner": false
+ },
+ "neo_assyrian_expansion": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Neo-Assyrian Empire",
+  "participants": 0,
+  "qid": "Q10914393",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "norman_conquest_of_southern_italy": {
+  "coordinates": true,
+  "date": "differs",
+  "event_item": true,
+  "label": "Norman conquest of southern Italy",
+  "participants": 0,
+  "qid": "Q74011",
+  "wikidata_years": [
+   1100
+  ],
+  "winner": false
+ },
+ "norman_consolidation": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Harrying of the North",
+  "participants": 0,
+  "qid": "Q1703402",
+  "wikidata_years": [
+   1069
+  ],
+  "winner": false
+ },
+ "normandy_founded": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Treaty of Saint Clair-sur-Epte",
+  "participants": 0,
+  "qid": "Q1072330",
+  "wikidata_years": [
+   911
+  ],
+  "winner": false
+ },
+ "norse_north_atlantic": {
+  "coordinates": false,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Norse colonization of North America",
+  "participants": 0,
+  "qid": "Q582948",
+  "wikidata_years": [
+   900
+  ],
+  "winner": false
+ },
+ "opium_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Opium War",
+  "participants": 2,
+  "qid": "Q191282",
+  "wikidata_years": [
+   1839
+  ],
+  "winner": false
+ },
+ "ottoman_conquest_of_mamluks": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Ottoman–Mamluk War of 1516–17",
+  "participants": 3,
+  "qid": "Q4338038",
+  "wikidata_years": [
+   1516
+  ],
+  "winner": false
+ },
+ "ottoman_founding": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Osman I",
+  "participants": 0,
+  "qid": "Q83100",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "panipat_1526": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Panipat",
+  "participants": 2,
+  "qid": "Q605321",
+  "wikidata_years": [
+   1526
+  ],
+  "winner": false
+ },
+ "parthian_empire_rise": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Mithridates I of Parthia",
+  "participants": 0,
+  "qid": "Q312442",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "peace_of_westphalia": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Peace of Westph",
+  "participants": 0,
+  "qid": "Q150995",
+  "wikidata_years": [
+   1648
+  ],
+  "winner": false
+ },
+ "peasants_revolt_1381": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Peasants' Revolt of 1381",
+  "participants": 0,
+  "qid": "Q498871",
+  "wikidata_years": [
+   1381
+  ],
+  "winner": false
+ },
+ "peloponnesian_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Peloponnesian War",
+  "participants": 3,
+  "qid": "Q33745",
+  "wikidata_years": [
+   -431
+  ],
+  "winner": false
+ },
+ "pepin_coronation": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Pepin the Short",
+  "participants": 0,
+  "qid": "Q81212",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "petrine_reforms": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Peter the Great",
+  "participants": 0,
+  "qid": "Q8479",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "pharsalus": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Pharsalus",
+  "participants": 2,
+  "qid": "Q203681",
+  "wikidata_years": [
+   -48
+  ],
+  "winner": false
+ },
+ "philip_ii_takes_normandy": {
+  "coordinates": true,
+  "date": "within_span",
+  "event_item": true,
+  "label": "Battle of Bouvines",
+  "participants": 15,
+  "qid": "Q830626",
+  "wikidata_years": [
+   1214
+  ],
+  "winner": false
+ },
+ "plague_of_justinian": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Plague of Justinian",
+  "participants": 0,
+  "qid": "Q821711",
+  "wikidata_years": [
+   541
+  ],
+  "winner": false
+ },
+ "plassey": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Plassey",
+  "participants": 1,
+  "qid": "Q203233",
+  "wikidata_years": [
+   1757
+  ],
+  "winner": false
+ },
+ "poitiers_1356": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Poitiers",
+  "participants": 3,
+  "qid": "Q201692",
+  "wikidata_years": [
+   1356
+  ],
+  "winner": false
+ },
+ "polish_lithuanian_commonwealth": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Union of Lublin",
+  "participants": 2,
+  "qid": "Q963303",
+  "wikidata_years": [
+   1569
+  ],
+  "winner": false
+ },
+ "polynesian_east_expansion": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Polynesian navigation",
+  "participants": 0,
+  "qid": "Q826781",
+  "wikidata_years": [
+   -3000
+  ],
+  "winner": false
+ },
+ "portuguese_atlantic_africa": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Portuguese discoveries",
+  "participants": 0,
+  "qid": "Q1570124",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "potosi_silver": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Potosí",
+  "participants": 0,
+  "qid": "Q35045",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "printing_press": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "printing press",
+  "participants": 0,
+  "qid": "Q144334",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "qadisiyyah_conquest_of_persia": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Muslim conquest of Persia",
+  "participants": 9,
+  "qid": "Q887684",
+  "wikidata_years": [
+   633
+  ],
+  "winner": false
+ },
+ "qin_unification": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Qin's Wars of Unification",
+  "participants": 7,
+  "qid": "Q2986801",
+  "wikidata_years": [
+   -230
+  ],
+  "winner": false
+ },
+ "qing_conquest": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "transition from Ming to Qing",
+  "participants": 0,
+  "qid": "Q3427966",
+  "wikidata_years": [
+   1616
+  ],
+  "winner": false
+ },
+ "red_cliffs": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Red Cliffs",
+  "participants": 0,
+  "qid": "Q830059",
+  "wikidata_years": [
+   208
+  ],
+  "winner": false
+ },
+ "reformation": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Protestant Reformation",
+  "participants": 0,
+  "qid": "Q12562",
+  "wikidata_years": [
+   1517
+  ],
+  "winner": false
+ },
+ "reforms_of_darius": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Darius I",
+  "participants": 0,
+  "qid": "Q44387",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "revolutions_of_1848": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "European Revolutions of 1848",
+  "participants": 0,
+  "qid": "Q3588",
+  "wikidata_years": [
+   1848
+  ],
+  "winner": false
+ },
+ "rise_of_macedon_philip": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Philip II of Macedon",
+  "participants": 0,
+  "qid": "Q130650",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "roman_conquest_of_britain": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Roman conquest of Britain",
+  "participants": 0,
+  "qid": "Q1258062",
+  "wikidata_years": [
+   43
+  ],
+  "winner": false
+ },
+ "roman_conquest_of_greece": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Macedonian Wars",
+  "participants": 1,
+  "qid": "Q75813",
+  "wikidata_years": [
+   -214
+  ],
+  "winner": false
+ },
+ "roman_conquest_of_hispania": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Roman conquest of Hispania",
+  "participants": 0,
+  "qid": "Q2422375",
+  "wikidata_years": [
+   -218
+  ],
+  "winner": false
+ },
+ "roman_conquest_of_italy": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Roman expansion in Italy",
+  "participants": 0,
+  "qid": "Q7362293",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "roman_republic_founded": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "overthrow of the Roman monarchy",
+  "participants": 0,
+  "qid": "Q16931679",
+  "wikidata_years": [
+   -510
+  ],
+  "winner": false
+ },
+ "rurik_kievan_rus": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Kievan Rus'",
+  "participants": 0,
+  "qid": "Q1108445",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "sack_of_baghdad": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Baghdad",
+  "participants": 4,
+  "qid": "Q369560",
+  "wikidata_years": [
+   1258
+  ],
+  "winner": false
+ },
+ "sack_of_rome_410": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "410 sack of Rome",
+  "participants": 2,
+  "qid": "Q1463845",
+  "wikidata_years": [
+   410
+  ],
+  "winner": false
+ },
+ "safavid_founding": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Safavid dynasty",
+  "participants": 0,
+  "qid": "Q161205",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "sasanian_rise": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Hormozdgan",
+  "participants": 2,
+  "qid": "Q2887977",
+  "wikidata_years": [
+   224
+  ],
+  "winner": false
+ },
+ "scramble_for_africa": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Scramble for Africa",
+  "participants": 0,
+  "qid": "Q179848",
+  "wikidata_years": [
+   1885
+  ],
+  "winner": false
+ },
+ "second_punic_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Second Punic War",
+  "participants": 16,
+  "qid": "Q6271",
+  "wikidata_years": [
+   -218
+  ],
+  "winner": false
+ },
+ "sekigahara": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Sekigahara",
+  "participants": 1,
+  "qid": "Q234188",
+  "wikidata_years": [
+   1600
+  ],
+  "winner": false
+ },
+ "seljuk_rise_dandanaqan": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Dandanaqan",
+  "participants": 0,
+  "qid": "Q26493",
+  "wikidata_years": [
+   1040
+  ],
+  "winner": false
+ },
+ "sengoku_unification": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Sengoku period",
+  "participants": 0,
+  "qid": "Q204023",
+  "wikidata_years": [
+   1467
+  ],
+  "winner": false
+ },
+ "seven_years_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Seven Years' War",
+  "participants": 27,
+  "qid": "Q33143",
+  "wikidata_years": [
+   1756
+  ],
+  "winner": false
+ },
+ "siege_of_constantinople_717": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Constantinople",
+  "participants": 4,
+  "qid": "Q27900",
+  "wikidata_years": [
+   717
+  ],
+  "winner": false
+ },
+ "siege_of_jerusalem_1099": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Jerusalem",
+  "participants": 0,
+  "qid": "Q456993",
+  "wikidata_years": [
+   1099
+  ],
+  "winner": false
+ },
+ "siege_of_orleans_joan": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Battle of Orléans",
+  "participants": 0,
+  "qid": "Q3486066",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "siege_of_tyre": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Siege of Tyre",
+  "participants": 5,
+  "qid": "Q815233",
+  "wikidata_years": [
+   -332
+  ],
+  "winner": false
+ },
+ "siege_of_vienna_1529": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Turkish Siege of Vienna",
+  "participants": 3,
+  "qid": "Q207576",
+  "wikidata_years": [
+   1529
+  ],
+  "winner": false
+ },
+ "siege_of_vienna_1683": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Vienna",
+  "participants": 9,
+  "qid": "Q200855",
+  "wikidata_years": [
+   1683
+  ],
+  "winner": false
+ },
+ "simon_de_montfort_parliament": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Simon de Montfort's Parliament",
+  "participants": 0,
+  "qid": "Q4068786",
+  "wikidata_years": [
+   1265
+  ],
+  "winner": false
+ },
+ "sino_japanese_war_1894": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First Sino-Japanese War",
+  "participants": 2,
+  "qid": "Q178687",
+  "wikidata_years": [
+   1894
+  ],
+  "winner": false
+ },
+ "sluys": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Sluys",
+  "participants": 0,
+  "qid": "Q871366",
+  "wikidata_years": [
+   1340
+  ],
+  "winner": false
+ },
+ "song_commercial_revolution": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "economy of the Song Dynasty",
+  "participants": 0,
+  "qid": "Q2615610",
+  "wikidata_years": [
+   960
+  ],
+  "winner": false
+ },
+ "song_founding": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Song dynasty",
+  "participants": 0,
+  "qid": "Q7462",
+  "wikidata_years": [
+   960
+  ],
+  "winner": false
+ },
+ "songhai_expansion": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Songhai Empire",
+  "participants": 0,
+  "qid": "Q202687",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "spanish_armada": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Spanish Armada",
+  "participants": 0,
+  "qid": "Q179684",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "spanish_conquest_aztec": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Spanish conquest of the Aztec Empire",
+  "participants": 7,
+  "qid": "Q828435",
+  "wikidata_years": [
+   1519
+  ],
+  "winner": false
+ },
+ "spanish_conquest_inca": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Spanish conquest of the Inca Empire",
+  "participants": 2,
+  "qid": "Q636771",
+  "wikidata_years": [
+   1532
+  ],
+  "winner": false
+ },
+ "srivijaya_maritime": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Srivijaya",
+  "participants": 0,
+  "qid": "Q234197",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "stamford_bridge": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Stamford Bridge",
+  "participants": 1,
+  "qid": "Q203225",
+  "wikidata_years": [
+   1066
+  ],
+  "winner": false
+ },
+ "succession_crisis_1066": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Edward the Confessor",
+  "participants": 0,
+  "qid": "Q130005",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "sui_reunification": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Sui dynasty",
+  "participants": 0,
+  "qid": "Q7405",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "sundiata_founds_mali": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Kirina",
+  "participants": 3,
+  "qid": "Q1319855",
+  "wikidata_years": [
+   1235
+  ],
+  "winner": false
+ },
+ "taiping_rebellion": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Taiping Rebellion",
+  "participants": 0,
+  "qid": "Q192408",
+  "wikidata_years": [
+   1850,
+   1851
+  ],
+  "winner": false
+ },
+ "talas": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Talas",
+  "participants": 3,
+  "qid": "Q492415",
+  "wikidata_years": [
+   751
+  ],
+  "winner": false
+ },
+ "tambora_1815": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "1815 eruption of Mount Tambora",
+  "participants": 0,
+  "qid": "Q3591483",
+  "wikidata_years": [
+   1813,
+   1815
+  ],
+  "winner": false
+ },
+ "tang_collapse": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Huang Chao",
+  "participants": 0,
+  "qid": "Q714113",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "tang_defeats_eastern_turks": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Emperor Taizong's campaign against the Eastern Tujue",
+  "participants": 0,
+  "qid": "Q5373922",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "tang_founding": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Tang dynasty",
+  "participants": 0,
+  "qid": "Q9683",
+  "wikidata_years": [
+   618
+  ],
+  "winner": false
+ },
+ "telegraph_and_railways": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "history of rail transport",
+  "participants": 0,
+  "qid": "Q477862",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "teotihuacan_peak": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Teotihuacan",
+  "participants": 0,
+  "qid": "Q172613",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "teutoburg_forest": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of the Teutoburg Forest",
+  "participants": 1,
+  "qid": "Q87779",
+  "wikidata_years": [
+   9
+  ],
+  "winner": false
+ },
+ "third_crusade": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Third Crusade",
+  "participants": 0,
+  "qid": "Q51655",
+  "wikidata_years": [
+   1189,
+   1192
+  ],
+  "winner": false
+ },
+ "third_punic_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Third Punic War",
+  "participants": 2,
+  "qid": "Q6334",
+  "wikidata_years": [
+   -149
+  ],
+  "winner": false
+ },
+ "thirty_years_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Thirty Years' War",
+  "participants": 15,
+  "qid": "Q2487",
+  "wikidata_years": [
+   1618
+  ],
+  "winner": false
+ },
+ "three_kingdoms_china": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Three Kingdoms",
+  "participants": 0,
+  "qid": "Q185043",
+  "wikidata_years": [
+   220
+  ],
+  "winner": false
+ },
+ "timur_campaigns": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Timur",
+  "participants": 0,
+  "qid": "Q8462",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "tondibi": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Tondibi",
+  "participants": 0,
+  "qid": "Q589285",
+  "wikidata_years": [
+   1591
+  ],
+  "winner": false
+ },
+ "trafalgar": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Trafalgar",
+  "participants": 3,
+  "qid": "Q171416",
+  "wikidata_years": [
+   1805
+  ],
+  "winner": false
+ },
+ "trajan_maximum_extent": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Trajan",
+  "participants": 0,
+  "qid": "Q1425",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "treaty_of_tordesillas": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Treaty of Tordesillas",
+  "participants": 0,
+  "qid": "Q180897",
+  "wikidata_years": [
+   1494
+  ],
+  "winner": false
+ },
+ "treaty_of_verdun": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Treaty of Verdun",
+  "participants": 0,
+  "qid": "Q134840",
+  "wikidata_years": [
+   843
+  ],
+  "winner": false
+ },
+ "umayyad_conquest_of_hispania": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Umayyad conquest of Hispania",
+  "participants": 3,
+  "qid": "Q1455917",
+  "wikidata_years": [
+   711
+  ],
+  "winner": false
+ },
+ "union_of_the_crowns": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Union of the Crowns",
+  "participants": 0,
+  "qid": "Q2732400",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "valois_succession_1328": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Philip VI of France",
+  "participants": 0,
+  "qid": "Q170586",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "vandal_carthage": {
+  "coordinates": true,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Vandal Kingdom",
+  "participants": 0,
+  "qid": "Q10416611",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "volcanic_winter_536": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Volcanic winter of 536",
+  "participants": 0,
+  "qid": "Q581103",
+  "wikidata_years": [
+   535
+  ],
+  "winner": false
+ },
+ "war_of_spanish_succession": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "War of the Spanish Succession",
+  "participants": 15,
+  "qid": "Q150701",
+  "wikidata_years": [
+   1701
+  ],
+  "winner": false
+ },
+ "warring_states_qin_reforms": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Shang Yang",
+  "participants": 0,
+  "qid": "Q351345",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "wars_of_scottish_independence": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "First War of Scottish Independence",
+  "participants": 2,
+  "qid": "Q3242848",
+  "wikidata_years": [
+   1296
+  ],
+  "winner": false
+ },
+ "wars_of_the_diadochi": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Wars of the Diadochi",
+  "participants": 23,
+  "qid": "Q2912306",
+  "wikidata_years": [
+   -322
+  ],
+  "winner": false
+ },
+ "wars_of_the_roses": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Wars of the Roses",
+  "participants": 4,
+  "qid": "Q127751",
+  "wikidata_years": [
+   1455,
+   1500
+  ],
+  "winner": false
+ },
+ "waterloo": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Waterloo",
+  "participants": 6,
+  "qid": "Q48314",
+  "wikidata_years": [
+   1815
+  ],
+  "winner": false
+ },
+ "xerxes_invasion": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Second Persian invasion of Greece",
+  "participants": 3,
+  "qid": "Q1122337",
+  "wikidata_years": [
+   -480
+  ],
+  "winner": false
+ },
+ "xiongnu_confederation": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Modu Chanyu",
+  "participants": 0,
+  "qid": "Q382816",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "yarmouk": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Yarmouk",
+  "participants": 0,
+  "qid": "Q194226",
+  "wikidata_years": [
+   636
+  ],
+  "winner": false
+ },
+ "yellow_turban_rebellion": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Yellow Turban Rebellion",
+  "participants": 2,
+  "qid": "Q751743",
+  "wikidata_years": [
+   184
+  ],
+  "winner": false
+ },
+ "yuan_conquest_of_song": {
+  "coordinates": false,
+  "date": "differs",
+  "event_item": true,
+  "label": "Mongol conquest of the Song dynasty",
+  "participants": 0,
+  "qid": "Q400061",
+  "wikidata_years": [
+   1235
+  ],
+  "winner": false
+ },
+ "zama": {
+  "coordinates": true,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Battle of Zama",
+  "participants": 0,
+  "qid": "Q200056",
+  "wikidata_years": [
+   -202
+  ],
+  "winner": false
+ },
+ "zhang_qian_silk_road": {
+  "coordinates": false,
+  "date": "no_date",
+  "event_item": false,
+  "label": "Zhang Qian",
+  "participants": 0,
+  "qid": "Q197276",
+  "wikidata_years": [],
+  "winner": false
+ },
+ "zheng_he_voyages": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Treasure Voyages",
+  "participants": 1,
+  "qid": "Q699127",
+  "wikidata_years": [
+   1405
+  ],
+  "winner": false
+ },
+ "zulu_war": {
+  "coordinates": false,
+  "date": "agrees",
+  "event_item": true,
+  "label": "Anglo-Zulu War",
+  "participants": 2,
+  "qid": "Q228911",
+  "wikidata_years": [
+   1879
+  ],
+  "winner": false
+ }
+}

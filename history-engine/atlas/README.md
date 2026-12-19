@@ -1,0 +1,55 @@
+# World Events Atlas
+
+The History Engine's worldwide record of major events: what happened, who took
+part, what it needed, what caused it and what it changed. First pass: 283
+turning points from Hammurabi to Adwa, joined by 369 typed causal links, plus
+7 explicit counterfactual hypotheses. Schema: [SCHEMA.md](SCHEMA.md). Sources
+audited for the next pass: [SOURCES.md](SOURCES.md).
+
+```bash
+cd history-engine/atlas
+python -m atlas check                 # validate catalogue and hypotheses
+python -m atlas report                # coverage by period, region, family, links, Wikidata
+python -m atlas why french_revolution # causal chain behind an event
+python -m atlas after hastings        # what depends on it (add --all for pressure links)
+python -m atlas block hastings        # replay in the History Engine with Hastings blocked
+python -m atlas export                # engine overlay -> build/atlas_overlay.json
+python -m atlas wikidata              # rematch to Wikidata (needs query.wikidata.org)
+python -m pytest -q tests
+```
+
+No dependencies beyond Python 3.11 (`tomllib`) and the engine package one
+directory up.
+
+## What it holds (2026-12-19)
+
+| | |
+|---|---|
+| Events | 283 (tier 1: 184, tier 2: 93, tier 3: 6) |
+| Validation periods | 500 BCE-200 CE: 55 · 600-900: 30 · 1000-1300: 53 · 1300-1600: 55 · 1600-1900: 53 · other years: 37 |
+| Families | all 14; campaigns 61, battles 54, state formation 41, economic 19, succession 18 … technology 5 |
+| Causal links | 369: necessary 119, enabling 128, contributing 115, triggering 7 |
+| Battles with a recorded winner | 53 of 54 (Kosovo 1389 left open: disputed) |
+| Wikidata | 283 of 283 matched to an item; start date agrees for 163, falls inside our span for 15, differs for 18, no date on the item for 87 |
+| Evidence status | all `inferred` (curator); no record claims more |
+
+Untouched replay through the engine fires all 283 anchors and releases none.
+Blocking an event releases exactly its necessary/triggering dependants, and
+every release traces back to the block (tests).
+
+## Limits of this pass
+
+- **Every record comes from the curator (Claude's general knowledge).** It is
+  a backbone to check, not evidence. Wikidata agreement is a consistency
+  check, not corroboration: both rest largely on Wikipedia, so they are not
+  independent sources.
+- **The causal links are interpretations.** Each is `basis: inferred`. Several
+  are contestable on purpose-built grounds (for example Magna Carta as
+  necessarily dependent on the loss of Normandy).
+- **Europe is over-represented**: Western Europe and the British Isles carry
+  99 region tags; Oceania 1, the Americas 27, sub-Saharan Africa 21.
+- **Participants are slugs**, not yet reconciled to `wd:Q…` or `clio:` ids, so
+  the overlay sets no `alive` or `persons` conditions yet.
+- Pressure links chain everything into one component (180 events sit
+  downstream of the Bronze Age collapse through soft links). Pressure needs a
+  strength that fades with distance before the simulation reads it.

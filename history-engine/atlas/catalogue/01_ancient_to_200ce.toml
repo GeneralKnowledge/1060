@@ -1,0 +1,1119 @@
+# World Events Atlas: before 500 BCE and the validation period 500 BCE - 200 CE.
+# Curated from general historical knowledge (status "inferred", source "curator")
+# until matched against Wikidata or a cited source. See ../SCHEMA.md.
+
+# ---------------------------------------------------------------- before 500 BCE
+
+[[event]]
+id = "hammurabi_unifies_mesopotamia"
+name = "Hammurabi unifies Mesopotamia"
+family = "state_formation"
+sub = "conquest_unification"
+start = "-1763"
+end = "-1755"
+circa = true
+span = 10
+region = ["middle_east"]
+place = "Babylon"
+enwiki = "Hammurabi"
+tier = 2
+actors = ["c:hammurabi", "p:old_babylonian_empire"]
+outcome = "Babylon becomes the political centre of southern and central Mesopotamia."
+consequences = ["Codified royal law (Code of Hammurabi) as an instrument of rule", "Babylon's long prestige as an imperial capital"]
+debated = ["Absolute chronology: middle chronology used; low and high chronologies differ by decades"]
+
+[[event]]
+id = "bronze_age_collapse"
+name = "Late Bronze Age collapse"
+family = "state_fragmentation"
+sub = "systemic_collapse"
+start = "-1200"
+end = "-1150"
+circa = true
+span = 20
+region = ["mediterranean", "middle_east", "balkans_anatolia"]
+place = "Eastern Mediterranean"
+enwiki = "Late_Bronze_Age_collapse"
+tier = 1
+actors = ["p:hittite_empire", "p:mycenaean_greece", "p:new_kingdom_egypt", "g:sea_peoples"]
+factors = ["Drought and crop failure", "Disrupted tin and copper trade", "Earthquakes", "Raids by the Sea Peoples", "Systems collapse of palace economies"]
+resources = ["tin", "copper", "grain"]
+outcome = "Hittite Empire and Mycenaean palaces fall; Egypt survives weakened."
+consequences = ["Greek Dark Age", "Rise of Iron Age states (Phoenicia, Israel, Aramaean kingdoms, Neo-Assyria)", "Spread of iron working"]
+debated = ["Relative weight of drought, invasion, earthquakes and internal collapse"]
+
+[[event]]
+id = "neo_assyrian_expansion"
+name = "Neo-Assyrian imperial expansion"
+family = "campaign"
+sub = "imperial_expansion"
+start = "-911"
+end = "-640"
+circa = true
+region = ["middle_east"]
+place = "Mesopotamia, Levant, Egypt"
+enwiki = "Neo-Assyrian_Empire"
+tier = 1
+actors = ["p:neo_assyrian_empire", "c:tiglath_pileser_iii", "c:sennacherib", "c:ashurbanipal"]
+causes = ["bronze_age_collapse:enabling"]
+resources = ["standing army", "iron weapons", "siege engines", "deportation policy"]
+outcome = "First empire to rule from Iran to Egypt."
+consequences = ["Mass deportations reshape Near Eastern populations", "Fall of the Kingdom of Israel (722 BCE)", "Model of provincial governance later used by Babylon and Persia"]
+
+[[event]]
+id = "fall_of_nineveh"
+name = "Fall of Nineveh"
+family = "battle"
+sub = "siege"
+start = "-612"
+circa = false
+region = ["middle_east"]
+place = "Nineveh"
+enwiki = "Fall_of_Nineveh"
+tier = 1
+sides = [["p:neo_babylonian_empire", "p:medes", "c:nabopolassar", "c:cyaxares"], ["p:neo_assyrian_empire", "c:sinsharishkun"]]
+winner = 0
+causes = ["neo_assyrian_expansion:contributing"]
+factors = ["Assyrian civil wars after Ashurbanipal", "Overextension"]
+outcome = "Nineveh sacked; Assyrian state collapses by 609 BCE."
+consequences = ["Neo-Babylonian Empire dominates Mesopotamia and the Levant", "Median power rises in Iran"]
+
+[[event]]
+id = "babylonian_captivity"
+name = "Fall of Jerusalem and the Babylonian exile"
+family = "migration"
+sub = "deportation"
+start = "-587"
+end = "-538"
+region = ["middle_east"]
+place = "Jerusalem, Babylon"
+enwiki = "Babylonian_captivity"
+tier = 2
+sides = [["p:neo_babylonian_empire", "c:nebuchadnezzar_ii"], ["p:kingdom_of_judah"]]
+winner = 0
+causes = ["fall_of_nineveh:enabling"]
+outcome = "Temple destroyed; Judean elite deported to Babylon."
+consequences = ["Formation of Second Temple Judaism and much of the Hebrew Bible", "Jewish diaspora"]
+debated = ["Destruction dated 587 or 586 BCE"]
+alternatives = [{field = "start", value = "-597", source = "wikidata:Q175447", status = "inferred", note = "Dates the captivity from the first deportation (597 BCE), not the fall of Jerusalem"}]
+
+[[event]]
+id = "founding_achaemenid_empire"
+name = "Cyrus the Great founds the Achaemenid Empire"
+family = "state_formation"
+sub = "conquest_unification"
+start = "-550"
+end = "-530"
+region = ["iran", "middle_east", "balkans_anatolia"]
+place = "Pasargadae"
+enwiki = "Cyrus_the_Great"
+tier = 1
+actors = ["c:cyrus_the_great", "p:achaemenid_empire", "p:medes", "p:lydia", "p:neo_babylonian_empire"]
+causes = ["fall_of_nineveh:enabling"]
+resources = ["Persian and Median cavalry", "royal road network (later)", "satrapal administration"]
+outcome = "Persia conquers Media (550), Lydia (c. 547) and Babylon (539)."
+consequences = ["Largest empire yet, from the Aegean to Central Asia", "Return of Judean exiles", "Satrapy system of government"]
+
+[[event]]
+id = "fall_of_babylon_539"
+name = "Fall of Babylon to Cyrus"
+family = "battle"
+sub = "capture_of_city"
+start = "-539-10"
+region = ["middle_east"]
+place = "Babylon"
+enwiki = "Fall_of_Babylon"
+tier = 2
+sides = [["p:achaemenid_empire", "c:cyrus_the_great"], ["p:neo_babylonian_empire", "c:nabonidus"]]
+winner = 0
+causes = ["founding_achaemenid_empire:necessary"]
+outcome = "Babylon taken with little resistance."
+consequences = ["End of the last native Mesopotamian empire", "Judean exiles allowed to return (538)"]
+
+[[event]]
+id = "reforms_of_darius"
+name = "Darius I's administrative and fiscal reforms"
+family = "economic"
+sub = "state_administration"
+start = "-522"
+end = "-486"
+region = ["iran", "middle_east"]
+place = "Persepolis, Susa"
+enwiki = "Darius_the_Great"
+tier = 2
+actors = ["c:darius_i", "p:achaemenid_empire"]
+causes = ["founding_achaemenid_empire:necessary"]
+resources = ["Royal Road", "standard tribute", "daric gold coinage", "Aramaic chancery"]
+outcome = "Satrapies, fixed tribute, coinage and the Royal Road organise the empire."
+consequences = ["Template for later imperial administration (Seleucid, Sasanian, Islamic)"]
+
+# ---------------------------------------------------------------- 500 BCE - 200 CE: Greece and Persia
+
+[[event]]
+id = "ionian_revolt"
+name = "Ionian Revolt"
+family = "social"
+sub = "revolt"
+start = "-499"
+end = "-493"
+region = ["balkans_anatolia"]
+place = "Ionia"
+enwiki = "Ionian_Revolt"
+tier = 2
+sides = [["p:ionian_cities", "p:athens", "p:eretria"], ["p:achaemenid_empire", "c:darius_i"]]
+winner = 1
+causes = ["reforms_of_darius:contributing"]
+outcome = "Revolt crushed; Miletus sacked (494)."
+consequences = ["Persian punitive expeditions against Athens and Eretria"]
+
+[[event]]
+id = "marathon"
+name = "Battle of Marathon"
+family = "battle"
+sub = "field_battle"
+start = "-490-09"
+region = ["balkans_anatolia"]
+place = "Marathon, Attica"
+enwiki = "Battle_of_Marathon"
+tier = 2
+sides = [["p:athens", "p:plataea", "c:miltiades"], ["p:achaemenid_empire", "c:datis", "c:artaphernes"]]
+winner = 0
+causes = ["ionian_revolt:triggering"]
+resources = ["hoplite phalanx"]
+outcome = "Athenian victory; Persian expedition withdraws."
+consequences = ["Athenian confidence and prestige of the hoplite class"]
+debated = ["Exact day; Herodotus' casualty figures"]
+
+[[event]]
+id = "xerxes_invasion"
+name = "Xerxes' invasion of Greece (Thermopylae, Salamis, Plataea)"
+family = "campaign"
+sub = "invasion"
+start = "-480"
+end = "-479"
+region = ["balkans_anatolia"]
+place = "Greece"
+enwiki = "Second_Persian_invasion_of_Greece"
+tier = 1
+sides = [["p:athens", "p:sparta", "p:hellenic_league", "c:themistocles", "c:leonidas_i", "c:pausanias"], ["p:achaemenid_empire", "c:xerxes_i", "c:mardonius"]]
+winner = 0
+causes = ["marathon:triggering", "ionian_revolt:contributing"]
+resources = ["Athenian trireme fleet (built from Laurion silver)", "hoplites", "Persian levies and Phoenician fleet"]
+outcome = "Persian fleet defeated at Salamis (480) and army at Plataea (479)."
+consequences = ["End of Persian attempts to conquer mainland Greece", "Athenian naval power and the Delian League"]
+debated = ["Size of Xerxes' army (Herodotus' millions are not credible)"]
+
+[[event]]
+id = "delian_league"
+name = "Delian League becomes the Athenian Empire"
+family = "state_formation"
+sub = "hegemonic_alliance"
+start = "-478"
+end = "-454"
+region = ["balkans_anatolia", "mediterranean"]
+place = "Delos, Athens"
+enwiki = "Delian_League"
+tier = 2
+actors = ["p:athens", "c:pericles"]
+causes = ["xerxes_invasion:necessary"]
+resources = ["trireme fleet", "tribute (phoros)", "Laurion silver"]
+outcome = "Treasury moved to Athens (454); allies become tributaries."
+consequences = ["Funds Athenian democracy and building programme", "Rivalry with Sparta"]
+
+[[event]]
+id = "peloponnesian_war"
+name = "Peloponnesian War"
+family = "campaign"
+sub = "hegemonic_war"
+start = "-431"
+end = "-404"
+region = ["balkans_anatolia", "mediterranean"]
+place = "Greece, Sicily, Aegean"
+enwiki = "Peloponnesian_War"
+tier = 1
+sides = [["p:sparta", "p:peloponnesian_league", "p:achaemenid_empire", "c:lysander"], ["p:athens", "p:delian_league", "c:pericles", "c:alcibiades"]]
+winner = 0
+causes = ["delian_league:necessary"]
+factors = ["Spartan fear of Athenian growth (Thucydides)"]
+resources = ["Athenian navy and tribute", "Spartan hoplites", "Persian gold for the Spartan fleet"]
+outcome = "Athens surrenders (404); walls pulled down; Thirty Tyrants installed."
+consequences = ["Exhaustion of the Greek city-states", "Persian influence over Greek affairs", "Opening for Macedon in the next century"]
+
+[[event]]
+id = "rise_of_macedon_philip"
+name = "Philip II makes Macedon the leading Greek power"
+family = "state_formation"
+sub = "military_reform"
+start = "-359"
+end = "-338"
+region = ["balkans_anatolia"]
+place = "Macedon"
+enwiki = "Philip_II_of_Macedon"
+tier = 1
+actors = ["c:philip_ii_of_macedon", "p:macedon"]
+causes = ["peloponnesian_war:enabling"]
+resources = ["sarissa phalanx", "Companion cavalry", "Pangaion gold mines"]
+outcome = "Macedon defeats Athens and Thebes at Chaeronea (338) and leads the League of Corinth."
+consequences = ["Planned Macedonian-Greek invasion of Persia"]
+
+[[event]]
+id = "chaeronea"
+name = "Battle of Chaeronea"
+family = "battle"
+sub = "field_battle"
+start = "-338-08-02"
+region = ["balkans_anatolia"]
+place = "Chaeronea, Boeotia"
+enwiki = "Battle_of_Chaeronea_(338_BC)"
+tier = 2
+sides = [["p:macedon", "c:philip_ii_of_macedon", "c:alexander_the_great"], ["p:athens", "p:thebes"]]
+winner = 0
+causes = ["rise_of_macedon_philip:necessary"]
+outcome = "Macedonian victory; Greek city-states accept Macedonian hegemony."
+consequences = ["League of Corinth (337)"]
+
+[[event]]
+id = "accession_of_alexander"
+name = "Assassination of Philip II and accession of Alexander"
+family = "succession"
+sub = "assassination_succession"
+start = "-336"
+region = ["balkans_anatolia"]
+place = "Aegae"
+enwiki = "Philip_II_of_Macedon"
+tier = 1
+actors = ["c:philip_ii_of_macedon", "c:alexander_the_great", "c:pausanias_of_orestis", "p:macedon"]
+causes = ["chaeronea:enabling"]
+outcome = "Alexander becomes king at about 20 and secures Greece (destroys Thebes 335)."
+debated = ["Whether Olympias or Alexander were involved in Philip's murder"]
+
+[[event]]
+id = "granicus"
+name = "Battle of the Granicus"
+family = "battle"
+sub = "field_battle"
+start = "-334-05"
+region = ["balkans_anatolia"]
+place = "River Granicus, Troad"
+enwiki = "Battle_of_the_Granicus"
+tier = 3
+sides = [["p:macedon", "c:alexander_the_great"], ["p:achaemenid_empire", "c:memnon_of_rhodes"]]
+winner = 0
+causes = ["accession_of_alexander:necessary", "rise_of_macedon_philip:enabling"]
+outcome = "Macedonian victory over the satrapal army; Asia Minor opens."
+
+[[event]]
+id = "issus"
+name = "Battle of Issus"
+family = "battle"
+sub = "field_battle"
+start = "-333-11"
+region = ["balkans_anatolia"]
+place = "Issus, Cilicia"
+enwiki = "Battle_of_Issus"
+tier = 2
+sides = [["p:macedon", "c:alexander_the_great"], ["p:achaemenid_empire", "c:darius_iii"]]
+winner = 0
+causes = ["granicus:enabling"]
+resources = ["sarissa phalanx", "Companion cavalry", "Greek mercenaries (Persian side)"]
+outcome = "Darius flees; his family is captured."
+consequences = ["Levant and Egypt open to Alexander", "Darius offers territory, refused"]
+
+[[event]]
+id = "siege_of_tyre"
+name = "Siege of Tyre"
+family = "battle"
+sub = "siege"
+start = "-332-01"
+end = "-332-07"
+region = ["middle_east"]
+place = "Tyre"
+enwiki = "Siege_of_Tyre_(332_BC)"
+tier = 3
+sides = [["p:macedon", "c:alexander_the_great"], ["p:tyre"]]
+winner = 0
+causes = ["issus:necessary"]
+resources = ["causeway (mole)", "siege towers", "Phoenician and Cypriot ships"]
+outcome = "Island city taken after a seven-month siege by building a causeway."
+consequences = ["Persian fleet loses its Phoenician bases"]
+
+[[event]]
+id = "conquest_of_egypt_alexander"
+name = "Alexander takes Egypt and founds Alexandria"
+family = "campaign"
+sub = "conquest"
+start = "-332"
+end = "-331"
+region = ["africa_north"]
+place = "Memphis, Siwa, Alexandria"
+enwiki = "Alexandria"
+tier = 2
+actors = ["c:alexander_the_great", "p:macedon", "p:achaemenid_empire"]
+causes = ["siege_of_tyre:necessary"]
+resources = ["Egyptian grain"]
+outcome = "Egypt surrenders without a fight; Alexandria founded."
+consequences = ["Alexandria becomes the Hellenistic world's chief city"]
+
+[[event]]
+id = "gaugamela"
+name = "Battle of Gaugamela"
+aka = ["Battle of Arbela"]
+family = "battle"
+sub = "field_battle"
+start = "-331-10-01"
+region = ["middle_east"]
+place = "Gaugamela, near Erbil"
+enwiki = "Battle_of_Gaugamela"
+tier = 1
+sides = [["p:macedon", "c:alexander_the_great", "c:parmenion"], ["p:achaemenid_empire", "c:darius_iii", "c:bessus"]]
+winner = 0
+causes = ["issus:enabling", "conquest_of_egypt_alexander:enabling"]
+factors = ["Persian army rebuilt after Issus with scythed chariots and eastern cavalry"]
+resources = ["Macedonian phalanx", "Companion cavalry", "scythed chariots", "war elephants (few)"]
+outcome = "Persian army routed; Darius flees east."
+consequences = ["Babylon, Susa and Persepolis surrender", "End of Achaemenid field resistance"]
+debated = ["Army sizes: ancient figures for the Persian army are not credible"]
+
+[[event]]
+id = "fall_of_achaemenid_empire"
+name = "Fall of the Achaemenid Empire"
+family = "state_fragmentation"
+sub = "conquest"
+start = "-330"
+region = ["iran", "middle_east"]
+place = "Persepolis, Parthia"
+enwiki = "Achaemenid_Empire"
+tier = 1
+actors = ["p:achaemenid_empire", "c:darius_iii", "c:bessus", "c:alexander_the_great"]
+causes = ["gaugamela:necessary"]
+outcome = "Persepolis burned; Darius III murdered by Bessus (330)."
+consequences = ["Alexander claims the Persian throne", "Greek-Macedonian settlement across Iran and Central Asia"]
+
+[[event]]
+id = "alexander_central_asia_india"
+name = "Alexander's campaigns in Central Asia and India"
+family = "campaign"
+sub = "conquest"
+start = "-329"
+end = "-325"
+region = ["central_asia_steppe", "south_asia"]
+place = "Bactria, Sogdiana, Punjab"
+enwiki = "Indian_campaign_of_Alexander_the_Great"
+tier = 2
+sides = [["p:macedon", "c:alexander_the_great"], ["g:sogdians", "c:spitamenes", "c:porus"]]
+winner = 0
+causes = ["fall_of_achaemenid_empire:necessary"]
+resources = ["mixed Macedonian-Iranian army", "military colonies (many Alexandrias)"]
+outcome = "Sogdiana subdued; Porus defeated at the Hydaspes (326); army refuses to go beyond the Hyphasis."
+consequences = ["Greek settlement in Bactria", "Contact that preceded the Mauryan rise in north-west India"]
+
+[[event]]
+id = "death_of_alexander"
+name = "Death of Alexander the Great"
+family = "succession"
+sub = "succession_crisis"
+start = "-323-06-11"
+region = ["middle_east"]
+place = "Babylon"
+enwiki = "Death_of_Alexander_the_Great"
+tier = 1
+actors = ["c:alexander_the_great", "p:macedon"]
+causes = ["alexander_central_asia_india:contributing"]
+outcome = "Alexander dies without an adult heir; generals divide the regency."
+debated = ["Cause of death (fever, poisoning, alcohol)"]
+
+[[event]]
+id = "wars_of_the_diadochi"
+name = "Wars of the Diadochi and the Hellenistic kingdoms"
+family = "state_fragmentation"
+sub = "succession_war"
+start = "-322"
+end = "-281"
+region = ["balkans_anatolia", "middle_east", "africa_north", "iran"]
+place = "Former Macedonian empire"
+enwiki = "Wars_of_the_Diadochi"
+tier = 1
+actors = ["c:ptolemy_i", "c:seleucus_i", "c:antigonus_i", "c:lysimachus", "c:cassander", "p:ptolemaic_kingdom", "p:seleucid_empire", "p:antigonid_macedon"]
+causes = ["death_of_alexander:necessary"]
+outcome = "Empire splits; Ipsus (301) and Corupedium (281) leave Ptolemaic, Seleucid and Antigonid kingdoms."
+consequences = ["Hellenistic cultural diffusion from Egypt to Bactria", "Greek as the administrative and trade language of the East"]
+
+[[event]]
+id = "founding_maurya"
+name = "Chandragupta founds the Maurya Empire"
+family = "state_formation"
+sub = "conquest_unification"
+start = "-322"
+circa = true
+span = 3
+region = ["south_asia"]
+place = "Pataliputra"
+enwiki = "Maurya_Empire"
+tier = 1
+sides = [["p:maurya_empire", "c:chandragupta_maurya", "c:chanakya"], ["p:nanda_empire"]]
+winner = 0
+causes = ["alexander_central_asia_india:contributing"]
+outcome = "Nanda dynasty overthrown; Maurya rule spreads over north India."
+consequences = ["First empire over most of the subcontinent", "Treaty with Seleucus (c. 303) cedes the north-west for 500 elephants"]
+
+[[event]]
+id = "kalinga_war_ashoka"
+name = "Kalinga War and Ashoka's turn to Buddhism"
+family = "religious"
+sub = "royal_conversion"
+start = "-261"
+circa = true
+span = 2
+region = ["south_asia"]
+place = "Kalinga"
+enwiki = "Kalinga_War"
+tier = 1
+sides = [["p:maurya_empire", "c:ashoka"], ["p:kalinga"]]
+winner = 0
+causes = ["founding_maurya:necessary"]
+outcome = "Kalinga conquered; Ashoka's edicts proclaim dhamma."
+consequences = ["Royal patronage spreads Buddhism to Sri Lanka and Central Asia", "Rock and pillar edicts as a record of state policy"]
+debated = ["Depth of Ashoka's personal conversion versus political messaging"]
+
+[[event]]
+id = "warring_states_qin_reforms"
+name = "Shang Yang's reforms in Qin"
+family = "economic"
+sub = "state_administration"
+start = "-356"
+end = "-338"
+region = ["china"]
+place = "Qin"
+enwiki = "Shang_Yang"
+tier = 2
+actors = ["c:shang_yang", "p:qin_state"]
+resources = ["household registration", "land grants for military merit", "county system"]
+outcome = "Legalist reforms centralise Qin and tie rank to military service."
+consequences = ["Qin becomes the strongest of the Warring States"]
+
+[[event]]
+id = "qin_unification"
+name = "Qin unification of China"
+family = "state_formation"
+sub = "conquest_unification"
+start = "-230"
+end = "-221"
+region = ["china"]
+place = "Xianyang"
+enwiki = "Qin's_wars_of_unification"
+tier = 1
+sides = [["p:qin_state", "c:qin_shi_huang", "c:li_si"], ["p:han_state", "p:zhao_state", "p:wei_state", "p:chu_state", "p:yan_state", "p:qi_state"]]
+winner = 0
+causes = ["warring_states_qin_reforms:necessary"]
+resources = ["mass conscript armies", "crossbows", "Zhengguo and Dujiangyan irrigation"]
+outcome = "Six rival states conquered; Ying Zheng becomes First Emperor (221)."
+consequences = ["Standard script, weights, coinage and axle widths", "Commanderies and counties replace fiefs", "Template of a unified Chinese empire"]
+
+[[event]]
+id = "fall_of_qin_rise_of_han"
+name = "Fall of Qin and founding of the Han dynasty"
+family = "succession"
+sub = "dynastic_change"
+start = "-209"
+end = "-202"
+region = ["china"]
+place = "Chang'an"
+enwiki = "Chu–Han_Contention"
+tier = 1
+sides = [["p:han_dynasty", "c:liu_bang"], ["p:western_chu", "c:xiang_yu"]]
+winner = 0
+causes = ["qin_unification:necessary"]
+factors = ["Harsh labour levies", "Succession intrigue after the First Emperor's death (210)"]
+outcome = "Dazexiang uprising (209) topples Qin; Liu Bang defeats Xiang Yu (202)."
+consequences = ["Han dynasty keeps Qin's centralised structure with milder laws"]
+
+[[event]]
+id = "xiongnu_confederation"
+name = "Modu Chanyu forms the Xiongnu confederation"
+family = "state_formation"
+sub = "nomadic_confederation"
+start = "-209"
+region = ["central_asia_steppe"]
+place = "Mongolian steppe"
+enwiki = "Modu_Chanyu"
+tier = 1
+actors = ["c:modu_chanyu", "p:xiongnu"]
+resources = ["mounted archers", "decimal military organisation"]
+outcome = "Steppe peoples unified; Han defeated at Baideng (200 BCE)."
+consequences = ["Heqin tribute and marriage policy", "Pattern of steppe-empire pressure on China"]
+
+[[event]]
+id = "han_wudi_expansion"
+name = "Han Wudi's campaigns against the Xiongnu"
+family = "campaign"
+sub = "frontier_war"
+start = "-133"
+end = "-87"
+region = ["china", "central_asia_steppe"]
+place = "Northern frontier, Hexi Corridor"
+enwiki = "Han–Xiongnu_wars"
+tier = 1
+sides = [["p:han_dynasty", "c:emperor_wu_of_han", "c:wei_qing", "c:huo_qubing"], ["p:xiongnu"]]
+winner = 0
+causes = ["xiongnu_confederation:necessary", "fall_of_qin_rise_of_han:enabling"]
+resources = ["state horse breeding", "salt and iron monopolies (to pay for the war)", "Hexi commanderies"]
+outcome = "Xiongnu pushed north; Han controls the Hexi Corridor and the Tarim approaches."
+consequences = ["Opening of the Silk Road", "State monopolies on salt and iron"]
+
+[[event]]
+id = "zhang_qian_silk_road"
+name = "Zhang Qian's missions and the opening of the Silk Road"
+family = "exploration"
+sub = "diplomatic_mission"
+start = "-138"
+end = "-115"
+region = ["china", "central_asia_steppe"]
+place = "Tarim Basin, Ferghana, Bactria"
+enwiki = "Zhang_Qian"
+tier = 1
+actors = ["c:zhang_qian", "p:han_dynasty", "p:dayuan", "p:yuezhi"]
+causes = ["xiongnu_confederation:contributing"]
+factors = ["Han sought the Yuezhi as allies against the Xiongnu"]
+resources = ["Ferghana horses", "silk"]
+outcome = "Han learns of Central Asian states; official trade and embassies follow."
+consequences = ["Silk Road trade linking China, Iran and the Mediterranean"]
+
+[[event]]
+id = "parthian_empire_rise"
+name = "Rise of the Parthian Empire under Mithridates I"
+family = "state_formation"
+sub = "conquest"
+start = "-171"
+end = "-132"
+region = ["iran", "middle_east"]
+place = "Parthia, Mesopotamia"
+enwiki = "Mithridates_I_of_Parthia"
+tier = 2
+sides = [["p:parthian_empire", "c:mithridates_i_of_parthia"], ["p:seleucid_empire"]]
+winner = 0
+causes = ["wars_of_the_diadochi:enabling"]
+resources = ["horse archers", "cataphracts"]
+outcome = "Parthia takes Media and Mesopotamia from the Seleucids."
+consequences = ["Iranian rule restored over Iran and Mesopotamia", "Parthia controls the Silk Road's middle section"]
+
+# ---------------------------------------------------------------- Rome and Carthage
+
+[[event]]
+id = "roman_republic_founded"
+name = "Founding of the Roman Republic"
+family = "revolution"
+sub = "overthrow_of_monarchy"
+start = "-509"
+circa = true
+span = 10
+region = ["mediterranean"]
+place = "Rome"
+enwiki = "Overthrow_of_the_Roman_monarchy"
+tier = 1
+actors = ["p:roman_republic", "c:lucius_junius_brutus", "c:tarquinius_superbus"]
+outcome = "Kings expelled; two annual consuls and the Senate govern."
+consequences = ["Republican institutions (consuls, Senate, assemblies)"]
+debated = ["Historicity of the traditional narrative and its date"]
+
+[[event]]
+id = "roman_conquest_of_italy"
+name = "Roman conquest of Italy"
+family = "campaign"
+sub = "conquest"
+start = "-343"
+end = "-264"
+region = ["mediterranean"]
+place = "Italian peninsula"
+enwiki = "Roman_expansion_in_Italy"
+tier = 1
+sides = [["p:roman_republic"], ["g:samnites", "p:etruscan_cities", "p:tarentum", "c:pyrrhus_of_epirus"]]
+winner = 0
+causes = ["roman_republic_founded:necessary"]
+resources = ["allied manpower (socii)", "colonies", "Via Appia"]
+outcome = "Rome controls peninsular Italy through alliances and colonies."
+consequences = ["Huge allied manpower pool", "Contact and rivalry with Carthage over Sicily"]
+
+[[event]]
+id = "first_punic_war"
+name = "First Punic War"
+family = "campaign"
+sub = "hegemonic_war"
+start = "-264"
+end = "-241"
+region = ["mediterranean"]
+place = "Sicily and the surrounding seas"
+enwiki = "First_Punic_War"
+tier = 1
+sides = [["p:roman_republic"], ["p:carthage", "c:hamilcar_barca"]]
+winner = 0
+causes = ["roman_conquest_of_italy:necessary"]
+resources = ["new Roman war fleets (corvus boarding bridge)", "Carthaginian naval tradition", "Sicilian grain"]
+outcome = "Rome wins at the Aegates Islands (241); Carthage cedes Sicily and pays an indemnity."
+consequences = ["Rome becomes a naval power", "Sicily becomes Rome's first province", "Barcid expansion in Spain"]
+
+[[event]]
+id = "barcid_spain"
+name = "Barcid conquest of southern Spain"
+family = "campaign"
+sub = "conquest"
+start = "-237"
+end = "-219"
+region = ["europe_west", "mediterranean"]
+place = "Iberia, Carthago Nova"
+enwiki = "Carthaginian_Iberia"
+tier = 2
+actors = ["p:carthage", "c:hamilcar_barca", "c:hasdrubal_the_fair", "c:hannibal"]
+causes = ["first_punic_war:necessary"]
+resources = ["Spanish silver mines", "Iberian mercenaries"]
+outcome = "Carthage builds a rich Spanish domain; Hannibal besieges Saguntum (219)."
+consequences = ["Casus belli for the Second Punic War"]
+
+[[event]]
+id = "second_punic_war"
+name = "Second Punic War"
+aka = ["Hannibalic War"]
+family = "campaign"
+sub = "hegemonic_war"
+start = "-218"
+end = "-201"
+region = ["mediterranean", "europe_west", "africa_north"]
+place = "Italy, Spain, North Africa"
+enwiki = "Second_Punic_War"
+tier = 1
+sides = [["p:roman_republic", "c:scipio_africanus", "c:fabius_maximus"], ["p:carthage", "c:hannibal", "c:hasdrubal_barca"]]
+winner = 0
+causes = ["barcid_spain:triggering", "first_punic_war:contributing"]
+outcome = "Carthage defeated; loses Spain, its fleet and its foreign-policy independence."
+consequences = ["Rome dominant in the western Mediterranean", "Spanish provinces", "Rome turns east to the Hellenistic kingdoms"]
+
+[[event]]
+id = "hannibal_crosses_alps"
+name = "Hannibal crosses the Alps and invades Italy"
+family = "campaign"
+sub = "invasion"
+start = "-218"
+region = ["europe_west", "mediterranean"]
+place = "Alps, Trebia, Lake Trasimene"
+enwiki = "Hannibal's_crossing_of_the_Alps"
+tier = 2
+sides = [["p:carthage", "c:hannibal"], ["p:roman_republic"]]
+winner = 0
+causes = ["second_punic_war:necessary"]
+resources = ["war elephants", "Numidian cavalry", "Gallic allies"]
+outcome = "Hannibal reaches Italy; Roman defeats at the Trebia (218) and Trasimene (217)."
+debated = ["Route over the Alps"]
+
+[[event]]
+id = "cannae"
+name = "Battle of Cannae"
+family = "battle"
+sub = "field_battle"
+start = "-216-08-02"
+region = ["mediterranean"]
+place = "Cannae, Apulia"
+enwiki = "Battle_of_Cannae"
+tier = 1
+sides = [["p:carthage", "c:hannibal"], ["p:roman_republic", "c:lucius_aemilius_paullus", "c:gaius_terentius_varro"]]
+winner = 0
+causes = ["hannibal_crosses_alps:necessary"]
+resources = ["Numidian and Spanish cavalry", "double envelopment"]
+outcome = "Roman army encircled and destroyed."
+consequences = ["Capua and much of southern Italy defect", "Rome returns to Fabian strategy and refuses to negotiate"]
+debated = ["Roman losses (ancient figures 50,000-70,000)", "Whether Hannibal should have marched on Rome"]
+
+[[event]]
+id = "zama"
+name = "Battle of Zama"
+family = "battle"
+sub = "field_battle"
+start = "-202-10"
+region = ["africa_north"]
+place = "Zama, near Carthage"
+enwiki = "Battle_of_Zama"
+tier = 1
+sides = [["p:roman_republic", "p:numidia", "c:scipio_africanus", "c:masinissa"], ["p:carthage", "c:hannibal"]]
+winner = 0
+causes = ["second_punic_war:necessary", "cannae:contributing"]
+resources = ["Numidian cavalry (now on Rome's side)", "Carthaginian war elephants"]
+outcome = "Hannibal defeated; Carthage sues for peace (201)."
+consequences = ["End of Carthage as a great power"]
+
+[[event]]
+id = "roman_conquest_of_greece"
+name = "Roman conquest of Macedon and Greece"
+family = "campaign"
+sub = "conquest"
+start = "-200"
+end = "-146"
+region = ["balkans_anatolia"]
+place = "Macedon, Greece"
+enwiki = "Macedonian_Wars"
+tier = 1
+sides = [["p:roman_republic", "c:titus_quinctius_flamininus", "c:lucius_aemilius_paullus_macedonicus"], ["p:antigonid_macedon", "c:philip_v", "c:perseus_of_macedon", "p:achaean_league"]]
+winner = 0
+causes = ["second_punic_war:enabling", "wars_of_the_diadochi:enabling"]
+resources = ["manipular legion"]
+outcome = "Pydna (168) ends the Antigonids; Corinth sacked (146); Macedonia a province."
+consequences = ["Greek culture flows into Rome", "Wealth and slaves flood Italy"]
+
+[[event]]
+id = "third_punic_war"
+name = "Third Punic War and destruction of Carthage"
+family = "campaign"
+sub = "war_of_annihilation"
+start = "-149"
+end = "-146"
+region = ["africa_north"]
+place = "Carthage"
+enwiki = "Third_Punic_War"
+tier = 2
+sides = [["p:roman_republic", "c:scipio_aemilianus"], ["p:carthage"]]
+winner = 0
+causes = ["zama:enabling"]
+outcome = "Carthage razed; Province of Africa created."
+consequences = ["Rome controls North African grain lands"]
+
+[[event]]
+id = "roman_conquest_of_hispania"
+name = "Roman conquest of Hispania"
+family = "campaign"
+sub = "conquest"
+start = "-218"
+end = "-19"
+region = ["europe_west"]
+place = "Iberian peninsula"
+enwiki = "Roman_conquest_of_the_Iberian_Peninsula"
+tier = 2
+sides = [["p:roman_republic"], ["g:celtiberians", "g:lusitanians", "c:viriathus"]]
+winner = 0
+causes = ["second_punic_war:necessary"]
+resources = ["silver mines", "legions"]
+outcome = "Numantia falls (133); final Cantabrian Wars end in 19 BCE."
+consequences = ["Iberian Latinisation"]
+
+[[event]]
+id = "gracchi_reforms"
+name = "Reforms and murders of the Gracchi"
+family = "social"
+sub = "land_reform"
+start = "-133"
+end = "-121"
+region = ["mediterranean"]
+place = "Rome"
+enwiki = "Gracchi_brothers"
+tier = 2
+actors = ["c:tiberius_gracchus", "c:gaius_gracchus", "p:roman_republic", "g:roman_senatorial_elite"]
+causes = ["roman_conquest_of_greece:contributing", "third_punic_war:contributing"]
+factors = ["Slave-worked estates displace small farmers", "Shrinking pool of property-qualified recruits"]
+outcome = "Land reform pushed through tribunate; both brothers killed by political violence."
+consequences = ["Political violence enters Roman politics", "Optimates versus populares"]
+
+[[event]]
+id = "marian_reforms_social_war"
+name = "Marian army changes and the Social War"
+family = "social"
+sub = "military_and_citizenship_reform"
+start = "-107"
+end = "-87"
+region = ["mediterranean"]
+place = "Italy"
+enwiki = "Social_War_(91–87_BC)"
+tier = 2
+sides = [["p:roman_republic", "c:gaius_marius", "c:sulla"], ["g:italian_allies"]]
+winner = 0
+causes = ["gracchi_reforms:contributing"]
+resources = ["landless volunteer recruits paid by generals"]
+outcome = "Italian allies win citizenship (90-89); armies become loyal to commanders."
+consequences = ["Sulla marches on Rome (88) and becomes dictator (82)", "Personal armies enable later civil wars"]
+debated = ["How far 'Marian reforms' were a single programme by Marius"]
+
+[[event]]
+id = "gallic_wars"
+name = "Caesar's Gallic Wars"
+family = "campaign"
+sub = "conquest"
+start = "-58"
+end = "-50"
+region = ["europe_west"]
+place = "Gaul"
+enwiki = "Gallic_Wars"
+tier = 1
+sides = [["p:roman_republic", "c:julius_caesar"], ["g:gauls", "c:vercingetorix", "g:helvetii", "g:belgae"]]
+winner = 0
+causes = ["marian_reforms_social_war:enabling"]
+resources = ["legions loyal to Caesar", "Gallic gold and slaves"]
+outcome = "All of Gaul conquered; raids into Britain (55, 54) and across the Rhine."
+consequences = ["Caesar's wealth and loyal veteran army", "Gaul Romanised"]
+
+[[event]]
+id = "alesia"
+name = "Siege of Alesia"
+family = "battle"
+sub = "siege"
+start = "-52-09"
+region = ["europe_west"]
+place = "Alesia (Alise-Sainte-Reine)"
+enwiki = "Battle_of_Alesia"
+tier = 2
+sides = [["p:roman_republic", "c:julius_caesar"], ["g:gauls", "c:vercingetorix"]]
+winner = 0
+causes = ["gallic_wars:necessary"]
+resources = ["double line of circumvallation and contravallation"]
+outcome = "Vercingetorix surrenders; the Gallic revolt collapses."
+
+[[event]]
+id = "crossing_the_rubicon"
+name = "Caesar crosses the Rubicon"
+family = "campaign"
+sub = "civil_war"
+start = "-49-01-10"
+region = ["mediterranean"]
+place = "Rubicon river"
+enwiki = "Crossing_the_Rubicon"
+tier = 1
+sides = [["c:julius_caesar"], ["c:pompey", "g:roman_optimates"]]
+causes = ["gallic_wars:enabling", "marian_reforms_social_war:enabling"]
+factors = ["Senate's demand that Caesar lay down his command", "Breakdown of the First Triumvirate (Crassus dead at Carrhae 53)"]
+outcome = "Caesar leads a legion into Italy, starting the civil war."
+
+[[event]]
+id = "pharsalus"
+name = "Battle of Pharsalus"
+family = "battle"
+sub = "field_battle"
+start = "-48-08-09"
+region = ["balkans_anatolia"]
+place = "Pharsalus, Thessaly"
+enwiki = "Battle_of_Pharsalus"
+tier = 2
+sides = [["c:julius_caesar", "c:mark_antony"], ["c:pompey", "g:roman_optimates"]]
+winner = 0
+causes = ["crossing_the_rubicon:necessary"]
+outcome = "Pompey defeated; flees to Egypt and is killed."
+consequences = ["Caesar dictator; involvement with Cleopatra in Egypt"]
+
+[[event]]
+id = "assassination_of_caesar"
+name = "Assassination of Julius Caesar"
+family = "succession"
+sub = "assassination"
+start = "-44-03-15"
+region = ["mediterranean"]
+place = "Theatre of Pompey, Rome"
+enwiki = "Assassination_of_Julius_Caesar"
+tier = 1
+actors = ["c:julius_caesar", "c:brutus", "c:cassius"]
+causes = ["pharsalus:necessary"]
+factors = ["Caesar's dictatorship for life (44)"]
+outcome = "Caesar killed by senators; the republic is not restored."
+consequences = ["Second Triumvirate", "Philippi (42)", "Octavian's rise"]
+
+[[event]]
+id = "actium"
+name = "Battle of Actium"
+family = "battle"
+sub = "naval_battle"
+start = "-31-09-02"
+region = ["balkans_anatolia", "mediterranean"]
+place = "Actium, Ambracian Gulf"
+enwiki = "Battle_of_Actium"
+tier = 1
+sides = [["c:octavian", "c:agrippa"], ["c:mark_antony", "c:cleopatra_vii", "p:ptolemaic_kingdom"]]
+winner = 0
+causes = ["assassination_of_caesar:necessary"]
+outcome = "Antony and Cleopatra's fleet defeated; both die in 30 BCE."
+consequences = ["Egypt annexed by Rome", "End of the Hellenistic kingdoms"]
+
+[[event]]
+id = "augustus_principate"
+name = "Augustus founds the Principate"
+family = "revolution"
+sub = "regime_change"
+start = "-27-01-16"
+region = ["mediterranean"]
+place = "Rome"
+enwiki = "Augustus"
+tier = 1
+actors = ["c:augustus", "p:roman_empire", "i:roman_senate"]
+causes = ["actium:necessary"]
+resources = ["standing professional army", "aerarium militare (army pension fund)", "Egyptian grain"]
+outcome = "Augustus holds supreme power behind republican forms."
+consequences = ["Roman Empire; Pax Romana", "Professional standing army on the frontiers"]
+
+[[event]]
+id = "teutoburg_forest"
+name = "Battle of the Teutoburg Forest"
+family = "battle"
+sub = "ambush"
+start = "9-09"
+region = ["europe_central"]
+place = "Kalkriese (probable)"
+enwiki = "Battle_of_the_Teutoburg_Forest"
+tier = 2
+sides = [["g:germanic_tribes", "c:arminius"], ["p:roman_empire", "c:publius_quinctilius_varus"]]
+winner = 0
+causes = ["augustus_principate:enabling"]
+outcome = "Three legions destroyed."
+consequences = ["Rome abandons conquest east of the Rhine; Rhine-Danube frontier"]
+debated = ["How decisive it was versus later campaigns of Germanicus (14-16 CE)"]
+
+[[event]]
+id = "life_of_jesus_and_early_church"
+name = "Crucifixion of Jesus and the early Christian mission"
+family = "religious"
+sub = "founding_of_religion"
+start = "30"
+end = "64"
+circa = true
+span = 3
+region = ["middle_east", "mediterranean"]
+place = "Jerusalem, eastern Mediterranean"
+enwiki = "Crucifixion_of_Jesus"
+tier = 1
+actors = ["c:jesus", "c:paul_the_apostle", "r:christianity", "p:roman_empire"]
+outcome = "Jesus crucified under Pontius Pilate; Paul's mission spreads Christianity to gentiles."
+consequences = ["Christian communities across the Roman world"]
+debated = ["Exact year of the crucifixion (30 or 33 CE)"]
+
+[[event]]
+id = "roman_conquest_of_britain"
+name = "Roman conquest of Britain"
+family = "campaign"
+sub = "conquest"
+start = "43"
+end = "84"
+region = ["british_isles"]
+place = "Britain"
+enwiki = "Roman_conquest_of_Britain"
+tier = 2
+sides = [["p:roman_empire", "c:claudius", "c:agricola"], ["g:britons", "c:caratacus", "c:boudica"]]
+winner = 0
+causes = ["augustus_principate:enabling", "gallic_wars:enabling"]
+resources = ["legions", "roads", "client kingdoms"]
+outcome = "Southern Britain conquered; Boudica's revolt (60/61) suppressed; Mons Graupius (83/84)."
+consequences = ["Roman Britain for nearly four centuries", "Hadrian's Wall (122)"]
+
+[[event]]
+id = "first_jewish_roman_war"
+name = "First Jewish-Roman War and destruction of the Second Temple"
+family = "campaign"
+sub = "revolt"
+start = "66"
+end = "73"
+region = ["middle_east"]
+place = "Judaea, Jerusalem, Masada"
+enwiki = "First_Jewish–Roman_War"
+tier = 2
+sides = [["p:roman_empire", "c:vespasian", "c:titus"], ["g:judaean_rebels"]]
+winner = 0
+causes = ["babylonian_captivity:contributing"]
+outcome = "Jerusalem and the Temple destroyed (70)."
+consequences = ["Rabbinic Judaism", "Separation of Christianity from Judaism"]
+
+[[event]]
+id = "trajan_maximum_extent"
+name = "Trajan's conquests and the empire's greatest extent"
+family = "campaign"
+sub = "conquest"
+start = "101"
+end = "117"
+region = ["balkans_anatolia", "middle_east"]
+place = "Dacia, Mesopotamia"
+enwiki = "Trajan"
+tier = 2
+sides = [["p:roman_empire", "c:trajan"], ["p:dacia", "c:decebalus", "p:parthian_empire"]]
+winner = 0
+causes = ["augustus_principate:enabling"]
+resources = ["Dacian gold"]
+outcome = "Dacia annexed (106); Mesopotamia briefly taken (115-117)."
+consequences = ["Hadrian abandons Mesopotamia and fixes frontiers (117)"]
+
+[[event]]
+id = "han_paper_cai_lun"
+name = "Cai Lun's improvement of papermaking"
+family = "technology"
+sub = "writing_material"
+start = "105"
+region = ["china"]
+place = "Luoyang"
+enwiki = "Cai_Lun"
+tier = 1
+actors = ["c:cai_lun", "p:han_dynasty"]
+resources = ["bark, hemp and rag fibre"]
+outcome = "Cheap paper process reported to the Han court."
+consequences = ["Paper spreads across East Asia and, after 751, to the Islamic world and Europe"]
+debated = ["Earlier paper existed; Cai Lun improved and standardised it"]
+
+[[event]]
+id = "kushan_empire"
+name = "Kushan Empire under Kanishka"
+family = "state_formation"
+sub = "imperial_peak"
+start = "127"
+circa = true
+span = 5
+region = ["central_asia_steppe", "south_asia"]
+place = "Bactria, Gandhara, Mathura"
+enwiki = "Kanishka"
+tier = 2
+actors = ["c:kanishka", "p:kushan_empire", "g:yuezhi"]
+causes = ["zhang_qian_silk_road:enabling"]
+resources = ["Silk Road customs", "gold coinage"]
+outcome = "Kushan rule links Central Asia and north India."
+consequences = ["Mahayana Buddhism and Gandharan art travel to China"]
+debated = ["Kanishka's dates (127 CE accepted by many, not all)"]
+
+[[event]]
+id = "antonine_plague"
+name = "Antonine Plague"
+family = "disaster"
+sub = "pandemic"
+start = "165"
+end = "180"
+region = ["mediterranean", "middle_east"]
+place = "Roman Empire"
+enwiki = "Antonine_Plague"
+tier = 2
+actors = ["p:roman_empire", "c:marcus_aurelius"]
+causes = ["trajan_maximum_extent:contributing"]
+factors = ["Troops returning from the Parthian war (165)"]
+outcome = "Epidemic, probably smallpox, kills a large share of the population."
+consequences = ["Manpower and fiscal strain; Marcomannic Wars fought short-handed"]
+debated = ["Mortality (estimates from 2% to over 20%)", "Pathogen identity"]
+
+[[event]]
+id = "teotihuacan_peak"
+name = "Teotihuacan becomes Mesoamerica's largest city"
+family = "state_formation"
+sub = "urbanisation"
+start = "100"
+end = "550"
+circa = true
+span = 50
+region = ["americas_meso"]
+place = "Teotihuacan"
+enwiki = "Teotihuacan"
+tier = 1
+actors = ["p:teotihuacan"]
+resources = ["obsidian", "maize agriculture", "apartment compounds"]
+outcome = "City of perhaps 100,000 with influence across Mesoamerica, including Maya Tikal (378 entrada)."
+consequences = ["Model of the great city for later Toltecs and Aztecs"]
+debated = ["Nature of its government", "Cause of its decline around 550"]
+
+[[event]]
+id = "yellow_turban_rebellion"
+name = "Yellow Turban Rebellion"
+family = "social"
+sub = "peasant_revolt"
+start = "184"
+end = "205"
+region = ["china"]
+place = "North China plain"
+enwiki = "Yellow_Turban_Rebellion"
+tier = 2
+sides = [["g:yellow_turbans", "c:zhang_jue"], ["p:han_dynasty"]]
+winner = 1
+causes = ["han_wudi_expansion:contributing"]
+factors = ["Court eunuch factionalism", "Famine and land concentration", "Daoist millenarian movement"]
+outcome = "Rebellion suppressed by regional warlords, not the court."
+consequences = ["Warlords gain armies; Han authority collapses", "Three Kingdoms"]

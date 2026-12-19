@@ -1,0 +1,59 @@
+# Explicit counterfactual hypotheses. NOT history: questions for the engine.
+# Each names the real events it changes, the change, the claim to test and how.
+# status is always "generated": these records are ours, not evidence.
+
+[[hypothesis]]
+id = "h_alexander_lives"
+about = ["death_of_alexander", "wars_of_the_diadochi"]
+change = "Alexander survives his illness in 323 BCE and rules for another twenty years."
+claim = "The empire does not split into rival kingdoms before his death; a western campaign against Carthage begins."
+test = "Block death_of_alexander and release what depends on it; compare successor-state formation across seeds."
+status = "generated"
+
+[[hypothesis]]
+id = "h_hannibal_marches_on_rome"
+about = ["cannae", "zama", "second_punic_war"]
+change = "After Cannae (216 BCE) Hannibal besieges Rome."
+claim = "Rome still does not fall, because Hannibal lacks a siege train and Rome's allied manpower holds."
+test = "Change the post-Cannae decision; score whether the simulation's Rome survives (historical inertia pressure test)."
+status = "generated"
+
+[[hypothesis]]
+id = "h_no_ogedei_death_1241"
+about = ["death_of_ogedei", "mohi", "mongol_western_campaign"]
+change = "Ögedei lives past 1241; no succession recall."
+claim = "Mongol armies stay in Hungary but do not conquer Western Europe, because pasture and logistics limit them."
+test = "Block death_of_ogedei; let the free simulation run with steppe-pasture limits on."
+status = "generated"
+
+[[hypothesis]]
+id = "h_harold_wins_hastings"
+about = ["hastings", "norman_consolidation", "angevin_empire", "magna_carta"]
+change = "Harold Godwinson wins at Hastings (1066)."
+claim = "No Angevin Empire; the English crown has no French lands, so the Hundred Years' War does not happen in its recorded form."
+test = "Block hastings; count released events downstream (necessary links) and weakened ones (pressure)."
+status = "generated"
+
+[[hypothesis]]
+id = "h_ming_keeps_sailing"
+about = ["zheng_he_voyages", "ming_maritime_ban_and_wokou", "da_gama_india"]
+change = "The Ming court continues state voyages after 1433."
+claim = "Portuguese entry into the Indian Ocean after 1498 meets an established Chinese naval presence."
+test = "Release ming_maritime_ban_and_wokou; compare Indian Ocean trade control in 1520."
+status = "generated"
+
+[[hypothesis]]
+id = "h_no_black_death"
+about = ["black_death", "peasants_revolt_1381", "ming_founding"]
+change = "Plague does not reach the Black Sea in 1346."
+claim = "Western European serfdom lasts longer and wages stay low into the 1400s."
+test = "Block black_death; compare simulated labour prices and revolt frequency with the recorded baseline."
+status = "generated"
+
+[[hypothesis]]
+id = "h_armada_lands"
+about = ["spanish_armada", "english_reformation", "dutch_revolt"]
+change = "Parma's army crosses the Channel in 1588."
+claim = "The Dutch Revolt collapses without English support."
+test = "Change spanish_armada's outcome; measure whether dutch_revolt is released or only weakened."
+status = "generated"

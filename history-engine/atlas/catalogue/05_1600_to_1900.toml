@@ -1,0 +1,908 @@
+# World Events Atlas: validation period 1600 - 1900.
+# Curated from general historical knowledge (status "inferred", source "curator").
+
+[[event]]
+id = "union_of_the_crowns"
+name = "Union of the Crowns"
+family = "succession"
+sub = "personal_union"
+start = "1603-03-24"
+region = ["british_isles"]
+place = "London, Edinburgh"
+enwiki = "Union_of_the_Crowns"
+tier = 2
+actors = ["c:james_vi_and_i", "c:elizabeth_i", "d:stuart", "p:kingdom_of_england", "p:kingdom_of_scotland"]
+causes = ["english_reformation:contributing", "wars_of_the_roses:enabling"]
+factors = ["Elizabeth I dies childless; James descends from Henry VII's daughter Margaret"]
+outcome = "James VI of Scotland becomes James I of England and Ireland."
+consequences = ["Three kingdoms under one Stuart crown", "Acts of Union (1707)"]
+
+[[event]]
+id = "dutch_east_india_company"
+name = "English and Dutch East India Companies"
+family = "economic"
+sub = "chartered_company"
+start = "1600-12-31"
+end = "1602-03-20"
+region = ["global", "europe_west", "southeast_asia", "south_asia"]
+place = "London, Amsterdam"
+enwiki = "Dutch_East_India_Company"
+tier = 1
+actors = ["i:dutch_east_india_company", "i:east_india_company", "p:dutch_republic", "p:kingdom_of_england"]
+causes = ["da_gama_india:enabling", "dutch_revolt:enabling"]
+resources = ["joint-stock capital", "Amsterdam stock exchange", "armed fleets with sovereign powers"]
+outcome = "EIC chartered (1600); VOC founded (1602) as a permanent joint-stock company."
+consequences = ["Dutch spice monopoly (Batavia 1619)", "British India (from Plassey 1757)"]
+
+[[event]]
+id = "jamestown_and_atlantic_colonies"
+name = "Jamestown and English settlement in North America"
+family = "migration"
+sub = "colonial_settlement"
+start = "1607-05-14"
+end = "1630"
+region = ["americas_north"]
+place = "Jamestown, Plymouth, Massachusetts Bay"
+enwiki = "Jamestown"
+tier = 2
+actors = ["i:virginia_company", "g:english_colonists", "p:powhatan_confederacy"]
+causes = ["columbus_voyage:enabling", "spanish_armada:enabling"]
+resources = ["tobacco (from 1612)", "indentured and then enslaved labour"]
+outcome = "First permanent English colony (1607); first enslaved Africans in Virginia (1619)."
+consequences = ["Thirteen Colonies", "Displacement of indigenous peoples"]
+
+[[event]]
+id = "thirty_years_war"
+name = "Thirty Years' War"
+family = "campaign"
+sub = "religious_and_great_power_war"
+start = "1618-05-23"
+end = "1648-10-24"
+region = ["europe_central", "europe_west", "europe_north"]
+place = "Holy Roman Empire"
+enwiki = "Thirty_Years'_War"
+tier = 1
+sides = [["p:holy_roman_empire", "d:habsburg", "p:spanish_empire", "i:catholic_league_1609", "c:ferdinand_ii_holy_roman_emperor", "c:albrecht_von_wallenstein"], ["p:swedish_empire", "p:kingdom_of_france", "p:dutch_republic", "c:gustavus_adolphus", "c:cardinal_richelieu", "p:bohemia"]]
+winner = 1
+causes = ["reformation:necessary"]
+factors = ["Defenestration of Prague (1618)", "Fragility of the Peace of Augsburg (Calvinists excluded)", "Franco-Habsburg rivalry"]
+resources = ["mercenary armies funded by contributions", "Swedish mobile field artillery"]
+outcome = "Peace of Westphalia (1648)."
+consequences = ["German lands lose perhaps a third of their population in places", "Sweden and France ascendant"]
+
+[[event]]
+id = "peace_of_westphalia"
+name = "Peace of Westphalia"
+family = "treaty"
+sub = "general_peace"
+start = "1648-10-24"
+region = ["europe_central", "europe_west"]
+place = "Münster, Osnabrück"
+enwiki = "Peace_of_Westphalia"
+tier = 1
+actors = ["p:holy_roman_empire", "p:kingdom_of_france", "p:swedish_empire", "p:dutch_republic", "p:spanish_empire"]
+causes = ["thirty_years_war:necessary", "dutch_revolt:necessary"]
+outcome = "Princes' territorial sovereignty confirmed; Calvinism recognised; Dutch and Swiss independence."
+consequences = ["Weak imperial authority in Germany", "European balance of power"]
+debated = ["Whether it founded the modern sovereign-state system ('Westphalian sovereignty' is largely a later myth)"]
+
+[[event]]
+id = "qing_conquest"
+name = "Fall of the Ming and the Qing conquest of China"
+family = "succession"
+sub = "dynastic_change"
+start = "1618"
+end = "1683"
+region = ["china"]
+place = "Beijing, Shanhai Pass, Taiwan"
+enwiki = "Transition_from_Ming_to_Qing"
+tier = 1
+sides = [["p:qing_dynasty", "c:nurhaci", "c:hong_taiji", "c:dorgon", "c:wu_sangui"], ["p:ming_dynasty", "c:chongzhen_emperor", "c:li_zicheng", "c:koxinga"]]
+winner = 0
+causes = ["imjin_war:contributing", "potosi_silver:contributing"]
+factors = ["Little Ice Age droughts and famine", "Silver import collapse (1630s-1640s)", "Peasant rebellions"]
+outcome = "Li Zicheng takes Beijing (1644); Wu Sangui lets the Qing through Shanhai Pass; Taiwan surrenders (1683)."
+consequences = ["Manchu Qing dynasty until 1912", "Queue order"]
+
+[[event]]
+id = "english_civil_war"
+name = "Wars of the Three Kingdoms and the English Civil War"
+family = "revolution"
+sub = "civil_war"
+start = "1639"
+end = "1651-09-03"
+region = ["british_isles"]
+place = "England, Scotland, Ireland"
+enwiki = "Wars_of_the_Three_Kingdoms"
+tier = 1
+sides = [["i:parliament_of_england", "c:oliver_cromwell", "c:thomas_fairfax", "i:new_model_army", "g:scottish_covenanters"], ["c:charles_i_of_england", "g:royalists", "d:stuart"]]
+winner = 0
+causes = ["union_of_the_crowns:necessary", "english_reformation:contributing"]
+factors = ["Personal Rule and Ship Money", "Bishops' Wars with Scotland (1639-40)", "Irish Rebellion (1641)"]
+outcome = "Naseby (1645); Charles I executed (30 January 1649); Commonwealth; Worcester (1651)."
+consequences = ["Protectorate (1653-1659)", "Restoration (1660)", "Parliament's claim to sovereignty"]
+
+[[event]]
+id = "fronde"
+name = "The Fronde"
+family = "revolution"
+sub = "aristocratic_and_judicial_revolt"
+start = "1648"
+end = "1653"
+region = ["europe_west"]
+place = "Paris"
+enwiki = "The_Fronde"
+tier = 2
+sides = [["i:parlement_of_paris", "c:louis_ii_de_bourbon_prince_of_conde"], ["c:cardinal_mazarin", "c:anne_of_austria", "c:louis_xiv"]]
+winner = 1
+causes = ["thirty_years_war:contributing"]
+factors = ["War taxation", "Royal minority"]
+outcome = "Revolts of the Parlement and the princes defeated."
+consequences = ["Louis XIV's absolutism and Versailles court"]
+
+[[event]]
+id = "glorious_revolution"
+name = "Glorious Revolution"
+family = "revolution"
+sub = "constitutional"
+start = "1688-11-05"
+end = "1689-12-16"
+region = ["british_isles", "europe_west"]
+place = "Torbay, London"
+enwiki = "Glorious_Revolution"
+tier = 1
+sides = [["c:william_iii_of_england", "c:mary_ii_of_england", "p:dutch_republic", "i:parliament_of_england"], ["c:james_ii_of_england", "d:stuart"]]
+winner = 0
+causes = ["english_civil_war:contributing"]
+factors = ["Birth of a Catholic heir (June 1688)", "James II's pro-Catholic policies"]
+outcome = "James II flees; Bill of Rights (1689)."
+consequences = ["Parliamentary monarchy", "Bank of England (1694) and national debt", "Nine Years' War against France", "Williamite war in Ireland (Boyne 1690)"]
+
+[[event]]
+id = "siege_of_vienna_1683"
+name = "Battle of Vienna and the Great Turkish War"
+family = "battle"
+sub = "siege_relief"
+start = "1683-09-12"
+end = "1699-01-26"
+region = ["europe_central", "balkans_anatolia"]
+place = "Vienna, Karlowitz"
+enwiki = "Battle_of_Vienna"
+tier = 1
+sides = [["p:habsburg_monarchy", "p:polish_lithuanian_commonwealth", "c:john_iii_sobieski", "c:leopold_i_holy_roman_emperor", "c:eugene_of_savoy"], ["p:ottoman_empire", "c:kara_mustafa_pasha"]]
+winner = 0
+causes = ["siege_of_vienna_1529:contributing", "mohacs:enabling"]
+outcome = "Polish-led cavalry charge relieves Vienna; Treaty of Karlowitz (1699) cedes Hungary to the Habsburgs."
+consequences = ["Ottoman retreat from Central Europe begins", "Habsburg Danubian monarchy"]
+
+[[event]]
+id = "polish_lithuanian_commonwealth"
+name = "Union of Lublin: the Polish-Lithuanian Commonwealth"
+family = "state_formation"
+sub = "union"
+start = "1569-07-01"
+region = ["europe_east", "europe_central"]
+place = "Lublin"
+enwiki = "Union_of_Lublin"
+tier = 1
+actors = ["p:polish_lithuanian_commonwealth", "p:kingdom_of_poland", "p:grand_duchy_of_lithuania", "c:sigismund_ii_augustus"]
+outcome = "Personal union becomes a single elective commonwealth with a shared Sejm."
+consequences = ["Noble republic with elective kings (from 1573)", "Religious tolerance (Warsaw Confederation 1573)", "Later partitions (1772-1795)"]
+
+[[event]]
+id = "great_northern_war"
+name = "Great Northern War"
+family = "campaign"
+sub = "great_power_war"
+start = "1700-02"
+end = "1721-09-10"
+region = ["europe_north", "europe_east"]
+place = "Narva, Poltava, Baltic"
+enwiki = "Great_Northern_War"
+tier = 1
+sides = [["p:tsardom_of_russia", "c:peter_the_great", "p:denmark_norway", "p:saxony"], ["p:swedish_empire", "c:charles_xii_of_sweden"]]
+winner = 0
+causes = ["peace_of_westphalia:enabling"]
+outcome = "Poltava (1709) breaks Sweden; Treaty of Nystad (1721) gives Russia the Baltic coast."
+consequences = ["Russian Empire proclaimed (1721); St Petersburg capital", "End of Sweden as a great power"]
+
+[[event]]
+id = "petrine_reforms"
+name = "Peter the Great's reforms"
+family = "economic"
+sub = "state_modernisation"
+start = "1697"
+end = "1725"
+region = ["europe_east"]
+place = "St Petersburg"
+enwiki = "Peter_the_Great"
+tier = 1
+actors = ["c:peter_the_great", "p:russian_empire"]
+resources = ["conscription", "Table of Ranks", "navy", "soul tax"]
+outcome = "Westernising reforms of army, state, church and nobility; St Petersburg founded (1703)."
+consequences = ["Russia as a European great power"]
+
+[[event]]
+id = "acts_of_union_1707"
+name = "Acts of Union 1707"
+family = "state_formation"
+sub = "union"
+start = "1707-05-01"
+region = ["british_isles"]
+place = "London, Edinburgh"
+enwiki = "Acts_of_Union_1707"
+tier = 1
+actors = ["p:kingdom_of_great_britain", "p:kingdom_of_england", "p:kingdom_of_scotland", "c:anne_queen_of_great_britain"]
+causes = ["union_of_the_crowns:necessary", "glorious_revolution:enabling"]
+factors = ["Darien scheme bankrupts Scottish investors (1698-1700)", "Succession question (Act of Security, Alien Act)"]
+outcome = "England and Scotland unite as Great Britain with one parliament."
+consequences = ["Scotland in the British imperial economy", "Jacobite risings (1715, 1745)"]
+
+[[event]]
+id = "war_of_spanish_succession"
+name = "War of the Spanish Succession"
+family = "succession"
+sub = "succession_war"
+start = "1701"
+end = "1714"
+region = ["europe_west", "europe_central"]
+place = "Blenheim, Ramillies, Utrecht"
+enwiki = "War_of_the_Spanish_Succession"
+tier = 1
+sides = [["p:kingdom_of_great_britain", "p:dutch_republic", "p:habsburg_monarchy", "c:duke_of_marlborough", "c:eugene_of_savoy"], ["p:kingdom_of_france", "c:louis_xiv", "c:philip_v_of_spain", "p:electorate_of_bavaria"]]
+causes = ["glorious_revolution:contributing"]
+factors = ["Childless Charles II of Spain wills his empire to Philip of Anjou (1700)"]
+outcome = "Treaty of Utrecht (1713): Bourbon Philip V keeps Spain; crowns of France and Spain kept apart."
+consequences = ["Britain gains Gibraltar, Minorca and the asiento slave contract", "Balance of power doctrine"]
+
+[[event]]
+id = "decline_of_mughals_nadir_shah"
+name = "Mughal decline and Nadir Shah's sack of Delhi"
+family = "state_fragmentation"
+sub = "imperial_decline"
+start = "1707-03-03"
+end = "1739-03"
+region = ["south_asia", "iran"]
+place = "Delhi, Karnal"
+enwiki = "Nader_Shah's_invasion_of_India"
+tier = 1
+sides = [["c:nader_shah", "p:afsharid_iran"], ["p:mughal_empire", "c:muhammad_shah"]]
+winner = 0
+causes = ["akbar_mughal_consolidation:enabling"]
+factors = ["Aurangzeb's death (1707) and costly Deccan wars", "Rise of the Marathas", "Provincial governors become independent (Hyderabad, Bengal, Awadh)"]
+outcome = "Delhi sacked (1739); Peacock Throne and treasury taken."
+consequences = ["Mughal authority becomes nominal; regional successor states", "Opening for the East India Company"]
+
+[[event]]
+id = "seven_years_war"
+name = "Seven Years' War"
+family = "campaign"
+sub = "global_war"
+start = "1756"
+end = "1763-02-15"
+region = ["global", "europe_central", "americas_north", "south_asia"]
+place = "Europe, North America, India, at sea"
+enwiki = "Seven_Years'_War"
+tier = 1
+sides = [["p:kingdom_of_great_britain", "p:kingdom_of_prussia", "c:frederick_the_great", "c:william_pitt_the_elder"], ["p:kingdom_of_france", "p:habsburg_monarchy", "p:russian_empire", "c:maria_theresa"]]
+winner = 0
+causes = ["war_of_spanish_succession:contributing"]
+factors = ["Silesia lost to Prussia (1740-1748)", "Anglo-French colonial rivalry in Ohio and India", "Diplomatic Revolution (1756)"]
+outcome = "Treaty of Paris (1763): Britain gains Canada and supremacy in India; Prussia keeps Silesia."
+consequences = ["British war debt leads to colonial taxation", "French desire for revenge funds the American war"]
+
+[[event]]
+id = "plassey"
+name = "Battle of Plassey"
+family = "battle"
+sub = "field_battle"
+start = "1757-06-23"
+region = ["south_asia"]
+place = "Palashi, Bengal"
+enwiki = "Battle_of_Plassey"
+tier = 1
+sides = [["i:east_india_company", "c:robert_clive", "c:mir_jafar"], ["p:bengal_subah", "c:siraj_ud_daulah", "p:kingdom_of_france"]]
+winner = 0
+causes = ["decline_of_mughals_nadir_shah:enabling", "dutch_east_india_company:necessary", "seven_years_war:contributing"]
+factors = ["Mir Jafar's arranged defection"]
+outcome = "Nawab's army disintegrates; Mir Jafar installed as Company client."
+consequences = ["Company takes the Bengal diwani (1765)", "Bengal famine (1770)", "Base of British India"]
+
+[[event]]
+id = "industrial_revolution_britain"
+name = "Industrial Revolution in Britain"
+family = "economic"
+sub = "industrialisation"
+start = "1760"
+end = "1840"
+circa = true
+region = ["british_isles", "global"]
+place = "Lancashire, the Midlands, Clydeside"
+enwiki = "Industrial_Revolution"
+tier = 1
+actors = ["c:james_watt", "c:richard_arkwright", "c:abraham_darby_i", "p:kingdom_of_great_britain"]
+causes = ["glorious_revolution:enabling", "plassey:contributing", "atlantic_slave_trade_peak:contributing"]
+factors = ["Accessible coal", "High wages and cheap energy (Allen)", "Patents and capital markets", "Imported cotton"]
+resources = ["coal", "steam engine (Watt patent 1769)", "water frame and factory system", "canals then railways"]
+outcome = "Mechanised textiles, coal-fired iron and steam power; sustained productivity growth."
+consequences = ["Great Divergence between Western Europe and Asia", "Urbanisation and the industrial working class", "Railways (1825 onward)"]
+debated = ["Causes of the Great Divergence (coal and colonies versus institutions and culture)"]
+
+[[event]]
+id = "atlantic_slave_trade_peak"
+name = "Atlantic slave trade and plantation economy"
+family = "migration"
+sub = "forced_migration"
+start = "1640"
+end = "1807"
+circa = true
+region = ["africa_west", "africa_central_south", "americas_south", "americas_north", "global"]
+place = "West and West-Central Africa to Brazil and the Caribbean"
+enwiki = "Atlantic_slave_trade"
+tier = 1
+actors = ["g:enslaved_africans", "p:kingdom_of_portugal", "p:kingdom_of_great_britain", "p:kingdom_of_france", "p:dutch_republic", "p:kingdom_of_dahomey", "p:oyo_empire", "p:kingdom_of_kongo"]
+causes = ["columbian_exchange_epidemics:contributing", "portuguese_atlantic_africa:necessary"]
+resources = ["sugar, tobacco and cotton plantations", "triangular trade"]
+outcome = "About 12.5 million Africans embarked between 1501 and 1866; most to Brazil and the Caribbean."
+consequences = ["African diaspora in the Americas", "Demographic and political effects in Africa", "Capital accumulation in Europe"]
+debated = ["Contribution to British industrialisation (Williams thesis)"]
+
+[[event]]
+id = "american_revolution"
+name = "American Revolution"
+family = "revolution"
+sub = "independence_war"
+start = "1775-04-19"
+end = "1783-09-03"
+region = ["americas_north"]
+place = "Thirteen Colonies"
+enwiki = "American_Revolution"
+tier = 1
+sides = [["p:united_states", "c:george_washington", "p:kingdom_of_france", "p:spanish_empire"], ["p:kingdom_of_great_britain", "c:george_iii"]]
+winner = 0
+causes = ["seven_years_war:necessary", "jamestown_and_atlantic_colonies:necessary", "glorious_revolution:contributing"]
+factors = ["Stamp Act (1765) and taxation without representation", "Proclamation Line (1763)"]
+outcome = "Declaration of Independence (1776); Yorktown (1781); Treaty of Paris (1783)."
+consequences = ["United States; Constitution (1787)", "French war debt", "Model of republican revolution"]
+
+[[event]]
+id = "laki_eruption"
+name = "Laki eruption"
+family = "disaster"
+sub = "volcanic_eruption"
+start = "1783-06-08"
+end = "1784-02-07"
+region = ["europe_north", "europe_west", "global"]
+place = "Laki, Iceland"
+enwiki = "Laki"
+tier = 3
+outcome = "Fissure eruption kills livestock and perhaps a fifth of Iceland's people; haze across Europe."
+consequences = ["Harsh winter 1783-84 and poor harvests in Europe"]
+debated = ["Its contribution to French harvest failures before 1789 (the 1788 hailstorm and drought were more direct)"]
+
+[[event]]
+id = "french_revolution"
+name = "French Revolution"
+family = "revolution"
+sub = "social_and_political_revolution"
+start = "1789-05-05"
+end = "1799-11-09"
+region = ["europe_west"]
+place = "Paris"
+enwiki = "French_Revolution"
+tier = 1
+actors = ["p:kingdom_of_france", "p:french_first_republic", "c:louis_xvi", "c:maximilien_robespierre", "c:georges_danton", "i:national_assembly", "i:jacobin_club", "g:sans_culottes"]
+causes = ["american_revolution:contributing", "seven_years_war:contributing", "laki_eruption:contributing"]
+factors = ["Fiscal crisis and debt from the American war", "Bread prices after the 1788 harvest", "Enlightenment ideas", "Privileged orders resist tax reform"]
+outcome = "Estates-General (1789); storming of the Bastille (14 July); republic (1792); Louis XVI executed (1793); the Terror; Brumaire coup (1799)."
+consequences = ["Abolition of feudal privileges; Declaration of the Rights of Man", "Levée en masse and revolutionary wars", "Napoleon"]
+debated = ["Social (class) versus political-cultural interpretations"]
+
+[[event]]
+id = "levee_en_masse"
+name = "Levée en masse and the revolutionary wars"
+family = "campaign"
+sub = "mass_mobilisation"
+start = "1792-04-20"
+end = "1802-03-25"
+region = ["europe_west", "europe_central"]
+place = "Valmy, Fleurus, Italy"
+enwiki = "French_Revolutionary_Wars"
+tier = 1
+sides = [["p:french_first_republic", "c:lazare_carnot", "c:napoleon"], ["p:habsburg_monarchy", "p:kingdom_of_prussia", "p:kingdom_of_great_britain", "p:russian_empire"]]
+winner = 0
+causes = ["french_revolution:necessary"]
+resources = ["conscript mass armies (decree of 23 August 1793)", "officer promotion by merit"]
+outcome = "Revolutionary France survives and expands to the Rhine and northern Italy; Peace of Amiens (1802)."
+consequences = ["Age of mass national warfare"]
+
+[[event]]
+id = "haitian_revolution"
+name = "Haitian Revolution"
+family = "revolution"
+sub = "slave_revolution"
+start = "1791-08-22"
+end = "1804-01-01"
+region = ["americas_north"]
+place = "Saint-Domingue"
+enwiki = "Haitian_Revolution"
+tier = 1
+sides = [["g:enslaved_africans", "c:toussaint_louverture", "c:jean_jacques_dessalines"], ["p:kingdom_of_france", "p:french_first_republic", "c:charles_leclerc", "p:kingdom_of_great_britain", "p:spanish_empire"]]
+winner = 0
+causes = ["french_revolution:triggering", "atlantic_slave_trade_peak:necessary"]
+outcome = "Slavery abolished (1793-94); Leclerc's expedition defeated; independent Haiti (1804)."
+consequences = ["First state founded by formerly enslaved people", "France sells Louisiana (1803)", "Fear and inspiration across slave societies"]
+
+[[event]]
+id = "napoleonic_wars"
+name = "Napoleonic Wars"
+family = "campaign"
+sub = "hegemonic_war"
+start = "1803-05-18"
+end = "1815-11-20"
+region = ["europe_west", "europe_central", "europe_east", "global"]
+place = "Europe"
+enwiki = "Napoleonic_Wars"
+tier = 1
+sides = [["p:first_french_empire", "c:napoleon"], ["p:united_kingdom", "p:russian_empire", "p:kingdom_of_prussia", "p:austrian_empire", "c:duke_of_wellington", "c:horatio_nelson"]]
+winner = 1
+causes = ["levee_en_masse:necessary", "napoleon_coup:necessary"]
+outcome = "French domination of Europe ends at Leipzig (1813) and Waterloo (1815)."
+consequences = ["Congress of Vienna", "End of the Holy Roman Empire (1806)", "Napoleonic Code spreads", "Nationalism", "Latin American independence wars"]
+
+[[event]]
+id = "napoleon_coup"
+name = "Coup of 18 Brumaire and Napoleon's empire"
+family = "revolution"
+sub = "coup"
+start = "1799-11-09"
+end = "1804-12-02"
+region = ["europe_west"]
+place = "Saint-Cloud, Notre-Dame"
+enwiki = "Coup_of_18_Brumaire"
+tier = 1
+actors = ["c:napoleon", "c:emmanuel_joseph_sieyes", "p:french_first_republic", "p:first_french_empire"]
+causes = ["french_revolution:necessary", "levee_en_masse:enabling"]
+outcome = "Consulate (1799); Napoleon crowns himself emperor (1804)."
+consequences = ["Napoleonic Code (1804)", "Concordat with the Church (1801)"]
+
+[[event]]
+id = "trafalgar"
+name = "Battle of Trafalgar"
+family = "battle"
+sub = "naval_battle"
+start = "1805-10-21"
+region = ["europe_west", "mediterranean"]
+place = "Cape Trafalgar"
+enwiki = "Battle_of_Trafalgar"
+tier = 2
+sides = [["p:united_kingdom", "c:horatio_nelson", "c:cuthbert_collingwood"], ["p:first_french_empire", "p:spanish_empire", "c:pierre_charles_villeneuve"]]
+winner = 0
+causes = ["napoleonic_wars:necessary"]
+outcome = "Franco-Spanish fleet destroyed; Nelson killed."
+consequences = ["British naval supremacy for a century", "Napoleon turns to the Continental System"]
+
+[[event]]
+id = "austerlitz_end_hre"
+name = "Austerlitz and the end of the Holy Roman Empire"
+family = "state_fragmentation"
+sub = "dissolution"
+start = "1805-12-02"
+end = "1806-08-06"
+region = ["europe_central"]
+place = "Austerlitz (Slavkov), Vienna"
+enwiki = "Dissolution_of_the_Holy_Roman_Empire"
+tier = 1
+sides = [["p:first_french_empire", "c:napoleon"], ["p:austrian_empire", "p:russian_empire", "c:francis_ii_holy_roman_emperor", "c:alexander_i_of_russia"]]
+winner = 0
+causes = ["napoleonic_wars:necessary", "lechfeld_otto:enabling"]
+outcome = "Austro-Russian army defeated; Confederation of the Rhine; Francis II dissolves the Empire."
+consequences = ["German states consolidated from hundreds to dozens", "Austrian Empire"]
+
+[[event]]
+id = "invasion_of_russia_1812"
+name = "French invasion of Russia"
+family = "campaign"
+sub = "invasion"
+start = "1812-06-24"
+end = "1812-12-14"
+region = ["europe_east"]
+place = "Borodino, Moscow, Berezina"
+enwiki = "French_invasion_of_Russia"
+tier = 1
+sides = [["p:first_french_empire", "c:napoleon", "g:grande_armee"], ["p:russian_empire", "c:alexander_i_of_russia", "c:mikhail_kutuzov"]]
+winner = 1
+causes = ["napoleonic_wars:necessary"]
+factors = ["Russia leaves the Continental System (1810)"]
+resources = ["supply trains overwhelmed by distance", "scorched earth", "winter", "typhus"]
+outcome = "Moscow taken and burned; the Grande Armée is destroyed in the retreat."
+consequences = ["Sixth Coalition; Leipzig (1813); Napoleon's first abdication (1814)"]
+
+[[event]]
+id = "waterloo"
+name = "Battle of Waterloo"
+family = "battle"
+sub = "field_battle"
+start = "1815-06-18"
+region = ["europe_west"]
+place = "Waterloo, Belgium"
+enwiki = "Battle_of_Waterloo"
+tier = 1
+sides = [["p:united_kingdom", "p:kingdom_of_prussia", "c:duke_of_wellington", "c:gebhard_leberecht_von_blucher"], ["p:first_french_empire", "c:napoleon", "c:michel_ney"]]
+winner = 0
+causes = ["invasion_of_russia_1812:contributing", "napoleonic_wars:necessary"]
+factors = ["Napoleon's return from Elba (Hundred Days)"]
+outcome = "Napoleon defeated; abdicates and is exiled to Saint Helena."
+consequences = ["Bourbon Restoration", "Long nineteenth-century peace among great powers"]
+
+[[event]]
+id = "congress_of_vienna"
+name = "Congress of Vienna"
+family = "treaty"
+sub = "general_peace"
+start = "1814-11-01"
+end = "1815-06-09"
+region = ["europe_central", "europe_west", "europe_east"]
+place = "Vienna"
+enwiki = "Congress_of_Vienna"
+tier = 1
+actors = ["c:klemens_von_metternich", "c:robert_stewart_viscount_castlereagh", "c:talleyrand", "c:alexander_i_of_russia", "p:austrian_empire", "p:united_kingdom", "p:russian_empire", "p:kingdom_of_prussia", "p:kingdom_of_france"]
+causes = ["napoleonic_wars:necessary", "austerlitz_end_hre:enabling"]
+outcome = "Map of Europe redrawn; German Confederation; Concert of Europe."
+consequences = ["Conservative order challenged in 1830 and 1848"]
+
+[[event]]
+id = "tambora_1815"
+name = "Eruption of Mount Tambora and the Year Without a Summer"
+family = "disaster"
+sub = "volcanic_eruption"
+start = "1815-04-10"
+end = "1816"
+region = ["southeast_asia", "global"]
+place = "Sumbawa"
+enwiki = "1815_eruption_of_Mount_Tambora"
+tier = 2
+outcome = "Largest eruption in recorded history; 1816 crop failures in Europe, North America and China."
+consequences = ["Famine and emigration from Europe", "Typhus epidemics"]
+
+[[event]]
+id = "latin_american_independence"
+name = "Spanish American wars of independence"
+family = "revolution"
+sub = "independence_war"
+start = "1808"
+end = "1826"
+region = ["americas_south", "americas_andes", "americas_meso"]
+place = "Caracas, Buenos Aires, Ayacucho, Mexico"
+enwiki = "Spanish_American_wars_of_independence"
+tier = 1
+sides = [["c:simon_bolivar", "c:jose_de_san_martin", "c:miguel_hidalgo", "c:antonio_jose_de_sucre"], ["p:spanish_empire"]]
+winner = 0
+causes = ["napoleonic_wars:triggering", "american_revolution:contributing", "haitian_revolution:contributing"]
+factors = ["Napoleon deposes Ferdinand VII (1808)", "Creole grievances"]
+outcome = "Ayacucho (1824); Spain loses all mainland American colonies; Brazil independent (1822)."
+consequences = ["Republics of Latin America; caudillo politics"]
+
+[[event]]
+id = "abolition_slave_trade"
+name = "Abolition of the British slave trade and of slavery"
+family = "social"
+sub = "abolition"
+start = "1807-03-25"
+end = "1838-08-01"
+region = ["british_isles", "americas_north", "africa_west", "global"]
+place = "London, Caribbean"
+enwiki = "Slave_Trade_Act_1807"
+tier = 1
+actors = ["c:william_wilberforce", "c:thomas_clarkson", "p:united_kingdom", "i:royal_navy_west_africa_squadron", "g:enslaved_africans"]
+causes = ["atlantic_slave_trade_peak:necessary", "haitian_revolution:contributing"]
+factors = ["Evangelical and Quaker campaigning", "Baptist War in Jamaica (1831-32)"]
+outcome = "Slave Trade Act (1807); Slavery Abolition Act (1833) effective 1834; apprenticeship ends 1838."
+consequences = ["Naval suppression of the trade", "Compensation paid to slave owners, not the enslaved"]
+
+[[event]]
+id = "opium_war"
+name = "First Opium War"
+family = "campaign"
+sub = "imperial_war"
+start = "1839-09-04"
+end = "1842-08-29"
+region = ["china"]
+place = "Canton, Nanjing"
+enwiki = "First_Opium_War"
+tier = 1
+sides = [["p:united_kingdom", "i:east_india_company"], ["p:qing_dynasty", "c:lin_zexu", "c:daoguang_emperor"]]
+winner = 0
+causes = ["plassey:enabling", "industrial_revolution_britain:enabling"]
+factors = ["Opium smuggling reverses the silver flow", "Lin Zexu destroys opium at Humen (1839)"]
+resources = ["steam warships (Nemesis)"]
+outcome = "Treaty of Nanking: Hong Kong ceded; five treaty ports opened."
+consequences = ["'Century of humiliation'; unequal treaties", "Qing legitimacy weakened"]
+
+[[event]]
+id = "taiping_rebellion"
+name = "Taiping Rebellion"
+family = "social"
+sub = "religious_rebellion"
+start = "1850-12"
+end = "1864-07-19"
+region = ["china"]
+place = "Guangxi, Nanjing"
+enwiki = "Taiping_Rebellion"
+tier = 1
+sides = [["p:taiping_heavenly_kingdom", "c:hong_xiuquan"], ["p:qing_dynasty", "c:zeng_guofan", "c:li_hongzhang", "i:ever_victorious_army"]]
+winner = 1
+causes = ["opium_war:contributing"]
+factors = ["Population pressure", "Hakka-Punti tensions", "Hong Xiuquan's Christian-inspired visions"]
+outcome = "Taiping state at Nanjing (1853) destroyed in 1864."
+consequences = ["Perhaps 20-30 million dead", "Provincial armies and Self-Strengthening Movement"]
+debated = ["Death toll"]
+
+[[event]]
+id = "great_irish_famine"
+name = "Great Irish Famine"
+family = "disaster"
+sub = "famine"
+start = "1845"
+end = "1852"
+region = ["british_isles"]
+place = "Ireland"
+enwiki = "Great_Famine_(Ireland)"
+tier = 1
+actors = ["g:irish_population", "p:united_kingdom"]
+causes = ["columbian_exchange_epidemics:enabling"]
+factors = ["Potato blight (Phytophthora infestans)", "Dependence on the potato", "Landholding system and evictions", "Government policy and food exports"]
+outcome = "About one million deaths and one million emigrants."
+consequences = ["Ireland's population falls by about a quarter", "Irish diaspora", "Land and nationalist movements"]
+
+[[event]]
+id = "revolutions_of_1848"
+name = "Revolutions of 1848"
+family = "revolution"
+sub = "wave_of_revolutions"
+start = "1848-01-12"
+end = "1849-10"
+region = ["europe_west", "europe_central"]
+place = "Paris, Vienna, Berlin, Budapest, Milan"
+enwiki = "Revolutions_of_1848"
+tier = 1
+actors = ["p:kingdom_of_france", "p:austrian_empire", "p:kingdom_of_prussia", "i:frankfurt_parliament", "c:louis_napoleon"]
+causes = ["congress_of_vienna:contributing", "industrial_revolution_britain:contributing"]
+factors = ["Poor harvests and potato blight (1845-47)", "Liberal and nationalist movements"]
+outcome = "Second French Republic; most revolutions suppressed by 1849."
+consequences = ["Serfdom abolished in Austria", "Louis Napoleon becomes emperor (1852)", "Nationalism remains unresolved"]
+
+[[event]]
+id = "meiji_restoration"
+name = "Opening of Japan and the Meiji Restoration"
+family = "revolution"
+sub = "restoration_and_modernisation"
+start = "1853-07-08"
+end = "1877-09-24"
+region = ["japan_korea"]
+place = "Uraga, Kyoto, Tokyo"
+enwiki = "Meiji_Restoration"
+tier = 1
+actors = ["c:matthew_c_perry", "c:emperor_meiji", "p:tokugawa_shogunate", "p:empire_of_japan", "g:satsuma_choshu_alliance"]
+causes = ["sengoku_unification:enabling", "opium_war:contributing", "industrial_revolution_britain:enabling"]
+outcome = "Perry's ships (1853); Boshin War and imperial restoration (1868); domains abolished (1871); Satsuma Rebellion crushed (1877)."
+consequences = ["Rapid industrialisation and conscript army", "Japanese empire (Taiwan 1895, Korea 1910)"]
+
+[[event]]
+id = "indian_rebellion_1857"
+name = "Indian Rebellion of 1857"
+family = "social"
+sub = "military_and_popular_revolt"
+start = "1857-05-10"
+end = "1858-11-01"
+region = ["south_asia"]
+place = "Meerut, Delhi, Lucknow, Kanpur"
+enwiki = "Indian_Rebellion_of_1857"
+tier = 1
+sides = [["g:sepoys", "c:bahadur_shah_zafar", "c:rani_lakshmibai"], ["i:east_india_company", "p:united_kingdom"]]
+winner = 1
+causes = ["plassey:necessary"]
+factors = ["Annexations under the doctrine of lapse", "Greased-cartridge rumours", "Land revenue grievances"]
+outcome = "Rebellion suppressed; last Mughal emperor exiled."
+consequences = ["Company rule ends; the Crown governs India (1858)"]
+debated = ["Mutiny or first war of independence"]
+
+[[event]]
+id = "american_civil_war"
+name = "American Civil War"
+family = "campaign"
+sub = "civil_war"
+start = "1861-04-12"
+end = "1865-05-26"
+region = ["americas_north"]
+place = "United States"
+enwiki = "American_Civil_War"
+tier = 1
+sides = [["p:united_states", "c:abraham_lincoln", "c:ulysses_s_grant"], ["p:confederate_states_of_america", "c:jefferson_davis", "c:robert_e_lee"]]
+winner = 0
+causes = ["american_revolution:enabling", "atlantic_slave_trade_peak:necessary"]
+factors = ["Expansion of slavery into western territories", "Lincoln's election (1860)"]
+resources = ["Northern industry and railways", "Union naval blockade", "Southern cotton"]
+outcome = "Union victory; slavery abolished (13th Amendment, 1865)."
+consequences = ["About 620,000-750,000 soldier deaths", "Reconstruction", "US industrial growth"]
+
+[[event]]
+id = "emancipation_of_serfs_russia"
+name = "Emancipation of the Russian serfs"
+family = "social"
+sub = "abolition"
+start = "1861-03-03"
+region = ["europe_east"]
+place = "St Petersburg"
+enwiki = "Emancipation_reform_of_1861"
+tier = 1
+actors = ["c:alexander_ii_of_russia", "p:russian_empire", "g:russian_serfs"]
+causes = ["petrine_reforms:enabling"]
+factors = ["Defeat in the Crimean War (1853-1856)"]
+outcome = "About 23 million privately held serfs freed, with redemption payments for land."
+consequences = ["Zemstvo, judicial and military reforms", "Land hunger and later revolutionary movements"]
+
+[[event]]
+id = "italian_unification"
+name = "Italian unification (Risorgimento)"
+family = "state_formation"
+sub = "national_unification"
+start = "1859"
+end = "1870-09-20"
+region = ["mediterranean", "europe_central"]
+place = "Solferino, Sicily, Rome"
+enwiki = "Unification_of_Italy"
+tier = 1
+actors = ["c:camillo_benso_count_of_cavour", "c:giuseppe_garibaldi", "c:victor_emmanuel_ii", "p:kingdom_of_sardinia", "p:kingdom_of_italy", "p:austrian_empire", "p:papal_states"]
+causes = ["revolutions_of_1848:contributing", "congress_of_vienna:contributing"]
+outcome = "Kingdom of Italy (1861); Venetia (1866); Rome taken (1870)."
+consequences = ["Roman Question with the papacy until 1929"]
+
+[[event]]
+id = "german_unification"
+name = "German unification"
+family = "state_formation"
+sub = "national_unification"
+start = "1864"
+end = "1871-01-18"
+region = ["europe_central"]
+place = "Königgrätz, Sedan, Versailles"
+enwiki = "Unification_of_Germany"
+tier = 1
+sides = [["p:kingdom_of_prussia", "c:otto_von_bismarck", "c:helmuth_von_moltke_the_elder", "c:wilhelm_i"], ["p:denmark", "p:austrian_empire", "p:second_french_empire", "c:napoleon_iii"]]
+winner = 0
+causes = ["congress_of_vienna:enabling", "revolutions_of_1848:contributing", "industrial_revolution_britain:enabling"]
+resources = ["railways and the general staff", "breech-loading needle gun", "Krupp artillery", "Zollverein customs union"]
+outcome = "Wars with Denmark (1864), Austria (1866) and France (1870-71); German Empire proclaimed at Versailles."
+consequences = ["Alsace-Lorraine annexed; French revanchism", "New great power in the centre of Europe"]
+
+[[event]]
+id = "scramble_for_africa"
+name = "Berlin Conference and the Scramble for Africa"
+family = "treaty"
+sub = "colonial_partition"
+start = "1884-11-15"
+end = "1914"
+region = ["africa_west", "africa_east", "africa_central_south", "africa_north", "global"]
+place = "Berlin, Africa"
+enwiki = "Scramble_for_Africa"
+tier = 1
+actors = ["p:united_kingdom", "p:french_third_republic", "p:german_empire", "c:leopold_ii_of_belgium", "p:congo_free_state", "p:kingdom_of_portugal", "p:kingdom_of_italy"]
+causes = ["german_unification:contributing", "industrial_revolution_britain:enabling", "abolition_slave_trade:contributing"]
+resources = ["quinine", "Maxim gun", "steamships and railways", "telegraph"]
+outcome = "By 1914 nearly all of Africa is under European rule; Ethiopia and Liberia remain independent."
+consequences = ["Colonial borders that outlast colonial rule", "Congo Free State atrocities"]
+
+[[event]]
+id = "adwa"
+name = "Battle of Adwa"
+family = "battle"
+sub = "field_battle"
+start = "1896-03-01"
+region = ["africa_east"]
+place = "Adwa, Tigray"
+enwiki = "Battle_of_Adwa"
+tier = 2
+sides = [["p:ethiopian_empire", "c:menelik_ii", "c:taytu_betul"], ["p:kingdom_of_italy", "c:oreste_baratieri"]]
+winner = 0
+causes = ["scramble_for_africa:necessary", "ethiopia_adal_war:enabling"]
+resources = ["modern rifles and artillery bought from France and Russia"]
+outcome = "Italian army defeated; Treaty of Addis Ababa recognises Ethiopian independence."
+consequences = ["Ethiopia stays independent; symbol of African resistance"]
+
+[[event]]
+id = "zulu_war"
+name = "Anglo-Zulu War"
+family = "campaign"
+sub = "colonial_war"
+start = "1879-01-11"
+end = "1879-07-04"
+region = ["africa_central_south"]
+place = "Isandlwana, Rorke's Drift, Ulundi"
+enwiki = "Anglo-Zulu_War"
+tier = 3
+sides = [["p:united_kingdom", "c:frederic_thesiger_2nd_baron_chelmsford"], ["p:zulu_kingdom", "c:cetshwayo"]]
+winner = 0
+outcome = "Zulu victory at Isandlwana; British victory at Ulundi; kingdom broken up."
+
+[[event]]
+id = "sino_japanese_war_1894"
+name = "First Sino-Japanese War"
+family = "campaign"
+sub = "great_power_war"
+start = "1894-07-25"
+end = "1895-04-17"
+region = ["china", "japan_korea"]
+place = "Korea, Yalu, Weihaiwei"
+enwiki = "First_Sino-Japanese_War"
+tier = 1
+sides = [["p:empire_of_japan"], ["p:qing_dynasty", "c:li_hongzhang"]]
+winner = 0
+causes = ["meiji_restoration:necessary", "taiping_rebellion:contributing"]
+factors = ["Rivalry over Korea; Donghak Rebellion"]
+outcome = "Treaty of Shimonoseki: Taiwan ceded; Korea leaves the Chinese orbit."
+consequences = ["Japan as the leading East Asian power", "Scramble for concessions in China; Boxer Rebellion (1899-1901)"]
+
+[[event]]
+id = "telegraph_and_railways"
+name = "Railways, steamships and the telegraph integrate the world"
+family = "technology"
+sub = "transport_and_communication"
+start = "1825-09-27"
+end = "1869-11-17"
+region = ["global"]
+place = "Stockton-Darlington to Suez"
+enwiki = "History_of_rail_transport"
+tier = 1
+actors = ["c:george_stephenson", "c:samuel_morse", "c:ferdinand_de_lesseps"]
+causes = ["industrial_revolution_britain:necessary"]
+resources = ["steam locomotives", "electric telegraph", "iron steamships", "Suez Canal (1869)", "transatlantic cable (1866)"]
+outcome = "First public steam railway (1825) to the Suez Canal and the first transcontinental US railway (1869)."
+consequences = ["Grain and migration flows; first globalisation", "Imperial control at a distance"]
+
+[[event]]
+id = "darwin_origin"
+name = "Darwin publishes On the Origin of Species"
+family = "technology"
+sub = "scientific_revolution"
+start = "1859-11-24"
+region = ["british_isles", "global"]
+place = "London"
+enwiki = "On_the_Origin_of_Species"
+tier = 2
+actors = ["c:charles_darwin", "c:alfred_russel_wallace"]
+causes = ["printing_press:enabling"]
+outcome = "Theory of evolution by natural selection published."
+consequences = ["Transformation of biology", "Debates with religion; misuse in Social Darwinism"]
+
+[[event]]
+id = "mass_migration_1850_1914"
+name = "European mass migration to the Americas"
+family = "migration"
+sub = "mass_emigration"
+start = "1846"
+end = "1914"
+region = ["global", "europe_west", "europe_central", "americas_north", "americas_south"]
+place = "Liverpool, Hamburg, Naples to New York and Buenos Aires"
+enwiki = "European_emigration"
+tier = 1
+actors = ["g:european_emigrants", "p:united_states", "p:argentina"]
+causes = ["great_irish_famine:contributing", "telegraph_and_railways:enabling"]
+outcome = "Around 50 million Europeans emigrate, mostly to the Americas."
+consequences = ["Settler societies in the Americas and Australasia", "Wage convergence across the Atlantic"]
+
+[[event]]
+id = "labour_movements"
+name = "Rise of organised labour and socialism"
+family = "social"
+sub = "labour_movement"
+start = "1838"
+end = "1889-07-14"
+region = ["europe_west", "british_isles", "europe_central"]
+place = "London, Paris, Berlin"
+enwiki = "Labour_movement"
+tier = 2
+actors = ["c:karl_marx", "c:friedrich_engels", "i:chartists", "i:first_international", "i:second_international"]
+causes = ["industrial_revolution_britain:necessary"]
+outcome = "Chartism (1838-1848); Communist Manifesto (1848); First International (1864); Paris Commune (1871); Second International (1889)."
+consequences = ["Trade unions, labour parties and social insurance (Bismarck, 1880s)"]

@@ -1,0 +1,96 @@
+"""World Events Atlas: catalogue consistency and replay through the History Engine."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ATLAS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ATLAS))
+sys.path.insert(0, str(ATLAS.parent))
+
+from atlas import catalogue as cat  # noqa: E402
+from atlas.bridge import to_overlay  # noqa: E402
+from history_engine.anchors import apply_overlay  # noqa: E402
+from history_engine.engine import Intervention, run  # noqa: E402
+
+EVENTS = cat.load_events()
+BY_ID = {e.id: e for e in EVENTS}
+
+
+def test_catalogue_is_consistent():
+    assert cat.validate(EVENTS, cat.load_hypotheses()) == []
+
+
+def test_catalogue_size_and_spread():
+    assert 200 <= len(EVENTS) <= 400
+    families = {e.raw["family"] for e in EVENTS}
+    assert families == cat.FAMILIES, cat.FAMILIES - families
+    for a, b in cat.VALIDATION_PERIODS:
+        assert sum(1 for e in EVENTS if a <= e.start.year <= b) >= 25, (a, b)
+
+
+def test_no_record_claims_more_than_its_evidence():
+    for e in EVENTS:
+        assert e.status in ("inferred", "unknown", "corroborated", "verified")
+        if e.sources == ["curator"]:
+            assert e.status in ("inferred", "unknown"), e.id
+
+
+def test_validator_catches_problems():
+    bad = cat.Event("x", {"id": "x", "name": "X", "family": "battle", "start": "1000", "region": ["mars"],
+                         "outcome": "?", "tier": 1, "enwiki": "X", "sides": [["p:a"]], "status": "verified",
+                         "causes": ["later:necessary"]}, "t", cat.parse_date("1000"), cat.parse_date("1000"),
+                    [("later", "necessary"), ("missing", "maybe")])
+    later = cat.Event("later", {"id": "later", "name": "L", "family": "treaty", "start": "1100", "region": ["global"],
+                                "outcome": "?", "tier": 1, "enwiki": "L"}, "t", cat.parse_date("1100"),
+                      cat.parse_date("1100"), [])
+    errs = "\n".join(cat.validate([bad, later]))
+    for needle in ("unknown region", "battle needs two sides", "needs a cited source",
+                   "starts after it", "unknown cause", "unknown link type"):
+        assert needle in errs, needle
+
+
+def test_no_year_zero():
+    with pytest.raises(ValueError):
+        cat.parse_date("0")
+    assert cat.parse_date("-331-10-01").year == -331
+
+
+def _engine():
+    anchors = apply_overlay([], to_overlay(EVENTS, {}))
+    return anchors, {"polities": {}}
+
+
+def test_untouched_replay_releases_nothing():
+    anchors, world = _engine()
+    res = run(anchors, world)
+    assert res.released == {}
+    assert len(res.fired) == len(EVENTS)
+
+
+@pytest.mark.parametrize("target", ["hastings", "genghis_unification", "death_of_alexander",
+                                    "french_revolution", "columbus_voyage"])
+def test_blocking_an_event_releases_exactly_its_hard_dependants(target):
+    anchors, world = _engine()
+    res = run(anchors, world, [Intervention("iv", BY_ID[target].start.year, "block", f"atlas:{target}")])
+    released = {a[len("atlas:"):] for a in res.released}
+    expected = set(cat.downstream(EVENTS, target, hard_only=True)) | {target}
+    assert released == expected
+    for a in res.released:
+        assert res.trace(a)[-1] == "iv:iv"
+    # nothing before the change differs
+    assert all(BY_ID[a[6:]].start.year >= BY_ID[target].start.year for a in res.released)
+
+
+def test_hypotheses_are_never_history():
+    hyp_ids = {h["id"] for h in cat.load_hypotheses()}
+    assert not hyp_ids & set(BY_ID)
+    assert all(h["status"] == "generated" for h in cat.load_hypotheses())
+
+
+def test_wikidata_links_cover_the_catalogue():
+    links = cat.load_wikidata_links()
+    if not links:
+        pytest.skip("wikidata_links.json not generated")
+    assert sum(1 for e in EVENTS if links.get(e.id, {}).get("qid")) >= 0.9 * len(EVENTS)

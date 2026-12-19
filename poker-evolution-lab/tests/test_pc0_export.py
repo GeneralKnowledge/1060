@@ -17,3 +17,13 @@ def test_pcm1_round_trip_exact_and_checksummed():
     bad[-1] ^= 1
     with pytest.raises(ValueError):
         pcm.unpack(bytes(bad))
+
+
+def test_divergence_sees_lost_bluffs():
+    from compression.divergence import compare
+    ref = np.tile([[0.0, 0.7, 0.3, 0.0, 0.0, 0.0]], (10, 1))
+    new = np.tile([[0.0, 1.0, 0.0, 0.0, 0.0, 0.0]], (10, 1))
+    r = compare(ref, new, weak_hand=np.ones(10, bool))["all"]
+    assert r["top_action_agree"] == 1.0  # top action unchanged...
+    assert r["bluff_freq_ref"] == pytest.approx(0.3) and r["bluff_freq_new"] == 0.0  # ...but the bluff is gone
+    assert r["tv_mean"] == pytest.approx(0.3)

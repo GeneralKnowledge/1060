@@ -54,6 +54,8 @@ def main(argv=None):
     ap.add_argument("--approved-by")
     ap.add_argument("--include-examples", action="store_true", help="tests only")
     ap.add_argument("--out")
+    ap.add_argument("--budget-usd", type=float, default=10.0,
+                    help="stop Claude calls once the estimated spend of this run reaches it (default 10)")
     a = ap.parse_args(argv)
     configs = dict(parse_config(c) for c in (a.config or ["bonsai=openai", "claude=anthropic"]))
     cases = load_cases(a.cases.split(",") if a.cases else None, a.include_examples)
@@ -69,14 +71,22 @@ def main(argv=None):
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
     (out / "run.json").write_text(json.dumps({"approved_by": a.approved_by, "commit": commit, "configs": configs,
                                               "cases": [c["id"] for _, c in cases], "started": dt.datetime.utcnow().isoformat()}, indent=1))
+    spend = out / "spend.jsonl"
+    print(f"spend cap ${a.budget_usd:.2f} (estimated from list prices, recorded in {spend})")
+    sys.path.insert(0, str(HERE.parent))
+    from bbw.llm import spent_usd
     for name, cfg in configs.items():
         for p, c in cases:
+            if cfg["BBW_BACKEND"] == "anthropic" and spent_usd(str(spend)) >= a.budget_usd:
+                print(f"spend cap reached (${spent_usd(str(spend)):.2f}): skipping {name}/{c['id']}")
+                continue
             home = tempfile.mkdtemp(prefix=f"bbw-bench-{name}-")
             Path(home, "docs").mkdir()
             Path(home, "docs", "METHOD.md").write_text("bench")
-            env = {**os.environ, **cfg, "BBW_HOME": home, "BBW_SITE": str(Path(home) / "site"), "BBW_FALLBACK": ""}
+            env = {**os.environ, **cfg, "BBW_HOME": home, "BBW_SITE": str(Path(home) / "site"), "BBW_FALLBACK": "",
+                   "BBW_SPEND_FILE": str(spend), "BBW_CLAUDE_BUDGET_USD": str(a.budget_usd)}
             subprocess.run([sys.executable, str(HERE / "run_case.py"), str(p), str(out / name / f"{c['id']}.json")], env=env, check=False)
-    print("results in", out)
+    print(f"estimated spend ${spent_usd(str(spend)):.2f}; results in", out)
     return 0
 
 

@@ -142,3 +142,16 @@ def test_openai_cut_off_twice_fails_clearly(monkeypatch):
     monkeypatch.setattr(b, "_post", lambda body: {"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})
     with pytest.raises(llm.BackendError, match="max_tokens \\(4096\\)"):
         b.ask("reader", "s", "u")
+
+
+def test_run_spend_cap_shared_through_file(claude, monkeypatch, tmp_path):
+    sdk = claude([('{"a": 1}', "end_turn"), ('{"a": 2}', "end_turn")])
+    from bbw import llm
+    spend = tmp_path / "spend.jsonl"
+    monkeypatch.setenv("BBW_SPEND_FILE", str(spend))
+    monkeypatch.setenv("BBW_CLAUDE_BUDGET_USD", "0.01")      # one call costs 0.014
+    out, _ = llm.AnthropicBackend().ask("reader", "S", "U")
+    assert out == {"a": 1} and llm.spent_usd() == pytest.approx(0.014)
+    with pytest.raises(llm.BackendError, match="spend cap") as e:
+        llm.AnthropicBackend().ask("reader", "S", "U")    # a new process would read the same file
+    assert e.value.permanent and len(sdk.seen) == 1

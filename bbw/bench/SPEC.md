@@ -73,6 +73,6 @@ every rate.
 1. Freeze: on the laptop, archive the 12 articles, write the evidence packs, write the gold
    labels. Commit the case files (not the private texts).
 2. Dry run: `python bench/run_bench.py --dry-run` lists cases, configurations and a cost estimate.
-3. With approval: `python bench/run_bench.py --approved-by <name> --config bonsai=openai --config claude=anthropic`.
+3. With approval: `python bench/run_bench.py --approved-by <name> --config bonsai=openai --config claude=anthropic`. A spend cap (`--budget-usd`, default 10) stops Claude calls once the estimated spend, shared by every case through `spend.jsonl` in the results folder, reaches it; cases after that are skipped and listed.
    Each case runs in its own empty BBW_HOME per configuration; results in `bench/results/<time>/`.
 4. Score: `python bench/score.py bench/results/<time>` writes `SUMMARY.md` and the rating sheet.

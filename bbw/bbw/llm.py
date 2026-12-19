@@ -100,13 +100,31 @@ PRICES = {"claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00), 
           "claude-opus-5": (5.00, 25.00), "claude-sonnet-5": (2.00, 10.00), "claude-opus-4-8": (5.00, 25.00)}
 
 
+def spent_usd(path=None):
+    """Total estimated spend recorded in the shared spend file (BBW_SPEND_FILE), 0 if none."""
+    path = path or os.environ.get("BBW_SPEND_FILE")
+    if not path or not os.path.exists(path):
+        return 0.0
+    with open(path) as f:
+        return sum(json.loads(line).get("cost_usd", 0) for line in f if line.strip())
+
+
+def _record_spend(cost, model):
+    path = os.environ.get("BBW_SPEND_FILE")
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps({"t": time.time(), "model": model, "cost_usd": cost}) + "\n")
+
+
 class AnthropicBackend:
     """Claude via the official SDK. Key from ANTHROPIC_API_KEY only. Same prompts, same gates.
     BBW_CLAUDE_MODEL (default claude-opus-5-5), BBW_CLAUDE_EFFORT (low|medium|high|xhigh|max,
     default medium), BBW_CLAUDE_MAX_TOKENS (16000), BBW_CLAUDE_TIMEOUT seconds (300),
     BBW_CLAUDE_RETRIES (2, done by the SDK with backoff). BBW_CLAUDE_REFUSAL_FALLBACK=1 lets the
     API answer a refused request with another Claude model (off by default; the answering
-    model is recorded either way)."""
+    model is recorded either way). BBW_CLAUDE_BUDGET_USD with BBW_SPEND_FILE: a spend cap shared by
+    every process writing that file; once the estimated total reaches it, no further call is made
+    (the call already in flight can overshoot by its own cost)."""
 
     def __init__(self):
         key = os.environ.get("ANTHROPIC_API_KEY")
@@ -154,11 +172,20 @@ class AnthropicBackend:
     def _text(msg):
         return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
 
+    def _guarded_call(self, system, messages, acc):
+        budget = os.environ.get("BBW_CLAUDE_BUDGET_USD")
+        if budget and spent_usd() >= float(budget):
+            raise BackendError(f"{self.name}: spend cap ${float(budget):.2f} reached", permanent=True)
+        msg = self._call(system, messages)
+        before = acc.get("cost_usd", 0)
+        self._usage(msg, acc)
+        _record_spend(round(acc["cost_usd"] - before, 6), msg.model)
+        return msg
+
     def ask(self, role, system, user, schema_hint=None):
         t0, acc = time.time(), {}
         messages = [{"role": "user", "content": user}]
-        msg = self._call(system, messages)
-        self._usage(msg, acc)
+        msg = self._guarded_call(system, messages, acc)
         meta = {"backend": self.name, "model": self.model, "effort": self.effort, **acc}
         if msg.stop_reason == "refusal":
             raise BackendError(f"{self.name} declined the {role} request", permanent=True)
@@ -168,9 +195,8 @@ class AnthropicBackend:
         try:
             return _extract_json(text), {**meta, "latency_s": round(time.time() - t0, 2)}
         except Exception:
-            msg2 = self._call(system, messages + [{"role": "assistant", "content": text},
-                                                  {"role": "user", "content": REPAIR}])
-            self._usage(msg2, acc)
+            msg2 = self._guarded_call(system, messages + [{"role": "assistant", "content": text},
+                                                          {"role": "user", "content": REPAIR}], acc)
             return _extract_json(self._text(msg2)), {**meta, **acc, "repaired": True, "latency_s": round(time.time() - t0, 2)}
 
 

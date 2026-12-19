@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -106,6 +107,13 @@ class Client:
         ch = out["choices"][0]
         text = ch["message"].get("content") or ""
         u = out.get("usage") or {}
+        if os.environ.get("RW_TRANSCRIPT"):     # every request and reply, for diagnosing model behaviour
+            with open(os.environ["RW_TRANSCRIPT"], "a") as f:
+                f.write(json.dumps({"at": round(t0, 3), "conversation": (metadata or {}).get("conversation"),
+                                    "messages": messages, "schema": bool(schema), "tools": [t["function"]["name"]
+                                    for t in tools or []], "reply": text, "tool_calls": ch["message"].get("tool_calls"),
+                                    "finish": ch.get("finish_reason"), "usage": u,
+                                    "ms": int((time.time() - t0) * 1000)}, ensure_ascii=False) + "\n")
         return text, {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
                       "finish_reason": ch.get("finish_reason"), "ms": int((time.time() - t0) * 1000),
                       "tool_calls": ch["message"].get("tool_calls")}

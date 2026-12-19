@@ -42,7 +42,7 @@ for i in $(seq 1 600); do curl -sf "$URL/health" >/dev/null && { ok=1; break; };
 [ -z "$ok" ] && { echo "RESULT: FAIL (server did not start)"; tail -20 "$OUT/serve.log"; exit 3; }
 
 # the dispatcher samples GPU/RAM/temperature every 5 s into $OUT/rw/resources.csv
-python3 -W ignore "$HERE/stress.py" --root "$OUT/rw" --url "$URL" --tests $TESTS --questions "$QUESTIONS" --k "$K" \
+RW_TRANSCRIPT="$OUT/transcript.jsonl" python3 -W ignore "$HERE/stress.py" --root "$OUT/rw" --url "$URL" --tests $TESTS --questions "$QUESTIONS" --k "$K" \
   --agents 3 --max-steps 6 --max-run-s 1800 > "$OUT/driver.log" 2>&1
 RC=$?
 echo; echo "==================== PASTE BACK FROM HERE ===================="

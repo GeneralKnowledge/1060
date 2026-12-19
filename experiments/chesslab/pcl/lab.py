@@ -248,6 +248,8 @@ class Lab:
 
 def run(lab, slots, poll=1.0, stop_when_idle=True):
     """Worker pool: each free slot claims a fitting job; the funnel advances after every job."""
+    # resume: jobs left 'running' by a stopped run go back to the queue
+    lab.x("update jobs set status='queued', worker=null, started=null where status='running'")
     free = dict(slots)
     flock = threading.Lock()
     threads = []

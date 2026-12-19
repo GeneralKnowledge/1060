@@ -245,12 +245,14 @@ def main():
         L.append(f"## Chess NNUE on the {a.pascal_label} (no-CUDA kernel)\n")
         L.append(f"Dispatch round trip {pas['dispatch_round_trip_us']} us, read bandwidth {pas['read_bandwidth_gb_s']} GB/s, "
                  f"weights upload {pas['weights_upload_s']} s.\n")
-        L.append("| batch | h2d us | launch+wait us | d2h us | e2e us | kernel us (est) | e2e pos/s | resident pos/s | mismatches |")
-        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        L.append("| batch | h2d us | launch+wait us | d2h us | d2h memcpy us | e2e us | kernel us (est) | e2e pos/s | "
+                 "BAR1 d2h us | BAR1 e2e pos/s | resident pos/s | mismatches |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for x in pas["batches"]:
-            L.append(f"| {x['batch']} | {x.get('h2d_us', '-')} | {x.get('launch_wait_us', '-')} | {x.get('d2h_us', '-')} | "
-                     f"{x['e2e_us_per_call']} | {x.get('kernel_us_est', '-')} | {x['e2e_items_per_s']:,} | "
-                     f"{x['resident_items_per_s']:,} | {x.get('mismatches', '-')} |")
+            g = lambda k: f"{x[k]:,}" if isinstance(x.get(k), (int, float)) else "-"
+            L.append(f"| {x['batch']} | {g('h2d_us')} | {g('launch_wait_us')} | {g('d2h_us')} | {g('d2h_memcpy_us')} | "
+                     f"{g('e2e_us_per_call')} | {g('kernel_us_est')} | {g('e2e_items_per_s')} | {g('bar1_d2h_us')} | "
+                     f"{g('bar1_e2e_items_per_s')} | {g('resident_items_per_s')} | {x.get('mismatches', '-')} |")
         L.append("")
         mt = pas["mismatches_vs_expected"] + sum(x.get("mismatches", 0) for x in pas["batches"])
         det = (f"real-search set: {pas['mismatches_vs_expected']} / {pas['positions']} positions, "
@@ -268,9 +270,16 @@ def main():
         rows = {x["batch"]: x["e2e_items_per_s"] for x in pas["batches"]}
         if sp:
             ns = sp["small_net_only"]["timed"]["eval_ns_per_call"]
-            gates_abc(f"{a.pascal_label} no-CUDA chess NNUE", rows, 1e9 / ns * 4,
-                      f"Stockfish 18 small-net eval {ns} ns x 4 cores (incremental; generous to the CPU)",
-                      mt, det, L, gates)
+            sf_ref = 1e9 / ns * 4
+            sf_note = f"Stockfish 18 small-net eval {ns} ns x 4 cores (incremental; generous to the CPU)"
+            gates_abc(f"{a.pascal_label} no-CUDA chess NNUE", rows, sf_ref, sf_note, mt, det, L, gates)
+            rb = {x["batch"]: x["bar1_e2e_items_per_s"] for x in pas["batches"] if x.get("bar1_e2e_items_per_s")}
+            if rb:
+                gates_abc(f"{a.pascal_label} no-CUDA chess NNUE, outputs read through BAR1", rb, sf_ref, sf_note,
+                          mt, det, L, gates)
+            rr = {x["batch"]: x["resident_items_per_s"] for x in pas["batches"]}
+            L.append(f"Ceiling if transfers were free (resident, NOT a Gate B result): best "
+                     f"{max(rr.values()):,.0f} pos/s = {max(rr.values()) / sf_ref:.2f}x the CPU reference.\n")
             tc = next((n for n in cr if n.startswith("chess_nnue_nn")), None)
             if tc:
                 tw = {x["batch"]: x["e2e_items_per_s"] for x in cr[tc]["variants"]["exact"]["sweep"]}

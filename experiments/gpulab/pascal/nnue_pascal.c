@@ -37,6 +37,28 @@ static void run_now(double timeout) {
 static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
 static double median(double *v, int n) { qsort(v, n, sizeof *v, cmp_d); return v[n / 2]; }
 
+// Readback from GPU-visible memory. glibc memcpy switches to `rep movsb` above ~4 KiB, which on uncached
+// system memory turns into byte-sized bus reads (~100 ns/byte: the 1060 run's d2h cliff from batch 512 to
+// 2048). Explicit 16-byte loads avoid it; for write-combined BAR1 VRAM, SSE4.1 streaming loads
+// (movntdqa) read whole 64-byte lines. Both copy n bytes (n a multiple of 16; buffers 16-aligned).
+#include <immintrin.h>
+__attribute__((target("sse4.1")))
+static void copy_vec16(void *dst, const volatile void *src, size_t n) {
+    __m128i *d = dst; const __m128i *sp = (const __m128i *)src;
+    for (size_t i = 0; i < n / 16; i++) _mm_storeu_si128(d + i, _mm_load_si128(sp + i));
+}
+__attribute__((target("sse4.1")))
+static void copy_stream16(void *dst, const volatile void *src, size_t n) {
+    __m128i *d = dst; __m128i *sp = (__m128i *)src;
+    _mm_mfence();
+    for (size_t i = 0; i + 4 <= n / 16; i += 4) {
+        __m128i a = _mm_stream_load_si128(sp + i), b = _mm_stream_load_si128(sp + i + 1);
+        __m128i c = _mm_stream_load_si128(sp + i + 2), e = _mm_stream_load_si128(sp + i + 3);
+        _mm_storeu_si128(d + i, a); _mm_storeu_si128(d + i + 1, b); _mm_storeu_si128(d + i + 2, c); _mm_storeu_si128(d + i + 3, e);
+    }
+    for (size_t i = (n / 16) & ~(size_t)3; i < n / 16; i++) _mm_storeu_si128(d + i, _mm_stream_load_si128(sp + i));
+}
+
 int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: %s weights.gnue inputs.bin expected.bin nnue_kernels.cubin [batch ...]\n", argv[0]); return 2; }
     gnue_t g; gnue_load(&g, argv[1]);
@@ -69,7 +91,8 @@ int main(int argc, char **argv) {
     u64 in_bytes = (u64)max_b * NNUE_REC * 4, all_bytes = (u64)n_pos * NNUE_REC * 4;
     u8 *inv = nvp_vram_mapped(((all_bytes > in_bytes ? all_bytes : in_bytes) + 4095) & ~4095ull);
     int *outs = nvp_sys((((u64)(n_pos > max_b ? n_pos : max_b) * 8) + 4095) & ~4095ull);
-    u64 in_va = (u64)(uintptr_t)inv, out_va = (u64)(uintptr_t)outs;
+    int *outv = nvp_vram_mapped((((u64)max_b * 8) + 4095) & ~4095ull);   // outputs in VRAM, read through BAR1
+    u64 in_va = (u64)(uintptr_t)inv, out_va = (u64)(uintptr_t)outs, outv_va = (u64)(uintptr_t)outv;
 
     #define LAUNCH(nposv, inva, outva) do { params_t p = {0}; for (int i_ = 0; i_ < 9; i_++) P_u64(&p, A[i_]); \
         P_u64(&p, inva); P_u64(&p, outva); P_u32(&p, (u32)(nposv)); \
@@ -85,6 +108,11 @@ int main(int argc, char **argv) {
     }
     int bad = 0;
     for (int i = 0; i < 2 * n_pos; i++) bad += outs[i] != exp[i];
+
+    // ---- warm-up: ~1 s of full launches so clocks leave idle before anything is timed (the first
+    //      1060 run timed batch 1 at 142 us vs 18 us for batch 8: clock ramp, not the kernel) ----
+    { double w0 = now_s(); int c = n_pos < 4096 ? n_pos : 4096;
+      while (now_s() - w0 < 1.0) { LAUNCH(c, in_va, out_va); run_now(10.0); } }
 
     // ---- dispatch overhead: empty kernel, launch + semaphore + wait ----
     double ts[400];
@@ -113,7 +141,7 @@ int main(int argc, char **argv) {
         int b = batches[bi];
         int reps = b <= 128 ? 300 : b <= 2048 ? 100 : 30;
         // input rows for this batch: cycle through the position set, starting at a batch-dependent offset
-        int *host = malloc((size_t)b * NNUE_REC * 4), *want = malloc((size_t)b * 8), *got = malloc((size_t)b * 8);
+        int *host = malloc((size_t)b * NNUE_REC * 4), *want = malloc((size_t)b * 8), *got = malloc((size_t)b * 8 + 16);
         int off = (int)(((long long)bi * 7919) % n_pos);
         for (int i = 0; i < b; i++) {
             int src = (off + i) % n_pos;
@@ -121,7 +149,8 @@ int main(int argc, char **argv) {
             want[2 * i] = exp[2 * src]; want[2 * i + 1] = exp[2 * src + 1];
         }
         memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
-        double tr[300], te[300], th[300], tk[300], td[300];
+        for (int r = 0; r < 20; r++) { LAUNCH(b, in_va, out_va); run_now(10.0); }   // per-batch warm-up
+        double tr[300], te[300], th[300], tk[300], td[300], tm[300], tb[300], tbd[300];
         long long mism = 0, checked = 0;
         for (int r = 0; r < reps; r++) {
             memset(outs, 0x7f, (size_t)b * 8);
@@ -129,6 +158,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 2 * b; i++) mism += outs[i] != want[i];
             checked += 2 * b;
         }
+        // (1) outputs in system memory, read back with 16-byte loads (primary e2e)
         for (int r = 0; r < reps; r++) {
             memset(outs, 0x7f, (size_t)b * 8);
             double a = now_s();
@@ -136,21 +166,44 @@ int main(int argc, char **argv) {
             double k = now_s();
             LAUNCH(b, in_va, out_va); run_now(10.0);                      // launch + kernel + completion
             double d = now_s();
-            memcpy(got, outs, (size_t)b * 8);                             // device -> host (sysmem read)
+            copy_vec16(got, outs, ((size_t)b * 8 + 15) & ~(size_t)15);                         // device -> host (sysmem read)
             double e = now_s();
             te[r] = e - a; th[r] = k - a; tk[r] = d - k; td[r] = e - d;
             for (int i = 0; i < 2 * b; i++) mism += got[i] != want[i];
             checked += 2 * b;
         }
+        // (2) same, but read back with glibc memcpy (the first 1060 run's method; kept for the record)
+        for (int r = 0; r < reps; r++) {
+            memset(outs, 0x7f, (size_t)b * 8);
+            LAUNCH(b, in_va, out_va); run_now(10.0);
+            double d = now_s(); memcpy(got, outs, (size_t)b * 8); tm[r] = now_s() - d;
+            for (int i = 0; i < 2 * b; i++) mism += got[i] != want[i];
+            checked += 2 * b;
+        }
+        // (3) outputs written to VRAM, read through BAR1 with streaming loads
+        for (int r = 0; r < reps; r++) {
+            memset(got, 0x7f, (size_t)b * 8);
+            double a = now_s();
+            memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
+            LAUNCH(b, in_va, outv_va); run_now(10.0);
+            double d = now_s();
+            copy_stream16(got, outv, ((size_t)b * 8 + 15) & ~(size_t)15);
+            double e = now_s();
+            tb[r] = e - a; tbd[r] = e - d;
+            for (int i = 0; i < 2 * b; i++) mism += got[i] != want[i];
+            checked += 2 * b;
+        }
         bad_batches += mism != 0;
         double mr = median(tr, reps), me = median(te, reps), mh = median(th, reps), mk = median(tk, reps), md = median(td, reps);
+        double mm = median(tm, reps), mb = median(tb, reps), mbd = median(tbd, reps);
         double kern = mr * 1e6 - disp_us; if (kern < 0) kern = 0;
         printf("%s{\"batch\": %d, \"reps\": %d, \"outputs_checked\": %lld, \"mismatches\": %lld, "
                "\"resident_us_per_call\": %.2f, \"resident_items_per_s\": %.0f, \"kernel_us_est\": %.2f, "
                "\"h2d_us\": %.2f, \"launch_wait_us\": %.2f, \"d2h_us\": %.2f, "
-               "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f}",
+               "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f, \"d2h_memcpy_us\": %.2f, "
+               "\"bar1_d2h_us\": %.2f, \"bar1_e2e_us_per_call\": %.2f, \"bar1_e2e_items_per_s\": %.0f}",
                bi ? ", " : "", b, reps, checked, mism, mr * 1e6, b / mr, kern, mh * 1e6, mk * 1e6, md * 1e6,
-               me * 1e6, b / me);
+               me * 1e6, b / me, mm * 1e6, mbd * 1e6, mb * 1e6, b / mb);
         fflush(stdout);
         free(host); free(want); free(got);
     }

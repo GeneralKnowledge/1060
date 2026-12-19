@@ -18,7 +18,19 @@ MAX_GPU_C=${MAX_GPU_C:-70}; MAX_CPU_C=${MAX_CPU_C:-80}; MAX_LOAD=${MAX_LOAD:-2.0
 OUT="$HERE/runs/laptop-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$OUT"
 log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$OUT/run.log"; }
 gpu_c() { nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits | head -1; }
-cpu_c() { sensors 2>/dev/null | awk '/Package id 0|Tctl/{gsub(/[^0-9.]/,"",$4); if ($4 == "") next; print int($4); exit}'; }
+cpu_c() {   # CPU package temperature, C: lm-sensors if installed, else coretemp/k10temp from /sys/class/hwmon
+  local t=""
+  if command -v sensors >/dev/null 2>&1; then
+    t=$(sensors 2>/dev/null | awk '/Package id 0|Tctl/{gsub(/[^0-9.]/,"",$4); if ($4 == "") next; print int($4); exit}' || true)
+  fi
+  if [ -z "$t" ]; then
+    for h in /sys/class/hwmon/hwmon*; do
+      case "$(cat "$h/name" 2>/dev/null)" in coretemp|k10temp)
+        [ -r "$h/temp1_input" ] && t=$(( $(cat "$h/temp1_input") / 1000 )) && break;; esac
+    done
+  fi
+  echo "$t"
+}
 
 # ---- provenance: exact code this run used (git archive fills COMMIT via export-subst) ----
 { echo "gpulab_commit: $(cat "$HERE/COMMIT" 2>/dev/null)"
@@ -34,7 +46,7 @@ cat "$OUT/PROVENANCE" >> "$OUT/run.log"
 G=$(gpu_c); C=$(cpu_c); L=$(cut -d' ' -f1 /proc/loadavg)
 log "preflight: GPU ${G} C (limit <${MAX_GPU_C}), CPU ${C:-?} C (limit <${MAX_CPU_C}), load ${L} (limit <${MAX_LOAD})"
 ps -eo pcpu,comm --sort=-pcpu | head -6 >> "$OUT/run.log"
-[ -n "$C" ] || { log "no CPU temperature from 'sensors': not starting (interlock needs it)"; echo REFUSED > "$OUT/STATUS"; exit 1; }
+[ -n "$C" ] || { log "no CPU temperature (sensors or /sys/class/hwmon coretemp): not starting (interlock needs it)"; echo REFUSED > "$OUT/STATUS"; exit 1; }
 [ "$G" -lt "$MAX_GPU_C" ] || { log "GPU too hot: not starting"; echo REFUSED > "$OUT/STATUS"; exit 1; }
 [ "$C" -lt "$MAX_CPU_C" ] || { log "CPU too hot: not starting"; echo REFUSED > "$OUT/STATUS"; exit 1; }
 awk -v l="$L" -v m="$MAX_LOAD" 'BEGIN{exit !(l < m)}' || { log "load ${L}: something CPU-heavy is running; not starting"; echo REFUSED > "$OUT/STATUS"; exit 1; }

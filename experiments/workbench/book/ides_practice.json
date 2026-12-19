@@ -1,0 +1,1714 @@
+{
+ "book": "The Ides of March, Book 1",
+ "source_repo": "GeneralKnowledge/Ides",
+ "source_commit": "2c1bb7d",
+ "source_file": "exports/Ides_Book1_FULL_Ch01-38.docx",
+ "locations": "chapter 0 = prologue; para = the chapter's Nth non-heading block in experiments/ingest's canonical document",
+ "grading": {
+  "auto": "answer must contain every key (alternatives split by |); 'order' items must appear in that order; book claims are also checked by claims.py",
+  "author": "graded blind by the author; keys empty"
+ },
+ "quotas": {
+  "recall": 20,
+  "relationships": 15,
+  "cross": 20,
+  "chronology": 15,
+  "knowledge": 10,
+  "themes": 10,
+  "continuity": 10
+ },
+ "status": "practice set: for tuning prompts and harness only, never for reported scores",
+ "questions": [
+  {
+   "id": "dR01",
+   "category": "recall",
+   "question": "What book was Cato reading on his last night at Utica?",
+   "answer": "Plato's dialogue on the soul (the Phaedo): Socrates in prison before the hemlock.",
+   "grade": "auto",
+   "keys": [
+    "Plato|Phaedo"
+   ],
+   "evidence": [
+    {
+     "chapter": 0,
+     "para": 16,
+     "quote": "Plato, on the soul"
+    }
+   ]
+  },
+  {
+   "id": "dR02",
+   "category": "recall",
+   "question": "At the clemency dinner in chapter 1, which guest is going out with Caesar's staff to Spain?",
+   "answer": "Sextilius.",
+   "grade": "auto",
+   "keys": [
+    "Sextilius"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "para": 10,
+     "quote": "He goes out with Caesar’s staff at the month’s end"
+    }
+   ]
+  },
+  {
+   "id": "dR03",
+   "category": "recall",
+   "question": "What sentence does Cassius write to Cicero after the clemency dinner, scrape off, and write again?",
+   "answer": "That if it had to be one master or another, he would rather keep the old and clement one than try a new and cruel one.",
+   "grade": "auto",
+   "keys": [
+    "clement",
+    "cruel"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "para": 57,
+     "quote": "he would rather keep the old and clement one than try a new and cruel one"
+    },
+    {
+     "chapter": 1,
+     "para": 58,
+     "quote": "wrote it again word for word"
+    }
+   ]
+  },
+  {
+   "id": "dR04",
+   "category": "recall",
+   "question": "What does Hordeonius remember about Cato from the year Cato was quaestor?",
+   "answer": "That Cato asked to see the treasury receipts and then actually read them; the clerks came out of the temple of Saturn white in the face. 'He read what he signed.'",
+   "grade": "auto",
+   "keys": [
+    "receipts|read what he signed"
+   ],
+   "evidence": [
+    {
+     "chapter": 2,
+     "para": 3,
+     "quote": "a magistrate had asked to see the receipts and then had read them"
+    },
+    {
+     "chapter": 2,
+     "para": 14,
+     "quote": "He read what he signed"
+    }
+   ]
+  },
+  {
+   "id": "dR05",
+   "category": "recall",
+   "question": "In defending Ligarius before Caesar, what does Cicero say he is doing instead of pleading a case?",
+   "answer": "'I am not pleading a case, I am asking a father.'",
+   "grade": "auto",
+   "keys": [
+    "father"
+   ],
+   "evidence": [
+    {
+     "chapter": 3,
+     "para": 7,
+     "quote": "I am not pleading a case,” Cicero said, “I am asking a father."
+    }
+   ]
+  },
+  {
+   "id": "dR06",
+   "category": "recall",
+   "question": "What physical sign shows Cicero that his speech for Ligarius has moved Caesar?",
+   "answer": "Caesar's colour changes (pale, then red) and the tablet slides off his knee and its papers scatter across the tribunal.",
+   "grade": "auto",
+   "keys": [
+    "tablet"
+   ],
+   "evidence": [
+    {
+     "chapter": 3,
+     "para": 12,
+     "quote": "Caesar’s colour changed."
+    },
+    {
+     "chapter": 3,
+     "para": 15,
+     "quote": "The tablet slid off Caesar’s knee."
+    }
+   ]
+  },
+  {
+   "id": "dR07",
+   "category": "recall",
+   "question": "How does Brutus try to destroy Balbus's dinner invitation at the table, and what excuse does he send his mother's freedman back with?",
+   "answer": "He holds the wax tablet over the lamp; the wax runs hot over his thumb and knuckle before the wood blackens (he later burns it in the brazier). The excuse is a cousin's fever: Servilius at Tusculum, who is not ill.",
+   "grade": "auto",
+   "keys": [
+    "Servilius",
+    "Tusculum"
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "para": 68,
+     "quote": "He held it over the lamp."
+    },
+    {
+     "chapter": 4,
+     "para": 75,
+     "quote": "Servilius. At Tusculum."
+    },
+    {
+     "chapter": 4,
+     "para": 75,
+     "quote": "Servilius. At Tusculum."
+    }
+   ]
+  },
+  {
+   "id": "dR08",
+   "category": "recall",
+   "question": "Which two ancestors does Brutus recite from the masks in his atrium, and what did each do?",
+   "answer": "Lucius Junius Brutus, who drove out the last king and put his own sons to death; and Gaius Servilius Ahala, on his mother's side, who killed a man for reaching after a crown.",
+   "grade": "auto",
+   "keys": [
+    "Lucius Junius Brutus|king",
+    "Ahala"
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "para": 44,
+     "quote": "Lucius Junius Brutus, who drove out the last king"
+    },
+    {
+     "chapter": 4,
+     "para": 44,
+     "quote": "Gaius Servilius Ahala, on my mother’s side, who killed a man for reaching after a crown"
+    }
+   ]
+  },
+  {
+   "id": "dR09",
+   "category": "recall",
+   "question": "What does Decimus tell Caesar he would do to the ditch at Mutina once the province is his, and how long would it take?",
+   "answer": "Widen it from twelve to eighteen feet and face the inner bank with stone; sixty days with the men he will be given, forty if nobody asks him to dinner.",
+   "grade": "auto",
+   "keys": [
+    "eighteen|18",
+    "sixty|60"
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "para": 93,
+     "quote": "Eighteen, and I’d face the inner bank with stone."
+    },
+    {
+     "chapter": 4,
+     "para": 93,
+     "quote": "Sixty days with the men I’ll be given."
+    }
+   ]
+  },
+  {
+   "id": "dR10",
+   "category": "recall",
+   "question": "In chapter 6, what two-word answer does Cicero send back to Hirtius, and what worries the messenger about it?",
+   "answer": "'Delighted by both'; the messenger worries what to say if asked which is which.",
+   "grade": "auto",
+   "keys": [
+    "Delighted by both"
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "para": 72,
+     "quote": "And if he asks me which is which?"
+    }
+   ]
+  },
+  {
+   "id": "dR11",
+   "category": "recall",
+   "question": "According to the washerwoman on the morning of the Ides, what happened in Pompey's hall before the Senate sat?",
+   "answer": "A wren flew in with a sprig of laurel and the other birds tore it to pieces on the step.",
+   "grade": "auto",
+   "keys": [
+    "wren"
+   ],
+   "evidence": [
+    {
+     "chapter": 15,
+     "para": 16,
+     "quote": "Flew into Pompey’s hall this morning with a sprig of laurel in its beak"
+    }
+   ]
+  },
+  {
+   "id": "dR12",
+   "category": "recall",
+   "question": "Why was Helvius Cinna killed after Caesar's funeral?",
+   "answer": "For his name: the mob took him for Cornelius Cinna, the praetor who had spoken against the dead Caesar; he was a poet and Caesar's friend.",
+   "grade": "auto",
+   "keys": [
+    "Cornelius",
+    "name"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "para": 36,
+     "quote": "He tried to say he was not Cornelius."
+    },
+    {
+     "chapter": 19,
+     "para": 45,
+     "quote": "A poet had been killed for his name."
+    }
+   ]
+  },
+  {
+   "id": "dR13",
+   "category": "recall",
+   "question": "Why does Cleopatra decide to leave Rome without seeking a page about Egypt from Caesar's papers?",
+   "answer": "A Roman clerk inventories her chests and writes down Caesarion as 'everything in the house'; she sees what a page in Antony's house would cost and that the claim will not keep in Rome 'in a chest with a clerk's number on it'. She sails from Ostia on a non-Roman ship.",
+   "grade": "auto",
+   "keys": [
+    "clerk|chest"
+   ],
+   "evidence": [
+    {
+     "chapter": 20,
+     "para": 42,
+     "quote": "Everything in the house, majesty."
+    },
+    {
+     "chapter": 20,
+     "para": 47,
+     "quote": "It will not keep in a chest in Rome with a clerk’s number on it."
+    }
+   ]
+  },
+  {
+   "id": "dR14",
+   "category": "recall",
+   "question": "When Octavian asks Antony for Caesar's money to pay the legacies, what does Antony say, and how does Octavian decide to pay?",
+   "answer": "Antony says the money was the state's and is spent, and that Octavian stands on a name Antony saved; Octavian will pay from his own estate, selling the Velitrae land and other property.",
+   "grade": "auto",
+   "keys": [
+    "own estate|sell|Velitrae"
+   ],
+   "evidence": [
+    {
+     "chapter": 22,
+     "para": 51,
+     "quote": "You are standing in my garden on a name I saved."
+    },
+    {
+     "chapter": 22,
+     "para": 54,
+     "quote": "Then the people will be paid from my own estate"
+    }
+   ]
+  },
+  {
+   "id": "dR15",
+   "category": "recall",
+   "question": "How did Hirtius die, according to the staff officer at Mutina?",
+   "answer": "Killed inside Antony's camp, by Antony's own tent; the officer held his shoulder and said 'Don't let them make it a better story.'",
+   "grade": "auto",
+   "keys": [
+    "tent"
+   ],
+   "evidence": [
+    {
+     "chapter": 30,
+     "para": 72,
+     "quote": "The consul is dead. Inside their camp, by Antony’s own tent."
+    }
+   ]
+  },
+  {
+   "id": "dR16",
+   "category": "recall",
+   "question": "What do Brutus's EID MAR coins show, and what does Brutus say the cap means?",
+   "answer": "Two daggers either side of a felt freedman's cap, EID MAR beneath, his own head on the other face; he says it means 'the Ides bought Rome out'.",
+   "grade": "auto",
+   "keys": [
+    "cap|dagger"
+   ],
+   "evidence": [
+    {
+     "chapter": 36,
+     "para": 23,
+     "quote": "The dies showed two daggers either side of a felt cap, and under them EID MAR."
+    },
+    {
+     "chapter": 36,
+     "para": 25,
+     "quote": "It means the Ides bought Rome out"
+    }
+   ]
+  },
+  {
+   "id": "dL01",
+   "category": "relationships",
+   "question": "Who prosecutes Ligarius, and what personal grievance lies behind it?",
+   "answer": "Quintus Tubero. Ligarius had kept Tubero's father from landing in Africa during the war.",
+   "grade": "auto",
+   "keys": [
+    "Tubero"
+   ],
+   "evidence": [
+    {
+     "chapter": 3,
+     "para": 4,
+     "quote": "Quintus Tubero spoke first for the prosecution"
+    },
+    {
+     "chapter": 3,
+     "para": 4,
+     "quote": "Ligarius had kept Tubero’s own father from landing there in the war"
+    }
+   ]
+  },
+  {
+   "id": "dL02",
+   "category": "relationships",
+   "question": "On the evening of the Ides (chapter 17), why does Antony refuse Pacuvius's offer to take the Capitol?",
+   "answer": "Killing sixty senators on a temple step would leave him owning a hungry city that hates him; they left him alive and he won't become their excuse; negotiation preserves his throat and the chance to make the people choose him when they see the body. Lepidus will hold his men for a funeral but not a slaughter.",
+   "grade": "auto",
+   "keys": [
+    "excuse|negotiat|city"
+   ],
+   "evidence": [
+    {
+     "chapter": 17,
+     "para": 30,
+     "quote": "We kill sixty senators on a temple step, and wake up owning a hungry city that hates us for it?"
+    },
+    {
+     "chapter": 17,
+     "para": 36,
+     "quote": "Negotiation preserves my throat"
+    }
+   ]
+  },
+  {
+   "id": "dL03",
+   "category": "relationships",
+   "question": "At the funeral pyre, what does Antony tell his two officers to do, and what does he feel as the fires spread?",
+   "answer": "Keep the crowd off the granaries and let the rest go where it likes (the younger officer wanted the Liberators' doors); he feels the old clearness of a campaign and something new he does not like: the city is no longer waiting for his nod.",
+   "grade": "auto",
+   "keys": [
+    "granar"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "para": 14,
+     "quote": "Keep them off the granaries"
+    },
+    {
+     "chapter": 19,
+     "para": 15,
+     "quote": "The city was not waiting for his nod any more."
+    }
+   ]
+  },
+  {
+   "id": "dL04",
+   "category": "relationships",
+   "question": "Before leaving for Asia, what does Trebonius admit to Cassius about Antony (chapter 21)?",
+   "answer": "That Antony is easy to talk to and never asked what he was doing; Trebonius was being friendly, which is the part he thinks about; and 'You were right... We should have done him too.'",
+   "grade": "auto",
+   "keys": [
+    "should have done him|right"
+   ],
+   "evidence": [
+    {
+     "chapter": 21,
+     "para": 35,
+     "quote": "That’s the part I think about."
+    },
+    {
+     "chapter": 21,
+     "para": 42,
+     "quote": "We should have done him too."
+    }
+   ]
+  },
+  {
+   "id": "dL05",
+   "category": "relationships",
+   "question": "How do Philippus and Atia each respond to Octavian's decision to take Caesar's name (chapter 22)?",
+   "answer": "Philippus urges him to refuse the inheritance and name and live, and still won't call him Caesar; Atia fears they will kill him for the name or use it up, but brings her jewels herself to be sold for the legacies.",
+   "grade": "auto",
+   "keys": [
+    "refuse",
+    "jewel"
+   ],
+   "evidence": [
+    {
+     "chapter": 22,
+     "para": 3,
+     "quote": "Refuse the inheritance"
+    },
+    {
+     "chapter": 22,
+     "para": 4,
+     "quote": "They will kill you for the name"
+    },
+    {
+     "chapter": 22,
+     "para": 61,
+     "quote": "Octavian understood that the box was her jewels"
+    }
+   ]
+  },
+  {
+   "id": "dL06",
+   "category": "relationships",
+   "question": "How does Macedonia come to Brutus in Athens (chapter 26), and what does he feel that he does not write to Cicero?",
+   "answer": "Quintus Hortensius, its governor, would rather hand province, troops and the Thessalonica treasury to Brutus than to Antony's brother Gaius; Brutus feels the same warmth of being chosen he felt when Caesar's hand fell on his shoulder after Pharsalus, and dislikes it and keeps it.",
+   "grade": "auto",
+   "keys": [
+    "Hortensius",
+    "chosen"
+   ],
+   "evidence": [
+    {
+     "chapter": 26,
+     "para": 29,
+     "quote": "And I find,” he said, carefully, “that I would rather hand them to you."
+    },
+    {
+     "chapter": 26,
+     "para": 33,
+     "quote": "the warmth of being chosen"
+    }
+   ]
+  },
+  {
+   "id": "dL07",
+   "category": "relationships",
+   "question": "What does Octavian say to Cicero when the old man greets him on his return to Rome as a consul-elect, and how do Cicero and Tiro react?",
+   "answer": "'You are the last of my friends to greet me' (he hears the three verbs of the tollendum joke); Cicero laughs; Tiro does not.",
+   "grade": "auto",
+   "keys": [
+    "last of my friends"
+   ],
+   "evidence": [
+    {
+     "chapter": 32,
+     "para": 39,
+     "quote": "You are the last of my friends to greet me"
+    },
+    {
+     "chapter": 32,
+     "para": 40,
+     "quote": "Cicero laughed. Tiro did not."
+    }
+   ]
+  },
+  {
+   "id": "dL08",
+   "category": "relationships",
+   "question": "At Sardis Brutus and Cassius quarrel. What does Cassius throw at Brutus, and who breaks it up?",
+   "answer": "Xanthus: Brutus besieged a free Lycian city and its people burned themselves rather than be grateful ('Neither of us is clean'); Favonius bursts in quoting Nestor, Cassius laughs, Brutus throws him out, and he dines with them anyway.",
+   "grade": "auto",
+   "keys": [
+    "Xanthus",
+    "Favonius"
+   ],
+   "evidence": [
+    {
+     "chapter": 36,
+     "para": 60,
+     "quote": "And Xanthus?” he said."
+    },
+    {
+     "chapter": 36,
+     "para": 65,
+     "quote": "Neither of us is clean, Brutus."
+    },
+    {
+     "chapter": 36,
+     "para": 71,
+     "quote": "It was Nestor, old Nestor in the Iliad"
+    }
+   ]
+  },
+  {
+   "id": "dX01",
+   "category": "cross",
+   "question": "Sextilius, the guest toasted at the clemency dinner, reappears after the battle of Munda. What is he doing there, and what does Laberius ask him?",
+   "answer": "He is a staff man from headquarters walking the lines in clean sandals, saying Spain is settled. Laberius asks that the donative, when he writes to Rome, have a day on it; Sextilius says he will mention it.",
+   "grade": "auto",
+   "keys": [
+    "donative|day"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "para": 10,
+     "quote": "He goes out with Caesar’s staff at the month’s end"
+    },
+    {
+     "chapter": 4,
+     "para": 38,
+     "quote": "somebody behind Laberius said the man’s name was Sextilius"
+    },
+    {
+     "chapter": 4,
+     "para": 39,
+     "quote": "The donative. If it could have a day on it."
+    }
+   ]
+  },
+  {
+   "id": "dX02",
+   "category": "cross",
+   "question": "The officers' nickname for Octavian at Apollonia: where does it turn up again after the Ides, and how is it used?",
+   "answer": "'Caesar's hopeful shadow' (ch 5) reappears in Rome's wine shops, where old men call the paper-son a hopeful shadow, a squeak, a name that hasn't learned to pay (ch 21); later veterans say 'the shadow learned' (ch 27).",
+   "grade": "auto",
+   "keys": [
+    "shadow"
+   ],
+   "evidence": [
+    {
+     "chapter": 5,
+     "para": 17,
+     "quote": "called him Caesar’s hopeful shadow"
+    },
+    {
+     "chapter": 21,
+     "para": 14,
+     "quote": "They call him a hopeful shadow"
+    }
+   ]
+  },
+  {
+   "id": "dX03",
+   "category": "cross",
+   "question": "Apollonia appears early and late in the book. What happens there in each, and which character is linked to both?",
+   "answer": "Octavian studied there with Agrippa among the army gathering for Parthia and learned of Caesar's death there (ch 5, ch 20); in early 43 Brutus besieges Gaius Antonius there and accepts his surrender (ch 29), noting the boy had been there on the Ides.",
+   "grade": "auto",
+   "keys": [
+    "Octavian",
+    "Gaius Antonius"
+   ],
+   "evidence": [
+    {
+     "chapter": 5,
+     "para": 1,
+     "quote": "Caesar had chosen Apollonia for the army and not for him."
+    },
+    {
+     "chapter": 29,
+     "para": 46,
+     "quote": "The boy had been in Apollonia on the Ides"
+    },
+    {
+     "chapter": 29,
+     "para": 53,
+     "quote": "I’ve come to surrender the town"
+    }
+   ]
+  },
+  {
+   "id": "dX04",
+   "category": "cross",
+   "question": "Standing over Caesar's body (chapter 16), what memory comes up in Brutus, and where in the book did that evening happen?",
+   "answer": "The December evening of the praetorship (ch 6): Caesar gave him the first chair over Cassius and kept him late, talking of a leaking cistern, and laid a hand on his shoulder at the door.",
+   "grade": "auto",
+   "keys": [
+    "praetor",
+    "cistern|shoulder"
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "para": 21,
+     "quote": "a leaking cistern"
+    },
+    {
+     "chapter": 16,
+     "para": 36,
+     "quote": "It was the December evening of the praetorship"
+    }
+   ]
+  },
+  {
+   "id": "dX05",
+   "category": "cross",
+   "question": "Brutus tells Cassius in February that he will ask nobody. Where does he break that, and with whom?",
+   "answer": "In ch 8 he says 'I will not recruit. I will not ask any man.' The afternoon before the Ides (ch 13) he visits the sick Ligarius, who says 'If you have anything in hand worthy of yourself, Brutus, I am well.'",
+   "grade": "auto",
+   "keys": [
+    "Ligarius"
+   ],
+   "evidence": [
+    {
+     "chapter": 8,
+     "para": 41,
+     "quote": "I will not recruit. I will not ask any man."
+    },
+    {
+     "chapter": 13,
+     "para": 30,
+     "quote": "If you have anything in hand worthy of yourself, Brutus"
+    },
+    {
+     "chapter": 13,
+     "para": 33,
+     "quote": "he had told this man that he would ask nobody"
+    }
+   ]
+  },
+  {
+   "id": "dX06",
+   "category": "cross",
+   "question": "In the garden in chapter 9 Brutus argued that Antony 'is not Caesar' and would 'go where the honour is'. How does Brutus judge that argument in chapter 36?",
+   "answer": "He remembers saying it with Trebonius against the wall; Antony did go where the honour was, and it led to the proscriptions and Cicero's and Decimus's deaths. (Trebonius, who doubted it, is dead too.)",
+   "grade": "auto",
+   "keys": [
+    "honour"
+   ],
+   "evidence": [
+    {
+     "chapter": 9,
+     "para": 38,
+     "quote": "Men like that go where the honour is."
+    },
+    {
+     "chapter": 9,
+     "para": 39,
+     "quote": "You are very sure of what Antony will do"
+    },
+    {
+     "chapter": 36,
+     "para": 42,
+     "quote": "Antony had gone where the honour was."
+    }
+   ]
+  },
+  {
+   "id": "dX07",
+   "category": "cross",
+   "question": "Galba was recruited by Cassius in chapter 8. Is he with the Liberators on the Capitol, and what had Cassius said about him the night before?",
+   "answer": "No, Casca notices 'Galba isn't here'. The night before Cassius said his brother's creditor had called the debt; he might come or be halfway to Tarracina; 'I promised him nothing.'",
+   "grade": "auto",
+   "keys": [
+    "no|not"
+   ],
+   "evidence": [
+    {
+     "chapter": 13,
+     "para": 26,
+     "quote": "His brother’s creditor has called the debt. He may come. He may be halfway to Tarracina. I promised him nothing."
+    },
+    {
+     "chapter": 17,
+     "para": 21,
+     "quote": "Galba isn’t here"
+    }
+   ]
+  },
+  {
+   "id": "dX08",
+   "category": "cross",
+   "question": "Bucco disappears after the Ides. When does his stool return, and what does it signify?",
+   "answer": "After the Ides his stool is gone (said to have gone south with his tablets; ch 18). During the proscriptions it is back, lending to the triumvirs' soldiers against their share of the sales; no magistrate will ask Antony's lender about a dead freedman (ch 33). It is still there at the end (ch 38).",
+   "grade": "auto",
+   "keys": [
+    "proscri|sales|triumvir"
+   ],
+   "evidence": [
+    {
+     "chapter": 18,
+     "para": 7,
+     "quote": "Across the paving Bucco’s stool was gone."
+    },
+    {
+     "chapter": 33,
+     "para": 45,
+     "quote": "At the Janus that week Bucco’s stool was back in its old place."
+    },
+    {
+     "chapter": 38,
+     "para": 44,
+     "quote": "where Bucco’s stool was back in its old place"
+    }
+   ]
+  },
+  {
+   "id": "dX09",
+   "category": "cross",
+   "question": "Trebonius tells Cassius in chapter 21 how he will handle Dolabella. What does his June letter from Smyrna say, and what is the irony?",
+   "answer": "In ch 21: he'll give Dolabella a good dinner and wave him on into Syria, and if not he'll have walls (Smyrna has good walls). In June he writes the walls are better, Dolabella is still in Italy borrowing, 'When he comes through I shall feed him and wave.' (Dolabella later kills him at Smyrna, ch 29.)",
+   "grade": "auto",
+   "keys": [
+    "Dolabella",
+    "wave|walls"
+   ],
+   "evidence": [
+    {
+     "chapter": 21,
+     "para": 38,
+     "quote": "I will give him a good dinner and wave him on into Syria"
+    },
+    {
+     "chapter": 21,
+     "para": 40,
+     "quote": "Smyrna has good walls."
+    },
+    {
+     "chapter": 25,
+     "para": 54,
+     "quote": "When he comes through I shall feed him and wave."
+    }
+   ]
+  },
+  {
+   "id": "dX10",
+   "category": "cross",
+   "question": "How does Cicero's account of Dolabella change between April 44 and early 43, and what does Tiro show him?",
+   "answer": "In April he writes 'O my wonderful Dolabella' for pulling down Caesar's column; after Dolabella kills Trebonius at Smyrna, Cicero denounces him in the Senate; Tiro silently opens the box of that year's letters to the praise; Cicero says 'Put it back'.",
+   "grade": "auto",
+   "keys": [
+    "wonderful",
+    "Trebonius"
+   ],
+   "evidence": [
+    {
+     "chapter": 21,
+     "para": 69,
+     "quote": "O my wonderful Dolabella"
+    },
+    {
+     "chapter": 29,
+     "para": 29,
+     "quote": "Gaius Trebonius, he said, my friend"
+    },
+    {
+     "chapter": 29,
+     "para": 32,
+     "quote": "O my wonderful Dolabella. I call him mine now."
+    },
+    {
+     "chapter": 29,
+     "para": 33,
+     "quote": "Put it back,” he said."
+    }
+   ]
+  },
+  {
+   "id": "dX11",
+   "category": "cross",
+   "question": "Quintus Hortensius tells Brutus in Athens 'My sister got all the courage in our family.' Where does that sister appear?",
+   "answer": "Hortensia, the orator Hortensius's daughter, leads the women to the triumvirs' tribunal against the tax on fourteen hundred women (ch 35); the list is cut to four hundred the next day.",
+   "grade": "auto",
+   "keys": [
+    "Hortensia"
+   ],
+   "evidence": [
+    {
+     "chapter": 26,
+     "para": 32,
+     "quote": "My sister got all the courage in our family."
+    },
+    {
+     "chapter": 35,
+     "para": 94,
+     "quote": "That’s Hortensia. The orator’s girl. Hortensius."
+    },
+    {
+     "chapter": 35,
+     "para": 117,
+     "quote": "the list of women was cut from fourteen hundred to four hundred"
+    }
+   ]
+  },
+  {
+   "id": "dX12",
+   "category": "cross",
+   "question": "What happens to Quintus Hortensius after Philippi, and why?",
+   "answer": "He gave Brutus Macedonia (ch 26) and held the ship on which Gaius Antonius was killed on Brutus's order (ch 36); Antony, after he admits holding the ship, has him taken to his brother's tomb and killed 'on the stones'.",
+   "grade": "auto",
+   "keys": [
+    "Gaius|brother",
+    "tomb|stones"
+   ],
+   "evidence": [
+    {
+     "chapter": 26,
+     "para": 29,
+     "quote": "I would rather hand them to you."
+    },
+    {
+     "chapter": 36,
+     "para": 47,
+     "quote": "To Quintus Hortensius, proconsul, who held the coast and the ship."
+    },
+    {
+     "chapter": 38,
+     "para": 36,
+     "quote": "Take him to my brother,” he said. “Do it there. On the stones."
+    }
+   ]
+  },
+  {
+   "id": "dX13",
+   "category": "cross",
+   "question": "What does Antony do at Brundisium when the legions laugh at his hundred denarii, and how does it come back to him?",
+   "answer": "He has centurions' names drawn by lot and killed in the colonnade, with Fulvia beside him; Fulvia warns they now know he kills for less. Octavian cites the Brundisium killings in his Forum speech, and later the Martian and Fourth legions declare for Octavian; at the walls 'They hadn't' forgotten Brundisium.",
+   "grade": "auto",
+   "keys": [
+    "Martian|Fourth"
+   ],
+   "evidence": [
+    {
+     "chapter": 27,
+     "para": 10,
+     "quote": "the men whose sherds came out of the helmet were brought in one at a time"
+    },
+    {
+     "chapter": 27,
+     "para": 16,
+     "quote": "Now they also know you kill for less."
+    },
+    {
+     "chapter": 27,
+     "para": 49,
+     "quote": "of the consul who had killed Caesar’s centurions at Brundisium for laughing"
+    },
+    {
+     "chapter": 27,
+     "para": 65,
+     "quote": "talked about Brundisium as if they’d forgotten it. They hadn’t."
+    }
+   ]
+  },
+  {
+   "id": "dX14",
+   "category": "cross",
+   "question": "Why does the legion in Brutus's camp finally obey the trumpet in June 43, and what does Brutus wish?",
+   "answer": "Not for the Republic, the speech or the pay: news came that Porcia was dead and he walked out in front of them with no words, and they could not make him stand there. He would have given a great deal for it to have been the Republic. (The legion had wanted to be Gaius Antonius's, whom Brutus then puts on a ship.)",
+   "grade": "auto",
+   "keys": [
+    "Porcia|wife"
+   ],
+   "evidence": [
+    {
+     "chapter": 31,
+     "para": 60,
+     "quote": "They want to be his brother’s"
+    },
+    {
+     "chapter": 31,
+     "para": 76,
+     "quote": "They had moved because their general’s wife was dead"
+    },
+    {
+     "chapter": 31,
+     "para": 77,
+     "quote": "He would have given a great deal for it to have been the Republic."
+    }
+   ]
+  },
+  {
+   "id": "dX15",
+   "category": "cross",
+   "question": "How is Decimus killed, and what links his death to his earlier service for Caesar?",
+   "answer": "Fleeing toward Brutus, deserted by Plancus and his recruits, he is held at a ford by the Gallic chief Camelus, whose people he had once paid in Caesar's name for remounts; a rider from Antony pays for his head and Camelus's man kills him. He counts the coins as they change hands.",
+   "grade": "auto",
+   "keys": [
+    "Camelus",
+    "remount"
+   ],
+   "evidence": [
+    {
+     "chapter": 32,
+     "para": 98,
+     "quote": "a Gallic chief called Camelus, whose people Decimus had once paid in Caesar’s name for remounts"
+    },
+    {
+     "chapter": 32,
+     "para": 99,
+     "quote": "Someone else’s coin for his head. He counted the pieces"
+    },
+    {
+     "chapter": 32,
+     "para": 101,
+     "quote": "Camelus’s man struck once at the neck, and again."
+    }
+   ]
+  },
+  {
+   "id": "dX16",
+   "category": "cross",
+   "question": "What does Hordeonius write in his cipher book after lending Calenus's steward 3,000 denarii, and what entry is it set against?",
+   "answer": "'Clean' after 'Calenus's steward: lent' (secured on Calenus's plate); the entry above it was 'acquired: unclean' for the proscribed man's garden the week before.",
+   "grade": "auto",
+   "keys": [
+    "Clean",
+    "unclean"
+   ],
+   "evidence": [
+    {
+     "chapter": 33,
+     "para": 46,
+     "quote": "acquired: unclean"
+    },
+    {
+     "chapter": 34,
+     "para": 64,
+     "quote": "Calenus’s steward: lent"
+    },
+    {
+     "chapter": 34,
+     "para": 64,
+     "quote": "Then he wrote one more word after it"
+    }
+   ]
+  },
+  {
+   "id": "dX17",
+   "category": "cross",
+   "question": "How is Lucius Caesar saved, and what part did Nysa and Julia each play?",
+   "answer": "When the centurion came to Julia's house, Julia barred the door with her arms and Nysa hid Lucius as 'the mistress's steward' (ch 33); in December Julia informed against herself before the tribunal; Antony laughed and had the consul-designate Plancus restore Lucius to his rights (ch 35).",
+   "grade": "auto",
+   "keys": [
+    "Julia",
+    "Plancus|restor"
+   ],
+   "evidence": [
+    {
+     "chapter": 33,
+     "para": 85,
+     "quote": "You will not kill Lucius Caesar,” she said, “unless you first kill me. I bore your general."
+    },
+    {
+     "chapter": 35,
+     "para": 26,
+     "quote": "I have come to inform against myself"
+    },
+    {
+     "chapter": 35,
+     "para": 34,
+     "quote": "restoring Lucius Julius Caesar to his rights"
+    }
+   ]
+  },
+  {
+   "id": "dX18",
+   "category": "cross",
+   "question": "Who leads the soldiers who kill Cicero, and what is their history with him?",
+   "answer": "Popillius, whom Cicero had once defended on a charge of killing his father, talking a jury out of the parricide's sack; Herennius strikes the blow. (Philologus, Quintus's freedman, points out the path.)",
+   "grade": "auto",
+   "keys": [
+    "Popillius"
+   ],
+   "evidence": [
+    {
+     "chapter": 35,
+     "para": 12,
+     "quote": "it was Popillius, a young man once, charged with his father’s death, and Cicero had talked a jury out of sewing him into the parricide’s sack"
+    }
+   ]
+  },
+  {
+   "id": "dK01",
+   "category": "knowledge",
+   "question": "Tettius says at dinner that Cato 'read Plato all night' before he died. Does the prologue's account of that night bear this out?",
+   "answer": "Only partly. The prologue shows Cato reading the dialogue before and after dinner, but toward midnight Cleanthes hears him snoring: he slept. Tettius repeats a rumour.",
+   "grade": "auto",
+   "keys": [
+    "snor|slept|sleep"
+   ],
+   "evidence": [
+    {
+     "chapter": 1,
+     "para": 16,
+     "quote": "They say he read Plato all night"
+    },
+    {
+     "chapter": 0,
+     "para": 17,
+     "quote": "Toward midnight he heard Cato snoring"
+    }
+   ]
+  },
+  {
+   "id": "dK02",
+   "category": "knowledge",
+   "question": "When Dama asks Nysa what people were saying in the street, she says only 'Elephants'. What earlier experience in the household explains her caution?",
+   "answer": "Chreste, who slept in Nysa's place before her, repeated a fishmonger's gossip about the master's debts; she was questioned about which fishmonger and who laughed, and was sent to the farm at Labici within the month.",
+   "grade": "auto",
+   "keys": [
+    "Chreste",
+    "Labici"
+   ],
+   "evidence": [
+    {
+     "chapter": 2,
+     "para": 96,
+     "quote": "Chreste had slept where Nysa slept now"
+    },
+    {
+     "chapter": 2,
+     "para": 96,
+     "quote": "She had gone to the farm at Labici before the month was out."
+    },
+    {
+     "chapter": 2,
+     "para": 97,
+     "quote": "Elephants,” Nysa said."
+    }
+   ]
+  },
+  {
+   "id": "dK03",
+   "category": "knowledge",
+   "question": "What does Decimus overhear in Caesar's portico about a 'second line', and how does he come to understand it?",
+   "answer": "Two men on the bench speak of 'some great-nephew' and 'if the boy fails, then the one who does his roads'. He first takes 'second line' for a battle line, then realises they mean a document, Caesar's will, with himself named among the heirs who inherit if the first fail.",
+   "grade": "auto",
+   "keys": [
+    "great-nephew|will|heir"
+   ],
+   "evidence": [
+    {
+     "chapter": 4,
+     "para": 114,
+     "quote": "some great-nephew"
+    },
+    {
+     "chapter": 4,
+     "para": 115,
+     "quote": "and if the boy fails, then the one who does his roads"
+    },
+    {
+     "chapter": 4,
+     "para": 116,
+     "quote": "they meant a document, and what kind, and whose roads"
+    }
+   ]
+  },
+  {
+   "id": "dK04",
+   "category": "knowledge",
+   "question": "In chapter 5 an officer sketches the Parthian route in the dust and erases it with his boot. What does Octavian do, and what else has he kept without meaning to?",
+   "answer": "He copies the erased lines before the boot finishes, has the route and the winds by month in his tablet, and has kept the face of the attendant from the temple steps.",
+   "grade": "auto",
+   "keys": [
+    "cop|route"
+   ],
+   "evidence": [
+    {
+     "chapter": 5,
+     "para": 14,
+     "quote": "Octavian copied the erased lines before the boot finished."
+    },
+    {
+     "chapter": 5,
+     "para": 16,
+     "quote": "He had the route in his tablet by then, and the winds by month."
+    }
+   ]
+  },
+  {
+   "id": "dK05",
+   "category": "knowledge",
+   "question": "When Cassius passes Brutus at Caesar's door in chapter 6, how does he show he already knows how Brutus's interview went?",
+   "answer": "He says 'He has already told me. You came out smiling.' and Brutus puts the smile away too late.",
+   "grade": "auto",
+   "keys": [
+    "smil"
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "para": 31,
+     "quote": "You came out smiling."
+    }
+   ]
+  },
+  {
+   "id": "dK06",
+   "category": "knowledge",
+   "question": "At the end of chapter 6, why does Hordeonius want to know who the two men who followed the young agent are?",
+   "answer": "Men with a grievance (the consulships sold forward) will want money; three together are a better risk than one. He writes 'enquiries' under leather.",
+   "grade": "auto",
+   "keys": [
+    "grievance|money"
+   ],
+   "evidence": [
+    {
+     "chapter": 6,
+     "para": 109,
+     "quote": "Find out who the other two are"
+    },
+    {
+     "chapter": 6,
+     "para": 111,
+     "quote": "Men with a grievance always do, and three of them together are a better risk than one."
+    }
+   ]
+  },
+  {
+   "id": "dK07",
+   "category": "knowledge",
+   "question": "After the Lupercalia (chapter 7), can Antony tell Fulvia who handed him the diadem?",
+   "answer": "No. He remembers only clean hands and the edge of a tunic: 'A man I could not describe to a magistrate.'",
+   "grade": "auto",
+   "keys": [
+    "no|could not|cannot"
+   ],
+   "evidence": [
+    {
+     "chapter": 7,
+     "para": 8,
+     "quote": "by a man who would not say who had told him"
+    },
+    {
+     "chapter": 7,
+     "para": 29,
+     "quote": "A man I could not describe to a magistrate"
+    }
+   ]
+  },
+  {
+   "id": "dK08",
+   "category": "knowledge",
+   "question": "In chapter 8 Brutus starts to say that Caesar spared him at Larissa. What does Servilia reveal she knows about that night?",
+   "answer": "'At Larissa he gave you dinner. I know. He wrote to me that night.' Caesar wrote to her.",
+   "grade": "auto",
+   "keys": [
+    "wrote to me|wrote"
+   ],
+   "evidence": [
+    {
+     "chapter": 8,
+     "para": 33,
+     "quote": "At Larissa he gave you dinner,” his mother said. “I know. He wrote to me that night."
+    }
+   ]
+  },
+  {
+   "id": "dK09",
+   "category": "knowledge",
+   "question": "In chapter 9, how does Decimus come to realise what Cassius and Brutus are asking him?",
+   "answer": "He is describing Caesar's route to Pompey's hall and starts to say the chair is 'under' Pompey's statue (eleven feet from the plinth) and stops; he understands they were not asking about the games.",
+   "grade": "auto",
+   "keys": [
+    "games|statue|Pompey"
+   ],
+   "evidence": [
+    {
+     "chapter": 9,
+     "para": 9,
+     "quote": "He had been going to say under Pompey."
+    },
+    {
+     "chapter": 9,
+     "para": 11,
+     "quote": "You were not asking about the games"
+    }
+   ]
+  },
+  {
+   "id": "dK10",
+   "category": "knowledge",
+   "question": "After Brutus's dinner question in chapter 10, what does Statilius realise on the way home, and what does he do about it?",
+   "answer": "That Brutus's question was a sounding and he had been weighed and passed over (Labeo stayed behind); he thinks of going back but does not.",
+   "grade": "auto",
+   "keys": [
+    "not go back|did not go back|passed over"
+   ],
+   "evidence": [
+    {
+     "chapter": 10,
+     "para": 19,
+     "quote": "Brutus did not ask idle questions."
+    },
+    {
+     "chapter": 10,
+     "para": 22,
+     "quote": "He had been noticed and then, very gently, passed over"
+    }
+   ]
+  },
+  {
+   "id": "dK11",
+   "category": "knowledge",
+   "question": "In chapter 11, whom does Cicero first suspect of floating the Sibylline 'only a king can conquer Parthia' line, and what does Tiro tell him instead?",
+   "answer": "Balbus or his people; Tiro says it is Lucius Cotta of the Fifteen, to bring a motion at the next sitting, on the Ides in Pompey's hall, that Caesar be called king outside Italy.",
+   "grade": "auto",
+   "keys": [
+    "Cotta"
+   ],
+   "evidence": [
+    {
+     "chapter": 11,
+     "para": 25,
+     "quote": "or one of Balbus’s people. They float crowns to see who salutes."
+    },
+    {
+     "chapter": 11,
+     "para": 30,
+     "quote": "Lucius Cotta.”"
+    },
+    {
+     "chapter": 11,
+     "para": 34,
+     "quote": "The Ides, master. In Pompey’s hall."
+    }
+   ]
+  },
+  {
+   "id": "dK12",
+   "category": "knowledge",
+   "question": "Medullina has asked Nysa for names for years. What does Nysa finally give her, and on what terms?",
+   "answer": "Hortensia's name, 'The daughter of Hortensius', free, because everyone in the Forum is saying it. Earlier she gave her only chickens (ch 11) and kept Lucius Caesar's name off her tongue (ch 33).",
+   "grade": "auto",
+   "keys": [
+    "Hortensia",
+    "free"
+   ],
+   "evidence": [
+    {
+     "chapter": 11,
+     "para": 20,
+     "quote": "Nysa told her about the chickens."
+    },
+    {
+     "chapter": 35,
+     "para": 114,
+     "quote": "Hortensia,” Nysa said. “The daughter of Hortensius."
+    },
+    {
+     "chapter": 35,
+     "para": 116,
+     "quote": "It’s free,” said Nysa."
+    }
+   ]
+  },
+  {
+   "id": "dK13",
+   "category": "knowledge",
+   "question": "Reading only to the end of chapter 12: who was the red-booted visitor whose attendants Nysa overheard, and what had he come about?",
+   "answer": "Not named in the text so far: a senator with a cheerful voice she had heard in the house a hundred times, talking about 'tomorrow and the hour' and praising the household. (Inferred, not stated: Decimus, who is in and out of the house and fetches Caesar next day.)",
+   "grade": "auto",
+   "keys": [
+    "not named|unknown|Decimus"
+   ],
+   "upto": 12,
+   "evidence": [
+    {
+     "chapter": 12,
+     "para": 24,
+     "quote": "red boots, the senators’ kind"
+    },
+    {
+     "chapter": 12,
+     "para": 24,
+     "quote": "It was cheerful. It was saying something about tomorrow and the hour"
+    }
+   ]
+  },
+  {
+   "id": "dK14",
+   "category": "knowledge",
+   "question": "In chapter 15 Nysa tells Calpurnia she burned the wax with the five words. Is that true?",
+   "answer": "No. In ch 14 Phileros told her to put it in the fire and she did not; she pushed it deeper against her skin. Her hand goes to her ribs when she says it.",
+   "grade": "auto",
+   "keys": [
+    "no|not true|lie|did not burn|didn't burn"
+   ],
+   "evidence": [
+    {
+     "chapter": 14,
+     "para": 101,
+     "quote": "Nysa didn’t put it in the fire. She returned it deeper against her skin."
+    },
+    {
+     "chapter": 15,
+     "para": 13,
+     "quote": "I burned it,” Nysa said. Her hand went once to her ribs and came away empty."
+    }
+   ]
+  },
+  {
+   "id": "dK15",
+   "category": "knowledge",
+   "question": "When does Antony understand that Trebonius kept him out of the Curia on purpose, and what does he remember?",
+   "answer": "Only when the shouting starts and men pour out; looking back from the door he sees Trebonius alone with the warm face 'come off him like a cloak', which he remembers longer than the noise.",
+   "grade": "auto",
+   "keys": [
+    "face"
+   ],
+   "evidence": [
+    {
+     "chapter": 15,
+     "para": 66,
+     "quote": "the feeling a soldier has when a door has shut somewhere behind him"
+    },
+    {
+     "chapter": 15,
+     "para": 79,
+     "quote": "the warm face had come off him like a cloak"
+    }
+   ]
+  },
+  {
+   "id": "dK16",
+   "category": "knowledge",
+   "question": "Three days after the Ides, what do Hordeonius's customers bring him about Caesar's will, and who is the first who can say how he knows?",
+   "answer": "Scraps: heir, the boy, Octavius, adoption, 300 sesterces a head, gardens across the river; near noon a clerk from the Regia says Decimus is in the second rank of the will, and is the first who can say how he knows.",
+   "grade": "auto",
+   "keys": [
+    "Decimus",
+    "clerk|Regia"
+   ],
+   "evidence": [
+    {
+     "chapter": 18,
+     "para": 6,
+     "quote": "a clerk from the Regia leaned on the board and said, with relish, that Decimus was in it too, in the second rank of the will, and the clerk was the first of them who could say how he knew"
+    }
+   ]
+  },
+  {
+   "id": "dK17",
+   "category": "knowledge",
+   "question": "When does Nysa finally know which consul her five words meant, and what does she do with the wax?",
+   "answer": "After the funeral (ch 19): having watched Antony on the Rostra with the torn gown, she knows which consul; she sets the wax on the charcoal and stays until the letters are gone.",
+   "grade": "auto",
+   "keys": [
+    "Antony",
+    "charcoal|burn|melt"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "para": 48,
+     "quote": "She knew now which consul. She had watched him that afternoon on the Rostra, with the torn gown in his hands."
+    },
+    {
+     "chapter": 19,
+     "para": 48,
+     "quote": "She set the wax on the charcoal and stayed until the letters had gone."
+    }
+   ]
+  },
+  {
+   "id": "dK18",
+   "category": "knowledge",
+   "question": "Does Laberius carry a torch at Caesar's funeral, and why?",
+   "answer": "No. He came up from Capua because Caesar's name was on his land; 'I came for Capua, not for which door burns first.' He doesn't know whether that will count for or against him.",
+   "grade": "auto",
+   "keys": [
+    "no|not"
+   ],
+   "evidence": [
+    {
+     "chapter": 19,
+     "para": 25,
+     "quote": "Laberius closed his fist on air, not wood."
+    },
+    {
+     "chapter": 19,
+     "para": 28,
+     "quote": "He had not carried a torch."
+    }
+   ]
+  },
+  {
+   "id": "dK19",
+   "category": "knowledge",
+   "question": "When Decimus's door is burned (chapter 20), what story about the morning of the Ides is the street telling, and how accurate is it?",
+   "answer": "That Calpurnia begged Caesar to stay home and a friend came and laughed him out of it; it took five days to travel from the atrium to his street and arrived very nearly whole (accurate: Decimus did it, ch 14).",
+   "grade": "auto",
+   "keys": [
+    "Calpurnia|dream",
+    "friend|laughed"
+   ],
+   "evidence": [
+    {
+     "chapter": 20,
+     "para": 9,
+     "quote": "a friend had come to the house and laughed him out of it"
+    },
+    {
+     "chapter": 20,
+     "para": 9,
+     "quote": "it had arrived very nearly whole"
+    }
+   ]
+  },
+  {
+   "id": "dK20",
+   "category": "knowledge",
+   "question": "What did Octavian's mother's letter about the Ides tell him, and what did it leave out?",
+   "answer": "Caesar killed in the Senate by Brutus and Cassius and the men with them; come home. No date, not how many men, nothing about Antony or the will.",
+   "grade": "auto",
+   "keys": [
+    "will|Antony"
+   ],
+   "evidence": [
+    {
+     "chapter": 20,
+     "para": 58,
+     "quote": "Killed in the Senate by Brutus and Cassius and the men with them."
+    },
+    {
+     "chapter": 20,
+     "para": 58,
+     "quote": "It said nothing of Antony, or of a will."
+    }
+   ]
+  },
+  {
+   "id": "dK21",
+   "category": "knowledge",
+   "question": "Why does Cicero praise Dolabella so warmly in April (chapter 21), and what does Tiro remind him of?",
+   "answer": "For pulling down Caesar's column and punishing the crowd ('O my wonderful Dolabella'); Tiro reminds him Dolabella still owes him Tullia's dowry (the third instalment overdue).",
+   "grade": "auto",
+   "keys": [
+    "dowry"
+   ],
+   "evidence": [
+    {
+     "chapter": 21,
+     "para": 69,
+     "quote": "O my wonderful Dolabella"
+    },
+    {
+     "chapter": 21,
+     "para": 70,
+     "quote": "He still owes you the dowry"
+    }
+   ]
+  },
+  {
+   "id": "dK22",
+   "category": "knowledge",
+   "question": "When the agent reports that 'the boy' is calling himself Caesar in Campania, how do Antony and Fulvia each react?",
+   "answer": "Antony laughs: there's a Caesar in every wine shop, and he'll learn who has the keys; Fulvia does not laugh and looks at the agent's boots and how much road is on them.",
+   "grade": "auto",
+   "keys": [
+    "laugh",
+    "boots|road"
+   ],
+   "evidence": [
+    {
+     "chapter": 22,
+     "para": 30,
+     "quote": "There is a Caesar in every wine shop this spring."
+    },
+    {
+     "chapter": 22,
+     "para": 32,
+     "quote": "Fulvia had not laughed."
+    }
+   ]
+  },
+  {
+   "id": "dK23",
+   "category": "knowledge",
+   "question": "What did Octavian learn at the Temple of Castor about his veterans, and who first objects?",
+   "answer": "That they would take his money to stand near Antony but not to kill him ('He was Caesar's too'); the first objector is the scar-lipped veteran from Casilinum. A third leave by dark.",
+   "grade": "auto",
+   "keys": [
+    "Caesar's too|not to kill"
+   ],
+   "evidence": [
+    {
+     "chapter": 27,
+     "para": 53,
+     "quote": "From him. Not to kill him. He was Caesar’s too."
+    },
+    {
+     "chapter": 27,
+     "para": 61,
+     "quote": "veterans would take his money to stand near Antony and would not take it to kill him"
+    }
+   ]
+  },
+  {
+   "id": "dK24",
+   "category": "knowledge",
+   "question": "At the last truce outside Mutina, how close is Antony's estimate of Decimus's grain, and how did he get it?",
+   "answer": "Out by only four days; he counted the town's smoke (cooking smoke, not forge smoke). Decimus's aide wrongly thinks he bluffed.",
+   "grade": "auto",
+   "keys": [
+    "four days"
+   ],
+   "evidence": [
+    {
+     "chapter": 28,
+     "para": 6,
+     "quote": "I have counted your smoke."
+    },
+    {
+     "chapter": 28,
+     "para": 13,
+     "quote": "He was out by four days."
+    }
+   ]
+  },
+  {
+   "id": "dK25",
+   "category": "knowledge",
+   "question": "When Cicero tells the Senate that Trebonius was kept alive two days and questioned, does he know that is true?",
+   "answer": "No. He knew it was 'true enough to move a vote'; the treasurer Amyntas heard several versions (two days, killed at once, head kicked about) and never asked which was true. Status: uncertain.",
+   "grade": "auto",
+   "keys": [
+    "no|not know|uncertain"
+   ],
+   "evidence": [
+    {
+     "chapter": 29,
+     "para": 19,
+     "quote": "That the governor had been kept alive two days and made to tell where the money was. That he had been killed at once"
+    },
+    {
+     "chapter": 29,
+     "para": 29,
+     "quote": "He did not know that the two days were true. He knew that they were true enough to move a vote"
+    }
+   ]
+  },
+  {
+   "id": "dK26",
+   "category": "knowledge",
+   "question": "Was the consul Pansa's death after Forum Gallorum natural, according to the novel?",
+   "answer": "Unknown. Pansa was taken to Bononia with a javelin wound low in the side and died there; the Janus stalls doubted it was natural and offered three theories (the wound, Antony's people's tale, the boy's friends and the surgeon); Hordeonius refuses to value any. The text does not settle it.",
+   "grade": "auto",
+   "keys": [
+    "unknown|not say|uncertain|doesn't|does not"
+   ],
+   "evidence": [
+    {
+     "chapter": 30,
+     "para": 27,
+     "quote": "Javelin,” he said. “In the side. Low. They’re taking him to Bononia."
+    },
+    {
+     "chapter": 30,
+     "para": 80,
+     "quote": "the stalls did not think it natural that a wound like that should have killed him"
+    }
+   ]
+  },
+  {
+   "id": "dK27",
+   "category": "knowledge",
+   "question": "How many vultures flew over at Octavian's election, according to the augur, the camp, and Agrippa?",
+   "answer": "The augur saw six; the camp said twelve (as to Romulus); Agrippa counted six and then six, and says it was 'both... That's the art.' Octavian will not correct them.",
+   "grade": "auto",
+   "keys": [
+    "six",
+    "twelve"
+   ],
+   "evidence": [
+    {
+     "chapter": 32,
+     "para": 51,
+     "quote": "Vultures, the augur said. Six of them."
+    },
+    {
+     "chapter": 32,
+     "para": 52,
+     "quote": "someone was saying twelve"
+    },
+    {
+     "chapter": 32,
+     "para": 53,
+     "quote": "Agrippa had counted. He said six, and then six."
+    }
+   ]
+  },
+  {
+   "id": "dK28",
+   "category": "knowledge",
+   "question": "When the centurion asks Nysa at Julia's door whether there is a man in the house who is not of it, what does she answer, and what is she hiding?",
+   "answer": "'There is the mistress's steward. I pour for him. He drinks slow.' The 'steward' is Lucius Caesar, proscribed, whom she recognises from Caesar's house; she shields him by leaving out his name.",
+   "grade": "auto",
+   "keys": [
+    "steward",
+    "Lucius Caesar"
+   ],
+   "evidence": [
+    {
+     "chapter": 33,
+     "para": 65,
+     "quote": "Nysa had poured for this face before."
+    },
+    {
+     "chapter": 33,
+     "para": 67,
+     "quote": "said Lucius Caesar"
+    },
+    {
+     "chapter": 33,
+     "para": 95,
+     "quote": "There is the mistress’s steward"
+    }
+   ]
+  },
+  {
+   "id": "dK29",
+   "category": "knowledge",
+   "question": "What does Brutus remember about his own moneylending when he holds the new coin (chapter 36)?",
+   "answer": "His loan to Salamis in Cyprus at four in the hundred a month, in his agents' names; Scaptius collected with cavalry and shut the council in until five starved; Cicero as governor of Cilicia refused to enforce it and Brutus was offended. He feels it as shame and keeps the coin.",
+   "grade": "auto",
+   "keys": [
+    "Salamis",
+    "four"
+   ],
+   "evidence": [
+    {
+     "chapter": 36,
+     "para": 29,
+     "quote": "Four in the hundred a month: his rate on the loan to Salamis in Cyprus"
+    },
+    {
+     "chapter": 36,
+     "para": 29,
+     "quote": "until five of them starved"
+    }
+   ]
+  },
+  {
+   "id": "dK30",
+   "category": "knowledge",
+   "question": "What does Brutus tell Cassius he saw at Abydos, and does the novel confirm it was real?",
+   "answer": "A very tall dark figure that said 'I am your evil spirit, Brutus. You will see me at Philippi'; the slaves and guard saw nothing. The novel does not confirm it; Cassius explains it as a tired mind's image. Status: Brutus's report only (interpretation).",
+   "grade": "auto",
+   "keys": [
+    "evil spirit|spirit",
+    "Philippi"
+   ],
+   "evidence": [
+    {
+     "chapter": 37,
+     "para": 10,
+     "quote": "I am your evil spirit, Brutus. You will see me at Philippi."
+    },
+    {
+     "chapter": 37,
+     "para": 12,
+     "quote": "They had seen nothing. Heard nothing."
+    },
+    {
+     "chapter": 37,
+     "para": 16,
+     "quote": "The senses deceive, he said."
+    }
+   ]
+  }
+ ]
+}

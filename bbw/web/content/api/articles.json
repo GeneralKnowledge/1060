@@ -1,0 +1,239 @@
+[
+  {
+    "id": "13cb17f73cde",
+    "rev": 1,
+    "demo": true,
+    "section": "health",
+    "status": "uncertain",
+    "audit_status": "insufficient_evidence",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 2,
+    "classification": {
+      "primary_category": "health",
+      "secondary_categories": [],
+      "subtopics": [
+        "health/waiting-lists",
+        "health/nhs"
+      ],
+      "areas": [
+        "northern-ireland"
+      ],
+      "nations": [
+        "northern-ireland"
+      ],
+      "places": [
+        "Carrickdale"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
+    "bbw_headline": "Doctors' union says Carrickdale hospital waits are the longest on record",
+    "problems": 1,
+    "credits": 2,
+    "overturned": 0,
+    "lead": "A doctors' union says waiting times at Carrickdale General Hospital have never been longer."
+  },
+  {
+    "id": "6f6adfa5cdb5",
+    "rev": 1,
+    "demo": true,
+    "section": "housing",
+    "status": "published",
+    "audit_status": "published",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 3,
+    "classification": {
+      "primary_category": "housing",
+      "secondary_categories": [],
+      "subtopics": [
+        "housing/supply"
+      ],
+      "areas": [
+        "wales"
+      ],
+      "nations": [
+        "wales"
+      ],
+      "places": [
+        "Afoncaster"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "Afoncaster meets affordable homes target two years early",
+    "bbw_headline": "Afoncaster meets its affordable homes target two years early",
+    "problems": 1,
+    "credits": 3,
+    "overturned": 0,
+    "lead": "Afoncaster Council says 1,500 new affordable homes have been finished, meeting its target two years ahead of schedule."
+  },
+  {
+    "id": "a60ae87cadb2",
+    "rev": 1,
+    "demo": true,
+    "section": "housing",
+    "status": "uncertain",
+    "audit_status": "published",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 2,
+    "classification": {
+      "primary_category": "housing",
+      "secondary_categories": [
+        "economy"
+      ],
+      "subtopics": [
+        "housing/rents",
+        "economy/cost-of-living"
+      ],
+      "areas": [
+        "scotland"
+      ],
+      "nations": [
+        "scotland"
+      ],
+      "places": [
+        "Glenmorran"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "Glenmorran rents rocket by 12% as tenants priced out",
+    "bbw_headline": "Advertised rents in Glenmorran up 12% in a year; existing tenancies up 4%",
+    "problems": 2,
+    "credits": 1,
+    "overturned": 0,
+    "lead": "Advertised private rents in Glenmorran rose by 12% over the past year, from an average of £750 to £840 a month, a market report shows."
+  },
+  {
+    "id": "ce5fd2a7b335",
+    "rev": 1,
+    "demo": true,
+    "section": "transport",
+    "status": "disagreement",
+    "audit_status": "published",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 3,
+    "classification": {
+      "primary_category": "transport",
+      "secondary_categories": [
+        "politics",
+        "economy"
+      ],
+      "subtopics": [
+        "transport/rail",
+        "economy/jobs"
+      ],
+      "areas": [
+        "scotland"
+      ],
+      "nations": [
+        "scotland"
+      ],
+      "places": [
+        "Northvale",
+        "Easton"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "New Northvale rail line will create 10,000 jobs, minister says",
+    "bbw_headline": "Minister says Northvale rail line will bring 10,000 jobs; independent review expects fewer",
+    "problems": 3,
+    "credits": 1,
+    "overturned": 0,
+    "lead": "Transport Minister Alex Penrose said a new £2bn rail line between Northvale and Easton would create 10,000 jobs and \"transform the region\"."
+  },
+  {
+    "id": "546157563502",
+    "rev": 1,
+    "demo": true,
+    "section": "economy",
+    "status": "published",
+    "audit_status": "published",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 2,
+    "classification": {
+      "primary_category": "economy",
+      "secondary_categories": [
+        "environment"
+      ],
+      "subtopics": [
+        "economy/cost-of-living",
+        "environment/pollution"
+      ],
+      "areas": [
+        "wales"
+      ],
+      "nations": [
+        "wales"
+      ],
+      "places": [
+        "Fernbrook"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "Fernbrook Water bills to rise by 6% from April",
+    "bbw_headline": "Fernbrook Water bills to rise 6% from April",
+    "problems": 0,
+    "credits": 4,
+    "overturned": 1,
+    "lead": "Fernbrook Water said the money would fund £300m of pipe repairs over five years, a figure in its approved plan."
+  },
+  {
+    "id": "3a704f0af1b5",
+    "rev": 1,
+    "demo": true,
+    "section": "housing",
+    "status": "uncertain",
+    "audit_status": "published",
+    "published_at": "2026-12-19T09:43:53Z",
+    "read_minutes": 4,
+    "classification": {
+      "primary_category": "housing",
+      "secondary_categories": [
+        "politics"
+      ],
+      "subtopics": [
+        "housing/local-services",
+        "politics/councils"
+      ],
+      "areas": [
+        "england"
+      ],
+      "nations": [
+        "england"
+      ],
+      "places": [
+        "Fictiontown"
+      ]
+    },
+    "source": {
+      "id": "demo",
+      "name": "Fictional demonstration",
+      "publisher": "none (fictional)"
+    },
+    "original_headline": "Fury as council axes weekly bin collections",
+    "bbw_headline": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+    "problems": 5,
+    "credits": 2,
+    "overturned": 1,
+    "lead": "Fictiontown Council will collect general waste every two weeks instead of weekly from 1 March, a change it expects to save £1.2m a year."
+  }
+]

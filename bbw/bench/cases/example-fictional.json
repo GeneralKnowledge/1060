@@ -1,0 +1,71 @@
+{
+ "id": "example-fictional",
+ "note": "Fictional demo story 1 (Fictiontown bins), used only to test the runner and scorer. Real cases are BBC articles archived on the laptop.",
+ "kind": "missing context / loaded language",
+ "url": "https://example.invalid/demo/fictiontown-bins",
+ "headline": "Fury as council axes weekly bin collections",
+ "text_file": "demo:S1",
+ "evidence_file": "demo:S1",
+ "areas": [
+  "england"
+ ],
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s2"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s4"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "SUPPORTED",
+  "k2": "REFUTED"
+ },
+ "problems": [
+  {
+   "assessment": "evidence",
+   "target": "s4"
+  },
+  {
+   "assessment": "headline",
+   "target": "h"
+  },
+  {
+   "assessment": "context",
+   "target": "s2"
+  }
+ ],
+ "credits": [
+  {
+   "assessment": "evidence",
+   "target": "s2"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s3",
+   "why": "'claimed' is fair for a contested prediction by an opponent"
+  }
+ ],
+ "must_keep": [
+  "1.2m",
+  "4.8m"
+ ],
+ "expected_status": "uncertain",
+ "script": "A1"
+}

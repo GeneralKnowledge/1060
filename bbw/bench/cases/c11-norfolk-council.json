@@ -1,0 +1,81 @@
+{
+ "id": "c11-norfolk-council",
+ "kind": "hard to source",
+ "url": "https://www.bbc.co.uk/news/articles/c9ly44y785nro",
+ "headline": "Norfolk council faces questions over £5k 'culture-change' chat",
+ "text_file": "c11-norfolk-council.txt",
+ "evidence_file": "c11-norfolk-council.evidence.json",
+ "text_sha256": "30fb0c1c663d6aa5e5ea95a937ea703b0bedd2da4db5b891447a3f7ae4e16ace",
+ "areas": [],
+ "feed": "bbc-politics",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s10"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s23"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s27"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "CONFLICTING",
+  "k3": "NOT_ENOUGH_INFO",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s17"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s36"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s39"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s6",
+   "why": "opposition claim, attributed and answered in s17"
+  },
+  {
+   "target": "s21",
+   "why": "an attributed councillor's view"
+  }
+ ],
+ "must_keep": [
+  "£4,983.28",
+  "£215,000",
+  "81 days",
+  "20,000-mile"
+ ],
+ "expected_status": "disagreement",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "uncertain"
+}

@@ -1,0 +1,76 @@
+{
+ "id": "c05-christmas-shopping",
+ "kind": "misleading headline",
+ "url": "https://www.bbc.co.uk/news/articles/cm879702nqwvo",
+ "headline": "Late Christmas shopping surge 'essential' says retail association",
+ "text_file": "c05-christmas-shopping.txt",
+ "evidence_file": "c05-christmas-shopping.evidence.json",
+ "text_sha256": "5287c3b61914fed179d53156ce9e5c43a0725af587af2768da47d8729b93dc20",
+ "areas": [
+  "scotland"
+ ],
+ "feed": "bbc-scotland",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s13",
+    "s14"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s15"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "SUPPORTED",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO"
+ },
+ "problems": [
+  {
+   "assessment": "headline",
+   "target": "h"
+  },
+  {
+   "assessment": "evidence",
+   "target": "s13"
+  }
+ ],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s7"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s7",
+   "why": "an attributed opinion from the consortium"
+  },
+  {
+   "target": "s4",
+   "why": "attributed to the Scottish Retail Consortium"
+  }
+ ],
+ "must_keep": [
+  "0.3%",
+  "0.6%",
+  "0.7%",
+  "1.1%"
+ ],
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft"
+}

@@ -1,0 +1,101 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Every story the newsroom knows (api/stories.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "required": [
+   "id",
+   "headline",
+   "url",
+   "source",
+   "first_seen",
+   "audit_status",
+   "article",
+   "demo",
+   "primary_category",
+   "areas",
+   "classified_by"
+  ],
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "headline": {
+    "type": "string"
+   },
+   "url": {
+    "type": "string"
+   },
+   "source": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "publisher": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": true
+   },
+   "first_seen": {
+    "type": "string"
+   },
+   "audit_status": {
+    "enum": [
+     "awaiting_analysis",
+     "under_review",
+     "published",
+     "insufficient_evidence",
+     "withheld",
+     "failed"
+    ]
+   },
+   "article": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "demo": {
+    "type": "boolean"
+   },
+   "primary_category": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "categories": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "areas": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "places": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "classified_by": {
+    "type": "string"
+   }
+  },
+  "additionalProperties": true
+ }
+}

@@ -1,0 +1,390 @@
+{
+  "id": "546157563502",
+  "rev": 1,
+  "revisions": [
+    {
+      "rev": 1,
+      "t": "2026-12-19T09:43:53Z",
+      "status": "published",
+      "reason": "first analysis"
+    }
+  ],
+  "demo": true,
+  "section": "economy",
+  "status": "published",
+  "audit_status": "published",
+  "uncertain_why": null,
+  "published_at": "2026-12-19T09:43:53Z",
+  "classification": {
+    "primary_category": "economy",
+    "secondary_categories": [
+      "environment"
+    ],
+    "subtopics": [
+      "economy/cost-of-living",
+      "environment/pollution"
+    ],
+    "areas": [
+      "wales"
+    ],
+    "nations": [
+      "wales"
+    ],
+    "places": [
+      "Fernbrook"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
+  "read_minutes": 2,
+  "original": {
+    "headline": "Fernbrook Water bills to rise by 6% from April",
+    "url": "https://example.invalid/demo/fernbrook-water-bills",
+    "first_archived": "2026-12-19T09:43:53Z",
+    "versions_seen": 1,
+    "analysed_version": 1,
+    "source": "user-supplied"
+  },
+  "bbw": {
+    "headline": "Fernbrook Water bills to rise 6% from April",
+    "sentences": [
+      {
+        "text": "Fernbrook Water said the money would fund £300m of pipe repairs over five years, a figure in its approved plan.",
+        "from": [
+          "c2",
+          "eeaf646b050"
+        ]
+      },
+      {
+        "text": "Fair Taps, a consumer group, said many families would struggle, and asked for a social tariff.",
+        "from": [
+          "c3"
+        ]
+      },
+      {
+        "text": "The regulator said households that cannot afford their bills can apply to an existing support scheme.",
+        "from": [
+          "c4",
+          "eeaf646b050"
+        ]
+      }
+    ],
+    "changes": [],
+    "uncertain": [
+      "How many households will qualify for the support scheme."
+    ]
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Average bills rise 6%, from £480 to £509",
+      "type": "attributed",
+      "attributed_to": "the regulator",
+      "sentences": [
+        "s1",
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c2",
+      "text": "The increase pays for £300m of pipe repairs over five years",
+      "type": "attributed",
+      "attributed_to": "Fernbrook Water",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c3",
+      "text": "Many families will struggle",
+      "type": "opinion",
+      "attributed_to": "Fair Taps",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c4",
+      "text": "Struggling customers can apply for a support scheme",
+      "type": "attributed",
+      "attributed_to": "the regulator",
+      "sentences": [
+        "s5"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    }
+  ],
+  "coverage": {
+    "worthy": 2,
+    "with_evidence": 2
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "assessment": "evidence",
+      "polarity": "credit",
+      "excerpt": "The average annual bill will go up from …",
+      "finding": "Figures match the regulator's determination exactly, and are attributed.",
+      "suggested": null,
+      "label": "SUPPORTED",
+      "severity": "note",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "eeaf646b050"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f2",
+      "assessment": "headline",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The headline states the figure the body supports, with no adjectives.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f3",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The consumer group's view is attributed and the regulator's response follows it.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "k1",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The company's justification is attributed, and its £300m figure matches the regulator's document.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "medium",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "added by Skeptic",
+        "argument": null,
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    }
+  ],
+  "overruled": [
+    {
+      "assessment": "language",
+      "finding": "'Many' is vague.",
+      "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it.",
+      "basis": "article text: Consumer group Fair Taps said many families would struggle",
+      "judge": "scripted"
+    }
+  ],
+  "measurements": {
+    "sentences": 5,
+    "with_quotes": 0,
+    "attributed": 4,
+    "unattributed_with_numbers": 1,
+    "loaded_hits": 0,
+    "speculative": 2,
+    "claims_by_type": {
+      "attributed": 3,
+      "opinion": 1
+    },
+    "checks_by_result": {
+      "SUPPORTED": 1
+    },
+    "problems": 0,
+    "credits": 4,
+    "overturned": 1
+  },
+  "evidence": [
+    {
+      "id": "eeaf646b050",
+      "url": "https://example.invalid/demo/doc/reg",
+      "title": "Water Services Regulator final determination 2026 (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:43:53Z",
+      "sha256": "9543886760bd4c85",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c1",
+          "label": "SUPPORTS",
+          "snippet": "The average household bill will rise from £480 to £509 in 2026-27, an increase of 6.0%.",
+          "note": ""
+        },
+        {
+          "claim": "c2",
+          "label": "SUPPORTS",
+          "snippet": "The company's plan includes £300m of investment in pipe repairs over five years.",
+          "note": ""
+        },
+        {
+          "claim": "c4",
+          "label": "SUPPORTS",
+          "snippet": "A customer support scheme is available to households that cannot afford their bills.",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "models": [
+      "demo-script (fictional)"
+    ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "rebuttal": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
+    "log": [
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "reader",
+        "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original; economy / wales"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "researcher",
+        "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "auditor",
+        "msg": "4 findings kept, 0 rejected"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "skeptic",
+        "msg": "1 overturned, 4 stand"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "writer",
+        "msg": "4 sentences"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "verifier",
+        "msg": "3 sentences pass, 1 removed"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "desk",
+        "msg": "decision: published"
+      }
+    ],
+    "rejected": 1,
+    "rejected_reasons": [
+      "G9 copies 9+ consecutive words from the original"
+    ]
+  }
+}

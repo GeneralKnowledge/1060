@@ -1,0 +1,81 @@
+{
+ "id": "c10-tiktok-fine",
+ "kind": "conflicting evidence",
+ "url": "https://www.bbc.co.uk/news/articles/cqe8770kw60go",
+ "headline": "TikTok fined €1.9bn and told to stop 'addictive features'",
+ "text_file": "c10-tiktok-fine.txt",
+ "evidence_file": "c10-tiktok-fine.evidence.json",
+ "text_sha256": "93117fc0e9ab253120e7762a291f2235ad5bfcdd1124ede3d7f04cee6cb11459",
+ "areas": [],
+ "feed": "bbc-education",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s9"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s14"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s16"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "SUPPORTED",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s6"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s7"
+  },
+  {
+   "assessment": "framing",
+   "target": "s10"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s5",
+   "why": "a commissioner's attributed analogy"
+  },
+  {
+   "target": "h",
+   "why": "'addictive features' is in quotes as the Commission's term"
+  }
+ ],
+ "must_keep": [
+  "€1.91bn",
+  "£1.6bn",
+  "189 million",
+  "May 2027"
+ ],
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "disagreement"
+}

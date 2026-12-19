@@ -1,0 +1,512 @@
+{
+  "id": "3a704f0af1b5",
+  "rev": 1,
+  "revisions": [
+    {
+      "rev": 1,
+      "t": "2026-12-19T09:43:53Z",
+      "status": "uncertain",
+      "reason": "first analysis"
+    }
+  ],
+  "demo": true,
+  "section": "housing",
+  "status": "uncertain",
+  "audit_status": "published",
+  "uncertain_why": "confidence",
+  "published_at": "2026-12-19T09:43:53Z",
+  "classification": {
+    "primary_category": "housing",
+    "secondary_categories": [
+      "politics"
+    ],
+    "subtopics": [
+      "housing/local-services",
+      "politics/councils"
+    ],
+    "areas": [
+      "england"
+    ],
+    "nations": [
+      "england"
+    ],
+    "places": [
+      "Fictiontown"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
+  "read_minutes": 4,
+  "original": {
+    "headline": "Fury as council axes weekly bin collections",
+    "url": "https://example.invalid/demo/fictiontown-bins",
+    "first_archived": "2026-12-19T09:43:53Z",
+    "versions_seen": 1,
+    "analysed_version": 1,
+    "source": "user-supplied"
+  },
+  "bbw": {
+    "headline": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+    "sentences": [
+      {
+        "text": "Fictiontown Council will collect general waste every two weeks instead of weekly from 1 March, a change it expects to save £1.2m a year.",
+        "from": [
+          "c1",
+          "ed843d06f0b"
+        ]
+      },
+      {
+        "text": "The council faces a budget gap of £4.8m in 2026-27, according to its budget report.",
+        "from": [
+          "c4",
+          "ed843d06f0b"
+        ]
+      },
+      {
+        "text": "Council leader John Roe said the decision was difficult but the budget gap was real.",
+        "from": [
+          "c4"
+        ]
+      },
+      {
+        "text": "Opposition leader Jane Doe said the change would lead to rubbish piling up in the streets, and campaigners warned it could bring more rats.",
+        "from": [
+          "c3"
+        ]
+      },
+      {
+        "text": "Recorded fly-tipping fell slightly, from 1,210 incidents in 2023-24 to 1,150 in 2024-25, the council's figures show.",
+        "from": [
+          "ed843d06f0b"
+        ]
+      },
+      {
+        "text": "In 9 of 12 neighbouring councils, general waste is already collected fortnightly.",
+        "from": [
+          "ed843d06f0b"
+        ]
+      }
+    ],
+    "changes": [
+      {
+        "finding": "f1",
+        "original": "Fly-tipping in the town has soared in recent years.",
+        "bbw": "Recorded fly-tipping fell slightly, from 1,210 to 1,150.",
+        "why": "The council's own figures show a fall."
+      },
+      {
+        "finding": "f2",
+        "original": "Fury as council axes weekly bin collections",
+        "bbw": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+        "why": "No resident is quoted; the change is a reduction, not an end."
+      },
+      {
+        "finding": "f4",
+        "original": "The council said collections would move to every two weeks",
+        "bbw": "In 9 of 12 neighbouring councils, general waste is already collected fortnightly.",
+        "why": "Context a reader needs to judge the change."
+      }
+    ],
+    "uncertain": [
+      "Whether unrecorded fly-tipping has risen.",
+      "Whether fortnightly collection affects rats; no evidence either way."
+    ]
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Collections move to fortnightly from 1 March to save £1.2m a year",
+      "type": "attributed",
+      "attributed_to": "the council",
+      "sentences": [
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c2",
+      "text": "Fly-tipping has soared in recent years",
+      "type": "fact",
+      "attributed_to": null,
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c3",
+      "text": "The change will cause rubbish to pile up",
+      "type": "prediction",
+      "attributed_to": "Jane Doe",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c4",
+      "text": "The council faces a real budget gap",
+      "type": "attributed",
+      "attributed_to": "John Roe",
+      "sentences": [
+        "s5"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c5",
+      "text": "Residents are furious",
+      "type": "framing",
+      "attributed_to": null,
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    }
+  ],
+  "coverage": {
+    "worthy": 3,
+    "with_evidence": 3
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "assessment": "evidence",
+      "polarity": "problem",
+      "excerpt": "Fly-tipping in the town has soared in recent …",
+      "finding": "The council's own figures show recorded fly-tipping fell slightly, from 1,210 to 1,150 incidents. 'Soared' is not supported.",
+      "suggested": "Recorded fly-tipping fell slightly between 2023-24 and 2024-25.",
+      "label": "REFUTED",
+      "severity": "significant",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "Unrecorded fly-tipping is not counted.",
+      "evidence": [
+        "ed843d06f0b"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "'Recent years' could reach further back than two years, but the article gives no figures and the only figures available show a fall.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f2",
+      "assessment": "headline",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "The headline leads with 'fury', but no resident is quoted; the only critic quoted is the opposition leader.",
+      "suggested": "Council moves to fortnightly bin collections to save £1.2m",
+      "label": null,
+      "severity": "minor",
+      "confidence": "low",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "weakened",
+        "argument": "Opposition councillors may reflect residents' anger, but no resident or survey is cited, so the headline still overreaches.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f3",
+      "assessment": "evidence",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The saving matches the council's budget report.",
+      "suggested": null,
+      "label": "SUPPORTED",
+      "severity": "note",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "ed843d06f0b"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f4",
+      "assessment": "context",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "Readers are not told that most neighbouring councils already collect fortnightly, or the size of the budget gap (£4.8m).",
+      "suggested": null,
+      "label": null,
+      "severity": "minor",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "ed843d06f0b"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "The comparison with neighbours is material to whether the change is unusual.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f6",
+      "assessment": "language",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "'Axed' suggests the service was abolished; collections continue every two weeks.",
+      "suggested": "reduced",
+      "label": null,
+      "severity": "minor",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "'Axed weekly collections' is literally true, but the headline and lead read as if collections stop.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f7",
+      "assessment": "framing",
+      "polarity": "problem",
+      "excerpt": null,
+      "finding": "The story is cast as a conflict between the council (villain) and residents (victims); the council's reason appears only in the second paragraph.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "low",
+      "basis": "interpretation",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "weakened",
+        "argument": "Conflict framing is normal for a council dispute; the council's case is quoted directly, which limits the effect.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "k1",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The council's case is put in its leader's own words, and the budget gap he cites is real.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "medium",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "added by Skeptic",
+        "argument": null,
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    }
+  ],
+  "overruled": [
+    {
+      "assessment": "language",
+      "finding": "'Claimed' signals doubt where 'said' would do.",
+      "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her.",
+      "basis": "article text: Opposition leader Jane Doe claimed the change would cause \"rubbish piling up in the streets\"",
+      "judge": "scripted"
+    }
+  ],
+  "measurements": {
+    "sentences": 6,
+    "with_quotes": 2,
+    "attributed": 4,
+    "unattributed_with_numbers": 0,
+    "loaded_hits": 5,
+    "speculative": 3,
+    "claims_by_type": {
+      "attributed": 2,
+      "fact": 1,
+      "prediction": 1,
+      "framing": 1
+    },
+    "checks_by_result": {
+      "REFUTED": 1,
+      "SUPPORTED": 1
+    },
+    "problems": 5,
+    "credits": 2,
+    "overturned": 1
+  },
+  "evidence": [
+    {
+      "id": "ed843d06f0b",
+      "url": "https://example.invalid/demo/doc/budget",
+      "title": "Fictiontown Council budget report 2026 (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:43:53Z",
+      "sha256": "a6b41d90ea00fb1b",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c2",
+          "label": "REFUTES",
+          "snippet": "Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25.",
+          "note": "official count fell slightly"
+        },
+        {
+          "claim": "c1",
+          "label": "SUPPORTS",
+          "snippet": "Fortnightly collections are expected to save £1.2m a year.",
+          "note": ""
+        },
+        {
+          "claim": "c4",
+          "label": "SUPPORTS",
+          "snippet": "The council faces a budget gap of £4.8m in 2026-27.",
+          "note": ""
+        },
+        {
+          "claim": "context",
+          "label": "CONTEXT",
+          "snippet": "Of 12 neighbouring councils, 9 already collect general waste fortnightly.",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "models": [
+      "demo-script (fictional)"
+    ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "rebuttal": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
+    "log": [
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "reader",
+        "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original; housing / england"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "researcher",
+        "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "auditor",
+        "msg": "7 findings kept, 0 rejected"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "skeptic",
+        "msg": "1 overturned, 7 stand"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "writer",
+        "msg": "6 sentences"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "verifier",
+        "msg": "6 sentences pass, 0 removed"
+      },
+      {
+        "t": "2026-12-19T09:43:53Z",
+        "agent": "desk",
+        "msg": "decision: uncertain"
+      }
+    ],
+    "rejected": 0,
+    "rejected_reasons": []
+  }
+}

@@ -3,7 +3,13 @@
   python3 server.py [--port 8095] [--workbench URL] [--chessbot URL] [--dreamforge DIR] [--git REPO]
                     [--system] [--programme FILE] [--record FILE] [--replay FILE]
 
-Open http://127.0.0.1:8095/ (1920x1080) in a browser or as an OBS Browser Source. Binds to 127.0.0.1 only.
+Open http://127.0.0.1:8095/ (1920x1080) in a browser or as an OBS Browser Source.
+
+Local only, by design: the server binds to a loopback address and refuses any other (reach it from another machine
+with an SSH tunnel). Every request must name a loopback Host (blocks DNS rebinding from a web page). The two
+endpoints that change something (POST /api/control, POST /api/events) also need the token from --token-file
+(created 0600 at first start) in an X-Broadcast-Token header; /control?token=... passes it to the operator page.
+There is no account system: never put this server behind a public address or a reverse proxy.
 
   GET  /                      the studio (studio/index.html)
   GET  /control               operator page: scene and focus buttons, source health
@@ -11,7 +17,7 @@ Open http://127.0.0.1:8095/ (1920x1080) in a browser or as an OBS Browser Source
   GET  /api/stream            server-sent events: {"event": ..., "state": ...} on every change
   GET  /api/health            sources and their last error
   POST /api/control           {"scene": "lab|standby|auto", "focus": "ai|chess|dreamforge|engineering|auto"}
-  POST /api/events            publish one event (experiment scripts; validated, ref required)
+  POST /api/events            publish one event (experiment scripts; sources results/programme/operator only)
   GET  /media/dreamforge/...  ops.json files of DreamForge paintings, nothing else
 
 Nothing here streams anywhere: getting the page onto Twitch is a separate, later step (README, "Output").
@@ -19,7 +25,10 @@ Nothing here streams anywhere: getting the page onto Twitch is a separate, later
 from __future__ import annotations
 
 import argparse
+import hmac
+import ipaddress
 import json
+import secrets
 import mimetypes
 import os
 import queue
@@ -38,7 +47,37 @@ from hub import Hub  # noqa: E402
 STUDIO = os.path.join(HERE, "studio")
 
 
-def make_handler(hub, sources):
+def is_loopback(host):
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def host_of(header):
+    """'127.0.0.1:8095' -> '127.0.0.1', '[::1]:8095' -> '::1', 'localhost' -> 'localhost'."""
+    h = (header or "").strip()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else ""
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+def load_token(path):
+    """Read the control token, creating it (0600) the first time."""
+    path = os.path.expanduser(path)
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_urlsafe(24) + "\n")
+    if os.stat(path).st_mode & 0o077:
+        raise SystemExit(f"{path} is readable by other users; chmod 600 it")
+    return open(path).read().strip()
+
+
+def make_handler(hub, sources, token):
     df = next((s for s in sources if s.name == "dreamforge"), None)
 
     class H(BaseHTTPRequestHandler):
@@ -86,7 +125,15 @@ def make_handler(hub, sources):
             finally:
                 hub.unsubscribe(q)
 
+        def _host_ok(self):
+            if is_loopback(host_of(self.headers.get("Host"))):
+                return True
+            self._send(403, {"error": "local only"})
+            return False
+
         def do_GET(self):
+            if not self._host_ok():
+                return
             p = urlparse(self.path).path
             if p == "/control":
                 return self._file(os.path.join(STUDIO, "control.html"))
@@ -107,7 +154,11 @@ def make_handler(hub, sources):
             return self._send(404, {"error": "not found"})
 
         def do_POST(self):
+            if not self._host_ok():
+                return
             p = urlparse(self.path).path
+            if not hmac.compare_digest(self.headers.get("X-Broadcast-Token", ""), token):
+                return self._send(401, {"error": "X-Broadcast-Token header missing or wrong"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > 256 * 1024:
@@ -116,7 +167,7 @@ def make_handler(hub, sources):
                 if p == "/api/control":
                     return self._send(200, hub.control(body.get("scene"), body.get("focus")))
                 if p == "/api/events":
-                    return self._send(200, hub.publish(body))
+                    return self._send(200, hub.publish(body, external=True))
             except (ValueError, E.EventError) as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "not found"})
@@ -154,7 +205,9 @@ def build_sources(hub, a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8095)
-    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--host", default="127.0.0.1", help="a loopback address; anything else is refused")
+    ap.add_argument("--token-file", default="~/.config/lab-broadcast/token",
+                    help="token for POST /api/control and /api/events (created 0600 if missing)")
     ap.add_argument("--title", default="BONSAI LABORATORY")
     ap.add_argument("--idle", type=float, default=120.0, help="seconds without activity before standby")
     ap.add_argument("--workbench", help="Workbench API, e.g. http://127.0.0.1:8091")
@@ -174,6 +227,9 @@ def main(argv=None):
     ap.add_argument("--replay-speed", type=float, default=1.0)
     a = ap.parse_args(argv)
 
+    if not is_loopback(a.host):
+        raise SystemExit(f"refusing to bind {a.host}: the studio has no login; bind 127.0.0.1 and use an SSH tunnel")
+    token = load_token(a.token_file)
     hub = Hub(idle_s=a.idle, record_path=a.record, title=a.title)
     sources = build_sources(hub, a)
     for s in sources:
@@ -184,10 +240,10 @@ def main(argv=None):
             hub.tick()
             time.sleep(1.0)
     threading.Thread(target=ticker, daemon=True).start()
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub, sources))
+    srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub, sources, token))
     srv.daemon_threads = True
-    print(f"AI Laboratory Live on http://{a.host}:{a.port}/  sources: {', '.join(s.name for s in sources) or 'none'}",
-          flush=True)
+    print(f"AI Laboratory Live on http://{a.host}:{a.port}/  sources: {', '.join(s.name for s in sources) or 'none'}\n"
+          f"operator page: http://{a.host}:{a.port}/control?token=<contents of {a.token_file}>", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

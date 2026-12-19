@@ -10,6 +10,11 @@ an event with a ref. Rules the hub enforces:
   * the focus panel follows the source that is actually active (unless an operator pinned one), and holds for
     `hold_s` seconds so two busy sources don't make the screen flicker
   * replayed events put the studio in REPLAY mode
+  * panels and headlines carry freshness: `source_at` (when it happened at the source), `at` (when the hub took it),
+    `live` (its source is active right now) and `age_s`; a panel whose source is not active is shown as "last seen",
+    never as current, even when a person pins it, and one older than `panel_max_age_s` is dropped
+  * provenance: a ref must name the event's own source ("chess:..." for a chess event), and events arriving from
+    outside the process (POST /api/events) may only use the EXTERNAL sources
 """
 from __future__ import annotations
 
@@ -28,12 +33,14 @@ SCENES = ("lab", "standby")
 NOT_ACTIVITY = ("system", "programme", "operator")
 TICKER_LEVELS = ("verified", "reviewed", "failed", "finding", "result", "milestone")
 FOCUS_PRIORITY = {"ai": 3, "dreamforge": 2, "chess": 1, "engineering": 0}
+EXTERNAL = ("results", "programme", "operator")      # sources an HTTP client may publish as
 
 
 class Hub:
     def __init__(self, idle_s=120.0, hold_s=20.0, metric_max_age_s=90.0, feed_len=9, ticker_len=14,
-                 record_path=None, clock=time.time, title="BONSAI LABORATORY"):
+                 record_path=None, clock=time.time, title="BONSAI LABORATORY", panel_max_age_s=6 * 3600):
         self.idle_s, self.hold_s, self.metric_max_age_s = idle_s, hold_s, metric_max_age_s
+        self.panel_max_age_s = panel_max_age_s
         self.clock = clock
         self.lock = threading.RLock()
         self.seq = 0
@@ -55,8 +62,13 @@ class Hub:
         self.rejected = 0
 
     # ---- input -------------------------------------------------------------------------------------------------
-    def publish(self, ev: dict) -> dict:
+    def publish(self, ev: dict, external: bool = False) -> dict:
+        """external=True for events from outside the process (HTTP): only EXTERNAL sources are accepted, so a
+        client cannot pose as the Workbench, ChessBot, DreamForge, git or the sensors."""
         ev = E.validate(ev)
+        if external and ev["source"] not in EXTERNAL:
+            raise E.EventError(f"source {ev['source']!r} is published only by its own adapter, not over HTTP")
+        ev["via"] = "http" if external else "adapter"
         with self.lock:
             self.seq += 1
             ev["seq"], ev["ts"] = self.seq, self.clock()
@@ -67,9 +79,9 @@ class Hub:
         self._fan({"event": ev, "state": st})
         return ev
 
-    def try_publish(self, ev):
+    def try_publish(self, ev, external=False):
         try:
-            return self.publish(ev)
+            return self.publish(ev, external)
         except E.EventError:
             with self.lock:
                 self.rejected += 1
@@ -116,17 +128,17 @@ class Hub:
                                            "max_age": float(m.get("max_age", self.metric_max_age_s)),
                                            "note": m.get("note")}
         if focus and "panel" in d:
-            self.panels[focus] = {**d["panel"], "ref": ev["ref"], "at": now}
+            self.panels[focus] = {**d["panel"], "ref": ev["ref"], "at": now, "source_at": ev["at"], "source": src}
         if focus and "headline" in d:
-            self.headlines[focus] = {**d["headline"], "source": src, "ref": ev["ref"], "at": now}
+            self.headlines[focus] = {**d["headline"], "source": src, "ref": ev["ref"], "at": now, "source_at": ev["at"]}
         if src == "programme":
             self.programme = list(d.get("items") or [])[:6]
             self.programme_ref = ev["ref"]
         if src == "operator" and ev["kind"] == "message":
-            self.headlines["operator"] = {"title": ev["text"], "ref": ev["ref"], "at": now}
+            self.headlines["operator"] = {"title": ev["text"], "ref": ev["ref"], "at": now, "source_at": ev["at"]}
         if src not in NOT_ACTIVITY and ev["kind"] != "status":
             self.last_activity[focus] = (now, ev["replay"])
-            item = {k: ev[k] for k in ("seq", "source", "kind", "text", "level", "ref", "at", "replay")}
+            item = {k: ev[k] for k in ("seq", "source", "kind", "text", "level", "ref", "at", "replay", "via")}
             if not d.get("quiet"):
                 self.feed.appendleft(item)
             if ev["level"] in TICKER_LEVELS:
@@ -137,6 +149,17 @@ class Hub:
         now = self.clock()
         for k in [k for k, m in self.metrics.items() if now - m["at"] > m["max_age"]]:
             del self.metrics[k]
+        for store in (self.panels, self.headlines):
+            for k in [k for k, p in store.items() if now - p["at"] > self.panel_max_age_s]:
+                del store[k]
+
+    def _fresh(self, focus, item, now, active):
+        """A copy of a panel or headline with its freshness: live only while its source is active."""
+        if item is None:
+            return None
+        last = self.last_activity.get(focus, (None, False))[0]
+        return {**item, "live": focus in active, "age_s": round(now - item["at"], 1),
+                "last_activity_at": last}
 
     def _active(self, now):
         return {f: t for f, (t, _) in self.last_activity.items() if f and now - t <= self.idle_s}
@@ -166,10 +189,10 @@ class Hub:
                 "focus": self.focus, "focus_pinned": self.focus_pin is not None,
                 "on_air": bool(active), "mode": "replay" if replay else "live", "active": sorted(active),
                 "last_activity_at": last, "idle_s": self.idle_s,
-                "headline": self.headlines.get(self.focus) if self.focus else None,
-                "headlines": self.headlines,
+                "headline": self._fresh(self.focus, self.headlines.get(self.focus), now, active) if self.focus else None,
+                "headlines": {k: self._fresh(k, v, now, active) for k, v in self.headlines.items()},
                 "metrics": {k: {kk: vv for kk, vv in m.items() if kk != "max_age"} for k, m in self.metrics.items()},
-                "panels": self.panels, "feed": list(self.feed), "ticker": list(self.ticker),
+                "panels": {k: self._fresh(k, v, now, active) for k, v in self.panels.items()}, "feed": list(self.feed), "ticker": list(self.ticker),
                 "programme": self.programme, "programme_ref": self.programme_ref}
 
     def state(self):

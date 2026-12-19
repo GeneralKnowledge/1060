@@ -25,13 +25,20 @@ source adapters publish after reading something that really happened. Every even
 
 What the hub enforces (`hub.py`, tested in `tests/`):
 
-- an event without a ref, or with an unknown source or kind, is refused;
+- an event without a ref, or with an unknown source or kind, is refused; the ref must name the event's own source
+  (`chess:` for a chess event);
+- events that arrive over HTTP (`POST /api/events`) may only be `results`, `programme` or `operator`: nothing from
+  outside the process can pose as the Workbench, ChessBot, DreamForge, git or the sensors, and feed items say
+  `via: http`. (Refs are checked for shape and source, not looked up: a results script is trusted to name its run);
 - every text field goes through redaction (tokens, keys, emails, IP addresses, home paths) before it is accepted;
 - a metric keeps the ref and time of its reading and is **dropped** once older than its max age, never shown stale;
 - the studio is on air only while a source is active; telemetry and programme entries never count as activity, so
   after `--idle` seconds (default 120) without activity it goes to **standby**, which says plainly that nothing is
   running;
 - the focus panel follows the source that is actually active and holds 20 s so two busy sources don't flicker;
+- panels and headlines carry `source_at` (when it happened), `live` and `age_s`: a panel whose source is not active
+  is shown dimmed as "Last seen … · not live", also when a person pins it, and panels older than 6 h are dropped;
+  a metric tile older than 10 s says how old it is;
 - a recording played back with `--replay` shows **REPLAY** (violet) instead of LIVE.
 
 Pacing is not invented activity, but it is said on screen: chess moves are spaced by `--move-gap`, and DreamForge
@@ -49,7 +56,12 @@ POST /api/events ──────┘
 ```
 
 Standard library only for the hub and server; the chess source needs `python-chess`. One process:
-`server.py` (hub + sources + HTTP on 127.0.0.1). The compositor is separate from StreamRelay on purpose:
+`server.py` (hub + sources + HTTP).
+
+**Local only.** The server binds a loopback address and refuses any other; requests must carry a loopback Host
+header (no DNS rebinding from a web page); `POST /api/control` and `POST /api/events` need the token from
+`~/.config/lab-broadcast/token` (created 0600) in `X-Broadcast-Token`. There is no login: never expose it on a
+network or behind a reverse proxy; use an SSH tunnel to watch from another machine. The compositor is separate from StreamRelay on purpose:
 StreamRelay is a resilient mobile live-streaming pipeline (playout, holding screen, Twitch/YouTube at its M5); this
 is a graphics programme. When we go to air, StreamRelay's ideas carry over (continuous playout with a holding screen
 when the input stops); its code does not need to.
@@ -76,7 +88,7 @@ GPU, VRAM, power and CPU tiles appear whenever `--system` can read them.
 
 **Switching**: automatic by default. A person can pin a scene or a focus from `/control`, with
 `POST /api/control {"scene": "lab|standby|auto", "focus": "ai|chess|dreamforge|engineering|auto"}`, or with keys
-1-4 / A / S / L in a studio opened as `/?operator`.
+1-4 / A / S / L in a studio opened as `/?operator&token=...`.
 
 ## Run it
 
@@ -90,7 +102,7 @@ uvicorn app.main:app --port 8000                        # in the ChessBot checko
 python3 server.py --chessbot http://127.0.0.1:8000 --chess-standings ~/broadcast/standings.json \
     --workbench http://127.0.0.1:8091 --dreamforge ~/dreamforge-out --git ~/1060 --system \
     --programme ~/broadcast/programme.json --record ~/broadcast/$(date +%F).jsonl
-# studio:   http://127.0.0.1:8095/          operator: http://127.0.0.1:8095/control
+# studio:   http://127.0.0.1:8095/          operator: http://127.0.0.1:8095/control?token=$(cat ~/.config/lab-broadcast/token)
 # from another machine: ssh -N -L 8095:127.0.0.1:8095 <laptop>
 ```
 
@@ -99,7 +111,8 @@ python3 server.py --chessbot http://127.0.0.1:8000 --chess-standings ~/broadcast
 Experiment scripts can publish their own results:
 
 ```bash
-curl -s localhost:8095/api/events -H 'content-type: application/json' -d '{"source": "results", "kind": "result",
+curl -s localhost:8095/api/events -H 'content-type: application/json' \
+  -H "X-Broadcast-Token: $(cat ~/.config/lab-broadcast/token)" -d '{"source": "results", "kind": "result",
   "level": "result", "text": "9B MTP: 92.6 tok/s, identical output", "ref": "results:run_table.sh@2026-12-19",
   "at": 1766130000}'
 ```
@@ -107,14 +120,18 @@ curl -s localhost:8095/api/events -H 'content-type: application/json' -d '{"sour
 Preview without OBS: `node tools/preview.js http://127.0.0.1:8095 out/ --focus chess,dreamforge,ai,standby`
 (Playwright screenshots; `--video 30` records a clip).
 
-Tests: `python3 -m unittest discover -s tests` (22 tests; `WORKBENCH_DIR=../workbench` also runs the Workbench
+Tests: `python3 -m unittest discover -s tests` (30 tests; `WORKBENCH_DIR=../workbench` also runs the Workbench
 adapter against a real journal and API, from the Workbench branch).
 
 ## Output: getting it to Twitch (not done; each step needs a go)
 
-1. **Measure first** (laptop, needs a go): run the studio in headless Chromium on the laptop while the 9B serves,
-   and compare 9B tok/s and GPU/CPU temperature with the studio off, at 720p30 and 1080p30. The page is mostly
-   CSS animation; the expected cost is the browser's compositing on the CPU, which is what has to be measured.
+1. **Measure first** (laptop, needs a go): `tools/run_measure.sh` (~15 min) starts the 9B (serve.py), then runs
+   `tools/measure_cost.py`: interleaved phases off / studio 1080p / off / studio 720p, twice, the same greedy
+   200-token request back to back in each; studio phases run the server with DreamForge playback (sample painting
+   in `samples/`), git and sensors, a headless Chromium, and scene/focus switching every 15 s. Sampled every second:
+   9B tok/s, total CPU, the browser tree's CPU and memory, the broadcast server's CPU, GPU load, VRAM, GPU power,
+   CPU and GPU temperature. Thermal guard at CPU 95 °C / GPU 88 °C. Cloud dry run against a stand-in server: the
+   headless browser took ~1.1 cores at 1080p and ~0.65 at 720p (software rendering), ~1.2 GB RAM.
 2. **Encode** (laptop, needs a go): headless Chromium → FFmpeg with `h264_nvenc` (the GTX 1060's NVENC is a
    separate block from the CUDA cores, but it shares memory bandwidth and power) to a local file first, then
    measure again.

@@ -15,7 +15,7 @@ Envelope:
   source   one of SOURCES
   kind     one of KINDS[source]
   text     one line for the feed (<= 140 chars, already redacted)
-  ref      provenance (required)
+  ref      provenance (required): "<source>:<id>", the prefix must be the event's own source
   level    feed style: info | start | progress | verified | reviewed | failed | finding | result | milestone
   data     source-specific payload for the focus panels (small)
   replay   true when the event comes from a recording
@@ -103,6 +103,8 @@ def validate(ev: dict) -> dict:
     ref = ev.get("ref")
     if not isinstance(ref, str) or not ref.strip() or ":" not in ref:
         raise EventError("every event needs a ref saying where it came from (source:id)")
+    if not ref.startswith(src + ":") or not ref[len(src) + 1:].strip():
+        raise EventError(f"a {src} event's ref must start with '{src}:' and name the item (got {ref[:40]!r})")
     level = ev.get("level", "info")
     if level not in LEVELS:
         raise EventError(f"unknown level {level!r}")

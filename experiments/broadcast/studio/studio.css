@@ -254,3 +254,12 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 .sb-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
 .sb-tiles .tile { background: none; border: none; box-shadow: none; padding: 0; backdrop-filter: none; }
 .sb-tiles .tile .v { font-size: 40px; }
+
+/* ---------- freshness: anything whose source is not active right now is labelled, never shown as current ---------- */
+.headline.stale .kicker { color: var(--ink-3); }
+.headline.stale h1, .headline.stale .hsub, .headline.stale .progress { opacity: 0.5; }
+.panel.stale > :not(.staletag) { opacity: 0.38; filter: grayscale(0.7); }
+.staletag { position: absolute; bottom: 14px; right: 40px; z-index: 2; font-family: var(--mono); font-size: 14px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--amber); border: 1px solid rgba(255,181,71,0.5); border-radius: 999px; padding: 6px 14px; background: rgba(6,10,17,0.85); }
+#stage[data-onair="no"] .onair { background: #2a3546; color: var(--ink-2); }
+#stage[data-onair="no"] .onair i { animation: none; background: var(--ink-3); }

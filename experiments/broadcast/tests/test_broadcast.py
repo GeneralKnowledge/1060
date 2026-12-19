@@ -38,6 +38,12 @@ class Events(unittest.TestCase):
             with self.assertRaises(E.EventError):
                 E.validate(ev(ref=bad))
 
+    def test_ref_must_name_its_own_source(self):
+        with self.assertRaises(E.EventError):
+            E.validate(ev(source="chess", ref="workbench:run_1#3"))
+        with self.assertRaises(E.EventError):
+            E.validate(ev(ref="chess:"))
+
     def test_unknown_source_or_kind(self):
         with self.assertRaises(E.EventError):
             E.validate(ev(source="twitch"))
@@ -143,6 +149,29 @@ class HubRules(unittest.TestCase):
         self.h.publish(ev(kind="game_over", level="result", text="Grit wins", ref="chess:g1#40"))
         self.assertEqual([t["text"] for t in self.h.state()["ticker"]], ["Grit wins"])
 
+    def test_http_cannot_pose_as_an_adapter(self):
+        with self.assertRaises(E.EventError):
+            self.h.publish(ev(), external=True)
+        e = self.h.publish(ev("results", "result", "9B 92.6 tok/s", "results:run_table@1", "result"), external=True)
+        self.assertEqual(e["via"], "http")
+        self.assertEqual(self.h.state()["feed"][0]["via"], "http")
+
+    def test_panel_freshness(self):
+        self.h.publish(ev(data={"panel": {"kind": "chess", "fen": "x"}, "headline": {"title": "Grit vs Bad"}}, at=999_990.0))
+        s = self.h.state()
+        self.assertTrue(s["panels"]["chess"]["live"])
+        self.assertEqual(s["panels"]["chess"]["source_at"], 999_990.0)
+        self.assertTrue(s["headline"]["live"])
+        self.c.t += 61                       # source went quiet
+        self.h.control(scene="lab", focus="chess")   # a person pins it anyway
+        s = self.h.state()
+        self.assertFalse(s["panels"]["chess"]["live"])
+        self.assertFalse(s["headline"]["live"])
+        self.assertGreater(s["panels"]["chess"]["age_s"], 60)
+        self.c.t += 7 * 3600
+        self.h.tick()
+        self.assertNotIn("chess", self.h.state()["panels"])
+
     def test_record_and_rejects(self):
         with tempfile.TemporaryDirectory() as d:
             h = Hub(record_path=os.path.join(d, "r.jsonl"), clock=self.c)
@@ -198,6 +227,59 @@ class Sources(unittest.TestCase):
         self.assertEqual(white_pov({"unit": "cp", "value": 30}, False), {"unit": "cp", "value": -30})
         self.assertEqual(fmt_eval({"unit": "cp", "value": -30}), "-0.30")
         self.assertEqual(fmt_eval({"unit": "mate", "value": 2}), "M2")
+
+
+class ServerSecurity(unittest.TestCase):
+    """Local-only server: loopback bind, loopback Host header, token on POST."""
+
+    @classmethod
+    def setUpClass(cls):
+        import server
+        cls.server = server
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.token = server.load_token(os.path.join(cls.tmp.name, "tok"))
+        cls.hub = Hub()
+        from http.server import ThreadingHTTPServer
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(cls.hub, [], cls.token))
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.port = cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.tmp.cleanup()
+
+    def req(self, method, path, body=None, headers=None):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers or {})
+        r = c.getresponse()
+        out = r.status, r.read()
+        c.close()
+        return out
+
+    def test_token_file_private(self):
+        self.assertEqual(os.stat(os.path.join(self.tmp.name, "tok")).st_mode & 0o777, 0o600)
+
+    def test_post_needs_token(self):
+        self.assertEqual(self.req("POST", "/api/control", {"scene": "lab"})[0], 401)
+        self.assertEqual(self.req("POST", "/api/control", {"scene": "lab"}, {"X-Broadcast-Token": "nope"})[0], 401)
+        self.assertEqual(self.req("POST", "/api/control", {"scene": "auto"}, {"X-Broadcast-Token": self.token})[0], 200)
+
+    def test_http_events_limited_to_external_sources(self):
+        h = {"X-Broadcast-Token": self.token}
+        self.assertEqual(self.req("POST", "/api/events", ev(), h)[0], 400)
+        ok = ev("results", "result", "done", "results:x@1", "result")
+        self.assertEqual(self.req("POST", "/api/events", ok, h)[0], 200)
+
+    def test_foreign_host_refused(self):
+        self.assertEqual(self.req("GET", "/api/state", headers={"Host": "evil.example:8095"})[0], 403)
+        self.assertEqual(self.req("GET", "/api/state", headers={"Host": "localhost:8095"})[0], 200)
+        self.assertEqual(self.req("GET", "/api/state", headers={"Host": "[::1]:8095"})[0], 200)
+
+    def test_refuses_public_bind(self):
+        with self.assertRaises(SystemExit):
+            self.server.main(["--host", "0.0.0.0", "--token-file", os.path.join(self.tmp.name, "tok")])
 
 
 @unittest.skipUnless(os.environ.get("WORKBENCH_DIR"), "set WORKBENCH_DIR to experiments/workbench of the Workbench branch")

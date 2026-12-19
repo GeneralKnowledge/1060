@@ -42,6 +42,7 @@ function render(st, ev) {
   const scene = st.scene, focus = st.focus || "none";
   if (lastScene && scene !== lastScene) { const w = $(".wipe"); w.classList.remove("go"); void w.offsetWidth; w.classList.add("go"); }
   stage.dataset.scene = scene; stage.dataset.focus = focus; stage.dataset.mode = st.mode;
+  stage.dataset.onair = st.on_air ? "yes" : "no";
   lastScene = scene;
   $$('[data-bind="title"]').forEach((e) => (e.textContent = st.title));
   $('[data-bind="mode"]').textContent = st.mode === "replay" ? "REPLAY" : st.on_air ? "LIVE" : "STANDBY";
@@ -58,12 +59,19 @@ function render(st, ev) {
   if (focus !== lastFocus) lastFocus = focus;
 }
 
+function ago(t) {
+  const d = Math.max(0, Date.now() / 1000 + skew - t);
+  return d < 60 ? `${Math.round(d)} s ago` : d < 3600 ? `${Math.round(d / 60)} min ago` : `${(d / 3600).toFixed(1)} h ago`;
+}
 function renderHeadline(h) {
   const box = $(".headline");
-  $('[data-bind="kicker"]', box).textContent = h?.kicker || "CURRENT EXPERIMENT";
+  const stale = h && !h.live;
+  box.classList.toggle("stale", !!stale);
+  $('[data-bind="kicker"]', box).textContent = stale ? `LAST SEEN ${ago(h.last_activity_at || h.at).toUpperCase()} · NOT LIVE`
+    : (h?.kicker || "CURRENT EXPERIMENT");
   $('[data-bind="htitle"]', box).textContent = h?.title || "Waiting for the next event";
   $('[data-bind="hsub"]', box).textContent = h?.subtitle || "";
-  $('[data-bind="href"]', box).textContent = h?.ref || "";
+  $('[data-bind="href"]', box).textContent = h ? `${h.ref} · at source ${fmtTime(h.source_at ?? h.at)}` : "";
   const p = h?.progress, pb = $(".progress", box);
   pb.hidden = !p;
   if (p) updateProgress(h);
@@ -90,7 +98,8 @@ let prevVals = {};
 function tileHTML(k, m) {
   const hot = (k.endsWith("temp") && m.value >= 85) ? " hot" : "";
   const unit = m.unit ? `<small>${esc(m.unit)}</small>` : "";
-  return `<div class="tile${hot}" data-k="${esc(k)}"><div class="v">${esc(m.value)}${unit}</div><div class="l">${esc(m.label)}</div><div class="n">${esc(m.note || NOTE[m.source] || m.source)}</div></div>`;
+  const age = Date.now() / 1000 + skew - m.at;
+  return `<div class="tile${hot}" data-k="${esc(k)}"><div class="v">${esc(m.value)}${unit}</div><div class="l">${esc(m.label)}</div><div class="n">${esc(m.note || NOTE[m.source] || m.source)}${age > 10 ? ` · ${ago(m.at)}` : ""}</div></div>`;
 }
 function renderTiles(st) {
   const keys = [...(ORDER[st.focus || "none"] || []), ...SYS].filter((k) => st.metrics[k]).slice(0, 6);
@@ -142,6 +151,16 @@ animTicker();
 function renderPanels(st, ev) {
   const P = st.panels;
   panelAI(P.ai); panelChess(P.chess); panelDF(P.dreamforge); panelEng(P.engineering);
+  for (const f of ["ai", "chess", "dreamforge", "engineering"]) {
+    const el = $(`.panel[data-panel="${f}"]`), p = P[f];
+    const stale = !!p && !p.live;
+    el.classList.toggle("stale", stale);
+    let tag = $(".staletag", el);
+    if (stale) {
+      if (!tag) { tag = document.createElement("div"); tag.className = "staletag"; el.prepend(tag); }
+      tag.textContent = `Last seen ${fmtTime(p.last_activity_at || p.at)} (${ago(p.last_activity_at || p.at)}) · not live`;
+    } else if (tag) tag.remove();
+  }
 }
 const waiting = (t) => `<div class="waiting">${esc(t)}</div>`;
 
@@ -284,13 +303,14 @@ function renderStandby(st) {
   $(".sb-tiles").innerHTML = keys.map((k) => tileHTML(k, st.metrics[k])).join("") || `<div class="none" style="color:var(--ink-3)">No sensor readings.</div>`;
 }
 
-// ---------- operator keys (only in the operator's own browser, not in OBS): 1-4 focus, A auto, S standby, L lab ----------
+// ---------- operator keys (only in the operator's own browser, as /?operator&token=...): 1-4 focus, A auto, S standby, L lab ----------
 if (params.has("operator")) {
   addEventListener("keydown", (e) => {
     const map = { "1": { focus: "ai" }, "2": { focus: "chess" }, "3": { focus: "dreamforge" }, "4": { focus: "engineering" },
       a: { focus: "auto", scene: "auto" }, s: { scene: "standby" }, l: { scene: "lab" } };
     const body = map[e.key.toLowerCase()];
-    if (body) fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (body) fetch("/api/control", { method: "POST", body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Broadcast-Token": params.get("token") || "" } });
   });
 }
 

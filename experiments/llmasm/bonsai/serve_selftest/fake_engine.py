@@ -109,6 +109,23 @@ if NA:   # throughput mode (multi_agent.h protocol): lockstep passes over the ag
 w(f"READY {V} {CTX} {T} 1")
 rng = random.Random(5)
 seqtoks = []; target = PLAIN; json_mode = False
+# image input (bonsai_serve IMG / BONSAI_IMG_ROWS): rows of FAKE_D floats; the "model" answers with the grids it was shown
+IMG_BASE = 0x40000000; IMG_ROWS = int(os.environ.get("BONSAI_IMG_ROWS") or 0); FD = int(os.environ.get("FAKE_D") or 8)
+img = {}   # row -> (first row, nx, ny, first value of the row)
+def vis_check(seq):   # bonsai_serve vis_update's rules; returns (error, [(nx, ny, value)])
+    shown, s = [], 0
+    while s < len(seq):
+        t = seq[s]
+        if t < IMG_BASE: s += 1; continue
+        if not IMG_ROWS: return "image rows need BONSAI_IMG_ROWS", None
+        r = t - IMG_BASE
+        if r >= IMG_ROWS or r not in img: return "image row not uploaded", None
+        f, nx, ny, v = img[r]
+        if f != r: return "image run does not start at its first row", None
+        if s + nx * ny > len(seq): return "image run cut short", None
+        if seq[s:s + nx * ny] != list(range(t, t + nx * ny)): return "image run out of order", None
+        shown.append((nx, ny, v)); s += nx * ny
+    return None, shown
 def rd():
     l0 = None
     l = sys.stdin.readline()
@@ -119,10 +136,23 @@ while True:
     if l.startswith("SEQ"):
         parts = l.split(" ")
         seqtoks = [int(x) for x in parts[3].split(",")]
-        text = tok.decode(seqtoks)
+        err, shown = vis_check(seqtoks)
+        if err: w("ERR " + err); continue
+        text = tok.decode([t for t in seqtoks if t < IMG_BASE])
         json_mode = "json" in text.lower()
         target = JSON if json_mode else THINK if "think test" in text else LONG if "long test" in text else PLAIN
+        if shown: target = tok.encode("Shown: " + ", ".join("%dx%d v%g" % x for x in shown) + ".") + [END]
         w("OK 0 none")
+    elif l.startswith("IMG "):
+        import struct
+        f = l.split(" "); row, n, nx, ny, path = int(f[1]), int(f[2]), int(f[3]), int(f[4]), f[5]
+        if not IMG_ROWS: w("ERR image input is off (BONSAI_IMG_ROWS)"); continue
+        if n != nx * ny or row + n > IMG_ROWS: w("ERR usage"); continue
+        data = open(path, "rb").read()
+        if len(data) != n * FD * 4: w("ERR %s: %d bytes, expected %d rows of %d floats" % (path, len(data), n, FD)); continue
+        reused = any(r in img for r in range(row, row + n))
+        for k in range(n): img[row + k] = (row, nx, ny, struct.unpack_from("<f", data, 0)[0])
+        w("OK img %d %d%s" % (row, n, " reset" if reused else ""))
     elif l.startswith("GEN"):
         _, mode, maxn, stops = l.split(" ")
         maxn = int(maxn); stops = [] if stops == "-" else [int(x) for x in stops.split(",")]

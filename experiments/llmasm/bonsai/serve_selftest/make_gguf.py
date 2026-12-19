@@ -13,7 +13,7 @@ for a, b in [("t","h"),("th","e"),(G,"the"),("i","n"),(G,"in"),("e","r"),(G,"w")
     add(a, b)
 toks[toks.index("wor") if "wor" in toks else 0]
 types = [1] * len(toks)
-for sp in ["<|im_start|>", "<|im_end|>", "<|endoftext|>", "<think>", "</think>"]:
+for sp in ["<|im_start|>", "<|im_end|>", "<|endoftext|>", "<think>", "</think>", "<|vision_start|>", "<|vision_end|>", "<|image_pad|>"]:
     toks.append(sp); types.append(3 if sp.startswith("<|") else 4)
 tmpl = """{%- for m in messages %}<|im_start|>{{ m.role }}
 {{ m.content }}<|im_end|>

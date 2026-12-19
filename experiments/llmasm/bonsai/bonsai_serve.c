@@ -248,6 +248,16 @@ static const char *sv_intern(const char *k) {   // names outlive the callers' st
 }
 static void sv_rec(const char *k) { if (sv_n >= 0 && sv_n < SV_REC_MAX) { sv_lb[sv_n] = PB.n; sv_nm[sv_n++] = sv_intern(k); } }
 static void LA(const char *k, u32 gx, u32 gy, u32 bx, u32 sh, params_t *p) { sv_rec(k); nvp_launch(&PB, &QP, &M, mod_get(&M, k), gx, gy, bx, sh, p->b, p->n); }
+// image input (opt-in, thread "Add image input to Bonsai-9B", vision_kernels.cuh). BONSAI_IMG_ROWS=N > 0 reserves an
+// image pool of N rows of D floats (the mmproj's output, written by the IMG command) and builds the segments with
+// k_embed_img_cols after the trunk's embedding and the M-RoPE rope kernels; 0 (default) = the text engine, unchanged.
+// In SEQ, token ids >= IMG_BASE are pool rows (IMG_BASE + row); the device prompt holds BONSAI_IMG_PAD there instead
+// (what the MTP layer embeds), and vis (layout in vision_kernels.cuh) holds each slot's M-RoPE position and image row.
+#define IMG_BASE 0x40000000u
+#define VIS_HDR 4
+static u32 IMG_ROWS, IMG_PAD, VIS_MAXS; static u64 vis_va, img_pool; static u32 *vis_h;
+static u32 *img_first, *img_nx, *img_ny; static unsigned char *img_set;   // per pool row: its image's first row and grid
+static u32 dtok(u32 t) { return t >= IMG_BASE ? IMG_PAD : t; }
 static void prepc(u64 src, u32 stride, u64 w, u32 n, u32 swiglu, u32 Tc) {
     u32 u = HB ? HB : 32, c = 0;
     for (u32 x = u; x <= 4096 && x <= n; x += u) if (n % x == 0) c = x;
@@ -403,7 +413,8 @@ static void attention(u32 li, u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
     }
     params_t p = {0}; P_u64(&p, st_va); P_u64(&p, bigT); P_u32(&p, QR); P_u64(&p, qkn_q); P_u64(&p, qkn_k); P_u64(&p, qT);
     P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, H); P_u32(&p, KV); P_u32(&p, NROT); P_f32(&p, eps); P_f32(&p, theta);
-    LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
+    if (IMG_ROWS) { P_u64(&p, vis_va); LA(KV16 ? "k_qk_rope_cols_hv" : "k_qk_rope_cols_v", H + KV, Tc, 256, 0, &p); }
+    else LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &p);
     p = (params_t){0}; P_u64(&p, st_va); P_u64(&p, qT); P_u64(&p, kcl); P_u64(&p, vcl); P_u64(&p, pml); P_u64(&p, pacc);
     P_u32(&p, H); P_u32(&p, KV); P_u32(&p, Tc); P_u32(&p, NS); 
     if (SV_ATT == 2) LA(KV16 ? "k_attn_fl16_h" : "k_attn_fl16", KV, NS, 256, 0, &p);   // Tc * H / KV <= 16 (checked at start-up)
@@ -415,6 +426,8 @@ static void attention(u32 li, u64 kcl, u64 vcl, u64 qkn_q, u64 qkn_k, u32 Tc) {
 // int8 prep in xqT/xfT (the head's input)
 static void emit_trunk(u32 Tc) {
     embed(st_va + offsetof(struct State, vtok), xT, Tc);
+    if (IMG_ROWS) { params_t p = {0}; P_u64(&p, st_va); P_u64(&p, vis_va); P_u32(&p, VIS_MAXS); P_u64(&p, img_pool); P_u64(&p, xT); P_u32(&p, D);
+                    LA("k_embed_img_cols", 1, Tc, 256, 0, &p); }
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < L; l++) {
         layer_t *y = &Ly[l];
@@ -477,7 +490,8 @@ static void emit_mtp(int sg, u32 Tc, int kv_only) {
     if (kv_only) {
         params_t q = {0}; P_u64(&q, st_va); P_u64(&q, bigT); P_u32(&q, QR); P_u64(&q, MT.qn); P_u64(&q, MT.kn); P_u64(&q, qT);
         P_u64(&q, mkc); P_u64(&q, mvc); P_u32(&q, H); P_u32(&q, KV); P_u32(&q, NROT); P_f32(&q, eps); P_f32(&q, theta);
-        LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &q);
+        if (IMG_ROWS) { P_u64(&q, vis_va); LA(KV16 ? "k_qk_rope_cols_hv" : "k_qk_rope_cols_v", H + KV, Tc, 256, 0, &q); }
+        else LA(KV16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", H + KV, Tc, 256, 0, &q);
         return;
     }
     attention(L - NREC, mkc, mvc, MT.qn, MT.kn, Tc);
@@ -748,12 +762,16 @@ static struct State *hst;
 static void write_state(u32 np, u32 pos, u32 from) {   // header + prompt[from..np)
     u64 pva = hst->prompt_va, ova = hst->out_va;
     memset(hst, 0, sizeof *hst); hst->prompt_va = pva; hst->out_va = ova;
-    hst->n_prompt = np; hst->pos = pos; hst->ring = ring; hst->token = seq[pos]; hst->pend = PEND;
-    for (u32 c = 0; c < 4; c++) hv[c] = hst->vtok[c] = pos + c < np ? seq[pos + c] : 0;
+    hst->n_prompt = np; hst->pos = pos; hst->ring = ring; hst->token = dtok(seq[pos]); hst->pend = PEND;
+    for (u32 c = 0; c < 4; c++) hv[c] = hst->vtok[c] = pos + c < np ? dtok(seq[pos + c]) : 0;
     PB.n = 0;
     copy_to_gpu(st_va, hst, (sizeof *hst + 15) & ~15ull);
     u32 a = from & ~3u, b = (np + 3) & ~3u;   // seq has max_ctx + 16 entries, so the rounded slice stays inside
-    if (b > a) copy_to_gpu(hst->prompt_va + 4ull * a, seq + a, 4ull * (b - a));
+    if (b > a && IMG_ROWS) {   // image rows -> BONSAI_IMG_PAD in the device prompt (vis carries the rows)
+        static u32 *dseq; if (!dseq) dseq = malloc(4ull * (MAXCTX + 16));
+        for (u32 i = a; i < b; i++) dseq[i] = dtok(seq[i]);
+        copy_to_gpu(hst->prompt_va + 4ull * a, dseq + a, 4ull * (b - a));
+    } else if (b > a) copy_to_gpu(hst->prompt_va + 4ull * a, seq + a, 4ull * (b - a));
 }
 
 // PROF: time every launch of the profiled segments with GPU timestamps (3 runs each, medians per kernel name).
@@ -1062,6 +1080,62 @@ static void cmd_gen(char *args) {
 }
 
 // SEQ n ckpos tokens: set the known tokens; reuse the longest cached prefix (live cache or a checkpoint)
+// image input: vis for seq[0, n) and the generation slots after it; ERR text (or NULL). An image run must be whole:
+// rows first .. first + nx * ny - 1 of one IMG upload, in order. M-RoPE positions as llama.cpp's mtmd (qwen3vl): an
+// image at position p0 gives token k (time p0, row p0 + k / nx, column p0 + k % nx), and the next position is
+// p0 + max(nx, ny); a text token takes the next position in all three.
+static const char *vis_update(u32 n) {
+    u32 *mr = vis_h + VIS_HDR, *ir = vis_h + VIS_HDR + 3 * VIS_MAXS;
+    int any = 0;
+    for (u32 i = 0; i < n; i++) if (seq[i] >= IMG_BASE) { any = 1; break; }
+    if (any && !IMG_ROWS) return "image rows need BONSAI_IMG_ROWS";
+    if (!IMG_ROWS) return NULL;
+    PB.n = 0;
+    if (!any) { vis_h[0] = 0; copy_to_gpu(vis_va, vis_h, 16); return NULL; }
+    u32 p = 0, s = 0;
+    while (s < n) {
+        u32 t = seq[s];
+        if (t < IMG_BASE) { mr[3 * s] = mr[3 * s + 1] = mr[3 * s + 2] = p++; ir[s] = 0; s++; continue; }
+        u32 r = t - IMG_BASE;
+        if (r >= IMG_ROWS || !img_set[r]) return "image row not uploaded";
+        if (img_first[r] != r) return "image run does not start at its first row";
+        u32 nx = img_nx[r], ny = img_ny[r], ni = nx * ny;
+        if (s + ni > n) return "image run cut short";
+        for (u32 k = 0; k < ni; k++) {
+            if (seq[s + k] != IMG_BASE + r + k) return "image run out of order";
+            mr[3 * (s + k)] = p; mr[3 * (s + k) + 1] = p + k / nx; mr[3 * (s + k) + 2] = p + k % nx; ir[s + k] = r + k + 1;
+        }
+        p += nx > ny ? nx : ny; s += ni;
+    }
+    for (; s < VIS_MAXS; s++) { mr[3 * s] = mr[3 * s + 1] = mr[3 * s + 2] = p++; ir[s] = 0; }
+    vis_h[0] = 1;
+    copy_to_gpu(vis_va, vis_h, (4ull * (VIS_HDR + 4 * VIS_MAXS) + 15) & ~15ull);
+    return NULL;
+}
+// IMG row n nx ny path: n = nx * ny rows of D float32 (row-major, the mmproj's output) from a file into the image pool
+// at row; any cache that may hold earlier contents of those rows is dropped
+static void cmd_img(char *args) {
+    u32 row, n, nx, ny; char path[4096];
+    if (!IMG_ROWS) { printf("ERR image input is off (BONSAI_IMG_ROWS)\n"); fflush(stdout); return; }
+    if (sscanf(args, "%u %u %u %u %4095s", &row, &n, &nx, &ny, path) != 5 || !n || n != nx * ny || row >= IMG_ROWS || n > IMG_ROWS - row) {
+        printf("ERR usage: IMG row n nx ny path (n = nx * ny, rows < %u)\n", IMG_ROWS); fflush(stdout); return; }
+    FILE *f = fopen(path, "rb");
+    if (!f) { printf("ERR cannot open %s\n", path); fflush(stdout); return; }
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    if (sz != (long)n * D * 4) { fclose(f); printf("ERR %s: %ld bytes, expected %u rows of %u floats\n", path, sz, n, D); fflush(stdout); return; }
+    int reused = 0; for (u32 i = row; i < row + n; i++) reused |= img_set[i];
+    if (reused) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; }
+    static float *buf; if (!buf) buf = malloc((u64)D * 4 * 64);
+    PB.n = 0;
+    for (u32 i = 0; i < n; i += 64) {
+        u32 k = n - i < 64 ? n - i : 64;
+        if (fread(buf, (u64)D * 4, k, f) != k) { fclose(f); for (u32 j = row; j < row + n; j++) img_set[j] = 0; printf("ERR short read %s\n", path); fflush(stdout); return; }
+        copy_to_gpu(img_pool + (u64)(row + i) * D * 4, buf, (u64)k * D * 4);
+    }
+    fclose(f);
+    for (u32 i = row; i < row + n; i++) { img_set[i] = 1; img_first[i] = row; img_nx[i] = nx; img_ny[i] = ny; }
+    printf("OK img %u %u%s\n", row, n, reused ? " reset" : ""); fflush(stdout);
+}
 static void cmd_seq(char *args) {
     char *s = args; u32 n = strtoul(s, &s, 10);
     if (n < 1 || n + T + 2 > MAXCTX) { printf("ERR context: %u tokens, max %u\n", n, MAXCTX - T - 2); fflush(stdout); return; }
@@ -1090,6 +1164,8 @@ static void cmd_seq(char *args) {
     }
     memcpy(seq + reuse, nt + reuse, 4ull * (n - reuse));
     live_n = reuse; np_req = n;
+    const char *ve = vis_update(n);
+    if (ve) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("ERR %s\n", ve); fflush(stdout); return; }
     write_state(n, reuse, reuse);
     // checkpoints for this request: the positions the front end asked for and n - 1 (a repeat of the
     // same prompt then reprocesses one token)
@@ -1290,6 +1366,7 @@ int main(int argc, char **argv) {
         if (SV_SCALE && SV_SCALE != 64) DIE("BONSAI_SV_SCALE=%d: 32 or (LOSSY) 64", SV_SCALE);
         if (SV_SCALE == 64) printf("[agents] LOSSY mat-vec pass activation scale per 64 (BONSAI_SV_SCALE=64)\n");
         if (!MAXCTX) DIE("BONSAI_AGENTS: needs a given context (not auto)");
+        if (getenv("BONSAI_IMG_ROWS") && atoi(getenv("BONSAI_IMG_ROWS")) > 0) DIE("BONSAI_IMG_ROWS: image input is not in agent mode");
         { const char *kb = getenv("BONSAI_KV"); if (kb && (atoi(kb) == 8 || atoi(kb) == 4 || atoi(kb) == 3)) DIE("BONSAI_KV=%s: not in agent mode", kb); }
         return ma_main();   // multi_agent.h: own buffers and protocol, no MTP (per-agent MTP measured 2026-12-07: 1-4% slower, removed)
     }
@@ -1431,6 +1508,18 @@ int main(int argc, char **argv) {
     hst = calloc(1, sizeof(struct State) + 16);
     st_va = nvp_vram((sizeof(struct State) + 0xfff) & ~0xfffull);
     PC.st_va = st_va;
+    IMG_ROWS = getenv("BONSAI_IMG_ROWS") ? (u32)atoi(getenv("BONSAI_IMG_ROWS")) : 0;
+    if (IMG_ROWS) {   // image pool before the context, so "auto" sizes the KV cache to what is left
+        if (KQB || PM || IP || LV) DIE("BONSAI_IMG_ROWS: image input needs the default fp16/fp32 K/V cache, the ring state and no LV mode");
+        if (IMG_ROWS > (1u << 20)) DIE("BONSAI_IMG_ROWS=%u: at most %u", IMG_ROWS, 1u << 20);
+        IMG_PAD = getenv("BONSAI_IMG_PAD") ? (u32)atoi(getenv("BONSAI_IMG_PAD")) : 0;
+        if (IMG_PAD >= V) DIE("BONSAI_IMG_PAD=%u: not a token id", IMG_PAD);
+        nvp_vram_tag("image pool");
+        img_pool = Z((u64)IMG_ROWS * D * 4);
+        img_first = calloc(IMG_ROWS, 4); img_nx = calloc(IMG_ROWS, 4); img_ny = calloc(IMG_ROWS, 4); img_set = calloc(IMG_ROWS, 1);
+        nvp_vram_tag("other");
+        printf("[serve] image input on: pool of %u rows (%.1f MB), pad token %u\n", IMG_ROWS, (double)IMG_ROWS * D * 4 / 1e6, IMG_PAD);
+    }
     // ---- context: KV cache + attention partials last, so "auto" can size them to the VRAM that is left ----
     // per attention layer i (MTP last): cache bytes per position of K (= V) and of the K / V scales (kv8.h; 0 when not quantized)
     u32 nkv = L - NREC + (MTP ? 1 : 0);
@@ -1490,6 +1579,12 @@ int main(int argc, char **argv) {
     }
     kvl = 0; for (u32 i = 0; i < nkv; i++) kvl += (u64)MAXCTX * (kbl[i] + vbl[i] + sbk[i] + sbv[i]);   // all K/V bytes (incl. MTP, scales)
     PC.max_ctx = MAXCTX; PC.pml = pml; PC.pacc = pacc; PC.att_ns = NS;
+    if (IMG_ROWS) {   // M-RoPE positions + image row per slot (vision_kernels.cuh)
+        VIS_MAXS = MAXCTX + 16;
+        u64 vbytes = (4ull * (VIS_HDR + 4 * VIS_MAXS) + 15) & ~15ull;
+        vis_va = Z(vbytes); vis_h = calloc(1, vbytes);
+        PC.vis = vis_va; PC.img_pool = img_pool; PC.vis_maxs = VIS_MAXS;
+    }
     printf("[serve] buffers %.2f GB (KV fp%d %.2f GB for %u positions, %d checkpoints of %.1f MB, recurrent state %s %.1f MB); total on the GPU %.2f GB\n",
            vb / 1e9, KQB ? KQB : KV16 ? 16 : 32, kvl / 1e9, MAXCTX, NCK, ck_bytes / 1e6,
            IP ? "1 slot in place" : "5-slot ring", NREC * (NCS * 3.0 * CC * 4 + NSS * (double)NVH * 128 * 128 * 4) / 1e6, (vb + BYTES) / 1e9);
@@ -1513,6 +1608,7 @@ int main(int argc, char **argv) {
         else if (!strncmp(ln, "STOP", 4)) continue;   // late STOP after a finished generation
         else if (!strncmp(ln, "RESET", 5)) { live_n = 0; for (int i = 0; i < NCK; i++) CK[i].used = 0; printf("OK 0 reset\n"); fflush(stdout); }
         else if (!strncmp(ln, "QUIT", 4)) break;
+        else if (!strncmp(ln, "IMG ", 4)) cmd_img(ln + 4);
         else if (!strncmp(ln, "PROF", 4)) cmd_prof();
         else if (!strncmp(ln, "HASH", 4)) cmd_hash();
         else if (!strncmp(ln, "LVB", 3)) cmd_lvb(ln + 3);

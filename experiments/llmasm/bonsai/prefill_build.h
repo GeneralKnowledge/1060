@@ -51,6 +51,8 @@ typedef struct {
                                                        // prefill + decode passes: each column's result does not depend on T)
     int narrow;                                        // Track A verify test (BONSAI_LV_NARROW, TEST cubin q2width_test.cubin only): with g16, Q2_0
                                                        // T <= 8 uses the 4 / 6 / 8-column tiles of the same arithmetic (k_q2g{4,6,8}w4s[c]), bit-identical
+    u64 vis, img_pool; u32 vis_maxs;                   // != 0: image input (bonsai_serve BONSAI_IMG_ROWS, vision_kernels.cuh): image rows replace
+                                                       // the embedding of their slots, M-RoPE rope (k_qk_rope_cols_[h]v)
 } pf_ctx_t;
 
 static u64 pf_sign(const pf_ctx_t *c, u32 w) { for (int i = 0; i < 3; i++) if (c->signw[i] == w) return c->sign[i]; return 0; }
@@ -153,6 +155,10 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
     p = (params_t){0}; P_u64(&p, c->tok); P_u64(&p, c->E.qs); P_u64(&p, c->E.d); P_u64(&p, c->emb_inverse ? pf_sign(c, c->D) : 0);
     P_u64(&p, c->xT); P_u32(&p, c->D); P_u32(&p, c->emb_inverse ? c->HB : 0); n += pf_launch("k_embed_cols", 1, T, 1024, 0, &p);
     }
+    if (c->vis) {   // image rows (slots st->pos + c)
+        p = (params_t){0}; P_u64(&p, c->st_va); P_u64(&p, c->vis); P_u32(&p, c->vis_maxs); P_u64(&p, c->img_pool); P_u64(&p, c->xT); P_u32(&p, c->D);
+        n += pf_launch("k_embed_img_cols", 1, T, 256, 0, &p);
+    }
     u32 ri = 0, ai = 0;
     for (u32 l = 0; l < c->L; l++) {
         const layer_t *y = &c->Ly[l];
@@ -191,8 +197,10 @@ static int pf_emit_pass(const pf_ctx_t *c, u32 T) {
             P_u64(&p, kcl); P_u64(&p, vcl); P_u32(&p, c->H); P_u32(&p, c->KV); P_u32(&p, c->NROT); P_f32(&p, c->eps); P_f32(&p, c->theta);
             if (c->kv16 && !c->att_ns) DIE("prefill: fp16 KV needs the split attention");
             if (c->kv_bt && (!c->kv16 || c->att_ver < 2)) DIE("prefill: paged K/V needs fp16 K/V and the tiled attention");
+            if (c->kv_bt && c->vis) DIE("prefill: image input with paged K/V");
             if (c->kv_bt) { P_u64(&p, c->kv_bt); P_u64(&p, c->kv_blk); }
-            n += pf_launch(c->kv_bt ? "k_qk_rope_cols_hp" : c->kv16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", c->H + c->KV, T, 256, 0, &p);
+            if (c->vis) { P_u64(&p, c->vis); n += pf_launch(c->kv16 ? "k_qk_rope_cols_hv" : "k_qk_rope_cols_v", c->H + c->KV, T, 256, 0, &p); }
+            else n += pf_launch(c->kv_bt ? "k_qk_rope_cols_hp" : c->kv16 ? "k_qk_rope_cols_h" : "k_qk_rope_cols", c->H + c->KV, T, 256, 0, &p);
             if (c->att_ns) {   // column groups of 16 / (H / KV) columns in grid y (k_attn_split)
                 u32 G = c->H / c->KV, cpg = 16 / G, ng = (T + cpg - 1) / cpg;
                 if (!cpg) DIE("prefill split attention: %u query heads per KV head", G);

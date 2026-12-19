@@ -161,3 +161,119 @@ class TestOthers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def blank_pdf(path, pages=1):
+    """A PDF whose pages have no text layer (what a scan looks like to pdftotext)."""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [" + " ".join(f"{3 + i} 0 R" for i in range(pages)) + f"] /Count {pages} >>"]
+    objs += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"] * pages
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs):
+        offs.append(len(out))
+        out += f"{i + 1} 0 obj\n{o}\nendobj\n".encode()
+    x = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{o:010d} 00000 n \n" for o in offs).encode()
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode()
+    Path(path).write_bytes(out)
+
+
+class TestLimits(unittest.TestCase):
+    """Review of PR 55 (D): sizes and archive expansion are checked before anything is read or decompressed."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+
+    def test_oversized_file_is_refused_unread(self):
+        f = self.d / "big.txt"
+        f.write_bytes(b"x" * 5000)
+        old = A.MAX_FILE_BYTES
+        A.MAX_FILE_BYTES = 1000
+        try:
+            from unittest import mock
+            with mock.patch("builtins.open", side_effect=AssertionError("opened before the size check")):
+                with self.assertRaises(A.Unsupported) as e:
+                    ingest.load(f)
+        finally:
+            A.MAX_FILE_BYTES = old
+        self.assertIn("over the 1000-byte limit", str(e.exception))
+
+    def test_zip_bomb_member_is_refused_before_decompressing(self):
+        f = self.d / "bomb.docx"
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml", "<Types/>")
+            z.writestr("word/document.xml", b"<" + b"a" * (8 * 1024 * 1024) + b">")   # 8 MiB of one byte: ~1000x
+        self.assertLess(f.stat().st_size, 100_000)
+        with self.assertRaises(A.Unsupported) as e:
+            ingest.load(f)
+        self.assertIn("compression bomb", str(e.exception))
+
+    def test_too_many_members_and_too_much_in_total(self):
+        f = self.d / "many.epub"
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("mimetype", "application/epub+zip")
+            for i in range(A.ZIP_MAX_MEMBERS + 1):
+                z.writestr(f"x/{i}.html", "")
+        with self.assertRaises(A.Unsupported) as e:
+            ingest.load(f)
+        self.assertIn("members", str(e.exception))
+        old = A.ZIP_MAX_TOTAL_BYTES
+        A.ZIP_MAX_TOTAL_BYTES = 10
+        try:
+            make_docx(self.d / "ok.docx")
+            with self.assertRaises(A.Unsupported) as e:
+                ingest.load(self.d / "ok.docx")
+            self.assertIn("in all", str(e.exception))
+        finally:
+            A.ZIP_MAX_TOTAL_BYTES = old
+
+    def test_converter_is_stopped_at_its_timeout_with_its_children(self):
+        import time
+        t = time.time()
+        with self.assertRaises(A.Unsupported) as e:
+            A._run(["sh", "-c", "sleep 30 & sleep 30"], timeout=1)
+        self.assertLess(time.time() - t, 10)
+        self.assertIn("longer than 1 s", str(e.exception))
+
+    def test_converter_memory_limit(self):
+        old = A.TOOL_MEM_BYTES
+        A.TOOL_MEM_BYTES = 200 * 1024 * 1024
+        try:
+            with self.assertRaises(A.Unsupported):
+                A._run([sys.executable, "-c", "x = bytearray(400 * 1024 * 1024)"], timeout=30)
+        finally:
+            A.TOOL_MEM_BYTES = old
+
+
+@unittest.skipUnless(__import__("shutil").which("pdftotext"), "needs pdftotext")
+class TestScannedPdf(unittest.TestCase):
+    """Review of PR 55 (E): a one-page scan takes the OCR route (or reports that OCR is missing)."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        blank_pdf(self.d / "scan.pdf", pages=1)
+
+    def test_one_page_scan_without_ocr_is_reported(self):
+        from unittest import mock
+        real = A.shutil.which
+        with mock.patch.object(A.shutil, "which", side_effect=lambda n: None if n == "ocrmypdf" else real(n)):
+            doc = ingest.load(self.d / "scan.pdf")
+        self.assertTrue(any(x["what"] == "scanned pages" and "1 of 1" in x["detail"] for x in doc["losses"]),
+                        doc["losses"])
+
+    def test_one_page_scan_goes_to_ocr(self):
+        import os
+        import stat
+        bin_ = self.d / "bin"
+        bin_.mkdir()
+        fake = bin_ / "ocrmypdf"   # stands in for ocrmypdf: copies the input (enough to prove the route is taken)
+        fake.write_text('#!/bin/sh\nfor a; do :; done\ncp "$3" "$4"\n')
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = f"{bin_}:{old}"
+        try:
+            doc = ingest.load(self.d / "scan.pdf")
+        finally:
+            os.environ["PATH"] = old
+        self.assertEqual(doc["path_taken"], "ocr")

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import warnings
@@ -47,8 +48,8 @@ class FakeClient:
         self.claims = claims if claims is not None else [
             {"text": "The engine decodes the 9B at 57.1 tok/s", "kind": "fact", "chunk": "D1:1", "quote": QUOTE_A,
              "calc": "", "value": ""},
-            {"text": "It is 1.94x llama.cpp", "kind": "estimate", "chunk": "", "quote": "", "calc": "57.1/29.5",
-             "value": "1.94"}]
+            {"text": "It is 1.94x llama.cpp", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B,
+             "calc": "57.1/29.5", "value": "1.94"}]
         self.plan, self.review, self.finish, self.fail_on = plan, review, finish, fail_on
         self.calls, self.lock = [], threading.Lock()
 
@@ -132,6 +133,41 @@ class TestCorpus(unittest.TestCase):
         names = {x["name"] for x in p.corpus.docs()}
         self.assertTrue({"a/RESULTS.md", "b/RESULTS.md"} <= names, names)
 
+    def test_changed_document_is_a_new_version_and_old_citations_keep_their_text(self):
+        rw, p, d = make_rw()
+        f = d / "engine.md"
+        old_text = p.corpus.chunk("D1:1")["text"]
+        f.write_text(DOC_A.replace("57.1", "61.4"))
+        r = p.corpus.add_file(f)
+        self.assertEqual(r["status"], "ingested")
+        self.assertNotEqual(r["doc_id"], "D1")
+        self.assertEqual((r["version"], r["supersedes"]), (2, "D1"))
+        self.assertEqual(p.corpus.chunk("D1:1")["text"], old_text)          # the cited text is unchanged
+        ok, why = p.corpus.check_quote("D1:1", QUOTE_A)
+        self.assertTrue(ok)
+        self.assertIn("superseded by " + r["doc_id"], why)
+        self.assertTrue(p.corpus.check_quote(f"{r['doc_id']}:1", "decodes Bonsai-2-9B at 61.4 tok/s")[0])
+        self.assertEqual({h["chunk_id"].split(":")[0] for h in p.corpus.search("Bonsai 9B tok/s", k=5)} & {"D1"}, set())
+        files = sorted(x.name for x in (p.corpus.root / "docs").iterdir() if x.name.endswith("engine.md"))
+        self.assertEqual(len(files), 2)                                       # both originals kept
+        cur = [x for x in p.corpus.docs() if x["name"] == "engine.md"]
+        self.assertEqual(sorted((x["doc_id"], x["status"]) for x in cur),
+                         sorted([("D1", "superseded"), (r["doc_id"], "ingested")]))
+
+    def test_oversized_file_is_refused_before_reading(self):
+        import corpus as CM
+        rw, p, d = make_rw()
+        f = d / "big.md"
+        f.write_text("x" * 2000)
+        old = CM.MAX_FILE_BYTES
+        CM.MAX_FILE_BYTES = 1000
+        try:
+            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read before the size check")):
+                r = p.corpus.add_file(f)
+        finally:
+            CM.MAX_FILE_BYTES = old
+        self.assertEqual(r["status"], "too_large")
+
     def test_pdf_without_pdftotext_is_recorded_not_dropped(self):
         rw, p, d = make_rw()
         f = d / "x.pdf"
@@ -167,6 +203,14 @@ class TestBook(unittest.TestCase):
         self.assertEqual(c.search("Brutus praetor", k=1, scope="narrative"), [])
         self.assertTrue((self.p.corpus.root / "docs" / f"{self.doc}.canon.json").exists())
 
+    def test_a_quote_cannot_run_into_a_hidden_chapter(self):
+        c = self.p.corpus
+        q = "a map of Rome] Chapter 2: Lupercalia Antony liked the Lupercalia"   # end of ch 1 + start of ch 2
+        self.assertTrue(c.check_quote(f"{self.doc}:3", q)[0])
+        ok, why = c.check_quote(f"{self.doc}:3", q, scope="upto=1")
+        self.assertFalse(ok, why)
+        self.assertTrue(c.check_quote(f"{self.doc}:3", "Cassius smiled with his teeth", scope="upto=1")[0])
+
     def test_book_claim_kinds(self):
         c = self.p.corpus
         ch1 = c.search("Cassius smiled teeth", k=1)[0]["chunk_id"]
@@ -197,12 +241,31 @@ class TestClaims(unittest.TestCase):
         res, s = C.check(p.corpus, [
             {"text": "a", "kind": "fact", "chunk": "D1:1", "quote": QUOTE_A},
             {"text": "b", "kind": "fact", "chunk": "D1:1", "quote": "made up words that are not there"},
-            {"text": "c", "kind": "estimate", "calc": "57.1/29.5", "value": "1.94"},
-            {"text": "d", "kind": "estimate", "calc": "57.1/29.5", "value": "2.5"},
+            {"text": "c", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B, "calc": "57.1/29.5", "value": "1.94"},
+            {"text": "d", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B, "calc": "57.1/29.5", "value": "2.5"},
             {"text": "e", "kind": "guess"},
             {"text": "f", "kind": "fact", "calc": "1+1", "value": "2"}])
         self.assertEqual([r["status"] for r in res],
                          ["supported", "unsupported", "supported", "unsupported", "guess", "unsupported"])
+
+    def test_calculation_must_be_tied_to_the_claim(self):
+        rw, p, _ = make_rw()
+        res, s = C.check(p.corpus, [
+            # a valid sum with no cited inputs
+            {"text": "It is 1.94x", "kind": "estimate", "calc": "57.1/29.5", "value": "1.94"},
+            # cited passage, but an input that is not in it
+            {"text": "It is 26x", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B, "calc": "57.1/2.2",
+             "value": "25.95"},
+            # inputs sourced and the sum right, but the claim states another number
+            {"text": "It is 3.1x llama.cpp", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B,
+             "calc": "57.1/29.5", "value": "1.94"},
+            # unit constants are fine: percent faster
+            {"text": "It is 93.6% faster", "kind": "estimate", "chunk": "D1:1", "quote": QUOTE_B,
+             "calc": "(57.1-29.5)/29.5*100", "value": "93.6"}])
+        self.assertEqual([r["status"] for r in res], ["unsupported", "unsupported", "unsupported", "supported"])
+        self.assertIn("needs its input numbers", " ".join(res[0]["problems"]))
+        self.assertIn("2.2", " ".join(res[1]["problems"]))
+        self.assertIn("3.1", " ".join(res[2]["problems"]))
         self.assertFalse(s["passed"])
         self.assertTrue(C.check(p.corpus, [{"text": "a", "kind": "fact", "chunk": "D1:1", "quote": QUOTE_A}])[1]["passed"])
         self.assertFalse(C.check(p.corpus, [{"text": "e", "kind": "guess"}])[1]["passed"])
@@ -247,7 +310,7 @@ class TestResearchRuns(unittest.TestCase):
         root = p.wb.task(r["root_task_id"])
         self.assertEqual(root["level"], "verified")
         rep = rwreport.build(p, run)
-        self.assertEqual([c["label"] for c in rep["claims"]], ["source checked", "calculation checked"])
+        self.assertEqual([c["label"] for c in rep["claims"]], ["source checked", "source checked + calculation checked"])
         self.assertIn("1.94", rwreport.markdown(rep))
         d = diag.run_diag(p, run)
         self.assertEqual(d["tools"]["by_status"], {"ok": 2})

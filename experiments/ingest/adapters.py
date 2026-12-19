@@ -12,8 +12,11 @@ If the tool a path needs is not installed, the reader fails with a message namin
 from __future__ import annotations
 
 import html as htmlmod
+import os
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import tempfile
 import zipfile
@@ -26,6 +29,57 @@ from canon import Doc
 
 class Unsupported(Exception):
     """The format is known but this reader cannot take it here (missing tool, later phase)."""
+
+
+# ================================================================================================== resource limits
+# Checked BEFORE the bytes are read or a member is decompressed (a ZIP of a few KB can expand to gigabytes).
+MAX_FILE_BYTES = 64 * 1024 * 1024
+ZIP_MAX_MEMBERS = 5000
+ZIP_MAX_MEMBER_BYTES = 64 * 1024 * 1024      # one decompressed member
+ZIP_MAX_TOTAL_BYTES = 256 * 1024 * 1024      # all members together
+ZIP_MAX_RATIO = 100                          # decompressed / compressed, for members over 1 MiB
+TOOL_MEM_BYTES = 4 * 1024 * 1024 * 1024      # address space of a converter (LibreOffice, pdftotext, pandoc, OCR)
+TOOL_FILE_BYTES = 1024 * 1024 * 1024         # largest file a converter may write
+
+
+def check_size(path):
+    """Raise Unsupported if the file is over MAX_FILE_BYTES (by its size on disk, nothing is read)."""
+    n = Path(path).stat().st_size
+    if n > MAX_FILE_BYTES:
+        raise Unsupported(f"file is {n} bytes, over the {MAX_FILE_BYTES}-byte limit; not read")
+    return n
+
+
+def zip_problem(z):
+    """Why this archive must not be opened further, or None. Uses only the central directory (no decompression).
+    A member's declared size also bounds what zipfile will decompress for it."""
+    infos = z.infolist()
+    if len(infos) > ZIP_MAX_MEMBERS:
+        return f"archive has {len(infos)} members (limit {ZIP_MAX_MEMBERS})"
+    total = 0
+    for i in infos:
+        if i.file_size > ZIP_MAX_MEMBER_BYTES:
+            return f"archive member {i.filename[:80]!r} expands to {i.file_size} bytes (limit {ZIP_MAX_MEMBER_BYTES})"
+        if i.file_size > 1024 * 1024 and i.file_size > ZIP_MAX_RATIO * max(i.compress_size, 1):
+            return (f"archive member {i.filename[:80]!r} expands {i.file_size // max(i.compress_size, 1)}x "
+                    f"(limit {ZIP_MAX_RATIO}x): a compression bomb")
+        total += i.file_size
+    if total > ZIP_MAX_TOTAL_BYTES:
+        return f"archive expands to {total} bytes in all (limit {ZIP_MAX_TOTAL_BYTES})"
+    return None
+
+
+def open_zip(path):
+    """zipfile.ZipFile after the limits above; Unsupported (with the reason) instead of a bomb."""
+    try:
+        z = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as e:
+        raise Unsupported(f"broken ZIP container: {e}")
+    why = zip_problem(z)
+    if why:
+        z.close()
+        raise Unsupported(why)
+    return z
 
 
 # ================================================================================================== DOCX
@@ -81,7 +135,7 @@ def _flag(rpr, name):
 
 def read_docx(path, source):
     doc = Doc(source, "docx")
-    with zipfile.ZipFile(path) as z:
+    with open_zip(path) as z:
         names = set(z.namelist())
         if "word/document.xml" not in names:
             raise Unsupported("not a Word document (no word/document.xml)")
@@ -388,7 +442,7 @@ def read_html(path, source):
 
 def read_epub(path, source):
     doc = Doc(source, "epub")
-    with zipfile.ZipFile(path) as z:
+    with open_zip(path) as z:
         try:
             cont = ET.fromstring(z.read("META-INF/container.xml"))
         except KeyError:
@@ -435,7 +489,7 @@ OF = "{%s}" % ODT_NS["office"]
 
 def read_odt(path, source):
     doc = Doc(source, "odt")
-    with zipfile.ZipFile(path) as z:
+    with open_zip(path) as z:
         if "content.xml" not in z.namelist():
             raise Unsupported("not an OpenDocument text (no content.xml)")
         root = ET.fromstring(z.read("content.xml"))
@@ -506,11 +560,36 @@ def read_odt(path, source):
 
 
 # ================================================================================================== converted paths
+def _limits(cpu_s):
+    def apply():   # in the child, before exec: CPU time, memory, size of files it writes; no core dumps
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s + 5))
+        resource.setrlimit(resource.RLIMIT_AS, (TOOL_MEM_BYTES, TOOL_MEM_BYTES))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (TOOL_FILE_BYTES, TOOL_FILE_BYTES))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    return apply
+
+
 def _run(cmd, timeout=300):
-    r = subprocess.run(cmd, capture_output=True, timeout=timeout)
-    if r.returncode != 0:
-        raise Unsupported(f"{cmd[0]} failed: {r.stderr.decode('utf-8', 'replace')[:200]}")
-    return r.stdout
+    """A converter in its own process group under CPU/memory/file-size limits; on timeout the whole group is killed
+    (LibreOffice starts helper processes). Fails with Unsupported, never hangs or leaves processes behind.
+    Not network-isolated: that needs a sandbox (bubblewrap) where one is installed."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         start_new_session=True, preexec_fn=_limits(int(timeout)))
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        raise Unsupported(f"{Path(cmd[0]).name} took longer than {timeout} s and was stopped")
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)   # helpers it left behind
+        except (ProcessLookupError, PermissionError):
+            pass
+    if p.returncode != 0:
+        why = "killed by a resource limit" if p.returncode < 0 else err.decode("utf-8", "replace")[:200]
+        raise Unsupported(f"{Path(cmd[0]).name} failed: {why}")
+    return out
 
 
 def read_rtf(path, source):
@@ -533,7 +612,9 @@ def _via_office(path, source, fmt):
     if not office:
         raise Unsupported(f"{fmt.upper()} needs pandoc or LibreOffice to convert it (apt install pandoc libreoffice-writer)")
     with tempfile.TemporaryDirectory() as d:
-        _run([office, "--headless", "--convert-to", "docx", "--outdir", d, str(path)], timeout=600)
+        prof = Path(d) / "profile"   # a private LibreOffice profile: no shared state, no lock clashes between runs
+        _run([office, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--norestore", "--convert-to", "docx",
+              "--outdir", d, str(path)], timeout=600)
         out = next(Path(d).glob("*.docx"), None)
         if not out:
             raise Unsupported(f"LibreOffice produced no DOCX from the {fmt.upper()}")
@@ -603,7 +684,7 @@ def read_pdf(path, source):
     path_taken, conf = "direct", 1.0
     empty = [i for i, p in enumerate(pages) if sum(len(" ".join(b)) for b in p) < 20]
     doc = Doc(source, "pdf")
-    if pages and len(empty) > max(1, len(pages) // 5):
+    if pages and len(empty) >= max(1, -(-len(pages) // 5)):   # a fifth of the pages (rounded up) or more: a scan
         if shutil.which("ocrmypdf"):
             with tempfile.TemporaryDirectory() as d:
                 o = Path(d) / "ocr.pdf"
@@ -716,7 +797,8 @@ def detect(path):
         try:
             with zipfile.ZipFile(p) as z:
                 names = set(z.namelist())
-                mt = z.read("mimetype").decode("ascii", "replace").strip() if "mimetype" in names else ""
+                small = "mimetype" in names and z.getinfo("mimetype").file_size <= 200
+                mt = z.read("mimetype").decode("ascii", "replace").strip() if small else ""
         except zipfile.BadZipFile:
             return "unknown"
         if "word/document.xml" in names:

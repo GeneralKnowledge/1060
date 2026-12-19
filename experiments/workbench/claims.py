@@ -62,6 +62,40 @@ def calc_matches(calc, value):
     return False, f"calculation gives {got:.6g}, not {value}"
 
 
+# numbers a calculation may use without a source: unit and percentage conversions, small counts
+CALC_CONSTANTS = frozenset([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 24.0, 60.0, 100.0, 1000.0,
+                            1024.0, 3600.0, 1e6, 1e9])
+NUM_RX = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?:e[+-]?\d+)?")
+
+
+def calc_tied(corpus, r, scope=None):
+    """None, or why a calculation that runs does not support its claim: every input number must come from a
+    checked cited passage (or be a unit constant), and every number the claim states must be in those passages or
+    be the calculation's result. Without this a valid but unrelated sum could carry a claim."""
+    if not r["chunks_ok"]:
+        return "calc: a calculation needs its input numbers from a cited passage (none checked)"
+    pnums = set()
+    for ch in r["chunks_ok"]:
+        pnums |= corpus.passage_numbers(ch, scope)
+    ins = [float(x) for x in NUM_RX.findall(r["calc"].replace(",", ""))]
+    stray = sorted({x for x in ins if x not in pnums and x not in CALC_CONSTANTS})
+    if stray:
+        return "calc: inputs not in the cited passages: " + ", ".join(f"{x:g}" for x in stray[:4])
+    try:
+        got = float(safe_eval(r["calc"]))
+    except Exception:   # noqa: BLE001 - calc_matches already reported it
+        return None
+    vals = [got] + ([parse_number(r["value"])] if parse_number(r["value"]) is not None else [])
+    for m in NUM_RX.finditer(r["text"].replace(",", "")):
+        x = float(m.group(0))
+        if x in pnums or x in CALC_CONSTANTS:
+            continue
+        dec = len(m.group(0).split(".")[1]) if "." in m.group(0) else 0
+        if not any(abs(x - v) <= max(0.005 * abs(v), 0.5 * 10 ** -dec, 1e-9) for v in vals):
+            return f"calc: the claim's number {m.group(0)} is neither in the cited passages nor the calculation's result"
+    return None
+
+
 def _sources(c):
     """The (chunk, quote) pairs a claim cites: 'sources' [{chunk, quote}] plus the older single chunk/quote."""
     out = []
@@ -103,7 +137,7 @@ def check(corpus, claims, scope=None):
                 # a real quote does not carry a claim about something else: the claim's numbers must be in a source
                 miss = None
                 for ch in r["chunks_ok"]:
-                    m = set(corpus.numbers_missing(ch, r["text"]))
+                    m = set(corpus.numbers_missing(ch, r["text"], scope=scope))
                     miss = m if miss is None else miss & m
                 if miss:
                     r["evidence"] = [e for e in r["evidence"] if not e.startswith("source")]
@@ -116,6 +150,11 @@ def check(corpus, claims, scope=None):
         if r["calc"]:
             ok, d = calc_matches(r["calc"], r["value"] or None)
             (r["evidence"] if ok else r["problems"]).append(("calculation: " if ok else "calc: ") + d)
+            if ok:   # the calculation must be about the cited evidence and must be what the claim states
+                tie = calc_tied(corpus, r, scope)
+                if tie:
+                    r["evidence"] = [e for e in r["evidence"] if not e.startswith("calculation")]
+                    r["problems"].append(tie)
         distinct = len({ch for ch in r["chunks_ok"]})
         if kind == "guess":
             r["status"] = "guess"
@@ -128,6 +167,8 @@ def check(corpus, claims, scope=None):
                 r["problems"].append(f"an inference needs {need} checked passages, it has {distinct}")
         else:   # estimate
             r["status"] = "supported" if r["evidence"] else "unsupported"
+        if r["calc"] and r["status"] == "supported" and any(x.startswith("calc:") for x in r["problems"]):
+            r["status"] = "unsupported"   # a claim that leans on a calculation is only as good as that calculation
         if r["status"] == "unsupported" and not r["problems"]:
             r["problems"].append("no citation" + ("" if kind in NEEDS_SOURCES else " or calculation"))
         out.append(r)

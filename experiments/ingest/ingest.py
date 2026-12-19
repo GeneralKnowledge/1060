@@ -30,9 +30,13 @@ def load(path, name=None):
     """The canonical document for one file. Raises adapters.Unsupported with a reason for anything it cannot read
     (a later-phase format, a missing tool, a broken file)."""
     p = Path(path)
-    raw = p.read_bytes()
+    size = A.check_size(p)   # before anything is read
     fmt = A.detect(p)
-    source = {"name": name or p.name, "format": fmt, "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for blk in iter(lambda: f.read(1 << 20), b""):
+            h.update(blk)
+    source = {"name": name or p.name, "format": fmt, "sha256": h.hexdigest(), "bytes": size}
     if fmt not in A.READERS:
         later = A.later_phase(fmt, p.suffix.lower())
         raise A.Unsupported(f"{later} is not supported yet" if later else f"unsupported format {fmt!r}")

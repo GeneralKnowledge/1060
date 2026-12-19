@@ -68,7 +68,9 @@ FINAL = (
     "value. 'text' is the finding in one sentence; 'kind' is 'fact' (stated in a document), 'estimate' (worked out "
     "from facts) or 'guess' (neither); 'chunk' is the id of the passage you read it in (like D3:7) and 'quote' is "
     "a short phrase copied EXACTLY from that passage's text (at least four words, no changes); 'calc' is an "
-    "arithmetic expression that produces an estimate's number and 'value' that number; leave unused fields empty. "
+    "arithmetic expression that produces an estimate's number and 'value' that number. An estimate cites the "
+    "passages its input numbers come from ('chunk'/'quote', more in 'sources'); its calc uses only those numbers "
+    "and unit constants. Leave unused fields empty. "
     "'claim' is 'solved' if the answer is complete, else 'unsolved' and say what is missing in 'summary'.")
 
 FINAL_BOOK = (

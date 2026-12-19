@@ -40,6 +40,17 @@ byte and writes the canonical document beside it (`docs/<id>.canon.json`).
 Later phases say so instead of failing silently: PPTX/XLSX/ODS/ODP/BibTeX/RIS/email/ZIP (phase 2), images,
 audio, video, subtitles (phase 3, audio through PR 34's speech pipeline), notebooks (phase 4).
 
+## Limits (checked before reading)
+
+Files over 64 MiB are refused by their size on disk. ZIP containers (DOCX, ODT, EPUB) are checked from the central
+directory before any member is decompressed: at most 5,000 members, 64 MiB per decompressed member, 256 MiB in all,
+and at most 100x expansion for members over 1 MiB (a compression bomb is refused with that reason). Outside converters
+(LibreOffice, pandoc, pdftotext, OCRmyPDF) run in their own process group with CPU-time, 4 GiB memory and 1 GiB
+output-file limits and a private LibreOffice profile; at the timeout the whole group is killed. They are not
+network-isolated yet: that needs bubblewrap, which the laptop has and the cloud container does not.
+
+A PDF takes the OCR route when at least a fifth of its pages (rounded up, so a one-page scan counts) have no text layer.
+
 ## The Ides of March across formats (2026-12-19)
 
 Reference: `exports/Ides_Book1_FULL_Ch01-38.docx` (97,327 words). The other formats were made from it with pandoc

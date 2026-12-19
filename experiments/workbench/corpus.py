@@ -65,6 +65,10 @@ would should will shall may might have has had not no yes so as by from about in
 please tell give find show list compare does any all each more most other""".split())
 
 
+def numbers_in(text):
+    return {float(x) for x in re.findall(r"\d+(?:\.\d+)?", (text or "").replace(",", ""))}
+
+
 def now_ms():
     return int(time.time() * 1000)
 
@@ -299,6 +303,10 @@ class Corpus:
         con.executescript(DDL)
         if "loc" not in [r[1] for r in con.execute("PRAGMA table_info(chunks)")]:
             con.execute("ALTER TABLE chunks ADD COLUMN loc TEXT")   # corpora made before books were supported
+        cols = [r[1] for r in con.execute("PRAGMA table_info(docs)")]
+        for col, typ in (("version", "INTEGER NOT NULL DEFAULT 1"), ("prev_id", "TEXT"), ("superseded_by", "TEXT")):
+            if col not in cols:   # immutable versions: a changed document is a new doc id; the old one stays
+                con.execute(f"ALTER TABLE docs ADD COLUMN {col} {typ}")
 
     def _con(self):
         con = getattr(self._local, "con", None)
@@ -314,12 +322,21 @@ class Corpus:
         """Ingest one file. Returns {doc_id, name, status, chunks, note}. The same content again is a no-op
         (status 'unchanged'), and is logged so diagnostics can count repeated ingestion."""
         p = Path(path)
+        size = p.stat().st_size
+        name0 = "/".join(x for x in (name or p.name).replace("\\", "/").split("/") if x not in ("", ".", ".."))[-160:]
+        if size > MAX_FILE_BYTES:   # checked before a single byte is read
+            self._con().execute("INSERT INTO ingest_log(at_ms,name,sha256,outcome) VALUES(?,?,?,?)",
+                                (now_ms(), name0, "", "too_large"))
+            return {"doc_id": None, "name": name0, "status": "too_large", "chunks": 0,
+                    "note": f"{size} bytes is over the {MAX_FILE_BYTES}-byte limit; not read"}
         raw = p.read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
         # names keep their folders (two RESULTS.md files in different folders are two documents)
         name = "/".join(x for x in (name or p.name).replace("\\", "/").split("/") if x not in ("", ".", ".."))[-160:]
         con = self._con()
-        same = con.execute("SELECT doc_id, name, chunks FROM docs WHERE sha256=?", (sha,)).fetchone()
+        same = con.execute("SELECT doc_id, name, chunks FROM docs WHERE sha256=? AND name=? AND superseded_by IS NULL",
+                           (sha, name)).fetchone() or con.execute(
+            "SELECT doc_id, name, chunks FROM docs WHERE sha256=? AND superseded_by IS NULL", (sha,)).fetchone()
         if same:
             con.execute("INSERT INTO ingest_log(at_ms,name,sha256,outcome) VALUES(?,?,?,?)",
                         (now_ms(), name, sha, "unchanged"))
@@ -330,17 +347,18 @@ class Corpus:
         cdoc = ex[3] if len(ex) > 3 else None
         con.execute("BEGIN IMMEDIATE")
         try:
-            prev = con.execute("SELECT doc_id FROM docs WHERE name=?", (name,)).fetchone()
-            if prev:   # a changed version of a known document replaces it (same id, so earlier citations stay readable)
-                doc_id = prev["doc_id"]
-                self._drop(con, doc_id)
-            else:
-                n = con.execute("SELECT COUNT(*) FROM docs").fetchone()[0] + 1
+            # a changed document is a NEW version with its own id; the earlier version, its file and its chunks are
+            # never rewritten, so a citation like D1:12 always means the text that was cited (only marked superseded)
+            prev = con.execute("SELECT doc_id, version FROM docs WHERE name=? AND superseded_by IS NULL",
+                               (name,)).fetchone()
+            n = con.execute("SELECT COUNT(*) FROM docs").fetchone()[0] + 1
+            doc_id = f"D{n}"
+            while con.execute("SELECT 1 FROM docs WHERE doc_id=?", (doc_id,)).fetchone():
+                n += 1
                 doc_id = f"D{n}"
-                while con.execute("SELECT 1 FROM docs WHERE doc_id=?", (doc_id,)).fetchone():
-                    n += 1
-                    doc_id = f"D{n}"
             dest = self.root / "docs" / f"{doc_id}_{name.replace('/', '_')}"
+            if dest.exists():
+                raise RuntimeError(f"{dest} exists: a stored original is never overwritten")
             dest.write_bytes(raw)
             spans = []
             if kind == "table":
@@ -361,16 +379,22 @@ class Corpus:
                             (body, head, name, cid))
             con.execute("INSERT INTO doctext VALUES(?,?)", (doc_id, text))
             status = "skipped" if kind == "skipped" else "ingested"
-            con.execute("INSERT INTO docs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            con.execute("INSERT INTO docs(doc_id,name,path,kind,sha256,bytes,chars,chunks,status,note,added_ms,source,mtime,"
+                        "version,prev_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (doc_id, name, str(dest.relative_to(self.root)), kind, sha, len(raw), len(text), len(spans),
-                         status, note or None, now_ms(), source, p.stat().st_mtime))
+                         status, note or None, now_ms(), source, p.stat().st_mtime,
+                         (prev["version"] + 1) if prev else 1, prev["doc_id"] if prev else None))
+            if prev:
+                con.execute("UPDATE docs SET superseded_by=?, status='superseded' WHERE doc_id=?",
+                            (doc_id, prev["doc_id"]))
             con.execute("INSERT INTO ingest_log(at_ms,name,sha256,outcome) VALUES(?,?,?,?)",
-                        (now_ms(), name, sha, "replaced" if prev else status))
+                        (now_ms(), name, sha, f"new_version_of_{prev['doc_id']}" if prev else status))
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
             raise
-        return {"doc_id": doc_id, "name": name, "status": status, "chunks": len(spans), "note": note}
+        return {"doc_id": doc_id, "name": name, "status": status, "chunks": len(spans), "note": note,
+                "version": (prev["version"] + 1) if prev else 1, "supersedes": prev["doc_id"] if prev else None}
 
     def add_path(self, path, source=None, base=None):
         """A file, or every file under a folder (sorted). Returns the per-file results. Names are paths relative to
@@ -387,15 +411,6 @@ class Corpus:
             return f.name if p.is_file() else str(f.relative_to(p))
         return [self.add_file(f, name=nm(f), source=source) for f in files]
 
-    @staticmethod
-    def _drop(con, doc_id):
-        ids = [r[0] for r in con.execute("SELECT chunk_id FROM chunks WHERE doc_id=?", (doc_id,))]
-        for cid in ids:
-            con.execute("DELETE FROM chunks_fts WHERE chunk_id=?", (cid,))
-        con.execute("DELETE FROM chunks WHERE doc_id=?", (doc_id,))
-        con.execute("DELETE FROM doctext WHERE doc_id=?", (doc_id,))
-        con.execute("DELETE FROM docs WHERE doc_id=?", (doc_id,))
-
     def docs(self):
         return [dict(r) for r in self._con().execute("SELECT * FROM docs ORDER BY added_ms, doc_id")]
 
@@ -410,7 +425,8 @@ class Corpus:
             rows = self._con().execute(
                 "SELECT f.chunk_id, f.name, f.heading, bm25(chunks_fts, 1.0, 0.5, 0.5) AS score, "
                 "snippet(chunks_fts, 0, '', '', ' … ', 24) AS snip, c.loc FROM chunks_fts f "
-                "JOIN chunks c ON c.chunk_id = f.chunk_id WHERE chunks_fts MATCH ? "
+                "JOIN chunks c ON c.chunk_id = f.chunk_id JOIN docs d ON d.doc_id = c.doc_id "
+                "WHERE chunks_fts MATCH ? AND d.superseded_by IS NULL "
                 "ORDER BY score LIMIT ?", (fq, int(k) if not sc else max(int(k) * 20, 100))).fetchall()
             for r in rows:
                 loc = json.loads(r["loc"]) if r["loc"] else None
@@ -427,7 +443,8 @@ class Corpus:
         return out
 
     def chunk(self, chunk_id):
-        r = self._con().execute("SELECT c.*, d.name FROM chunks c JOIN docs d USING(doc_id) WHERE chunk_id=?",
+        r = self._con().execute("SELECT c.*, d.name, d.version, d.superseded_by FROM chunks c JOIN docs d USING(doc_id) "
+                                "WHERE chunk_id=?",
                                 (str(chunk_id).strip(),)).fetchone()
         if not r:
             return None
@@ -468,9 +485,13 @@ class Corpus:
         if not in_scope(c["loc"], scope):
             return False, f"{c['chunk_id']} ({c['where']}) is beyond the reading position ({scope_str(scope)})"
         _, nxt = self.neighbours(chunk_id)
+        if nxt and not in_scope(nxt["loc"], scope):
+            nxt = None   # a quote may run into the next chunk only if that chunk is inside the reading position too
         hay = norm_text(c["text"] + (" " + nxt["text"][:400] if nxt else ""))
         if q in hay:
-            return True, f"quote found in {c['chunk_id']} ({c['name']}" + (f", {c['where']}" if c["where"] else "") + ")"
+            sup = f"; version {c['version']}, superseded by {c['superseded_by']}" if c.get("superseded_by") else ""
+            return True, (f"quote found in {c['chunk_id']} ({c['name']}" + (f", {c['where']}" if c["where"] else "")
+                          + sup + ")")
         # a common small-model slip: the right words from the right document but another chunk of it
         doc = self._con().execute("SELECT text FROM doctext WHERE doc_id=?", (c["doc_id"],)).fetchone()
         if doc and q in norm_text(doc["text"]):
@@ -481,7 +502,7 @@ class Corpus:
                             r"|(?<![\w.])(\d+\.\d+)(?![\w.])")
     INT_RX = re.compile(r"(?<![\w.])(\d{2,})(?![\w.])")
 
-    def numbers_missing(self, chunk_id, claim_text):
+    def numbers_missing(self, chunk_id, claim_text, scope=None):
         """Numbers a claim states that its cited evidence does not contain: measurements (decimals, numbers with a
         unit) must be in the cited passage, other numbers (a device like '4090', a count) in the same document.
         A real quote next to a claim about something else is the case this catches."""
@@ -489,10 +510,17 @@ class Corpus:
         if not c:
             return []
         _, nxt = self.neighbours(chunk_id)
+        if nxt and not in_scope(nxt["loc"], scope):
+            nxt = None
         passage = c["text"] + " " + (nxt["text"][:400] if nxt else "")
-        pnums = {float(x) for x in re.findall(r"\d+(?:\.\d+)?", passage.replace(",", ""))}
-        doc = self._con().execute("SELECT text FROM doctext WHERE doc_id=?", (c["doc_id"],)).fetchone()
-        dnums = {x for x in re.findall(r"\d+", (doc["text"] if doc else "") + " " + c["name"])}
+        pnums = numbers_in(passage)
+        if parse_scope(scope):   # only the part of the document inside the reading position
+            rows = self._con().execute("SELECT text, loc FROM chunks WHERE doc_id=?", (c["doc_id"],)).fetchall()
+            dtext = " ".join(r["text"] for r in rows if in_scope(json.loads(r["loc"]) if r["loc"] else None, scope))
+        else:
+            doc = self._con().execute("SELECT text FROM doctext WHERE doc_id=?", (c["doc_id"],)).fetchone()
+            dtext = doc["text"] if doc else ""
+        dnums = {x for x in re.findall(r"\d+", dtext + " " + c["name"])}
         out = []
         t = (claim_text or "").replace(",", "")
         for m in self.MEASURE_RX.finditer(t):
@@ -503,6 +531,16 @@ class Corpus:
             if m.group(1) not in dnums and m.group(1) not in out:
                 out.append(m.group(1))
         return out
+
+    def passage_numbers(self, chunk_id, scope=None):
+        """Every number in a chunk (and the start of the next one, if inside the reading position), as floats."""
+        c = self.chunk(chunk_id)
+        if not c:
+            return set()
+        _, nxt = self.neighbours(chunk_id)
+        if nxt and not in_scope(nxt["loc"], scope):
+            nxt = None
+        return numbers_in(c["text"] + " " + (nxt["text"][:400] if nxt else ""))
 
     def doc_of(self, chunk_id):
         c = self.chunk(chunk_id)

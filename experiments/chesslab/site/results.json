@@ -139,11 +139,9 @@
 "seed": 1,
 "seconds": 114.2,
 "sprt": null,
-"elo": -0.0,
-"elo_err": 0.0,
-"nelo": NaN,
-"nelo_err": NaN,
-"elo_b_vs_a": 0.0
+"matches": 1,
+"elo_b_vs_a": 0.0,
+"elo_err": 0.0
 },
 "time": "2026-12-19T11:18:25Z"
 },
@@ -217,7 +215,7 @@
 },
 "match": {
 "elo": 1.74,
-"elo_err": 35.34,
+"elo_err": 35.340865728206644,
 "nelo": 2.38,
 "nelo_err": 48.15,
 "games": 200,
@@ -240,8 +238,9 @@
 "seed": 1,
 "seconds": 123.2,
 "sprt": null,
-"elo_b_vs_a": -1.74,
-"nelo_b_vs_a": -2.38
+"elo_b_vs_a": -1.7371924043128415,
+"nelo_b_vs_a": -2.38,
+"matches": 1
 },
 "time": "2026-12-19T11:20:35Z"
 },
@@ -319,7 +318,7 @@
 },
 "match": {
 "elo": 342.04,
-"elo_err": 66.99,
+"elo_err": 66.99210956942449,
 "nelo": 453.24,
 "nelo_err": 48.15,
 "games": 200,
@@ -342,8 +341,9 @@
 "seed": 1,
 "seconds": 108.2,
 "sprt": null,
-"elo_b_vs_a": -342.04,
-"nelo_b_vs_a": -453.24
+"elo_b_vs_a": -342.04441457492413,
+"nelo_b_vs_a": -453.24,
+"matches": 1
 },
 "time": "2026-12-19T11:22:29Z"
 },
@@ -445,7 +445,8 @@
 "seconds": 83.3,
 "sprt": null,
 "elo_b_vs_a": -Infinity,
-"nelo_b_vs_a": -Infinity
+"nelo_b_vs_a": -Infinity,
+"matches": 1
 },
 "time": "2026-12-19T11:23:58Z"
 },
@@ -523,7 +524,7 @@
 },
 "match": {
 "elo": 759.05,
-"elo_err": 222.84,
+"elo_err": 222.85125036891577,
 "nelo": 2198.1,
 "nelo_err": 48.15,
 "games": 200,
@@ -546,8 +547,9 @@
 "seed": 1,
 "seconds": 99.4,
 "sprt": null,
-"elo_b_vs_a": -759.05,
-"nelo_b_vs_a": -2198.1
+"elo_b_vs_a": -759.0508365161787,
+"nelo_b_vs_a": -2198.1,
+"matches": 1
 },
 "time": "2026-12-19T11:25:44Z"
 },
@@ -649,7 +651,8 @@
 "seconds": 83.6,
 "sprt": null,
 "elo_b_vs_a": -Infinity,
-"nelo_b_vs_a": -Infinity
+"nelo_b_vs_a": -Infinity,
+"matches": 1
 },
 "time": "2026-12-19T11:27:15Z"
 },
@@ -745,7 +748,7 @@
 },
 "match": {
 "elo": 676.08,
-"elo_err": 206.98,
+"elo_err": 206.9884488665997,
 "nelo": 1399.5,
 "nelo_err": 48.15,
 "games": 200,
@@ -768,8 +771,9 @@
 "seed": 1,
 "seconds": 102.3,
 "sprt": null,
-"elo_b_vs_a": -676.08,
-"nelo_b_vs_a": -1399.5
+"elo_b_vs_a": -676.0784320114053,
+"nelo_b_vs_a": -1399.5,
+"matches": 1
 },
 "time": "2026-12-19T11:29:04Z"
 },
@@ -918,7 +922,8 @@
 "seconds": 246.5,
 "sprt": null,
 "elo_b_vs_a": 0.0,
-"nelo_b_vs_a": NaN
+"nelo_b_vs_a": NaN,
+"matches": 1
 },
 "time": "2026-12-19T11:39:08Z"
 },
@@ -992,7 +997,7 @@
 },
 "match": {
 "elo": -1.74,
-"elo_err": 28.34,
+"elo_err": 28.344341568313844,
 "nelo": -2.96,
 "nelo_err": 48.15,
 "games": 200,
@@ -1015,8 +1020,9 @@
 "seed": 1,
 "seconds": 241.8,
 "sprt": null,
-"elo_b_vs_a": 1.74,
-"nelo_b_vs_a": 2.96
+"elo_b_vs_a": 1.7371924043128577,
+"nelo_b_vs_a": 2.96,
+"matches": 1
 },
 "time": "2026-12-19T11:45:18Z"
 },
@@ -1094,7 +1100,7 @@
 },
 "match": {
 "elo": 94.32,
-"elo_err": 39.11,
+"elo_err": 39.111587310299534,
 "nelo": 122.54,
 "nelo_err": 48.15,
 "games": 200,
@@ -1117,8 +1123,9 @@
 "seed": 1,
 "seconds": 142.6,
 "sprt": null,
-"elo_b_vs_a": -94.32,
-"nelo_b_vs_a": -122.54
+"elo_b_vs_a": -94.32127457105666,
+"nelo_b_vs_a": -122.54,
+"matches": 1
 },
 "time": "2026-12-19T11:48:04Z"
 },
@@ -1232,20 +1239,20 @@
 },
 "match": {
 "elo": -0.0,
-"elo_err": 36.16,
+"elo_err": 19.20190601394866,
 "nelo": 0.0,
 "nelo_err": 48.15,
-"games": 200,
-"wins": 76,
-"losses": 76,
-"draws": 48,
+"games": 800,
+"wins": 347,
+"losses": 265,
+"draws": 188,
 "points": 100.0,
 "ptnml": [
-8,
-21,
-45,
-15,
-11
+31,
+59,
+171,
+75,
+64
 ],
 "a": "K0",
 "b": "U1",
@@ -1255,8 +1262,9 @@
 "seed": 1,
 "seconds": 183.4,
 "sprt": null,
-"elo_b_vs_a": 0.0,
-"nelo_b_vs_a": -0.0
+"elo_b_vs_a": -35.737656355807786,
+"nelo_b_vs_a": -0.0,
+"matches": 2
 },
 "time": "2026-12-19T11:51:14Z"
 },
@@ -1370,7 +1378,7 @@
 },
 "match": {
 "elo": 149.26,
-"elo_err": 42.12,
+"elo_err": 42.11872101822737,
 "nelo": 193.84,
 "nelo_err": 48.15,
 "games": 200,
@@ -1393,8 +1401,9 @@
 "seed": 1,
 "seconds": 188.4,
 "sprt": null,
-"elo_b_vs_a": -149.26,
-"nelo_b_vs_a": -193.84
+"elo_b_vs_a": -149.26374340501962,
+"nelo_b_vs_a": -193.84,
+"matches": 1
 },
 "time": "2026-12-19T11:54:28Z"
 },
@@ -1480,7 +1489,7 @@
 },
 "match": {
 "elo": 88.74,
-"elo_err": 33.61,
+"elo_err": 33.60816027658476,
 "nelo": 133.24,
 "nelo_err": 48.15,
 "games": 200,
@@ -1503,8 +1512,9 @@
 "seed": 1,
 "seconds": 344.9,
 "sprt": null,
-"elo_b_vs_a": -88.74,
-"nelo_b_vs_a": -133.24
+"elo_b_vs_a": -88.73949984654251,
+"nelo_b_vs_a": -133.24,
+"matches": 1
 },
 "time": "2026-12-19T12:01:28Z"
 },
@@ -1590,7 +1600,7 @@
 },
 "match": {
 "elo": 1040.39,
-"elo_err": NaN,
+"elo_err": 1374.2005578882195,
 "nelo": 4913.54,
 "nelo_err": 48.15,
 "games": 200,
@@ -1613,8 +1623,9 @@
 "seed": 1,
 "seconds": 327.7,
 "sprt": null,
-"elo_b_vs_a": -1040.39,
-"nelo_b_vs_a": -4913.54
+"elo_b_vs_a": -1040.389158274703,
+"nelo_b_vs_a": -4913.54,
+"matches": 1
 },
 "time": "2026-12-19T12:07:39Z"
 },
@@ -1700,7 +1711,7 @@
 },
 "match": {
 "elo": 485.85,
-"elo_err": 95.91,
+"elo_err": 95.91024862426934,
 "nelo": 772.21,
 "nelo_err": 48.15,
 "games": 200,
@@ -1723,8 +1734,9 @@
 "seed": 1,
 "seconds": 416.5,
 "sprt": null,
-"elo_b_vs_a": -485.85,
-"nelo_b_vs_a": -772.21
+"elo_b_vs_a": -485.8454056752797,
+"nelo_b_vs_a": -772.21,
+"matches": 1
 },
 "time": "2026-12-19T12:15:33Z"
 },
@@ -1834,7 +1846,8 @@
 "seconds": 294.9,
 "sprt": null,
 "elo_b_vs_a": -Infinity,
-"nelo_b_vs_a": -Infinity
+"nelo_b_vs_a": -Infinity,
+"matches": 1
 },
 "time": "2026-12-19T12:20:55Z"
 },
@@ -1946,7 +1959,7 @@
 },
 "match": {
 "elo": 511.5,
-"elo_err": 104.52,
+"elo_err": 104.52214135792977,
 "nelo": 835.7,
 "nelo_err": 48.15,
 "games": 200,
@@ -1969,8 +1982,9 @@
 "seed": 1,
 "seconds": 226.9,
 "sprt": null,
-"elo_b_vs_a": -511.5,
-"nelo_b_vs_a": -835.7
+"elo_b_vs_a": -511.50144038113183,
+"nelo_b_vs_a": -835.7,
+"matches": 1
 },
 "time": "2026-12-19T12:25:33Z"
 },
@@ -2034,7 +2048,7 @@
 },
 "match": {
 "elo": 342.04,
-"elo_err": 68.05,
+"elo_err": 68.05561050670553,
 "nelo": 446.63,
 "nelo_err": 48.15,
 "games": 200,
@@ -2057,8 +2071,9 @@
 "seed": 1,
 "seconds": 113.4,
 "sprt": null,
-"elo_b_vs_a": -342.04,
-"nelo_b_vs_a": -446.63
+"elo_b_vs_a": -342.04441457492413,
+"nelo_b_vs_a": -446.63,
+"matches": 1
 },
 "time": "2026-12-19T12:35:31Z"
 },
@@ -2124,7 +2139,7 @@
 },
 "match": {
 "elo": 151.35,
-"elo_err": 40.96,
+"elo_err": 40.95819669475879,
 "nelo": 202.71,
 "nelo_err": 48.15,
 "games": 200,
@@ -2147,8 +2162,9 @@
 "seed": 1,
 "seconds": 133.9,
 "sprt": null,
-"elo_b_vs_a": -151.35,
-"nelo_b_vs_a": -202.71
+"elo_b_vs_a": -151.34684040529427,
+"nelo_b_vs_a": -202.71,
+"matches": 1
 },
 "time": "2026-12-19T12:37:52Z"
 },
@@ -2214,7 +2230,7 @@
 },
 "match": {
 "elo": 232.79,
-"elo_err": 53.13,
+"elo_err": 53.13565045549785,
 "nelo": 284.45,
 "nelo_err": 48.15,
 "games": 200,
@@ -2237,8 +2253,9 @@
 "seed": 1,
 "seconds": 131.2,
 "sprt": null,
-"elo_b_vs_a": -232.79,
-"nelo_b_vs_a": -284.45
+"elo_b_vs_a": -232.79246793667107,
+"nelo_b_vs_a": -284.45,
+"matches": 1
 },
 "time": "2026-12-19T12:40:09Z"
 },
@@ -2304,7 +2321,7 @@
 },
 "match": {
 "elo": 112.65,
-"elo_err": 34.76,
+"elo_err": 34.76159381136,
 "nelo": 137.12,
 "nelo_err": 39.32,
 "games": 300,
@@ -2327,8 +2344,9 @@
 "seed": 1,
 "seconds": 171.1,
 "sprt": null,
-"elo_b_vs_a": -112.65,
-"nelo_b_vs_a": -137.12
+"elo_b_vs_a": -112.65160058256825,
+"nelo_b_vs_a": -137.12,
+"matches": 1
 },
 "time": "2026-12-19T13:08:26Z"
 },
@@ -2394,7 +2412,7 @@
 },
 "match": {
 "elo": 64.42,
-"elo_err": 36.14,
+"elo_err": 36.137462646028816,
 "nelo": 71.99,
 "nelo_err": 39.32,
 "games": 300,
@@ -2417,8 +2435,9 @@
 "seed": 1,
 "seconds": 168.2,
 "sprt": null,
-"elo_b_vs_a": -64.42,
-"nelo_b_vs_a": -71.99
+"elo_b_vs_a": -64.42490747622466,
+"nelo_b_vs_a": -71.99,
+"matches": 1
 },
 "time": "2026-12-19T13:11:20Z"
 }

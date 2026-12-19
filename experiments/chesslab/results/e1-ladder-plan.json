@@ -75,11 +75,32 @@
    "at": "2026-12-19T20:28:39+00:00 (commit 603deb9)",
    "before_any_game": true,
    "change": "distillation match uses an opening book disjoint from the openings of the training games (overlap was 1,599 of 2.6M, ~0.06%, removed anyway)"
+  },
+  {
+   "at": "see commit time",
+   "before_any_control_game": true,
+   "change": "teacher control C1 specified (user approved search-score teacher at 20:47Z)"
   }
  ],
  "timeline": {
   "ladder_screening_started": "see lab2 jobs table (no games in screening)",
   "distillation_first_game": "2026-12-19T20:29:03Z, after the amendment commit"
  },
- "note": "declared_at/amendment times corrected at 20:45Z to the actual commit times; the earlier values were typed ahead of time and were wrong"
+ "note": "declared_at/amendment times corrected at 20:45Z to the actual commit times; the earlier values were typed ahead of time and were wrong",
+ "teacher_control": {
+  "condition": "trained and matched only if D1 passes its primary rule",
+  "candidate": "C1: identical to D1 (original small net init, 6 epochs then +3 epochs from that checkpoint, batch 4096, lr and schedule as D1, same 619,276 positions in the same order, same data seed and validation split, export scheme none) except the target",
+  "target": "original small net's own search score at 5,000 nodes on each position (e1b/search_labels.py, distill-ctrl.npz): positions decoded from the stored features (canonical mirror, no castling rights), UCI cp converted back with SF18's win-rate model and evaluate() material scaling undone",
+  "why_not_static": "the original's own static eval is a no-op target: the student starts with zero error",
+  "primary": {
+   "match": "D1 vs C1, small-net mode, disjoint book",
+   "seeds": [
+    500001,
+    500002
+   ],
+   "pairs_per_seed": 500,
+   "rule": "the big teacher is credited only if the pooled 95% interval of D1 minus C1 lies above 0 AND both seeds are positive"
+  },
+  "secondary": "C1 vs K0 on seeds 400001-2, 500 pairs each (reported)"
+ }
 }

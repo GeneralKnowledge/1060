@@ -1,0 +1,29 @@
+# Copy to config/ai_profiles.toml (or point $AI_PROFILES_FILE at a copy) and edit. Never put a key here:
+# name the environment variable that holds it in api_key_env. $AI_PROFILE picks the default profile.
+# Built in (no file needed): local-serve (serve.py on 127.0.0.1:8080) and local-llama (llama-server, same port).
+
+[profiles.laptop-9b]                     # Bonsai-9B on the laptop's serve.py, reached over the tailnet
+kind = "openai"
+server = "serve"                         # sends activity/1.0 fields (request_id, priority, conversation, keep)
+base_url = "http://LAPTOP-TAILNET-IP:8080/v1"
+model = "bonsai-9b"
+timeout_s = 1800
+max_tokens = 1024
+think = false
+retries = 1                              # technical failures only (connection, timeout, 503, 5xx)
+
+[profiles.commentary-cpu]                # small Bonsai on the CPU for the broadcast's commentary
+server = "llama"
+base_url = "http://127.0.0.1:8096/v1"
+model = "bonsai-1.7b"
+timeout_s = 120
+max_tokens = 80
+temperature = 0.7
+
+# [profiles.remote-openai-compatible]
+# server = "generic"
+# base_url = "https://example.invalid/v1"
+# model = "some-model"
+# api_key_env = "EXAMPLE_API_KEY"
+# price_in_per_mtok = 0.5                # USD per million tokens, for the cost estimate in call records
+# price_out_per_mtok = 1.5

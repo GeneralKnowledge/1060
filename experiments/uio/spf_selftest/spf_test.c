@@ -50,6 +50,7 @@ static void sseq(int a, const u32 *t, u32 n, u32 k) {
 // one simulated main-loop iteration: every generating agent advances one prefill pass or one token
 static int GEN = 4;
 static void step(void) {
+    if (MA_PAGED) ma_admit();   // as the engine's main loop: waiting requests get their blocks when some are free
     for (int a = 0; a < NA; a++) {
         agent_t *A = &AG[a];
         if (A->state != 2) continue;
@@ -64,7 +65,7 @@ static void step(void) {
         if (A->pos >= A->np + GEN) ma_finish(A, a, "length");
     }
 }
-static void run_all(void) { for (int i = 0; i < 100000; i++) { int any = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 || AG[a].state == 5) any = 1; if (!any) return; step(); } FAILS++; printf("  FAIL: did not finish\n"); }
+static void run_all(void) { for (int i = 0; i < 100000; i++) { int any = 0; for (int a = 0; a < NA; a++) if (AG[a].state == 2 || AG[a].state == 5 || AG[a].state == 4) any = 1; if (!any) return; step(); } FAILS++; printf("  FAIL: did not finish\n"); }
 static u64 total(void) { u64 s = 0; for (int a = 0; a < NA; a++) s += computed[a]; return s; }
 
 static u32 PT[MA_MAX][8192], TN[MA_MAX];
@@ -171,6 +172,16 @@ int main(void) {
         CHECK(off && AG[0].nsv == 1 && !AG[0].sva[0] && spf_points == 0, "SPF off: followers wait at the K hint 640, leader has only that point");
         run_all();
         CHECK(total() == 4ull * (Dn + Qn) - 3ull * 640, "SPF off: computed %llu", (unsigned long long)total());
+        if (paged) {   // run_uio3 / run_recycle failure: followers' block reservations reclaim the entry being handed out
+            setup(16, paged);
+            NBLK = 2400; nfree = 0; for (u32 b = NBLK; b-- > 0;) bfree[nfree++] = b;   // ~11 of 16 requests fit
+            for (int a = 0; a < 16; a++) mk(a, 2, 2000000u, 768, 3000000u + 10000u * a, 6000);
+            start_all(16, 768);
+            run_all();
+            int bad = 0; for (int a = 1; a < 16; a++) if (computed[a] != TN[a] && computed[a] != TN[a] - 768) bad++;
+            CHECK(!bad, "pool pressure: every follower computed its prompt or prompt - 768 (took the whole prefix or none)");
+            printf("  pool pressure: %u blocks, followers that took the prefix: %d\n", NBLK, (int)((16ull * 6768 - total()) / 768));
+        }
         if (paged) {
             u32 held = 0; for (u32 b = 0; b < NBLK; b++) held += bref[b] != 0;
             printf("  paged: %u blocks still referenced after all runs (idle agents' cached conversations + prefix entries)\n", held);

@@ -1,0 +1,4 @@
+# name  patch (in this folder)  sha256 of the rebuilt GGUF
+k3 k3_gyr_m0.3.patch.xz 87ece1dfdba3cb02223bcd90870c21acfa411b5cd111795ce4c6d06c1e5f0a86
+f1 k3_gyr_m0.3_F1.patch.xz 97a1fdb80e664b7486c4fe4cc302d48d872956c9594d9de0b4f9d0e2fee37d7a
+f2 k3_gyr_m1.0_F2.patch.xz dc6553f7acae5d0199cd54365934fd41c2e593e9c86aebcd3fa88a1813ba39d5

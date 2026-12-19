@@ -241,7 +241,7 @@ def main():
                                           start_new_session=True)
                     hls_out[i] = hdir
                 else:
-                    br = subprocess.Popen([browser, "--headless=new", "--disable-gpu", f"--window-size={w},{h}", "--hide-scrollbars",
+                    br = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-zygote", "--disable-dev-shm-usage", f"--window-size={w},{h}", "--hide-scrollbars",
                                            "--mute-audio", "--no-first-run", "--disable-background-networking",
                                            "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
                                            "--autoplay-policy=no-user-gesture-required",

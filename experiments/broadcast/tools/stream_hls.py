@@ -56,7 +56,10 @@ class CDP:
             os.dup2(hi_out, 4)
             os.setsid()
         # our own local page only: Chromium can't sandbox as root, and Ubuntu 24.04 blocks its user-namespace sandbox
-        extra = ["--no-sandbox"]
+        # no zygote and no /dev/shm: renderers start as plain child processes (a laptop run hung waiting for a renderer)
+        extra = ["--no-sandbox", "--no-zygote", "--disable-dev-shm-usage"]
+        if os.environ.get("STREAM_CHROME_DEBUG"):
+            extra += ["--enable-logging=stderr", "--v=1"]
         self.proc = subprocess.Popen(
             [browser, "--headless=new", "--remote-debugging-pipe", "--disable-gpu", f"--window-size={w},{h}", "--hide-scrollbars",
              "--mute-audio", "--no-first-run", "--disable-background-networking", "--disable-component-update",

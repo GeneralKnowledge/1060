@@ -16,7 +16,14 @@ import tasks
 TOOL_ROUNDS = 4
 REPAIRS = 3
 OUT_LIMIT = 1500
-NO_TOOL_TASKS = {"ifeval"}   # per-task policy: tools only where they help
+import os
+# Per-task policy v4 (2026-12-19, by mechanism, not picked from eval scores): the Python tool where answers can be
+# computed or checked (ZebraLogic, MATH-500) and the prompt contract for multi-hop (HotpotQA: +11/-6 on core with the
+# tool almost unused); no tool where it adds a fallible set-up step or burns a short budget (GSM8K -16 on core,
+# TriviaQA 54 cut off writing code, MMLU-Pro truncation) or breaks format (IFEval). MBPP+ keeps its repair loop.
+# CAP_NO_TOOL_TASKS overrides, e.g. "ifeval" reproduces v3.
+NO_TOOL_TASKS = set(filter(None, os.environ.get(
+    "CAP_NO_TOOL_TASKS", "ifeval,gsm8k,trivia,mmlupro_stem,mmlupro_know").split(",")))
 
 CONTRACT = ("You can run Python 3 (standard library, numpy, sympy). To run code, write ONE ```python block that "
             "prints what you need, then stop and wait: the next message will contain its output. Use Python for "
@@ -104,7 +111,7 @@ def solve(name, it, chat, max_tokens):
             trace.append({"role": "harness", "content": fb})
         return {"text": r["content"], "finish": r["finish"], "completion_tokens": toks, "prompt_tokens": ptoks,
                 "tool_calls": 0, "repairs": repairs, "trace": trace, "visible_pass": fb is None}
-    if name in NO_TOOL_TASKS:   # sys-dev.v2 2026-12-16: IFEval 90 -> 70 (+0/-8) with the tool contract
+    if name in NO_TOOL_TASKS:
         r = chat([{"role": "user", "content": prompt}], max_tokens)
         return {"text": r["content"], "finish": r["finish"], "completion_tokens": r["completion_tokens"],
                 "prompt_tokens": r["prompt_tokens"], "tool_calls": 0, "repairs": 0,

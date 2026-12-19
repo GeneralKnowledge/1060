@@ -154,6 +154,14 @@ def find_browser(name):
     return None
 
 
+def viewers(url):
+    """Open studio pages (SSE connections): proves the headless browser really loaded and runs the page."""
+    try:
+        return json.loads(urllib.request.urlopen(url + "/api/health", timeout=3).read()).get("viewers", 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def post(url, path, body, token):
     req = urllib.request.Request(url + path, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "X-Broadcast-Token": token})
@@ -228,12 +236,12 @@ def main():
                     hdir = os.path.join(tmp, f"hls-{i}")
                     br = subprocess.Popen([sys.executable, os.path.join(HERE, "tools", "stream_hls.py"), "--url", url + "/",
                                            "--out", hdir, "--size", f"{w}x{h}", "--encoder", ph.split("-")[1],
-                                           "--browser", browser],
+                                           "--browser", browser, "--browser-log", os.path.join(a.out, f"hls-{i}-browser.log")],
                                           stdout=open(os.path.join(a.out, f"hls-{i}.log"), "w"), stderr=subprocess.STDOUT,
                                           start_new_session=True)
                     hls_out[i] = hdir
                 else:
-                    br = subprocess.Popen([browser, "--headless=new", f"--window-size={w},{h}", "--hide-scrollbars",
+                    br = subprocess.Popen([browser, "--headless=new", "--disable-gpu", f"--window-size={w},{h}", "--hide-scrollbars",
                                            "--mute-audio", "--no-first-run", "--disable-background-networking",
                                            "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
                                            "--autoplay-policy=no-user-gesture-required",
@@ -248,6 +256,11 @@ def main():
                 tail = open(log).read().strip().splitlines()[-3:] if os.path.exists(log) else []
                 print(f"RESULT: FAIL (the {'streamer' if ph.startswith('hls') else 'browser'} exited in phase {ph}, "
                       f"code {br.returncode}): {' | '.join(tail)[:400]}", flush=True)
+                broken = True
+                break
+            if br and not viewers(url):
+                print(f"RESULT: FAIL (the studio page is not open in the browser in phase {ph}: no live viewer on "
+                      f"/api/stream, so nothing is rendering)", flush=True)
                 broken = True
                 break
             if proc and proc.poll() is not None:

@@ -58,7 +58,7 @@ class CDP:
         # our own local page only: Chromium can't sandbox as root, and Ubuntu 24.04 blocks its user-namespace sandbox
         extra = ["--no-sandbox"]
         self.proc = subprocess.Popen(
-            [browser, "--headless=new", "--remote-debugging-pipe", f"--window-size={w},{h}", "--hide-scrollbars",
+            [browser, "--headless=new", "--remote-debugging-pipe", "--disable-gpu", f"--window-size={w},{h}", "--hide-scrollbars",
              "--mute-audio", "--no-first-run", "--disable-background-networking", "--disable-component-update",
              f"--user-data-dir={self.profile}", *extra, url],
             close_fds=False, preexec_fn=child, stdout=subprocess.DEVNULL, stderr=stderr)
@@ -122,6 +122,7 @@ def main(argv=None):
     ap.add_argument("--encoder", choices=tuple(ENC), default="nvenc")
     ap.add_argument("--bitrate", default="3000k")
     ap.add_argument("--browser")
+    ap.add_argument("--browser-log", help="where Chromium's stderr goes (default: OUT/browser.log)")
     ap.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = until killed)")
     a = ap.parse_args(argv)
     w, h = (int(x) for x in a.size.split("x"))
@@ -133,7 +134,7 @@ def main(argv=None):
     for f in os.listdir(a.out):
         if f.endswith((".ts", ".m3u8")):
             os.remove(os.path.join(a.out, f))
-    blog = open(os.path.join(a.out, "browser.log"), "w")
+    blog = open(a.browser_log or os.path.join(a.out, "browser.log"), "w")
     cdp = CDP(browser, "about:blank", w, h, stderr=blog)
     latest = {"jpg": None, "frames": 0}
     stop = threading.Event()
@@ -159,7 +160,8 @@ def main(argv=None):
             if t["type"] == "page" and t["targetId"] != tid:
                 cdp.send("Target.closeTarget", {"targetId": t["targetId"]})
         cdp.send("Page.bringToFront", session=sess)
-        cdp.send("Page.navigate", {"url": a.url}, session=sess)
+        # don't block on the navigation's reply (one laptop build never answered it): frames show it loaded
+        cdp.send("Page.navigate", {"url": a.url}, session=sess, wait=False)
         time.sleep(0.5)
         cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 85, "maxWidth": w, "maxHeight": h,
                                           "everyNthFrame": 1}, session=sess)

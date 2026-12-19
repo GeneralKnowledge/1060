@@ -179,7 +179,8 @@ def make_handler(hub, sources, token, allowed_hosts=(), hls_dir=None):
                 return self._stream()
             if p == "/api/health":
                 return self._send(200, {"sources": {s.name: {"alive": s.is_alive(), "error": s.error} for s in sources},
-                                        "rejected_events": hub.rejected, "seq": hub.seq})
+                                        "rejected_events": hub.rejected, "seq": hub.seq,
+                                        "viewers": len(hub.subs)})
             if p == "/watch":
                 return self._file(os.path.join(STUDIO, "watch.html"))
             if p.startswith("/hls/") and hls_dir:

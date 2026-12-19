@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Laboratory Live · operator</title>
+<style>
+  body { font: 16px/1.4 "Inter", system-ui, sans-serif; background: #0b111a; color: #e9f1fb; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; letter-spacing: 0.1em; margin: 0 0 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 22px; }
+  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid #2c3d52; background: #142133; color: inherit; cursor: pointer; }
+  button.on { background: #5fd8ff; color: #06111c; border-color: #5fd8ff; font-weight: 700; }
+  .k { font-size: 13px; color: #8aa0b8; letter-spacing: 0.15em; text-transform: uppercase; }
+  pre { background: #08101a; padding: 12px; border-radius: 8px; font-size: 13px; max-height: 40vh; overflow: auto; }
+  iframe { width: 960px; height: 540px; border: 1px solid #2c3d52; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>AI LABORATORY LIVE · OPERATOR</h1>
+<div class="k">Scene</div>
+<div class="row" id="scene">
+  <button data-scene="auto" aria-label="Scene follows activity">Auto</button>
+  <button data-scene="lab" aria-label="Show the lab scene">Lab</button>
+  <button data-scene="standby" aria-label="Show the standby screen">Standby</button>
+</div>
+<div class="k">Focus panel</div>
+<div class="row" id="focus">
+  <button data-focus="auto" aria-label="Focus follows the active source">Auto</button>
+  <button data-focus="ai" aria-label="Focus on the Workbench">AI at work</button>
+  <button data-focus="chess" aria-label="Focus on chess">Chess</button>
+  <button data-focus="dreamforge" aria-label="Focus on DreamForge">DreamForge</button>
+  <button data-focus="engineering" aria-label="Focus on engineering">Engineering</button>
+</div>
+<iframe src="/" title="Studio preview"></iframe>
+<div class="k" style="margin-top:16px">Sources</div>
+<pre id="health"></pre>
+<script>
+const post = (b) => fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(show);
+document.querySelectorAll("[data-scene]").forEach((b) => b.onclick = () => post({ scene: b.dataset.scene }));
+document.querySelectorAll("[data-focus]").forEach((b) => b.onclick = () => post({ focus: b.dataset.focus }));
+async function show() {
+  const s = await (await fetch("/api/state")).json();
+  document.querySelectorAll("[data-scene]").forEach((b) => b.classList.toggle("on", s.scene_pinned ? b.dataset.scene === s.scene : b.dataset.scene === "auto"));
+  document.querySelectorAll("[data-focus]").forEach((b) => b.classList.toggle("on", s.focus_pinned ? b.dataset.focus === s.focus : b.dataset.focus === "auto"));
+  document.getElementById("health").textContent = JSON.stringify(await (await fetch("/api/health")).json(), null, 1);
+}
+setInterval(show, 3000); show();
+</script>
+</body>
+</html>

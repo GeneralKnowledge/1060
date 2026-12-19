@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DreamForge painting playback</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; background: #f4f1ec; color: #222; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  canvas { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 6px #0003; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #998; border-radius: 6px; background: #fff; cursor: pointer; }
+  button.on { background: #333; color: #fff; }
+  input[type=range] { flex: 1; min-width: 200px; }
+  #phases button { font-size: 13px; padding: 4px 8px; }
+  #info { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-top: 8px; }
+  #info dt { color: #665; }
+  #info dd { margin: 0; }
+  .sw { display: inline-block; width: 1em; height: 1em; border: 1px solid #0004; vertical-align: -2px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="c" aria-label="Painting being painted, one operation at a time"></canvas>
+  <div class="bar">
+    <button id="play" aria-label="Play or pause">Play</button>
+    <button id="back" aria-label="Back one step">&#9664;</button>
+    <button id="fwd" aria-label="Forward one step">&#9654;</button>
+    <button id="rewind" aria-label="Back to the start">Rewind</button>
+    <label>Speed <select id="speed" aria-label="Playback speed">
+      <option value="5">slow</option><option value="40" selected>normal</option>
+      <option value="200">fast</option><option value="2000">very fast</option></select></label>
+    <input id="scrub" type="range" min="0" value="0" aria-label="Position in the painting process">
+    <span id="pos"></span>
+  </div>
+  <div class="bar" id="phases" aria-label="Painting stages"></div>
+  <dl id="info"></dl>
+</main>
+<script id="ops" type="application/json">__OPS__</script>
+<script>
+"use strict";
+const doc = JSON.parse(document.getElementById("ops").textContent);
+const ops = doc.ops, W = doc.width, H = doc.height;
+const cv = document.getElementById("c"); cv.width = W; cv.height = H;
+const ctx = cv.getContext("2d");
+const surfImg = new Image();
+let surf = null;            // per-pixel light multiplier of the finish operation
+let n = 0;                  // operations drawn so far
+let playing = false, acc = 0, last = 0;
+const scrub = document.getElementById("scrub"); scrub.max = ops.length;
+
+// Same geometry as process/operations.py draw(): OpenCV pixel centres are integer coordinates, so shift by 0.5.
+function draw(op) {
+  if (op.kind === "ground") { ctx.fillStyle = op.hex; ctx.fillRect(0, 0, W, H); return; }
+  if (op.kind === "finish") { applySurface(); return; }
+  ctx.fillStyle = ctx.strokeStyle = op.hex;
+  if (op.kind === "stroke") {
+    const p = op.pts;
+    if (p.length > 1) {
+      ctx.lineWidth = op.w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(p[0][0] + 0.5, p[0][1] + 0.5);
+      for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0] + 0.5, p[i][1] + 0.5);
+      ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(p[0][0] + 0.5, p[0][1] + 0.5, Math.max(1, op.w >> 1), 0, 2 * Math.PI); ctx.fill();
+    }
+  } else if (op.kind === "mark") {
+    ctx.beginPath();
+    ctx.ellipse(op.cx + 0.5, op.cy + 0.5, op.rx, op.ry, op.ang * Math.PI / 180, 0, 2 * Math.PI); ctx.fill();
+  }
+}
+function applySurface() {
+  if (!surf) return;
+  const im = ctx.getImageData(0, 0, W, H), d = im.data;
+  for (let i = 0, j = 0; j < surf.length; i += 4, j++) {
+    const m = 1 + (surf[j] - 128) / 400;
+    d[i] = Math.min(255, d[i] * m); d[i + 1] = Math.min(255, d[i + 1] * m); d[i + 2] = Math.min(255, d[i + 2] * m);
+  }
+  ctx.putImageData(im, 0, 0);
+}
+function seek(k) {           // redraw from a white canvas: the state after k operations
+  k = Math.max(0, Math.min(ops.length, k));
+  if (k < n) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); n = 0; }
+  while (n < k) draw(ops[n++]);
+  show();
+}
+const phaseNames = doc.phases;
+const phaseStart = {};
+ops.forEach((o, i) => { if (!(o.phase in phaseStart)) phaseStart[o.phase] = i; });
+const phaseEnd = {};
+ops.forEach((o, i) => { phaseEnd[o.phase] = i + 1; });
+const pbox = document.getElementById("phases");
+Object.keys(phaseEnd).forEach(ph => {
+  const b = document.createElement("button");
+  b.textContent = phaseNames[ph]; b.dataset.phase = ph;
+  b.setAttribute("aria-label", "Show the painting after: " + phaseNames[ph]);
+  b.onclick = () => { pause(); seek(phaseEnd[ph]); };
+  pbox.appendChild(b);
+});
+function show() {
+  scrub.value = n;
+  document.getElementById("pos").textContent = n + " / " + ops.length;
+  const op = ops[Math.max(0, n - 1)];
+  for (const b of pbox.children) b.classList.toggle("on", n > 0 && +b.dataset.phase === op.phase);
+  const rows = n ? [["Step", n], ["Stage", phaseNames[op.phase]], ["Layer", op.layer]] : [["Step", "blank canvas"]];
+  if (n && op.hex) rows.push(["Colour", `<span class="sw" style="background:${op.hex}"></span>${op.hex}`]);
+  if (n && op.brush) rows.push(["Brush", op.brush]);
+  if (n && op.dir) rows.push(["Direction", op.dir]);
+  if (n && op.tone) rows.push(["Purpose", op.tone]);
+  document.getElementById("info").innerHTML = rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("");
+}
+function pause() { playing = false; document.getElementById("play").textContent = "Play"; }
+function tick(t) {
+  if (!playing) return;
+  acc += (t - last) / 1000 * +document.getElementById("speed").value; last = t;
+  const k = Math.floor(acc); acc -= k;
+  if (k) seek(n + k);
+  if (n >= ops.length) { pause(); return; }
+  requestAnimationFrame(tick);
+}
+document.getElementById("play").onclick = () => {
+  if (playing) return pause();
+  if (n >= ops.length) seek(0);
+  playing = true; document.getElementById("play").textContent = "Pause";
+  last = performance.now(); acc = 0; requestAnimationFrame(tick);
+};
+document.getElementById("back").onclick = () => { pause(); seek(n - 1); };
+document.getElementById("fwd").onclick = () => { pause(); seek(n + 1); };
+document.getElementById("rewind").onclick = () => { pause(); seek(0); };
+scrub.oninput = () => { pause(); seek(+scrub.value); };
+// For tests: window.dfSeek(k) draws the first k operations; dfReady resolves once the surface map is loaded.
+window.dfSeek = k => { pause(); seek(k); return n; };
+window.dfReady = new Promise(res => {
+  surfImg.onload = () => {
+    const t = document.createElement("canvas"); t.width = W; t.height = H;
+    const c2 = t.getContext("2d"); c2.drawImage(surfImg, 0, 0);
+    const d = c2.getImageData(0, 0, W, H).data;
+    surf = new Uint8Array(W * H); for (let j = 0; j < surf.length; j++) surf[j] = d[j * 4];
+    res(true);
+  };
+  surfImg.src = "__SURFACE__";
+});
+ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); show();
+</script>
+</body>
+</html>

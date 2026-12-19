@@ -17,10 +17,12 @@
 #
 # Env: PORT (8095), CHESS_PORT (8187), CHESSBOT_DIR (~/ChessBot), DATA (~/broadcast-data), DREAMFORGE_DIR,
 #      WORKBENCH (Workbench API URL), PROGRAMME (rotation JSON, see director.py), LLAMA_SERVER, COMMENTARY_MODEL, COMMENTARY_EVERY (60), HLS (0),
-#      HLS_ENCODER (nvenc), HLS_SIZE (1280x720), HLS_FPS (30), BROWSER, BIND_IP (testing only: 127.0.0.1).
+#      HLS_ENCODER (nvenc; the person chose x264 on 2026-12-19 after the cost measurement), HLS_SIZE (1280x720), HLS_FPS (30), BROWSER, BIND_IP (testing only: 127.0.0.1).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(git -C "$HERE" rev-parse --show-toplevel)"
+# settings that should survive restarts (e.g. HLS=1, HLS_ENCODER=x264) live in ~/broadcast-data/onair.env
+[ -f "${DATA:-$HOME/broadcast-data}/onair.env" ] && . "${DATA:-$HOME/broadcast-data}/onair.env"
 PORT="${PORT:-8095}"; CHESS_PORT="${CHESS_PORT:-8187}"; CPORT=8199
 DATA="${DATA:-$HOME/broadcast-data}"; CHESSBOT_DIR="${CHESSBOT_DIR:-$HOME/ChessBot}"
 S=broadcast

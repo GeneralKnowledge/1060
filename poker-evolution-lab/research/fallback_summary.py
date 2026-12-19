@@ -3,7 +3,9 @@ weights: mean of per-seed paired effects, se from per-seed intervals), Holm-Bonf
 import json
 import math
 
-d = json.load(open("results/fallback_eval.json"))
+import sys
+IN = sys.argv[1] if len(sys.argv) > 1 else "results/fallback_eval.json"
+d = json.load(open(IN))
 runs = d["runs"]
 
 
@@ -35,7 +37,7 @@ for name, tables in runs.items():
                                for t, (mm, s) in per.items()},
                  "holm_significant_losses": sig_neg,
                  "per_seed": {t: [round(r["diff_bb_per_100"], 1) for r in v] for t, v in tables.items()}}
-json.dump(out, open("results/fallback_eval_summary.json", "w"), indent=1)
+json.dump(out, open(IN.replace(".json", "_summary.json"), "w"), indent=1)
 for n, v in out.items():
     print(f"{n:13s} pooled {v['pooled']}  losses {v['holm_significant_losses']}")
     print("   ", {t: x[0] for t, x in v["per_table"].items()})

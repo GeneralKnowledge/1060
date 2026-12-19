@@ -173,3 +173,59 @@ contributing and enabling links in `soft` (losing one marks it weakened).
 `alive` and `persons` stay empty until participants are reconciled to
 `wd:Q…` and `clio:` ids. The engine thread owns the anchor contract
 (`history-engine/docs/world-schema.md`).
+
+## Review additions (2026-12-19, second review)
+
+### Causal link records (`links.toml`)
+
+Every cause listed in the catalogue has one record: `type`, `kind`, `strength`
+(0-1), `confidence` (high/medium/low), `scope` (participants it acts through),
+`mechanism`, `alternatives` and `counterfactual` (definitional / hypothesised /
+tested). A hard link (necessary, triggering) is allowed only for definitional
+kinds: `part_of` (an episode of the cause), `actor_exists` (an act of a state,
+movement or person the cause created), `ends` (the settlement of the cause) and
+`response` (a direct answer to it). Anything that is one pathway among several
+is `precondition` or `pressure` and stays soft. The first review kept 81 of 127
+hard links and made 46 soft (for example the loss of Normandy to Magna Carta is
+now contributing, 0.5, with baronial resistance as the alternative).
+
+### Pressure
+
+`pressure(root)` gives each later event `P = prod(C_i * S_i) * exp(-lambda * d)`
+along the strongest path (C = confidence weight 0.9/0.7/0.4, S = strength,
+d = links). It is meant to shift simulation odds and never to trigger an event.
+lambda = 0.3 is a placeholder, to be fitted on the training periods only.
+
+### People, roles and actions
+
+`Event.roles` lists each person with a role (commander, founder, claimant,
+signatory, ...) and `needed`. A needed person *is* the event (their own act:
+a coup, a founding, a voyage); their death releases it. Everyone else holds a
+role someone else could fill; their death vacates the role and the event can
+still happen. Default: the first person in `actors` of a personal family;
+`needs = [...]` overrides it (8 broad movements set `needs = []`).
+
+### Applicable consequences (`effects.toml`)
+
+`consequences` stays descriptive. `effects.toml` lists typed world-state changes
+(territory, polity_created/ended, ruler, union, claim, population, trade_route,
+...), each with `applies = yes | later` and an evidence status. Only these may
+ever be applied, and only through engine mechanics.
+
+### Places (`places.json`)
+
+Locations are their own records (`loc:wd:Q…` or `loc:atlas:<event>`), with
+names, a point, a Pleiades id where matched, and dated `control` spans from
+Cliopatria shapes containing the point (status inferred). A place passes
+between polities; Hastings is English in 1065 and Norman in 1066. Atlas `p:`
+polities join Cliopatria by Wikidata id, so with an engine world the bridge sets
+`alive`: ending a state releases the events it takes part in.
+
+### Evidence, rules, evaluation (`evaluation.toml`)
+
+Evidence (catalogue, links, effects, entities, places), rules (engine
+mechanics and parameters) and evaluation (held-out periods 600-900 and
+1600-1900) are separate. `python -m atlas split` writes a training view with
+held-out events and every link touching them removed, and the held-out events
+with outcomes. Scoring uses outcomes, not the curator's links, so a fitted
+simulation is not graded on our own causal readings.

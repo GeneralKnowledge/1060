@@ -1,0 +1,4442 @@
+# Causal link records: one per cause listed in catalogue/*.toml.
+#
+# type          necessary | triggering (hard: the effect is released without the cause)
+#               enabling | contributing (soft: the effect is only weakened)
+# kind          part_of | actor_exists | ends | response   (definitional; the only kinds a hard link may have)
+#               precondition | pressure                    (one pathway among several; always soft)
+# strength      0..1, how much of the effect's likelihood rides on this cause (curator estimate)
+# confidence    high | medium | low: how well supported the relationship is (curator estimate, not sourced)
+# scope         participants of the effect that the link acts through
+# mechanism     why the cause affects the effect
+# alternatives  other plausible pathways to the effect without this cause
+# counterfactual  definitional (true by how the events are defined) | hypothesised | tested
+# Reviewed 2026-12-19: hard links kept only where the effect is an episode of, an act of, the end of,
+# or a direct answer to the cause. 46 former hard links were made soft.
+
+[[link]]
+cause = "bronze_age_collapse"
+effect = "neo_assyrian_expansion"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:ashurbanipal", "c:sennacherib", "c:tiglath_pileser_iii", "p:neo_assyrian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "neo_assyrian_expansion"
+effect = "fall_of_nineveh"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:neo_assyrian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_nineveh"
+effect = "babylonian_captivity"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:neo_babylonian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_nineveh"
+effect = "founding_achaemenid_empire"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:medes", "p:neo_babylonian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "founding_achaemenid_empire"
+effect = "fall_of_babylon_539"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:cyrus_the_great", "p:achaemenid_empire", "p:neo_babylonian_empire"]
+mechanism = "Cyrus's new empire is the conqueror"
+alternatives = ["Babylon falls later to another rival"]
+counterfactual = "definitional"
+
+[[link]]
+cause = "founding_achaemenid_empire"
+effect = "reforms_of_darius"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:achaemenid_empire"]
+mechanism = "the reforms reorganise the empire Cyrus founded"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "reforms_of_darius"
+effect = "ionian_revolt"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:darius_i", "p:achaemenid_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ionian_revolt"
+effect = "marathon"
+type = "triggering"
+kind = "response"
+strength = 0.9
+confidence = "high"
+scope = ["p:achaemenid_empire", "p:athens"]
+mechanism = "Persian punitive expedition against Athens and Eretria for backing the revolt"
+alternatives = ["Persian expansion westward reaches Greece anyway"]
+counterfactual = "definitional"
+
+[[link]]
+cause = "marathon"
+effect = "xerxes_invasion"
+type = "contributing"
+kind = "pressure"
+strength = 0.5
+confidence = "medium"
+scope = ["p:achaemenid_empire", "p:athens"]
+mechanism = "revenge for the defeat and unfinished conquest"
+alternatives = ["Persian expansion into Europe continues regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ionian_revolt"
+effect = "xerxes_invasion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:achaemenid_empire", "p:athens"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "xerxes_invasion"
+effect = "delian_league"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["p:athens"]
+mechanism = "the alliance is formed to carry on the war against Persia"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "delian_league"
+effect = "peloponnesian_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:pericles", "p:athens"]
+mechanism = "Athenian power built on the league alarms Sparta (Thucydides)"
+alternatives = ["Athens-Sparta rivalry over Corinth, Megara or Corcyra"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "peloponnesian_war"
+effect = "rise_of_macedon_philip"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:philip_ii_of_macedon", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "roman_republic_founded"
+effect = "roman_conquest_of_italy"
+type = "enabling"
+kind = "precondition"
+strength = 0.5
+confidence = "medium"
+scope = ["p:roman_republic"]
+mechanism = "republican institutions sustain long expansion"
+alternatives = ["a monarchic Rome could expand too"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "rise_of_macedon_philip"
+effect = "chaeronea"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:philip_ii_of_macedon", "p:macedon"]
+mechanism = "Philip's reformed Macedonian army fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "chaeronea"
+effect = "accession_of_alexander"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_the_great", "c:philip_ii_of_macedon", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "accession_of_alexander"
+effect = "granicus"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "medium"
+scope = ["c:alexander_the_great", "p:macedon"]
+mechanism = "Alexander leads the invasion Philip had planned"
+alternatives = ["Philip or a regent invades Asia anyway"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "rise_of_macedon_philip"
+effect = "granicus"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "granicus"
+effect = "issus"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_the_great", "p:achaemenid_empire", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "siege_of_tyre"
+effect = "conquest_of_egypt_alexander"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:alexander_the_great", "p:macedon"]
+mechanism = "with the Phoenician coast secured, the road to Egypt opens"
+alternatives = ["Egypt reached after a different coastal campaign"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "issus"
+effect = "siege_of_tyre"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:alexander_the_great", "p:macedon"]
+mechanism = "after Issus Alexander secures the coast to neutralise the Persian fleet"
+alternatives = ["the coast is taken in another order"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "issus"
+effect = "gaugamela"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_the_great", "c:darius_iii", "p:achaemenid_empire", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "conquest_of_egypt_alexander"
+effect = "gaugamela"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_the_great", "p:achaemenid_empire", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gaugamela"
+effect = "fall_of_achaemenid_empire"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["c:alexander_the_great", "c:bessus", "c:darius_iii", "p:achaemenid_empire"]
+mechanism = "destroys Darius III's last field army"
+alternatives = ["another decisive defeat later"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_achaemenid_empire"
+effect = "alexander_central_asia_india"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:alexander_the_great"]
+mechanism = "continuation of the same conquest east of the Persian heartland"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "alexander_central_asia_india"
+effect = "death_of_alexander"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:alexander_the_great", "p:macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "death_of_alexander"
+effect = "wars_of_the_diadochi"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["c:antigonus_i", "c:cassander", "c:lysimachus", "c:ptolemy_i", "c:seleucus_i", "p:antigonid_macedon", "p:ptolemaic_kingdom", "p:seleucid_empire"]
+mechanism = "his generals fight over his empire with no adult heir"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "alexander_central_asia_india"
+effect = "founding_maurya"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:chanakya", "c:chandragupta_maurya", "p:maurya_empire", "p:nanda_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "roman_conquest_of_italy"
+effect = "first_punic_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:roman_republic"]
+mechanism = "Rome's reach into southern Italy brings it to Sicily"
+alternatives = ["Roman-Carthaginian friction elsewhere"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "founding_maurya"
+effect = "kalinga_war_ashoka"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:maurya_empire"]
+mechanism = "the Mauryan state wages it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "first_punic_war"
+effect = "barcid_spain"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:hamilcar_barca", "p:carthage"]
+mechanism = "Carthage replaces lost Sicily and pays its indemnity from Iberia"
+alternatives = ["Carthaginian interest in Iberia predates the war"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "warring_states_qin_reforms"
+effect = "qin_unification"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["p:qin_state"]
+mechanism = "Shang Yang's reforms make Qin the strongest state"
+alternatives = ["another state unifies China"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "barcid_spain"
+effect = "second_punic_war"
+type = "triggering"
+kind = "response"
+strength = 0.9
+confidence = "high"
+scope = ["c:hannibal", "p:carthage"]
+mechanism = "Hannibal's siege of Saguntum from the Barcid base"
+alternatives = ["revanchism finds another casus belli"]
+counterfactual = "definitional"
+
+[[link]]
+cause = "first_punic_war"
+effect = "second_punic_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:carthage", "p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "second_punic_war"
+effect = "hannibal_crosses_alps"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:hannibal", "p:carthage", "p:roman_republic"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "second_punic_war"
+effect = "roman_conquest_of_hispania"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["p:roman_republic"]
+mechanism = "begins as the war's Iberian front"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "hannibal_crosses_alps"
+effect = "cannae"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:hannibal", "p:carthage", "p:roman_republic"]
+mechanism = "Cannae is fought by the army that invaded Italy"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "qin_unification"
+effect = "fall_of_qin_rise_of_han"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:liu_bang", "c:xiang_yu", "p:han_dynasty", "p:western_chu"]
+mechanism = "the unified Qin state is what falls"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "second_punic_war"
+effect = "zama"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:hannibal", "c:scipio_africanus", "p:carthage", "p:roman_republic"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "cannae"
+effect = "zama"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:hannibal", "p:carthage", "p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "second_punic_war"
+effect = "roman_conquest_of_greece"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "wars_of_the_diadochi"
+effect = "roman_conquest_of_greece"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:antigonid_macedon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "wars_of_the_diadochi"
+effect = "parthian_empire_rise"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:seleucid_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "zama"
+effect = "third_punic_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:carthage", "p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "xiongnu_confederation"
+effect = "zhang_qian_silk_road"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:zhang_qian", "p:dayuan", "p:han_dynasty", "p:yuezhi"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "xiongnu_confederation"
+effect = "han_wudi_expansion"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:xiongnu"]
+mechanism = "the campaigns are aimed at the Xiongnu"
+alternatives = ["expansion south and west regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_qin_rise_of_han"
+effect = "han_wudi_expansion"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:han_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "roman_conquest_of_greece"
+effect = "gracchi_reforms"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "third_punic_war"
+effect = "gracchi_reforms"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gracchi_reforms"
+effect = "marian_reforms_social_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "marian_reforms_social_war"
+effect = "gallic_wars"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gallic_wars"
+effect = "alesia"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:julius_caesar", "c:vercingetorix", "g:gauls", "p:roman_republic"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "gallic_wars"
+effect = "crossing_the_rubicon"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:julius_caesar"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "marian_reforms_social_war"
+effect = "crossing_the_rubicon"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:julius_caesar", "c:pompey", "g:roman_optimates"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "crossing_the_rubicon"
+effect = "pharsalus"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:julius_caesar", "c:pompey", "g:roman_optimates"]
+mechanism = "episode of the civil war it starts"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "pharsalus"
+effect = "assassination_of_caesar"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:julius_caesar"]
+mechanism = "victory makes Caesar dictator, which provokes the conspirators"
+alternatives = ["Caesar killed or checked by other means"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "assassination_of_caesar"
+effect = "actium"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:agrippa", "c:cleopatra_vii", "c:mark_antony", "c:octavian", "p:ptolemaic_kingdom"]
+mechanism = "the struggle among his heirs ends at Actium"
+alternatives = ["a different civil war among the triumvirs"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "actium"
+effect = "augustus_principate"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["c:augustus", "i:roman_senate", "p:roman_empire"]
+mechanism = "removes Octavian's last rival"
+alternatives = ["sole rule by a different route"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "augustus_principate"
+effect = "teutoburg_forest"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "augustus_principate"
+effect = "roman_conquest_of_britain"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gallic_wars"
+effect = "roman_conquest_of_britain"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:agricola", "c:boudica", "c:caratacus", "c:claudius", "g:britons", "p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "babylonian_captivity"
+effect = "first_jewish_roman_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:titus", "c:vespasian", "g:judaean_rebels", "p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "augustus_principate"
+effect = "trajan_maximum_extent"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "zhang_qian_silk_road"
+effect = "kushan_empire"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:kanishka", "g:yuezhi", "p:kushan_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "trajan_maximum_extent"
+effect = "antonine_plague"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "han_wudi_expansion"
+effect = "yellow_turban_rebellion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:han_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yellow_turban_rebellion"
+effect = "red_cliffs"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:cao_cao", "c:liu_bei", "c:sun_quan", "c:zhou_yu"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yellow_turban_rebellion"
+effect = "three_kingdoms_china"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:cao_cao", "c:cao_pi", "c:liu_bei", "c:sun_quan", "p:cao_wei", "p:eastern_wu", "p:shu_han"]
+mechanism = "suppressing the rebellion empowers regional warlords"
+alternatives = ["court faction crisis breaks the Han anyway"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "parthian_empire_rise"
+effect = "sasanian_rise"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:parthian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "antonine_plague"
+effect = "crisis_of_third_century"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sasanian_rise"
+effect = "crisis_of_third_century"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:aurelian", "c:valerian", "p:gallic_empire", "p:palmyrene_empire", "p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "crisis_of_third_century"
+effect = "diocletian_reforms"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:roman_empire"]
+mechanism = "the reforms answer the crisis that brought Diocletian to power"
+alternatives = ["reform under another emperor"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "diocletian_reforms"
+effect = "constantine_conversion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "life_of_jesus_and_early_church"
+effect = "constantine_conversion"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:roman_empire", "r:christianity"]
+mechanism = "Christianity must exist to be adopted"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "diocletian_reforms"
+effect = "founding_of_constantinople"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "constantine_conversion"
+effect = "founding_of_constantinople"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:constantine_i", "p:roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hunnic_migration"
+effect = "adrianople"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["g:goths"]
+mechanism = "Goths flee the Huns across the Danube"
+alternatives = ["Gothic pressure on the frontier for other reasons"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "diocletian_reforms"
+effect = "division_of_empire_395"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:arcadius", "c:honorius", "c:theodosius_i", "p:eastern_roman_empire", "p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "adrianople"
+effect = "division_of_empire_395"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:arcadius", "c:honorius", "c:theodosius_i", "p:eastern_roman_empire", "p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "roman_conquest_of_britain"
+effect = "end_of_roman_britain"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["g:britons"]
+mechanism = "Roman rule must exist to end"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "sack_of_rome_410"
+effect = "end_of_roman_britain"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "adrianople"
+effect = "sack_of_rome_410"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:alaric_i", "c:honorius", "g:visigoths", "p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "division_of_empire_395"
+effect = "sack_of_rome_410"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:honorius", "p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hunnic_migration"
+effect = "vandal_carthage"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:genseric", "g:vandals", "p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hunnic_migration"
+effect = "catalaunian_plains"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["g:huns"]
+mechanism = "Attila's Huns fight it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "vandal_carthage"
+effect = "fall_of_western_rome"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sack_of_rome_410"
+effect = "fall_of_western_rome"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "division_of_empire_395"
+effect = "fall_of_western_rome"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "catalaunian_plains"
+effect = "fall_of_western_rome"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:western_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_western_rome"
+effect = "clovis_franks"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:clovis_i", "d:merovingian", "p:frankish_kingdom", "r:catholic_church"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_western_rome"
+effect = "justinian_reconquests"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:belisarius", "c:justinian_i", "c:narses", "p:byzantine_empire", "p:ostrogothic_kingdom", "p:vandal_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "founding_of_constantinople"
+effect = "justinian_reconquests"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:belisarius", "c:justinian_i", "c:narses", "p:byzantine_empire", "p:ostrogothic_kingdom", "p:vandal_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "justinian_reconquests"
+effect = "plague_of_justinian"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:byzantine_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "three_kingdoms_china"
+effect = "sui_reunification"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:emperor_wen_of_sui", "p:chen_dynasty", "p:sui_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "plague_of_justinian"
+effect = "byzantine_sasanian_war_602"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:byzantine_empire", "p:sasanian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sasanian_rise"
+effect = "byzantine_sasanian_war_602"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:sasanian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sui_reunification"
+effect = "grand_canal"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:sui_dynasty"]
+mechanism = "the Sui state builds it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "grand_canal"
+effect = "tang_founding"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:sui_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sui_reunification"
+effect = "tang_founding"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:sui_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "tang_founding"
+effect = "tang_defeats_eastern_turks"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:emperor_taizong_of_tang", "p:tang_dynasty"]
+mechanism = "the Tang state fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "gokturk_khaganate"
+effect = "tang_defeats_eastern_turks"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:gokturk_khaganate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hijra_and_rise_of_islam"
+effect = "qadisiyyah_conquest_of_persia"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:rashidun_caliphate"]
+mechanism = "the early Muslim state fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "byzantine_sasanian_war_602"
+effect = "qadisiyyah_conquest_of_persia"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:sasanian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hijra_and_rise_of_islam"
+effect = "yarmouk"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:rashidun_caliphate"]
+mechanism = "the early Muslim state fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "byzantine_sasanian_war_602"
+effect = "yarmouk"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:byzantine_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yarmouk"
+effect = "conquest_of_egypt_arab"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:byzantine_empire", "p:rashidun_caliphate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "qadisiyyah_conquest_of_persia"
+effect = "first_fitna"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ali_ibn_abi_talib", "c:muawiya_i", "d:umayyad"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "conquest_of_egypt_arab"
+effect = "first_fitna"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ali_ibn_abi_talib", "c:muawiya_i", "d:umayyad"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "conquest_of_egypt_arab"
+effect = "ghana_empire_gold"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:berber_traders", "g:soninke", "p:ghana_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "first_fitna"
+effect = "umayyad_conquest_of_hispania"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:musa_ibn_nusayr", "c:roderic", "c:tariq_ibn_ziyad", "p:umayyad_caliphate", "p:visigothic_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "conquest_of_egypt_arab"
+effect = "umayyad_conquest_of_hispania"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:musa_ibn_nusayr", "c:roderic", "c:tariq_ibn_ziyad", "p:umayyad_caliphate", "p:visigothic_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "first_fitna"
+effect = "siege_of_constantinople_717"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:leo_iii_the_isaurian", "c:maslama_ibn_abd_al_malik", "p:byzantine_empire", "p:first_bulgarian_empire", "p:umayyad_caliphate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "umayyad_conquest_of_hispania"
+effect = "battle_of_tours"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:umayyad_caliphate"]
+mechanism = "the raid starts from al-Andalus"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "first_fitna"
+effect = "abbasid_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:abu_muslim", "c:as_saffah", "c:marwan_ii", "d:abbasid", "p:umayyad_caliphate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "qadisiyyah_conquest_of_persia"
+effect = "abbasid_revolution"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:abu_muslim", "c:as_saffah", "c:marwan_ii", "d:abbasid", "p:umayyad_caliphate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "battle_of_tours"
+effect = "pepin_coronation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:pepin_the_short", "c:pope_zachary", "d:carolingian", "d:merovingian"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "clovis_franks"
+effect = "pepin_coronation"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["d:merovingian"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "abbasid_revolution"
+effect = "talas"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:gao_xianzhi", "g:karluks", "p:abbasid_caliphate", "p:tang_dynasty", "p:tibetan_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "tang_defeats_eastern_turks"
+effect = "talas"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:tang_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "talas"
+effect = "an_lushan_rebellion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:tang_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "tang_defeats_eastern_turks"
+effect = "an_lushan_rebellion"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:tang_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "abbasid_revolution"
+effect = "baghdad_founded"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:al_mamun", "c:al_mansur", "c:harun_al_rashid", "i:house_of_wisdom", "p:abbasid_caliphate"]
+mechanism = "the Abbasid caliphs found it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "pepin_coronation"
+effect = "charlemagne_coronation"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:charlemagne", "c:pope_leo_iii", "p:carolingian_empire", "r:catholic_church"]
+mechanism = "Carolingian kingship and the papal alliance"
+alternatives = ["Charles rises by other means"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "charlemagne_coronation"
+effect = "treaty_of_verdun"
+type = "enabling"
+kind = "precondition"
+strength = 0.5
+confidence = "medium"
+scope = ["p:carolingian_empire"]
+mechanism = "it divides the empire Charlemagne assembled"
+alternatives = ["partition of a Frankish kingdom by Frankish custom anyway"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "lindisfarne_raid"
+effect = "rurik_kievan_rus"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:oleg_of_novgorod", "c:rurik", "d:rurikid", "g:east_slavs", "g:varangians", "p:kievan_rus"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "lindisfarne_raid"
+effect = "great_heathen_army"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:norse", "p:northumbria"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "an_lushan_rebellion"
+effect = "tang_collapse"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:tang_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "lindisfarne_raid"
+effect = "norse_north_atlantic"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:norse"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "great_heathen_army"
+effect = "alfred_edington_danelaw"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["c:guthrum", "g:norse", "p:wessex"]
+mechanism = "Alfred fights the Danish army"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "lindisfarne_raid"
+effect = "normandy_founded"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:norse"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "treaty_of_verdun"
+effect = "normandy_founded"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:charles_the_simple", "c:rollo", "g:norse", "p:duchy_of_normandy", "p:west_francia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "alfred_edington_danelaw"
+effect = "athelstan_brunanburh"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:athelstan", "c:constantine_ii_of_scotland", "c:olaf_guthfrithson", "p:kingdom_of_alba", "p:kingdom_of_dublin", "p:kingdom_of_england", "p:strathclyde"]
+mechanism = "Wessex survives and expands into a kingdom of England"
+alternatives = ["another English kingdom leads"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "abbasid_revolution"
+effect = "caliphate_of_cordoba"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:abd_al_rahman_iii", "p:caliphate_of_cordoba"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "magyar_settlement"
+effect = "lechfeld_otto"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["g:magyars", "p:east_francia"]
+mechanism = "the Magyars fight it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "charlemagne_coronation"
+effect = "lechfeld_otto"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:otto_i", "g:magyars", "p:east_francia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "treaty_of_verdun"
+effect = "lechfeld_otto"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:otto_i", "g:magyars", "p:east_francia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "tang_collapse"
+effect = "song_founding"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:emperor_taizu_of_song", "p:song_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "rurik_kievan_rus"
+effect = "baptism_of_rus"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:kievan_rus"]
+mechanism = "the Rus state converts"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "athelstan_brunanburh"
+effect = "cnut_north_sea_empire"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "great_heathen_army"
+effect = "cnut_north_sea_empire"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:cnut", "c:edmund_ironside", "p:kingdom_of_denmark", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "song_founding"
+effect = "song_commercial_revolution"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "medium"
+scope = ["p:song_dynasty"]
+mechanism = "unified state, coinage and canal policies"
+alternatives = ["commercial growth under another dynasty"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "han_paper_cai_lun"
+effect = "song_commercial_revolution"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:bi_sheng", "c:wang_anshi", "p:song_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "srivijaya_maritime"
+effect = "chola_srivijaya_raid"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:srivijaya"]
+mechanism = "Srivijaya is the target"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "normandy_founded"
+effect = "norman_conquest_of_southern_italy"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:robert_guiscard", "c:roger_i_of_sicily", "d:hauteville", "g:lombards", "p:byzantine_empire", "p:emirate_of_sicily"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ghana_empire_gold"
+effect = "almoravid_expansion"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:yusuf_ibn_tashfin", "g:sanhaja_berbers", "p:almoravid_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "caliphate_of_cordoba"
+effect = "almoravid_expansion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:yusuf_ibn_tashfin", "g:sanhaja_berbers", "p:almoravid_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gokturk_khaganate"
+effect = "seljuk_rise_dandanaqan"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:masud_i_of_ghazni", "c:tughril_beg", "g:oghuz_turks", "p:ghaznavid_empire", "p:seljuk_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "charlemagne_coronation"
+effect = "east_west_schism"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["r:catholic_church"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "constantine_conversion"
+effect = "east_west_schism"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:humbert_of_silva_candida", "c:michael_i_cerularius", "c:pope_leo_ix", "r:catholic_church", "r:eastern_orthodox_church"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "cnut_north_sea_empire"
+effect = "succession_crisis_1066"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "normandy_founded"
+effect = "succession_crisis_1066"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:edgar_atheling", "c:edward_the_confessor", "c:harald_hardrada", "c:harold_godwinson", "c:william_the_conqueror", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "succession_crisis_1066"
+effect = "stamford_bridge"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["c:harald_hardrada", "c:harold_godwinson", "p:kingdom_of_england"]
+mechanism = "a claimant's invasion"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "succession_crisis_1066"
+effect = "hastings"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["c:harold_godwinson", "c:william_the_conqueror", "p:kingdom_of_england"]
+mechanism = "a claimant's invasion"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "stamford_bridge"
+effect = "hastings"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:harold_godwinson", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "normandy_founded"
+effect = "hastings"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:duchy_of_normandy"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hastings"
+effect = "norman_consolidation"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:william_the_conqueror", "p:kingdom_of_england"]
+mechanism = "Norman rule must be won to be consolidated"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "seljuk_rise_dandanaqan"
+effect = "manzikert"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:seljuk_empire"]
+mechanism = "the Seljuk army fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "lechfeld_otto"
+effect = "investiture_controversy"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:henry_iv_holy_roman_emperor", "c:pope_gregory_vii", "i:papacy", "p:holy_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "east_west_schism"
+effect = "investiture_controversy"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:henry_iv_holy_roman_emperor", "c:pope_gregory_vii", "i:papacy", "p:holy_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "caliphate_of_cordoba"
+effect = "fall_of_toledo"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alfonso_vi", "p:kingdom_of_castile", "p:taifa_of_toledo"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "manzikert"
+effect = "first_crusade"
+type = "contributing"
+kind = "pressure"
+strength = 0.6
+confidence = "medium"
+scope = ["p:byzantine_empire"]
+mechanism = "Byzantine losses in Anatolia lead to Alexios's appeal for help"
+alternatives = ["papal reform, pilgrim traffic and knightly violence drive a crusade regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "investiture_controversy"
+effect = "first_crusade"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["i:papacy"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "east_west_schism"
+effect = "first_crusade"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:bohemond_of_taranto", "c:godfrey_of_bouillon", "c:pope_urban_ii", "c:raymond_iv_of_toulouse", "g:seljuk_emirs", "i:papacy", "p:byzantine_empire", "p:fatimid_caliphate", "p:sultanate_of_rum"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "first_crusade"
+effect = "siege_of_jerusalem_1099"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:godfrey_of_bouillon", "c:raymond_iv_of_toulouse", "p:fatimid_caliphate"]
+mechanism = "episode of the crusade"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "siege_of_jerusalem_1099"
+effect = "military_orders_founded"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:bernard_of_clairvaux", "c:hugues_de_payens", "i:knights_hospitaller", "i:knights_templar"]
+mechanism = "the orders form to defend the Latin kingdom"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "khmer_empire_founded"
+effect = "angkor_wat"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:khmer_empire"]
+mechanism = "Khmer kings build it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "norman_consolidation"
+effect = "anarchy_england"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:empress_matilda", "c:henry_ii_of_england", "c:robert_of_gloucester", "c:stephen_of_england"]
+mechanism = "a succession war inside the Anglo-Norman dynasty"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "anarchy_england"
+effect = "angevin_empire"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:henry_ii_of_england"]
+mechanism = "Treaty of Wallingford makes Henry heir to England"
+alternatives = ["Henry inherits through Matilda by another settlement"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "first_crusade"
+effect = "hattin"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:guy_of_lusignan", "c:raynald_of_chatillon", "c:saladin", "i:knights_templar", "p:ayyubid_sultanate", "p:kingdom_of_jerusalem"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hattin"
+effect = "third_crusade"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["c:saladin", "p:ayyubid_sultanate"]
+mechanism = "the crusade answers the loss of Jerusalem"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "seljuk_rise_dandanaqan"
+effect = "delhi_sultanate"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:muhammad_of_ghor", "c:prithviraj_chauhan", "c:qutb_ud_din_aibak", "d:chahamanas", "p:ghurid_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "angevin_empire"
+effect = "philip_ii_takes_normandy"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "Normandy must be Angevin to be taken from them"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "third_crusade"
+effect = "fourth_crusade"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:alexios_v_doukas", "c:boniface_of_montferrat", "c:enrico_dandolo", "p:byzantine_empire", "p:republic_of_venice"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "east_west_schism"
+effect = "fourth_crusade"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:alexios_v_doukas", "c:boniface_of_montferrat", "c:enrico_dandolo", "p:byzantine_empire", "p:republic_of_venice"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "genghis_unification"
+effect = "mongol_conquest_of_jin"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:genghis_khan", "p:mongol_empire"]
+mechanism = "the unified Mongol state wages it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "jingkang_incident"
+effect = "mongol_conquest_of_jin"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:jin_dynasty", "p:song_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "almoravid_expansion"
+effect = "las_navas_de_tolosa"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:alfonso_viii", "c:muhammad_al_nasir", "p:almohad_caliphate", "p:crown_of_aragon", "p:kingdom_of_castile", "p:kingdom_of_navarre"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_toledo"
+effect = "las_navas_de_tolosa"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:kingdom_of_castile"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "philip_ii_takes_normandy"
+effect = "magna_carta"
+type = "contributing"
+kind = "pressure"
+strength = 0.5
+confidence = "medium"
+scope = ["c:john_of_england", "p:kingdom_of_england"]
+mechanism = "loss of Normandy, the failed Bouvines campaign and heavy taxation turn the barons against John"
+alternatives = ["baronial resistance to Angevin taxation and justice regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "genghis_unification"
+effect = "khwarazm_conquest"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:genghis_khan", "p:mongol_empire"]
+mechanism = "the unified Mongol state wages it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "kilwa_swahili_coast"
+effect = "great_zimbabwe"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:shona", "p:kingdom_of_zimbabwe"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ghana_empire_gold"
+effect = "sundiata_founds_mali"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:sumanguru", "c:sundiata_keita", "g:mandinka", "p:mali_empire", "p:sosso"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "khwarazm_conquest"
+effect = "mongol_western_campaign"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:subutai", "p:mongol_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "genghis_unification"
+effect = "mongol_western_campaign"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:mongol_empire"]
+mechanism = "the unified Mongol state wages it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "mongol_western_campaign"
+effect = "legnica"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["p:mongol_empire"]
+mechanism = "episode of the campaign"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "mongol_western_campaign"
+effect = "mohi"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:batu_khan", "c:subutai", "p:kingdom_of_hungary", "p:mongol_empire"]
+mechanism = "episode of the campaign"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "mongol_western_campaign"
+effect = "death_of_ogedei"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:batu_khan", "p:mongol_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "genghis_unification"
+effect = "sack_of_baghdad"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:mongol_empire"]
+mechanism = "a Mongol army does it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "khwarazm_conquest"
+effect = "sack_of_baghdad"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:mongol_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "genghis_unification"
+effect = "mongol_fragmentation"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:ariq_boke", "c:kublai_khan"]
+mechanism = "the Mongol empire must exist to split"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "death_of_ogedei"
+effect = "mongol_fragmentation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ariq_boke", "c:kublai_khan"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sack_of_baghdad"
+effect = "mongol_fragmentation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ariq_boke", "c:kublai_khan"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sack_of_baghdad"
+effect = "ain_jalut"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:mongol_empire"]
+mechanism = "Hulagu's advance carries on into Syria"
+alternatives = ["a Mongol push into Syria by another route"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "magna_carta"
+effect = "simon_de_montfort_parliament"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mongol_fragmentation"
+effect = "yuan_conquest_of_song"
+type = "enabling"
+kind = "precondition"
+strength = 0.5
+confidence = "medium"
+scope = ["c:kublai_khan"]
+mechanism = "Kublai turns his khanate's resources on the Song"
+alternatives = ["a united empire conquers the Song anyway"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mongol_conquest_of_jin"
+effect = "yuan_conquest_of_song"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:song_dynasty"]
+mechanism = "Mongols hold north China as the base"
+alternatives = ["attack on the Song from Sichuan and Yunnan"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mongol_fragmentation"
+effect = "marco_polo_pax_mongolica"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:kublai_khan"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yuan_conquest_of_song"
+effect = "marco_polo_pax_mongolica"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:kublai_khan", "p:yuan_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yuan_conquest_of_song"
+effect = "mongol_invasions_of_japan"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:kublai_khan", "p:yuan_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "gempei_war"
+effect = "mongol_invasions_of_japan"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:hojo_tokimune", "c:kublai_khan", "p:goryeo", "p:kamakura_shogunate", "p:yuan_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "norman_consolidation"
+effect = "edwardian_conquest_of_wales"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ain_jalut"
+effect = "fall_of_acre"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:mamluk_sultanate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "third_crusade"
+effect = "fall_of_acre"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:al_ashraf_khalil", "i:knights_hospitaller", "i:knights_templar", "p:kingdom_of_jerusalem", "p:mamluk_sultanate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "edwardian_conquest_of_wales"
+effect = "wars_of_scottish_independence"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:edward_i_of_england", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "manzikert"
+effect = "ottoman_founding"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:osman_i", "d:ottoman", "p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fourth_crusade"
+effect = "ottoman_founding"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:osman_i", "d:ottoman", "p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mongol_fragmentation"
+effect = "ottoman_founding"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:osman_i", "d:ottoman", "p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sundiata_founds_mali"
+effect = "mansa_musa_hajj"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:mali_empire"]
+mechanism = "a Malian ruler makes it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "mongol_invasions_of_japan"
+effect = "majapahit_peak"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:gajah_mada", "c:hayam_wuruk", "p:majapahit"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "valois_succession_1328"
+effect = "hundred_years_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:edward_iii_of_england", "c:philip_vi_of_france", "d:valois", "p:kingdom_of_france"]
+mechanism = "Edward III's claim to the French throne"
+alternatives = ["disputes over Gascony and Flanders cause war anyway"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "philip_ii_takes_normandy"
+effect = "hundred_years_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "wars_of_scottish_independence"
+effect = "hundred_years_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "sluys"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:edward_iii_of_england", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "marco_polo_pax_mongolica"
+effect = "black_death"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:european_population", "p:golden_horde", "p:mamluk_sultanate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "great_famine_1315"
+effect = "black_death"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:european_population", "p:golden_horde", "p:mamluk_sultanate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "crecy"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:edward_iii_of_england", "c:philip_vi_of_france", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "sluys"
+effect = "crecy"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:edward_iii_of_england", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "yuan_conquest_of_song"
+effect = "ming_founding"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:yuan_dynasty"]
+mechanism = "the Ming overthrow Yuan rule"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "black_death"
+effect = "ming_founding"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:hongwu_emperor", "c:toghon_temur", "g:red_turbans", "p:ming_dynasty", "p:yuan_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "angkor_wat"
+effect = "ayutthaya_takes_angkor"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:khmer_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "poitiers_1356"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "crecy"
+effect = "poitiers_1356"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:edward_the_black_prince", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mongol_fragmentation"
+effect = "timur_campaigns"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:bayezid_i", "c:timur", "c:tokhtamysh", "p:delhi_sultanate", "p:golden_horde", "p:ottoman_empire", "p:timurid_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "black_death"
+effect = "peasants_revolt_1381"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:john_ball", "c:richard_ii_of_england", "c:wat_tyler", "g:english_peasantry", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "peasants_revolt_1381"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ottoman_founding"
+effect = "kosovo_1389"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:ottoman_empire"]
+mechanism = "the Ottoman army fights it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "ming_founding"
+effect = "zheng_he_voyages"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:ming_dynasty"]
+mechanism = "the Ming court sends them"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "agincourt"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:henry_v_of_england", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "agincourt"
+effect = "siege_of_orleans_joan"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "siege_of_orleans_joan"
+effect = "end_hundred_years_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:charles_vii_of_france", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "hundred_years_war"
+effect = "end_hundred_years_war"
+type = "necessary"
+kind = "ends"
+strength = 1.0
+confidence = "high"
+scope = ["c:charles_vii_of_france", "p:kingdom_of_england", "p:kingdom_of_france"]
+mechanism = "the end of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "han_paper_cai_lun"
+effect = "printing_press"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:johannes_gutenberg"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ottoman_founding"
+effect = "fall_of_constantinople"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:ottoman_empire"]
+mechanism = "the Ottomans take the city"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "fourth_crusade"
+effect = "fall_of_constantinople"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:byzantine_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "kosovo_1389"
+effect = "fall_of_constantinople"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "end_hundred_years_war"
+effect = "wars_of_the_roses"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:edward_iv_of_england", "c:henry_vi_of_england", "c:henry_vii_of_england", "c:margaret_of_anjou", "c:richard_iii_of_england", "c:richard_neville_16th_earl_of_warwick", "d:lancaster", "d:york"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "peasants_revolt_1381"
+effect = "wars_of_the_roses"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:edward_iv_of_england", "c:henry_vi_of_england", "c:henry_vii_of_england", "c:margaret_of_anjou", "c:richard_iii_of_england", "c:richard_neville_16th_earl_of_warwick", "d:lancaster", "d:york"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mansa_musa_hajj"
+effect = "songhai_expansion"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:mali_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "las_navas_de_tolosa"
+effect = "granada_and_unification_of_spain"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:crown_of_aragon"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "wars_of_the_roses"
+effect = "bosworth"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:henry_vii_of_england", "c:richard_iii_of_england", "d:york"]
+mechanism = "episode of the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "granada_and_unification_of_spain"
+effect = "columbus_voyage"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:crown_of_castile"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "portuguese_atlantic_africa"
+effect = "columbus_voyage"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:christopher_columbus", "g:taino", "p:crown_of_castile"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbus_voyage"
+effect = "columbian_exchange_epidemics"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["g:indigenous_americans", "p:kingdom_of_portugal", "p:spanish_empire"]
+mechanism = "contact carries Old World diseases"
+alternatives = ["contact by another voyage within decades"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbus_voyage"
+effect = "treaty_of_tordesillas"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["p:crown_of_castile"]
+mechanism = "divides the lands Columbus reached"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "portuguese_atlantic_africa"
+effect = "treaty_of_tordesillas"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_portugal"]
+mechanism = "Portugal's Atlantic claims are one side of it"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "portuguese_atlantic_africa"
+effect = "da_gama_india"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_portugal"]
+mechanism = "continues the Portuguese route down Africa"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "timur_campaigns"
+effect = "safavid_founding"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:ismail_i", "g:qizilbash", "p:safavid_empire", "r:twelver_shia_islam"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_constantinople"
+effect = "ottoman_conquest_of_mamluks"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "safavid_founding"
+effect = "ottoman_conquest_of_mamluks"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:al_ashraf_qansuh_al_ghawri", "c:selim_i", "c:tuman_bay_ii", "p:mamluk_sultanate", "p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "printing_press"
+effect = "reformation"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:huldrych_zwingli", "c:john_calvin", "c:martin_luther", "p:holy_roman_empire", "r:catholic_church", "r:lutheranism"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "investiture_controversy"
+effect = "reformation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:holy_roman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbus_voyage"
+effect = "spanish_conquest_aztec"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["c:cuauhtemoc", "c:hernan_cortes", "c:la_malinche", "c:moctezuma_ii", "p:aztec_empire", "p:spanish_empire", "p:tlaxcala"]
+mechanism = "the Spanish Caribbean is the base"
+alternatives = ["contact by another route"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "aztec_triple_alliance"
+effect = "spanish_conquest_aztec"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:aztec_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "treaty_of_tordesillas"
+effect = "magellan_circumnavigation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ferdinand_magellan", "c:juan_sebastian_elcano", "p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "da_gama_india"
+effect = "magellan_circumnavigation"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ferdinand_magellan", "c:juan_sebastian_elcano", "p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "zheng_he_voyages"
+effect = "ming_maritime_ban_and_wokou"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:ming_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "timur_campaigns"
+effect = "panipat_1526"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:delhi_sultanate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "delhi_sultanate"
+effect = "panipat_1526"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:babur", "c:ibrahim_lodi", "p:delhi_sultanate", "p:mughal_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "fall_of_constantinople"
+effect = "mohacs"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "inca_expansion"
+effect = "inca_civil_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:atahualpa", "c:huascar"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbian_exchange_epidemics"
+effect = "inca_civil_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.6
+confidence = "medium"
+scope = ["c:atahualpa", "c:huascar"]
+mechanism = "smallpox kills Huayna Capac and his heir"
+alternatives = ["Inca succession disputes were common"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mohacs"
+effect = "siege_of_vienna_1529"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:suleiman_the_magnificent", "p:ottoman_empire"]
+mechanism = "Hungary's collapse opens the road to Vienna"
+alternatives = ["Ottoman advance by another campaign"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "inca_civil_war"
+effect = "spanish_conquest_inca"
+type = "contributing"
+kind = "pressure"
+strength = 0.7
+confidence = "medium"
+scope = ["c:atahualpa"]
+mechanism = "Pizarro exploits a divided empire"
+alternatives = ["conquest exploiting other divisions, more slowly"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "spanish_conquest_aztec"
+effect = "spanish_conquest_inca"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbian_exchange_epidemics"
+effect = "spanish_conquest_inca"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "reformation"
+effect = "english_reformation"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:elizabeth_i", "c:henry_viii", "c:thomas_cranmer", "c:thomas_cromwell", "i:church_of_england", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "bosworth"
+effect = "english_reformation"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:elizabeth_i", "c:henry_viii", "c:thomas_cranmer", "c:thomas_cromwell", "i:church_of_england", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "printing_press"
+effect = "copernicus"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:nicolaus_copernicus"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "baghdad_founded"
+effect = "copernicus"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:nicolaus_copernicus"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "spanish_conquest_inca"
+effect = "potosi_silver"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:spanish_empire"]
+mechanism = "Spanish colonial mining"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "panipat_1526"
+effect = "akbar_mughal_consolidation"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:mughal_empire"]
+mechanism = "the Mughal state Panipat founded"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "gempei_war"
+effect = "sengoku_unification"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:oda_nobunaga", "c:tokugawa_ieyasu", "c:toyotomi_hideyoshi", "p:tokugawa_shogunate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "reformation"
+effect = "french_wars_of_religion"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:catherine_de_medici", "c:gaspard_de_coligny", "c:henry_iv_of_france", "d:guise", "i:catholic_league", "r:huguenots"]
+mechanism = "confessional division"
+alternatives = ["noble faction and royal minority conflicts"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "reformation"
+effect = "dutch_revolt"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:fernando_alvarez_de_toledo_duke_of_alba", "c:maurice_of_nassau", "c:philip_ii_of_spain", "c:william_the_silent", "p:dutch_republic", "p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "potosi_silver"
+effect = "dutch_revolt"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "ottoman_conquest_of_mamluks"
+effect = "lepanto"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "english_reformation"
+effect = "spanish_armada"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:elizabeth_i", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "dutch_revolt"
+effect = "spanish_armada"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:philip_ii_of_spain", "p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "songhai_expansion"
+effect = "tondibi"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:songhai_empire"]
+mechanism = "Songhai is the target"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "sengoku_unification"
+effect = "imjin_war"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:toyotomi_hideyoshi"]
+mechanism = "Hideyoshi's unified Japan invades"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "sengoku_unification"
+effect = "sekigahara"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:tokugawa_ieyasu"]
+mechanism = "the final battle of the unification"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "imjin_war"
+effect = "sekigahara"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:ishida_mitsunari", "c:tokugawa_ieyasu", "g:eastern_army", "g:western_army"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "da_gama_india"
+effect = "dutch_east_india_company"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["i:dutch_east_india_company", "i:east_india_company", "p:dutch_republic", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "dutch_revolt"
+effect = "dutch_east_india_company"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:dutch_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "english_reformation"
+effect = "union_of_the_crowns"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:elizabeth_i", "p:kingdom_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "wars_of_the_roses"
+effect = "union_of_the_crowns"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:elizabeth_i", "c:james_vi_and_i", "d:stuart", "p:kingdom_of_england", "p:kingdom_of_scotland"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbus_voyage"
+effect = "jamestown_and_atlantic_colonies"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:english_colonists", "i:virginia_company", "p:powhatan_confederacy"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "spanish_armada"
+effect = "jamestown_and_atlantic_colonies"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:english_colonists", "i:virginia_company", "p:powhatan_confederacy"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "imjin_war"
+effect = "qing_conquest"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:ming_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "potosi_silver"
+effect = "qing_conquest"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:ming_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "reformation"
+effect = "thirty_years_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:holy_roman_empire"]
+mechanism = "confessional division in the Empire"
+alternatives = ["Habsburg-French and imperial constitutional rivalries"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "union_of_the_crowns"
+effect = "english_civil_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.6
+confidence = "medium"
+scope = ["d:stuart"]
+mechanism = "Charles I's Scottish policy leads to the Bishops' Wars"
+alternatives = ["Crown-Parliament conflict over money and religion regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "english_reformation"
+effect = "english_civil_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:charles_i_of_england", "c:oliver_cromwell", "c:thomas_fairfax", "d:stuart", "g:royalists", "g:scottish_covenanters", "i:new_model_army", "i:parliament_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbian_exchange_epidemics"
+effect = "atlantic_slave_trade_peak"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_portugal"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "portuguese_atlantic_africa"
+effect = "atlantic_slave_trade_peak"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["p:kingdom_of_portugal"]
+mechanism = "Portuguese routes and forts on the African coast"
+alternatives = ["Spanish, Dutch or English traders build them"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "thirty_years_war"
+effect = "fronde"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:anne_of_austria", "c:cardinal_mazarin", "c:louis_ii_de_bourbon_prince_of_conde", "c:louis_xiv", "i:parlement_of_paris"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "thirty_years_war"
+effect = "peace_of_westphalia"
+type = "necessary"
+kind = "ends"
+strength = 1.0
+confidence = "high"
+scope = ["p:dutch_republic", "p:holy_roman_empire", "p:kingdom_of_france", "p:spanish_empire", "p:swedish_empire"]
+mechanism = "the settlement ending the war"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "dutch_revolt"
+effect = "peace_of_westphalia"
+type = "necessary"
+kind = "ends"
+strength = 1.0
+confidence = "high"
+scope = ["p:dutch_republic", "p:spanish_empire"]
+mechanism = "the Peace of Münster ends the Eighty Years' War"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "siege_of_vienna_1529"
+effect = "siege_of_vienna_1683"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:habsburg_monarchy", "p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "mohacs"
+effect = "siege_of_vienna_1683"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:ottoman_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "english_civil_war"
+effect = "glorious_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["d:stuart", "i:parliament_of_england"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "peace_of_westphalia"
+effect = "great_northern_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:swedish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "glorious_revolution"
+effect = "war_of_spanish_succession"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:dutch_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "akbar_mughal_consolidation"
+effect = "decline_of_mughals_nadir_shah"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:mughal_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "union_of_the_crowns"
+effect = "acts_of_union_1707"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_england", "p:kingdom_of_scotland"]
+mechanism = "a shared monarch precedes union of the parliaments"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "glorious_revolution"
+effect = "acts_of_union_1707"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:anne_queen_of_great_britain", "p:kingdom_of_england", "p:kingdom_of_great_britain", "p:kingdom_of_scotland"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "war_of_spanish_succession"
+effect = "seven_years_war"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:habsburg_monarchy", "p:kingdom_of_france", "p:kingdom_of_great_britain"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "decline_of_mughals_nadir_shah"
+effect = "plassey"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:mir_jafar", "c:robert_clive", "c:siraj_ud_daulah", "i:east_india_company", "p:bengal_subah", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "dutch_east_india_company"
+effect = "plassey"
+type = "contributing"
+kind = "pressure"
+strength = 0.3
+confidence = "medium"
+scope = ["i:east_india_company"]
+mechanism = "European company rivalry in India (Plassey itself is the English company's)"
+alternatives = ["English and French company rivalry"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "seven_years_war"
+effect = "plassey"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "glorious_revolution"
+effect = "industrial_revolution_britain"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:james_watt", "c:richard_arkwright", "p:kingdom_of_great_britain"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "plassey"
+effect = "industrial_revolution_britain"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:james_watt", "c:richard_arkwright", "p:kingdom_of_great_britain"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "atlantic_slave_trade_peak"
+effect = "industrial_revolution_britain"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_great_britain"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "seven_years_war"
+effect = "american_revolution"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:kingdom_of_france", "p:kingdom_of_great_britain"]
+mechanism = "war debt, new taxes and the end of the French threat"
+alternatives = ["colonial self-government grows apart from Britain regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "jamestown_and_atlantic_colonies"
+effect = "american_revolution"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:george_iii", "c:george_washington", "p:kingdom_of_france", "p:kingdom_of_great_britain", "p:spanish_empire", "p:united_states"]
+mechanism = "the colonies must exist to revolt"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "glorious_revolution"
+effect = "american_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:george_iii", "c:george_washington", "p:kingdom_of_france", "p:kingdom_of_great_britain", "p:spanish_empire", "p:united_states"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "american_revolution"
+effect = "french_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "seven_years_war"
+effect = "french_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "laki_eruption"
+effect = "french_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:georges_danton", "c:louis_xvi", "c:maximilien_robespierre", "g:sans_culottes", "i:jacobin_club", "i:national_assembly", "p:french_first_republic", "p:kingdom_of_france"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "french_revolution"
+effect = "haitian_revolution"
+type = "contributing"
+kind = "pressure"
+strength = 0.7
+confidence = "medium"
+scope = ["p:french_first_republic", "p:kingdom_of_france"]
+mechanism = "revolutionary ideals and turmoil in the metropole"
+alternatives = ["slave revolts in Saint-Domingue regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "atlantic_slave_trade_peak"
+effect = "haitian_revolution"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["g:enslaved_africans", "p:kingdom_of_france", "p:kingdom_of_great_britain"]
+mechanism = "an enslaved majority in Saint-Domingue"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "french_revolution"
+effect = "levee_en_masse"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:french_first_republic"]
+mechanism = "the revolutionary state mobilises"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "french_revolution"
+effect = "napoleon_coup"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["p:french_first_republic"]
+mechanism = "the coup overthrows the revolutionary Directory"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "levee_en_masse"
+effect = "napoleon_coup"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:napoleon", "p:french_first_republic"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "levee_en_masse"
+effect = "napoleonic_wars"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:napoleon", "p:kingdom_of_prussia", "p:russian_empire"]
+mechanism = "mass armies and the wars Napoleon inherits"
+alternatives = ["conflict between France and the old monarchies regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "napoleon_coup"
+effect = "napoleonic_wars"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:napoleon", "p:first_french_empire"]
+mechanism = "Napoleon's regime wages the coalition wars on its own terms"
+alternatives = ["the coalition wars go on under a different French regime and commander"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "trafalgar"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:horatio_nelson", "p:first_french_empire", "p:united_kingdom"]
+mechanism = "episode of the wars"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "austerlitz_end_hre"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:napoleon", "p:austrian_empire", "p:first_french_empire", "p:russian_empire"]
+mechanism = "episode of the wars"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "lechfeld_otto"
+effect = "austerlitz_end_hre"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_i_of_russia", "c:francis_ii_holy_roman_emperor", "c:napoleon", "p:austrian_empire", "p:first_french_empire", "p:russian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "atlantic_slave_trade_peak"
+effect = "abolition_slave_trade"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["g:enslaved_africans"]
+mechanism = "the trade must exist to be abolished"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "haitian_revolution"
+effect = "abolition_slave_trade"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:enslaved_africans"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "latin_american_independence"
+type = "enabling"
+kind = "precondition"
+strength = 0.7
+confidence = "medium"
+scope = ["c:antonio_jose_de_sucre", "c:jose_de_san_martin", "c:miguel_hidalgo", "c:simon_bolivar", "p:spanish_empire"]
+mechanism = "Napoleon's occupation of Spain breaks royal authority"
+alternatives = ["creole grievances lead to independence later"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "american_revolution"
+effect = "latin_american_independence"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "haitian_revolution"
+effect = "latin_american_independence"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:spanish_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "invasion_of_russia_1812"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:napoleon", "p:first_french_empire", "p:russian_empire"]
+mechanism = "episode of the wars"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "congress_of_vienna"
+type = "necessary"
+kind = "ends"
+strength = 1.0
+confidence = "high"
+scope = ["p:austrian_empire", "p:kingdom_of_prussia", "p:russian_empire", "p:united_kingdom"]
+mechanism = "the settlement after the wars"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "austerlitz_end_hre"
+effect = "congress_of_vienna"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alexander_i_of_russia", "p:austrian_empire", "p:russian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "invasion_of_russia_1812"
+effect = "waterloo"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:napoleon", "p:first_french_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "napoleonic_wars"
+effect = "waterloo"
+type = "necessary"
+kind = "part_of"
+strength = 1.0
+confidence = "high"
+scope = ["c:duke_of_wellington", "c:napoleon", "p:first_french_empire", "p:kingdom_of_prussia", "p:united_kingdom"]
+mechanism = "episode of the wars"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "telegraph_and_railways"
+type = "enabling"
+kind = "precondition"
+strength = 0.9
+confidence = "medium"
+scope = ["c:ferdinand_de_lesseps", "c:george_stephenson", "c:samuel_morse"]
+mechanism = "steam power, iron and capital"
+alternatives = ["the same technologies developed elsewhere, later"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "labour_movements"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["c:friedrich_engels", "c:karl_marx", "i:chartists", "i:first_international", "i:second_international"]
+mechanism = "factory labour"
+alternatives = ["urban labour movements in other settings"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "plassey"
+effect = "opium_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["i:east_india_company"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "opium_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:daoguang_emperor", "c:lin_zexu", "i:east_india_company", "p:qing_dynasty", "p:united_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "columbian_exchange_epidemics"
+effect = "great_irish_famine"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:irish_population", "p:united_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "great_irish_famine"
+effect = "mass_migration_1850_1914"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["g:european_emigrants", "p:argentina", "p:united_states"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "telegraph_and_railways"
+effect = "mass_migration_1850_1914"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["g:european_emigrants", "p:argentina", "p:united_states"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "congress_of_vienna"
+effect = "revolutions_of_1848"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:austrian_empire", "p:kingdom_of_france", "p:kingdom_of_prussia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "revolutions_of_1848"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:louis_napoleon", "i:frankfurt_parliament", "p:austrian_empire", "p:kingdom_of_france", "p:kingdom_of_prussia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "opium_war"
+effect = "taiping_rebellion"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:qing_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "sengoku_unification"
+effect = "meiji_restoration"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:tokugawa_shogunate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "opium_war"
+effect = "meiji_restoration"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:emperor_meiji", "c:matthew_c_perry", "g:satsuma_choshu_alliance", "p:empire_of_japan", "p:tokugawa_shogunate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "meiji_restoration"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:emperor_meiji", "c:matthew_c_perry", "g:satsuma_choshu_alliance", "p:empire_of_japan", "p:tokugawa_shogunate"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "plassey"
+effect = "indian_rebellion_1857"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["i:east_india_company"]
+mechanism = "a rising against the Company rule Plassey began"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "revolutions_of_1848"
+effect = "italian_unification"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:austrian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "congress_of_vienna"
+effect = "italian_unification"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:austrian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "printing_press"
+effect = "darwin_origin"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:alfred_russel_wallace", "c:charles_darwin"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "petrine_reforms"
+effect = "emancipation_of_serfs_russia"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:russian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "american_revolution"
+effect = "american_civil_war"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:united_states"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "atlantic_slave_trade_peak"
+effect = "american_civil_war"
+type = "necessary"
+kind = "actor_exists"
+strength = 1.0
+confidence = "high"
+scope = ["c:abraham_lincoln", "c:jefferson_davis", "c:robert_e_lee", "c:ulysses_s_grant", "p:confederate_states_of_america", "p:united_states"]
+mechanism = "slavery in the South is the conflict's core"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "congress_of_vienna"
+effect = "german_unification"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:austrian_empire", "p:kingdom_of_prussia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "revolutions_of_1848"
+effect = "german_unification"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:austrian_empire", "p:kingdom_of_prussia"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "german_unification"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:helmuth_von_moltke_the_elder", "c:napoleon_iii", "c:otto_von_bismarck", "c:wilhelm_i", "p:austrian_empire", "p:denmark", "p:kingdom_of_prussia", "p:second_french_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "german_unification"
+effect = "scramble_for_africa"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:leopold_ii_of_belgium", "p:congo_free_state", "p:french_third_republic", "p:german_empire", "p:kingdom_of_italy", "p:kingdom_of_portugal", "p:united_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "industrial_revolution_britain"
+effect = "scramble_for_africa"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["c:leopold_ii_of_belgium", "p:congo_free_state", "p:french_third_republic", "p:german_empire", "p:kingdom_of_italy", "p:kingdom_of_portugal", "p:united_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "abolition_slave_trade"
+effect = "scramble_for_africa"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["p:united_kingdom"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "meiji_restoration"
+effect = "sino_japanese_war_1894"
+type = "enabling"
+kind = "precondition"
+strength = 0.8
+confidence = "medium"
+scope = ["p:empire_of_japan"]
+mechanism = "a modernised Japanese state and army"
+alternatives = ["rivalry over Korea regardless"]
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "taiping_rebellion"
+effect = "sino_japanese_war_1894"
+type = "contributing"
+kind = "pressure"
+strength = 0.4
+confidence = "low"
+scope = ["c:li_hongzhang", "p:qing_dynasty"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"
+
+[[link]]
+cause = "scramble_for_africa"
+effect = "adwa"
+type = "necessary"
+kind = "response"
+strength = 1.0
+confidence = "high"
+scope = ["p:kingdom_of_italy"]
+mechanism = "Ethiopia resists the Italian invasion"
+alternatives = []
+counterfactual = "definitional"
+
+[[link]]
+cause = "ethiopia_adal_war"
+effect = "adwa"
+type = "enabling"
+kind = "precondition"
+strength = 0.6
+confidence = "low"
+scope = ["p:ethiopian_empire"]
+mechanism = ""
+alternatives = []
+counterfactual = "hypothesised"

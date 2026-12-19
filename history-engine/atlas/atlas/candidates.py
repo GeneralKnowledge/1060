@@ -178,15 +178,66 @@ def join(cands: list[dict]) -> list[dict]:
         # and do not make it a requirement (it would release in an untouched replay).
         c["parent_date_conflict"] = [p for p in c["atlas_parent"] if c["year"] < start[p]]
         c["atlas_participants"] = sorted(ent_q[q] for q in c["participants"] if q in ent_q)
-        c["period"] = next((f"{a}..{b}" for a, b in VALIDATION_PERIODS if a <= c["year"] <= b), None)
+        c["period"] = _period(c["year"]) if _period(c["year"]) != "other" else None
         out.append(c)
     return out
 
 
-def review_queue(cands: list[dict], n: int = 50) -> list[dict]:
-    """Best next candidates to promote: thin regions first, then most-linked Wikipedia items."""
-    return sorted(cands, key=lambda c: (c["region"] in EUROPE or c["region"] is None,
-                                        -c["sitelinks"]))[:n]
+def _period(year: int) -> str:
+    return next((f"{a}..{b}" for a, b in VALIDATION_PERIODS if a <= year <= b), "other")
+
+
+WEIGHTS = {"region": 3.0, "period": 2.0, "family": 1.5, "sources": 1.0, "connectivity": 1.0}
+
+
+def score_parts(c: dict, have: dict) -> dict:
+    """Why a candidate is worth reviewing next, each part in 0..1.
+
+    region / period / family: how thin the curated Atlas is there (1 = nothing yet).
+    sources: how much there is to review it from (Wikipedia article, coordinates,
+             participants), not how famous it is.
+    connectivity: how far it would tie into the existing causal network
+             (part of a curated event, shares participants with it).
+    Sitelink counts are deliberately left out: they measure digital attention, not
+    historical importance. Importance is a separate, human judgement (`importance`)."""
+    def deficit(kind, key):
+        top = max(have[kind].values(), default=1) or 1
+        return 1 - min(have[kind].get(key, 0), top) / top
+    return {
+        "region": deficit("region", c["region"]) if c["region"] else 0.0,
+        "period": deficit("period", _period(c["year"])),
+        "family": deficit("family", c["family"]),
+        "sources": (bool(c["enwiki"]) + bool(c["lonlat"]) + bool(c["participants"])) / 3,
+        "connectivity": min(1.0, 0.5 * bool(c["atlas_parent"]) + 0.25 * min(2, len(c["atlas_participants"]))),
+    }
+
+
+def review_queue(cands: list[dict], n: int = 50, events=None) -> list[dict]:
+    """Next candidates to review, chosen greedily: after each pick the curated
+    counts are updated, so the queue spreads across regions, periods and families
+    instead of filling one gap with the same kind of event."""
+    events = events if events is not None else load_events()
+    have = {"region": Counter(), "period": Counter(), "family": Counter()}
+    for e in events:
+        for r in e.raw["region"] if isinstance(e.raw["region"], list) else [e.raw["region"]]:
+            have["region"][r] += 1
+        have["period"][_period(e.start.year)] += 1
+        have["family"][e.raw["family"]] += 1
+    pool = [c for c in cands if c["region"]]
+    out = []
+    for _ in range(min(n, len(pool))):
+        best, best_s, best_parts = None, -1.0, None
+        for c in pool:
+            parts = score_parts(c, have)
+            s = sum(WEIGHTS[k] * v for k, v in parts.items())
+            if s > best_s:
+                best, best_s, best_parts = c, s, parts
+        pool.remove(best)
+        out.append({**best, "score": round(best_s, 2), "why": {k: round(v, 2) for k, v in best_parts.items()}})
+        have["region"][best["region"]] += 1
+        have["period"][_period(best["year"])] += 1
+        have["family"][best["family"]] += 1
+    return out
 
 
 def summary(cands: list[dict]) -> dict:
@@ -215,6 +266,9 @@ def load() -> list[dict]:
 
 def run() -> dict:
     cands = join(harvest())
+    from .places import CACHE, tag_candidates
+    if (CACHE / "cliopatria.geojson").exists():
+        tag_candidates(cands)
     # mtime=0 keeps the file byte-identical across reruns with the same data
     with gzip.GzipFile(CANDIDATES, "wb", mtime=0) as f:
         f.write("".join(json.dumps(c, ensure_ascii=False, sort_keys=True) + "\n"

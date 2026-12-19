@@ -64,7 +64,7 @@ enwiki = "Thirty_Years'_War"
 tier = 1
 sides = [["p:holy_roman_empire", "d:habsburg", "p:spanish_empire", "i:catholic_league_1609", "c:ferdinand_ii_holy_roman_emperor", "c:albrecht_von_wallenstein"], ["p:swedish_empire", "p:kingdom_of_france", "p:dutch_republic", "c:gustavus_adolphus", "c:cardinal_richelieu", "p:bohemia"]]
 winner = 1
-causes = ["reformation:necessary"]
+causes = ["reformation:enabling"]
 factors = ["Defenestration of Prague (1618)", "Fragility of the Peace of Augsburg (Calvinists excluded)", "Franco-Habsburg rivalry"]
 resources = ["mercenary armies funded by contributions", "Swedish mobile field artillery"]
 outcome = "Peace of Westphalia (1648)."
@@ -117,7 +117,7 @@ enwiki = "Wars_of_the_Three_Kingdoms"
 tier = 1
 sides = [["i:parliament_of_england", "c:oliver_cromwell", "c:thomas_fairfax", "i:new_model_army", "g:scottish_covenanters"], ["c:charles_i_of_england", "g:royalists", "d:stuart"]]
 winner = 0
-causes = ["union_of_the_crowns:necessary", "english_reformation:contributing"]
+causes = ["union_of_the_crowns:contributing", "english_reformation:contributing"]
 factors = ["Personal Rule and Ship Money", "Bishops' Wars with Scotland (1639-40)", "Irish Rebellion (1641)"]
 outcome = "Naseby (1645); Charles I executed (30 January 1649); Commonwealth; Worcester (1651)."
 consequences = ["Protectorate (1653-1659)", "Restoration (1660)", "Parliament's claim to sovereignty"]
@@ -303,13 +303,14 @@ enwiki = "Battle_of_Plassey"
 tier = 1
 sides = [["i:east_india_company", "c:robert_clive", "c:mir_jafar"], ["p:bengal_subah", "c:siraj_ud_daulah", "p:kingdom_of_france"]]
 winner = 0
-causes = ["decline_of_mughals_nadir_shah:enabling", "dutch_east_india_company:necessary", "seven_years_war:contributing"]
+causes = ["decline_of_mughals_nadir_shah:enabling", "dutch_east_india_company:contributing", "seven_years_war:contributing"]
 factors = ["Mir Jafar's arranged defection"]
 outcome = "Nawab's army disintegrates; Mir Jafar installed as Company client."
 consequences = ["Company takes the Bengal diwani (1765)", "Bengal famine (1770)", "Base of British India"]
 
 [[event]]
 id = "industrial_revolution_britain"
+needs = []  # broad movement: no single person is indispensable
 name = "Industrial Revolution in Britain"
 family = "economic"
 sub = "industrialisation"
@@ -341,7 +342,7 @@ place = "West and West-Central Africa to Brazil and the Caribbean"
 enwiki = "Atlantic_slave_trade"
 tier = 1
 actors = ["g:enslaved_africans", "p:kingdom_of_portugal", "p:kingdom_of_great_britain", "p:kingdom_of_france", "p:dutch_republic", "p:kingdom_of_dahomey", "p:oyo_empire", "p:kingdom_of_kongo"]
-causes = ["columbian_exchange_epidemics:contributing", "portuguese_atlantic_africa:necessary"]
+causes = ["columbian_exchange_epidemics:contributing", "portuguese_atlantic_africa:enabling"]
 resources = ["sugar, tobacco and cotton plantations", "triangular trade"]
 outcome = "About 12.5 million Africans embarked between 1501 and 1866; most to Brazil and the Caribbean."
 consequences = ["African diaspora in the Americas", "Demographic and political effects in Africa", "Capital accumulation in Europe"]
@@ -360,7 +361,7 @@ enwiki = "American_Revolution"
 tier = 1
 sides = [["p:united_states", "c:george_washington", "p:kingdom_of_france", "p:spanish_empire"], ["p:kingdom_of_great_britain", "c:george_iii"]]
 winner = 0
-causes = ["seven_years_war:necessary", "jamestown_and_atlantic_colonies:necessary", "glorious_revolution:contributing"]
+causes = ["seven_years_war:enabling", "jamestown_and_atlantic_colonies:necessary", "glorious_revolution:contributing"]
 factors = ["Stamp Act (1765) and taxation without representation", "Proclamation Line (1763)"]
 outcome = "Declaration of Independence (1776); Yorktown (1781); Treaty of Paris (1783)."
 consequences = ["United States; Constitution (1787)", "French war debt", "Model of republican revolution"]
@@ -382,6 +383,7 @@ debated = ["Its contribution to French harvest failures before 1789 (the 1788 ha
 
 [[event]]
 id = "french_revolution"
+needs = []  # broad movement: no single person is indispensable
 name = "French Revolution"
 family = "revolution"
 sub = "social_and_political_revolution"
@@ -429,7 +431,7 @@ enwiki = "Haitian_Revolution"
 tier = 1
 sides = [["g:enslaved_africans", "c:toussaint_louverture", "c:jean_jacques_dessalines"], ["p:kingdom_of_france", "p:french_first_republic", "c:charles_leclerc", "p:kingdom_of_great_britain", "p:spanish_empire"]]
 winner = 0
-causes = ["french_revolution:triggering", "atlantic_slave_trade_peak:necessary"]
+causes = ["french_revolution:contributing", "atlantic_slave_trade_peak:necessary"]
 outcome = "Slavery abolished (1793-94); Leclerc's expedition defeated; independent Haiti (1804)."
 consequences = ["First state founded by formerly enslaved people", "France sells Louisiana (1803)", "Fear and inspiration across slave societies"]
 
@@ -446,7 +448,7 @@ enwiki = "Napoleonic_Wars"
 tier = 1
 sides = [["p:first_french_empire", "c:napoleon"], ["p:united_kingdom", "p:russian_empire", "p:kingdom_of_prussia", "p:austrian_empire", "c:duke_of_wellington", "c:horatio_nelson"]]
 winner = 1
-causes = ["levee_en_masse:necessary", "napoleon_coup:necessary"]
+causes = ["levee_en_masse:enabling", "napoleon_coup:enabling"]
 outcome = "French domination of Europe ends at Leipzig (1813) and Waterloo (1815)."
 consequences = ["Congress of Vienna", "End of the Holy Roman Empire (1806)", "Napoleonic Code spreads", "Nationalism", "Latin American independence wars"]
 
@@ -578,13 +580,14 @@ enwiki = "Spanish_American_wars_of_independence"
 tier = 1
 sides = [["c:simon_bolivar", "c:jose_de_san_martin", "c:miguel_hidalgo", "c:antonio_jose_de_sucre"], ["p:spanish_empire"]]
 winner = 0
-causes = ["napoleonic_wars:triggering", "american_revolution:contributing", "haitian_revolution:contributing"]
+causes = ["napoleonic_wars:enabling", "american_revolution:contributing", "haitian_revolution:contributing"]
 factors = ["Napoleon deposes Ferdinand VII (1808)", "Creole grievances"]
 outcome = "Ayacucho (1824); Spain loses all mainland American colonies; Brazil independent (1822)."
 consequences = ["Republics of Latin America; caudillo politics"]
 
 [[event]]
 id = "abolition_slave_trade"
+needs = []  # broad movement: no single person is indispensable
 name = "Abolition of the British slave trade and of slavery"
 family = "social"
 sub = "abolition"
@@ -657,6 +660,7 @@ consequences = ["Ireland's population falls by about a quarter", "Irish diaspora
 
 [[event]]
 id = "revolutions_of_1848"
+needs = []  # broad movement: no single person is indispensable
 name = "Revolutions of 1848"
 family = "revolution"
 sub = "wave_of_revolutions"
@@ -674,6 +678,7 @@ consequences = ["Serfdom abolished in Austria", "Louis Napoleon becomes emperor 
 
 [[event]]
 id = "meiji_restoration"
+needs = []  # broad movement: no single person is indispensable
 name = "Opening of Japan and the Meiji Restoration"
 family = "revolution"
 sub = "restoration_and_modernisation"
@@ -838,7 +843,7 @@ enwiki = "First_Sino-Japanese_War"
 tier = 1
 sides = [["p:empire_of_japan"], ["p:qing_dynasty", "c:li_hongzhang"]]
 winner = 0
-causes = ["meiji_restoration:necessary", "taiping_rebellion:contributing"]
+causes = ["meiji_restoration:enabling", "taiping_rebellion:contributing"]
 factors = ["Rivalry over Korea; Donghak Rebellion"]
 outcome = "Treaty of Shimonoseki: Taiwan ceded; Korea leaves the Chinese orbit."
 consequences = ["Japan as the leading East Asian power", "Scramble for concessions in China; Boxer Rebellion (1899-1901)"]
@@ -855,7 +860,7 @@ place = "Stockton-Darlington to Suez"
 enwiki = "History_of_rail_transport"
 tier = 1
 actors = ["c:george_stephenson", "c:samuel_morse", "c:ferdinand_de_lesseps"]
-causes = ["industrial_revolution_britain:necessary"]
+causes = ["industrial_revolution_britain:enabling"]
 resources = ["steam locomotives", "electric telegraph", "iron steamships", "Suez Canal (1869)", "transatlantic cable (1866)"]
 outcome = "First public steam railway (1825) to the Suez Canal and the first transcontinental US railway (1869)."
 consequences = ["Grain and migration flows; first globalisation", "Imperial control at a distance"]
@@ -893,6 +898,7 @@ consequences = ["Settler societies in the Americas and Australasia", "Wage conve
 
 [[event]]
 id = "labour_movements"
+needs = []  # broad movement: no single person is indispensable
 name = "Rise of organised labour and socialism"
 family = "social"
 sub = "labour_movement"
@@ -903,6 +909,6 @@ place = "London, Paris, Berlin"
 enwiki = "Labour_movement"
 tier = 2
 actors = ["c:karl_marx", "c:friedrich_engels", "i:chartists", "i:first_international", "i:second_international"]
-causes = ["industrial_revolution_britain:necessary"]
+causes = ["industrial_revolution_britain:enabling"]
 outcome = "Chartism (1838-1848); Communist Manifesto (1848); First International (1864); Paris Commune (1871); Second International (1889)."
 consequences = ["Trade unions, labour parties and social insurance (Bismarck, 1880s)"]

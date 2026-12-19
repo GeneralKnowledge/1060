@@ -17,6 +17,9 @@ python -m atlas export                # engine overlay -> build/atlas_overlay.js
 python -m atlas wikidata              # rematch to Wikidata (needs query.wikidata.org)
 python -m atlas entities              # link participants to Wikidata -> entities.json
 python -m atlas kill c:napoleon 1800  # replay with a person dead from that year
+python -m atlas pressure bronze_age_collapse  # soft influence, fading with distance
+python -m atlas places                # locate events, dated control, polities -> Cliopatria
+python -m atlas split                 # training view + held-out evaluation events
 python -m atlas candidates            # harvest unreviewed Wikidata events -> candidates.json.gz
 python -m atlas queue 30              # next candidates to review, thin regions first
 python -m pytest -q tests
@@ -32,10 +35,12 @@ directory up.
 | Events | 283 (tier 1: 184, tier 2: 93, tier 3: 6) |
 | Validation periods | 500 BCE-200 CE: 55 · 600-900: 30 · 1000-1300: 53 · 1300-1600: 55 · 1600-1900: 53 · other years: 37 |
 | Families | all 14; campaigns 61, battles 54, state formation 41, economic 19, succession 18 … technology 5 |
-| Causal links | 369: necessary 119, enabling 128, contributing 115, triggering 7 |
+| Causal links | 369, each with mechanism, strength, scope, confidence, alternatives (`links.toml`): necessary 79, triggering 2 (all definitional), enabling 165, contributing 123 |
 | Battles with a recorded winner | 53 of 54 (Kosovo 1389 left open: disputed) |
 | Wikidata | 283 of 283 matched to an item; start date agrees for 163, falls inside our span for 15, differs for 18, no date on the item for 87 |
 | Participants | 829 distinct; 788 linked to a Wikidata item (586 by Wikipedia title, 202 by label search, picked by type and lifespan checks), 41 unlinked (mostly descriptive groups) |
+| Places | 229 events located at 198 locations (103 from the event's Wikidata item, 95 by place search inside the event's region); 190 with dated Cliopatria control; 22 Pleiades ids; 149 Atlas polities joined to Cliopatria |
+| Applicable effects | 13 seeded in `effects.toml` (6 applicable now) |
 | Evidence status | all `inferred` (curator); no record claims more |
 
 ### Candidate layer (unreviewed)
@@ -80,6 +85,9 @@ every release traces back to the block (tests).
   `persons`, so killing one releases only their later events (Napoleon dead in
   1800: 7 released, 3 weakened; Genghis Khan dead in 1200: 12 released, 7
   weakened). States are not yet `clio:` polities, so no `alive` conditions.
-- Pressure links chain everything into one component (180 events sit
-  downstream of the Bronze Age collapse through soft links). Pressure needs a
-  strength that fades with distance before the simulation reads it.
+- Pressure decays (lambda 0.3, a placeholder): the Bronze Age collapse now
+  reaches 1 event above 0.05, not 180. Soft links have default strengths and
+  no written mechanism yet; only the 127 reviewed links have one.
+- Place search can still pick a wrong namesake inside the right region
+  ("Mongolian Steppe Guesthouse" for the Xiongnu). ORBIS and the Historic
+  England register are not joined: their hosts are blocked here.

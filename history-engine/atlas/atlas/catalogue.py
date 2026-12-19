@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOGUE = ROOT / "catalogue"
 HYPOTHESES = ROOT / "hypotheses.toml"
 WIKIDATA_LINKS = ROOT / "wikidata_links.json"
+LINK_RECORDS = ROOT / "links.toml"
+EFFECTS = ROOT / "effects.toml"
+EFFECT_KINDS = {"territory", "polity_created", "polity_ended", "ruler", "union", "treaty_obligation",
+                "alliance", "claim", "population", "casualties", "prestige", "institution", "religion",
+                "trade_route", "technology"}
 
 FAMILIES = {
     "battle", "campaign", "revolution", "state_formation", "state_fragmentation", "succession",
@@ -35,7 +40,7 @@ _DATE = re.compile(r"^(-?\d{1,4})(?:-(\d{2}))?(?:-(\d{2}))?$")
 _SLUG = re.compile(r"^[a-z0-9_]+$")
 ALLOWED = {"id", "name", "aka", "family", "sub", "start", "end", "circa", "span", "region", "place",
            "enwiki", "tier", "sides", "actors", "winner", "causes", "factors", "resources", "outcome",
-           "consequences", "debated", "status", "sources", "alternatives"}
+           "consequences", "debated", "status", "sources", "alternatives", "needs"}
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,25 @@ class Event:
         return [x for x in self.participants if x.startswith("p:")]
 
     @property
+    def roles(self) -> list[dict]:
+        """People in the event, split into person, role and whether the event is
+        their own act. `needed` people are the event: if they die first, it does
+        not happen. Everyone else holds a role (commander, signatory, ...) that
+        someone else could fill, so their death only vacates the role.
+        Default: the first person in `actors` is needed for families that are
+        personal acts; an explicit `needs = [...]` overrides it."""
+        people = [p for p in self.participants if p.startswith("c:")]
+        if "needs" in self.raw:
+            needed = set(self.raw["needs"])
+        else:
+            first = next((p for p in self.raw.get("actors", []) if p.startswith("c:")), None)
+            needed = {first} if first and self.raw["family"] in PERSONAL_FAMILIES else set()
+        in_sides = {x for side in self.raw.get("sides", []) for x in side}
+        role = ROLE_BY_FAMILY.get(self.raw["family"], "leader")
+        return [{"person": p, "role": "commander" if p in in_sides else role, "needed": p in needed}
+                for p in people]
+
+    @property
     def status(self) -> str:
         return self.raw.get("status", "inferred")
 
@@ -115,6 +139,123 @@ def load_hypotheses(path: Path = HYPOTHESES) -> list[dict]:
 
 def load_wikidata_links(path: Path = WIKIDATA_LINKS) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+PERSONAL_FAMILIES = {"succession", "state_formation", "religious", "exploration", "technology",
+                     "revolution", "social", "economic"}
+ROLE_BY_FAMILY = {"succession": "claimant", "state_formation": "founder", "religious": "founder",
+                  "exploration": "explorer", "technology": "inventor", "treaty": "signatory",
+                  "revolution": "leader", "battle": "commander", "campaign": "commander"}
+DEFINITIONAL = ("part_of", "actor_exists", "ends", "response")
+PATHWAY = ("precondition", "pressure")
+CONFIDENCE = {"high": 0.9, "medium": 0.7, "low": 0.4}
+COUNTERFACTUAL = ("definitional", "hypothesised", "tested")
+
+
+def load_link_records(path: Path = LINK_RECORDS) -> dict[tuple, dict]:
+    """(cause, effect) -> link record (mechanism, strength, scope, confidence, ...)."""
+    if not path.exists():
+        return {}
+    return {(r["cause"], r["effect"]): r
+            for r in tomllib.loads(path.read_text(encoding="utf-8")).get("link", [])}
+
+
+def load_effects(path: Path = EFFECTS) -> dict[str, list]:
+    """event id -> applicable effects (world-state changes), kept apart from the
+    descriptive `consequences` text."""
+    out: dict[str, list] = {}
+    if path.exists():
+        for r in tomllib.loads(path.read_text(encoding="utf-8")).get("effect", []):
+            out.setdefault(r["event"], []).append(r)
+    return out
+
+
+def validate_effects(events: list[Event], effects_by_event: dict[str, list]) -> list[str]:
+    by_id = {e.id: e for e in events}
+    errs = []
+    for eid, rows in sorted(effects_by_event.items()):
+        for r in rows:
+            where = f"effect {eid}/{r.get('kind')}"
+            if eid not in by_id:
+                errs.append(f"{where}: unknown event")
+                continue
+            if r.get("kind") not in EFFECT_KINDS:
+                errs.append(f"{where}: unknown kind")
+            subj = r.get("subject", "")
+            if ":" in subj and subj not in by_id[eid].participants:
+                errs.append(f"{where}: subject {subj!r} is not a participant")
+            if ":" not in subj and subj not in REGIONS:
+                errs.append(f"{where}: subject {subj!r} is neither a participant nor a region")
+            if r.get("when") not in ("start", "end") or r.get("applies") not in ("yes", "later"):
+                errs.append(f"{where}: when must be start|end, applies yes|later")
+            if r.get("status") not in STATUSES or r.get("status") == "generated":
+                errs.append(f"{where}: bad status")
+            m = r.get("magnitude")
+            if m is not None and not (len(m) == 2 and m[0] <= m[1]):
+                errs.append(f"{where}: magnitude must be [low, high]")
+    return errs
+
+
+def validate_links(events: list[Event], records: dict[tuple, dict]) -> list[str]:
+    """Every listed cause has exactly one record that agrees with it, and a hard link
+    is reserved for definitional relationships with a written mechanism."""
+    errs = []
+    listed = {(c, e.id): link for e in events for c, link in e.causes}
+    for key in sorted(set(records) - set(listed)):
+        errs.append(f"links.toml: {key[0]} -> {key[1]} is not a listed cause")
+    for key, link in sorted(listed.items()):
+        r = records.get(key)
+        where = f"link {key[0]} -> {key[1]}"
+        if r is None:
+            errs.append(f"{where}: no record in links.toml")
+            continue
+        if r.get("type") != link:
+            errs.append(f"{where}: type {r.get('type')!r} in links.toml, {link!r} in the catalogue")
+        kind = r.get("kind")
+        if link in HARD and kind not in DEFINITIONAL:
+            errs.append(f"{where}: a {link} link must be {'/'.join(DEFINITIONAL)}, not {kind!r}")
+        if link not in HARD and kind not in PATHWAY:
+            errs.append(f"{where}: a {link} link must be {'/'.join(PATHWAY)}, not {kind!r}")
+        if link in HARD and not r.get("mechanism"):
+            errs.append(f"{where}: a hard link needs a mechanism")
+        if not 0 < float(r.get("strength", 0)) <= 1:
+            errs.append(f"{where}: strength must be in (0, 1]")
+        if r.get("confidence") not in CONFIDENCE:
+            errs.append(f"{where}: confidence must be one of {sorted(CONFIDENCE)}")
+        if r.get("counterfactual") not in COUNTERFACTUAL:
+            errs.append(f"{where}: counterfactual must be one of {COUNTERFACTUAL}")
+        if r.get("counterfactual") == "tested" and not r.get("test"):
+            errs.append(f"{where}: 'tested' needs a test reference")
+    return errs
+
+
+def pressure(events: list[Event], records: dict[tuple, dict], root: str,
+             decay: float = 0.3, floor: float = 0.05) -> dict[str, tuple]:
+    """Influence of `root` on later events through every link, fading with distance:
+
+        P_n = P_0 * prod(C_i * S_i) * exp(-decay * d)
+
+    C = confidence weight, S = link strength, d = number of links (P_0 = 1). The
+    strongest path wins. Returns event -> (P_n, path) for P_n >= floor. This is a
+    modifier on simulation odds, never a trigger. `decay` is a placeholder until it
+    is fitted on held-out periods.
+    """
+    import heapq
+    import math
+    eff = effects(events)
+    best = {root: (1.0, [root])}
+    heap = [(-1.0, 0, root, [root], 1.0)]
+    while heap:
+        _, d, n, path, prod = heapq.heappop(heap)
+        for m, _link in eff.get(n, []):
+            r = records.get((n, m), {})
+            p2 = prod * CONFIDENCE.get(r.get("confidence"), 0.4) * float(r.get("strength", 0.4))
+            val = p2 * math.exp(-decay * (d + 1))
+            if val >= floor and val > best.get(m, (0, None))[0]:
+                best[m] = (val, path + [m])
+                heapq.heappush(heap, (-val, d + 1, m, path + [m], p2))
+    best.pop(root)
+    return best
 
 
 def validate(events: list[Event], hypotheses: list[dict] | None = None) -> list[str]:
@@ -160,6 +301,9 @@ def validate(events: list[Event], hypotheses: list[dict] | None = None) -> list[
         if e.raw.get("family") == "battle" and len(e.raw.get("sides", [])) < 2:
             errs.append(f"{where}: battle needs two sides")
     for e in events:
+        for x in e.raw.get("needs", []):
+            if x not in e.participants:
+                errs.append(f"{where}: needs {x!r}, who is not a participant")
         for cid, link in e.causes:
             where = f"{e.file}:{e.id}"
             if link not in LINKS:

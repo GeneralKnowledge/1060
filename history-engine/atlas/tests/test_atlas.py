@@ -112,20 +112,39 @@ def test_linked_people_were_alive_at_their_events():
                 assert e.start.year <= en["died"] + 1, (p, e.id)
 
 
-def test_killing_a_person_releases_only_their_later_events():
+def test_killing_a_person_releases_only_their_own_acts():
     from atlas.bridge import load_entities
     ents = load_entities()
     if not ents.get("c:napoleon", {}).get("qid"):
         pytest.skip("entities.json not generated")
     qid = ents["c:napoleon"]["qid"]
     anchors = apply_overlay([], to_overlay(EVENTS, {}, ents))
-    res = run(anchors, {"polities": {}}, [Intervention("k", 1800, "kill_person", qid)])
+    world = {"polities": {}}
+    # Dead before the coup: the coup (his own act) goes; the wars he commanded only weaken.
+    res = run(anchors, world, [Intervention("k", 1798, "kill_person", qid)])
     released = {a[6:] for a in res.released}
-    assert "napoleonic_wars" in released and "waterloo" in released
-    assert "levee_en_masse" not in released          # started before 1800
+    assert "napoleon_coup" in released
+    assert "napoleonic_wars" not in released and "waterloo" not in released
+    assert "napoleonic_wars" in {a[6:] for a in res.weakened}
+    assert "levee_en_masse" not in released          # started before 1798
     for a in res.released:
-        assert BY_ID[a[6:]].start.year >= 1800
+        assert BY_ID[a[6:]].start.year >= 1798
         assert res.trace(a)[-1] == "iv:k"
+    # Dead after the coup: nothing is released, his later commands are roles someone else fills.
+    assert not run(anchors, world, [Intervention("k", 1800, "kill_person", qid)]).released
+    assert any(r["person"] == "c:napoleon" and not r["needed"] for r in BY_ID["waterloo"].roles)
+
+
+def test_link_records_and_pressure():
+    records = cat.load_link_records()
+    assert not cat.validate_links(EVENTS, records)
+    hard = [r for r in records.values() if r["type"] in cat.HARD]
+    assert all(r["kind"] in cat.DEFINITIONAL and r["mechanism"] for r in hard)
+    assert records[("philip_ii_takes_normandy", "magna_carta")]["type"] == "contributing"
+    # pressure fades: far fewer events feel it than are reachable through soft links
+    reach = cat.downstream(EVENTS, "bronze_age_collapse", hard_only=False)
+    felt = cat.pressure(EVENTS, records, "bronze_age_collapse")
+    assert len(felt) < len(reach) / 10 and all(v <= 1 for v, _ in felt.values())
 
 
 # --- Wikidata candidates (unreviewed layer) ---------------------------------
@@ -165,3 +184,59 @@ def test_region_boxes():
     assert cand.region_of(-0.1, 51.5) == "british_isles"
     assert cand.region_of(116.4, 39.9) == "china"
     assert cand.region_of(-77.0, -12.0) == "americas_andes"
+
+
+# --- effects, queue, places, split ------------------------------------------
+
+def test_effects_are_separate_and_valid():
+    eff = cat.load_effects()
+    assert eff and not cat.validate_effects(EVENTS, eff)
+    assert all(r["applies"] in ("yes", "later") for rows in eff.values() for r in rows)
+
+
+def test_queue_ignores_popularity(cands):
+    sample = [c for c in cands if c["region"]][:3000]
+    a = [c["qid"] for c in cand.review_queue(sample, 20, EVENTS)]
+    flipped = [dict(c, sitelinks=999 - c["sitelinks"]) for c in sample]
+    assert a == [c["qid"] for c in cand.review_queue(flipped, 20, EVENTS)]
+    # greedy spread: no single region takes over the first 20
+    from collections import Counter
+    assert Counter(c["region"] for c in cand.review_queue(sample, 20, EVENTS)).most_common(1)[0][1] <= 6
+
+
+def test_places_have_dated_control():
+    from atlas import places
+    p = places.load()
+    if not p["locations"]:
+        pytest.skip("places.json not generated")
+    assert len(p["event_location"]) > 200
+    for loc in p["locations"]:
+        for c in loc["control"]:
+            assert c["from"] <= c["to"] and c["status"] == "inferred" and c["source"] == "cliopatria"
+    hastings = [l for l in p["locations"] if "hastings" in l["events"]][0]
+    assert "kingdom_of_england" in places.holder(hastings, 1065)   # control changes hands:
+    assert "duchy_of_normandy" in places.holder(hastings, 1066)    # Cliopatria's 1066 shape is Norman
+
+
+def test_ending_a_state_releases_its_events():
+    import json as _json
+    from history_engine.anchors import build_anchors
+    world_path = Path("/mnt/project-files/history-engine/baseline/world-europe-1000-1499.json")
+    if not world_path.exists():
+        pytest.skip("baseline world not available")
+    world = _json.loads(world_path.read_text())
+    anchors = apply_overlay(build_anchors(world)[0], to_overlay(EVENTS, world=world))
+    assert not run(anchors, world).released
+    res = run(anchors, world, [Intervention("x", 1300, "end_polity", "kingdom_of_england")])
+    released = {a[6:] for a in res.released if a.startswith("atlas:")}
+    assert {"hundred_years_war", "agincourt", "crecy"} <= released
+    assert "hastings" not in released
+
+
+def test_split_keeps_held_out_events_and_links_out_of_training():
+    from atlas.split import split
+    train, ev = split(EVENTS)
+    held = {e["id"] for e in ev}
+    assert held and all(a["id"][6:] not in held for a in train["anchors"])
+    assert all(r["anchor"][6:] not in held for a in train["anchors"] for r in a["requires"])
+    assert len(train["anchors"]) + len(held) == len(EVENTS)

@@ -146,7 +146,7 @@ def analyse_game(job):
         "defence": S[turn] <= -50,
         "conversion": max(S[:turn + 1]) >= a.conv_cp,
     }
-    rec.update({"turn": turn, "turn_move": (turn // 2) + 1, "turn_phase": phase(tb), "turn_loss": delta[turn],
+    rec.update({"turn": turn, "turn_move": tb.fullmove_number, "turn_phase": phase(tb), "turn_loss": delta[turn],
                 "turn_before": S[turn], "played": played.uci(), "orig_move": obest, "judge_move": jbest[turn],
                 "fen": fens[turn], "flags": flags,
                 "decisive": decisive,

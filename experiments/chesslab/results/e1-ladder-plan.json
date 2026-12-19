@@ -56,7 +56,12 @@
    "match": "D1 and K0 each vs stock SF18 (big + original small, auto mode), same seeds, 250 pairs per seed each",
    "use": "shared-opponent check; reported, not a decision rule"
   },
-  "known_limit": "no same-procedure control trained toward the original small net; if D1 wins, that control is the next run before scaling (N1a)"
+  "known_limit": "no same-procedure control trained toward the original small net; if D1 wins, that control is the next run before scaling (N1a)",
+  "book": {
+   "file": "UHO_distill_disjoint.epd",
+   "sha256": "ea1834c52e85f3f17a8c5893b9c4cd0f8fab3a137867f2ec5540780946321b71",
+   "how": "UHO_Lichess_4852_v1.epd (2,632,036 openings) minus the 1,599 distinct start positions of the 8,340 games whose positions could be in distill-big.npz (every PGN under /tmp/clw older than the npz); leaves 2,630,437"
+  }
  },
  "loss_analysis": "e1/pgnloss.py on a sample of confirmation losses; hypotheses only, never used for selection",
  "reserved_untouched": {
@@ -64,5 +69,12 @@
    200001,
    200002
   ]
- }
+ },
+ "amendments": [
+  {
+   "at": "2026-12-19T20:40Z",
+   "before_any_game": true,
+   "change": "distillation match uses an opening book disjoint from the openings of the training games (overlap was 1,599 of 2.6M, ~0.06%, removed anyway)"
+  }
+ ]
 }

@@ -303,6 +303,10 @@ def writer(state):
     user = ("ARTICLE:\n" + _article_block(state) + "\n\nCLAIMS:\n" + _claims_block(grounded(state)) +
             "\n\nEVIDENCE:\n" + _evidence_block(state["evidence"]) +
             "\n\nFINDINGS THAT STAND:\n" + json.dumps(fl, ensure_ascii=False, indent=1))
+    allowed = [c["id"] for c in grounded(state)] + sorted({e["doc"] for e in state["evidence"]})
+    user += ("\n\nSOURCE IDS YOU MAY CITE in \"from\": " + ", ".join(allowed) +
+             ("" if state["evidence"] else "\n(No evidence was found: cite claim ids only. Report every claim as the "
+              "original report's, attributed, e.g. \"the BBC reported\" or \"X said\".)"))
     out, calls = _ask(state, "writer", prompts.WRITER, user)
     return {"rewrite": out, "calls": calls, "log": _log(state, "writer", f"{len(out.get('sentences', []))} sentences")}
 

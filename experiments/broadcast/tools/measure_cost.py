@@ -13,7 +13,13 @@ browser's whole process tree and of the broadcast server.
 --chessbot is given, chess games (Stockfish's own CPU time is then part of the cost and reported apart), a headless
 browser showing the studio at that size, and the scene/focus cycling every 15 s (lab: ai, chess, dreamforge,
 engineering; standby) so scene changes are part of the load. Nothing is streamed or encoded: NVENC is the next,
-separate step.
+separate step, measured with --phases:
+
+  --phases on1080,on720                       (default) the studio in a browser, nothing encoded
+  --phases on720,hls720-nvenc,hls720-x264     the same studio turned into an HLS video by tools/stream_hls.py:
+                                              browser screencast -> FFmpeg (NVENC on the GPU, or x264 on the CPU)
+Each listed phase is paired with an 'off' phase. An hls phase reports the segments written and the frames the
+browser delivered, so a stream that silently stalled under load shows up.
 
 Thermal guard: stops the run if the CPU passes 95 °C or the GPU 88 °C (the lab's limits), and says so.
 Standard library only.
@@ -21,6 +27,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import re
 import gzip
 import json
 import os
@@ -40,7 +47,11 @@ from sources.system import cpu_temp, gpu  # noqa: E402
 
 PROMPT = ("Explain, step by step, how a binary search finds a number in a sorted list of one million numbers, "
           "and how many comparisons it needs in the worst case.")
-SIZES = {"on1080": (1920, 1080), "on720": (1280, 720)}
+PHASE = re.compile(r"on(1080|720)|hls(1080|720)-(nvenc|x264)")
+
+
+def size_of(phase):
+    return (1920, 1080) if "1080" in phase else (1280, 720)
 CPU_LIMIT, GPU_LIMIT = 95, 88
 TICKS = os.sysconf("SC_CLK_TCK")
 PAGE = os.sysconf("SC_PAGE_SIZE")
@@ -160,7 +171,13 @@ def main():
     ap.add_argument("--chessbot", help="ChessBot URL: also play games during 'on' phases")
     ap.add_argument("--port", type=int, default=8095)
     ap.add_argument("--git", default=os.path.dirname(os.path.dirname(HERE)))
+    ap.add_argument("--phases", default="on1080,on720",
+                    help="comma list of on1080|on720|hls720-nvenc|hls720-x264|hls1080-nvenc|hls1080-x264")
     a = ap.parse_args()
+    phases = [p.strip() for p in a.phases.split(",") if p.strip()]
+    for p in phases:
+        if not PHASE.fullmatch(p):
+            ap.error(f"unknown phase {p}")
 
     os.makedirs(a.out, exist_ok=True)
     browser = find_browser(a.browser)
@@ -184,9 +201,11 @@ def main():
 
     order = []
     for _ in range(a.rounds):
-        order += ["off", "on1080", "off", "on720"]
+        for p in phases:
+            order += ["off", p]
     results = []
     proc = br = None
+    hls_out = {}
     try:
         for i, ph in enumerate(order):
             sam.phase = f"{ph}#{i}"
@@ -203,11 +222,22 @@ def main():
                         break
                     except OSError:
                         time.sleep(0.2)
-                w, h = SIZES[ph]
-                br = subprocess.Popen([browser, "--headless=new", f"--window-size={w},{h}", "--hide-scrollbars",
-                                       "--mute-audio", "--no-first-run", "--disable-background-networking", "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
-                                       "--autoplay-policy=no-user-gesture-required", url + "/"],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                w, h = size_of(ph)
+                if ph.startswith("hls"):
+                    hdir = os.path.join(tmp, f"hls-{i}")
+                    br = subprocess.Popen([sys.executable, os.path.join(HERE, "tools", "stream_hls.py"), "--url", url + "/",
+                                           "--out", hdir, "--size", f"{w}x{h}", "--encoder", ph.split("-")[1],
+                                           "--browser", browser],
+                                          stdout=open(os.path.join(a.out, f"hls-{i}.log"), "w"), stderr=subprocess.STDOUT,
+                                          start_new_session=True)
+                    hls_out[i] = hdir
+                else:
+                    br = subprocess.Popen([browser, "--headless=new", f"--window-size={w},{h}", "--hide-scrollbars",
+                                           "--mute-audio", "--no-first-run", "--disable-background-networking",
+                                           "--disable-component-update", f"--user-data-dir={tmp}/profile-{i}",
+                                           "--autoplay-policy=no-user-gesture-required",
+                                           *(["--no-sandbox"] if os.geteuid() == 0 else []), url + "/"],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 sam.browser, sam.server = br.pid, proc.pid
             time.sleep(a.settle_s)
             t_end, n, cycle = time.time() + a.phase_s, 0, 0
@@ -223,9 +253,17 @@ def main():
                 n += 1
             print(f"phase {i + 1}/{len(order)} {ph}: {n} requests, median "
                   f"{statistics.median([r['tok_s'] for r in results if r['i'] == i]) if n else 0:.1f} tok/s", flush=True)
+            if i in hls_out:
+                segs = [f for f in os.listdir(hls_out[i]) if f.endswith(".ts")] if os.path.isdir(hls_out[i]) else []
+                alive = br.poll() is None
+                hls_out[i] = {"phase": ph, "segments_now": len(segs), "running_at_end": alive}
             if br:
                 os.killpg(br.pid, signal.SIGTERM)
-                br.wait(timeout=10)
+                try:
+                    br.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(br.pid, signal.SIGKILL)
+                    br.wait(timeout=5)
             if proc:
                 proc.terminate()
                 proc.wait(timeout=10)
@@ -246,7 +284,11 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
 
     json.dump(results, open(os.path.join(a.out, "requests.json"), "w"), indent=1)
-    md = summarise(results, sam.rows, sam.too_hot)
+    for i, h in hls_out.items():
+        log = os.path.join(a.out, f"hls-{i}.log")
+        tail = open(log).read().strip().splitlines()[-1:] if os.path.exists(log) else []
+        h["log_tail"] = tail[0] if tail else ""
+    md = summarise(results, sam.rows, sam.too_hot, phases, hls_out)
     open(os.path.join(a.out, "SUMMARY.md"), "w").write(md)
     print(md)
     return 0
@@ -262,13 +304,13 @@ def mx(xs):
     return max(xs) if xs else None
 
 
-def summarise(results, rows, too_hot):
+def summarise(results, rows, too_hot, phases=("on1080", "on720"), hls=None):
     lines = ["# Studio cost next to the 9B (interleaved off / on)", "",
              "| phase | requests | gen tok/s (median) | vs off | CPU % (all) | browser CPU (% of a core) | browser MiB "
              "| server CPU | GPU load % | VRAM MiB | GPU W | CPU °C max | GPU °C max |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     base = med([r["tok_s"] for r in results if r["phase"] == "off"])
-    for ph in ("off", "on1080", "on720"):
+    for ph in ("off", *phases):
         rs = [r["tok_s"] for r in results if r["phase"] == ph]
         sm = [x for x in rows if x["phase"].split("#")[0] == ph]
         if not rs:
@@ -283,6 +325,10 @@ def summarise(results, rows, too_hot):
     lines += ["", "Per phase in order (median tok/s): " +
               ", ".join(f"{ph}#{i} {med([r['tok_s'] for r in results if r['i'] == i])}"
                         for i, ph in sorted({(r['i'], r['phase']) for r in results}))]
+    for i, h in sorted((hls or {}).items()):
+        if isinstance(h, dict):
+            lines.append(f"- {h['phase']}#{i}: {h['segments_now']} segments in the playlist folder at the end, "
+                         f"streamer {'running' if h['running_at_end'] else 'HAD EXITED'}; {h['log_tail']}")
     if too_hot:
         lines += ["", f"STOPPED EARLY by the thermal guard: {too_hot}"]
     verdict = "INCOMPLETE" if too_hot else "DONE"

@@ -27,12 +27,12 @@ from collections import deque
 import events as E
 
 FOCUS_OF = {"workbench": "ai", "chess": "chess", "dreamforge": "dreamforge", "git": "engineering",
-            "results": "engineering"}
-FOCI = ("ai", "chess", "dreamforge", "engineering")
+            "results": "results"}
+FOCI = ("ai", "chess", "dreamforge", "engineering", "results")
 SCENES = ("lab", "standby")
-NOT_ACTIVITY = ("system", "programme", "operator")
+NOT_ACTIVITY = ("system", "programme", "operator", "commentary", "director")
 TICKER_LEVELS = ("verified", "reviewed", "failed", "finding", "result", "milestone")
-FOCUS_PRIORITY = {"ai": 3, "dreamforge": 2, "chess": 1, "engineering": 0}
+FOCUS_PRIORITY = {"ai": 4, "dreamforge": 3, "chess": 2, "engineering": 1, "results": 0}
 EXTERNAL = ("results", "programme", "operator")      # sources an HTTP client may publish as
 
 
@@ -52,7 +52,9 @@ class Hub:
         self.headlines = {}           # focus -> headline card
         self.programme = []           # planned items, written by a person (labelled "planned" on screen)
         self.programme_ref = None
-        self.last_activity = {}       # focus -> (ts, replay)
+        self.last_activity = {}       # focus -> (ts, how): how = live | replay | archive
+        self.commentary = deque(maxlen=3)
+        self.segment = None           # the programme director's current segment
         self.focus_pin = None         # operator override
         self.scene_pin = None
         self.focus, self.focus_since = None, 0.0
@@ -134,11 +136,17 @@ class Hub:
         if src == "programme":
             self.programme = list(d.get("items") or [])[:6]
             self.programme_ref = ev["ref"]
+        if src == "commentary":
+            self.commentary.appendleft({"text": ev["text"], "ref": ev["ref"], "at": now, "about": d.get("about", []),
+                                        "model": d.get("model")})
+        if src == "director":
+            self.segment = {**d.get("segment", {}), "ref": ev["ref"], "at": now} if d.get("segment") else None
         if src == "operator" and ev["kind"] == "message":
             self.headlines["operator"] = {"title": ev["text"], "ref": ev["ref"], "at": now, "source_at": ev["at"]}
         if src not in NOT_ACTIVITY and ev["kind"] != "status":
-            self.last_activity[focus] = (now, ev["replay"])
-            item = {k: ev[k] for k in ("seq", "source", "kind", "text", "level", "ref", "at", "replay", "via")}
+            how = "replay" if ev["replay"] else "archive" if ev["archive"] else "live"
+            self.last_activity[focus] = (now, how)
+            item = {k: ev[k] for k in ("seq", "source", "kind", "text", "level", "ref", "at", "replay", "archive", "via")}
             if not d.get("quiet"):
                 self.feed.appendleft(item)
             if ev["level"] in TICKER_LEVELS:
@@ -157,9 +165,10 @@ class Hub:
         """A copy of a panel or headline with its freshness: live only while its source is active."""
         if item is None:
             return None
-        last = self.last_activity.get(focus, (None, False))[0]
-        return {**item, "live": focus in active, "age_s": round(now - item["at"], 1),
-                "last_activity_at": last}
+        last, how = self.last_activity.get(focus, (None, "live"))
+        on = focus in active
+        return {**item, "live": on and how == "live", "on_air": on, "how": how if on else "stale",
+                "age_s": round(now - item["at"], 1), "last_activity_at": last}
 
     def _active(self, now):
         return {f: t for f, (t, _) in self.last_activity.items() if f and now - t <= self.idle_s}
@@ -182,12 +191,16 @@ class Hub:
     def _state(self):
         now = self.clock()
         active = self._active(now)
-        replay = bool(active) and all(self.last_activity[f][1] for f in active)
         last = max((t for t, _ in self.last_activity.values()), default=None)
+        # the badge describes what is on screen: the focus source's own state
+        how = self.last_activity[self.focus][1] if self.focus in active else None
+        mode = how or ("programme" if self.segment else "standby")
         return {"schema": "broadcast-state/0.1", "now": now, "title": self.title, "seq": self.seq,
                 "scene": self.scene, "scene_pinned": self.scene_pin is not None,
                 "focus": self.focus, "focus_pinned": self.focus_pin is not None,
-                "on_air": bool(active), "mode": "replay" if replay else "live", "active": sorted(active),
+                "on_air": bool(active), "mode": mode, "active": sorted(active),
+                "live_sources": sorted(f for f in active if self.last_activity[f][1] == "live"),
+                "commentary": list(self.commentary), "segment": self.segment,
                 "last_activity_at": last, "idle_s": self.idle_s,
                 "headline": self._fresh(self.focus, self.headlines.get(self.focus), now, active) if self.focus else None,
                 "headlines": {k: self._fresh(k, v, now, active) for k, v in self.headlines.items()},

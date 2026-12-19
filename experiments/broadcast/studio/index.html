@@ -23,11 +23,12 @@
           <circle cx="32" cy="31" r="2.6" class="leaf"/>
           <path d="M22 50 H42" class="pot"/>
         </svg>
-        <div class="brandtext"><div class="title" data-bind="title">BONSAI LABORATORY</div><div class="sub">AI LABORATORY LIVE</div></div>
+        <div class="brandtext"><div class="title" data-bind="title">BONSAI LABORATORY</div><div class="sub" data-bind="nowline">AI LABORATORY LIVE</div></div>
       </div>
       <nav class="tabs" aria-label="Focus">
         <span data-tab="ai">AI AT WORK</span><span data-tab="chess">CHESS</span>
         <span data-tab="dreamforge">DREAMFORGE</span><span data-tab="engineering">ENGINEERING</span>
+        <span data-tab="results">RESULTS</span>
       </nav>
       <div class="status">
         <span class="onair"><i></i><b data-bind="mode">LIVE</b></span>
@@ -53,6 +54,7 @@
           <div class="panel" data-panel="chess"></div>
           <div class="panel" data-panel="dreamforge"></div>
           <div class="panel" data-panel="engineering"></div>
+          <div class="panel" data-panel="results"></div>
           <div class="panel empty" data-panel="none"><div class="pulse"></div><p>No panel for this source yet</p></div>
         </div>
       </section>
@@ -65,6 +67,11 @@
         </div>
       </aside>
     </main>
+
+    <div class="caption" hidden>
+      <div class="caplabel">BONSAI COMMENTARY <em>AI-generated opinion on the events shown</em></div>
+      <div class="captext"></div>
+    </div>
 
     <footer class="ticker">
       <div class="tlabel">LATEST</div>
@@ -90,7 +97,7 @@
       <div class="sb-sub"><span class="dot"></span> SYSTEM ONLINE · STANDING BY</div>
       <div class="sb-clock" data-bind="clock">--:--:--</div>
       <div class="sb-date" data-bind="date"></div>
-      <p class="sb-note">Nothing is running right now. The lab comes back on air when the next experiment starts.</p>
+      <p class="sb-note" data-bind="sbnote">Nothing is running right now. The lab comes back on air when the next experiment starts.</p>
     </div>
     <div class="sb-cols">
       <div class="sb-col">

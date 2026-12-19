@@ -5,8 +5,10 @@
 
 Open http://127.0.0.1:8095/ (1920x1080) in a browser or as an OBS Browser Source.
 
-Local only, by design: the server binds to a loopback address and refuses any other (reach it from another machine
-with an SSH tunnel). Every request must name a loopback Host (blocks DNS rebinding from a web page). The two
+Private by design: the server binds a loopback address, or the machine's own Tailscale address (100.64.0.0/10 or
+fd7a:115c:a1e0::/48) so devices on the person's tailnet can watch; it refuses any other address (no 0.0.0.0, no LAN,
+and never Tailscale Funnel). Every request must name an allowed Host: loopback, the bound address, or a name given
+with --allow-host (e.g. the laptop's MagicDNS name), which blocks DNS rebinding from a web page. The two
 endpoints that change something (POST /api/control, POST /api/events) also need the token from --token-file
 (created 0600 at first start) in an X-Broadcast-Token header; /control?token=... passes it to the operator page.
 There is no account system: never put this server behind a public address or a reverse proxy.
@@ -19,6 +21,8 @@ There is no account system: never put this server behind a public address or a r
   POST /api/control           {"scene": "lab|standby|auto", "focus": "ai|chess|dreamforge|engineering|auto"}
   POST /api/events            publish one event (experiment scripts; sources results/programme/operator only)
   GET  /media/dreamforge/...  ops.json files of DreamForge paintings, nothing else
+  GET  /watch                 the video stream for a phone (HLS; needs --hls-dir and tools/stream_hls.py running)
+  GET  /hls/stream.m3u8, /hls/segNNNNN.ts   that stream's playlist and segments, nothing else
 
 Nothing here streams anywhere: getting the page onto Twitch is a separate, later step (README, "Output").
 """
@@ -26,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import re
 import ipaddress
 import json
 import secrets
@@ -56,6 +61,21 @@ def is_loopback(host):
         return False
 
 
+TAILNET = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
+def is_tailnet(host):
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return any(ip in n for n in TAILNET if n.version == ip.version)
+
+
+def bindable(host):
+    return is_loopback(host) or is_tailnet(host)
+
+
 def host_of(header):
     """'127.0.0.1:8095' -> '127.0.0.1', '[::1]:8095' -> '::1', 'localhost' -> 'localhost'."""
     h = (header or "").strip()
@@ -77,7 +97,12 @@ def load_token(path):
     return open(path).read().strip()
 
 
-def make_handler(hub, sources, token):
+HLS_NAME = re.compile(r"stream\.m3u8|seg\d{5}\.ts")
+HLS_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t"}
+
+
+def make_handler(hub, sources, token, allowed_hosts=(), hls_dir=None):
+    allowed = {h.lower() for h in allowed_hosts}
     df = next((s for s in sources if s.name == "dreamforge"), None)
 
     class H(BaseHTTPRequestHandler):
@@ -96,12 +121,17 @@ def make_handler(hub, sources, token):
             self.end_headers()
             self.wfile.write(body)
 
-        def _file(self, path):
+        def _file(self, path, cache=False):
             if not path or not os.path.isfile(path):
                 return self._send(404, {"error": "not found"})
-            ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
-            with open(path, "rb") as f:
-                self._send(200, f.read(), ctype)
+            ext = os.path.splitext(path)[1]
+            ctype = HLS_TYPES.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
+            try:
+                with open(path, "rb") as f:
+                    body = f.read()
+            except FileNotFoundError:          # an HLS segment deleted between the check and the read
+                return self._send(404, {"error": "not found"})
+            self._send(200, body, ctype)
 
         def _stream(self):
             self.send_response(200)
@@ -126,7 +156,8 @@ def make_handler(hub, sources, token):
                 hub.unsubscribe(q)
 
         def _host_ok(self):
-            if is_loopback(host_of(self.headers.get("Host"))):
+            h = host_of(self.headers.get("Host")).lower()
+            if is_loopback(h) or h in allowed:
                 return True
             self._send(403, {"error": "local only"})
             return False
@@ -149,6 +180,13 @@ def make_handler(hub, sources, token):
             if p == "/api/health":
                 return self._send(200, {"sources": {s.name: {"alive": s.is_alive(), "error": s.error} for s in sources},
                                         "rejected_events": hub.rejected, "seq": hub.seq})
+            if p == "/watch":
+                return self._file(os.path.join(STUDIO, "watch.html"))
+            if p.startswith("/hls/") and hls_dir:
+                name = p[len("/hls/"):]
+                if HLS_NAME.fullmatch(name):
+                    return self._file(os.path.join(hls_dir, name), cache=False)
+                return self._send(404, {"error": "not found"})
             if p.startswith("/media/dreamforge/") and df:
                 return self._file(df.media_path(p[len("/media/dreamforge/"):]))
             return self._send(404, {"error": "not found"})
@@ -199,13 +237,41 @@ def build_sources(hub, a):
     if a.replay:
         from sources.replay import ReplaySource
         out.append(ReplaySource(hub, a.replay, speed=a.replay_speed))
+    if a.results:
+        from sources.results import ResultsSource
+        out.append(ResultsSource(hub, a.results, a.results_repo))
+    if a.commentary_url:
+        from sources.commentary import CommentarySource
+        out.append(CommentarySource(hub, a.commentary_url, model=a.commentary_model, every_s=a.commentary_every))
     return out
+
+
+def replay_factory(hub, folder, skip_path=None):
+    """For the director: replay the most recent recording in folder that has real activity (not today's own)."""
+    import glob
+    from sources.replay import ReplaySource
+    state = {"k": 0}
+
+    def make():
+        files = [f for f in sorted(glob.glob(os.path.join(folder, "*.jsonl")), key=os.path.getmtime, reverse=True)
+                 if os.path.abspath(f) != os.path.abspath(skip_path or "") and os.path.getsize(f) > 0]
+        if not files:
+            return None
+        f = files[state["k"] % len(files)]
+        state["k"] += 1
+        r = ReplaySource(hub, f)
+        r.start()
+        return r
+    return make
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8095)
-    ap.add_argument("--host", default="127.0.0.1", help="a loopback address; anything else is refused")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="a loopback address or this machine's Tailscale address (100.x); anything else is refused")
+    ap.add_argument("--allow-host", action="append", default=[],
+                    help="extra Host header name to accept, e.g. the MagicDNS name (repeatable)")
     ap.add_argument("--token-file", default="~/.config/lab-broadcast/token",
                     help="token for POST /api/control and /api/events (created 0600 if missing)")
     ap.add_argument("--title", default="BONSAI LABORATORY")
@@ -216,19 +282,30 @@ def main(argv=None):
     ap.add_argument("--chess-standings", help="JSON file that keeps the personality standings")
     ap.add_argument("--move-gap", type=float, default=3.0, help="pause between chess moves (pacing)")
     ap.add_argument("--dreamforge", help="folder DreamForge writes paintings to (ops.json files)")
-    ap.add_argument("--dreamforge-existing", action="store_true", help="also play paintings already in the folder")
+    ap.add_argument("--dreamforge-existing", action="store_true", help="also replay paintings already in the folder (shown as ARCHIVE, never live)")
     ap.add_argument("--ops-per-s", type=float, default=120.0)
     ap.add_argument("--git", action="append", help="repository to watch for commits (repeatable)")
     ap.add_argument("--git-announce", type=int, default=0, help="announce the N latest existing commits at start")
     ap.add_argument("--system", action="store_true", help="GPU/CPU telemetry")
     ap.add_argument("--programme", help="programme.json (planned items, written by a person)")
+    ap.add_argument("--hls-dir", help="serve this folder's HLS stream at /hls/ and /watch (written by tools/stream_hls.py)")
     ap.add_argument("--record", help="append every accepted event to this JSONL file")
     ap.add_argument("--replay", help="replay a recorded JSONL (shown as REPLAY)")
     ap.add_argument("--replay-speed", type=float, default=1.0)
+    ap.add_argument("--results", help="results catalogue (results/catalogue.json); checked against the repo at start")
+    ap.add_argument("--results-repo", default=os.path.dirname(os.path.dirname(HERE)),
+                    help="git checkout that holds the catalogue's rev")
+    ap.add_argument("--commentary-url", help="OpenAI-style server of the small Bonsai that comments (CPU)")
+    ap.add_argument("--commentary-model", default="bonsai-small")
+    ap.add_argument("--commentary-every", type=float, default=45.0)
+    ap.add_argument("--director", action="store_true", help="always on: run the programme rotation")
+    ap.add_argument("--replay-dir", help="director: folder of earlier recordings (*.jsonl) for replay segments")
+    ap.add_argument("--programme-file", help='director rotation as JSON: [{"kind": "chess", "minutes": 12}, ...]')
     a = ap.parse_args(argv)
 
-    if not is_loopback(a.host):
-        raise SystemExit(f"refusing to bind {a.host}: the studio has no login; bind 127.0.0.1 and use an SSH tunnel")
+    if not bindable(a.host):
+        raise SystemExit(f"refusing to bind {a.host}: the studio has no login; bind 127.0.0.1 or the Tailscale 100.x "
+                         "address (tailnet only, no Funnel)")
     token = load_token(a.token_file)
     hub = Hub(idle_s=a.idle, record_path=a.record, title=a.title)
     sources = build_sources(hub, a)
@@ -240,7 +317,11 @@ def main(argv=None):
             hub.tick()
             time.sleep(1.0)
     threading.Thread(target=ticker, daemon=True).start()
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub, sources, token))
+    if a.director:
+        from director import Director
+        prog = json.load(open(a.programme_file)) if a.programme_file else None
+        Director(hub, sources, programme=prog, replay_factory=replay_factory(hub, a.replay_dir, a.record) if a.replay_dir else None).start()
+    srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub, sources, token, [a.host] + a.allow_host, a.hls_dir))
     srv.daemon_threads = True
     print(f"AI Laboratory Live on http://{a.host}:{a.port}/  sources: {', '.join(s.name for s in sources) or 'none'}\n"
           f"operator page: http://{a.host}:{a.port}/control?token=<contents of {a.token_file}>", flush=True)

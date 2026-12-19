@@ -13,6 +13,7 @@ Bonsai's reading, next to the engine's line, never replacing it.
 from __future__ import annotations
 
 import itertools
+import threading
 import json
 import os
 import time
@@ -60,17 +61,28 @@ class ChessSource(Source):
         self.standings = json.load(open(standings_path)) if standings_path and os.path.exists(standings_path) else {}
         self.games_left = games
         self.cur_eval = None
+        self.in_game = False
+        self.allowed = threading.Event()      # the programme director can hold new games (a game in progress ends)
+        self.allowed.set()
 
     def poll(self):
         if self.games_left is not None and self.games_left <= 0:
             self.stop.wait(3600)
             return
+        if not self.allowed.is_set():
+            self.stop.wait(2)
+            return
         get_json(f"{self.url}/health")
+        self.error = None
         w, b = next(self.pairings)
-        self.play(w, b)
+        self.in_game = True
+        try:
+            self.play(w, b)
+        finally:
+            self.in_game = False
         if self.games_left is not None:
             self.games_left -= 1
-        self.stop.wait(self.between_games)
+        self.stop.wait(self.between_games if self.allowed.is_set() else 1)
 
     def _analyze(self, fen):
         a = get_json(f"{self.url}/analyze", body={"fen": fen, "multipv": 1, "movetime_ms": self.analyze_ms}, timeout=20)

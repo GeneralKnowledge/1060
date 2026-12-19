@@ -6,6 +6,7 @@ Subjects pass through the same redaction as every event (tokens, keys, emails, a
 from __future__ import annotations
 
 import subprocess
+import time
 
 import events as E
 from sources import Source
@@ -60,3 +61,20 @@ class GitSource(Source):
                 {"panel": panel, "headline": {"kicker": "ENGINEERING", "title": r["subject"],
                                               "subtitle": f"{self.label} · commit {r['sha'][:7]} · {stats}"}},
                 at=r["at"]))
+
+    def present_archive(self):
+        """Director: put the latest commits on air as an archive segment (dated, not live)."""
+        rows = log(self.repo)
+        if not rows:
+            return False
+        newest = time.strftime("%Y-%m-%d %H:%M", time.localtime(rows[0]["at"]))
+        tot = sum(r["ins"] + r["dels"] for r in rows[:8])
+        self.hub.try_publish(E.make(
+            "git", "commit", f"From the archive: the last {min(8, len(rows))} commits in {self.label}, newest {newest}",
+            f"git:{rows[0]['sha']}", "info",
+            {"panel": {"kind": "engineering", "repo": self.label, "commits": rows[:8]},
+             "headline": {"kicker": f"ENGINEERING · FROM THE ARCHIVE · NEWEST {newest}",
+                          "title": rows[0]["subject"],
+                          "subtitle": f"{self.label} · last {min(8, len(rows))} commits · {tot:,} lines changed"}},
+            archive=True))
+        return True

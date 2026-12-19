@@ -11,7 +11,7 @@ const params = new URLSearchParams(location.search);
 // ---------- fit the 1920x1080 stage to the window ----------
 function fit() {
   const k = Math.min(innerWidth / 1920, innerHeight / 1080);
-  stage.style.transform = `scale(${k})`;
+  stage.style.transform = `translate(-50%, -50%) scale(${k})`;   // centred at any window size
 }
 addEventListener("resize", fit); fit();
 
@@ -45,7 +45,14 @@ function render(st, ev) {
   stage.dataset.onair = st.on_air ? "yes" : "no";
   lastScene = scene;
   $$('[data-bind="title"]').forEach((e) => (e.textContent = st.title));
-  $('[data-bind="mode"]').textContent = st.mode === "replay" ? "REPLAY" : st.on_air ? "LIVE" : "STANDBY";
+  $('[data-bind="mode"]').textContent = { live: "LIVE", replay: "REPLAY", archive: "ARCHIVE", programme: "ON AIR", standby: "STANDBY" }[st.mode] || "STANDBY";
+  const seg = st.segment;
+  $('[data-bind="nowline"]').textContent = seg ? `NOW · ${seg.title.toUpperCase()}` : "AI LABORATORY LIVE";
+  const next = st.programme[0];
+  $('[data-bind="sbnote"]').textContent = next && st.programme_ref && st.programme_ref.startsWith("programme:director")
+    ? `Back in a moment. Next: ${next.title} at ${next.when} (planned).`
+    : "Nothing is running right now. The lab comes back on air when the next experiment starts.";
+  renderCaption(st.commentary);
   $$(".tabs span").forEach((t) => {
     t.classList.toggle("on", t.dataset.tab === st.focus);
     t.classList.toggle("active-src", st.active.includes(t.dataset.tab));
@@ -65,7 +72,7 @@ function ago(t) {
 }
 function renderHeadline(h) {
   const box = $(".headline");
-  const stale = h && !h.live;
+  const stale = h && h.how === "stale";
   box.classList.toggle("stale", !!stale);
   $('[data-bind="kicker"]', box).textContent = stale ? `LAST SEEN ${ago(h.last_activity_at || h.at).toUpperCase()} · NOT LIVE`
     : (h?.kicker || "CURRENT EXPERIMENT");
@@ -88,12 +95,13 @@ function updateProgress(h) {
 
 // metric tiles: what the current focus measures first, then lab systems; only metrics the hub has (it drops stale ones)
 const ORDER = {
+  results: [],
   ai: ["workbench.tok_s", "workbench.queued", "workbench.workers"],
   chess: ["chess.eval"],
   dreamforge: [], engineering: [], none: [],
 };
 const SYS = ["system.gpu_temp", "system.gpu_util", "system.vram", "system.gpu_power", "system.cpu_temp", "system.load"];
-const NOTE = { workbench: "Workbench journal", chess: "Stockfish via ChessBot", system: "lab sensors", dreamforge: "DreamForge", git: "git" };
+const NOTE = { results: "results file", workbench: "Workbench journal", chess: "Stockfish via ChessBot", system: "lab sensors", dreamforge: "DreamForge", git: "git" };
 let prevVals = {};
 function tileHTML(k, m) {
   const hot = (k.endsWith("temp") && m.value >= 85) ? " hot" : "";
@@ -120,7 +128,7 @@ function renderFeed(feed) {
   const want = feed.map((f) => String(f.seq));
   if (want.join() === [...have].join()) return;
   ol.innerHTML = feed.length ? feed.map((f) =>
-    `<li data-seq="${f.seq}" class="${esc(f.level)}${f.replay ? " replay" : ""}"${have.has(String(f.seq)) ? ' style="animation:none"' : ""}><span class="tm">${fmtTime(f.at)}</span><span class="tx">${esc(f.text)}</span></li>`).join("")
+    `<li data-seq="${f.seq}" class="${esc(f.level)}${f.replay ? " replay" : ""}${f.archive ? " archive" : ""}"${have.has(String(f.seq)) ? ' style="animation:none"' : ""}><span class="tm">${fmtTime(f.at)}</span><span class="tx">${esc(f.text)}</span></li>`).join("")
     : `<li class="none">Nothing has happened yet this session.</li>`;
 }
 
@@ -151,9 +159,10 @@ animTicker();
 function renderPanels(st, ev) {
   const P = st.panels;
   panelAI(P.ai); panelChess(P.chess); panelDF(P.dreamforge); panelEng(P.engineering);
-  for (const f of ["ai", "chess", "dreamforge", "engineering"]) {
+  panelResults(P.results);
+  for (const f of ["ai", "chess", "dreamforge", "engineering", "results"]) {
     const el = $(`.panel[data-panel="${f}"]`), p = P[f];
-    const stale = !!p && !p.live;
+    const stale = !!p && p.how === "stale";
     el.classList.toggle("stale", stale);
     let tag = $(".staletag", el);
     if (stale) {
@@ -283,6 +292,33 @@ function panelEng(p) {
     `<span class="st">${c.files} files <span class="a">+${c.ins}</span> <span class="d">−${c.dels}</span></span></li>`).join("")}</ol>`;
 }
 
+function panelResults(p) {
+  const el = $('.panel[data-panel="results"]');
+  if (!p) { el.innerHTML = waiting("No results on air"); return; }
+  const c = p.card;
+  const out = c.outcome === "negative" ? "NEGATIVE RESULT" : c.outcome === "win" ? "MEASURED RESULT" : "RESULT";
+  el.innerHTML = `<div class="res"><div class="res-main"><span class="res-out ${esc(c.outcome)}">${out} · ${esc(c.date)}</span>` +
+    `<div class="res-val">${esc(c.value)}<small>${esc(c.unit)}</small></div>` +
+    `<div class="res-cmp">${esc(c.compare)}</div>` +
+    `<div class="res-quote"><b>QUOTED FROM ${esc(c.file)} @ ${esc(p.rev)}</b>${c.quote.map(esc).join("<br>")}</div></div>` +
+    `<ol class="res-list">${p.others.map((o, i) => `<li class="${i === p.index ? "cur" : ""} ${esc(o.outcome)}">${esc(o.title)}<b>${esc(o.value)} ${esc(o.unit)}</b></li>`).join("")}</ol></div>`;
+}
+
+let capKey = null, capTimer = null;
+function renderCaption(lines) {
+  const box = $(".caption"), c = lines && lines[0];
+  const fresh = c && Date.now() / 1000 + skew - c.at < 90;
+  box.hidden = !fresh;
+  if (!fresh || c.ref === capKey) return;
+  capKey = c.ref;
+  const el = $(".captext", box);
+  el.textContent = "";
+  clearInterval(capTimer);
+  let i = 0;
+  capTimer = setInterval(() => { el.textContent = c.text.slice(0, ++i); if (i >= c.text.length) clearInterval(capTimer); }, 28);
+}
+setInterval(() => { if (S) renderCaption(S.commentary); }, 5000);
+
 // ---------- standby ----------
 function rel(t) {
   const d = Math.max(0, Date.now() / 1000 + skew - t);
@@ -306,7 +342,7 @@ function renderStandby(st) {
 // ---------- operator keys (only in the operator's own browser, as /?operator&token=...): 1-4 focus, A auto, S standby, L lab ----------
 if (params.has("operator")) {
   addEventListener("keydown", (e) => {
-    const map = { "1": { focus: "ai" }, "2": { focus: "chess" }, "3": { focus: "dreamforge" }, "4": { focus: "engineering" },
+    const map = { "1": { focus: "ai" }, "2": { focus: "chess" }, "3": { focus: "dreamforge" }, "4": { focus: "engineering" }, "5": { focus: "results" },
       a: { focus: "auto", scene: "auto" }, s: { scene: "standby" }, l: { scene: "lab" } };
     const body = map[e.key.toLowerCase()];
     if (body) fetch("/api/control", { method: "POST", body: JSON.stringify(body),

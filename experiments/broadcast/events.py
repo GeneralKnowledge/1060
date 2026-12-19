@@ -18,7 +18,9 @@ Envelope:
   ref      provenance (required): "<source>:<id>", the prefix must be the event's own source
   level    feed style: info | start | progress | verified | reviewed | failed | finding | result | milestone
   data     source-specific payload for the focus panels (small)
-  replay   true when the event comes from a recording
+  replay   true when the event comes from a recording (shown as REPLAY)
+  archive  true when it presents something that happened earlier (a past result, an earlier painting played back,
+           earlier commits): shown as ARCHIVE with its date, never as LIVE
 """
 from __future__ import annotations
 
@@ -33,10 +35,12 @@ KINDS = {
     "chess": ("game_started", "move", "analysis", "game_over", "explanation", "status"),
     "dreamforge": ("painting_started", "phase", "painting_done", "status"),
     "git": ("commit", "status"),
-    "results": ("result",),
+    "results": ("result", "card"),
     "system": ("telemetry",),
     "programme": ("schedule",),
     "operator": ("scene", "focus", "message"),
+    "commentary": ("line",),
+    "director": ("segment",),
 }
 SOURCES = tuple(KINDS)
 LEVELS = ("info", "start", "progress", "verified", "reviewed", "failed", "finding", "result", "milestone")
@@ -85,10 +89,10 @@ def _clean(obj, depth=0):
     return obj
 
 
-def make(source, kind, text, ref, level="info", data=None, at=None):
+def make(source, kind, text, ref, level="info", data=None, at=None, archive=False, replay=False):
     """Build an event for the hub (seq and ts are filled in by the hub)."""
     return {"v": SCHEMA, "source": source, "kind": kind, "text": text, "ref": ref, "level": level,
-            "data": data or {}, "at": time.time() if at is None else float(at)}
+            "data": data or {}, "at": time.time() if at is None else float(at), "archive": archive, "replay": replay}
 
 
 def validate(ev: dict) -> dict:
@@ -118,4 +122,5 @@ def validate(ev: dict) -> dict:
     if not isinstance(at, (int, float)):
         raise EventError("at (when it happened) is required")
     return {"v": SCHEMA, "source": src, "kind": kind, "text": clip(redact(text)), "ref": clip(ref, 200),
-            "level": level, "data": _clean(data), "at": float(at), "replay": bool(ev.get("replay", False))}
+            "level": level, "data": _clean(data), "at": float(at), "replay": bool(ev.get("replay", False)),
+            "archive": bool(ev.get("archive", False))}

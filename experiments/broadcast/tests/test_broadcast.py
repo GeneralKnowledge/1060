@@ -211,6 +211,15 @@ class Sources(unittest.TestCase):
             kinds = [f["kind"] for f in reversed(h.state()["feed"])]
             self.assertEqual(kinds, ["painting_started", "phase", "phase", "painting_done"])
             self.assertEqual(h.state()["panels"]["dreamforge"]["n_ops"], 4)
+            self.assertFalse(h.state()["feed"][0].get("archive"))
+            # a painting already there at start is never live, even with include_existing
+            h2 = Hub()
+            s2 = DreamForgeSource(h2, d, ops_per_s=1e9, include_existing=True)
+            s2.poll()
+            time.sleep(0.01)
+            s2.poll()
+            self.assertTrue(all(f.get("archive") for f in h2.state()["feed"]))
+            self.assertNotEqual(h2.state()["mode"], "live")
 
     def test_git_source_reads_commits(self):
         from sources.git_activity import log
@@ -280,6 +289,175 @@ class ServerSecurity(unittest.TestCase):
     def test_refuses_public_bind(self):
         with self.assertRaises(SystemExit):
             self.server.main(["--host", "0.0.0.0", "--token-file", os.path.join(self.tmp.name, "tok")])
+
+    def test_hls_serves_only_stream_files(self):
+        from http.server import ThreadingHTTPServer
+        d = os.path.join(self.tmp.name, "hls")
+        os.makedirs(d)
+        for f, body in (("stream.m3u8", "#EXTM3U\n"), ("seg00001.ts", "x"), ("notes.txt", "secret")):
+            open(os.path.join(d, f), "w").write(body)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), self.server.make_handler(self.hub, [], self.token, hls_dir=d))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        port, self.port = self.port, srv.server_address[1]
+        try:
+            self.assertEqual(self.req("GET", "/hls/stream.m3u8"), (200, b"#EXTM3U\n"))
+            self.assertEqual(self.req("GET", "/hls/seg00001.ts")[0], 200)
+            for bad in ("/hls/notes.txt", "/hls/../hls/notes.txt", "/hls/seg1.ts", "/hls/%2e%2e/tok"):
+                self.assertEqual(self.req("GET", bad)[0], 404, bad)
+            self.assertEqual(self.req("GET", "/watch")[0], 200)
+        finally:
+            srv.shutdown()
+            self.port = port
+        self.assertEqual(self.req("GET", "/hls/stream.m3u8")[0], 404)      # no --hls-dir: nothing served
+
+
+class Commentary(unittest.TestCase):
+    """The commentary line must stay inside the events it was given."""
+
+    def run_line(self, reply, items):
+        import sources.commentary as C
+        hub = Hub()
+        for i, (text, extra) in enumerate(items, 1):
+            e = ev(text=text, ref=f"chess:g1#{i}", at=time.time(), **extra)
+            hub.publish(e)
+        src = C.CommentarySource(hub, "http://unused", every_s=0)
+        orig = C.get_json
+        C.get_json = lambda *a, **k: {"choices": [{"message": {"content": reply}}]}
+        try:
+            src.poll()
+        finally:
+            C.get_json = orig
+        return list(hub.state()["commentary"]), src
+
+    def test_grounded_line_goes_on_air(self):
+        out, src = self.run_line("<think>hmm</think>Grit keeps pushing the rook. Second sentence.",
+                                 [("Grit 12. Rg7+ (grit_coup)", {})])
+        self.assertEqual(out[-1]["text"], "Grit keeps pushing the rook.")
+        self.assertTrue(out[-1]["ref"].startswith("commentary:"))
+        self.assertEqual(src.written, 1)
+
+    def test_invented_number_or_outcome_dropped(self):
+        for reply in ("Grit is 300 points ahead.", "Grit delivers checkmate!", "Rebellion wins this one."):
+            out, src = self.run_line(reply, [("Grit 12. Rg7+ (grit_coup)", {})])
+            self.assertEqual(out, [], reply)
+            self.assertEqual(src.dropped, 1)
+
+    def test_archive_is_not_called_live(self):
+        out, _ = self.run_line("Right now the painting is coming together.",
+                               [("Painting phase 3 of 6", {"archive": True})])
+        self.assertEqual(out, [])
+
+    def test_commentary_is_not_activity(self):
+        hub = Hub()
+        hub.publish(E.make("commentary", "line", "A thought.", "commentary:m#1-2", "info", at=time.time()))
+        self.assertEqual(hub.state()["scene"], "standby")
+
+
+class Director(unittest.TestCase):
+    """The director only asks real sources to show what they have, and steps aside for live work."""
+
+    class Fake:
+        def __init__(self, name, ok=True):
+            self.name, self.ok, self.error, self.cards, self.busy, self.calls = name, ok, None, [1], False, 0
+            self.allowed, self.in_game = threading.Event(), False
+
+        def present(self, *a):
+            self.calls += 1
+            return self.ok
+        play_archive = present_archive = present
+
+    def make(self, programme, **kw):
+        from director import Director as D
+        hub = Hub()
+        srcs = [self.Fake("chess"), self.Fake("results"), self.Fake("dreamforge"), self.Fake("git")]
+        return hub, {s.name: s for s in srcs}, D(hub, srcs, programme, intermission_s=0, **kw)
+
+    def test_rotation_pins_scene_and_marks_how(self):
+        hub, s, d = self.make([{"kind": "results", "minutes": 1}, {"kind": "chess", "minutes": 1}])
+        d.start_segment()
+        st = hub.state()
+        self.assertEqual((st["scene"], st["focus"]), ("lab", "results"))
+        self.assertEqual(st["segment"]["how"], "archive")
+        self.assertEqual(s["results"].calls, 1)
+        self.assertFalse(s["chess"].allowed.is_set())
+        d.end_segment()
+        self.assertEqual(hub.state()["scene"], "standby")
+        d.start_segment()
+        self.assertTrue(s["chess"].allowed.is_set())
+        self.assertEqual(hub.state()["segment"]["how"], "live")
+
+    def test_skips_unavailable_and_failed_segments(self):
+        hub, s, d = self.make([{"kind": "chess", "minutes": 1}, {"kind": "replay", "minutes": 1},
+                               {"kind": "engineering", "minutes": 1}])
+        s["chess"].error = "down"
+        d.start_segment()
+        self.assertEqual(d.seg["kind"], "engineering")
+        s["git"].ok = False
+        d.seg = None
+        d.start_segment()
+        self.assertIsNone(d.seg)                       # nothing to show: no pretend segment
+
+    def test_chess_finishes_game_before_ending(self):
+        hub, s, d = self.make([{"kind": "chess", "minutes": 1}], chess_overrun_s=60)
+        d.start_segment()
+        now = d.seg["ends"] + 1
+        s["chess"].in_game = True
+        self.assertFalse(d.segment_done(now))
+        self.assertFalse(s["chess"].allowed.is_set())  # no new game after the slot
+        s["chess"].in_game = False
+        self.assertTrue(d.segment_done(now))
+
+    def test_schedule_is_labelled_planned_items(self):
+        hub, s, d = self.make([{"kind": "results", "minutes": 1}, {"kind": "dreamforge", "minutes": 1}])
+        d.start_segment()
+        sched = d.schedule(time.time())
+        self.assertEqual([x["note"] for x in sched][:2], ["archive", "archive"])
+        self.assertTrue(all(":" in x["when"] for x in sched))
+
+
+class Results(unittest.TestCase):
+    """Result cards must quote their file at the catalogue's rev, and carry only quoted numbers."""
+
+    def setUp(self):
+        import subprocess
+        self.tmp = tempfile.TemporaryDirectory()
+        r = self.tmp.name
+        open(os.path.join(r, "R.md"), "w").write("| engine | 92.6 | 3.37x |\n| llama | 27.5 | 1.00x |\n")
+        for c in (["init", "-q"], ["add", "R.md"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "r"]):
+            subprocess.run(["git", "-C", r, *c], check=True)
+        self.rev = subprocess.run(["git", "-C", r, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cat(self, **card):
+        c = {"title": "9B", "value": "92.6", "unit": "tok/s", "compare": "27.5 tok/s", "file": "R.md",
+             "quote": ["| engine | 92.6 | 3.37x |", "| llama | 27.5 | 1.00x |"], "date": "2026-12-06",
+             "detail": "engine run", "outcome": "win"}
+        c.update(card)
+        path = os.path.join(self.tmp.name, "cat.json")
+        json.dump({"rev": self.rev, "cards": [c]}, open(path, "w"))
+        return path
+
+    def test_good_card_shown_as_archive(self):
+        from sources.results import ResultsSource
+        hub = Hub()
+        src = ResultsSource(hub, self.cat(), self.tmp.name, card_s=0)
+        self.assertEqual(len(src.cards), 1)
+        self.assertTrue(src.present())
+        src.poll()
+        st = hub.state()
+        self.assertEqual(st["panels"]["results"]["card"]["value"], "92.6")
+        self.assertTrue(st["feed"][0]["archive"])
+        self.assertTrue(st["feed"][0]["ref"].startswith("results:R.md@"))
+
+    def test_bad_cards_dropped(self):
+        from sources.results import ResultsSource
+        for card in ({"value": "95.0"}, {"quote": ["| engine | 99 |"]}, {"file": "missing.md"},
+                     {"compare": "llama 27.5 (4.00x)", "derived": {"4.00": "92.6/27.5"}}):
+            src = ResultsSource(Hub(), self.cat(**card), self.tmp.name)
+            self.assertEqual(src.cards, [], card)
+            self.assertFalse(src.present())
 
 
 @unittest.skipUnless(os.environ.get("WORKBENCH_DIR"), "set WORKBENCH_DIR to experiments/workbench of the Workbench branch")

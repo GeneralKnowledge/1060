@@ -4,9 +4,56 @@ A broadcast graphics system that turns real lab activity (Workbench runs, chess 
 personalities, DreamForge paintings, commits, GPU readings) into a programme people can watch: one clear focal
 point, supporting numbers around it, a feed and a ticker, and a proper standby screen.
 
-**Status (2026-12-19): first version, cloud-built.** The Laboratory Live scene, the standby screen, scene and focus
-switching, the hub and six sources work and are tested in the cloud. Nothing streams anywhere yet: there is no
-Twitch output, no stream key, and nothing has run on the laptop (see "Output" for the steps that need a go).
+**Status (2026-12-19): always-on channel, cloud-built; test phase = a website on the laptop's tailnet.** The
+person chose an autonomous 24/7 channel (10:50Z): a programme director keeps it on air with segments built only from
+real material (live chess, result cards quoted from the repo, earlier paintings and broadcasts shown as ARCHIVE or
+REPLAY), live lab work always takes over, and a small Bonsai on the CPU adds commentary labelled as AI opinion.
+`tools/onair.sh start` runs it in tmux, bound to the laptop's Tailscale address only, and can also turn the
+studio into an HLS video for the phone (`/watch`) once the encoder cost is measured. No Twitch output, no
+stream key.
+
+## Always on
+
+`server.py --director` runs the rotation in `director.py` (default: chess 12 min, results 3, DreamForge 5,
+engineering 1.5, replay 10; `--programme-file` replaces it), with a short standby intermission that lists what
+comes next, labelled planned. Each segment asks a source to show something that exists, and is skipped when the
+source has nothing (no Stockfish, no recordings, no paintings): the director never fills time with invented work.
+
+| Segment | Material | Badge |
+|---|---|---|
+| chess | ChessBot personalities playing now; a game in progress finishes before the slot ends | LIVE |
+| results | cards from `results/catalogue.json`, each quoting a results file at a fixed rev; `tools/check_results.py` checks every quote and number at start and drops a card that fails | ARCHIVE + date |
+| dreamforge | an earlier painting replayed from its own `ops.json` (paintings already in the folder are never shown as live) | ARCHIVE + date |
+| engineering | the latest commits | ARCHIVE |
+| replay | an earlier recording from `--replay-dir` | REPLAY |
+
+Live work wins: when the Workbench runs, a new painting arrives or a commit lands, the director stops pinning and
+the studio follows it until it goes quiet.
+
+**Commentary** (`--commentary-url`, a llama-server with a small Bonsai on the CPU, the person's choice): one
+sentence every `--commentary-every` seconds about the feed items it was given, shown in a caption bar labelled
+"BONSAI COMMENTARY · AI-generated opinion". A line is dropped when it has a number that is not in those items, an
+outcome word (checkmate, wins, verified, faster, ...) that they don't use, more than 34 words, or calls archive or
+replay material live. Commentary never counts as activity.
+
+**On the laptop** (test phase, tailnet only):
+
+```bash
+tools/onair.sh start      # tmux session "broadcast": studio on <tailscale ip>:8095 (BBW keeps 8078), ChessBot if
+                          # stockfish is installed, commentary if llama-server + a Bonsai-1.7B GGUF are found
+tools/onair.sh status     # which parts are on, which are off and why, source health, the addresses
+tools/onair.sh stop
+HLS=1 tools/onair.sh start   # also the video stream for the phone: http://<tailscale ip>:8095/watch
+```
+
+The server binds the Tailscale address (100.64.0.0/10) or loopback and refuses anything else; no Funnel, no
+public address. Recordings go to `~/broadcast-data/rec/` and feed later replay segments.
+
+**Video stream** (`tools/stream_hls.py`): headless Chromium's screencast (DevTools protocol over a pipe) → FFmpeg
+(`h264_nvenc` on the GPU's encoder block, or `libx264` on the CPU) → 2-second HLS segments, served at `/hls/` (the
+playlist and segment names only) and played by `/watch` (Safari and iPhone play HLS natively). Cloud check: x264
+720p30 kept up (360 frames in 12 s, 6 segments). Measure before turning it on: `PHASES=on720,hls720-nvenc,hls720-x264
+tools/run_measure.sh` (~20 min) pairs each with an "off" phase next to the 9B.
 
 ## The rule: real events only
 
@@ -120,7 +167,7 @@ curl -s localhost:8095/api/events -H 'content-type: application/json' \
 Preview without OBS: `node tools/preview.js http://127.0.0.1:8095 out/ --focus chess,dreamforge,ai,standby`
 (Playwright screenshots; `--video 30` records a clip).
 
-Tests: `python3 -m unittest discover -s tests` (30 tests; `WORKBENCH_DIR=../workbench` also runs the Workbench
+Tests: `python3 -m unittest discover -s tests` (41 tests; `WORKBENCH_DIR=../workbench` also runs the Workbench
 adapter against a real journal and API, from the Workbench branch).
 
 ## Output: getting it to Twitch (not done; each step needs a go)
@@ -132,9 +179,8 @@ adapter against a real journal and API, from the Workbench branch).
    9B tok/s, total CPU, the browser tree's CPU and memory, the broadcast server's CPU, GPU load, VRAM, GPU power,
    CPU and GPU temperature. Thermal guard at CPU 95 °C / GPU 88 °C. Cloud dry run against a stand-in server: the
    headless browser took ~1.1 cores at 1080p and ~0.65 at 720p (software rendering), ~1.2 GB RAM.
-2. **Encode** (laptop, needs a go): headless Chromium → FFmpeg with `h264_nvenc` (the GTX 1060's NVENC is a
-   separate block from the CUDA cores, but it shares memory bandwidth and power) to a local file first, then
-   measure again.
+2. **Encode** (laptop, needs a go): `tools/stream_hls.py`, measured with the hls phases above (NVENC is a separate
+   block from the CUDA cores, but it shares memory bandwidth and power with the 9B), then the HLS website test.
 3. **Stream** (needs the person's Twitch key, never stored in the repo): FFmpeg to Twitch RTMP, or OBS with this
    page as a Browser Source, with a holding screen when the studio stops (StreamRelay's playout idea).
 
@@ -153,5 +199,7 @@ tournaments and a persistent leaderboard; viewer challenges through a moderated 
 ## Files
 
 `events.py` (schema, validation, redaction) · `hub.py` (state rules) · `server.py` (HTTP, SSE, operator control) ·
-`sources/` (workbench, chess_match, dreamforge, git_activity, system, programme, replay) · `studio/` (index.html,
-studio.css, studio.js, control.html) · `tools/preview.js` · `tests/test_broadcast.py`
+`director.py` (always-on rotation) · `sources/` (workbench, chess_match, dreamforge, git_activity, system,
+programme, replay, results, commentary) · `results/catalogue.json` · `studio/` (index.html, studio.css, studio.js,
+control.html, watch.html) · `tools/` (onair.sh, stream_hls.py, measure_cost.py + run_measure.sh,
+check_results.py, preview.js) · `tests/test_broadcast.py`

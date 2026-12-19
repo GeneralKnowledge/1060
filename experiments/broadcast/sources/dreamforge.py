@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 
 import events as E
@@ -33,9 +34,15 @@ class DreamForgeSource(Source):
         super().__init__(hub)
         self.root = os.path.abspath(root)
         self.ops_per_s = ops_per_s
-        self.seen = {} if include_existing else {p: m for m, p in find_ops(self.root)}
+        # Paintings already in the folder were made earlier: they are never shown as live. include_existing queues
+        # them as ARCHIVE playback, loop_existing keeps doing so (measurement runs); only files that appear or
+        # change after start are LIVE.
+        existing = find_ops(self.root)
+        self.seen = {p: m for m, p in existing}
         self.current = None        # (path, started, phase_starts, emitted_phase)
         self.loop_existing = loop_existing
+        self.archive_queue = [p for _m, p in existing] if include_existing else []   # shown as ARCHIVE
+        self.lock = threading.Lock()
 
     def media_path(self, rel):
         """Map a studio URL path to a file, only ops.json under root (used by the server)."""
@@ -44,9 +51,28 @@ class DreamForgeSource(Source):
             return None
         return p if os.path.isfile(p) else None
 
+    def play_archive(self):
+        """Director: replay the next painting already in the folder (oldest first, round robin). False if none."""
+        paths = [p for _m, p in find_ops(self.root)]
+        if not paths:
+            return False
+        with self.lock:
+            self._rr = getattr(self, "_rr", -1) + 1
+            self.archive_queue.append(paths[self._rr % len(paths)])
+        return True
+
+    @property
+    def busy(self):
+        return self.current is not None
+
     def poll(self):
         if self.current:
             self.advance()
+            return
+        with self.lock:
+            nxt = self.archive_queue.pop(0) if self.archive_queue else None
+        if nxt:
+            self.begin(nxt, archive=True)
             return
         for m, p in find_ops(self.root):
             if self.seen.get(p) != m:
@@ -54,9 +80,10 @@ class DreamForgeSource(Source):
                 self.begin(p)
                 return
         if self.loop_existing:
-            self.seen = {}
+            with self.lock:
+                self.archive_queue += [p for _m, p in find_ops(self.root)]
 
-    def begin(self, path):
+    def begin(self, path, archive=False):
         doc = json.load(open(path))
         ops = doc["ops"]
         rel = os.path.relpath(path, self.root)
@@ -71,7 +98,8 @@ class DreamForgeSource(Source):
         started = time.time()
         dur = len(ops) / self.ops_per_s
         self.current = {"path": path, "rel": rel, "started": started, "phase_starts": phase_starts, "phase": -1,
-                        "n": len(ops), "doc": doc, "name": name, "dur": dur}
+                        "n": len(ops), "doc": doc, "name": name, "dur": dur, "archive": archive}
+        made = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(path)))
         palette = sorted({(o.get("colour"), o["hex"]) for o in ops if "hex" in o and o.get("colour") is not None})
         panel = {"kind": "dreamforge", "ops_url": f"/media/dreamforge/{rel}", "n_ops": len(ops),
                  "width": doc["width"], "height": doc["height"], "phases": doc.get("phases", []),
@@ -82,12 +110,13 @@ class DreamForgeSource(Source):
             "dreamforge", "painting_started",
             f"DreamForge painting “{name}”: {len(ops):,} operations, {st.get('colours', '?')} colours",
             f"dreamforge:{rel}", "start",
-            {"panel": panel, "headline": {
-                "kicker": "DREAMFORGE PLAYBACK", "title": f"Painting “{name}”",
+            {"panel": {**panel, "made": made}, "headline": {
+                "kicker": f"DREAMFORGE · FROM THE ARCHIVE · PAINTED {made}" if archive else "DREAMFORGE PLAYBACK",
+                "title": f"Painting “{name}”",
                 "subtitle": f"Oil Painter · {st.get('colours', '?')} colours · complexity {st.get('complexity', '?')}"
                             f" · {len(ops):,} brush operations",
                 "progress": {"done": 0, "total": len(ops), "label": "operations replayed", "rate": self.ops_per_s,
-                             "started_at": started}}}))
+                             "started_at": started}}}, archive=archive))
 
     def advance(self):
         c = self.current
@@ -98,9 +127,10 @@ class DreamForgeSource(Source):
                 c["phase"] = ph
                 label = phases[ph] if ph < len(phases) else f"phase {ph}"
                 self.hub.try_publish(E.make("dreamforge", "phase", f"Phase {ph + 1}/{len(phases)}: {label}",
-                                            f"dreamforge:{c['rel']}#op{start}", "progress", {"phase": ph}))
+                                            f"dreamforge:{c['rel']}#op{start}", "progress", {"phase": ph},
+                                            archive=c["archive"]))
         if i >= c["n"]:
             self.hub.try_publish(E.make("dreamforge", "painting_done",
                                         f"Painting “{c['name']}” complete: all {c['n']:,} operations replayed",
-                                        f"dreamforge:{c['rel']}#op{c['n']}", "milestone", {}))
+                                        f"dreamforge:{c['rel']}#op{c['n']}", "milestone", {}, archive=c["archive"]))
             self.current = None

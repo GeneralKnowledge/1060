@@ -18,6 +18,8 @@ class ReplaySource(Source):
         super().__init__(hub)
         self.path, self.speed, self.max_gap, self.loop = path, speed, max_gap, loop
         self.done = False
+        # never replay the channel's own scaffolding or old sensor readings, only what happened
+        self.skip = {"system", "programme", "director", "commentary", "operator"}
 
     def poll(self):
         if self.done:
@@ -28,6 +30,8 @@ class ReplaySource(Source):
             if self.stop.is_set():
                 return
             ev = json.loads(line)
+            if ev["source"] in self.skip:
+                continue
             if prev is not None:
                 gap = min(self.max_gap, max(0.0, ev["ts"] - prev)) / self.speed
                 self.stop.wait(gap)

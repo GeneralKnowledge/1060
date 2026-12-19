@@ -73,6 +73,8 @@ python3 "$HERE/tools/check_results.py" --repo "$REPO" | tail -1
 [ -f "$DATA/dreamforge/demo-painting/ops.json" ] || \
   python3 -c "import gzip,shutil,sys; shutil.copyfileobj(gzip.open(sys.argv[1]), open(sys.argv[2],'wb'))" \
     "$HERE/samples/dreamforge-demo/ops.json.gz" "$DATA/dreamforge/demo-painting/ops.json"
+# the archive card says when a painting was made (file time): give the sample its real date, not today's copy time
+touch -d "$(git -C "$HERE" log -1 --format=%cI -- samples/dreamforge-demo/ops.json.gz)" "$DATA/dreamforge/demo-painting/ops.json"
 
 PY=python3
 tmux new-session -d -s $S -n shell -c "$HERE"

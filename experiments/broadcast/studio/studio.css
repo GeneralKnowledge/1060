@@ -298,3 +298,12 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 .caplabel { font-family: var(--mono); font-size: 12px; letter-spacing: 0.24em; color: var(--violet); }
 .caplabel em { font-style: normal; letter-spacing: 0.06em; color: var(--ink-3); margin-left: 10px; }
 .captext { font-size: 25px; margin-top: 6px; line-height: 1.3; }
+
+/* ---------- top bar fit: tabs never wrap; a long "now" line is cut, not wrapped ---------- */
+.brand { min-width: 0; flex: 1 1 auto; }
+.brandtext { min-width: 0; }
+.brandtext .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 620px; letter-spacing: 0.2em; }
+.tabs { flex: none; margin-left: 0; }
+.tabs span { white-space: nowrap; }
+.tabs span.active-src { padding-left: 20px; }
+.status { flex: none; }

@@ -66,6 +66,17 @@ For E, three measures are kept apart:
 - Every item stays in, including the ZebraLogic puzzle with no solution.
 - Known limitation: the engine's batched decoding can split near-ties differently from run to run. That is why the reuse and two-pass equivalences are stated rather than assumed exact.
 
-**Cost.** This is estimated from core timings at 4x caps: A+B about 3 h, C about 3.5 h, D about 19 h, E about 8 h (mostly ZebraLogic's 8 answers). That is about 33 GPU hours in total, run in resumable parts over several nights.
+**Slices.** The run is split into 36 fixed slices of about an hour each (Reuben, 2026-12-19). Slice i holds the
+questions at positions j with j % 36 == i in every task (53 to 57 questions), and runs all five arms on them. So every
+hour exercises the whole pipeline, and a fault shows up in the first hour, not after a day.
 
-Run: `RUN=prereg-v1-<date> experiments/capability/run_prereg.sh` (`PARTS="A B C"` etc. to split).
+After each slice only health is reported, never accuracy: answered counts, request errors, empty replies, cap hits,
+tool errors, repairs, budget stops, none-passed and verified counts, tokens, time and GPU temperature
+(`chunk_health.py`). The results are read once, after slice 35, with `FINAL=1`. A slice that fails health is fixed
+under the infrastructure-bug rule and rerun. Slices already done are kept unless the fix touches their arms.
+
+**Cost.** This is estimated from core timings at 4x caps: A+B about 3 h, C about 3.5 h, D about 19 h, E about 8 h,
+so about 33 GPU hours in all, or 36 slices of roughly 55 to 65 minutes.
+
+Run: `RUN=prereg-v1 CHUNK=<0..35> experiments/capability/run_prereg.sh`, one slice at a time; then `FINAL=1`.
+`SMOKE=1` checks the plumbing on 2 dev questions per task first.

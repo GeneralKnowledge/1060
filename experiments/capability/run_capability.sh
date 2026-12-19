@@ -35,6 +35,9 @@ exec > >(tee -a "$OUT/run.log") 2>&1
 echo "== run_capability.sh $(date -u +%FT%TZ) git $(git -C "$ROOT" rev-parse --short HEAD) arms '$ARMS' tier $TIER out $OUT"
 
 # ---- python env (pinned) + frozen items
+# SETUP_DONE=1 (run_prereg.sh, after its first arm of a slice): skip pip, item rebuild, self-test and the model hash,
+# which that first arm just did; the sandbox check still runs every time
+if [ -z "${SETUP_DONE:-}" ]; then
 if [ ! -x "$VENV/bin/python" ]; then
   python3 -m venv "$VENV" || { echo "RESULT: FAIL (python3 -m venv; sudo apt install python3-venv)"; exit 2; }
 fi
@@ -43,12 +46,14 @@ fi
 "$VENV/bin/python" -c "import nltk; nltk.download('punkt_tab', quiet=True)" || true
 PY="$VENV/bin/python"
 "$PY" "$HERE/build_bench.py" --cache "$CACHE" || { echo "RESULT: FAIL (benchmark items differ or download failed)"; exit 3; }
+fi
+PY="$VENV/bin/python"
 export CAP_IFEVAL_DIR="$CACHE/ifeval_code"
 # model-written code (MBPP+ grading, the -sys arm, selection) runs only inside a bubblewrap sandbox that passes its
 # isolation check (host files hidden, /usr read-only, no home, no network); no rlimits-only fallback
 "$PY" -c "import sys; sys.path.insert(0, '$HERE'); import tasks; ok, why = tasks.sandbox_check(); print('sandbox:', why); sys.exit(0 if ok else 1)" \
   || { echo "RESULT: FAIL (no working bubblewrap sandbox: model-written code will not run; sudo apt install bubblewrap)"; exit 4; }
-"$PY" "$HERE/selftest.py" --cache "$CACHE" | tail -12 || { echo "RESULT: FAIL (grader self-test)"; exit 3; }
+[ -z "${SETUP_DONE:-}" ] && { "$PY" "$HERE/selftest.py" --cache "$CACHE" | tail -12 || { echo "RESULT: FAIL (grader self-test)"; exit 3; }; }
 
 # ---- models
 if [ -z "${MODEL:-}" ]; then
@@ -56,7 +61,7 @@ if [ -z "${MODEL:-}" ]; then
     [ -f "$d/Ternary-Bonsai-2-9B-Q2_0.gguf" ] && { MODEL="$d/Ternary-Bonsai-2-9B-Q2_0.gguf"; break; }; done
 fi
 [ -f "${MODEL:-}" ] || { echo "RESULT: FAIL (original Ternary-Bonsai-2-9B-Q2_0.gguf not found; set MODEL)"; exit 2; }
-[ "$(sha256sum "$MODEL" | cut -d' ' -f1)" = "$ORIG_SHA" ] || { echo "RESULT: FAIL ($MODEL is not the original Q2_0)"; exit 2; }
+[ -n "${SETUP_DONE:-}" ] || [ "$(sha256sum "$MODEL" | cut -d' ' -f1)" = "$ORIG_SHA" ] || { echo "RESULT: FAIL ($MODEL is not the original Q2_0)"; exit 2; }
 K3="${K3:-$HOME/refusal-cache/Ternary-Bonsai-2-9B-K3-gyr-m0.3-Q2_0.gguf}"
 if [[ " $ARMS " == *" K3"* ]] && { [ ! -f "$K3" ] || [ "$(sha256sum "$K3" | cut -d' ' -f1)" != "$K3_SHA" ]; }; then
   echo "##### building K3 from the refusal study's patch (branch claude/project-thread-8k2ylt)"
@@ -95,7 +100,7 @@ for arm in $ARMS; do
   for i in $(seq 1 600); do curl -sf "$URL/health" >/dev/null && { ok=1; break; }; kill -0 $SP 2>/dev/null || break; sleep 1; done
   [ -z "$ok" ] && { echo "arm $arm: server did not start"; tail -20 "$log"; FAILS=$((FAILS + 1)); stop; continue; }
   "$PY" "$HERE/eval_capability.py" run --url "$URL" --arm "$arm" --items "$CACHE/items" --tier "$TIER" \
-    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} --samples "${SAMPLES:-1}" --temperature "${TEMPERATURE:-0}" --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys $pol \
+    ${LIMIT_TASKS:+--tasks "$LIMIT_TASKS"} ${PER_TASK:+--per-task "$PER_TASK"} ${CHUNK:+--chunk "$CHUNK"} ${SEED_FROM:+--seed-from "$SEED_FROM"} --samples "${SAMPLES:-1}" --temperature "${TEMPERATURE:-0}" --private "$PRIV" --out "$OUT" --np "$AGENTS" $think $sys $pol \
     ${ONLY_TRUNCATED:+--only-truncated} --budget-mult "${BUDGET_MULT:-1}" --max-cap "${MAX_CAP:-$([ -n "${ONLY_TRUNCATED:-}" ] && echo $((ctx - 2304)) || echo 0)}" \
     --note "serve.py --agents $AGENTS --agent-ctx $ctx" || FAILS=$((FAILS + 1))
   grep -E "Traceback|DIE|admission" "$log" | tail -3

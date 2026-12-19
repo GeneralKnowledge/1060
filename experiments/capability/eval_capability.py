@@ -26,6 +26,16 @@ sys.path.insert(0, str(HERE))
 import tasks  # noqa: E402
 
 
+def chunk_of(rows, chunk):
+    """'i/n': the fixed slice of rows whose position j has j % n == i (every task spread evenly over the slices)."""
+    if not chunk:
+        return rows
+    i, n = (int(x) for x in chunk.split("/"))
+    if not 0 <= i < n:
+        sys.exit(f"--chunk {chunk}: need 0 <= i < n")
+    return [r for j, r in enumerate(rows) if j % n == i]
+
+
 def load(items_dir, name, tier, frozen):
     pool = "dev" if tier == "dev" else "eval"
     rows = [json.loads(line) for line in open(Path(items_dir) / f"{name}.{pool}.jsonl")]
@@ -64,9 +74,27 @@ def run(a):
                 last[(r["task"], r["id"], r["sample"])] = r
             except Exception:  # noqa: BLE001  a torn last line from an interrupted run
                 pass
+    if a.seed_from:   # B = A's replies, then only the cut ones continued: copy A's records for these items first
+        src = priv / f"gen_{a.seed_from}.jsonl"
+        want = {(n, it["id"]) for n in names for it in chunk_of(load(a.items, n, a.tier, frozen), a.chunk)
+                [:a.per_task or None]}
+        copied = 0
+        with open(gen_f, "a") as fo:
+            for line in open(src):
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                k = (r["task"], r["id"], r["sample"])
+                if (r["task"], r["id"]) in want and k not in done:
+                    fo.write(json.dumps({**r, "arm": a.arm, "seeded_from": a.seed_from}, ensure_ascii=False) + "\n")
+                    done.add(k)
+                    last[k] = r
+                    copied += 1
+        print(f"arm {a.arm}: {copied} replies seeded from {a.seed_from}", flush=True)
     jobs = []
     for name in names:
-        for it in load(a.items, name, a.tier, frozen)[:a.per_task or None]:
+        for it in chunk_of(load(a.items, name, a.tier, frozen), a.chunk)[:a.per_task or None]:
             for s in range(a.samples):
                 k = (name, it["id"], s)
                 if a.only_truncated:
@@ -588,6 +616,9 @@ def main():
     r.add_argument("--temperature", type=float, default=0.0)
     r.add_argument("--note", default="")
     r.add_argument("--per-task", type=int, default=0, help="only the first N items of each task (quick dev passes)")
+    r.add_argument("--chunk", default="", help="i/n: only slice i of n (positions j % n == i in every task)")
+    r.add_argument("--seed-from", default="", help="copy this arm's replies for the selected items first (then "
+                   "--only-truncated continues the cut ones: arm B from arm A)")
     r.add_argument("--budget-mult", type=float, default=1.0, help="multiply every task's max_tokens")
     r.add_argument("--max-cap", type=int, default=0, help="upper limit on any max_tokens (keep under the agent context)")
     r.add_argument("--only-truncated", action="store_true",

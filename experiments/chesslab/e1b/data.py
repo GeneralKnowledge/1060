@@ -37,6 +37,10 @@ def main():
     ap.add_argument("--seed", type=int, default=2)
     ap.add_argument("--include-check", action="store_true",
                     help="keep in-check positions (Stockfish never statically evaluates them)")
+    ap.add_argument("--teacher", choices=["small", "big"], default="small",
+                    help="small = exact torch model of --net; big = Stockfish's big net via the patched binary")
+    ap.add_argument("--sf", help="patched Stockfish (needed for --teacher big)")
+    ap.add_argument("--big-net", help="big net file (for --teacher big)")
     a = ap.parse_args()
     excl = set()
     if a.exclude:
@@ -77,18 +81,25 @@ def main():
         B[i, :len(bl)] = bl
         stm[i] = 1 if b.turn else 0
         bucket[i] = (len(b.piece_map()) - 1) // 4
-    m = SmallNet(sf18.load(a.net).t)
     ps, po = [], []
-    for s in range(0, N, 8192):
-        sl = slice(s, s + 8192)
-        p, q = m.forward_int(torch.from_numpy(W[sl].astype(np.int64)), torch.from_numpy(B[sl].astype(np.int64)),
-                             torch.from_numpy(stm[sl].astype(np.int64)), torch.from_numpy(bucket[sl].astype(np.int64)))
-        ps.append(p.numpy()); po.append(q.numpy())
+    if a.teacher == "big":
+        from e1.evalerr import raw_evals
+        for s in range(0, N, 50000):
+            r = raw_evals(a.sf, [b.fen() for b in boards[s:s + 50000]], a.big_net, a.net)
+            ps.append(r[:, 0]); po.append(r[:, 1])
+    else:
+        m = SmallNet(sf18.load(a.net).t)
+        for s in range(0, N, 8192):
+            sl = slice(s, s + 8192)
+            p, q = m.forward_int(torch.from_numpy(W[sl].astype(np.int64)), torch.from_numpy(B[sl].astype(np.int64)),
+                                 torch.from_numpy(stm[sl].astype(np.int64)), torch.from_numpy(bucket[sl].astype(np.int64)))
+            ps.append(p.numpy()); po.append(q.numpy())
     pieces = np.array([len(b.piece_map()) - 2 for b in boards])
     phase = np.where(pieces >= 26, 0, np.where(pieces >= 12, 1, 2)).astype(np.int8)   # as e1/positions.py
     check = np.array([b.is_check() for b in boards], np.bool_)
     np.savez_compressed(a.out, W=W, B=B, stm=stm, bucket=bucket, game=np.array(game_of, np.int32),
-                        phase=phase, check=check,
+                        phase=phase, check=check, pieces=np.array([len(b.piece_map()) for b in boards], np.int8),
+                        teacher=np.array(a.teacher),
                         psqt=np.concatenate(ps).astype(np.int32), pos=np.concatenate(po).astype(np.int32))
     print(f"{N} positions ({n_games} from games), saved {a.out}")
 

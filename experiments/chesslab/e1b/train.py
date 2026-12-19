@@ -184,6 +184,10 @@ def main():
     ap.add_argument("--tiers", help="e.g. 0.9:int8,0.1:ternary (share of activation mass:scheme)")
     ap.add_argument("--usage", help="npy of per-feature activation counts (for --tiers)")
     ap.add_argument("--psqt8", action="store_true", help="also fake-quantise PSQT to int8 (per bucket, 64 rows)")
+    ap.add_argument("--pieces-max", type=int, default=99, help="train only on positions with at most this many pieces")
+    ap.add_argument("--pieces-min", type=int, default=0, help="train only on positions with at least this many pieces")
+    ap.add_argument("--init", help="student.pt to start from (staged training)")
+    ap.add_argument("--split", type=int, default=12, help="report validation MAE for <= and > this many pieces")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
@@ -201,12 +205,16 @@ def main():
     rng = np.random.default_rng(0)
     held = set(rng.choice(games, size=max(1, int(len(games) * a.val_games)), replace=False).tolist())
     is_val = np.isin(game, list(held))
-    val, tr = torch.from_numpy(np.flatnonzero(is_val)), torch.from_numpy(np.flatnonzero(~is_val))
+    pieces = d["pieces"] if "pieces" in d.files else np.full(N, 32, np.int8)
+    keep = (pieces <= a.pieces_max) & (pieces >= a.pieces_min)
+    # validation keeps every held-out position, so specialists are scored on both sides of the split
+    val, tr = torch.from_numpy(np.flatnonzero(is_val)), torch.from_numpy(np.flatnonzero(~is_val & keep))
     phase = d["phase"] if "phase" in d.files else np.zeros(N, np.int8)
     # Sampling weights: optionally give each phase an equal share of every batch.
     if a.balance_phases:
-        counts = np.bincount(phase[~is_val], minlength=3).astype(np.float64)
-        wts = torch.from_numpy(1.0 / counts[phase[~is_val]])
+        sel = ~is_val & keep
+        counts = np.bincount(phase[sel], minlength=3).astype(np.float64)
+        wts = torch.from_numpy(1.0 / counts[phase[sel]])
     else:
         wts = None
     print(json.dumps({"train": int(len(tr)), "val": int(len(val)), "val_games": len(held),
@@ -219,6 +227,8 @@ def main():
         tier_of_row = mixed.assign_tiers(np.load(a.usage).astype(np.float64), tiers)
     m = Student(base.t, a.scheme, a.group, tiers=tiers, tier_of_row=tier_of_row)
     m.psqt8 = a.psqt8
+    if a.init:
+        m.load_state_dict(torch.load(a.init))
     opt = torch.optim.Adam([
         {"params": [m.ft_w], "lr": a.lr_ft},
         {"params": [m.ft_b, m.b0, m.b1, m.b2], "lr": a.lr_dense * 10},
@@ -229,16 +239,20 @@ def main():
     sig = lambda x: torch.sigmoid(x / a.scale)
 
     vph = torch.from_numpy(phase[val.numpy()])
+    vlow = torch.from_numpy(pieces[val.numpy()] <= a.split)
 
     def evaluate():
         with torch.no_grad():
-            es = []
+            es, ws = [], []
             for s0 in range(0, len(val), 16384):
                 v = val[s0:s0 + 16384]
                 p, q = m(W[v], B[v], stm[v], bucket[v])
                 es.append((blend(p, q) - tgt[v]).abs())
-            e = torch.cat(es)
-            return {"val_mae": float(e.mean()),
+                ws.append((sig(blend(p, q)) - sig(tgt[v])).abs())
+            e, w = torch.cat(es), torch.cat(ws)
+            # wp_err = win-probability error (what the loss optimises; not dominated by huge evals)
+            return {"val_mae": float(e.mean()), "val_mae_low": float(e[vlow].mean()), "val_mae_high": float(e[~vlow].mean()),
+                    "wp_err": float(w.mean()), "wp_err_low": float(w[vlow].mean()), "wp_err_high": float(w[~vlow].mean()),
                     **{f"val_mae_{n}": float(e[vph == i].mean()) for i, n in enumerate(("open", "mid", "end"))
                        if (vph == i).any()}}
     log = [{"step": 0, **evaluate()}]

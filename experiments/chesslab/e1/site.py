@@ -31,11 +31,11 @@ DESC = {
     "K3s": "INT4 feature transformer, small groups (16 inputs per scale)",
     "U1": "Usage-tiered: INT8 for features covering 95% of activity, INT4 next, ternary for rare ones; INT8 PSQT",
     "U2": "Usage-tiered: INT8 for 90% of activity, INT4 next, rarest pruned; INT8 PSQT",
-    "Q1": "Trained (distilled from the original): ternary feature transformer",
-    "Q2": "Trained: INT8 for features covering 90% of activity, ternary for the rest; INT8 PSQT",
-    "Q3": "Trained: INT8 for 80% of activity, ternary for the rest; INT8 PSQT",
-    "Q4": "As Q2, trained longer on 477k game positions",
-    "Q5": "Trained on game positions: INT8 for 95% of activity, ternary for the rest; INT8 PSQT",
+    "Q1": "Trained (distilled from the original): ternary feature transformer. Elo measured on the net before the fp16 round-trip fix: screening only, not evidence for the fixed net",
+    "Q2": "Trained: INT8 for features covering 90% of activity, ternary for the rest; INT8 PSQT. Elo measured on the net before the fp16 round-trip fix: screening only, not evidence for the fixed net",
+    "Q3": "Trained: INT8 for 80% of activity, ternary for the rest; INT8 PSQT. Elo measured on the net before the fp16 round-trip fix: screening only, not evidence for the fixed net",
+    "Q4": "As Q2, trained longer on 477k game positions. Elo measured on the net before the fp16 round-trip fix: screening only, not evidence for the fixed net",
+    "Q5": "Trained on game positions: INT8 for 95% of activity, ternary for the rest; INT8 PSQT. Elo measured on the net before the fp16 round-trip fix: screening only, not evidence for the fixed net",
 }
 NETS = {"small": "Small net (nn-37f18f62d772, 3.5 MB file)",
         "big": "Big net (nn-c288c895ea92, 109 MB file)"}
@@ -297,7 +297,7 @@ and each compressed net plays the original under identical conditions.</p>
 <li><b>8 bits is free.</b> INT8 feature transformers play level with the originals (big net +2 ± 28 Elo, small net −2 ± 35).</li>
 <li><b>Below 8 bits, plain rounding breaks down.</b> At INT4 the big net loses 89 Elo and the small net 342; ternary, 2-bit and binary nets lose nearly every game.</li>
 <li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) costs about 36 Elo (±19, 800 games) at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
-<li><b>Around 1 MB, the small net now loses about 110 Elo.</b> Rounding alone loses 149 (U2, 1.02 MB). Distillation from the original on 477k game positions brings that to −113 at 947 KB (Q4), and to −64 at 1.13 MB (Q5). More game data helped (−151 → −113 for the same layout).</li>
+<li><b>Around 1 MB, nothing is confirmed yet.</b> Rounding alone loses 149 Elo (U2, 1.02 MB). Distilled nets screened at −113 (Q4, 947 KB) and −64 (Q5, 1.13 MB), but those games were played by the nets from before the fp16 round-trip fix. The fixed Q4 and Q5 are in the funnel below, and only its reserved-seed confirmation counts as evidence.</li>
 <li><b>Ranking inputs by their effect on decisions beats ranking by how often they occur.</b> The evolutionary search with decision sensitivity cut eval error by 13% at 1 MB and 24% at 0.75 MB. Activity ranking had put 245 rare but decisive features into the lowest-precision tier.</li>
 <li><b>Decision test:</b> on 1,119 positions with one clearly best move, INT8 keeps 96.6% of the original's choices, Q5 94.7%, U1 94.0%, Q4 93.4%, U2 92.5%, ternary 79.9%. Endgames lose the most.</li>
 <li><b>The lossless floor is about 2.4 MB</b> (about 6.8 bits per weight), so 1 MB cannot be reached without some loss.</li>

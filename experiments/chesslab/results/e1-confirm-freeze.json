@@ -1,0 +1,513 @@
+{
+ "frozen_at": "2026-12-19T18:10:03Z",
+ "stage": "before confirmation",
+ "confirm_seeds": [
+  100001,
+  100002
+ ],
+ "confirm_pairs_per_seed": 200,
+ "nodes_per_move": 20000,
+ "reference_net": "nn-37f18f62d772.nnue",
+ "stockfish": "sf_18 + patches/sf18-chesslab.patch (bench 2050811)",
+ "datasets": {
+  "search_positions": {
+   "sha256": "0eb8bd44b0944736efc1c3e5870c1e5782c3dc06ba253217dab32c2454da99cc",
+   "role": "search",
+   "file": "positions-search.tsv"
+  },
+  "heldout_positions": {
+   "sha256": "9c4df5698c5d64216cce30e9a668eea95fe8439741f254126f39bac7c00496f5",
+   "role": "heldout",
+   "file": "positions-v1.tsv"
+  },
+  "int8_reference": {
+   "sha256": "a7248cdba94ec372bf1c672a133a8607fca950b8ff3f9e1d62b29d90150d9074",
+   "role": "heldout",
+   "file": "int8_reference.json"
+  },
+  "decisions": {
+   "sha256": "a5605945b1654b36fab83fb8963f5022f1f917eb41fa80558ea89a1f951e184c",
+   "role": "heldout",
+   "file": "decisions-v1.json"
+  },
+  "book": {
+   "sha256": "7a7f6470615a69c6cf23d565417701d38732876f480af90d67b42abade35644a",
+   "role": "heldout",
+   "file": "UHO_Lichess_4852_v1.epd"
+  }
+ },
+ "candidates": [
+  {
+   "id": 26,
+   "population": "evo-activity",
+   "bytes": 998640,
+   "budget": 1000000,
+   "genome": {
+    "cuts": [
+     0.25,
+     0.754
+    ],
+    "group": 64,
+    "psqt": "int6",
+    "schemes": [
+     "int8",
+     "int4",
+     "zero"
+    ]
+   },
+   "net_sha256": "20979caba92697285274130a4df5f0ee2cb1e48cf05ba50afca46111478a5b89"
+  },
+  {
+   "id": 76,
+   "population": "evo-activity",
+   "bytes": 1491164,
+   "budget": 1500000,
+   "genome": {
+    "cuts": [
+     0.329,
+     0.75
+    ],
+    "group": 64,
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "int3"
+    ]
+   },
+   "net_sha256": "56d25ff014e93159be2afca37c75ec1d59324a010539fbde5c4d9f2cdda622e1"
+  },
+  {
+   "id": 101,
+   "population": "evo-activity",
+   "bytes": 741688,
+   "budget": 750000,
+   "genome": {
+    "cuts": [
+     0.137,
+     0.469,
+     0.803
+    ],
+    "group": 32,
+    "psqt": "int6",
+    "schemes": [
+     "int6",
+     "int4",
+     "binary",
+     "zero"
+    ]
+   },
+   "net_sha256": "087339f41f5ed5f6bd25c209f2c5645d4159e48b0c411183fbb9e42a0bdecb35"
+  },
+  {
+   "id": 103,
+   "population": "evo-activity",
+   "bytes": 744864,
+   "budget": 750000,
+   "genome": {
+    "cuts": [
+     0.096,
+     0.384,
+     0.721
+    ],
+    "group": 16,
+    "psqt": "int8",
+    "schemes": [
+     "int6",
+     "int4",
+     "binary",
+     "zero"
+    ]
+   },
+   "net_sha256": "b9e6e751fe91cd879a5f4dbb948849afa9b5228daf7b47d28dd63f73baecf355"
+  },
+  {
+   "id": 126,
+   "population": "evo-activity",
+   "bytes": 989236,
+   "budget": 1000000,
+   "genome": {
+    "cuts": [
+     0.235,
+     0.78
+    ],
+    "group": 64,
+    "psqt": "int6",
+    "schemes": [
+     "int8",
+     "int4",
+     "zero"
+    ]
+   },
+   "net_sha256": "d9b30a0b2d2c11bc8d7b43014c8763207ccc24096abd7f123f18e65b85d95686"
+  },
+  {
+   "id": 151,
+   "population": "evo-activity",
+   "bytes": 1228820,
+   "budget": 1250000,
+   "genome": {
+    "cuts": [
+     0.25,
+     0.67
+    ],
+    "group": 32,
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "ce6089eef7f6ce22e64e5648e7e54c0ca5332571859028891f55296d7fd95a8e"
+  },
+  {
+   "id": 152,
+   "population": "evo-activity",
+   "bytes": 1239484,
+   "budget": 1250000,
+   "genome": {
+    "cuts": [
+     0.366,
+     0.718
+    ],
+    "group": 128,
+    "psqt": "int6",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "2c187a3699fc411eecd8b3ce81bb25ac1a553ac05c7a52646b2bb467cc9def1c"
+  },
+  {
+   "id": 175,
+   "population": "evo-activity",
+   "bytes": 1472588,
+   "budget": 1500000,
+   "genome": {
+    "cuts": [
+     0.382,
+     0.767
+    ],
+    "group": 64,
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary"
+    ]
+   },
+   "net_sha256": "fbb625182f6ee7525b92b71000973013206987e332dbcce37fb90fc2bed8d666"
+  },
+  {
+   "id": 199,
+   "population": "evo-sensitivity",
+   "bytes": 731496,
+   "budget": 750000,
+   "genome": {
+    "cuts": [
+     0.25,
+     0.608,
+     0.806
+    ],
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary",
+     "zero"
+    ]
+   },
+   "net_sha256": "0121d47fb1165855f6f5ac41f15229a40cb746a411f9766e4c77ba0ab96a2211"
+  },
+  {
+   "id": 200,
+   "population": "evo-sensitivity",
+   "bytes": 732680,
+   "budget": 750000,
+   "genome": {
+    "cuts": [
+     0.25,
+     0.608,
+     0.913
+    ],
+    "group": 128,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary",
+     "zero"
+    ]
+   },
+   "net_sha256": "19cf93b4b924f01e6715e887c555596239ab17bf5042e41992dcd0b31487f7ae"
+  },
+  {
+   "id": 274,
+   "population": "evo-sensitivity",
+   "bytes": 1497476,
+   "budget": 1500000,
+   "genome": {
+    "cuts": [
+     0.446,
+     0.475,
+     0.966
+    ],
+    "group": 32,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "a8b4021a58f404ba5d71dbb23dd7cc74de7df1496605d30a90f30f095a6cb2ba"
+  },
+  {
+   "id": 275,
+   "population": "evo-sensitivity",
+   "bytes": 1495680,
+   "budget": 1500000,
+   "genome": {
+    "cuts": [
+     0.446,
+     0.966
+    ],
+    "group": 32,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "a8b4021a58f404ba5d71dbb23dd7cc74de7df1496605d30a90f30f095a6cb2ba"
+  },
+  {
+   "id": 324,
+   "population": "evo-sensitivity",
+   "bytes": 989096,
+   "budget": 1000000,
+   "genome": {
+    "cuts": [
+     0.362,
+     0.573
+    ],
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "033b4ad9c64d0e1bdf5ae24db9db2a3b7b4a375190a0bf8873d598beae9adce3"
+  },
+  {
+   "id": 325,
+   "population": "evo-sensitivity",
+   "bytes": 994776,
+   "budget": 1000000,
+   "genome": {
+    "cuts": [
+     0.325,
+     0.759
+    ],
+    "group": 128,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "97e185d58d6ac99234414acde6a85a4fae6df0f1196fc9bc4fe95bb7662e740f"
+  },
+  {
+   "id": 348,
+   "population": "evo-sensitivity",
+   "bytes": 1232692,
+   "budget": 1250000,
+   "genome": {
+    "cuts": [
+     0.325,
+     0.818
+    ],
+    "group": 32,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "4d3206517dac7184bf175649e1ef97a1ced2227e74499aec7ef8b59615cb4fee"
+  },
+  {
+   "id": 349,
+   "population": "evo-sensitivity",
+   "bytes": 1230456,
+   "budget": 1250000,
+   "genome": {
+    "cuts": [
+     0.325,
+     0.812
+    ],
+    "group": 32,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "binary"
+    ]
+   },
+   "net_sha256": "3082c0de047d9f05d5aa395d985597028aad636590b4fad9a2dd2a5c81fe727d"
+  },
+  {
+   "id": 395,
+   "population": "hand-sensitivity",
+   "bytes": 749440,
+   "budget": 750000,
+   "genome": {
+    "cuts": [
+     0.0637,
+     0.3637
+    ],
+    "floor": {
+     "peak_q": 0.9,
+     "tier": 1
+    },
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary"
+    ]
+   },
+   "net_sha256": "e92df70c16be1ef76da4b70d6b72e86795abe61dcade977a13263ee4065a08b5"
+  },
+  {
+   "id": 396,
+   "population": "hand-sensitivity",
+   "bytes": 999020,
+   "budget": 1000000,
+   "genome": {
+    "cuts": [
+     0.2825,
+     0.5825
+    ],
+    "floor": {
+     "peak_q": 0.9,
+     "tier": 1
+    },
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary"
+    ]
+   },
+   "net_sha256": "1002ba353be385cb543dee406f9441e300ff8d636c2bff72b9ff2353f5f27bf1"
+  },
+  {
+   "id": 397,
+   "population": "hand-sensitivity",
+   "bytes": 1249108,
+   "budget": 1250000,
+   "genome": {
+    "cuts": [
+     0.4023,
+     0.7023
+    ],
+    "floor": {
+     "peak_q": 0.9,
+     "tier": 1
+    },
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary"
+    ]
+   },
+   "net_sha256": "4102e52df40f42ac68a2b59da769a9ed6068e2fd5a9ee26a22f113a81dd382da"
+  },
+  {
+   "id": 398,
+   "population": "hand-sensitivity",
+   "bytes": 1499388,
+   "budget": 1500000,
+   "genome": {
+    "cuts": [
+     0.5175,
+     0.8175
+    ],
+    "floor": {
+     "peak_q": 0.9,
+     "tier": 1
+    },
+    "group": 64,
+    "imp": "impact",
+    "psqt": "int8",
+    "schemes": [
+     "int8",
+     "int4",
+     "ternary"
+    ]
+   },
+   "net_sha256": "000ec979e14dc9f9204f916b31eaa0df3d65997a13f394155834bfeada5fe454"
+  },
+  {
+   "id": 399,
+   "population": "reference",
+   "bytes": 946632,
+   "budget": 1000000,
+   "genome": {
+    "prebuilt": "Q4"
+   },
+   "net_sha256": "2b9303134d8b94baf7d4e669e0f833b3d4f06a8a7a27c7bbae7a4a95d0bee823",
+   "training": {
+    "data": "/tmp/clw/distill-v2.npz",
+    "epochs": 25.0,
+    "tiers": "0.9:int8,0.1:ternary",
+    "psqt8": true
+   },
+   "training_data_sha256": "e04b5c90ff67aa5ea235891954071de3b91bee3f0dcf49890d9c63fe053fd1c5"
+  },
+  {
+   "id": 400,
+   "population": "reference",
+   "bytes": 1127728,
+   "budget": 1250000,
+   "genome": {
+    "prebuilt": "Q5"
+   },
+   "net_sha256": "edf0330a9c2ee692413f19586c2c56258eb5076aff9e6c218f95b218728f6684",
+   "training": {
+    "data": "/tmp/clw/distill-v2.npz",
+    "epochs": 25.0,
+    "tiers": "0.95:int8,0.05:ternary",
+    "psqt8": true
+   },
+   "training_data_sha256": "e04b5c90ff67aa5ea235891954071de3b91bee3f0dcf49890d9c63fe053fd1c5"
+  }
+ ]
+}

@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T08:54:30Z",
+      "t": "2026-12-19T09:11:24Z",
       "status": "published",
       "reason": "first analysis"
     }
@@ -12,12 +12,12 @@
   "demo": true,
   "section": "economy",
   "status": "published",
-  "published_at": "2026-12-19T08:54:30Z",
+  "published_at": "2026-12-19T09:11:24Z",
   "read_minutes": 2,
   "original": {
     "headline": "Fernbrook Water bills to rise by 6% from April",
     "url": "https://example.invalid/demo/fernbrook-water-bills",
-    "first_archived": "2026-12-19T08:54:30Z",
+    "first_archived": "2026-12-19T09:11:24Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -56,27 +56,52 @@
       "id": "c1",
       "text": "Average bills rise 6%, from £480 to £509",
       "type": "attributed",
-      "attributed_to": "the regulator"
+      "attributed_to": "the regulator",
+      "sentences": [
+        "s1",
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c2",
       "text": "The increase pays for £300m of pipe repairs over five years",
       "type": "attributed",
-      "attributed_to": "Fernbrook Water"
+      "attributed_to": "Fernbrook Water",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c3",
       "text": "Many families will struggle",
       "type": "opinion",
-      "attributed_to": "Fair Taps"
+      "attributed_to": "Fair Taps",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c4",
       "text": "Struggling customers can apply for a support scheme",
       "type": "attributed",
-      "attributed_to": "the regulator"
+      "attributed_to": "the regulator",
+      "sentences": [
+        "s5"
+      ],
+      "grounded": true,
+      "ground_problem": null
     }
   ],
+  "coverage": {
+    "worthy": 0,
+    "with_evidence": 0
+  },
   "findings": [
     {
       "id": "f1",
@@ -88,13 +113,17 @@
       "label": "SUPPORTED",
       "severity": "note",
       "confidence": "high",
+      "basis": "evidence",
       "uncertain": "",
       "evidence": [
         "eeaf646b050"
       ],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "No counter-evidence."
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -107,11 +136,15 @@
       "label": null,
       "severity": "note",
       "confidence": "high",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "(not reviewed)"
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -124,11 +157,15 @@
       "label": null,
       "severity": "note",
       "confidence": "high",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "(not reviewed)"
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -141,11 +178,15 @@
       "label": null,
       "severity": "note",
       "confidence": "medium",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "added by Skeptic",
-        "argument": null
+        "argument": null,
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     }
   ],
@@ -153,7 +194,9 @@
     {
       "assessment": "language",
       "finding": "'Many' is vague.",
-      "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it."
+      "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it.",
+      "basis": "article text: Consumer group Fair Taps said many families would struggle",
+      "judge": "scripted"
     }
   ],
   "measurements": {
@@ -180,8 +223,10 @@
       "url": "https://example.invalid/demo/doc/reg",
       "title": "Water Services Regulator final determination 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T08:54:30Z",
+      "fetched_at": "2026-12-19T09:11:24Z",
       "sha256": "9543886760bd4c85",
+      "authority": "unclassified",
+      "doc_date": null,
       "uses": [
         {
           "claim": "c1",
@@ -210,37 +255,37 @@
     ],
     "log": [
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "reader",
-        "msg": "v1: 5 sentences, 4 claims"
+        "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "researcher",
-        "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected by G2"
+        "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "auditor",
         "msg": "4 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "skeptic",
         "msg": "1 overturned, 4 stand"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "writer",
         "msg": "4 sentences"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "verifier",
         "msg": "3 sentences pass, 1 removed"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "desk",
         "msg": "decision: published"
       }

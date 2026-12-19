@@ -13,12 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bbw import agents, db, ingest, newsroom, research
 from bbw.util import article_id
-from stories import STORIES
+from stories import STORIES, with_judges
 
 
 class Script:
-    def __init__(self, a): self.a = a
-    def ask(self, role, system, user, schema_hint=None): return self.a[role], {"backend": "demo-script (fictional)"}
+    def __init__(self, a): self.a = with_judges(a)
+    def ask(self, role, system, user, schema_hint=None):
+        x = self.a[role]
+        return (x(user) if callable(x) else x), {"backend": "demo-script (fictional)"}
 
 
 conn = db.connect()

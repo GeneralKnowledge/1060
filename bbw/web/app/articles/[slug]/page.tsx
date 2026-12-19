@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer, Masthead } from "@/components/Chrome";
 import { StatusTag } from "@/components/Cards";
-import { ASSESSMENTS, LABELS, SECTIONS, STATUS, fmtDate, fmtTime, getArticle, getSummaries } from "@/lib/articles";
+import { ASSESSMENTS, BASIS, LABELS, SECTIONS, STATUS, fmtDate, fmtTime, getArticle, getSummaries } from "@/lib/articles";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -104,6 +104,7 @@ export default async function ArticlePage({ params }: Props) {
                           <span className={`pill ${f.polarity}`}>{f.polarity === "credit" ? "Fair cop: the BBC got this right" : `Problem · ${f.severity}`}</span>
                           {f.label && <span className={`pill lbl-${f.label}`}>{LABELS[f.label] ?? f.label}</span>}
                           <span>confidence {f.confidence}</span>
+                          <span className="basis">{BASIS[f.basis]}</span>
                         </div>
                         {f.excerpt && <blockquote>“{f.excerpt}”</blockquote>}
                         <p>{f.finding}</p>
@@ -111,7 +112,8 @@ export default async function ArticlePage({ params }: Props) {
                         {f.evidence.length > 0 && <p className="small-note">Evidence: {f.evidence.map((e) => <Chip key={e} id={e} />)}</p>}
                         {f.uncertain && <p className="small-note">Still uncertain: {f.uncertain}</p>}
                         {f.skeptic.verdict && (
-                          <details><summary>Our Skeptic: {f.skeptic.verdict}</summary><p>{f.skeptic.argument}</p></details>
+                          <details><summary>Our Skeptic: {f.skeptic.verdict}</summary><p>{f.skeptic.argument}</p>
+                            {f.skeptic.note && <p className="small-note">{f.skeptic.note}</p>}</details>
                         )}
                       </div>
                     ))}
@@ -129,15 +131,19 @@ export default async function ArticlePage({ params }: Props) {
                 {a.overruled.map((o, i) => (
                   <div className="finding-card overruled" key={i}>
                     <p><s>{o.finding}</s></p><p><b>Skeptic:</b> {o.argument}</p>
+                    <p className="small-note">Overturned on: {o.basis}{o.judge ? `. Checked by a separate judge: ${o.judge}` : ""}</p>
                   </div>
                 ))}
               </section>
             )}
 
             <section id="numbers" className="article-section">
-              <p className="eyebrow">Measurements, not a score</p>
+              <p className="eyebrow">Indicators, not verdicts</p>
               <h2>By the numbers</h2>
+              <p className="small-note">These counts describe the text. None of them proves bias: a loaded word can be accurate,
+                an unquoted group can be fairly summarised, and the number of voices says nothing about whose evidence is good.</p>
               <div className="figs">
+                <div><b>{a.coverage.with_evidence}/{a.coverage.worthy}</b><span>check-worthy claims with usable evidence</span></div>
                 <div><b>{m.problems}</b><span>problems</span></div>
                 <div><b>{m.credits}</b><span>fair cops</span></div>
                 <div><b>{m.overturned}</b><span>overturned by our Skeptic</span></div>
@@ -159,7 +165,7 @@ export default async function ArticlePage({ params }: Props) {
                     <span className="source-number">{e.id}</span>
                     <span>
                       {a.demo ? <b>{e.title}</b> : <a href={e.url}><b>{e.title}</b></a>}
-                      <small>{e.kind} · fetched {fmtTime(e.fetched_at)} · fingerprint {e.sha256}</small>
+                      <small>{e.authority}{e.doc_date ? ` · dated ${e.doc_date}` : ""} · fetched {fmtTime(e.fetched_at)} · fingerprint {e.sha256}</small>
                       {e.uses.map((u, i) => <small key={i}>{u.claim}: {u.label ? (LABELS[u.label] ?? u.label.toLowerCase()) : ""} “{u.snippet}”</small>)}
                     </span>
                   </div>
@@ -173,6 +179,11 @@ export default async function ArticlePage({ params }: Props) {
               <h2>Audit trail</h2>
               <p className="small-note">Models: {a.audit.models.join(", ")}. Items thrown out by our gates: {a.audit.rejected}
                 {a.audit.rejected_reasons.length ? ` (${a.audit.rejected_reasons.join(", ")})` : ""}.</p>
+              <details><summary>Claims the Reader found ({a.claims.filter((c) => c.grounded).length} of {a.claims.length} grounded in the original)</summary>
+                <ul className="audit">{a.claims.map((c) => (
+                  <li key={c.id}><b>{c.id}</b> {c.text} <span className="small-note">({c.type}{c.attributed_to ? `, ${c.attributed_to}` : ""}; sentences {c.sentences.join(", ") || "none"})
+                    {c.grounded ? "" : ` · not usable: ${c.ground_problem}`}</span></li>))}</ul>
+              </details>
               <ol className="audit">
                 {a.audit.log.map((l, i) => <li key={i}><b>{l.agent}</b> {l.msg}</li>)}
               </ol>

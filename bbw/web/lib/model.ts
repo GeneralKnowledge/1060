@@ -2,11 +2,12 @@
 export type Finding = {
   id: string; assessment: Assessment; polarity: "problem" | "credit"; excerpt: string | null;
   finding: string; suggested: string | null; label: string | null; severity: string; confidence: string;
-  uncertain: string | null; evidence: string[]; skeptic: { verdict: string | null; argument: string | null };
+  uncertain: string | null; evidence: string[]; basis: "evidence" | "text" | "interpretation";
+  skeptic: { verdict: string | null; argument: string | null; note: string | null; article_excerpt: string | null; counter_evidence: string[] };
 };
 export type Assessment = "headline" | "evidence" | "attribution" | "context" | "language" | "framing";
 export type Evidence = {
-  id: string; url: string; title: string; kind: string; fetched_at: string; sha256: string;
+  id: string; url: string; title: string; kind: string; fetched_at: string; sha256: string; authority: string; doc_date: string | null;
   uses: { claim: string; label: string | null; snippet: string; note: string | null }[];
 };
 export type Article = {
@@ -15,9 +16,10 @@ export type Article = {
   original: { headline: string; url: string; first_archived: string; versions_seen: number; analysed_version: number; source: string };
   bbw: { headline: string | null; sentences: { text: string; from: string[] }[];
          changes: { finding: string; original: string; bbw: string; why: string }[]; uncertain: string[] };
-  claims: { id: string; text: string; type: string; attributed_to: string | null }[];
+  claims: { id: string; text: string; type: string; attributed_to: string | null; sentences: string[]; grounded: boolean; ground_problem: string | null }[];
+  coverage: { worthy: number; with_evidence: number };
   findings: Finding[];
-  overruled: { assessment: string; finding: string; argument: string }[];
+  overruled: { assessment: string; finding: string; argument: string; basis: string; judge: string | null }[];
   measurements: Record<string, number | Record<string, number>>;
   evidence: Evidence[];
   audit: { models: string[]; log: { t: string; agent: string; msg: string }[]; rejected: number; rejected_reasons: string[] };
@@ -42,7 +44,7 @@ export const ASSESSMENTS: { key: Assessment; name: string; sub: string }[] = [
   { key: "attribution", name: "Source Control", sub: "Who said what, and whose voice is missing." },
   { key: "context", name: "The Missing Bits", sub: "Context that didn't make the cut." },
   { key: "language", name: "The Spin Cycle", sub: "Words doing more work than they should." },
-  { key: "framing", name: "Cast List", sub: "Who gets cast as hero, villain or victim." }
+  { key: "framing", name: "Cast List", sub: "Who gets cast as hero, villain or victim. Always an interpretation." }
 ];
 
 export const LABELS: Record<string, string> = {
@@ -53,3 +55,9 @@ export const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
 export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+export const BASIS: Record<string, string> = {
+  evidence: "Based on cited evidence",
+  text: "Judgement about the wording",
+  interpretation: "Interpretation: reasonable people may read it differently"
+};

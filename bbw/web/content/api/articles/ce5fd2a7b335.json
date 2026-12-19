@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T08:54:30Z",
+      "t": "2026-12-19T09:11:24Z",
       "status": "disagreement",
       "reason": "first analysis"
     }
@@ -12,12 +12,12 @@
   "demo": true,
   "section": "politics",
   "status": "disagreement",
-  "published_at": "2026-12-19T08:54:30Z",
+  "published_at": "2026-12-19T09:11:24Z",
   "read_minutes": 3,
   "original": {
     "headline": "New Northvale rail line will create 10,000 jobs, minister says",
     "url": "https://example.invalid/demo/northvale-rail-jobs",
-    "first_archived": "2026-12-19T08:54:30Z",
+    "first_archived": "2026-12-19T09:11:24Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -42,12 +42,11 @@
       {
         "text": "An independent review of regional rail schemes estimates between 4,000 and 6,000 additional permanent jobs.",
         "from": [
-          "c1",
           "ef57e15a068"
         ]
       },
       {
-        "text": "Construction is due to begin next year, with completion possible by 2031; comparable schemes have slipped by three years on average, the review found.",
+        "text": "Construction is due to begin next year, with completion possible by 2031, according to the report; comparable schemes have slipped by three years on average, the review found.",
         "from": [
           "c3",
           "ef57e15a068"
@@ -84,27 +83,51 @@
       "id": "c1",
       "text": "The line will create 10,000 jobs",
       "type": "attributed",
-      "attributed_to": "Alex Penrose"
+      "attributed_to": "Alex Penrose",
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c2",
       "text": "The project costs £2bn",
       "type": "attributed",
-      "attributed_to": "Alex Penrose"
+      "attributed_to": "Alex Penrose",
+      "sentences": [
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c3",
       "text": "Construction starts next year and could finish by 2031",
       "type": "prediction",
-      "attributed_to": null
+      "attributed_to": null,
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c4",
       "text": "The line is a vanity project",
       "type": "opinion",
-      "attributed_to": "critics"
+      "attributed_to": "critics",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
     }
   ],
+  "coverage": {
+    "worthy": 0,
+    "with_evidence": 0
+  },
   "findings": [
     {
       "id": "f1",
@@ -116,6 +139,7 @@
       "label": "CONFLICTING",
       "severity": "significant",
       "confidence": "medium",
+      "basis": "evidence",
       "uncertain": "Job estimates for rail schemes are forecasts, not counts.",
       "evidence": [
         "eb9aaf90b62",
@@ -123,7 +147,10 @@
       ],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "The article attributes the figure, which helps, but repeating it in the headline without the temporary/permanent split still overstates it. The review's lower number is itself an estimate."
+        "argument": "The article attributes the figure, which helps, but repeating it in the headline without the temporary/permanent split still overstates it. The review's lower number is itself an estimate.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -136,11 +163,15 @@
       "label": null,
       "severity": "note",
       "confidence": "high",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "(not reviewed)"
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -153,11 +184,15 @@
       "label": null,
       "severity": "minor",
       "confidence": "high",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "Unnamed critics are common in short reports, but the line adds a charge with no source."
+        "argument": "Unnamed critics are common in short reports, but the line adds a charge with no source.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -170,13 +205,17 @@
       "label": null,
       "severity": "minor",
       "confidence": "low",
+      "basis": "evidence",
       "uncertain": "",
       "evidence": [
         "ef57e15a068"
       ],
       "skeptic": {
         "verdict": "weakened",
-        "argument": "'Could' already signals uncertainty; the slippage figure is for other schemes."
+        "argument": "'Could' already signals uncertainty; the slippage figure is for other schemes.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     }
   ],
@@ -206,8 +245,10 @@
       "url": "https://example.invalid/demo/doc/case",
       "title": "Northvale-Easton line business case (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T08:54:30Z",
+      "fetched_at": "2026-12-19T09:11:24Z",
       "sha256": "d5c4572d4e80cd31",
+      "authority": "unclassified",
+      "doc_date": null,
       "uses": [
         {
           "claim": "c1",
@@ -228,8 +269,10 @@
       "url": "https://example.invalid/demo/doc/review",
       "title": "Independent review of regional rail schemes (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T08:54:30Z",
+      "fetched_at": "2026-12-19T09:11:24Z",
       "sha256": "eff5b7ad5c1e6856",
+      "authority": "unclassified",
+      "doc_date": null,
       "uses": [
         {
           "claim": "c1",
@@ -252,37 +295,37 @@
     ],
     "log": [
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "reader",
-        "msg": "v1: 4 sentences, 4 claims"
+        "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "researcher",
-        "msg": "2 searches, 2 documents, 4 snippets kept, 0 rejected by G2"
+        "msg": "2 searches, 2 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "auditor",
         "msg": "4 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "skeptic",
         "msg": "0 overturned, 4 stand"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "writer",
         "msg": "5 sentences"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "verifier",
         "msg": "5 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "desk",
         "msg": "decision: disagreement"
       }

@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T08:54:30Z",
+      "t": "2026-12-19T09:11:24Z",
       "status": "uncertain",
       "reason": "first analysis"
     }
@@ -12,12 +12,12 @@
   "demo": true,
   "section": "society",
   "status": "uncertain",
-  "published_at": "2026-12-19T08:54:30Z",
+  "published_at": "2026-12-19T09:11:24Z",
   "read_minutes": 4,
   "original": {
     "headline": "Fury as council axes weekly bin collections",
     "url": "https://example.invalid/demo/fictiontown-bins",
-    "first_archived": "2026-12-19T08:54:30Z",
+    "first_archived": "2026-12-19T09:11:23Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -54,7 +54,6 @@
       {
         "text": "Recorded fly-tipping fell slightly, from 1,210 incidents in 2023-24 to 1,150 in 2024-25, the council's figures show.",
         "from": [
-          "c2",
           "ed843d06f0b"
         ]
       },
@@ -95,33 +94,62 @@
       "id": "c1",
       "text": "Collections move to fortnightly from 1 March to save £1.2m a year",
       "type": "attributed",
-      "attributed_to": "the council"
+      "attributed_to": "the council",
+      "sentences": [
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c2",
       "text": "Fly-tipping has soared in recent years",
       "type": "fact",
-      "attributed_to": null
+      "attributed_to": null,
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c3",
       "text": "The change will cause rubbish to pile up",
       "type": "prediction",
-      "attributed_to": "Jane Doe"
+      "attributed_to": "Jane Doe",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c4",
       "text": "The council faces a real budget gap",
       "type": "attributed",
-      "attributed_to": "John Roe"
+      "attributed_to": "John Roe",
+      "sentences": [
+        "s5"
+      ],
+      "grounded": true,
+      "ground_problem": null
     },
     {
       "id": "c5",
       "text": "Residents are furious",
       "type": "framing",
-      "attributed_to": null
+      "attributed_to": null,
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
     }
   ],
+  "coverage": {
+    "worthy": 0,
+    "with_evidence": 0
+  },
   "findings": [
     {
       "id": "f1",
@@ -133,13 +161,17 @@
       "label": "REFUTED",
       "severity": "significant",
       "confidence": "high",
+      "basis": "evidence",
       "uncertain": "Unrecorded fly-tipping is not counted.",
       "evidence": [
         "ed843d06f0b"
       ],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "'Recent years' could reach further back than two years, but the article gives no figures and the only figures available show a fall."
+        "argument": "'Recent years' could reach further back than two years, but the article gives no figures and the only figures available show a fall.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -152,11 +184,15 @@
       "label": null,
       "severity": "minor",
       "confidence": "low",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "weakened",
-        "argument": "Opposition councillors may reflect residents' anger, but no resident or survey is cited, so the headline still overreaches."
+        "argument": "Opposition councillors may reflect residents' anger, but no resident or survey is cited, so the headline still overreaches.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -169,13 +205,17 @@
       "label": "SUPPORTED",
       "severity": "note",
       "confidence": "high",
+      "basis": "evidence",
       "uncertain": "",
       "evidence": [
         "ed843d06f0b"
       ],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "No counter-evidence."
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -188,13 +228,17 @@
       "label": null,
       "severity": "minor",
       "confidence": "high",
+      "basis": "evidence",
       "uncertain": "",
       "evidence": [
         "ed843d06f0b"
       ],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "The comparison with neighbours is material to whether the change is unusual."
+        "argument": "The comparison with neighbours is material to whether the change is unusual.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -207,11 +251,15 @@
       "label": null,
       "severity": "minor",
       "confidence": "high",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "upheld",
-        "argument": "'Axed weekly collections' is literally true, but the headline and lead read as if collections stop."
+        "argument": "'Axed weekly collections' is literally true, but the headline and lead read as if collections stop.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -224,11 +272,15 @@
       "label": null,
       "severity": "note",
       "confidence": "low",
+      "basis": "interpretation",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "weakened",
-        "argument": "Conflict framing is normal for a council dispute; the council's case is quoted directly, which limits the effect."
+        "argument": "Conflict framing is normal for a council dispute; the council's case is quoted directly, which limits the effect.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     },
     {
@@ -241,11 +293,15 @@
       "label": null,
       "severity": "note",
       "confidence": "medium",
+      "basis": "text",
       "uncertain": "",
       "evidence": [],
       "skeptic": {
         "verdict": "added by Skeptic",
-        "argument": null
+        "argument": null,
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
       }
     }
   ],
@@ -253,7 +309,9 @@
     {
       "assessment": "language",
       "finding": "'Claimed' signals doubt where 'said' would do.",
-      "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her."
+      "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her.",
+      "basis": "article text: Opposition leader Jane Doe claimed the change would cause \"rubbish piling up in the streets\"",
+      "judge": "scripted"
     }
   ],
   "measurements": {
@@ -283,8 +341,10 @@
       "url": "https://example.invalid/demo/doc/budget",
       "title": "Fictiontown Council budget report 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T08:54:30Z",
+      "fetched_at": "2026-12-19T09:11:23Z",
       "sha256": "a6b41d90ea00fb1b",
+      "authority": "unclassified",
+      "doc_date": null,
       "uses": [
         {
           "claim": "c2",
@@ -319,37 +379,37 @@
     ],
     "log": [
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "reader",
-        "msg": "v1: 6 sentences, 5 claims"
+        "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "researcher",
-        "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected by G2"
+        "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "auditor",
         "msg": "7 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "skeptic",
         "msg": "1 overturned, 7 stand"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "writer",
         "msg": "6 sentences"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "verifier",
         "msg": "6 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T08:54:30Z",
+        "t": "2026-12-19T09:11:24Z",
         "agent": "desk",
         "msg": "decision: uncertain"
       }

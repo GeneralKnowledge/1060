@@ -26,13 +26,31 @@ class NotPermitted(Exception):
     pass
 
 
+SOURCE_HOSTS = set(os.environ.get("BBW_SOURCE_HOSTS", "feeds.bbci.co.uk,www.bbc.co.uk,www.bbc.com").split(","))
+
+
+class _GuardedRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect may only go to another source host, and only where robots.txt allows us."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        host = urllib.parse.urlsplit(newurl).netloc
+        if host not in SOURCE_HOSTS:
+            raise NotPermitted(f"redirect to {host} refused")
+        if not newurl.endswith("/robots.txt"):
+            ok, detail = robots_check(newurl)
+            if not ok:
+                raise NotPermitted(f"redirect target disallowed by robots.txt: {detail}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _get(url: str) -> bytes:
     host = urllib.parse.urlsplit(url).netloc
+    if host not in SOURCE_HOSTS:
+        raise NotPermitted(f"{host} is not a source host")
     wait = _last.get(host, 0) + MIN_INTERVAL - time.time()
     if wait > 0:
         time.sleep(wait)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.build_opener(_GuardedRedirects).open(req, timeout=30) as r:
         data = r.read()
     _last[host] = time.time()
     return data

@@ -57,7 +57,9 @@ def _unquoted(text):
     return re.sub(r'"[^"]*"', " ", norm(text))
 
 
-def check_rewrite(rw, doc, claims, evidence_ids, original_text):
+def check_rewrite(rw, doc, claims, evidence_ids, original_text, supported=None):
+    """supported: {claim_id: {doc ids whose verified snippet SUPPORTS it}}"""
+    supported = supported or {}
     """Returns (kept_sentences, rejected[(sentence, reasons)])."""
     claim_ids = {c["id"] for c in claims}
     by_id = {c["id"]: c for c in claims}
@@ -76,9 +78,9 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text):
     for s in rw.get("sentences", []):
         text, src = s.get("text", ""), s.get("from", []) or []
         reasons = []
-        # G7 provenance
+        # G7 provenance: only grounded claims and verified evidence count as sources
         if not src or any(x not in claim_ids and x not in ev_text for x in src):
-            reasons.append("G7 provenance: missing or unknown source id")
+            reasons.append("G7 provenance: missing, unknown or ungrounded source id")
         cited_ev = " ".join(ev_text.get(x, "") for x in src)
         # G3 numbers
         extra = numbers(text) - allowed_numbers - numbers(cited_ev)
@@ -89,13 +91,14 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text):
         new = {n for n in _names(text) if n not in allowed_names and n not in cited_names}
         if new:
             reasons.append(f"G5 new names: {sorted(new)}")
-        # G4 attribution kept
+        # G4 attribution kept (and the original report is credited for facts we could not verify)
         for cid in src:
             c = by_id.get(cid)
-            if c and c.get("type") in ("attributed", "allegation", "opinion", "prediction"):
+            unverified_fact = c and c.get("type") in ("fact", "framing") and cid not in supported
+            if c and (c.get("type") in ("attributed", "allegation", "opinion", "prediction") or unverified_fact):
                 has_marker = any(re.search(r"(?<![a-z])" + re.escape(m) + r"(?![a-z])", text.lower())
                                  for m in ATTRIBUTION + ["accused", "alleges", "say", "according"])
-                has_ev = any(x in ev_text for x in src)
+                has_ev = any(x in supported.get(cid, ()) for x in src)
                 if not has_marker and not has_ev:
                     reasons.append(f"G4 attribution dropped for {cid}")
         # quotations must be exact and short
@@ -123,3 +126,65 @@ def public_excerpt_budget(findings, changes, original_text):
     used += sum(len((c.get("original") or "").split()) for c in changes)
     too_long = [f for f in findings if len((f.get("excerpt") or "").split()) > MAX_QUOTE_WORDS]
     return used, total, used / total <= MAX_SHARE and not too_long
+
+
+# ---- G10 claim grounding: a claim is usable only if the original text says it ----
+STOP = set("""a an the and or but if of to in on at by for with from as is are was were be been being has have had
+do does did will would could should may might can this that these those it its they them their he she his her
+we our you your i not no so than then there here which who whom whose what when where why how also into over
+after before about more most some any all each other such only own same too very just said says say""".split())
+GROUND_MIN = 0.5
+
+
+def content_words(text):
+    out = set()
+    for w in re.findall(r"[a-z0-9£%'.]+", norm(text).lower().replace("'s", "")):
+        w = w.strip(".'")
+        if len(w) > 2 and w not in STOP:
+            out.add(w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w)   # crude plural fold
+    return out
+
+
+def claim_grounded(doc, claim, article_text):
+    """Mechanical check that a Reader claim is supported by the sentences it cites.
+    Returns (ok, reason)."""
+    refs = claim.get("sentences") or []
+    if not refs:
+        return False, "G10 claim cites no original sentence"
+    src = " ".join(target_text(doc, r) for r in refs)
+    if not src.strip():
+        return False, "G10 claim cites a sentence that does not exist"
+    cw = content_words(claim.get("text", ""))
+    sw = content_words(src)
+    if cw and len(cw & sw) / len(cw) < GROUND_MIN:
+        return False, f"G10 claim wording not in its sentences ({len(cw & sw)}/{len(cw)} words)"
+    extra = numbers(claim.get("text", "")) - numbers(src)
+    if extra:
+        return False, f"G10 claim has numbers its sentences lack: {sorted(extra)}"
+    full = norm(article_text + " " + doc["headline"]["text"])
+    names = {n for n in _names(claim.get("text", "")) if n not in full}
+    if names:
+        return False, f"G10 claim has names not in the article: {sorted(names)}"
+    who = claim.get("attributed_to")
+    if who:
+        toks = [t for t in re.findall(r"[A-Za-z]+", who) if t.lower() not in STOP and len(t) > 2]
+        if toks and not any(t.lower() in full.lower() for t in toks):
+            return False, f"G10 attributed to '{who}', who is not in the article"
+    return True, None
+
+
+def linked_evidence(finding, verified):
+    """G2b: a finding may cite only verified evidence items attached to one of its own claims
+    (or, for context findings, to context). Returns (kept, dropped)."""
+    allowed = {(e["doc"], norm(e["snippet"])) for e in verified
+               if e.get("claim") in set(finding.get("claims") or [])
+               or (finding.get("assessment") == "context" and e.get("claim") == "context")}
+    kept, dropped = [], []
+    for e in finding.get("evidence") or []:
+        (kept if (e.get("doc"), norm(e.get("snippet", ""))) in allowed else dropped).append(e)
+    return kept, dropped
+
+
+def shares_content(a, b):  # b should include the claim, its question and its original sentences
+    """Cheap relevance pre-filter: the snippet and the claim share a content word or number."""
+    return bool(content_words(a) & content_words(b)) or bool(numbers(a) & numbers(b))

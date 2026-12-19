@@ -42,7 +42,8 @@ def article_json(st, rev, revisions, demo=False):
             continue
         uses = [{"claim": e["claim"], "label": e.get("label"), "snippet": clip(e["snippet"], 40), "note": e.get("note")}
                 for e in st.get("evidence", []) if e["doc"] == eid]
-        evidence.append({**{k: m[k] for k in ("id", "url", "title", "kind", "fetched_at")}, "sha256": m["sha256"][:16], "uses": uses})
+        evidence.append({**{k: m[k] for k in ("id", "url", "title", "kind", "fetched_at")}, "sha256": m["sha256"][:16],
+                         "authority": m.get("authority", "unclassified"), "doc_date": m.get("doc_date"), "uses": uses})
     rc = st.get("rewrite_checked") or {}
     c = doc["counts"]
     types, labels = {}, {}
@@ -64,16 +65,25 @@ def article_json(st, rev, revisions, demo=False):
                 "changes": [{"finding": x.get("finding"), "original": clip(x.get("original"), 20), "bbw": x.get("bbw"), "why": x.get("why")}
                             for x in rc.get("changes", [])],
                 "uncertain": rc.get("uncertain", [])},
-        "claims": [{"id": cl["id"], "text": cl.get("text"), "type": cl.get("type"), "attributed_to": cl.get("attributed_to")}
+        "claims": [{"id": cl["id"], "text": cl.get("text"), "type": cl.get("type"), "attributed_to": cl.get("attributed_to"),
+                    "sentences": cl.get("sentences", []), "grounded": bool(cl.get("grounded")),
+                    "ground_problem": cl.get("ground_problem")}
                    for cl in st.get("claims", [])],
+        "coverage": st.get("coverage") or {"worthy": 0, "with_evidence": 0},
         "findings": [{"id": f["id"], "assessment": f.get("assessment"), "polarity": f.get("polarity"),
                       "excerpt": shown.get(f["id"]), "finding": f.get("finding"), "suggested": f.get("suggested"),
                       "label": f.get("label"), "severity": f.get("severity"), "confidence": f.get("confidence"),
+                      "basis": "evidence" if f.get("evidence") else ("interpretation" if f.get("assessment") == "framing" else "text"),
                       "uncertain": f.get("uncertain"), "evidence": [e["doc"] for e in f.get("evidence", [])],
-                      "skeptic": {"verdict": (f.get("skeptic") or {}).get("verdict"), "argument": (f.get("skeptic") or {}).get("argument")}}
+                      "skeptic": {k: (f.get("skeptic") or {}).get(k) for k in ("verdict", "argument", "note", "article_excerpt")} |
+                                 {"counter_evidence": [e["doc"] for e in (f.get("skeptic") or {}).get("counter_evidence") or []]}}
                      for f in findings],
         "overruled": [{"assessment": f.get("assessment"), "finding": f.get("finding"),
-                       "argument": (f.get("skeptic") or {}).get("argument")} for f in st.get("overruled", [])],
+                       "argument": (f.get("skeptic") or {}).get("argument"),
+                       "basis": ("evidence " + ", ".join(e["doc"] for e in (f.get("skeptic") or {}).get("counter_evidence") or []))
+                       if (f.get("skeptic") or {}).get("counter_evidence") else
+                       ("article text: " + clip((f.get("skeptic") or {}).get("article_excerpt"), 20)),
+                       "judge": (f.get("skeptic") or {}).get("judge")} for f in st.get("overruled", [])],
         "measurements": {"sentences": c["sentences"], "with_quotes": c["with_quotes"], "attributed": c["attributed"],
                          "unattributed_with_numbers": c["unattributed_with_numbers"], "loaded_hits": c["loaded_hits"],
                          "speculative": c["speculative"], "claims_by_type": types, "checks_by_result": labels,

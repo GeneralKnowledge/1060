@@ -21,25 +21,53 @@ class NotAllowed(Exception):
     pass
 
 
+def _check_url(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or parts.netloc not in ALLOWED_HOSTS:
+        raise NotAllowed(parts.netloc or url)
+
+
+class _AllowlistRedirects(urllib.request.HTTPRedirectHandler):
+    """Every redirect hop must stay on the allowlist (urllib follows redirects silently otherwise)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _get(url, accept="*/*"):
+    _check_url(url)
     host = urllib.parse.urlsplit(url).netloc
-    if host not in ALLOWED_HOSTS:
-        raise NotAllowed(host)
     wait = _last.get(host, 0) + 1.5 - time.time()
     if wait > 0:
         time.sleep(wait)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    opener = urllib.request.build_opener(_AllowlistRedirects)
+    with opener.open(req, timeout=30) as r:
+        _check_url(r.geturl())
         data, ctype = r.read(), r.headers.get("Content-Type", "")
     _last[host] = time.time()
     return data, ctype
 
 
-def store_doc(url, title, text, kind, raw=None):
+# What kind of source each host is, so readers can judge whether it is appropriate evidence.
+AUTHORITY = {
+    "www.ons.gov.uk": "official statistics", "www.nomisweb.co.uk": "official statistics",
+    "www.gov.uk": "government publication", "www.legislation.gov.uk": "legislation",
+    "hansard.parliament.uk": "parliamentary record", "commonslibrary.parliament.uk": "parliamentary research briefing",
+    "researchbriefings.files.parliament.uk": "parliamentary research briefing",
+    "members-api.parliament.uk": "parliamentary record", "commonsvotes-api.parliament.uk": "parliamentary record",
+    "search.electoralcommission.org.uk": "regulator records", "en.wikipedia.org": "encyclopedia (background only)",
+    "api.gdeltproject.org": "other outlets' headlines (coverage only)",
+}
+
+
+def store_doc(url, title, text, kind, raw=None, doc_date=None):
     text = text.strip()
     eid = "e" + sha256(url + "\n" + text)[:10]
+    host = urllib.parse.urlsplit(url).netloc
     meta = {"id": eid, "url": url, "title": title, "kind": kind, "sha256": sha256(text),
-            "fetched_at": now(), "chars": len(text)}
+            "fetched_at": now(), "chars": len(text), "doc_date": doc_date,
+            "authority": AUTHORITY.get(host, "unclassified")}
     d = EVID / eid
     if not (d / "meta.json").exists():
         d.mkdir(parents=True, exist_ok=True)
@@ -108,7 +136,7 @@ def commons_library(query, n=2):
         if out:
             j = json.loads(out)
             docs.append(store_doc(link, (j.get("title") or link) + " (House of Commons Library)",
-                                  j.get("text", ""), "primary"))
+                                  j.get("text", ""), "primary", doc_date=j.get("date")))
     return docs
 
 
@@ -126,6 +154,7 @@ def fetch_url(url):
             return []
         j = json.loads(out)
         text, title = j.get("text", ""), j.get("title") or url
+        return [store_doc(url, title, text, "primary", doc_date=j.get("date"))]
     return [store_doc(url, title, text, "primary")]
 
 

@@ -64,8 +64,12 @@ upheld (the finding survives), weakened (partly right: lower its confidence or s
 overturned (the original wording was fair or the evidence does not show what the finding says).
 Also check credits: is any credit unearned? And list any credit the Auditor missed.
 You may request up to 3 searches for counter-evidence (same tools as the Researcher).
+An overturn must rest on something checkable: counter_evidence snippets copied exactly from
+the evidence, or (for headline, language, attribution and framing findings) article_excerpt,
+exact words from the article that answer the finding. An overturn without either counts only
+as "weakened".
 Schema: {"reviews":[{"finding":"f1","verdict":"upheld|weakened|overturned","argument":"...",
-"counter_evidence":[{"doc":"e...","snippet":"exact text"}]}],
+"counter_evidence":[{"doc":"e...","snippet":"exact text"}],"article_excerpt":"exact article words or null"}],
 "missed_credit":[{"target":"s<n>","excerpt":"exact words","finding":"..."}],
 "searches":[{"tool":"...","query":"..."}]}"""
 
@@ -89,3 +93,26 @@ You are the Verifier. Check each sentence of the BBW rewrite against its sources
 and evidence snippets listed with it). A sentence fails if it states something its sources
 do not say, turns an attributed claim into fact, or drops important uncertainty.
 Schema: {"checks":[{"n":1,"ok":true,"problem":null}]}"""
+
+
+CLAIM_CHECK = COMMON + """
+You are the Claim Checker. For each numbered claim, read only the original sentences quoted
+under it. A claim is supported if those sentences say it, with the same meaning, numbers,
+people and attribution. A claim that adds, sharpens, drops an attribution or changes meaning
+is NOT supported.
+Schema: {"checks":[{"n":1,"supported":true,"problem":null}]}"""
+
+RELEVANCE = COMMON + """
+You are the Relevance Judge. For each numbered pair, decide how the evidence snippet relates
+to the claim, judging only from the two texts: SUPPORTS (it establishes the claim), REFUTES
+(it contradicts the claim), CONTEXT (it is about the same subject and helps a reader judge the
+claim, but neither establishes nor contradicts it) or IRRELEVANT (different subject, place,
+period or measure).
+Schema: {"checks":[{"n":1,"relation":"SUPPORTS|REFUTES|CONTEXT|IRRELEVANT"}]}"""
+
+REBUTTAL = COMMON + """
+You are the Rebuttal Judge. For each numbered item there is an audit finding and the material
+offered against it. Decide only whether that material, read on its own, shows the finding is
+wrong (rebuts: true). Material that is merely related, or that only softens the finding, does
+not rebut it.
+Schema: {"checks":[{"n":1,"rebuts":false,"why":"one line"}]}"""

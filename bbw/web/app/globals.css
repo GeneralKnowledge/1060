@@ -202,3 +202,5 @@ details summary{cursor:pointer;color:var(--muted);font:12px var(--mono);margin-t
   .agents{grid-template-columns:1fr}
   .fair-band{padding:26px 22px}
 }
+.basis{color:#536b59}
+.figs{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:760px){.figs{grid-template-columns:1fr 1fr}}

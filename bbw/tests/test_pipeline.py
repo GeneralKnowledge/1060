@@ -1,148 +1,173 @@
-"""End-to-end test on a FICTIONAL article with scripted agent answers and a
-fake evidence tool, so no network or model is needed."""
-import importlib, json, os, sys
-from pathlib import Path
+"""End-to-end and adversarial tests on FICTIONAL stories with scripted agent answers.
+No network or model needed. Each adversarial test tries to trick one gate."""
+import json
+import urllib.error
 
 import pytest
 
-ARTICLE = """Residents in Fictiontown have been left furious after the council axed weekly bin collections, sparking a row with opposition councillors.
-The council said collections would move to every two weeks from 1 March to save £1.2m a year.
-Opposition leader Jane Doe claimed the change would cause "rubbish piling up in the streets".
-Fly-tipping in the town has soared in recent years.
-Council leader John Roe said: "This is a difficult decision but the budget gap is real."
-The change could lead to more rats, campaigners warned."""
-
-EVIDENCE = """Fictiontown Council budget report 2026.
-The council faces a budget gap of £4.8m in 2026-27.
-Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25.
-Fortnightly collections are expected to save £1.2m a year."""
+from conftest import run_story
+from stories import A1, A2, A3, S1, S2, S3
 
 
-@pytest.fixture
-def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("BBW_HOME", str(tmp_path))
-    monkeypatch.setenv("BBW_SITE", str(tmp_path / "site"))
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "METHOD.md").write_text("method")
-    for m in [m for m in list(sys.modules) if m == "bbw" or m.startswith("bbw.")]:
-        del sys.modules[m]
-    import bbw.util, bbw.research, bbw.agents, bbw.ingest
-    return tmp_path
-
-
-def script(research):
-    def fake_tool(q):
-        return [research.store_doc("https://example.invalid/fictiontown-budget", "Fictiontown budget report (fictional)",
-                                   EVIDENCE, "primary")]
-    research.TOOLS["commons_library"] = fake_tool
-    eid = fake_tool("x")[0]["id"]
-    return eid, {
-        "reader": {"claims": [
-            {"id": "c1", "sentences": ["s2"], "text": "Collections move to fortnightly from 1 March to save £1.2m a year",
-             "type": "attributed", "attributed_to": "the council", "check_worthy": 2, "question": "council budget papers"},
-            {"id": "c2", "sentences": ["s4"], "text": "Fly-tipping has soared in recent years", "type": "fact",
-             "attributed_to": None, "check_worthy": 2, "question": "fly-tipping statistics"},
-            {"id": "c3", "sentences": ["s3"], "text": "The change will cause rubbish to pile up", "type": "prediction",
-             "attributed_to": "Jane Doe", "check_worthy": 0, "question": None}]},
-        "researcher_plan": {"queries": [{"claim": "c2", "tool": "commons_library", "query": "Fictiontown fly-tipping"}]},
-        "researcher_read": {"evidence": [
-            {"claim": "c2", "doc": eid, "snippet": "Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25.", "label": "REFUTES", "note": ""},
-            {"claim": "c1", "doc": eid, "snippet": "Fortnightly collections are expected to save £1.2m a year.", "label": "SUPPORTS", "note": ""},
-            {"claim": "c1", "doc": eid, "snippet": "This snippet was invented by the model.", "label": "SUPPORTS", "note": ""}]},
-        "auditor": {"findings": [
-            {"id": "f1", "assessment": "evidence", "polarity": "problem", "target": "s4",
-             "excerpt": "Fly-tipping in the town has soared in recent years.", "finding": "Official figures show a small fall.",
-             "suggested": "Recorded fly-tipping fell slightly between 2023-24 and 2024-25.", "claims": ["c2"],
-             "evidence": [{"doc": eid, "snippet": "Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25."}],
-             "label": "REFUTED", "severity": "significant", "confidence": "high", "uncertain": "Unrecorded incidents."},
-            {"id": "f2", "assessment": "language", "polarity": "problem", "target": "s1", "excerpt": "left furious",
-             "finding": "No resident is quoted.", "suggested": "Some residents objected", "claims": [], "evidence": [],
-             "label": None, "severity": "minor", "confidence": "medium", "uncertain": ""},
-            {"id": "f3", "assessment": "evidence", "polarity": "credit", "target": "s2", "excerpt": "to save £1.2m a year",
-             "finding": "The saving matches the budget report.", "claims": ["c1"],
-             "evidence": [{"doc": eid, "snippet": "Fortnightly collections are expected to save £1.2m a year."}],
-             "label": "SUPPORTED", "severity": "note", "confidence": "high", "uncertain": ""},
-            {"id": "f4", "assessment": "framing", "polarity": "problem", "target": "s3", "excerpt": "a phrase not in the article",
-             "finding": "invented excerpt", "claims": [], "evidence": [], "severity": "minor", "confidence": "low"},
-            {"id": "f5", "assessment": "language", "polarity": "problem", "target": "s3", "excerpt": "claimed",
-             "finding": "'claimed' implies doubt.", "suggested": "said", "claims": ["c3"], "evidence": [],
-             "label": None, "severity": "minor", "confidence": "medium", "uncertain": ""}]},
-        "skeptic": {"reviews": [
-            {"finding": "f1", "verdict": "upheld", "argument": "Recent years could mean a longer period.", "counter_evidence": []},
-            {"finding": "f2", "verdict": "weakened", "argument": "Opposition councillors are quoted.", "counter_evidence": []},
-            {"finding": "f5", "verdict": "overturned", "argument": "'Claimed' is used for a prediction, which is fair.", "counter_evidence": []}],
-            "missed_credit": [{"target": "s5", "excerpt": "Council leader John Roe said", "finding": "The council's case is quoted directly."}],
-            "searches": []},
-        "writer": {"headline": {"text": "Fictiontown council moves bin collections to fortnightly", "from": ["c1", eid]},
-                   "sentences": [
-                       {"text": "Fictiontown Council will collect bins every two weeks from 1 March, saying the change saves £1.2m a year.", "from": ["c1", eid]},
-                       {"text": "Recorded fly-tipping fell from 1,210 to 1,150 incidents between 2023-24 and 2024-25.", "from": ["c2", eid]},
-                       {"text": "Jane Doe, the opposition leader, said rubbish would pile up.", "from": ["c3"]},
-                       {"text": "The council faces a budget gap of £4.8m in 2026-27, according to its budget report.", "from": [eid]},
-                       {"text": "Council leader John Roe said the budget gap was real.", "from": ["c1"]},
-                       {"text": "Campaigners warned that the change could lead to more rats.", "from": ["c3"]},
-                       {"text": "Opposition councillors have criticised the decision.", "from": ["c3"]},
-                       {"text": "Rubbish will pile up in the streets.", "from": ["c3"]},
-                       {"text": "The change will cost 300 jobs, Mayor Smith said.", "from": ["c1"]},
-                       {"text": "Residents in Fictiontown have been left furious after the council axed weekly bin collections.", "from": ["c1"]}],
-                   "changes": [{"finding": "f1", "original": "has soared in recent years", "bbw": "fell slightly", "why": "official figures"}],
-                   "uncertain": ["Whether unrecorded fly-tipping changed."]},
-        "verifier": {"checks": [{"n": 1, "ok": True}, {"n": 2, "ok": True}, {"n": 3, "ok": True}, {"n": 4, "ok": True}, {"n": 5, "ok": True}, {"n": 6, "ok": True}, {"n": 7, "ok": False, "problem": "sources do not mention criticism by councillors in general"}]},
-    }
-
-
-class Script:
-    def __init__(self, answers):
-        self.a = answers
-
-    def ask(self, role, system, user, schema_hint=None):
-        assert "Never invent a source" in system
-        return self.a[role], {"backend": "script"}
-
-
-def test_newsroom_end_to_end(env, monkeypatch):
-    import bbw.agents as agents, bbw.research as research, bbw.db as db, bbw.newsroom as newsroom, bbw.ingest as ingest
-    eid, answers = script(research)
-    monkeypatch.setattr(agents, "get_backend", lambda: Script(answers))
-    meta, _ = ingest.add_manual("https://example.invalid/fictiontown-bins", "Fury as council axes weekly bin collections", ARTICLE)
-    conn = db.connect()
-    sid = meta["versions"] and __import__("bbw.util").util.article_id("https://example.invalid/fictiontown-bins")
-    conn.execute("INSERT INTO stories(id,url,title,first_seen,state,bbc_version) VALUES(?,?,?,?,?,?)",
-                 (sid, "https://example.invalid/fictiontown-bins", "Fury as council axes weekly bin collections", "t", "queued", 1))
-    conn.commit()
-    out = newsroom.analyse(conn)
-    assert out == [(sid, "uncertain r1")], out   # f2 is a low-confidence problem
-    st = json.loads((env / "site" / "s" / sid / "r1.json").read_text())
+def test_demo_story_end_to_end(env, monkeypatch):
+    out, st, conn, sid, E, _ = run_story(S1, A1, monkeypatch)
+    assert out == [(sid, "uncertain r1")], out
     ids = {f["id"] for f in st["findings"]}
-    assert ids == {"f1", "f2", "f3", "k1"}                 # f4 (invented excerpt) G1, f5 overturned
-    assert [f["id"] for f in st["overruled"]] == ["f5"]
-    f2 = next(f for f in st["findings"] if f["id"] == "f2")
-    assert f2["confidence"] == "low"                         # weakened by Skeptic
-    texts = [s["text"] for s in st["rewrite_checked"]["sentences"]]
-    assert len(texts) == 6, texts
-    assert not any("300" in t for t in texts)                 # G3/G5
-    assert not any(t.startswith("Rubbish will pile") for t in texts)  # G4
-    assert not any("left furious" in t for t in texts)        # G9 copy
+    assert ids == {"f1", "f2", "f3", "f4", "f6", "f7", "k1"}, ids
+    assert [f["id"] for f in st["overruled"]] == ["f5"]      # backed by an exact article excerpt
     html = (env / "site" / "s" / sid / "index.html").read_text()
-    assert "Not affiliated with" in html and "Fair cop" in html and "The Skeptic objected" in html
-    assert ARTICLE.splitlines()[0] not in html               # never the full original
-    assert "/100" not in html
+    assert "Not affiliated with" in html and "/100" not in html
+    assert S1["text"].splitlines()[0] not in html            # never the full original
+    api = json.loads((env / "site" / "api" / "articles" / f"{sid}.json").read_text())
+    assert all(c["sentences"] for c in api["claims"])
+    assert api["evidence"][0]["authority"] and "doc_date" in api["evidence"][0]
 
-    # BBC corrects the story -> new BBW revision, logged on Our own goals
-    ingest.add_manual("https://example.invalid/fictiontown-bins", "Council moves to fortnightly bin collections",
-                      ARTICLE.replace("Fly-tipping in the town has soared in recent years.\n", ""))
+    # the BBC corrects the story -> new BBW revision, logged on Our own goals, old one kept
+    from bbw import ingest
+    ingest.add_manual(S1["url"], "Council moves to fortnightly bin collections",
+                      S1["text"].replace("Fly-tipping in the town has soared in recent years.\n", ""))
     conn.execute("UPDATE stories SET bbc_version=2, state='queued' WHERE id=?", (sid,))
     conn.commit()
-    out = newsroom.analyse(conn)
-    assert out[0][1].endswith("r2")
+    from bbw import newsroom
+    assert newsroom.analyse(conn)[0][1].endswith("r2")
     goals = json.loads((env / "site" / "own-goals.json").read_text())
     assert goals[-1]["rev"] == 2 and "BBC article changed" in goals[-1]["reason"]
-    assert (env / "site" / "s" / sid / "r1.html").exists()     # history kept
+    assert (env / "site" / "s" / sid / "r1.html").exists()
+
+
+@pytest.mark.parametrize("story,answers,status", [(S2, A2, "published"), (S3, A3, "disagreement")])
+def test_other_demos(env, monkeypatch, story, answers, status):
+    out, st, *_ = run_story(story, answers, monkeypatch)
+    assert out[0][1] == f"{status} r1", (out, st and st["log"])
+
+
+# ---- 1. claims must be grounded in the original sentences ------------------------------
+def test_invented_claims_are_not_usable(env, monkeypatch):
+    def tweak(a, E):
+        a["reader"]["claims"] += [
+            {"id": "x1", "sentences": [], "text": "The council will close three libraries", "type": "fact", "check_worthy": 2},
+            {"id": "x2", "sentences": ["s2"], "text": "The council will close three libraries", "type": "fact", "check_worthy": 2},
+            {"id": "x3", "sentences": ["s2"], "text": "Collections move to every two weeks to save £9m", "type": "fact", "check_worthy": 2},
+            {"id": "x4", "sentences": ["s3"], "text": "Rubbish will pile up in the streets", "type": "prediction",
+             "attributed_to": "Mayor Smith", "check_worthy": 0}]
+        a["writer"]["sentences"].append({"text": "The council will also close three libraries.", "from": ["x2"]})
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    claims = {c["id"]: c for c in st["claims"]}
+    assert not claims["x1"]["grounded"] and "no original sentence" in claims["x1"]["ground_problem"]
+    assert not claims["x2"]["grounded"] and "wording" in claims["x2"]["ground_problem"]
+    assert not claims["x3"]["grounded"] and "numbers" in claims["x3"]["ground_problem"]
+    assert not claims["x4"]["grounded"] and "Mayor Smith" in claims["x4"]["ground_problem"]
+    assert not any("libraries" in s["text"] for s in st["rewrite_checked"]["sentences"])   # G7
+
+
+def test_claim_checker_model_can_reject(env, monkeypatch):
+    def tweak(a, E):
+        # c2 passes the word test; the Claim Checker says it overstates the sentence
+        a["claim_check"] = lambda user: {"checks": [{"n": i, "supported": not ("Fly-tipping" in line), "problem": "overstates"}
+                                                    for i, line in enumerate([l for l in user.splitlines() if l[:1].isdigit()], 1)]}
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    c2 = next(c for c in st["claims"] if c["id"] == "c2")
+    assert not c2["grounded"] and "claim check" in c2["ground_problem"]
+    assert not any(f["id"] == "f1" and f["evidence"] for f in st["findings"])   # its evidence is no longer linkable
+
+
+# ---- 2. evidence must be relevant to its claim -----------------------------------------
+def test_real_snippet_on_wrong_claim_is_rejected(env, monkeypatch):
+    def tweak(a, E):
+        ev = a["researcher_read"]["evidence"]
+        # genuine budget-gap sentence pinned on the fly-tipping claim, labelled as refuting it
+        ev.append({"claim": "c2", "doc": E["budget"], "snippet": "The council faces a budget gap of £4.8m in 2026-27.",
+                   "label": "REFUTES", "note": "wrong claim"})
+        # genuine fly-tipping sentence pinned on the savings claim
+        ev.append({"claim": "c1", "doc": E["budget"], "snippet": "Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25.",
+                   "label": "SUPPORTS", "note": "wrong claim"})
+        # the Auditor reuses a verified snippet for a finding about a different claim
+        a["auditor"]["findings"][1]["evidence"] = [{"doc": E["budget"], "snippet": "Fortnightly collections are expected to save £1.2m a year."}]
+    out, st, conn, sid, E, script = run_story(S1, A1, monkeypatch, tweak)
+    gates = [r["gate"] for r in st.get("rejected", [])] if "rejected" in st else []
+    api = json.loads((env / "site" / "api" / "articles" / f"{sid}.json").read_text())
+    reasons = " ".join(api["audit"]["rejected_reasons"])
+    assert "G2b" in reasons or "G2c" in reasons
+    f2 = next(f for f in st["findings"] if f["id"] == "f2")
+    assert f2["evidence"] == []                                 # G2b: not one of f2's claims
+
+
+def test_relevance_judge_mismatch_rejects(env, monkeypatch):
+    def tweak(a, E):
+        a["relevance"] = lambda user: {"checks": [{"n": i, "relation": "IRRELEVANT"} for i in range(1, 10)]}
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    api_ev = [f for f in st["findings"] if f["evidence"]]
+    assert api_ev == []
+    assert out[0][1].split()[0] in ("uncertain", "withheld")    # nothing verified -> never a confident publication
+
+
+# ---- 3. Skeptic overturns need verified support ------------------------------------------
+def test_unsupported_overturn_only_weakens(env, monkeypatch):
+    def tweak(a, E):
+        a["skeptic"]["reviews"].append({"finding": "f6", "verdict": "overturned", "argument": "I just disagree."})
+        a["skeptic"]["reviews"] = [r for r in a["skeptic"]["reviews"] if not (r["finding"] == "f6" and r["verdict"] == "upheld")]
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    f6 = next(f for f in st["findings"] if f["id"] == "f6")
+    assert f6["skeptic"]["verdict"] == "weakened" and "not backed" in f6["skeptic"]["note"]
+    assert f6["confidence"] == "medium"
+
+
+def test_judge_can_refuse_an_overturn(env, monkeypatch):
+    out, st, *_ = run_story(S1, A1, monkeypatch, lambda a, E: a.update(rebuttal=lambda u: {"checks": [{"n": 1, "rebuts": False, "why": "the verb still signals doubt"}]}))
+    assert st["overruled"] == []
+    f5 = next(f for f in st["findings"] if f["id"] == "f5")
+    assert f5["skeptic"]["verdict"] == "weakened" and "rebuttal judge" in f5["skeptic"]["note"]
+
+
+def test_fake_article_excerpt_cannot_overturn(env, monkeypatch):
+    def tweak(a, E):
+        for r in a["skeptic"]["reviews"]:
+            if r["finding"] == "f5":
+                r["article_excerpt"] = "Jane Doe said the change was fair"      # not in the article
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    assert st["overruled"] == []
+
+
+# ---- unverified facts must stay credited to the original report -------------------------
+def test_unverified_fact_needs_attribution(env, monkeypatch):
+    def tweak(a, E):
+        a["reader"]["claims"].append({"id": "c9", "sentences": ["s6"], "text": "The change could lead to more rats",
+                                      "type": "fact", "check_worthy": 1})
+        a["writer"]["sentences"].append({"text": "The change could lead to more rats.", "from": ["c9"]})
+        a["writer"]["sentences"].append({"text": "The change could bring more rats, campaigners said.", "from": ["c9"]})
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    texts = [s["text"] for s in st["rewrite_checked"]["sentences"]]
+    assert "The change could lead to more rats." not in texts
+    assert "The change could bring more rats, campaigners said." in texts
+
+
+# ---- 4. redirects must stay on the allowlist ---------------------------------------------
+def test_redirect_off_allowlist_is_refused(env, monkeypatch):
+    import http.server, threading
+    from bbw import research
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/go":
+                self.send_response(302); self.send_header("Location", f"http://localhost:{port}/x"); self.end_headers()
+            else:
+                self.send_response(200); self.end_headers(); self.wfile.write(b"secret")
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(research, "ALLOWED_HOSTS", {f"127.0.0.1:{port}"})
+    assert research._get(f"http://127.0.0.1:{port}/x")[0] == b"secret"      # allowlisted host works
+    with pytest.raises(research.NotAllowed):
+        research._get(f"http://127.0.0.1:{port}/go")                          # redirect to localhost refused
+    srv.shutdown()
 
 
 def test_decompose_counts():
     from bbw.decompose import decompose
-    d = decompose("Fury as council axes collections", ARTICLE)
+    d = decompose("Fury as council axes collections", S1["text"])
     assert d["counts"]["sentences"] == 6
     assert "soared" in d["sentences"][3]["loaded"]
     assert "claimed" in d["sentences"][2]["loaded_say"]

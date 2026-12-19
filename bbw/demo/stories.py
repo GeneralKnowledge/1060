@@ -44,7 +44,7 @@ A1 = lambda E: {
         {"finding": "f2", "verdict": "weakened", "argument": "Opposition councillors may reflect residents' anger, but no resident or survey is cited, so the headline still overreaches."},
         {"finding": "f3", "verdict": "upheld", "argument": "No counter-evidence."},
         {"finding": "f4", "verdict": "upheld", "argument": "The comparison with neighbours is material to whether the change is unusual."},
-        {"finding": "f5", "verdict": "overturned", "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her."},
+        {"finding": "f5", "verdict": "overturned", "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her.", "article_excerpt": "Opposition leader Jane Doe claimed the change would cause \"rubbish piling up in the streets\""},
         {"finding": "f6", "verdict": "upheld", "argument": "'Axed weekly collections' is literally true, but the headline and lead read as if collections stop."},
         {"finding": "f7", "verdict": "weakened", "argument": "Conflict framing is normal for a council dispute; the council's case is quoted directly, which limits the effect."}],
         "missed_credit": [{"target": "s5", "excerpt": "Council leader John Roe said", "finding": "The council's case is put in its leader's own words, and the budget gap he cites is real."}], "searches": []},
@@ -54,7 +54,7 @@ A1 = lambda E: {
             {"text": "The council faces a budget gap of £4.8m in 2026-27, according to its budget report.", "from": ["c4", E["budget"]]},
             {"text": "Council leader John Roe said the decision was difficult but the budget gap was real.", "from": ["c4"]},
             {"text": "Opposition leader Jane Doe said the change would lead to rubbish piling up in the streets, and campaigners warned it could bring more rats.", "from": ["c3"]},
-            {"text": "Recorded fly-tipping fell slightly, from 1,210 incidents in 2023-24 to 1,150 in 2024-25, the council's figures show.", "from": ["c2", E["budget"]]},
+            {"text": "Recorded fly-tipping fell slightly, from 1,210 incidents in 2023-24 to 1,150 in 2024-25, the council's figures show.", "from": [E["budget"]]},
             {"text": "In 9 of 12 neighbouring councils, general waste is already collected fortnightly.", "from": [E["budget"]]}],
         "changes": [
             {"finding": "f1", "original": "Fly-tipping in the town has soared in recent years.", "bbw": "Recorded fly-tipping fell slightly, from 1,210 to 1,150.", "why": "The council's own figures show a fall."},
@@ -96,7 +96,7 @@ A2 = lambda E: {
         {"id": "f4", "assessment": "language", "polarity": "problem", "target": "s4", "excerpt": "many families would struggle", "finding": "'Many' is vague.", "suggested": None, "claims": ["c3"], "evidence": [], "label": None, "severity": "note", "confidence": "low", "uncertain": ""}]},
     "skeptic": {"reviews": [
         {"finding": "f1", "verdict": "upheld", "argument": "No counter-evidence."},
-        {"finding": "f4", "verdict": "overturned", "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it."}],
+        {"finding": "f4", "verdict": "overturned", "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it.", "article_excerpt": "Consumer group Fair Taps said many families would struggle"}],
         "missed_credit": [{"target": "s3", "excerpt": "Fernbrook Water said the increase would pay for £300m of pipe repairs", "finding": "The company's justification is attributed, and its £300m figure matches the regulator's document."}], "searches": []},
     "writer": {"headline": {"text": "Fernbrook Water bills to rise 6% from April", "from": ["c1", E["reg"]]},
         "sentences": [
@@ -150,8 +150,8 @@ A3 = lambda E: {
         "sentences": [
             {"text": "Transport Minister Alex Penrose said a new £2bn rail line between Northvale and Easton would create 10,000 jobs and \"transform the region\".", "from": ["c1", "c2"]},
             {"text": "The scheme's business case puts the figure at 10,000 jobs, of which 6,000 are temporary construction jobs.", "from": ["c1", E["case"]]},
-            {"text": "An independent review of regional rail schemes estimates between 4,000 and 6,000 additional permanent jobs.", "from": ["c1", E["review"]]},
-            {"text": "Construction is due to begin next year, with completion possible by 2031; comparable schemes have slipped by three years on average, the review found.", "from": ["c3", E["review"]]},
+            {"text": "An independent review of regional rail schemes estimates between 4,000 and 6,000 additional permanent jobs.", "from": [E["review"]]},
+            {"text": "Construction is due to begin next year, with completion possible by 2031, according to the report; comparable schemes have slipped by three years on average, the review found.", "from": ["c3", E["review"]]},
             {"text": "Critics, who were not named, said the line was a vanity project.", "from": ["c4"]}],
         "changes": [
             {"finding": "f1", "original": "will create 10,000 jobs", "bbw": "10,000 jobs, of which 6,000 are temporary; an independent review estimates 4,000 to 6,000 permanent", "why": "The two estimates disagree; we show both."},
@@ -161,3 +161,29 @@ A3 = lambda E: {
 }
 
 STORIES = [(S1, A1), (S2, A2), (S3, A3)]
+
+
+# Scripted judge answers for the fictional demos and tests: the Claim Checker accepts every
+# claim it is shown, the Relevance Judge agrees with the Researcher's labels, and the Rebuttal
+# Judge accepts what the Skeptic offers. Real runs use the model for all three.
+import re as _re
+
+
+def _count(user):
+    return len(_re.findall(r"^\d+\. ", user, _re.M))
+
+
+def with_judges(a, rebuts=True):
+    a = dict(a)
+    labels = {}
+    for key in ("researcher_read", "skeptic_read"):
+        for e in (a.get(key) or {}).get("evidence", []):
+            labels[" ".join(e["snippet"].split())] = e["label"]
+
+    def relevance(user):
+        snips = _re.findall(r"SNIPPET: (.*)", user)
+        return {"checks": [{"n": i, "relation": labels.get(" ".join(s.split()), "IRRELEVANT")} for i, s in enumerate(snips, 1)]}
+    a.setdefault("claim_check", lambda user: {"checks": [{"n": i, "supported": True} for i in range(1, _count(user) + 1)]})
+    a.setdefault("relevance", relevance)
+    a.setdefault("rebuttal", lambda user: {"checks": [{"n": i, "rebuts": rebuts, "why": "scripted"} for i in range(1, _count(user) + 1)]})
+    return a

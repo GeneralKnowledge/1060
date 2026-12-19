@@ -111,13 +111,27 @@ publish   static site with the excerpt limits enforced; append-only revisions
 
 - **G1 excerpt exists:** every finding's excerpt is a verbatim substring of the
   stored original (whitespace-normalised).
+- **G10 claims are grounded:** every Reader claim must cite at least one original
+  sentence; its content words (at least half), numbers, names and attributed
+  speaker must be found in what it cites, and a separate Claim Checker call must
+  agree the sentences say it. Ungrounded claims stay in the audit trail but can
+  never be used as a source for the rewrite (G7) or carry evidence.
+- **G2b evidence is linked:** a snippet must name a grounded claim and share
+  wording with it (or its original sentences); a finding may cite only verified
+  snippets attached to its own claims.
+- **G2c evidence is relevant:** a separate Relevance Judge, shown only the claim
+  and the snippet, must give the same relation the Researcher gave (supports,
+  refutes, context). Each evidence document records what kind of source it is
+  (official statistics, legislation, parliamentary record, encyclopedia, other
+  outlets' headlines) and its date where known.
 - **G2 evidence exists:** every evidence snippet is verbatim in a document the
   engine fetched itself, and that document's hash matches the store.
 - **G3 no new numbers:** every number in the rewrite appears in the original or
   in cited evidence.
-- **G4 attribution kept:** every attributed claim or allegation that the rewrite
-  restates keeps an attribution marker and the attributor, unless the sentence
-  cites evidence that establishes it.
+- **G4 attribution kept:** every attributed claim, allegation, prediction or
+  opinion that the rewrite restates keeps an attribution marker, unless the
+  sentence cites evidence that supports that very claim. A reporter's fact we
+  could not verify is credited to the original report.
 - **G5 no new names:** capitalised names in the rewrite come from the original
   or cited evidence.
 - **G6 no score:** the analysis contains no aggregate or numeric rating.
@@ -131,6 +145,31 @@ publish   static site with the excerpt limits enforced; append-only revisions
 - **G8 public limits:** the public render quotes the original only in excerpts of
   at most 30 words, at most 10% of the article in total, and always links the
   original.
+
+## The Skeptic's limits
+
+An overturn removes a finding only if it rests on something checkable: verified,
+relevance-checked counter-evidence, or (for headline, language, attribution and
+framing findings) exact words from the article. A separate Rebuttal Judge, shown
+only the finding and that material, must agree it shows the finding is wrong.
+Anything less counts as "weakened": the finding stays, with lower confidence,
+and the objection is shown.
+
+## Coverage and indicators
+
+If fewer than half of the check-worthy claims have usable evidence, the story is
+published as "partly checked" at most. Not Enough Info is a normal outcome:
+BBW's sources (Parliament, official statistics, legislation, government
+publications) cannot settle every story, and a court case, a scientific study or
+a conflict abroad needs evidence BBW does not yet fetch. Counts such as
+loaded-word hits, quoted voices and speculative sentences are indicators about
+the text, not evidence of bias, and the site says so; framing findings are
+labelled as interpretations.
+
+## Fetching
+
+Every redirect is checked: evidence fetches may only redirect to allowlisted
+hosts, and BBC fetches only to BBC hosts that robots.txt allows us.
 
 ## Copyright and terms
 

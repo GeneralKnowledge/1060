@@ -17,19 +17,25 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
 CHUNK_CHARS = 1200          # target chunk size; a paragraph longer than this is split on sentence or line ends
 CSV_ROWS = 25
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ingest"))
+import canon  # noqa: E402
+import ingest  # noqa: E402
+
 TEXT_EXT = {".md", ".markdown", ".txt", ".rst", ".py", ".rs", ".swift", ".c", ".h", ".cu", ".cuh", ".sh", ".js",
-            ".ts", ".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".html", ".tex", ".log"}
+            ".ts", ".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".tex", ".log"}
 TABLE_EXT = {".csv": ",", ".tsv": "\t"}
-MAX_FILE_BYTES = 8 * 1024 * 1024
+MAX_FILE_BYTES = 64 * 1024 * 1024
+INGEST_EXT = {".docx", ".doc", ".odt", ".epub", ".html", ".htm", ".xhtml", ".rtf", ".pdf"}
+INGEST_FORMATS = {"docx", "doc", "odt", "epub", "rtf", "pdf"}
 MIN_QUOTE = 12              # normalised characters; shorter quotes prove nothing ...
 MIN_QUOTE_NUM = 8           # ... except a number with its unit ("183.4 tok/s"), the commonest research fact
 
@@ -40,7 +46,7 @@ CREATE TABLE IF NOT EXISTS docs(
   added_ms INTEGER NOT NULL, source TEXT, mtime REAL);
 CREATE TABLE IF NOT EXISTS chunks(
   chunk_id TEXT PRIMARY KEY, doc_id TEXT NOT NULL, n INTEGER NOT NULL, heading TEXT NOT NULL,
-  start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL);
+  start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL, loc TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, heading, name, chunk_id UNINDEXED,
   tokenize='porter unicode61');
 CREATE TABLE IF NOT EXISTS doctext(doc_id TEXT PRIMARY KEY, text TEXT NOT NULL);
@@ -92,23 +98,28 @@ def fts_query(text):
 
 
 # ---------------------------------------------------------------------------------------------- extraction
+def ingest_format(p):
+    try:
+        return ingest.A.detect(p)
+    except OSError:
+        return None
+
+
 def extract(path):
-    """(kind, text, note). kind: text | table | pdf | skipped."""
+    """(kind, text, note[, canonical document]). kind: text | table | skipped, or the ingested format (docx, odt,
+    epub, html, rtf, doc, pdf). Structured formats go through the shared ingestion service (experiments/ingest),
+    which keeps structure and reports what it lost; Markdown, text and code stay on the plain text path."""
     p = Path(path)
     ext = p.suffix.lower()
     if p.stat().st_size > MAX_FILE_BYTES:
         return "skipped", "", f"larger than {MAX_FILE_BYTES} bytes"
-    if ext == ".pdf":
-        if not shutil.which("pdftotext"):
-            return "skipped", "", "pdftotext is not installed (apt install poppler-utils)"
+    if ext in INGEST_EXT or ingest_format(p) in INGEST_FORMATS:
         try:
-            r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(p), "-"], capture_output=True,
-                               timeout=120)
-        except subprocess.TimeoutExpired:
-            return "skipped", "", "pdftotext timed out"
-        if r.returncode != 0:
-            return "skipped", "", "pdftotext failed: " + r.stderr.decode("utf-8", "replace")[:200]
-        return "pdf", r.stdout.decode("utf-8", "replace").replace("\f", "\n\n"), ""
+            doc = ingest.load(p)
+        except ingest.A.Unsupported as e:
+            return "skipped", "", str(e)[:300]
+        lost = "; ".join(f"{x['what']}: {x['detail']}" for x in doc["losses"])
+        return doc["source"]["format"], canon.to_markdown(doc), (lost[:500] if lost else ""), doc
     if ext in TABLE_EXT:
         return "table", p.read_text("utf-8", "replace"), ""
     if ext in TEXT_EXT or ext == "":
@@ -116,7 +127,100 @@ def extract(path):
         if b"\x00" in raw[:4096]:
             return "skipped", "", "binary file"
         return "text", raw.decode("utf-8", "replace"), ""
-    return "skipped", "", f"unsupported file type {ext}"
+    later = ingest.A.later_phase(ingest_format(p) or "", ext)
+    return "skipped", "", (f"{later} is not supported yet" if later else f"unsupported file type {ext}")
+
+
+# ---------------------------------------------------------------------------------------------- books
+CHAPTER_HEAD = re.compile(r"^(?:chapter\s+(\d+)|prologue)\s*:", re.I)
+
+
+def book_locs(text):
+    """For a book (headings 'Chapter N: title' / 'Prologue: title', as experiments/ingest writes them):
+    [(start, act, chapter, chapter_title, para)] for every block. chapter is 0 for the prologue, None outside chapters
+    (front and back matter: the apparatus); para counts the chapter's non-heading blocks from 1 (the same numbering
+    as the canonical document's loc.para). A heading above the chapter level (an act, a part, the notes) ends the
+    chapter; one below it (a scene) does not."""
+    out, act, ch, title, para, chlvl = [], "", None, "", 0, None
+    for m in re.finditer(r"(?:[^\n]|\n(?!\s*\n))+", text):
+        body = m.group(0).strip()
+        hm = re.match(r"(#{1,6})\s+(.+)", body)
+        if hm:
+            lvl, h = len(hm.group(1)), hm.group(2).strip()
+            cm = CHAPTER_HEAD.match(h)
+            if cm:
+                chlvl = chlvl or lvl
+                ch, title, para = (int(cm.group(1)) if cm.group(1) else 0), h, 0
+            elif chlvl is None or lvl <= chlvl:
+                act, ch, title = h, None, ""
+            out.append((m.start(), act, ch, title, None))
+            continue
+        if ch is not None:
+            para += 1
+        out.append((m.start(), act, ch, title, para if ch is not None else None))
+    return out
+
+
+def chunk_locs(text, spans):
+    """Per chunk: {act, chapter, title, paras: [first, last], apparatus} for a book's chunks."""
+    locs = book_locs(text)
+    res = []
+    for _, s, e in spans:
+        inside = [x for x in locs if s <= x[0] < e] or [max((x for x in locs if x[0] <= s), default=(0, "", None, "", None),
+                                                             key=lambda x: x[0])]
+        chs = [x for x in inside if x[2] is not None]
+        ps = [x[4] for x in inside if x[4] is not None]
+        if chs:
+            res.append({"act": chs[0][1], "chapter": chs[0][2], "title": chs[0][3],
+                        "paras": [min(ps), max(ps)] if ps else None, "apparatus": False})
+        else:
+            res.append({"act": inside[0][1], "chapter": None, "title": "", "paras": None, "apparatus": True})
+    return res
+
+
+def loc_label(loc):
+    if not loc:
+        return ""
+    if loc.get("apparatus"):
+        return f"{loc.get('act') or 'front matter'} (not part of the story)"
+    ch = "Prologue" if loc["chapter"] == 0 else f"Ch {loc['chapter']}"
+    p = loc.get("paras")
+    return ch + (f", ¶{p[0]}" + (f"-{p[1]}" if p[1] != p[0] else "") if p else "")
+
+
+def parse_scope(s):
+    """'upto=12 narrative' -> {'upto': 12, 'narrative': True}. upto: the reader has read chapters 0..12 (later
+    chapters are hidden); narrative: the book's apparatus (cast list, notes, timeline) is hidden. None = no limit."""
+    if isinstance(s, dict) or s is None:
+        return s or None
+    out = {}
+    for tok in str(s).split():
+        if tok.startswith("upto="):
+            out["upto"] = int(tok[5:])
+        elif tok == "narrative":
+            out["narrative"] = True
+    return out or None
+
+
+def scope_str(sc):
+    sc = parse_scope(sc)
+    if not sc:
+        return ""
+    return " ".join(([f"upto={sc['upto']}"] if sc.get("upto") is not None else [])
+                    + (["narrative"] if sc.get("narrative") else []))
+
+
+def in_scope(loc, sc):
+    """Whether a chunk (its loc) is visible under a reading scope. Chunks of documents that are not books have no
+    loc and are always visible."""
+    sc = parse_scope(sc)
+    if not sc or not loc:
+        return True
+    if loc.get("apparatus"):
+        return not sc.get("narrative") and sc.get("upto") is None   # the apparatus spoils later chapters too
+    if sc.get("upto") is not None and loc.get("chapter") is not None and loc["chapter"] > sc["upto"]:
+        return False
+    return True
 
 
 def _split_long(text, start, limit):
@@ -144,8 +248,8 @@ def chunk_text(text, limit=CHUNK_CHARS):
         hm = re.match(r"\s*(#{1,6})\s+(.+)", body)
         if hm:
             lvl = len(hm.group(1))
-            heads = heads[:lvl - 1] + [hm.group(2).strip()[:80]]
-        paras.append((s, e, " > ".join(heads), bool(hm)))
+            heads = (heads + [""] * lvl)[:lvl - 1] + [hm.group(2).strip()[:80]]   # a skipped level stays empty
+        paras.append((s, e, " > ".join(h for h in heads if h), bool(hm)))
     chunks, cur = [], None
     for s, e, head, is_head in paras:
         if e - s > limit:
@@ -193,6 +297,8 @@ class Corpus:
         con = self._con()
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(DDL)
+        if "loc" not in [r[1] for r in con.execute("PRAGMA table_info(chunks)")]:
+            con.execute("ALTER TABLE chunks ADD COLUMN loc TEXT")   # corpora made before books were supported
 
     def _con(self):
         con = getattr(self._local, "con", None)
@@ -219,7 +325,9 @@ class Corpus:
                         (now_ms(), name, sha, "unchanged"))
             return {"doc_id": same["doc_id"], "name": same["name"], "status": "unchanged", "chunks": same["chunks"],
                     "note": "identical content already ingested"}
-        kind, text, note = extract(p)
+        ex = extract(p)
+        kind, text, note = ex[:3]
+        cdoc = ex[3] if len(ex) > 3 else None
         con.execute("BEGIN IMMEDIATE")
         try:
             prev = con.execute("SELECT doc_id FROM docs WHERE name=?", (name,)).fetchone()
@@ -237,12 +345,18 @@ class Corpus:
             spans = []
             if kind == "table":
                 spans = chunk_table(text, TABLE_EXT[p.suffix.lower()])
-            elif kind in ("text", "pdf"):
+            elif kind != "skipped":
                 spans = chunk_text(text)
+            if cdoc is not None:   # the canonical document beside the original: structure, locations, losses
+                (self.root / "docs" / f"{doc_id}.canon.json").write_text(json.dumps(cdoc, ensure_ascii=False))
+            is_book = cdoc is not None and re.search(r"^#{1,6} (?:Chapter \d+|Prologue):", text, re.M)
+            locs = chunk_locs(text, spans) if is_book else [None] * len(spans)
             for i, (head, s, e) in enumerate(spans):
                 cid = f"{doc_id}:{i + 1}"
                 body = text[s:e]
-                con.execute("INSERT INTO chunks VALUES(?,?,?,?,?,?,?)", (cid, doc_id, i + 1, head, s, e, body))
+                con.execute("INSERT INTO chunks(chunk_id, doc_id, n, heading, start, end, text, loc) "
+                            "VALUES(?,?,?,?,?,?,?,?)", (cid, doc_id, i + 1, head, s, e, body,
+                                                        json.dumps(locs[i]) if locs[i] else None))
                 con.execute("INSERT INTO chunks_fts(text, heading, name, chunk_id) VALUES(?,?,?,?)",
                             (body, head, name, cid))
             con.execute("INSERT INTO doctext VALUES(?,?)", (doc_id, text))
@@ -286,17 +400,26 @@ class Corpus:
         return [dict(r) for r in self._con().execute("SELECT * FROM docs ORDER BY added_ms, doc_id")]
 
     # ------------------------------------------------------------------ retrieval
-    def search(self, query, k=5, run_id=None, task_id=None, log=True):
-        """BM25 top-k chunks: [{chunk_id, doc, heading, score, snippet}]. Logged with the asking run and task."""
+    def search(self, query, k=5, run_id=None, task_id=None, log=True, scope=None):
+        """BM25 top-k chunks: [{chunk_id, doc, heading, score, snippet, where}]. Logged with the asking run and task.
+        scope (parse_scope): a reading position; chunks beyond it are never returned."""
         fq = fts_query(query)
+        sc = parse_scope(scope)
         out = []
         if fq:
             rows = self._con().execute(
-                "SELECT chunk_id, name, heading, bm25(chunks_fts, 1.0, 0.5, 0.5) AS score, "
-                "snippet(chunks_fts, 0, '', '', ' … ', 24) AS snip FROM chunks_fts WHERE chunks_fts MATCH ? "
-                "ORDER BY score LIMIT ?", (fq, int(k))).fetchall()
-            out = [{"chunk_id": r["chunk_id"], "doc": r["name"], "heading": r["heading"],
-                    "score": round(-r["score"], 3), "snippet": r["snip"]} for r in rows]
+                "SELECT f.chunk_id, f.name, f.heading, bm25(chunks_fts, 1.0, 0.5, 0.5) AS score, "
+                "snippet(chunks_fts, 0, '', '', ' … ', 24) AS snip, c.loc FROM chunks_fts f "
+                "JOIN chunks c ON c.chunk_id = f.chunk_id WHERE chunks_fts MATCH ? "
+                "ORDER BY score LIMIT ?", (fq, int(k) if not sc else max(int(k) * 20, 100))).fetchall()
+            for r in rows:
+                loc = json.loads(r["loc"]) if r["loc"] else None
+                if not in_scope(loc, sc):
+                    continue
+                out.append({"chunk_id": r["chunk_id"], "doc": r["name"], "heading": r["heading"],
+                            "score": round(-r["score"], 3), "snippet": r["snip"], "where": loc_label(loc)})
+                if len(out) >= int(k):
+                    break
         if log:
             self._con().execute("INSERT INTO retrievals(at_ms,run_id,task_id,query,norm,k,results) VALUES(?,?,?,?,?,?,?)",
                                 (now_ms(), run_id, task_id, query[:500], " ".join(sorted(query_terms(query)))[:500],
@@ -306,10 +429,18 @@ class Corpus:
     def chunk(self, chunk_id):
         r = self._con().execute("SELECT c.*, d.name FROM chunks c JOIN docs d USING(doc_id) WHERE chunk_id=?",
                                 (str(chunk_id).strip(),)).fetchone()
-        return dict(r) if r else None
+        if not r:
+            return None
+        d = dict(r)
+        d["loc"] = json.loads(d["loc"]) if d.get("loc") else None
+        d["where"] = loc_label(d["loc"])
+        return d
 
-    def read(self, chunk_id, run_id=None, task_id=None, log=True):
+    def read(self, chunk_id, run_id=None, task_id=None, log=True, scope=None):
+        """The chunk, or None when it does not exist or lies beyond the reading scope."""
         c = self.chunk(chunk_id)
+        if c and not in_scope(c["loc"], scope):
+            return None
         if c and log:
             self._con().execute("INSERT INTO reads(at_ms,run_id,task_id,chunk_id) VALUES(?,?,?,?)",
                                 (now_ms(), run_id, task_id, c["chunk_id"]))
@@ -324,7 +455,7 @@ class Corpus:
         return prev, nxt
 
     # ------------------------------------------------------------------ the citation check (runtime, not model)
-    def check_quote(self, chunk_id, quote):
+    def check_quote(self, chunk_id, quote, scope=None):
         """(ok, detail). The quote must appear, after normalising case, whitespace and Markdown punctuation, in the
         cited chunk (or run across its boundary into the next chunk). At least MIN_QUOTE characters."""
         q = norm_text(quote or "")
@@ -334,10 +465,12 @@ class Corpus:
         c = self.chunk(chunk_id)
         if not c:
             return False, f"no chunk {chunk_id!r}"
+        if not in_scope(c["loc"], scope):
+            return False, f"{c['chunk_id']} ({c['where']}) is beyond the reading position ({scope_str(scope)})"
         _, nxt = self.neighbours(chunk_id)
         hay = norm_text(c["text"] + (" " + nxt["text"][:400] if nxt else ""))
         if q in hay:
-            return True, f"quote found in {c['chunk_id']} ({c['name']})"
+            return True, f"quote found in {c['chunk_id']} ({c['name']}" + (f", {c['where']}" if c["where"] else "") + ")"
         # a common small-model slip: the right words from the right document but another chunk of it
         doc = self._con().execute("SELECT text FROM doctext WHERE doc_id=?", (c["doc_id"],)).fetchone()
         if doc and q in norm_text(doc["text"]):

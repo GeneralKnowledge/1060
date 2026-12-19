@@ -33,15 +33,27 @@ from bench import parse_native  # noqa: E402  (the tool-use study's parser: tool
 import claims as C  # noqa: E402
 from brain import S, SYSTEM, BonsaiBrain, _short, prompt_sha256  # noqa: E402
 from journal import LimitReached, safe_relpath  # noqa: E402
+from corpus import parse_scope, scope_str  # noqa: E402
 from rtools import TaskTools  # noqa: E402
 
-CLAIM = {"type": "object", "properties": {
-    "text": S(300), "kind": {"enum": list(C.KINDS)}, "chunk": S(20), "quote": S(300), "calc": S(160), "value": S(40)},
-    "required": ["text", "kind", "chunk", "quote", "calc", "value"]}
-RESEARCH = {"type": "object", "properties": {
-    "summary": S(400), "claim": {"enum": ["solved", "unsolved"]}, "answer": S(2500),
-    "claims": {"type": "array", "items": CLAIM, "maxItems": 10}},
-    "required": ["summary", "claim", "answer", "claims"]}
+RESEARCH_KINDS = ["fact", "estimate", "guess"]
+BOOK_KINDS = ["stated", "inferred", "interpretation", "unknown"]
+SOURCE = {"type": "object", "properties": {"chunk": S(20), "quote": S(300)}, "required": ["chunk", "quote"]}
+
+
+def research_schema(kinds):
+    claim = {"type": "object", "properties": {
+        "text": S(300), "kind": {"enum": list(kinds)}, "chunk": S(20), "quote": S(300),
+        "sources": {"type": "array", "items": SOURCE, "maxItems": 3}, "calc": S(160), "value": S(40)},
+        "required": ["text", "kind", "chunk", "quote", "sources", "calc", "value"]}
+    return {"type": "object", "properties": {
+        "summary": S(400), "claim": {"enum": ["solved", "unsolved"]}, "answer": S(2500),
+        "claims": {"type": "array", "items": claim, "maxItems": 10}},
+        "required": ["summary", "claim", "answer", "claims"]}
+
+
+RESEARCH = research_schema(RESEARCH_KINDS)
+BOOK = research_schema(BOOK_KINDS)
 
 RESEARCH_SYSTEM = (
     "You are one step of a research system that runs on a small local model. You work on ONE task. Use the tools to "
@@ -58,6 +70,19 @@ FINAL = (
     "arithmetic expression that produces an estimate's number and 'value' that number; leave unused fields empty. "
     "'claim' is 'solved' if the answer is complete, else 'unsolved' and say what is missing in 'summary'.")
 
+FINAL_BOOK = (
+    "Now give your result as JSON. 'answer': the answer to this task in a few sentences. 'claims': up to 8 separate "
+    "findings the answer rests on. For each claim, 'kind' is one of:\n"
+    "- 'stated': the book says it. Give 'chunk' (the passage id, like D1:57) and 'quote' (words copied EXACTLY "
+    "from that passage, at least four words).\n"
+    "- 'inferred': it follows from two or more passages. Give the first in 'chunk' and 'quote', and the others in "
+    "'sources' as {chunk, quote}.\n"
+    "- 'interpretation': your reading of what the book means. Cite the passage it rests on.\n"
+    "- 'unknown': the book does not say. This is a good answer when it is true, and needs no passage.\n"
+    "What a character believes or suspects is not what happens: say 'X believes...' when only X's view supports it. "
+    "Leave 'calc' and 'value' empty. 'claim' is 'solved' if the answer is complete, else 'unsolved' and say what "
+    "is missing in 'summary'.")
+
 CLAIMS_RX = re.compile(C.SPEC_RX)
 
 
@@ -69,16 +94,24 @@ def claims_path(acceptance):
     return None
 
 
-def research_acceptance(criteria, key="root"):
-    return {"criteria": criteria, "checks": [{"kind": "assert", "spec": f"artifact:claims/{key}.json cites-sources"}],
+def cites_spec(path, scope=None):
+    sc = scope_str(scope)
+    return f"artifact:{path} cites-sources" + (f" {sc}" if sc else "")
+
+
+def research_acceptance(criteria, key="root", scope=None):
+    return {"criteria": criteria, "checks": [{"kind": "assert", "spec": cites_spec(f"claims/{key}.json", scope)}],
             "level": "verified"}
 
 
 class ResearchBrain(BonsaiBrain):
     def __init__(self, wb, client, project, samples=1, temperature=0.7, max_out=1536, max_steps=6,
-                 tool_chars=2400, log=None):
+                 tool_chars=2400, log=None, scope=None, book=False):
+        """scope: a reading position (corpus.parse_scope) every search, read and citation of the run is held to.
+        book: claims use the book kinds (stated / inferred / interpretation / unknown)."""
         super().__init__(wb, client, samples=samples, temperature=temperature, max_out=max_out, log=log)
         self.project, self.max_steps, self.tool_chars = project, max_steps, tool_chars
+        self.scope, self.book = parse_scope(scope), bool(book)
         self.workload = "research"
         self.stage_dir = str(project.folder / "stage")
         Path(self.stage_dir).mkdir(exist_ok=True)
@@ -90,7 +123,12 @@ class ResearchBrain(BonsaiBrain):
         docs = [d for d in self.project.corpus.docs() if d["status"] == "ingested"]
         lines = [f"Project documents ({len(docs)}): " + ", ".join(f"{d['doc_id']} {d['name']}" for d in docs[:30])
                  + (" ..." if len(docs) > 30 else "")]
-        mem = self.project.memory.recall(" ".join([ctx["title"], ctx["goal"]])[:300], k=4)
+        if self.scope:
+            sc = self.scope
+            lines.append("Reading position: " + (f"you have read up to chapter {sc['upto']}; later chapters are hidden "
+                                                 "and must not be used. " if sc.get("upto") is not None else "")
+                         + ("The book's apparatus (cast list, notes, timeline) is hidden." if sc.get("narrative") else ""))
+        mem = [] if self.scope else self.project.memory.recall(" ".join([ctx["title"], ctx["goal"]])[:300], k=4)
         for m in mem:
             lines.append(f"Project memory ({m['type']}): {_short(m['text'], 240)}")
         return out + "\n" + "\n".join(lines)
@@ -105,19 +143,19 @@ class ResearchBrain(BonsaiBrain):
                 # model wrote calls like calculate_x(85.6, 123)); evidence is the claims check
                 key = re.sub(r"[^a-z0-9_]+", "_", s["key"].lower()).strip("_")[:20] or "part"
                 path = f"claims/{key}_{uuid.uuid4().hex[:4]}.json"
-                s["acceptance"]["checks"] = [{"kind": "assert", "spec": f"artifact:{path} cites-sources"}]
+                s["acceptance"]["checks"] = [{"kind": "assert", "spec": cites_spec(path, self.scope)}]
                 s["acceptance"]["level"] = "verified"
         return specs
 
     def define_done(self, ctx):
-        return research_acceptance(ctx["title"])
+        return research_acceptance(ctx["title"], scope=self.scope)
 
     # ------------------------------------------------------------------ the worker
     def attempt(self, ctx, kind, approach):
         path = claims_path(ctx["acceptance"])
         if not path:
             return super().attempt(ctx, kind, approach)
-        tt = TaskTools(self.project, ctx["run_id"], ctx["task_id"])
+        tt = TaskTools(self.project, ctx["run_id"], ctx["task_id"], scope=self.scope)
         user = (self._brief(ctx) + f"\n\nDo this task now ({kind}). Approach: {approach}\n"
                 + ("Its subtasks are done: build on their results above, and check anything you rely on.\n"
                    if kind == "integrate" else "")
@@ -140,8 +178,8 @@ class ResearchBrain(BonsaiBrain):
                 calls += 1
                 msgs.append({"role": "tool", "tool_call_id": f"call_{steps}_{i}",
                              "content": _short(json.dumps(res, ensure_ascii=False), self.tool_chars)})
-        msgs.append({"role": "user", "content": FINAL})
-        text, u = self._chat(ctx, "researcher (result)", msgs, RESEARCH, None, "#final")
+        msgs.append({"role": "user", "content": FINAL_BOOK if self.book else FINAL})
+        text, u = self._chat(ctx, "researcher (result)", msgs, BOOK if self.book else RESEARCH, None, "#final")
         try:
             o = json.loads(text)
         except (TypeError, ValueError):
@@ -180,7 +218,7 @@ class ResearchBrain(BonsaiBrain):
             arts[f"answers/{ctx['task_id'][-12:]}.md"] = body + "\n"
         return {"claim": o.get("claim") if o.get("claim") in ("solved", "unsolved") else "unsolved",
                 "summary": o.get("summary") or "", "answer": ans, "artifacts": arts,
-                "findings": [{"text": c["text"], "kind": "claim" if c.get("kind") != "fact" else "fact",
+                "findings": [{"text": c["text"], "kind": "fact" if c.get("kind") in ("fact", "stated") else "claim",
                               "refs": [c["chunk"]] if c.get("chunk") else []} for c in cl[:6]]}
 
 

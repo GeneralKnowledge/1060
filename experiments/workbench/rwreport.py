@@ -18,12 +18,16 @@ import re
 
 import claims as C
 
-LABEL = {"supported": "checked", "unsupported": "unsupported", "guess": "guess"}
+LABEL = {"supported": "checked", "unsupported": "unsupported", "guess": "guess", "unknown": "not in the text"}
 
 
 def _claim_label(r):
     if r["status"] != "supported":
         return LABEL[r["status"]]
+    if r["kind"] == "interpretation":
+        return "interpretation (passage checked)"
+    if r["kind"] == "inferred":
+        return f"inferred ({len(set(r.get('chunks_ok') or []))} passages checked)"
     kinds = []
     if any(e.startswith("source") for e in r["evidence"]):
         kinds.append("source checked")
@@ -49,18 +53,19 @@ def build(project, run_id):
     ans = _latest(wb, run_id, root["task_id"], "answers/")
     if ans:
         out["answer"] = wb.read_artifact(run_id, ans).decode("utf-8", "replace")
-    cpath = None
+    cpath, scope = None, None
     for c in (root.get("acceptance") or {}).get("checks", []):
         m = re.fullmatch(C.SPEC_RX, c["spec"].strip())
         if m:
             cpath = m.group(1)
+            scope = (m.group(2) or "").strip() or None
     if cpath:
         try:
             data = C.load(wb.read_artifact(run_id, cpath).decode("utf-8", "replace"))
         except (OSError, Exception):   # noqa: BLE001 - no claims file is reported as such
             data = None
         if data is not None:
-            res, s = C.check(project.corpus, data)
+            res, s = C.check(project.corpus, data, scope=scope)
             for r in res:
                 r["label"] = _claim_label(r)
             out["claims"], out["claims_summary"] = res, s

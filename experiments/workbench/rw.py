@@ -47,7 +47,7 @@ def acceptance_for(item):
                 "checks": [{"kind": "test", "spec": s["test_cmd"]}], "level": "verified"}
     return research_acceptance(s.get("done_when") or ("Answer the objective, with every claim backed by a quoted "
                                                       "passage of the project's documents or a calculation: "
-                                                      + item["objective"][:400]))
+                                                      + item["objective"][:400]), scope=s.get("scope"))
 
 
 def remember_run(project, item, run_id):
@@ -86,7 +86,8 @@ class Dispatcher:
         client = Client(self.url, meta=self.meta, model=self.model)
         return ResearchBrain(project.wb, client, project, samples=int(s["k"]), temperature=float(s["temperature"]),
                              max_out=int(s["max_out"]), max_steps=int(s["max_steps"]),
-                             log=lambda m: self.log(f"  [{project.name}] {m}"))
+                             log=lambda m: self.log(f"  [{project.name}] {m}"),
+                             scope=s.get("scope"), book=bool(s.get("book")))
 
     def _run_item(self, item, resume=False):
         rw = self.rw
@@ -197,7 +198,8 @@ def main(argv=None):
     sp.add_argument("objective")
     sp.add_argument("--background", action="store_true")
     sp.add_argument("--due", help="ISO date/time (UTC)")
-    sp.add_argument("--settings", default="{}", help="JSON: k, agents, max_steps, test_cmd, done_when, limits ...")
+    sp.add_argument("--settings", default="{}", help="JSON: k, agents, max_steps, test_cmd, done_when, limits, "
+                    "scope ('upto=12 narrative': a reading position), book (true: book claim kinds) ...")
     sp.add_argument("--client", default="cli")
     sub.add_parser("inbox")
     sh = sub.add_parser("show")

@@ -141,6 +141,56 @@ class TestCorpus(unittest.TestCase):
         self.assertTrue(any(x["name"] == "x.pdf" for x in p.corpus.docs()))
 
 
+class TestBook(unittest.TestCase):
+    """A book through the ingestion service: chapter locations, the reading-position scope, the book claim kinds."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ingest" / "tests"))
+        from test_ingest import make_docx
+        self.rw, self.p, d = make_rw()
+        make_docx(d / "book.docx")
+        r = self.p.corpus.add_file(d / "book.docx")
+        self.assertEqual(r["status"], "ingested")
+        self.doc = r["doc_id"]
+
+    def test_locations_and_scope(self):
+        c = self.p.corpus
+        hit = c.search("Antony Lupercalia", k=1)[0]
+        self.assertEqual(hit["where"], "Ch 2, ¶1")
+        self.assertEqual(c.search("Antony Lupercalia", k=3, scope="upto=1"), [])
+        self.assertTrue(c.check_quote(hit["chunk_id"], "Antony liked the Lupercalia")[0])
+        ok, why = c.check_quote(hit["chunk_id"], "Antony liked the Lupercalia", scope="upto=1")
+        self.assertFalse(ok)
+        self.assertIn("beyond the reading position", why)
+        cast = c.search("Brutus praetor", k=1)[0]
+        self.assertIn("not part of the story", cast["where"])
+        self.assertEqual(c.search("Brutus praetor", k=1, scope="narrative"), [])
+        self.assertTrue((self.p.corpus.root / "docs" / f"{self.doc}.canon.json").exists())
+
+    def test_book_claim_kinds(self):
+        c = self.p.corpus
+        ch1 = c.search("Cassius smiled teeth", k=1)[0]["chunk_id"]
+        ch2 = c.search("Antony Lupercalia", k=1)[0]["chunk_id"]
+        claims = [
+            {"text": "Cassius smiled with his teeth.", "kind": "stated", "chunk": ch1,
+             "quote": "Cassius smiled with his teeth"},
+            {"text": "Cassius smiles before Antony's Lupercalia.", "kind": "inferred", "chunk": ch1,
+             "quote": "Cassius smiled with his teeth", "sources": [{"chunk": ch2, "quote": "Antony liked the Lupercalia"}]},
+            {"text": "The smile hides his anger.", "kind": "interpretation", "chunk": ch1,
+             "quote": "smiled with his teeth"},
+            {"text": "The book does not say how old Cassius is.", "kind": "unknown"},
+            {"text": "Cassius smiles at Antony.", "kind": "inferred", "chunk": ch1, "quote": "Cassius smiled with his teeth"},
+        ]
+        res, s = C.check(c, claims)
+        self.assertEqual([r["status"] for r in res], ["supported", "supported", "supported", "unknown", "unsupported"])
+        self.assertIn("needs 2 checked passages", res[4]["problems"][-1])
+        self.assertFalse(s["passed"])
+        res, s = C.check(c, claims[:4], scope="upto=1")      # chapter 2 is beyond the reading position
+        self.assertEqual(res[1]["status"], "unsupported")
+        res, s = C.check(c, [claims[3]])
+        self.assertTrue(s["passed"])                       # an honest "the book does not say" passes
+
+
 class TestClaims(unittest.TestCase):
     def test_labels(self):
         rw, p, _ = make_rw()

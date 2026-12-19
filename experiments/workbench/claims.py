@@ -25,8 +25,13 @@ import re
 
 from rtools import safe_eval
 
-KINDS = ("fact", "estimate", "guess")
-SPEC_RX = r"artifact:(\S+) cites-sources"
+KINDS = ("fact", "estimate", "guess", "stated", "inferred", "interpretation", "unknown")
+# book kinds: stated (the text says it: one checked quote), inferred (follows from the text: two checked quotes from
+# different passages), interpretation (a reading of the text: one checked quote, always labelled), unknown (the text
+# does not say: needs no source, and is an honest answer, not a failure). fact = stated for the older research path.
+NEEDS_SOURCES = {"fact": 1, "stated": 1, "interpretation": 1, "inferred": 2}
+SPEC_RX = r"artifact:(\S+) cites-sources((?: (?:upto=\d+|narrative))*)"
+NAME_RX = re.compile(r"(?<![.!?]\s)(?<!^)\b([A-Z][a-z]{2,})\b")
 
 
 def parse_number(s):
@@ -57,44 +62,98 @@ def calc_matches(calc, value):
     return False, f"calculation gives {got:.6g}, not {value}"
 
 
-def check(corpus, claims):
-    """Per-claim runtime labels. Returns (results, summary)."""
+def _sources(c):
+    """The (chunk, quote) pairs a claim cites: 'sources' [{chunk, quote}] plus the older single chunk/quote."""
+    out = []
+    for x in (c.get("sources") or []) if isinstance(c.get("sources"), list) else []:
+        if isinstance(x, dict) and (x.get("chunk") or x.get("quote")):
+            out.append((str(x.get("chunk") or "")[:20], str(x.get("quote") or "")[:400]))
+    if c.get("chunk") or c.get("quote"):
+        pair = (str(c.get("chunk") or "")[:20], str(c.get("quote") or "")[:400])
+        if pair not in out:
+            out.insert(0, pair)
+    return out[:4]
+
+
+def check(corpus, claims, scope=None):
+    """Per-claim runtime labels. Returns (results, summary). scope: a reading position (corpus.parse_scope); a quote
+    from beyond it does not count."""
     out = []
     for i, c in enumerate(claims if isinstance(claims, list) else []):
         if not isinstance(c, dict):
             continue
         kind = c.get("kind") if c.get("kind") in KINDS else "guess"
-        r = {"i": i, "text": str(c.get("text", ""))[:600], "kind": kind, "chunk": str(c.get("chunk") or "")[:20],
-             "quote": str(c.get("quote") or "")[:400], "calc": str(c.get("calc") or "")[:200],
-             "value": str(c.get("value") or "")[:40], "evidence": [], "problems": []}
-        if r["chunk"] or r["quote"]:
-            ok, d = corpus.check_quote(r["chunk"], r["quote"]) if corpus else (False, "no corpus")
-            (r["evidence"] if ok else r["problems"]).append(("source: " if ok else "quote: ") + d)
+        srcs = _sources(c)
+        r = {"i": i, "text": str(c.get("text", ""))[:600], "kind": kind,
+             "chunk": srcs[0][0] if srcs else "", "quote": srcs[0][1] if srcs else "",
+             "calc": str(c.get("calc") or "")[:200], "value": str(c.get("value") or "")[:40],
+             "evidence": [], "problems": [], "warnings": [], "chunks_ok": []}
+        texts = []
+        for chunk, quote in srcs:
+            ok, d = corpus.check_quote(chunk, quote, scope=scope) if corpus else (False, "no corpus")
             if ok:
-                r["doc"] = corpus.doc_of(r["chunk"])
-                miss = corpus.numbers_missing(r["chunk"], r["text"]) if not r["calc"] else []
-                if miss:   # the quote is real, but the claim states numbers its source does not have
+                r["evidence"].append("source: " + d)
+                r["chunks_ok"].append(chunk)
+                texts.append(chunk)
+            else:
+                r["problems"].append("quote: " + d)
+        if r["chunks_ok"]:
+            r["doc"] = corpus.doc_of(r["chunks_ok"][0])
+            if not r["calc"]:
+                # a real quote does not carry a claim about something else: the claim's numbers must be in a source
+                miss = None
+                for ch in r["chunks_ok"]:
+                    m = set(corpus.numbers_missing(ch, r["text"]))
+                    miss = m if miss is None else miss & m
+                if miss:
                     r["evidence"] = [e for e in r["evidence"] if not e.startswith("source")]
-                    r["problems"].append(f"numbers not in the cited source: {', '.join(miss[:4])}")
+                    r["chunks_ok"] = []
+                    r["problems"].append(f"numbers not in the cited source: {', '.join(sorted(miss)[:4])}")
+                else:
+                    names = _names_missing(corpus, r["chunks_ok"], r["text"])
+                    if names:
+                        r["warnings"].append(f"names not in the cited passages: {', '.join(names[:4])}")
         if r["calc"]:
             ok, d = calc_matches(r["calc"], r["value"] or None)
             (r["evidence"] if ok else r["problems"]).append(("calculation: " if ok else "calc: ") + d)
-        has = bool(r["evidence"])
+        distinct = len({ch for ch in r["chunks_ok"]})
         if kind == "guess":
             r["status"] = "guess"
-        elif kind == "fact":
-            r["status"] = "supported" if any(e.startswith("source") for e in r["evidence"]) else "unsupported"
-        else:
-            r["status"] = "supported" if has else "unsupported"
+        elif kind == "unknown":
+            r["status"] = "unknown"
+        elif kind in NEEDS_SOURCES:
+            need = NEEDS_SOURCES[kind]
+            r["status"] = "supported" if distinct >= need else "unsupported"
+            if r["status"] == "unsupported" and distinct and distinct < need:
+                r["problems"].append(f"an inference needs {need} checked passages, it has {distinct}")
+        else:   # estimate
+            r["status"] = "supported" if r["evidence"] else "unsupported"
         if r["status"] == "unsupported" and not r["problems"]:
-            r["problems"].append("no citation" + ("" if kind == "fact" else " or calculation"))
+            r["problems"].append("no citation" + ("" if kind in NEEDS_SOURCES else " or calculation"))
         out.append(r)
     n = len(out)
     summary = {"claims": n, "supported": sum(r["status"] == "supported" for r in out),
                "unsupported": sum(r["status"] == "unsupported" for r in out),
-               "guesses": sum(r["status"] == "guess" for r in out)}
-    summary["passed"] = n > 0 and summary["unsupported"] == 0 and summary["guesses"] < n
+               "guesses": sum(r["status"] == "guess" for r in out),
+               "unknown": sum(r["status"] == "unknown" for r in out)}
+    summary["passed"] = n > 0 and summary["unsupported"] == 0 and (summary["supported"] + summary["unknown"]) > 0
     return out, summary
+
+
+NAME_STOP = frozenset("""The This That These Those There Then When Where What Which Who Why How His Her Their They
+She He It Its But And Yet For Not One Two Chapter Act Prologue Book Part Some Each Every After Before During Later
+Earlier First Second Third Last Both Neither Either Rome Roman Romans Senate""".split())
+
+
+def _names_missing(corpus, chunks, text):
+    """Capitalised names in a claim that none of its checked passages contain (a warning: a passage may say 'he')."""
+    hay = " ".join((corpus.chunk(ch) or {}).get("text", "") for ch in chunks)
+    out = []
+    for m in NAME_RX.finditer(text or ""):
+        w = m.group(1)
+        if w not in NAME_STOP and w not in hay and w not in out:
+            out.append(w)
+    return out
 
 
 def load(path_or_text):
@@ -121,9 +180,11 @@ def assert_handler(ws, m):
     if folder is None:
         return False, "no project owns this workspace, so its sources cannot be checked", {}
     corpus = _corpus_for(folder)
-    res, s = check(corpus, data)
+    from corpus import parse_scope
+    scope = parse_scope((m.group(2) or "").strip()) if m.lastindex and m.lastindex >= 2 else None
+    res, s = check(corpus, data, scope=scope)
     bad = [f"#{r['i']} {r['status']}: {'; '.join(r['problems'])[:120]}" for r in res if r["status"] == "unsupported"]
-    detail = (f"{s['supported']}/{s['claims']} claims supported, {s['guesses']} guesses"
+    detail = (f"{s['supported']}/{s['claims']} claims supported, {s['guesses']} guesses, {s['unknown']} unknown"
               + (f"; {' | '.join(bad[:3])}" if bad else "") + ("" if s["claims"] else "; no claims"))
     return s["passed"], detail[:600], {"claims": s}
 

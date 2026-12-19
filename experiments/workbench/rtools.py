@@ -80,20 +80,25 @@ def fmt_num(v):
 
 # ------------------------------------------------------------------------------------------- the tools
 def _search(ctx, query, k=5):
-    hits = ctx["project"].corpus.search(query, k=k, run_id=ctx["run_id"], task_id=ctx["task_id"])
+    hits = ctx["project"].corpus.search(query, k=k, run_id=ctx["run_id"], task_id=ctx["task_id"],
+                                        scope=ctx.get("scope"))
     if not hits:
         raise tr.ToolError("no_match", f"nothing in the project's documents matches {query!r}",
                            hint="Try other words: names, numbers or terms the documents would use.")
-    return [{"chunk": h["chunk_id"], "doc": h["doc"], "section": h["heading"][:80], "snippet": h["snippet"][:240]}
-            for h in hits]
+    return [{"chunk": h["chunk_id"], "doc": h["doc"], "section": h["heading"][:80], "snippet": h["snippet"][:240],
+             **({"where": h["where"]} if h.get("where") else {})} for h in hits]
 
 
 def _read(ctx, chunk):
-    c = ctx["project"].corpus.read(chunk, run_id=ctx["run_id"], task_id=ctx["task_id"])
+    corpus = ctx["project"].corpus
+    c = corpus.read(chunk, run_id=ctx["run_id"], task_id=ctx["task_id"], scope=ctx.get("scope"))
     if not c:
+        if corpus.chunk(chunk):
+            raise tr.ToolError("beyond_reading_position", f"{chunk} is beyond the reading position of this task",
+                               hint="Answer only from the chapters you are allowed to read.")
         raise tr.ToolError("no_chunk", f"no chunk {chunk!r}", hint="Use a chunk id from doc_search, like D3:7.")
     return {"chunk": c["chunk_id"], "doc": c["name"], "section": c["heading"], "text": c["text"][:2400],
-            "next": f"{c['doc_id']}:{c['n'] + 1}"}
+            **({"where": c["where"]} if c.get("where") else {}), "next": f"{c['doc_id']}:{c['n'] + 1}"}
 
 
 def _calc(ctx, expression):
@@ -105,6 +110,10 @@ def _calc(ctx, expression):
 
 
 def _recall(ctx, query):
+    if ctx.get("scope"):
+        # memory notes are not tied to chapters yet, so they could carry later chapters past a reading position
+        raise tr.ToolError("not_available", "project memory is off for tasks held to a reading position",
+                           hint="Use doc_search and doc_read.")
     items = ctx["project"].memory.recall(query, k=6)
     return [{"memory": i["id"], "type": i["type"], "text": i["text"][:300]} for i in items] or \
         {"note": "nothing in project memory matches"}
@@ -185,12 +194,13 @@ def registry():
 class TaskTools:
     """One task step's tool access: a runtime over the shared registry, the step's visible tools, and journaling."""
 
-    def __init__(self, project, run_id, task_id, grants=DEFAULT_GRANTS, read_only=False):
+    def __init__(self, project, run_id, task_id, grants=DEFAULT_GRANTS, read_only=False, scope=None):
+        """scope: a reading position (corpus.parse_scope) every search and read of this step is held to."""
         self.project, self.run_id, self.task_id = project, run_id, task_id
         self.registry = registry()
         self.visible = list(START_VISIBLE)
         ctx = {"project": project, "run_id": run_id, "task_id": task_id, "registry": self.registry,
-               "visible": self.visible}
+               "visible": self.visible, "scope": scope}
         tdir = project.folder / "tools"
         self.runtime = tr.Runtime(self.registry, tr.Policy(grants, mode="read-only" if read_only else "normal"), ctx,
                                   audit=tr.AuditLog(str(tdir / f"{run_id}.audit.jsonl")), journal=tr.Journal(str(tdir / "journal.jsonl")))

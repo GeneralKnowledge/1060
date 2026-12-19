@@ -204,3 +204,57 @@ details summary{cursor:pointer;color:var(--muted);font:12px var(--mono);margin-t
 }
 .basis{color:#536b59}
 .figs{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:760px){.figs{grid-template-columns:1fr 1fr}}
+
+/* ---- Subjects, regions, investigations ---- */
+.nav-main{gap:22px;overflow-x:auto;white-space:nowrap}
+.nav-main a[aria-current="page"],.nav-sub a[aria-current="page"]{color:var(--red);text-decoration:underline;text-underline-offset:6px}
+.nav-main a:first-child{color:inherit}
+.nav-sub{display:flex;flex-wrap:wrap;gap:6px 20px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.wide{max-width:720px!important}
+.cat-head h1{font:500 clamp(40px,6vw,64px)/1.05 var(--serif);margin:6px 0 14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:16px 0}
+.chips li{border:1px solid var(--line);padding:6px 10px;font-size:13px;background:#fbf9f3}
+.counts{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 8px}
+.counts div{border:1px solid var(--line);padding:10px 14px;min-width:120px;background:#fbf9f3}
+.counts dt{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#5f625a}
+.counts dd{margin:4px 0 0;font:500 28px var(--serif)}
+.nation-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding-top:18px}
+.nation-col h3{font:500 22px var(--serif);border-bottom:2px solid var(--ink);padding-bottom:8px;margin:0 0 8px}
+.item-list{display:grid;gap:0}
+.item-row{border-bottom:1px solid var(--line);padding:14px 0}
+.item-row h3{font:500 21px/1.3 var(--serif);margin:8px 0 6px}
+.item-row .meta-line{flex-wrap:wrap;gap:8px 14px;font-size:12px}
+.gap-note{color:#6b6e66;font-size:14px;font-style:italic;border-left:3px solid var(--line);padding-left:10px}
+.tag.audit-awaiting_analysis{background:#7a7a72}.tag.audit-under_review{background:#9a6a1f}.tag.audit-published{background:var(--green)}
+.tag.audit-insufficient_evidence{background:#6b4a8a}.tag.audit-withheld{background:#20231f}.tag.audit-failed{background:var(--red)}
+.src-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.src-cols h3{font:500 20px var(--serif)}
+.src-cols li{margin:6px 0;font-size:15px}
+.inv-line{font-size:17px}
+.nation-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-top:26px}
+.nation-card{border:1px solid var(--ink);padding:22px;background:#fbf9f3;display:block}
+.nation-card h2{font:500 28px var(--serif);margin:0 0 10px}
+.subject-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding-top:18px}
+.subject-cell{border-top:2px solid var(--ink);padding-top:8px}
+.subject-cell.empty{border-top-color:var(--line)}
+.subject-cell h3{font:500 22px var(--serif);margin:0}
+.subject-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding-top:18px}
+.subject-tile{border:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:6px;background:#fbf9f3;min-height:44px}
+.subject-tile b{font:500 20px var(--serif)}
+.subject-tile span{font-size:13px;color:#5f625a}
+.inv-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:28px;margin:28px 0}
+.inv-col{border-top:3px solid var(--ink);padding-top:12px}
+.inv-col h2{font:500 26px/1.2 var(--serif);margin:10px 0}
+.inv-findings{padding-left:18px}.inv-findings li{margin:10px 0;font-size:15px;line-height:1.5}
+.inv-findings li.credit b{color:var(--green)}
+.brief-block{margin:32px 0}.brief-block h2{font:500 30px var(--serif)}
+.table-wrap{overflow-x:auto}
+.gap-table{border-collapse:collapse;width:100%;font-size:14px}
+.gap-table th,.gap-table td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.gap-table td.gap{color:#9a6a1f;font-style:italic}
+.src-table td,.src-table th{font-size:13px}
+.classify{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;border:1px solid var(--line);padding:14px;margin:18px 0;background:#fbf9f3}
+.classify dt{font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#5f625a}
+.classify dd{margin:4px 0 0;font-size:15px}
+@media (max-width:900px){.nation-grid,.nation-cards{grid-template-columns:1fr 1fr}.subject-grid,.src-cols,.inv-grid{grid-template-columns:1fr}.subject-tiles{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.nation-grid,.nation-cards,.subject-tiles{grid-template-columns:1fr}}

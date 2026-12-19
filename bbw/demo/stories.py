@@ -3,7 +3,7 @@ to show the website and the newsroom working together; no real outlet,
 person or document is involved (all URLs are example.invalid)."""
 
 S1 = dict(
-    url="https://example.invalid/demo/fictiontown-bins", section="society",
+    url="https://example.invalid/demo/fictiontown-bins", areas=["england"], category="housing",
     headline="Fury as council axes weekly bin collections",
     text="""Residents in Fictiontown have been left furious after the council axed weekly bin collections, sparking a row with opposition councillors.
 The council said collections would move to every two weeks from 1 March to save £1.2m a year.
@@ -19,7 +19,7 @@ Fortnightly collections are expected to save £1.2m a year.
 Of 12 neighbouring councils, 9 already collect general waste fortnightly.""")},
 )
 A1 = lambda E: {
-    "reader": {"section": "society", "claims": [
+    "reader": {"primary_category": "housing", "secondary_categories": ["politics"], "subtopics": ["housing/local-services", "politics/councils"], "areas": ["england"], "places": ["Fictiontown"], "claims": [
         {"id": "c1", "sentences": ["s2"], "text": "Collections move to fortnightly from 1 March to save £1.2m a year", "type": "attributed", "attributed_to": "the council", "check_worthy": 2, "question": "council budget papers"},
         {"id": "c2", "sentences": ["s4"], "text": "Fly-tipping has soared in recent years", "type": "fact", "attributed_to": None, "check_worthy": 2, "question": "fly-tipping statistics"},
         {"id": "c3", "sentences": ["s3"], "text": "The change will cause rubbish to pile up", "type": "prediction", "attributed_to": "Jane Doe", "check_worthy": 0, "question": None},
@@ -65,7 +65,7 @@ A1 = lambda E: {
 }
 
 S2 = dict(
-    url="https://example.invalid/demo/fernbrook-water-bills", section="economy",
+    url="https://example.invalid/demo/fernbrook-water-bills", areas=["wales"], category="economy",
     headline="Fernbrook Water bills to rise by 6% from April",
     text="""Household water bills in the Fernbrook region will rise by an average of 6% from April, the regulator has confirmed.
 The average annual bill will go up from £480 to £509, according to the Water Services Regulator.
@@ -79,7 +79,7 @@ The company's plan includes £300m of investment in pipe repairs over five years
 A customer support scheme is available to households that cannot afford their bills.""")},
 )
 A2 = lambda E: {
-    "reader": {"section": "economy", "claims": [
+    "reader": {"primary_category": "economy", "secondary_categories": ["environment"], "subtopics": ["economy/cost-of-living", "environment/pollution"], "areas": ["wales"], "places": ["Fernbrook"], "claims": [
         {"id": "c1", "sentences": ["s1", "s2"], "text": "Average bills rise 6%, from £480 to £509", "type": "attributed", "attributed_to": "the regulator", "check_worthy": 2, "question": "regulator determination"},
         {"id": "c2", "sentences": ["s3"], "text": "The increase pays for £300m of pipe repairs over five years", "type": "attributed", "attributed_to": "Fernbrook Water", "check_worthy": 2, "question": "company plan"},
         {"id": "c3", "sentences": ["s4"], "text": "Many families will struggle", "type": "opinion", "attributed_to": "Fair Taps", "check_worthy": 0, "question": None},
@@ -109,7 +109,7 @@ A2 = lambda E: {
 }
 
 S3 = dict(
-    url="https://example.invalid/demo/northvale-rail-jobs", section="politics",
+    url="https://example.invalid/demo/northvale-rail-jobs", areas=["scotland"], category="transport",
     headline="New Northvale rail line will create 10,000 jobs, minister says",
     text="""A new rail line between Northvale and Easton will create 10,000 jobs, Transport Minister Alex Penrose has said.
 Speaking at the site on Monday, Ms Penrose said the £2bn project would "transform the region".
@@ -125,7 +125,7 @@ For the Northvale-Easton line we estimate between 4,000 and 6,000 additional per
 Completion dates for comparable schemes have slipped by an average of three years.""")},
 )
 A3 = lambda E: {
-    "reader": {"section": "politics", "claims": [
+    "reader": {"primary_category": "transport", "secondary_categories": ["politics", "economy"], "subtopics": ["transport/rail", "economy/jobs"], "areas": ["scotland"], "places": ["Northvale", "Easton"], "claims": [
         {"id": "c1", "sentences": ["s1"], "text": "The line will create 10,000 jobs", "type": "attributed", "attributed_to": "Alex Penrose", "check_worthy": 2, "question": "business case and independent estimates"},
         {"id": "c2", "sentences": ["s2"], "text": "The project costs £2bn", "type": "attributed", "attributed_to": "Alex Penrose", "check_worthy": 2, "question": "cost estimate"},
         {"id": "c3", "sentences": ["s3"], "text": "Construction starts next year and could finish by 2031", "type": "prediction", "attributed_to": None, "check_worthy": 1, "question": "timetable"},
@@ -160,7 +160,154 @@ A3 = lambda E: {
     "verifier": {"checks": [{"n": i, "ok": True} for i in range(1, 6)]},
 }
 
-STORIES = [(S1, A1), (S2, A2), (S3, A3)]
+S4 = dict(
+    url="https://example.invalid/demo/glenmorran-rents", areas=["scotland"], category="housing",
+    headline="Glenmorran rents rocket by 12% as tenants priced out",
+    text="""Private rents in Glenmorran have rocketed by 12% in a year, leaving tenants priced out of the town.
+The average monthly rent rose from £750 to £840, according to letting agents' figures.
+Tenant group Rent Watch said families were being forced to leave the area.
+The council said it was building 200 new homes.""",
+    docs={"market": ("Glenmorran rental market report 2026 (fictional demo document)",
+                     """Glenmorran rental market report 2026.
+Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%.
+Rents for existing tenancies rose by 4% over the same period.
+Glenmorran Council plans 200 new homes by 2028.""")},
+)
+A4 = lambda E: {
+    "reader": {"primary_category": "housing", "secondary_categories": ["economy"], "subtopics": ["housing/rents", "economy/cost-of-living"], "areas": ["scotland"], "places": ["Glenmorran"], "claims": [
+        {"id": "c1", "sentences": ["s1"], "text": "Private rents in Glenmorran rose 12% in a year", "type": "fact", "attributed_to": None, "check_worthy": 2, "question": "rental market figures"},
+        {"id": "c2", "sentences": ["s2"], "text": "The average monthly rent rose from £750 to £840", "type": "attributed", "attributed_to": "letting agents", "check_worthy": 2, "question": "rental market figures"},
+        {"id": "c3", "sentences": ["s3"], "text": "Families are being forced to leave the area", "type": "attributed", "attributed_to": "Rent Watch", "check_worthy": 0, "question": None},
+        {"id": "c4", "sentences": ["s4"], "text": "The council is building 200 new homes", "type": "attributed", "attributed_to": "the council", "check_worthy": 1, "question": "council plans"}]},
+    "researcher_plan": {"queries": [{"claim": "c1", "tool": "commons_library", "query": "market"}]},
+    "researcher_read": {"evidence": [
+        {"claim": "c1", "doc": E["market"], "snippet": "Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%.", "label": "SUPPORTS", "note": "advertised rents only"},
+        {"claim": "c2", "doc": E["market"], "snippet": "Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%.", "label": "SUPPORTS", "note": ""},
+        {"claim": "context", "doc": E["market"], "snippet": "Rents for existing tenancies rose by 4% over the same period.", "label": "CONTEXT", "note": "sitting tenants"},
+        {"claim": "c4", "doc": E["market"], "snippet": "Glenmorran Council plans 200 new homes by 2028.", "label": "SUPPORTS", "note": ""}]},
+    "auditor": {"findings": [
+        {"id": "f1", "assessment": "evidence", "polarity": "credit", "target": "s2", "excerpt": "The average monthly rent rose from £750 to £840", "finding": "The figures match the rental market report.", "claims": ["c2"], "evidence": [{"doc": E["market"], "snippet": "Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%."}], "label": "SUPPORTED", "severity": "note", "confidence": "high", "uncertain": ""},
+        {"id": "f2", "assessment": "context", "polarity": "problem", "target": "s1", "excerpt": "Private rents in Glenmorran have rocketed by 12% in a year", "finding": "The 12% is for advertised rents, which new tenants pay. Rents for existing tenancies rose 4%, so most tenants did not see 12%.", "suggested": "Advertised rents in Glenmorran rose 12% in a year", "claims": ["c1"], "evidence": [{"doc": E["market"], "snippet": "Rents for existing tenancies rose by 4% over the same period."}], "label": None, "severity": "significant", "confidence": "high", "uncertain": ""},
+        {"id": "f3", "assessment": "language", "polarity": "problem", "target": "h", "excerpt": "rocket", "finding": "'Rocket' adds alarm the figure does not need.", "suggested": "rise", "claims": ["c1"], "evidence": [], "label": None, "severity": "minor", "confidence": "medium", "uncertain": ""}]},
+    "skeptic": {"reviews": [
+        {"finding": "f1", "verdict": "upheld", "argument": "No counter-evidence."},
+        {"finding": "f2", "verdict": "upheld", "argument": "The article does not say which rents it means; the report separates them."},
+        {"finding": "f3", "verdict": "weakened", "argument": "A 12% rise in a year is large, so a strong verb is defensible, though not neutral."}],
+        "missed_credit": [], "searches": []},
+    "writer": {"headline": {"text": "Advertised rents in Glenmorran up 12% in a year; existing tenancies up 4%", "from": ["c1", E["market"]]},
+        "sentences": [
+            {"text": "Advertised private rents in Glenmorran rose by 12% over the past year, from an average of £750 to £840 a month, a market report shows.", "from": ["c1", "c2", E["market"]]},
+            {"text": "Rents for existing tenancies rose by 4% over the same period, the report found.", "from": [E["market"]]},
+            {"text": "Rent Watch, a tenants' group, said some families had been forced out of the area.", "from": ["c3"]},
+            {"text": "Glenmorran Council said it planned 200 new homes by 2028.", "from": ["c4", E["market"]]}],
+        "changes": [
+            {"finding": "f2", "original": "Private rents in Glenmorran have rocketed by 12% in a year", "bbw": "Advertised private rents rose by 12%; existing tenancies by 4%", "why": "The 12% applies to new lets only."}],
+        "uncertain": ["How many families have left the area."]},
+    "verifier": {"checks": [{"n": i, "ok": True} for i in range(1, 5)]},
+}
+
+S5 = dict(
+    url="https://example.invalid/demo/afoncaster-homes", areas=["wales"], category="housing",
+    headline="Afoncaster meets affordable homes target two years early",
+    text="""Afoncaster has met its target of 1,500 new affordable homes two years early, the council has announced.
+Council leader Megan Rhys said the town was "building its way out" of the housing crisis.
+The homes were completed between 2021 and 2026, the council said.
+Housing charity Shelterwell said waiting lists remained long.""",
+    docs={"stmt": ("Afoncaster Council housing delivery statement 2026 (fictional demo document)",
+                   """Afoncaster Council housing delivery statement 2026.
+Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028.
+The housing waiting list stood at 3,900 households in March 2026.""")},
+)
+A5 = lambda E: {
+    "reader": {"primary_category": "housing", "secondary_categories": [], "subtopics": ["housing/supply"], "areas": ["wales"], "places": ["Afoncaster"], "claims": [
+        {"id": "c1", "sentences": ["s1"], "text": "Afoncaster met its target of 1,500 affordable homes two years early", "type": "attributed", "attributed_to": "the council", "check_worthy": 2, "question": "council housing figures"},
+        {"id": "c2", "sentences": ["s3"], "text": "The homes were completed between 2021 and 2026", "type": "attributed", "attributed_to": "the council", "check_worthy": 1, "question": "council housing figures"},
+        {"id": "c3", "sentences": ["s4"], "text": "Waiting lists remain long", "type": "attributed", "attributed_to": "Shelterwell", "check_worthy": 1, "question": "waiting list size"}]},
+    "researcher_plan": {"queries": [{"claim": "c1", "tool": "commons_library", "query": "stmt"}]},
+    "researcher_read": {"evidence": [
+        {"claim": "c1", "doc": E["stmt"], "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028.", "label": "SUPPORTS", "note": ""},
+        {"claim": "c2", "doc": E["stmt"], "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028.", "label": "SUPPORTS", "note": ""},
+        {"claim": "c3", "doc": E["stmt"], "snippet": "The housing waiting list stood at 3,900 households in March 2026.", "label": "CONTEXT", "note": "size of the list"}]},
+    "auditor": {"findings": [
+        {"id": "f1", "assessment": "evidence", "polarity": "credit", "target": "s1", "excerpt": "Afoncaster has met its target of 1,500 new affordable homes two years early", "finding": "The council's statement shows 1,512 homes completed against a target of 1,500 by 2028.", "claims": ["c1"], "evidence": [{"doc": E["stmt"], "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028."}], "label": "SUPPORTED", "severity": "note", "confidence": "high", "uncertain": ""},
+        {"id": "f2", "assessment": "headline", "polarity": "credit", "target": "h", "excerpt": "Afoncaster meets affordable homes target two years early", "finding": "The headline states what the evidence shows, without spin.", "claims": ["c1"], "evidence": [], "label": None, "severity": "note", "confidence": "high", "uncertain": ""},
+        {"id": "f3", "assessment": "context", "polarity": "problem", "target": "s4", "excerpt": "waiting lists remained long", "finding": "The council's own statement gives the size of the list (3,900 households); the article does not.", "suggested": None, "claims": ["c3"], "evidence": [{"doc": E["stmt"], "snippet": "The housing waiting list stood at 3,900 households in March 2026."}], "label": None, "severity": "minor", "confidence": "high", "uncertain": ""}]},
+    "skeptic": {"reviews": [
+        {"finding": "f1", "verdict": "upheld", "argument": "No counter-evidence."},
+        {"finding": "f3", "verdict": "upheld", "argument": "The figure was in the same document the council published."}],
+        "missed_credit": [{"target": "s2", "excerpt": "Council leader Megan Rhys said", "finding": "The council's claim of success is put in its leader's words, not the reporter's."}], "searches": []},
+    "writer": {"headline": {"text": "Afoncaster meets its affordable homes target two years early", "from": ["c1", E["stmt"]]},
+        "sentences": [
+            {"text": "Afoncaster Council says 1,500 new affordable homes have been finished, meeting its target two years ahead of schedule.", "from": ["c1"]},
+            {"text": "Its housing statement records 1,512 affordable homes completed between 2021 and 2026, against a target of 1,500 by 2028.", "from": ["c1", "c2", E["stmt"]]},
+            {"text": "The town was \"building its way out\" of the housing crisis, said Megan Rhys, the council leader.", "from": ["c1"]},
+            {"text": "Housing charity Shelterwell said waiting lists remained long; the council's statement puts the list at 3,900 households.", "from": ["c3", E["stmt"]]}],
+        "changes": [{"finding": "f3", "original": "waiting lists remained long", "bbw": "the council's statement puts the list at 3,900 households", "why": "The size of the list was in the council's own document."}],
+        "uncertain": []},
+    "verifier": {"checks": [{"n": i, "ok": True} for i in range(1, 5)]},
+}
+
+S6 = dict(
+    url="https://example.invalid/demo/carrickdale-waiting-times", areas=["northern-ireland"], category="health",
+    headline="Waiting times at Carrickdale hospital worst on record, say doctors",
+    text="""Waiting times at Carrickdale General Hospital are the worst on record, according to a doctors' union.
+The union said more than 2,000 patients had waited over a year for a first appointment.
+The health trust said it was recruiting 40 extra consultants.
+Patients' group Care First said some people were paying for private treatment.""",
+    docs={"board": ("Carrickdale Health Trust board papers 2026 (fictional demo document)",
+                    """Carrickdale Health Trust board papers, 2026.
+The trust is recruiting 40 additional consultants in 2026.""")},
+)
+A6 = lambda E: {
+    "reader": {"primary_category": "health", "secondary_categories": [], "subtopics": ["health/waiting-lists", "health/nhs"], "areas": ["northern-ireland"], "places": ["Carrickdale"], "claims": [
+        {"id": "c1", "sentences": ["s1"], "text": "Waiting times at Carrickdale General Hospital are the worst on record", "type": "attributed", "attributed_to": "a doctors' union", "check_worthy": 2, "question": "published waiting time statistics"},
+        {"id": "c2", "sentences": ["s2"], "text": "More than 2,000 patients waited over a year for a first appointment", "type": "attributed", "attributed_to": "the union", "check_worthy": 2, "question": "published waiting time statistics"},
+        {"id": "c3", "sentences": ["s3"], "text": "The trust is recruiting 40 extra consultants", "type": "attributed", "attributed_to": "the health trust", "check_worthy": 2, "question": "trust board papers"},
+        {"id": "c4", "sentences": ["s4"], "text": "Some people are paying for private treatment", "type": "attributed", "attributed_to": "Care First", "check_worthy": 0, "question": None}]},
+    "researcher_plan": {"queries": [{"claim": "c3", "tool": "commons_library", "query": "board"}]},
+    "researcher_read": {"evidence": [
+        {"claim": "c3", "doc": E["board"], "snippet": "The trust is recruiting 40 additional consultants in 2026.", "label": "SUPPORTS", "note": ""}]},
+    "auditor": {"findings": [
+        {"id": "f1", "assessment": "evidence", "polarity": "problem", "target": "s2", "excerpt": "more than 2,000 patients had waited over a year", "finding": "BBW found no published figures to check the union's numbers. They are attributed, but unchecked.", "suggested": None, "claims": ["c2"], "evidence": [], "label": "NOT_ENOUGH_INFO", "severity": "note", "confidence": "low", "uncertain": "The figures may exist in sources BBW cannot search."},
+        {"id": "f2", "assessment": "attribution", "polarity": "credit", "target": "s1", "excerpt": "according to a doctors' union", "finding": "The 'worst on record' claim is attributed to the union, not stated as fact.", "claims": ["c1"], "evidence": [], "label": None, "severity": "note", "confidence": "high", "uncertain": ""},
+        {"id": "f3", "assessment": "evidence", "polarity": "credit", "target": "s3", "excerpt": "recruiting 40 extra consultants", "finding": "The trust's board papers confirm the recruitment.", "claims": ["c3"], "evidence": [{"doc": E["board"], "snippet": "The trust is recruiting 40 additional consultants in 2026."}], "label": "SUPPORTED", "severity": "note", "confidence": "high", "uncertain": ""}]},
+    "skeptic": {"reviews": [
+        {"finding": "f1", "verdict": "upheld", "argument": "Absence of evidence is reported as such, not as a fault in the article."},
+        {"finding": "f3", "verdict": "upheld", "argument": "No counter-evidence."}],
+        "missed_credit": [], "searches": []},
+    "writer": {"headline": {"text": "Doctors' union says Carrickdale hospital waits are the longest on record", "from": ["c1"]},
+        "sentences": [
+            {"text": "A doctors' union says waiting times at Carrickdale General Hospital have never been longer.", "from": ["c1"]},
+            {"text": "According to the union, over 2,000 patients have been waiting more than a year to be seen for the first time; BBW found no published figures to check this.", "from": ["c2"]},
+            {"text": "The health trust said it was recruiting 40 more consultants, which its board papers confirm.", "from": ["c3", E["board"]]},
+            {"text": "Care First, a patients' group, said some people were paying for private treatment.", "from": ["c4"]}],
+        "changes": [], "uncertain": ["Whether waiting times are the longest on record: no published figures were found."]},
+    "verifier": {"checks": [{"n": i, "ok": True} for i in range(1, 5)]},
+}
+
+STORIES = [(S1, A1), (S2, A2), (S3, A3), (S4, A4), (S5, A5), (S6, A6)]
+
+# Fictional headlines that wait in the queue, so every category and nation shows what an
+# unanalysed or in-review story looks like. Headline only; no text, no findings.
+QUEUE = [
+    ("Pupils in Brynhafod to sit new reading tests from September", "education", ["wales"], "discovered"),
+    ("Mereford court backlog falls for third month", "justice", ["england"], "discovered"),
+    ("Lochbrae wind farm plan approved after appeal", "environment", ["scotland"], "paused"),
+    ("Researchers at Kelmouth University unveil cheaper battery design", "science", ["uk"], "discovered"),
+    ("Ardnavar arts centre to close after funding cut", "culture", ["scotland"], "discovered"),
+    ("Ballymoyle Rovers fined over ticket sales", "sport", ["northern-ireland"], "paused"),
+    ("Survey finds rising loneliness among over-75s in Dunmere", "society", ["england"], "discovered"),
+    ("Councillors in Pentrefawr vote to delay local election boundary change", "politics", ["wales"], "discovered"),
+]
+
+# A demonstration investigation: BBW's deeper look across more than one story.
+INVESTIGATIONS = [{
+    "id": "housing-scotland-wales",
+    "title": "Same subject, two nations: how two housing stories reported their figures",
+    "question": "Did a Scottish rents story and a Welsh homes-target story give readers the figures they needed?",
+    "stories": ["https://example.invalid/demo/glenmorran-rents", "https://example.invalid/demo/afoncaster-homes"],
+    "primary_category": "housing", "areas": ["scotland", "wales"],
+}]
 
 
 # Scripted judge answers for the fictional demos and tests: the Claim Checker accepts every

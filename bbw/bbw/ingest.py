@@ -130,13 +130,14 @@ def fetch_article(url: str, rss_item=None):
     doc = _json.loads(out)
     meta = {"url": url, "headline": doc.get("title") or "", "author": doc.get("author"),
             "date": doc.get("date"), "standfirst": (rss_item or {}).get("summary", ""),
-            "rss": rss_item, "robots": detail}
+            "rss": rss_item, "robots": detail,
+            "source_id": (rss_item or {}).get("source_id"), "areas": (rss_item or {}).get("areas") or []}
     return _store_version(article_id(url), meta, doc["text"], raw, "fetch")
 
 
-def add_manual(url: str, headline: str, text: str, standfirst: str = ""):
+def add_manual(url: str, headline: str, text: str, standfirst: str = "", source_id=None, areas=()):
     """Archive article text supplied by the user (who read it), when fetching is not permitted."""
-    meta = {"url": url, "headline": headline, "standfirst": standfirst}
+    meta = {"url": url, "headline": headline, "standfirst": standfirst, "source_id": source_id, "areas": list(areas)}
     return _store_version(article_id(url), meta, text, None, "user-supplied")
 
 

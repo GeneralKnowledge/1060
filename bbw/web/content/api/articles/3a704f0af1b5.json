@@ -4,20 +4,46 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:11:24Z",
+      "t": "2026-12-19T09:31:55Z",
       "status": "uncertain",
       "reason": "first analysis"
     }
   ],
   "demo": true,
-  "section": "society",
+  "section": "housing",
   "status": "uncertain",
-  "published_at": "2026-12-19T09:11:24Z",
+  "audit_status": "published",
+  "uncertain_why": "confidence",
+  "published_at": "2026-12-19T09:31:55Z",
+  "classification": {
+    "primary_category": "housing",
+    "secondary_categories": [
+      "politics"
+    ],
+    "subtopics": [
+      "housing/local-services",
+      "politics/councils"
+    ],
+    "areas": [
+      "england"
+    ],
+    "nations": [
+      "england"
+    ],
+    "places": [
+      "Fictiontown"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
   "read_minutes": 4,
   "original": {
     "headline": "Fury as council axes weekly bin collections",
     "url": "https://example.invalid/demo/fictiontown-bins",
-    "first_archived": "2026-12-19T09:11:23Z",
+    "first_archived": "2026-12-19T09:31:55Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -147,8 +173,8 @@
     }
   ],
   "coverage": {
-    "worthy": 0,
-    "with_evidence": 0
+    "worthy": 3,
+    "with_evidence": 3
   },
   "findings": [
     {
@@ -341,7 +367,7 @@
       "url": "https://example.invalid/demo/doc/budget",
       "title": "Fictiontown Council budget report 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:11:23Z",
+      "fetched_at": "2026-12-19T09:31:55Z",
       "sha256": "a6b41d90ea00fb1b",
       "authority": "unclassified",
       "doc_date": null,
@@ -377,39 +403,105 @@
     "models": [
       "demo-script (fictional)"
     ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "rebuttal": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
     "log": [
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "reader",
-        "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original"
+        "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original; housing / england"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "auditor",
         "msg": "7 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "skeptic",
         "msg": "1 overturned, 7 stand"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "writer",
         "msg": "6 sentences"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "verifier",
         "msg": "6 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "desk",
         "msg": "decision: uncertain"
       }

@@ -1,0 +1,343 @@
+{
+  "id": "13cb17f73cde",
+  "rev": 1,
+  "revisions": [
+    {
+      "rev": 1,
+      "t": "2026-12-19T09:31:56Z",
+      "status": "uncertain",
+      "reason": "first analysis"
+    }
+  ],
+  "demo": true,
+  "section": "health",
+  "status": "uncertain",
+  "audit_status": "insufficient_evidence",
+  "uncertain_why": "evidence",
+  "published_at": "2026-12-19T09:31:56Z",
+  "classification": {
+    "primary_category": "health",
+    "secondary_categories": [],
+    "subtopics": [
+      "health/waiting-lists",
+      "health/nhs"
+    ],
+    "areas": [
+      "northern-ireland"
+    ],
+    "nations": [
+      "northern-ireland"
+    ],
+    "places": [
+      "Carrickdale"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
+  "read_minutes": 2,
+  "original": {
+    "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
+    "url": "https://example.invalid/demo/carrickdale-waiting-times",
+    "first_archived": "2026-12-19T09:31:56Z",
+    "versions_seen": 1,
+    "analysed_version": 1,
+    "source": "user-supplied"
+  },
+  "bbw": {
+    "headline": "Doctors' union says Carrickdale hospital waits are the longest on record",
+    "sentences": [
+      {
+        "text": "A doctors' union says waiting times at Carrickdale General Hospital have never been longer.",
+        "from": [
+          "c1"
+        ]
+      },
+      {
+        "text": "According to the union, over 2,000 patients have been waiting more than a year to be seen for the first time; BBW found no published figures to check this.",
+        "from": [
+          "c2"
+        ]
+      },
+      {
+        "text": "The health trust said it was recruiting 40 more consultants, which its board papers confirm.",
+        "from": [
+          "c3",
+          "e38f3b06327"
+        ]
+      },
+      {
+        "text": "Care First, a patients' group, said some people were paying for private treatment.",
+        "from": [
+          "c4"
+        ]
+      }
+    ],
+    "changes": [],
+    "uncertain": [
+      "Whether waiting times are the longest on record: no published figures were found."
+    ]
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Waiting times at Carrickdale General Hospital are the worst on record",
+      "type": "attributed",
+      "attributed_to": "a doctors' union",
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c2",
+      "text": "More than 2,000 patients waited over a year for a first appointment",
+      "type": "attributed",
+      "attributed_to": "the union",
+      "sentences": [
+        "s2"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c3",
+      "text": "The trust is recruiting 40 extra consultants",
+      "type": "attributed",
+      "attributed_to": "the health trust",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c4",
+      "text": "Some people are paying for private treatment",
+      "type": "attributed",
+      "attributed_to": "Care First",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    }
+  ],
+  "coverage": {
+    "worthy": 3,
+    "with_evidence": 1
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "assessment": "evidence",
+      "polarity": "problem",
+      "excerpt": "more than 2,000 patients had …",
+      "finding": "BBW found no published figures to check the union's numbers. They are attributed, but unchecked.",
+      "suggested": null,
+      "label": "NOT_ENOUGH_INFO",
+      "severity": "note",
+      "confidence": "low",
+      "basis": "text",
+      "uncertain": "The figures may exist in sources BBW cannot search. (no verified evidence: open question only)",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "Absence of evidence is reported as such, not as a fault in the article.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f2",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The 'worst on record' claim is attributed to the union, not stated as fact.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f3",
+      "assessment": "evidence",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The trust's board papers confirm the recruitment.",
+      "suggested": null,
+      "label": "SUPPORTED",
+      "severity": "note",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "e38f3b06327"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    }
+  ],
+  "overruled": [],
+  "measurements": {
+    "sentences": 4,
+    "with_quotes": 0,
+    "attributed": 4,
+    "unattributed_with_numbers": 0,
+    "loaded_hits": 0,
+    "speculative": 0,
+    "claims_by_type": {
+      "attributed": 4
+    },
+    "checks_by_result": {
+      "NOT_ENOUGH_INFO": 1,
+      "SUPPORTED": 1
+    },
+    "problems": 1,
+    "credits": 2,
+    "overturned": 0
+  },
+  "evidence": [
+    {
+      "id": "e38f3b06327",
+      "url": "https://example.invalid/demo/doc/board",
+      "title": "Carrickdale Health Trust board papers 2026 (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:31:56Z",
+      "sha256": "fb3882a62b8cfb49",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c3",
+          "label": "SUPPORTS",
+          "snippet": "The trust is recruiting 40 additional consultants in 2026.",
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "models": [
+      "demo-script (fictional)"
+    ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
+    "log": [
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "reader",
+        "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; health / northern-ireland"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "researcher",
+        "msg": "1 searches, 1 documents, 1 snippets kept, 0 rejected (exists/relevance)"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "auditor",
+        "msg": "3 findings kept, 0 rejected"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "skeptic",
+        "msg": "0 overturned, 3 stand"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "writer",
+        "msg": "4 sentences"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "verifier",
+        "msg": "4 sentences pass, 0 removed"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "desk",
+        "msg": "decision: uncertain (evidence found for only 1 of 3 check-worthy claims)"
+      }
+    ],
+    "rejected": 0,
+    "rejected_reasons": []
+  }
+}

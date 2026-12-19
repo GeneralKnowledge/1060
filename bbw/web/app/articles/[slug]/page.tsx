@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer, Masthead } from "@/components/Chrome";
 import { StatusTag } from "@/components/Cards";
-import { ASSESSMENTS, BASIS, LABELS, SECTIONS, STATUS, fmtDate, fmtTime, getArticle, getSummaries } from "@/lib/articles";
+import { ASSESSMENTS, AUDIT, BASIS, LABELS, STATUS, fmtDate, fmtTime, getArticle, getRegistry, getSummaries } from "@/lib/articles";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -24,18 +24,30 @@ export default async function ArticlePage({ params }: Props) {
   const a = getArticle((await params).slug);
   if (!a) notFound();
   const st = STATUS[a.status];
+  const reg = getRegistry();
+  const cl = a.classification;
+  const cat = (id: string) => reg.categories.find((c) => c.id === id);
+  const area = (id: string) => reg.areas.find((x) => x.id === id)?.name ?? id;
   const m = a.measurements as Record<string, any>;
   return (
     <main>
       <Masthead compact date={fmtDate(a.published_at)} />
       <article className="article-page">
-        <div className="article-kicker"><StatusTag s={a.status} demo={a.demo} /><span>{SECTIONS[a.section]}</span><span>Revision {a.rev}</span></div>
+        <div className="article-kicker"><StatusTag s={a.status} demo={a.demo} /><span><Link href={`/${cl.primary_category}/`}>{cat(cl.primary_category)?.nav}</Link></span><span>Revision {a.rev}</span></div>
         <h1>{a.bbw.headline ?? a.original.headline}</h1>
         <p className="article-deck">{st.note}</p>
         <div className="article-byline article-byline-large">
           <span>BBW Newsroom (automated)</span><span>{fmtDate(a.published_at)}</span><span>{a.read_minutes} min read</span>
           <span>Last verified {fmtTime(a.published_at)}</span>
         </div>
+        <dl className="classify" aria-label="How this story is filed">
+          <div><dt>Audit status</dt><dd>{AUDIT[a.audit_status].label}</dd></div>
+          <div><dt>Subject</dt><dd><Link href={`/${cl.primary_category}/`}>{cat(cl.primary_category)?.name}</Link>
+            {cl.secondary_categories.length > 0 && <> (also {cl.secondary_categories.map((c, i) => <span key={c}>{i ? ", " : ""}<Link href={`/${c}/`}>{cat(c)?.name}</Link></span>)})</>}</dd></div>
+          {cl.subtopics.length > 0 && <div><dt>Topics</dt><dd>{cl.subtopics.map((t) => reg.categories.flatMap((c) => c.children).find((x) => x.id === t)?.name ?? t).join(", ")}</dd></div>}
+          <div><dt>Where</dt><dd>{cl.areas.map((x, i) => <span key={x}>{i ? ", " : ""}<Link href={`/regions/${x}/`}>{area(x)}</Link></span>)}{cl.places.length ? ` · ${cl.places.join(", ")}` : ""}</dd></div>
+          <div><dt>Source</dt><dd>{a.source.name}</dd></div>
+        </dl>
         {a.demo && (
           <div className="demo-banner"><b>Demonstration.</b> This story, its people, places and documents are fictional. It shows how
             a BBW analysis works; it is not an assessment of any real BBC article.</div>

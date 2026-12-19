@@ -5,7 +5,7 @@ site/api/articles/<id>.json     one article, public-safe (excerpts clipped, neve
 site/api/own-goals.json         BBW's own changes of mind
 site/api/fairness.json          problems / credits / overturned, across everything published
 """
-import json
+import json, os
 from pathlib import Path
 
 from . import gates
@@ -19,6 +19,34 @@ EXCERPT_WORDS = 25
 def clip(t, n=EXCERPT_WORDS):
     w = norm(t or "").split()
     return " ".join(w[:n]) + (" …" if len(w) > n else "")
+
+
+# Public audit status, shared by the website and the queue.
+AUDIT_STATUS = {"discovered": "awaiting_analysis", "needs_text": "awaiting_analysis", "queued": "awaiting_analysis",
+                "retry": "awaiting_analysis", "paused": "under_review", "published": "published",
+                "disagreement": "published", "uncertain": "insufficient_evidence", "withheld": "withheld",
+                "failed": "failed"}
+
+
+def _source_public(sid):
+    from . import sources
+    if sid == "demo":
+        return {"id": "demo", "name": "Fictional demonstration", "publisher": "none (fictional)"}
+    s = sources.get(sid) if sid else None
+    return {"id": s["id"], "name": s["name"], "publisher": s["publisher"]} if s else \
+        {"id": "manual", "name": "Text supplied by hand", "publisher": "BBC"}
+
+
+def _usage(calls):
+    by = {}
+    for c in calls:
+        r = by.setdefault(c.get("role", "?"), {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0})
+        r["calls"] += 1
+        for k in ("input_tokens", "output_tokens", "cost_usd"):
+            r[k] += c.get(k) or 0
+    return {"by_agent": by, "cost_usd": round(sum(r["cost_usd"] for r in by.values()), 4),
+            "fallbacks": [{"role": c.get("role"), "from": c.get("fallback_from"), "reason": c.get("fallback_reason")}
+                          for c in calls if c.get("fallback_from")]}
 
 
 def article_json(st, rev, revisions, demo=False):
@@ -55,7 +83,15 @@ def article_json(st, rev, revisions, demo=False):
     words = sum(len(s["text"].split()) for s in rc.get("sentences", []))
     return {
         "id": st["story_id"], "rev": rev, "revisions": revisions, "demo": demo,
-        "section": st.get("section", "uk"), "status": st.get("status"), "published_at": now(),
+        "section": st.get("section", "society"), "status": st.get("status"),
+        "audit_status": ("insufficient_evidence" if st.get("status") == "uncertain" and st.get("uncertain_why") == "evidence"
+                         else "published" if st.get("status") == "uncertain"
+                         else AUDIT_STATUS.get(st.get("status"), "awaiting_analysis")),
+        "uncertain_why": st.get("uncertain_why"), "published_at": now(),
+        "classification": st.get("classification") or {"primary_category": st.get("section", "society"),
+                                                        "secondary_categories": [], "subtopics": [], "areas": ["uk"],
+                                                        "nations": ["uk"], "places": []},
+        "source": _source_public(meta.get("source_id")),
         "read_minutes": max(1, round((words + 120 * len(findings)) / 220)),
         "original": {"headline": doc["headline"]["text"], "url": meta["url"],
                      "first_archived": meta["versions"][0]["fetched_at"], "versions_seen": len(meta["versions"]),
@@ -91,7 +127,8 @@ def article_json(st, rev, revisions, demo=False):
                          "credits": sum(f.get("polarity") == "credit" for f in findings),
                          "overturned": len(st.get("overruled", []))},
         "evidence": evidence,
-        "audit": {"models": sorted({x.get("backend", "?") for x in st.get("calls", [])}),
+        "audit": {"models": sorted({x.get("answered_by") or x.get("backend", "?") for x in st.get("calls", [])}),
+                  "usage": _usage(st.get("calls", [])),
                   "log": st.get("log", []),
                   "rejected": len(st.get("rejected", [])) + len(st.get("rewrite_rejected", [])),
                   "rejected_reasons": sorted({r["gate"].split(":")[0] for r in st.get("rejected", [])} |
@@ -104,7 +141,8 @@ def write_article(site: Path, art):
     write_json(api / "articles" / f"{art['id']}.json", art)
     idx_p = api / "articles.json"
     idx = [a for a in (read_json(idx_p) if idx_p.exists() else []) if a["id"] != art["id"]]
-    idx.insert(0, {k: art[k] for k in ("id", "rev", "demo", "section", "status", "published_at", "read_minutes")} |
+    idx.insert(0, {k: art[k] for k in ("id", "rev", "demo", "section", "status", "audit_status", "published_at",
+                                       "read_minutes", "classification", "source")} |
                {"original_headline": art["original"]["headline"], "bbw_headline": art["bbw"]["headline"],
                 "problems": art["measurements"]["problems"], "credits": art["measurements"]["credits"],
                 "overturned": art["measurements"]["overturned"],
@@ -113,3 +151,65 @@ def write_article(site: Path, art):
     write_json(api / "fairness.json", {
         "articles": len(idx), "problems": sum(a["problems"] for a in idx), "credits": sum(a["credits"] for a in idx),
         "overturned": sum(a["overturned"] for a in idx), "updated": now()})
+
+
+def write_queue(conn, site: Path = None):
+    """Every story the newsroom knows, analysed or not, with its public audit status.
+    Only metadata: BBC headline, link, source, first seen, classification (marked provisional
+    until the Reader ran). This is what category and region pages list."""
+    from .publisher import SITE
+    site = site or SITE
+    demo = os.environ.get("BBW_DEMO") == "1"
+    published = {r["story"] for r in conn.execute("SELECT DISTINCT story FROM publications")}
+    arts = {a["id"]: a for a in (read_json(site / "api" / "articles.json") if (site / "api" / "articles.json").exists() else [])}
+    rows = []
+    for r in conn.execute("SELECT * FROM stories ORDER BY first_seen DESC"):
+        rows.append({"id": r["id"], "headline": r["title"], "url": r["url"], "source": _source_public(r["source"]),
+                     "first_seen": r["first_seen"], "audit_status": arts[r["id"]]["audit_status"] if r["id"] in arts else AUDIT_STATUS.get(r["state"], "awaiting_analysis"),
+                     "article": r["id"] if r["id"] in published else None, "demo": demo,
+                     "primary_category": r["primary_category"], "categories": json.loads(r["categories"] or "[]"),
+                     "areas": json.loads(r["areas"] or "[]"), "places": json.loads(r["places"] or "[]"),
+                     "classified_by": r["classified_by"] or "unclassified"})
+    write_json(site / "api" / "stories.json", rows)
+    write_registry(site)
+
+
+def write_registry(site: Path):
+    """Copy the registries the website builds its navigation and pages from."""
+    from . import sources, taxonomy
+    write_json(site / "api" / "registry.json", {
+        "categories": taxonomy.categories(), "areas": taxonomy.areas(),
+        "sources": [{k: s.get(k) for k in ("id", "name", "publisher", "role", "kind", "url", "host", "areas",
+                                          "categories", "permissions", "enabled", "authority")} for s in sources.sources()]})
+
+
+def write_investigations(defs, site: Path = None):
+    """An investigation is BBW's deeper look at one or more stories. Each definition names
+    its question and stories; everything else is taken from the published analyses, so an
+    investigation can only cite what the gated newsroom already published."""
+    from .publisher import SITE
+    from .util import article_id
+    site = site or SITE
+    api = site / "api"
+    out = []
+    for d in defs:
+        parts, missing = [], []
+        for url in d["stories"]:
+            p = api / "articles" / f"{article_id(url)}.json"
+            if not p.exists():
+                missing.append(url)
+                continue
+            a = read_json(p)
+            parts.append({"id": a["id"], "original_headline": a["original"]["headline"],
+                          "bbw_headline": a["bbw"]["headline"], "status": a["status"], "audit_status": a["audit_status"],
+                          "areas": a["classification"]["areas"],
+                          "problems": a["measurements"]["problems"], "credits": a["measurements"]["credits"],
+                          "findings": [{"assessment": f["assessment"], "polarity": f["polarity"], "finding": f["finding"],
+                                        "label": f["label"], "skeptic": (f.get("skeptic") or {}).get("verdict")}
+                                       for f in a["findings"]]})
+        if missing:          # never publish an investigation over stories we have not published
+            continue
+        out.append({**{k: d[k] for k in ("id", "title", "question", "primary_category", "areas")},
+                    "demo": os.environ.get("BBW_DEMO") == "1", "published_at": now(), "stories": parts})
+    write_json(api / "investigations.json", out)
+    return out

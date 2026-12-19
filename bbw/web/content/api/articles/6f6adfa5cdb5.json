@@ -1,0 +1,372 @@
+{
+  "id": "6f6adfa5cdb5",
+  "rev": 1,
+  "revisions": [
+    {
+      "rev": 1,
+      "t": "2026-12-19T09:31:56Z",
+      "status": "published",
+      "reason": "first analysis"
+    }
+  ],
+  "demo": true,
+  "section": "housing",
+  "status": "published",
+  "audit_status": "published",
+  "uncertain_why": null,
+  "published_at": "2026-12-19T09:31:56Z",
+  "classification": {
+    "primary_category": "housing",
+    "secondary_categories": [],
+    "subtopics": [
+      "housing/supply"
+    ],
+    "areas": [
+      "wales"
+    ],
+    "nations": [
+      "wales"
+    ],
+    "places": [
+      "Afoncaster"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
+  "read_minutes": 3,
+  "original": {
+    "headline": "Afoncaster meets affordable homes target two years early",
+    "url": "https://example.invalid/demo/afoncaster-homes",
+    "first_archived": "2026-12-19T09:31:56Z",
+    "versions_seen": 1,
+    "analysed_version": 1,
+    "source": "user-supplied"
+  },
+  "bbw": {
+    "headline": "Afoncaster meets its affordable homes target two years early",
+    "sentences": [
+      {
+        "text": "Afoncaster Council says 1,500 new affordable homes have been finished, meeting its target two years ahead of schedule.",
+        "from": [
+          "c1"
+        ]
+      },
+      {
+        "text": "Its housing statement records 1,512 affordable homes completed between 2021 and 2026, against a target of 1,500 by 2028.",
+        "from": [
+          "c1",
+          "c2",
+          "eff8df90b2f"
+        ]
+      },
+      {
+        "text": "The town was \"building its way out\" of the housing crisis, said Megan Rhys, the council leader.",
+        "from": [
+          "c1"
+        ]
+      },
+      {
+        "text": "Housing charity Shelterwell said waiting lists remained long; the council's statement puts the list at 3,900 households.",
+        "from": [
+          "c3",
+          "eff8df90b2f"
+        ]
+      }
+    ],
+    "changes": [
+      {
+        "finding": "f3",
+        "original": "waiting lists remained long",
+        "bbw": "the council's statement puts the list at 3,900 households",
+        "why": "The size of the list was in the council's own document."
+      }
+    ],
+    "uncertain": []
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Afoncaster met its target of 1,500 affordable homes two years early",
+      "type": "attributed",
+      "attributed_to": "the council",
+      "sentences": [
+        "s1"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c2",
+      "text": "The homes were completed between 2021 and 2026",
+      "type": "attributed",
+      "attributed_to": "the council",
+      "sentences": [
+        "s3"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    },
+    {
+      "id": "c3",
+      "text": "Waiting lists remain long",
+      "type": "attributed",
+      "attributed_to": "Shelterwell",
+      "sentences": [
+        "s4"
+      ],
+      "grounded": true,
+      "ground_problem": null
+    }
+  ],
+  "coverage": {
+    "worthy": 1,
+    "with_evidence": 1
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "assessment": "evidence",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The council's statement shows 1,512 homes completed against a target of 1,500 by 2028.",
+      "suggested": null,
+      "label": "SUPPORTED",
+      "severity": "note",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "eff8df90b2f"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "No counter-evidence.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f2",
+      "assessment": "headline",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The headline states what the evidence shows, without spin.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "high",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "(not reviewed)",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "f3",
+      "assessment": "context",
+      "polarity": "problem",
+      "excerpt": "waiting lists remained long",
+      "finding": "The council's own statement gives the size of the list (3,900 households); the article does not.",
+      "suggested": null,
+      "label": null,
+      "severity": "minor",
+      "confidence": "high",
+      "basis": "evidence",
+      "uncertain": "",
+      "evidence": [
+        "eff8df90b2f"
+      ],
+      "skeptic": {
+        "verdict": "upheld",
+        "argument": "The figure was in the same document the council published.",
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    },
+    {
+      "id": "k1",
+      "assessment": "attribution",
+      "polarity": "credit",
+      "excerpt": null,
+      "finding": "The council's claim of success is put in its leader's words, not the reporter's.",
+      "suggested": null,
+      "label": null,
+      "severity": "note",
+      "confidence": "medium",
+      "basis": "text",
+      "uncertain": "",
+      "evidence": [],
+      "skeptic": {
+        "verdict": "added by Skeptic",
+        "argument": null,
+        "note": null,
+        "article_excerpt": null,
+        "counter_evidence": []
+      }
+    }
+  ],
+  "overruled": [],
+  "measurements": {
+    "sentences": 4,
+    "with_quotes": 1,
+    "attributed": 3,
+    "unattributed_with_numbers": 1,
+    "loaded_hits": 1,
+    "speculative": 0,
+    "claims_by_type": {
+      "attributed": 3
+    },
+    "checks_by_result": {
+      "SUPPORTED": 1
+    },
+    "problems": 1,
+    "credits": 3,
+    "overturned": 0
+  },
+  "evidence": [
+    {
+      "id": "eff8df90b2f",
+      "url": "https://example.invalid/demo/doc/stmt",
+      "title": "Afoncaster Council housing delivery statement 2026 (fictional demo document)",
+      "kind": "primary",
+      "fetched_at": "2026-12-19T09:31:56Z",
+      "sha256": "d2b9d3b80fbfede0",
+      "authority": "unclassified",
+      "doc_date": null,
+      "uses": [
+        {
+          "claim": "c1",
+          "label": "SUPPORTS",
+          "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028.",
+          "note": ""
+        },
+        {
+          "claim": "c2",
+          "label": "SUPPORTS",
+          "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028.",
+          "note": ""
+        },
+        {
+          "claim": "c3",
+          "label": "CONTEXT",
+          "snippet": "The housing waiting list stood at 3,900 households in March 2026.",
+          "note": "size of the list"
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "models": [
+      "demo-script (fictional)"
+    ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
+    "log": [
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "reader",
+        "msg": "v1: 4 sentences, 3 claims, 3 grounded in the original; housing / wales"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "researcher",
+        "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "auditor",
+        "msg": "3 findings kept, 0 rejected"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "skeptic",
+        "msg": "0 overturned, 4 stand"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "writer",
+        "msg": "4 sentences"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "verifier",
+        "msg": "4 sentences pass, 0 removed"
+      },
+      {
+        "t": "2026-12-19T09:31:56Z",
+        "agent": "desk",
+        "msg": "decision: published"
+      }
+    ],
+    "rejected": 0,
+    "rejected_reasons": []
+  }
+}

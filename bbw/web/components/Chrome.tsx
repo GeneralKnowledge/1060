@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { getRegistry } from "@/lib/articles";
 
-const NAV = [
-  ["Latest", "/"], ["All articles", "/articles/"], ["Sources & corrections", "/sources/"], ["About BBW", "/about/"]
-];
-
-export function Masthead({ compact = false, date }: { compact?: boolean; date: string }) {
+export function Masthead({ compact = false, date, current }: { compact?: boolean; date: string; current?: string }) {
+  const { categories } = getRegistry();
+  const main = categories.filter((c) => c.main_nav);
+  const more = categories.filter((c) => !c.main_nav);
+  const nav: [string, string, string][] = [["home", "Home", "/"], ...main.map((c) => [c.id, c.nav, `/${c.id}/`] as [string, string, string]),
+    ["regions", "Regions", "/regions/"], ["investigations", "Investigations", "/investigations/"]];
   return (
     <>
       <div className="topline">
@@ -18,8 +20,15 @@ export function Masthead({ compact = false, date }: { compact?: boolean; date: s
         </Link>
         <p className="brand-promise">The news. The evidence. The other side.</p>
       </header>
-      <nav className="nav" aria-label="Main navigation">
-        {NAV.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+      <nav className="nav nav-main" aria-label="Main navigation">
+        {nav.map(([id, label, href]) => <Link key={id} href={href} aria-current={current === id ? "page" : undefined}>{label}</Link>)}
+      </nav>
+      <nav className="nav-sub" aria-label="More">
+        {more.map((c) => <Link key={c.id} href={`/${c.id}/`} aria-current={current === c.id ? "page" : undefined}>{c.nav}</Link>)}
+        <Link href="/articles/">All stories</Link>
+        <Link href="/briefing/">The briefing</Link>
+        <Link href="/sources/">Sources & corrections</Link>
+        <Link href="/about/">About BBW</Link>
       </nav>
       <p className="parody-line">A parody watchdog with a serious method. Not affiliated with, endorsed by or connected to the BBC.</p>
     </>

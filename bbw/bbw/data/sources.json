@@ -1,0 +1,596 @@
+{
+ "source": "BBW source registry. Each source states what BBW may do with it. A source with enabled=false is never polled.",
+ "sources": [
+  {
+   "id": "bbc-uk",
+   "name": "BBC News: UK",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/uk/rss.xml",
+   "areas": [
+    "uk"
+   ],
+   "categories": [],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": true
+  },
+  {
+   "id": "bbc-england",
+   "name": "BBC News: England",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/england/rss.xml",
+   "areas": [
+    "england"
+   ],
+   "categories": [],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-scotland",
+   "name": "BBC News: Scotland",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml",
+   "areas": [
+    "scotland"
+   ],
+   "categories": [],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-wales",
+   "name": "BBC News: Wales",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/wales/rss.xml",
+   "areas": [
+    "wales"
+   ],
+   "categories": [],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-northern-ireland",
+   "name": "BBC News: Northern Ireland",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/northern_ireland/rss.xml",
+   "areas": [
+    "northern-ireland"
+   ],
+   "categories": [],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-politics",
+   "name": "BBC News: Politics",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/politics/rss.xml",
+   "areas": [],
+   "categories": [
+    "politics"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-business",
+   "name": "BBC News: Business",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+   "areas": [],
+   "categories": [
+    "economy"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-health",
+   "name": "BBC News: Health",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
+   "areas": [],
+   "categories": [
+    "health"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-education",
+   "name": "BBC News: Education & Family",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/education/rss.xml",
+   "areas": [],
+   "categories": [
+    "education"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-science-environment",
+   "name": "BBC News: Science & Environment",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+   "areas": [],
+   "categories": [
+    "science",
+    "environment"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-technology",
+   "name": "BBC News: Technology",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+   "areas": [],
+   "categories": [
+    "science"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-arts",
+   "name": "BBC News: Entertainment & Arts",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+   "areas": [],
+   "categories": [
+    "culture"
+   ],
+   "article_paths": [
+    "/news/articles/",
+    "/news/uk-",
+    "/news/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "bbc-sport",
+   "name": "BBC Sport",
+   "publisher": "BBC",
+   "role": "audited",
+   "kind": "rss",
+   "url": "https://feeds.bbci.co.uk/sport/rss.xml",
+   "areas": [],
+   "categories": [
+    "sport"
+   ],
+   "article_paths": [
+    "/sport/"
+   ],
+   "permissions": {
+    "discover": "rss",
+    "fetch_full_text": true,
+    "store_original": "private archive only",
+    "analyse": true,
+    "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+    "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+    "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+   },
+   "enabled": false
+  },
+  {
+   "id": "gdelt-uk-outlets",
+   "name": "Other UK outlets (via GDELT)",
+   "publisher": "GDELT Project",
+   "role": "comparison",
+   "kind": "gdelt",
+   "url": "https://api.gdeltproject.org/api/v2/doc/doc",
+   "query_suffix": "sourcecountry:UK sourcelang:english",
+   "areas": [
+    "uk"
+   ],
+   "categories": [],
+   "permissions": {
+    "discover": "api",
+    "fetch_full_text": false,
+    "store_original": "headline, link, date and outlet only",
+    "analyse": false,
+    "public_text": "headline and link",
+    "conditions": "metadata only; BBW never fetches these outlets' pages"
+   },
+   "enabled": true
+  },
+  {
+   "id": "ons",
+   "name": "Office for National Statistics",
+   "publisher": "Office for National Statistics",
+   "role": "evidence",
+   "kind": "web",
+   "host": "www.ons.gov.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "economy",
+    "health",
+    "housing",
+    "justice",
+    "society",
+    "environment"
+   ],
+   "authority": "official statistics",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "nomis",
+   "name": "Nomis labour market statistics",
+   "publisher": "Nomis labour market statistics",
+   "role": "evidence",
+   "kind": "web",
+   "host": "www.nomisweb.co.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "economy",
+    "society"
+   ],
+   "authority": "official statistics",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "gov-uk",
+   "name": "GOV.UK publications",
+   "publisher": "GOV.UK publications",
+   "role": "evidence",
+   "kind": "web",
+   "host": "www.gov.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "politics",
+    "economy",
+    "health",
+    "education",
+    "housing",
+    "justice",
+    "environment",
+    "science",
+    "transport",
+    "culture",
+    "sport",
+    "society"
+   ],
+   "authority": "government publication",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "legislation",
+   "name": "legislation.gov.uk",
+   "publisher": "legislation.gov.uk",
+   "role": "evidence",
+   "kind": "web",
+   "host": "www.legislation.gov.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "politics",
+    "justice"
+   ],
+   "authority": "legislation",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "hansard",
+   "name": "Hansard",
+   "publisher": "Hansard",
+   "role": "evidence",
+   "kind": "web",
+   "host": "hansard.parliament.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "politics"
+   ],
+   "authority": "parliamentary record",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "commons-library",
+   "name": "House of Commons Library",
+   "publisher": "House of Commons Library",
+   "role": "evidence",
+   "kind": "web",
+   "host": "commonslibrary.parliament.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "politics",
+    "economy",
+    "health",
+    "education",
+    "housing",
+    "justice",
+    "environment",
+    "science",
+    "transport",
+    "culture",
+    "sport",
+    "society"
+   ],
+   "authority": "parliamentary research briefing",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "electoral-commission",
+   "name": "Electoral Commission",
+   "publisher": "Electoral Commission",
+   "role": "evidence",
+   "kind": "web",
+   "host": "search.electoralcommission.org.uk",
+   "areas": [
+    "uk"
+   ],
+   "categories": [
+    "politics"
+   ],
+   "authority": "regulator records",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  },
+  {
+   "id": "wikipedia",
+   "name": "Wikipedia (background only)",
+   "publisher": "Wikipedia (background only)",
+   "role": "evidence",
+   "kind": "web",
+   "host": "en.wikipedia.org",
+   "areas": [
+    "uk"
+   ],
+   "categories": [],
+   "authority": "encyclopedia (background only)",
+   "permissions": {
+    "discover": "search",
+    "fetch_full_text": true,
+    "store_original": "evidence archive (hash-checked)",
+    "analyse": false,
+    "public_text": "title, link, snippets of at most 40 words",
+    "conditions": "evidence host allowlist; redirects re-checked at every hop"
+   },
+   "enabled": true
+  }
+ ]
+}

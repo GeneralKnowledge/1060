@@ -4,7 +4,7 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:11:24Z",
+      "t": "2026-12-19T09:31:55Z",
       "status": "published",
       "reason": "first analysis"
     }
@@ -12,12 +12,38 @@
   "demo": true,
   "section": "economy",
   "status": "published",
-  "published_at": "2026-12-19T09:11:24Z",
+  "audit_status": "published",
+  "uncertain_why": null,
+  "published_at": "2026-12-19T09:31:55Z",
+  "classification": {
+    "primary_category": "economy",
+    "secondary_categories": [
+      "environment"
+    ],
+    "subtopics": [
+      "economy/cost-of-living",
+      "environment/pollution"
+    ],
+    "areas": [
+      "wales"
+    ],
+    "nations": [
+      "wales"
+    ],
+    "places": [
+      "Fernbrook"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
   "read_minutes": 2,
   "original": {
     "headline": "Fernbrook Water bills to rise by 6% from April",
     "url": "https://example.invalid/demo/fernbrook-water-bills",
-    "first_archived": "2026-12-19T09:11:24Z",
+    "first_archived": "2026-12-19T09:31:55Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -99,8 +125,8 @@
     }
   ],
   "coverage": {
-    "worthy": 0,
-    "with_evidence": 0
+    "worthy": 2,
+    "with_evidence": 2
   },
   "findings": [
     {
@@ -223,7 +249,7 @@
       "url": "https://example.invalid/demo/doc/reg",
       "title": "Water Services Regulator final determination 2026 (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:11:24Z",
+      "fetched_at": "2026-12-19T09:31:55Z",
       "sha256": "9543886760bd4c85",
       "authority": "unclassified",
       "doc_date": null,
@@ -253,39 +279,105 @@
     "models": [
       "demo-script (fictional)"
     ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "rebuttal": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
     "log": [
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "reader",
-        "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original"
+        "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original; economy / wales"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "researcher",
         "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "auditor",
         "msg": "4 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "skeptic",
         "msg": "1 overturned, 4 stand"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "writer",
         "msg": "4 sentences"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "verifier",
         "msg": "3 sentences pass, 1 removed"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:55Z",
         "agent": "desk",
         "msg": "decision: published"
       }

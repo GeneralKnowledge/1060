@@ -8,7 +8,7 @@ analyse:  run the agent graph on queued stories; pauses on missing model answers
 """
 import datetime as dt, time, traceback
 
-from . import db, ingest, publisher
+from . import db, export, ingest, publisher, sources
 from .graph import build, run_story
 from .llm import Pending
 from .util import article_id, now
@@ -21,24 +21,36 @@ def _at(hours):
     return (dt.datetime.utcnow() + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def scout(conn, feed=ingest.UK_FEED, limit=10, fetch=True):
-    items = ingest.discover(feed, limit=50)
+def scout(conn, limit=10, fetch=True, only=None):
+    """Poll every enabled audited source in the registry (or the ones named in `only`)."""
     added = 0
-    for it in items:
-        if not ingest.is_uk_news_article(it["url"]):
+    for src in sources.audited(enabled_only=not only):
+        if only and src["id"] not in only:
             continue
-        sid = article_id(it["url"])
-        if conn.execute("SELECT 1 FROM stories WHERE id=?", (sid,)).fetchone():
+        try:
+            items = ingest.discover(src["url"], limit=50)
+        except Exception as ex:
+            db.event(conn, "-", "scout_failure", f"{src['id']}: {type(ex).__name__}: {ex}")
             continue
-        if added >= limit:
-            break
-        conn.execute("INSERT INTO stories(id,url,title,first_seen,state,next_check) VALUES(?,?,?,?,?,?)",
-                     (sid, it["url"], it["title"], now(), "discovered", _at(RECHECK_HOURS[0])))
-        db.event(conn, sid, "discovered", it["title"])
-        added += 1
-        if fetch:
-            archive(conn, sid, it)
+        for it in items:
+            if not sources.is_article(src, it["url"]):
+                continue
+            sid = article_id(it["url"])
+            if conn.execute("SELECT 1 FROM stories WHERE id=?", (sid,)).fetchone():
+                continue
+            if added >= limit:
+                break
+            prov = db.provisional(src, it["title"])
+            conn.execute("INSERT INTO stories(id,url,title,first_seen,state,next_check,source,primary_category,categories,areas,classified_by)"
+                         " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                         (sid, it["url"], it["title"], now(), "discovered", _at(RECHECK_HOURS[0]), src["id"],
+                          prov["primary_category"], prov["categories"], prov["areas"], prov["classified_by"]))
+            db.event(conn, sid, "discovered", f"{src['id']}: {it['title']}")
+            added += 1
+            if fetch:
+                archive(conn, sid, {**it, "source_id": src["id"], "areas": src.get("areas") or []})
     conn.commit()
+    export.write_queue(conn)
     return added
 
 
@@ -86,7 +98,7 @@ def analyse(conn, graph=None, limit=5):
             continue
         except Exception as ex:
             att = r["attempts"] + 1
-            state = "retry" if att < MAX_ATTEMPTS else "failed"
+            state = "retry" if att < MAX_ATTEMPTS and not getattr(ex, "permanent", False) else "failed"
             conn.execute("UPDATE stories SET state=?, attempts=?, note=? WHERE id=?",
                          (state, att, f"{type(ex).__name__}: {ex}", sid))
             db.event(conn, sid, "failure", traceback.format_exc()[-2000:])
@@ -94,11 +106,14 @@ def analyse(conn, graph=None, limit=5):
             continue
         prev = conn.execute("SELECT MAX(rev) FROM publications WHERE story=?", (sid,)).fetchone()[0]
         reason = "first analysis" if not prev else f"BBC article changed (now version {v})"
+        if st.get("classification"):
+            db.classify(conn, sid, st["classification"])
         rev = publisher.publish(conn, st, reason)
         conn.execute("UPDATE stories SET state=?, analysed_version=?, attempts=0, note=NULL WHERE id=?",
                      (st["status"], v, sid))
         summary.append((sid, f"{st['status']} r{rev}"))
     conn.commit()
+    export.write_queue(conn)
     return summary
 
 

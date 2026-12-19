@@ -7,6 +7,7 @@
   python -m bbw loop [SECONDS]         scout + monitor + analyse forever
   python -m bbw status                 stories, states and pending model prompts
   python -m bbw site                   re-render index pages
+  python -m bbw usage                  model calls, tokens and estimated cost per backend, agent and story
 """
 import sys
 
@@ -46,6 +47,19 @@ def main(argv):
         pend = sorted((RUNS / "mailbox" / "pending").glob("*.json")) if (RUNS / "mailbox" / "pending").exists() else []
         done = {p.name for p in (RUNS / "mailbox" / "answers").glob("*.json")} if (RUNS / "mailbox" / "answers").exists() else set()
         print("pending prompts:", [p.stem for p in pend if p.name not in done])
+    elif cmd == "usage":
+        import json
+        from collections import defaultdict
+        p = RUNS / "usage.jsonl"
+        rows = [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+        for key in ("backend", "role", "story"):
+            agg = defaultdict(lambda: [0, 0, 0, 0.0])
+            for r in rows:
+                a = agg[r.get(key)]
+                a[0] += 1; a[1] += r.get("input_tokens") or 0; a[2] += r.get("output_tokens") or 0; a[3] += r.get("cost_usd") or 0
+            print(f"by {key}:")
+            for k, (n, i, o, c) in sorted(agg.items(), key=lambda x: -x[1][3]):
+                print(f"  {k}: {n} calls, {i} in, {o} out, ${c:.4f}")
     elif cmd == "site":
         publisher.render_index(conn)
     else:

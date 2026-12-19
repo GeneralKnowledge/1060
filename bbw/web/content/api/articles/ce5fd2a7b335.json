@@ -4,20 +4,48 @@
   "revisions": [
     {
       "rev": 1,
-      "t": "2026-12-19T09:11:24Z",
+      "t": "2026-12-19T09:31:56Z",
       "status": "disagreement",
       "reason": "first analysis"
     }
   ],
   "demo": true,
-  "section": "politics",
+  "section": "transport",
   "status": "disagreement",
-  "published_at": "2026-12-19T09:11:24Z",
+  "audit_status": "published",
+  "uncertain_why": null,
+  "published_at": "2026-12-19T09:31:56Z",
+  "classification": {
+    "primary_category": "transport",
+    "secondary_categories": [
+      "politics",
+      "economy"
+    ],
+    "subtopics": [
+      "transport/rail",
+      "economy/jobs"
+    ],
+    "areas": [
+      "scotland"
+    ],
+    "nations": [
+      "scotland"
+    ],
+    "places": [
+      "Northvale",
+      "Easton"
+    ]
+  },
+  "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+  },
   "read_minutes": 3,
   "original": {
     "headline": "New Northvale rail line will create 10,000 jobs, minister says",
     "url": "https://example.invalid/demo/northvale-rail-jobs",
-    "first_archived": "2026-12-19T09:11:24Z",
+    "first_archived": "2026-12-19T09:31:55Z",
     "versions_seen": 1,
     "analysed_version": 1,
     "source": "user-supplied"
@@ -125,8 +153,8 @@
     }
   ],
   "coverage": {
-    "worthy": 0,
-    "with_evidence": 0
+    "worthy": 2,
+    "with_evidence": 2
   },
   "findings": [
     {
@@ -245,7 +273,7 @@
       "url": "https://example.invalid/demo/doc/case",
       "title": "Northvale-Easton line business case (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:11:24Z",
+      "fetched_at": "2026-12-19T09:31:55Z",
       "sha256": "d5c4572d4e80cd31",
       "authority": "unclassified",
       "doc_date": null,
@@ -269,7 +297,7 @@
       "url": "https://example.invalid/demo/doc/review",
       "title": "Independent review of regional rail schemes (fictional demo document)",
       "kind": "primary",
-      "fetched_at": "2026-12-19T09:11:24Z",
+      "fetched_at": "2026-12-19T09:31:55Z",
       "sha256": "eff5b7ad5c1e6856",
       "authority": "unclassified",
       "doc_date": null,
@@ -293,39 +321,99 @@
     "models": [
       "demo-script (fictional)"
     ],
+    "usage": {
+      "by_agent": {
+        "reader": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "claim_check": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_plan": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "researcher_read": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "relevance": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "auditor": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "skeptic": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "writer": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        },
+        "verifier": {
+          "calls": 1,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cost_usd": 0.0
+        }
+      },
+      "cost_usd": 0.0,
+      "fallbacks": []
+    },
     "log": [
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "reader",
-        "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original"
+        "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; transport / scotland"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "researcher",
         "msg": "2 searches, 2 documents, 4 snippets kept, 0 rejected (exists/relevance)"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "auditor",
         "msg": "4 findings kept, 0 rejected"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "skeptic",
         "msg": "0 overturned, 4 stand"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "writer",
         "msg": "5 sentences"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "verifier",
         "msg": "5 sentences pass, 0 removed"
       },
       {
-        "t": "2026-12-19T09:11:24Z",
+        "t": "2026-12-19T09:31:56Z",
         "agent": "desk",
         "msg": "decision: disagreement"
       }

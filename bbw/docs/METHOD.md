@@ -166,6 +166,41 @@ loaded-word hits, quoted voices and speculative sentences are indicators about
 the text, not evidence of bias, and the site says so; framing findings are
 labelled as interpretations.
 
+## Subjects and places
+
+BBW is one UK-wide newsroom. A story has one primary subject (from twelve:
+politics, economy, health, education, housing, justice, environment, science and
+technology, transport, culture, sport, society), up to three secondary subjects, and
+subtopics, all from `bbw/data/categories.json`. Geography is separate: UK-wide, one
+or more nations, regions, and places (towns, cities, councils). The Reader proposes
+the classification; the newsroom drops any subject or area not in the registry and
+any place not written in the article, and logs what it dropped. Before analysis a
+story carries its feed's subject and area, marked provisional on the site.
+
+A subject page organises coverage. An investigation is BBW's deeper examination of
+one or more stories; it asks a question and answers it only from analyses that
+already passed the gates, and is not published while any of its stories is
+unpublished.
+
+Public audit statuses: awaiting analysis, under review, published, insufficient
+evidence (published, but evidence was found for under half the check-worthy claims
+or a key claim is Not Enough Info), withheld, analysis failed.
+
+## Sources
+
+Every source is in `bbw/data/sources.json` with its role (audited, other reporting,
+evidence) and permissions: whether full text may be fetched, what is kept, what is
+shown, and the conditions. The Researcher is told which evidence sources usually
+hold evidence for the story's subject. Other outlets are headline and link only,
+via GDELT; BBW never fetches their pages.
+
+## Model backends
+
+Bonsai (local) and Claude (optional) are interchangeable backends behind the same
+prompts and gates; the choice is explicit, and a fallback only covers technical
+failures. Every model call records backend, answering model, tokens, estimated cost
+and latency in the audit trail and in `runs/usage.jsonl`.
+
 ## Fetching
 
 Every redirect is checked: evidence fetches may only redirect to allowlisted

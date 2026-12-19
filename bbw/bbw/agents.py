@@ -1,12 +1,12 @@
 """The newsroom's agents. Each is a function state -> partial state update.
 Model calls go through llm.get_backend(); everything checkable is checked here."""
-import json
+import json, os
 
-from . import gates, prompts, research
+from . import gates, prompts, research, taxonomy
 from .decompose import decompose
 from .ingest import load
-from .llm import get_backend
-from .util import norm, now
+from .llm import BackendError, get_backend
+from .util import RUNS, norm, now
 
 LEVELS = ["low", "medium", "high"]
 
@@ -31,10 +31,22 @@ def _article_block(state, numbered=True):
 
 
 def _ask(state, role, system, user):
+    spent = sum(c.get("cost_usd") or 0 for c in state.get("calls", []))
+    cap = float(os.environ.get("BBW_MAX_COST_USD_PER_STORY", "2.00"))
+    if spent >= cap:
+        raise BackendError(f"story cost cap reached: ${spent:.2f} of ${cap:.2f} before {role}", permanent=True)
     be = get_backend()
     out, meta = be.ask(role, system, user)
     calls = state.get("calls", []) + [{"role": role, **meta}]
+    _usage_log(state.get("story_id"), role, meta)
     return out, calls
+
+
+def _usage_log(story, role, meta):
+    """One line per model call: runs/usage.jsonl (per agent and story; summed by `bbw usage`)."""
+    RUNS.mkdir(parents=True, exist_ok=True)
+    with open(RUNS / "usage.jsonl", "a") as f:
+        f.write(json.dumps({"t": now(), "story": story, "role": role, **meta}) + "\n")
 
 
 # 1. Reader --------------------------------------------------------------------
@@ -42,7 +54,7 @@ def reader(state):
     meta, v, text = load(state["story_id"])
     doc = decompose(meta.get("headline", ""), text, meta.get("standfirst", ""))
     st = {**state, "doc": doc, "version": v["n"], "url": meta["url"]}
-    out, calls = _ask(st, "reader", prompts.READER, _article_block(st))
+    out, calls = _ask(st, "reader", prompts.READER.replace("{registry}", taxonomy.prompt_block()), _article_block(st))
     claims = []
     for c in out.get("claims", [])[:12]:
         if not c.get("id"):
@@ -64,13 +76,18 @@ def reader(state):
         for i, c in enumerate(todo, 1):
             if i in bad or i not in seen:
                 c["grounded"], c["ground_problem"] = False, f"claim check: {bad.get(i, 'not checked')}"
-    section = out.get("section") if out.get("section") in ("uk", "politics", "economy", "society") else "uk"
+    full = " ".join([doc["headline"]["text"], text])
+    cls, cls_problems = taxonomy.classify(out, full, meta.get("areas") or [])
     n_ok = sum(c["grounded"] for c in claims)
-    return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls, "section": section,
+    log = _log(state, "reader", f"v{v['n']}: {len(doc['sentences'])} sentences, {len(claims)} claims, "
+               f"{n_ok} grounded in the original; {cls['primary_category']} / {', '.join(cls['areas'])}")
+    for p in cls_problems:
+        log.append({"t": now(), "agent": "reader", "msg": "classification: " + p})
+    return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls,
+            "classification": cls, "section": cls["primary_category"], "source": meta.get("source_id"),
             "rejected": state.get("rejected", []) + [{"gate": c["ground_problem"].split(":")[0], "item": c}
                                                      for c in claims if not c["grounded"]],
-            "log": _log(state, "reader", f"v{v['n']}: {len(doc['sentences'])} sentences, {len(claims)} claims, "
-                        f"{n_ok} grounded in the original")}
+            "log": log}
 
 
 def grounded(state):
@@ -137,7 +154,11 @@ def judge_relevance(state, items, claims):
 
 def researcher(state):
     claims = [c for c in grounded(state) if c.get("check_worthy", 0) >= 1]
-    user = (f"HEADLINE: {state['doc']['headline']['text']}\nCLAIMS:\n{_claims_block(claims)}")
+    from . import sources
+    cat = (state.get("classification") or {}).get("primary_category", "")
+    pref = ", ".join(f"{s['name']} ({s['host']})" for s in sources.for_category(cat) if s.get("host"))
+    user = (f"HEADLINE: {state['doc']['headline']['text']}\nSUBJECT: {cat}; sources that usually hold evidence"
+            f" for it: {pref}\nCLAIMS:\n{_claims_block(claims)}")
     plan, calls = _ask(state, "researcher_plan", prompts.RESEARCHER_PLAN, user)
     logs = []
     docs = research.run_queries(plan.get("queries", []), logs.append)
@@ -339,17 +360,20 @@ def desk(state):
     worthy = [c["id"] for c in grounded(state) if c.get("check_worthy", 0) >= 2]
     covered = {e["claim"] for e in state["evidence"] if e.get("label") in ("SUPPORTS", "REFUTES")}
     coverage = {"worthy": len(worthy), "with_evidence": sum(c in covered for c in worthy)}
+    why = None
+    problems = [f for f in state["findings"] if f.get("polarity") == "problem"]
     if reasons:
         status = "withheld"
     elif "CONFLICTING" in labels:
         status = "disagreement"
-    elif any(f.get("label") == "NOT_ENOUGH_INFO" or f.get("confidence") == "low"
-             for f in state["findings"] if f.get("polarity") == "problem"):
-        status = "uncertain"
     elif coverage["worthy"] and coverage["with_evidence"] / coverage["worthy"] < 0.5:
-        status = "uncertain"
+        status, why = "uncertain", "evidence"
         reasons.append(f"evidence found for only {coverage['with_evidence']} of {coverage['worthy']} check-worthy claims")
+    elif any(f.get("label") == "NOT_ENOUGH_INFO" for f in problems):
+        status, why = "uncertain", "evidence"
+    elif any(f.get("confidence") == "low" for f in problems):
+        status, why = "uncertain", "confidence"
     else:
         status = "published"
-    return {"status": status, "withheld_reasons": reasons, "coverage": coverage,
+    return {"status": status, "withheld_reasons": reasons, "coverage": coverage, "uncertain_why": why,
             "log": _log(state, "desk", f"decision: {status}" + (f" ({'; '.join(reasons)})" if reasons else ""))}

@@ -1,0 +1,93 @@
+[
+  {
+    "id": "housing-scotland-wales",
+    "title": "Same subject, two nations: how two housing stories reported their figures",
+    "question": "Did a Scottish rents story and a Welsh homes-target story give readers the figures they needed?",
+    "primary_category": "housing",
+    "areas": [
+      "scotland",
+      "wales"
+    ],
+    "demo": true,
+    "published_at": "2026-12-19T09:31:56Z",
+    "stories": [
+      {
+        "id": "a60ae87cadb2",
+        "original_headline": "Glenmorran rents rocket by 12% as tenants priced out",
+        "bbw_headline": "Advertised rents in Glenmorran up 12% in a year; existing tenancies up 4%",
+        "status": "uncertain",
+        "audit_status": "published",
+        "areas": [
+          "scotland"
+        ],
+        "problems": 2,
+        "credits": 1,
+        "findings": [
+          {
+            "assessment": "evidence",
+            "polarity": "credit",
+            "finding": "The figures match the rental market report.",
+            "label": "SUPPORTED",
+            "skeptic": "upheld"
+          },
+          {
+            "assessment": "context",
+            "polarity": "problem",
+            "finding": "The 12% is for advertised rents, which new tenants pay. Rents for existing tenancies rose 4%, so most tenants did not see 12%.",
+            "label": null,
+            "skeptic": "upheld"
+          },
+          {
+            "assessment": "language",
+            "polarity": "problem",
+            "finding": "'Rocket' adds alarm the figure does not need.",
+            "label": null,
+            "skeptic": "weakened"
+          }
+        ]
+      },
+      {
+        "id": "6f6adfa5cdb5",
+        "original_headline": "Afoncaster meets affordable homes target two years early",
+        "bbw_headline": "Afoncaster meets its affordable homes target two years early",
+        "status": "published",
+        "audit_status": "published",
+        "areas": [
+          "wales"
+        ],
+        "problems": 1,
+        "credits": 3,
+        "findings": [
+          {
+            "assessment": "evidence",
+            "polarity": "credit",
+            "finding": "The council's statement shows 1,512 homes completed against a target of 1,500 by 2028.",
+            "label": "SUPPORTED",
+            "skeptic": "upheld"
+          },
+          {
+            "assessment": "headline",
+            "polarity": "credit",
+            "finding": "The headline states what the evidence shows, without spin.",
+            "label": null,
+            "skeptic": "upheld"
+          },
+          {
+            "assessment": "context",
+            "polarity": "problem",
+            "finding": "The council's own statement gives the size of the list (3,900 households); the article does not.",
+            "label": null,
+            "skeptic": "upheld"
+          },
+          {
+            "assessment": "attribution",
+            "polarity": "credit",
+            "finding": "The council's claim of success is put in its leader's words, not the reporter's.",
+            "label": null,
+            "skeptic": "added by Skeptic"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -19,6 +19,8 @@ class Story(TypedDict, total=False):
     version: int
     url: str
     section: str
+    classification: Any
+    source: Any
     doc: Any
     claims: list
     evidence: list
@@ -30,6 +32,8 @@ class Story(TypedDict, total=False):
     rewrite_checked: Any
     rewrite_rejected: list
     status: str
+    coverage: Any
+    uncertain_why: Any
     withheld_reasons: list
     writer_attempts: int
     calls: list

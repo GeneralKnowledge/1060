@@ -1,0 +1,267 @@
+{
+ "source": "BBW geography registry: UK-wide, the four nations, and regions. Places (cities, local authorities) are free text on each story and must appear in the article.",
+ "areas": [
+  {
+   "id": "uk",
+   "name": "UK-wide",
+   "kind": "uk",
+   "parent": null,
+   "keywords": [
+    "uk",
+    "united kingdom",
+    "britain",
+    "british"
+   ]
+  },
+  {
+   "id": "england",
+   "name": "England",
+   "kind": "nation",
+   "parent": "uk",
+   "keywords": [
+    "england",
+    "english"
+   ]
+  },
+  {
+   "id": "scotland",
+   "name": "Scotland",
+   "kind": "nation",
+   "parent": "uk",
+   "keywords": [
+    "scotland",
+    "scottish",
+    "holyrood"
+   ]
+  },
+  {
+   "id": "wales",
+   "name": "Wales",
+   "kind": "nation",
+   "parent": "uk",
+   "keywords": [
+    "wales",
+    "welsh",
+    "senedd"
+   ]
+  },
+  {
+   "id": "northern-ireland",
+   "name": "Northern Ireland",
+   "kind": "nation",
+   "parent": "uk",
+   "keywords": [
+    "northern ireland",
+    "stormont"
+   ]
+  },
+  {
+   "id": "england/north-east",
+   "name": "North East",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "north east"
+   ]
+  },
+  {
+   "id": "england/north-west",
+   "name": "North West",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "north west"
+   ]
+  },
+  {
+   "id": "england/yorkshire",
+   "name": "Yorkshire and the Humber",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "yorkshire and the humber"
+   ]
+  },
+  {
+   "id": "england/east-midlands",
+   "name": "East Midlands",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "east midlands"
+   ]
+  },
+  {
+   "id": "england/west-midlands",
+   "name": "West Midlands",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "west midlands"
+   ]
+  },
+  {
+   "id": "england/east",
+   "name": "East of England",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "east of england"
+   ]
+  },
+  {
+   "id": "england/london",
+   "name": "London",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "london"
+   ]
+  },
+  {
+   "id": "england/south-east",
+   "name": "South East",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "south east"
+   ]
+  },
+  {
+   "id": "england/south-west",
+   "name": "South West",
+   "kind": "region",
+   "parent": "england",
+   "keywords": [
+    "south west"
+   ]
+  },
+  {
+   "id": "scotland/central",
+   "name": "Central Scotland",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "central scotland"
+   ]
+  },
+  {
+   "id": "scotland/glasgow",
+   "name": "Glasgow",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "glasgow"
+   ]
+  },
+  {
+   "id": "scotland/highlands-islands",
+   "name": "Highlands and Islands",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "highlands and islands"
+   ]
+  },
+  {
+   "id": "scotland/lothian",
+   "name": "Lothian",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "lothian"
+   ]
+  },
+  {
+   "id": "scotland/mid-fife",
+   "name": "Mid Scotland and Fife",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "mid scotland and fife"
+   ]
+  },
+  {
+   "id": "scotland/north-east",
+   "name": "North East Scotland",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "north east scotland"
+   ]
+  },
+  {
+   "id": "scotland/south",
+   "name": "South Scotland",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "south scotland"
+   ]
+  },
+  {
+   "id": "scotland/west",
+   "name": "West Scotland",
+   "kind": "region",
+   "parent": "scotland",
+   "keywords": [
+    "west scotland"
+   ]
+  },
+  {
+   "id": "wales/north",
+   "name": "North Wales",
+   "kind": "region",
+   "parent": "wales",
+   "keywords": [
+    "north wales"
+   ]
+  },
+  {
+   "id": "wales/mid-west",
+   "name": "Mid and West Wales",
+   "kind": "region",
+   "parent": "wales",
+   "keywords": [
+    "mid and west wales"
+   ]
+  },
+  {
+   "id": "wales/south-west",
+   "name": "South Wales West",
+   "kind": "region",
+   "parent": "wales",
+   "keywords": [
+    "south wales west"
+   ]
+  },
+  {
+   "id": "wales/south-central",
+   "name": "South Wales Central",
+   "kind": "region",
+   "parent": "wales",
+   "keywords": [
+    "south wales central"
+   ]
+  },
+  {
+   "id": "wales/south-east",
+   "name": "South Wales East",
+   "kind": "region",
+   "parent": "wales",
+   "keywords": [
+    "south wales east"
+   ]
+  },
+  {
+   "id": "northern-ireland/belfast",
+   "name": "Belfast",
+   "kind": "region",
+   "parent": "northern-ireland",
+   "keywords": [
+    "belfast"
+   ]
+  }
+ ],
+ "notes": "England: the nine ITL1 statistical regions. Scotland: the Scottish Parliament's eight electoral regions. Wales: the five former Senedd electoral regions. Northern Ireland: Belfast; elsewhere use places."
+}

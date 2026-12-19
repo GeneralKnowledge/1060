@@ -14,8 +14,13 @@ Types: fact (stated by the reporter as fact), attributed (someone said it), alle
 (an accusation of wrongdoing, attributed), prediction, opinion, framing (the reporter's
 interpretation or characterisation).
 check_worthy: 2 = a checkable factual claim that matters to the story, 1 = checkable but minor, 0 = not checkable.
-Also pick the story's section: uk, politics, economy or society.
-Schema: {"section":"uk|politics|economy|society","claims":[{"id":"c1","sentences":["s3"],"text":"short neutral restatement",
+Also classify the story using only the registry below: one primary category (what the story
+is mainly about), up to three secondary categories, matching subtopics, the areas it is about
+(uk for UK-wide, a nation, or a region), and up to six places (towns, cities, councils) named
+in the article, spelled exactly as in the article.
+{registry}
+Schema: {"primary_category":"id","secondary_categories":["id"],"subtopics":["category/subtopic"],
+"areas":["area id"],"places":["as written"],"claims":[{"id":"c1","sentences":["s3"],"text":"short neutral restatement",
 "type":"fact|attributed|allegation|prediction|opinion|framing","attributed_to":"name or null",
 "check_worthy":0|1|2,"question":"what independent evidence would settle it, or null"}]}
 At most 12 claims; prefer the check-worthy ones."""

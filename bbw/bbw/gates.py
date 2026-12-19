@@ -72,7 +72,7 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text, supported=None):
         except Exception:
             pass
     allowed_numbers = numbers(src_text["orig"])
-    allowed_names = _names(src_text["orig"]) | set(re.findall(r"\b[A-Z][a-zA-Z'-]+", src_text["orig"]))
+    allowed_names = _names(src_text["orig"]) | set(re.findall(r"\b[A-Z][a-zA-Z'-]+", src_text["orig"])) | {"BBW"}
     orig_grams = _ngrams(_unquoted(original_text), COPY_NGRAM)
     kept, rejected = [], []
     for s in rw.get("sentences", []):

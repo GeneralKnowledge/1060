@@ -26,6 +26,35 @@ def sentence_ref(r):
     return f"s{int(m.group(1))}" if m else r
 
 
+def resolve_ref(doc, r):
+    """Map one cited reference to sentence ids. Ids (any form sentence_ref accepts) pass through;
+    a leading "[s3]" wins; otherwise a model that pasted the sentence TEXT instead of its id gets
+    the id(s) of the sentence(s) whose normalised text matches: exact, the cited text inside one
+    sentence (5+ words), or whole sentences inside the cited text. Returns a list (empty if nothing
+    matches, so G10 then reports the claim as citing no sentence)."""
+    ids = {"h", "sf"} | {x["id"] for x in doc["sentences"]}
+    ref = sentence_ref(r)
+    if ref in ids:
+        return [ref]
+    t = str(r)
+    m = re.match(r"\s*\[(\w+)\]", t)
+    if m and sentence_ref(m.group(1)) in ids:
+        return [sentence_ref(m.group(1))]
+    t = re.sub(r"^\s*\[\w+\]\s*", "", norm(t)).strip(" \"'").lower()
+    if len(t.split()) < 3:
+        return []
+    parts = [("h", doc["headline"]["text"])] + ([("sf", doc["standfirst"]["text"])] if doc.get("standfirst") else []) + \
+        [(x["id"], x["text"]) for x in doc["sentences"]]
+    parts = [(i, norm(x).lower().strip(" \"'")) for i, x in parts]
+    exact = [i for i, x in parts if x == t or x.rstrip(".!?") == t.rstrip(".!?")]
+    if exact:
+        return exact[:1]
+    inside = [i for i, x in parts if len(t.split()) >= 5 and t.rstrip(".!?") in x]
+    if inside:
+        return inside[:1]
+    return [i for i, x in parts if len(x.split()) >= 3 and x.rstrip(".!?") in t]
+
+
 def as_int(v):
     m = re.search(r"\d+", str(v)) if v is not None else None
     return int(m.group()) if m else None

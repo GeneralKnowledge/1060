@@ -23,7 +23,8 @@ Schema: {"primary_category":"id","secondary_categories":["id"],"subtopics":["cat
 "areas":["area id"],"places":["as written"],"claims":[{"id":"c1","sentences":["s3"],"text":"short neutral restatement",
 "type":"fact|attributed|allegation|prediction|opinion|framing","attributed_to":"name or null",
 "check_worthy":0|1|2,"question":"what independent evidence would settle it, or null"}]}
-At most 12 claims; prefer the check-worthy ones."""
+At most 12 claims; prefer the check-worthy ones. "sentences" lists the bracketed ids (h, sf, s1, s2, ...),
+never the sentence text."""
 
 RESEARCHER_PLAN = COMMON + """
 You are the Researcher. Plan searches that could SUPPORT or REFUTE the check-worthy claims,

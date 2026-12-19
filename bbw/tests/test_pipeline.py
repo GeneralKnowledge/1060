@@ -215,3 +215,24 @@ def test_report_lists_why_claims_failed(env, monkeypatch, capsys):
     txt = capsys.readouterr().out
     assert "rejected x1: claim not grounded: G10 claim wording not in its sentences" in txt
     assert "claim x2 cites ['s2']" in txt and "status:" in txt
+
+
+def test_reader_citing_sentence_text_is_matched_to_ids(env, monkeypatch):
+    # Bonsai pasted the verbatim sentence instead of "s3"; it must be matched, and invented text must not be
+    from bbw import gates
+    from bbw.decompose import decompose
+    doc = decompose("A headline here", "The council will cut collections. It says this saves £1.2m a year. Residents object.")
+    s2 = doc["sentences"][1]
+    assert gates.resolve_ref(doc, s2["text"]) == [s2["id"]]
+    assert gates.resolve_ref(doc, f"[{s2['id']}] {s2['text']}") == [s2["id"]]
+    assert gates.resolve_ref(doc, "\u201cIt says this saves \u00a31.2m a year\u201d") == [s2["id"]]
+    assert gates.resolve_ref(doc, "The council will cut collections. It says this saves £1.2m a year.") == \
+        [doc["sentences"][0]["id"], s2["id"]]
+    assert gates.resolve_ref(doc, "The mayor resigned over the plan.") == []
+    assert gates.resolve_ref(doc, "S2") == ["s2"]
+
+    def tweak2(a, E):
+        for c in a["reader"]["claims"]:
+            c["sentences"] = [f"[{r}] placeholder" for r in c["sentences"]]
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak2)
+    assert sum(c["grounded"] for c in st["claims"]) >= 3

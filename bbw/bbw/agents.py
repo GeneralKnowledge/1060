@@ -55,11 +55,14 @@ def reader(state):
     doc = decompose(meta.get("headline", ""), text, meta.get("standfirst", ""))
     st = {**state, "doc": doc, "version": v["n"], "url": meta["url"]}
     out, calls = _ask(st, "reader", prompts.READER.replace("{registry}", taxonomy.prompt_block()), _article_block(st))
-    claims = []
+    claims, mapped = [], 0
     for c in out.get("claims", [])[:12]:
         if not isinstance(c, dict) or not c.get("id"):
             continue
-        c = {**c, "sentences": [gates.sentence_ref(r) for r in (c.get("sentences") or [])]}
+        raw = c.get("sentences") or c.get("cites") or []
+        refs = [i for r in (raw if isinstance(raw, list) else [raw]) for i in gates.resolve_ref(doc, r)]
+        mapped += sum(gates.sentence_ref(r) not in refs for r in (raw if isinstance(raw, list) else [raw]))
+        c = {**c, "sentences": list(dict.fromkeys(refs))}
         ok, why = gates.claim_grounded(doc, c, text)
         claims.append({**c, "grounded": ok, "ground_problem": why})
     # independent model check, on the mechanically grounded claims only
@@ -85,7 +88,8 @@ def reader(state):
     cls, cls_problems = taxonomy.classify(out, full, meta.get("areas") or [])
     n_ok = sum(c["grounded"] for c in claims)
     log = _log(state, "reader", f"v{v['n']}: {len(doc['sentences'])} sentences, {len(claims)} claims, "
-               f"{n_ok} grounded in the original; {cls['primary_category']} / {', '.join(cls['areas'])}")
+               f"{n_ok} grounded in the original" + (f" ({mapped} cited sentences given as text, matched to ids)" if mapped else "") +
+               f"; {cls['primary_category']} / {', '.join(cls['areas'])}")
     for p in cls_problems:
         log.append({"t": now(), "agent": "reader", "msg": "classification: " + p})
     return {"doc": doc, "version": v["n"], "url": meta["url"], "claims": claims, "calls": calls,

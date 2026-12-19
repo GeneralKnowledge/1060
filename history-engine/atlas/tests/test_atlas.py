@@ -131,7 +131,9 @@ def test_killing_a_person_releases_only_their_own_acts():
         assert BY_ID[a[6:]].start.year >= 1798
         assert res.trace(a)[-1] == "iv:k"
     # Dead after the coup: nothing is released, his later commands are roles someone else fills.
-    assert not run(anchors, world, [Intervention("k", 1800, "kill_person", qid)]).released
+    late = run(anchors, world, [Intervention("k", 1800, "kill_person", qid)])
+    assert not late.released
+    assert {"atlas:waterloo", "atlas:napoleonic_wars"} <= set(late.vacated)   # engine reports the open role
     assert any(r["person"] == "c:napoleon" and not r["needed"] for r in BY_ID["waterloo"].roles)
 
 

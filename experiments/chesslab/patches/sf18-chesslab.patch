@@ -1,0 +1,110 @@
+diff --git a/src/engine.cpp b/src/engine.cpp
+index dfd2099..047b3e2 100644
+--- a/src/engine.cpp
++++ b/src/engine.cpp
+@@ -19,6 +19,8 @@
+ #include "engine.h"
+ 
+ #include <algorithm>
++#include <fstream>
++#include <sstream>
+ #include <cassert>
+ #include <deque>
+ #include <iosfwd>
+@@ -336,6 +338,30 @@ void Engine::trace_eval() const {
+     sync_cout << "\n" << Eval::trace(p, *networks) << sync_endl;
+ }
+ 
++// chesslab: raw NNUE outputs (psqt, positional) of both nets for each FEN in a file,
++// side-to-move view, internal units. One line per FEN: "bigPsqt bigPos smallPsqt smallPos".
++void Engine::chesslab_raw_evals(const std::string& file) const {
++    verify_networks();
++    std::ifstream in(file);
++    std::string   fen;
++    auto          accumulators = std::make_unique<Eval::NNUE::AccumulatorStack>();
++    auto          caches       = std::make_unique<Eval::NNUE::AccumulatorCaches>(*networks);
++    std::ostringstream out;
++    while (std::getline(in, fen))
++    {
++        if (fen.empty()) continue;
++        StateInfo st;
++        Position  p;
++        p.set(fen, false, &st);
++        accumulators->reset();
++        auto [bp, bq] = networks->big.evaluate(p, *accumulators, caches->big);
++        accumulators->reset();
++        auto [sp, sq] = networks->small.evaluate(p, *accumulators, caches->small);
++        out << bp << ' ' << bq << ' ' << sp << ' ' << sq << '\n';
++    }
++    sync_cout << out.str() << "rawevals done" << sync_endl;
++}
++
+ const OptionsMap& Engine::get_options() const { return options; }
+ OptionsMap&       Engine::get_options() { return options; }
+ 
+diff --git a/src/engine.h b/src/engine.h
+index 10c92d7..0cf9661 100644
+--- a/src/engine.h
++++ b/src/engine.h
+@@ -94,6 +94,7 @@ class Engine {
+     // utility functions
+ 
+     void trace_eval() const;
++    void chesslab_raw_evals(const std::string& file) const;
+ 
+     const OptionsMap& get_options() const;
+     OptionsMap&       get_options();
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index 745bd3e..2fa2ab3 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -46,7 +46,22 @@ int Eval::simple_eval(const Position& pos) {
+          - pos.non_pawn_material(~c);
+ }
+ 
+-bool Eval::use_smallnet(const Position& pos) { return std::abs(simple_eval(pos)) > 962; }
++// chesslab: CHESSLAB_NET=big|small forces one network (default: Stockfish's own choice)
++static int chesslab_net_mode() {
++    static const int mode = [] {
++        const char* e = std::getenv("CHESSLAB_NET");
++        if (!e) return 0;
++        std::string m(e);
++        return m == "big" ? 1 : m == "small" ? 2 : 0;
++    }();
++    return mode;
++}
++
++bool Eval::use_smallnet(const Position& pos) {
++    int mode = chesslab_net_mode();
++    if (mode) return mode == 2;
++    return std::abs(simple_eval(pos)) > 962;
++}
+ 
+ // Evaluate is the evaluator for the outer world. It returns a static evaluation
+ // of the position from the point of view of the side to move.
+@@ -65,7 +80,7 @@ Value Eval::evaluate(const Eval::NNUE::Networks&    networks,
+     Value nnue = (125 * psqt + 131 * positional) / 128;
+ 
+     // Re-evaluate the position when higher eval accuracy is worth the time spent
+-    if (smallNet && (std::abs(nnue) < 277))
++    if (smallNet && chesslab_net_mode() == 0 && (std::abs(nnue) < 277))
+     {
+         std::tie(psqt, positional) = networks.big.evaluate(pos, accumulators, caches.big);
+         nnue                       = (125 * psqt + 131 * positional) / 128;
+diff --git a/src/uci.cpp b/src/uci.cpp
+index 9270076..ae8f371 100644
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -148,6 +148,12 @@ void UCIEngine::loop() {
+             sync_cout << engine.visualize() << sync_endl;
+         else if (token == "eval")
+             engine.trace_eval();
++        else if (token == "rawevals")
++        {
++            std::string file;
++            is >> file;
++            engine.chesslab_raw_evals(file);
++        }
+         else if (token == "compiler")
+             sync_cout << compiler_info() << sync_endl;
+         else if (token == "export_net")

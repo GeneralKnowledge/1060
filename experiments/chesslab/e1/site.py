@@ -1,0 +1,275 @@
+"""Generate the E1 results website (one static page, no external assets).
+
+python3 e1/site.py --work DIR --out SITE_DIR
+Reads DIR/results.jsonl (latest row per net+variant wins) and re-reads each match's
+fastchess.log so the page always shows what the logs say.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import math
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import match as matchmod  # noqa: E402
+
+DESC = {
+    "K0": "Original Stockfish 18 net (reference)",
+    "K1": "INT16: what Stockfish already stores; null test",
+    "K2": "INT8 feature transformer, scale per neuron per 64 inputs",
+    "K3": "INT4 feature transformer",
+    "K4": "INT2 (4 levels) feature transformer",
+    "Kt": "Ternary {-s, 0, +s} feature transformer",
+    "Kb": "Binary {-s, +s} feature transformer",
+    "M1": "Ternary FT + INT8 PSQT (1 MB budget candidate)",
+}
+NETS = {"small": "Small net (nn-37f18f62d772, 3.5 MB file)",
+        "big": "Big net (nn-c288c895ea92, 109 MB file)"}
+COLOR = {"small": ("#f47230", "#e76624"), "big": ("#257de0", "#338ced")}
+FLOOR = -800   # Elo shown for "lost every game" (infinite in the Elo model)
+
+
+def load(work: str) -> list[dict]:
+    rows = {}
+    path = os.path.join(work, "results.jsonl")
+    if not os.path.exists(path):
+        return []
+    for line in open(path):
+        r = json.loads(line)
+        mlog = os.path.join(work, r["net"], r["variant"], "match", "fastchess.log")
+        if os.path.exists(mlog):
+            m = matchmod.parse(open(mlog).read())
+            if "elo" in m:
+                m["elo_b_vs_a"] = -m["elo"]
+            r["match"] = {**(r.get("match") or {}), **m}
+        rows[(r["net"], r["variant"])] = r
+    return list(rows.values())
+
+
+def fmt_bytes(b: float) -> str:
+    return f"{b / 1e6:.2f} MB" if b >= 1e6 else f"{b / 1e3:.0f} KB"
+
+
+def elo_cell(m: dict | None) -> tuple[str, float | None, float | None]:
+    if not m or "elo_b_vs_a" not in m:
+        return ("reference" if m is None else "pending"), None, None
+    e, err = m["elo_b_vs_a"], m.get("elo_err")
+    if math.isinf(e) or e <= FLOOR:
+        return f"lost {m.get('losses', 0)}/{m.get('games', 0)}", FLOOR, None
+    if err is None or math.isnan(err):
+        err = 0.0
+    return f"{e:+.0f} &plusmn; {err:.0f}", e, err
+
+
+def chart(rows: list[dict]) -> str:
+    """Packed size (log x) vs Elo against own original, error bars, 1 MB line."""
+    W, H, L, R, T, B = 420, 340, 50, 12, 14, 42
+    xs = [r["packed_xz_bytes"] for r in rows] + [1e6]
+    lo, hi = math.log10(min(xs) * 0.7), math.log10(max(xs) * 1.4)
+    ys_lo, ys_hi = FLOOR - 50, 50
+
+    def X(b):
+        return L + (math.log10(b) - lo) / (hi - lo) * (W - L - R)
+
+    def Y(e):
+        return T + (ys_hi - e) / (ys_hi - ys_lo) * (H - T - B)
+
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Packed size versus Elo change" class="chart">']
+    for e in range(0, FLOOR - 1, -200):
+        out.append(f'<line class="grid" x1="{L}" x2="{W - R}" y1="{Y(e):.1f}" y2="{Y(e):.1f}"/>'
+                   f'<text class="tick" x="{L - 6}" y="{Y(e) + 4:.1f}" text-anchor="end">{e:+d}</text>')
+    for d in range(math.ceil(lo), math.floor(hi) + 1):
+        for m in (1, 3):
+            v = m * 10 ** d
+            if lo <= math.log10(v) <= hi:
+                out.append(f'<line class="grid" x1="{X(v):.1f}" x2="{X(v):.1f}" y1="{T}" y2="{H - B}"/>'
+                           f'<text class="tick" x="{X(v):.1f}" y="{H - B + 16}" text-anchor="middle">{fmt_bytes(v)}</text>')
+    out.append(f'<line class="mb" x1="{X(1e6):.1f}" x2="{X(1e6):.1f}" y1="{T}" y2="{H - B}"/>'
+               f'<text class="mbl" x="{X(1e6) + 4:.1f}" y="{T + 12}">1 MB</text>')
+    out.append(f'<line class="zero" x1="{L}" x2="{W - R}" y1="{Y(0):.1f}" y2="{Y(0):.1f}"/>')
+    out.append(f'<text class="axis" x="{(L + W - R) / 2}" y="{H - 6}" text-anchor="middle">'
+               'size on disk, packed + xz (log scale)</text>')
+    out.append(f'<text class="axis" transform="translate(14 {(T + H - B) / 2}) rotate(-90)" '
+               'text-anchor="middle">Elo vs its own original</text>')
+    placed: list[tuple[float, float]] = []
+    for r in sorted(rows, key=lambda r: (r["net"], -r["packed_xz_bytes"])):
+        txt, e, err = elo_cell(r.get("match"))
+        if r["variant"] == "K0":
+            e, err = 0.0, 0.0
+        if e is None:
+            continue
+        x, y = X(r["packed_xz_bytes"]), Y(e)
+        tip = html.escape(f'{r["net"]} {r["variant"]}: {fmt_bytes(r["packed_xz_bytes"])}, '
+                          f'Elo {txt.replace("&plusmn;", "±")}')
+        if err:
+            out.append(f'<line class="err s-{r["net"]}" x1="{x:.1f}" x2="{x:.1f}" '
+                       f'y1="{Y(max(e - err, ys_lo)):.1f}" y2="{Y(min(e + err, ys_hi)):.1f}"/>')
+        hollow = " hollow" if e == FLOOR else ""
+        lx, ly = x + 8, y - 7
+        while any(abs(lx - px) < 26 and abs(ly - py) < 13 for px, py in placed):
+            ly -= 14
+        placed.append((lx, ly))
+        out.append(f'<g class="pt" tabindex="0" data-tip="{tip}"><circle class="hit" cx="{x:.1f}" cy="{y:.1f}" r="14"/>'
+                   f'<circle class="dot s-{r["net"]}{hollow}" cx="{x:.1f}" cy="{y:.1f}" r="5"/>'
+                   f'<text class="lbl" x="{lx:.1f}" y="{ly:.1f}">{r["variant"]}</text></g>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def table(rows: list[dict], net: str) -> str:
+    rs = sorted([r for r in rows if r["net"] == net], key=lambda r: -r["packed_xz_bytes"])
+    if not rs:
+        return ""
+    h = [f'<h3>{html.escape(NETS[net])}</h3><div class="scroll"><table><thead><tr>'
+         '<th>Variant</th><th>What</th><th>Size (packed + xz)</th><th>Packed</th><th>Stockfish file</th><th>Elo vs original</th>'
+         '<th>W / D / L</th><th>Eval MAE (open / mid / end)</th><th>Eval corr.</th><th>Speed</th>'
+         '</tr></thead><tbody>']
+    for r in rs:
+        m = r.get("match") or {}
+        txt, _, _ = elo_cell(m if r["variant"] != "K0" else None)
+        ee = r["evalerr"]
+        mae = " / ".join(f'{ee[p]["mae"]:.0f}' for p in ("opening", "middlegame", "endgame") if p in ee)
+        wdl = f'{m.get("wins", "")} / {m.get("draws", "")} / {m.get("losses", "")}' if m.get("games") else ""
+        # wins/losses in fastchess are from the reference's (K0's) side; flip for the candidate
+        if m.get("games"):
+            wdl = f'{m["losses"]} / {m["draws"]} / {m["wins"]}'
+        nps = r["bench"].get("nps")
+        h.append(f'<tr><td><b>{r["variant"]}</b></td><td>{html.escape(DESC.get(r["variant"], ""))}</td>'
+                 f'<td><b>{fmt_bytes(r["packed_xz_bytes"])}</b></td><td>{fmt_bytes(r["packed_bytes"])}</td>'
+                 f'<td>{fmt_bytes(r["sf_file_bytes"])}</td>'
+                 f'<td>{txt}</td><td>{wdl}</td><td>{mae}</td>'
+                 f'<td>{ee["all"]["pearson"]:.3f}</td><td>{nps / 1e6:.2f} M nps</td></tr>')
+    h.append("</tbody></table></div>")
+    return "".join(h)
+
+
+CSS = """
+:root{--bg:#fbfaf7;--surface:#ffffff;--ink:#191919;--ink2:#666;--line:#e4e2dc;--grid:#efefef;
+--s-small:%s;--s-big:%s;--accent:#1b64be}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;
+--line:#333;--grid:#2a2a2a;--s-small:%s;--s-big:%s;--accent:#84b9f3}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.6rem;line-height:1.2;margin:.2em 0}h2{font-size:1.2rem;margin-top:2em}
+h3{font-size:1rem;margin:1.5em 0 .5em}.sub{color:var(--ink2);margin-top:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tile .v{font-size:1.5rem;font-weight:650}.tile .k{color:var(--ink2);font-size:.85rem}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%%;font-size:.86rem;background:var(--surface)}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td:nth-child(2){white-space:normal;min-width:180px}th{color:var(--ink2);font-weight:600}
+.chart{width:100%%;height:auto;display:block}.grid{stroke:var(--grid);stroke-width:1}
+.zero{stroke:var(--ink2);stroke-width:1}.mb{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 4}
+.mbl{fill:var(--accent);font-size:13px}.tick,.axis{fill:var(--ink2);font-size:12px}
+.lbl{fill:var(--ink);font-size:13px;font-weight:600}.dot{stroke:var(--surface);stroke-width:2}
+.s-small{fill:var(--s-small);stroke:var(--s-small)}.s-big{fill:var(--s-big);stroke:var(--s-big)}
+circle.dot{stroke:var(--surface)}.hollow{fill:var(--surface)!important;stroke-width:2}
+circle.dot.hollow.s-small{stroke:var(--s-small)}circle.dot.hollow.s-big{stroke:var(--s-big)}
+.err{stroke-width:2;fill:none}.hit{fill:transparent}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;white-space:nowrap;font-size:.85rem;color:var(--ink2);margin:4px 0 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%%;margin-right:6px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:.8rem;
+padding:6px 8px;border-radius:6px;display:none;max-width:260px}
+ul{padding-left:1.2em}li{margin:.3em 0}code{font-size:.85em}.muted{color:var(--ink2);font-size:.85rem}
+"""
+
+JS = """
+const tip=document.getElementById('tip');
+document.querySelectorAll('.pt').forEach(g=>{
+ const show=e=>{tip.textContent=g.dataset.tip;tip.style.display='block';
+  const r=g.getBoundingClientRect();tip.style.left=Math.min(r.left+10,innerWidth-270)+'px';
+  tip.style.top=(r.top-36)+'px'};
+ g.addEventListener('mouseenter',show);g.addEventListener('focus',show);g.addEventListener('click',show);
+ g.addEventListener('mouseleave',()=>tip.style.display='none');g.addEventListener('blur',()=>tip.style.display='none');
+});
+"""
+
+
+def page(rows: list[dict], meta: dict) -> str:
+    best = None
+    for r in rows:
+        if r["packed_xz_bytes"] <= 1e6 and r["variant"] != "K0":
+            _, e, err = elo_cell(r.get("match"))
+            if e is not None and (best is None or e > best[1]):
+                best = (r, e, err)
+    k0s = next((r for r in rows if r["net"] == "small" and r["variant"] == "K0"), None)
+    k0b = next((r for r in rows if r["net"] == "big" and r["variant"] == "K0"), None)
+    tiles = []
+    if k0b:
+        tiles.append(("Big net (original, packed + xz)", fmt_bytes(k0b["packed_xz_bytes"])))
+    if k0s:
+        tiles.append(("Small net (original, packed + xz)", fmt_bytes(k0s["packed_xz_bytes"])))
+    if best:
+        r, e, err = best
+        tiles.append((f"Best under 1 MB ({r['net']} {r['variant']}, {fmt_bytes(r['packed_xz_bytes'])})",
+                      "lost all games" if e == FLOOR else f"{e:+.0f} ± {err or 0:.0f} Elo"))
+    tiles.append(("Games played", str(sum((r.get("match") or {}).get("games", 0) for r in rows))))
+    tile_html = "".join(f'<div class="tile"><div class="v">{html.escape(v)}</div>'
+                        f'<div class="k">{html.escape(k)}</div></div>' for k, v in tiles)
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess Evolution Lab E1</title><style>{CSS % (COLOR['small'][0], COLOR['big'][0], COLOR['small'][1], COLOR['big'][1])}</style></head>
+<body><main>
+<p class="muted">Chess Evolution Lab · E1 · updated {html.escape(meta['updated'])}</p>
+<h1>How much chess knowledge fits in one megabyte?</h1>
+<p class="sub">Stockfish 18's search stays fixed. Only its NNUE evaluation weights are compressed,
+and each compressed net plays the original under identical conditions.</p>
+<div class="tiles">{tile_html}</div>
+
+<h2>Size against playing strength</h2>
+<div class="card"><div class="legend"><span><i style="background:var(--s-big)"></i>Big net</span>
+<span><i style="background:var(--s-small)"></i>Small net</span>
+<span>hollow = lost every game</span></div>{chart(rows)}
+<p class="muted">Elo is measured against the same net uncompressed (0 = no loss), with 95% error bars.
+The dashed line is the 1 MB target.</p></div>
+
+<h2>All variants</h2>
+{table(rows, 'big')}{table(rows, 'small')}
+<p class="muted">Size = our container (bit-packed codes, fp16 scales) compressed with xz, measured in bytes, not estimated;
+decompressing it gives back the exact net. Stockfish file = the .nnue Stockfish loads (its own LEB128 compression).
+Eval MAE is in Stockfish internal units on 3,000 positions per phase (about 200 units ≈ one pawn).
+Speed is Stockfish's bench at depth 13, one thread.</p>
+
+<h2>How it was measured</h2>
+<ul>
+<li>Engine: Stockfish 18 (tag sf_18, bench 2050811 reproduced), with a small patch that can force
+the big or the small net and dump raw net outputs. Nets were recovered from the official Stockfish 18
+build and checked against their SHA-256 names.</li>
+<li>Matches: fastchess, {meta['pairs']} colour-reversed game pairs per variant, {meta['nodes']:,} nodes per move,
+one thread, UHO_Lichess_4852_v1 openings in a fixed random order. Fixed nodes measure knowledge,
+not speed, so results don't depend on the machine.</li>
+<li>Small-net matches force the small net everywhere (normally Stockfish uses it only in lopsided positions);
+big-net matches force the big net.</li>
+<li>Fake quantisation: weights are quantised, then put back on Stockfish's integer grid, so the stock runtime
+plays with exactly the information the packed file holds. Speed and memory therefore don't change yet;
+a runtime that decodes packed weights is a later step.</li>
+</ul>
+<p class="muted">Stockfish and its networks are GPL-3.0. This page shows measurements only; the compressed nets are not redistributed.</p>
+<div id="tip" role="tooltip"></div>
+</main><script>{JS}</script></body></html>"""
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--work", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--pairs", type=int, default=100)
+    ap.add_argument("--nodes", type=int, default=20000)
+    a = ap.parse_args()
+    rows = load(a.work)
+    os.makedirs(a.out, exist_ok=True)
+    meta = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "pairs": a.pairs, "nodes": a.nodes}
+    open(os.path.join(a.out, "index.html"), "w").write(page(rows, meta))
+    json.dump(rows, open(os.path.join(a.out, "results.json"), "w"), default=str, indent=0)
+    print(f"wrote {a.out}/index.html with {len(rows)} variants")
+
+
+if __name__ == "__main__":
+    main()

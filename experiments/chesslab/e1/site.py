@@ -228,6 +228,15 @@ def page(rows: list[dict], meta: dict) -> str:
 and each compressed net plays the original under identical conditions.</p>
 <div class="tiles">{tile_html}</div>
 
+<h2>What we know so far</h2>
+<div class="card"><ul>
+<li><b>8 bits is free.</b> INT8 feature transformers play level with the originals (big net +2 ± 28 Elo, small net −2 ± 35).</li>
+<li><b>Below 8 bits, plain rounding breaks down.</b> At INT4 the big net loses 89 Elo and the small net 342; ternary, 2-bit and binary nets lose nearly every game.</li>
+<li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) keeps full strength at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
+<li><b>Around 1 MB, the small net loses about 150 Elo today.</b> That holds both with rounding alone (U2, 1.02 MB) and with a first distillation run (Q2, 945 KB). Training helps ternary a lot (−759 → −342) but needs more and better positions.</li>
+<li><b>The lossless floor is about 2.4 MB</b> (about 6.8 bits per weight), so 1 MB cannot be reached without some loss.</li>
+</ul></div>
+
 <h2>Size against playing strength</h2>
 <div class="card"><div class="legend"><span><i style="background:var(--s-big)"></i>Big net</span>
 <span><i style="background:var(--s-small)"></i>Small net</span>

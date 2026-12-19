@@ -20,6 +20,16 @@ log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$OUT/run.log"; }
 gpu_c() { nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits | head -1; }
 cpu_c() { sensors 2>/dev/null | awk '/Package id 0|Tctl/{gsub(/[^0-9.]/,"",$4); if ($4 == "") next; print int($4); exit}'; }
 
+# ---- provenance: exact code this run used (git archive fills COMMIT via export-subst) ----
+{ echo "gpulab_commit: $(cat "$HERE/COMMIT" 2>/dev/null)"
+  git -C "$HERE" rev-parse HEAD 2>/dev/null | sed 's/^/gpulab_git_head: /' || true
+  echo "nvp_h_sha256: $(sha256sum "$LLMASM/pascal/nvp.h" | cut -d' ' -f1)"
+  echo "sf18_py_sha256: $(sha256sum "$CHESSLAB/nnuec/sf18.py" | cut -d' ' -f1)"
+  echo "cubin_sha256: $(sha256sum "$HERE/pascal/nnue_kernels.cubin" | cut -d' ' -f1)"
+  echo "host: $(hostname) $(uname -r); driver $(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)"
+} > "$OUT/PROVENANCE"
+cat "$OUT/PROVENANCE" >> "$OUT/run.log"
+
 # ---- preflight interlocks ----
 G=$(gpu_c); C=$(cpu_c); L=$(cut -d' ' -f1 /proc/loadavg)
 log "preflight: GPU ${G} C (limit <${MAX_GPU_C}), CPU ${C:-?} C (limit <${MAX_CPU_C}), load ${L} (limit <${MAX_LOAD})"
@@ -91,5 +101,6 @@ python3 "$HERE/compare.py" --cpu "$HERE/results/cpu_cloud4.json" --pascal "$OUT/
   --pascal-edge "$OUT/nnue_pascal_edge.json" --monitor "$OUT/gpu_monitor.csv" --status "$OUT/STATUS" \
   --search "$HERE/results/search_probe_cloudcpu.json" --tables "$HERE/results/poker_tables_cloudcpu.json" \
   --md "$OUT/REPORT.md" > "$OUT/compare.json" || true
+{ echo; echo "## Provenance"; echo; sed 's/^/    /' "$OUT/PROVENANCE"; } >> "$OUT/REPORT.md"
 cat "$OUT/REPORT.md"
 log "done: $OUT (send REPORT.md, nnue_pascal_*.json, STATUS, temps.log tail)"

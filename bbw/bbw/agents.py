@@ -193,8 +193,13 @@ def auditor(state):
     out, calls = _ask(state, "auditor", prompts.AUDITOR, user)
     kept, rejected = [], []
     for f in out.get("findings", []):
+        if not isinstance(f, dict):
+            rejected.append({"gate": "schema: finding is not an object", "item": f})
+            continue
+        f = {**f, "assessment": gates.assessment_kind(f.get("assessment")),
+             "polarity": str(f.get("polarity") or "").strip().lower() or f.get("polarity")}
         if f.get("assessment") not in gates.ASSESSMENTS:
-            rejected.append({"gate": "schema", "item": f})
+            rejected.append({"gate": f"schema: assessment {str(f.get('assessment'))[:30]!r}", "item": f})
             continue
         if not gates.g1_excerpt(state["doc"], f):
             rejected.append({"gate": "G1", "item": f})

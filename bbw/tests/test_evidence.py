@@ -105,3 +105,12 @@ def test_sentence_refs_normalised():
         ["s3", "s3", "s3", "s3", "s3", "s3", "h", "sf", "x9"]
     assert gates.as_int("#2") == 2 and gates.as_int(None) is None
     assert gates.as_bool("true") is True and gates.as_bool("No") is False and gates.as_bool(None) is None
+
+
+def test_writer_sources_and_assessments_normalised():
+    from bbw import gates
+    assert gates.source_ids("C1, e2") == ["c1", "e2"] and gates.source_ids(["[c3]", "c3"]) == ["c3"]
+    assert gates.source_ids(None) == []
+    assert gates.assessment_kind("Attribution") == "attribution"
+    assert gates.assessment_kind("headline|evidence|attribution") == "headline|evidence|attribution"
+    assert gates.assessment_kind("vibes") == "vibes"

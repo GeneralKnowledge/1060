@@ -55,6 +55,27 @@ def resolve_ref(doc, r):
     return [i for i, x in parts if len(x.split()) >= 3 and x.rstrip(".!?") in t]
 
 
+def source_ids(v):
+    """A sentence's "from" list in canonical form: "C1" -> "c1", "c1, e2" -> ["c1", "e2"], a bare string -> list."""
+    items = v if isinstance(v, list) else [v] if v else []
+    out = []
+    for x in items:
+        for t in re.split(r"[,;\s]+", str(x)):
+            t = t.strip("[]()\"'")
+            if re.fullmatch(r"[cC]\d+", t):
+                t = t.lower()
+            if t:
+                out.append(t)
+    return list(dict.fromkeys(out))
+
+
+def assessment_kind(v):
+    """'Attribution', ' headline ' -> the assessment kind. Several kinds ('headline|evidence', an
+    echoed schema) or none -> the input unchanged, so the schema gate rejects it."""
+    found = {t for t in re.split(r"[|/,\s]+", str(v or "").lower()) if t in ASSESSMENTS}
+    return found.pop() if len(found) == 1 else v
+
+
 def as_int(v):
     m = re.search(r"\d+", str(v)) if v is not None else None
     return int(m.group()) if m else None
@@ -129,7 +150,7 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text, supported=None):
     orig_grams = _ngrams(_unquoted(original_text), COPY_NGRAM)
     kept, rejected = [], []
     for s in rw.get("sentences", []):
-        text, src = s.get("text", ""), s.get("from", []) or []
+        text, src = s.get("text", ""), source_ids(s.get("from"))
         reasons = []
         # G7 provenance: only grounded claims and verified evidence count as sources
         if not src or any(x not in claim_ids and x not in ev_text for x in src):

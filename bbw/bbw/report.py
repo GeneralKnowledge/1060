@@ -34,9 +34,11 @@ def main():
         # reasons only (gate names, claim problems), never article text
         gates_hit = Counter(f"claim not grounded: {(c.get('ground_problem') or '?').split(' (')[0]}"
                             for c in st.get("claims") or [] if not c.get("grounded"))
-        gates_hit.update((x.get("gate") or "?").split(":")[0] for x in st.get("rejected") or []
+        gates_hit.update(clip(x.get("gate") or "?", 8) for x in st.get("rejected") or []
                          if not (x.get("item") or {}).get("ground_problem"))
         gates_hit.update(g.split(":")[0] for r in st.get("rewrite_rejected") or [] for g in r.get("reasons", []))
+        for r in (st.get("rewrite_rejected") or [])[:8]:   # ids and gate names only
+            print(f"  rewrite sentence from {(r.get('sentence') or {}).get('from')}: {'; '.join(x.split(':')[0] for x in r.get('reasons', []))}")
         for c in st.get("claims") or []:
             if not c.get("grounded"):
                 print(f"  claim {c.get('id')} cites {c.get('sentences')}: {clip(c.get('ground_problem'), 25)}")

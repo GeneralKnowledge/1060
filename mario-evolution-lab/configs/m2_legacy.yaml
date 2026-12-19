@@ -30,7 +30,7 @@ training:
   validate_every: 5
   validate_top: 3
   budget: {max_minutes: 60, max_generation_minutes: 5, max_episode_seconds: 120}
-  thermal: {pause_c: 85, resume_c: 75, stop_c: 95, max_pause_minutes: 30, log_seconds: 5}
+  thermal: {pause_c: 85, resume_c: 75, stop_c: 95, max_pause_minutes: 30, log_seconds: 1}
 evaluation:
   states: [YoshiIsland1, YoshiIsland2Yellow, YoshiIsland3Yellow, YoshiIsland4Yellow]
   validation_states: [DonutPlains1, DonutPlains3]

@@ -7,7 +7,7 @@
 #
 # Safety: 2 workers, guard before every genome (pause 85 °C, resume 75),
 # hard abort at 95 °C inside an episode, 120 s per episode, 5 min per
-# generation, CAP minutes per track, CPU temperature logged every 5 s.
+# generation, CAP minutes per track, CPU temperature logged every second.
 #
 #   GENS=50 CAP=40 BASELINE=runs/baseline-20261219-030616 scripts/laptop_m2.sh
 #   TRACKS="modern" GENS=20 CAP=20 ...   (a shorter first look)

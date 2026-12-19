@@ -136,8 +136,8 @@ Statuses are kept per claim where it matters:
 
 | Claim | How its status is set today |
 |---|---|
-| Event happened, and its date | `inferred` from the curator; raised to `corroborated` when the Wikidata item's date agrees within tolerance |
-| Recorded outcome | `inferred`; `corroborated` when a cited source or Wikidata's winner property agrees |
+| Event happened, and its date | `inferred` from the curator. Wikidata agreement is recorded in `wikidata_links.json` as a check, not as corroboration: the curator's knowledge and Wikidata both rest largely on Wikipedia, so they are not independent (the engine requires different `root_source`s) |
+| Recorded outcome | `inferred` until a cited source states it |
 | Causal links | `inferred` (interpretations) |
 | Numbers (army sizes, deaths) | not recorded unless a source is cited; ancient figures default to `unknown` |
 | Anything the simulation fills | `generated`, never merged into the catalogue |
@@ -163,10 +163,13 @@ A hypothesis is a question for the engine. It is never shown as history.
 
 ## Bridge to the History Engine
 
-`atlas.bridge.to_anchors()` turns each event into an engine-shaped anchor:
-`id = atlas:<event id>`, `year` = start year, `kind = "atlas_event"`,
-`subject` = the event id, `requires` = its `necessary` and `triggering`
-causes, `alive` = polities among its participants, and the full record in
-`data`. `enabling` and `contributing` links travel in `data["pressure"]` for
-the engine's pressure anchors. The engine thread owns the anchor contract;
-these names follow its current `Anchor` class.
+`atlas.bridge.to_overlay()` writes the engine's overlay format
+(`history_engine/chains/*.json`, read by `anchors.apply_overlay`). Each event
+becomes an anchor `atlas:<event id>` with `year` = start year, `kind` =
+`battle` or `event`, and `requires` = its causal links as
+`{anchor, type, basis: "inferred", note}`. The engine puts necessary and
+triggering links in `requires` (losing one releases the anchor) and
+contributing and enabling links in `soft` (losing one marks it weakened).
+`alive` and `persons` stay empty until participants are reconciled to
+`wd:Q…` and `clio:` ids. The engine thread owns the anchor contract
+(`history-engine/docs/world-schema.md`).

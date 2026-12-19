@@ -30,7 +30,8 @@ TEXT_EXT = {".md", ".markdown", ".txt", ".rst", ".py", ".rs", ".swift", ".c", ".
             ".ts", ".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".html", ".tex", ".log"}
 TABLE_EXT = {".csv": ",", ".tsv": "\t"}
 MAX_FILE_BYTES = 8 * 1024 * 1024
-MIN_QUOTE = 12              # normalised characters; shorter quotes prove nothing
+MIN_QUOTE = 12              # normalised characters; shorter quotes prove nothing ...
+MIN_QUOTE_NUM = 8           # ... except a number with its unit ("183.4 tok/s"), the commonest research fact
 
 DDL = """
 CREATE TABLE IF NOT EXISTS docs(
@@ -327,8 +328,9 @@ class Corpus:
         """(ok, detail). The quote must appear, after normalising case, whitespace and Markdown punctuation, in the
         cited chunk (or run across its boundary into the next chunk). At least MIN_QUOTE characters."""
         q = norm_text(quote or "")
-        if len(q) < MIN_QUOTE:
-            return False, f"quote too short ({len(q)} chars, need {MIN_QUOTE})"
+        need = MIN_QUOTE_NUM if re.search(r"\d", q) and re.search(r"[^\d\s.,]", q) else MIN_QUOTE
+        if len(q) < need:
+            return False, f"quote too short ({len(q)} chars, need {need})"
         c = self.chunk(chunk_id)
         if not c:
             return False, f"no chunk {chunk_id!r}"

@@ -112,6 +112,7 @@ class TestCorpus(unittest.TestCase):
         self.assertFalse(p.corpus.check_quote("D1:1", "decodes Bonsai-2-9B at 75.1 tok/s")[0])
         self.assertFalse(p.corpus.check_quote("D2:1", QUOTE_A)[0])
         self.assertFalse(p.corpus.check_quote("D1:1", "57.1")[0])         # too short to prove anything
+        self.assertTrue(p.corpus.check_quote("D1:1", "57.1 tok/s")[0])    # a number with its unit is enough
         r = p.corpus.add_file(d / "engine.md")
         self.assertEqual(r["status"], "unchanged")
         self.assertEqual(sum(x["outcome"] == "unchanged" for x in p.corpus.ingest_log()), 1)

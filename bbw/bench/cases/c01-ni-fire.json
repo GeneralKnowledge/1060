@@ -63,6 +63,7 @@
   "01:55",
   "37"
  ],
- "expected_status": "published",
- "gold_by": "Claude laptop session, draft"
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "published"
 }

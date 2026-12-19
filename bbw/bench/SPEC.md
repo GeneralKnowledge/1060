@@ -47,7 +47,7 @@ At least one per row; together they cover at least 8 of the 12 subjects and all 
 - `credits`: things the article got right, `{assessment, target}`.
 - `fine`: traps: targets that look suspicious but are fair. A problem finding here is a false accusation.
 - `must_keep`: facts (usually numbers) a faithful rewrite must keep.
-- `expected_status`: published / uncertain / disagreement / withheld.
+- `expected_status`: published / uncertain / disagreement / withheld, derived from the gold verdicts by the desk rule (`freeze.py rule_status`; user decision 2026-12-19). The drafter's earlier judgement is kept as `expected_status_draft` where it differed.
 
 ## Metrics (computed by `score.py` from each run's published state)
 

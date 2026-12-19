@@ -75,6 +75,7 @@
   "189 million",
   "May 2027"
  ],
- "expected_status": "disagreement",
- "gold_by": "Claude laptop session, draft"
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "disagreement"
 }

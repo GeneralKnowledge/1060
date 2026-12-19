@@ -75,6 +75,7 @@
   "81 days",
   "20,000-mile"
  ],
- "expected_status": "uncertain",
- "gold_by": "Claude laptop session, draft"
+ "expected_status": "disagreement",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "uncertain"
 }

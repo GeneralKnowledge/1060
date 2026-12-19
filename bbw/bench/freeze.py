@@ -104,6 +104,18 @@ def show(case):
         print(f"EVIDENCE {e['url']} | {e['title'][:80]} | {len(e['text'].split())} words")
 
 
+def rule_status(case):
+    """The status BBW's desk would give with perfect agents and these gold verdicts (agents.desk):
+    any CONFLICTING -> disagreement; SUPPORTED/REFUTED evidence for under half the key claims -> uncertain;
+    otherwise published. The user decided (2026-12-19) that expected_status follows this rule."""
+    v = [case.get("verdicts", {}).get(k["id"]) for k in case.get("key_claims", [])]
+    if "CONFLICTING" in v:
+        return "disagreement"
+    if v and sum(x in ("SUPPORTED", "REFUTED") for x in v) / len(v) < 0.5:
+        return "uncertain"
+    return "published"
+
+
 def check():
     ok = True
     for p in sorted((HERE / "cases").glob("*.json")):
@@ -119,6 +131,8 @@ def check():
         for k in GOLD_KEYS:
             if c.get(k) in (None, [], {}) and k not in ("fine", "credits", "problems", "verdicts"):
                 probs.append(f"gold field {k} empty")
+        if c.get("expected_status") != rule_status(c):
+            probs.append(f"expected_status {c.get('expected_status')} but the desk rule gives {rule_status(c)}")
         if not c.get("gold_by"):
             probs.append("gold_by not set")
         if t.exists():

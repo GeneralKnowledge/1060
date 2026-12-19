@@ -72,6 +72,7 @@
   "£2.9m",
   "£3.5m"
  ],
- "expected_status": "published",
- "gold_by": "Claude laptop session, draft"
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft",
+ "expected_status_draft": "published"
 }

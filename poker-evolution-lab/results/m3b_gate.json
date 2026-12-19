@@ -1,0 +1,14 @@
+{
+ "hashes": {
+  "w1": "3c2b6cebe8938d682ce2eada",
+  "w4": "3c2b6cebe8938d682ce2eada",
+  "kill": "3c2b6cebe8938d682ce2eada"
+ },
+ "identical": true,
+ "w1_s": 61.7,
+ "w4_s": 18.1,
+ "plain_runner_w4_s": 16.5,
+ "recording_overhead": 0.097,
+ "hands": 5760,
+ "decisions": 9965
+}

@@ -1,0 +1,1356 @@
+{
+ "protocol": {
+  "confirmation": "Each finalist that reaches confirmation plays 2 x 200 game pairs vs the original small net on seeds 100001 and 100002; results reported per seed and pooled (pentanomial, 95% CI).",
+  "primary_per_budget": "Declared before confirmation: in each budget the primary candidate is the evo-sensitivity finalist (the hypothesis under test). Hand layout and reference (Q4/Q5) are predeclared secondary comparisons; evo-activity is the baseline.",
+  "acceptance": "Primary hypothesis per budget: the evo-sensitivity finalist is stronger than the evo-activity finalist. Confirmed if the pooled confirmation Elo difference exceeds 1.96 x sqrt(se_a^2 + se_b^2) and the difference has the same sign on seed 100001 and on seed 100002. Every finalist's Elo vs the original is reported with its 95% interval, per seed and pooled; no other comparison is called confirmed.",
+  "final_selection": "If a single best candidate is picked from confirmation results, it is re-measured on untouched seeds 200001 and 200002 and that number is the one reported as final.",
+  "final_seeds": [
+   200001,
+   200002
+  ],
+  "declared_at": "2026-12-19T18:20Z, before any confirmation game"
+ },
+ "seeds": [
+  100001,
+  100002
+ ],
+ "verdicts": {
+  "750000": {
+   "diff": 61.5583445736564,
+   "threshold": 34.7624196185932,
+   "per_seed_diff": {
+    "100001": 109.7749050911888,
+    "100002": 15.45361253208739
+   },
+   "status": "confirmed: sensitivity better"
+  },
+  "1000000": {
+   "diff": 49.02183751932553,
+   "threshold": 28.762029958138886,
+   "per_seed_diff": {
+    "100001": 34.828797957545575,
+    "100002": 63.039254040489084
+   },
+   "status": "confirmed: sensitivity better"
+  },
+  "1250000": {
+   "diff": 19.790929185638515,
+   "threshold": 26.828599234329698,
+   "per_seed_diff": {
+    "100001": 29.145601176676887,
+    "100002": 10.518817600140082
+   },
+   "status": "not confirmed"
+  },
+  "1500000": {
+   "diff": -9.19211460662951,
+   "threshold": 26.935929494468493,
+   "per_seed_diff": {
+    "100001": -7.9600589640939745,
+    "100002": -10.442718647555209
+   },
+   "status": "not confirmed"
+  }
+ },
+ "identical_nets": {
+  "e33ed4bde35d47973f03dcb1bbcc9387ea7987a19510d969ec7e4fdc80ecc862": [
+   359,
+   360,
+   358
+  ],
+  "088904282571d82f954d33e13b33ff50ec142e56ab4fe5dbe2c47702dccd8a01": [
+   28,
+   29
+  ],
+  "7aeaaf30c3f33ce5f351ba0f2099788882c4570859c4960c1c434c194abb9f10": [
+   344,
+   343
+  ],
+  "1359c32a076a9c8dde0d235c7e0bc950044ffacf50f275245ec4370a99b5e10a": [
+   8,
+   7
+  ],
+  "f3759a650a368db0e8eb1b8a5b7a0bbd37843bc368dc2854145fcde29c381151": [
+   316,
+   315
+  ],
+  "98a899951ac6841b092b11ebfd43cd7a60c1777b8b104003d0753fa4b7d52d15": [
+   24,
+   25
+  ],
+  "c19de98e25e0c335b4ba5a8942a6c2487732c96f0b4865249ae61cc05e444d81": [
+   210,
+   211
+  ],
+  "c556044f718cba780b8913954b4f283c11b9385cb8d9ef48e361305493c2617a": [
+   179,
+   178
+  ],
+  "6734731ab0762081454e9bce4c8be0a2c075297c18e60f368426df7fff6e74f2": [
+   53,
+   52
+  ],
+  "9637c166627810dd90183a1b76a572a64ccf87637d1d9c879707fbb2dee3a67e": [
+   374,
+   373,
+   372
+  ],
+  "07550ca57855313a1f6bbd4f6f67c20ef48572cb77ff17b1129082b14af9822b": [
+   394,
+   297,
+   84
+  ],
+  "a0d76ecb29e1975166e78c95d920a2c331cdcf53d5bed2ac09dfe002871a8e83": [
+   143,
+   142,
+   144
+  ],
+  "0c5f7f0b755c9e6e4642678f3e311753b3163e7fa5da33a5d395ffd805b79706": [
+   148,
+   150,
+   149
+  ],
+  "86191f6b7e6d94aae0ad16d852f58ecbdaaa9bc42da0102d9ba6f4fbde5eb90b": [
+   81,
+   80
+  ],
+  "1775c8ad3572292a025da9e73fc185a685e7c2510c8b9e1a0ea3b4f468674179": [
+   387,
+   386
+  ],
+  "f5deeb2e5b2f87368a16ae2ef8e4c91a2ccd5a297c16c689406554a9bac92193": [
+   252,
+   253
+  ],
+  "864c61279e391e26929ca1f4d90358b045659c127194e7baa9bdb7a1c5cd4af3": [
+   288,
+   287
+  ],
+  "a8b4021a58f404ba5d71dbb23dd7cc74de7df1496605d30a90f30f095a6cb2ba": [
+   274,
+   275
+  ]
+ },
+ "lab_candidates": 398,
+ "unique_nets": 375,
+ "candidates": [
+  {
+   "id": 101,
+   "population": "evo-activity",
+   "budget": 750000,
+   "bytes": 741688,
+   "seeds": {
+    "100001": {
+     "bytes": 741688,
+     "elo": -266.3750196923596,
+     "elo_err": 37.33167615009006,
+     "seed": 100001,
+     "games": 400,
+     "wins": 304,
+     "losses": 46,
+     "draws": 50,
+     "ptnml": [
+      1,
+      3,
+      45,
+      39,
+      112
+     ]
+    },
+    "100002": {
+     "bytes": 741688,
+     "elo": -207.46217076930046,
+     "elo_err": 36.66027545057108,
+     "seed": 100002,
+     "games": 400,
+     "wins": 282,
+     "losses": 68,
+     "draws": 50,
+     "ptnml": [
+      8,
+      4,
+      50,
+      42,
+      96
+     ]
+    }
+   },
+   "static": {
+    "bytes": 741688,
+    "mae": 167.68762760416666,
+    "p90": 359.3390625
+   },
+   "phase": {
+    "bytes": 741688,
+    "mae_opening": 112.16815625,
+    "mae_middlegame": 142.77983072916666,
+    "mae_endgame": 251.169015625,
+    "phase_score": 15.173253896038117
+   },
+   "decision": {
+    "bytes": 741688,
+    "agree": 0.9017,
+    "agree_opening": 0.9262,
+    "agree_middlegame": 0.9062,
+    "agree_endgame": 0.8633
+   },
+   "prelim": {
+    "bytes": 741688,
+    "elo": -205.03742915275254,
+    "elo_err": 47.32146151494712,
+    "seed": 11,
+    "games": 200,
+    "wins": 142,
+    "losses": 36,
+    "draws": 22,
+    "ptnml": [
+     1,
+     3,
+     31,
+     19,
+     46
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -235.44530704028642,
+    "elo_err": 26.18463603420453,
+    "games": 800
+   },
+   "net_sha256": "087339f41f5ed5f6bd25c209f2c5645d4159e48b0c411183fbb9e42a0bdecb35",
+   "prelim_rank": 2,
+   "confirm_rank": 2
+  },
+  {
+   "id": 200,
+   "population": "evo-sensitivity",
+   "budget": 750000,
+   "bytes": 732680,
+   "seeds": {
+    "100001": {
+     "bytes": 732680,
+     "elo": -156.60011460117082,
+     "elo_err": 31.29749099025817,
+     "seed": 100001,
+     "games": 400,
+     "wins": 247,
+     "losses": 78,
+     "draws": 75,
+     "ptnml": [
+      7,
+      8,
+      65,
+      49,
+      71
+     ]
+    },
+    "100002": {
+     "bytes": 732680,
+     "elo": -192.00855823721307,
+     "elo_err": 33.577624531560176,
+     "seed": 100002,
+     "games": 400,
+     "wins": 271,
+     "losses": 70,
+     "draws": 59,
+     "ptnml": [
+      3,
+      9,
+      62,
+      36,
+      90
+     ]
+    }
+   },
+   "static": {
+    "bytes": 732680,
+    "mae": 135.03151302083333,
+    "p90": 302.95156249999997
+   },
+   "phase": {
+    "bytes": 732680,
+    "mae_opening": 58.79783072916667,
+    "mae_middlegame": 116.050640625,
+    "mae_endgame": 232.23970052083334,
+    "phase_score": 12.87810681624849
+   },
+   "decision": {
+    "bytes": 732680,
+    "agree": 0.9214,
+    "agree_opening": 0.9463,
+    "agree_middlegame": 0.9345,
+    "agree_endgame": 0.8633
+   },
+   "prelim": {
+    "bytes": 732680,
+    "elo": -186.24643692573503,
+    "elo_err": 46.14868853855542,
+    "seed": 11,
+    "games": 200,
+    "wins": 129,
+    "losses": 31,
+    "draws": 40,
+    "ptnml": [
+     2,
+     4,
+     29,
+     24,
+     41
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -173.88696246663002,
+    "elo_err": 22.864615752192094,
+    "games": 800
+   },
+   "net_sha256": "19cf93b4b924f01e6715e887c555596239ab17bf5042e41992dcd0b31487f7ae",
+   "prelim_rank": 1,
+   "confirm_rank": 1
+  },
+  {
+   "id": 395,
+   "population": "hand-sensitivity",
+   "budget": 750000,
+   "bytes": 749440,
+   "seeds": {
+    "100001": {
+     "bytes": 749440,
+     "elo": -427.25077536218805,
+     "elo_err": 56.94284939428596,
+     "seed": 100001,
+     "games": 400,
+     "wins": 360,
+     "losses": 23,
+     "draws": 17,
+     "ptnml": [
+      0,
+      0,
+      23,
+      17,
+      160
+     ]
+    },
+    "100002": {
+     "bytes": 749440,
+     "elo": -502.56796609366125,
+     "elo_err": 76.09048840947099,
+     "seed": 100002,
+     "games": 400,
+     "wins": 373,
+     "losses": 15,
+     "draws": 12,
+     "ptnml": [
+      1,
+      0,
+      13,
+      12,
+      174
+     ]
+    }
+   },
+   "static": {
+    "bytes": 749440,
+    "mae": 250.31011458333333,
+    "p90": 522.6203125
+   },
+   "phase": {
+    "bytes": 749440,
+    "mae_opening": 235.62544791666667,
+    "mae_middlegame": 240.5699765625,
+    "mae_endgame": 271.48776822916665,
+    "phase_score": 20.35849700311318
+   },
+   "decision": {
+    "bytes": 749440,
+    "agree": 0.8436,
+    "agree_opening": 0.8289,
+    "agree_middlegame": 0.8602,
+    "agree_endgame": 0.8242
+   },
+   "prelim": {
+    "bytes": 749440,
+    "elo": -589.5070450848303,
+    "elo_err": 142.37286940237144,
+    "seed": 11,
+    "games": 200,
+    "wins": 191,
+    "losses": 4,
+    "draws": 5,
+    "ptnml": [
+     0,
+     0,
+     4,
+     5,
+     91
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -461.3807574362043,
+    "elo_err": 44.895271337893064,
+    "games": 800
+   },
+   "net_sha256": "e92df70c16be1ef76da4b70d6b72e86795abe61dcade977a13263ee4065a08b5",
+   "prelim_rank": 3,
+   "confirm_rank": 3
+  },
+  {
+   "id": 26,
+   "population": "evo-activity",
+   "budget": 1000000,
+   "bytes": 998640,
+   "seeds": {
+    "100001": {
+     "bytes": 998640,
+     "elo": -116.19455246431201,
+     "elo_err": 29.885174874255803,
+     "seed": 100001,
+     "games": 400,
+     "wins": 227,
+     "losses": 98,
+     "draws": 75,
+     "ptnml": [
+      8,
+      16,
+      75,
+      41,
+      60
+     ]
+    },
+    "100002": {
+     "bytes": 998640,
+     "elo": -119.11073530650378,
+     "elo_err": 29.87157550252016,
+     "seed": 100002,
+     "games": 400,
+     "wins": 226,
+     "losses": 94,
+     "draws": 80,
+     "ptnml": [
+      7,
+      19,
+      68,
+      47,
+      59
+     ]
+    }
+   },
+   "static": {
+    "bytes": 998640,
+    "mae": 104.31531770833334,
+    "p90": 221.31171874999998
+   },
+   "phase": {
+    "bytes": 998640,
+    "mae_opening": 44.9640390625,
+    "mae_middlegame": 77.45903125,
+    "mae_endgame": 196.20062760416667,
+    "phase_score": 10.333618463254728
+   },
+   "decision": {
+    "bytes": 998640,
+    "agree": 0.9321,
+    "agree_opening": 0.9564,
+    "agree_middlegame": 0.954,
+    "agree_endgame": 0.8555
+   },
+   "prelim": {
+    "bytes": 998640,
+    "elo": -94.32127457105666,
+    "elo_err": 40.82544803188382,
+    "seed": 11,
+    "games": 200,
+    "wins": 105,
+    "losses": 52,
+    "draws": 43,
+    "ptnml": [
+     7,
+     6,
+     36,
+     29,
+     22
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -117.65064748584074,
+    "elo_err": 21.09307365529888,
+    "games": 800
+   },
+   "net_sha256": "20979caba92697285274130a4df5f0ee2cb1e48cf05ba50afca46111478a5b89",
+   "prelim_rank": 3,
+   "confirm_rank": 4
+  },
+  {
+   "id": 324,
+   "population": "evo-sensitivity",
+   "budget": 1000000,
+   "bytes": 989096,
+   "seeds": {
+    "100001": {
+     "bytes": 989096,
+     "elo": -81.36575450676644,
+     "elo_err": 27.89785300172013,
+     "seed": 100001,
+     "games": 400,
+     "wins": 202,
+     "losses": 110,
+     "draws": 88,
+     "ptnml": [
+      10,
+      22,
+      77,
+      48,
+      43
+     ]
+    },
+    "100002": {
+     "bytes": 989096,
+     "elo": -56.0714812660147,
+     "elo_err": 27.4376891812948,
+     "seed": 100002,
+     "games": 400,
+     "wins": 188,
+     "losses": 124,
+     "draws": 88,
+     "ptnml": [
+      12,
+      25,
+      90,
+      33,
+      40
+     ]
+    }
+   },
+   "static": {
+    "bytes": 989096,
+    "mae": 89.70388802083333,
+    "p90": 220.0390625
+   },
+   "phase": {
+    "bytes": 989096,
+    "mae_opening": 35.35941666666667,
+    "mae_middlegame": 61.777671875,
+    "mae_endgame": 181.14558072916665,
+    "phase_score": 9.213081317391689
+   },
+   "decision": {
+    "bytes": 989096,
+    "agree": 0.924,
+    "agree_opening": 0.9564,
+    "agree_middlegame": 0.9398,
+    "agree_endgame": 0.8516
+   },
+   "prelim": {
+    "bytes": 989096,
+    "elo": -79.53375447769643,
+    "elo_err": 39.60667737709342,
+    "seed": 11,
+    "games": 200,
+    "wins": 98,
+    "losses": 53,
+    "draws": 49,
+    "ptnml": [
+     4,
+     15,
+     34,
+     26,
+     21
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -68.6288099665152,
+    "elo_err": 19.55342965019219,
+    "games": 800
+   },
+   "net_sha256": "033b4ad9c64d0e1bdf5ae24db9db2a3b7b4a375190a0bf8873d598beae9adce3",
+   "prelim_rank": 2,
+   "confirm_rank": 1
+  },
+  {
+   "id": 396,
+   "population": "hand-sensitivity",
+   "budget": 1000000,
+   "bytes": 999020,
+   "seeds": {
+    "100001": {
+     "bytes": 999020,
+     "elo": -117.16484217672065,
+     "elo_err": 29.675544672649252,
+     "seed": 100001,
+     "games": 400,
+     "wins": 225,
+     "losses": 95,
+     "draws": 80,
+     "ptnml": [
+      7,
+      18,
+      72,
+      44,
+      59
+     ]
+    },
+    "100002": {
+     "bytes": 999020,
+     "elo": -112.33064383027771,
+     "elo_err": 29.371804176101357,
+     "seed": 100002,
+     "games": 400,
+     "wins": 222,
+     "losses": 97,
+     "draws": 81,
+     "ptnml": [
+      7,
+      17,
+      79,
+      38,
+      59
+     ]
+    }
+   },
+   "static": {
+    "bytes": 999020,
+    "mae": 90.0117578125,
+    "p90": 217.95
+   },
+   "phase": {
+    "bytes": 999020,
+    "mae_opening": 38.433729166666666,
+    "mae_middlegame": 79.176296875,
+    "mae_endgame": 161.4868984375,
+    "phase_score": 8.877326905318897
+   },
+   "decision": {
+    "bytes": 999020,
+    "agree": 0.933,
+    "agree_opening": 0.9597,
+    "agree_middlegame": 0.9363,
+    "agree_endgame": 0.8945
+   },
+   "prelim": {
+    "bytes": 999020,
+    "elo": -74.06331161040345,
+    "elo_err": 41.82158526051073,
+    "seed": 11,
+    "games": 200,
+    "wins": 98,
+    "losses": 56,
+    "draws": 46,
+    "ptnml": [
+     8,
+     9,
+     39,
+     21,
+     23
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -114.74238294282763,
+    "elo_err": 20.84353730000136,
+    "games": 800
+   },
+   "net_sha256": "1002ba353be385cb543dee406f9441e300ff8d636c2bff72b9ff2353f5f27bf1",
+   "prelim_rank": 1,
+   "confirm_rank": 3
+  },
+  {
+   "id": 399,
+   "population": "reference",
+   "budget": 1000000,
+   "bytes": 946632,
+   "seeds": {
+    "100001": {
+     "bytes": 946632,
+     "elo": -86.88895992102682,
+     "elo_err": 26.42951298596114,
+     "seed": 100001,
+     "games": 400,
+     "wins": 205,
+     "losses": 107,
+     "draws": 88,
+     "ptnml": [
+      4,
+      25,
+      84,
+      43,
+      44
+     ]
+    },
+    "100002": {
+     "bytes": 946632,
+     "elo": -119.11073530650378,
+     "elo_err": 32.25510608498259,
+     "seed": 100002,
+     "games": 400,
+     "wins": 229,
+     "losses": 97,
+     "draws": 74,
+     "ptnml": [
+      10,
+      23,
+      58,
+      43,
+      66
+     ]
+    }
+   },
+   "static": {
+    "bytes": 946632,
+    "mae": 81.64619791666667,
+    "p90": 207.490625
+   },
+   "phase": {
+    "bytes": 946632,
+    "mae_opening": 32.48334375,
+    "mae_middlegame": 104.4884609375,
+    "mae_endgame": 193.07802864583334,
+    "phase_score": 10.597297016003749
+   },
+   "decision": {
+    "bytes": 946632,
+    "agree": 0.9339,
+    "agree_opening": 0.9497,
+    "agree_middlegame": 0.9381,
+    "agree_endgame": 0.9062
+   },
+   "prelim": {
+    "bytes": 946632,
+    "elo": -119.11073530650378,
+    "elo_err": 40.023293611786436,
+    "seed": 11,
+    "games": 200,
+    "wins": 111,
+    "losses": 45,
+    "draws": 44,
+    "ptnml": [
+     2,
+     11,
+     32,
+     29,
+     26
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -102.78494761307233,
+    "elo_err": 20.732749725465602,
+    "games": 800
+   },
+   "net_sha256": null,
+   "prelim_rank": 4,
+   "confirm_rank": 2
+  },
+  {
+   "id": 151,
+   "population": "evo-activity",
+   "budget": 1250000,
+   "bytes": 1228820,
+   "seeds": {
+    "100001": {
+     "bytes": 1228820,
+     "elo": -58.7490588239169,
+     "elo_err": 27.34041520237143,
+     "seed": 100001,
+     "games": 400,
+     "wins": 186,
+     "losses": 119,
+     "draws": 95,
+     "ptnml": [
+      14,
+      21,
+      85,
+      44,
+      36
+     ]
+    },
+    "100002": {
+     "bytes": 1228820,
+     "elo": -38.3731888566979,
+     "elo_err": 27.213375282753937,
+     "seed": 100002,
+     "games": 400,
+     "wins": 175,
+     "losses": 131,
+     "draws": 94,
+     "ptnml": [
+      15,
+      29,
+      86,
+      37,
+      33
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1228820,
+    "mae": 70.60648177083333,
+    "p90": 166.9890625
+   },
+   "phase": {
+    "bytes": 1228820,
+    "mae_opening": 31.659760416666668,
+    "mae_middlegame": 57.96473177083333,
+    "mae_endgame": 123.65823958333333,
+    "phase_score": 6.777192799040546
+   },
+   "decision": {
+    "bytes": 1228820,
+    "agree": 0.95,
+    "agree_opening": 0.9765,
+    "agree_middlegame": 0.9522,
+    "agree_endgame": 0.9141
+   },
+   "prelim": {
+    "bytes": 1228820,
+    "elo": -83.20220897682677,
+    "elo_err": 42.72521883586107,
+    "seed": 11,
+    "games": 200,
+    "wins": 103,
+    "losses": 56,
+    "draws": 41,
+    "ptnml": [
+     7,
+     11,
+     35,
+     22,
+     25
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -48.51966202614897,
+    "elo_err": 19.27629291397988,
+    "games": 800
+   },
+   "net_sha256": "ce6089eef7f6ce22e64e5648e7e54c0ca5332571859028891f55296d7fd95a8e",
+   "prelim_rank": 4,
+   "confirm_rank": 3
+  },
+  {
+   "id": 348,
+   "population": "evo-sensitivity",
+   "budget": 1250000,
+   "bytes": 1232692,
+   "seeds": {
+    "100001": {
+     "bytes": 1232692,
+     "elo": -29.60345764724001,
+     "elo_err": 26.182326396969835,
+     "seed": 100001,
+     "games": 400,
+     "wins": 165,
+     "losses": 131,
+     "draws": 104,
+     "ptnml": [
+      15,
+      31,
+      85,
+      43,
+      26
+     ]
+    },
+    "100002": {
+     "bytes": 1232692,
+     "elo": -27.85437125655782,
+     "elo_err": 26.64562080208075,
+     "seed": 100002,
+     "games": 400,
+     "wins": 162,
+     "losses": 130,
+     "draws": 108,
+     "ptnml": [
+      15,
+      37,
+      74,
+      49,
+      25
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1232692,
+    "mae": 60.998947916666665,
+    "p90": 140.2054687499999
+   },
+   "phase": {
+    "bytes": 1232692,
+    "mae_opening": 29.890619791666666,
+    "mae_middlegame": 48.714265625,
+    "mae_endgame": 110.17159895833333,
+    "phase_score": 6.001878702675956
+   },
+   "decision": {
+    "bytes": 1232692,
+    "agree": 0.9392,
+    "agree_opening": 0.9664,
+    "agree_middlegame": 0.9398,
+    "agree_endgame": 0.9062
+   },
+   "prelim": {
+    "bytes": 1232692,
+    "elo": 0.0,
+    "elo_err": 39.28553977801485,
+    "seed": 11,
+    "games": 200,
+    "wins": 74,
+    "losses": 74,
+    "draws": 52,
+    "ptnml": [
+     12,
+     17,
+     43,
+     15,
+     13
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -28.728732840510457,
+    "elo_err": 18.660071499614496,
+    "games": 800
+   },
+   "net_sha256": "4d3206517dac7184bf175649e1ef97a1ced2227e74499aec7ef8b59615cb4fee",
+   "prelim_rank": 1,
+   "confirm_rank": 2
+  },
+  {
+   "id": 397,
+   "population": "hand-sensitivity",
+   "budget": 1250000,
+   "bytes": 1249108,
+   "seeds": {
+    "100001": {
+     "bytes": 1249108,
+     "elo": -31.354042247812043,
+     "elo_err": 27.38600218932344,
+     "seed": 100001,
+     "games": 400,
+     "wins": 165,
+     "losses": 129,
+     "draws": 106,
+     "ptnml": [
+      18,
+      30,
+      78,
+      46,
+      28
+     ]
+    },
+    "100002": {
+     "bytes": 1249108,
+     "elo": -24.36033165250981,
+     "elo_err": 27.86215571484922,
+     "seed": 100002,
+     "games": 400,
+     "wins": 163,
+     "losses": 135,
+     "draws": 102,
+     "ptnml": [
+      16,
+      41,
+      73,
+      39,
+      31
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1249108,
+    "mae": 57.6284609375,
+    "p90": 124.8734375
+   },
+   "phase": {
+    "bytes": 1249108,
+    "mae_opening": 34.95290625,
+    "mae_middlegame": 42.87420572916667,
+    "mae_endgame": 113.32635416666666,
+    "phase_score": 6.085214784129299
+   },
+   "decision": {
+    "bytes": 1249108,
+    "agree": 0.9455,
+    "agree_opening": 0.9597,
+    "agree_middlegame": 0.9504,
+    "agree_endgame": 0.918
+   },
+   "prelim": {
+    "bytes": 1249108,
+    "elo": -41.89414020800522,
+    "elo_err": 38.03906814955317,
+    "seed": 11,
+    "games": 200,
+    "wins": 84,
+    "losses": 60,
+    "draws": 56,
+    "ptnml": [
+     6,
+     17,
+     40,
+     21,
+     16
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -27.85437125655782,
+    "elo_err": 19.514534188901866,
+    "games": 800
+   },
+   "net_sha256": "4102e52df40f42ac68a2b59da769a9ed6068e2fd5a9ee26a22f113a81dd382da",
+   "prelim_rank": 3,
+   "confirm_rank": 1
+  },
+  {
+   "id": 400,
+   "population": "reference",
+   "budget": 1250000,
+   "bytes": 1127728,
+   "seeds": {
+    "100001": {
+     "bytes": 1127728,
+     "elo": -83.20220897682677,
+     "elo_err": 29.237282205969116,
+     "seed": 100001,
+     "games": 400,
+     "wins": 202,
+     "losses": 108,
+     "draws": 90,
+     "ptnml": [
+      12,
+      23,
+      71,
+      47,
+      47
+     ]
+    },
+    "100002": {
+     "bytes": 1127728,
+     "elo": -61.43356722313199,
+     "elo_err": 27.580312632253943,
+     "seed": 100002,
+     "games": 400,
+     "wins": 187,
+     "losses": 117,
+     "draws": 96,
+     "ptnml": [
+      12,
+      27,
+      77,
+      47,
+      37
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1127728,
+    "mae": 63.56997916666667,
+    "p90": 161.14765624999995
+   },
+   "phase": {
+    "bytes": 1127728,
+    "mae_opening": 25.518861979166665,
+    "mae_middlegame": 75.42408333333333,
+    "mae_endgame": 166.36367708333333,
+    "phase_score": 8.758909748177278
+   },
+   "decision": {
+    "bytes": 1127728,
+    "agree": 0.9473,
+    "agree_opening": 0.9597,
+    "agree_middlegame": 0.9416,
+    "agree_endgame": 0.9453
+   },
+   "prelim": {
+    "bytes": 1127728,
+    "elo": -38.3731888566979,
+    "elo_err": 40.55451162660464,
+    "seed": 11,
+    "games": 200,
+    "wins": 91,
+    "losses": 69,
+    "draws": 40,
+    "ptnml": [
+     9,
+     15,
+     39,
+     19,
+     18
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -72.24796730176679,
+    "elo_err": 20.067172523226326,
+    "games": 800
+   },
+   "net_sha256": null,
+   "prelim_rank": 2,
+   "confirm_rank": 4
+  },
+  {
+   "id": 175,
+   "population": "evo-activity",
+   "budget": 1500000,
+   "bytes": 1472588,
+   "seeds": {
+    "100001": {
+     "bytes": 1472588,
+     "elo": -42.775689814999666,
+     "elo_err": 28.413147723320055,
+     "seed": 100001,
+     "games": 400,
+     "wins": 178,
+     "losses": 129,
+     "draws": 93,
+     "ptnml": [
+      15,
+      34,
+      75,
+      39,
+      37
+     ]
+    },
+    "100002": {
+     "bytes": 1472588,
+     "elo": -9.556888220144616,
+     "elo_err": 26.021068655945086,
+     "seed": 100002,
+     "games": 400,
+     "wins": 154,
+     "losses": 143,
+     "draws": 103,
+     "ptnml": [
+      19,
+      34,
+      84,
+      43,
+      20
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1472588,
+    "mae": 49.8340703125,
+    "p90": 106.39999999999999
+   },
+   "phase": {
+    "bytes": 1472588,
+    "mae_opening": 34.716197916666665,
+    "mae_middlegame": 36.014541666666666,
+    "mae_endgame": 83.43037239583333,
+    "phase_score": 4.738518050788697
+   },
+   "decision": {
+    "bytes": 1472588,
+    "agree": 0.9473,
+    "agree_opening": 0.9564,
+    "agree_middlegame": 0.9558,
+    "agree_endgame": 0.918
+   },
+   "prelim": {
+    "bytes": 1472588,
+    "elo": -38.3731888566979,
+    "elo_err": 40.55451162660464,
+    "seed": 11,
+    "games": 200,
+    "wins": 89,
+    "losses": 67,
+    "draws": 44,
+    "ptnml": [
+     8,
+     18,
+     36,
+     20,
+     18
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -26.10669260503662,
+    "elo_err": 19.256962819319913,
+    "games": 800
+   },
+   "net_sha256": "fbb625182f6ee7525b92b71000973013206987e332dbcce37fb90fc2bed8d666",
+   "prelim_rank": 3,
+   "confirm_rank": 2
+  },
+  {
+   "id": 275,
+   "population": "evo-sensitivity",
+   "budget": 1500000,
+   "bytes": 1495680,
+   "seeds": {
+    "100001": {
+     "bytes": 1495680,
+     "elo": -50.73574877909364,
+     "elo_err": 25.198082457712516,
+     "seed": 100001,
+     "games": 400,
+     "wins": 176,
+     "losses": 118,
+     "draws": 106,
+     "ptnml": [
+      12,
+      21,
+      91,
+      49,
+      27
+     ]
+    },
+    "100002": {
+     "bytes": 1495680,
+     "elo": -19.999606867699825,
+     "elo_err": 27.937206266662272,
+     "seed": 100002,
+     "games": 400,
+     "wins": 163,
+     "losses": 140,
+     "draws": 97,
+     "ptnml": [
+      19,
+      38,
+      72,
+      43,
+      28
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1495680,
+    "mae": 42.99025260416666,
+    "p90": 84.29374999999999
+   },
+   "phase": {
+    "bytes": 1495680,
+    "mae_opening": 28.418752604166666,
+    "mae_middlegame": 30.327625,
+    "mae_endgame": 72.17943489583334,
+    "phase_score": 4.052328353510902
+   },
+   "decision": {
+    "bytes": 1495680,
+    "agree": 0.9482,
+    "agree_opening": 0.9698,
+    "agree_middlegame": 0.9451,
+    "agree_endgame": 0.9297
+   },
+   "prelim": {
+    "bytes": 1495680,
+    "elo": -33.106215988373506,
+    "elo_err": 37.37398349748632,
+    "seed": 11,
+    "games": 200,
+    "wins": 83,
+    "losses": 64,
+    "draws": 53,
+    "ptnml": [
+     6,
+     18,
+     42,
+     19,
+     15
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -35.29880721166613,
+    "elo_err": 18.833844023626938,
+    "games": 800
+   },
+   "net_sha256": "a8b4021a58f404ba5d71dbb23dd7cc74de7df1496605d30a90f30f095a6cb2ba",
+   "prelim_rank": 2,
+   "confirm_rank": 3
+  },
+  {
+   "id": 398,
+   "population": "hand-sensitivity",
+   "budget": 1500000,
+   "bytes": 1499388,
+   "seeds": {
+    "100001": {
+     "bytes": 1499388,
+     "elo": -6.949638427769096,
+     "elo_err": 28.340640759743977,
+     "seed": 100001,
+     "games": 400,
+     "wins": 154,
+     "losses": 146,
+     "draws": 100,
+     "ptnml": [
+      19,
+      46,
+      74,
+      30,
+      31
+     ]
+    },
+    "100002": {
+     "bytes": 1499388,
+     "elo": -30.47855699926501,
+     "elo_err": 29.93210714678304,
+     "seed": 100002,
+     "games": 400,
+     "wins": 171,
+     "losses": 136,
+     "draws": 93,
+     "ptnml": [
+      22,
+      32,
+      74,
+      33,
+      39
+     ]
+    }
+   },
+   "static": {
+    "bytes": 1499388,
+    "mae": 44.077434895833335,
+    "p90": 89.053125
+   },
+   "phase": {
+    "bytes": 1499388,
+    "mae_opening": 34.34633854166667,
+    "mae_middlegame": 32.259640625,
+    "mae_endgame": 72.60469791666667,
+    "phase_score": 4.21726359366468
+   },
+   "decision": {
+    "bytes": 1499388,
+    "agree": 0.9473,
+    "agree_opening": 0.953,
+    "agree_middlegame": 0.9593,
+    "agree_endgame": 0.9141
+   },
+   "prelim": {
+    "bytes": 1499388,
+    "elo": -26.10669260503662,
+    "elo_err": 44.730426527083,
+    "seed": 11,
+    "games": 200,
+    "wins": 86,
+    "losses": 71,
+    "draws": 43,
+    "ptnml": [
+     16,
+     12,
+     31,
+     23,
+     18
+    ]
+   },
+   "complete": true,
+   "pooled": {
+    "elo": -18.69267804986781,
+    "elo_err": 20.590392555986796,
+    "games": 800
+   },
+   "net_sha256": "000ec979e14dc9f9204f916b31eaa0df3d65997a13f394155834bfeada5fe454",
+   "prelim_rank": 1,
+   "confirm_rank": 1
+  }
+ ]
+}

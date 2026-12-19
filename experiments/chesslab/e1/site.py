@@ -27,6 +27,9 @@ DESC = {
     "Kt": "Ternary {-s, 0, +s} feature transformer",
     "Kb": "Binary {-s, +s} feature transformer",
     "M1": "Ternary FT + INT8 PSQT (1 MB budget candidate)",
+    "K3s": "INT4 feature transformer, small groups (16 inputs per scale)",
+    "U1": "Usage-tiered: INT8 for features covering 95% of activity, INT4 next, ternary for rare ones; INT8 PSQT",
+    "U2": "Usage-tiered: INT8 for 90% of activity, INT4 next, rarest pruned; INT8 PSQT",
 }
 NETS = {"small": "Small net (nn-37f18f62d772, 3.5 MB file)",
         "big": "Big net (nn-c288c895ea92, 109 MB file)"}

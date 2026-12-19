@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 from urllib.parse import urlparse
 
 import numpy as np
@@ -95,6 +96,9 @@ class SharinganAgent(Agent):
                 self.conn.request("POST", "/v1/act", body, {"content-type": "application/json"})
                 r = self.conn.getresponse()
                 data = json.loads(r.read())
+                if r.status in (429, 503) and attempt == 0:
+                    time.sleep(float(data.get("error", {}).get("details", {}).get("retry_after_s", 0.1)) + 0.05)
+                    continue
                 if r.status != 200:
                     raise RuntimeError(f"sharingan-serve {r.status}: {data}")
                 return data

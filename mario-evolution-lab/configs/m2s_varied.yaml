@@ -1,0 +1,50 @@
+# Sticky/varied experiment, arm 'varied': 11 varied training levels, no sticky actions.
+# Everything else equals m2_structured_p100.yaml (structured, population 100 x
+# 10 generations, 2 training levels per generation, same validation and test
+# levels), whose run is the reference arm. Evaluation always reports the
+# shared Yoshi's Island 1-4 as "seen" so all arms pair on the same episodes.
+# Excluded on purpose: Forest2 (water level), Start (same level as YI2);
+# kept in reserve, never used: Bridges2, ChocolateIsland2-3, Forest5, VanillaDome4-5.
+# M2 structured: multi-level, varied-start NEAT.
+# Structured track: the modern track with the RAM tile/sprite grid instead of pixels.
+# Levels: train on Yoshi's Island 1-4 (2 of them per generation, seeded
+# rotation), random 0-30 idle frames before control (same starts for every
+# genome in a generation). Validation levels pick the generalist champion and
+# are never part of fitness or the test report. Test levels are touched only
+# by `mel evaluate` after training.
+name: m2s_varied
+neat_config: configs/neat/structured-mw-p100.ini
+network: recurrent
+env:
+  backend: retro
+  state: YoshiIsland1
+  observation: structured
+  action_decoder: threshold
+  mask_start_select: true
+  episode_end: life
+  max_frames: 20000
+  noop_max: 30
+  sticky_prob: 0.0
+fitness:
+  name: progress_v2
+  params: {stall_frames: 600, completion_bonus: 5000, time_bonus_per_frame: 0.1, max_frames: 20000, death_penalty: 200, score_weight: 0.1, score_cap: 200, score_min_progress: 256}
+training:
+  states: [YoshiIsland1, YoshiIsland2Yellow, YoshiIsland3Yellow, YoshiIsland4Yellow, DonutPlains5, Forest3, Forest4, VanillaDome1, VanillaDome2, ChocolateIsland1, Bridges1]
+  states_per_generation: 2
+  episodes_per_state: 1
+  generations: 10
+  workers: 2                   # not raised until the thermal guard has been shown working
+  seed: 1
+  checkpoint_every: 10
+  validate_every: 1
+  validate_top: 3
+  budget: {max_minutes: 60, max_generation_minutes: 15, max_episode_seconds: 120}
+  thermal: {pause_c: 85, resume_c: 75, stop_c: 95, max_pause_minutes: 30, log_seconds: 1}
+evaluation:
+  states: [YoshiIsland1, YoshiIsland2Yellow, YoshiIsland3Yellow, YoshiIsland4Yellow]
+  validation_states: [DonutPlains1, DonutPlains3]
+  validation_seeds: [0, 1, 2]
+  heldout_states: [DonutPlains2, DonutPlains4, Forest1, VanillaDome3]   # test: never trained on, never used to select
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  noop_max: 30
+  fitness: {name: progress_v2}

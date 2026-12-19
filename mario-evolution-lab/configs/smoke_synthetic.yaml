@@ -1,0 +1,25 @@
+# Plumbing check on the synthetic stand-in game (no ROM). Not a research result.
+name: smoke_synthetic
+neat_config: configs/neat/smoke-synthetic.ini
+env:
+  backend: synthetic
+  state: level-0
+  observation: modern_pixels
+  action_decoder: threshold
+  episode_end: life
+  max_frames: 3000
+  downscale: 16
+fitness:
+  name: progress_v1
+  params: {stall_frames: 120, max_frames: 3000}
+training:
+  states: [level-0]
+  generations: 5
+  workers: 1
+  seed: 7
+  checkpoint_every: 2
+evaluation:
+  states: [level-0]
+  heldout_states: [level-1, level-2]
+  seeds: [0, 1]
+  noop_max: 10

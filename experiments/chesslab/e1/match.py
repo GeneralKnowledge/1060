@@ -59,15 +59,22 @@ def main():
     ap.add_argument("--conc", type=int, default=4)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sprt", default="", help="e.g. 'elo0=-10 elo1=0 alpha=0.05 beta=0.05'")
+    ap.add_argument("--auto-small", default="", help="small net for engines in auto (stock) mode")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    w = wrapper(os.path.join(a.out, "sf.sh"), os.path.abspath(a.sf), a.net)
-    opt = "EvalFileSmall" if a.net == "small" else "EvalFile"
     engines = []
     for spec in (a.a, a.b):
+        # NAME=net[@mode]: an optional per-engine net mode overrides --net (e.g. a shared stock opponent)
         name, net = spec.split("=", 1)
+        mode = a.net
+        if "@" in net:
+            net, mode = net.rsplit("@", 1)
+        w = wrapper(os.path.join(a.out, "sf.sh" if mode == a.net else f"sf-{mode}.sh"), os.path.abspath(a.sf), mode)
+        opt = "EvalFileSmall" if mode == "small" else "EvalFile"
         engines += ["-engine", f"cmd={w}", f"name={name}", f"option.{opt}={os.path.abspath(net)}"]
+        if mode == "auto" and a.auto_small:
+            engines += [f"option.EvalFileSmall={os.path.abspath(a.auto_small)}"]
     cmd = [a.fastchess, *engines,
            "-each", "tc=inf", f"nodes={a.nodes}", "option.Threads=1", "option.Hash=16",
            "-openings", f"file={a.book}", "format=epd", "order=random", "-srand", str(a.seed),

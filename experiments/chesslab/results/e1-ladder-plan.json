@@ -1,0 +1,68 @@
+{
+ "declared_at": "2026-12-19T20:35Z",
+ "requested_by": "project owner, 20:05Z and 20:09Z: strength is the headline metric; compression and distillation reported as separate categories",
+ "common": {
+  "opponent": "K0 = original SF18 small net nn-37f18f62d772 (sha256 37f18f62d772f310...)",
+  "nodes_per_move": 20000,
+  "book": "UHO_Lichess_4852_v1.epd",
+  "pairs": "colour-reversed, pentanomial",
+  "stockfish": "sf_18 + patches/sf18-chesslab.patch",
+  "interval": "95% = 1.96 x standard error of mean pair score (pairs independent, games within a pair not), converted to Elo; pooled = pentanomial counts of both seeds added"
+ },
+ "ladder": {
+  "category": "compression",
+  "question": "How small can the original small net be made before measurable strength is lost?",
+  "budgets_bytes": [
+   1750000,
+   2000000,
+   2500000,
+   2900000
+  ],
+  "populations": [
+   "evo-activity (evo-s0, evo-s1 fronts)",
+   "evo-sensitivity (evo2-s0, evo2-s1 fronts)"
+  ],
+  "screening": "static error (keep 4 per budget and population) -> phase error (keep 4) -> decision test (keep 1); no games",
+  "confirmation_seeds": [
+   300001,
+   300002
+  ],
+  "pairs_per_seed": 500,
+  "non_inferiority": {
+   "margin_elo": -20,
+   "rule": "a candidate is 'not measurably weaker than the original' only if the lower end of its pooled 95% interval is above -20 Elo AND both seeds' point estimates are above -20. Failing to find a difference is NOT reported as equivalence."
+  },
+  "primary_comparison": "per budget, evo-sensitivity minus evo-activity; confirmed only if |pooled diff| > sqrt(err_a^2 + err_b^2) and same sign on both seeds (same rule as E1 confirmation)",
+  "ceiling": "smallest budget whose best candidate passes non-inferiority; if none pass, report the curve and say so"
+ },
+ "distillation": {
+  "category": "training (not compression)",
+  "question": "Does a small net trained toward the big net play better than the original small net?",
+  "candidate": {
+   "name": "D1 = g1-Gp",
+   "net_sha256": "8de27d6de472b17ff020a850dd14d2289477f23cb478333c97c9af2507103cc9",
+   "training": "original small net init, 6 epochs + 3 epochs on 619,276 positions (distill-big.npz) with big-net static evals as targets, no quantisation (same architecture and integer format as the original)"
+  },
+  "primary": {
+   "match": "D1 vs K0, small-net mode for both",
+   "seeds": [
+    400001,
+    400002
+   ],
+   "pairs_per_seed": 500,
+   "rule": "D1 is stronger only if the pooled 95% interval lies above 0 AND both seeds are positive"
+  },
+  "secondary": {
+   "match": "D1 and K0 each vs stock SF18 (big + original small, auto mode), same seeds, 250 pairs per seed each",
+   "use": "shared-opponent check; reported, not a decision rule"
+  },
+  "known_limit": "no same-procedure control trained toward the original small net; if D1 wins, that control is the next run before scaling (N1a)"
+ },
+ "loss_analysis": "e1/pgnloss.py on a sample of confirmation losses; hypotheses only, never used for selection",
+ "reserved_untouched": {
+  "e1_final_seeds": [
+   200001,
+   200002
+  ]
+ }
+}

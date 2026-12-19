@@ -42,6 +42,10 @@ def cmd_train(a):
 def _agents(a, cfg):
     from .agents.neat_agent import NeatAgent, genomes_from_checkpoint
 
+    if getattr(a, "scripted", None):
+        from .agents.scripted import ScriptedAgent
+
+        return [ScriptedAgent(name) for name in a.scripted.split(",")]
     if a.agent:
         return [NeatAgent.load(a.agent)]
     gen, config, genomes = genomes_from_checkpoint(a.checkpoint)
@@ -80,7 +84,7 @@ def cmd_evaluate(a):
             if s:
                 print(f"{json.dumps(r['agent'])} [{label}]: completion {s.get('completion_rate')}, progress "
                       f"{s.get('progress_mean')} ± {s.get('progress_std')}, errors {s['errors']}", file=sys.stderr)
-    out = {"config": cfg["name"], "source": a.agent or a.checkpoint, "results": results}
+    out = {"config": cfg["name"], "source": a.agent or a.checkpoint or f"scripted:{a.scripted}", "results": results}
     if a.out:
         Path(a.out).write_text(json.dumps(out, indent=2, default=str))
     if a.json:
@@ -301,6 +305,7 @@ def main(argv=None):
         src = e.add_mutually_exclusive_group(required=True)
         src.add_argument("--agent", help="saved agent (.pkl.gz)")
         src.add_argument("--checkpoint", help="neat-python checkpoint (best evaluated genome)")
+        src.add_argument("--scripted", help="fixed baselines, comma list: right,right_run,right_run_jump,right_run_spin,random")
         e.add_argument("--all", action="store_true", help="every genome in the checkpoint")
         e.add_argument("--genome-key", type=int, help="one genome of the checkpoint")
         e.add_argument("--fitness", help="override the scoring rule (e.g. legacy)")

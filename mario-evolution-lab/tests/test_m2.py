@@ -207,3 +207,19 @@ def test_sticky_varied_arms_differ_from_reference_only_where_intended(arm):
         assert cfg[k] == ref[k]
     assert {**cfg["training"], "states": None} == {**ref["training"], "states": None}
     assert {**cfg["env"], "sticky_prob": 0.0} == ref["env"]
+
+
+def test_scripted_baselines_are_deterministic_and_reported(tmp_path):
+    from mel.agents.scripted import ScriptedAgent
+    from mel.environments.mario import EnvConfig
+    from mel.evaluation.harness import evaluate_agent
+
+    env = EnvConfig(backend="synthetic", state="level-0", max_frames=1500)
+    runs = [evaluate_agent(ScriptedAgent(p), env, ["level-0"], [0, 1], 10, "progress_v1",
+                           {"stall_frames": 100, "max_frames": 1500}, heldout_states=["level-1"])
+            for p in ScriptedAgent.POLICIES for _ in range(2)]
+    for a, b in zip(runs[::2], runs[1::2]):
+        assert [e["action_hash"] for e in a["episodes"]] == [e["action_hash"] for e in b["episodes"]]
+        assert a["summary_unseen"] is not None and a["agent"]["kind"] == "scripted"
+    with pytest.raises(ValueError):
+        ScriptedAgent("teleport")

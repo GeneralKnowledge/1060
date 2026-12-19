@@ -20,7 +20,7 @@ def _registry_hosts():
 
 ALLOWED_HOSTS = _registry_hosts()
 UA = "BBW-research/0.1 (private, non-commercial media analysis prototype)"
-ALSO_RESPECT = [a for a in os.environ.get("BBW_ALSO_RESPECT", "Claude-User,ClaudeBot").split(",") if a]
+from . import policy
 EVID = STORE / "evidence"
 _last = {}
 
@@ -39,6 +39,8 @@ class _AllowlistRedirects(urllib.request.HTTPRedirectHandler):
     """Every redirect hop must stay on the allowlist (urllib follows redirects silently otherwise)."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _check_url(newurl)
+        if not newurl.endswith("/robots.txt") and not robots_ok(newurl):
+            raise NotAllowed(f"redirect target disallowed by robots.txt: {newurl}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -65,7 +67,7 @@ def robots_ok(url):
             return False
         _robots[base] = rp
     rp = _robots[base]
-    return bool(rp) and all(rp.can_fetch(a, url) for a in ["BBW-research"] + ALSO_RESPECT)
+    return bool(rp) and all(rp.can_fetch(a, url) for a in policy.agents())
 
 
 def _get(url, accept="*/*"):

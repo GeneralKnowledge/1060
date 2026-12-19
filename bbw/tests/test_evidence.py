@@ -67,3 +67,33 @@ def test_site_search_fetches_results_on_same_host(env, monkeypatch, noproxy):
     docs = research.site_search(src, "waiting times")
     assert [d["url"] for d in docs] == [f"http://{host}/publications/waits-2026/"]
     srv.shutdown()
+
+
+def test_evidence_redirect_rechecks_robots(env, monkeypatch, noproxy):
+    from bbw import research
+    srv_b, host_b = _server({"/robots.txt": "User-agent: *\nDisallow: /private/\n", "/private/doc": "<p>no</p>"})
+
+    class R(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/robots.txt":
+                self.send_response(404); self.end_headers(); return
+            self.send_response(302); self.send_header("Location", f"http://{host_b}/private/doc"); self.end_headers()
+        def log_message(self, *a): pass
+    srv_a = http.server.HTTPServer(("127.0.0.1", 0), R)
+    threading.Thread(target=srv_a.serve_forever, daemon=True).start()
+    host_a = f"127.0.0.1:{srv_a.server_address[1]}"
+    monkeypatch.setattr(research, "ALLOWED_HOSTS", {host_a, host_b})     # both hosts allowlisted
+    with pytest.raises(research.NotAllowed, match="redirect target"):
+        research._get(f"http://{host_a}/go")
+    srv_a.shutdown(); srv_b.shutdown()
+
+
+def test_user_requested_policy_reaches_evidence(env, monkeypatch, noproxy):
+    monkeypatch.delenv("BBW_ALSO_RESPECT", raising=False)
+    from bbw import ingest, research
+    srv, host = _server({"/robots.txt": "User-agent: ClaudeBot\nDisallow: /\n", "/doc": "<p>hi</p>"})
+    monkeypatch.setattr(research, "ALLOWED_HOSTS", {host})
+    assert not research.robots_ok(f"http://{host}/doc")       # autonomous: ClaudeBot rule applies
+    ingest.user_requested()
+    assert research.robots_ok(f"http://{host}/doc")           # requested run: same rule as the BBC path
+    srv.shutdown()

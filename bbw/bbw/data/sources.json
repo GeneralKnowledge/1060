@@ -406,7 +406,8 @@
    "hosts": [
     "www.ons.gov.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://www.ons.gov.uk/"
   },
   {
    "id": "nomis",
@@ -434,7 +435,8 @@
    "hosts": [
     "www.nomisweb.co.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://www.nomisweb.co.uk/"
   },
   {
    "id": "gov-uk",
@@ -472,7 +474,8 @@
    "hosts": [
     "www.gov.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://www.gov.uk/"
   },
   {
    "id": "legislation",
@@ -500,7 +503,8 @@
    "hosts": [
     "www.legislation.gov.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://www.legislation.gov.uk/"
   },
   {
    "id": "hansard",
@@ -529,7 +533,8 @@
     "members-api.parliament.uk",
     "commonsvotes-api.parliament.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://hansard.parliament.uk/"
   },
   {
    "id": "commons-library",
@@ -568,7 +573,8 @@
     "commonslibrary.parliament.uk",
     "researchbriefings.files.parliament.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://commonslibrary.parliament.uk/"
   },
   {
    "id": "electoral-commission",
@@ -595,7 +601,8 @@
    "hosts": [
     "search.electoralcommission.org.uk"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://search.electoralcommission.org.uk/"
   },
   {
    "id": "wikipedia",
@@ -620,7 +627,8 @@
    "hosts": [
     "en.wikipedia.org"
    ],
-   "search": null
+   "search": null,
+   "probe_url": "https://en.wikipedia.org/"
   },
   {
    "id": "scot-gov",
@@ -662,7 +670,8 @@
     "url": "https://www.gov.scot/search/?q={q}",
     "result": "/publications/[a-z0-9-]+/?",
     "verified": false
-   }
+   },
+   "probe_url": "https://www.gov.scot/"
   },
   {
    "id": "scot-parl",
@@ -694,7 +703,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.parliament.scot/"
   },
   {
    "id": "phs",
@@ -722,7 +732,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.publichealthscotland.scot/"
   },
   {
    "id": "welsh-gov",
@@ -764,7 +775,8 @@
     "url": "https://www.gov.wales/search?global_keywords={q}",
     "result": "/[a-z0-9]+(?:-[a-z0-9]+){2,}",
     "verified": false
-   }
+   },
+   "probe_url": "https://www.gov.wales/"
   },
   {
    "id": "statswales",
@@ -796,7 +808,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://statswales.gov.wales/"
   },
   {
    "id": "senedd",
@@ -830,7 +843,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://senedd.wales/"
   },
   {
    "id": "ni-exec",
@@ -876,7 +890,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.northernireland.gov.uk/"
   },
   {
    "id": "nisra",
@@ -908,7 +923,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.nisra.gov.uk/"
   },
   {
    "id": "ni-assembly",
@@ -941,7 +957,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.niassembly.gov.uk/"
   },
   {
    "id": "nhs-england",
@@ -968,7 +985,8 @@
     "conditions": "evidence host allowlist; redirects re-checked at every hop"
    },
    "enabled": true,
-   "search": null
+   "search": null,
+   "probe_url": "https://www.england.nhs.uk/"
   }
  ],
  "notes": "Evidence hosts come only from this file: research.py allows exactly the hosts of enabled evidence and comparison sources. A source's 'search' template is used by the search tool; verified=false means it has not yet been probed (python -m bbw sources --probe on the laptop)."

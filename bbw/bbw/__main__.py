@@ -52,22 +52,34 @@ def main(argv):
         done = {p.name for p in (RUNS / "mailbox" / "answers").glob("*.json")} if (RUNS / "mailbox" / "answers").exists() else set()
         print("pending prompts:", [p.stem for p in pend if p.name not in done])
     elif cmd == "sources":
-        from . import research, sources
+        from . import ingest, research, sources
+        ingest.user_requested()          # the user asked for this check
         for src in sources.sources():
             if src["role"] != "evidence":
                 continue
             line = [src["id"]]
             for h in src.get("hosts", []):
                 try:
-                    line.append(f"{h} robots {'ok' if research.robots_ok(f'https://{h}/') else 'DISALLOWED'}")
+                    ok = research.robots_ok(f"https://{h}/")
+                    state = "ok" if ok else ("robots.txt UNREACHABLE" if research._robots.get(f"https://{h}") is None else "DISALLOWED")
+                    line.append(f"{h} robots {state}")
                 except Exception as e:
                     line.append(f"{h} unreachable ({type(e).__name__})")
-            if "--probe" in argv and src.get("search"):
-                try:
-                    docs = research.site_search(src, "waiting times" if "health" in src["categories"] else "budget", n=1)
-                    line.append(f"search {'OK' if docs else 'NO RESULTS'}")
-                except Exception as e:
-                    line.append(f"search failed ({type(e).__name__}: {e})")
+            if "--probe" in argv:
+                if src.get("search"):
+                    try:
+                        docs = research.site_search(src, "waiting times" if "health" in src["categories"] else "budget", n=1)
+                        line.append(f"search {'OK: ' + docs[0]['url'] if docs else 'NO RESULTS'}")
+                    except Exception as e:
+                        line.append(f"search failed ({type(e).__name__}: {e})")
+                else:
+                    line.append("no search adapter (fetch_url only)")
+                if src.get("probe_url"):
+                    try:
+                        docs = research.fetch_url(src["probe_url"])
+                        line.append(f"known page {'OK, ' + str(docs[0]['chars']) + ' chars' if docs else 'NO TEXT'}")
+                    except Exception as e:
+                        line.append(f"known page failed ({type(e).__name__}: {e})")
             print(" | ".join(line))
     elif cmd == "usage":
         import json

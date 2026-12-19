@@ -11,11 +11,12 @@ Independent parody watchdog: not affiliated with the BBC. See
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install trafilatura langgraph langgraph-checkpoint-sqlite pytest
-.venv/bin/python -m pytest -q tests            # end-to-end on a fictional story, no network
-.venv/bin/python -m bbw scout                   # discover + archive (robots.txt respected)
+.venv/bin/python -m pytest -q tests            # 39 tests: fictional stories end to end, gates, registries, robots, Claude backend (fake SDK); no network
+.venv/bin/python -m bbw scout --requested       # a run you asked for: discover + archive (robots.txt: BBW-research, Claude-User)
+.venv/bin/python -m bbw sources --probe         # are the evidence sources reachable, do their searches work
 BBW_BACKEND=openai BBW_LLM_URL=http://127.0.0.1:8080/v1 .venv/bin/python -m bbw analyse 3
 .venv/bin/python -m bbw loop 300                # the newsroom, every 5 minutes
-./run_bbw.sh                                    # laptop: Bonsai-9B on 3 real stories
+N=1 ./run_bbw.sh                                # laptop: Bonsai-9B on real stories (private pilot)
 ```
 
 Model backends, chosen explicitly with `BBW_BACKEND`: `openai` (bonsai_serve,
@@ -42,8 +43,8 @@ recorded either way).
 
 Registries (edit these, not code): `bbw/data/categories.json` (12 subjects and their
 subtopics), `bbw/data/geography.json` (UK-wide, the four nations, regions),
-`bbw/data/sources.json` (every source, its role and what BBW may do with it; only the
-BBC UK feed is enabled until the pilot widens). The website builds its navigation
+`bbw/data/sources.json` (every source, its role and what BBW may do with it; the BBC UK feed
+and the four nation feeds are enabled; subject feeds are registered but off). The website builds its navigation
 and subject and region pages from the copy the newsroom exports (`api/registry.json`).
 
 The frozen Bonsai-vs-Claude benchmark is in `bench/` (spec, runner, scorer). It has

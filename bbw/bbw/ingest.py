@@ -14,18 +14,9 @@ USER_AGENT = os.environ.get(
 )
 # When the fetch is made from a Claude session, the rules for Claude's agents
 # apply too; we never use another name to get around them.
-# User decision 2026-12-19: fetches the user asks for (benchmark collection, a pilot run)
-# answer to BBW-research and Claude-User; the autonomous scout and monitor also answer to
-# ClaudeBot (it runs unattended, like a crawler). See docs/METHOD.md, Fetching.
-AGENTS_AUTONOMOUS = ["Claude-User", "ClaudeBot"]
-AGENTS_USER_REQUESTED = ["Claude-User"]
-EXTRA_AGENTS = [a for a in os.environ.get("BBW_ALSO_RESPECT", ",".join(AGENTS_AUTONOMOUS)).split(",") if a]
+from .policy import user_requested  # noqa: F401  (one shared robots policy, see policy.py)
+from . import policy
 
-
-def user_requested():
-    """Call once at the start of a fetch the user explicitly asked for."""
-    global EXTRA_AGENTS
-    EXTRA_AGENTS = list(AGENTS_USER_REQUESTED)
 MIN_INTERVAL = float(os.environ.get("BBW_MIN_INTERVAL", "10"))
 UK_FEED = "https://feeds.bbci.co.uk/news/uk/rss.xml"
 
@@ -79,7 +70,7 @@ def robots_check(url: str):
             return False, {"error": f"robots.txt unreadable: {e}"}
         _robots[base] = rp
     rp = _robots[base]
-    detail = {a: rp.can_fetch(a, url) for a in [USER_AGENT.split("/")[0]] + EXTRA_AGENTS}
+    detail = {a: rp.can_fetch(a, url) for a in policy.agents()}
     return all(detail.values()), detail
 
 

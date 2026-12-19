@@ -173,8 +173,12 @@ def test_decompose_counts():
     assert "claimed" in d["sentences"][2]["loaded_say"]
 
 
-def test_robots_agents_by_who_asked(env):
-    from bbw import ingest
-    assert ingest.EXTRA_AGENTS == ["Claude-User", "ClaudeBot"]      # autonomous default
+def test_one_robots_policy_for_both_fetch_paths(env, monkeypatch):
+    monkeypatch.delenv("BBW_ALSO_RESPECT", raising=False)
+    from bbw import ingest, policy, research
+    assert policy.agents() == ["BBW-research", "Claude-User", "ClaudeBot"]      # autonomous default
     ingest.user_requested()
-    assert ingest.EXTRA_AGENTS == ["Claude-User"]
+    assert policy.agents() == ["BBW-research", "Claude-User"]
+    assert research.policy is policy and ingest.policy is policy               # evidence and BBC share it
+    monkeypatch.setenv("BBW_ALSO_RESPECT", "SomeBot")
+    assert policy.agents() == ["BBW-research", "Claude-User", "SomeBot"]       # env can add, not remove

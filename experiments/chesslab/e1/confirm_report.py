@@ -115,7 +115,15 @@ def f(x, err=None):
 def markdown(out, seeds):
     L = ["# E1 confirmation (reserved seeds " + ", ".join(map(str, seeds)) + ")", "",
          "Elo is the candidate vs the original small net (K0), 20k nodes/move, UHO_Lichess_4852_v1, "
-         "200 colour-reversed pairs per seed; ± is the 95% interval. Preliminary = seed 11, 100 pairs.", "",
+         "200 colour-reversed pairs per seed. Preliminary = seed 11, 100 pairs.", "",
+         "How the intervals are calculated: each pair (two games, same opening, colours reversed) is one "
+         "sample scored 0, 0.25, 0.5, 0.75 or 1 (pentanomial). The two games inside a pair are not treated as "
+         "independent; pairs are. ± = 1.96 x the standard error of the mean pair score, converted to Elo. "
+         "Pooled = the pentanomial counts of both seeds added together (400 pairs).", "",
+         "Primary test: difference of pooled Elo > sqrt(err_a^2 + err_b^2), i.e. 1.96 x combined standard error, "
+         "AND the same sign on both seeds. Both candidates met the same openings (same seed), so their results are "
+         "positively correlated; treating them as independent overstates the error of the difference, which "
+         "makes the test conservative.", "",
          "| Budget | Population | Cand | Size | Prelim | Seed " + " | Seed ".join(map(str, seeds)) +
          " | Pooled | Rank prelim → confirm | Static MAE o/m/e | Best-move agree o/m/e |",
          "|---|---|---|---|---|" + "---|" * len(seeds) + "---|---|---|---|"]

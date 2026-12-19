@@ -83,10 +83,16 @@ def monitor(conn):
     return len(due)
 
 
-def analyse(conn, graph=None, limit=5):
+def analyse(conn, graph=None, limit=5, ids=None):
+    """ids: analyse exactly these stories (any state, e.g. withheld after a gates fix) instead of
+    the next `limit` from the queue."""
     graph = graph or build()
-    rows = conn.execute("SELECT * FROM stories WHERE state IN ('queued','retry','paused') ORDER BY first_seen LIMIT ?",
-                        (limit,)).fetchall()
+    if ids:
+        rows = conn.execute(f"SELECT * FROM stories WHERE id IN ({','.join('?' * len(ids))}) ORDER BY first_seen",
+                            list(ids)).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM stories WHERE state IN ('queued','retry','paused') ORDER BY first_seen LIMIT ?",
+                            (limit,)).fetchall()
     summary = []
     for r in rows:
         sid, v = r["id"], r["bbc_version"]
@@ -105,7 +111,9 @@ def analyse(conn, graph=None, limit=5):
             summary.append((sid, state))
             continue
         prev = conn.execute("SELECT MAX(rev) FROM publications WHERE story=?", (sid,)).fetchone()[0]
-        reason = "first analysis" if not prev else f"BBC article changed (now version {v})"
+        reason = ("first analysis" if not prev else
+                  f"BBC article changed (now version {v})" if (r["analysed_version"] or 0) < v else
+                  "re-analysed after a change to BBW's own checks")
         if st.get("classification"):
             db.classify(conn, sid, st["classification"])
         rev = publisher.publish(conn, st, reason)

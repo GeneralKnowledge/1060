@@ -7,6 +7,7 @@
   python -m bbw monitor                re-check analysed stories for BBC changes
   python -m bbw loop [SECONDS]         scout + monitor + analyse forever
   python -m bbw status                 stories, states and pending model prompts
+  python -m bbw analyse --stories ID,ID   analyse exactly these stories (any state)
   python -m bbw site                   re-render index pages
   python -m bbw sources --probe        check every evidence source: robots.txt, and that its search page returns results
   python -m bbw usage                  model calls, tokens and estimated cost per backend, agent and story
@@ -39,7 +40,11 @@ def main(argv):
         conn.commit()
         print(sid, f"v{v}", "new" if new else "unchanged")
     elif cmd == "analyse":
-        for s in newsroom.analyse(conn, limit=int(argv[1]) if len(argv) > 1 else 5):
+        if len(argv) > 2 and argv[1] == "--stories":     # exactly these ids, any state
+            out = newsroom.analyse(conn, ids=[x for x in argv[2].split(",") if x])
+        else:
+            out = newsroom.analyse(conn, limit=int(argv[1]) if len(argv) > 1 else 5)
+        for s in out:
             print(*s)
     elif cmd == "monitor":
         print("checked", newsroom.monitor(conn))

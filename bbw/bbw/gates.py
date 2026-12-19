@@ -146,7 +146,7 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text, supported=None):
         except Exception:
             pass
     allowed_numbers = numbers(src_text["orig"])
-    allowed_names = _names(src_text["orig"]) | set(re.findall(r"\b[A-Z][a-zA-Z'-]+", src_text["orig"])) | {"BBW"}
+    allowed_names = _names(src_text["orig"]) | set(re.findall(r"\b[A-Z][a-zA-Z'-]+", src_text["orig"])) | {"BBW", "BBC"}   # BBW names the BBC as the source of what it could not verify
     orig_grams = _ngrams(_unquoted(original_text), COPY_NGRAM)
     kept, rejected = [], []
     for s in rw.get("sentences", []):
@@ -171,7 +171,8 @@ def check_rewrite(rw, doc, claims, evidence_ids, original_text, supported=None):
             unverified_fact = c and c.get("type") in ("fact", "framing") and cid not in supported
             if c and (c.get("type") in ("attributed", "allegation", "opinion", "prediction") or unverified_fact):
                 has_marker = any(re.search(r"(?<![a-z])" + re.escape(m) + r"(?![a-z])", text.lower())
-                                 for m in ATTRIBUTION + ["accused", "alleges", "say", "according"])
+                                 for m in ATTRIBUTION + ["accused", "alleges", "say", "according", "reports",
+                                                                "report", "reportedly"])
                 has_ev = any(x in supported.get(cid, ()) for x in src)
                 if not has_marker and not has_ev:
                     reasons.append(f"G4 attribution dropped for {cid}")

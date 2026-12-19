@@ -40,6 +40,13 @@ def make(name: str, seed: int, allow_heldout: bool = False):
         from poker.agents.sharingan import SharinganAgent
         port, _, opt = args.partition(",")
         return SharinganAgent(seed, f"http://127.0.0.1:{port}", search=(opt == "search"))
+    if base == "hybrid":  # "hybrid:<port>,<fixed|conf>,<lam_max>"
+        from poker.agents.hybrid import HybridAgent
+        port, mode, lam = args.split(",")
+        return HybridAgent(seed, int(port), mode, float(lam))
+    if base in ("baitswitch", "showbluffer"):  # dev-pool adversaries for adaptive agents
+        from poker.agents.adversaries import BaitSwitch, ShowBluffer
+        return {"baitswitch": BaitSwitch, "showbluffer": ShowBluffer}[base](seed)
     if base == "style":
         return GenomeAgent(seed, STARTING_STYLES[args])
     if base == "genome":

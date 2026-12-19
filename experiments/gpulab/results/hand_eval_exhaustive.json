@@ -1,0 +1,10 @@
+{
+ "hands": 133784560,
+ "distinct_keys": 4824,
+ "distinct_ranks": 4824,
+ "key_rank_conflicts": 0,
+ "order_reversing": true,
+ "bijection": true,
+ "pass": true,
+ "seconds": 266
+}

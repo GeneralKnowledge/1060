@@ -1,0 +1,136 @@
+// nnue_pascal.c - batched NNUE evaluation on the GTX 1060 through the Bonsai engine's no-CUDA driver
+// layer (nvp.h, experiments/llmasm/pascal on the engine branch). Nothing here re-implements the driver:
+// bring-up, memory, module loading and launches are nvp.h's; this file only adds the NNUE workload.
+//
+//   gcc -O2 -Wall -Wno-unused-function -I$LLMASM/pascal -o nnue_pascal nnue_pascal.c
+//   NVP_WAIT_US=0 ./nnue_pascal weights.gnue inputs.bin expected.bin nnue_kernels.cubin [batch ...]
+//
+// Prints one JSON object: correctness over every position (vs expected.bin = Stockfish's own
+// outputs), dispatch overhead (empty kernel round trip), read bandwidth, and per batch size the
+// median time of (a) resident: inputs already in VRAM, launch + wait; (b) end_to_end: host writes the
+// batch through BAR1, launch, wait, host reads the outputs from system memory.
+#ifndef NVP_HEADER
+#define NVP_HEADER "nvp.h"
+#endif
+#include NVP_HEADER
+#include <x86intrin.h>
+#define NNUE_HOST
+#include "nnue_body.h"
+#include "nnue_io.h"
+#ifndef NVP_QMD_SLOT
+#define NVP_QMD_SLOT 768u   /* nvp.h (Pascal): 256 B QMD + 512 B cbuf0; nvt.h (Turing) defines its own */
+#endif
+
+static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM;
+static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
+
+static void run_now(double timeout) {
+    pb_sem_release(&PB, SEM_VA, ++SEQ);
+    nvp_submit(&PB, 0, PB.n);
+    nvp_wait(SEM, SEQ, timeout, "nnue");
+    PB.n = 0;
+    if (QP.used + NVP_QMD_SLOT > QP.cap) QP.used = 0;   // every launch takes a fresh QMD/cbuf0 slot until the pool wraps
+}
+
+static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+static double median(double *v, int n) { qsort(v, n, sizeof *v, cmp_d); return v[n / 2]; }
+
+int main(int argc, char **argv) {
+    if (argc < 5) { fprintf(stderr, "usage: %s weights.gnue inputs.bin expected.bin nnue_kernels.cubin [batch ...]\n", argv[0]); return 2; }
+    gnue_t g; gnue_load(&g, argv[1]);
+    int n_pos, n_exp; int *in = read_i32(argv[2], NNUE_REC, &n_pos); int *exp = read_i32(argv[3], 2, &n_exp);
+    if (n_pos != n_exp) DIE("inputs %d != expected %d", n_pos, n_exp);
+    int batches[32], nb = 0;
+    for (int i = 5; i < argc && nb < 32; i++) batches[nb++] = atoi(argv[i]);
+    if (!nb) { int d[] = {1, 8, 32, 128, 512, 2048, 8192, 32768}; for (int i = 0; i < 8; i++) batches[nb++] = d[i]; }
+    int max_b = 4096; for (int i = 0; i < nb; i++) if (batches[i] > max_b) max_b = batches[i];
+
+    g_verbose = 0;
+    nvp_init(0);
+    mod_load(&M, argv[4], nvp_vram_mapped);
+    u64 lmem = nvp_vram(NVP_LMEM_BYTES);
+    PBMEM = nvp_vram_mapped(2u << 20); pb_init(&PB, PBMEM, (u64)(uintptr_t)PBMEM, (2u << 20) / 4);
+    QP.mem = nvp_vram_mapped(4u << 20); QP.va = (u64)(uintptr_t)QP.mem; QP.cap = 4u << 20; QP.used = 0;
+    SEM = nvp_sys(4096); SEM_VA = (u64)(uintptr_t)SEM; *SEM = 0;
+    nvp_compute_init(&PB, lmem, NVP_LMEM_BYTES, M.code_va);
+    run_now(5.0);
+    kern_t *ke = mod_get(&M, "k_nnue_eval"), *k0 = mod_get(&M, "k_empty"), *kr = mod_get(&M, "k_read");
+
+    // weights: BAR1-mapped VRAM written directly by the CPU (6.5 MB, one time)
+    nvp_vram_tag("nnue weights");
+    u8 *wv = nvp_vram_mapped((g.blob_size + 4095) & ~4095ull);
+    double t0 = now_s(); memcpy(wv, g.blob, g.blob_size); wmb(); double t_up = now_s() - t0;
+    u64 wva = (u64)(uintptr_t)wv, A[9];
+    for (int i = 0; i < 9; i++) A[i] = wva + g.off[i];
+
+    // inputs: BAR1 VRAM (the host writes them); outputs: system memory (the host reads them)
+    u64 in_bytes = (u64)max_b * NNUE_REC * 4, all_bytes = (u64)n_pos * NNUE_REC * 4;
+    u8 *inv = nvp_vram_mapped(((all_bytes > in_bytes ? all_bytes : in_bytes) + 4095) & ~4095ull);
+    int *outs = nvp_sys((((u64)(n_pos > max_b ? n_pos : max_b) * 8) + 4095) & ~4095ull);
+    u64 in_va = (u64)(uintptr_t)inv, out_va = (u64)(uintptr_t)outs;
+
+    #define LAUNCH(nposv, inva, outva) do { params_t p = {0}; for (int i_ = 0; i_ < 9; i_++) P_u64(&p, A[i_]); \
+        P_u64(&p, inva); P_u64(&p, outva); P_u32(&p, (u32)(nposv)); \
+        nvp_launch(&PB, &QP, &M, ke, (u32)(nposv), 1, NNUE_THREADS, 0, p.b, p.n); } while (0)
+
+    // ---- correctness: every position, chunks of 4096 ----
+    memcpy(inv, in, all_bytes); wmb();
+    memset(outs, 0x7f, (u64)n_pos * 8);
+    for (int s = 0; s < n_pos; s += 4096) {
+        int c = n_pos - s < 4096 ? n_pos - s : 4096;
+        LAUNCH(c, in_va + (u64)s * NNUE_REC * 4, out_va + (u64)s * 8);
+        run_now(10.0);
+    }
+    int bad = 0;
+    for (int i = 0; i < 2 * n_pos; i++) bad += outs[i] != exp[i];
+
+    // ---- dispatch overhead: empty kernel, launch + semaphore + wait ----
+    double ts[400];
+    for (int r = 0; r < 400; r++) {
+        params_t p = {0}; P_u64(&p, 0);
+        double a = now_s(); nvp_launch(&PB, &QP, &M, k0, 1, 1, 32, 0, p.b, p.n); run_now(5.0); ts[r] = now_s() - a;
+    }
+    double disp_us = median(ts + 50, 350) * 1e6;
+
+    // ---- read bandwidth: 64 MiB of VRAM ----
+    u64 rb = 64ull << 20; u64 rva = nvp_vram(rb); u32 *rout = nvp_sys(65536);
+    for (int r = 0; r < 12; r++) {
+        params_t p = {0}; P_u64(&p, rva); P_u64(&p, rb / 16); P_u64(&p, (u64)(uintptr_t)rout);
+        double a = now_s(); nvp_launch(&PB, &QP, &M, kr, 1280, 1, 256, 0, p.b, p.n); run_now(5.0); ts[r] = now_s() - a;
+    }
+    double bw = rb / median(ts + 2, 10) / 1e9;
+
+    printf("{\"engine\": \"no-CUDA nvp.h (Bonsai driver layer)\", \"positions\": %d, \"mismatches_vs_expected\": %d, "
+           "\"weights_upload_s\": %.4f, \"dispatch_round_trip_us\": %.2f, \"read_bandwidth_gb_s\": %.1f, "
+           "\"wait_us_env\": \"%s\", \"batches\": [", n_pos, bad, t_up, disp_us, bw,
+           getenv("NVP_WAIT_US") ? getenv("NVP_WAIT_US") : "default 50");
+
+    // ---- batch sweep ----
+    for (int bi = 0; bi < nb; bi++) {
+        int b = batches[bi];
+        int reps = b <= 128 ? 300 : b <= 2048 ? 100 : 30;
+        // input rows for this batch: cycle through the position set
+        int *host = malloc((size_t)b * NNUE_REC * 4);
+        for (int i = 0; i < b; i++) memcpy(host + (size_t)i * NNUE_REC, in + (size_t)(i % n_pos) * NNUE_REC, NNUE_REC * 4);
+        memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
+        double tr[300], te[300];
+        for (int r = 0; r < reps; r++) {
+            double a = now_s(); LAUNCH(b, in_va, out_va); run_now(10.0); tr[r] = now_s() - a;
+        }
+        int sink = 0;
+        for (int r = 0; r < reps; r++) {
+            double a = now_s();
+            memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
+            LAUNCH(b, in_va, out_va); run_now(10.0);
+            for (int i = 0; i < 2 * b; i++) sink += outs[i];
+            te[r] = now_s() - a;
+        }
+        double mr = median(tr, reps), me = median(te, reps);
+        printf("%s{\"batch\": %d, \"resident_us_per_call\": %.2f, \"resident_items_per_s\": %.0f, "
+               "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f, \"sink\": %d}",
+               bi ? ", " : "", b, mr * 1e6, b / mr, me * 1e6, b / me, sink & 1);
+        free(host);
+    }
+    printf("]}\n");
+    return bad != 0;
+}

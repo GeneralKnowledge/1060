@@ -1,0 +1,83 @@
+# Stockfish 18 eval probe for gpulab (diff against official-stockfish tag sf_18; GPL-3.0 like Stockfish).
+# Off unless GPULAB_* environment variables are set; bench signature stays 2050811.
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index 745bd3e..c7d5e8b 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -35,6 +35,42 @@
+ #include "uci.h"
+ #include "nnue/nnue_accumulator.h"
+ 
++#include <x86intrin.h>
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++
++namespace {
++struct GpulabProbe {
++    bool          timing = std::getenv("GPULAB_EVAL_TIMING") != nullptr;
++    std::FILE*    out    = nullptr;
++    uint64_t      every  = 1, seen = 0, calls = 0, cycles = 0, start = __rdtsc();
++    std::mutex    m;
++    GpulabProbe() {
++        if (const char* p = std::getenv("GPULAB_EVAL_DUMP"))
++            out = std::fopen(p, "w");
++        if (const char* e = std::getenv("GPULAB_EVAL_EVERY"))
++            every = std::max<uint64_t>(1, std::strtoull(e, nullptr, 10));
++    }
++    ~GpulabProbe() {
++        if (out)
++            std::fclose(out);
++        if (timing)
++            std::fprintf(stderr, "gpulab_eval calls %llu eval_cycles %llu total_cycles %llu\n",
++                         (unsigned long long) calls, (unsigned long long) cycles,
++                         (unsigned long long) (__rdtsc() - start));
++    }
++    static GpulabProbe& get() { static GpulabProbe p; return p; }
++    void add(uint64_t c) { std::lock_guard<std::mutex> l(m); calls++; cycles += c; }
++    void dump(const std::string& fen, int psqt, int positional) {
++        if (!out) return;
++        std::lock_guard<std::mutex> l(m);
++        if (seen++ % every == 0)
++            std::fprintf(out, "%s\t%d\t%d\n", fen.c_str(), psqt, positional);
++    }
++};
++}
++
+ namespace Stockfish {
+ 
+ // Returns a static, purely materialistic evaluation of the position from
+@@ -58,20 +94,31 @@ Value Eval::evaluate(const Eval::NNUE::Networks&    networks,
+ 
+     assert(!pos.checkers());
+ 
+-    bool smallNet           = use_smallnet(pos);
++    // gpulab eval probe: GPULAB_FORCE_SMALL=1 uses the small net only; GPULAB_EVAL_TIMING=1
++    // counts TSC cycles spent in network evaluation; GPULAB_EVAL_DUMP=<file> with
++    // GPULAB_EVAL_EVERY=<n> writes every n-th small-net evaluation as "fen<TAB>psqt<TAB>positional".
++    static const bool forceSmall = std::getenv("GPULAB_FORCE_SMALL") != nullptr;
++    const bool timing = GpulabProbe::get().timing;
++    uint64_t t0 = timing ? __rdtsc() : 0;
++    bool smallNet           = forceSmall || use_smallnet(pos);
+     auto [psqt, positional] = smallNet ? networks.small.evaluate(pos, accumulators, caches.small)
+                                        : networks.big.evaluate(pos, accumulators, caches.big);
++    if (smallNet)
++        GpulabProbe::get().dump(pos.fen(), psqt, positional);
+ 
+     Value nnue = (125 * psqt + 131 * positional) / 128;
+ 
+     // Re-evaluate the position when higher eval accuracy is worth the time spent
+-    if (smallNet && (std::abs(nnue) < 277))
++    if (smallNet && !forceSmall && (std::abs(nnue) < 277))
+     {
+         std::tie(psqt, positional) = networks.big.evaluate(pos, accumulators, caches.big);
+         nnue                       = (125 * psqt + 131 * positional) / 128;
+         smallNet                   = false;
+     }
+ 
++    if (timing)
++        GpulabProbe::get().add(__rdtsc() - t0);
++
+     // Blend optimism and eval with nnue complexity
+     int nnueComplexity = std::abs(psqt - positional);
+     optimism += optimism * nnueComplexity / 476;

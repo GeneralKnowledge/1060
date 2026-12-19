@@ -1,0 +1,50 @@
+{
+ "tsc_hz": 2299988349,
+ "depth": 13,
+ "threads": 1,
+ "default_nets": {
+  "plain": {
+   "nodes": 2050811,
+   "nps": 716315,
+   "search_ms": 2863,
+   "wall_s": 3.49
+  },
+  "timed": {
+   "nodes": 2050811,
+   "nps": 708152,
+   "search_ms": 2896,
+   "wall_s": 3.48,
+   "eval_calls": 897802,
+   "eval_cycles": 3815885370,
+   "eval_s": 1.6590890000782474,
+   "eval_ns_per_call": 1847.9,
+   "eval_share_of_search": 0.573,
+   "timing_overhead": 0.012
+  }
+ },
+ "small_net_only": {
+  "plain": {
+   "nodes": 3221730,
+   "nps": 1023746,
+   "search_ms": 3147,
+   "wall_s": 3.73
+  },
+  "timed": {
+   "nodes": 3221730,
+   "nps": 1063277,
+   "search_ms": 3030,
+   "wall_s": 3.57,
+   "eval_calls": 1550399,
+   "eval_cycles": 3519933526,
+   "eval_s": 1.5304136334664686,
+   "eval_ns_per_call": 987.1,
+   "eval_share_of_search": 0.505,
+   "timing_overhead": -0.037
+  }
+ },
+ "dump": {
+  "path": "search_evals.tsv",
+  "every": 37,
+  "positions": 41903
+ }
+}

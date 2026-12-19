@@ -1,0 +1,61 @@
+{
+ "rows": [
+  {
+   "lineup": "engine_only (all check/call)",
+   "workers": 1,
+   "hands": 720,
+   "hands_per_s": 122.8,
+   "decisions_per_s": 2948.3,
+   "decisions_per_hand": 24.0
+  },
+  {
+   "lineup": "engine_only (all check/call)",
+   "workers": 4,
+   "hands": 720,
+   "hands_per_s": 374.2,
+   "decisions_per_s": 8980.4,
+   "decisions_per_hand": 24.0
+  },
+  {
+   "lineup": "E1 lineup (MC-equity agents)",
+   "workers": 1,
+   "hands": 720,
+   "hands_per_s": 178.9,
+   "decisions_per_s": 2657.5,
+   "decisions_per_hand": 14.85
+  },
+  {
+   "lineup": "E1 lineup (MC-equity agents)",
+   "workers": 4,
+   "hands": 720,
+   "hands_per_s": 453.3,
+   "decisions_per_s": 6725.9,
+   "decisions_per_hand": 14.84
+  },
+  {
+   "lineup": "neural x6 (ppo_s48, 48 equity samples)",
+   "workers": 1,
+   "hands": 720,
+   "hands_per_s": 293.5,
+   "decisions_per_s": 2462.5,
+   "decisions_per_hand": 8.39
+  },
+  {
+   "lineup": "neural x6 (ppo_s48, 48 equity samples)",
+   "workers": 4,
+   "hands": 720,
+   "hands_per_s": 545.3,
+   "decisions_per_s": 5622.6,
+   "decisions_per_hand": 10.31
+  }
+ ],
+ "profile_neural_x6_one_worker": {
+  "rules engine + runner (PokerKit, not agent)": 0.346,
+  "equity (phevaluator MC, 48 samples)": 0.516,
+  "other features": 0.092,
+  "policy network forward": 0.021,
+  "rest of agent": 0.025
+ },
+ "profile_wall_s": 2.1,
+ "note": "shares of cumulative time under cProfile (which inflates Python-heavy code; relative only)"
+}

@@ -25,7 +25,7 @@ from gpulab import device, sweep  # noqa: E402
 # 1-512 = what a search could hand over (user's list); larger = offline labelling / self-play analysis
 CHESS_BATCHES = [1, 8, 32, 128, 512, 2048, 8192, 32768]
 POKER_BATCHES = [1, 16, 64, 256, 1024, 4096, 16384, 65536]
-EQUITY_BATCHES = [1, 8, 32, 128, 512, 2048, 4096]   # decision spots per call (x samples x up to 6 hands)
+EQUITY_BATCHES = [1, 8, 32, 128, 512, 2048, 4096, 16384]  # = simultaneous tables, one spot each 
 
 
 def sf_anchor(sf: str, threads: int) -> dict:
@@ -64,6 +64,8 @@ def main():
     ap.add_argument("--equity-spots", type=int, default=4096)
     ap.add_argument("--equity-samples", type=int, nargs="*", default=[48])
     ap.add_argument("--sf", help="Stockfish 18 binary for the in-search anchor (optional)")
+    ap.add_argument("--only", choices=("all", "chess", "poker"), default="all",
+                    help="run one family (Kaggle: chess on one T4, poker on the other)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -91,16 +93,21 @@ def main():
         best = {k: max(x["e2e_items_per_s"] for x in v["sweep"]) for k, v in r["variants"].items()}
         print(f"{r['workload']}: correctness {'PASS' if ok else 'FAIL'}; best e2e items/s {best}", flush=True)
 
-    go(ChessNNUE(a.chesslab, net=a.net, positions=a.positions, search_dump=a.search_dump), cb)
-    for l1 in a.wide_l1:
-        go(ChessNNUE(a.chesslab, l1=l1, positions=min(a.positions, 16384), variants=("exact",)), cb)
+    if a.only in ("all", "chess"):
+        go(ChessNNUE(a.chesslab, net=a.net, positions=a.positions, search_dump=a.search_dump), cb)
+        for l1 in a.wide_l1:
+            go(ChessNNUE(a.chesslab, l1=l1, positions=min(a.positions, 16384), variants=("exact",)), cb)
+    if a.only == "chess":
+        a.wide_hidden, a.equity_samples, a.hands = [], [], 0
     ck = a.checkpoint if os.path.isabs(a.checkpoint) else os.path.join(a.pokerlab, a.checkpoint)
-    pp = PokerPolicy(a.pokerlab, ck)
-    go(pp, pb, {"golden": pp.golden(), "decision_cost_cpu": pp.equity_context() if dev.type == "cpu" else None})
+    if a.only != "chess":
+        pp = PokerPolicy(a.pokerlab, ck)
+        go(pp, pb, {"golden": pp.golden(), "decision_cost_cpu": pp.equity_context() if dev.type == "cpu" else None})
     for h in a.wide_hidden:
         go(PokerPolicy(a.pokerlab, ck, hidden=h, variants=("fp32", "fp16")), pb)
     from workloads.poker_hands import Equity, HandEval
-    go(HandEval(a.pokerlab, hands=a.hands), pb)
+    if a.hands:
+        go(HandEval(a.pokerlab, hands=a.hands), pb)
     for s_ in a.equity_samples:
         go(Equity(a.pokerlab, spots=a.equity_spots, samples=s_), [b for b in EQUITY_BATCHES if b <= a.equity_spots])
     if a.sf and dev.type == "cpu":

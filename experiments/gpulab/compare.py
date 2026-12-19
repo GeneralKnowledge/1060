@@ -13,6 +13,43 @@ import json
 
 MEM_LIMIT_MIB = 4096          # leaves headroom on the GTX 1060's 6 GiB
 SPEEDUP = 2.0                 # "earns its keep": best GPU e2e >= 2x best CPU e2e, same host
+# Gate C classes (user 22:24Z): interactive / offline bulk / large-scale self-play, by batch size
+CLASSES = (("interactive", 1, 32), ("offline bulk", 64, 4096), ("large-scale self-play", 8192, 1 << 30))
+
+
+def batch_class(b):
+    return next(c for c, lo, hi in CLASSES if lo <= b <= hi)
+
+
+def gates_abc(label, rows, cpu_ref, cpu_note, mism_total, mism_detail, L, gates):
+    """Gate A (numerical), B (end-to-end speedup S = T_CPU / T_GPU over the whole workload), C (scaling).
+    rows: {batch: gpu e2e items/s}; cpu_ref: items/s (constant) or {batch: items/s}."""
+    gates.append((f"A numerical {label}", "PASS" if mism_total == 0 else "FAIL", mism_detail))
+    ref = (lambda b: cpu_ref.get(b)) if isinstance(cpu_ref, dict) else (lambda b: cpu_ref)
+    L.append(f"### {label}: end-to-end speedup S = T_CPU / T_GPU per batch (CPU = {cpu_note})\n")
+    L.append("| batch | class | GPU e2e items/s | CPU items/s | S |")
+    L.append("|---:|---|---:|---:|---:|")
+    S = {}
+    for b in sorted(rows):
+        c = ref(b)
+        if not c:
+            continue
+        S[b] = rows[b] / c
+        L.append(f"| {b} | {batch_class(b)} | {rows[b]:,.0f} | {c:,.0f} | {S[b]:.2f} |")
+    if not S:
+        gates.append((f"B speedup {label}", "NOT RUN", "no paired CPU reference"))
+        return S
+    cross = next((b for b in sorted(S) if all(S[x] >= 1 for x in S if x >= b)), None)
+    bb = max(S, key=S.get)
+    L.append(f"\nCrossover batch (S >= 1 from here up): {cross if cross else 'none: the GPU never overtakes the CPU'}; "
+             f"best S {S[bb]:.2f} at batch {bb}.\n")
+    gates.append((f"B speedup {label}", "PASS" if S[bb] >= 1 else "FAIL",
+                  f"best S {S[bb]:.2f} @ {bb}; crossover {cross}; vs {cpu_note}"))
+    present = sorted({batch_class(b) for b in S})
+    per = "; ".join(f"{c}: best S {max(S[b] for b in S if batch_class(b) == c):.2f}" for c in present)
+    gates.append((f"C scaling {label}", "PASS" if len(S) >= 3 and len(present) >= 2 else "FAIL",
+                  f"{len(S)} batch sizes, {len(present)} classes ({per})"))
+    return S
 
 
 def load(p):
@@ -32,7 +69,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cpu", required=True)
     ap.add_argument("--gpu", nargs="*", default=[])
-    ap.add_argument("--pascal", help="nnue_pascal JSON (no-CUDA GTX 1060 kernel)")
+    ap.add_argument("--pascal", help="nnue_pascal JSON (no-CUDA GTX 1060 kernel), real-search set")
+    ap.add_argument("--pascal-edge", help="nnue_pascal JSON on the Gate A edge net + positions")
+    ap.add_argument("--pascal-label", default="GTX 1060", help="GPU name for the no-CUDA kernel results")
+    ap.add_argument("--monitor", help="nvidia-smi CSV log from run_laptop.sh")
+    ap.add_argument("--status", help="STATUS file from run_laptop.sh (COMPLETED / ABORTED / REFUSED)")
     ap.add_argument("--search", help="chess_search_probe.py JSON")
     ap.add_argument("--tables", help="poker_table_baseline.py JSON")
     ap.add_argument("--md", required=True)
@@ -94,6 +135,8 @@ def main():
             if nat:
                 L.append(f"Native CPU reference: {nat:,.0f} items/s ({nat_note}); best torch CPU {bc['e2e_items_per_s']:,} items/s.\n")
             for g, s in zip(gpus, gsw):
+                if not s:
+                    continue
                 gr = runs(g)[name]["variants"][v]
                 gname = g["fingerprint"].get("gpu")
                 gc = gr["correctness"]
@@ -122,6 +165,7 @@ def main():
             L.append("`" + json.dumps(extra) + "`\n")
     if cpu.get("stockfish_anchor"):
         L.append("## Stockfish 18 anchor (bench, depth 13)\n\n`" + json.dumps(cpu["stockfish_anchor"]) + "`\n")
+    pas = load(a.pascal)
     if a.search:
         sp = load(a.search)
         L.append("## Chess: evaluation inside real search (patched Stockfish 18, 1 thread)\n")
@@ -141,9 +185,8 @@ def main():
             gr = runs(g).get(next(n for n in cr if n.startswith("chess_nnue_nn")))
             if gr:
                 srcs.append((g["fingerprint"].get("gpu") + " torch", {x["batch"]: x for x in gr["variants"]["exact"]["sweep"]}))
-        pas = load(a.pascal)
         if pas:
-            srcs.append(("GTX 1060 no-CUDA kernel", {x["batch"]: x for x in pas["batches"]}))
+            srcs.append((f"{a.pascal_label} no-CUDA kernel", {x["batch"]: x for x in pas["batches"]}))
             gates.append(("G0 correctness no-CUDA kernel vs Stockfish outputs", "PASS" if pas["mismatches_vs_expected"] == 0 else "FAIL",
                           f"{pas['mismatches_vs_expected']} mismatches over {pas['positions']} positions"))
         L.append("Best-case search speed if every evaluation went to this backend in batches of b "
@@ -167,6 +210,73 @@ def main():
                 gates.append((f"G3 in-search {label}", "PASS" if ok_any else "FAIL",
                               f"best-case nodes/s above Stockfish's own {cpu_nps:,.0f} at some b <= 512"))
         L.append("")
+    pas, pe = load(a.pascal), load(a.pascal_edge)
+    if a.status:
+        L.append("## " + a.pascal_label + " run status\n\n`" + open(a.status).read().strip() + "`\n")
+    if a.monitor:
+        try:
+            rows_m = [l.split(",") for l in open(a.monitor) if l.strip()]
+            tc = [float(r[1]) for r in rows_m]; ut = [float(r[2].strip().rstrip(" %")) for r in rows_m]
+            L.append(f"GPU monitor: {len(rows_m)} samples, temperature max {max(tc):.0f} C, utilisation mean {sum(ut) / len(ut):.0f}% "
+                     f"max {max(ut):.0f}%.\n")
+        except Exception as e:  # monitor is informational
+            L.append(f"GPU monitor unreadable: {e}\n")
+    if pas:
+        L.append(f"## Chess NNUE on the {a.pascal_label} (no-CUDA kernel)\n")
+        L.append(f"Dispatch round trip {pas['dispatch_round_trip_us']} us, read bandwidth {pas['read_bandwidth_gb_s']} GB/s, "
+                 f"weights upload {pas['weights_upload_s']} s.\n")
+        L.append("| batch | h2d us | launch+wait us | d2h us | e2e us | kernel us (est) | e2e pos/s | resident pos/s | mismatches |")
+        L.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for x in pas["batches"]:
+            L.append(f"| {x['batch']} | {x.get('h2d_us', '-')} | {x.get('launch_wait_us', '-')} | {x.get('d2h_us', '-')} | "
+                     f"{x['e2e_us_per_call']} | {x.get('kernel_us_est', '-')} | {x['e2e_items_per_s']:,} | "
+                     f"{x['resident_items_per_s']:,} | {x.get('mismatches', '-')} |")
+        L.append("")
+        mt = pas["mismatches_vs_expected"] + sum(x.get("mismatches", 0) for x in pas["batches"])
+        det = (f"real-search set: {pas['mismatches_vs_expected']} / {pas['positions']} positions, "
+               f"{sum(x.get('outputs_checked', 0) for x in pas['batches']):,} sweep outputs, "
+               f"{pas.get('batches_with_mismatches', '?')} batch sizes with mismatches")
+        if pe:
+            mt += pe["mismatches_vs_expected"] + sum(x.get("mismatches", 0) for x in pe["batches"])
+            det += (f"; edge set: {pe['mismatches_vs_expected']} / {pe['positions']} positions, "
+                    f"{sum(x.get('outputs_checked', 0) for x in pe['batches']):,} sweep outputs, "
+                    f"{pe.get('batches_with_mismatches', '?')} batch sizes with mismatches")
+        else:
+            det += "; edge set NOT RUN (Gate A needs it)"
+            mt += 1
+        sp = load(a.search)
+        rows = {x["batch"]: x["e2e_items_per_s"] for x in pas["batches"]}
+        if sp:
+            ns = sp["small_net_only"]["timed"]["eval_ns_per_call"]
+            gates_abc(f"{a.pascal_label} no-CUDA chess NNUE", rows, 1e9 / ns * 4,
+                      f"Stockfish 18 small-net eval {ns} ns x 4 cores (incremental; generous to the CPU)",
+                      mt, det, L, gates)
+            tc = next((n for n in cr if n.startswith("chess_nnue_nn")), None)
+            if tc:
+                tw = {x["batch"]: x["e2e_items_per_s"] for x in cr[tc]["variants"]["exact"]["sweep"]}
+                gates_abc(f"{a.pascal_label} no-CUDA chess NNUE vs torch CPU", rows, tw, "torch CPU batched exact path, same batch",
+                          mt, det, L, gates)
+    for g in gpus:
+        gname = g["fingerprint"].get("gpu")
+        gr_all = runs(g)
+        for name, r in cr.items():
+            gr = gr_all.get(name)
+            if not gr:
+                continue
+            nat, nat_note = native_cpu(name, r)
+            for v, rec in gr["variants"].items():
+                if v not in ("exact", "fp32"):
+                    continue
+                rows = {x["batch"]: x["e2e_items_per_s"] for x in rec["sweep"]}
+                c = rec["correctness"]
+                det = f"{c.get('mismatches', 0)} mismatches; " + c.get("check", "")
+                if nat:
+                    gates_abc(f"{gname} {name}/{v} vs native CPU", rows, nat, nat_note,
+                              0 if c["pass"] else 1, det, L, gates)
+                if v in r["variants"]:
+                    tw = {x["batch"]: x["e2e_items_per_s"] for x in r["variants"][v]["sweep"]}
+                    gates_abc(f"{gname} {name}/{v} vs torch CPU", rows, tw, "torch CPU, same batch",
+                              0 if c["pass"] else 1, det, L, gates)
     if a.tables:
         tb = load(a.tables)
         L.append("## Poker: table simulation (lab simulator, PokerKit)\n")

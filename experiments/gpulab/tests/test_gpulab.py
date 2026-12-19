@@ -139,3 +139,29 @@ def test_search_dump_matches_engine_and_kernel_emulation(tmp_path):
     r = subprocess.run([str(exe), str(tmp_path / "weights.gnue"), str(tmp_path / "inputs.bin"),
                         str(tmp_path / "expected.bin")], capture_output=True, text=True)
     assert r.returncode == 0 and '"mismatches": 0' in r.stdout, r.stdout
+
+
+def test_gate_a_sets_committed_and_consistent():
+    import json
+    sys.path.insert(0, os.path.join(HERE, "pascal"))
+    import gnue
+    meta = json.load(open(os.path.join(HERE, "results", "sets", "sets.json")))
+    for name in ("real", "edge"):
+        rec = gnue.read_records(os.path.join(HERE, "results", "sets", f"{name}_inputs.bin.xz"))
+        exp = gnue.read_records(os.path.join(HERE, "results", "sets", f"{name}_expected.bin.xz"))
+        assert rec.shape == (meta[name]["positions"], 66) and exp.shape == (meta[name]["positions"], 2)
+        assert meta[name]["numpy_int64_vs_stockfish_mismatches"] == 0
+        assert meta[name]["cpu_emulation_vs_stockfish"]["mismatches"] == 0
+        assert set(np.unique(rec[:, 65])) <= set(range(8))
+
+
+@need_chess
+def test_edge_net_is_deterministic_and_matches_committed_sha():
+    import json
+    sys.path.insert(0, os.path.join(HERE, "pascal"))
+    import gnue
+    meta = json.load(open(os.path.join(HERE, "results", "sets", "sets.json")))
+    _, net = gnue.load_net(CL, NET)
+    import hashlib
+    assert hashlib.sha256(gnue.gnue_bytes(net.t)).hexdigest() == meta["real"]["gnue_sha256"]
+    assert hashlib.sha256(gnue.gnue_bytes(gnue.edge_tensors(net.t))).hexdigest() == meta["edge"]["gnue_sha256"]

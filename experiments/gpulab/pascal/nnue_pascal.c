@@ -8,7 +8,9 @@
 // Prints one JSON object: correctness over every position (vs expected.bin = Stockfish's own
 // outputs), dispatch overhead (empty kernel round trip), read bandwidth, and per batch size the
 // median time of (a) resident: inputs already in VRAM, launch + wait; (b) end_to_end: host writes the
-// batch through BAR1, launch, wait, host reads the outputs from system memory.
+// batch through BAR1 (h2d), launch + wait, host copies the outputs out of system memory (d2h), each
+// timed separately. kernel_us_est = resident minus the empty-kernel round trip. Every call in the
+// sweep is checked against expected.bin (mismatches per batch size).
 #ifndef NVP_HEADER
 #define NVP_HEADER "nvp.h"
 #endif
@@ -105,32 +107,53 @@ int main(int argc, char **argv) {
            "\"wait_us_env\": \"%s\", \"batches\": [", n_pos, bad, t_up, disp_us, bw,
            getenv("NVP_WAIT_US") ? getenv("NVP_WAIT_US") : "default 50");
 
-    // ---- batch sweep ----
+    // ---- batch sweep: every call's outputs are checked against expected (Gate A repeatability) ----
+    int bad_batches = 0;
     for (int bi = 0; bi < nb; bi++) {
         int b = batches[bi];
         int reps = b <= 128 ? 300 : b <= 2048 ? 100 : 30;
-        // input rows for this batch: cycle through the position set
-        int *host = malloc((size_t)b * NNUE_REC * 4);
-        for (int i = 0; i < b; i++) memcpy(host + (size_t)i * NNUE_REC, in + (size_t)(i % n_pos) * NNUE_REC, NNUE_REC * 4);
+        // input rows for this batch: cycle through the position set, starting at a batch-dependent offset
+        int *host = malloc((size_t)b * NNUE_REC * 4), *want = malloc((size_t)b * 8), *got = malloc((size_t)b * 8);
+        int off = (int)(((long long)bi * 7919) % n_pos);
+        for (int i = 0; i < b; i++) {
+            int src = (off + i) % n_pos;
+            memcpy(host + (size_t)i * NNUE_REC, in + (size_t)src * NNUE_REC, NNUE_REC * 4);
+            want[2 * i] = exp[2 * src]; want[2 * i + 1] = exp[2 * src + 1];
+        }
         memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
-        double tr[300], te[300];
+        double tr[300], te[300], th[300], tk[300], td[300];
+        long long mism = 0, checked = 0;
         for (int r = 0; r < reps; r++) {
+            memset(outs, 0x7f, (size_t)b * 8);
             double a = now_s(); LAUNCH(b, in_va, out_va); run_now(10.0); tr[r] = now_s() - a;
+            for (int i = 0; i < 2 * b; i++) mism += outs[i] != want[i];
+            checked += 2 * b;
         }
-        int sink = 0;
         for (int r = 0; r < reps; r++) {
+            memset(outs, 0x7f, (size_t)b * 8);
             double a = now_s();
-            memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();
-            LAUNCH(b, in_va, out_va); run_now(10.0);
-            for (int i = 0; i < 2 * b; i++) sink += outs[i];
-            te[r] = now_s() - a;
+            memcpy(inv, host, (size_t)b * NNUE_REC * 4); wmb();          // host -> device (BAR1 write)
+            double k = now_s();
+            LAUNCH(b, in_va, out_va); run_now(10.0);                      // launch + kernel + completion
+            double d = now_s();
+            memcpy(got, outs, (size_t)b * 8);                             // device -> host (sysmem read)
+            double e = now_s();
+            te[r] = e - a; th[r] = k - a; tk[r] = d - k; td[r] = e - d;
+            for (int i = 0; i < 2 * b; i++) mism += got[i] != want[i];
+            checked += 2 * b;
         }
-        double mr = median(tr, reps), me = median(te, reps);
-        printf("%s{\"batch\": %d, \"resident_us_per_call\": %.2f, \"resident_items_per_s\": %.0f, "
-               "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f, \"sink\": %d}",
-               bi ? ", " : "", b, mr * 1e6, b / mr, me * 1e6, b / me, sink & 1);
-        free(host);
+        bad_batches += mism != 0;
+        double mr = median(tr, reps), me = median(te, reps), mh = median(th, reps), mk = median(tk, reps), md = median(td, reps);
+        double kern = mr * 1e6 - disp_us; if (kern < 0) kern = 0;
+        printf("%s{\"batch\": %d, \"reps\": %d, \"outputs_checked\": %lld, \"mismatches\": %lld, "
+               "\"resident_us_per_call\": %.2f, \"resident_items_per_s\": %.0f, \"kernel_us_est\": %.2f, "
+               "\"h2d_us\": %.2f, \"launch_wait_us\": %.2f, \"d2h_us\": %.2f, "
+               "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f}",
+               bi ? ", " : "", b, reps, checked, mism, mr * 1e6, b / mr, kern, mh * 1e6, mk * 1e6, md * 1e6,
+               me * 1e6, b / me);
+        fflush(stdout);
+        free(host); free(want); free(got);
     }
-    printf("]}\n");
-    return bad != 0;
+    printf("], \"batches_with_mismatches\": %d}\n", bad_batches);
+    return bad != 0 || bad_batches != 0;
 }

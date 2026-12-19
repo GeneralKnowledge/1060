@@ -1,0 +1,88 @@
+{
+ "edge_crafted_positions_in_set": 20000,
+ "real": {
+  "gnue_sha256": "bb10b495cd7bbed6abdf93a4ac28093b68b9dadd576b93d8a7b60e465060d57a",
+  "positions": 41903,
+  "ranges": {
+   "positions": 41903,
+   "buckets": {
+    "0": 695,
+    "1": 5082,
+    "2": 3998,
+    "3": 5601,
+    "4": 6851,
+    "5": 8376,
+    "6": 7076,
+    "7": 4224
+   },
+   "stm_white": 20369,
+   "accumulator_min": -3336,
+   "accumulator_max": 2886,
+   "accumulators_within_int16": true,
+   "accumulator_lanes_below_0": 0.3778,
+   "accumulator_lanes_above_254": 0.1706,
+   "positions_odd_negative_psqt_diff": 11555,
+   "positions_negative_psqt_out": 23221,
+   "fc0_out_min": -79668,
+   "fc0_out_max": 94097,
+   "fc0_within_skip_int32_domain": true,
+   "fc0_squared_saturated_frac": 0.1639,
+   "fc0_negative_nonmultiple_of_64_frac": 0.5173,
+   "negative_skip_term_positions": 21457,
+   "fc1_negative_frac": 0.6876,
+   "fc1_saturated_frac": 0.0123,
+   "final_negative_positions": 17355,
+   "positions_using_int8_minus128_fc0_weight": 0
+  },
+  "numpy_int64_vs_stockfish_mismatches": 0,
+  "lab_smallnet_vs_stockfish_mismatches": 0,
+  "cpu_emulation_vs_stockfish": {
+   "emulation": "k_nnue_eval phases on CPU",
+   "positions": 41903,
+   "mismatches": 0
+  }
+ },
+ "edge": {
+  "gnue_sha256": "c30af70a4ebee2db64298255d0df807042d02376d9dbae7eec38a44948afd0c7",
+  "positions": 60000,
+  "ranges": {
+   "positions": 60000,
+   "buckets": {
+    "0": 6181,
+    "1": 7510,
+    "2": 10199,
+    "3": 5378,
+    "4": 12593,
+    "5": 10343,
+    "6": 3758,
+    "7": 4038
+   },
+   "stm_white": 28451,
+   "accumulator_min": -31630,
+   "accumulator_max": 32974,
+   "accumulators_within_int16": false,
+   "accumulator_lanes_below_0": 0.4284,
+   "accumulator_lanes_above_254": 0.4916,
+   "positions_odd_negative_psqt_diff": 0,
+   "positions_negative_psqt_out": 31373,
+   "fc0_out_min": -182225,
+   "fc0_out_max": 131274,
+   "fc0_within_skip_int32_domain": true,
+   "fc0_squared_saturated_frac": 0.7504,
+   "fc0_negative_nonmultiple_of_64_frac": 0.6413,
+   "negative_skip_term_positions": 29684,
+   "fc1_negative_frac": 0.7875,
+   "fc1_saturated_frac": 0.0983,
+   "final_negative_positions": 37992,
+   "positions_using_int8_minus128_fc0_weight": 60000
+  },
+  "numpy_int64_vs_stockfish_mismatches": 0,
+  "lab_smallnet_vs_stockfish_mismatches": 0,
+  "cpu_emulation_vs_stockfish": {
+   "emulation": "k_nnue_eval phases on CPU",
+   "positions": 60000,
+   "mismatches": 0
+  }
+ },
+ "note": "expected = Stockfish 18's own outputs (probe-patched, GPULAB_FORCE_SMALL); edge net = pascal/gnue.py edge_tensors(seed 20261219) of nn-37f18f62d772"
+}

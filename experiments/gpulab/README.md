@@ -18,7 +18,8 @@ the laptop and Kaggle parts wait for the user's go.
 | `chess_search_probe.py` | Evaluation share of Stockfish search + the real-search position dump |
 | `poker_table_baseline.py` | The poker lab's own table simulator (PokerKit) as the CPU baseline, with a time profile |
 | `run_bench.py`, `compare.py` | One device per run; pairing and gates |
-| `run_laptop.sh`, `kaggle/run_t4.sh` | GPU runs, prepared and syntax-checked, **not run** |
+| `run_laptop.sh`, `kaggle/run_t4.sh` | GPU runs (user go 2026-12-19 22:24Z): GTX 1060 with thermal interlocks, Kaggle T4 x2 (chess on GPU 0, poker on GPU 1) |
+| `pascal/gnue.py`, `pascal/make_sets.py`, `results/sets/` | Gate A: torch-free weight writer + edge net; committed position sets (real search 41,903, edge 60,000) with Stockfish's own outputs |
 | `results/` | CPU results from the cloud (4 vCPU), the search dump (`search_evals_bench_d13.tsv.xz`) |
 
 Nothing GPL is committed: the nets come from npm `stockfish@18.0.8` via the chess lab's `e1/get_nets.py`;
@@ -38,6 +39,22 @@ python3 compare.py --cpu results/cpu.json --search results/search_probe.json --t
 GPULAB_CHESSLAB=$CHESSLAB GPULAB_NET=$NET GPULAB_POKERLAB=$POKERLAB python3 -m pytest -q tests
 python3 tools_exhaustive_7card.py $POKERLAB results/hand_eval_exhaustive.json   # all 133,784,560 hands, ~5 min
 ```
+
+## Gates for a GPU result (user 2026-12-19 22:24Z)
+
+- **A, numerical.** Zero mismatches against Stockfish's own outputs on the real-search set and on the edge set, and on
+  every call of every batch size in the sweep (repeatability across batch sizes). The edge net
+  (`pascal/gnue.py edge_tensors`, seed 20261219) pushes each integer step to its boundary: accumulators to
+  -31,630..32,974 (past both clamp edges on ~92% of lanes), int8 weights at -128/+127, fc0 sums to -182,225,
+  75% of squared activations saturated, negative skip terms and negative final sums (truncating divisions).
+  Its reference is Stockfish 18 run with that net; a numpy int64 model, the lab SmallNet and the kernel's CPU
+  emulation all agree with it exactly (`results/sets/sets.json`). Odd negative PSQT differences occur only in
+  the real set (11,555 positions).
+- **B, actual acceleration.** S = T_CPU / T_GPU, end to end (upload, launch, kernel, readback), per batch size.
+  Chess CPU reference = Stockfish's small-net eval at 987 ns x 4 cores; poker equity reference = the lab's
+  equity() loop x cores. The crossover batch is the first batch from which S stays >= 1.
+- **C, scaling.** At least 3 batch sizes over at least 2 classes: interactive (1-32), offline bulk (64-4096),
+  large-scale self-play (>= 8192).
 
 ## What was reused from the Bonsai engine (not rebuilt)
 

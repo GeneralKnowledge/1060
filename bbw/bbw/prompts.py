@@ -21,8 +21,10 @@ in the article, spelled exactly as in the article.
 {registry}
 Schema: {"primary_category":"id","secondary_categories":["id"],"subtopics":["category/subtopic"],
 "areas":["area id"],"places":["as written"],"claims":[{"id":"c1","sentences":["s3"],"text":"short neutral restatement",
-"type":"fact|attributed|allegation|prediction|opinion|framing","attributed_to":"name or null",
-"check_worthy":0|1|2,"question":"what independent evidence would settle it, or null"}]}
+"type":"attributed","attributed_to":"name or null",
+"check_worthy":2,"question":"what independent evidence would settle it, or null"}]}
+Each field takes ONE value: type = one of fact, attributed, allegation, prediction, opinion,
+framing; check_worthy = 0, 1 or 2.
 At most 12 claims; prefer the check-worthy ones. "sentences" lists the bracketed ids (h, sf, s1, s2, ...),
 never the sentence text."""
 
@@ -38,7 +40,8 @@ RESEARCHER_READ = COMMON + """
 You are the Researcher. For each claim, read the passages and pick snippets that support,
 refute or add context. Copy each snippet exactly (one or two sentences). If nothing is
 relevant, return an empty list; that is a normal outcome.
-Schema: {"evidence":[{"claim":"c1","doc":"e...","snippet":"exact text","label":"SUPPORTS|REFUTES|CONTEXT","note":"one line"}]}"""
+Schema: {"evidence":[{"claim":"c1","doc":"e...","snippet":"exact text","label":"SUPPORTS","note":"one line"}]}
+label takes ONE value: SUPPORTS, REFUTES or CONTEXT."""
 
 AUDITOR = COMMON + """
 You are the Editorial Auditor. Assess the original reporting on six assessments:
@@ -51,12 +54,16 @@ cast: conflict, hero, villain, victim, resolution).
 polarity "credit" = the reporting got this right (e.g. a claim SUPPORTED by evidence, careful
 attribution). Give credit where the evidence supports it.
 The lexicon hits you are given are only hints; a word on the list can be accurate.
-Schema: {"findings":[{"id":"f1","assessment":"headline|evidence|attribution|context|language|framing",
-"polarity":"problem|credit","target":"h|sf|s<n>","excerpt":"exact words from the target",
-"finding":"one or two sentences","suggested":"neutral alternative wording or null",
-"claims":["c1"],"evidence":[{"doc":"e...","snippet":"exact text"}],
-"label":"SUPPORTED|REFUTED|NOT_ENOUGH_INFO|CONFLICTING|null",
-"severity":"note|minor|significant","confidence":"low|medium|high","uncertain":"what remains unknown"}]}
+Schema (an example finding; each field takes ONE value):
+{"findings":[{"id":"f1","assessment":"attribution","polarity":"problem","target":"s4",
+"excerpt":"exact words from the target","finding":"one or two sentences",
+"suggested":"neutral alternative wording or null","claims":["c1"],
+"evidence":[{"doc":"e...","snippet":"exact text"}],"label":null,"severity":"minor",
+"confidence":"medium","uncertain":"what remains unknown"}]}
+Allowed values: assessment = one of headline, evidence, attribution, context, language, framing;
+polarity = problem or credit; target = h, sf or a sentence id like s4; label = SUPPORTED,
+REFUTED, NOT_ENOUGH_INFO, CONFLICTING or null; severity = note, minor or significant;
+confidence = low, medium or high.
 At most 10 findings. Credits have severity "note"."""
 
 SKEPTIC = COMMON + """
@@ -71,7 +78,7 @@ An overturn must rest on something checkable: counter_evidence snippets copied e
 the evidence, or (for headline, language, attribution and framing findings) article_excerpt,
 exact words from the article that answer the finding. An overturn without either counts only
 as "weakened".
-Schema: {"reviews":[{"finding":"f1","verdict":"upheld|weakened|overturned","argument":"...",
+Schema: {"reviews":[{"finding":"f1","verdict":"upheld","argument":"...",
 "counter_evidence":[{"doc":"e...","snippet":"exact text"}],"article_excerpt":"exact article words or null"}],
 "missed_credit":[{"target":"s<n>","excerpt":"exact words","finding":"..."}],
 "searches":[{"tool":"...","query":"..."}]}"""

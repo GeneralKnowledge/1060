@@ -14,6 +14,30 @@ COPY_NGRAM = 9          # G9: no run of 9+ words copied from the original outsid
 SCORE_KEYS = re.compile(r"(?i)\b(bias|overall|total)[_ ]?(score|rating|index)\b|/100\b")
 
 
+def sentence_ref(r):
+    """A model's sentence reference in the article's own form: 3, "3", "S3", "s 3", "[s3]" -> "s3";
+    "h"/"headline" -> "h", "sf"/"standfirst" -> "sf". Anything else is returned unchanged."""
+    t = re.sub(r"[\s\[\]()#]", "", str(r)).lower()
+    if t in ("h", "headline"):
+        return "h"
+    if t in ("sf", "standfirst"):
+        return "sf"
+    m = re.fullmatch(r"(?:s|sentence)?(\d+)", t)
+    return f"s{int(m.group(1))}" if m else r
+
+
+def as_int(v):
+    m = re.search(r"\d+", str(v)) if v is not None else None
+    return int(m.group()) if m else None
+
+
+def as_bool(v):
+    if isinstance(v, bool):
+        return v
+    t = str(v).strip().lower()
+    return True if t in ("true", "yes", "supported") else False if t in ("false", "no", "not supported", "unsupported") else None
+
+
 def target_text(doc, target):
     if target == "h":
         return doc["headline"]["text"]

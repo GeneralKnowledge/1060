@@ -57,8 +57,9 @@ def reader(state):
     out, calls = _ask(st, "reader", prompts.READER.replace("{registry}", taxonomy.prompt_block()), _article_block(st))
     claims = []
     for c in out.get("claims", [])[:12]:
-        if not c.get("id"):
+        if not isinstance(c, dict) or not c.get("id"):
             continue
+        c = {**c, "sentences": [gates.sentence_ref(r) for r in (c.get("sentences") or [])]}
         ok, why = gates.claim_grounded(doc, c, text)
         claims.append({**c, "grounded": ok, "ground_problem": why})
     # independent model check, on the mechanically grounded claims only
@@ -71,8 +72,12 @@ def reader(state):
                          f"{', attributed to ' + c['attributed_to'] if c.get('attributed_to') else ''}): {c.get('text')}\n"
                          f"   ORIGINAL: {src}")
         chk, calls = _ask({**st, "calls": calls}, "claim_check", prompts.CLAIM_CHECK, "\n".join(lines))
-        bad = {x.get("n"): x.get("problem") or "not supported" for x in chk.get("checks", []) if x.get("supported") is False}
-        seen = {x.get("n") for x in chk.get("checks", [])}
+        checks = [x for x in (chk.get("checks") or []) if isinstance(x, dict)]
+        if len(checks) == len(todo) and not any("n" in x for x in checks):
+            checks = [{**x, "n": i} for i, x in enumerate(checks, 1)]      # answered in order, unnumbered
+        checks = [{**x, "n": gates.as_int(x.get("n"))} for x in checks]
+        bad = {x["n"]: x.get("problem") or "not supported" for x in checks if gates.as_bool(x.get("supported")) is False}
+        seen = {x["n"] for x in checks if gates.as_bool(x.get("supported")) is not None}
         for i, c in enumerate(todo, 1):
             if i in bad or i not in seen:
                 c["grounded"], c["ground_problem"] = False, f"claim check: {bad.get(i, 'not checked')}"

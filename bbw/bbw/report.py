@@ -1,6 +1,7 @@
 """Print a public-safe Markdown summary of the latest revision of each story
 (excerpts clipped to 20 words, never the full original)."""
 import json, sys
+from collections import Counter
 from pathlib import Path
 
 from . import db
@@ -30,6 +31,10 @@ def main():
                   f" | evidence: {[e['doc'] for e in f.get('evidence', [])]}")
         for f in st.get("overruled", []):
             print(f"x OVERRULED [{f['assessment']}] {f.get('finding')} | {(f.get('skeptic') or {}).get('argument')}")
+        gates_hit = Counter((x.get("gate") or "?") + (f" [{(x.get('item') or {}).get('ground_problem')}]"
+                            if (x.get("item") or {}).get("ground_problem") else "") for x in st.get("rejected", []))
+        for g, n in gates_hit.most_common():
+            print(f"  rejected x{n}: {clip(g, 30)}")
         for l in st.get("log", []):
             print(f"  log {l['t']} {l['agent']}: {l['msg']}")
     for r in conn.execute("SELECT id, state, note FROM stories WHERE state IN ('needs_text','failed','retry','paused')"):

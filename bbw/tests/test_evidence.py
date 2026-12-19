@@ -97,3 +97,11 @@ def test_user_requested_policy_reaches_evidence(env, monkeypatch, noproxy):
     ingest.user_requested()
     assert research.robots_ok(f"http://{host}/doc")           # requested run: same rule as the BBC path
     srv.shutdown()
+
+
+def test_sentence_refs_normalised():
+    from bbw import gates
+    assert [gates.sentence_ref(r) for r in (3, "3", "S3", "s 3", "[s3]", "sentence 3", "Headline", "sf", "x9")] == \
+        ["s3", "s3", "s3", "s3", "s3", "s3", "h", "sf", "x9"]
+    assert gates.as_int("#2") == 2 and gates.as_int(None) is None
+    assert gates.as_bool("true") is True and gates.as_bool("No") is False and gates.as_bool(None) is None

@@ -191,3 +191,15 @@ def test_fetch_mode_crosses_processes(env, monkeypatch):
     out = subprocess.run([sys.executable, "-c", "from bbw import policy; print(policy.agents())"],
                          capture_output=True, text=True, cwd=str(ROOT)).stdout
     assert "ClaudeBot" not in out and "Claude-User" in out
+
+
+def test_small_model_answer_shapes_still_ground(env, monkeypatch):
+    # local models write "S3" or 3 for sentence ids and "1"/"true" strings in the claim check
+    def tweak(a, E):
+        for c in a["reader"]["claims"]:
+            c["sentences"] = [r.upper() if i % 2 else int(r[1:]) for i, r in enumerate(c["sentences"])] \
+                if all(r.startswith("s") for r in c["sentences"]) else c["sentences"]
+        a["claim_check"] = lambda user: {"checks": [{"n": str(i), "supported": "true"}
+                                                    for i in range(1, sum(l[:1].isdigit() for l in user.splitlines()) + 1)]}
+    out, st, *_ = run_story(S1, A1, monkeypatch, tweak)
+    assert sum(c["grounded"] for c in st["claims"]) >= 3

@@ -88,6 +88,24 @@ Basis is `documented` (sources state the connection) or `inferred` (our
 reading). Probabilistic links are not implemented; a `strength` field on a
 link is reserved for them.
 
+### Roles
+
+An overlay anchor may carry `roles`, either at the top level or under `data`
+(the Atlas export uses `data.roles`):
+
+```json
+{"person": "wd:Q517", "role": "commander", "needed": false}
+```
+
+A person with `needed: true` *is* the event (their own act); they are added to
+the anchor's `persons`, so their death releases it. Anyone else holds a role
+someone else could fill. If that person is dead when the anchor fires, the
+event still happens, the chronicle entry lists the role under `vacated_roles`
+with the cause of the death, and `Result.vacated` and `compare()`'s
+`roles_vacated` report it. The engine does not yet choose who fills the role.
+People are keyed by bare Wikidata id; `wd:Q...` is accepted and stripped.
+Everything else under an overlay anchor's `data` is kept on the anchor.
+
 ## Events (what every component emits and consumes)
 
 ```

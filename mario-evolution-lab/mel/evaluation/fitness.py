@@ -157,7 +157,50 @@ class ProgressFitness(_Tracker):
         return FitnessResult(fitness, c, self.reason)
 
 
-FITNESS = {"legacy": LegacyFitness, "progress_v1": ProgressFitness}
+class ProgressFitnessV2(ProgressFitness):
+    """M2 objective (``progress_v2``): progress first, score last.
+
+    fitness = progress
+            + completion_bonus (+ time bonus) if the level was completed
+            - death_penalty if Mario died
+            + score_weight * score gained, but only once progress has reached
+              ``score_min_progress`` and never more than ``score_cap``
+
+    So score can break ties between agents that move, but an agent that
+    farms score near the start gets nothing for it, and dying costs more
+    than stopping safely. The components are recorded exactly as in v1.
+    """
+
+    name = "progress_v2"
+
+    def __init__(self, stall_frames: int = 600, completion_bonus: float = 5000.0,
+                 time_bonus_per_frame: float = 0.1, max_frames: int = 20_000,
+                 death_penalty: float = 200.0, score_weight: float = 0.1,
+                 score_cap: float = 200.0, score_min_progress: int = 256):
+        super().__init__(stall_frames, completion_bonus, time_bonus_per_frame, max_frames)
+        self.death_penalty = death_penalty
+        self.score_weight = score_weight
+        self.score_cap = score_cap
+        self.score_min_progress = score_min_progress
+
+    def start(self, info: dict) -> None:
+        super().start(info)
+        self.start_score = info["score"]
+
+    def result(self) -> FitnessResult:
+        base = super().result()
+        c = base.components
+        fitness = base.fitness
+        if c["died"] and not c["completed"]:
+            fitness -= self.death_penalty
+        gained = max(0, c["score"] - self.start_score)
+        if c["progress"] >= self.score_min_progress:
+            fitness += min(self.score_cap, self.score_weight * gained)
+        c["score_gained"] = gained
+        return FitnessResult(float(fitness), c, base.stop_reason)
+
+
+FITNESS = {"legacy": LegacyFitness, "progress_v1": ProgressFitness, "progress_v2": ProgressFitnessV2}
 
 
 def make_fitness(name: str, **params):

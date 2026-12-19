@@ -45,3 +45,24 @@ def test_progress_fitness_ignores_score_and_stalls_on_position():
     stops = [f.update(500.0, info(x=10, score=1000)) for _ in range(5)]
     assert stops[-1] and not any(stops[:-1])
     assert f.result().fitness == 0
+
+
+def test_progress_v2_ranks_progress_over_score_and_penalises_death():
+    from mel.evaluation.fitness import ProgressFitnessV2
+
+    def run(xs, score_end, dead):
+        f = ProgressFitnessV2(stall_frames=1000)
+        f.start(info(x=16, score=0))
+        for x in xs[:-1]:
+            f.update(0.0, info(x=x, score=0))
+        f.update(0.0, info(x=xs[-1], score=score_end, dead=dead))
+        return f.result()
+
+    farmer = run([16] * 50 + [100], 5000, False)   # scores a lot, barely moves
+    runner = run(list(range(16, 600)), 0, False)  # moves, no score
+    dier = run(list(range(16, 600)), 0, True)     # same distance, dies
+    scorer = run(list(range(16, 600)), 5000, False)
+    assert runner.fitness > farmer.fitness
+    assert farmer.fitness == 84  # score ignored below score_min_progress
+    assert dier.fitness == runner.fitness - 200
+    assert scorer.fitness == runner.fitness + 200  # capped

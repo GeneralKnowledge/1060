@@ -13,6 +13,10 @@ from ..environments.actions import BUTTON_INDEX
 from .fitness import make_fitness
 
 
+class EpisodeAborted(Exception):
+    pass
+
+
 @dataclass
 class EpisodeResult:
     state: str
@@ -64,9 +68,13 @@ def behaviour_descriptor(masks: np.ndarray, components: dict) -> dict:
 
 def run_episode(agent, env, fitness: str, fitness_params: dict | None = None,
                 seed: int | None = None, keep_actions: bool = False,
-                frame_callback=None) -> EpisodeResult:
+                frame_callback=None, abort_check=None, abort_every: int = 300) -> EpisodeResult:
     """Play one episode. Exceptions are caught and reported in ``error`` so a
-    single failing agent cannot take down a population evaluation."""
+    single failing agent cannot take down a population evaluation.
+
+    ``abort_check()`` is called every ``abort_every`` frames; if it returns a
+    reason (e.g. the CPU is at its hard limit) the episode stops with an
+    ``aborted: <reason>`` error."""
     t0 = time.perf_counter()
     fn = make_fitness(fitness, **(fitness_params or {}))
     masks: list[np.ndarray] = []
@@ -88,6 +96,10 @@ def run_episode(agent, env, fitness: str, fitness_params: dict | None = None,
             stop = fn.update(reward, info, done=terminated)
             if stop or terminated or truncated:
                 break
+            if abort_check is not None and len(masks) % abort_every == 0:
+                why = abort_check()
+                if why:
+                    raise EpisodeAborted(why)
         score = fn.result()
         reason = score.stop_reason or ("truncated" if truncated else "terminated")
         arr = np.array(masks, dtype=np.uint8).reshape(-1, 12)
@@ -97,11 +109,12 @@ def run_episode(agent, env, fitness: str, fitness_params: dict | None = None,
             frames=len(masks), seconds=time.perf_counter() - t0, action_hash=digest.hexdigest(),
             actions=arr.tolist() if keep_actions else None,
         )
-    except Exception:  # noqa: BLE001 - isolation is the point
+    except Exception as exc:  # noqa: BLE001 - isolation is the point
+        error = f"aborted: {exc}" if isinstance(exc, EpisodeAborted) else traceback.format_exc(limit=6)
         return EpisodeResult(
             state=getattr(getattr(env, "cfg", None), "state", "?"), seed=seed, fitness=float("nan"),
             components={}, behaviour={}, stop_reason="error", frames=len(masks),
             seconds=time.perf_counter() - t0, action_hash=digest.hexdigest(),
-            error=traceback.format_exc(limit=6),
+            error=error,
             actions=np.array(masks, dtype=np.uint8).reshape(-1, 12).tolist() if keep_actions else None,
         )

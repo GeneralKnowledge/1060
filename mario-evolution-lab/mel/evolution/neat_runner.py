@@ -31,12 +31,24 @@ import json
 
 from ..environments.observations import ObservationEncoder
 from ..storage.experiments import RunDir, file_sha256, write_json
-from .budget import Budget, StopTraining
+from .budget import Budget, StopTraining, read_cpu_temp
 
 
-def episode_seed(run_seed: int, generation: int, genome_key: int, state: str, episode: int) -> int:
-    text = f"{run_seed}:{generation}:{genome_key}:{state}:{episode}".encode()
+def episode_seed(run_seed: int, generation: int, state: str, episode: int) -> int:
+    """Start seed for an episode. It does not depend on the genome, so every
+    genome in a generation faces exactly the same starts (paired selection)."""
+    text = f"{run_seed}:{generation}:{state}:{episode}".encode()
     return int.from_bytes(hashlib.sha256(text).digest()[:4], "little") & 0x7FFFFFFF
+
+
+def generation_states(t: dict, generation: int) -> list[str]:
+    """The training levels used in ``generation``: all of them, or a seeded
+    subset of ``states_per_generation`` (the same for every genome)."""
+    states = list(t["states"])
+    k = t.get("states_per_generation")
+    if not k or k >= len(states):
+        return states
+    return sorted(random.Random(f"{t['seed']}:{generation}:levels").sample(states, k), key=states.index)
 
 
 # -- worker side -----------------------------------------------------------------
@@ -63,9 +75,17 @@ def evaluate_genome(genome, generation: int) -> dict:
     t = spec["training"]
     agent = NeatAgent(genome, _WORKER["config"], spec["network"])
     episodes = []
-    for state in t["states"]:
+    stop_c = t["thermal"].get("stop_c")
+
+    def too_hot():
+        if stop_c is None:
+            return None
+        temp = read_cpu_temp()
+        return f"cpu {temp:.0f}C >= hard limit {stop_c}C" if temp is not None and temp >= stop_c else None
+
+    for state in generation_states(t, generation):
         for ep in range(t["episodes_per_state"]):
-            seed = episode_seed(t["seed"], generation, genome.key, state, ep)
+            seed = episode_seed(t["seed"], generation, state, ep)
             try:
                 env = _env(state)
             except Exception as exc:  # noqa: BLE001
@@ -73,7 +93,7 @@ def evaluate_genome(genome, generation: int) -> dict:
                                  "error": f"environment: {exc!r}", "components": {}, "behaviour": {}})
                 continue
             r = run_episode(agent, env, spec["fitness"]["name"], spec["fitness"].get("params"), seed=seed,
-                            keep_actions=True)
+                            keep_actions=True, abort_check=too_hot)
             episodes.append(r.to_dict(with_trace=True))
     errors = [e["error"] for e in episodes if e.get("error")]
     if errors:
@@ -102,6 +122,14 @@ class PopulationEvaluator:
         if self.budget is not None:
             self.budget.before_generation()
 
+    def _over_time(self, t0) -> bool:
+        cap = self.spec["training"]["budget"].get("max_generation_minutes")
+        return cap is not None and (time.perf_counter() - t0) / 60 >= cap
+
+    def _aborted(self, key, why):
+        return {"key": key, "fitness": float(self.spec["training"]["failure_fitness"]),
+                "episodes": [], "errors": [f"aborted: {why}"]}
+
     def __getstate__(self):
         # neat-python pickles the reporters (and so this object) into every
         # checkpoint; the process pool cannot and should not go with it.
@@ -129,6 +157,9 @@ class PopulationEvaluator:
         results: dict[int, dict] = {}
         if self.workers == 1:
             for _key, g in genomes:
+                if self._over_time(t0):
+                    results[g.key] = self._aborted(g.key, "generation time cap")
+                    continue
                 self._cool_down()
                 results[g.key] = evaluate_genome(g, self.generation)
         else:
@@ -145,9 +176,17 @@ class PopulationEvaluator:
                 broken = False
                 while (queue or running) and not broken:
                     while queue and len(running) < self.workers:
+                        if self._over_time(t0):
+                            for k, _g in queue:
+                                results[k] = self._aborted(k, "generation time cap")
+                                pending.pop(k)
+                            queue = []
+                            break
                         self._cool_down()
                         k, g = queue.pop(0)
                         running[self.pool.submit(evaluate_genome, g, self.generation)] = k
+                    if not running:
+                        break
                     done, _ = wait(list(running), return_when=FIRST_COMPLETED)
                     for f in done:
                         k = running.pop(f)
@@ -248,6 +287,9 @@ class LabReporter(neat.reporting.BaseReporter):
             "completion_rate": float(np.mean([c.get("completed", False) for c in comps])) if comps else 0.0,
             "max_progress": max((c.get("progress", 0) for c in comps), default=0),
             "failures": len(failures),
+            "aborted": sum(1 for d in failures if any(str(e).startswith("aborted") for e in d["errors"])
+                           or any(str(x.get("error", "")).startswith("aborted") for x in d["episodes"])),
+            "levels": generation_states(ev.spec["training"], ev.generation),
             "frames": frames,
             "eval_seconds": round(ev.seconds, 3),
             "frames_per_second": round(frames / ev.seconds, 1) if ev.seconds else None,

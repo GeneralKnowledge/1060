@@ -186,6 +186,30 @@ def cmd_replay_trace(a):
         raise SystemExit(1)
 
 
+def cmd_deaths(a):
+    """Obstacle study: replay the episodes that died (or stalled) in an x
+    range, with frames, grid, buttons and jump timing vs those that crossed."""
+    from .environments.mario import EnvConfig, make_env
+    from .environments.structured import StructuredEncoder
+    from .evaluation.obstacles import study
+
+    run = Path(a.run)
+    cfg = json.loads((run / "manifest.json").read_text())["config"]
+    envs = {}
+
+    def env_for(state):
+        if state not in envs:
+            envs[state] = make_env(EnvConfig.from_dict(dict(cfg["env"], state=state)))
+        return envs[state]
+
+    out = a.out or str(run / f"obstacle-{a.x_min}-{a.x_max}")
+    s = study(env_for, run, out, a.x_min, a.x_max, cfg["fitness"]["name"], cfg["fitness"].get("params"),
+              states=a.states.split(",") if a.states else None, limit=a.limit, crossers_limit=a.crossers,
+              approach=a.approach, kind=a.kind, save_states=not a.no_states, grid=StructuredEncoder(6))
+    s["out"] = out
+    _print(s, a.json)
+
+
 def cmd_doctor(a):
     """Check everything a real run needs, without training."""
     import numpy as np
@@ -309,6 +333,19 @@ def main(argv=None):
     rt.add_argument("--episode", type=int, default=0)
     rt.add_argument("--video")
     rt.set_defaults(func=cmd_replay_trace)
+
+    dz = sub.add_parser("deaths", help="obstacle study: why episodes die (or stall) in an x range")
+    dz.add_argument("run")
+    dz.add_argument("--x-min", type=int, required=True)
+    dz.add_argument("--x-max", type=int, required=True)
+    dz.add_argument("--kind", choices=["death", "stall"], default="death")
+    dz.add_argument("--states", help="comma-separated levels (default: all in the run)")
+    dz.add_argument("--limit", type=int, default=24, help="episodes in the range to replay")
+    dz.add_argument("--crossers", type=int, default=24, help="episodes that got past, for comparison")
+    dz.add_argument("--approach", type=int, default=200, help="px before x-min where take-offs and save states count")
+    dz.add_argument("--no-states", action="store_true", help="don't save approach save states")
+    dz.add_argument("--out")
+    dz.set_defaults(func=cmd_deaths)
 
     d = sub.add_parser("doctor", help="check emulator, ROM, legacy files and a short probe")
     d.add_argument("--states", default="YoshiIsland2Yellow")

@@ -108,6 +108,42 @@ python -m pytest -q          # no ROM needed
 
 The ROM is not included and cannot be: it has to be a copy you own.
 
+## M2: multi-level, varied-start NEAT
+
+M1 (single level, `configs/{legacy,baseline,structured}_neat.yaml`) stays as the
+fixed reference. M2 keeps the same three tracks in `configs/m2_{legacy,modern,structured}.yaml`:
+
+* **Levels.** Train on Yoshi's Island 1-4, two per generation in a seeded
+  rotation. Validation levels (Donut Plains 1 and 3) pick the generalist
+  champion and are never part of fitness. Test levels (Donut Plains 2 and 4,
+  Forest 1, Vanilla Dome 3) are touched only by `mel evaluate` after training.
+  The config refuses any overlap between the three sets.
+* **Starts.** 0-30 random idle frames before control. Every genome in a
+  generation gets exactly the same starts (paired selection); they change
+  between generations.
+* **Objective.** Legacy keeps the original fitness rule unchanged. Modern and
+  structured use `progress_v2`: furthest progress first, then completion and
+  time, minus 200 for dying. Score counts only after 256 px of progress, at
+  0.1 per point and capped at 200, so score farming can't beat progress.
+* **Two champions.** `champions/best.pkl.gz` (best training fitness) and
+  `champions/generalist.pkl.gz` (every 5 generations the top 3 genomes play
+  the validation levels with 3 fixed seeds; best mean wins; `validation.jsonl`).
+* **Safety.** The guard before every genome (pause/resume), a hard abort
+  inside an episode at `thermal.stop_c`, `budget.max_episode_seconds`,
+  `budget.max_generation_minutes`, `budget.max_minutes`, and `thermal.jsonl`
+  (CPU temperature every 5 s for the whole run). Aborted genomes are in
+  `failures.jsonl`, and per generation in `metrics.jsonl` (`aborted`).
+
+Obstacle study (`mel deaths RUN --x-min 1280 --x-max 1407`): replays every
+distinct episode that died in that range, plus episodes that got past it.
+Writes `OBSTACLE.md` and `deaths.json`. These hold the last 90 frames of
+position, speed and buttons, the take-off of each death compared with the
+crossers' take-offs (`absent` / `early` / `late` / `slow` / `in_range`), and
+the cause (`fall` / `enemy`). Also writes screenshot contact sheets and the
+tile grid. Save states taken 200 px before the obstacle form an
+obstacle-specific evaluation set. `scripts/laptop_m2.sh` runs the study on
+the M1 runs and then M2 for all three tracks.
+
 ## Notes for later milestones
 
 * neat-python 2.x refuses the 2020 config (new required keys). Moving to

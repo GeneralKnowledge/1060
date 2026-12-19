@@ -31,7 +31,7 @@ import json
 
 from ..environments.observations import ObservationEncoder
 from ..storage.experiments import RunDir, file_sha256, write_json
-from .budget import Budget, StopTraining, read_cpu_temp
+from .budget import Budget, StopTraining, ThermalLog, read_cpu_temp
 
 
 def episode_seed(run_seed: int, generation: int, state: str, episode: int) -> int:
@@ -77,7 +77,14 @@ def evaluate_genome(genome, generation: int) -> dict:
     episodes = []
     stop_c = t["thermal"].get("stop_c")
 
+    max_s = t["budget"].get("max_episode_seconds")
+    started = [0.0]
+
     def too_hot():
+        # Hard limits inside an episode: CPU temperature and wall-clock time
+        # (the frame cap is env.max_frames).
+        if max_s is not None and time.perf_counter() - started[0] > max_s:
+            return f"episode over {max_s}s wall clock"
         if stop_c is None:
             return None
         temp = read_cpu_temp()
@@ -92,6 +99,7 @@ def evaluate_genome(genome, generation: int) -> dict:
                 episodes.append({"state": state, "seed": seed, "fitness": float("nan"),
                                  "error": f"environment: {exc!r}", "components": {}, "behaviour": {}})
                 continue
+            started[0] = time.perf_counter()
             r = run_episode(agent, env, spec["fitness"]["name"], spec["fitness"].get("params"), seed=seed,
                             keep_actions=True, abort_check=too_hot)
             episodes.append(r.to_dict(with_trace=True))
@@ -102,6 +110,33 @@ def evaluate_genome(genome, generation: int) -> dict:
         values = [e["fitness"] for e in episodes]
         fitness = float(np.mean(values) if t["aggregate"] == "mean" else np.min(values))
     return {"key": genome.key, "fitness": fitness, "episodes": episodes, "errors": errors}
+
+
+def validate_genome(genome, states: list, seeds: list) -> dict:
+    """Play the validation levels with fixed seeds. Used only to pick the
+    generalist champion; the result never touches the genome's fitness."""
+    spec = _WORKER["spec"]
+    ev = spec["evaluation"]
+    fit = ev.get("fitness") or spec["fitness"]
+    agent = NeatAgent(genome, _WORKER["config"], spec["network"])
+    episodes = []
+    for state in states:
+        for seed in seeds:
+            try:
+                env = _env(state)
+            except Exception as exc:  # noqa: BLE001
+                episodes.append({"state": state, "seed": seed, "error": f"environment: {exc!r}"})
+                continue
+            r = run_episode(agent, env, fit["name"], fit.get("params"), seed=int(seed))
+            d = r.to_dict()
+            episodes.append({k: d.get(k) for k in ("state", "seed", "fitness", "error")}
+                            | {"progress": d.get("components", {}).get("progress"),
+                               "completed": d.get("components", {}).get("completed", False)})
+    ok = [e for e in episodes if not e.get("error")]
+    return {"key": genome.key, "episodes": episodes,
+            "mean_fitness": float(np.mean([e["fitness"] for e in ok])) if ok else None,
+            "mean_progress": float(np.mean([e["progress"] or 0 for e in ok])) if ok else None,
+            "completions": sum(1 for e in ok if e["completed"]), "errors": len(episodes) - len(ok)}
 
 
 # -- main side --------------------------------------------------------------------
@@ -145,6 +180,27 @@ class PopulationEvaluator:
             max_workers=self.workers, mp_context=mp.get_context("spawn"),
             initializer=_init_worker, initargs=(self.spec,),
         )
+
+    def validate(self, genomes: list) -> list[dict]:
+        """Validation episodes for a few genomes (pool or in-process)."""
+        ev = self.spec["evaluation"]
+        states, seeds = list(ev.get("validation_states") or []), list(ev.get("validation_seeds") or [])
+        if not states or not seeds:
+            return []
+        out = []
+        for g in genomes:
+            self._cool_down()
+            if self.workers == 1:
+                out.append(validate_genome(g, states, seeds))
+            else:
+                if self.pool is None:
+                    self._new_pool()
+                try:
+                    out.append(self.pool.submit(validate_genome, g, states, seeds).result())
+                except Exception as exc:  # noqa: BLE001
+                    out.append({"key": g.key, "episodes": [], "mean_fitness": None, "mean_progress": None,
+                                "completions": 0, "errors": 1, "error": repr(exc)})
+        return out
 
     def close(self):
         if self.pool is not None:
@@ -241,6 +297,7 @@ class LabReporter(neat.reporting.BaseReporter):
         self.reproduction = reproduction
         self.quiet = quiet
         self.best_ever = -math.inf
+        self.best_validation = -math.inf
         (run.path / "episodes").mkdir(exist_ok=True)
 
     def start_generation(self, generation):
@@ -310,8 +367,42 @@ class LabReporter(neat.reporting.BaseReporter):
                   f"done {record['completion_rate']:.2f}  fails {record['failures']}  "
                   f"{record['frames_per_second']} fps  {record['eval_seconds']:.1f}s  "
                   f"cpu {record['cpu_temp_c']}C", flush=True)
+        self._validate(config, population)
         if self.budget is not None:
             self.budget.after_generation(ev.generation, frames, float(best_genome.fitness))
+
+    def _validate(self, config, population):
+        """Generalist champion: the top training genomes play the validation
+        levels; the best by mean validation fitness is saved as
+        champions/generalist.pkl.gz. Training fitness is not changed."""
+        ev = self.evaluator
+        t = ev.spec["training"]
+        every, top = int(t.get("validate_every") or 0), int(t.get("validate_top") or 0)
+        if every <= 0 or top <= 0 or ev.generation % every != every - 1:
+            return
+        ranked = sorted(population.values(), key=lambda g: g.fitness if g.fitness is not None else -math.inf,
+                        reverse=True)[:top]
+        t0 = time.perf_counter()
+        results = ev.validate(ranked)
+        if not results:
+            return
+        new_best = None
+        for g, r in zip(ranked, results):
+            r.update(generation=ev.generation, training_fitness=g.fitness)
+            self.run.append("validation.jsonl", r)
+            if r["mean_fitness"] is not None and r["mean_fitness"] > self.best_validation:
+                self.best_validation, new_best = r["mean_fitness"], (g, r)
+        if new_best is not None:
+            g, r = new_best
+            agent = NeatAgent(g, config, ev.spec["network"])
+            agent.save(self.run.path / "champions" / "generalist.pkl.gz")
+            write_json(self.run.path / "champions" / "generalist.json",
+                       {k: r[k] for k in ("key", "generation", "training_fitness", "mean_fitness",
+                                          "mean_progress", "completions")})
+        if not self.quiet:
+            best = max((r["mean_fitness"] for r in results if r["mean_fitness"] is not None), default=None)
+            print(f"  validation: top {len(results)} -> best {best} (ever {self.best_validation:.1f})  "
+                  f"{time.perf_counter() - t0:.1f}s", flush=True)
 
 
 def _count(items) -> dict:
@@ -320,6 +411,20 @@ def _count(items) -> dict:
         i = str(i or "error")
         out[i] = out.get(i, 0) + 1
     return out
+
+
+def _lines(path, needle: str) -> int:
+    try:
+        return sum(1 for line in open(path) if needle in line)
+    except OSError:
+        return 0
+
+
+def _read_json(path):
+    try:
+        return json.loads(open(path).read())
+    except OSError:
+        return None
 
 
 def train(cfg: dict, run_root, generations: int | None = None, resume: str | None = None,
@@ -355,6 +460,7 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
                                        filename_prefix=str(run.path / "checkpoints" / "neat-checkpoint-")))
     started = time.time()
     status = "completed"
+    thermal_log = ThermalLog(run.path / "thermal.jsonl", float(t["thermal"].get("log_seconds", 5))).start()
     try:
         pop.run(evaluator, gens)
     except neat.CompleteExtinctionException:
@@ -365,13 +471,16 @@ def train(cfg: dict, run_root, generations: int | None = None, resume: str | Non
         status = f"stopped: {stop.reason}"
     finally:
         evaluator.close()
+        thermal = thermal_log.stop()
     # Always leave a final checkpoint so a run can be resumed or inspected.
     neat.Checkpointer(1, None, str(run.path / "checkpoints" / "neat-checkpoint-")).save_checkpoint(
         pop.config, pop.population, pop.species, pop.generation)
     summary = {"status": status, "generations_run": pop.generation, "seconds": round(time.time() - started, 1),
                "best_fitness": None if pop.best_genome is None else float(pop.best_genome.fitness),
                "best_key": None if pop.best_genome is None else pop.best_genome.key,
-               "budget": budget.usage()}
+               "budget": budget.usage(), "thermal_log": thermal,
+               "aborted_genomes": _lines(run.path / "failures.jsonl", "aborted"),
+               "generalist": _read_json(run.path / "champions" / "generalist.json")}
     if pop.best_genome is not None:
         NeatAgent(pop.best_genome, pop.config, cfg["network"]).save(run.path / "champions" / "best.pkl.gz")
     write_json(run.path / "summary.json", summary)

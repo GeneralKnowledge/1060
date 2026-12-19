@@ -111,3 +111,47 @@ class Budget:
         return {"frames": self.frames, "minutes": round((time.time() - self.started) / 60, 2),
                 "thermal_pause_minutes": round(self.paused_s / 60, 2), "max_cpu_temp_c": self.max_temp,
                 "best_generation": self.best_generation}
+
+
+class ThermalLog:
+    """Background thread that appends {time, elapsed_s, cpu_c} to a JSONL file
+    every ``interval`` seconds for the whole run (also while paused), so the
+    temperature between generation records is visible afterwards."""
+
+    def __init__(self, path, interval: float = 5.0, read_temp=None):
+        import threading
+
+        self.path = Path(path)
+        self.interval = float(interval)
+        self._read_temp = read_temp
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="thermal-log", daemon=True)
+        self.samples = 0
+        self.max_c = None
+
+    def _sample(self, t0):
+        import json
+
+        t = self._read_temp() if self._read_temp is not None else read_cpu_temp()
+        if t is not None:
+            self.max_c = t if self.max_c is None else max(self.max_c, t)
+        with self.path.open("a") as fh:
+            fh.write(json.dumps({"time": round(time.time(), 1), "elapsed_s": round(time.time() - t0, 1),
+                                 "cpu_c": t}) + "\n")
+        self.samples += 1
+
+    def _loop(self):
+        t0 = time.time()
+        while True:
+            self._sample(t0)
+            if self._stop.wait(self.interval):
+                break
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join(timeout=self.interval + 5)
+        return {"samples": self.samples, "max_c": self.max_c}

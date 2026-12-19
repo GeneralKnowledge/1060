@@ -1,0 +1,41 @@
+# M2 legacy: multi-level, varied-start NEAT.
+# Legacy track: the original's fitness rule, preprocessing and action rule, unchanged. Only the levels and starts change.
+# Levels: train on Yoshi's Island 1-4 (2 of them per generation, seeded
+# rotation), random 0-30 idle frames before control (same starts for every
+# genome in a generation). Validation levels pick the generalist champion and
+# are never part of fitness or the test report. Test levels are touched only
+# by `mel evaluate` after training.
+name: m2_legacy
+neat_config: legacy/original_neat/config-feedforward-mw
+network: recurrent
+env:
+  backend: retro
+  state: YoshiIsland1
+  observation: legacy_pixels
+  action_decoder: legacy_truncate
+  mask_start_select: true
+  episode_end: scenario
+  max_frames: 1000000
+  noop_max: 30
+fitness:
+  name: legacy
+training:
+  states: [YoshiIsland1, YoshiIsland2Yellow, YoshiIsland3Yellow, YoshiIsland4Yellow]
+  states_per_generation: 2
+  episodes_per_state: 1
+  generations: 100
+  workers: 2                   # not raised until the thermal guard has been shown working
+  seed: 1
+  checkpoint_every: 10
+  validate_every: 5
+  validate_top: 3
+  budget: {max_minutes: 60, max_generation_minutes: 5, max_episode_seconds: 120}
+  thermal: {pause_c: 85, resume_c: 75, stop_c: 95, max_pause_minutes: 30, log_seconds: 5}
+evaluation:
+  states: [YoshiIsland1, YoshiIsland2Yellow, YoshiIsland3Yellow, YoshiIsland4Yellow]
+  validation_states: [DonutPlains1, DonutPlains3]
+  validation_seeds: [0, 1, 2]
+  heldout_states: [DonutPlains2, DonutPlains4, Forest1, VanillaDome3]   # test: never trained on, never used to select
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  noop_max: 30
+  fitness: {name: progress_v2}

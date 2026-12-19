@@ -96,7 +96,7 @@ def run_episode(agent, env, fitness: str, fitness_params: dict | None = None,
             stop = fn.update(reward, info, done=terminated)
             if stop or terminated or truncated:
                 break
-            if abort_check is not None and len(masks) % abort_every == 0:
+            if abort_check is not None and (len(masks) - 1) % abort_every == 0:  # frame 1, then every N
                 why = abort_check()
                 if why:
                     raise EpisodeAborted(why)

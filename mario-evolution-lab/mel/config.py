@@ -29,14 +29,14 @@ DEFAULTS = {
         "failure_fitness": -1.0,
         # Stop conditions besides `generations` (null = no limit).
         "budget": {"max_frames": None, "max_minutes": None, "stall_generations": None,
-                   "max_generation_minutes": None},
+                   "max_generation_minutes": None, "max_episode_seconds": None},
         # Generalist champion: every `validate_every` generations the top
         # `validate_top` genomes play the validation levels (never trained on,
         # never part of the test report); the best is saved separately.
         "validate_every": 5,
         "validate_top": 3,
         # CPU guard between generations (°C); null pause_c disables it.
-        "thermal": {"pause_c": 90, "resume_c": 75, "stop_c": 97, "max_pause_minutes": 30},
+        "thermal": {"pause_c": 90, "resume_c": 75, "stop_c": 97, "max_pause_minutes": 30, "log_seconds": 5},
     },
     "evaluation": {
         "states": None,  # default: training states

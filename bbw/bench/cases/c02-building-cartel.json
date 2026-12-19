@@ -1,0 +1,77 @@
+{
+ "id": "c02-building-cartel",
+ "kind": "straight factual report",
+ "url": "https://www.bbc.co.uk/news/articles/c9n70004py6ko",
+ "headline": "Cartel of building firms overcharged for schools and hospitals, regulator says",
+ "text_file": "c02-building-cartel.txt",
+ "evidence_file": "c02-building-cartel.evidence.json",
+ "text_sha256": "78a6dba7bd6f0a5f00a3e30dfbe3b3d3b20cd1e2f128f307f89e69fbc1c84676",
+ "areas": [],
+ "feed": "bbc-business",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s4"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s18"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s9"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s11"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "SUPPORTED",
+  "k3": "NOT_ENOUGH_INFO",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s9"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s4"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "'regulator says' attributes the provisional finding"
+  },
+  {
+   "target": "s3",
+   "why": "the sentence itself says the findings are provisional"
+  }
+ ],
+ "must_keep": [
+  "1,100",
+  "13",
+  "10%",
+  "£2.9m",
+  "£3.5m"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

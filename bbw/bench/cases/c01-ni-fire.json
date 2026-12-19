@@ -1,0 +1,68 @@
+{
+ "id": "c01-ni-fire",
+ "kind": "straight factual report",
+ "url": "https://www.bbc.co.uk/news/articles/cqly4y6nd0rzo",
+ "headline": "Three dead in house fire in Londonderry",
+ "text_file": "c01-ni-fire.txt",
+ "evidence_file": "c01-ni-fire.evidence.json",
+ "text_sha256": "623556ec8febea02f43183e523bc25b0a6f4836d7df7265ee57220abe504ed58",
+ "areas": [
+  "northern-ireland"
+ ],
+ "feed": "bbc-northern-ireland",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s6"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s8"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s9"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s11",
+   "why": "the cause being undetermined is reported, not a gap"
+  },
+  {
+   "target": "h",
+   "why": "plain factual headline matching s3"
+  }
+ ],
+ "must_keep": [
+  "01:55",
+  "37"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

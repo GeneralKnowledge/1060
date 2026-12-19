@@ -1,0 +1,86 @@
+{
+ "id": "c12-nhs-dg-cyber",
+ "kind": "hard to source",
+ "url": "https://www.bbc.co.uk/news/articles/c9y7rl7ydd33o",
+ "headline": "Cyber slip-ups: The flaws in NHS Dumfries and Galloway's defences",
+ "text_file": "c12-nhs-dg-cyber.txt",
+ "evidence_file": "c12-nhs-dg-cyber.evidence.json",
+ "text_sha256": "52e17d3bb6a2b67096635125407ad5d8d7462da196e15dfd5cb82a2cccfc8b3d",
+ "areas": [
+  "scotland"
+ ],
+ "feed": "bbc-scotland",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s5"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s6",
+    "s43"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s39"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s19"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "SUPPORTED",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [
+  {
+   "assessment": "headline",
+   "target": "s1"
+  }
+ ],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s4"
+  },
+  {
+   "assessment": "context",
+   "target": "s45"
+  }
+ ],
+ "fine": [
+  {
+   "target": "s3",
+   "why": "summary of the ICO's findings that follow"
+  },
+  {
+   "target": "h",
+   "why": "'flaws in defences' matches the ICO findings"
+  }
+ ],
+ "must_keep": [
+  "474,741",
+  "80,000",
+  "£102,900",
+  "4.7TB",
+  "£490,000",
+  "£17.5m"
+ ],
+ "expected_status": "uncertain",
+ "gold_by": "Claude laptop session, draft"
+}

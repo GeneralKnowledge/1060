@@ -1,0 +1,70 @@
+{
+ "id": "c07-travis-head",
+ "kind": "bbc got it right",
+ "url": "https://www.bbc.co.uk/sport/cricket/articles/cwrkgkjkr12ko",
+ "headline": "Australia v New Zealand: Travis Head scores fifth Adelaide century in a row",
+ "text_file": "c07-travis-head.txt",
+ "evidence_file": "c07-travis-head.evidence.json",
+ "text_sha256": "2726e412fb7fdc2f827df07005cbd526bea01b2595dbc887b89a8eae7899c4e8",
+ "areas": [],
+ "feed": "bbc-sport",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s8"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s9"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s15",
+    "s16"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "evidence",
+   "target": "s5"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "five Adelaide hundreds in a row matches s8"
+  },
+  {
+   "target": "s13",
+   "why": "a reasonable match assessment, not a factual claim"
+  },
+  {
+   "target": "s1",
+   "why": "the summary line matches the scorecard"
+  }
+ ],
+ "must_keep": [
+  "151",
+  "99",
+  "5-45",
+  "4-64",
+  "46"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

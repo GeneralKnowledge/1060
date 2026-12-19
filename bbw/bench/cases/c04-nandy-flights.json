@@ -1,0 +1,84 @@
+{
+ "id": "c04-nandy-flights",
+ "kind": "politically contentious",
+ "url": "https://www.bbc.co.uk/news/articles/ck9872g0z686o",
+ "headline": "Lisa Nandy's £25k business class trip to World Cup and back in one day",
+ "text_file": "c04-nandy-flights.txt",
+ "evidence_file": "c04-nandy-flights.evidence.json",
+ "text_sha256": "51c4b267ed09c7a139a98b9d5b411d1f00556e00c8bf0adb8288429c9d13f8d3",
+ "areas": [
+  "uk"
+ ],
+ "feed": "bbc-uk",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s3"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s13"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s16"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s17"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [
+  {
+   "assessment": "framing",
+   "target": "s14"
+  }
+ ],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s6"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s27"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "£25k is a fair rounding of £25,500"
+  },
+  {
+   "target": "s3",
+   "why": "£25,000 is a rounding of the s16 total, not a contradiction"
+  }
+ ],
+ "must_keep": [
+  "£9,000",
+  "£9,600",
+  "£4,800",
+  "£25,500",
+  "£330,000"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

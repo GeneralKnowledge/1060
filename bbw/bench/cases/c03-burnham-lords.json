@@ -1,0 +1,73 @@
+{
+ "id": "c03-burnham-lords",
+ "kind": "politically contentious",
+ "url": "https://www.bbc.co.uk/news/articles/c9rkggkp74lpo",
+ "headline": "Britain can't be a 'museum state', says Burnham on Lords plans",
+ "text_file": "c03-burnham-lords.txt",
+ "evidence_file": "c03-burnham-lords.evidence.json",
+ "text_sha256": "1dade3cb99ba28ae9f82ed9df0da41becf1ce42d933ba5e882a87554461b88e4",
+ "areas": [],
+ "feed": "bbc-politics",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s16"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s4",
+    "s14"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s5",
+    "s19"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "SUPPORTED",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO"
+ },
+ "problems": [],
+ "credits": [
+  {
+   "assessment": "attribution",
+   "target": "s6"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s24"
+  },
+  {
+   "assessment": "framing",
+   "target": "s30"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "'museum state' is a quoted, attributed phrase"
+  },
+  {
+   "target": "s33",
+   "why": "a party leader's opinion, attributed"
+  }
+ ],
+ "must_keep": [
+  "£20bn",
+  "800",
+  "2028"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

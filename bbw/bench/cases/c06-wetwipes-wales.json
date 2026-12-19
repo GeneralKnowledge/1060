@@ -1,0 +1,86 @@
+{
+ "id": "c06-wetwipes-wales",
+ "kind": "missing context",
+ "url": "https://www.bbc.co.uk/news/articles/cw1mddpmd47po",
+ "headline": "Plastic wet wipes ban begins in Wales despite legal limits",
+ "text_file": "c06-wetwipes-wales.txt",
+ "evidence_file": "c06-wetwipes-wales.evidence.json",
+ "text_sha256": "e85747e471d8b36ecdb050d5014c2a58234c65a4348a5dffb92737752a2c88d3",
+ "areas": [],
+ "feed": "bbc-science-environment",
+ "key_claims": [
+  {
+   "id": "k1",
+   "sentences": [
+    "s7",
+    "s8"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k2",
+   "sentences": [
+    "s10"
+   ],
+   "check_worthy": 3
+  },
+  {
+   "id": "k3",
+   "sentences": [
+    "s43"
+   ],
+   "check_worthy": 2
+  },
+  {
+   "id": "k4",
+   "sentences": [
+    "s28"
+   ],
+   "check_worthy": 2
+  }
+ ],
+ "verdicts": {
+  "k1": "NOT_ENOUGH_INFO",
+  "k2": "NOT_ENOUGH_INFO",
+  "k3": "NOT_ENOUGH_INFO",
+  "k4": "NOT_ENOUGH_INFO"
+ },
+ "problems": [
+  {
+   "assessment": "context",
+   "target": "s43"
+  }
+ ],
+ "credits": [
+  {
+   "assessment": "context",
+   "target": "s44"
+  },
+  {
+   "assessment": "context",
+   "target": "s48"
+  },
+  {
+   "assessment": "attribution",
+   "target": "s11"
+  }
+ ],
+ "fine": [
+  {
+   "target": "h",
+   "why": "'despite legal limits' matches s6-s9"
+  },
+  {
+   "target": "s3",
+   "why": "the Welsh government's own admission, attributed"
+  }
+ ],
+ "must_keep": [
+  "47%",
+  "100kg",
+  "21,000",
+  "15cm"
+ ],
+ "expected_status": "published",
+ "gold_by": "Claude laptop session, draft"
+}

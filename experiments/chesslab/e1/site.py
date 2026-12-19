@@ -222,6 +222,35 @@ document.querySelectorAll('.pt').forEach(g=>{
 """
 
 
+def confirm_section(path: str | None) -> str:
+    """Reserved-seed confirmation (results/e1-confirm.json from e1/confirm_report.py): per seed and pooled."""
+    if not path or not os.path.exists(path):
+        return ""
+    d = json.load(open(path))
+    seeds = [str(s) for s in d["seeds"]]
+    f = lambda m: f"{m['elo']:+.0f} ± {m['elo_err']:.0f}" if m else "…"
+    rows = []
+    for c in d["candidates"]:
+        rows.append(f"<tr><td>{c['budget'] / 1e6:.2f} MB</td><td>{c['population']}</td><td>{c['bytes'] / 1e3:.0f} KB</td>"
+                    f"<td>{f(c.get('prelim'))}</td>" + "".join(f"<td>{f(c['seeds'].get(s))}</td>" for s in seeds) +
+                    f"<td><b>{f(c.get('pooled'))}</b></td><td>{c.get('prelim_rank', '')} → {c.get('confirm_rank', '')}</td></tr>")
+    ver = "".join(f"<tr><td>{int(b) / 1e6:.2f} MB</td><td>{v.get('diff', 0):+.0f}</td><td>{v.get('threshold', 0):.0f}</td>"
+                  f"<td>{', '.join(f'{x:+.0f}' for x in v.get('per_seed_diff', {}).values())}</td><td>{v['status']}</td></tr>"
+                  for b, v in d["verdicts"].items())
+    return f"""<h2>Confirmation on reserved seeds</h2>
+<div class="card"><p>Each population's finalist per budget played 200 colour-reversed pairs on each of two seeds never used
+for screening ({', '.join(seeds)}). Elo vs the original small net, 95% intervals; each pair is one sample (pentanomial).</p>
+<div class="scroll"><table><thead><tr><th>Budget</th><th>Population</th><th>Size</th><th>Screening (seed 11)</th>
+{''.join(f'<th>Seed {s}</th>' for s in seeds)}<th>Pooled</th><th>Rank screening → confirmed</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+<h3>Predeclared comparison: sensitivity minus activity</h3>
+<div class="scroll"><table><thead><tr><th>Budget</th><th>Pooled difference</th><th>Needed</th><th>Per seed</th><th>Verdict</th></tr></thead>
+<tbody>{ver}</tbody></table></div>
+<p class="muted">Confirmed = pooled difference larger than 1.96 combined standard errors and the same sign on both seeds.
+Both populations met the same openings, so treating them as independent makes the test conservative.
+{d.get('unique_nets', '')} distinct nets among {d.get('lab_candidates', '')} lab candidates; identical nets count once.</p></div>
+"""
+
+
 def lab_section(lab_db: str | None) -> str:
     """Funnel and finalists from the Parallel Compression Lab database (pcl/lab.py)."""
     if not lab_db or not os.path.exists(lab_db):
@@ -297,13 +326,14 @@ and each compressed net plays the original under identical conditions.</p>
 <li><b>8 bits is free.</b> INT8 feature transformers play level with the originals (big net +2 ± 28 Elo, small net −2 ± 35).</li>
 <li><b>Below 8 bits, plain rounding breaks down.</b> At INT4 the big net loses 89 Elo and the small net 342; ternary, 2-bit and binary nets lose nearly every game.</li>
 <li><b>Knowing which inputs matter helps most.</b> Most of the small net's input features are rarely active. Giving common features 8 bits and rare ones 4 bits or ternary (U1) costs about 36 Elo (±19, 800 games) at <b>1.36 MB</b>, under half the original 2.9 MB.</li>
-<li><b>Around 1 MB, nothing is confirmed yet.</b> Rounding alone loses 149 Elo (U2, 1.02 MB). Distilled nets screened at −113 (Q4, 947 KB) and −64 (Q5, 1.13 MB), but those games were played by the nets from before the fp16 round-trip fix. The fixed Q4 and Q5 are in the funnel below, and only its reserved-seed confirmation counts as evidence.</li>
+<li><b>Confirmed on reserved seeds: at 0.75 and 1 MB, choosing precision by decision sensitivity beats choosing by activity</b> (+62 and +49 Elo, both seeds agree). At 1.25 and 1.5 MB there is no confirmed difference. The best confirmed 1 MB net plays at −69 ± 20; at 1.5 MB the finalists are 19 to 35 Elo below the original. Screening winners lost 15 to 40 Elo on fresh seeds, and the 1.25 MB net that screened at 0 confirmed at −29 ± 19.</li>
+<li><b>Fixed distilled nets:</b> Q4 (947 KB) −103 ± 21 and Q5 (1.13 MB) −72 ± 20 on the reserved seeds. The earlier −113 and −64 came from nets before the fp16 fix and are not used.</li>
 <li><b>Ranking inputs by their effect on decisions beats ranking by how often they occur.</b> The evolutionary search with decision sensitivity cut eval error by 13% at 1 MB and 24% at 0.75 MB. Activity ranking had put 245 rare but decisive features into the lowest-precision tier.</li>
 <li><b>Decision test:</b> on 1,119 positions with one clearly best move, INT8 keeps 96.6% of the original's choices, Q5 94.7%, U1 94.0%, Q4 93.4%, U2 92.5%, ternary 79.9%. Endgames lose the most.</li>
 <li><b>The lossless floor is about 2.4 MB</b> (about 6.8 bits per weight), so 1 MB cannot be reached without some loss.</li>
 </ul></div>
 
-{meta.get('lab', '')}
+{meta.get('confirm', '')}{meta.get('lab', '')}
 <h2>Size against playing strength</h2>
 <div class="card"><div class="legend"><span><i style="background:var(--s-big)"></i>Big net</span>
 <span><i style="background:var(--s-small)"></i>Small net</span>
@@ -344,11 +374,12 @@ def main():
     ap.add_argument("--pairs", type=int, default=100)
     ap.add_argument("--nodes", type=int, default=20000)
     ap.add_argument("--lab", help="lab.db of the Parallel Compression Lab")
+    ap.add_argument("--confirm", help="results/e1-confirm.json")
     a = ap.parse_args()
     rows = load(a.work)
     os.makedirs(a.out, exist_ok=True)
     meta = {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "pairs": a.pairs, "nodes": a.nodes,
-            "lab": lab_section(a.lab)}
+            "lab": lab_section(a.lab), "confirm": confirm_section(a.confirm)}
     open(os.path.join(a.out, "index.html"), "w").write(page(rows, meta))
     json.dump(rows, open(os.path.join(a.out, "results.json"), "w"), default=str, indent=0)
     print(f"wrote {a.out}/index.html with {len(rows)} variants")

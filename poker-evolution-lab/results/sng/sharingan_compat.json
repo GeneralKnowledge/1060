@@ -1,0 +1,81 @@
+{
+ "seed": 21,
+ "tournaments_per_rotation": 3,
+ "runs": {
+  "standard / sharingan + E1 table": {
+   "stats": {
+    "decisions": 2610,
+    "source:blueprint": 2610,
+    "decisions_5_handed": 344,
+    "decisions_with_stack_over_150bb": 408,
+    "decisions_4_handed": 850,
+    "decisions_3_handed": 598,
+    "decisions_with_hidden_antes": 794,
+    "decisions_2_handed": 540,
+    "decisions_with_ante_allin_standin": 2
+   },
+   "replay_problems": 0,
+   "reproducible": true,
+   "latency_ms": {
+    "median": 0.8384100001421757,
+    "p99": 8.558897000057186
+   },
+   "seconds": 13.175180912017822
+  },
+  "standard / 6 x sharingan": {
+   "stats": {
+    "decisions": 15870,
+    "source:blueprint": 15870,
+    "decisions_5_handed": 2310,
+    "decisions_4_handed": 2282,
+    "decisions_3_handed": 2828,
+    "decisions_2_handed": 2672,
+    "decisions_with_hidden_antes": 4518,
+    "decisions_with_stack_over_150bb": 514
+   },
+   "replay_problems": 0,
+   "reproducible": true,
+   "latency_ms": {
+    "median": 0.7434670001202903,
+    "p99": 3.8299500001812703
+   },
+   "seconds": 27.976487636566162
+  },
+  "noante / sharingan + E1 table": {
+   "stats": {
+    "decisions": 2560,
+    "source:blueprint": 2560,
+    "decisions_5_handed": 344,
+    "decisions_with_stack_over_150bb": 408,
+    "decisions_4_handed": 846,
+    "decisions_3_handed": 596,
+    "decisions_2_handed": 496
+   },
+   "replay_problems": 0,
+   "reproducible": true,
+   "latency_ms": {
+    "median": 0.7895500002632616,
+    "p99": 3.7763119998999173
+   },
+   "seconds": 10.883850336074829
+  },
+  "noante / 6 x sharingan": {
+   "stats": {
+    "decisions": 15656,
+    "source:blueprint": 15656,
+    "decisions_5_handed": 2310,
+    "decisions_4_handed": 2284,
+    "decisions_3_handed": 2816,
+    "decisions_2_handed": 2468,
+    "decisions_with_stack_over_150bb": 514
+   },
+   "replay_problems": 0,
+   "reproducible": true,
+   "latency_ms": {
+    "median": 0.7427969999298512,
+    "p99": 3.462711999873136
+   },
+   "seconds": 27.363565683364868
+  }
+ }
+}

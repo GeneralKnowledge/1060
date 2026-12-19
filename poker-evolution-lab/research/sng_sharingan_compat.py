@@ -41,6 +41,8 @@ class Probe(SharinganAgent):
         a = super().act(obs)
         LAT.append(time.perf_counter() - t)
         STATS["decisions"] += 1
+        if self.last.get("source") == "adapter_passive":
+            STATS["adapter_passive_unrepresentable"] += 1
         STATS[f"source:{self.last.get('source')}"] += 1
         if self.last.get("fallback"):
             STATS[f"fallback:{self.last['fallback']}"] += 1

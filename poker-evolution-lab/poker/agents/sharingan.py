@@ -38,7 +38,32 @@ def to_request(obs, hand_id: str, sample_seed: int, search: bool) -> dict:
         contributed[0], contributed[1] = sb, bb
     street = 0
     hist = []
+    # Tournament only: a player all in for the ante alone never acts in PokerKit, but the server (which has no
+    # antes) sees a 1-chip stack that must act preflop. Insert that player's all-in call where its turn comes.
+    pending = []
+    if obs.start_stacks is not None and n >= 3:
+        pre_order = list(range(2, n)) + [0, 1]
+        pending = [s for s in pre_order[:-2] if obs.start_stacks[s] - obs.antes[s] == 0]
+        pos = {s: k for k, s in enumerate(pre_order)}
+    last_pos = -1
+
+    def flush(before_seat=None):
+        nonlocal pending
+        keep = []
+        for s in pending:
+            if before_seat is None or pos[s] < pos[before_seat]:
+                hist.append({"seat": s, "type": "call"})
+            else:
+                keep.append(s)
+        pending = keep
+
     for e in obs.history:
+        if pending:
+            if e.street > 0 or pos[e.seat] <= last_pos:
+                flush()
+            else:
+                flush(e.seat)
+                last_pos = pos[e.seat]
         if e.street != street:
             street, street_to = e.street, [0] * n
         bet_open = any(street_to) if street > 0 else True
@@ -52,6 +77,11 @@ def to_request(obs, hand_id: str, sample_seed: int, search: bool) -> dict:
             hist.append({"seat": e.seat, "type": "raise" if bet_open else "bet", "to": int(e.amount)})
             contributed[e.seat] += e.amount - street_to[e.seat]
             street_to[e.seat] = e.amount
+    if pending:  # the hero acts now: players before it in the first preflop orbit have had their turn
+        if obs.street > 0 or pos[obs.seat] <= last_pos:
+            flush()
+        else:
+            flush(obs.seat)
     if obs.start_stacks is not None:
         # Chips behind before the blinds = start - ante (exact even after short all-in calls). A player all in
         # for the ante alone would be 0, which the server refuses: send 1 chip.
@@ -83,8 +113,14 @@ def probs_to_buckets(obs, resp: dict) -> np.ndarray:
     return p / s if s > 0 else p
 
 
+class UnrepresentableState(Exception):
+    pass
+
+
 class SharinganAgent(Agent):
     name = "sharingan"
+    unrepresentable = 0  # per process: decisions answered by the adapter's passive action (see act)
+    decisions = 0  # per process: all decisions
 
     def __init__(self, seed: int = 0, url: str = "http://127.0.0.1:8080", search: bool = False):
         super().__init__(seed)
@@ -117,6 +153,8 @@ class SharinganAgent(Agent):
                 if r.status in (429, 503) and attempt == 0:
                     time.sleep(float(data.get("error", {}).get("details", {}).get("retry_after_s", 0.1)) + 0.05)
                     continue
+                if r.status == 422:
+                    raise UnrepresentableState(data)
                 if r.status != 200:
                     raise RuntimeError(f"sharingan-serve {r.status}: {data}")
                 return data
@@ -127,7 +165,18 @@ class SharinganAgent(Agent):
         raise RuntimeError("unreachable")
 
     def act(self, obs):
-        resp = self.query(obs)
+        SharinganAgent.decisions += 1
+        try:
+            resp = self.query(obs)
+        except UnrepresentableState as ex:
+            # Tournament states the server cannot express (it has no antes: e.g. both blinds all in for the
+            # ante, so nobody posted a blind). Counted and reported; never happens in cash games, where it raises.
+            if obs.start_stacks is None:
+                raise RuntimeError(f"sharingan-serve 422: {ex.args[0]}") from None
+            SharinganAgent.unrepresentable += 1
+            self.last = {"source": "adapter_passive", "fallback": "unrepresentable tournament state",
+                         "notes": [ex.args[0].get("error", {}).get("code")]}
+            return Action(CALL) if obs.to_call == 0 else Action(FOLD)
         self.last = {"source": resp.get("source"), "fallback": resp.get("fallback_reason"),
                      "notes": resp.get("notes")}
         return from_response(obs, resp)

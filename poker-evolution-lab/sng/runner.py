@@ -113,6 +113,8 @@ def _block(args):
     out = []
     hists = []
     t0 = time.time()
+    from poker.agents.sharingan import SharinganAgent
+    d0, u0 = SharinganAgent.decisions, SharinganAgent.unrepresentable
     for r in range(n):
         agents = [make(spec, derive("sng-agent/1", seed, t, r, e) % (2**31), allow_heldout)
                   for e, spec in enumerate(lineup)]
@@ -121,7 +123,8 @@ def _block(args):
         if keep:
             h["agents"] = list(lineup)
             hists.append(h)
-    return t, out, hists, time.time() - t0
+    adapter = (SharinganAgent.decisions - d0, SharinganAgent.unrepresentable - u0)
+    return t, out, hists, time.time() - t0, adapter
 
 
 def run_sng(lineup: list[str], seed: int, tournaments: int, cfg: SNGConfig | str = "standard", workers: int = 4,
@@ -142,9 +145,12 @@ def run_sng(lineup: list[str], seed: int, tournaments: int, cfg: SNGConfig | str
         import io
         fh = io.TextIOWrapper(gzip.GzipFile("", "wb", fileobj=open(histories, "wb"), mtime=0), encoding="utf-8")  # byte-identical reruns
     cpu = 0.0
+    adapter = [0, 0]
     with mp.get_context("fork").Pool(workers) as pool:
-        for done, (t, out, hists, secs) in enumerate(pool.imap_unordered(_block, jobs), 1):
+        for done, (t, out, hists, secs, ad) in enumerate(pool.imap_unordered(_block, jobs), 1):
             blocks[t] = out
+            adapter[0] += ad[0]
+            adapter[1] += ad[1]
             cpu += secs
             if fh:  # write in tournament order so the file is identical whatever the worker count
                 pending[t] = hists
@@ -162,6 +168,7 @@ def run_sng(lineup: list[str], seed: int, tournaments: int, cfg: SNGConfig | str
     res.update({"seed": seed, "seed_purpose": purpose, "tournaments_per_rotation": tournaments,
                 "tournaments": tournaments * cfg.entrants, "config": cfg.to_dict(),
                 "seconds": time.time() - t0, "cpu_seconds": cpu,
+                "sharingan_adapter": {"decisions": adapter[0], "passive_unrepresentable": adapter[1]},
                 "digests": [[s["digest"] for s in b] for b in blocks]})
     res["digest"] = hashlib.sha256(json.dumps(res["digests"]).encode()).hexdigest()[:16]
     res["_blocks"] = blocks
@@ -228,6 +235,23 @@ def paired(a: dict, b: dict, slot: int = 0) -> dict:
         m, lo, hi = mean_ci(d)
         out[label] = {"diff": m, "ci95": [lo, hi]}
     return out
+
+
+def team(blocks, slots: list[int], buy_in: float = 1.0) -> dict:
+    """Mean payout return of a group of slots (e.g. three copies of one agent), interval over blocks."""
+    vals = [sum(sum(s["payout"][e] for e in slots) / len(slots) for s in b) / len(b) / buy_in for b in blocks]
+    m, lo, hi = mean_ci(vals)
+    return {"slots": slots, "payout_return": m, "ci95": [lo, hi]}
+
+
+def blocks_from_histories(path: str) -> list:
+    """Rebuild per-block summaries from a history file (for analyses added after a run)."""
+    by_t: dict[int, list] = {}
+    with gzip.open(path, "rt") as f:
+        for line in f:
+            h = json.loads(line)
+            by_t.setdefault(h["t"], []).append(summarise(h))
+    return [sorted(by_t[t], key=lambda s: s["rotation"]) for t in sorted(by_t)]
 
 
 def save(res: dict, path: str) -> None:

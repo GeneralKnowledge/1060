@@ -1,0 +1,50 @@
+{
+ "e1_table__Balanced_control.jsonl.gz": {
+  "tournaments": 3000,
+  "hands": 229362,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "e1_table__E1-A.jsonl.gz": {
+  "tournaments": 3000,
+  "hands": 219573,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "e1_table__SHARINGAN.jsonl.gz": {
+  "tournaments": 3000,
+  "hands": 224631,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "e1_table_noante__E1-A.jsonl.gz": {
+  "tournaments": 3000,
+  "hands": 223821,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "e1_table_noante__SHARINGAN.jsonl.gz": {
+  "tournaments": 3000,
+  "hands": 226389,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "head_to_head__3_E1-A_v_3_SHARINGAN.jsonl.gz": {
+  "tournaments": 1800,
+  "hands": 140710,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "symmetric__6_x_E1-A.jsonl.gz": {
+  "tournaments": 1800,
+  "hands": 126856,
+  "with_problems": 0,
+  "first_problems": []
+ },
+ "symmetric__6_x_SHARINGAN.jsonl.gz": {
+  "tournaments": 1800,
+  "hands": 148439,
+  "with_problems": 0,
+  "first_problems": []
+ }
+}

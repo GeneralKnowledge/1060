@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, ".")
-from sng.runner import paired, run_sng, save  # noqa: E402
+from sng.runner import paired, run_sng, save, team  # noqa: E402
 
 E1 = ["random", "station", "tight", "aggressive", "balanced"]
 
@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--histories", default="/tmp/sng_histories")
     ap.add_argument("--out", default="results/sng/baselines")
+    ap.add_argument("--families", default="", help="comma-separated subset; others are kept from --out")
     a = ap.parse_args()
     S = f"sharingan:{a.port}"
     fam = {
@@ -38,7 +39,12 @@ def main():
     }
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     out = {"families": {}, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    only = [f for f in a.families.split(",") if f]
+    if only and os.path.exists(a.out + ".json"):
+        out = json.load(open(a.out + ".json"))
     for fname, (seed, blocks, cfg, lineups) in fam.items():
+        if only and fname not in only:
+            continue
         runs = {}
         for lname, lineup in lineups.items():
             hp = os.path.join(a.histories, f"{fname}__{lname.replace(' ', '_').replace('(', '').replace(')', '')}.jsonl.gz")
@@ -52,6 +58,10 @@ def main():
         if fname.startswith("e1_table"):
             fam_out["paired_slot0"] = {f"{x} - {y}": paired(runs[x], runs[y], 0)
                                        for i, x in enumerate(names) for y in names[i + 1:]}
+        if fname == "head_to_head":
+            r = runs["3 E1-A v 3 SHARINGAN"]
+            fam_out["team"] = {"E1-A (slots 0,2,4)": team(r["_blocks"], [0, 2, 4]),
+                               "SHARINGAN (slots 1,3,5)": team(r["_blocks"], [1, 3, 5])}
         out["families"][fname] = fam_out
         json.dump(out, open(a.out + ".json", "w"), indent=1)
     out["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

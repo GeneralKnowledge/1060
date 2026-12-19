@@ -186,3 +186,19 @@ def test_cash_game_obs_unchanged():
     spies = [Spy(CallingStation(i)) for i in range(6)]
     play_hand(spies, sng_deck(1, 0, 0), rng=random.Random(0))
     assert all(o.start_stacks is None and o.sb == 0 for s in spies for o in s.obs)
+
+
+def test_sharingan_request_inserts_ante_allin_call():
+    """A player all in for the ante never acts in PokerKit; the server (no antes) needs its 1-chip call."""
+    from poker.agents.sharingan import to_request
+    spies = [Spy(CallingStation(i)) for i in range(6)]
+    st = [2000, 2000, 25, 2000, 2000, 2000]  # seat 2 (first to act preflop) has only the ante
+    play_hand(spies, sng_deck(3, 0, 0), sb=100, bb=200, ante=25, stacks=st, tournament=True)
+    o = spies[4].obs[0]  # seat 4's first decision: seat 3 called before it
+    req = to_request(o, "h", 1, False)
+    assert [(h["seat"], h["type"]) for h in req["history"]] == [(2, "call"), (3, "call")]
+    assert req["players"][2]["stack_start"] == 1 and req["players"][4]["stack_start"] == 1975
+    o3 = spies[3].obs[0]  # seat 3 acts first among live players: seat 2's turn has already passed
+    assert [(h["seat"], h["type"]) for h in to_request(o3, "h", 1, False)["history"]] == [(2, "call")]
+    o0 = spies[0].obs[-1]  # a later street: every pending call is in
+    assert req["small_blind"] == 100 and o0.blinds == [100, 200, 0, 0, 0, 0]

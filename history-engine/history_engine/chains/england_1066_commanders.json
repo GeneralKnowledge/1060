@@ -1,0 +1,12 @@
+{
+ "note": "Commander profiles for the battle engine. The facts in each note are documented; the numbers are the curator's judgement (status inferred), on a 0 to 1 scale. A person with no profile gets a middling generated one. The People and Journeys personality engine can replace this file with its own profiles in the same shape.",
+ "commanders": {
+  "Q37594": {"name": "William the Conqueror", "skill": 0.8, "boldness": 0.6, "status": "inferred", "note": "Won Val-es-Dunes, Mortemer and Varaville before 1066; methodical preparation of the 1066 crossing."},
+  "Q159597": {"name": "Harold Godwinson", "skill": 0.75, "boldness": 0.8, "status": "inferred", "note": "Successful Welsh campaign of 1063; rapid forced marches in 1066 and a readiness to fight at once."},
+  "Q203647": {"name": "Harald III of Norway", "skill": 0.8, "boldness": 0.9, "status": "inferred", "note": "Varangian Guard service and fifteen years of war with Denmark; caught unarmoured at Stamford Bridge."},
+  "Q246812": {"name": "Sweyn II of Denmark", "skill": 0.45, "boldness": 0.5, "status": "inferred", "note": "Lost most pitched battles against Harald of Norway but kept his kingdom by persistence."},
+  "Q345420": {"name": "Tostig Godwinson", "skill": 0.5, "boldness": 0.7, "status": "inferred", "note": "Raided the English coast in 1066 before joining Harald of Norway."},
+  "Q1249648": {"name": "Edwin, Earl of Mercia", "skill": 0.4, "boldness": 0.4, "status": "inferred", "note": "Defeated at Fulford in 1066; submitted to William without a battle."},
+  "Q215224": {"name": "Edgar Aetheling", "skill": 0.3, "boldness": 0.4, "status": "inferred", "note": "A boy in 1066; later a competent but unlucky campaigner."}
+ }
+}

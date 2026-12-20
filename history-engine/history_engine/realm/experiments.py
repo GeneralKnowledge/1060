@@ -1,0 +1,478 @@
+"""Experiments on the realm prototype.
+
+Every experiment builds its runs from the same seed, so every branch starts from the same initial world
+(checked: the region digest before any intervention is identical). An intervention is a ledger event with a
+`fact:experiment:` cause; everything after it is the simulation's own doing.
+
+1. `ladder` (acceptance 1): the same person in different circumstances. A landless, B inherits a plot of
+   manor land with a team share, C comes by a 1200 kg grain store, D is appointed reeve, E inherits the plot
+   and loses it in year 4, F gains, loses and regains it. Reports options, opportunities by situation,
+   could-not reasons, orders, contacts, outcomes and ledger chains holding -> option -> decision -> world
+   change -> later consequence.
+2. `competing` (acceptance 2): the manor's render, the community's collection and the court's fine fall on
+   the same household's grain in the same month. Every claim is recorded, the grain can be paid only once,
+   and no claim is valid just because it was made: the household decides each one.
+3. `beliefs`: two people with identical holdings who differ only in what they believe about the lord's right
+   to render receive the same order.
+4. `forced`: take one kind of holding away and recompute options: each option lost must name the missing
+   requirement in machine-readable form.
+5. `counterfactual`: the same seeds with and without each entity; land, people and grain kept.
+6. `delegation`: vary the reeve (loyalty, competence, relationship to the lord, recognition, skimming).
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from statistics import mean
+
+from .world import Realm, load
+
+DEARTH = {1: "failure", 2: "failure"}      # the second and third years' harvests fail; nothing else is scripted
+VARIANTS = {"full": {}, "no_manor": {"no_manor": True}, "no_court": {"no_court": True},
+            "no_community": {"no_community": True}}
+OUTCOMES = ["hunger_months", "died_hunger", "left", "thefts", "relief_kg", "seized_kg", "evictions",
+            "convictions_true", "convictions_false", "grain_gini", "orders"]
+HOLDING_REQ = ("own:", "use:", "control:", "right:", "righttype:", "claimable:", "member:", "access:", "office",
+               "delegated", "followers", "able_to_pay", "can_substitute")
+
+
+# ---------------------------------------------------------------- ledger chains
+
+def children(w: Realm) -> dict:
+    out = defaultdict(list)
+    for r in w.region.ledger:
+        for c in r["causes"]:
+            out[c].append(r)
+    return out
+
+
+def chains(w: Realm, pid: str, limit: int = 4) -> dict:
+    """holding -> eligible action -> decision -> world change -> later consequence, by ledger id. A decision
+    counts as `holding-based` when the chosen action had a requirement on a holding, office, right, membership
+    or access."""
+    kids = children(w)
+    out, n_dec, n_hold, n_change, n_later = [], 0, 0, 0, 0
+    for r in w.region.ledger:
+        if r["kind"] != "decision" or r.get("actor") != pid:
+            continue
+        n_dec += 1
+        req = [q for q in r.get("requires", []) if q.startswith(HOLDING_REQ)]
+        change = [c for c in kids.get(r["id"], []) if c["kind"] not in ("decision",)]
+        later = [g for c in change for g in kids.get(c["id"], [])]
+        later += [g for c in kids.get(r["id"], []) if c["kind"] == "decision" for g in [c]]
+        if req:
+            n_hold += 1
+        if change:
+            n_change += 1
+        if later:
+            n_later += 1
+        if req and change:
+            out.append({"holdings": r.get("holdings"), "requires": req, "offered": r.get("offered"),
+                        "decision": r["id"], "text": r["text"], "unit": r["unit"],
+                        "world_change": [(c["id"], c["kind"], c["text"]) for c in change[:3]],
+                        "later": [(g["id"], g["kind"], g["text"]) for g in later[:3]]})
+    out.sort(key=lambda x: (not x["later"], x["unit"]))
+    seen, ex = set(), []
+    for x in out:                       # one example per kind of action, those with later consequences first
+        k = x["text"].split(" chooses to ")[-1].split(" (")[0]
+        if k not in seen and len(ex) < limit:
+            seen.add(k)
+            ex.append(x)
+    out = ex
+    return {"decisions": n_dec, "holding_based": n_hold, "with_world_change": n_change, "with_later_consequence": n_later,
+            "examples": out}
+
+
+# ---------------------------------------------------------------- acceptance 1: the same person
+
+LADDER = {"A": "landless, no stores", "B": "inherits a 15-acre plot of manor land with a team share",
+          "C": "comes by a 1200 kg grain store", "D": "appointed reeve of the manor",
+          "E": "inherits the plot, loses it in year 4", "F": "inherits the plot, loses it in year 3, regains it in year 5"}
+
+
+def subject(w: Realm):
+    """The person the ladder follows: the first landless adult on their own (the first beggar)."""
+    hid = sorted(h for h, k in w.kinds.items() if k == "landless")[0]
+    return w.persons[w.heads[hid]]
+
+
+def _cause(w: Realm, what: str) -> str:
+    return f"fact:experiment:{what}:{w.u}"
+
+
+def ladder_run(seed: int, case: str, pack=None, weather=None) -> dict:
+    pack = pack or load()
+    w = Realm(pack, seed=seed, weather=DEARTH if weather is None else weather)
+    digest0 = w.region.digest()
+    p = subject(w)
+    hooks = {}
+    y0 = w.years[0] * 12
+    if case in ("B", "E", "F"):
+        w.grant_plot(p, 15.0, _cause(w, "inherit_plot"))
+    if case == "C":
+        h = w.hh(p)
+        h.store_kg += 1200.0
+        w.record("grain_received", f"{p.name} comes by 1200 kg of grain from a kinsman outside the hundred",
+                 [_cause(w, "grain_store")], dst=h.id, kg=1200.0)
+    if case == "D":
+        man = next(e for e in w.entities.values() if e.kind == "manor")
+        w.appoint(man, "reeve", p, _cause(w, "appoint_reeve"), "appointed by the lord (experiment)")
+    if case == "E":
+        hooks[y0 + 36] = lambda ww: ww.take_plot(p, _cause(ww, "lose_plot"), "a kinsman's claim to it is upheld")
+    if case == "F":
+        hooks[y0 + 24] = lambda ww: ww.take_plot(p, _cause(ww, "lose_plot"), "a kinsman's claim to it is upheld")
+        hooks[y0 + 48] = lambda ww: ww.grant_plot(p, 15.0, _cause(ww, "regain_plot"), why="wins the plot back")
+    w.run(hooks=hooks)
+    by_year = defaultdict(Counter)
+    for r in w.region.ledger:
+        if r["kind"] == "decision" and r.get("actor") == p.id:
+            by_year[r["unit"] // 12 - w.years[0] + 1][r["action"]] += 1
+    alive = p.id in w.region.people
+    return {"case": case, "seed": seed, "person": p.name, "id": p.id, "digest_before": digest0,
+            "describe_end": w.rank(p) if alive else ("died" if p.died else "left"),
+            "alive": alive, "died": bool(p.died), "hunger_months": w.hungry[p.id], "health": p.health,
+            "standing": round(p.standing, 3),
+            "options": dict(w.offered[p.id]), "n_options": len(w.offered[p.id]),
+            "opportunities": dict(w.opportunities[p.id]), "n_opportunities": sum(w.opportunities[p.id].values()),
+            "chosen": dict(w.chosen[p.id]), "decisions_by_year": {k: dict(v) for k, v in sorted(by_year.items())},
+            "could_not": w.could_not[p.id].most_common(8),
+            "orders_received": w.duties[p.id]["received"], "orders_issued": w.duties[p.id]["issued"],
+            "contacts": len(w.contacts[p.id]),
+            "memberships": [e.kind for e in w.entities.values() if w.is_member(p, e)] if alive else [],
+            "chains": chains(w, p.id), "violations": len(w.run_.violations), "digest": w.region.digest()}
+
+
+def ladder(seeds=range(1, 6), pack=None, weather=None) -> dict:
+    pack = pack or load()
+    runs = {c: [ladder_run(s, c, pack, weather) for s in seeds] for c in LADDER}
+    summary = {}
+    base = {o for r in runs["A"] for o in r["options"]}
+    for c, rs in runs.items():
+        opts = {o for r in rs for o in r["options"]}
+        summary[c] = {"what": LADDER[c], "n_options": round(mean(r["n_options"] for r in rs), 1),
+                      "opportunities": round(mean(r["n_opportunities"] for r in rs), 1),
+                      "situations": dict(sum((Counter(r["opportunities"]) for r in rs), Counter())),
+                      "orders_received": round(mean(r["orders_received"] for r in rs), 1),
+                      "orders_issued": round(mean(r["orders_issued"] for r in rs), 1),
+                      "contacts": round(mean(r["contacts"] for r in rs), 1),
+                      "hunger_months": round(mean(r["hunger_months"] for r in rs), 1),
+                      "alive": sum(r["alive"] for r in rs), "died": sum(r["died"] for r in rs),
+                      "holding_based_decisions": sum(r["chains"]["holding_based"] for r in rs),
+                      "with_later_consequence": sum(r["chains"]["with_later_consequence"] for r in rs),
+                      "options_gained_vs_A": sorted(opts - base), "options_lost_vs_A": sorted(base - opts),
+                      "same_start": len({r["digest_before"] for r in rs}) == len(rs) or None}
+    starts = {s: {runs[c][i]["digest_before"] for c in LADDER} for i, s in enumerate(seeds)}
+    return {"seeds": list(seeds), "paired_start_identical": all(len(v) == 1 for v in starts.values()),
+            "summary": summary, "runs": runs}
+
+
+# ---------------------------------------------------------------- acceptance 2: competing rights
+
+def competing(seeds=range(1, 6), month: int = 10, pack=None) -> dict:
+    """In October of the first year (after the harvest and the render), three bodies claim the same
+    household's grain at once: the manor's render again (a second demand), the community's collection and
+    the court's fine. Each claim is issued by whoever holds the office that exercises it and decided by the
+    household. Checks: every claim is a ledger record; the household never pays more than it had; grain
+    paid equals grain received by the claimants; outcomes differ between claims and households."""
+    pack = pack or load()
+    rows, outcomes, position = [], Counter(), defaultdict(list)
+    for seed in seeds:
+        w = Realm(pack, seed=seed, weather={})
+        stop = w.years[0] * 12 + month
+
+        def clash(ww, seed=seed):
+            man = next(e for e in ww.entities.values() if e.kind == "manor")
+            com = next(e for e in ww.entities.values() if e.kind == "community" and e.places == man.places)
+            court = next(e for e in ww.entities.values() if e.kind == "court")
+            rights = [next(r for r in man.rights if r.kind == "render"), next(r for r in com.rights if r.kind == "collect"),
+                      next(r for r in court.rights if r.kind == "fine")]
+            tenants = [ww.persons[pid] for hid, pid in sorted(ww.heads.items())
+                       if pid in ww.region.people and ww.tenant_of(ww.persons[pid]) == man.id
+                       and not ww.offices_of(pid)]
+            for i, t in enumerate(tenants):
+                h = ww.hh(t)
+                order_now = rights[i % 3:] + rights[:i % 3]      # who asks first rotates between households
+                before = ww.available(h.id)
+                stores0 = {r.id: ww.available(ww.dest(r)) for r in rights}
+                total0 = ww.total_grain()
+                claim = round(0.4 * before, 1)
+                cause = _cause(ww, f"clash:{t.id}")
+                orders = []
+                for r in order_now:
+                    iss = ww.exerciser(r)
+                    if iss is None or iss.id == t.id:
+                        continue
+                    orders.append(ww.issue(r, iss, t, "grain", claim, cause))
+                paid = round(sum(o.paid for o in orders), 1)
+                got = round(sum(ww.available(ww.dest(r)) - stores0[r.id] for r in rights), 1)
+                after = ww.available(h.id)
+                row = {"seed": seed, "household": h.id, "head": t.name, "had": before, "claimed_each": claim,
+                       "claims": len(orders), "claims_recorded": all(any(x["id"] == o.record for x in ww.region.ledger) for o in orders),
+                       "asked_in_order": [o.right.kind for o in orders],
+                       "statuses": {o.right.kind: o.status for o in orders},
+                       "paid_each": {o.right.kind: o.paid for o in orders}, "paid": paid, "received": got,
+                       "after": after, "paid_at_most_once": paid <= before + 0.5,
+                       "conserved": abs((ww.total_grain() - total0)) < 1.0,
+                       "recognition": {o.right.kind: round(ww.recog(t, o.right), 2) for o in orders}}
+                rows.append(row)
+                for k, o in enumerate(orders):
+                    outcomes[(o.right.kind, o.status)] += 1
+                    position[k].append(o.paid / claim if claim else 0.0)
+
+        w.run(hooks={stop: clash})
+    return {"rows": rows, "outcomes": {f"{k[0]}:{k[1]}": v for k, v in sorted(outcomes.items())},
+            "all_recorded": all(r["claims_recorded"] for r in rows), "never_paid_twice": all(r["paid_at_most_once"] for r in rows),
+            "conserved": all(r["conserved"] for r in rows),
+            "not_automatic": len({k[1] for k in outcomes}) > 1,
+            "share_paid_by_position": {k + 1: round(mean(v), 3) for k, v in sorted(position.items())}}
+
+
+# ---------------------------------------------------------------- identical holdings, different beliefs
+
+def beliefs(seeds=range(1, 11), pack=None) -> dict:
+    """For every tenant household head in the first January: the same render order is put to them twice,
+    from the same state, once believing the lord's right to render strongly (0.85) and once doubting it
+    (0.15). Holdings are identical by construction; only the belief differs. Counts how often the choice
+    differs and in which direction."""
+    pack = pack or load()
+    pairs, differ, toward = 0, 0, Counter()
+    examples = []
+    for seed in seeds:
+        res = {}
+        for conf in (0.85, 0.15):
+            w = Realm(pack, seed=seed, weather={})
+            man = next(e for e in w.entities.values() if e.kind == "manor")
+            render = next(r for r in man.rights if r.kind == "render")
+            iss = w.exerciser(render)
+            for hid, pid in sorted(w.heads.items()):
+                t = w.persons[pid]
+                if w.tenant_of(t) != man.id or iss is None or t.id == iss.id:
+                    continue
+                w.believe_right(t, render, conf, "experiment", _cause(w, "belief"))
+                snap = w.snapshot(t)
+                o = w.issue(render, iss, t, "grain", round(0.3 * w.available(hid), 1), _cause(w, "order"))
+                res.setdefault(pid, {})[conf] = (o.status, snap)
+        for pid, r in res.items():
+            if len(r) < 2:
+                continue
+            pairs += 1
+            assert r[0.85][1] == r[0.15][1], "holdings must be identical"
+            if r[0.85][0] != r[0.15][0]:
+                differ += 1
+                toward[f"{r[0.85][0]} -> {r[0.15][0]}"] += 1
+                if len(examples) < 5:
+                    examples.append({"seed": seed, "person": pid, "believes": r[0.85][0], "doubts": r[0.15][0]})
+    return {"pairs": pairs, "different_decision": differ, "share": round(differ / pairs, 3) if pairs else None,
+            "changes": dict(toward), "examples": examples}
+
+
+# ---------------------------------------------------------------- removing a holding removes the option
+
+def forced(seed: int = 1, month: int = 20, pack=None) -> dict:
+    """At a fixed month, for every adult, compute the options of each self-detected situation with all their
+    holdings, then with one kind of holding taken away. Every option lost must name a missing requirement
+    (`missing:...`) that refers to what was removed."""
+    pack = pack or load()
+    w = Realm(pack, seed=seed, weather=DEARTH)
+    out: dict = {}
+    w.run(hooks={w.years[0] * 12 + month: lambda ww: _forced(ww, pack, out)})
+    return out
+
+
+def _forced(w: Realm, pack: dict, out: dict):
+    sits = [s for s in pack["situation"] if s["id"] in ("hunger", "surplus", "dearth_in_office", "vacant")]
+    removals = {"grain": ("own:grain", "control:grain", "use:grain"), "goods": ("own:goods", "can_substitute"),
+                "land": ("own:land", "member:manor", "member:community", "member:court", "recognise:manor"),
+                "office": ("right:", "righttype:", "claimable:", "office", "delegated", "member:", "control:")}
+    for kind, words in removals.items():
+        lost, named, persons = Counter(), 0, 0
+        for p in sorted(w.living(), key=lambda q: q.id):
+            if p.age(w.u) < 16:
+                continue
+            others = {r: w.find(p, r) for s in sits for r in w.roles(s)}
+            before = {s["id"]: {o["id"] for o in w.options(p, s, others=others)[0]} for s in sits}
+            undo = _remove(w, p, kind)
+            after, codes = {}, {}
+            for s in sits:
+                o, c = w.options(p, s, others=others)
+                after[s["id"]] = {x["id"] for x in o}
+                codes.update({x["action"]: x["code"] for x in c})
+            undo()
+            gone = [a for sid in before for a in before[sid] - after[sid]]
+            if gone:
+                persons += 1
+            for a in gone:
+                lost[a] += 1
+                if any(wd in codes.get(a, "") for wd in words):
+                    named += 1
+        out[kind] = {"people_losing_options": persons, "options_lost": dict(lost), "lost_total": sum(lost.values()),
+                     "lost_with_reason_named": named}
+
+
+def _remove(w: Realm, p, kind: str):
+    """Take one kind of holding away from p's household (or p's offices) and return a function that puts it
+    back. Not a world event: options are recomputed and the holding restored before anything else happens."""
+    h = w.hh(p)
+    if kind == "grain":
+        saved = {}
+        for c in w.controls(p) + [h.id]:
+            obj, f = w._inv(c)
+            saved[c] = (obj, f, getattr(obj, f))
+            setattr(obj, f, 0.0)
+
+        def undo():
+            for obj, f, v in saved.values():
+                setattr(obj, f, v)
+        return undo
+    if kind == "goods":
+        g = h.goods_kg
+        h.goods_kg = 0.0
+
+        def undo():
+            h.goods_kg = g
+        return undo
+    if kind == "land":
+        a = h.land_acres
+        h.land_acres = 0.0
+
+        def undo():
+            h.land_acres = a
+        return undo
+    offs = w.offices_of(p.id)
+    for o in offs:
+        o.holder = None
+
+    def undo():
+        for o in offs:
+            o.holder = p.id
+    return undo
+
+
+# ---------------------------------------------------------------- entities present / absent
+
+def poor_hunger(w: Realm) -> int:
+    """Months hungry among people of households generated as cottages or landless."""
+    return sum(n for pid, n in w.hungry.items() if w.kinds.get(w.persons[pid].household) in ("cottage", "landless"))
+
+
+def entity_trace(w: Realm) -> dict:
+    out = Counter()
+    for o in w.orders:
+        if o.right.entity:
+            out[f"orders:{w.entities[o.right.entity].kind}:{o.status}"] += 1
+    for k, v in w.stats.items():
+        if k.startswith(("cases:", "policy:")):
+            out[k] += v
+    for eid, kg in w.relief.items():
+        out[f"relief_kg:{w.entities[eid].kind if eid in w.entities else 'private'}"] += round(kg, 1)
+    return dict(out)
+
+
+def counterfactual(seeds=range(1, 11), weather=None, pack=None) -> dict:
+    pack = pack or load()
+    weather = DEARTH if weather is None else weather
+    rows = {v: [] for v in VARIANTS}
+    for s in seeds:
+        for name, var in VARIANTS.items():
+            w = Realm(pack, seed=s, variant=var, weather=weather).run()
+            sm = w.summary()
+            sm["poor_hunger"] = poor_hunger(w)
+            sm["trace"] = entity_trace(w)
+            sm["seed"] = s
+            rows[name].append(sm)
+    table = {name: {k: round(mean(r[k] for r in rs), 2) for k in OUTCOMES + ["poor_hunger", "alive"]} for name, rs in rows.items()}
+    paired = {}
+    for name in VARIANTS:
+        if name == "full":
+            continue
+        diffs = {}
+        for k in OUTCOMES + ["poor_hunger"]:
+            d = [b[k] - a[k] for a, b in zip(rows["full"], rows[name])]
+            diffs[k] = {"mean": round(mean(d), 2), "seeds_up": sum(x > 0 for x in d), "seeds_down": sum(x < 0 for x in d)}
+        paired[name] = diffs
+    return {"seeds": list(seeds), "weather": weather, "means": table, "paired": paired, "rows": rows}
+
+
+# ---------------------------------------------------------------- delegation failure
+
+REEVES = {"loyal_able": {"loyalty": 0.9, "stewardship": 0.9, "trust": 0.8, "recog": 0.7},
+          "disloyal": {"loyalty": 0.1, "stewardship": 0.6, "trust": 0.5, "recog": 0.5},
+          "incompetent": {"loyalty": 0.7, "stewardship": 0.1, "trust": 0.6, "recog": 0.5},
+          "distrusted": {"loyalty": 0.6, "stewardship": 0.6, "trust": 0.0, "recog": 0.5},
+          "unrecognised": {"loyalty": 0.6, "stewardship": 0.6, "trust": 0.6, "recog": 0.1}}
+
+
+def delegation(seeds=range(1, 9), weather=None, pack=None) -> dict:
+    """The same reeve (the one the lord appointed) with one trait set at the start: their loyalty and
+    stewardship, the lord's trust in them, and how far the tenants recognise the delegated render."""
+    pack = pack or load()
+    weather = DEARTH if weather is None else weather
+    out = {}
+    for name, v in REEVES.items():
+        rs = []
+        for s in seeds:
+            w = Realm(pack, seed=s, weather=weather)
+            man = next(e for e in w.entities.values() if e.kind == "manor")
+            reeve, lord = w.holder(man.id, "reeve"), w.holder(man.id, "lord")
+            reeve.persona["loyalty"], reeve.skills["stewardship"] = v["loyalty"], v["stewardship"]
+            w.rels.setdefault((lord.id, reeve.id), {"trust": 0.5, "affection": 0.4, "kin": 0})["trust"] = v["trust"]
+            render = next(r for r in man.rights if r.kind == "render")
+            for p in w.living():
+                if w.is_member(p, man):
+                    w.believe_right(p, render, v["recog"], "experiment", _cause(w, "recognition"))
+            w.run()
+            sm = w.summary()
+            ex = w.exercised()[render.id]
+            rs.append({"skimmed_kg": sm["skimmed_kg"], "reeves_dismissed": sm["reeves_dismissed"],
+                       "render_compliance": ex["compliance"], "render_refused": ex["refused"], "seized_kg": sm["seized_kg"],
+                       "evictions": sm["evictions"], "died_hunger": sm["died_hunger"], "manor_store_end": w.available(man.store)})
+        out[name] = {k: round(mean(r[k] or 0 for r in rs), 2) for k in rs[0]}
+    return out
+
+
+# ---------------------------------------------------------------- decision opportunities by position
+
+def by_rank(seeds=range(1, 6), weather=None, pack=None) -> dict:
+    """Decision opportunities per adult over the run, grouped by a description read off their holdings at
+    the start (reports only), with the kinds of situation they faced and how many distinct options they had."""
+    pack = pack or load()
+    weather = DEARTH if weather is None else weather
+    groups = defaultdict(list)
+    for s in seeds:
+        w = Realm(pack, seed=s, weather=weather)
+        start = {p.id: w.rank(p) for p in w.living() if p.age(w.u) >= 16}
+        w.run()
+        for pid, rk in start.items():
+            groups[rk].append((sum(w.opportunities[pid].values()), len(w.opportunities[pid]), len(w.offered[pid]),
+                               w.duties[pid]["issued"], w.duties[pid]["received"], w.opportunities[pid]))
+    out = {}
+    for rk, xs in sorted(groups.items()):
+        sit = sum((Counter(x[5]) for x in xs), Counter())
+        out[rk] = {"people": len(xs), "opportunities": round(mean(x[0] for x in xs), 1),
+                   "situation_kinds": round(mean(x[1] for x in xs), 1), "distinct_options": round(mean(x[2] for x in xs), 1),
+                   "orders_issued": round(mean(x[3] for x in xs), 1), "orders_received": round(mean(x[4] for x in xs), 1),
+                   "situations": {k: round(v / len(xs), 1) for k, v in sit.most_common()}}
+    return out
+
+
+def main(argv=None):
+    import argparse
+    import json
+    from pathlib import Path
+    ap = argparse.ArgumentParser(description="Run the realm prototype's experiments and write the results as JSON.")
+    ap.add_argument("--out", default="build/realm")
+    ap.add_argument("--quick", action="store_true", help="fewer seeds")
+    a = ap.parse_args(argv)
+    n = 3 if a.quick else 10
+    res = {"ladder": ladder(seeds=range(1, min(n, 6) + 1)), "competing": competing(seeds=range(1, min(n, 6) + 1)),
+           "beliefs": beliefs(seeds=range(1, n + 1)), "forced": forced(), "by_rank": by_rank(seeds=range(1, min(n, 6) + 1)),
+           "counterfactual": counterfactual(seeds=range(1, n + 1)), "delegation": delegation(seeds=range(1, n + 1))}
+    res["counterfactual"].pop("rows")
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
+    print(f"wrote {out / 'results.json'}")
+
+
+if __name__ == "__main__":
+    main()

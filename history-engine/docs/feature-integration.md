@@ -155,6 +155,6 @@ are identical with and without it.
 
 ## 8. Capability catalogue
 
-What a person can attempt (71 capabilities in ten areas), five acceptance scenarios and the 100-person, 20-year
-experiment are part of the same check. See [people_capabilities.md](people_capabilities.md); the data is
+What a person can attempt (92 capabilities in eleven areas), six acceptance scenarios, interactions, belief checks and the 100-person
+cohort are part of the same check (targeted tests: `capcheck`). See [people_capabilities.md](people_capabilities.md); the data is
 `data/checks/capabilities.toml`.

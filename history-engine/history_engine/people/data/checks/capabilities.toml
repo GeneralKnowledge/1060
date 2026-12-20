@@ -15,40 +15,62 @@
 
 # ---------------------------------------------------------------- 1. survival and everyday life
 [[capability]]
-id = "forage"
-area = "Survival and everyday life"
-name = "Forage, hunt, fish, gather wood"
-any = [{ action = "^(forage|hunt|fish|gather_wood|poach)" }, { text = "(forages|goes fishing|snares|gathers wood)" }]
-
-[[capability]]
 id = "go_hungry"
 area = "Survival and everyday life"
 name = "Go hungry when food runs out"
+expect = "common"
 via = "process"
 any = [{ text = "runs out of food" }, { situation = "^(hunger|hunger_alone|lean_times)$" }]
 
 [[capability]]
-id = "steal_food"
+id = "forage"
 area = "Survival and everyday life"
-name = "Steal food when desperate"
-any = [{ situation = "^hunger$", action = "^steal$" }]
+name = "Forage for wild food"
+any = [{ action = "^forage" }, { text = "(forages|gathers nuts|gathers berries)" }]
+
+[[capability]]
+id = "hunt"
+area = "Survival and everyday life"
+name = "Hunt or snare game"
+any = [{ action = "^(hunt|snare)" }, { text = "(snares|hunts)" }]
+
+[[capability]]
+id = "fish"
+area = "Survival and everyday life"
+name = "Fish"
+any = [{ action = "^fish" }, { text = "goes fishing" }]
+
+[[capability]]
+id = "gather_fuel"
+area = "Survival and everyday life"
+name = "Gather firewood and fuel"
+any = [{ action = "^(gather_wood|gather_fuel|cut_turf)" }, { text = "(gathers wood|cuts turf|firewood)" }]
 
 [[capability]]
 id = "beg_borrow_barter"
 area = "Survival and everyday life"
 name = "Beg, borrow or barter"
+expect = "common"
 any = [{ action = "^(borrow|ask_help|sell_animal|beg|barter)$" }]
+
+[[capability]]
+id = "theft_need"
+area = "Survival and everyday life"
+name = "Steal food from need"
+any = [{ situation = "^(hunger|hunger_alone|lean_times)$", action = "^steal" }]
 
 [[capability]]
 id = "shelter"
 area = "Survival and everyday life"
 name = "Sleep rough or seek hospitality"
+expect = "common"
 any = [{ action = "^(seek_hospitality|sleep_rough|take_in)" }, { text = "(sleeps rough|takes (him|her) in|shelter)" }]
 
 [[capability]]
 id = "sickness_injury"
 area = "Survival and everyday life"
 name = "Get sick, injured or exhausted"
+expect = "common"
 via = "process"
 any = [{ kind = "^life$", text = "(illness|wounded|injur|maimed)" }, { text = "fever runs" }]
 
@@ -57,6 +79,7 @@ any = [{ kind = "^life$", text = "(illness|wounded|injur|maimed)" }, { text = "f
 id = "work_land"
 area = "Work and making a living"
 name = "Work the fields, tend animals"
+expect = "common"
 via = "process"
 see = "wiring:labour"
 any = [{ category = "^work$", text = "(week-work|demesne|ox|barley|fields)" }, { text = "(harvest|ploughs|sows|reaps)" }]
@@ -77,12 +100,14 @@ any = [{ action = "apprentic" }, { text = "apprentic" }]
 id = "hire_out"
 area = "Work and making a living"
 name = "Hire yourself out, work for others"
+expect = "common"
 any = [{ action = "^(work_off|take_in_spinning|mend_for_work|work_for|hire)" }]
 
 [[capability]]
 id = "make_sell"
 area = "Work and making a living"
 name = "Make and sell goods"
+expect = "common"
 any = [{ action = "^(brew_and_sell_ale|sell_|make_)" }]
 
 [[capability]]
@@ -96,25 +121,36 @@ any = [{ text = "(takes up the work|becomes a (smith|miller|reeve|carter|servant
 id = "fall_into_debt"
 area = "Work and making a living"
 name = "Fail, lose work or fall into debt"
+expect = "common"
 any = [{ situation = "^(debt_due|unpaid)$" }, { text = "(owes|cannot pay)" }]
 
 # ---------------------------------------------------------------- 3. crime
 [[capability]]
-id = "theft"
-area = "Crime"
-name = "Steal food, livestock or money"
-any = [{ action = "^(steal|steal_livestock|take_money)$" }]
-
-[[capability]]
 id = "rob_travellers"
 area = "Crime"
 name = "Rob travellers"
+expect = "rare"
 any = [{ action = "^rob" }, { text = "(robs|waylays)" }]
+
+[[capability]]
+id = "theft_gain"
+area = "Crime"
+name = "Steal for gain, greed or spite (not from hunger)"
+expect = "rare"
+any = [{ situation = "^(?!hunger$|hunger_alone$|lean_times$)", action = "^steal" }]
+
+[[capability]]
+id = "livestock_theft"
+area = "Crime"
+name = "Steal livestock"
+expect = "rare"
+any = [{ action = "^(steal_livestock|rustle)" }, { text = "(steals? .*(ox|cow|sheep|pig|horse)|drives off .* (cattle|sheep))" }]
 
 [[capability]]
 id = "trespass_poach"
 area = "Crime"
 name = "Trespass or poach"
+expect = "rare"
 any = [{ action = "^(poach|trespass)" }, { text = "(poaches|trespass)" }]
 
 [[capability]]
@@ -127,19 +163,43 @@ any = [{ action = "^(avoid_creditor|withhold_dues|cheat)" }]
 id = "damage_property"
 area = "Crime"
 name = "Damage property"
+expect = "rare"
 any = [{ action = "^strike_at_property$" }]
-
-[[capability]]
-id = "assault_murder"
-area = "Crime"
-name = "Assault or murder"
-any = [{ action = "^(assault|murder|kill|beat)" }, { text = "(murders|kills|beats .* (badly|senseless))" }]
 
 [[capability]]
 id = "conceal"
 area = "Crime"
 name = "Conceal evidence or a crime"
+expect = "rare"
 any = [{ action = "^(conceal|hide_body|deny|lie)" }, { text = "(hides the|denies it|conceal)" }]
+
+[[capability]]
+id = "assault"
+area = "Crime"
+name = "Assault someone"
+expect = "rare"
+any = [{ action = "^(assault|beat|attack|strike)$" }, { text = "(beats|strikes|attacks) " }]
+
+[[capability]]
+id = "violent_injury"
+area = "Crime"
+name = "Seriously injure someone by violence"
+expect = "rare"
+any = [{ text = "(badly hurt|beaten senseless|breaks .* (arm|leg|jaw))" }]
+
+[[capability]]
+id = "attempted_murder"
+area = "Crime"
+name = "Attempt to kill someone"
+expect = "rare"
+any = [{ action = "^(attempt_murder|try_to_kill|ambush)$" }, { text = "tries to kill" }]
+
+[[capability]]
+id = "murder"
+area = "Crime"
+name = "Kill someone"
+expect = "rare"
+any = [{ action = "^(murder|kill)$" }, { text = "(murders|kills) " }, { kind = "^death$", text = "(killed by|murdered)" }]
 
 [[capability]]
 id = "investigate_punish"
@@ -152,6 +212,7 @@ any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(
 id = "help_escape"
 area = "Crime"
 name = "Help someone escape justice"
+expect = "rare"
 any = [{ action = "^(hide_fugitive|shelter_outlaw|warn_)" }]
 
 # ---------------------------------------------------------------- 4. fight and defend
@@ -159,12 +220,14 @@ any = [{ action = "^(hide_fugitive|shelter_outlaw|warn_)" }]
 id = "threaten"
 area = "Fight and defend yourself"
 name = "Threaten or intimidate"
+expect = "common"
 any = [{ action = "^(demand_payment|insult|threaten)$" }]
 
 [[capability]]
 id = "fight_insult"
 area = "Fight and defend yourself"
 name = "Fight over an insult"
+expect = "common"
 any = [{ action = "^(challenge|settle_score)$" }]
 
 [[capability]]
@@ -183,6 +246,7 @@ any = [{ action = "^(plot_revenge|strike_at_property|slander|settle_score)$" }]
 id = "gang"
 area = "Fight and defend yourself"
 name = "Form a gang or band"
+expect = "rare"
 any = [{ action = "^(form_band|join_band|gang)" }, { text = "(band of|outlaws together)" }]
 
 [[capability]]
@@ -195,6 +259,7 @@ any = [{ action = "^(answer_summons|join_retinue)$" }, { kind = "^life$", catego
 id = "desert"
 area = "Fight and defend yourself"
 name = "Desert, dodge service or surrender"
+expect = "rare"
 any = [{ action = "^(hide_from_summons|pay_substitute|desert|surrender)" }, { text = "ran when the line broke" }]
 
 # ---------------------------------------------------------------- 5. relationships
@@ -202,24 +267,28 @@ any = [{ action = "^(hide_from_summons|pay_substitute|desert|surrender)" }, { te
 id = "friends_enemies"
 area = "Build or destroy relationships"
 name = "Make friends and enemies"
+expect = "common"
 any = [{ action = "^(confide|help_neighbour|insult|compete|share_ale)$" }]
 
 [[capability]]
 id = "court"
 area = "Build or destroy relationships"
 name = "Court someone"
+expect = "common"
 any = [{ action = "^court$" }]
 
 [[capability]]
 id = "marry"
 area = "Build or destroy relationships"
 name = "Marry or refuse marriage"
+expect = "common"
 any = [{ action = "^(marry_from_outside|stay_single|remarry|stay_widowed)$" }, { text = "(marries|weds|moves into)" }]
 
 [[capability]]
 id = "children"
 area = "Build or destroy relationships"
 name = "Have children"
+expect = "common"
 via = "process"
 any = [{ kind = "^life$", category = "^family$", text = "have a (son|daughter)" }]
 
@@ -227,12 +296,14 @@ any = [{ kind = "^life$", category = "^family$", text = "have a (son|daughter)" 
 id = "abandon_spouse"
 area = "Build or destroy relationships"
 name = "Abandon a spouse"
+expect = "rare"
 any = [{ action = "^(abandon|leave_spouse|desert_family)" }, { text = "leaves (his wife|her husband)" }]
 
 [[capability]]
 id = "foster"
 area = "Build or destroy relationships"
 name = "Adopt or foster children"
+expect = "rare"
 any = [{ action = "^(foster|adopt|take_in_orphan)" }, { text = "(fosters|takes in the orphan|adopts)" }]
 
 [[capability]]
@@ -245,6 +316,7 @@ any = [{ action = "^(reconcile|make_peace|forgive|seek_mediation)$" }]
 id = "betray"
 area = "Build or destroy relationships"
 name = "Betray someone"
+expect = "rare"
 any = [{ action = "^(begin_affair|inform_against|spread_gossip)$" }]
 
 [[capability]]
@@ -261,28 +333,76 @@ name = "Visit markets and fairs"
 any = [{ action = "^(go_to_market|sell_at_market|buy)" }, { text = "(at the market|at the fair)" }]
 
 [[capability]]
-id = "church_festival"
-area = "Community life"
-name = "Attend church and festivals"
-any = [{ action = "^(turn_to_church|share_ale|boast|pray)" }, { situation = "^feast$" }]
-
-[[capability]]
 id = "gossip"
 area = "Community life"
 name = "Gossip and spread rumours"
 any = [{ action = "^(spread_gossip|slander)$" }]
 
 [[capability]]
+id = "worship"
+area = "Community life"
+name = "Worship (church, prayer)"
+expect = "common"
+any = [{ action = "^(turn_to_church|pray|pray_for_child)$" }]
+
+[[capability]]
+id = "religious_life"
+area = "Community life"
+name = "Take part in the church's life (holy days, alms, tithe, pilgrimage, the priest's counsel)"
+any = [{ action = "^(give_alms|go_on_pilgrimage|confess|ask_priest)" }, { text = "(pilgrimage|gives alms|confesses|the priest counsels)" }]
+
+[[capability]]
+id = "festival"
+area = "Community life"
+name = "Join communal festivals and feasts"
+expect = "common"
+any = [{ situation = "^feast$" }, { action = "^(share_ale|drink_to_the_dead)$" }]
+
+[[capability]]
 id = "witness"
 area = "Community life"
 name = "Witness disputes and events"
+expect = "rare"
 any = [{ text = "(witness|in front of|before the village)" }]
 
 [[capability]]
 id = "ask_help"
 area = "Community life"
 name = "Ask for help, offer hospitality"
+expect = "common"
 any = [{ action = "^(ask_help|lean_on_others|help_neighbour)$" }]
+
+[[capability]]
+id = "reputation"
+area = "Community life"
+name = "Hold a reputation: what particular others believe about you (per observer, not one score)"
+any = [{ text = "(is known as|has a name for|they say of)" }]
+
+[[capability]]
+id = "renown"
+area = "Community life"
+name = "Become known beyond those who met you (how widely a reputation travels)"
+any = [{ text = "(word of .* spreads|is spoken of in)" }]
+
+[[capability]]
+id = "trustworthiness"
+area = "Community life"
+name = "Be thought reliable or unreliable by others"
+any = [{ text = "(cannot be trusted|is trusted to|keeps his word|keeps her word)" }]
+
+[[capability]]
+id = "infamy"
+area = "Community life"
+name = "Be known for wrongdoing (thief, killer, fugitive)"
+expect = "rare"
+any = [{ text = "(known thief|known as a thief|the fugitive|outlaw)" }]
+
+[[capability]]
+id = "recognised"
+area = "Experience the unexpected"
+name = "Be recognised far from home by someone who knows your past"
+expect = "rare"
+any = [{ text = "(recognises|knows him from|knows her from)" }]
 
 [[capability]]
 id = "guild"
@@ -290,23 +410,19 @@ area = "Community life"
 name = "Join a guild or association"
 any = [{ action = "guild" }, { text = "(guild|fraternity)" }]
 
-[[capability]]
-id = "reputation"
-area = "Community life"
-name = "Become respected or disliked"
-any = [{ text = "(respected|disliked|known as|reputation)" }]
-
 # ---------------------------------------------------------------- 7. travel and migration
 [[capability]]
 id = "visit"
 area = "Travel and migrate"
 name = "Visit another settlement"
+expect = "common"
 any = [{ action = "^(visit|go_to)" }, { text = "(goes to|visits) [A-Z]" }]
 
 [[capability]]
 id = "run_away"
 area = "Travel and migrate"
 name = "Run away from home or a master"
+expect = "rare"
 any = [{ action = "^(run_away|take_to_woods)$" }]
 
 [[capability]]
@@ -325,6 +441,7 @@ any = [{ action = "^(trade|carry_goods|peddle)" }, { text = "(merchant|pedlar|ca
 id = "flee"
 area = "Travel and migrate"
 name = "Flee a feud, an accusation or an army"
+expect = "rare"
 any = [{ action = "^(flee_to_woods|take_to_woods|flee)" }]
 
 [[capability]]
@@ -356,6 +473,7 @@ any = [{ action = "^(clear_waste|ask_lord_for_land|take_it_all|reclaim|buy_land)
 id = "inheritance_dispute"
 area = "Pursue status and power"
 name = "Challenge an inheritance"
+expect = "rare"
 see = "chain:marriage_inheritance_dispute"
 any = [{ situation = "^inheritance$" }]
 
@@ -363,39 +481,42 @@ any = [{ situation = "^inheritance$" }]
 id = "office"
 area = "Pursue status and power"
 name = "Become a local official (reeve, juror)"
+expect = "rare"
 any = [{ action = "(reeve|office)" }, { text = "(made reeve|becomes reeve|chosen as)" }]
 
 [[capability]]
 id = "rebel"
 area = "Pursue status and power"
 name = "Resist or rebel against a lord"
+expect = "rare"
 any = [{ action = "^(withhold_dues|take_to_woods|rebel)" }]
 
 [[capability]]
 id = "change_allegiance"
 area = "Pursue status and power"
 name = "Change allegiance"
+expect = "rare"
 any = [{ action = "^(inform_against|change_lord)$" }]
 
 # ---------------------------------------------------------------- 9. learn and change
 [[capability]]
-id = "learn_trade"
-area = "Learn and change"
-name = "Learn a trade"
-any = [{ action = "(apprentic|learn)" }, { text = "(learns the|apprentic)" }]
-
-[[capability]]
 id = "practise_skill"
 area = "Learn and change"
-name = "Develop a skill through practice"
+name = "Acquire skill through practice"
 see = "society:skill_growth"
 any = [{ text = "(grows skilled|gets better at|practice)" }]
 
 [[capability]]
 id = "teach"
 area = "Learn and change"
-name = "Teach someone"
+name = "Instruct someone (teach a skill)"
 any = [{ action = "teach" }, { text = "teaches" }]
+
+[[capability]]
+id = "independent_practice"
+area = "Learn and change"
+name = "Practise a trade on your own account"
+any = [{ text = "(sets up (as|on his own)|opens a (forge|workshop))" }, { action = "^set_up" }]
 
 [[capability]]
 id = "faith"
@@ -429,18 +550,21 @@ any = [{ text = "^The harvest of \\d+ is (poor|a failure)" }, { text = "fever ru
 id = "bereavement"
 area = "Experience the unexpected"
 name = "Lose a parent, spouse or child"
+expect = "common"
 any = [{ situation = "^(grief|widowed)$" }]
 
 [[capability]]
 id = "false_accusation"
 area = "Experience the unexpected"
 name = "Be falsely accused"
+expect = "rare"
 any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|confront)$", outcome = "(innocent|wrong)" }]
 
 [[capability]]
 id = "discover_secret"
 area = "Experience the unexpected"
 name = "Discover a secret"
+expect = "rare"
 any = [{ situation = "^(gossip|suspicion)$" }, { text = "(finds out|discovers)" }]
 
 [[capability]]
@@ -453,21 +577,82 @@ any = [{ situation = "^(soldiers_near|war_rumour|summoned)$" }, { text = "army m
 id = "historic_event"
 area = "Experience the unexpected"
 name = "Witness a major historical event"
+expect = "rare"
 any = [{ kind = "^life$", text = "comes home from Battle of" }, { kind = "^world$" }]
 
 [[capability]]
 id = "opportunity"
 area = "Experience the unexpected"
 name = "Have a chance change your life"
+expect = "rare"
 any = [{ text = "comes home .* with \\d+ pounds" }, { action = "^(take_it_all|ask_lord_for_land)$" }, { text = "as his own man" }]
 
+# ---------------------------------------------------------------- 11. knowledge and belief
+# People act on what they believe, not on what is true. Reality, knowledge (what a person heard, saw or lived) and
+# belief (what they think it means) are separate; the check's belief:* rows measure them, and belief:truth_blind
+# fails whenever detection or a decision reads another person's secret instead of what the chooser knows.
+[[capability]]
+id = "hear_news"
+area = "Knowledge and belief"
+name = "Hear news, from a witness, a traveller or gossip"
+expect = "common"
+any = [{ text = "(news|word comes|hears that|brings word)" }]
+
+[[capability]]
+id = "misinterpret"
+area = "Knowledge and belief"
+name = "Misread what was seen or heard (half a conversation, a gesture taken as an insult)"
+any = [{ action = "^(misread|take_offence)" }, { text = "(mistakes|takes it as|misunderstands|half hears)" }]
+
+[[capability]]
+id = "deceive"
+area = "Knowledge and belief"
+name = "Lie or deceive to protect yourself or move someone"
+any = [{ action = "^(lie|deny|deceive|hide_grain|hide_family)$" }, { text = "(lies to|denies)" }]
+
+[[capability]]
+id = "exaggerate"
+area = "Knowledge and belief"
+name = "Pass on a story changed (exaggerated, misattributed, half remembered)"
+via = "process"
+see = "belief:rumour"
+any = []
+
+[[capability]]
+id = "conflicting_accounts"
+area = "Knowledge and belief"
+name = "Hear two trusted accounts that disagree"
+via = "process"
+see = "belief:interpretation"
+any = []
+
+[[capability]]
+id = "omen"
+area = "Knowledge and belief"
+name = "Read an omen into misfortune (superstition)"
+expect = "rare"
+any = [{ text = "(an omen|ill luck|a sign from|God's anger|bewitched)" }]
+
+[[capability]]
+id = "overconfidence"
+area = "Knowledge and belief"
+name = "Trust past experience too far (it worked before, it will again)"
+any = [{ text = "(as it did before|as last time|sure of)" }]
+
+[[capability]]
+id = "outdated_belief"
+area = "Knowledge and belief"
+name = "Act on news that was true once and is not now"
+see = "belief:persistence"
+any = []
+
 # ---------------------------------------------------------------- acceptance scenarios
-# A scenario can happen to an NPC with no player only if every capability it needs reaches "has consequences".
+# A scenario can happen to an NPC with no player only if every capability it needs is at least "causal".
 # These are not scripted stories: the check asks only whether the world could produce them, and names the gaps.
 [[scenario]]
 id = "second_son"
 name = "The second son who kills his brother over the inheritance, flees to the forest and robs to eat"
-needs = ["inheritance_dispute", "assault_murder", "conceal", "investigate_punish", "flee", "forage", "rob_travellers", "steal_food", "bereavement", "reputation"]
+needs = ["inheritance_dispute", "murder", "conceal", "investigate_punish", "infamy", "reputation", "flee", "forage", "hunt", "rob_travellers", "theft_need", "bereavement", "renown"]
 
 [[scenario]]
 id = "independent_woman"
@@ -477,7 +662,7 @@ needs = ["marry", "run_away", "seek_work_away", "hire_out", "make_sell", "acquir
 [[scenario]]
 id = "ruined_merchant"
 name = "A merchant ruined by theft"
-needs = ["merchant", "make_sell", "market", "theft", "investigate_punish", "fall_into_debt", "beg_borrow_barter"]
+needs = ["merchant", "make_sell", "market", "theft_gain", "investigate_punish", "fall_into_debt", "beg_borrow_barter"]
 
 [[scenario]]
 id = "injured_farmer"
@@ -487,4 +672,127 @@ needs = ["sickness_injury", "work_land", "ask_help", "hire_out", "beg_borrow_bar
 [[scenario]]
 id = "runaway_apprentice"
 name = "An apprentice escaping an abusive master"
-needs = ["apprentice", "learn_trade", "craft", "run_away", "flee", "seek_work_away", "investigate_punish"]
+needs = ["apprentice", "practise_skill", "independent_practice", "craft", "run_away", "flee", "seek_work_away", "investigate_punish"]
+
+[[scenario]]
+id = "wrongly_accused"
+name = "Wrongly accused of theft, loses a livelihood, flees, builds a new life elsewhere, and years later meets someone who knows the old name"
+needs = ["false_accusation", "investigate_punish", "infamy", "fall_into_debt", "flee", "seek_work_away", "hire_out", "acquire_land", "trustworthiness", "renown", "recognised"]
+
+# ---------------------------------------------------------------- conduct, not "crime"
+# What a person does, sorted the way the society of the time would, not one modern category. One act can fall in
+# several (a theft is against local law and harms someone). Action ids (regex) from the pack.
+[conduct]
+local_law = "^(steal|steal_livestock|strike_at_property|assault|murder|kill|poach|trespass|rob|hide_from_summons|withhold_dues)"
+obligation = "^(withhold_dues|avoid_creditor|hide_from_summons|run_away|refuse_until_paid|ask_delay|make_them_wait|hide_grain)"
+condemned = "^(begin_affair|slander|spread_gossip|insult|abandon)"
+harm = "^(steal|steal_livestock|strike_at_property|assault|murder|kill|slander|insult|settle_score|plot_revenge|seize_goods|take_it_all)"
+defiance = "^(run_away|resist|stay_single|ask_freedom|leave_for_town|migrate|refuse_until_paid|withhold_dues|fight_soldiers)"
+
+# ---------------------------------------------------------------- interactions
+# Does one state change what people do later? For each A record (who it concerns), compare how often B follows
+# within `months` with a matched control: another resident alive then, with no A in the months before.
+# `who` says whose B counts: the A record's actor ("actor"), its target ("target") or anyone in the household.
+[[interaction]]
+id = "hunger_theft"
+name = "Hunger + theft: desperation makes stealing likelier"
+a = [{ situation = "^(hunger|hunger_alone|lean_times)$" }]
+a_who = "actor"
+b = [{ action = "^steal" }]
+months = 12
+
+[[interaction]]
+id = "grievance_retaliation"
+name = "Grievance + opportunity: a remembered wrong makes retaliation likelier"
+a = [{ action = "^(insult|steal|strike_at_property|slander|seize_goods|take_it_all|avoid_creditor)$" }]
+a_who = "target"
+b = [{ action = "^(plot_revenge|strike_at_property|slander|settle_score|challenge|confront)$" }]
+months = 36
+
+[[interaction]]
+id = "injury_household"
+name = "Injury + household labour: a hurt worker leaves the household short"
+a = [{ kind = "^life$", text = "(wounded|injur|maimed)" }]
+a_who = "household"
+b = [{ text = "runs out of food" }, { situation = "^(hunger|lean_times)$" }]
+months = 18
+
+[[interaction]]
+id = "marriage_inheritance"
+name = "Marriage + inheritance: family structure changes succession"
+a = [{ action = "^(marry_from_outside|remarry)$" }, { text = "(marries|weds|moves into)" }]
+a_who = "household"
+b = [{ situation = "^inheritance$" }, { text = "inherits" }]
+months = 240
+
+[[interaction]]
+id = "murder_witness"
+name = "Murder + witness: knowledge changes suspicion and investigation"
+a = [{ action = "^(murder|kill)$" }]
+a_who = "actor"
+b = [{ situation = "^suspicion$" }]
+months = 24
+
+[[interaction]]
+id = "reputation_encounter"
+name = "Reputation + encounter: people treat a known fugitive differently"
+a = [{ text = "(the fugitive|outlaw|known thief)" }]
+a_who = "actor"
+b = [{ text = "(recognises|turns .* away|refuses to)" }]
+months = 60
+
+[[interaction]]
+id = "apprenticeship_practice"
+name = "Apprenticeship + practice: skill rises and opens new work"
+a = [{ action = "apprentic" }, { text = "apprentic" }]
+a_who = "actor"
+b = [{ text = "(sets up|grows skilled|is hired as)" }]
+months = 120
+
+[[interaction]]
+id = "shortage_wealth"
+name = "Shortage + wealth: richer and poorer households answer scarcity differently"
+special = "shortage_by_standing"
+situations = "^(hunger|hunger_alone|lean_times|debt_due)$"
+
+# ---------------------------------------------------------------- paired counterfactuals (python -m history_engine.people.capcheck)
+# Same seed twice: once as it happened, once with one instance changed. If the capability matters, the people it
+# touched should diverge from the factual run more than random others do, and the consequences linked to it by
+# cause should vanish. `block` removes the actions matching `action` from one person's one choice (`keep` lists the
+# options that stay); `forget` stops one memory being written; `injure` hurts one healthy adult.
+[[counterfactual]]
+id = "marriage"
+name = "A marriage happens versus it does not"
+capability = "marry"
+how = "block"
+situation = "."
+action = "^(marry_from_outside|remarry)$"
+
+[[counterfactual]]
+id = "injury"
+name = "A farmer is badly hurt versus stays healthy"
+capability = "sickness_injury"
+how = "injure"
+
+[[counterfactual]]
+id = "robbery"
+name = "A household is robbed versus not"
+capability = "theft_need"
+how = "block"
+situation = "."
+action = "^steal"
+
+[[counterfactual]]
+id = "witness"
+name = "Someone who suspects a wrong acts on it versus keeps quiet"
+capability = "investigate_punish"
+how = "block"
+situation = "^suspicion$"
+action = "^(?!watch_quietly$|look_away$|say_nothing$|let_it_go$|keep_secret$|hold_tongue$)"
+
+[[counterfactual]]
+id = "grievance"
+name = "A person forms a grievance versus does not"
+capability = "feud_revenge"
+how = "forget"
+memory = "^grievance$"

@@ -642,9 +642,13 @@ class Succession:
             return campaign.field_share(rules, levy, month)
 
         def factors(levy, row):
-            if "expedition" in levy["service"]:           # owed service: the realm's, as far as it can concentrate
-                return turnout * readiness * campaign.field_share(rules, levy, month)
-            # a local levy defends its own district: only the settlements near the fighting come
+            if "expedition" in levy["service"]:
+                if cal is None:                           # no calendar: owed service is the realm's, as far as it can concentrate
+                    return turnout * readiness
+                if levy.get("kept"):                      # kept men are with their lord and march the day he does
+                    return turnout
+                # owed service has to be summoned and walk in like any other: a commander who marches at once leaves the far shires behind
+            # a local levy likewise: only the settlements the summons reaches in time, along the march
             if row.get("stand_in") or point is None or row.get("lon") is None:
                 return turnout * season(levy) * min(1.0, (math.pi * reach ** 2 + 2 * reach * march) / max(math.pi * radius ** 2, 1e-9))
             return turnout * season(levy) if km_to_march((row["lon"], row["lat"]), start, point) <= reach else 0.0
@@ -680,7 +684,7 @@ class Succession:
             want = asked * held[sid] / total if total else 0.0
             if want >= 1:
                 got = self.settlements.apply({"kind": "forage", "settlement": sid, "kg": want, "cause": cause}) or {}
-                taken[sid] = got.get("taken_kg", 0.0)
+                taken[sid] = got.get("taken_kg", (got.get("effect") or {}).get("taken_kg", 0.0))
         found = min(1.0, sum(taken.values()) / asked) if asked else 0.0
         rules = self.pack["rules"]
         supply = max(rules["supply_floor"], 1 - C["supply_loss_per_day"] * cal["days_short"] * (1 - found))

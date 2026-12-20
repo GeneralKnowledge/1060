@@ -557,7 +557,8 @@
       "heavy_infantry",
       "armoured_levy"
      ],
-     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order."
+     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order.",
+     "kept": true
     },
     {
      "name": "five-hide service",
@@ -643,7 +644,8 @@
       "armoured_levy",
       "levy_infantry"
      ],
-     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers."
+     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers.",
+     "kept": true
     },
     {
      "name": "foot and archers",
@@ -690,7 +692,8 @@
       "heavy_infantry",
       "levy_infantry"
      ],
-     "note": "The king's and magnates' retainers."
+     "note": "The king's and magnates' retainers.",
+     "kept": true
     },
     {
      "name": "ship levy",
@@ -735,7 +738,8 @@
       "armoured_levy",
       "levy_infantry"
      ],
-     "note": "Used where no institution is described."
+     "note": "Used where no institution is described.",
+     "kept": true
     },
     {
      "name": "levy",

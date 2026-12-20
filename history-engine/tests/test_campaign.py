@@ -265,3 +265,31 @@ def test_downstream_bare_country_round_the_landing_saves_the_realm_more_often():
     fed, _, fed_supply, _ = campaigns(road=40.0, seeds=200, layer=lambda: Stores(2_000_000))
     hungry, _, hungry_supply, _ = campaigns(road=40.0, seeds=200, layer=lambda: Stores(1000))
     assert hungry_supply < fed_supply - 0.1 and hungry < fed - 8
+
+
+def test_marching_at_once_leaves_distant_owed_service_behind_but_not_kept_men():
+    """Local: men kept by their lord come whatever the haste; men who owe
+    service from their land must be summoned and walk in, so a bold commander
+    has fewer of them. Downstream: with the realm's best men owed rather than
+    kept, a commander who does not wait long loses the realm more often."""
+    def owed(pack):
+        del pack["institutions"]["default"]["levies"][0]["kept"]
+    name = PACK["institutions"]["default"]["levies"][0]["name"]
+
+    def best(boldness, tweak=None):
+        pack = copy.deepcopy(PACK)
+        if tweak:
+            tweak(pack)
+        w = world()
+        w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+        anchors, _ = build_anchors(w)
+        com = {q: {"skill": 0.5, "boldness": boldness, "status": "generated"} for q in people()}
+        s = Succession(people(), PRESS, ["alba"], 0, {"strength": "units"}, com, travel=Travel(Roads(), w), settlements=Country())
+        s.pack = pack
+        run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+        return next(m for m in s.musters if m["service"] == "defence")["by_levy"][name]
+    assert best(0.95) == best(0.05)                                   # kept men: the same either way
+    assert best(0.95, owed) < 0.8 * best(0.05, owed)                  # owed service: haste leaves some behind
+    kept_fell, _, _, _ = campaigns(boldness=0.5, seeds=200)
+    owed_fell, _, _, _ = campaigns(boldness=0.5, tweak=owed, seeds=200)
+    assert owed_fell > kept_fell + 8

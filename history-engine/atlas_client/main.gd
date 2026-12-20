@@ -22,7 +22,13 @@ var H := 4500.0
 var objs := {}            # id -> object dict
 var nodes := {}           # id -> Node3D (buildings)
 var people := {}          # id -> person dict
-var pnodes := {}          # id -> MeshInstance3D
+var pnodes := {}          # id -> Node3D (seeded figure)
+var hh_kind := {}         # household id -> kind
+var rec_index := {}       # record id -> [unit, record]
+var followed_by := {}     # record id -> [record ids that cite it as a cause]
+var heard_of := {}        # record id -> [[unit, pid, tag, belief]] first time each person's belief cites it
+const OBSERVED_SOURCES := ["saw", "own experience of the watch"]
+const REPORTED_SOURCES := ["gossip", "report"]
 var kit: Node3D
 var cam: Camera3D
 var cam_target := Vector3.ZERO
@@ -64,6 +70,9 @@ func _ready() -> void:
 		objs[o["id"]] = o
 	for p in world["people"]:
 		people[p["id"]] = p
+	for h in world["households"]:
+		hh_kind[h["id"]] = h["kind"]
+	_index()
 	kit = (load("res://kit/kit.glb") as PackedScene).instantiate()
 	_light()
 	_terrain()
@@ -82,6 +91,13 @@ func _ready() -> void:
 		focus(args["view"])
 	if args.has("select"):
 		select(args["select"])
+		if args.has("follow") and pnodes.has(args["select"]):
+			cam_target = pnodes[args["select"]].position
+	if args.has("story"):
+		story(args["story"])
+	if args.has("size"):
+		cam_size = float(args["size"])
+		_place_camera()
 	if args.has("shot"):
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -171,19 +187,25 @@ func _ribbons() -> void:
 
 func _parcels() -> void:
 	for o in world["objects"]:
-		if o["kind"] != "parcel":
+		if o["kind"] != "parcel" and o["kind"] != "market_place":
 			continue
 		var c: Array = o["polygon"]
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_normal(Vector3.UP)
-		for idx in [0, 1, 2, 0, 2, 3]:
+		var area := 0.0
+		for i in range(c.size()):
+			area += float(c[i][0]) * float(c[(i + 1) % c.size()][1]) - float(c[(i + 1) % c.size()][0]) * float(c[i][1])
+		var order := [0, 1, 2, 0, 2, 3] if area < 0.0 else [0, 2, 1, 0, 3, 2]
+		for idx in order:
 			st.add_vertex(P(c[idx][0], c[idx][1], 0.1))
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		var mat := StandardMaterial3D.new()
 		var tone := (hash(o["id"]) % 100) / 100.0
 		mat.albedo_color = Color(0.50 + 0.1 * tone, 0.44 + 0.08 * tone, 0.24 + 0.05 * tone)
+		if o["kind"] == "market_place":
+			mat.albedo_color = Color(0.47, 0.40, 0.31)   # open trodden ground: stalls are not simulated, so none drawn
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.material_override = mat
 		add_child(mi)
@@ -383,22 +405,28 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 	return Vector3(INF, 0, 0)
 
 
+func _age(pid: String) -> float:
+	return float(unit - int(people[pid]["born"])) / 12.0
+
+
 func _people() -> void:
 	for pid in people:
 		var s: Dictionary = st_people.get(pid, {})
 		var dead: bool = s.get("dead", false)
 		var away: bool = s.get("away", false)
-		var n: MeshInstance3D = pnodes.get(pid)
+		var hid: String = s.get("household", people[pid]["household"])
+		var n: Node3D = pnodes.get(pid)
+		if _age(pid) < 0.0:
+			if n != null:
+				n.visible = false
+			continue
+		var stage := "%s|%d" % [hh_kind.get(hid, ""), int(_age(pid) / 6.0)]
+		if n != null and n.get_meta("stage", "") != stage:
+			n.queue_free()        # grew up or moved household: rebuild from the same seed
+			n = null
 		if n == null:
-			n = MeshInstance3D.new()
-			var cm := CapsuleMesh.new()
-			cm.radius = 0.35
-			cm.height = 1.75
-			n.mesh = cm
-			var mat := StandardMaterial3D.new()
-			var h := float(hash(pid) % 360) / 360.0
-			mat.albedo_color = Color.from_hsv(h, 0.55, 0.75)
-			n.material_override = mat
+			n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+			n.set_meta("stage", stage)
 			add_child(n)
 			pnodes[pid] = n
 		var pos := Vector3(INF, 0, 0)
@@ -407,11 +435,13 @@ func _people() -> void:
 			pos = _obj_pos(located[pid][0], pid)
 		elif not dead and not away:
 			pos = _home_pos(pid)
-			tr = 0.5          # not simulated where: drawn at home, faded
+			tr = 0.55         # not simulated where: drawn at home, faded
 		n.visible = pos.x != INF
 		if n.visible:
-			n.position = pos + Vector3(0, 0.9, 0)
-			n.transparency = tr
+			n.position = pos
+			n.rotation.y = float(hash(pid) % 628) / 100.0
+			_set_transparency(n, tr)
+		n.scale = Vector3.ONE * (1.0 if pid != selected else 1.25)
 
 
 func _marker(at: Vector3, text: String, col: Color, parent: Node3D) -> void:
@@ -454,6 +484,113 @@ func _watches() -> void:
 			_marker(p + Vector3(0, 6, 0), "watch (%d guards, covers %d)" % [wv["guards"].size(), wv["covers"].size()], Color(0.5, 0.8, 1.0), watch_root)
 
 
+# ------------------------------------------------------------------ story cards
+
+func _index() -> void:
+	var seen := {}
+	for r in world.get("start_records", []):
+		rec_index[r["id"]] = [u0, r]
+	for k in range(u0, u1 + 1):
+		var m: Dictionary = months.get(str(k), {})
+		for r in m.get("records", []):
+			rec_index[r["id"]] = [k, r]
+			for c in r.get("causes", []):
+				if not followed_by.has(c):
+					followed_by[c] = []
+				followed_by[c].append(r["id"])
+		var bl = m.get("state", {}).get("beliefs")
+		if bl == null:
+			continue
+		for pid in bl:
+			for tag in bl[pid]:
+				var b = bl[pid][tag]
+				if b == null or b.get("record") == null:
+					continue
+				var key := "%s|%s|%s" % [pid, tag, b["record"]]
+				if seen.has(key):
+					continue
+				seen[key] = true
+				if not heard_of.has(b["record"]):
+					heard_of[b["record"]] = []
+				heard_of[b["record"]].append([k, pid, tag, b])
+
+
+func _cause_line(c: String) -> String:
+	if rec_index.has(c):
+		var r: Dictionary = rec_index[c][1]
+		return "[url=rec:%s]%s[/url] %s: %s" % [c, c, r["kind"], r["text"]]
+	if c.begins_with("config:"):
+		return "%s [color=#888](a model setting or rule, not an event)[/color]" % c
+	return "%s [color=#888](not in this export)[/color]" % c
+
+
+func story(rid: String) -> void:
+	## One record as a story card. Reality (the record), observation (who saw it), belief (who heard and what they
+	## now hold) and consequence (records that cite it) are kept in separate sections and counted separately.
+	if not rec_index.has(rid):
+		ui_info.text = "record %s is not in this export" % rid
+		return
+	var ku: int = rec_index[rid][0]
+	var r: Dictionary = rec_index[rid][1]
+	var t := "[b]Story card[/b] %s\n[b]What happened[/b] [color=#888](simulation record: the world's truth)[/color]\n%s\n" % [rid, r["text"]]
+	t += "[color=#888]kind %s, year %d month %d, week %s[/color]\n" % [r["kind"], ku / 12, ku % 12 + 1, str(int(r["week"])) if r.has("week") else "?"]
+	for k in ["actor", "target"]:
+		if r.get(k):
+			t += "%s: [url=%s]%s[/url]\n" % [k, r[k], _pname(r[k])]
+	for o in r.get("objects", []):
+		t += "where: [url=%s]%s[/url]\n" % [o, objs[o].get("name", o) if objs.has(o) else o]
+	t += "\n[b]Why[/b] [color=#888](only the causes the simulation recorded; nothing else is claimed)[/color]\n"
+	var cs: Array = r.get("causes", [])
+	if cs.is_empty():
+		t += "[i]no cause recorded: uncertain[/i]\n"
+	for c in cs:
+		t += "- " + _cause_line(c) + "\n"
+	var saw := []
+	var heard := []
+	var other := []
+	var held := 0
+	var wrong := 0
+	for e in heard_of.get(rid, []):
+		var b: Dictionary = e[3]
+		var line := "[url=%s]%s[/url]: \"%s\" (%.2f, %s%s)" % [e[1], _pname(e[1]), b["text"], b["confidence"], "held" if b["accepted"] else "doubted", ", from " + _pname(b["from"]) if b.get("from") else ""]
+		if show_truth:
+			line += " [color=#e55]false[/color]" if b.get("true") == false else " [color=#6c6]true[/color]"
+		if b["accepted"]:
+			held += 1
+		if b.get("true") == false:
+			wrong += 1
+		var src := str(b["source"])
+		if src in OBSERVED_SOURCES:
+			saw.append(line)
+		elif src in REPORTED_SOURCES:
+			heard.append(line)
+		else:
+			other.append(line + " [color=#888](%s)[/color]" % src)
+	t += "\n[b]Who saw it[/b] [color=#888](observation)[/color]\n" + ("\n".join(saw.slice(0, 12)) if saw else "[i]nobody recorded as seeing it[/i]") + ("\n... and %d more" % (saw.size() - 12) if saw.size() > 12 else "") + "\n"
+	t += "\n[b]Who heard of it[/b] [color=#888](report and rumour)[/color]\n" + ("\n".join(heard.slice(0, 12)) if heard else "[i]nobody recorded as hearing of it[/i]") + ("\n... and %d more" % (heard.size() - 12) if heard.size() > 12 else "") + "\n"
+	if other:
+		t += "\n[b]Formed a view from it another way[/b]\n" + "\n".join(other.slice(0, 8)) + "\n"
+	var fol: Array = followed_by.get(rid, [])
+	t += "\n[b]What followed[/b] [color=#888](later records that cite this one as a cause)[/color]\n"
+	var shown := 0
+	for f in fol:
+		var fr: Dictionary = rec_index[f][1]
+		if fr["kind"] == "decision" and shown >= 6:
+			continue
+		t += "- [url=rec:%s]%s[/url] %s: %s\n" % [f, f, fr["kind"], fr["text"]]
+		shown += 1
+		if shown >= 14:
+			t += "... %d in all\n" % fol.size()
+			break
+	if fol.is_empty():
+		t += "[i]no later record cites it[/i]\n"
+	t += "\n[b]Evidence, kept apart[/b]\nobserved by %d | reported to %d | believed (held) by %d | cited as cause by %d later records | counterfactually supported: [i]not tested here[/i] (the web viewer runs counterfactuals)" % [saw.size(), heard.size(), held, fol.size()]
+	if show_truth:
+		t += "\n[color=#e55]%d of these beliefs are false[/color] (truth layer on)" % wrong
+	ui_info.text = t
+	selected = ""
+
+
 # ------------------------------------------------------------------ inspection
 
 func _lab(o: Dictionary) -> String:
@@ -489,6 +626,8 @@ func select(id: String) -> void:
 		var p: Dictionary = people[id]
 		var s: Dictionary = st_people.get(id, {})
 		t = "[b]%s[/b] (person)\n[color=#888]id[/color] %s\nprovenance simulated, coverage partially causal\n" % [p["name"], id]
+		var hk: String = hh_kind.get(s.get("household", p["household"]), "")
+		t += "%s, age %d [color=#888](simulated)[/color]\nlooks: %s\n" % ["woman" if p["sex"] == "f" else "man", int(_age(id)), Figures.describe(id, p["sex"], _age(id), hk)]
 		t += "household %s%s%s\n" % [s.get("household", p["household"]), ", dead" if s.get("dead", false) else "", ", away" if s.get("away", false) else ""]
 		if located.has(id):
 			t += "this month: [b]%s[/b] (%s, record %s)\n" % [located[id][0], located[id][2], located[id][1]]
@@ -500,10 +639,25 @@ func select(id: String) -> void:
 			var b: Dictionary = bl[tag]
 			if not String(tag).begins_with("danger") and not String(tag).begins_with("right") and b["confidence"] < 0.3:
 				continue
-			t += "- %s [color=#888](%.2f, %s%s, from %s)[/color]" % [b["text"], b["confidence"], "held" if b["accepted"] else "doubted", ", " + str(b["source"]), b["record"]]
+			t += "- %s [color=#888](%.2f, %s, %s, [/color][url=rec:%s]%s[/url][color=#888])[/color]" % [b["text"], b["confidence"], "held" if b["accepted"] else "doubted", str(b["source"]), b["record"], b["record"]]
 			if show_truth and b.get("true") == false:
 				t += " [color=#e55]false[/color]"
 			t += "\n"
+		t += "\n[b]What happened to them or by them[/b] [color=#888](records naming them, latest first)[/color]\n"
+		var n := 0
+		for k in range(unit, u0 - 1, -1):
+			var recs: Array = months.get(str(k), {}).get("records", [])
+			for i in range(recs.size() - 1, -1, -1):
+				var r: Dictionary = recs[i]
+				if r["kind"] != "decision" and (r.get("actor") == id or r.get("target") == id):
+					t += "- [url=rec:%s]%s[/url] %s\n" % [r["id"], r["kind"], r["text"]]
+					n += 1
+				if n >= 10:
+					break
+			if n >= 10:
+				break
+		if n == 0:
+			t += "[i]none yet[/i]\n"
 	elif objs.has(id):
 		var o: Dictionary = objs[id]
 		t = "[b]%s[/b] (%s)\n%s\n" % [o.get("name", id), o["kind"], _lab(o)]
@@ -546,7 +700,7 @@ func select(id: String) -> void:
 			t += "robberies on it so far: %d\n" % robbed
 		var lr := _last_record(id)
 		if lr:
-			t += "\n[b]Last record touching it[/b]: %s (%s)\n%s\n" % [lr["id"], lr["kind"], lr["text"]]
+			t += "\n[b]Last record touching it[/b]: [url=rec:%s]%s[/url] (%s)\n%s\n" % [lr["id"], lr["id"], lr["kind"], lr["text"]]
 	ui_info.text = t
 
 
@@ -561,7 +715,7 @@ func _pick(screen: Vector2) -> void:
 	var best := ""
 	var bd := cam.size / 60.0
 	for pid in pnodes:
-		var n: MeshInstance3D = pnodes[pid]
+		var n: Node3D = pnodes[pid]
 		if n.visible and Vector2(n.position.x, n.position.z).distance_to(Vector2(hit.x, hit.z)) < min(bd, 2.5):
 			best = pid
 			bd = 0.0
@@ -599,13 +753,13 @@ func _ui() -> void:
 	top.add_child(ui_month)
 	var right := PanelContainer.new()
 	right.position = Vector2(1180, 50)
-	right.size = Vector2(410, 560)
+	right.size = Vector2(410, 930)
 	layer.add_child(right)
 	ui_info = RichTextLabel.new()
 	ui_info.bbcode_enabled = true
-	ui_info.custom_minimum_size = Vector2(400, 550)
-	ui_info.text = "Click a house, field, road or person to inspect it."
-	ui_info.meta_clicked.connect(func(m): select(str(m)))
+	ui_info.custom_minimum_size = Vector2(400, 920)
+	ui_info.text = _gaps_text()
+	ui_info.meta_clicked.connect(_on_record)
 	right.add_child(ui_info)
 	var bottom := PanelContainer.new()
 	bottom.position = Vector2(8, 760)
@@ -618,19 +772,28 @@ func _ui() -> void:
 	bottom.add_child(ui_events)
 
 
+func _gaps_text() -> String:
+	var t := "Click a house, field, road or person to inspect it; click a record for its story card. [G] shows this again.\n\n[b]Not simulated yet, so not drawn as if it were[/b]\n"
+	for g in world["meta"].get("missing", []):
+		t += "- [b]%s[/b]: %s [color=#888](%s)[/color]\n" % [g["what"], g["now"], g["owner"]]
+	t += "\n[b]Drawn by the renderer, not the simulation[/b]\n"
+	for g in world["meta"].get("renderer_derived", []):
+		t += "- %s\n" % g
+	t += "- people's clothes, faces and hair (seeded from their id)\n"
+	return t
+
+
 func _on_record(m) -> void:
-	var rid := str(m).trim_prefix("rec:")
-	for r in months.get(str(unit), {}).get("records", []):
-		if r["id"] == rid:
-			var t := "[b]%s[/b] %s\n%s\ncauses: %s\n" % [r["id"], r["kind"], r["text"], ", ".join(r.get("causes", []))]
-			for o in r.get("objects", []):
-				t += "touches [url=%s]%s[/url]\n" % [o, o]
-			for k in ["actor", "target"]:
-				if r.get(k):
-					t += "%s [url=%s]%s[/url]\n" % [k, r[k], _pname(r[k])]
-			ui_info.text = t
-			if r.get("objects", []).size() > 0 and objs.has(r["objects"][0]) and objs[r["objects"][0]].has("pos"):
-				focus(r["objects"][0])
+	var id := str(m)
+	if id.begins_with("rec:"):
+		var rid := id.trim_prefix("rec:")
+		story(rid)
+		if rec_index.has(rid):
+			var os: Array = rec_index[rid][1].get("objects", [])
+			if os.size() > 0 and objs.has(os[0]) and objs[os[0]].has("pos"):
+				focus(os[0])
+	else:
+		select(id)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -643,6 +806,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 				show_truth = not show_truth
 				_apply()
 			KEY_0: focus("region")
+			KEY_G:
+				selected = ""
+				ui_info.text = _gaps_text()
 			KEY_1: focus("ashby")
 			KEY_2: focus("brook")
 			KEY_3: focus("hamlet")

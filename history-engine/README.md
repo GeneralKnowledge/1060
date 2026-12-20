@@ -265,6 +265,26 @@ shape beyond its area.
 
 See `docs/world-schema.md` for the shared schema and event contract.
 
+## Outside sources through the evidence adapter
+
+`history_engine/evidence.py` is the one way in for outside sources. Each source has an adapter
+(`history_engine/sources/`) that registers its source chain (original witness, the editions and
+databases that copy it), then turns each record into a statement that keeps the source's own record
+id, the wording or transcription reference, date precision and calendar, documented or inferred
+status (with the derivation), and competing readings. Each load reports which readiness dimensions
+and regions it improves and whether its evidence is independent; a root shared by several
+databases counts once.
+
+    python3 -m history_engine evidence --fetch          # Domesday + Gough Map into build/evidence/
+
+Results (2026-12-20): Domesday (Hull Domesday Project via Hotham 2026, Zenodo 25133458,
+CC BY-NC-SA) gives 14,334 places and 169,632 statements (155,386 documented, 14,246 inferred:
+place identifications and dwelling estimates), one root (Domesday Book). The Gough Map
+(Oksanen and Brookes 2024 via Hotham 2026, Zenodo 24043678, CC BY 4.0) gives 179 way stations,
+188 red-line routes with written miles and road km, and 455 traced road segments; its
+`travel_graph.json` loads straight into `travel.Travel` (London to York 424 km, 9 days).
+Raw files stay in `data_cache/`, outputs in `build/`; neither is committed.
+
 ## What is not built
 
 - **Gaps are filled only where the simulation has scope.** Today that is the

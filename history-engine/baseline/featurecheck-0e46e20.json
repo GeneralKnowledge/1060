@@ -1,5 +1,5 @@
 {
- "commit": "cde576b",
+ "commit": "cdc93bc",
  "config": {
   "busy_rule": null,
   "cf_every": 7,
@@ -10,6 +10,503 @@
   "seeds": "1,2,3"
  },
  "features": {
+  "capability|capability:abandon_spouse": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:acquire_land": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 470 records, 346 people; 325 (69.1%) led to a later record, 196 (41.7%) reached others, 268 (57.0%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:apprentice": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:ask_help": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 8666 records, 2673 people; 1179 (13.6%) led to a later record, 906 (10.5%) reached others, 879 (10.1%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:assault_murder": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:beg_borrow_barter": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 4504 records, 684 people; 2928 (65.0%) led to a later record, 2300 (51.1%) reached others, 2465 (54.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:bereavement": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 12367 records, 3217 people; 21 (0.2%) led to a later record, 21 (0.2%) reached others, 14 (0.1%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:betray": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 90 records, 76 people; 29 (32.2%) led to a later record, 5 (5.6%) reached others, 23 (25.6%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:care_elderly": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 3056 records, 956 people; 665 (21.8%) led to a later record, 656 (21.5%) reached others, 413 (13.5%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:change_allegiance": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 47 records, 38 people; 26 (55.3%) led to a later record, 5 (10.6%) reached others, 21 (44.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:change_occupation": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:cheat": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 1603 records, 358 people; 100 (6.2%) led to a later record, 42 (2.6%) reached others, 76 (4.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:children": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 4069 records, 1305 people; 41 (1.0%) led to a later record, 20 (0.5%) reached others, 11 (0.3%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:church_festival": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 4417 records, 2058 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:conceal": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 30 records, 30 people; 14 (46.7%) led to a later record, 13 (43.3%) reached others, 8 (26.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:court": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 1223 records, 830 people; 1 (0.1%) led to a later record, 0 (0.0%) reached others, 1 (0.1%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:craft": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:damage_property": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 528 records, 259 people; 355 (67.2%) led to a later record, 43 (8.1%) reached others, 290 (54.9%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:defend": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 30 records, 30 people; 14 (46.7%) led to a later record, 13 (43.3%) reached others, 8 (26.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:desert": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 29 records, 28 people; 5 (17.2%) led to a later record, 1 (3.4%) reached others, 4 (13.8%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:discover_secret": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 117 records, 92 people; 33 (28.2%) led to a later record, 5 (4.3%) reached others, 27 (23.1%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:faith": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 4417 records, 2058 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:fall_into_debt": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 8195 records, 950 people; 2912 (35.5%) led to a later record, 2513 (30.7%) reached others, 1737 (21.2%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:false_accusation": {
+   "freq": null,
+   "level": 1,
+   "measure": "offered, never happens: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:famine_epidemic": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 248 records, 0 people; 241 (97.2%) led to a later record, 241 (97.2%) reached others, 210 (84.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:feud_revenge": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 1983 records, 465 people; 1348 (68.0%) led to a later record, 448 (22.6%) reached others, 1017 (51.3%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:fight_insult": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 3832 records, 931 people; 2163 (56.4%) led to a later record, 230 (6.0%) reached others, 1645 (42.9%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:flee": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 85 records, 74 people; 57 (67.1%) led to a later record, 19 (22.4%) reached others, 42 (49.4%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:forage": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:foster": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:friends_enemies": {
+   "freq": null,
+   "level": 3,
+   "measure": "has consequences: 20981 records, 3054 people; 2474 (11.8%) led to a later record, 189 (0.9%) reached others, 1984 (9.5%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:gang": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:go_hungry": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 37143 records, 3923 people; 16512 (44.5%) led to a later record, 14072 (37.9%) reached others, 10645 (28.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:gossip": {
+   "freq": null,
+   "level": 3,
+   "measure": "has consequences: 298 records, 177 people; 77 (25.8%) led to a later record, 5 (1.7%) reached others, 51 (17.1%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:guild": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:habits_after_trauma": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 11133 records, 3210 people; 21 (0.2%) led to a later record, 21 (0.2%) reached others, 14 (0.1%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:help_escape": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 26 records, 24 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:hire_out": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 5450 records, 1320 people; 1992 (36.6%) led to a later record, 1736 (31.9%) reached others, 1206 (22.1%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:historic_event": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 591 records, 16 people; 375 (63.5%) led to a later record, 375 (63.5%) reached others, 92 (15.6%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:inheritance_dispute": {
+   "freq": null,
+   "level": 1,
+   "measure": "offered, never happens: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:investigate_punish": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 1752 records, 952 people; 409 (23.3%) led to a later record, 239 (13.6%) reached others, 310 (17.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:learn_trade": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:make_sell": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 2861 records, 1046 people; 1386 (48.4%) led to a later record, 1254 (43.8%) reached others, 848 (29.6%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:market": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 231 records, 231 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:marry": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 1589 records, 888 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:merchant": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:military": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 119 records, 79 people; 54 (45.4%) led to a later record, 50 (42.0%) reached others, 47 (39.5%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:office": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:opportunity": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 483 records, 351 people; 320 (66.3%) led to a later record, 297 (61.5%) reached others, 269 (55.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:patron": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 59 records, 49 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:personality_change": {
+   "freq": null,
+   "level": null,
+   "measure": "no record of its own; measured by personality:coherence",
+   "rate": null,
+   "status": "INFO"
+  },
+  "capability|capability:petition": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 326 records, 247 people; 92 (28.2%) led to a later record, 31 (9.5%) reached others, 81 (24.8%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:practise_skill": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:rebel": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 169 records, 124 people; 139 (82.2%) led to a later record, 60 (35.5%) reached others, 111 (65.7%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:reconcile": {
+   "freq": null,
+   "level": 3,
+   "measure": "has consequences: 2477 records, 899 people; 820 (33.1%) led to a later record, 32 (1.3%) reached others, 634 (25.6%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:reputation": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:return_home": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 735 records, 422 people; 482 (65.6%) led to a later record, 482 (65.6%) reached others, 355 (48.3%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:rob_travellers": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:run_away": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 85 records, 73 people; 74 (87.1%) led to a later record, 29 (34.1%) reached others, 56 (65.9%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:seek_work_away": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 740 records, 433 people; 661 (89.3%) led to a later record, 364 (49.2%) reached others, 580 (78.4%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:shelter": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 4288 records, 1025 people; 1966 (45.8%) led to a later record, 1735 (40.5%) reached others, 1194 (27.8%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:sickness_injury": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 1989 records, 1943 people; 1672 (84.1%) led to a later record, 1672 (84.1%) reached others, 674 (33.9%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:steal_food": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 485 records, 192 people; 186 (38.4%) led to a later record, 119 (24.5%) reached others, 123 (25.4%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:teach": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:theft": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 485 records, 192 people; 186 (38.4%) led to a later record, 119 (24.5%) reached others, 123 (25.4%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:threaten": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 3845 records, 875 people; 2400 (62.4%) led to a later record, 357 (9.3%) reached others, 1821 (47.4%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:trespass_poach": {
+   "freq": null,
+   "level": 0,
+   "measure": "missing: 0 records, 0 people; 0 (0.0%) led to a later record, 0 (0.0%) reached others, 0 (0.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:visit": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 2442 records, 721 people; 1497 (61.3%) led to a later record, 1099 (45.0%) reached others, 1048 (42.9%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
+  "capability|capability:war": {
+   "freq": null,
+   "level": 2,
+   "measure": "happens: 1942 records, 900 people; 53 (2.7%) led to a later record, 44 (2.3%) reached others, 41 (2.1%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:witness": {
+   "freq": null,
+   "level": 3,
+   "measure": "has consequences: 276 records, 211 people; 72 (26.1%) led to a later record, 0 (0.0%) reached others, 69 (25.0%) a year or more on",
+   "rate": null,
+   "status": "WARN"
+  },
+  "capability|capability:work_land": {
+   "freq": null,
+   "level": 4,
+   "measure": "propagates: 5550 records, 3255 people; 3783 (68.2%) led to a later record, 3515 (63.3%) reached others, 2953 (53.2%) a year or more on",
+   "rate": null,
+   "status": "PASS"
+  },
   "chain|chain:apprenticeship_wealth": {
    "freq": 0.0,
    "level": 0,
@@ -90,7 +587,7 @@
   "consequence|action:courtship|court": {
    "freq": 9.6,
    "level": null,
-   "measure": "1223 chosen, 1223 changed something (rel.affection, a.memory, t.spouse, t.memory)",
+   "measure": "1223 chosen, 1223 changed something (rel.affection, a.memory, t.memory, a.spouse)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -104,7 +601,7 @@
   "consequence|action:debt_due|ask_delay": {
    "freq": 6.5,
    "level": null,
-   "measure": "829 chosen, 816 changed something (a.memory, rel.affection, rel.trust, rel.rivalry)",
+   "measure": "829 chosen, 816 changed something (a.memory, rel.affection, rel.rivalry, rel.trust)",
    "rate": 0.984,
    "status": "PASS"
   },
@@ -118,7 +615,7 @@
   "consequence|action:debt_due|migrate": {
    "freq": 0.75,
    "level": null,
-   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.rivalry, rel.affection)",
+   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.rivalry, rel.trust)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -160,21 +657,21 @@
   "consequence|action:dispossessed|submit": {
    "freq": 0.23,
    "level": null,
-   "measure": "29 chosen, 29 changed something (a.stress, rel.trust, a.memory, rel.rivalry)",
+   "measure": "29 chosen, 29 changed something (a.stress, rel.trust, a.memory, rel.affection)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:dispossessed|take_to_woods": {
    "freq": 0.03,
    "level": null,
-   "measure": "4 chosen, 4 changed something (a.away, a.memory)",
+   "measure": "4 chosen, 4 changed something (a.memory, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:friction|compete": {
    "freq": 6.46,
    "level": null,
-   "measure": "823 chosen, 823 changed something (a.skills, rel.rivalry, a.memory)",
+   "measure": "823 chosen, 823 changed something (rel.rivalry, a.skills, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -244,7 +741,7 @@
   "consequence|action:grievance|avoid": {
    "freq": 11.31,
    "level": null,
-   "measure": "1442 chosen, 1441 changed something (a.stress, a.memory, rel.trust, rel.rivalry)",
+   "measure": "1442 chosen, 1441 changed something (a.stress, a.memory, rel.rivalry, rel.trust)",
    "rate": 0.999,
    "status": "PASS"
   },
@@ -265,7 +762,7 @@
   "consequence|action:grievance|plot_revenge": {
    "freq": 8.83,
    "level": null,
-   "measure": "1125 chosen, 1125 changed something (a.flags, a.memory, rel.trust, rel.rivalry)",
+   "measure": "1125 chosen, 1125 changed something (a.flags, a.memory, rel.rivalry, rel.trust)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -293,7 +790,7 @@
   "consequence|action:hunger_alone|sell_animal": {
    "freq": 0.77,
    "level": null,
-   "measure": "98 chosen, 98 changed something (ha.food, ha.animals, a.memory)",
+   "measure": "98 chosen, 98 changed something (ha.animals, ha.food, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -328,14 +825,14 @@
   "consequence|action:hunger|sell_animal": {
    "freq": 0.2,
    "level": null,
-   "measure": "25 chosen, 25 changed something (ha.food, ha.animals, a.memory)",
+   "measure": "25 chosen, 25 changed something (ha.animals, ha.food, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:hunger|steal": {
    "freq": 3.81,
    "level": null,
-   "measure": "485 chosen, 485 changed something (rel.rivalry, a.flags, rel.affection, a.stress)",
+   "measure": "485 chosen, 485 changed something (rel.affection, a.flags, rel.rivalry, a.stress)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -356,7 +853,7 @@
   "consequence|action:land_hunger|work_harder": {
    "freq": 0.16,
    "level": null,
-   "measure": "20 chosen, 20 changed something (a.health, ha.food, a.memory)",
+   "measure": "20 chosen, 20 changed something (ha.food, a.health, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -391,7 +888,7 @@
   "consequence|action:mistreated|inform_against": {
    "freq": 0.37,
    "level": null,
-   "measure": "47 chosen, 47 changed something (t.memory, a.standing, a.memory, ht.food)",
+   "measure": "47 chosen, 47 changed something (t.memory, a.standing, a.memory, t.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -412,7 +909,7 @@
   "consequence|action:neighbourly|help_neighbour": {
    "freq": 34.58,
    "level": null,
-   "measure": "4407 chosen, 4407 changed something (rel.affection, a.standing, rel.trust, t.memory)",
+   "measure": "4407 chosen, 4407 changed something (a.standing, rel.affection, rel.trust, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -440,21 +937,21 @@
   "consequence|action:new_master|take_to_woods": {
    "freq": 0.2,
    "level": null,
-   "measure": "25 chosen, 25 changed something (a.away, a.memory)",
+   "measure": "25 chosen, 25 changed something (a.memory, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:new_master|withhold_dues": {
    "freq": 0.86,
    "level": null,
-   "measure": "109 chosen, 108 changed something (ha.food, rel.affection, a.memory, ha.animals)",
+   "measure": "109 chosen, 108 changed something (ha.food, a.memory, rel.affection, ha.animals)",
    "rate": 0.991,
    "status": "PASS"
   },
   "consequence|action:no_match|marry_from_outside": {
    "freq": 1.81,
    "level": null,
-   "measure": "231 chosen, 231 changed something (people, a.spouse, a.memory)",
+   "measure": "231 chosen, 231 changed something (a.spouse, people, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -482,14 +979,14 @@
   "consequence|action:old_soldier|share_memories": {
    "freq": 0.09,
    "level": null,
-   "measure": "12 chosen, 12 changed something (rel.affection, a.standing, rel.trust, a.memory)",
+   "measure": "12 chosen, 12 changed something (a.standing, rel.affection, rel.trust, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:restless_youth|join_retinue": {
    "freq": 0.46,
    "level": null,
-   "measure": "59 chosen, 59 changed something (a.standing, a.memory, a.away, a.occupation)",
+   "measure": "59 chosen, 59 changed something (a.standing, a.memory, a.occupation, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -510,7 +1007,7 @@
   "consequence|action:returned|make_peace": {
    "freq": 0.62,
    "level": null,
-   "measure": "79 chosen, 79 changed something (rel.affection, a.flags, a.memory)",
+   "measure": "79 chosen, 79 changed something (a.flags, rel.affection, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -552,14 +1049,14 @@
   "consequence|action:sick_child|fetch_wise_woman": {
    "freq": 8.48,
    "level": null,
-   "measure": "1081 chosen, 1081 changed something (t.health, ha.food, ht.food, a.memory)",
+   "measure": "1081 chosen, 1081 changed something (ha.food, t.health, ht.food, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:sick_child|nurse_day_and_night": {
    "freq": 15.5,
    "level": null,
-   "measure": "1975 chosen, 1975 changed something (t.health, rel.affection, a.health, a.stress)",
+   "measure": "1975 chosen, 1975 changed something (a.health, rel.affection, t.health, a.stress)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -608,7 +1105,7 @@
   "consequence|action:strained_marriage|quarrel": {
    "freq": 0.31,
    "level": null,
-   "measure": "39 chosen, 39 changed something (rel.affection, a.stress, t.stress, t.memory)",
+   "measure": "39 chosen, 39 changed something (t.stress, a.stress, rel.affection, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -622,28 +1119,28 @@
   "consequence|action:summoned|answer_summons": {
    "freq": 0.23,
    "level": null,
-   "measure": "29 chosen, 29 changed something (a.away, a.flags)",
+   "measure": "29 chosen, 29 changed something (a.flags, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|hide_from_summons": {
    "freq": 0.14,
    "level": null,
-   "measure": "18 chosen, 18 changed something (a.standing, a.flags, rel.trust, rel.affection)",
+   "measure": "18 chosen, 18 changed something (rel.affection, t.memory, a.standing, a.flags)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|pay_substitute": {
    "freq": 0.09,
    "level": null,
-   "measure": "11 chosen, 11 changed something (ha.food, a.flags, a.standing)",
+   "measure": "11 chosen, 11 changed something (a.flags, ha.food, a.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:suspicion|confront": {
    "freq": 0.04,
    "level": null,
-   "measure": "5 chosen, 5 changed something (a.stress, a.memory, rel.affection, t.secrets)",
+   "measure": "5 chosen, 5 changed something (a.memory, a.stress, t.secrets, rel.affection)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -657,14 +1154,14 @@
   "consequence|action:suspicion|watch_quietly": {
    "freq": 0.01,
    "level": null,
-   "measure": "1 chosen, 1 changed something (rel.trust, a.memory)",
+   "measure": "1 chosen, 1 changed something (a.memory, rel.trust)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:temptation|begin_affair": {
    "freq": 0.16,
    "level": null,
-   "measure": "20 chosen, 20 changed something (rel.affection, a.stress, a.secrets, t.secrets)",
+   "measure": "20 chosen, 20 changed something (rel.affection, a.stress, t.secrets, a.secrets)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -678,7 +1175,7 @@
   "consequence|action:unfree|ask_freedom": {
    "freq": 1.05,
    "level": null,
-   "measure": "134 chosen, 132 changed something (a.memory, a.occupation, a.flags)",
+   "measure": "134 chosen, 132 changed something (a.memory, a.flags, a.occupation)",
    "rate": 0.985,
    "status": "PASS"
   },
@@ -713,7 +1210,7 @@
   "consequence|action:unpaid|seize_goods": {
    "freq": 15.61,
    "level": null,
-   "measure": "1989 chosen, 1989 changed something (rel.rivalry, rel.affection, t.stress, t.memory)",
+   "measure": "1989 chosen, 1989 changed something (rel.affection, rel.rivalry, t.stress, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -748,7 +1245,7 @@
   "consequence|action:widowed|remarry": {
    "freq": 3.95,
    "level": null,
-   "measure": "504 chosen, 504 changed something (people, a.spouse, a.memory)",
+   "measure": "504 chosen, 504 changed something (a.spouse, people, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -1683,6 +2180,125 @@
    "rate": 1.0,
    "status": "PASS"
   },
+  "scenario|scenario:independent_woman": {
+   "freq": null,
+   "level": 5,
+   "measure": "5 of 7 capabilities it needs have consequences: missing marry (happens), reputation (missing)",
+   "rate": null,
+   "status": "WARN"
+  },
+  "scenario|scenario:injured_farmer": {
+   "freq": null,
+   "level": 7,
+   "measure": "7 of 7 capabilities it needs have consequences",
+   "rate": null,
+   "status": "PASS"
+  },
+  "scenario|scenario:ruined_merchant": {
+   "freq": null,
+   "level": 5,
+   "measure": "5 of 7 capabilities it needs have consequences: missing merchant (missing), market (happens)",
+   "rate": null,
+   "status": "WARN"
+  },
+  "scenario|scenario:runaway_apprentice": {
+   "freq": null,
+   "level": 4,
+   "measure": "4 of 7 capabilities it needs have consequences: missing apprentice (missing), learn_trade (missing), craft (missing)",
+   "rate": null,
+   "status": "WARN"
+  },
+  "scenario|scenario:second_son": {
+   "freq": null,
+   "level": 4,
+   "measure": "4 of 10 capabilities it needs have consequences: missing inheritance_dispute (offered, never happens), assault_murder (missing), forage (missing), rob_travellers (missing), bereavement (happens), reputation (missing)",
+   "rate": null,
+   "status": "WARN"
+  },
+  "society|society:changed_occupation": {
+   "freq": null,
+   "level": null,
+   "measure": "244 of 1200 (20%) residents who lived 20+ years in the run: held two or more occupations",
+   "rate": 0.203,
+   "status": "INFO"
+  },
+  "society|society:committed_crime": {
+   "freq": null,
+   "level": null,
+   "measure": "258 of 1200 (22%) residents who lived 20+ years in the run: committed a crime (theft, damage, slander, dodging debt or dues, affair, flight)",
+   "rate": 0.215,
+   "status": "INFO"
+  },
+  "society|society:enemy": {
+   "freq": null,
+   "level": null,
+   "measure": "55 of 1200 (5%) residents who lived 20+ years in the run: made an enemy (rivalry 0.4+)",
+   "rate": 0.046,
+   "status": "INFO"
+  },
+  "society|society:indebted": {
+   "freq": null,
+   "level": null,
+   "measure": "251 of 1200 (21%) residents who lived 20+ years in the run: borrowed or worked off a debt",
+   "rate": 0.209,
+   "status": "INFO"
+  },
+  "society|society:lasting_relationship": {
+   "freq": null,
+   "level": null,
+   "measure": "1106 of 1200 (92%) residents who lived 20+ years in the run: married or kept a close bond (affection 0.5+)",
+   "rate": 0.922,
+   "status": "INFO"
+  },
+  "society|society:left_household": {
+   "freq": null,
+   "level": null,
+   "measure": "381 of 1200 (32%) residents who lived 20+ years in the run: left their household or the village",
+   "rate": 0.318,
+   "status": "INFO"
+  },
+  "society|society:multi_year_story": {
+   "freq": null,
+   "level": null,
+   "measure": "186 of 1200 (16%) residents who lived 20+ years in the run: hold one causal chain of 3+ years through 3+ kinds of record",
+   "rate": 0.155,
+   "status": "INFO"
+  },
+  "society|society:personality_change": {
+   "freq": null,
+   "level": null,
+   "measure": "6 of 1200 (0%) residents who lived 20+ years in the run: changed in personality (summed drift 0.3+)",
+   "rate": 0.005,
+   "status": "INFO"
+  },
+  "society|society:reconciled": {
+   "freq": null,
+   "level": null,
+   "measure": "342 of 1200 (28%) residents who lived 20+ years in the run: reconciled with someone",
+   "rate": 0.285,
+   "status": "INFO"
+  },
+  "society|society:skill_growth": {
+   "freq": null,
+   "level": null,
+   "measure": "0 of 1200 (0%) residents who lived 20+ years in the run: grew in skill through practice",
+   "rate": 0.0,
+   "status": "WARN"
+  },
+  "society|society:social_mobility": {
+   "freq": null,
+   "level": null,
+   "measure": "257 of 1200 (21%) residents who lived 20+ years in the run: rose or fell in standing by 0.15+",
+   "rate": 0.214,
+   "status": "INFO"
+  },
+  "society|society:victim_of_crime": {
+   "freq": null,
+   "level": null,
+   "measure": "232 of 1200 (19%) residents who lived 20+ years in the run: were the victim of one",
+   "rate": 0.193,
+   "status": "INFO"
+  },
   "trigger|path:month": {
    "freq": null,
    "level": null,
@@ -1915,9 +2531,11 @@
    "status": "PASS"
   }
  },
- "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 332 s, versions commit cde576b, uncommitted False, sim_sha 1ab4b4733da0, pack_sha b3bd121bf93b, check_sha bf4d21673d15",
+ "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 335 s, versions commit cdc93bc, uncommitted False, sim_sha 1ab4b4733da0, pack_sha b3bd121bf93b, check_sha 51d56a77eaf0",
  "pack_sha": "b3bd121bf93b",
  "thresholds": {
+  "cap_caused_min": 0.05,
+  "cap_reach_min": 0.02,
   "cf_every": 7,
   "cf_floor": 200,
   "cf_min_samples": 30,
@@ -1938,6 +2556,7 @@
   "single_incident_max": 0.2,
   "single_share_max": 0.6,
   "skipped_share": 0.6,
+  "society_sample": 100,
   "specificity_max": 0.5,
   "swings_max": 0.05,
   "tiers": {
@@ -1961,8 +2580,8 @@
   "uniform_max": 0.5
  },
  "versions": {
-  "check_sha": "bf4d21673d15",
-  "commit": "cde576b",
+  "check_sha": "51d56a77eaf0",
+  "commit": "cdc93bc",
   "pack_sha": "b3bd121bf93b",
   "sim_sha": "1ab4b4733da0",
   "uncommitted": false

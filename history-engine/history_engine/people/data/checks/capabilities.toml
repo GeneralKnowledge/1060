@@ -1,0 +1,490 @@
+# What a person can attempt in the village world: the capability catalogue (docs/people_capabilities.md).
+#
+# Not player mechanics: every capability is something anyone in the world can do on their own. A capability is
+# complete when, without a player:
+#   intention     someone can want it (a situation offers it as a choice, or a world process does it)
+#   opportunity   the world provides the chance (the situation arises / the process fires)
+#   resolution    the simulation decides what happens (the action is chosen / the record is written)
+#   consequences  it changes the world: something later is recorded BECAUSE of it (a cause link)
+#   continuation  other people react and it lasts: later records about OTHER people, and a year or more on
+#
+# `any` lists record matchers, as in chains.toml (kind, category, situation, action, text, cause; regex, searched).
+# A capability with no matcher that ever hits, and no pack action that could hit, is MISSING.
+# `via = "process"` marks capabilities the world does to people (illness, birth) rather than a choice.
+# `see` points to another test of the feature check that measures it better (personality, labour).
+
+# ---------------------------------------------------------------- 1. survival and everyday life
+[[capability]]
+id = "forage"
+area = "Survival and everyday life"
+name = "Forage, hunt, fish, gather wood"
+any = [{ action = "^(forage|hunt|fish|gather_wood|poach)" }, { text = "(forages|goes fishing|snares|gathers wood)" }]
+
+[[capability]]
+id = "go_hungry"
+area = "Survival and everyday life"
+name = "Go hungry when food runs out"
+via = "process"
+any = [{ text = "runs out of food" }, { situation = "^(hunger|hunger_alone|lean_times)$" }]
+
+[[capability]]
+id = "steal_food"
+area = "Survival and everyday life"
+name = "Steal food when desperate"
+any = [{ situation = "^hunger$", action = "^steal$" }]
+
+[[capability]]
+id = "beg_borrow_barter"
+area = "Survival and everyday life"
+name = "Beg, borrow or barter"
+any = [{ action = "^(borrow|ask_help|sell_animal|beg|barter)$" }]
+
+[[capability]]
+id = "shelter"
+area = "Survival and everyday life"
+name = "Sleep rough or seek hospitality"
+any = [{ action = "^(seek_hospitality|sleep_rough|take_in)" }, { text = "(sleeps rough|takes (him|her) in|shelter)" }]
+
+[[capability]]
+id = "sickness_injury"
+area = "Survival and everyday life"
+name = "Get sick, injured or exhausted"
+via = "process"
+any = [{ kind = "^life$", text = "(illness|wounded|injur|maimed)" }, { text = "fever runs" }]
+
+# ---------------------------------------------------------------- 2. work and making a living
+[[capability]]
+id = "work_land"
+area = "Work and making a living"
+name = "Work the fields, tend animals"
+via = "process"
+see = "wiring:labour"
+any = [{ category = "^work$", text = "(week-work|demesne|ox|barley|fields)" }, { text = "(harvest|ploughs|sows|reaps)" }]
+
+[[capability]]
+id = "craft"
+area = "Work and making a living"
+name = "Practise a craft (smith, miller)"
+any = [{ category = "^work$", text = "(mends|grinds|mill)" }, { situation = "^(mill_queue|smith_credit)$" }]
+
+[[capability]]
+id = "apprentice"
+area = "Work and making a living"
+name = "Become an apprentice"
+any = [{ action = "apprentic" }, { text = "apprentic" }]
+
+[[capability]]
+id = "hire_out"
+area = "Work and making a living"
+name = "Hire yourself out, work for others"
+any = [{ action = "^(work_off|take_in_spinning|mend_for_work|work_for|hire)" }]
+
+[[capability]]
+id = "make_sell"
+area = "Work and making a living"
+name = "Make and sell goods"
+any = [{ action = "^(brew_and_sell_ale|sell_|make_)" }]
+
+[[capability]]
+id = "change_occupation"
+area = "Work and making a living"
+name = "Change occupation"
+see = "society:changed_occupation"
+any = [{ text = "(takes up the work|becomes a (smith|miller|reeve|carter|servant)|turns to)" }]
+
+[[capability]]
+id = "fall_into_debt"
+area = "Work and making a living"
+name = "Fail, lose work or fall into debt"
+any = [{ situation = "^(debt_due|unpaid)$" }, { text = "(owes|cannot pay)" }]
+
+# ---------------------------------------------------------------- 3. crime
+[[capability]]
+id = "theft"
+area = "Crime"
+name = "Steal food, livestock or money"
+any = [{ action = "^(steal|steal_livestock|take_money)$" }]
+
+[[capability]]
+id = "rob_travellers"
+area = "Crime"
+name = "Rob travellers"
+any = [{ action = "^rob" }, { text = "(robs|waylays)" }]
+
+[[capability]]
+id = "trespass_poach"
+area = "Crime"
+name = "Trespass or poach"
+any = [{ action = "^(poach|trespass)" }, { text = "(poaches|trespass)" }]
+
+[[capability]]
+id = "cheat"
+area = "Crime"
+name = "Cheat someone (dodge a debt, withhold dues)"
+any = [{ action = "^(avoid_creditor|withhold_dues|cheat)" }]
+
+[[capability]]
+id = "damage_property"
+area = "Crime"
+name = "Damage property"
+any = [{ action = "^strike_at_property$" }]
+
+[[capability]]
+id = "assault_murder"
+area = "Crime"
+name = "Assault or murder"
+any = [{ action = "^(assault|murder|kill|beat)" }, { text = "(murders|kills|beats .* (badly|senseless))" }]
+
+[[capability]]
+id = "conceal"
+area = "Crime"
+name = "Conceal evidence or a crime"
+any = [{ action = "^(conceal|hide_body|deny|lie)" }, { text = "(hides the|denies it|conceal)" }]
+
+[[capability]]
+id = "investigate_punish"
+area = "Crime"
+name = "Be suspected, accused and punished"
+see = "chain:theft_punishment"
+any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court)$" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
+
+[[capability]]
+id = "help_escape"
+area = "Crime"
+name = "Help someone escape justice"
+any = [{ action = "^(hide_fugitive|shelter_outlaw|warn_)" }]
+
+# ---------------------------------------------------------------- 4. fight and defend
+[[capability]]
+id = "threaten"
+area = "Fight and defend yourself"
+name = "Threaten or intimidate"
+any = [{ action = "^(demand_payment|insult|threaten)$" }]
+
+[[capability]]
+id = "fight_insult"
+area = "Fight and defend yourself"
+name = "Fight over an insult"
+any = [{ action = "^(challenge|settle_score)$" }]
+
+[[capability]]
+id = "defend"
+area = "Fight and defend yourself"
+name = "Defend family or property"
+any = [{ action = "^(fight_soldiers|drive_it_back|hide_family|demand_compensation)$" }]
+
+[[capability]]
+id = "feud_revenge"
+area = "Fight and defend yourself"
+name = "Feud and take revenge"
+any = [{ action = "^(plot_revenge|strike_at_property|slander|settle_score)$" }]
+
+[[capability]]
+id = "gang"
+area = "Fight and defend yourself"
+name = "Form a gang or band"
+any = [{ action = "^(form_band|join_band|gang)" }, { text = "(band of|outlaws together)" }]
+
+[[capability]]
+id = "military"
+area = "Fight and defend yourself"
+name = "Join a military force, fight in battle"
+any = [{ action = "^(answer_summons|join_retinue)$" }, { kind = "^life$", category = "^military$" }]
+
+[[capability]]
+id = "desert"
+area = "Fight and defend yourself"
+name = "Desert, dodge service or surrender"
+any = [{ action = "^(hide_from_summons|pay_substitute|desert|surrender)" }, { text = "ran when the line broke" }]
+
+# ---------------------------------------------------------------- 5. relationships
+[[capability]]
+id = "friends_enemies"
+area = "Build or destroy relationships"
+name = "Make friends and enemies"
+any = [{ action = "^(confide|help_neighbour|insult|compete|share_ale)$" }]
+
+[[capability]]
+id = "court"
+area = "Build or destroy relationships"
+name = "Court someone"
+any = [{ action = "^court$" }]
+
+[[capability]]
+id = "marry"
+area = "Build or destroy relationships"
+name = "Marry or refuse marriage"
+any = [{ action = "^(marry_from_outside|stay_single|remarry|stay_widowed)$" }, { text = "(marries|weds|moves into)" }]
+
+[[capability]]
+id = "children"
+area = "Build or destroy relationships"
+name = "Have children"
+via = "process"
+any = [{ kind = "^life$", category = "^family$", text = "have a (son|daughter)" }]
+
+[[capability]]
+id = "abandon_spouse"
+area = "Build or destroy relationships"
+name = "Abandon a spouse"
+any = [{ action = "^(abandon|leave_spouse|desert_family)" }, { text = "leaves (his wife|her husband)" }]
+
+[[capability]]
+id = "foster"
+area = "Build or destroy relationships"
+name = "Adopt or foster children"
+any = [{ action = "^(foster|adopt|take_in_orphan)" }, { text = "(fosters|takes in the orphan|adopts)" }]
+
+[[capability]]
+id = "reconcile"
+area = "Build or destroy relationships"
+name = "Reconcile"
+any = [{ action = "^(reconcile|make_peace|forgive|seek_mediation)$" }]
+
+[[capability]]
+id = "betray"
+area = "Build or destroy relationships"
+name = "Betray someone"
+any = [{ action = "^(begin_affair|inform_against|spread_gossip)$" }]
+
+[[capability]]
+id = "care_elderly"
+area = "Build or destroy relationships"
+name = "Care for a sick child or an old relative"
+any = [{ action = "^(nurse_day_and_night|fetch_wise_woman|care_for)" }]
+
+# ---------------------------------------------------------------- 6. community life
+[[capability]]
+id = "market"
+area = "Community life"
+name = "Visit markets and fairs"
+any = [{ action = "^(go_to_market|sell_at_market|buy)" }, { text = "(at the market|at the fair)" }]
+
+[[capability]]
+id = "church_festival"
+area = "Community life"
+name = "Attend church and festivals"
+any = [{ action = "^(turn_to_church|share_ale|boast|pray)" }, { situation = "^feast$" }]
+
+[[capability]]
+id = "gossip"
+area = "Community life"
+name = "Gossip and spread rumours"
+any = [{ action = "^(spread_gossip|slander)$" }]
+
+[[capability]]
+id = "witness"
+area = "Community life"
+name = "Witness disputes and events"
+any = [{ text = "(witness|in front of|before the village)" }]
+
+[[capability]]
+id = "ask_help"
+area = "Community life"
+name = "Ask for help, offer hospitality"
+any = [{ action = "^(ask_help|lean_on_others|help_neighbour)$" }]
+
+[[capability]]
+id = "guild"
+area = "Community life"
+name = "Join a guild or association"
+any = [{ action = "guild" }, { text = "(guild|fraternity)" }]
+
+[[capability]]
+id = "reputation"
+area = "Community life"
+name = "Become respected or disliked"
+any = [{ text = "(respected|disliked|known as|reputation)" }]
+
+# ---------------------------------------------------------------- 7. travel and migration
+[[capability]]
+id = "visit"
+area = "Travel and migrate"
+name = "Visit another settlement"
+any = [{ action = "^(visit|go_to)" }, { text = "(goes to|visits) [A-Z]" }]
+
+[[capability]]
+id = "run_away"
+area = "Travel and migrate"
+name = "Run away from home or a master"
+any = [{ action = "^(run_away|take_to_woods)$" }]
+
+[[capability]]
+id = "seek_work_away"
+area = "Travel and migrate"
+name = "Seek work elsewhere"
+any = [{ action = "^(leave_for_town|migrate)$" }]
+
+[[capability]]
+id = "merchant"
+area = "Travel and migrate"
+name = "Become a travelling merchant or carter"
+any = [{ action = "^(trade|carry_goods|peddle)" }, { text = "(merchant|pedlar|carter)" }]
+
+[[capability]]
+id = "flee"
+area = "Travel and migrate"
+name = "Flee a feud, an accusation or an army"
+any = [{ action = "^(flee_to_woods|take_to_woods|flee)" }]
+
+[[capability]]
+id = "return_home"
+area = "Travel and migrate"
+name = "Come home again"
+any = [{ text = "comes home after" }]
+
+# ---------------------------------------------------------------- 8. status and power
+[[capability]]
+id = "patron"
+area = "Pursue status and power"
+name = "Seek a patron, enter a lord's service"
+any = [{ action = "^join_retinue$" }, { text = "as his own man" }]
+
+[[capability]]
+id = "petition"
+area = "Pursue status and power"
+name = "Petition a lord"
+any = [{ action = "^(petition|ask_lord_for_land|ask_lord_to_judge|complain_to_lord|ask_freedom)$" }]
+
+[[capability]]
+id = "acquire_land"
+area = "Pursue status and power"
+name = "Acquire land or property"
+any = [{ action = "^(clear_waste|ask_lord_for_land|take_it_all|reclaim|buy_land)$" }, { text = "inherits .*holding" }]
+
+[[capability]]
+id = "inheritance_dispute"
+area = "Pursue status and power"
+name = "Challenge an inheritance"
+see = "chain:marriage_inheritance_dispute"
+any = [{ situation = "^inheritance$" }]
+
+[[capability]]
+id = "office"
+area = "Pursue status and power"
+name = "Become a local official (reeve, juror)"
+any = [{ action = "(reeve|office)" }, { text = "(made reeve|becomes reeve|chosen as)" }]
+
+[[capability]]
+id = "rebel"
+area = "Pursue status and power"
+name = "Resist or rebel against a lord"
+any = [{ action = "^(withhold_dues|take_to_woods|rebel)" }]
+
+[[capability]]
+id = "change_allegiance"
+area = "Pursue status and power"
+name = "Change allegiance"
+any = [{ action = "^(inform_against|change_lord)$" }]
+
+# ---------------------------------------------------------------- 9. learn and change
+[[capability]]
+id = "learn_trade"
+area = "Learn and change"
+name = "Learn a trade"
+any = [{ action = "(apprentic|learn)" }, { text = "(learns the|apprentic)" }]
+
+[[capability]]
+id = "practise_skill"
+area = "Learn and change"
+name = "Develop a skill through practice"
+see = "society:skill_growth"
+any = [{ text = "(grows skilled|gets better at|practice)" }]
+
+[[capability]]
+id = "teach"
+area = "Learn and change"
+name = "Teach someone"
+any = [{ action = "teach" }, { text = "teaches" }]
+
+[[capability]]
+id = "faith"
+area = "Learn and change"
+name = "Turn to or away from religion"
+any = [{ action = "^(turn_to_church|pray|pray_for_child|abandon_faith)$" }]
+
+[[capability]]
+id = "personality_change"
+area = "Learn and change"
+name = "Become bitter, bold, forgiving (personality change)"
+via = "process"
+see = "personality:coherence"
+any = []
+
+[[capability]]
+id = "habits_after_trauma"
+area = "Learn and change"
+name = "Change habits after a loss or trauma"
+any = [{ situation = "^grief$", action = "^(drink|withdraw|turn_to_church|lean_on_others)$" }]
+
+# ---------------------------------------------------------------- 10. the unexpected
+[[capability]]
+id = "famine_epidemic"
+area = "Experience the unexpected"
+name = "Survive a famine or epidemic"
+via = "process"
+any = [{ text = "^The harvest of \\d+ is (poor|a failure)" }, { text = "fever runs" }]
+
+[[capability]]
+id = "bereavement"
+area = "Experience the unexpected"
+name = "Lose a parent, spouse or child"
+any = [{ situation = "^(grief|widowed)$" }]
+
+[[capability]]
+id = "false_accusation"
+area = "Experience the unexpected"
+name = "Be falsely accused"
+any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|confront)$", outcome = "(innocent|wrong)" }]
+
+[[capability]]
+id = "discover_secret"
+area = "Experience the unexpected"
+name = "Discover a secret"
+any = [{ situation = "^(gossip|suspicion)$" }, { text = "(finds out|discovers)" }]
+
+[[capability]]
+id = "war"
+area = "Experience the unexpected"
+name = "Be caught in a war"
+any = [{ situation = "^(soldiers_near|war_rumour|summoned)$" }, { text = "army marches" }]
+
+[[capability]]
+id = "historic_event"
+area = "Experience the unexpected"
+name = "Witness a major historical event"
+any = [{ kind = "^life$", text = "comes home from Battle of" }, { kind = "^world$" }]
+
+[[capability]]
+id = "opportunity"
+area = "Experience the unexpected"
+name = "Have a chance change your life"
+any = [{ text = "comes home .* with \\d+ pounds" }, { action = "^(take_it_all|ask_lord_for_land)$" }, { text = "as his own man" }]
+
+# ---------------------------------------------------------------- acceptance scenarios
+# A scenario can happen to an NPC with no player only if every capability it needs reaches "has consequences".
+# These are not scripted stories: the check asks only whether the world could produce them, and names the gaps.
+[[scenario]]
+id = "second_son"
+name = "The second son who kills his brother over the inheritance, flees to the forest and robs to eat"
+needs = ["inheritance_dispute", "assault_murder", "conceal", "investigate_punish", "flee", "forage", "rob_travellers", "steal_food", "bereavement", "reputation"]
+
+[[scenario]]
+id = "independent_woman"
+name = "A young woman who refuses a match and makes her own living"
+needs = ["marry", "run_away", "seek_work_away", "hire_out", "make_sell", "acquire_land", "reputation"]
+
+[[scenario]]
+id = "ruined_merchant"
+name = "A merchant ruined by theft"
+needs = ["merchant", "make_sell", "market", "theft", "investigate_punish", "fall_into_debt", "beg_borrow_barter"]
+
+[[scenario]]
+id = "injured_farmer"
+name = "An injured farmer keeping his household alive"
+needs = ["sickness_injury", "work_land", "ask_help", "hire_out", "beg_borrow_barter", "fall_into_debt", "care_elderly"]
+
+[[scenario]]
+id = "runaway_apprentice"
+name = "An apprentice escaping an abusive master"
+needs = ["apprentice", "learn_trade", "craft", "run_away", "flee", "seek_work_away", "investigate_punish"]

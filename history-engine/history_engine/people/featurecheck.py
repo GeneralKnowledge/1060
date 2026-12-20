@@ -62,7 +62,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
-from . import activity, generator, mind, resolver
+from . import generator, mind, resolver
 from . import village as V
 from .personality import stable_rng
 
@@ -76,6 +76,9 @@ T = {
     "no_effect_share": 0.9,        # an action whose resolutions change nothing beyond bookkeeping this often -> WARN
     "drift_visible": 0.05,         # the story shows a trait change from this size up
     "cf_every": 7,                 # counterfactuals on every n-th decision (cost)
+    "society_sample": 100,
+    "cap_caused_min": 0.05,        # a capability "has consequences" when 5%+ of its records cause a later record
+    "cap_reach_min": 0.02,         # and "propagates" when 2%+ reach other people and 2%+ last a year or more         # the 100-person experiment: residents followed per run (20+ years each)
     "lives_sample": 20,            # random residents followed per run
     "lives_min_years": 30,         # ... who live at least this long inside the run
     "lives_hops": 6,
@@ -358,6 +361,7 @@ class Probe:
         self.incidents = defaultdict(list)                        # source|trait -> [delta]
         self.traj = defaultdict(list)                             # person|trait -> [(source, delta)]
         self.interactions = [(x["a"], x["b"]) for x in load_expectations()[1]]
+        self.origin, self.jobs = {}, defaultdict(set)
         self.cf_examples: dict = {}
         self.decisions = 0
         self._quiet = 0
@@ -382,8 +386,14 @@ class Probe:
 
     @contextlib.contextmanager
     def attached(self):
+        # where experience moves personality: Village.drift (PR 67 to 0e46e20) or activity.Consequences.drift (later)
+        if hasattr(V.Village, "drift"):
+            dhost = V.Village
+        else:
+            from . import activity
+            dhost = activity.Consequences
         saved = (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-                 generator.detect, V.Village.add, V.Village.belief, activity.Consequences.drift)
+                 generator.detect, V.Village.add, V.Village.belief, dhost.drift)
         probe = self
         rem, rec, strg, dec, get, resolve, detect, add, belief, drift = saved
 
@@ -414,8 +424,8 @@ class Probe:
                         probe.read(f"trait:{d}", True)
                     if actor.persona0 and actor.persona != actor.persona0:
                         probe.read("experience:personality", True)
-                    return dec(v, actor, options, ctx, key, detail)
-            return dec(v, actor, options, ctx, key, detail)
+                    return dec(v, actor, options, ctx, key, *([detail] if detail is not None else []))
+            return dec(v, actor, options, ctx, key, *([detail] if detail is not None else []))
 
         def ctx_get(self, path):
             x = get(self, path)
@@ -436,9 +446,9 @@ class Probe:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
 
-        def drift_(self, p, table, key, *a, **k):          # the activity contract's drift (Village.drift is gone)
+        def drift_(self, p, table, key, *rest, **kw):
             before = dict(p.persona)
-            out = drift(self, p, table, key, *a, **k)
+            out = drift(self, p, table, key, *rest, **kw)
             if not probe._quiet:
                 for k in p.persona:
                     if p.persona[k] != before[k]:
@@ -446,11 +456,16 @@ class Probe:
             return out
 
         def detect_(v, u):
+            if V.ym(u)[1] == 1:                   # once a year: what everyone works at
+                for p in v.living(u):
+                    if p.age(u) >= 16:
+                        probe.jobs[p.id].add(p.occupation)
             with probe.phased("detect"):
                 return detect(v, u)
 
         def add_(self, *a, **k):
             p = add(self, *a, **k)
+            probe.origin[p.id] = {"household": p.household, "standing": p.standing, "land": None}
             p.flags = Watched(probe, "flag", p.flags)
             p.secrets = Watched(probe, "secret", p.secrets)
             return p
@@ -488,14 +503,14 @@ class Probe:
         V.Ctx.get = ctx_get
         V.Village.belief = belief_
         V.Village.add = add_
-        activity.Consequences.drift = drift_
+        dhost.drift = drift_
         generator.detect = detect_
         resolver.resolve = resolve_
         try:
             yield self
         finally:
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-             generator.detect, V.Village.add, V.Village.belief, activity.Consequences.drift) = saved
+             generator.detect, V.Village.add, V.Village.belief, dhost.drift) = saved
 
     def incident(self, source, p, trait, delta):
         if abs(delta) < 1e-9:
@@ -836,6 +851,160 @@ def debt_causes(v):
     return {"n": n, "only_chance": only_chance, "via_death": via_death, "kinds": dict(kinds)}
 
 
+# ---------------------------------------------------------------- capabilities (docs/people_capabilities.md)
+
+CAPS = os.path.join(os.path.dirname(__file__), "data", "checks", "capabilities.toml")
+
+
+def load_capabilities(path=CAPS, part="capability"):
+    import tomllib
+    return tomllib.loads(open(path).read())[part]
+
+
+def capabilities(v, defs, hops=6):
+    """Per capability: how often it happens, and whether it leads anywhere: a later record caused by it, one about
+    other people, one a year or more later."""
+    kids = defaultdict(list)
+    by = {r.id: r for r in v.records}
+    for r in v.records:
+        for c in r.cause:
+            kids[c].append(r.id)
+    out = {}
+    for cap in defs:
+        hits = [r for r in v.records if any(_matches(r, alt) for alt in cap.get("any", []))]
+        caused = others = later = 0
+        for r in hits:
+            mine = _involves(r)
+            frontier, seen = [r.id], set()
+            for _ in range(hops):
+                frontier = [k for x in frontier for k in kids.get(x, ()) if k not in seen]
+                seen.update(frontier)
+                if not frontier:
+                    break
+            if seen:
+                caused += 1
+                others += any(_involves(by[k]) - mine for k in seen)
+                later += any(by[k].unit - r.unit >= 12 for k in seen)
+        out[cap["id"]] = [len(hits), caused, others, later,
+                          len({x for r in hits for x in ([r.actor] if r.actor else list(_involves(r)))})]
+    return out
+
+
+CRIME = re.compile(r"^(steal|strike_at_property|slander|avoid_creditor|withhold_dues|begin_affair|run_away|hide_from_summons)$")
+
+
+def society(v, probe, n=T["society_sample"], years=20):
+    """The 100-person experiment: 100 random residents who live 20+ years in the run; what happened to them."""
+    span = lambda p: (min(p.died if p.died is not None else v.end, v.end) - max(p.born, v.start)) / 12
+    elig = sorted(p.id for p in v.people.values() if span(p) >= years and p.age(min(v.end, p.died or v.end)) >= 16)
+    pick = stable_rng(v.seed, "society").sample(elig, min(n, len(elig)))
+    acts = defaultdict(list)
+    targ = defaultdict(list)
+    for r in v.records:
+        if r.actor:
+            acts[r.actor].append(r)
+        if r.target:
+            targ[r.target].append(r)
+    v._by = {r.id: r for r in v.records}
+    order = [r.id for r in v.records]
+    causes = {r.id: [c for c in r.cause if c in v._by] for r in v.records}
+    m = Counter()
+    for pid in pick:
+        p = v.people[pid]
+        o = probe.origin.get(pid, {})
+        mine = acts[pid]
+        m["left_household"] += p.household != o.get("household", p.household) or p.away not in (None, "retinue")
+        m["changed_occupation"] += len(probe.jobs.get(pid, set()) - {"child"}) >= 2
+        m["lasting_relationship"] += bool(p.spouse) or any(
+            r["affection"] >= 0.5 for k, r in v.rels.items() if pid in k)
+        m["committed_crime"] += any(CRIME.match(r.action or "") for r in mine)
+        m["victim_of_crime"] += any(CRIME.match(r.action or "") for r in targ[pid])
+        m["indebted"] += any((r.action or "") in ("borrow", "work_off", "ask_delay") for r in mine)
+        m["social_mobility"] += abs(p.standing - o.get("standing", p.standing)) >= 0.15
+        m["enemy"] += any(r["rivalry"] >= 0.4 for k, r in v.rels.items() if pid in k)
+        m["reconciled"] += any((r.action or "") in ("reconcile", "make_peace", "forgive", "seek_mediation") for r in mine)
+        m["personality_change"] += bool(p.persona0) and sum(abs(p.persona[k] - p.persona0[k]) for k in p.persona) >= 0.3
+        m["skill_growth"] += False
+        cnt, path = _best_path(v, order, causes, {pid})
+        kinds = {v._by[x].category for x in path}
+        m["multi_year_story"] += bool(path) and (v._by[path[-1]].unit - v._by[path[0]].unit) >= 36 and len(kinds) >= 3
+    del v._by
+    m["people"] = len(pick)
+    return dict(m)
+
+
+CAP_LEVELS = ["missing", "offered, never happens", "happens", "has consequences", "propagates"]
+SOCIETY = [("left_household", "left their household or the village"),
+           ("changed_occupation", "held two or more occupations"),
+           ("lasting_relationship", "married or kept a close bond (affection 0.5+)"),
+           ("committed_crime", "committed a crime (theft, damage, slander, dodging debt or dues, affair, flight)"),
+           ("victim_of_crime", "were the victim of one"),
+           ("indebted", "borrowed or worked off a debt"),
+           ("social_mobility", "rose or fell in standing by 0.15+"),
+           ("enemy", "made an enemy (rivalry 0.4+)"),
+           ("reconciled", "reconciled with someone"),
+           ("personality_change", "changed in personality (summed drift 0.3+)"),
+           ("skill_growth", "grew in skill through practice"),
+           ("multi_year_story", "hold one causal chain of 3+ years through 3+ kinds of record")]
+SOCIETY_UNMEASURABLE = {"skill_growth": "the village has no skill state that practice raises; not measurable yet"}
+
+
+def _offered(cap, pack):
+    """Can the pack produce this capability at all? True / False, or None when only text matchers say."""
+    if cap.get("via") == "process":
+        return True
+    known = False
+    for alt in cap.get("any", []):
+        if "action" in alt:
+            known = True
+            for s in pack["situation"]:
+                if "situation" in alt and not re.search(alt["situation"], s["id"]):
+                    continue
+                if any(re.search(alt["action"], a if isinstance(a, str) else a["id"]) for a in s["actions"]):
+                    return True
+        elif "situation" in alt:
+            known = True
+            if any(re.search(alt["situation"], s["id"]) for s in pack["situation"]):
+                return True
+    return False if known else None
+
+
+def capability_levels(runs, pack):
+    """Level per capability, summed over runs: missing / offered but never happens / happens / has consequences
+    (a later record names it as a cause) / propagates (those consequences reach other people and last a year+)."""
+    defs = {c["id"]: c for c in load_capabilities()}
+    tot = defaultdict(lambda: [0, 0, 0, 0, 0])
+    for r in runs:
+        for k, xs in r["capabilities"].items():
+            for i, x in enumerate(xs):
+                tot[k][i] += x
+    out = {}
+    for k, cap in defs.items():
+        hits, caused, others, later, actors = tot[k]
+        if not cap.get("any"):
+            out[k] = (None, "INFO", f"no record of its own; measured by {cap.get('see', 'another test')}",
+                      cap["area"] + ": " + cap["name"])
+            continue
+        off = _offered(cap, pack)
+        sh = lambda x: x / hits if hits else 0
+        lvl = (4 if sh(caused) >= T["cap_caused_min"] and min(sh(others), sh(later)) >= T["cap_reach_min"]
+               else 3 if sh(caused) >= T["cap_caused_min"] else 2 if hits else 1 if off else 0)
+        st = "PASS" if lvl == 4 else "WARN"
+        pc = lambda x: f"{100 * sh(x):.1f}%"
+        meas = (f"{CAP_LEVELS[lvl]}: {hits} records, {actors} people; {caused} ({pc(caused)}) led to a later record, "
+                f"{others} ({pc(others)}) reached others, {later} ({pc(later)}) a year or more on")
+        note = [cap["area"] + ": " + cap["name"]]
+        if cap.get("via") == "process":
+            note.append("world process, not a choice")
+        if off is None and not hits:
+            note.append("matched on text only; nothing in the pack names it")
+        if cap.get("see"):
+            note.append(f"see {cap['see']}")
+        note.append("player test: not built (no takeover interface)")
+        out[k] = (lvl, st, meas, "; ".join(note))
+    return out
+
+
 # ---------------------------------------------------------------- one run
 
 def person_years(v):
@@ -908,6 +1077,8 @@ def run_one(args):
                               for k in probe.inter_n}},
         "personality": personality_summary(v, probe),
         "debts": debt_causes(v),
+        "capabilities": capabilities(v, load_capabilities()),
+        "society": society(v, probe),
         "cohorts": {k: {kk: c.get(kk) for kk in ("asked", "sent", "able")} | {"fate": c.get("fate")} for k, c in v.cohorts.items()},
     }
 
@@ -944,6 +1115,10 @@ def probe_labour(pick="typical"):
             if drop:
                 hh.people = hh.people[:-1]
                 hh.members = float(len(hh.people))
+            if getattr(e, "roster", None) is not None:    # the economy reads who works from the village roster
+                ros = e.roster
+                e.roster = (lambda hid, year, _r=ros, _d=drop:
+                            (lambda got: got[:-1] if _d and hid == h.id and got else got)(_r(hid, year)))
             hh.store_kg, hh.goods_kg = 0.0, 0.0
             e.keep_signals = False
             e.step_harvest(1060)
@@ -1476,6 +1651,27 @@ def judge(runs, pack, probes, static, code=None):
             f"the second in {len(two)}; median chain {statistics.median(f['chain'] for f in three)} records over "
             f"{statistics.median(f['chain_years'] for f in three)} years",
             "a chain that starts with a grandparent and still shapes the grandchildren", rate=round(len(bridged) / len(three), 3))
+    # capability catalogue (docs/people_capabilities.md)
+    if runs and "capabilities" in runs[0]:
+        levels = capability_levels(runs, pack)
+        for cap, (lvl, st, meas, note) in levels.items():
+            row(f"capability:{cap}", "capability", "capability", st, meas, note, level=lvl)
+        for sc in load_capabilities(part="scenario"):
+            gaps = [c for c in sc["needs"] if levels[c][0] is not None and levels[c][0] < 3]
+            row(f"scenario:{sc['id']}", "scenario", "scenario", "WARN" if gaps else "PASS",
+                f"{len(sc['needs']) - len(gaps)} of {len(sc['needs'])} capabilities it needs have consequences"
+                + (": missing " + ", ".join(f"{c} ({CAP_LEVELS[levels[c][0]]})" for c in gaps) if gaps else ""),
+                sc["name"], level=len(sc["needs"]) - len(gaps))
+    # the 100-person, 20-year experiment
+    soc = [r["society"] for r in runs if r.get("society")]
+    if soc:
+        n = sum(x.get("people", 0) for x in soc) or 1
+        for k, label in SOCIETY:
+            got = sum(x.get(k, 0) for x in soc)
+            st = "WARN" if k in SOCIETY_UNMEASURABLE else "INFO"
+            row(f"society:{k}", "society", "society", st,
+                f"{got} of {n} ({100 * got / n:.0f}%) residents who lived 20+ years in the run: {label}",
+                SOCIETY_UNMEASURABLE.get(k, ""), rate=round(got / n, 3))
     for name, pr in probes.items():
         row(f"wiring:{name}", "wiring", "consequence", pr["status"], json.dumps({k: x for k, x in pr.items() if k not in ("status", "why")}),
             pr.get("why", ""))
@@ -1539,7 +1735,12 @@ def compare(rows, base, config):
     for k in sorted(set(now) | set(old)):
         a, b = old.get(k), now.get(k)
         if a is None or b is None:
-            (better if b else worse).append((k, "new" if b else "gone", ""))
+            if b:
+                better.append((k, "new", ""))
+            elif a["status"] == "FAIL":          # a failing row that no longer exists (an unknown path now known)
+                better.append((k, "gone (was FAIL)", ""))
+            else:
+                worse.append((k, "gone", ""))
             continue
         la, lb = a.get("level"), b.get("level")
         if la is not None and lb is not None and la != lb:
@@ -1580,15 +1781,18 @@ def compare_markdown(c):
         out.append("**The configurations differ from the baseline's; numbers are not comparable.**")
     out.append("")
     out.append(f"{len(c['better'])} better, {len(c['worse'])} worse, {len(c['moved'])} moved by more than a quarter.\n")
-    for title, xs in (("Worse", c["worse"]), ("Better", c["better"]), ("Moved", c["moved"])):
+    if c["worse"]:
+        out += ["### Worse\n", "| Feature | Change | Now |", "| --- | --- | --- |"]
+        out += [f"| `{k}` | {what} | {m[:160]} |" for k, what, m in c["worse"]]
+        out.append("")
+    for title, xs in (("Better", c["better"]), ("Moved", c["moved"])):
         if xs:
-            out += [f"### {title}\n", "| Feature | Change | Now |", "| --- | --- | --- |"]
-            out += [f"| `{k}` | {what} | {m[:160]} |" for k, what, m in xs]
-            out.append("")
+            out.append(f"**{title} ({len(xs)}):** " + ", ".join(f"`{k}` ({what})" for k, what, _ in xs) + "\n")
     return "\n".join(out) + "\n"
 
 
-def markdown(rows, meta):
+def markdown(rows, meta, full=False):
+    """FAIL and WARN rows in full; PASS (and INFO) as a list of names per section, unless full."""
     order = {"FAIL": 0, "WARN": 1, "INFO": 2, "PASS": 3, "SKIP": 4}
     c = Counter(r["status"] for r in rows)
     lv = Counter(r["level"] for r in rows if r["test"] == "ladder" and r.get("level") is not None and r["kind"] != "tier")
@@ -1599,18 +1803,29 @@ def markdown(rows, meta):
                         ("quality", "Causal quality (direction, context, specificity, persistence, interaction)"),
                         ("personality", "Personality change"), ("trigger", "Triggers"),
                         ("consequence", "Consequences and wiring"), ("decision", "Never read or named"),
-                        ("persistence", "Personality change from experience")):
+                        ("persistence", "Personality change from experience"),
+                        ("capability", "Capability catalogue (docs/people_capabilities.md)"),
+                        ("scenario", "Acceptance scenarios (could an NPC live this story?)"),
+                        ("society", "The 100-person, 20-year experiment")):
         sel = [r for r in rows if r["test"] == test]
         if not sel:
             continue
-        out += [f"## {title}\n", "| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
-        for r in sorted(sel, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
-            out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
-        out.append("")
+        out.append(f"## {title}\n")
+        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test == "society"]
+        if long:
+            out += ["| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
+            for r in sorted(long, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
+                out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
+            out.append("")
+        if not full and test != "society":
+            for st in ("PASS", "INFO", "SKIP"):
+                names = sorted(r["feature"] for r in sel if r["status"] == st)
+                if names:
+                    out.append(f"**{st} ({len(names)}):** " + ", ".join(f"`{n}`" for n in names) + "\n")
     return "\n".join(out) + "\n"
 
 
-def lives_markdown(runs, k=3):
+def lives_markdown(runs, k=2):
     """The longest causal chains through followed lives and families, to read: no scripted sequence, only what the
     rules produced."""
     ppl = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["people"]),
@@ -1643,6 +1858,7 @@ def main(argv=None):
     ap.add_argument("--allow", default=None, help="file of feature ids whose FAIL is known and accepted")
     ap.add_argument("--freeze", default=None, help="write this run as a baseline file")
     ap.add_argument("--compare", default=None, help="compare against a baseline file written by --freeze")
+    ap.add_argument("--full", action="store_true", help="describe passing features too, not only FAIL and WARN")
     ap.add_argument("--fail-on-regression", action="store_true", help="exit 1 when anything is worse than the baseline")
     a = ap.parse_args(argv)
     if a.quick:
@@ -1669,7 +1885,7 @@ def main(argv=None):
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
             "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)
-    md = markdown(rows, meta) + lives_markdown(runs)
+    md = markdown(rows, meta, a.full) + lives_markdown(runs)
     cmp = None
     if a.compare:
         cmp = compare(rows, json.load(open(a.compare)), config)
@@ -1677,7 +1893,8 @@ def main(argv=None):
     json.dump({"meta": meta, "config": config, "thresholds": T, "static": static, "probes": probes, "rows": rows,
                "compare": cmp,
                "versions": versions(),
-               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives")}
+               "runs": [{k: r.get(k) for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives",
+                                         "capabilities", "society")}
                         for r in runs]}, open(os.path.join(a.out, "featurecheck.json"), "w"), indent=1, default=str)
     open(os.path.join(a.out, "featurecheck.md"), "w").write(md)
     if a.freeze:

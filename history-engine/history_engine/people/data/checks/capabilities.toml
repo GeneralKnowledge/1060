@@ -558,7 +558,7 @@ id = "false_accusation"
 area = "Experience the unexpected"
 name = "Be falsely accused"
 expect = "rare"
-any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|accuse_at_court|confront)$", outcome = "court: innocent" }]
+any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|accuse_at_court|confront)$", outcome = "court: innocent" }, { situation = "^suspicion$", action = "^confront$", text = "protest" }, { situation = "^suspicion$", action = "^confront$", outcome = "protest" }]
 
 [[capability]]
 id = "discover_secret"
@@ -646,6 +646,47 @@ name = "Act on news that was true once and is not now"
 see = "belief:persistence"
 any = []
 
+# ---------------------------------------------------------------- 12. carried know-how (cultural memory)
+# The world remembers only what its people, objects and institutions manage to preserve. A technique spreads only
+# through a person, instruction, observation, a written text or a working example, never because the simulation
+# knows another settlement has it. Knowledge (knows how it works), proficiency (can do it) and access (tools,
+# materials, a mill) are separate. The check's culture:* rows follow each technique year by year.
+[[capability]]
+id = "carry_technique"
+area = "Carried know-how"
+name = "Bring a technique to a place that lacked it (a skilled newcomer)"
+expect = "rare"
+any = [{ text = "(arrives|comes to the village|settles) .*(miller|smith|weaver|wright)" }, { action = "^(settle_as|offer_trade)" }]
+
+[[capability]]
+id = "learn_technique"
+area = "Carried know-how"
+name = "Learn a technique from a person, by watching, or from a text or example"
+any = [{ text = "learns .* from" }, { action = "^(learn_from|watch_and_learn)" }]
+
+[[capability]]
+id = "withhold_technique"
+area = "Carried know-how"
+name = "Refuse to teach (keep a trade's secrets)"
+expect = "rare"
+any = [{ action = "^(refuse_to_teach|keep_the_trade)" }, { text = "will not teach" }]
+
+[[capability]]
+id = "lose_technique"
+area = "Carried know-how"
+name = "A place loses a technique when its last holder dies or leaves"
+via = "process"
+see = "culture:*"
+any = []
+
+[[capability]]
+id = "preserve_technique"
+area = "Carried know-how"
+name = "Knowledge outlives its holder (an apprentice, written instructions, a working tool)"
+via = "process"
+see = "culture:*"
+any = []
+
 # ---------------------------------------------------------------- acceptance scenarios
 # A scenario can happen to an NPC with no player only if every capability it needs is at least "causal".
 # These are not scripted stories: the check asks only whether the world could produce them, and names the gaps.
@@ -678,6 +719,11 @@ needs = ["apprentice", "practise_skill", "independent_practice", "craft", "run_a
 id = "wrongly_accused"
 name = "Wrongly accused of theft, loses a livelihood, flees, builds a new life elsewhere, and years later meets someone who knows the old name"
 needs = ["false_accusation", "investigate_punish", "infamy", "fall_into_debt", "flee", "seek_work_away", "hire_out", "acquire_land", "trustworthiness", "renown", "recognised"]
+
+[[scenario]]
+id = "lost_miller"
+name = "The village loses its only miller; the mill stops; a newcomer who knows milling arrives, someone learns, the newcomer goes, and the village keeps the skill"
+needs = ["craft", "bereavement", "fall_into_debt", "carry_technique", "learn_technique", "apprentice", "teach", "seek_work_away"]
 
 # ---------------------------------------------------------------- conduct, not "crime"
 # What a person does, sorted the way the society of the time would, not one modern category. One act can fall in
@@ -820,3 +866,27 @@ capability = "festival"
 how = "block"
 situation = "^feast$"
 action = "^(share_ale|boast)$"
+
+[[counterfactual]]
+id = "lost_miller_no_newcomer"
+name = "Lost miller: the newcomer who knows milling never arrives"
+how = "spec"
+needs = "Person.techniques, a mill that needs a holder of milling, newcomers who carry techniques"
+
+[[counterfactual]]
+id = "lost_miller_nobody_learns"
+name = "Lost miller: the newcomer comes but nobody learns from them"
+how = "spec"
+needs = "learning a technique from a person as a choice that can be blocked"
+
+[[counterfactual]]
+id = "lost_miller_apprentice"
+name = "Lost miller: the original miller trained an apprentice before dying"
+how = "spec"
+needs = "apprenticeship that passes a technique"
+
+[[counterfactual]]
+id = "theft_needs_knowledge"
+name = "A person visits a household and learns where the stores are, versus the visit never happens"
+how = "spec"
+needs = "a visit or work record that gives knowledge of a store, which the theft then cites as its cause"

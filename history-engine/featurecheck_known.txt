@@ -44,3 +44,4 @@ wiring:labour
 wiring:news
 # 2026-12-20: situations find affairs by reading t.secret:affair (truth, not knowledge); a rule violation known on the baseline
 belief:truth_blind
+wiring:truth_blind

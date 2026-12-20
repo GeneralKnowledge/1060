@@ -231,5 +231,12 @@ action matching `--focus` (thefts, accusations), and reports which records citin
 background change of records with no link to it; untested records are shown as untested. Evidence is
 kept as separate markers (observed, reported, held by N people, cause links, counterfactual), never a score.
 
+`lineage` covers the whole run (the village is run to the pack's end; records past the window stop at the
+horizon): everyone's birth, death, parents, children, last spouse, leaving, arrival, households by year
+(`house_history`) and family records. The viewer's Family line view offers who could carry the story on
+when someone dies and marks where a line breaks (someone leaves: life away is not simulated). "Their world"
+darkens the map except the places the engine put the selected person in; what they heard of comes from their
+beliefs; the engine has no place knowledge, routes, directions or origins yet, and the page says so.
+
 The viewer decides only where a figure stands inside a place and how it walks between two places. River,
 woodland, roads and the neighbouring Domesday places (real bearing and distance) are labelled scenery.

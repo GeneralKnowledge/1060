@@ -85,7 +85,7 @@ dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
 .winpick{display:flex;flex-direction:column;font-size:13px;color:var(--dim)}
 .winpick select{background:#2b3329;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px;color:var(--ink);max-width:min(440px,90vw)}
 nav.views{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px 0}
-nav.views button{flex:1 1 auto}
+nav.views button{flex:1 1 auto;padding:4px 8px;font-size:15px}
 button#truth[aria-pressed=true]{background:#1f3347;color:#d6e8f8;border-color:var(--woad)}
 .truth{border-left:3px solid var(--woad);background:#1a2733;padding:6px 9px;border-radius:6px;margin:6px 0;font-size:14px}
 .truth b.t{display:block;font-size:12px;color:#9cc4ea;letter-spacing:.02em}
@@ -125,6 +125,7 @@ button#truth[aria-pressed=true]{background:#1f3347;color:#d6e8f8;border-color:va
       <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Week of the window">
       <select id="speed" aria-label="Speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2.5">Fast</option></select>
       <button id="follow" aria-pressed="false">Follow selected</button>
+      <button id="world" aria-pressed="false" title="Darkens every place the engine has no record of the selected person being">Their world</button>
       <button id="truth" aria-pressed="false" title="Shows what really happened, which the residents themselves do not know">Show the engine's truth</button>
     </div>
     <p class="note"><b>Time:</b> these controls replay a real run of the engine (the same seed gives the same history), month by month and week by week; nothing is simulated in the page. <b>Simulated</b>, drawn from the engine: residents, households and their crofts, land strips (width by acres), the demesne, common, smithy, church, mill, who is where each week (4 weeks of 6 working days a month), deaths, wounds, worn tools and food stores. Scenery, drawn but not simulated: the river, woodland and roads, the season's colours, and the neighbouring places (Domesday 1086 places at their real bearing and distance). Where a figure stands inside a place is laid out by the viewer.</p>
@@ -132,8 +133,9 @@ button#truth[aria-pressed=true]{background:#1f3347;color:#d6e8f8;border-color:va
   <aside>
     <nav class="views" aria-label="Views">
       <button data-view="person" aria-pressed="true">Individual</button>
-      <button data-view="social" aria-pressed="false">Social world</button>
-      <button data-view="case" aria-pressed="false">Reality and belief</button>
+      <button data-view="social" aria-pressed="false">Social</button>
+      <button data-view="case" aria-pressed="false">Reality &amp; belief</button>
+      <button data-view="line" aria-pressed="false">Family line</button>
     </nav>
     <div class="card" id="pcard"><p class="empty">Select a resident or a household on the map.</p></div>
     <div class="pane" id="pane"></div>

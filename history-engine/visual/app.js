@@ -24,7 +24,7 @@ const WIN = WINDOWS[new URLSearchParams(location.search).get("w")] ? new URLSear
 
 let D, T = 0, playing = false, speed = 1, lastMonth = -1, tab = "life", follow = false;
 let sel = null, view = "person", house = null, rumour = null, onlySel = false, everyday = false;
-let truth = false, about = null, caseId = null;   // truth: the reality layer (the engine's truth) is shown
+let truth = false, about = null, caseId = null, theirWorld = false, lineRoot = null;   // truth: the reality layer (the engine's truth) is shown
 const rec = {}, everyone = {}, monthOf = {}, hues = {}, kids = {};
 let stories = [];
 
@@ -96,8 +96,8 @@ function setT(t) {
   $("when").textContent = `${w.when} · week ${w.week} of 4`;
   if (w.unit !== lastMonth) { lastMonth = w.unit; monthChanged(); }
 }
-function monthChanged() { stats(); drawSeason(); drawCrofts(); drawGraves(); renderChron(); renderSide(); }
-function weekChanged() { if (view === "person") renderNow(); if (view === "house") renderSide(); }
+function monthChanged() { stats(); drawSeason(); drawCrofts(); drawGraves(); renderChron(); renderSide(); drawFog(); }
+function weekChanged() { if (view === "person") renderNow(); if (view === "house") renderSide(); drawFog(); }
 
 let prev = 0;
 function tick(now) {
@@ -122,11 +122,13 @@ $("follow").onclick = e => { follow = !follow; e.target.setAttribute("aria-press
 $("f-sel").onclick = e => { onlySel = !onlySel; e.target.setAttribute("aria-pressed", onlySel); renderChron(); };
 $("f-every").onclick = e => { everyday = !everyday; e.target.setAttribute("aria-pressed", everyday); renderChron(); };
 $("dlgx").onclick = () => $("dlg").close();
+$("world").onclick = e => { theirWorld = !theirWorld; e.target.setAttribute("aria-pressed", theirWorld); drawFog(); };
 $("truth").onclick = e => { truth = !truth; e.target.setAttribute("aria-pressed", truth); renderSide(); renderChron(); };
 document.querySelectorAll("nav.views [data-view]").forEach(b => b.onclick = () => {
   view = b.dataset.view;
   if (view === "case" && !caseId) caseId = (cases()[0] || {}).id || null;
-  renderSide();
+  if (view === "line") lineRoot = sel;
+  renderSide(); drawFog();
 });
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("dlg").open) return;
@@ -288,6 +290,7 @@ function drawStatic() {
   });
   if (near.length) plate(G.near, W / 2, H - 6, "edge labels: Domesday places at their real bearing and distance, not simulated", 11);
   plate(G.near, 150, 690, "Great Stour · scenery", 12);
+  G.fog = el("g", {}, C);
   G.graves = el("g", {}, C);
   G.links = el("g", {}, C);
   G.people = el("g", {}, C);
@@ -530,7 +533,7 @@ function rels(pid, m) {
 }
 function involves(r, pid) { return r.actor === pid || r.target === pid || (r.involved || []).includes(pid); }
 
-function select(pid) { sel = pid; view = "person"; renderSide(); renderChron(); }
+function select(pid) { sel = pid; if (view !== "line") view = "person"; else lineRoot = pid; renderSide(); renderChron(); drawFog(); }
 function openHouse(hid) { house = hid; view = "house"; renderSide(); }
 function openRumour(news) { rumour = news; view = "rumour"; renderSide(); }
 
@@ -540,7 +543,10 @@ const bar = (l, v, lo = 0, hi = 1, neg = false) => {
 };
 const who = id => id && everyone[id] ? `<button class="rec" data-who="${esc(id)}">${esc(everyone[id].name)}</button>`
   : id && D.names && D.names[id] ? `${esc(D.names[id])} <span class="src">(not in the village in this window)</span>` : esc(id || "");
-const hlink = hid => `<button class="rec" data-house="${esc(hid)}">${esc(hname(snap().houses[hid] || allHouses().find(h => h.id === hid)) || hid)}</button>`;
+const hlink = hid => {
+  const h = snap().houses[hid] || allHouses().find(x => x.id === hid);
+  return h ? `<button class="rec" data-house="${esc(hid)}">${esc(hname(h))}</button>` : `household ${esc(String(hid).split(":").pop())} <span class="src">(not in this window)</span>`;
+};
 const rlink = (id, text) => id && rec[id] ? `<button class="rec" data-rec="${esc(id)}">${esc(text || "record " + id)}</button>` : (id ? `<span class="src">${esc(rootText(id))}</span>` : "");
 function rootText(id) {
   if (id.startsWith("roll:")) return "chance (" + id.slice(5) + ")";
@@ -552,13 +558,14 @@ function rootText(id) {
 
 function renderSide() {
   if (!D) return;
-  $("legend").style.display = view === "rumour" ? "block" : "none";
+  $("legend").style.display = view === "rumour" || (theirWorld && sel) ? "block" : "none";
   const top = view === "house" ? "person" : view === "rumour" ? "social" : view;
   document.querySelectorAll("nav.views [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === top));
   if (view === "house") return renderHouse();
   if (view === "rumour") return renderRumour();
   if (view === "social") return renderSocial();
   if (view === "case") return renderCase();
+  if (view === "line") return renderLine();
   renderPerson();
 }
 
@@ -569,6 +576,7 @@ function wire(root) {
   root.querySelectorAll("[data-rumour]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); openRumour(b.dataset.rumour); });
   root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; renderPerson(); });
   root.querySelectorAll("[data-about]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); about = b.dataset.about; view = "social"; renderSide(); });
+  root.querySelectorAll("[data-line]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); lineRoot = b.dataset.line; if (everyone[lineRoot]) sel = lineRoot; view = "line"; renderSide(); drawFog(); });
   root.querySelectorAll("[data-case]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); caseId = b.dataset.case; view = "case"; renderSide(); });
 }
 
@@ -580,6 +588,7 @@ function renderPerson() {
     <div class="doing" id="doing"></div>
     <div class="tabs" role="tablist">${[["id", "Identity"], ["life", "Life"], ["mind", "Mind"], ["hist", "History"]]
       .map(([k, l]) => `<button role="tab" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
+  if (!p.alive) $("pcard").insertAdjacentHTML("beforeend", successorsHtml(p.id));
   renderNow();
   $("pane").innerHTML = ({id: paneId, life: paneLife, mind: paneMind, hist: paneHist})[tab](p, m);
   wire($("pcard")); wire($("pane"));
@@ -881,6 +890,118 @@ const LEDGER_TEXT = e => {
   const w = e.person ? who(e.person) : e.a ? `${who(e.a)} and ${who(e.b)}` : e.household ? hlink(e.household) : esc(e.subject || "");
   return `${w}: ${esc(human(e.what || e.kind))}${e.about ? " about " + who(e.about) : ""}${e.old !== undefined && e.new !== undefined ? ` ${esc(e.old)} → ${esc(e.new)}` : e.weight !== undefined ? ` (weight ${e.weight})` : ""}`;
 };
+
+// ---------------------------------------------------------------- family lines across the whole run (lineage table)
+
+const L = () => (D.lineage || {people: {}, records: {}});
+const yr = u => u === null || u === undefined ? "" : String(Math.floor(u / 12));
+const AWAYL = {town: "left for the towns", greenwood: "took to the greenwood", married_away: "married away", retinue: "went into the lord's retinue", levy: "with the fyrd"};
+function lp(id) { return L().people[id]; }
+function lifeSpan(q) { return `${yr(q.born)}–${q.died !== null && q.died !== undefined ? yr(q.died) : ""}`; }
+function lineLink(id) { const q = lp(id); return q ? `<button class="rec" data-line="${esc(id)}">${esc(q.name)}</button>` : esc(nameOf(id)); }
+function siblings(id) {
+  const q = lp(id); if (!q || !q.parents.length) return [];
+  return Object.entries(L().people).filter(([k, x]) => k !== id && x.parents.some(pp => q.parents.includes(pp))).map(([k]) => k);
+}
+function aliveAt(id, u) { const q = lp(id); return q && q.born <= u && (q.died === null || q.died === undefined || q.died > u); }
+function successors(id) {   // who could carry the story on when someone dies: the viewer offers, the user picks
+  const q = lp(id); if (!q || q.died === null || q.died === undefined) return [];
+  const u = q.died, out = [], seen = new Set([id]);
+  const add = (k, why) => { if (!seen.has(k) && aliveAt(k, u)) { seen.add(k); out.push([k, why]); } };
+  const kids = q.children.filter(k => lp(k)).sort((a, b) => lp(a).born - lp(b).born);
+  kids.forEach((k, i) => add(k, i === 0 || !out.some(o => /child/.test(o[1])) ? "eldest living child" : "child"));
+  if (q.spouse) add(q.spouse, "spouse");
+  siblings(id).sort((a, b) => lp(a).born - lp(b).born).forEach(k => add(k, "sibling"));
+  const last = q.households[q.households.length - 1];
+  if (last) Object.entries(L().people).filter(([k, x]) => x.households.some(h => h[0] === last[0] && h[2] > Math.floor(u / 12))).forEach(([k]) => add(k, "stayed on in their household"));
+  return out;
+}
+function successorsHtml(id) {
+  const q = lp(id), s = successors(id);
+  if (!q) return "";
+  return `<div class="doing"><b>${esc(q.name)} died in ${yr(q.died)}${q.cause ? " " + esc(q.cause) : ""}.</b> Carry the story on with:
+    ${s.length ? s.slice(0, 8).map(([k, why]) => `<button class="rec" data-line="${esc(k)}">${esc(lp(k).name)}</button> <span class="src">(${esc(why)})</span>`).join(" · ") : `<span class="src">nobody: no child, spouse, sibling or household member outlived them. The line ends here.</span>`}</div>`;
+}
+function breakOf(q) {          // where the engine stops being able to follow someone
+  if (q.away && q.away !== "retinue") return `${esc(AWAYL[q.away] || q.away)} in ${yr(q.away_since)}: the engine does not simulate life away from the village; it keeps only ${q.died !== null && q.died !== undefined ? "the date of their death" : "that they are still away"}, so the line cannot be traced further here`;
+  return "";
+}
+
+function renderLine() {
+  const root = lineRoot || sel, q = lp(root);
+  if (!q) { $("pcard").innerHTML = `<p class="pname">Family line</p><p class="empty">Select a resident.</p>`; $("pane").innerHTML = ""; return; }
+  const end = yr(L().end);
+  const par = q.parents.filter(lp), grand = par.flatMap(x => lp(x).parents.filter(lp));
+  const node = (id, d) => {
+    const x = lp(id); if (!x) return "";
+    const br = breakOf(x);
+    const alive = x.died === null || x.died === undefined;
+    return `<div class="chain" style="margin-left:${d * 14}px">${id === root ? `<b>${esc(x.name)}</b>` : lineLink(id)} <span class="src">${lifeSpan(x)}${alive ? (x.away ? "" : ` (alive in ${end})`) : ""}${x.cause && !alive ? ", " + esc(x.cause) : ""}</span>
+      ${br ? `<span class="tag bad">line breaks</span><span class="src">${br}</span>` : ""}${x.incomer ? `<span class="tag">came from outside${x.arrived ? " " + yr(x.arrived) : ""}</span>` : ""}</div>` +
+      (d < 4 ? x.children.map(k => node(k, d + 1)).join("") : x.children.length ? `<div class="chain src" style="margin-left:${(d + 1) * 14}px">…${x.children.length} more generation(s) below</div>` : "");
+  };
+  const recs = q.life.map(i => [i, L().records[i]]);
+  if (renderLine.last !== root) { renderLine.last = root; $("pane").scrollTop = 0; }
+  $("pcard").innerHTML = `<p class="pname">${esc(q.name)}'s family line</p>
+    <div class="psub">The whole run, 1060 to ${esc(end)} · ${q.sex === "f" ? "woman" : "man"}, ${lifeSpan(q)} · ${who(root)}</div>
+    ${q.died !== null && q.died !== undefined ? successorsHtml(root) : ""}`;
+  $("pane").innerHTML = `<h3>Where they come from</h3>
+    ${par.length ? par.map(x => `<div class="item"><span class="tag">parent</span>${lineLink(x)} <span class="src">${lifeSpan(lp(x))}</span></div>`).join("") + grand.map(x => `<div class="item"><span class="tag">grandparent</span>${lineLink(x)} <span class="src">${lifeSpan(lp(x))}</span></div>`).join("")
+      : `<p class="empty">${q.incomer ? `Came from outside${q.arrived ? " in " + yr(q.arrived) : ""}. The engine does not record where from, or their family there${/ from [A-Z]/.test(q.name) ? " (the “from …” in the name is a byname only)" : ""}.` : "Founding generation: the run starts in 1060 with no earlier family."}</p>`}
+    <h3>Households they lived in (the engine's yearly state after each harvest)</h3>
+    ${q.households.map(([h, a, b]) => `<div class="item">${hlink(h)} <span class="src">${a}${b !== a ? "–" + b : ""}</span></div>`).join("") || `<p class="empty">None recorded.</p>`}
+    ${breakOf(q) ? `<p><span class="tag bad">line breaks</span>${breakOf(q)}.</p>` : ""}
+    <h3>Their life in the records (${recs.length})</h3>
+    ${recs.map(([i, r]) => `<div class="item"><span class="src">${yr(r[0])}</span> ${esc(r[1])} ${rec[i] ? rlink(i, "trace") : ""}</div>`).join("") || `<p class="empty">No family records.</p>`}
+    <h3>Descendants</h3>${q.children.length ? q.children.map(k => node(k, 0)).join("") : `<p class="empty">No children.</p>`}
+    <p class="src">From the engine: births, deaths and causes, parents and children, the last spouse, leaving and arriving, households by year, and the records above (births, marriages, deaths, leaving, homecomings, inheritance, widowhood). Not in the engine yet: skills or know-how passed from parent to child (there is no teaching), debts inherited with a holding, captivity, and anyone's life after leaving the village.</p>`;
+  wire($("pane")); wire($("pcard"));
+}
+
+// ---------------------------------------------------------------- the selected person's world: the map from their own record
+
+const PLACEL = {demesne: "the lord's demesne", common: "the common", smithy: "the smithy", mill: "the mill", church: "the church", hall: "the hall", fields: "their fields"};
+function placeName(k) {
+  const [kind, ...rest] = k.split(":"), id = rest.join(":");
+  if (kind === "house") return "the croft of " + hname(snap().houses[id] || allHouses().find(h => h.id === id) || {name: id, id});
+  if (kind === "holding") return "the strips of " + hname(snap().houses[id] || allHouses().find(h => h.id === id) || {name: id, id});
+  return PLACEL[kind] || human(kind);
+}
+function visited(pid) {        // places the engine put them in, week by week, up to now
+  const out = {}, upto = Math.floor(T);
+  for (let i = 0; i <= upto; i++) (placesAt(i, pid) || []).forEach(k => { out[k] = (out[k] || 0) + 1; });
+  return out;
+}
+function areaOf(k) {
+  const kind = k.split(":")[0];
+  const a = kind === "house" || kind === "holding" ? A[k] : A[kind];
+  if (!a) return null;
+  return a.croft || a;
+}
+function drawFog() {
+  if (!G.fog) return;
+  G.fog.innerHTML = "";
+  const on = theirWorld && sel && view !== "rumour";
+  if (!on) { if (view !== "rumour") $("legend").style.display = "none"; return; }
+  const vs = visited(sel), m = snap(), p = m.people[sel] || everyone[sel];
+  const mask = el("mask", {id: "fogmask"}, G.fog);
+  el("rect", {x: -600, y: -400, width: W + 1200, height: H + 800, fill: "white"}, mask);
+  Object.keys(vs).forEach(k => { const a = areaOf(k); if (a) el("rect", {x: a.x - 6, y: a.y - 26, width: a.w + 12, height: a.h + 34, rx: 8, fill: "black"}, mask); });
+  el("rect", {x: -600, y: -400, width: W + 1200, height: H + 800, fill: "#0d100cd9", mask: "url(#fogmask)"}, G.fog);
+  Object.keys(vs).forEach(k => { const a = areaOf(k); if (a) el("rect", {x: a.x - 6, y: a.y - 26, width: a.w + 12, height: a.h + 34, rx: 8, fill: "none", stroke: "#e0a83e", "stroke-width": 2}, G.fog); });
+  const away = [];                     // months they were away, and where (unnamed: the engine has no town names)
+  D.months.filter(mm => mm.unit <= m.unit).forEach(mm => { const x = mm.people[sel]; if (x && x.away && !away.some(a => a[0] === x.away)) away.push([x.away, mm.when]); });
+  const heard = (p.beliefs || []).map(i => D.beliefs[i]).filter(b => !/^(the fyrd is summoned)/i.test(D.news[b.news]?.short || ""));
+  const fought = Object.entries(p.flags || {}).filter(([k, v]) => /^battle:|^fought/.test(k) || (typeof v === "string" && v.startsWith("battle:")));
+  const top = Object.entries(vs).filter(([k]) => !k.startsWith("away:")).sort((a, b) => b[1] - a[1]);
+  $("legend").style.display = "block";
+  $("legend").innerHTML = `<b>${esc(short(p.name))}'s world, to ${esc(week().when)}</b>
+    <div class="src">Lit: where the engine put them this window. Dark: no record of them there.</div>
+    <div><span class="tag good">been there</span>${top.slice(0, 6).map(([k, n]) => `${esc(placeName(k))} (${n} wk)`).join("; ") || "nowhere yet"}${top.length > 6 ? `; ${top.length - 6} more` : ""}</div>
+    ${away.length || fought.length ? `<div><span class="tag good">travelled</span>${away.map(([k, w]) => `${esc(AWAY[k] || human(k))} from ${esc(w)}`).join("; ")}${fought.length ? (away.length ? "; " : "") + fought.map(([k, v]) => esc(D.news[typeof v === "string" ? v : k]?.short || "a battle")).join("; ") : ""}${away.some(a => a[0] === "town") ? ' <span class="src">(the engine does not name the town)</span>' : ""}</div>` : ""}
+    ${heard.length ? `<div><span class="tag blue">heard of</span>${heard.slice(0, 3).map(b => `${esc(D.news[b.news]?.short || b.text)} <span class="src">(${b.accepted ? "believes" : "doubts"}, via ${esc(SRC[b.source] || b.source)})</span>`).join("; ")}${heard.length > 3 ? `; and ${heard.length - 3} more (Mind tab)` : ""}</div>` : ""}
+    <div class="src">Not in the engine yet: which places someone knows of, rough directions, routes, mistaken geography, where incomers came from. The edge place-names are the observer's map: nobody in the run is recorded as knowing them.</div>`;
+}
 
 // ---------------------------------------------------------------- evidence: kept as separate markers, never one score
 

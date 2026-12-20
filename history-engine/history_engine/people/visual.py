@@ -189,7 +189,8 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
     u1 = u0 + months - 1
     v = Village(pack, seed, 1066, [dict(x) for x in feed], end=None,
                 pick=pick, domesday=domesday)
-    v.end = u1 + horizon                             # run on past the window, to follow what came of it
+    # the run goes on to the pack's end: family lines (lineage()) need every generation; records past the window
+    # are kept only up to `horizon` months after it, and the counterfactual runs stop there too
     weeks: list = []
     met: dict = {}
     months_out: list = []
@@ -279,7 +280,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
     later, front = set(), [r.id for r in window]     # what came of the window's records afterwards (cause links)
     for _ in range(4):
         front = [k for x in front for k in kids.get(x, ()) if k not in keep and k not in later
-                 and by[k].unit > u1 and by[k].category != "everyday"]
+                 and u1 < by[k].unit <= u1 + horizon and by[k].category != "everyday"]
         later.update(front)
     keep |= later
     records = [_record(by[x]) for x in sorted((i for i in keep if i in by), key=lambda i: (by[i].unit, int(i.split(":")[1])))]
@@ -323,7 +324,67 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
         "news": news, "roots": roots, "neighbours": neighbours(v.domesday, s.id),
         "tellings": tellings, "tested": tested,
         "names": {p.id: p.name for p in v.people.values()},
+        "lineage": lineage(v),
     }
+
+
+LIFE_SITUATIONS = {"inheritance", "widowed"}
+
+
+def _leaving_actions(pack) -> set:
+    """The pack's actions whose effects take someone out of the village (a `leave` effect)."""
+    return {k for k, a in pack.get("action", {}).items()
+            if any(str(e).startswith("leave ") for e in a.get("effects", a.get("do", [])))}
+
+
+def lineage(v) -> dict:
+    """Every person of the whole run, for following a family line across generations: birth, death and its
+    cause, parents, children, last spouse, leaving (where and when, and the record), arrival from outside, the
+    households they lived in year by year (the engine's yearly household state after each harvest), and the
+    records of their life (births, marriages, deaths, leaving, coming home, inheritance, widowhood). The engine
+    follows no one beyond the village: someone who leaves has no later life here, and an incomer's earlier family
+    and home are not recorded (an incomer's "from <place>" byname is a name only)."""
+    spans: dict = defaultdict(list)                  # person -> [[household, first year, last year], ...]
+    for hid, hist in v.house_history.items():
+        for x in hist:
+            for pid in x["people"]:
+                spans[pid].append((x["year"], hid))
+    life: dict = defaultdict(list)
+    recs: dict = {}
+    leaving = _leaving_actions(v.pack)
+    for r in v.records:
+        if not ((r.kind == "life" and r.category not in ("relationships",)) or r.category == "family"
+                or r.situation in LIFE_SITUATIONS or r.action in leaving):
+            continue
+        if r.category == "everyday" and "dies" not in r.text:
+            continue
+        who = {x for x in [r.actor, r.target, *r.involved] if x}
+        for pid in who:
+            life[pid].append(r.id)
+        recs[r.id] = [r.unit, r.text]
+    for p in v.people.values():
+        for k in ("left_record", "married#rec"):
+            rid = p.flags.get(k)
+            if isinstance(rid, str) and rid not in recs:
+                r = next((x for x in v.records if x.id == rid), None)
+                if r:
+                    recs[rid] = [r.unit, r.text]
+                    life[p.id].append(rid)
+    out = {}
+    for p in v.people.values():
+        sp, cur = [], None
+        for y, hid in sorted(spans.get(p.id, [])):
+            if cur and cur[0] == hid and y <= cur[2] + 1:
+                cur[2] = y
+            else:
+                cur = [hid, y, y]
+                sp.append(cur)
+        out[p.id] = {"name": p.name, "sex": p.sex, "born": p.born, "died": p.died, "cause": p.death_cause,
+                     "parents": list(p.parents), "children": list(p.children), "spouse": p.spouse,
+                     "away": p.away, "away_since": p.away_since, "left": p.flags.get("left_record"),
+                     "incomer": p.incomer, "arrived": p.flags.get("arrived"), "occupation": p.occupation,
+                     "households": sp, "life": sorted(set(life.get(p.id, [])), key=lambda i: recs[i][0])}
+    return {"people": out, "records": recs, "end": v.end}
 
 
 def _key(r):
@@ -383,7 +444,7 @@ def counterfactuals(pack, feed, seed, v, window, end, n, pick, domesday, focus=N
     with ProcessPoolExecutor(max_workers=min(4, len(jobs) or 1)) as ex:
         res = list(ex.map(_cf_run, [(*j,) for j in [(jobs[0][0], feed, seed, fmt_end(end), pick, domesday, None)] + jobs]))
     base = set(k[:-1] for k in res[0][2])
-    fact = {r.id: _key(r) for r in v.records}
+    fact = {r.id: _key(r) for r in v.records if r.unit <= end}
     if set(fact.values()) - base:                    # the viewer's run and a plain run must agree
         drift = len(set(fact.values()) - base)
     else:
@@ -394,7 +455,7 @@ def counterfactuals(pack, feed, seed, v, window, end, n, pick, domesday, focus=N
         d = desc(r.id)
         touched = set().union(*(_involves(by[k]) for k in d), _involves(r)) if d else _involves(r)
         gone = sorted(k for k in d if fact[k] not in cf)
-        ctrl = [x for x in v.records if x.unit > r.unit and x.unit <= end and not (_involves(x) & touched)
+        ctrl = [x for x in v.records if r.unit < x.unit <= end and not (_involves(x) & touched)
                 and x.id not in d]
         ctrl_gone = sum(fact[x.id] not in cf for x in ctrl)
         bg = ctrl_gone / len(ctrl) if ctrl else 0.0

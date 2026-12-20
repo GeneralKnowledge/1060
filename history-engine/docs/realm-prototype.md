@@ -345,3 +345,148 @@ Seeds up/down are paired against the natural run:
    more valuable than it would be with an ox market.
 5. **Only heads decide** about household grain. Dependants can now join a watch, the first independent
    dependant decision, but nothing else.
+
+# Protector, tyrant and community (review of 2026-12-20, 20:04Z)
+
+The asset fix and the protector results above are **frozen baselines**: `tests/data/realm_baseline.json` holds the
+digests of the hundred runs and the regional runs (seeds 1-3) at 8b77e93, and `test_frozen_baselines_unchanged`
+fails if any later mechanism changes a single record. (One fix was needed to make them meaningful: the "why not"
+text in `people/mind.py` iterated a set, so the digests depended on `PYTHONHASHSEED`. Behaviour never did. The line
+is now sorted, the same one-line fix the village branch already has.)
+
+Everything new is in `region_resist.toml` (extends `region.toml`, same world id so the same seed gives the same
+people) and `realm/resistance.py`. With collective action switched off and no style set, that pack reproduces the
+frozen runs event for event (`test_resistance_off_reproduces_frozen_region_runs`).
+
+## Collective resistance, made hard on purpose
+
+A household joins collective action only through these steps, each a decision or a piece of knowledge it has:
+
+1. **Feels oppressed**: a fellowship demanded from it in the last year, weighted by how little it recognises the
+   due and whether grain was seized (`a.oppression`).
+2. **Learns others feel the same**: grievances pass only by gossip between people who talk and trust each
+   other (trust ≥ 0.35, same village) (`a.shared_grievance`).
+3. **Calls a meeting or joins one**: courage, sociability, grievance and fear of the captain decide; joining
+   needs trust in whoever called it.
+4. **The organiser decides what the league does** every quarter: hide grain together, take the demands to the
+   hundred court, petition the lord, back a rival protector (or raise one from the league), take up arms, leave
+   together, wait, or disband. Members who stand with a league are more willing to refuse or conceal a demand.
+5. **The captain may hear of it**: any member who still trusts the captain may let it slip. The captain then
+   decides to break the league (takes a share of the organiser's grain; members remember fear and grievance and
+   the less brave quit), concede (no demands for a year), or ignore it. An armed rising is a contest of
+   strength (members' martial skill vs the fellowship's power) with real losses on both sides.
+
+If the organiser dies or leaves, the boldest remaining member takes the league on, or it ends.
+
+## Conditions (10 seeds, paired, `tyrant_experiments`)
+
+Styles are experimental conditions on the protector's nature (whoever organises a watch gets it; a successor keeps
+their own nature): **voluntary** protects and asks nothing; **reciprocal** is ambitious but fair and asks a due sized
+by raids driven off since the last demand; **exploitative** claims early and squeezes. "Off" = households can only
+answer one by one.
+
+| condition | hunger deaths | left | raids repelled | households protected | given freely kg | paid under demand kg | taken to punish leagues kg | demands | not paid willingly | struck by court | leagues | wealth end/start |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| natural | 13.4 | 8.2 | 27.6 | 26.5 | 5186 | 13 | 6 | 0.9 | 0.4 | 0.1 | 0.1 | 1.50 |
+| voluntary | 13.8 | 7.1 | 27.0 | 26.5 | 4863 | 0 | 0 | 0 | 0 | 0 | 0 | 1.49 |
+| reciprocal | 12.9 | 8.3 | 28.3 | 26.6 | 5286 | 67 | 44 | 7.1 | 2.8 | 1.1 | 0.9 | 1.51 |
+| reciprocal, off | 12.9 | 7.9 | 28.3 | 26.6 | 5295 | 69 | 0 | 7.3 | 2.9 | 1.1 | 0 | 1.53 |
+| exploitative | 15.1 | 10.0 | 28.5 | 26.0 | 4512 | 2112 | 2123 | 56.7 | 21.9 | 7.5 | 13.7 | 1.36 |
+| exploitative, off | 14.2 | 8.0 | 28.2 | 25.9 | 4728 | 2186 | 0 | 55.3 | 20.3 | 7.4 | 0 | 1.51 |
+| one protector in the region | 25.5 | 6.8 | 10.7 | 8.1 | 1808 | 0 | 0 | 0 | 0 | 0 | 0 | 1.05 |
+| one per village | 13.8 | 8.0 | 27.4 | 26.5 | 5163 | 11 | 0 | 0.6 | 0.2 | 0.1 | 0 | 1.48 |
+| exploitative, one per village | 15.6 | 10.2 | 28.5 | 26.1 | 4542 | 1759 | 1810 | 50.1 | 18.6 | 6.7 | 13.1 | 1.36 |
+| ox market | 12.2 | 8.2 | 29.2 | 26.4 | 5373 | 3 | 6 | 0.6 | 0.4 | 0.1 | 0.1 | 1.80 |
+| wealth draws raiders | 14.1 | 7.0 | 34.9 | 26.7 | 5753 | 13 | 0 | 0.9 | 0.4 | 0.1 | 0.1 | 1.44 |
+
+Excluded households (near a protector for 6+ months, never covered) stay at about 1-1.6 per run in every condition:
+the landless.
+
+### Does collective resistance succeed, fail or make things worse?
+
+Mostly worse, as modelled. Against an exploitative protector, 137 leagues formed over 10 runs. Outcomes: 68 broken by
+the captain, 29 disbanded, 12 nobody joined, 9 left the hundred together, 4 captain conceded, 1 drove the captain
+out, 1 rising crushed, 9 still standing at the end. Leagues mostly hid grain together (72) or backed a rival (47);
+they went to court 19 times. Paired against resistance off: households lost **1,832 kg more** in 8 of 10 seeds,
+because breaking leagues cost them 2,123 kg while it saved only 75 kg of demanded grain. 2 more households left per
+run, and hunger deaths rose by 0.9 (5 seeds up, 3 down).
+
+Sensitivity to the one invented number in that cost (`break_take`, the share of the organiser's grain taken when a
+league is broken, 0.5): at 0.2 the loss is still +1,167 kg (8/10). At 0 (only fear and grievance) households still
+pay **more** under demand (+444 kg, 9/10), because league members refuse more and refusals get enforced, but hunger
+deaths fall by 1.0 (4 down, 1 up) and courts strike more demands (+1.4). So the direction (individual defiance
+backed by a league provokes enforcement) does not hang on that number; the size of the loss does.
+
+Collective action is clearly difficult: captains heard of 119 of 137 leagues, because members who still trust the
+captain talk. Whether it is *too* difficult is a calibration question, not a finding.
+
+### Coverage or competition?
+
+The two explanations separate cleanly. **One protector per village** (capacity kept, no rival inside a village) is the
+same as natural: +0.4 deaths, 2 seeds up and 0 down. **One protector in the whole region** is far worse: +11.7 deaths
+against one-per-village, 9 of 10 seeds. Rivals inside one village were rare in the natural runs anyway. So the earlier
+"several protectors beat one" result is **coverage and capacity, not competition**.
+
+Under exploitation, removing rivals did not make things worse here: exploitative with one per village took 636 kg
+less (0 seeds up, 7 down) and had slightly more deaths (+0.5). Competition as a check on exploitation is not shown.
+Rival protectors do get used as a way out (leagues backed a rival 47 times), but backing a rival did not cut what
+was paid.
+
+### Reciprocal vs voluntary
+
+Reciprocal protectors claimed a due in 7 of 10 seeds, made 7 demands per run and took 67 kg; 2.8 demands per run were
+not paid willingly and the court struck 1.1. Against voluntary: 534 kg more passed to protectors (10/10), and hunger
+deaths were 0.9 lower (3 up, 5 down). A due sized to service was mostly accepted, and leagues against it were rare
+(0.9 per run; 2 of 9 ended with the captain conceding).
+
+### Protection and dependency (wealth draws raiders)
+
+With raids drawn by a village's growth in wealth (`wealth_draws`, a model assumption): raids repelled rose in 10 of
+10 seeds (+7.3), oxen stolen in 8 of 10, and households gave 562 kg more to protectors (9/10). Wealth ended lower in
+8 of 10 seeds. That is the start of the loop the review described: prosperity draws raiders and households give more
+to protectors. It did **not** turn into accepted demands within 10 years. The share of demands paid did not rise from
+the first half of a run to the second: it rose in 4 of 10 exploitative runs and 1 of 5 reciprocal ones.
+
+### Ox recovery (separate switch)
+
+With an ox market (a household that lost oxen may buy one for 250 goods): wealth ended higher in 10 of 10 seeds
+(1.8 vs 1.5) and hunger deaths fell by 1.2 (5 down, 2 up). Protection results (raids repelled, households covered)
+barely moved. Permanent ox loss therefore overstated the value of protection somewhat, but not the ranking of
+conditions.
+
+### Succession: what does a successor inherit?
+
+The founder of the first fellowship to claim a due is made to die a year after the claim.
+
+| | runs | fellowship outlived founder | clients' trust in old → new captain | recognised the due | followers before → after | chest kg |
+|---|---|---|---|---|---|---|
+| reciprocal | 7 | 7 | 0.79 → 0.47 | 0.64 | 2.3 → 1.6 | 6 |
+| exploitative | 10 | 7 | 0.64 → 0.46 | 0.35 | 5.8 → 3.4 | 151 |
+
+The position, the chest and the claimed right pass on whole. Personal loyalty does not: clients' trust drops to
+the successor's own standing, and about a third of followers walk away. Recognition of the due is what it was, so an
+exploitative fellowship's successor inherits a due most households do not accept. Of the 3 exploitative fellowships
+that did not survive, 1 successor was driven out by the households, and 2 found no one left to lead. No orders were
+open at any succession, so obligations in flight were not tested.
+
+## Bugs found and fixed
+
+- **Succession inside a dying household.** When a captain's whole household starved, the captaincy passed to the
+  next member of the same household. The new head counts as a client by inheritance. That made chains of four
+  "successions" in one month. The successor now never comes from the dead captain's household. Frozen baselines and
+  the earlier protector results are unchanged.
+- **League with no organiser.** A captain could try to punish an organiser whose household had gone (this crashed
+  at `break_take` 0.2). The boldest remaining member now takes the league on, or it ends.
+- **Name collision.** The league's petitions first shared action names with the hungry household's
+  `petition_lord`/`petition_court` and silently replaced them. They are now `league_to_lord`/`league_to_court`.
+
+## Gaps (this milestone)
+
+- Collective resistance is mostly self-defeating as modelled. The informer rule (any member who trusts the captain
+  may tell) and the cost of being broken are model assumptions; secrecy, oaths among members and choosing whom to
+  invite are not modelled.
+- Competition as a check on exploitation is not shown. Households can back a rival, but rivals do not compete on
+  price or terms.
+- No road protection yet (unchanged from the last milestone).
+- Dependency: the wealth-draw loop raises giving but not acceptance of demands within 10 years. Longer runs are needed.
+- Obligations at succession (open orders) were never present at the moment of death.

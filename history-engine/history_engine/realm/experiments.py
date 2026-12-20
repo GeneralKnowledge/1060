@@ -470,19 +470,17 @@ def main(argv=None):
            "counterfactual": counterfactual(seeds=range(1, n + 1)), "delegation": delegation(seeds=range(1, n + 1))}
     res["counterfactual"].pop("rows")
     res["protection"] = protection_experiments(seeds=range(1, n + 1))
+    res["tyrant"] = tyrant_experiments(seeds=range(1, n + 1))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
     print(f"wrote {out / 'results.json'}")
 
 
-if __name__ == "__main__":
-    main()
-
-
 # ================================================================ Regional Protection and Authority Emergence
 
 REGION_PACK = Path(__file__).parent / "data" / "region.toml"
+RESIST_PACK = Path(__file__).parent / "data" / "region_resist.toml"
 REGION_WEATHER = {1: "failure"}            # the second year's harvest fails; nothing else is scripted
 
 
@@ -616,3 +614,116 @@ def protection_experiments(seeds=range(1, 11), pack=None) -> dict:
                         ("passed on" if next((x for x in r["protections"] if x["id"] == r["key"]), {}).get("survived_founder")
                          else "still running")} for r in rows["founder_dies"]]
     return out
+
+
+# ================================================================ Protector, tyrant and community
+
+# (name, variant). Every condition uses region_resist.toml and the same seeds, so runs are paired. "on"/"off" =
+# collective resistance enabled / households answer only one by one.
+TYRANT_CONDITIONS = [
+    ("natural", {}), ("natural_off", {"no_collective": True}),
+    ("voluntary", {"style": "voluntary"}), ("voluntary_off", {"style": "voluntary", "no_collective": True}),
+    ("reciprocal", {"style": "reciprocal"}), ("reciprocal_off", {"style": "reciprocal", "no_collective": True}),
+    ("exploitative", {"style": "exploitative"}), ("exploitative_off", {"style": "exploitative", "no_collective": True}),
+    # capacity vs competition: one protector in the whole region / one per village (the same capacity per
+    # village as competing protectors would mostly give, but no rival in the village) / natural (rivals allowed)
+    ("one_protector", {"one_protector": True}), ("one_per_village", {"one_per_village": True}),
+    ("exploitative_one_per_village", {"style": "exploitative", "one_per_village": True}),
+    # controlled variables, each changed alone
+    ("ox_market", {"ox_market": True}), ("wealth_draws", {"wealth_draws": True}),
+]
+
+TYRANT_KEYS = ["died_hunger", "left", "robberies", "oxen_stolen", "repelled", "protected_households", "excluded",
+               "transferred_kg", "given_freely_kg", "paid_under_demand_kg", "punished_kg", "demands", "demands_not_paid_willingly",
+               "struck_by_court", "leagues", "league_members_peak", "wealth_ratio"]
+
+_PAID = {"complied", "part", "substituted"}
+
+
+def tyrant_summary(w) -> dict:
+    s = region_summary(w)
+    r = w.security.report()
+    res = r.get("resistance") or {"leagues": [], "punished_kg": 0.0, "successions": [], "oxen_bought": 0}
+    sec = w.security
+    orders = sorted((o for o in w.orders if o.right.entity and o.right.entity.startswith("fellowship:")), key=lambda o: o.unit)
+    half = len(orders) // 2
+
+    def paid_share(os):
+        return round(sum(o.status in _PAID for o in os) / len(os), 3) if os else None
+    wealth0 = sum(sec.res.wealth0.values()) if sec.res else None
+    wealth1 = sum(sec.res.wealth(v) for v in w.eco.settlements) if sec.res else None
+    s.update({
+        "protected_households": sum(1 for v in sec.cover_months.values() if v > 0),
+        "excluded": sum(g.get("excluded", 0) for g in s["by_rank"].values()),
+        "punished_kg": res["punished_kg"],
+        "transferred_kg": round(s["given_freely_kg"] + s["paid_under_demand_kg"] + res["punished_kg"], 1),
+        "demands": len(orders),
+        "demands_not_paid_willingly": sum(o.status not in _PAID for o in orders),
+        "struck_by_court": sum(o.status == "struck" for o in orders),
+        "paid_share_early": paid_share(orders[:half]), "paid_share_late": paid_share(orders[half:]),
+        "leagues": len(res["leagues"]), "league_members_peak": max((l["members_peak"] for l in res["leagues"]), default=0),
+        "league_outcomes": dict(Counter(l["outcome"] for l in res["leagues"])),
+        "league_acts": dict(Counter(a for l in res["leagues"] for a in l["acts"])),
+        "lord_forbade": len(res.get("banned", [])), "captain_conceded": len(res.get("conceded", [])),
+        "oxen_bought": res["oxen_bought"], "successions": res["successions"],
+        "wealth_ratio": round(wealth1 / wealth0, 3) if wealth0 else None,
+    })
+    return s
+
+
+def _paired(rows: dict, a: str, b: str, keys) -> dict:
+    """Per-seed differences a - b: mean, and how many seeds went up / down."""
+    A, B = {r["seed"]: r for r in rows[a]}, {r["seed"]: r for r in rows[b]}
+    out = {}
+    for k in keys:
+        d = [(A[s][k] or 0) - (B[s][k] or 0) for s in A if s in B]
+        out[k] = {"mean": round(mean(d), 2), "up": sum(x > 0 for x in d), "down": sum(x < 0 for x in d)} if d else None
+    return out
+
+
+def tyrant_experiments(seeds=range(1, 11), pack=None) -> dict:
+    """"Protector, tyrant and community": protector styles with collective resistance on and off, capacity vs
+    competition, ox replacement and wealth drawing raiders as separate switches, and succession (the founder of
+    the first fellowship to claim a due dies a year after the claim) for the reciprocal and exploitative styles."""
+    pack = pack or load(RESIST_PACK)
+    rows = defaultdict(list)
+    for s in seeds:
+        for name, var in TYRANT_CONDITIONS:
+            rows[name].append(tyrant_summary(region_run(s, var, pack)))
+        for style in ("reciprocal", "exploitative"):
+            base = next(r for r in rows[style] if r["seed"] == s)
+            c = next((x for x in base["protections"] if x["claimed_at"] is not None), None)
+            if c is None:
+                continue
+
+            def kill(ww, pid=c["founder_id"]):
+                ww.persons[pid].health = 0.0
+            d = tyrant_summary(region_run(s, {"style": style}, pack, hooks={c["claimed_at"] + 12: kill}))
+            x = next(x for x in d["protections"] if x["id"] == c["id"])
+            d["succession"] = {"key": c["id"], "founder": c["founder"], "leaders": x["leaders"], "ended": x["end_how"],
+                               "survived_founder": x["survived_founder"], "inherited": [y for y in d["successions"] if y["protection"] == c["id"]]}
+            rows[f"{style}_founder_dies"].append(d)
+    out = {name: {"means": _mean_rows(rs, TYRANT_KEYS), "runs": rs} for name, rs in rows.items()}
+    cmp_keys = ["died_hunger", "left", "transferred_kg", "paid_under_demand_kg", "punished_kg", "demands_not_paid_willingly",
+                "repelled", "protected_households", "excluded"]
+    out["paired"] = {
+        "resistance_effect": {st: _paired(rows, st, f"{st}_off", cmp_keys) for st in ("natural", "voluntary", "reciprocal", "exploitative")},
+        "exploitative_vs_natural": _paired(rows, "exploitative", "natural", cmp_keys),
+        "reciprocal_vs_voluntary": _paired(rows, "reciprocal", "voluntary", cmp_keys),
+        "one_protector_vs_natural": _paired(rows, "one_protector", "natural", cmp_keys),
+        "one_per_village_vs_natural": _paired(rows, "one_per_village", "natural", cmp_keys),
+        "one_protector_vs_one_per_village": _paired(rows, "one_protector", "one_per_village", cmp_keys),
+        "exploitative_one_per_village_vs_exploitative": _paired(rows, "exploitative_one_per_village", "exploitative", cmp_keys),
+        "ox_market_vs_natural": _paired(rows, "ox_market", "natural", ["died_hunger", "left", "oxen_stolen", "wealth_ratio"]),
+        "wealth_draws_vs_natural": _paired(rows, "wealth_draws", "natural", ["died_hunger", "robberies", "oxen_stolen", "repelled",
+                                                                             "wealth_ratio", "transferred_kg"]),
+    }
+    out["league_outcomes"] = {name: dict(sum((Counter(r["league_outcomes"]) for r in rs), Counter())) for name, rs in rows.items()}
+    out["league_acts"] = {name: dict(sum((Counter(r["league_acts"]) for r in rs), Counter())) for name, rs in rows.items()}
+    out["paid_share_early_late"] = {name: [(r["seed"], r["paid_share_early"], r["paid_share_late"]) for r in rs if r["demands"] >= 6]
+                                    for name, rs in rows.items()}
+    return out
+
+
+if __name__ == "__main__":
+    main()

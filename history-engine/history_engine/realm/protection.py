@@ -31,6 +31,12 @@ ATTRS = {"protector_near", "insecurity", "protecting", "follower", "clients", "c
          "followers", "road_fear"}
 
 
+STYLE_NATURE = {
+    "exploitative": {"morality": 0.05, "ambition": 0.95, "temperament": 0.9, "pride": 0.9},
+    # wants to be paid for the work, but fairly: ambitious and careful with stores, not cruel
+    "reciprocal": {"ambition": 0.8, "morality": 0.75, "stewardship": 0.85, "temperament": 0.3},
+}
+
 @dataclass
 class Protection:
     """One person's protection: an arrangement, not a right. `entity` is set only if they claim a due."""
@@ -74,6 +80,10 @@ class Security:
         self.paid: Counter = Counter()               # household -> grain given or paid for protection
         self.forced: Counter = Counter()             # household -> grain paid under a demand
         self.start_rank: dict[str, str] = {}
+        self.res = None
+        if "resistance" in self.cfg:               # region_resist.toml only; region.toml is the frozen baseline
+            from .resistance import Resistance
+            self.res = Resistance(self)
 
     # ------------------------------------------------------------ helpers
 
@@ -148,6 +158,8 @@ class Security:
             return int(w.u - p.flags.get("hurt", -99) <= 6)
         if name == "followers":
             return round(min(1.0, len(w.followers(p)) / 4), 2)
+        if self.res is not None:
+            return self.res.attr(p, name)
         return None
 
     def requirement(self, req: str, a, t, ctx):
@@ -165,6 +177,8 @@ class Security:
                 return miss("this person is kept out of protection (experiment)")
             if v.get("one_protector") and self.prots:
                 return miss("someone already organised protection (experiment: one protector)")
+            if v.get("one_per_village") and any(x.village == w.place(a) for x in self.active()):
+                return miss("someone already keeps watch here (experiment: one protector per village)")
             return None
         if req == "can_claim_protection":
             if w.variant.get("voluntary_only"):
@@ -175,12 +189,14 @@ class Security:
             return None if x.entity is None else miss("already claims a due")
         if req == "access:road":
             return None if self.route_of(w.place(a)) else miss("no road to lie in wait on")
+        if self.res is not None:
+            return self.res.requirement(req, a, t, ctx)
         return NotImplemented
 
     def find(self, a, role: str):
         w = self.w
         if role != "protector":
-            return NotImplemented
+            return self.res.find(a, role) if self.res is not None else NotImplemented
         here = w.place(a)
         c = [w.persons[x.protector] for x in self.active() if x.village == here and x.protector != a.id
              and x.protector in w.region.people]
@@ -218,6 +234,8 @@ class Security:
                     b["accepted"] = b["confidence"] >= 0.4
         self.raids()
         self.upkeep()
+        if self.res is not None:
+            self.res.month()
         if w.u % 3 == 0:
             for x in sorted(self.active(), key=lambda x: x.id):
                 lead = w.persons[x.protector]
@@ -245,7 +263,7 @@ class Security:
         w = self.w
         rate = self.pressure()
         for sid in sorted(w.eco.settlements):
-            p = rate * self.exposure.get(sid, 0.5)
+            p = rate * self.exposure.get(sid, 0.5) * (self.res.raid_factor(sid) if self.res is not None else 1.0)
             if w.roll("raid", sid, w.u) >= p:
                 continue
             st = w.eco.settlements[sid]
@@ -365,6 +383,8 @@ class Security:
 
     def tell(self, a, b, trust: float):
         """Gossip: fear of a place or a road passes on, weakened by trust."""
+        if self.res is not None:
+            self.res.tell(a, b, trust)
         for k, x in list(a.beliefs.items()):
             if k.startswith("danger:") and x["confidence"] >= 0.4:
                 self.fear(b, k, x["confidence"] * self.cfg["heard"] * (0.5 + 0.5 * trust), x["text"], x["record"], "gossip", a.id)
@@ -375,6 +395,10 @@ class Security:
         w = self.w
         x_id, t = best["id"], best.get("_t")
         cfg = self.cfg
+        if x_id in ("call_meeting", "join_league", "bear_it"):
+            if self.res is not None:
+                self.res.act_member(a, best, d)
+            return
         if x_id == "waylay":
             r = self.route_of(w.place(a))
             self.waylayers[r["id"]].append(a)
@@ -390,6 +414,10 @@ class Security:
             self.prots[x.id] = x
             self.by_person[a.id] = x.id
             self.stats["protectors"] += 1
+            # experimental condition: in this world whoever takes up protection has this nature (a successor
+            # keeps their own); with no style set, protectors are whoever they already were
+            for k, v in STYLE_NATURE.get(w.variant.get("style"), {}).items():
+                a.persona[k] = v
         elif x_id == "join_watch" and t is not None:
             a.flags["follows"] = t.id
             w.record("joined_watch", f"{a.name} joins {t.name}'s watch", [d], actor=a.id, target=t.id)
@@ -453,11 +481,22 @@ class Security:
                              [d], actor=a.id, protection=x.id)
                 else:
                     x.demands += 1
+                recent = x.repelled - getattr(x, "_repelled_at_demand", 0)
+                x._repelled_at_demand = x.repelled
                 for hd in bound:
                     qty = round(max(20.0, share * w.grain(hd.id)), 1)
-                    if w.grain(hd.id) < 10:
+                    if w.variant.get("style") == "reciprocal":
+                        # proportionate to the service: grows with raids driven off since the last demand
+                        qty = round(min(share * w.grain(hd.id), 10.0 + 8.0 * recent), 1)
+                    if w.grain(hd.id) < 10 or qty <= 0:
+                        continue
+                    if self.res is not None and self.res.blocked(x, hd):
                         continue
                     o = w.issue(r, a, hd, "grain", qty, d)
+                    if self.res is not None:
+                        self.res.demanded(x, hd, o)
+                        if o.status == "enforced":
+                            self.res.seized(hd.household)
                     if o.paid:
                         self.forced[hd.household] += o.paid
                         self.paid[hd.household] += o.paid
@@ -521,13 +560,25 @@ class Security:
             return self.end(x, cause, f"{p.name}'s watch ends with {p.name}")
         e = w.entities[x.entity]
         cands = [f for f in w.followers(p) if f.id in w.region.people and f.age(w.u) >= 18 and f.household != p.household]
-        cands += [w.persons[w.heads[h]] for h in sorted(x.clients) if h in w.heads and w.heads[h] in w.region.people]
+        cands += [w.persons[w.heads[h]] for h in sorted(x.clients) if h in w.heads and w.heads[h] in w.region.people
+                  and h != p.household]          # not the dead captain's own heir, who is a client by inheritance
         cands = [c for c in cands if c.id not in self.by_person]
         if not cands:
             w.appoint(e, "captain", None, cause, "no one takes it up")
             return self.end(x, cause, f"{p.name}'s fellowship has no one to lead it")
         nxt = max(cands, key=lambda c: (round(c.standing + c.skills["martial"] + 0.5 * w.rel(c.id, p.id)["trust"], 4), c.id))
         rec = w.appoint(e, "captain", nxt, cause, "chosen by the fellowship")
+        if self.res is not None:
+            clients = [w.persons[w.heads[h]] for h in sorted(x.clients) if h in w.heads and w.heads[h] in w.region.people]
+            right = next((r for r in e.rights if r.kind == "protection_due"), None)
+            self.res.successions.append({
+                "protection": x.id, "unit": w.u, "from": p.name, "to": nxt.name,
+                "followers_before": len(w.followers(p)),
+                "loyalty_to_old": round(sum(w.rel(c.id, p.id)["trust"] for c in clients) / len(clients), 3) if clients else None,
+                "loyalty_to_new": round(sum(w.rel(c.id, nxt.id)["trust"] for c in clients) / len(clients), 3) if clients else None,
+                "recognised": round(sum(w.recog(c, right) for c in clients) / len(clients), 3) if clients and right else None,
+                "chest_kg": w.available(e.store), "clients": len(x.clients),
+                "open_orders": sum(1 for o in w.orders if o.right.entity == e.id and o.status in ("open", "delayed"))})
         stay = 0
         for f in w.followers(p):
             if f.id == nxt.id:
@@ -544,6 +595,8 @@ class Security:
         self.by_person[nxt.id] = x.id
         w.record("protection_passed", f"{nxt.name} leads the fellowship after {p.name}; {stay} of the watch stay",
                  [rec], protection=x.id, actor=nxt.id, was=p.id)
+        if self.res is not None:
+            self.res.successions[-1]["followers_after"] = stay
 
     # ------------------------------------------------------------ what happened
 
@@ -584,7 +637,8 @@ class Security:
         free = sum(sum(x.given.values()) for x in self.prots.values())
         forced = sum(self.forced.values())
         cov = [x for x in self.active()]
-        return {"protections": out, "stats": dict(self.stats), "by_rank": by_rank,
+        extra = {"resistance": self.res.report()} if self.res is not None else {}
+        return {**extra, "protections": out, "stats": dict(self.stats), "by_rank": by_rank,
                 "dependency_single_protector": dependency, "given_freely_kg": round(free, 1),
                 "paid_under_demand_kg": round(forced, 1),
                 "history": self.history(out), "active_at_end": len(cov)}

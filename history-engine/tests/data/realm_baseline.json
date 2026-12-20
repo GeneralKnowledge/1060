@@ -1,0 +1,52 @@
+{
+ "note": "Frozen 2026-12-20 at 8b77e93 (asset fix + protector experiment), with the why-not text sorted (people/mind.py line 200, same fix as the village branch) so digests no longer depend on PYTHONHASHSEED. Behaviour was already hash-independent. New mechanisms must leave these runs unchanged.",
+ "hundred": {
+  "1": {
+   "digest": "8c8b4546ad183293",
+   "records": 1822,
+   "died_hunger": 11
+  },
+  "2": {
+   "digest": "b58d0be4b9d413a1",
+   "records": 1977,
+   "died_hunger": 10
+  },
+  "3": {
+   "digest": "320b9950b18d5d9c",
+   "records": 1544,
+   "died_hunger": 7
+  }
+ },
+ "region": {
+  "1": {
+   "digest": "39f6089768163832",
+   "died_hunger": 18,
+   "oxen_stolen": 14,
+   "robberies": 7,
+   "repelled": 33,
+   "protectors": 4,
+   "claims": 1,
+   "history": "trader in the cheaping: watch, voluntary, ended (Edaeth's watch ends with Edaeth); middling in the ashby: watch, voluntary; middling in the hamlet: fellowship claiming a due, recognised 0.79; middling in the brook: watch, voluntary"
+  },
+  "2": {
+   "digest": "99137e228a21acb1",
+   "died_hunger": 14,
+   "oxen_stolen": 20,
+   "robberies": 9,
+   "repelled": 8,
+   "protectors": 3,
+   "claims": 1,
+   "history": "middling in the brook: fellowship claiming a due, recognised 0.63; middling in the ashby: watch, voluntary; middling in the hamlet: watch, voluntary, ended (Hildhild's watch ends with Hildhild)"
+  },
+  "3": {
+   "digest": "6b598ad96b3daa0c",
+   "died_hunger": 15,
+   "oxen_stolen": 13,
+   "robberies": 10,
+   "repelled": 43,
+   "protectors": 6,
+   "claims": 0,
+   "history": "middling in the hamlet: watch, voluntary; middling in the brook: watch, voluntary; large holder in the ashby: watch, voluntary; middling in the hamlet: watch, voluntary, ended (Stanelm's watch ends with Stanelm); reeve in the ashby: watch, voluntary; trader in the cheaping: watch, voluntary"
+  }
+ }
+}

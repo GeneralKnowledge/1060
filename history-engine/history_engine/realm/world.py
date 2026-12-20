@@ -46,32 +46,36 @@ MODEL = "realm-v0"
 SYL = ["al", "be", "cyn", "dun", "ed", "frith", "god", "hild", "leof", "os", "sig", "wulf", "aeth", "ber",
        "ca", "dre", "elm", "gar", "hun", "mund", "ric", "stan", "wig", "win", "ward", "thryth"]
 REGION = "realm"                     # the Economy's weather region for the generated hundred
-SECURITY_ACTIONS = {"waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
+SECURITY_ACTIONS = {"call_meeting", "join_league", "bear_it", "waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
                     "keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"}
 HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein", "cottage": "cottar",
             "freehold": "free", "trade": "free", "landless": "vagrant", "store": "lord"}
 
 
+def _read(path: Path) -> dict:
+    """A pack file, with the packs it extends merged under it: its world and pack header replace the
+    parent's, tables merge, situations are appended (one per id, the child's wins)."""
+    pack = tomllib.loads(path.read_text())
+    if "extends" not in pack:
+        return pack
+    parent = _read(path.parent / pack.pop("extends"))
+    for k, v in pack.items():
+        if k in ("world", "pack") or k not in parent:
+            parent[k] = v
+        elif k == "situation":
+            ids = {x["id"] for x in v}
+            parent[k] = [x for x in parent[k] if x["id"] not in ids] + v
+        elif isinstance(v, dict) and isinstance(parent[k], dict):
+            parent[k] = {**parent[k], **v}
+        else:
+            parent[k] = v
+    return parent
+
+
 def load(path: Path | str = PACK) -> dict:
     """The realm pack, with the village pack's personality, skills, labels and goals merged in: the same
     person schema and the same decision terms as the village."""
-    path = Path(path)
-    pack = tomllib.loads(path.read_text())
-    if "extends" in pack:
-        # a pack may extend another: its world and pack header replace the parent's, tables merge,
-        # situations are appended (one per id, the child's wins)
-        parent = tomllib.loads((path.parent / pack.pop("extends")).read_text())
-        for k, v in pack.items():
-            if k in ("world", "pack") or k not in parent:
-                parent[k] = v
-            elif k == "situation":
-                ids = {x["id"] for x in v}
-                parent[k] = [x for x in parent[k] if x["id"] not in ids] + v
-            elif isinstance(v, dict) and isinstance(parent[k], dict):
-                parent[k] = {**parent[k], **v}
-            else:
-                parent[k] = v
-        pack = parent
+    pack = _read(Path(path))
     base = load_pack("england_1066")
     for k in ("personality", "skills"):
         pack[k] = base[k]
@@ -1066,6 +1070,8 @@ class Realm:
         extra = {"recog": round(2 * self.recog(rcv, o.right) - 1, 3), "fear": self.fear(rcv, o),
                  "hardship": round(1 - max(0.0, min(1.0, left / 6)), 3),
                  "recog_court": round(2 * self.recog(rcv, court) - 1, 3) if court else 0.0}
+        if self.security is not None and self.security.res is not None:
+            extra.update(self.security.res.order_extra(rcv, o))
         best, d = self.decide(rcv, "order", iss, {"order": o, "right": o.right, "extra": extra}, cause=[o.record], extra=extra)
         if best is None:
             o.status = "refused"
@@ -1094,7 +1100,8 @@ class Realm:
         elif act == "conceal":
             o.status = "concealed"
             self.pay(o, o.qty * 0.3, d, "paid less, saying there was no more")
-            if self.roll("detect", o.id) < 0.15 + 0.4 * iss.persona["intellect"]:
+            df = self.security.res.detect_factor(rcv) if self.security is not None and self.security.res is not None else 1.0
+            if self.roll("detect", o.id) < (0.15 + 0.4 * iss.persona["intellect"]) * df:
                 mind.remember(iss, "cheated", rcv.id, d, self.u, 0.6, f"{rcv.name} hid grain from the {o.right.kind}")
                 self.nudge(iss.id, rcv.id, "trust", -0.2)
                 o.status = "refused"
@@ -1354,7 +1361,7 @@ class Realm:
                  and any(self.place(p) in e.places for e in self.entities.values() if e.kind == "manor")]
         elif role in ("can_pay_gift", "tenant"):
             return None
-        elif self.security is not None and role == "protector":
+        elif self.security is not None and role in ("protector", "league_organiser", "lord_of_place"):
             return self.security.find(a, role)
         else:
             raise ValueError(role)
@@ -1380,6 +1387,8 @@ class Realm:
                 if s["id"] == "surplus" and self.u % 3:
                     continue
                 if s["id"] == "insecure" and self.u % 3 != 1:
+                    continue
+                if s["id"] == "oppressed" and self.u % 3 != 2:
                     continue
                 if s["id"] == "hunger" and not self.is_head(a):
                     continue

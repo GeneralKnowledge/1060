@@ -89,3 +89,66 @@ def test_exploitative_protector_meets_decisions_not_obedience():
     w = X.region_run(2, persona=(X.key_protection(X.region_summary(X.region_run(2)))["founder_id"], X.EXPLOIT))
     st = [o.status for o in w.orders if o.right.entity and o.right.entity.startswith("fellowship:")]
     assert st and len(set(st)) > 1           # households answer demands in more than one way
+
+
+def test_frozen_baselines_unchanged():
+    """The asset fix and the first protector results (commit 8b77e93) are frozen: later mechanisms are off
+    in these packs and must not change a single record."""
+    import json
+    from pathlib import Path
+    ref = json.loads((Path(__file__).parent / "data" / "realm_baseline.json").read_text())
+    for s, v in ref["hundred"].items():
+        assert X.Realm(seed=int(s), weather=X.DEARTH).run().region.digest() == v["digest"], s
+    for s, v in ref["region"].items():
+        assert X.region_summary(X.region_run(int(s)))["digest"] == v["digest"], s
+
+
+def test_resistance_off_reproduces_frozen_region_runs():
+    """The resistance pack with collective action switched off and no protector style is the frozen world:
+    the same people and every event the same. Only the recorded requirement lists and the wording of a
+    failed requirement differ (the style gate is one more requirement)."""
+    from history_engine.realm.world import load
+    pack = load(X.RESIST_PACK)
+
+    def strip(ledger):
+        return [{k: v for k, v in r.items() if k not in ("requires", "variant", "could_not")} for r in ledger]
+    for s in (1, 2):
+        assert strip(X.region_run(s).region.ledger) == strip(X.region_run(s, {"no_collective": True}, pack).region.ledger), s
+
+
+def _resist(seed, var):
+    from history_engine.realm.world import load
+    return X.region_run(seed, var, load(X.RESIST_PACK))
+
+
+def test_collective_resistance_only_when_enabled():
+    """With an exploitative protector, households form leagues only when collective action is possible; every
+    league starts from someone's decision and the run keeps its invariants."""
+    on, off = _resist(2, {"style": "exploitative"}), _resist(2, {"style": "exploitative", "no_collective": True})
+    assert on.summary()["violations"] == 0 and off.summary()["violations"] == 0
+    formed = [r for r in on.region.ledger if r["kind"] == "league_formed"]
+    assert formed and not [r for r in off.region.ledger if r["kind"] == "league_formed"]
+    by_id = {r["id"]: r for r in on.region.ledger}
+    assert all(by_id[r["causes"][0]]["kind"] == "decision" and by_id[r["causes"][0]]["action"] == "call_meeting" for r in formed)
+    rep = on.security.report()["resistance"]
+    assert rep["leagues"] and all(l["outcome"] for l in rep["leagues"])
+
+
+def test_styles_change_who_demands():
+    vol = X.tyrant_summary(_resist(2, {"style": "voluntary"}))
+    exp = X.tyrant_summary(_resist(2, {"style": "exploitative"}))
+    assert vol["demands"] == 0 and vol["paid_under_demand_kg"] == 0
+    assert exp["demands"] > 10 and exp["paid_under_demand_kg"] > 0
+
+
+def test_ox_market_is_a_separate_switch():
+    on, off = _resist(1, {"ox_market": True}), _resist(1, {})
+    assert on.security.res.oxen_bought > 0 and off.security.res.oxen_bought == 0
+    assert any(r["kind"] == "ox_bought" for r in on.region.ledger)
+
+
+def test_successor_never_from_the_dead_captains_household():
+    w = _resist(9, {"style": "reciprocal"})
+    for r in w.region.ledger:
+        if r["kind"] == "protection_passed":
+            assert w.persons[r["actor"]].household != w.persons[r["was"]].household or r["actor"] == r["was"]

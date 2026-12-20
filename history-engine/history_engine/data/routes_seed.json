@@ -1,0 +1,1261 @@
+{
+ "note": "Seed transport graph for the England-Normandy slice, 1066. Node coordinates from Wikidata (CC0). Edges are curated: Roman road lines and documented 1066 movements where the basis says so, otherwise inferred. Every edge is status inferred until the catalogue's loaded sources (Gough Map, inland navigation, markets) replace or confirm it.",
+ "valid": [
+  1000,
+  1150
+ ],
+ "nodes": {
+  "london": {
+   "name": "London",
+   "qid": "Q84",
+   "lon": -0.1275,
+   "lat": 51.5072,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "winchester": {
+   "name": "Winchester",
+   "qid": "Q172157",
+   "lon": -1.3086,
+   "lat": 51.0633,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "canterbury": {
+   "name": "Canterbury",
+   "qid": "Q29303",
+   "lon": 1.0775,
+   "lat": 51.2783,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "dover": {
+   "name": "Dover",
+   "qid": "Q179224",
+   "lon": 1.3122,
+   "lat": 51.1275,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "hastings": {
+   "name": "Hastings",
+   "qid": "Q29245",
+   "lon": 0.5833,
+   "lat": 50.855,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "pevensey": {
+   "name": "Pevensey",
+   "qid": "Q734453",
+   "lon": 0.3381,
+   "lat": 50.8206,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "southampton": {
+   "name": "Southampton",
+   "qid": "Q79848",
+   "lon": -1.4044,
+   "lat": 50.9067,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "chichester": {
+   "name": "Chichester",
+   "qid": "Q207639",
+   "lon": -0.7792,
+   "lat": 50.8365,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "lewes": {
+   "name": "Lewes",
+   "qid": "Q246884",
+   "lon": 0.0117,
+   "lat": 50.8747,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "rochester": {
+   "name": "Rochester",
+   "qid": "Q507517",
+   "lon": 0.5055,
+   "lat": 51.3876,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "sandwich": {
+   "name": "Sandwich",
+   "qid": "Q26163",
+   "lon": 1.3389,
+   "lat": 51.2747,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "oxford": {
+   "name": "Oxford",
+   "qid": "Q34217",
+   "lon": -1.2578,
+   "lat": 51.7519,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "wallingford": {
+   "name": "Wallingford",
+   "qid": "Q988100",
+   "lon": -1.125,
+   "lat": 51.599,
+   "kind": "crossing",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "gloucester": {
+   "name": "Gloucester",
+   "qid": "Q170497",
+   "lon": -2.2458,
+   "lat": 51.8653,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bristol": {
+   "name": "Bristol",
+   "qid": "Q23154",
+   "lon": -2.5975,
+   "lat": 51.4536,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bath": {
+   "name": "Bath",
+   "qid": "Q22889",
+   "lon": -2.3597,
+   "lat": 51.3814,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "exeter": {
+   "name": "Exeter",
+   "qid": "Q134672",
+   "lon": -3.5269,
+   "lat": 50.7256,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "worcester": {
+   "name": "Worcester",
+   "qid": "Q1646181",
+   "lon": -2.2206,
+   "lat": 52.1911,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "hereford": {
+   "name": "Hereford",
+   "qid": "Q204720",
+   "lon": -2.7161,
+   "lat": 52.0564,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "chester": {
+   "name": "Chester",
+   "qid": "Q170263",
+   "lon": -2.8833,
+   "lat": 53.2,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "shrewsbury": {
+   "name": "Shrewsbury",
+   "qid": "Q201970",
+   "lon": -2.7544,
+   "lat": 52.7081,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "lichfield": {
+   "name": "Lichfield",
+   "qid": "Q207371",
+   "lon": -1.8265,
+   "lat": 52.6835,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "leicester": {
+   "name": "Leicester",
+   "qid": "Q83065",
+   "lon": -1.1331,
+   "lat": 52.6361,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "northampton": {
+   "name": "Northampton",
+   "qid": "Q192240",
+   "lon": -0.9,
+   "lat": 52.2333,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "cambridge": {
+   "name": "Cambridge",
+   "qid": "Q350",
+   "lon": 0.1225,
+   "lat": 52.2081,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "norwich": {
+   "name": "Norwich",
+   "qid": "Q130191",
+   "lon": 1.2928,
+   "lat": 52.6286,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "ipswich": {
+   "name": "Ipswich",
+   "qid": "Q184775",
+   "lon": 1.1556,
+   "lat": 52.0594,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "colchester": {
+   "name": "Colchester",
+   "qid": "Q184163",
+   "lon": 0.9036,
+   "lat": 51.8886,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "thetford": {
+   "name": "Thetford",
+   "qid": "Q237250",
+   "lon": 0.74,
+   "lat": 52.41,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "lincoln": {
+   "name": "Lincoln",
+   "qid": "Q180057",
+   "lon": -0.55,
+   "lat": 53.25,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "stamford": {
+   "name": "Stamford",
+   "qid": "Q1000662",
+   "lon": -0.4837,
+   "lat": 52.6556,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "nottingham": {
+   "name": "Nottingham",
+   "qid": "Q41262",
+   "lon": -1.15,
+   "lat": 52.9533,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "derby": {
+   "name": "Derby",
+   "qid": "Q43475",
+   "lon": -1.4767,
+   "lat": 52.9217,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "york": {
+   "name": "York",
+   "qid": "Q42462",
+   "lon": -1.0833,
+   "lat": 53.95,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "stamford_bridge": {
+   "name": "Stamford Bridge",
+   "qid": "Q2270867",
+   "lon": -0.9125,
+   "lat": 53.989,
+   "kind": "crossing",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "tadcaster": {
+   "name": "Tadcaster",
+   "qid": "Q784467",
+   "lon": -1.262,
+   "lat": 53.8852,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "riccall": {
+   "name": "Riccall",
+   "qid": "Q1976664",
+   "lon": -1.0593,
+   "lat": 53.8317,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "durham": {
+   "name": "Durham",
+   "qid": "Q179815",
+   "lon": -1.5667,
+   "lat": 54.7833,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bamburgh": {
+   "name": "Bamburgh",
+   "qid": "Q805983",
+   "lon": -1.7222,
+   "lat": 55.604,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "st_albans": {
+   "name": "St Albans",
+   "qid": "Q6226",
+   "lon": -0.336,
+   "lat": 51.755,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "cirencester": {
+   "name": "Cirencester",
+   "qid": "Q852772",
+   "lon": -1.968,
+   "lat": 51.719,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "doncaster": {
+   "name": "Doncaster",
+   "qid": "Q58900",
+   "lon": -1.1325,
+   "lat": 53.5228,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "huntingdon": {
+   "name": "Huntingdon",
+   "qid": "Q685640",
+   "lon": -0.1717,
+   "lat": 52.3364,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "salisbury": {
+   "name": "Old Sarum",
+   "qid": "Q782719",
+   "lon": -1.8047,
+   "lat": 51.0933,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "tynemouth": {
+   "name": "Tynemouth",
+   "qid": "Q1755020",
+   "lon": -1.423,
+   "lat": 55.017,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "catterick": {
+   "name": "Catterick",
+   "qid": "Q1024102",
+   "lon": -1.623,
+   "lat": 54.372,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "rouen": {
+   "name": "Rouen",
+   "qid": "Q30974",
+   "lon": 1.1025,
+   "lat": 49.4431,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "caen": {
+   "name": "Caen",
+   "qid": "Q41185",
+   "lon": -0.3636,
+   "lat": 49.1814,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bayeux": {
+   "name": "Bayeux",
+   "qid": "Q183910",
+   "lon": -0.7039,
+   "lat": 49.2786,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "dives": {
+   "name": "Dives-sur-Mer",
+   "qid": "Q536728",
+   "lon": -0.1011,
+   "lat": 49.2856,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "saint_valery": {
+   "name": "Saint-Valery-sur-Somme",
+   "qid": "Q473842",
+   "lon": 1.6294,
+   "lat": 50.1883,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "fecamp": {
+   "name": "F\u00e9camp",
+   "qid": "Q269732",
+   "lon": 0.3792,
+   "lat": 49.7575,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "lillebonne": {
+   "name": "Lillebonne",
+   "qid": "Q837563",
+   "lon": 0.5375,
+   "lat": 49.5208,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "barfleur": {
+   "name": "Barfleur",
+   "qid": "Q211684",
+   "lon": -1.2647,
+   "lat": 49.6703,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "falaise": {
+   "name": "Falaise",
+   "qid": "Q193306",
+   "lon": -0.1975,
+   "lat": 48.8972,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "evreux": {
+   "name": "\u00c9vreux",
+   "qid": "Q171800",
+   "lon": 1.1525,
+   "lat": 49.0233,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "paris": {
+   "name": "Paris",
+   "qid": "Q90",
+   "lon": 2.3522,
+   "lat": 48.8567,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "boulogne": {
+   "name": "Boulogne-sur-Mer",
+   "qid": "Q81997",
+   "lon": 1.6139,
+   "lat": 50.7256,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "wissant": {
+   "name": "Wissant",
+   "qid": "Q316447",
+   "lon": 1.6628,
+   "lat": 50.8853,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "abbeville": {
+   "name": "Abbeville",
+   "qid": "Q28520",
+   "lon": 1.8353,
+   "lat": 50.1053,
+   "kind": "town",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bruges": {
+   "name": "Bruges",
+   "qid": "Q12994",
+   "lon": 3.2242,
+   "lat": 51.2089,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "bergen": {
+   "name": "Bergen",
+   "qid": "Q26793",
+   "lon": 5.3233,
+   "lat": 60.3925,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "nidaros": {
+   "name": "Trondheim",
+   "qid": "Q25804",
+   "lon": 10.4,
+   "lat": 63.44,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "orkney": {
+   "name": "Birsay",
+   "qid": "Q1901485",
+   "lon": -3.3353,
+   "lat": 59.1369,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  },
+  "ribe": {
+   "name": "Ribe",
+   "qid": "Q322361",
+   "lon": 8.7631,
+   "lat": 55.3272,
+   "kind": "port",
+   "source": "wikidata",
+   "status": "verified",
+   "spatial_resolution": "settlement (modern coordinates)"
+  }
+ },
+ "edges": [
+  {
+   "a": "dover",
+   "b": "canterbury",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "canterbury",
+   "b": "rochester",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "rochester",
+   "b": "london",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "london",
+   "b": "st_albans",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "st_albans",
+   "b": "lichfield",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "lichfield",
+   "b": "shrewsbury",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "shrewsbury",
+   "b": "chester",
+   "mode": "road",
+   "basis": "Watling Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "london",
+   "b": "huntingdon",
+   "mode": "road",
+   "basis": "Ermine Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "huntingdon",
+   "b": "stamford",
+   "mode": "road",
+   "basis": "Ermine Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "stamford",
+   "b": "lincoln",
+   "mode": "road",
+   "basis": "Ermine Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "lincoln",
+   "b": "doncaster",
+   "mode": "road",
+   "basis": "Ermine Street north and the road to York, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "doncaster",
+   "b": "tadcaster",
+   "mode": "road",
+   "basis": "Ermine Street north and the road to York, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "tadcaster",
+   "b": "york",
+   "mode": "road",
+   "basis": "Ermine Street north and the road to York, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "york",
+   "b": "catterick",
+   "mode": "road",
+   "basis": "Dere Street and its continuation, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "catterick",
+   "b": "durham",
+   "mode": "road",
+   "basis": "Dere Street and its continuation, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "durham",
+   "b": "bamburgh",
+   "mode": "road",
+   "basis": "Dere Street and its continuation, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "exeter",
+   "b": "bath",
+   "mode": "road",
+   "basis": "Fosse Way, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "bath",
+   "b": "cirencester",
+   "mode": "road",
+   "basis": "Fosse Way, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "cirencester",
+   "b": "leicester",
+   "mode": "road",
+   "basis": "Fosse Way, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "leicester",
+   "b": "lincoln",
+   "mode": "road",
+   "basis": "Fosse Way, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "london",
+   "b": "chichester",
+   "mode": "road",
+   "basis": "Stane Street, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "london",
+   "b": "winchester",
+   "mode": "road",
+   "basis": "London-Silchester-Winchester and the road west, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "winchester",
+   "b": "salisbury",
+   "mode": "road",
+   "basis": "London-Silchester-Winchester and the road west, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "salisbury",
+   "b": "exeter",
+   "mode": "road",
+   "basis": "London-Silchester-Winchester and the road west, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "winchester",
+   "b": "southampton",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "london",
+   "b": "colchester",
+   "mode": "road",
+   "basis": "Great Road and Pye Road, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "colchester",
+   "b": "ipswich",
+   "mode": "road",
+   "basis": "Great Road and Pye Road, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "ipswich",
+   "b": "norwich",
+   "mode": "road",
+   "basis": "Great Road and Pye Road, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "cirencester",
+   "b": "gloucester",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "gloucester",
+   "b": "worcester",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "gloucester",
+   "b": "hereford",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "bath",
+   "b": "bristol",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "leicester",
+   "b": "northampton",
+   "mode": "road",
+   "basis": "inferred route, no named Roman line"
+  },
+  {
+   "a": "northampton",
+   "b": "st_albans",
+   "mode": "road",
+   "basis": "inferred route, no named Roman line"
+  },
+  {
+   "a": "cambridge",
+   "b": "huntingdon",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "cambridge",
+   "b": "thetford",
+   "mode": "road",
+   "basis": "Icknield Way line, prehistoric trackway, inferred"
+  },
+  {
+   "a": "thetford",
+   "b": "norwich",
+   "mode": "road",
+   "basis": "Icknield Way line, prehistoric trackway, inferred"
+  },
+  {
+   "a": "colchester",
+   "b": "cambridge",
+   "mode": "road",
+   "basis": "Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "leicester",
+   "b": "derby",
+   "mode": "road",
+   "basis": "inferred links on Roman lines"
+  },
+  {
+   "a": "derby",
+   "b": "nottingham",
+   "mode": "road",
+   "basis": "inferred links on Roman lines"
+  },
+  {
+   "a": "nottingham",
+   "b": "lincoln",
+   "mode": "road",
+   "basis": "inferred links on Roman lines"
+  },
+  {
+   "a": "london",
+   "b": "lewes",
+   "mode": "road",
+   "basis": "inferred route through the Weald, no Roman through road to Hastings"
+  },
+  {
+   "a": "lewes",
+   "b": "pevensey",
+   "mode": "road",
+   "basis": "inferred route through the Weald, no Roman through road to Hastings"
+  },
+  {
+   "a": "pevensey",
+   "b": "hastings",
+   "mode": "road",
+   "basis": "inferred route through the Weald, no Roman through road to Hastings"
+  },
+  {
+   "a": "york",
+   "b": "stamford_bridge",
+   "mode": "road",
+   "basis": "inferred, river crossing east of York"
+  },
+  {
+   "a": "york",
+   "b": "riccall",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "oxford",
+   "b": "wallingford",
+   "mode": "road",
+   "basis": "inferred, Thames valley road"
+  },
+  {
+   "a": "wallingford",
+   "b": "london",
+   "mode": "road",
+   "basis": "inferred, Thames valley road"
+  },
+  {
+   "a": "oxford",
+   "b": "cirencester",
+   "mode": "road",
+   "basis": "Akeman Street line, Roman road line (Margary), assumed still usable in 1066"
+  },
+  {
+   "a": "worcester",
+   "b": "lichfield",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "rouen",
+   "b": "evreux",
+   "mode": "road",
+   "basis": "inferred, Roman road Rouen-Paris"
+  },
+  {
+   "a": "evreux",
+   "b": "paris",
+   "mode": "road",
+   "basis": "inferred, Roman road Rouen-Paris"
+  },
+  {
+   "a": "rouen",
+   "b": "lillebonne",
+   "mode": "road",
+   "basis": "inferred, Roman road to Lillebonne"
+  },
+  {
+   "a": "lillebonne",
+   "b": "fecamp",
+   "mode": "road",
+   "basis": "inferred, Roman road to Lillebonne"
+  },
+  {
+   "a": "rouen",
+   "b": "caen",
+   "mode": "road",
+   "basis": "inferred, Roman roads across Normandy"
+  },
+  {
+   "a": "caen",
+   "b": "bayeux",
+   "mode": "road",
+   "basis": "inferred, Roman roads across Normandy"
+  },
+  {
+   "a": "bayeux",
+   "b": "barfleur",
+   "mode": "road",
+   "basis": "inferred, Roman roads across Normandy"
+  },
+  {
+   "a": "caen",
+   "b": "falaise",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "caen",
+   "b": "dives",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "rouen",
+   "b": "abbeville",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "abbeville",
+   "b": "saint_valery",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "abbeville",
+   "b": "boulogne",
+   "mode": "road",
+   "basis": "inferred, Roman road to Boulogne"
+  },
+  {
+   "a": "boulogne",
+   "b": "wissant",
+   "mode": "road",
+   "basis": "inferred, Roman road to Boulogne"
+  },
+  {
+   "a": "boulogne",
+   "b": "bruges",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "york",
+   "b": "tynemouth",
+   "mode": "road",
+   "basis": "inferred"
+  },
+  {
+   "a": "oxford",
+   "b": "wallingford",
+   "mode": "river",
+   "basis": "Thames navigation, inferred for 1066"
+  },
+  {
+   "a": "wallingford",
+   "b": "london",
+   "mode": "river",
+   "basis": "Thames navigation, inferred for 1066"
+  },
+  {
+   "a": "worcester",
+   "b": "gloucester",
+   "mode": "river",
+   "basis": "Severn navigation, inferred"
+  },
+  {
+   "a": "gloucester",
+   "b": "bristol",
+   "mode": "river",
+   "basis": "Severn navigation, inferred"
+  },
+  {
+   "a": "york",
+   "b": "riccall",
+   "mode": "river",
+   "basis": "Ouse navigation (Hardrada's fleet moored at Riccall, 1066)"
+  },
+  {
+   "a": "nottingham",
+   "b": "lincoln",
+   "mode": "river",
+   "basis": "Trent and Fossdyke, inferred"
+  },
+  {
+   "a": "paris",
+   "b": "rouen",
+   "mode": "river",
+   "basis": "Seine navigation, inferred"
+  },
+  {
+   "a": "rouen",
+   "b": "lillebonne",
+   "mode": "river",
+   "basis": "Seine navigation, inferred"
+  },
+  {
+   "a": "caen",
+   "b": "dives",
+   "mode": "river",
+   "basis": "Orne estuary and coast, inferred"
+  },
+  {
+   "a": "dover",
+   "b": "wissant",
+   "mode": "sea",
+   "basis": "Channel crossing, short sea route"
+  },
+  {
+   "a": "pevensey",
+   "b": "saint_valery",
+   "mode": "sea",
+   "basis": "Channel crossing (William's fleet sailed from Saint-Valery to Pevensey, 1066)"
+  },
+  {
+   "a": "dives",
+   "b": "pevensey",
+   "mode": "sea",
+   "basis": "Channel crossing, open sea"
+  },
+  {
+   "a": "barfleur",
+   "b": "southampton",
+   "mode": "sea",
+   "basis": "Channel crossing, open sea"
+  },
+  {
+   "a": "fecamp",
+   "b": "hastings",
+   "mode": "sea",
+   "basis": "Channel crossing, open sea"
+  },
+  {
+   "a": "sandwich",
+   "b": "bruges",
+   "mode": "sea",
+   "basis": "North Sea crossing"
+  },
+  {
+   "a": "sandwich",
+   "b": "ribe",
+   "mode": "sea",
+   "basis": "North Sea crossing"
+  },
+  {
+   "a": "bergen",
+   "b": "orkney",
+   "mode": "sea",
+   "basis": "North Sea crossing (Hardrada sailed via Shetland and Orkney, 1066)"
+  },
+  {
+   "a": "nidaros",
+   "b": "bergen",
+   "mode": "sea",
+   "basis": "Norwegian coast"
+  },
+  {
+   "a": "orkney",
+   "b": "tynemouth",
+   "mode": "coastal",
+   "basis": "east coast and Humber (Hardrada's route, 1066)"
+  },
+  {
+   "a": "tynemouth",
+   "b": "riccall",
+   "mode": "coastal",
+   "basis": "east coast and Humber (Hardrada's route, 1066)"
+  },
+  {
+   "a": "southampton",
+   "b": "chichester",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "chichester",
+   "b": "pevensey",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "pevensey",
+   "b": "hastings",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "hastings",
+   "b": "dover",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "dover",
+   "b": "sandwich",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "sandwich",
+   "b": "london",
+   "mode": "coastal",
+   "basis": "south coast and Thames estuary"
+  },
+  {
+   "a": "sandwich",
+   "b": "ipswich",
+   "mode": "coastal",
+   "basis": "east coast, inferred"
+  },
+  {
+   "a": "ipswich",
+   "b": "norwich",
+   "mode": "coastal",
+   "basis": "east coast, inferred"
+  },
+  {
+   "a": "barfleur",
+   "b": "dives",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "dives",
+   "b": "lillebonne",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "lillebonne",
+   "b": "fecamp",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "fecamp",
+   "b": "saint_valery",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "saint_valery",
+   "b": "boulogne",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "boulogne",
+   "b": "wissant",
+   "mode": "coastal",
+   "basis": "Norman and Picard coast"
+  },
+  {
+   "a": "bristol",
+   "b": "chester",
+   "mode": "coastal",
+   "basis": "Irish Sea coast, inferred"
+  }
+ ]
+}

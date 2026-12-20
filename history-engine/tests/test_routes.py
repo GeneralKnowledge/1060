@@ -1,0 +1,51 @@
+from history_engine.routes import SPEEDS, Graph
+
+
+def g():
+    return Graph.load()
+
+
+def test_seed_graph_is_connected_and_labelled():
+    gr = g()
+    st = gr.stats()
+    assert st["nodes"] >= 60 and st["edges"] >= 90
+    assert set(st["by_status"]) == {"inferred"}            # nothing curated claims more
+    assert all(n["source"] == "wikidata" for n in gr.nodes.values())
+    assert len(gr.reach("london", "messenger", 1066, 9, days=1000)) == len(gr.nodes)
+
+
+def test_travel_has_range_path_and_causes():
+    r = g().travel("london", "york", "army", 1066, 9, size=5000)
+    assert r["days_low"] < r["days"] < r["days_high"]
+    assert r["modes"] == ["road"] and r["path"][0].startswith("road:")
+    assert any("Ermine Street" in c for c in r["causes"])
+    assert r["status"] == "inferred"
+
+
+def test_ids_are_stable_and_coordinates_work():
+    a, b = g(), g()
+    assert list(a.edges) == list(b.edges)
+    r = a.travel((-0.12, 51.5), (-1.08, 53.96), "messenger", 1066, 9)
+    assert r["from"] == "london" and r["to"] == "york"
+
+
+def test_closed_edge_reroutes_or_blocks():
+    gr = g()
+    base = gr.travel("saint_valery", "pevensey", "ship", 1066, 9)
+    assert base["path"] == ["sea:pevensey:saint_valery"]
+    alt = gr.travel("saint_valery", "pevensey", "ship", 1066, 9, closed={"sea:pevensey:saint_valery"})
+    assert alt is None or alt["days"] > base["days"]
+    assert gr.travel("london", "rouen", "army", 1066, 9) is None   # an army without ships cannot cross
+
+
+def test_winter_and_army_size_are_slower():
+    gr = g()
+    s = gr.travel("london", "york", "army", 1066, 9, size=1000)["days"]
+    assert gr.travel("london", "york", "army", 1066, 1, size=1000)["days"] > s
+    assert gr.travel("london", "york", "army", 1066, 9, size=10000)["days"] > s
+
+
+def test_every_traveller_can_move_somewhere():
+    gr = g()
+    for t in SPEEDS:
+        assert len(gr.reach("london" if t != "ship" else "sandwich", t, 1066, 6, days=30)) > 1, t

@@ -393,8 +393,24 @@ CATALOGUED = {
 }
 
 
+def route_cells(graph=None, valid=(1000, 1150)) -> Counter:
+    """(region, period) -> transport-graph edges whose midpoint lies in the
+    region, for periods overlapping the graph's validity."""
+    out: Counter = Counter()
+    if graph is None:
+        return out
+    for e in graph.edges.values():
+        na, nb = graph.nodes[e.a], graph.nodes[e.b]
+        reg = region_of((na["lon"] + nb["lon"]) / 2, (na["lat"] + nb["lat"]) / 2)
+        lo, hi = e.valid_from or valid[0], e.valid_to or valid[1]
+        for per in PERIODS:
+            if per[0] <= hi and lo <= per[1]:
+                out[(reg, per)] += 1
+    return out
+
+
 def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = None,
-              population: dict | None = None) -> list:
+              population: dict | None = None, routes: Counter | None = None) -> list:
     """One row per region and period with each dimension measured on its own
     and given a level. Game proposals are a separate column, never counted as
     coverage. Economy and routes show only what the engine has loaded."""
@@ -446,14 +462,15 @@ def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = Non
             "polities_with_population": popc[k],
             "atlas_events": c.get("atlas_events", 0), "atlas_causal_links": cause_cells[k],
             "atlas_candidates": c.get("atlas_candidates", 0),
-            "routes_loaded": 0,
+            "routes_loaded": (routes or {}).get(k, 0),
             "catalogued_not_loaded": {dim: [n for n, regs in srcs if c["region"] in regs]
                                       for dim, srcs in CATALOGUED.items()} if c["period"][1] >= 1000 and c["period"][0] <= 1300 else {},
             "rulers_corroborated_years": 0,
             "level": {"polities": "partial" if c.get("polities", 0) >= 10 else "thin",
                       "rulers": _level(allr), "succession": _level(kin) if ch else "none",
                       "economy": "thin" if popc[k] else "none",
-                      "events": _level(ev, events=True), "routes": "none", "evidence": "thin"},
+                      "events": _level(ev, events=True),
+                      "routes": "thin" if (routes or {}).get(k) else "none", "evidence": "thin"},
         })
     return rows
 
@@ -835,6 +852,14 @@ def compare(before: dict, after: dict) -> dict:
     return rep
 
 
+def _routes_graph():
+    try:
+        from .routes import Graph
+        return Graph.load()
+    except FileNotFoundError:
+        return None
+
+
 def main(argv=None):
     import argparse
     from . import fetch
@@ -884,7 +909,8 @@ def main(argv=None):
     people_all = json.load(open(fetch.fetch_people_by_id(rq, wcache)))
     pop_path = os.path.join(os.path.dirname(__file__), "data", "population_estimates.json")
     cov["readiness"] = readiness(world, cov, people_all, atlas_causes(a.atlas) if a.atlas else None,
-                                 json.load(open(pop_path)) if os.path.exists(pop_path) else None)
+                                 json.load(open(pop_path)) if os.path.exists(pop_path) else None,
+                                 route_cells(_routes_graph()))
     cov["readiness_levels"] = LEVEL_RULE
     with open(os.path.join(a.out, "world_coverage.json"), "w") as f:
         json.dump(cov, f, indent=1)

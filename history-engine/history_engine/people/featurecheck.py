@@ -1580,15 +1580,18 @@ def compare_markdown(c):
         out.append("**The configurations differ from the baseline's; numbers are not comparable.**")
     out.append("")
     out.append(f"{len(c['better'])} better, {len(c['worse'])} worse, {len(c['moved'])} moved by more than a quarter.\n")
-    for title, xs in (("Worse", c["worse"]), ("Better", c["better"]), ("Moved", c["moved"])):
+    if c["worse"]:
+        out += ["### Worse\n", "| Feature | Change | Now |", "| --- | --- | --- |"]
+        out += [f"| `{k}` | {what} | {m[:160]} |" for k, what, m in c["worse"]]
+        out.append("")
+    for title, xs in (("Better", c["better"]), ("Moved", c["moved"])):
         if xs:
-            out += [f"### {title}\n", "| Feature | Change | Now |", "| --- | --- | --- |"]
-            out += [f"| `{k}` | {what} | {m[:160]} |" for k, what, m in xs]
-            out.append("")
+            out.append(f"**{title} ({len(xs)}):** " + ", ".join(f"`{k}` ({what})" for k, what, _ in xs) + "\n")
     return "\n".join(out) + "\n"
 
 
-def markdown(rows, meta):
+def markdown(rows, meta, full=False):
+    """FAIL and WARN rows in full; PASS (and INFO) as a list of names per section, unless full."""
     order = {"FAIL": 0, "WARN": 1, "INFO": 2, "PASS": 3, "SKIP": 4}
     c = Counter(r["status"] for r in rows)
     lv = Counter(r["level"] for r in rows if r["test"] == "ladder" and r.get("level") is not None and r["kind"] != "tier")
@@ -1603,14 +1606,22 @@ def markdown(rows, meta):
         sel = [r for r in rows if r["test"] == test]
         if not sel:
             continue
-        out += [f"## {title}\n", "| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
-        for r in sorted(sel, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
-            out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
-        out.append("")
+        out.append(f"## {title}\n")
+        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN")]
+        if long:
+            out += ["| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
+            for r in sorted(long, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
+                out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
+            out.append("")
+        if not full:
+            for st in ("PASS", "INFO", "SKIP"):
+                names = sorted(r["feature"] for r in sel if r["status"] == st)
+                if names:
+                    out.append(f"**{st} ({len(names)}):** " + ", ".join(f"`{n}`" for n in names) + "\n")
     return "\n".join(out) + "\n"
 
 
-def lives_markdown(runs, k=3):
+def lives_markdown(runs, k=2):
     """The longest causal chains through followed lives and families, to read: no scripted sequence, only what the
     rules produced."""
     ppl = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["people"]),
@@ -1643,6 +1654,7 @@ def main(argv=None):
     ap.add_argument("--allow", default=None, help="file of feature ids whose FAIL is known and accepted")
     ap.add_argument("--freeze", default=None, help="write this run as a baseline file")
     ap.add_argument("--compare", default=None, help="compare against a baseline file written by --freeze")
+    ap.add_argument("--full", action="store_true", help="describe passing features too, not only FAIL and WARN")
     ap.add_argument("--fail-on-regression", action="store_true", help="exit 1 when anything is worse than the baseline")
     a = ap.parse_args(argv)
     if a.quick:
@@ -1669,7 +1681,7 @@ def main(argv=None):
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
             "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)
-    md = markdown(rows, meta) + lives_markdown(runs)
+    md = markdown(rows, meta, a.full) + lives_markdown(runs)
     cmp = None
     if a.compare:
         cmp = compare(rows, json.load(open(a.compare)), config)

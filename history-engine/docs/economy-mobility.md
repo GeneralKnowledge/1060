@@ -111,6 +111,22 @@ Share of all Domesday households short of a year's food after the 1066 harvest (
 
 That band is wide because yields, holding sizes, rents and needs are all inferred. Manorial yields (BAHS, from 1211) and holding sizes are the data that would narrow it. At typical values, the shortages fall on bordars and cottars, and villeins sell a surplus.
 
+### Labour and field capacity
+
+A household sows the smaller of what its people and its oxen can manage, plus help (all model estimates, ranges in `PARAMS`):
+
+- **People.** The village can give a crew (`apply {"kind": "crew", ...}`): each person's capacity from `person_capacity(age, health, skill)` (children help from about seven, full from eighteen, falling after forty-five; skill adds up to a quarter), and the months they are away. Without a crew, the head count times `worker_share`, or a `work_done` report.
+- **Seasons.** Workers are counted separately for ploughing and sowing (March, April, October, November) and harvest (August, September); the smaller counts. Someone away on service at harvest is not also reaping at home.
+- **Week-work.** A villein household owes `week_work_days` a week on the demesne; those days come off its own workers, so they are not counted twice.
+- **Diminishing returns.** Acres = `acres_per_worker` x workers ^ `labour_returns` (0.75 to 0.95): a second or third worker adds less than the first.
+- **Oxen.** A household's share of a team of eight ploughs its share of a ploughland; without oxen only spade work (`hand_acres` a worker). Seized or sold oxen cut the sown area; the `labour_short` signal says whether labour or oxen limited it.
+- **Help.** At its first harvest, kin, neighbours and hired hands make up `outside_help` (lean 0.5, typical 1.0) of the gap between the holding and the household's own capacity. The help shrinks in proportion when the household loses capacity, so losing a worker or the oxen always costs output. Facts `fact:capacity:` and `fact:help:` carry the numbers.
+- **Domesday arable.** Where the lord's and the men's plough teams are recorded, the men's teams set tenant land and the lord's teams the demesne (x `acres_per_ploughland`), instead of ploughlands x a demesne share.
+
+Full Domesday load, normal 1066 harvest, typical: no household is labour-short at the start; 31.7% are short of a year's food (cash needs and small holdings, not labour). Lean: 41% labour-short, every household short of food.
+
+Markets reached within a day use the graph's walking speed for the off-graph legs (settlement to its place, place to the market), so there is no second speed in the code.
+
 ## Slice acceptance criteria
 
 | Criterion | State |

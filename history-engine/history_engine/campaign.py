@@ -66,7 +66,12 @@ def plan(rules: dict, travel, base, target, year: int, month: int, start, boldne
     march = travel.journey(start, point, "army", landed, year) or {}
     lo, hi = C["gather_days"]
     gather = lo + (1 - boldness) * (hi - lo) if host_since is None else 0.0
-    reach = gather / (1 / C["summons_km_per_day"] + 1 / C["muster_km_per_day"])
+    # one source of speeds: the route graph's own table when it has one, the pack's figures only as a fallback
+    asked = getattr(travel, "speed", lambda *a: None)
+    summons, walk = asked("messenger", landed), asked("foot", landed)
+    speeds = "route_graph" if summons and walk else "pack"
+    summons, walk = summons or C["summons_km_per_day"], walk or C["muster_km_per_day"]
+    reach = gather / (1 / summons + 1 / walk)
     heard = landed_day + (news.get("days") or 0)
     begin = heard if host_since is None else max(heard, host_free if host_free is not None else heard)
     battle_day = begin + gather + (march.get("days") or 0)
@@ -83,7 +88,7 @@ def plan(rules: dict, travel, base, target, year: int, month: int, start, boldne
             "landing": node, "landed_month": landed, "set_out_day": round(day, 1), "landed_day": round(landed_day, 1),
             "host_delayed_days": round(begin - heard, 1), "host_already_in_field": host_since is not None,
             "host_since_day": round(begin if host_since is None else host_since, 1), "battle_day": round(battle_day, 1), "news_days": news.get("days"), "gather_days": round(gather, 1),
-            "levy_reach_km": round(reach), "march_days": march.get("days"), "march_km": march.get("km"),
+            "levy_reach_km": round(reach), "summons_km_per_day": round(summons, 1), "muster_km_per_day": round(walk, 1), "speeds_from": speeds, "march_days": march.get("days"), "march_km": march.get("km"),
             "travel_basis": sorted({j.get("basis") for j in (crossing, news, march) if j.get("basis")}),
             "attacker_days_in_field": round(in_field, 1), "battle_month": fought, "carried_days": C["carried_days"],
             "days_short": round(short, 1), "forage": forage, "field_work": C["field_work"][fought - 1],

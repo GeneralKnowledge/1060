@@ -20,7 +20,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from .routes import km_between
+from .routes import SINUOSITY, SPEEDS, km_between
 
 BASE_PENCE_PER_KG = 0.1          # one kg of goods = 0.1d, as recruitment's pence_per_kg_goods
 PRICE = {
@@ -132,13 +132,29 @@ class MarketBook:
         if key not in self._reach:
             s = self.econ.settlements[settlement]
             g = self.econ.graph
+            walk = SPEEDS["foot"]["road"][1] / SINUOSITY["road"]       # km a day as the crow flies, same as the graph's foot
             if g is not None and s.node:
+                # off-graph legs (settlement to its place, place to the market) at the graph's walking speed
+                n0 = g.nodes[s.node]
+                lead = km_between((s.lon, s.lat), (n0["lon"], n0["lat"])) / walk if s.lon is not None else 0.0
                 days = g.reach(s.node, "foot", year, 6, REACH_DAYS)
-                self._reach[key] = {m.id: days[m.node] for m in self.markets.values() if m.node in days}
-            elif s.lon is not None:          # no graph: straight line at a day's walk
-                self._reach[key] = {m.id: km_between((s.lon, s.lat), (m.lon, m.lat)) / 27
+                got = {}
+                for m in self.markets.values():
+                    if m.node not in days:
+                        continue
+                    if m.node == s.node and s.lon is not None and m.lon is not None:
+                        d = km_between((s.lon, s.lat), (m.lon, m.lat)) / walk          # same place: walk straight there
+                    else:
+                        n1 = g.nodes[m.node]
+                        tail = km_between((m.lon, m.lat), (n1["lon"], n1["lat"])) / walk if m.lon is not None else 0.0
+                        d = lead + days[m.node] + tail
+                    if d <= REACH_DAYS:
+                        got[m.id] = d
+                self._reach[key] = got
+            elif s.lon is not None:          # no graph: straight line at the graph's walking speed
+                self._reach[key] = {m.id: km_between((s.lon, s.lat), (m.lon, m.lat)) / walk
                                     for m in self.markets.values()
-                                    if km_between((s.lon, s.lat), (m.lon, m.lat)) <= 27 * REACH_DAYS}
+                                    if km_between((s.lon, s.lat), (m.lon, m.lat)) <= walk * REACH_DAYS}
             else:
                 self._reach[key] = {}
         return self._reach[key]

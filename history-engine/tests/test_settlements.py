@@ -210,3 +210,124 @@ def test_losing_workers_cuts_the_harvest():
     assert short and short[0]["unsown_acres"] > 0
     assert any(c["id"].startswith("fact:labour:") for c in short[0]["causes"])
     assert h2.store_kg + h2.goods_kg < h0.store_kg + h0.goods_kg        # fewer mouths, but worse off
+
+
+def test_small_listed_household_is_helped_until_it_loses_a_worker():
+    """A villein family listed as two people on a full holding is not short at
+    its first harvest (kin, neighbours and hired hands are counted, inferred);
+    losing one of the two halves its own labour and the help that came with it."""
+    def run(lost, pick="typical"):
+        e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1070)}, pick=pick)
+        s = e.add(typical_village("v1", "T", 25))
+        h = next(x for x in s.households if x.cls == "villein")
+        h.people = ["p:a", "p:b"]
+        h.land_acres = 40.0
+        sig = e.step_harvest(1065)
+        first = [x for x in sig if x.get("household") == h.id]
+        if lost:
+            e.apply({"kind": "death", "person": "p:b", "household": h.id})
+        sig = [x for x in e.step_harvest(1066) if x.get("household") == h.id]
+        return h, first, sig
+    h, first, sig = run(0)
+    assert not [x for x in first + sig if x["kind"] == "labour_short"] and h.help_acres > 0
+    h, _, sig = run(1)
+    [short] = [x for x in sig if x["kind"] == "labour_short"]
+    assert short["unsown_acres"] > 0.4 * 40 * (1 - param("fallow_share"))
+    assert any(c["id"].startswith("fact:help:") for c in short["causes"])
+    _, first, _ = run(0, "lean")                      # lean: help covers only half the gap
+    assert [x for x in first if x["kind"] == "labour_short"]
+
+
+def test_men_and_lord_teams_split_the_arable(tmp_path):
+    p = tmp_path / "records.jsonl"
+    rows = [
+        {"subject": "dom:place:1", "predicate": "located_at", "object": "", "location": {"lon": 0.5, "lat": 50.9}},
+        {"subject": "dom:place:1", "predicate": "households", "object": "",
+         "data": {"total": 10.0, "by_class": {"villagers": 8.0, "smallholders": 2.0}}},
+        {"subject": "dom:place:1", "predicate": "ploughlands", "object": "", "data": {"value": 8.0}},
+        {"subject": "dom:place:1", "predicate": "plough_teams", "object": "", "data": {"total": 5.0, "lord": 2.0, "men": 3.0}},
+    ]
+    p.write_text("\n".join(json.dumps(r) for r in rows))
+    [s] = from_domesday(str(p), ["1"])
+    a = param("acres_per_ploughland")
+    assert abs(sum(h.land_acres for h in s.households) - 3 * a) < 2 and s.demesne_acres == 2 * a
+    assert "plough teams" in s.note
+
+
+def _crew_run(crew, oxen=None, land=40.0, years=(1065, 1066), change=None):
+    from history_engine.settlements import Economy as E
+    e = E(1, weather={(y, "england"): "normal" for y in range(1060, 1070)})
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    h.land_acres = land
+    if oxen is not None:
+        h.livestock = oxen
+    e.apply({"kind": "crew", "household": h.id, "people": crew})
+    e.step_harvest(years[0])
+    if change:
+        change(e, h)
+    sig = e.step_harvest(years[1])
+    sown = next(c["text"] for x in sig if x.get("household") == h.id for c in x["causes"] if c["id"].startswith("fact:holding:"))
+    return h, float(sown.split(" sows ")[1].split(" of ")[0]), sig
+
+
+def test_crew_age_health_skill_and_diminishing_returns():
+    from history_engine.settlements import person_capacity
+    assert person_capacity(30) == 1.0 and person_capacity(70) < person_capacity(50) < 1.0
+    assert person_capacity(12) < 0.5 and person_capacity(30, health=0.5) == 0.5 and person_capacity(30, skill=0.2) == 1.2
+    four = [{"person": f"p{i}", "age": a} for i, a in enumerate((35, 32, 16, 12))]
+    _, a4, _ = _crew_run(four, change=lambda e, h: None)
+    _, a3, _ = _crew_run(four, change=lambda e, h: e.apply({"kind": "death", "person": "p0", "household": h.id}))
+    assert a3 < a4                                                   # one fewer worker, less sown
+    e = Economy(1)
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "free")
+    h.livestock = 8
+    e.apply({"kind": "crew", "household": h.id, "people": [{"capacity": 1}]})
+    one = e.field_capacity(h, s, 100)
+    e.apply({"kind": "crew", "household": h.id, "people": [{"capacity": 1}, {"capacity": 1}]})
+    two = e.field_capacity(h, s, 100)
+    assert two["labour_acres"] < 2 * one["labour_acres"]            # the second worker adds less
+
+
+def test_away_at_harvest_and_oxen_limit():
+    crew = [{"person": "a", "age": 30}, {"person": "b", "age": 28}]
+    _, home, _ = _crew_run(crew)
+    _, away, _ = _crew_run(crew, change=lambda e, h: e.apply({"kind": "crew", "household": h.id, "people": [
+        {"person": "a", "age": 30, "away_months": [8, 9]}, {"person": "b", "age": 28}]}))
+    assert away < home                                               # on service at harvest: not counted twice
+    _, kept, _ = _crew_run(crew, oxen=2, land=60)
+    _, seized, sig = _crew_run(crew, oxen=2, land=60, change=lambda e, h: e.apply(
+        {"kind": "seize_livestock", "household": h.id, "to": "v1", "head": 2}))
+    assert seized < kept
+    assert any(x["kind"] == "labour_short" and x["limit"] == "oxen" for x in sig)
+
+
+def test_work_done_wins_over_crew_for_one_year_and_oxen_still_cap():
+    e = Economy(1)
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    h.livestock = 1
+    e.apply({"kind": "crew", "household": h.id, "people": [{"capacity": 1}, {"capacity": 1}]})
+    e.apply({"kind": "work_done", "household": h.id, "field_days": 600})
+    fc = e.field_capacity(h, s, 100)
+    assert fc["reported"] and fc["workers"] == 10 and fc["limit"] == "oxen"
+    e.step_harvest(1066)
+    assert h.reported is None and not e.field_capacity(h, s, 100)["reported"]   # next year: the crew again
+
+
+def test_labour_short_cites_the_death_that_took_the_worker():
+    e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1070)})
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    h.land_acres = 40.0
+    e.apply({"kind": "crew", "household": h.id, "people": [{"person": "a", "age": 30}, {"person": "b", "age": 25}]})
+    e.step_harvest(1065)
+    e.apply({"kind": "death", "person": "a", "household": h.id, "cause": "v:battle:hastings:a"})
+    [short] = [x for x in e.step_harvest(1066) if x["kind"] == "labour_short" and x["household"] == h.id]
+    fact = next(c for c in short["causes"] if c["id"].startswith("fact:labour:"))
+    assert "v:battle:hastings:a" in fact["causes"]
+    e2 = Economy(1)
+    s2 = e2.add(typical_village("v1", "T", 25))
+    e2.apply({"kind": "levy_losses", "settlement": "v1", "men": 2, "cause": "battle:1"})
+    assert sum(any(c["id"] == "battle:1" for c in x.labour_causes) for x in s2.households) == 2

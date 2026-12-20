@@ -105,6 +105,21 @@ class Travel:
             return place
         return self.point(place)
 
+    def speed(self, party: str, month: int | None = None) -> float | None:
+        """Typical km a day by road for a kind of traveller, from the route
+        graph's own speed table (and its seasons) when it has one, so that
+        nothing else in the engine keeps a second set of speeds. None when the
+        graph has no such table; the caller then says where its figure came from."""
+        import sys
+        mod = sys.modules.get(type(self.router).__module__) if self.router is not None else None
+        table = getattr(self.router, "SPEEDS", None) or getattr(mod, "SPEEDS", None)
+        road = ((table or {}).get(party) or {}).get("road")
+        if not road:
+            return None
+        typical = road[1] if isinstance(road, (tuple, list)) else road
+        season = getattr(self.router, "SEASON", None) or getattr(mod, "SEASON", None) or {}
+        return typical * season.get("road", {}).get(month, 1.0)
+
     def invasion(self, base, target, year: int | None = None, month: int | None = None, size: int | None = None) -> dict | None:
         """An army going from one realm into another. With a routes graph that
         knows landing places, the attacker goes to the landing in the target

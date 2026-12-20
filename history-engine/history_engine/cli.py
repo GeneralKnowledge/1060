@@ -198,7 +198,7 @@ def cmd_selfrun(a):
         if economy is not None:
             economy.restore()                  # each seed starts from the same 1066 villages
             economy.mark()
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit}, commanders,
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit, "levy_gathers": a.levy_gathers}, commanders,
                          travel=travel, geography=geo, **({"settlements": economy} if economy else {}))
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
@@ -354,6 +354,8 @@ def main(argv=None):
     sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
                     help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
     sr.add_argument("--domesday", help="evidence adapter folder for Domesday (build/evidence/dom): raise armies from its settlements")
+    sr.add_argument("--levy-gathers", dest="levy_gathers", default="march", choices=["march", "fight"],
+                    help="march: defence levies along the host's march join; fight: only those near the battle")
     sr.add_argument("--warmup", type=int, default=10, help="harvests run before --year so stores and goods build up")
     sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
                     help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")

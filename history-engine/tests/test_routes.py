@@ -106,3 +106,47 @@ def test_geography_covers_seed_nodes():
     places = getattr(geo, "places", None) or getattr(geo, "data", {})
     missing = [n for n in g.nodes if n not in places]
     assert len(missing) <= len(g.nodes) // 4, missing
+
+
+def test_add_rivers_links_and_upstream(tmp_path):
+    g = Graph.load()
+    lon, lat = g.nodes["london"]["lon"], g.nodes["london"]["lat"]
+    p = tmp_path / "rg.json"
+    # three points up a river from near London, inland of the coast
+    nodes = {"r:0": {"lon": lon + 0.02, "lat": lat}, "r:1": {"lon": lon - 0.3, "lat": lat + 0.05},
+             "r:2": {"lon": lon - 0.6, "lat": lat + 0.1}}
+    edges = [{"from": "r:0", "to": "r:1", "mode": "river", "km": 25.0, "class": "direct_evidence", "status": "verified"},
+             {"from": "r:1", "to": "r:2", "mode": "river", "km": 25.0, "class": "indirect_evidence", "status": "verified"}]
+    p.write_text(json.dumps({"nodes": nodes, "edges": edges}))
+    r = g.add_rivers(str(p))
+    assert r["river_stretches"] == 2 and r["systems"] == 1 and r["transfers"] >= 1
+    down = g.travel("r:2", "r:0", "barge", 1066, 6)["days"]
+    up = g.travel("r:0", "r:2", "barge", 1066, 6)["days"]
+    assert up > down
+    assert g.travel("r:0", "r:2", "barge", 1066, 6)["speed_basis"]["river_reaches"]
+    assert g.edges["river:r:1:r:2"].confidence == "low" and g.realm("r:1", 1066) == g.realm("london", 1066)
+
+
+def test_obstruction_and_vessels(tmp_path):
+    g = Graph.load()
+    lon, lat = g.nodes["london"]["lon"], g.nodes["london"]["lat"]
+    nodes = {"r:0": {"lon": lon - 1.0, "lat": lat + 0.5}, "r:1": {"lon": lon - 1.2, "lat": lat + 0.55}}
+    p = tmp_path / "rg.json"
+    p.write_text(json.dumps({"nodes": nodes, "edges": [{"from": "r:0", "to": "r:1", "mode": "river", "km": 15.0,
+                                                          "waterway": "Testbrook", "class": "direct_evidence"}]}))
+    rec = tmp_path / "records.jsonl"
+    rec.write_text(json.dumps({"predicate": "head_of_navigation", "object": "inland:waterway:testbrook",
+                               "location": {"lon": lon - 1.2, "lat": lat + 0.55},
+                               "data": {"place": "Testford", "obstructions": "Weir from 1216."}}))
+    r = g.add_rivers(str(p), records=str(rec))
+    assert r["obstructed_stretches"] == 1
+    before = g.travel("r:0", "r:1", "barge", 1200, 6)
+    after = g.travel("r:0", "r:1", "barge", 1250, 6)
+    assert after["days"] > before["days"] and after["speed_basis"]["obstructions"][0]["place"] == "Testford"
+    assert g.travel("r:0", "r:1", "ship", 1200, 6) is None          # not tidal: no sea-going ships
+
+
+def test_bench_runs_without_loaded_sources():
+    from history_engine.routes import bench
+    rep = bench(Graph.load())
+    assert rep["journeys"] and all(c["result"] in ("pass", "skipped") for c in rep["checks"])

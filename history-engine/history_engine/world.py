@@ -403,7 +403,8 @@ def route_cells(graph=None, valid=(1000, 1150)) -> Counter:
         na, nb = graph.nodes[e.a], graph.nodes[e.b]
         reg = region_of((na["lon"] + nb["lon"]) / 2, (na["lat"] + nb["lat"]) / 2)
         lo = e.valid_from or valid[0]
-        hi = e.valid_to or max(valid[1], (e.data or {}).get("source_year") or 0)
+        d = e.data or {}
+        hi = e.valid_to or max(valid[1], d.get("source_year") or 0, (d.get("evidence_period") or [0, 0])[1] or 0)
         for per in PERIODS:
             if per[0] <= hi and lo <= per[1]:
                 out[(reg, per)] += 1
@@ -897,13 +898,9 @@ def compare(before: dict, after: dict) -> dict:
 def _routes_graph(evdir: str | None = None):
     try:
         from .routes import Graph
-        g = Graph.load()
+        return Graph.shared(evdir) if evdir else Graph.load()
     except FileNotFoundError:
         return None
-    tg = os.path.join(evdir, "gough", "travel_graph.json") if evdir else None
-    if tg and os.path.exists(tg):
-        g.add_gough(tg)
-    return g
 
 
 def main(argv=None):

@@ -20,6 +20,45 @@ The Gough Map (c.1360) merges in from the evidence adapter with `Graph.add_gough
 
 An edge carries its mode, km, basis, source, status, confidence, validity years, capacity, risk and cost. The caller can close edges.
 
+Navigable rivers before 1348 merge in with `Graph.add_rivers(river_graph.json, records=records.jsonl)` (Oksanen, ADS). That gives 800 river points and 636 recorded navigable stretches. Each stretch keeps its class: direct evidence, known bulk traffic, or indirect evidence (low confidence). Added here, all inferred:
+- 99 junctions, where a river ends within 3 km of another navigable stretch. These join 168 fragments into 109 river systems.
+- Transfer links from each existing place to up to two river systems within 5 km.
+- 19 estuary links from a system's seaward end to a coastal place within 12 km.
+- A reach for every stretch, by its position on the river:
+  - tidal: within 25 km of the mouth;
+  - upper: the top fifth, or indirect evidence;
+  - middle: everything else.
+
+The reach decides, per stretch:
+
+| Reach | Upstream speed (share of downstream) | Vessels | Season |
+|---|---|---|---|
+| tidal | 0.8 / 0.9 / 1.0 | sea-going ships and barges | as other rivers |
+| middle | 0.5 / 0.65 / 0.8 | barges | as other rivers |
+| upper | 0.35 / 0.5 / 0.65 | barges | July and September 0.7, closed in August (low water) |
+
+These are model estimates. No gradient or flow data is loaded, so position on the river stands in for current. Merchants travel by barge, while ships and armies by sea need tidal water.
+
+46 stretches carry a recorded obstruction (heads of navigation with an obstructions note, mostly weirs and mills). From the year the note gives, a barge loses 0.25 / 0.5 / 1 day getting past, and sea-going ships cannot pass. The note and record id travel with the journey.
+
+Every journey result has a `speed_basis` field. It records whether the traveller's speed is a model estimate or was calibrated on 1066 (messenger and forced march, which 1066 therefore cannot test), the river reach rule, and any obstructions passed. No speed is yet taken from period evidence.
+
+### Benchmark journeys
+
+`python -m history_engine.routes --gough ... --rivers ... --bench` runs the permanent journeys in `data/route_benchmarks.json`. Each check compares two journeys, and the numbers are recorded rather than tuned. Run on 2026-12-20:
+
+| Check | Result |
+|---|---|
+| London–York by any means ≤ by road only | 17.8 d vs 18.0 d, pass |
+| Trent upstream > downstream (124 km) | 5.7 d vs 3.5 d, pass |
+| Shaftesbury–London: rivers change little | 9.5 d both, pass |
+| Nottingham–Boston: river < road | 3.9 d vs no road open in 1066, pass |
+| Upper Thames at Radcot, after the 1216 obstruction > before | 0.96 d vs 0.46 d, pass |
+| Sea-going ship on the upper Thames | closed, pass |
+| Upper Thames in August | closed (model), pass |
+
+London to York gains little from the rivers in this graph, because a merchant's cart and a barge differ by only a few km a day. The catalogue thread's 7-against-9-day figure uses its own speeds.
+
 `travel(a, b, traveller, year, month, size=, closed=)` gives typical days with low and high bounds, the path, and the causes. It accounts for season, army size, and waiting for wind at sea.
 
 `realm(node, year)` gives the polity a place sits in for that year (Cliopatria point-in-polygon), and `landings(polity, year)` gives that realm's coastal places. The engine's `Travel.invasion` picks the landing an army reaches soonest. On this graph, Normandy lands at Pevensey and Norway at Tynemouth; neither was aimed for.
@@ -95,4 +134,4 @@ Run `python -m history_engine.world --evidence build/evidence --compare baseline
 - europe_west 1000–1299: routes none → thin (19 curated edges). europe_north: 1 edge.
 - Nothing got worse.
 
-Evidence stays thin until a second independent contemporary root is loaded for the same region and period.
+After the inland navigation load: british_isles 1000–1299 routes thin → partial (879 edges; the rivers are dated 1000–1348, so they count as contemporary), and evidence thin → partial (two independent contemporary roots, Domesday Book and the inland navigation witnesses). For 1300–1599, evidence is also partial (Gough Map plus the inland witnesses to 1348).

@@ -1,0 +1,139 @@
+{
+ "note": "expected = Stockfish 18's own outputs with the dequantised variant net; packed rows follow the chess lab's nnuec/deploy.py (NQD1) encoding and decode rule",
+ "chesslab_deploy": "r7kwmj 00d26bf nnuec/deploy.py",
+ "pk-h15": {
+  "gnue_sha256": "1cb85fd5d272620201535d3e4b4f6382b7e062d14213d386e3f8efc8d80dd85f",
+  "gpk_sha256": "59cd94898768a9c8532ca20f421ce9996c22f637f3d3affd61ff647253af6a6b",
+  "gpk_bytes": 3030528,
+  "formats": [
+   [
+    "i16",
+    "i8",
+    "i4"
+   ]
+  ],
+  "ft_row_bytes": {
+   "seg0:i16": {
+    "rows": 1160,
+    "bytes_per_row": 256
+   },
+   "seg1:i8": {
+    "rows": 18225,
+    "bytes_per_row": 132
+   },
+   "seg2:i4": {
+    "rows": 3143,
+    "bytes_per_row": 68
+   },
+   "mean_bytes_per_row": 129.4559659090909
+  },
+  "positions": 20000,
+  "numpy_int64_vs_stockfish_mismatches": 0,
+  "emulation_plain_vs_stockfish": {
+   "emulation": "k_nnue_eval phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "emulation_packed_vs_stockfish": {
+   "emulation": "k_nnue_eval_pk phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "buckets": {
+   "0": 268,
+   "1": 1997,
+   "2": 1958,
+   "3": 3080,
+   "4": 2757,
+   "5": 4178,
+   "6": 3447,
+   "7": 2315
+  }
+ },
+ "pk-h1": {
+  "gnue_sha256": "79462302add30ff9c4e9d6e73119f5a7131d0c59692ae05111b7add6338876cb",
+  "gpk_sha256": "b9fb28a4df6c20ddeef7466c247a0eaf1e5c225743b7a3f0c40a4ee62b734e15",
+  "gpk_bytes": 2786048,
+  "formats": [
+   [
+    "i8",
+    "t2"
+   ]
+  ],
+  "ft_row_bytes": {
+   "seg0:i8": {
+    "rows": 19385,
+    "bytes_per_row": 132
+   },
+   "seg1:t2": {
+    "rows": 3143,
+    "bytes_per_row": 36
+   },
+   "mean_bytes_per_row": 118.6065340909091
+  },
+  "positions": 20000,
+  "numpy_int64_vs_stockfish_mismatches": 0,
+  "emulation_plain_vs_stockfish": {
+   "emulation": "k_nnue_eval phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "emulation_packed_vs_stockfish": {
+   "emulation": "k_nnue_eval_pk phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "buckets": {
+   "0": 204,
+   "1": 2625,
+   "2": 2022,
+   "3": 2503,
+   "4": 2643,
+   "5": 3728,
+   "6": 3098,
+   "7": 3177
+  }
+ },
+ "pk-c4": {
+  "gnue_sha256": "cbdbabee7d93e05698c8081c5a97722723eb2fe8f022f45084bd9744a76e082a",
+  "gpk_sha256": "98b5bc016c9874d061b08eea5cd0ae5e9d81f305485b544632cf971c3e8b3f54",
+  "gpk_bytes": 2124288,
+  "formats": [
+   [
+    "i4"
+   ],
+   [
+    "i8"
+   ]
+  ],
+  "ft_row_bytes": {
+   "seg0:i4": {
+    "rows": 22528,
+    "bytes_per_row": 320
+   },
+   "mean_bytes_per_row": 320.0
+  },
+  "positions": 20000,
+  "numpy_int64_vs_stockfish_mismatches": 0,
+  "emulation_plain_vs_stockfish": {
+   "emulation": "k_nnue_eval phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "emulation_packed_vs_stockfish": {
+   "emulation": "k_nnue_eval_pk phases on CPU",
+   "positions": 20000,
+   "mismatches": 0
+  },
+  "buckets": {
+   "0": 142,
+   "1": 2052,
+   "2": 1159,
+   "3": 1740,
+   "4": 3220,
+   "5": 5039,
+   "6": 5153,
+   "7": 1495
+  }
+ }
+}

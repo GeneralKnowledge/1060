@@ -45,7 +45,7 @@ import math
 import os
 import random
 
-from . import military, recruitment
+from . import campaign, military, recruitment
 
 PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "male_only": True,
           "press_interest": 0.5, "press_legitimacy": 0.5, "expedition": 0.6, "tired": 0.75,
@@ -64,7 +64,7 @@ PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "ma
           # version 2, stage 3: "settlements" raises armies from settlement rows and the pack's institutions;
           # "shares" splits a population levy by the pack's fixed culture proportions (the earlier way)
           "recruit": "settlements", "local_km": 60,
-          "levy_gathers": "march"}       # "march": districts the host passes on its way join; "fight": only those by the battle
+          "levy_gathers": "march", "calendar": True}       # "march": districts the host passes on its way join; "fight": only those by the battle
 MODEL = {"area": "succession-v0", "population": "succession-v1", "units": "succession-v2"}
 KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
 
@@ -384,6 +384,8 @@ class Succession:
         rivals = [q for q in pressing if self.truce.get((q, pid), 0) <= year]
         rng.shuffle(rivals)
         fought, last_war = 0, None
+        worn = 1.0                       # what earlier battles this year have left of the defending host's condition
+        host_at = None                   # where the defending host stands after its last battle this year
         home = None                      # the defending army, reduced by each battle this year
         for q in rivals:
             if q in res.dead or self.king.get(pid) == q:
@@ -413,12 +415,22 @@ class Succession:
                 home[1] *= (1 - P["winner_loss"]) if not wins else (1 - P["loser_loss"])
             else:                                   # version 2: unit types, rounds, terrain, commanders
                 rules = self.pack["rules"]
-                place, point = self.meeting_place(base, pid)
+                # the calendar: when the invader sets out, how long news, gathering and the march take
+                cal = None
+                if self.travel and rules.get("campaign") and P["calendar"]:
+                    month = rng.choice(rules["campaign"]["months"])
+                    cal = campaign.plan(rules, self.travel, base, pid, year, month, host_at or pid, self.commander(holder)["boldness"])
+                place, point = self.meeting_place(base, pid, cal["set_out_month"] if cal else None)
                 if home is None or self.king[pid] != home[0]:
-                    home = [holder, self.raise_home(pid, year, holder, hold, rng, point)]
-                km = self.distance(base, pid)
-                supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
-                att = self.raise_expedition(base, pid, q, year, c, rng, supply)
+                    home, worn = [holder, self.raise_home(pid, year, holder, hold, rng, point, cal)], 1.0
+                host_at = point
+                home[1].supply = worn * (cal["defender_supply"] if cal else 1.0)     # the defender eats too while he gathers and marches
+                if cal:
+                    supply = cal["attacker_supply"]
+                else:
+                    km = self.distance(base, pid)
+                    supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
+                att = self.raise_expedition(base, pid, q, year, c, rng, supply, cal)
                 terrain, ground = self.battle_ground(place, pid, home[1], att, rng)
                 before = {"attacker": dict(att.units), "defender": dict(home[1].units)}
                 result = military.fight(self.pack, att, home[1], terrain, rng)
@@ -427,7 +439,8 @@ class Succession:
                 for side, army in (("attacker", att), ("defender", home[1])):
                     m = getattr(army, "muster", None)
                     if m:
-                        groups[side] = recruitment.cohorts(m, pid if side == "defender" else base, year)
+                        groups[side] = recruitment.cohorts(m, pid if side == "defender" else base, year,
+                                                          (cal or {}).get("battle_month" if side == "defender" else "set_out_month"))
                         raised[side] = {"basis": "settlements", "culture": m["culture"], "cohorts": groups[side], "stand_in": m["stand_in"], "settlements": m["rows"],
                                         "units": {u: round(n) for u, n in before[side].items()},
                                         "by_levy": {k: round(v) for k, v in m["by_levy"].items()},
@@ -439,12 +452,14 @@ class Succession:
                         raised[side] = {"basis": "population_shares", "units": {u: round(n) for u, n in before[side].items()}}
                 detail = {"attacker_men": result["start"]["attacker"], "defender_men": result["start"]["defender"],
                           "defender_already_fought": fought, "ground": ground, "raised": raised, "battle": result,
+                          **({"calendar": cal} if cal else {}),
                           "commanders": {"attacker": att.commander, "defender": home[1].commander}}
                 self.armies.append({"year": year, "attacker": q, "defender": holder, **{k: detail[k] for k in
                                     ("attacker_men", "defender_men", "defender_already_fought")}})
                 self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought,
-                                     "ground": ground, "raised": raised, **result})
-                home[1].supply *= rules["fatigue_per_battle"]
+                                     "ground": ground, "raised": raised, "calendar": cal, **result})
+                worn *= rules["fatigue_per_battle"]
+                home[1].supply = worn
                 text = military.describe(self.pack, result, self.name(q), self.name(holder))
                 if ground.get("described"):
                     text = text[:-1] + f" ({ground['described']})."
@@ -526,12 +541,12 @@ class Succession:
                        [battle], [pid, base])
             self.truce[(q, pid)] = year + P["truce_years"]
 
-    def meeting_place(self, base, pid):
+    def meeting_place(self, base, pid, month=None):
         """Where the attacker arrives: (described place or None, point or None).
         Known only with a route graph: its landing, or the realm's seat."""
         if not self.travel:
             return None, None
-        j = self.travel.invasion(base, pid, year=self.year)
+        j = self.travel.invasion(base, pid, year=self.year, month=month)
         node = (j or {}).get("landing") or (j or {}).get("to")
         point = self.travel.point(node) if node is not None else None
         return (self.geography.near(point) if self.geography else None), point
@@ -589,7 +604,7 @@ class Succession:
                              "stand_in": whole["stand_in"], "potential": whole["men"]})
         return army
 
-    def raise_home(self, pid, year, holder, standing, rng, point=None):
+    def raise_home(self, pid, year, holder, standing, rng, point=None, cal=None):
         P = self.p
         culture = military.culture_of(self.pack, pid)
         if P["recruit"] != "settlements":
@@ -600,24 +615,30 @@ class Succession:
         seat = self.travel.point(pid) if (self.travel and point is not None and P["levy_gathers"] == "march") else None
         start = seat or point
         march = military_km(start, point) if point is not None else 0.0
-        reach = P["local_km"]
+        reach = cal["levy_reach_km"] if cal else P["local_km"]     # with a calendar, how far a summons and the walk in get in the days spent gathering
+        rules, month = self.pack["rules"], (cal or {}).get("battle_month")
+
+        def season(levy):
+            return campaign.field_share(rules, levy, month)
 
         def factors(levy, row):
-            if "expedition" in levy["service"]:
-                return turnout * readiness              # owed service: the realm's, as far as it can concentrate
+            if "expedition" in levy["service"]:           # owed service: the realm's, as far as it can concentrate
+                return turnout * readiness * campaign.field_share(rules, levy, month)
             # a local levy defends its own district: only the settlements near the fighting come
             if row.get("stand_in") or point is None or row.get("lon") is None:
-                return turnout * min(1.0, (math.pi * reach ** 2 + 2 * reach * march) / max(math.pi * radius ** 2, 1e-9))
-            return turnout if km_to_march((row["lon"], row["lat"]), start, point) <= reach else 0.0
+                return turnout * season(levy) * min(1.0, (math.pi * reach ** 2 + 2 * reach * march) / max(math.pi * radius ** 2, 1e-9))
+            return turnout * season(levy) if km_to_march((row["lon"], row["lat"]), start, point) <= reach else 0.0
         return self._host(self.name(holder), culture, self.rows(pid, year), "defence", factors, self.commander(holder))
 
-    def raise_expedition(self, base, pid, q, year, claim, rng, supply):
+    def raise_expedition(self, base, pid, q, year, claim, rng, supply, cal=None):
         P = self.p
         culture = military.culture_of(self.pack, base)
         if P["recruit"] != "settlements":
             return military.raise_army(self.pack, self.name(q), self.expedition(base, pid, q, year, claim, rng), culture, self.commander(q), supply)
         share = self.expedition_turnout(base, pid, q, year, claim, rng)
-        return self._host(self.name(q), culture, self.rows(base, year), "expedition", lambda levy, row: share, self.commander(q), supply)
+        rules, month = self.pack["rules"], (cal or {}).get("set_out_month")
+        return self._host(self.name(q), culture, self.rows(base, year), "expedition",
+                          lambda levy, row: share * campaign.field_share(rules, levy, month), self.commander(q), supply)
 
     def commander(self, q):
         prof = self.commanders.get(q)

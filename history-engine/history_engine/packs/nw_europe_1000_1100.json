@@ -76,6 +76,54 @@
    "note": "What becomes of men lost in battle and of a broken army. Design values, not statistics.",
    "killed_share": 0.35,
    "scatter_if_routed": 0.5
+  },
+  "campaign": {
+   "note": "Design values set once from general reasoning, not fitted to any campaign. Status inferred.",
+   "months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "gather_days": [
+    3,
+    21
+   ],
+   "summons_km_per_day": 50,
+   "muster_km_per_day": 25,
+   "carried_days": 30,
+   "supply_loss_per_day": 0.01,
+   "forage": [
+    0.3,
+    0.2,
+    0.2,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.7,
+    0.8,
+    0.8,
+    0.6,
+    0.4
+   ],
+   "field_work": [
+    0.0,
+    0.1,
+    0.2,
+    0.2,
+    0.1,
+    0.2,
+    0.3,
+    0.5,
+    0.4,
+    0.2,
+    0.1,
+    0.0
+   ]
   }
  },
  "units": {

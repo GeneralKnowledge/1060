@@ -198,7 +198,7 @@ def cmd_selfrun(a):
         if economy is not None:
             economy.restore()                  # each seed starts from the same 1066 villages
             economy.mark()
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit, "levy_gathers": a.levy_gathers}, commanders,
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit, "calendar": a.calendar == "on", "levy_gathers": a.levy}, commanders,
                          travel=travel, geography=geo, **({"settlements": economy} if economy else {}))
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
@@ -246,6 +246,17 @@ def cmd_selfrun(a):
             pairs[(nm(b["attacker"]), nm(b["defender"]), "fresh defender" if not b["fought_before"] else "defender fought earlier", out)] += 1
         print(f"  battles: {len(battles)}, mean rounds {sum(len(b['rounds']) for b in battles) / len(battles):.1f}, "
               f"terrain {dict(Counter(b['terrain'] for b in battles).most_common())}")
+        cals = [b["calendar"] for b in battles if b.get("calendar")]
+        if cals:
+            import statistics
+            med = lambda k: statistics.median([c[k] for c in cals if c.get(k) is not None] or [0])
+            print(f"  calendar ({len(cals)} battles, medians): crossing {med('crossing_days'):g} d, news {med('news_days'):g} d, "
+                  f"gathering {med('gather_days'):g} d (levy from within {med('levy_reach_km'):g} km of the march), march {med('march_days'):g} d; "
+                  f"invader {med('attacker_days_in_field'):g} d in the field, supply {med('attacker_supply'):.2f}; "
+                  f"defender {med('defender_days_in_field'):g} d, supply {med('defender_supply'):.2f}; "
+                  f"battle months {dict(sorted(Counter(c['battle_month'] for c in cals).items()))}")
+        else:
+            print("  calendar: none (no route graph, or switched off); supply by distance")
         print(f"  ground from: {dict(Counter(b['ground']['basis'] for b in battles))}; travel by: "
               f"{'routes' if travel else 'straight line'}; places {dict(Counter(b['ground'].get('place', 'not described') for b in battles).most_common(6))}")
         for (x, y, st, out), n in sorted(pairs.items(), key=lambda kv: -kv[1])[:12]:
@@ -354,9 +365,11 @@ def main(argv=None):
     sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
                     help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
     sr.add_argument("--domesday", help="evidence adapter folder for Domesday (build/evidence/dom): raise armies from its settlements")
-    sr.add_argument("--levy-gathers", dest="levy_gathers", default="march", choices=["march", "fight"],
-                    help="march: defence levies along the host's march join; fight: only those near the battle")
     sr.add_argument("--warmup", type=int, default=10, help="harvests run before --year so stores and goods build up")
+    sr.add_argument("--calendar", default="on", choices=["on", "off"],
+                    help="on = month, travel days, gathering time and supply by days in the field (needs a route graph); off = supply by distance")
+    sr.add_argument("--levy", default="march", choices=["march", "fight"],
+                    help="march = local levies join along the host's march; fight = only those beside the battle")
     sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
                     help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)

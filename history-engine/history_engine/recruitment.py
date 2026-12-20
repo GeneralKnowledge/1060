@@ -108,12 +108,12 @@ def losses_by_settlement(m: dict, before: dict, after: dict) -> dict:
     return {k: round(v, 1) for k, v in out.items()}
 
 
-def cohorts(m: dict, polity: str, year: int) -> list[dict]:
+def cohorts(m: dict, polity: str, year: int, month: int | None = None) -> list[dict]:
     """The contingents of a muster as cohorts: groups of men from one settlement
     under one obligation, fighting as one troop type. `members` and `leader`
     are for whoever tracks named people; this module only counts men."""
     return [{"id": f"cohort:{polity}:{year}:{c['settlement']}:{c['levy']}:{c['unit']}".replace(" ", "_"),
-             "settlement": c["settlement"], "polity": polity, "raised_year": year, "raised_month": None,
+             "settlement": c["settlement"], "polity": polity, "raised_year": year, "raised_month": month,
              "unit_type": c["unit"], "levy": c["levy"], "holder": c.get("holder"), "men": c["men"],
              "members": [], "leader": None, "stand_in": c.get("stand_in", False)} for c in m["contingents"] if c["men"] > 0]
 

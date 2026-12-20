@@ -48,12 +48,13 @@
                       "versus": {"shield_wall": 1.2, "advance": 1.1, "charge": 1.1, "skirmish": 0.8}}
  },
  "terrains": {
-  "open": {"name": "open ground", "frontage": 2500, "cover": 1.0, "attacker": {}, "both": {}},
-  "hill": {"name": "a ridge", "frontage": 1500, "cover": 0.85, "attacker": {"mounted": 0.8, "missile": 0.9}, "both": {}},
-  "woodland": {"name": "broken woodland", "frontage": 1000, "cover": 0.9, "attacker": {}, "both": {"mounted": 0.6, "missile": 0.7}},
-  "river_crossing": {"name": "a river crossing", "frontage": 600, "cover": 0.85, "attacker": {"foot": 0.85, "mounted": 0.8}, "both": {}},
-  "marsh": {"name": "marshy ground", "frontage": 800, "cover": 0.95, "attacker": {}, "both": {"mounted": 0.5, "heavy": 0.85}}
+  "open": {"where": {"cover": ["open", "broken"], "wet": ["dry"], "relief": ["flat", "rolling"], "water": ["none"]}, "name": "open ground", "frontage": 2500, "cover": 1.0, "attacker": {}, "both": {}},
+  "hill": {"where": {"cover": ["open", "broken"], "wet": ["dry"], "relief": ["steep"], "water": ["none"]}, "name": "a ridge", "frontage": 1500, "cover": 0.85, "attacker": {"mounted": 0.8, "missile": 0.9}, "both": {}},
+  "woodland": {"where": {"cover": ["dense"], "wet": ["dry"], "water": ["none"]}, "name": "broken woodland", "frontage": 1000, "cover": 0.9, "attacker": {}, "both": {"mounted": 0.6, "missile": 0.7}},
+  "river_crossing": {"where": {"water": ["river"]}, "name": "a river crossing", "frontage": 600, "cover": 0.85, "attacker": {"foot": 0.85, "mounted": 0.8}, "both": {}},
+  "marsh": {"where": {"wet": ["wet"], "water": ["none"]}, "name": "marshy ground", "frontage": 800, "cover": 0.95, "attacker": {}, "both": {"mounted": 0.5, "heavy": 0.85}}
  },
+ "regions_note": "Used only where the place of a battle has no described geography. Where it has, the ground comes from the land itself (geography.py) through each terrain's `where`.",
  "regions": {
   "default": {"open": 0.4, "hill": 0.25, "woodland": 0.15, "river_crossing": 0.1, "marsh": 0.1}
  },

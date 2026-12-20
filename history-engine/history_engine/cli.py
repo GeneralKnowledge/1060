@@ -168,12 +168,23 @@ def cmd_selfrun(a):
     anchors = apply_overlay(build_anchors(world)[0], ov)
     iv = Intervention("1", a.year, "block" if a.block else "kill_person", a.block or a.kill)
     base = run(anchors, world, until=a.until)
+    geo = travel = None
+    if a.ground == "geography":
+        from .geography import Geography
+        from .travel import Travel
+        geo = Geography.load()
+        try:                                    # the transport graph, when this checkout has it
+            from .routes import Graph
+            travel = Travel(Graph.load(), world)
+        except ImportError:
+            pass
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
     armies: list = []
     battles: list = []
     for seed in range(a.seeds):
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack}, commanders)
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack}, commanders,
+                         travel=travel, geography=geo)
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
         battles += sim.battles
@@ -210,6 +221,8 @@ def cmd_selfrun(a):
             pairs[(nm(b["attacker"]), nm(b["defender"]), "fresh defender" if not b["fought_before"] else "defender fought earlier", out)] += 1
         print(f"  battles: {len(battles)}, mean rounds {sum(len(b['rounds']) for b in battles) / len(battles):.1f}, "
               f"terrain {dict(Counter(b['terrain'] for b in battles).most_common())}")
+        print(f"  ground from: {dict(Counter(b['ground']['basis'] for b in battles))}; travel by: "
+              f"{'routes' if travel else 'straight line'}; places {dict(Counter(b['ground'].get('place', 'not described') for b in battles).most_common(6))}")
         for (x, y, st, out), n in sorted(pairs.items(), key=lambda kv: -kv[1])[:12]:
             print(f"    {x} attacks {y} ({st}): {out} {n}")
     return 0 if not problems and not untraced else 1
@@ -313,6 +326,8 @@ def main(argv=None):
     sr.add_argument("--strength", default="units", choices=["units", "population", "area"],
                     help="units = battles fought in rounds (version 2); population = one roll on army totals (version 1); area = version 0")
     sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
+    sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
+                    help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)
     bt = sub.add_parser("battle", help="try the battle engine: unit matchup table, or one culture's army against another's")
     bt.add_argument("--pack", default="nw_europe_1000_1100")

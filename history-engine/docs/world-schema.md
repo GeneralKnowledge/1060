@@ -140,6 +140,17 @@ Everything else under an overlay anchor's `data` is kept on the anchor.
 - (Implemented today: id, year, kind, subject, entities, status, cause, tier,
   evidence, text. Not yet: `changes`, sub-year time, `generated`.)
 
+## Geography and tactical terrain
+
+Geography is world data: `places[id] = {lon, lat, biomes: {biome: share},
+relief: {flat|rolling|steep: share}, river, coastal, basis}` with biome
+properties (`cover` open|broken|dense, `wet` dry|wet) in the same file and one
+evidence status for the file. `Geography.sites(place)` returns physical sites
+`{biome, cover, wet, relief, water, share}`. Tactical terrain belongs to a
+military content pack: each terrain has `where`, the site properties it
+applies to. Battle events carry `ground = {basis: geography|regional_weights,
+place, biome, relief, cover, wet, water, described, evidence}`.
+
 ## Travel
 
 `travel.Travel(graph, world)` answers how long a messenger, traveller or army

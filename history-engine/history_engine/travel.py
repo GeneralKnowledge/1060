@@ -14,7 +14,9 @@ routes without another code change:
 
 `origin`/`destination` and `travel_days` are accepted as other spellings.
 Everything else on an edge (capacity, cost, risk, source) is carried through
-on the legs of a journey for whoever needs it.
+on the legs of a journey for whoever needs it. An edge may give
+`evidence_year`, the date of the evidence that the route existed; a journey
+made before that date is marked `later_evidence` with the gap in years.
 
 A `routes.Graph` object is also accepted: anything with
 `travel(a, b, traveller, year, month, closed=())` returning days, km, modes and
@@ -43,6 +45,14 @@ def km(a, b) -> float:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+def _later(evidence_year, year) -> dict:
+    """A route known only from evidence later than the journey (a road first
+    drawn on a map of about 1360, used for 1066) is flagged, not hidden."""
+    if evidence_year is not None and year is not None and evidence_year > year:
+        return {"later_evidence": True, "evidence_gap_years": evidence_year - year}
+    return {}
+
+
 class Travel:
     def __init__(self, graph=None, world: dict | None = None, closed=()):
         self.world, self.closed = world, set(closed)
@@ -63,8 +73,9 @@ class Travel:
     def point(self, place):
         """(lon, lat) of a node id, a polity id or a point."""
         if isinstance(place, str):
-            if place in self.nodes:
-                return (self.nodes[place]["lon"], self.nodes[place]["lat"])
+            for nodes in (self.nodes, getattr(self.router, "nodes", {}) or {}):
+                if place in nodes:
+                    return (nodes[place]["lon"], nodes[place]["lat"])
             c = ((self.world or {}).get("polities", {}).get(place) or {}).get("centroid")
             return tuple(c) if c else None
         return tuple(place)
@@ -134,7 +145,8 @@ class Travel:
                 return {"basis": "no_route", "days": None, "km": None, "modes": [], "legs": [], "from": a, "to": b}
             return {"basis": "routes", "days": math.ceil(r["days"]), "km": round(r["km"]), "modes": sorted(r.get("modes", [])),
                     "legs": r.get("path", []), "from": pa, "to": pb, "traveller": used,
-                    **{k: r[k] for k in ("days_low", "days_high", "causes", "status") if k in r}}
+                    **{k: r[k] for k in ("days_low", "days_high", "causes", "status", "evidence_year") if k in r},
+                    **_later(r.get("evidence_year"), year)}
         slow = 1 / PARTY[party]
         na, nb = (self.node(a), self.node(b)) if self.out else (None, None)
         if na is not None and nb is not None:
@@ -160,8 +172,10 @@ class Travel:
                 legs.reverse()
                 dist = sum(e.get("km") or km(self.point(e.get("from", e.get("origin"))), self.point(e.get("to", e.get("destination"))))
                            for e in legs)
+                dated = [e["evidence_year"] for e in legs if e.get("evidence_year") is not None]
                 return {"basis": "routes", "days": math.ceil(best[nb] * slow), "km": round(dist),
-                        "modes": sorted({e.get("mode", "default") for e in legs}), "legs": legs, "from": na, "to": nb}
+                        "modes": sorted({e.get("mode", "default") for e in legs}), "legs": legs, "from": na, "to": nb,
+                        **({"evidence_year": max(dated)} if dated else {}), **_later(max(dated) if dated else None, year)}
             if self.out.get(na) or self.out.get(nb):
                 return {"basis": "no_route", "days": None, "km": None, "modes": [], "legs": [], "from": na, "to": nb}
         pa, pb = self.point(a), self.point(b)

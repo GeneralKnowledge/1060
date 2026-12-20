@@ -1,0 +1,971 @@
+{
+ "note": "Physical geography of places, for the simulation. Relief is taken from the modern landscape, which is a fair guide to 1066. Land cover is not: every share here is the curator's estimate of the 11th-century landscape from general geographic and historical reference, labelled inferred, with wide uncertainty. Domesday woodland and meadow entries can replace these place by place.",
+ "status": "inferred",
+ "source": "curator",
+ "evidence_class": "modern_scholarship",
+ "uncertainty": "biome shares +/- 0.2; relief shares +/- 0.15",
+ "vocabulary": {
+  "cover": [
+   "open",
+   "broken",
+   "dense"
+  ],
+  "wet": [
+   "dry",
+   "wet"
+  ],
+  "relief": [
+   "flat",
+   "rolling",
+   "steep"
+  ],
+  "water": [
+   "none",
+   "river"
+  ]
+ },
+ "biomes": {
+  "farmland": {
+   "name": "farmland and open fields",
+   "cover": "open",
+   "wet": "dry"
+  },
+  "downland": {
+   "name": "chalk or limestone grassland",
+   "cover": "open",
+   "wet": "dry"
+  },
+  "heath": {
+   "name": "heath",
+   "cover": "broken",
+   "wet": "dry"
+  },
+  "woodland": {
+   "name": "woodland and wood pasture",
+   "cover": "dense",
+   "wet": "dry"
+  },
+  "upland": {
+   "name": "moor and hill pasture",
+   "cover": "broken",
+   "wet": "dry"
+  },
+  "marsh": {
+   "name": "marsh, fen and river meadow",
+   "cover": "open",
+   "wet": "wet"
+  }
+ },
+ "crossing_share": 0.15,
+ "places": {
+  "pevensey": {
+   "name": "Pevensey",
+   "lon": 0.34,
+   "lat": 50.82,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.3,
+    "steep": 0.1
+   },
+   "river": null,
+   "coastal": true,
+   "biomes": {
+    "marsh": 0.45,
+    "woodland": 0.3,
+    "farmland": 0.15,
+    "downland": 0.1
+   },
+   "basis": "Pevensey Levels were tidal marsh and lagoon; the Weald forest lay inland; South Downs to the west."
+  },
+  "hastings": {
+   "name": "Hastings",
+   "lon": 0.58,
+   "lat": 50.85,
+   "relief": {
+    "flat": 0.1,
+    "rolling": 0.5,
+    "steep": 0.4
+   },
+   "river": null,
+   "coastal": true,
+   "biomes": {
+    "woodland": 0.55,
+    "farmland": 0.25,
+    "heath": 0.1,
+    "marsh": 0.1
+   },
+   "basis": "High Weald ridges, heavily wooded (Andredsweald); marshy valley bottoms."
+  },
+  "lewes": {
+   "name": "Lewes",
+   "lon": 0.01,
+   "lat": 50.87,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.4,
+    "steep": 0.4
+   },
+   "river": "Ouse",
+   "coastal": false,
+   "biomes": {
+    "downland": 0.5,
+    "farmland": 0.3,
+    "marsh": 0.1,
+    "woodland": 0.1
+   },
+   "basis": "South Downs chalk either side of the Ouse gap."
+  },
+  "chichester": {
+   "name": "Chichester",
+   "lon": -0.78,
+   "lat": 50.84,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.3,
+    "steep": 0.1
+   },
+   "river": null,
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.55,
+    "downland": 0.25,
+    "marsh": 0.1,
+    "woodland": 0.1
+   },
+   "basis": "Coastal plain below the Downs; harbour marshes."
+  },
+  "southampton": {
+   "name": "Southampton",
+   "lon": -1.4,
+   "lat": 50.91,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.4,
+    "steep": 0.1
+   },
+   "river": "Itchen",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.4,
+    "woodland": 0.35,
+    "heath": 0.15,
+    "marsh": 0.1
+   },
+   "basis": "Between Test and Itchen; forest and heath to the west."
+  },
+  "winchester": {
+   "name": "Winchester",
+   "lon": -1.31,
+   "lat": 51.06,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.6,
+    "steep": 0.2
+   },
+   "river": "Itchen",
+   "coastal": false,
+   "biomes": {
+    "downland": 0.5,
+    "farmland": 0.4,
+    "woodland": 0.1
+   },
+   "basis": "Chalk downland around the Itchen valley."
+  },
+  "salisbury": {
+   "name": "Salisbury",
+   "lon": -1.8,
+   "lat": 51.09,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.6,
+    "steep": 0.2
+   },
+   "river": "Avon",
+   "coastal": false,
+   "biomes": {
+    "downland": 0.6,
+    "farmland": 0.3,
+    "woodland": 0.1
+   },
+   "basis": "Salisbury Plain chalk."
+  },
+  "dover": {
+   "name": "Dover",
+   "lon": 1.31,
+   "lat": 51.13,
+   "relief": {
+    "flat": 0.1,
+    "rolling": 0.4,
+    "steep": 0.5
+   },
+   "river": null,
+   "coastal": true,
+   "biomes": {
+    "downland": 0.6,
+    "farmland": 0.3,
+    "woodland": 0.1
+   },
+   "basis": "Chalk cliffs and the Dour valley."
+  },
+  "sandwich": {
+   "name": "Sandwich",
+   "lon": 1.34,
+   "lat": 51.27,
+   "relief": {
+    "flat": 0.8,
+    "rolling": 0.2
+   },
+   "river": "Stour",
+   "coastal": true,
+   "biomes": {
+    "marsh": 0.4,
+    "farmland": 0.5,
+    "downland": 0.1
+   },
+   "basis": "Wantsum channel and Stour marshes."
+  },
+  "canterbury": {
+   "name": "Canterbury",
+   "lon": 1.08,
+   "lat": 51.28,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.6,
+    "steep": 0.1
+   },
+   "river": "Stour",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "woodland": 0.3,
+    "downland": 0.15
+   },
+   "basis": "Stour valley; Blean woodland to the north."
+  },
+  "rochester": {
+   "name": "Rochester",
+   "lon": 0.51,
+   "lat": 51.39,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Medway",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.45,
+    "downland": 0.25,
+    "marsh": 0.2,
+    "woodland": 0.1
+   },
+   "basis": "Medway crossing below the North Downs; estuary marsh."
+  },
+  "london": {
+   "name": "London",
+   "lon": -0.13,
+   "lat": 51.51,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.4
+   },
+   "river": "Thames",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.5,
+    "woodland": 0.25,
+    "marsh": 0.2,
+    "heath": 0.05
+   },
+   "basis": "Thames terraces; marsh on the south bank and downstream; wooded clay to the north."
+  },
+  "st_albans": {
+   "name": "St Albans",
+   "lon": -0.34,
+   "lat": 51.76,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.7,
+    "steep": 0.1
+   },
+   "river": null,
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "woodland": 0.45,
+    "heath": 0.05
+   },
+   "basis": "Chiltern dip slope, well wooded."
+  },
+  "wallingford": {
+   "name": "Wallingford",
+   "lon": -1.12,
+   "lat": 51.6,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.3,
+    "steep": 0.1
+   },
+   "river": "Thames",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.65,
+    "downland": 0.2,
+    "woodland": 0.1,
+    "marsh": 0.05
+   },
+   "basis": "Thames ford below the Chilterns and Downs."
+  },
+  "oxford": {
+   "name": "Oxford",
+   "lon": -1.26,
+   "lat": 51.75,
+   "relief": {
+    "flat": 0.7,
+    "rolling": 0.3
+   },
+   "river": "Thames",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "marsh": 0.2,
+    "woodland": 0.2
+   },
+   "basis": "River meadows and floodplain."
+  },
+  "cirencester": {
+   "name": "Cirencester",
+   "lon": -1.97,
+   "lat": 51.72,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.7,
+    "steep": 0.1
+   },
+   "river": null,
+   "coastal": false,
+   "biomes": {
+    "downland": 0.5,
+    "farmland": 0.4,
+    "woodland": 0.1
+   },
+   "basis": "Cotswold dip slope."
+  },
+  "gloucester": {
+   "name": "Gloucester",
+   "lon": -2.25,
+   "lat": 51.87,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.3,
+    "steep": 0.1
+   },
+   "river": "Severn",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "marsh": 0.2,
+    "woodland": 0.3
+   },
+   "basis": "Severn vale; Forest of Dean to the west."
+  },
+  "bath": {
+   "name": "Bath",
+   "lon": -2.36,
+   "lat": 51.38,
+   "relief": {
+    "flat": 0.1,
+    "rolling": 0.5,
+    "steep": 0.4
+   },
+   "river": "Avon",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.45,
+    "downland": 0.3,
+    "woodland": 0.25
+   },
+   "basis": "Avon valley among steep Cotswold hills."
+  },
+  "bristol": {
+   "name": "Bristol",
+   "lon": -2.6,
+   "lat": 51.45,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Avon",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.45,
+    "woodland": 0.3,
+    "marsh": 0.25
+   },
+   "basis": "Avon and Frome; Severn levels."
+  },
+  "exeter": {
+   "name": "Exeter",
+   "lon": -3.53,
+   "lat": 50.73,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.6,
+    "steep": 0.2
+   },
+   "river": "Exe",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "woodland": 0.25,
+    "heath": 0.2
+   },
+   "basis": "Exe valley; red-soil farmland and heath."
+  },
+  "worcester": {
+   "name": "Worcester",
+   "lon": -2.22,
+   "lat": 52.19,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.4,
+    "steep": 0.1
+   },
+   "river": "Severn",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "woodland": 0.35,
+    "marsh": 0.1
+   },
+   "basis": "Severn crossing; wooded to the north-west."
+  },
+  "hereford": {
+   "name": "Hereford",
+   "lon": -2.72,
+   "lat": 52.06,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Wye",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "woodland": 0.4,
+    "upland": 0.1
+   },
+   "basis": "Wye valley on the Welsh border."
+  },
+  "shrewsbury": {
+   "name": "Shrewsbury",
+   "lon": -2.75,
+   "lat": 52.71,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Severn",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.45,
+    "woodland": 0.4,
+    "upland": 0.15
+   },
+   "basis": "Severn loop; hills to the south and west."
+  },
+  "chester": {
+   "name": "Chester",
+   "lon": -2.88,
+   "lat": 53.2,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.3,
+    "steep": 0.1
+   },
+   "river": "Dee",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.45,
+    "woodland": 0.3,
+    "marsh": 0.25
+   },
+   "basis": "Dee estuary and Cheshire plain."
+  },
+  "lichfield": {
+   "name": "Lichfield",
+   "lon": -1.83,
+   "lat": 52.68,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.5,
+    "steep": 0.1
+   },
+   "river": null,
+   "coastal": false,
+   "biomes": {
+    "woodland": 0.45,
+    "farmland": 0.4,
+    "heath": 0.15
+   },
+   "basis": "Edge of Cannock Chase."
+  },
+  "derby": {
+   "name": "Derby",
+   "lon": -1.48,
+   "lat": 52.92,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Derwent",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "woodland": 0.3,
+    "upland": 0.2
+   },
+   "basis": "Derwent valley below the Peak."
+  },
+  "nottingham": {
+   "name": "Nottingham",
+   "lon": -1.15,
+   "lat": 52.95,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.5,
+    "steep": 0.1
+   },
+   "river": "Trent",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.4,
+    "woodland": 0.45,
+    "marsh": 0.15
+   },
+   "basis": "Trent crossing; Sherwood to the north."
+  },
+  "leicester": {
+   "name": "Leicester",
+   "lon": -1.13,
+   "lat": 52.64,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.5,
+    "steep": 0.1
+   },
+   "river": "Soar",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.65,
+    "woodland": 0.3,
+    "marsh": 0.05
+   },
+   "basis": "Soar valley."
+  },
+  "northampton": {
+   "name": "Northampton",
+   "lon": -0.9,
+   "lat": 52.23,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.6,
+    "steep": 0.1
+   },
+   "river": "Nene",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "woodland": 0.35,
+    "marsh": 0.05
+   },
+   "basis": "Nene valley; royal forests nearby."
+  },
+  "stamford": {
+   "name": "Stamford",
+   "lon": -0.48,
+   "lat": 52.66,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.5,
+    "steep": 0.1
+   },
+   "river": "Welland",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "woodland": 0.25,
+    "marsh": 0.15
+   },
+   "basis": "Welland crossing at the fen edge."
+  },
+  "huntingdon": {
+   "name": "Huntingdon",
+   "lon": -0.17,
+   "lat": 52.34,
+   "relief": {
+    "flat": 0.7,
+    "rolling": 0.3
+   },
+   "river": "Great Ouse",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "marsh": 0.35,
+    "woodland": 0.15
+   },
+   "basis": "Ouse crossing at the fen edge."
+  },
+  "cambridge": {
+   "name": "Cambridge",
+   "lon": 0.12,
+   "lat": 52.21,
+   "relief": {
+    "flat": 0.8,
+    "rolling": 0.2
+   },
+   "river": "Cam",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "marsh": 0.4,
+    "downland": 0.1
+   },
+   "basis": "Cam crossing; undrained fen to the north."
+  },
+  "thetford": {
+   "name": "Thetford",
+   "lon": 0.74,
+   "lat": 52.41,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.4
+   },
+   "river": "Little Ouse",
+   "coastal": false,
+   "biomes": {
+    "heath": 0.5,
+    "farmland": 0.35,
+    "marsh": 0.15
+   },
+   "basis": "Breckland heath."
+  },
+  "norwich": {
+   "name": "Norwich",
+   "lon": 1.29,
+   "lat": 52.63,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.4
+   },
+   "river": "Wensum",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.6,
+    "marsh": 0.25,
+    "heath": 0.15
+   },
+   "basis": "Wensum and Yare; broadland marsh."
+  },
+  "ipswich": {
+   "name": "Ipswich",
+   "lon": 1.16,
+   "lat": 52.06,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.5
+   },
+   "river": "Orwell",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.6,
+    "heath": 0.2,
+    "marsh": 0.2
+   },
+   "basis": "Orwell estuary."
+  },
+  "colchester": {
+   "name": "Colchester",
+   "lon": 0.9,
+   "lat": 51.89,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.5
+   },
+   "river": "Colne",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "woodland": 0.3,
+    "marsh": 0.15
+   },
+   "basis": "Colne valley; Essex clay woodland."
+  },
+  "lincoln": {
+   "name": "Lincoln",
+   "lon": -0.55,
+   "lat": 53.25,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.3,
+    "steep": 0.2
+   },
+   "river": "Witham",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.5,
+    "marsh": 0.3,
+    "heath": 0.2
+   },
+   "basis": "Limestone ridge above the Witham fens."
+  },
+  "doncaster": {
+   "name": "Doncaster",
+   "lon": -1.13,
+   "lat": 53.52,
+   "relief": {
+    "flat": 0.7,
+    "rolling": 0.3
+   },
+   "river": "Don",
+   "coastal": false,
+   "biomes": {
+    "marsh": 0.4,
+    "farmland": 0.45,
+    "woodland": 0.15
+   },
+   "basis": "Don crossing; Humberhead levels."
+  },
+  "tadcaster": {
+   "name": "Tadcaster",
+   "lon": -1.26,
+   "lat": 53.89,
+   "relief": {
+    "flat": 0.5,
+    "rolling": 0.5
+   },
+   "river": "Wharfe",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "woodland": 0.25,
+    "marsh": 0.15
+   },
+   "basis": "Wharfe crossing on the limestone belt."
+  },
+  "riccall": {
+   "name": "Riccall",
+   "lon": -1.06,
+   "lat": 53.83,
+   "relief": {
+    "flat": 0.9,
+    "rolling": 0.1
+   },
+   "river": "Ouse",
+   "coastal": true,
+   "biomes": {
+    "marsh": 0.5,
+    "farmland": 0.4,
+    "woodland": 0.1
+   },
+   "basis": "Tidal Ouse; low wet ground."
+  },
+  "york": {
+   "name": "York",
+   "lon": -1.08,
+   "lat": 53.95,
+   "relief": {
+    "flat": 0.8,
+    "rolling": 0.2
+   },
+   "river": "Ouse",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "marsh": 0.3,
+    "woodland": 0.15
+   },
+   "basis": "Vale of York; river ings flood in winter."
+  },
+  "stamford_bridge": {
+   "name": "Stamford Bridge",
+   "lon": -0.91,
+   "lat": 53.99,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.4
+   },
+   "river": "Derwent",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "marsh": 0.25,
+    "woodland": 0.15
+   },
+   "basis": "Derwent crossing below the Wolds."
+  },
+  "catterick": {
+   "name": "Catterick",
+   "lon": -1.62,
+   "lat": 54.37,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.5,
+    "steep": 0.1
+   },
+   "river": "Swale",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "upland": 0.25,
+    "woodland": 0.2
+   },
+   "basis": "Swale crossing at the edge of the Dales."
+  },
+  "durham": {
+   "name": "Durham",
+   "lon": -1.57,
+   "lat": 54.78,
+   "relief": {
+    "flat": 0.1,
+    "rolling": 0.5,
+    "steep": 0.4
+   },
+   "river": "Wear",
+   "coastal": false,
+   "biomes": {
+    "woodland": 0.4,
+    "farmland": 0.35,
+    "upland": 0.25
+   },
+   "basis": "Wear gorge and peninsula."
+  },
+  "tynemouth": {
+   "name": "Tynemouth",
+   "lon": -1.42,
+   "lat": 55.02,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.5,
+    "steep": 0.2
+   },
+   "river": "Tyne",
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.5,
+    "heath": 0.3,
+    "woodland": 0.2
+   },
+   "basis": "Headland at the Tyne mouth."
+  },
+  "bamburgh": {
+   "name": "Bamburgh",
+   "lon": -1.72,
+   "lat": 55.6,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.4,
+    "steep": 0.2
+   },
+   "river": null,
+   "coastal": true,
+   "biomes": {
+    "farmland": 0.45,
+    "heath": 0.4,
+    "upland": 0.15
+   },
+   "basis": "Coastal rock and dunes; moor inland."
+  },
+  "rouen": {
+   "name": "Rouen",
+   "lon": 1.1,
+   "lat": 49.44,
+   "relief": {
+    "flat": 0.3,
+    "rolling": 0.4,
+    "steep": 0.3
+   },
+   "river": "Seine",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.45,
+    "woodland": 0.4,
+    "marsh": 0.15
+   },
+   "basis": "Seine meanders under chalk bluffs; forests on the plateau."
+  },
+  "caen": {
+   "name": "Caen",
+   "lon": -0.36,
+   "lat": 49.18,
+   "relief": {
+    "flat": 0.6,
+    "rolling": 0.4
+   },
+   "river": "Orne",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.75,
+    "marsh": 0.1,
+    "woodland": 0.15
+   },
+   "basis": "Open limestone plain."
+  },
+  "bayeux": {
+   "name": "Bayeux",
+   "lon": -0.7,
+   "lat": 49.28,
+   "relief": {
+    "flat": 0.4,
+    "rolling": 0.6
+   },
+   "river": "Aure",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.55,
+    "woodland": 0.35,
+    "marsh": 0.1
+   },
+   "basis": "Bessin; hedged country and woods."
+  },
+  "dives": {
+   "name": "Dives",
+   "lon": -0.1,
+   "lat": 49.29,
+   "relief": {
+    "flat": 0.8,
+    "rolling": 0.2
+   },
+   "river": "Dives",
+   "coastal": true,
+   "biomes": {
+    "marsh": 0.55,
+    "farmland": 0.35,
+    "woodland": 0.1
+   },
+   "basis": "Dives estuary marshes."
+  },
+  "falaise": {
+   "name": "Falaise",
+   "lon": -0.2,
+   "lat": 48.9,
+   "relief": {
+    "flat": 0.2,
+    "rolling": 0.6,
+    "steep": 0.2
+   },
+   "river": "Ante",
+   "coastal": false,
+   "biomes": {
+    "farmland": 0.6,
+    "woodland": 0.3,
+    "heath": 0.1
+   },
+   "basis": "Rocky spur over the Ante."
+  }
+ }
+}

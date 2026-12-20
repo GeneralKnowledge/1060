@@ -67,11 +67,12 @@ KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
 
 class Succession:
     def __init__(self, people: dict, pressures: list, scope, seed: int = 0, params: dict | None = None,
-                 commanders: dict | None = None, travel=None):
+                 commanders: dict | None = None, travel=None, geography=None):
         self.people, self.pressures, self.scope, self.seed = people, pressures, set(scope), seed
         self.p = {**PARAMS, **(params or {})}
         self.commanders = commanders or {}
         self.year = None
+        self.geography = geography              # geography.Geography, or None = the pack's regional weights
         self.travel = travel                    # travel.Travel with a transport graph, or None = straight line
         self.pack = military.load_pack(self.p["pack"]) if self.p["strength"] == "units" else None
         self.battles: list[dict] = []
@@ -398,17 +399,20 @@ class Succession:
                 supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
                 att = military.raise_army(self.pack, self.name(q), self.expedition(base, pid, q, year, c, rng),
                                           military.culture_of(self.pack, base), self.commander(q), supply)
-                terrain = military.choose_terrain(self.pack, pid, home[1], att, rng)
+                terrain, ground = self.battle_ground(base, pid, home[1], att, rng)
                 result = military.fight(self.pack, att, home[1], terrain, rng)
                 wins = {"attacker": True, "defender": False, None: None}[result["winner"]]
                 detail = {"attacker_men": result["start"]["attacker"], "defender_men": result["start"]["defender"],
-                          "defender_already_fought": fought, "battle": result,
+                          "defender_already_fought": fought, "ground": ground, "battle": result,
                           "commanders": {"attacker": att.commander, "defender": home[1].commander}}
                 self.armies.append({"year": year, "attacker": q, "defender": holder, **{k: detail[k] for k in
                                     ("attacker_men", "defender_men", "defender_already_fought")}})
-                self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought, **result})
+                self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought,
+                                     "ground": ground, **result})
                 home[1].supply *= rules["fatigue_per_battle"]
                 text = military.describe(self.pack, result, self.name(q), self.name(holder))
+                if ground.get("described"):
+                    text = text[:-1] + f" ({ground['described']})."
                 battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}", text, [war], [pid, base],
                                     weakened_by=[last_war] if last_war else [], changes=[detail])
                 fought, last_war = fought + 1, war
@@ -470,6 +474,23 @@ class Succession:
                        f"Peace: {self.name(q)} withdraws and drops the claim for {P['truce_years']} years.",
                        [battle], [pid, base])
             self.truce[(q, pid)] = year + P["truce_years"]
+
+    def battle_ground(self, base, pid, defender, attacker, rng):
+        """Where the armies meet and what the ground is. With a geography layer
+        and a route graph, the place is where the attacker arrives (its
+        landing, or the realm's seat) and the defender picks among the kinds
+        of ground that exist there. Without them, or where the place is not
+        described, the pack's regional weights are used and the record says so."""
+        place = None
+        if self.geography and self.travel:      # without routes nobody knows where they meet
+            j = self.travel.invasion(base, pid, year=self.year)
+            node = (j or {}).get("landing") or (j or {}).get("to")
+            place = self.geography.near(self.travel.point(node)) if node is not None else None
+        if place:
+            terrain, site = military.choose_site(self.pack, self.geography.sites(place), defender, attacker, rng)
+            return terrain, {"basis": "geography", **{k: site[k] for k in ("place", "biome", "relief", "cover", "wet", "water")},
+                             "described": self.geography.describe(site), "evidence": self.geography.evidence(place)}
+        return military.choose_terrain(self.pack, pid, defender, attacker, rng), {"basis": "regional_weights"}
 
     def commander(self, q):
         prof = self.commanders.get(q)

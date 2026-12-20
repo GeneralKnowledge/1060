@@ -301,6 +301,30 @@ def test_battle_dead_are_men_the_village_sent():
     assert v.audit == []
 
 
+def test_soldiers_are_in_the_story_and_changed():
+    """Every man who went has a record of what happened to him; survivors come home changed (veteran flag,
+    memories, comrades, personality moved by their own amount); the families of the dead are told."""
+    f = [dict(x) for x in feed()]
+    f[2].update(men=6.0, cohorts=["cohort:test"])
+    f[3].update(cohort={"present": 6.0, "killed": 2.0, "wounded": 2.0, "fled": 0.0, "cohorts": ["cohort:test"]})
+    v = Village(PACK, 2, 1066, f, end="1063-12", domesday=None).run()
+    c = v.cohorts["test:4"]
+    fate = c.get("fate", {})
+    assert len(fate) >= 4                               # the summons is not lost to other business
+    for pid, x in fate.items():
+        recs = [r for r in v.records if pid in r.involved and r.category == "military" and r.unit >= c["unit"]]
+        assert recs, pid
+        p = v.people[pid]
+        if x != "killed":
+            assert p.flags.get("veteran") and any(m.kind == "pride" or m.kind == "shame" for m in p.memories)
+            assert p.persona != p.persona0
+            others = [q for q, y in fate.items() if y != "killed" and q != pid]
+            assert all(any(m.kind == "comrade" and m.about == q for m in p.memories) for q in others)
+    if "killed" in fate.values():
+        assert any(r.text.startswith("Word comes home") for r in v.records)
+    assert v.audit == []
+
+
 def test_engine_raises_from_the_village_as_founded():
     """The engine's copy is the village's founding state; the boundary after that is one-way."""
     import json

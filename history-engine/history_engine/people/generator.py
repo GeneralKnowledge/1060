@@ -59,13 +59,16 @@ def pool(v, spec: str, a, u: int) -> list:
     if spec == "remembered":
         ids = {m.about for m in a.memories if m.kind in ("grievance", "cheated", "suspects")}
         return [p for p in live if p.id in ids]
+    if spec == "comrade":                   # men who stood in the same battle line
+        ids = {m.about for m in a.memories if m.kind == "comrade"}
+        return [p for p in live if p.id in ids]
     if spec == "villager":
         return live
     raise ValueError(f"unknown pool {spec}")
 
 
 POOLS = {"spouse", "lord", "household", "kin", "sibling", "child", "parent", "creditor", "debtor", "neighbour_head",
-         "secret_partner", "remembered", "villager"}
+         "secret_partner", "remembered", "comrade", "villager"}
 
 
 def provenance(v, path: str, a, t) -> tuple[str | None, str]:

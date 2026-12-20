@@ -319,6 +319,11 @@ date = "1066-12"
 "memany.fear" = "fear"
 "mem.fear" = "fear of them"
 "memany.grief" = "grief"
+"memany.pride" = "pride in having stood"
+"memany.shame" = "shame at having run"
+"a.flag:maimed" = "an old wound"
+"a.flag:veteran" = "has been to war"
+"a.flag:lords_man" = "is the lord's own man"
 "owes.amount" = "the debt"
 "owed.amount" = "the debt owed"
 "owed.overdue" = "years overdue"
@@ -329,6 +334,27 @@ date = "1066-12"
 "a.standing" = "standing in the village"
 "world.foreign_lord" = "a foreign lord"
 "believe.realm_won" = "believes the English won"
+
+# What a battle does to the men who were there. Directions only: each man moves by his own amount.
+[battle]
+maimed_share = 0.35
+[battle.drift]
+came_home = { courage = 0.04, pride = 0.03 }
+wounded = { courage = 0.02, temperament = 0.03, social = -0.02 }
+maimed = { ambition = -0.05, temperament = 0.04, pride = -0.03 }
+fled = { courage = -0.05, pride = -0.04, loyalty = -0.02 }
+lost_comrade = { vengeance = 0.03, social = -0.02 }
+[battle.reward]
+base = 0.08                 # chance a man is noticed, before skill and nerve
+martial = 0.3
+courage = 0.2
+routed = 0.4                # a beaten army hands out fewer rewards
+silver_pm = 6.0             # the lord's gift, in person-months of food
+standing = 0.1
+drift = { pride = 0.04, ambition = 0.04, loyalty = 0.03 }
+promote = 0.35
+promote_martial = 0.6
+promote_drift = { ambition = 0.05, loyalty = 0.04 }
 
 # ---------------------------------------------------------------- situations
 
@@ -567,6 +593,19 @@ find = "lord"
 because = ["know.levy"]
 actions = ["answer_summons", "pay_substitute", "hide_from_summons"]
 urgency = 5.0
+other_named_only = true          # the lord only sends the summons; a busy lord does not hold it up
+
+[[situation]]
+id = "old_soldier"
+category = "military"
+text = "{a} sits with {t}, who stood in the same line."
+when = ["a.flag:veteran", "a.age >= 16"]
+find = "comrade"
+because = ["a.flag:veteran"]
+actions = ["share_memories", "drink_to_the_dead", "say_nothing"]
+urgency = 0.5
+chance = 0.04
+cooldown = 30
 
 [[situation]]
 id = "soldiers_near"
@@ -1166,9 +1205,27 @@ base = 0.3
 
 [action.answer_summons]
 text = "{a} takes up shield and spear and goes with the fyrd."
-appeal = { loyalty = 1.0, courage = 0.7, pride = 0.4, "memany.fear" = -1.0, "a.young_children" = -0.2 }
+appeal = { loyalty = 1.0, courage = 0.7, pride = 0.4, "memany.fear" = -1.0, "a.young_children" = -0.2, "memany.pride" = 0.8, "memany.shame" = 0.4, "a.flag:maimed" = -1.5, "a.flag:lords_man" = 1.0 }
 base = 0.4
 effects = ["levy a", "unflag a summoned"]
+
+[action.share_memories]
+text = "{a} and {t} go over it again: who stood, who ran, who did not come back."
+appeal = { social = 0.8, "memany.pride" = 0.6, "rel.affection" = 0.5 }
+base = 0.3
+effects = ["rel.affection += 0.05", "rel.trust += 0.05", "a.standing += 0.01"]
+
+[action.drink_to_the_dead]
+text = "{a} and {t} drink to the men who did not come home."
+appeal = { social = 0.5, "memany.grief" = 1.0 }
+base = 0.0
+effects = ["rel.affection += 0.08", "heal a grief 0.2"]
+
+[action.say_nothing]
+text = "{a} will not talk about it."
+appeal = { "memany.fear" = 0.8, "memany.shame" = 1.0, social = -0.6 }
+base = 0.1
+effects = ["rel.affection -= 0.02"]
 
 [action.pay_substitute]
 text = "{a} pays another man to go in his place."

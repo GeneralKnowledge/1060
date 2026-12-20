@@ -176,6 +176,22 @@ someone was already busy that month (the levy summons 30 of 33 times). With
 summons resolve and decisions with six or more earlier decisions behind them
 rise from 2,075 to 3,351; not the default yet.
 
+Soldiers (after 0ba025e): a situation can mark its other person as only named
+(`other_named_only`, set on the summons: the lord sends it, he is not occupied by
+it), so a busy lord no longer holds the summons up; in the recorded 1066 the
+summons now resolves 15-18 of 15-18 times (seeds 1-3). Every man who went gets a
+record of what happened to him, citing the battle and the decision that sent him.
+Survivors carry it: a veteran flag, fear plus pride (or shame if they ran),
+comrade memories and trust with the men who stood beside them, grief for those
+who fell, standing up or down, and personality moved by the pack's `[battle.drift]`
+direction times their own roll (0.5-1.5), so no one becomes a type. Some wounds
+never heal well (`maimed`: health capped at 0.8, martial skill down). A man who
+did well (martial skill, nerve, luck; fewer when the army routed) may be rewarded
+in silver by the lord, and sometimes taken as the lord's own man. Families hear of
+the dead when the survivors come home. Later life reads all of this: the
+`old_soldier` situation (comrades talk, drink to the dead, or one will not speak),
+and the next summons weighs pride, shame, an old wound and being the lord's man.
+
 
 **Superseded (v1, stand-in economy, kept for the record; not comparable with v2):**
 Experiment v1 (2026-12-20, 5 seeds, Normandy intervention):

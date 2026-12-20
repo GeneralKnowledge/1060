@@ -162,6 +162,7 @@ def effect(v, e: str, c, rec):
         p = R(args[0])
         v.levied[p.id] = p.flags.get("summons")
         p.away = "levy"
+        p.flags["levy#rec"] = rec.id                       # the decision that sent him, for his story
     elif verb == "soothe" and R(args[0]) and R(args[1]):     # soothe <who> <about> <fraction>: a grievance eases
         for m in R(args[0]).memories:
             if m.kind in ("grievance", "cheated") and m.about == R(args[1]).id:

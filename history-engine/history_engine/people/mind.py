@@ -22,7 +22,8 @@ from . import personality as P
 from .personality import stable_rng
 
 FADE = {"grievance": 0.996, "gratitude": 0.993, "cheated": 0.997, "fear": 0.99, "grief": 0.985, "promise": 0.995,
-        "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995}
+        "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995,
+        "comrade": 0.997, "pride": 0.995, "shame": 0.995}
 CAP = 40
 
 

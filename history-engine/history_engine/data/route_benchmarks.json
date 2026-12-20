@@ -1,0 +1,171 @@
+{
+ "note": "Permanent regression journeys for the transport graph. Places are node ids or exact place names. Each check compares two journeys or a journey with a closed state; numbers are recorded with every run, never tuned to. Speeds are model estimates unless the speed basis says otherwise. A closed journey (no route) counts as infinitely long in comparisons.",
+ "journeys": [
+  {
+   "id": "london_york_water",
+   "from": "london",
+   "to": "york",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "about": "London to York for goods by any means (roads, rivers, coast)"
+  },
+  {
+   "id": "london_york_road",
+   "from": "london",
+   "to": "york",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "close_modes": [
+    "river",
+    "coastal",
+    "sea"
+   ],
+   "about": "London to York by road only"
+  },
+  {
+   "id": "trent_down",
+   "from": "inland:n:2184_1643",
+   "to": "inland:n:2401_1782",
+   "traveller": "barge",
+   "year": 1066,
+   "month": 6,
+   "about": "a barge on the Trent, one way"
+  },
+  {
+   "id": "trent_up",
+   "from": "inland:n:2401_1782",
+   "to": "inland:n:2184_1643",
+   "traveller": "barge",
+   "year": 1066,
+   "month": 6,
+   "about": "the same stretch of the Trent the other way"
+  },
+  {
+   "id": "dry_water",
+   "from": "Shaftesbury",
+   "to": "london",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "about": "a place away from navigable water, rivers allowed"
+  },
+  {
+   "id": "dry_road",
+   "from": "Shaftesbury",
+   "to": "london",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "close_modes": [
+    "river",
+    "coastal",
+    "sea"
+   ],
+   "about": "the same journey by road only"
+  },
+  {
+   "id": "inland_port_water",
+   "from": "nottingham",
+   "to": "Boston",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "about": "inland town to a sea port, rivers allowed"
+  },
+  {
+   "id": "inland_port_road",
+   "from": "nottingham",
+   "to": "Boston",
+   "traveller": "merchant_cart",
+   "year": 1066,
+   "month": 6,
+   "close_modes": [
+    "river",
+    "coastal",
+    "sea"
+   ],
+   "about": "inland town to a sea port by road"
+  },
+  {
+   "id": "radcot_before",
+   "from": "inland:n:2143_997",
+   "to": "inland:n:2194_1007",
+   "traveller": "barge",
+   "year": 1200,
+   "month": 6,
+   "about": "upper Thames at Radcot before its recorded obstruction (1216)"
+  },
+  {
+   "id": "radcot_after",
+   "from": "inland:n:2143_997",
+   "to": "inland:n:2194_1007",
+   "traveller": "barge",
+   "year": 1250,
+   "month": 6,
+   "about": "the same, after the obstruction"
+  },
+  {
+   "id": "radcot_ship_after",
+   "from": "inland:n:2143_997",
+   "to": "inland:n:2194_1007",
+   "traveller": "ship",
+   "year": 1250,
+   "month": 6,
+   "about": "a sea-going ship cannot use the upper Thames at all"
+  },
+  {
+   "id": "radcot_august",
+   "from": "inland:n:2143_997",
+   "to": "inland:n:2194_1007",
+   "traveller": "barge",
+   "year": 1200,
+   "month": 8,
+   "about": "the same upper reach in August low water"
+  }
+ ],
+ "checks": [
+  {
+   "a": "london_york_water",
+   "op": "<=",
+   "b": "london_york_road",
+   "why": "water may help but never hurts"
+  },
+  {
+   "a": "trent_up",
+   "op": ">",
+   "b": "trent_down",
+   "why": "upstream is slower"
+  },
+  {
+   "a": "dry_water",
+   "op": "~",
+   "b": "dry_road",
+   "tolerance": 0.15,
+   "why": "rivers change little away from them"
+  },
+  {
+   "a": "inland_port_water",
+   "op": "<",
+   "b": "inland_port_road",
+   "why": "a river route to the sea is quicker"
+  },
+  {
+   "a": "radcot_after",
+   "op": ">",
+   "b": "radcot_before",
+   "why": "an obstruction adds time"
+  },
+  {
+   "a": "radcot_ship_after",
+   "op": "none",
+   "why": "sea-going ships only reach tidal water"
+  },
+  {
+   "a": "radcot_august",
+   "op": "none",
+   "why": "upper reaches close in late-summer low water (model)"
+  }
+ ]
+}

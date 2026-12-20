@@ -1,0 +1,5029 @@
+{
+"cells": {
+"africa_central_south|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+80.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+55.6
+]
+},
+"africa_central_south|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+17
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+13.1
+],
+"rulers_inferred_pct": 7.3,
+"succession": [
+"thin",
+22.2
+]
+},
+"africa_central_south|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+27
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+63.5
+],
+"rulers_inferred_pct": 4.3,
+"succession": [
+"thin",
+1.8
+]
+},
+"africa_east|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"africa_east|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+2
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+10.5
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"africa_east|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 48.8,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+4.6
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+85.7
+]
+},
+"africa_east|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 20.6,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+44.6
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+66.7
+]
+},
+"africa_east|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+82.1
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"thin",
+23.9
+]
+},
+"africa_east|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+13
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+50.4
+],
+"rulers_inferred_pct": 5.5,
+"succession": [
+"none",
+0.0
+]
+},
+"africa_east|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 2.5,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+35.1
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+26.3
+]
+},
+"africa_east|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 50.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+3.9
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0.0
+]
+},
+"africa_north|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 4.7,
+"succession": [
+"none",
+0.0
+]
+},
+"africa_north|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 15.1,
+"succession": [
+"partial",
+56.2
+]
+},
+"africa_north|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+7
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+3.1
+],
+"rulers_inferred_pct": 12.9,
+"succession": [
+"partial",
+36.4
+]
+},
+"africa_north|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 29.5,
+"polities": [
+"partial",
+12
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+25.0
+],
+"rulers_inferred_pct": 5.7,
+"succession": [
+"partial",
+55.0
+]
+},
+"africa_north|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 4.7,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 19.4,
+"succession": [
+"usable",
+63.6
+]
+},
+"africa_north|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 19.6,
+"succession": [
+"partial",
+53.8
+]
+},
+"africa_north|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+18
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+44.7
+],
+"rulers_inferred_pct": 13.7,
+"succession": [
+"thin",
+2.2
+]
+},
+"africa_north|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 9.2,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 15.8,
+"succession": [
+"partial",
+40.0
+]
+},
+"africa_north|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 25.4,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+19.9
+],
+"rulers_inferred_pct": 2.2,
+"succession": [
+"partial",
+26.7
+]
+},
+"africa_west|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 27.5,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"africa_west|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+4
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 2.2,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 3.5,
+"succession": [
+"none",
+0
+]
+},
+"africa_west|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+7.6
+],
+"rulers_inferred_pct": 5.8,
+"succession": [
+"thin",
+20.0
+]
+},
+"africa_west|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+23
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+73.9
+],
+"rulers_inferred_pct": 7.3,
+"succession": [
+"none",
+0.0
+]
+},
+"africa_west|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 67.6,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_andes|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_andes|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+22.2
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+40.0
+]
+},
+"americas_andes|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+12
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+39.3
+],
+"rulers_inferred_pct": 9.6,
+"succession": [
+"none",
+0.0
+]
+},
+"americas_andes|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+89.9
+],
+"rulers_inferred_pct": 1.3,
+"succession": [
+"none",
+0.0
+]
+},
+"americas_andes|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_meso|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_meso|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_meso|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+3.4
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_meso|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+11.1
+],
+"rulers_inferred_pct": 2.2,
+"succession": [
+"thin",
+16.7
+]
+},
+"americas_meso|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+19
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+46.7
+],
+"rulers_inferred_pct": 0.6,
+"succession": [
+"thin",
+0.7
+]
+},
+"americas_meso|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+23
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+74.3
+],
+"rulers_inferred_pct": 0.4,
+"succession": [
+"thin",
+0.8
+]
+},
+"americas_meso|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_meso|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 1.1,
+"succession": [
+"none",
+0
+]
+},
+"americas_north|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_north|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"usable",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_north|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+8
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+22
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+12.9
+],
+"rulers_inferred_pct": 0.2,
+"succession": [
+"none",
+0.0
+]
+},
+"americas_north|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+72.6
+],
+"rulers_inferred_pct": 0.4,
+"succession": [
+"none",
+0.0
+]
+},
+"americas_north|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_south|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"americas_south|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+16
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+39.9
+],
+"rulers_inferred_pct": 0.2,
+"succession": [
+"thin",
+4.7
+]
+},
+"americas_south|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+77.8
+],
+"rulers_inferred_pct": 0.2,
+"succession": [
+"none",
+0.0
+]
+},
+"balkans_anatolia|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+7.3
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+83.3
+]
+},
+"balkans_anatolia|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"balkans_anatolia|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+15
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+32
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+2.6
+],
+"rulers_inferred_pct": 4.8,
+"succession": [
+"partial",
+54.5
+]
+},
+"balkans_anatolia|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 30.8,
+"polities": [
+"partial",
+35
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+27.8
+],
+"rulers_inferred_pct": 11.2,
+"succession": [
+"partial",
+34.9
+]
+},
+"balkans_anatolia|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 2.9,
+"polities": [
+"partial",
+54
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+25.3
+],
+"rulers_inferred_pct": 10.7,
+"succession": [
+"thin",
+21.7
+]
+},
+"balkans_anatolia|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+17
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+35.7
+],
+"rulers_inferred_pct": 7.2,
+"succession": [
+"thin",
+12.9
+]
+},
+"balkans_anatolia|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+35
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+65.5
+],
+"rulers_inferred_pct": 8.2,
+"succession": [
+"thin",
+2.7
+]
+},
+"balkans_anatolia|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+18.6
+],
+"rulers_inferred_pct": 2.8,
+"succession": [
+"thin",
+10.0
+]
+},
+"balkans_anatolia|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 16.6,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+22.4
+],
+"rulers_inferred_pct": 3.2,
+"succession": [
+"thin",
+11.6
+]
+},
+"british_isles|1000": {
+"economy": [
+"thin",
+2
+],
+"events": [
+"partial",
+11
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 16.3,
+"polities": [
+"partial",
+18
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+11.5
+],
+"rulers_inferred_pct": 3.0,
+"succession": [
+"partial",
+27.3
+]
+},
+"british_isles|1300": {
+"economy": [
+"thin",
+1
+],
+"events": [
+"partial",
+8
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.6,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+71.9
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+51.3
+]
+},
+"british_isles|1600": {
+"economy": [
+"thin",
+1
+],
+"events": [
+"usable",
+9
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+89.9
+],
+"rulers_inferred_pct": 0.3,
+"succession": [
+"thin",
+4.0
+]
+},
+"british_isles|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+15.4
+],
+"rulers_inferred_pct": 26.8,
+"succession": [
+"thin",
+1.9
+]
+},
+"british_isles|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 12.3,
+"polities": [
+"partial",
+21
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+16.0
+],
+"rulers_inferred_pct": 9.4,
+"succession": [
+"usable",
+75.0
+]
+},
+"british_isles|600": {
+"economy": [
+"thin",
+1
+],
+"events": [
+"thin",
+4
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 19.0,
+"polities": [
+"partial",
+29
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+12.9
+],
+"rulers_inferred_pct": 9.4,
+"succession": [
+"partial",
+28.1
+]
+},
+"central_asia_steppe|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+7
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+2.3
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"central_asia_steppe|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 3.6,
+"polities": [
+"partial",
+15
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+6.5
+],
+"rulers_inferred_pct": 13.9,
+"succession": [
+"partial",
+31.8
+]
+},
+"central_asia_steppe|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 1.5,
+"polities": [
+"partial",
+15
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+4.1
+],
+"rulers_inferred_pct": 10.3,
+"succession": [
+"partial",
+33.3
+]
+},
+"central_asia_steppe|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+17.7
+],
+"rulers_inferred_pct": 8.3,
+"succession": [
+"thin",
+23.2
+]
+},
+"central_asia_steppe|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+16
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+59.5
+],
+"rulers_inferred_pct": 3.7,
+"succession": [
+"thin",
+0.3
+]
+},
+"central_asia_steppe|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 20.6,
+"polities": [
+"partial",
+13
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 2.6,
+"succession": [
+"none",
+0
+]
+},
+"central_asia_steppe|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 16.4,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 5.0,
+"succession": [
+"partial",
+40.0
+]
+},
+"china|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+18
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 2.8,
+"succession": [
+"partial",
+40.0
+]
+},
+"china|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+2
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+0.0
+],
+"rulers_inferred_pct": 29.0,
+"succession": [
+"partial",
+46.2
+]
+},
+"china|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+7
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+41
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 9.0,
+"succession": [
+"partial",
+45.5
+]
+},
+"china|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+0.0
+],
+"rulers_inferred_pct": 44.5,
+"succession": [
+"partial",
+48.3
+]
+},
+"china|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+2.0
+],
+"rulers_inferred_pct": 20.3,
+"succession": [
+"usable",
+62.5
+]
+},
+"china|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+4
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+0.0
+],
+"rulers_inferred_pct": 56.7,
+"succession": [
+"thin",
+2.8
+]
+},
+"china|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+33.9
+],
+"rulers_inferred_pct": 42.0,
+"succession": [
+"none",
+0.0
+]
+},
+"china|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+32
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+6.8
+],
+"rulers_inferred_pct": 49.4,
+"succession": [
+"partial",
+44.4
+]
+},
+"china|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+26
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+1.3
+],
+"rulers_inferred_pct": 55.2,
+"succession": [
+"partial",
+52.9
+]
+},
+"europe_central|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_central|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 12.3,
+"polities": [
+"partial",
+28
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+39.5
+],
+"rulers_inferred_pct": 0.8,
+"succession": [
+"thin",
+8.5
+]
+},
+"europe_central|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+7
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.1,
+"polities": [
+"partial",
+28
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+31.3
+],
+"rulers_inferred_pct": 3.1,
+"succession": [
+"thin",
+9.8
+]
+},
+"europe_central|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+14
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+57
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+26.0
+],
+"rulers_inferred_pct": 6.6,
+"succession": [
+"thin",
+14.3
+]
+},
+"europe_central|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+17
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+56.1
+],
+"rulers_inferred_pct": 7.8,
+"succession": [
+"thin",
+0.6
+]
+},
+"europe_central|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 19.8,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+2.8
+],
+"rulers_inferred_pct": 4.8,
+"succession": [
+"usable",
+100.0
+]
+},
+"europe_central|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+4
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 15.8,
+"polities": [
+"partial",
+17
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+31.2
+],
+"rulers_inferred_pct": 3.3,
+"succession": [
+"thin",
+18.3
+]
+},
+"europe_east|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_east|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 2.3,
+"succession": [
+"none",
+0
+]
+},
+"europe_east|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 44.2,
+"polities": [
+"partial",
+35
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+19.5
+],
+"rulers_inferred_pct": 1.1,
+"succession": [
+"partial",
+29.1
+]
+},
+"europe_east|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 4.0,
+"polities": [
+"partial",
+37
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+27.9
+],
+"rulers_inferred_pct": 1.9,
+"succession": [
+"partial",
+33.1
+]
+},
+"europe_east|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+22
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+30.9
+],
+"rulers_inferred_pct": 0.7,
+"succession": [
+"thin",
+9.8
+]
+},
+"europe_east|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+15
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+43.3
+],
+"rulers_inferred_pct": 1.7,
+"succession": [
+"none",
+0.0
+]
+},
+"europe_east|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_east|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 10.7,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+7.9
+],
+"rulers_inferred_pct": 0.1,
+"succession": [
+"usable",
+66.7
+]
+},
+"europe_north|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_north|1000": {
+"economy": [
+"thin",
+2
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 17.5,
+"polities": [
+"partial",
+13
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+31.9
+],
+"rulers_inferred_pct": 1.0,
+"succession": [
+"partial",
+40.7
+]
+},
+"europe_north|1300": {
+"economy": [
+"thin",
+2
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 8.5,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+20.9
+],
+"rulers_inferred_pct": 3.1,
+"succession": [
+"thin",
+22.2
+]
+},
+"europe_north|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+7
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+13.2
+],
+"rulers_inferred_pct": 18.0,
+"succession": [
+"thin",
+16.7
+]
+},
+"europe_north|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+74.4
+],
+"rulers_inferred_pct": 0.1,
+"succession": [
+"thin",
+1.1
+]
+},
+"europe_north|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+2
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_north|600": {
+"economy": [
+"thin",
+2
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 11.8,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+16.5
+],
+"rulers_inferred_pct": 0.5,
+"succession": [
+"usable",
+70.0
+]
+},
+"europe_west|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"usable",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"europe_west|1000": {
+"economy": [
+"thin",
+1
+],
+"events": [
+"thin",
+9
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 6.5,
+"polities": [
+"partial",
+80
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+35.8
+],
+"rulers_inferred_pct": 3.1,
+"succession": [
+"partial",
+40.5
+]
+},
+"europe_west|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+19
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.8,
+"polities": [
+"partial",
+45
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+40.5
+],
+"rulers_inferred_pct": 4.2,
+"succession": [
+"thin",
+21.7
+]
+},
+"europe_west|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+17
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+29
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+73.0
+],
+"rulers_inferred_pct": 3.7,
+"succession": [
+"thin",
+5.8
+]
+},
+"europe_west|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+14
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+82.0
+],
+"rulers_inferred_pct": 4.0,
+"succession": [
+"thin",
+3.3
+]
+},
+"europe_west|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+7
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 2.6,
+"polities": [
+"partial",
+12
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+41.7
+],
+"rulers_inferred_pct": 0.9,
+"succession": [
+"partial",
+37.7
+]
+},
+"europe_west|600": {
+"economy": [
+"thin",
+1
+],
+"events": [
+"partial",
+7
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 7.0,
+"polities": [
+"partial",
+45
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+56.5
+],
+"rulers_inferred_pct": 0.7,
+"succession": [
+"partial",
+48.6
+]
+},
+"iran|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+31.8
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+40.0
+]
+},
+"iran|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"iran|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+22.5
+],
+"rulers_inferred_pct": 1.4,
+"succession": [
+"usable",
+61.9
+]
+},
+"iran|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 13.2,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+39.5
+],
+"rulers_inferred_pct": 3.4,
+"succession": [
+"thin",
+16.1
+]
+},
+"iran|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.3,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+14.6
+],
+"rulers_inferred_pct": 5.4,
+"succession": [
+"usable",
+62.5
+]
+},
+"iran|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+21.9
+],
+"rulers_inferred_pct": 9.2,
+"succession": [
+"usable",
+71.4
+]
+},
+"iran|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+15
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+46.7
+],
+"rulers_inferred_pct": 1.1,
+"succession": [
+"thin",
+16.7
+]
+},
+"iran|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.2,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+74.1
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+66.7
+]
+},
+"iran|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+11.7
+],
+"rulers_inferred_pct": 2.1,
+"succession": [
+"partial",
+28.6
+]
+},
+"japan_korea|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 6.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 6.2,
+"succession": [
+"partial",
+50.0
+]
+},
+"japan_korea|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 3.7,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+10.4
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+50.0
+]
+},
+"japan_korea|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+37.1
+],
+"rulers_inferred_pct": 23.4,
+"succession": [
+"thin",
+17.4
+]
+},
+"japan_korea|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+56.0
+],
+"rulers_inferred_pct": 34.3,
+"succession": [
+"thin",
+19.6
+]
+},
+"japan_korea|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+93.0
+],
+"rulers_inferred_pct": 0.7,
+"succession": [
+"thin",
+8.1
+]
+},
+"japan_korea|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 32.5,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+0.0
+],
+"rulers_inferred_pct": 26.5,
+"succession": [
+"usable",
+74.1
+]
+},
+"japan_korea|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 17.5,
+"polities": [
+"partial",
+12
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 11.4,
+"succession": [
+"partial",
+37.5
+]
+},
+"mediterranean|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+3
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+41.4
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0.0
+]
+},
+"mediterranean|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"usable",
+16
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+23.7
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"thin",
+19.0
+]
+},
+"mediterranean|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 35.3,
+"polities": [
+"partial",
+17
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+6.5
+],
+"rulers_inferred_pct": 9.9,
+"succession": [
+"thin",
+17.4
+]
+},
+"mediterranean|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 6.8,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+26.1
+],
+"rulers_inferred_pct": 16.0,
+"succession": [
+"thin",
+11.5
+]
+},
+"mediterranean|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+18
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+31.7
+],
+"rulers_inferred_pct": 17.9,
+"succession": [
+"thin",
+1.7
+]
+},
+"mediterranean|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+88.5
+],
+"rulers_inferred_pct": 4.9,
+"succession": [
+"thin",
+0.1
+]
+},
+"mediterranean|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"usable",
+8
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 2.4,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+86.7
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"thin",
+21.5
+]
+},
+"mediterranean|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 38.0,
+"polities": [
+"partial",
+15
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+3.1
+],
+"rulers_inferred_pct": 6.9,
+"succession": [
+"thin",
+16.7
+]
+},
+"middle_east|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+6
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+16.6
+],
+"rulers_inferred_pct": 5.0,
+"succession": [
+"partial",
+25.0
+]
+},
+"middle_east|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+9
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 12.1,
+"succession": [
+"partial",
+45.7
+]
+},
+"middle_east|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+10
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+10
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+1.7
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+80.0
+]
+},
+"middle_east|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+9
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 10.6,
+"polities": [
+"partial",
+13
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+16.1
+],
+"rulers_inferred_pct": 6.0,
+"succession": [
+"partial",
+29.8
+]
+},
+"middle_east|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+30.0
+],
+"rulers_inferred_pct": 2.6,
+"succession": [
+"partial",
+40.5
+]
+},
+"middle_east|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+17.5
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"usable",
+100.0
+]
+},
+"middle_east|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+35
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+59.3
+],
+"rulers_inferred_pct": 2.8,
+"succession": [
+"thin",
+13.0
+]
+},
+"middle_east|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"partial",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"middle_east|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"usable",
+7
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 1.8,
+"polities": [
+"thin",
+7
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+61.1
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+39.6
+]
+},
+"oceania|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+5
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+2.4
+],
+"rulers_inferred_pct": 37.0,
+"succession": [
+"none",
+0.0
+]
+},
+"oceania|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+8
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+64.3
+],
+"rulers_inferred_pct": 2.4,
+"succession": [
+"none",
+0.0
+]
+},
+"south_asia|-1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+16
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"south_asia|-3400": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+1
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"south_asia|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+4
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+30
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+1.8
+],
+"rulers_inferred_pct": 7.3,
+"succession": [
+"partial",
+38.1
+]
+},
+"south_asia|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 8.0,
+"polities": [
+"partial",
+30
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+13.3
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"partial",
+45.7
+]
+},
+"south_asia|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 1.1,
+"polities": [
+"partial",
+38
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+19.8
+],
+"rulers_inferred_pct": 13.4,
+"succession": [
+"partial",
+55.3
+]
+},
+"south_asia|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+5
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+30
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"partial",
+22.0
+],
+"rulers_inferred_pct": 6.8,
+"succession": [
+"partial",
+32.4
+]
+},
+"south_asia|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+11
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+81.9
+],
+"rulers_inferred_pct": 1.3,
+"succession": [
+"thin",
+1.3
+]
+},
+"south_asia|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+1
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 7.7,
+"polities": [
+"partial",
+24
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+2.2
+],
+"rulers_inferred_pct": 5.8,
+"succession": [
+"usable",
+87.5
+]
+},
+"south_asia|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 17.1,
+"polities": [
+"partial",
+29
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+3.4
+],
+"rulers_inferred_pct": 1.4,
+"succession": [
+"usable",
+100.0
+]
+},
+"southeast_asia|-500": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"thin",
+4
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"none",
+0.0
+],
+"rulers_inferred_pct": 0.0,
+"succession": [
+"none",
+0
+]
+},
+"southeast_asia|1000": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 13.7,
+"polities": [
+"partial",
+27
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+5.1
+],
+"rulers_inferred_pct": 8.3,
+"succession": [
+"partial",
+45.0
+]
+},
+"southeast_asia|1300": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+3
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+52
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+18.0
+],
+"rulers_inferred_pct": 6.6,
+"succession": [
+"partial",
+47.3
+]
+},
+"southeast_asia|1600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+62
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+15.4
+],
+"rulers_inferred_pct": 9.3,
+"succession": [
+"partial",
+44.3
+]
+},
+"southeast_asia|1900": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 0.0,
+"polities": [
+"partial",
+32
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"usable",
+69.9
+],
+"rulers_inferred_pct": 5.1,
+"succession": [
+"thin",
+1.3
+]
+},
+"southeast_asia|200": {
+"economy": [
+"none",
+0
+],
+"events": [
+"none",
+0
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 9.4,
+"polities": [
+"thin",
+6
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 9.4,
+"succession": [
+"partial",
+40.0
+]
+},
+"southeast_asia|600": {
+"economy": [
+"none",
+0
+],
+"events": [
+"thin",
+2
+],
+"evidence": [
+"thin",
+0
+],
+"game_proposal_pct": 26.6,
+"polities": [
+"partial",
+20
+],
+"routes": [
+"none",
+0
+],
+"rulers": [
+"thin",
+0.0
+],
+"rulers_inferred_pct": 5.8,
+"succession": [
+"partial",
+33.3
+]
+}
+},
+"levels": "none = nothing loaded; thin < 25%; partial 25-60%; usable >= 60% (events: per 1,000 polity-years, thin < 2, partial 2-10, usable >= 10)"
+}

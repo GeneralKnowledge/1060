@@ -84,11 +84,34 @@ else
   git -C /tmp/g0-repo checkout -q FETCH_HEAD -- experiments/capability || { el "FATAL: capability code fetch failed"; exit 1; }
   rm -rf "$CAP"; cp -r /tmp/g0-repo/experiments/capability "$CAP"
 fi
-VENV=/tmp/g0-venv   # a venv like run_capability.sh: some system pips cannot build langdetect
-{ [ -x $VENV/bin/python ] || python3 -m venv $VENV; } && $VENV/bin/pip install -q pyarrow sympy==1.14.0 nltk==3.9.2 \
-  langdetect==1.0.9 immutabledict==4.2.2 absl-py==2.3.1 numpy gguf > "$W/pip.log" 2>&1 \
-  || { tail -5 "$W/pip.log"; el "FATAL: python env (pip.log)"; exit 1; }
-PY=$VENV/bin/python
+# Python env for the graders, tried in order (all logged to pip.log):
+#   1 a venv with its own pip (run_capability.sh's way: some system pips cannot build langdetect)
+#   2 a venv without pip that sees the system pip (--system-site-packages; Kaggle v11's ensurepip failed in 1)
+#   3 a venv without pip + get-pip.py
+#   4 the system python with the packages in a --target dir on PYTHONPATH
+PKGS=(pyarrow sympy==1.14.0 nltk==3.9.2 langdetect==1.0.9 immutabledict==4.2.2 absl-py==2.3.1 numpy gguf)
+VENV=/tmp/g0-venv; PY=; : > "$W/pip.log"
+pyenv() {
+  local r
+  for r in 1 2 3; do
+    rm -rf $VENV; echo "== python env route $r"
+    case $r in
+      1) python3 -m venv $VENV || continue ;;
+      2) python3 -m venv --without-pip --system-site-packages $VENV && $VENV/bin/python -m pip --version || continue ;;
+      3) python3 -m venv --without-pip $VENV && curl -sSfL https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py \
+           && $VENV/bin/python /tmp/get-pip.py -q || continue ;;
+    esac
+    $VENV/bin/python -m pip install -q "${PKGS[@]}" && { PY=$VENV/bin/python; return 0; }
+  done
+  rm -rf $VENV; echo "== python env route 4"
+  python3 -m pip install -q --target /tmp/g0-pylib "${PKGS[@]}" \
+    && { export PYTHONPATH=/tmp/g0-pylib${PYTHONPATH:+:$PYTHONPATH}; PY=python3; return 0; }
+  return 1
+}
+if [ -x $VENV/bin/python ] && $VENV/bin/python -c 'import sympy, gguf, langdetect' 2>/dev/null; then PY=$VENV/bin/python
+else pyenv >> "$W/pip.log" 2>&1; [ -n "$PY" ] || { tail -15 "$W/pip.log"; el "FATAL: python env (pip.log)"; exit 1; }; fi
+$PY -c 'import sympy, nltk, langdetect, gguf, numpy, pyarrow' >> "$W/pip.log" 2>&1 || { tail -5 "$W/pip.log"; el "FATAL: python packages missing (pip.log)"; exit 1; }
+el "python env: $PY"
 $PY -c "import nltk; nltk.download('punkt_tab', quiet=True)" > /dev/null 2>&1
 $PY "$CAP/build_bench.py" --cache "$CACHE" > "$W/build_bench.log" 2>&1 || { tail -5 "$W/build_bench.log"; el "FATAL: benchmark items differ or download failed"; exit 1; }
 tail -2 "$W/build_bench.log"
@@ -150,7 +173,7 @@ serve_eval() {   # serve_eval ARM GPUS PORT BIN MODEL OUTDIR "EVAL ARGS" -- extr
   kill $sp 2>/dev/null; wait $sp 2>/dev/null; sleep 3
 }
 FID=$W/fidelity; mkdir -p "$FID"
-export PYTHONPATH=$CAP
+export PYTHONPATH=$CAP${PYTHONPATH:+:$PYTHONPATH}
 
 experts() {   # llama-imatrix per task group on the dev replies -> expert_stats (counts per expert per layer)
   local E=$W/experts; mkdir -p $E

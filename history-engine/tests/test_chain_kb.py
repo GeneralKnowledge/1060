@@ -161,3 +161,27 @@ def test_real_world_matches_frozen_baseline_and_1066_chain():
     alt2 = run(chain, w, [Intervention("1", 1060, "kill_person", "Q203647")])
     assert "battle:hastings" in alt2.fired and alt2.weakened["battle:hastings"] == ["battle:stamford_bridge"]
     assert "norman_england:start:1072" in alt2.fired
+
+
+def roles_overlay():
+    return {"id": "r", "anchors": [
+        {"id": "battle:x", "year": 1040, "kind": "battle", "subject": "battle:x", "text": "Cora beats Alba.",
+         "data": {"winner": "cora", "roles": [{"person": "wd:Q7", "role": "commander", "needed": False}]}},
+        {"id": "voyage:x", "year": 1041, "kind": "event", "subject": "voyage:x", "text": "Dov sails west.",
+         "roles": [{"person": "wd:Q7", "role": "leader", "needed": True}]}]}
+
+
+def test_a_dead_role_holder_vacates_the_role_but_a_needed_person_releases_the_event():
+    w = world()
+    anchors = apply_overlay(build_anchors(w)[0], roles_overlay())
+    by_id = {a.id: a for a in anchors}
+    assert by_id["battle:x"].persons == () and by_id["voyage:x"].persons == ("Q7",)
+    assert by_id["battle:x"].data["winner"] == "cora"          # overlay data is kept, not dropped
+    base = run(anchors, w)
+    assert base.vacated == {} and base.released == {}
+    alt = run(anchors, w, [Intervention("1", 1035, "kill_person", "Q7")])
+    assert "battle:x" in alt.fired and alt.released["voyage:x"][0] == "person_dead"
+    assert alt.vacated["battle:x"] == [{"person": "wd:Q7", "role": "commander", "cause": "iv:1"}]
+    entry = next(e for e in alt.chronicle if e["id"] == "battle:x")
+    assert entry["vacated_roles"] and "someone other than" in entry["text"]
+    assert compare(base, alt)["roles_vacated"] == alt.vacated

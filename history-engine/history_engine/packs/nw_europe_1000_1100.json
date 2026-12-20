@@ -71,6 +71,11 @@
    "stand_in_goods_kg_per_household": 400,
    "pence_per_kg_goods": 0.1,
    "kit_share_of_value": 0.5
+  },
+  "aftermath": {
+   "note": "What becomes of men lost in battle and of a broken army. Design values, not statistics.",
+   "killed_share": 0.35,
+   "scatter_if_routed": 0.5
   }
  },
  "units": {

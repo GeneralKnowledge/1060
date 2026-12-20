@@ -413,11 +413,12 @@ class Succession:
                 before = {"attacker": dict(att.units), "defender": dict(home[1].units)}
                 result = military.fight(self.pack, att, home[1], terrain, rng)
                 wins = {"attacker": True, "defender": False, None: None}[result["winner"]]
-                raised = {}
+                raised, groups = {}, {}
                 for side, army in (("attacker", att), ("defender", home[1])):
                     m = getattr(army, "muster", None)
                     if m:
-                        raised[side] = {"basis": "settlements", "culture": m["culture"], "stand_in": m["stand_in"], "settlements": m["rows"],
+                        groups[side] = recruitment.cohorts(m, pid if side == "defender" else base, year)
+                        raised[side] = {"basis": "settlements", "culture": m["culture"], "cohorts": groups[side], "stand_in": m["stand_in"], "settlements": m["rows"],
                                         "units": {u: round(n) for u, n in before[side].items()},
                                         "by_levy": {k: round(v) for k, v in m["by_levy"].items()},
                                         "too_poor_to_arm": round(m["too_poor_to_arm"]),
@@ -439,6 +440,22 @@ class Succession:
                     text = text[:-1] + f" ({ground['described']})."
                 battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}", text, [war], [pid, base],
                                     weakened_by=[last_war] if last_war else [], changes=[detail])
+                for side, army in (("attacker", att), ("defender", home[1])):       # per-cohort outcomes, keyed to this battle
+                    if side in groups:
+                        raised[side]["outcomes"] = recruitment.outcomes(self.pack, groups[side], before[side], army.units,
+                                                                        result, side, battle, ground)
+                        # the dead do not come home: tell the settlement layer, if it keeps people
+                        if hasattr(self.settlements, "apply"):
+                            dead: dict[str, float] = {}
+                            by_id = {g["id"]: g for g in groups[side]}
+                            for o in raised[side]["outcomes"]:
+                                g = by_id[o["cohort"]]
+                                if not g["stand_in"]:
+                                    dead[g["settlement"]] = dead.get(g["settlement"], 0.0) + o["killed"]
+                            raised[side]["written_back"] = [
+                                {"settlement": sid, "men": round(n), "cause": battle,
+                                 "result": self.settlements.apply({"kind": "levy_losses", "settlement": sid, "men": round(n), "cause": battle})}
+                                for sid, n in sorted(dead.items()) if round(n) >= 1]
                 fought, last_war = fought + 1, war
                 if wins is None:
                     self._emit(year, "peace", f"war:{base}:{pid}:{year}",
@@ -532,6 +549,13 @@ class Succession:
                         pt = self.travel.point(r["node"])
                         r = {**r, "lon": pt[0], "lat": pt[1]} if pt else r
                     out.append(r)
+                # records that cover less than half the realm's estimated people are topped up, and the top-up is labelled
+                people, _ = self.population(pid, year)
+                size = self.pack["rules"]["recruitment"]["household_size"]
+                known = sum(r.get("people") or (r.get("households") or 0) * size for r in out)
+                if known < 0.5 * people:
+                    out += [{**r, "id": f"standin:{pid}:remainder", "name": f"the rest of {pid} (no settlement records)"}
+                            for r in recruitment.stand_in(self.pack, pid, people - known)]
                 return out
         people, status = self.population(pid, year)
         return recruitment.stand_in(self.pack, pid, people)

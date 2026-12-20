@@ -62,7 +62,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
-from . import generator, mind, resolver
+from . import activity, generator, mind, resolver
 from . import village as V
 from .personality import stable_rng
 
@@ -383,7 +383,7 @@ class Probe:
     @contextlib.contextmanager
     def attached(self):
         saved = (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-                 generator.detect, V.Village.add, V.Village.belief, V.Village.drift)
+                 generator.detect, V.Village.add, V.Village.belief, activity.Consequences.drift)
         probe = self
         rem, rec, strg, dec, get, resolve, detect, add, belief, drift = saved
 
@@ -404,7 +404,7 @@ class Probe:
                 probe.read(f"memory:{kind}", x is not None)
             return x
 
-        def decide(v, actor, options, ctx, key):
+        def decide(v, actor, options, ctx, key, detail=None):
             if not probe._quiet:
                 with probe.phased("decide"):
                     gs = {g for o in options for g in o.get("goals", [])}
@@ -414,8 +414,8 @@ class Probe:
                         probe.read(f"trait:{d}", True)
                     if actor.persona0 and actor.persona != actor.persona0:
                         probe.read("experience:personality", True)
-                    return dec(v, actor, options, ctx, key)
-            return dec(v, actor, options, ctx, key)
+                    return dec(v, actor, options, ctx, key, detail)
+            return dec(v, actor, options, ctx, key, detail)
 
         def ctx_get(self, path):
             x = get(self, path)
@@ -436,9 +436,9 @@ class Probe:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
 
-        def drift_(self, p, table, key):
+        def drift_(self, p, table, key, *a, **k):          # the activity contract's drift (Village.drift is gone)
             before = dict(p.persona)
-            out = drift(self, p, table, key)
+            out = drift(self, p, table, key, *a, **k)
             if not probe._quiet:
                 for k in p.persona:
                     if p.persona[k] != before[k]:
@@ -488,14 +488,14 @@ class Probe:
         V.Ctx.get = ctx_get
         V.Village.belief = belief_
         V.Village.add = add_
-        V.Village.drift = drift_
+        activity.Consequences.drift = drift_
         generator.detect = detect_
         resolver.resolve = resolve_
         try:
             yield self
         finally:
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-             generator.detect, V.Village.add, V.Village.belief, V.Village.drift) = saved
+             generator.detect, V.Village.add, V.Village.belief, activity.Consequences.drift) = saved
 
     def incident(self, source, p, trait, delta):
         if abs(delta) < 1e-9:

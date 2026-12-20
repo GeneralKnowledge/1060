@@ -91,10 +91,11 @@ def _continue(v, end):
 def test_death_costs_the_household_its_harvest():
     base = Village(PACK, 5, 1066, [], end="1061-03", domesday=None).run()
     hid = max((h for h in base.houses if base.houses[h].hh.cls in ("villein", "free", "bordar")
-               and len([m for m in base.members(h) if m.age(base.end) >= 14]) >= 1),
+               and len([m for m in base.members(h) if m.age(base.end) >= 14]) >= 2),
               key=lambda h: base.houses[h]["land"])
     a, b = copy.deepcopy(base), copy.deepcopy(base)
-    for m in [m for m in b.members(hid) if m.age(b.end) >= 14]:
+    head = b.head_of(hid)                   # the head survives and keeps the holding; the other hands are lost
+    for m in [m for m in b.members(hid) if m.age(b.end) >= 14 and m.id != head.id]:
         b.die(m, b.end, "in the test", None)
     _continue(a, "1061-10")
     _continue(b, "1061-10")

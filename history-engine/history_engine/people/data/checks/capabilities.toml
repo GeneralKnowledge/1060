@@ -26,25 +26,38 @@ any = [{ text = "runs out of food" }, { situation = "^(hunger|hunger_alone|lean_
 id = "forage"
 area = "Survival and everyday life"
 name = "Forage for wild food"
-any = [{ action = "^forage" }, { text = "(forages|gathers nuts|gathers berries)" }]
+any = [{ action = "^forage" }, { text = "(forages|gathers nuts|gathers berries|^Foraging)" }]
 
 [[capability]]
 id = "hunt"
 area = "Survival and everyday life"
 name = "Hunt or snare game"
-any = [{ action = "^(hunt|snare)" }, { text = "(snares|hunts)" }]
+any = [{ action = "^(hunt|snare)" }, { text = "(snares|hunts|^Taking the lord's game)" }]
 
 [[capability]]
 id = "fish"
 area = "Survival and everyday life"
 name = "Fish"
-any = [{ action = "^fish" }, { text = "goes fishing" }]
+any = [{ action = "^fish" }, { text = "(goes fishing|^Fishing)" }]
 
 [[capability]]
 id = "gather_fuel"
 area = "Survival and everyday life"
 name = "Gather firewood and fuel"
-any = [{ action = "^(gather_wood|gather_fuel|cut_turf)" }, { text = "(gathers wood|cuts turf|firewood)" }]
+any = [{ action = "^(gather_wood|gather_fuel|cut_turf)" }, { text = "(gathers wood|cuts turf|firewood|^Gathering wood)" }]
+
+[[capability]]
+id = "go_cold"
+area = "Survival and everyday life"
+name = "Go without fuel and suffer the cold"
+any = [{ text = "(sits in the cold|dies of the cold)" }]
+
+[[capability]]
+id = "stocks_run_down"
+area = "Survival and everyday life"
+name = "Wild stocks run down by use (fished out, deadwood gone, stripped bare)"
+expect = "occasional"
+any = [{ text = "(fished out|picked clean of deadwood|stripped bare)" }]
 
 [[capability]]
 id = "beg_borrow_barter"
@@ -115,7 +128,7 @@ id = "change_occupation"
 area = "Work and making a living"
 name = "Change occupation"
 see = "society:changed_occupation"
-any = [{ text = "(takes up the work|becomes a (smith|miller|reeve|carter|servant)|turns to)" }]
+any = [{ text = "(takes up the work|becomes a (smith|miller|reeve|carter|servant)|turns to)" }, { action = "^take_to_fields$" }]
 
 [[capability]]
 id = "fall_into_debt"
@@ -151,7 +164,7 @@ id = "trespass_poach"
 area = "Crime"
 name = "Trespass or poach"
 expect = "rare"
-any = [{ action = "^(poach|trespass)" }, { text = "(poaches|trespass)" }]
+any = [{ action = "^(poach|trespass)" }, { situation = "^caught_poaching$" }, { text = "(poaches|trespass|^Taking the lord's game)" }]
 
 [[capability]]
 id = "cheat"
@@ -206,7 +219,7 @@ id = "investigate_punish"
 area = "Crime"
 name = "Be suspected, accused and punished"
 see = "chain:theft_punishment"
-any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court)$" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
+any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court|fine_poacher|take_poacher_to_court)$" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
 
 [[capability]]
 id = "help_escape"
@@ -429,7 +442,7 @@ any = [{ action = "^(run_away|take_to_woods)$" }]
 id = "seek_work_away"
 area = "Travel and migrate"
 name = "Seek work elsewhere"
-any = [{ action = "^(leave_for_town|migrate)$" }]
+any = [{ action = "^(leave_for_town|migrate|migrate_for_work)$" }]
 
 [[capability]]
 id = "merchant"
@@ -656,13 +669,13 @@ id = "carry_technique"
 area = "Carried know-how"
 name = "Bring a technique to a place that lacked it (a skilled newcomer)"
 expect = "rare"
-any = [{ text = "(arrives|comes to the village|settles) .*(miller|smith|weaver|wright)" }, { action = "^(settle_as|offer_trade)" }]
+any = [{ text = "(arrives|comes to the village|settles) .*(miller|smith|weaver|wright)" }, { text = "(miller|smith|weaver|wright), comes to the village and settles" }, { action = "^(settle_as|offer_trade)" }]
 
 [[capability]]
 id = "learn_technique"
 area = "Carried know-how"
 name = "Learn a technique from a person, by watching, or from a text or example"
-any = [{ text = "learns .* from" }, { action = "^(learn_from|watch_and_learn)" }]
+any = [{ text = "learns .* from" }, { text = "without help, having learned beside" }, { action = "^(learn_from|watch_and_learn)" }]
 
 [[capability]]
 id = "withhold_technique"
@@ -744,7 +757,7 @@ any = [{ action = "^(beg|seek_alms|wander)$" }, { text = "(begs at|wanders the r
 id = "self_taught"
 area = "Carried know-how"
 name = "Work out a lost technique without a teacher, slowly, from a working example or by trial"
-any = [{ action = "^(work_it_out|teach_self|study_example)$" }, { text = "works out how" }]
+any = [{ action = "^(work_it_out|teach_self|study_example)$" }, { text = "(works out how|working it out)" }]
 
 [[capability]]
 id = "newcomer_accepted"
@@ -996,7 +1009,7 @@ needs = ["lose_technique", "self_taught", "practise_skill", "independent_practic
 [[scenario]]
 id = "vcp_gathering"
 name = "A poor household survives by gathering and fishing"
-needs = ["go_hungry", "forage", "fish", "gather_fuel", "hunt"]
+needs = ["go_hungry", "forage", "fish", "gather_fuel", "hunt", "go_cold", "stocks_run_down"]
 
 [[scenario]]
 id = "vcp_merchant"

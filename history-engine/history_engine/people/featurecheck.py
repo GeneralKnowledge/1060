@@ -1632,16 +1632,18 @@ def probe_news(world_path="build/world.json"):
     res, feed, _ = world_run(pack, "normandy", 1)
     world = json.load(open(world_path))
     here = (pack["pack"]["place"]["lon"], pack["pack"]["place"]["lat"])
+    # compare against the map the simulation travels on (society._travel uses Graph.shared() where it exists)
+    graph = Graph.shared() if hasattr(Graph, "shared") else Graph.load()
     routed = {n["event"]: n for n in N.reaching(res.chronicle, world, here, statuses=("recorded", "alternative", "generated"),
-                                                travel=Travel(Graph.load(), world))}
+                                                travel=Travel(graph, world))}
     items = [x for x in feed if "days" in x and x["id"] in routed]
     if not items:
         return {"status": "SKIP", "why": "no distant news in this run"}
     differ = sum(1 for x in items if x["days"] != routed[x["id"]]["days"])
     months = Counter(x["arrives"] - x["unit"] for x in items)
     return {"status": "FAIL" if differ else "PASS", "items": len(items), "days_differ_from_routes": differ,
-            "delay_months": dict(months), "why": "feed.build calls news.reaching without travel (straight line)" if differ
-            else "feed follows routes"}
+            "delay_months": dict(months), "map": getattr(graph, "loaded", ["seed"]),
+            "why": "feed news days differ from routes on the shared map" if differ else "feed follows routes on the shared map"}
 
 
 # ---------------------------------------------------------------- reads in code (not through Ctx)

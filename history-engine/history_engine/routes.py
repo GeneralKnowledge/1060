@@ -328,6 +328,19 @@ class Graph:
                 "estuary_links": mouths, "transfers": transfers, "junctions": joins, "obstructed_stretches": obstructed,
                 "reaches": dict(__import__("collections").Counter(e.data.get("reach") for e in rivers))}
 
+    def _mark_near(self, r: dict, pt: tuple, within_km: float, key: str, value):
+        """Tag the inland stretches of a record's waterway within `within_km` of a point."""
+        water = (r.get("object") or "").rsplit(":", 1)[-1]
+        for e in self.edges.values():
+            if e.source != "inland":
+                continue
+            ww = re.sub(r"[^a-z0-9]+", "_", (e.data.get("waterway") or "").lower()).strip("_")
+            if water and ww and not (ww.startswith(water) or water.startswith(ww)):
+                continue
+            na, nb = self.nodes[e.a], self.nodes[e.b]
+            if min(km_between(pt, (na["lon"], na["lat"])), km_between(pt, (nb["lon"], nb["lat"]))) <= within_km:
+                e.data[key] = value
+
     def _obstructions(self, records: str, raw: dict, within_km: float = 3.0) -> int:
         """Recorded obstructions (heads_of_navigation with an obstructions note,
         evidence adapter records.jsonl): river stretches of that waterway within
@@ -342,7 +355,12 @@ class Graph:
                     continue
                 note = ((r.get("data") or {}).get("obstructions") or "").strip()
                 loc = r.get("location") or {}
-                if not note or loc.get("lon") is None:
+                if loc.get("lon") is None:
+                    continue
+                last = (r.get("data") or {}).get("last_use_year")
+                if isinstance(last, int):
+                    self._mark_near(r, (loc["lon"], loc["lat"]), within_km, "last_recorded_use", last)
+                if not note:
                     continue
                 m = re.search(r"\b(1[0-4]\d\d)\b", note)
                 year = int(m.group(1)) if m else next((y for w, y in words.items() if w in note.lower()), None)
@@ -478,7 +496,11 @@ class Graph:
                 "speed_basis": {"traveller": SPEED_BASIS[traveller], "kind": SPEED_KIND.get(traveller, "model"),
                                 "river_reaches": REACH_BASIS if any(e.data.get("reach") for e in es) else None,
                                 "obstructions": [e.data["obstruction"] for e in es if e.data.get("obstructed_from") is not None
-                                                 and year >= e.data["obstructed_from"]]},
+                                                 and year >= e.data["obstructed_from"]],
+                                # navigation is NOT closed after the last recorded use (absence of record is not
+                                # absence of use); the journey only says it relies on a stretch past that date
+                                "past_last_recorded_use": sorted({(e.data.get("waterway"), e.data["last_recorded_use"]) for e in es
+                                                                 if e.data.get("last_recorded_use") and year > e.data["last_recorded_use"]})},
                 "status": "inferred"}
 
     def reach(self, a, traveller: str, year: int, month: int, days: float, closed=(), size=None) -> dict:

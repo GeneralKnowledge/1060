@@ -7,12 +7,12 @@ mkdir -p "$OUT"; exec > >(tee -a "$OUT/entry.log") 2>&1
 . ./PINS; cp PINS "$OUT/PINS"; echo "pins:"; cat PINS
 SRC=/tmp/gpulab-src; mkdir -p "$SRC"
 fetch() {   # fetch <name> <sha> <sparse paths...>
-  local d="$SRC/$1" sha=$2; shift 2
+  local name=$1 d="$SRC/$1" sha=$2; shift 2
   git init -q "$d" && git -C "$d" remote add origin "$REPO" && git -C "$d" sparse-checkout set --no-cone "$@" \
     && for i in 1 2 3 4; do git -C "$d" fetch -q --depth 1 origin "$sha" && break; sleep $((i * 5)); done \
     && git -C "$d" checkout -q FETCH_HEAD && [ "$(git -C "$d" rev-parse HEAD)" = "$sha" ] \
-    || { echo "FAILED: could not fetch $1 at $sha"; exit 2; }
-  echo "$1 $sha ok"
+    || { echo "FAILED: could not fetch $name at $sha"; exit 2; }
+  echo "$name $sha ok"
 }
 fetch gpulab "$GPULAB_SHA" /experiments/gpulab/
 fetch chesslab "$CHESSLAB_SHA" /experiments/chesslab/

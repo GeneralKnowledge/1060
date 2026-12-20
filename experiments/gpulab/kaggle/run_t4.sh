@@ -76,7 +76,7 @@ if [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
     PIDS="$PIDS $!"
     [ $G = 1 ] || [ "$PG" = 0 ] && { wait $PIDS; PIDS=""; }
   done
-  wait $PIDS 2>/dev/null || true
+  if [ -n "$PIDS" ]; then wait $PIDS || true; fi
 else echo "packed-row runs skipped: chess lab has no nnuec/deploy.py"; fi
 
 # 5. self-play (R3): N concurrent games, every step evaluates all children of every game in one batch.
@@ -85,7 +85,7 @@ else echo "packed-row runs skipped: chess lab has no nnuec/deploy.py"; fi
 gcc -O3 -march=native -pthread -o "$OUT/sp_cpu" "$GPULAB/pascal/selfplay.c" -lm
 gcc -O3 -march=native -pthread -I"$NVT" -I"$NVT/../pascal" -DSP_GPU -DNVP_HEADER='"nvt.h"' -o "$OUT/sp_t4" "$GPULAB/pascal/selfplay.c" -lm
 SPG="1 4 16 64 256 1024"; NC=$(nproc)
-"$OUT/sp_cpu" "$OUT/in/real.gnue" --check "$OUT/in/real_inputs.bin" "$OUT/in/real_expected.bin" | tee "$OUT/sp_cpu_check.json"
+"$OUT/sp_cpu" "$OUT/in/real.gnue" --check "$OUT/in/real_inputs.bin" "$OUT/in/real_expected.bin" | tee "$OUT/sp_cpu_check.json" || echo "sp_cpu check FAILED"
 : > "$OUT/selfplay_cpu_kaggle.jsonl"
 for t in 1 $NC; do THREADS=$t STEPS=200 "$OUT/sp_cpu" "$OUT/in/real.gnue" -- $SPG >> "$OUT/selfplay_cpu_kaggle.jsonl"; done
 : > "$OUT/selfplay_t4_g0.jsonl"
@@ -93,8 +93,8 @@ for c in 1 2; do COHORTS=$c GEN_THREADS=$NC SP_VERIFY=8 STEPS=200 NVP_GPU=0 NVP_
   "$OUT/sp_t4" "$OUT/in/real.gnue" "$GPULAB/pascal/nnue_kernels_sm75.cubin" -- $SPG >> "$OUT/selfplay_t4_g0.jsonl" || echo "sp_t4 cohorts $c exit $?"; done
 H=$(( NC / 2 )); [ $H -ge 1 ] || H=1
 for g in $(echo 0 $PG | tr ' ' '\n' | sort -u); do COHORTS=2 GEN_THREADS=$H SP_VERIFY=8 STEPS=200 NVP_GPU=$g NVP_WAIT_US=0 timeout 600 \
-  "$OUT/sp_t4" "$OUT/in/real.gnue" "$GPULAB/pascal/nnue_kernels_sm75.cubin" -- 1024 > "$OUT/selfplay_t4_both_g$g.jsonl" & done
-wait || true
+  "$OUT/sp_t4" "$OUT/in/real.gnue" "$GPULAB/pascal/nnue_kernels_sm75.cubin" -- 1024 > "$OUT/selfplay_t4_both_g$g.jsonl" & SPP="${SPP:-} $!"; done
+wait $SPP || true          # not a bare wait: the nvidia-smi monitor runs in the background too
 python3 "$GPULAB/selfplay_compare.py" --cpu "$OUT/selfplay_cpu_kaggle.jsonl" --label "Tesla T4" \
   --gpu "$OUT/selfplay_t4_g0.jsonl" --gpu "$OUT/selfplay_t4_both_g0.jsonl" --gpu "$OUT/selfplay_t4_both_g$PG.jsonl" \
   --md "$OUT/SELFPLAY.md" 2> "$OUT/selfplay_gates.json" || true

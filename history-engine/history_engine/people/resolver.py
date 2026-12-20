@@ -46,7 +46,7 @@ def resolve(v, sit, u: int):
                               situation=sit.sid, action=act["id"], considered=considered,
                               not_taken=detail.get("not_taken", ""), could_not=detail.get("could_not", []),
                               why=f"{a.name} chose to {act['id'].replace('_', ' ')}: {why}.", acting_on=sit.acting_on,
-                              involved=[x.id for x in (a, t) if x], cause_kind=dict(sit.kinds)))
+                              involved=[x.id for x in (a, t) if x], cause_types=dict(sit.kinds)))
     a.flags["sit:" + sit.sid] = u
     # what moved the choice is a cause too: the marriage, the grudge, the friendship, the news that tipped it
     for w, path, x in sorted(detail.get("terms", []), key=lambda z: -z[0]):
@@ -58,7 +58,7 @@ def resolve(v, sit, u: int):
             rid, _ = generator.provenance(v, f, a, t)
             if rid and rid != "start" and rid not in rec.cause and rid != rec.id:
                 rec.cause.append(rid)
-                rec.cause_kind[rid] = generator.cause_kind(f)
+                rec.cause_types[rid] = generator.cause_kind(f)
     lines = [say(v, s_def.get("text", ""), a, t), say(v, act.get("text", ""), a, t)]
     effects = list(act.get("effects", []))
     if act.get("response") and t is not None:

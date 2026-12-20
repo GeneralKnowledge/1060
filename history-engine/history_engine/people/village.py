@@ -131,7 +131,7 @@ class Record:
     involved: list = field(default_factory=list)
     acting_on: str = ""
     ref: str = ""                      # the economy signal or action this record reports
-    cause_kind: dict = field(default_factory=dict)   # cause id -> physical, economic, social, informational,
+    cause_types: dict = field(default_factory=dict)   # cause id -> physical, economic, social, informational,
                                        # psychological, institutional or environmental (generator.CAUSE_KINDS)
 
 
@@ -1152,7 +1152,7 @@ class Village:
                                          [x for x in (m.flags.get("married#rec"),) if x] + ["roll:birth"],
                                          involved=[m.id, father.id, c.id]))
             if m.flags.get("married#rec"):                    # no marriage, no child: the birth depends on it
-                rec.cause_kind[m.flags["married#rec"]] = "social"
+                rec.cause_types[m.flags["married#rec"]] = "social"
             m.flags["parent#rec"] = father.flags["parent#rec"] = rec.id     # the latest child: why they are parents now
             for q in self.members(m.household):
                 if q.id != c.id:

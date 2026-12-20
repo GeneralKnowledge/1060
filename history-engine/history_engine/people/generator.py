@@ -29,7 +29,7 @@ class Situation:
     options: list
     because: list = field(default_factory=list)
     acting_on: str = ""
-    kinds: dict = field(default_factory=dict)     # cause record id -> kind of cause (see cause_kind)
+    kinds: dict = field(default_factory=dict)     # cause record id -> kind of cause (see cause_types)
 
 
 def pool(v, spec: str, a, u: int) -> list:

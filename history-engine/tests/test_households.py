@@ -146,5 +146,5 @@ def test_a_birth_cites_the_marriage_it_depends_on():
     cited = [r for r in births if any(c in by and r.actor in by[c].involved for c in r.cause)]
     assert len(cited) >= 0.8 * len(births)
     for r in v.records:
-        assert set(r.cause_kind.values()) <= set(generator.CAUSE_KINDS)
-        assert set(r.cause_kind) <= set(r.cause)
+        assert set(r.cause_types.values()) <= set(generator.CAUSE_KINDS)
+        assert set(r.cause_types) <= set(r.cause)

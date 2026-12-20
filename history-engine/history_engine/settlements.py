@@ -509,6 +509,7 @@ class Economy:
         forgive {household, obligation}, seize_livestock {household, to, head},
         seize_land {household, to (settlement lord), acres}, sell_livestock {household, head}, sell_goods {household, amount?},
         transfer {from, to, amount}, migrate {person, household, worker?=True}, join_retinue {person, household, worker?=True},
+        death {person, household, worker?=True} (one fewer mouth and, if a worker, one fewer worker),
         forage {settlement, share | kg, fields_damaged?, cause?}, levy_losses {settlement, men, people?: {household: person}}
         (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
         (its lord's store). Returns the action with an id and its effect, both under
@@ -569,7 +570,7 @@ class Economy:
             h.goods_kg -= amt
             h.store_kg += got
             eff["grain_kg"] = round(got, 1)
-        elif k in ("migrate", "join_retinue"):
+        elif k in ("migrate", "join_retinue", "death"):
             h = self.household(action["household"])
             if action.get("worker", True):
                 h.workers = max(0.0, h.labour(param("worker_share", self.pick)) - 1)

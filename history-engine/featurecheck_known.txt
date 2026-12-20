@@ -1,25 +1,20 @@
 # Known FAILs of python -m history_engine.people.featurecheck (full run on PR 67 0e46e20, 2026-12-20,
 # ladder/tier/chain version). One feature id per line; remove a line when its feature is fixed (the check
 # prints any line that no longer fails). Baseline numbers: baseline/featurecheck-0e46e20.json.
+# 2026-12-20 12:00Z at 1241fd5+: 16 fixed lines removed (beliefs/claims, feast, inheritance, love, theft/revenge secrets, intellect, labour, graph, news, soldier-death and theft chains).
 belief:battle
 belief:foreign_king
 belief:foreign_news
 belief:levy
 belief:new_king
-belief:peace
 belief:war
 chain:apprenticeship_wealth
 chain:injury_debt_migration
 chain:market_shortage_borrow
 chain:marriage_inheritance_dispute
-chain:soldier_death_household
-chain:theft_punishment
-claim:foreign_king
 claim:king
 claim:levy
 claim:overseas
-claim:realm_won
-claim:war
 flag:freed
 flag:talked_about
 flag:thief
@@ -30,16 +25,6 @@ goal:quiet life
 goal:revenge
 goal:safety
 memory:dismissed
-memory:love
 memory:told
 memory:witnessed
-path:month
-secret:revenge_done
-secret:theft
-situation:feast
-situation:inheritance
-trait-change:intellect
-wiring:graph
-wiring:labour
-wiring:news
 situation:mill_queue

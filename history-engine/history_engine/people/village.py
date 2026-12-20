@@ -840,7 +840,7 @@ class Village:
             self.work.absent[p.household].add(rec.id)      # the household's work this year is short of them
         if p.household in self.houses and p.id in self.houses[p.household].hh.people:
             self.econ.apply({"kind": "death", "household": p.household, "person": p.id, "worker": p.age(u) >= 14,
-                             "record": rec.id if rec else ""})
+                             "record": rec.id if rec else "", **({"cause": rec.id} if rec else {})})
         if rec is not None and p.id not in rec.involved:
             rec.involved.append(p.id)
         if self.state.get("lord") == p.id:
@@ -1017,6 +1017,8 @@ class Village:
                 continue
             elif g["kind"] == "shortage" and g["months_left"] < 9:
                 short_hands = h["cause"].get("labour_year") == y and h["cause"].get("labour")
+                lab = [c for f in g.get("causes", []) if f["id"].startswith("fact:labour") for c in f.get("causes", [])]
+                cause = cause + [c for c in lab if c not in cause]
                 r = self.add_record(Record("", u, "economy", "everyday",
                                            f"After the harvest, {name.name}'s household has food for about "
                                            f"{max(0, round(g['months_left']))} months.",

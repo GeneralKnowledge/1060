@@ -439,7 +439,9 @@ class Work:
             if need <= 0 or not v.members(hid):
                 continue
             days = self.year_done.get((hid, "fields"), 0.0)
-            v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work"})
+            why = sorted(self.absent.get(hid, set()))     # what kept hands away: deaths, wounds, service
+            v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work",
+                          **({"cause": why[-1]} if why else {})})
             self._shares[hid] = min(1.0, days / need)
         demesne = sum(d for (hid, k), d in self.year_done.items() if k == "demesne")
         v.econ.apply({"kind": "work_done", "settlement": v.sid, "demesne_days": round(demesne, 1), "record": "fact:work"})

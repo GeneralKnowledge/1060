@@ -1,0 +1,770 @@
+{
+ "id": "nw_europe_1000_1100",
+ "name": "North-west Europe, 1000 to 1100",
+ "period": [
+  1000,
+  1100
+ ],
+ "note": "Content pack for the battle engine. Every number here is a design value: equipment properties on a 0 to 1 scale, and coefficients that turn them into troop strengths and matchups. None is a historical combat statistic, and none was fitted to a recorded battle. Army compositions are rough proportions inferred from general reference accounts.",
+ "status": "generated",
+ "rules": {
+  "max_rounds": 10,
+  "casualty_rate": 0.06,
+  "ranged_depth": 2.0,
+  "morale_loss_per_loss": 1.2,
+  "morale_swing": 0.02,
+  "morale_die": 0.1,
+  "break_morale": 0.25,
+  "pursuit": 0.15,
+  "commander_swing": 0.4,
+  "decisiveness": 3,
+  "dice_step": 0.1,
+  "fatigue_per_battle": 0.85,
+  "supply_km": 1500,
+  "supply_loss": 0.3,
+  "supply_floor": 0.7,
+  "commander_death": {
+   "base": 0.2,
+   "per_loss": 0.6,
+   "boldness": 0.3
+  },
+  "derive": {
+   "note": "How equipment, training and cohesion become a troop type's figures. Set once on physical reasoning; not adjusted against any battle.",
+   "attack_scale": 1.2,
+   "attack_training_base": 0.6,
+   "toughness_base": 0.6,
+   "toughness_protection": 0.7,
+   "toughness_training": 0.3,
+   "morale_base": 0.3,
+   "morale_training": 0.35,
+   "morale_cohesion": 0.3,
+   "ranged_exposure": 0.3,
+   "pursuit_base": 0.3,
+   "pursuit_speed": 1.9,
+   "heavy_weight": 0.4
+  },
+  "interactions": {
+   "note": "Multipliers on harm done by one troop type to another. Missiles are blunted by shields and armour and hurt horses. A mounted charge is blunted by the reach of the weapons facing it, as long as the men holding them keep their order: cohesion falls with morale, so a shaken line stops a charge less well. Longer weapons help in close fighting; a shield helps a little. Shock also frightens: a charge costs the side receiving it morale each round, less so the longer its weapons and the steadier its order, and not at all where the ground stops a charge.",
+   "missile_vs_cover": 0.5,
+   "missile_vs_protection": 0.3,
+   "missile_vs_mount": 0.5,
+   "charge_shock": 0.6,
+   "charge_vs_reach": 1.0,
+   "foot_reach_vs_mount": 0.4,
+   "reach_difference": 0.2,
+   "melee_vs_cover": 0.2,
+   "cohesion_floor": 0.3,
+   "shock_fear": 0.1,
+   "foot_shock_share": 0.5
+  },
+  "recruitment": {
+   "note": "Used when armies are raised from settlements. Where a realm has no settlement records, one stand-in row is built from its population estimate with these averages; that row is labelled generated. The class shares and value per household are England's in 1086 (Domesday) carried to other realms and years, which is an assumption, not evidence.",
+   "household_size": 4.5,
+   "stand_in_class_shares": {
+    "villein": 0.41,
+    "bordar": 0.29,
+    "cottar": 0.03,
+    "slave": 0.1,
+    "free": 0.17
+   },
+   "stand_in_value_per_household_pence": 64,
+   "stand_in_goods_kg_per_household": 400,
+   "pence_per_kg_goods": 0.1,
+   "kit_share_of_value": 0.5
+  },
+  "aftermath": {
+   "note": "What becomes of men lost in battle and of a broken army. Design values, not statistics.",
+   "killed_share": 0.35,
+   "scatter_if_routed": 0.5
+  },
+  "campaign": {
+   "note": "Design values set once from general reasoning, not fitted to any campaign. Status inferred.",
+   "months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "gather_days": [
+    3,
+    21
+   ],
+   "summons_km_per_day": 50,
+   "muster_km_per_day": 25,
+   "carried_days": 30,
+   "supply_loss_per_day": 0.01,
+   "forage": [
+    0.3,
+    0.2,
+    0.2,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.7,
+    0.8,
+    0.8,
+    0.6,
+    0.4
+   ],
+   "field_work": [
+    0.0,
+    0.1,
+    0.2,
+    0.2,
+    0.1,
+    0.2,
+    0.3,
+    0.5,
+    0.4,
+    0.2,
+    0.1,
+    0.0
+   ],
+   "leave_per_day_over_term": 0.05,
+   "ration_kg": 1.0,
+   "forage_km": 30
+  }
+ },
+ "units": {
+  "heavy_infantry": {
+   "name": "household infantry",
+   "examples": "housecarls, hird, dismounted knights",
+   "weapon": "sword",
+   "shield": "shield",
+   "armour": "mail",
+   "mount": "none",
+   "training": 0.8,
+   "cohesion": 0.85
+  },
+  "armoured_levy": {
+   "name": "armoured part-time soldiers",
+   "examples": "five-hide men, thegns' followers, sergeants",
+   "weapon": "sword",
+   "shield": "shield",
+   "armour": "mail",
+   "mount": "none",
+   "training": 0.5,
+   "cohesion": 0.6
+  },
+  "levy_infantry": {
+   "name": "levy spearmen",
+   "examples": "fyrd, bondi, town militia",
+   "weapon": "spear",
+   "shield": "shield",
+   "armour": "padded",
+   "mount": "none",
+   "training": 0.35,
+   "cohesion": 0.5
+  },
+  "archers": {
+   "name": "archers",
+   "examples": "bowmen, crossbowmen, slingers",
+   "weapon": "bow",
+   "shield": "none",
+   "armour": "none",
+   "mount": "none",
+   "training": 0.5,
+   "cohesion": 0.35
+  },
+  "heavy_cavalry": {
+   "name": "mounted knights",
+   "examples": "Norman and Breton knights",
+   "weapon": "lance",
+   "shield": "shield",
+   "armour": "mail",
+   "mount": "warhorse",
+   "training": 0.8,
+   "cohesion": 0.7
+  }
+ },
+ "tactics": {
+  "shield_wall": {
+   "name": "shield wall",
+   "needs": {
+    "shield": 0.5
+   },
+   "stance": -0.8,
+   "affinity": {
+    "shield": 1.0,
+    "mounted": 0.6,
+    "missile": 0.9
+   },
+   "damage_taken": 0.8,
+   "versus": {
+    "charge": 1.15,
+    "advance": 1.05,
+    "skirmish": 0.9,
+    "feigned_retreat": 0.85
+   }
+  },
+  "advance": {
+   "name": "general advance",
+   "needs": {},
+   "stance": 0.3,
+   "affinity": {},
+   "damage_taken": 1.0,
+   "versus": {
+    "skirmish": 1.1,
+    "shield_wall": 0.95,
+    "charge": 0.95
+   }
+  },
+  "charge": {
+   "name": "massed charge",
+   "needs_any": {
+    "shock": 0.15,
+    "heavy": 0.3
+   },
+   "stance": 0.9,
+   "affinity": {
+    "mounted": 1.3,
+    "heavy": 1.1,
+    "missile": 0.6
+   },
+   "damage_taken": 1.1,
+   "versus": {
+    "skirmish": 1.2,
+    "advance": 1.05,
+    "shield_wall": 0.85
+   }
+  },
+  "skirmish": {
+   "name": "missile harassment",
+   "needs": {
+    "missile": 0.15
+   },
+   "stance": -0.2,
+   "affinity": {
+    "missile": 1.4,
+    "shield": 0.7,
+    "mounted": 0.7
+   },
+   "damage_taken": 0.85,
+   "versus": {
+    "shield_wall": 1.15,
+    "advance": 0.9,
+    "charge": 0.8
+   }
+  },
+  "feigned_retreat": {
+   "name": "feigned retreat",
+   "needs": {
+    "mounted": 0.15
+   },
+   "min_skill": 0.6,
+   "stance": 0.4,
+   "affinity": {
+    "mounted": 1.2
+   },
+   "damage_taken": 0.95,
+   "versus": {
+    "shield_wall": 1.2,
+    "advance": 1.1,
+    "charge": 1.1,
+    "skirmish": 0.8
+   }
+  }
+ },
+ "terrains": {
+  "open": {
+   "where": {
+    "cover": [
+     "open",
+     "broken"
+    ],
+    "wet": [
+     "dry"
+    ],
+    "relief": [
+     "flat",
+     "rolling"
+    ],
+    "water": [
+     "none"
+    ]
+   },
+   "name": "open ground",
+   "frontage": 2500,
+   "cover": 1.0,
+   "attacker": {},
+   "both": {}
+  },
+  "hill": {
+   "where": {
+    "cover": [
+     "open",
+     "broken"
+    ],
+    "wet": [
+     "dry"
+    ],
+    "relief": [
+     "steep"
+    ],
+    "water": [
+     "none"
+    ]
+   },
+   "name": "a ridge",
+   "frontage": 1500,
+   "cover": 0.85,
+   "attacker": {
+    "mounted": 0.8,
+    "missile": 0.9
+   },
+   "both": {}
+  },
+  "woodland": {
+   "where": {
+    "cover": [
+     "dense"
+    ],
+    "wet": [
+     "dry"
+    ],
+    "water": [
+     "none"
+    ]
+   },
+   "name": "broken woodland",
+   "frontage": 1000,
+   "cover": 0.9,
+   "attacker": {},
+   "both": {
+    "mounted": 0.6,
+    "missile": 0.7
+   }
+  },
+  "river_crossing": {
+   "where": {
+    "water": [
+     "river"
+    ]
+   },
+   "name": "a river crossing",
+   "frontage": 600,
+   "cover": 0.85,
+   "attacker": {
+    "foot": 0.85,
+    "mounted": 0.8
+   },
+   "both": {}
+  },
+  "marsh": {
+   "where": {
+    "wet": [
+     "wet"
+    ],
+    "water": [
+     "none"
+    ]
+   },
+   "name": "marshy ground",
+   "frontage": 800,
+   "cover": 0.95,
+   "attacker": {},
+   "both": {
+    "mounted": 0.5,
+    "heavy": 0.85
+   }
+  }
+ },
+ "regions_note": "Used only where the place of a battle has no described geography. Where it has, the ground comes from the land itself (geography.py) through each terrain's `where`.",
+ "regions": {
+  "default": {
+   "open": 0.4,
+   "hill": 0.25,
+   "woodland": 0.15,
+   "river_crossing": 0.1,
+   "marsh": 0.1
+  }
+ },
+ "cultures": {
+  "anglo_saxon": {
+   "composition": {
+    "heavy_infantry": 0.2,
+    "levy_infantry": 0.75,
+    "archers": 0.05
+   },
+   "status": "inferred",
+   "note": "Housecarls and thegns around a large fyrd; few archers; fought on foot."
+  },
+  "norman": {
+   "composition": {
+    "heavy_cavalry": 0.25,
+    "heavy_infantry": 0.45,
+    "archers": 0.25,
+    "levy_infantry": 0.05
+   },
+   "status": "inferred",
+   "note": "Common reconstructions of the 1066 army: roughly a quarter mounted, a quarter archers, half infantry."
+  },
+  "norse": {
+   "composition": {
+    "heavy_infantry": 0.4,
+    "levy_infantry": 0.5,
+    "archers": 0.1
+   },
+   "status": "inferred",
+   "note": "Hird and ship levy; fought on foot."
+  },
+  "default": {
+   "composition": {
+    "heavy_infantry": 0.15,
+    "levy_infantry": 0.7,
+    "archers": 0.1,
+    "heavy_cavalry": 0.05
+   },
+   "status": "generated",
+   "note": "Used where no culture is assigned."
+  }
+ },
+ "polities": {
+  "kingdom_of_england": "anglo_saxon",
+  "norman_england": "norman",
+  "duchy_of_normandy": "norman",
+  "old_kingdom_of_norway": "norse",
+  "kingdom_of_denmark": "norse",
+  "denmark_england": "norse"
+ },
+ "equipment": {
+  "note": "Properties, not damage scores. reach = how far the weapon keeps an enemy off; lethality = harm in close fighting; shock = force of impact in a charge; missile = harm at range; cover = what a shield stops; protection and weight for armour; shock, speed and bulk for a mount, and how exposed it is to missiles.",
+  "weapons": {
+   "spear": {
+    "name": "spear",
+    "reach": 0.8,
+    "lethality": 0.55,
+    "shock": 0.2,
+    "missile": 0.0
+   },
+   "sword": {
+    "name": "sword or axe",
+    "reach": 0.45,
+    "lethality": 0.75,
+    "shock": 0.35,
+    "missile": 0.0
+   },
+   "lance": {
+    "name": "lance",
+    "reach": 0.9,
+    "lethality": 0.6,
+    "shock": 0.9,
+    "missile": 0.0
+   },
+   "bow": {
+    "name": "bow",
+    "reach": 0.0,
+    "lethality": 0.5,
+    "shock": 0.0,
+    "missile": 0.7
+   }
+  },
+  "shields": {
+   "none": {
+    "name": "no shield",
+    "cover": 0.0
+   },
+   "shield": {
+    "name": "shield",
+    "cover": 0.6
+   }
+  },
+  "armour": {
+   "none": {
+    "name": "no armour",
+    "protection": 0.0,
+    "weight": 0.0
+   },
+   "padded": {
+    "name": "padded or leather",
+    "protection": 0.25,
+    "weight": 0.15
+   },
+   "mail": {
+    "name": "mail and helmet",
+    "protection": 0.6,
+    "weight": 0.5
+   }
+  },
+  "mounts": {
+   "none": {
+    "name": "on foot",
+    "shock": 0.0,
+    "speed": 0.0,
+    "bulk": 1.0,
+    "missile_exposure": 0.0
+   },
+   "warhorse": {
+    "name": "warhorse",
+    "shock": 0.8,
+    "speed": 0.9,
+    "bulk": 2.0,
+    "missile_exposure": 0.5
+   }
+  },
+  "kit_cost_pence": {
+   "note": "What it costs to turn a man out as each troop type, in silver pence. Inferred from scattered prices and heriots (a thegn's war gear of horse, mail, helmet and sword ran to pounds; a spear and shield to pence). Low, typical, high. Armoured part-time soldiers carry the same kit as household infantry; they differ in training, not equipment.",
+   "status": "inferred",
+   "heavy_cavalry": [
+    800,
+    1200,
+    2000
+   ],
+   "heavy_infantry": [
+    300,
+    480,
+    800
+   ],
+   "levy_infantry": [
+    15,
+    30,
+    60
+   ],
+   "archers": [
+    10,
+    20,
+    40
+   ],
+   "armoured_levy": [
+    300,
+    480,
+    800
+   ]
+  }
+ },
+ "institutions": {
+  "note": "Who owes military service and on what basis. Each levy raises one man per so many pence of annual value (service owed by land) or per so many households of the named classes (service owed in person). `kit` lists troop types from best to worst; a man gets the best his backing can pay for, and a household too poor for the worst sends nobody. `service` says whether the men will go abroad (expedition) or only defend. Rates are inferred, with low/typical/high; the basis is in each note.",
+  "anglo_saxon": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "household troops",
+     "from": "value",
+     "per": [
+      4000,
+      6000,
+      9000
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_infantry",
+      "armoured_levy"
+     ],
+     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order.",
+     "kept": true
+    },
+    {
+     "name": "five-hide service",
+     "from": "value",
+     "per": [
+      900,
+      1200,
+      1800
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Domesday for Berkshire records one soldier from every five hides, the hides paying for him. Hides are converted at about a pound of annual value each, a common rule of thumb. These were landed men serving for two months, not professionals, so they are rated as armoured part-time soldiers.",
+     "term_days": 60,
+     "term_note": "Term: the Berkshire custom gives two months' service.",
+     "pool_by": "holder",
+     "pool_note": "Small holdings shared a soldier. Fractions owed by one holder's settlements are pooled into whole men sent from the settlements owing most. Holders are names as recorded, not identified people, so two lords of one name pool together; inferred."
+    },
+    {
+     "name": "general levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      4,
+      6,
+      10
+     ],
+     "service": [
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.08,
+     "note": "Free men's duty to defend their own district. The rate is a guess; few archers are attested.",
+     "term_days": 60,
+     "term_note": "Term taken to be the same two months as the landed service; inferred."
+    }
+   ]
+  },
+  "norman": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "knight service",
+     "from": "value",
+     "per": [
+      1800,
+      2400,
+      3600
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_cavalry",
+      "heavy_infantry"
+     ],
+     "note": "Household and enfeoffed knights maintained from land. The value behind one knight is inferred from later knights' fees, scaled down for the 11th century.",
+     "term_days": 40,
+     "term_note": "Term: the customary forty days, attested later than this period; inferred here."
+    },
+    {
+     "name": "household foot",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers.",
+     "kept": true
+    },
+    {
+     "name": "foot and archers",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      8,
+      12,
+      20
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.5,
+     "note": "Hired and levied foot; archers are prominent in accounts of the 1066 army.",
+     "term_days": 40,
+     "term_note": "Term taken to be the same forty days; inferred."
+    }
+   ]
+  },
+  "norse": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "hird",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_infantry",
+      "levy_infantry"
+     ],
+     "note": "The king's and magnates' retainers.",
+     "kept": true
+    },
+    {
+     "name": "ship levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      5,
+      7,
+      12
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.15,
+     "note": "The leidang: districts furnish and man ships. Its 11th-century form is debated."
+    }
+   ]
+  },
+  "default": {
+   "status": "generated",
+   "levies": [
+    {
+     "name": "retainers",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Used where no institution is described.",
+     "kept": true
+    },
+    {
+     "name": "levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      6,
+      8,
+      12
+     ],
+     "service": [
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.1,
+     "note": "Used where no institution is described."
+    }
+   ]
+  }
+ }
+}

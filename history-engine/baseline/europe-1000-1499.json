@@ -1,0 +1,9 @@
+{
+ "name": "europe-1000-1499",
+ "anchors": 4720,
+ "sha256": "c3864212726b0466102b51bf0a1095f28ae272a94d512a49d02f42983321e861",
+ "polities": 302,
+ "cause_links": 44,
+ "released_untouched": 0,
+ "polity_years_with_ruler": 11280
+}

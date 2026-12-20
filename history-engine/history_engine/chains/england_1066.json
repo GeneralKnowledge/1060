@@ -1,0 +1,475 @@
+{
+ "id": "england_1066",
+ "title": "The English succession of 1066",
+ "note": "Hand-built chain for the first multi-polity cascade test. Dates and participants are standard reference facts (status verified, day resolution where given). The links between them are ours: each is marked documented (the sources state the connection) or inferred (a causal reading we supply).",
+ "people": {
+  "Q130005": "Edward the Confessor",
+  "Q159597": "Harold Godwinson",
+  "Q37594": "William of Normandy",
+  "Q203647": "Harald Hardrada"
+ },
+ "anchors": [
+  {
+   "id": "death:Q130005",
+   "year": 1066,
+   "kind": "death",
+   "subject": "Q130005",
+   "text": "Edward the Confessor dies without a child (5 January 1066).",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "day",
+    "independent": true
+   },
+   "tier": "hard"
+  },
+  {
+   "id": "claim:Q37594:england",
+   "year": 1066,
+   "kind": "claim",
+   "subject": "Q37594",
+   "persons": [
+    "Q37594"
+   ],
+   "alive": [
+    "duchy_of_normandy",
+    "kingdom_of_england"
+   ],
+   "text": "William of Normandy claims the English throne.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "kingdom_of_england:reign:Q159597:1066:start",
+     "type": "triggering",
+     "basis": "documented",
+     "note": "William pressed his claim when Harold was crowned."
+    }
+   ]
+  },
+  {
+   "id": "claim:Q203647:england",
+   "year": 1066,
+   "kind": "claim",
+   "subject": "Q203647",
+   "persons": [
+    "Q203647"
+   ],
+   "alive": [
+    "old_kingdom_of_norway",
+    "kingdom_of_england"
+   ],
+   "text": "Harald Hardrada of Norway claims the English throne.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "kingdom_of_england:reign:Q159597:1066:start",
+     "type": "triggering",
+     "basis": "documented",
+     "note": "The Norwegian claim was pressed against Harold's accession."
+    }
+   ]
+  },
+  {
+   "id": "war:norwegian_invasion:start",
+   "year": 1066,
+   "kind": "war_start",
+   "subject": "war:norwegian_invasion",
+   "persons": [
+    "Q203647",
+    "Q159597"
+   ],
+   "alive": [
+    "old_kingdom_of_norway",
+    "kingdom_of_england"
+   ],
+   "text": "Norway invades England.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "claim:Q203647:england",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The invasion was made to enforce the claim."
+    }
+   ]
+  },
+  {
+   "id": "battle:stamford_bridge",
+   "year": 1066,
+   "kind": "battle",
+   "subject": "war:norwegian_invasion",
+   "persons": [
+    "Q203647",
+    "Q159597"
+   ],
+   "alive": [
+    "kingdom_of_england"
+   ],
+   "text": "Battle of Stamford Bridge (25 September 1066): Harold defeats the Norwegians.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "day",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "war:norwegian_invasion:start",
+     "type": "necessary",
+     "basis": "documented",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "death:Q203647",
+   "year": 1066,
+   "kind": "death",
+   "subject": "Q203647",
+   "text": "Harald Hardrada is killed at Stamford Bridge.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "day",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "battle:stamford_bridge",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "He died in the battle."
+    }
+   ]
+  },
+  {
+   "id": "war:norman_conquest:start",
+   "year": 1066,
+   "kind": "war_start",
+   "subject": "war:norman_conquest",
+   "persons": [
+    "Q37594",
+    "Q159597"
+   ],
+   "alive": [
+    "duchy_of_normandy",
+    "kingdom_of_england"
+   ],
+   "text": "Normandy invades England.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "claim:Q37594:england",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The invasion was made to enforce the claim."
+    }
+   ]
+  },
+  {
+   "id": "battle:hastings",
+   "year": 1066,
+   "kind": "battle",
+   "subject": "war:norman_conquest",
+   "persons": [
+    "Q37594",
+    "Q159597"
+   ],
+   "alive": [
+    "kingdom_of_england"
+   ],
+   "text": "Battle of Hastings (14 October 1066): William defeats Harold.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "day",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "war:norman_conquest:start",
+     "type": "necessary",
+     "basis": "documented",
+     "note": ""
+    },
+    {
+     "anchor": "battle:stamford_bridge",
+     "type": "contributing",
+     "basis": "inferred",
+     "note": "Harold's army had marched north and back within three weeks. A common reading, not a necessity."
+    }
+   ]
+  },
+  {
+   "id": "death:Q159597",
+   "year": 1066,
+   "kind": "death",
+   "subject": "Q159597",
+   "text": "Harold Godwinson is killed at Hastings.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "day",
+    "independent": true
+   },
+   "requires": [
+    {
+     "anchor": "battle:hastings",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "He died in the battle."
+    }
+   ]
+  },
+  {
+   "id": "old_kingdom_of_norway:reign:Q203647:1056:start",
+   "year": 1056,
+   "kind": "reign_start",
+   "subject": "old_kingdom_of_norway",
+   "alive": [
+    "old_kingdom_of_norway"
+   ],
+   "persons": [
+    "Q203647"
+   ],
+   "name": "Harald Hardrada",
+   "person": "Q203647",
+   "text": "Harald Hardrada begins to rule Old Kingdom of Norway.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true,
+    "note": "Missing from the ruler list our build fetched; added by hand."
+   },
+   "tier": "hard"
+  },
+  {
+   "id": "old_kingdom_of_norway:reign:Q203647:1056:end",
+   "year": 1066,
+   "kind": "reign_end",
+   "subject": "old_kingdom_of_norway",
+   "alive": [
+    "old_kingdom_of_norway"
+   ],
+   "name": "Harald Hardrada",
+   "person": "Q203647",
+   "text": "Harald Hardrada's rule of Old Kingdom of Norway ends.",
+   "evidence": {
+    "source": "wikidata",
+    "status": "verified",
+    "resolution": "year",
+    "independent": true,
+    "note": "Missing from the ruler list our build fetched; added by hand."
+   },
+   "requires": [
+    {
+     "anchor": "old_kingdom_of_norway:reign:Q203647:1056:start",
+     "type": "necessary",
+     "basis": "documented",
+     "note": ""
+    },
+    {
+     "anchor": "death:Q203647",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The reign ended with his death."
+    }
+   ]
+  }
+ ],
+ "extend": [
+  {
+   "anchor": "kingdom_of_england:reign:Q130005:1046:end",
+   "requires": [
+    {
+     "anchor": "death:Q130005",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The reign ended with his death."
+    }
+   ]
+  },
+  {
+   "anchor": "kingdom_of_england:reign:Q159597:1066:end",
+   "requires": [
+    {
+     "anchor": "death:Q159597",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "The reign ended with his death."
+    }
+   ]
+  },
+  {
+   "anchor": "kingdom_of_england:reign:Q37594:1066:start",
+   "requires": [
+    {
+     "anchor": "battle:hastings",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "William took the crown by conquest."
+    }
+   ]
+  },
+  {
+   "anchor": "old_kingdom_of_norway:reign:Q343088:1066:start",
+   "requires": [
+    {
+     "anchor": "death:Q203647",
+     "type": "necessary",
+     "basis": "documented",
+     "note": "Magnus II succeeded when his father died in England."
+    }
+   ]
+  },
+  {
+   "anchor": "kingdom_of_england:end:1072",
+   "requires": [
+    {
+     "anchor": "kingdom_of_england:reign:Q37594:1066:start",
+     "type": "necessary",
+     "basis": "inferred",
+     "note": "The map source redraws England as Norman England from 1072; we read that as a result of the conquest."
+    }
+   ]
+  },
+  {
+   "anchor": "norman_england:start:1072",
+   "requires": [
+    {
+     "anchor": "kingdom_of_england:reign:Q37594:1066:start",
+     "type": "necessary",
+     "basis": "inferred",
+     "note": "Norman England exists because of the conquest."
+    }
+   ]
+  },
+  {
+   "anchor": "duchy_of_normandy:end:1072",
+   "requires": [
+    {
+     "anchor": "kingdom_of_england:reign:Q37594:1066:start",
+     "type": "necessary",
+     "basis": "inferred",
+     "note": "The map source merges Normandy into Norman England from 1072."
+    }
+   ]
+  }
+ ],
+ "pressures": [
+  {
+   "id": "p:harold_power",
+   "kind": "local_power",
+   "person": "Q159597",
+   "polity": "kingdom_of_england",
+   "strength": 0.9,
+   "from": 1053,
+   "to": 1066,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Wessex and the dominant magnate after 1053. The fact is documented; the number is ours."
+   }
+  },
+  {
+   "id": "p:tostig_power",
+   "kind": "local_power",
+   "person": "Q345420",
+   "polity": "kingdom_of_england",
+   "strength": 0.4,
+   "from": 1055,
+   "to": 1065,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Northumbria 1055 to 1065."
+   }
+  },
+  {
+   "id": "p:edwin_power",
+   "kind": "local_power",
+   "person": "Q1249648",
+   "polity": "kingdom_of_england",
+   "strength": 0.4,
+   "from": 1062,
+   "to": 1071,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Earl of Mercia from about 1062."
+   }
+  },
+  {
+   "id": "p:william_interest",
+   "kind": "claim_interest",
+   "person": "Q37594",
+   "polity": "kingdom_of_england",
+   "base": "duchy_of_normandy",
+   "strength": 0.8,
+   "from": 1051,
+   "to": 1087,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Norman sources say Edward promised him the throne about 1051."
+   }
+  },
+  {
+   "id": "p:hardrada_interest",
+   "kind": "claim_interest",
+   "person": "Q203647",
+   "polity": "kingdom_of_england",
+   "base": "old_kingdom_of_norway",
+   "strength": 0.6,
+   "from": 1047,
+   "to": 1066,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Claim through the agreement between Magnus of Norway and Harthacnut."
+   }
+  },
+  {
+   "id": "p:sweyn_interest",
+   "kind": "claim_interest",
+   "person": "Q246812",
+   "polity": "kingdom_of_england",
+   "base": "kingdom_of_denmark",
+   "strength": 0.4,
+   "from": 1047,
+   "to": 1076,
+   "evidence": {
+    "source": "general reference",
+    "status": "inferred",
+    "independent": true,
+    "note": "Nephew of Cnut; sent fleets to England in 1069 and 1075."
+   }
+  }
+ ]
+}

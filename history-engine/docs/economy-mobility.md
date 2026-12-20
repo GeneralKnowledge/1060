@@ -20,6 +20,11 @@ The Gough Map (c.1360) merges in from the evidence adapter with `Graph.add_gough
 
 An edge carries its mode, km, basis, source, status, confidence, validity years, capacity, risk and cost. The caller can close edges.
 
+Navigable rivers before 1348 merge in with `Graph.add_rivers(build/evidence/inland/river_graph.json)` (Oksanen, ADS). That adds 800 river points and 636 navigable stretches in 168 separate river systems. Each stretch keeps its class: direct evidence, known bulk traffic, or indirect evidence (low confidence). Added here, all inferred:
+- 76 transfer links from existing places to a river within 5 km.
+- 22 estuary links from a river system's seaward end to a coastal place within 12 km.
+- Which end of each stretch is downstream. Going upstream runs at 0.6 of the downstream speed. For example, on the Trent a boat takes 3.5 days downstream and 5.9 days back up.
+
 `travel(a, b, traveller, year, month, size=, closed=)` gives typical days with low and high bounds, the path, and the causes. It accounts for season, army size, and waiting for wind at sea.
 
 `realm(node, year)` gives the polity a place sits in for that year (Cliopatria point-in-polygon), and `landings(polity, year)` gives that realm's coastal places. The engine's `Travel.invasion` picks the landing an army reaches soonest. On this graph, Normandy lands at Pevensey and Norway at Tynemouth; neither was aimed for.
@@ -95,4 +100,4 @@ Run `python -m history_engine.world --evidence build/evidence --compare baseline
 - europe_west 1000–1299: routes none → thin (19 curated edges). europe_north: 1 edge.
 - Nothing got worse.
 
-Evidence stays thin until a second independent contemporary root is loaded for the same region and period.
+After the inland navigation load: british_isles 1000–1299 routes thin → partial (879 edges; the rivers are dated 1000–1348, so they count as contemporary), and evidence thin → partial (two independent contemporary roots, Domesday Book and the inland navigation witnesses). For 1300–1599, evidence is also partial (Gough Map plus the inland witnesses to 1348).

@@ -53,6 +53,9 @@ SEASON = {"road": {12: .7, 1: .7, 2: .7, 3: .85, 11: .8},
 # Extra days of waiting for a fair wind before an open-sea crossing: (low, typical, high).
 SEA_WAIT = (0, 2, 14)
 # Path length over straight-line distance, by mode (inferred).
+# Going up a river (against the current, by oar, pole or towing) is slower than going down.
+# Inferred: general estimates for medieval river craft; no source gives a ratio.
+UPSTREAM = 0.6
 SINUOSITY = {"road": 1.2, "river": 1.3, "sea": 1.1, "coastal": 1.25, "ferry": 1.0}
 # Seats used to find a polity's node (basis: the usual royal or ducal seat c.1066).
 SEATS = {"kingdom_of_england": "winchester", "norman_england": "london", "duchy_of_normandy": "rouen",
@@ -162,6 +165,110 @@ class Graph:
             n_edges += 1
         return {"stations": len(raw["nodes"]), "snapped": snapped, "added_places": added, "roads": n_edges}
 
+    def add_rivers(self, path: str, transfer_km: float = 5.0, mouth_km: float = 12.0) -> dict:
+        """Merge navigable rivers before 1348 (evidence adapter's river_graph.json).
+
+        Each navigable stretch keeps its km, class and status. Added here, all
+        inferred: a transfer edge (by road) from each existing place to the
+        nearest river point within `transfer_km`; an estuary link (coastal)
+        from each river system's seaward end to the nearest coastal place
+        within `mouth_km`; and which end of each stretch is downstream (the end
+        nearer that mouth along the river), so going upstream is slower."""
+        with open(path) as f:
+            raw = json.load(f)
+        places = {n: v for n, v in self.nodes.items()}
+        coastal = [n for n, v in places.items() if v.get("coastal")]
+
+        def nearest(pt, among):
+            best = min(among, key=lambda k: km_between(pt, (self.nodes[k]["lon"], self.nodes[k]["lat"])))
+            return best, km_between(pt, (self.nodes[best]["lon"], self.nodes[best]["lat"]))
+        for nid, n in raw["nodes"].items():
+            near, _ = nearest((n["lon"], n["lat"]), list(places))
+            self.nodes[nid] = {"name": n.get("name", nid), "lon": n["lon"], "lat": n["lat"], "source": "inland",
+                               "realm": [dict(r, basis=f"from nearest place {near}") for r in places[near].get("realm", [])],
+                               "coastal": False, "river": True}
+            self.adj[nid] = []
+        conf = {"direct_evidence": "medium", "known_bulk": "medium", "indirect_evidence": "low"}
+        rivers = []
+        for r in raw["edges"]:
+            a, b = r["from"], r["to"]
+            base = f"river:{min(a, b)}:{max(a, b)}"
+            eid, k = base, 1
+            while eid in self.edges:
+                k += 1
+                eid = f"{base}:{k}"
+            e = Edge(eid, a, b, "river", float(r["km"]),
+                     f"{r.get('waterway') or 'river'} navigable before 1348 ({r.get('class')}), {r.get('record')}",
+                     "inland", r.get("status", "inferred"), conf.get(r.get("class"), "low"),
+                     valid_from=r.get("from_year") or None,
+                     data={"class": r.get("class"), "waterway": r.get("waterway"), "evidence_period": r.get("evidence_period"),
+                           "root_source": r.get("root_source"), "licence": r.get("licence"), "record": r.get("record")})
+            self._link(e)
+            rivers.append(e)
+        # river systems
+        comp: dict = {}
+        for nid in raw["nodes"]:
+            if nid in comp:
+                continue
+            stack, members = [nid], []
+            comp[nid] = nid
+            while stack:
+                x = stack.pop()
+                members.append(x)
+                for y, eid in self.adj[x]:
+                    if self.edges[eid].source == "inland" and y not in comp:
+                        comp[y] = nid
+                        stack.append(y)
+            comp[nid] = (nid, members)
+        systems = [v for v in comp.values() if isinstance(v, tuple)]
+        mouths = 0
+        for root, members in systems:
+            end, d = min(((m, nearest((self.nodes[m]["lon"], self.nodes[m]["lat"]), coastal)) for m in members),
+                         key=lambda x: x[1][1]) if coastal else (None, (None, 1e9))
+            if end is None:
+                continue
+            port, dist = d
+            if dist <= mouth_km:
+                self._link(Edge(f"coastal:{end}:{port}", end, port, "coastal", round(max(dist, 0.5) * SINUOSITY["coastal"], 1),
+                                f"estuary link from the seaward end of a river system to {port} (inferred)",
+                                "curator", "inferred", "low"))
+                mouths += 1
+            # downstream = the end nearer the mouth along the river
+            dist_to = {end: 0.0}
+            pq = [(0.0, end)]
+            while pq:
+                dd, x = heapq.heappop(pq)
+                if dd > dist_to[x]:
+                    continue
+                for y, eid in self.adj[x]:
+                    e = self.edges[eid]
+                    if e.source != "inland":
+                        continue
+                    nd = dd + e.km
+                    if y not in dist_to or nd < dist_to[y]:
+                        dist_to[y] = nd
+                        heapq.heappush(pq, (nd, y))
+            for x in members:
+                for y, eid in self.adj[x]:
+                    e = self.edges[eid]
+                    if e.source == "inland" and x in dist_to and y in dist_to:
+                        e.data["down"] = e.a if dist_to[e.a] < dist_to[e.b] else e.b
+        transfers = 0
+        river_nodes = list(raw["nodes"])
+        for p in places:
+            near, dist = nearest((self.nodes[p]["lon"], self.nodes[p]["lat"]), river_nodes)
+            if dist <= transfer_km:
+                self._link(Edge(f"road:{p}:{near}:transfer", p, near, "road", round(max(dist, 0.5), 1),
+                                f"transfer between {p} and the river (inferred)", "curator", "inferred", "medium"))
+                transfers += 1
+        return {"river_points": len(raw["nodes"]), "river_stretches": len(rivers), "systems": len(systems),
+                "estuary_links": mouths, "transfers": transfers}
+
+    def _link(self, e: Edge):
+        self.edges[e.id] = e
+        self.adj[e.a].append((e.b, e.id))
+        self.adj[e.b].append((e.a, e.id))
+
     # -- lookup -----------------------------------------------------------
     def nearest(self, lon: float, lat: float) -> str:
         return min(self.nodes, key=lambda n: km_between((lon, lat), (self.nodes[n]["lon"], self.nodes[n]["lat"])))
@@ -189,11 +296,14 @@ class Graph:
         return self.nearest(*x)
 
     # -- travel -----------------------------------------------------------
-    def _cost(self, e: Edge, traveller: str, month: int, size: int | None) -> tuple | None:
+    def _cost(self, e: Edge, traveller: str, month: int, size: int | None, to: str | None = None) -> tuple | None:
         sp = SPEEDS[traveller].get(e.mode)
         if sp is None:
             return None
         f = SEASON.get(e.mode, {}).get(month, 1.0)
+        down = (e.data or {}).get("down")
+        if e.mode == "river" and down and to is not None and to != down:
+            f *= UPSTREAM
         if traveller.startswith("army") and size and e.mode == "road":
             f *= 1.0 if size <= 2000 else 0.85 if size <= 8000 else 0.7
         lo, mid, hi = (e.km / (s * f) for s in (sp[2], sp[1], sp[0]))
@@ -213,7 +323,7 @@ class Graph:
                 e = self.edges[eid]
                 if eid in closed or (e.valid_from and year < e.valid_from) or (e.valid_to and year > e.valid_to):
                     continue
-                c = self._cost(e, traveller, month, size)
+                c = self._cost(e, traveller, month, size, m)
                 if c is None:
                     continue
                 nd = d + c[1]
@@ -273,11 +383,14 @@ def main(argv=None):
     ap.add_argument("--size", type=int)
     ap.add_argument("--closed", nargs="*", default=[])
     ap.add_argument("--gough", help="merge the Gough Map travel_graph.json from the evidence adapter")
+    ap.add_argument("--rivers", help="merge navigable rivers (river_graph.json from the evidence adapter)")
     ap.add_argument("--reach", type=float, help="list places reachable from A within this many days")
     a = ap.parse_args(argv)
     g = Graph.load()
     if a.gough:
         print(json.dumps(g.add_gough(a.gough)))
+    if a.rivers:
+        print(json.dumps(g.add_rivers(a.rivers)))
     if not a.a:
         print(json.dumps(g.stats(), indent=1))
         return 0

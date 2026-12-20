@@ -106,3 +106,21 @@ def test_geography_covers_seed_nodes():
     places = getattr(geo, "places", None) or getattr(geo, "data", {})
     missing = [n for n in g.nodes if n not in places]
     assert len(missing) <= len(g.nodes) // 4, missing
+
+
+def test_add_rivers_links_and_upstream(tmp_path):
+    g = Graph.load()
+    lon, lat = g.nodes["london"]["lon"], g.nodes["london"]["lat"]
+    p = tmp_path / "rg.json"
+    # three points up a river from near London, inland of the coast
+    nodes = {"r:0": {"lon": lon + 0.02, "lat": lat}, "r:1": {"lon": lon - 0.3, "lat": lat + 0.05},
+             "r:2": {"lon": lon - 0.6, "lat": lat + 0.1}}
+    edges = [{"from": "r:0", "to": "r:1", "mode": "river", "km": 25.0, "class": "direct_evidence", "status": "verified"},
+             {"from": "r:1", "to": "r:2", "mode": "river", "km": 25.0, "class": "indirect_evidence", "status": "verified"}]
+    p.write_text(json.dumps({"nodes": nodes, "edges": edges}))
+    r = g.add_rivers(str(p))
+    assert r["river_stretches"] == 2 and r["systems"] == 1 and r["transfers"] >= 1
+    down = g.travel("r:2", "r:0", "ship", 1066, 6)["days"]
+    up = g.travel("r:0", "r:2", "ship", 1066, 6)["days"]
+    assert up > down
+    assert g.edges["river:r:1:r:2"].confidence == "low" and g.realm("r:1", 1066) == g.realm("london", 1066)

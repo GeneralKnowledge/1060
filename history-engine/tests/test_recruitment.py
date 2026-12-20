@@ -189,3 +189,41 @@ def test_a_ruined_district_fields_a_weaker_army_and_the_realm_falls_more_often()
     ruined_n, ruined_men = outcome(households=1000, goods_per_household=100)
     assert ruined_men < whole_men * 0.9
     assert ruined_n > whole_n + 5
+
+
+class OnTheRoad(Villages):
+    """A third village, far from the landing place but on the way to it from the realm's centre."""
+    def settlements_in(self, polity, year):
+        rows = super().settlements_in(polity, year)
+        return rows + [village("road", households=4000, value=240000, lon=0.0, lat=52.0)] if rows else rows
+
+
+def test_the_levy_of_a_district_the_host_marches_through_joins_it():
+    """Local: a village 220 km from the fighting but on the host's road sends
+    its levy when the host gathers on the march, and not when only the
+    district by the fighting turns out. Downstream: the bigger host loses the
+    realm less often."""
+    from history_engine.travel import Travel
+
+    def outcome(gathers):
+        conquered, levy, sent = 0, [], set()
+        for seed in range(60):
+            w = world()
+            w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+            anchors, _ = build_anchors(w)
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "levy_gathers": gathers},
+                           travel=Travel(Shore(), w), settlements=OnTheRoad())
+            s.population = lambda pid, year: (160000 if pid == "cora" else 20000, "generated")
+            res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+            assert s.problems == []
+            levy += [m["by_levy"].get("levy", 0) for m in s.musters if m["service"] == "defence"][:1]
+            for e in res.chronicle:
+                if e["status"] == "generated" and e["kind"] == "battle":
+                    sent |= {c["settlement"] for c in e["changes"][0]["raised"]["defender"]["cohorts"] if c["levy"] == "levy"}
+            conquered += any(e["status"] == "generated" and "takes by conquest" in e["text"] for e in res.chronicle)
+        return conquered, sum(levy) / len(levy), sent
+    fight_n, fight_levy, fight_sent = outcome("fight")
+    march_n, march_levy, march_sent = outcome("march")
+    assert fight_sent == {"near"} and march_sent == {"near", "road"}       # the far village is off the road either way
+    assert march_levy > 1.8 * fight_levy
+    assert march_n < fight_n - 5

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from . import follow
@@ -217,6 +218,52 @@ def cmd_datasets(a):
               f"{', '.join(s['id'] for s in ds.raw.get('scenario', []))}")
 
 
+def _village(a):
+    from .society import village_run
+    return village_run(a.pack, a.scenario, a.seed, world_path=a.world)
+
+
+def _who(v, ref: str) -> str:
+    if ref in v.people:
+        return ref
+    hits = sorted(p.id for p in v.people.values() if p.name.lower() == ref.lower())
+    if not hits:
+        raise SystemExit(f"nobody called {ref!r}; try an id from `village --list`")
+    return hits[0]
+
+
+def cmd_village(a):
+    """A generated village living inside a History Engine timeline."""
+    from . import story
+    v, _ = _village(a)
+    if a.list:
+        for p in sorted(v.people.values(), key=lambda p: p.born):
+            if p.born <= v.start or a.all:
+                print(f"{p.id:24} {p.name:12} b.{p.born // 12} {'d.' + str(p.died // 12) if p.died else 'alive'} {p.occupation}")
+        return
+    if a.follow:
+        pid = _who(v, a.follow)
+        until = v.start + 12 * a.years if a.years else None
+        print("\n".join(story.follow(v, pid, until=until, why=not a.brief)))
+        print("  threads:")
+        print("\n".join(story.threads(v, pid)))
+        return
+    print(json.dumps(story.village_summary(v), indent=1, default=str))
+
+
+def cmd_experiment(a):
+    """Seeds, replay, random residents, relationships, knowledge, one intervention, traces."""
+    from . import experiment
+    out, *_ = experiment.run(a.pack, tuple(range(1, a.seeds + 1)), a.residents, a.world, a.scenario)
+    os.makedirs("build", exist_ok=True)
+    json.dump(out, open("build/village_experiment.json", "w"), indent=1, default=str)
+    out.pop("lives")
+    print(json.dumps(out, indent=1, default=str))
+    ok = out["replay_identical"] and all(s["traces"]["untraced"] == 0 and s["knowledge"]["decisions_on_news_they_did_not_have"] == 0
+                                         for s in out["seeds"])
+    raise SystemExit(0 if ok else 1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m history_engine.people")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -266,6 +313,23 @@ def main(argv=None):
     p.add_argument("dataset")
     p.set_defaults(fn=cmd_wikidata)
     sub.add_parser("datasets", help="List datasets").set_defaults(fn=cmd_datasets)
+    for name, fn, help_ in (("village", cmd_village, "A generated village inside a History Engine timeline"),
+                            ("experiment", cmd_experiment, "The village experiment: seeds, replay, residents, news, intervention")):
+        p = sub.add_parser(name, help=help_)
+        p.add_argument("--pack", default="england_1066")
+        p.add_argument("--scenario", default="record" if name == "village" else "normandy")
+        p.add_argument("--world", default="build/world.json")
+        if name == "village":
+            p.add_argument("--seed", type=int, default=1)
+            p.add_argument("--follow", help="a resident's id or name")
+            p.add_argument("--years", type=int, default=0, help="only the first N years")
+            p.add_argument("--brief", action="store_true", help="leave out the why lines")
+            p.add_argument("--list", action="store_true")
+            p.add_argument("--all", action="store_true", help="with --list: everyone, not just the founders")
+        else:
+            p.add_argument("--seeds", type=int, default=5)
+            p.add_argument("--residents", type=int, default=5)
+        p.set_defaults(fn=fn)
     a = ap.parse_args(argv)
     a.fn(a)
 

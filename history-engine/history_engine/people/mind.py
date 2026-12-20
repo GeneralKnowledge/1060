@@ -1,0 +1,134 @@
+"""Psychology: memories, belief, trust, goals and decisions.
+
+A person remembers a limited number of things: what they experienced, what
+they witnessed, what they were told, what they suspect, grievances, gratitude,
+promises, fears and griefs. Memories fade at their own rates, can be wrong
+(a rumour remembered as fact), and feed every decision: the same news makes
+one person flee and another shrug, because one trusts the teller and the other
+remembers being cheated by them.
+
+`decide` is the only place a person chooses. It scores the options a
+situation offers from personality (tendencies), relationships, memories,
+resources, perceived risk and what the person believes, then adds noise.
+Personality is a tendency, not a script: context terms can outweigh it.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from . import personality as P
+from .personality import stable_rng
+
+FADE = {"grievance": 0.996, "gratitude": 0.993, "cheated": 0.997, "fear": 0.99, "grief": 0.985, "promise": 0.995,
+        "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995}
+CAP = 40
+
+
+@dataclass
+class Memory:
+    kind: str
+    about: str | None
+    record: str
+    unit: int
+    weight: float
+    text: str
+    true: bool = True
+
+
+def remember(p, kind: str, about: str | None, record: str, unit: int, weight: float, text: str, true: bool = True):
+    p.memories.append(Memory(kind, about, record, unit, round(min(1.0, weight), 3), text, true))
+    if len(p.memories) > CAP:
+        p.memories.sort(key=lambda m: -m.weight)
+        del p.memories[CAP:]
+
+
+def recall(p, kind: str, about: str | None = None) -> float:
+    return round(min(1.0, sum(m.weight for m in p.memories if m.kind == kind and (about is None or m.about == about))), 3)
+
+
+def strongest(p, kind: str, about: str | None = None) -> Memory | None:
+    ms = [m for m in p.memories if m.kind == kind and (about is None or m.about == about)]
+    return max(ms, key=lambda m: m.weight) if ms else None
+
+
+def fade(p):
+    for m in p.memories:
+        m.weight = round(m.weight * FADE.get(m.kind, 0.99), 4)
+    p.memories = [m for m in p.memories if m.weight >= 0.03]
+
+
+def trust_in(v, listener, teller_id: str | None, source: str) -> float:
+    """How far a listener believes what they hear: by channel, and for word of mouth by who said it."""
+    base = v.pack["knowledge"]["confidence"][source]
+    if teller_id is None:
+        return base
+    r = v.rel(listener.id, teller_id)
+    return max(0.0, min(1.0, base * (0.4 + r["trust"]) - 0.8 * recall(listener, "cheated", teller_id)))
+
+
+def goal(pack: dict, p, u: int, v) -> str:
+    """What a person is after now. Recomputed yearly from personality and circumstances, so it can change."""
+    if p.occupation == "slave":
+        return "freedom"
+    g = strongest(p, "grievance")
+    if g and g.weight >= 0.6 and p.persona["temperament"] + p.persona["ambition"] - p.persona["morality"] > 0.4:
+        return "revenge"
+    if p.age(u) < 15:
+        return "grow up"
+    hh = v.house(p)
+    if hh["food"] < hh_need(v, p.household) * 2:
+        return "safety"
+    if p.persona["ambition"] >= 0.6:
+        return "land" if p.skills["stewardship"] >= p.skills["martial"] else "standing"
+    if p.persona["courage"] <= 0.3:
+        return "safety"
+    return "family" if p.persona["social"] >= 0.45 else "quiet life"
+
+
+def hh_need(v, hid: str) -> float:
+    return sum(0.6 if m.age(v.now) < 12 else 1.0 for m in v.members(hid))
+
+
+def decide(v, actor, options: list[dict], ctx, key) -> tuple[dict, list, str]:
+    """Pick one option. Returns the option, every option's score, and a "why" in plain words."""
+    scored = []
+    for opt in options:
+        s, terms = P.appeal({k: w for k, w in opt.get("appeal", {}).items() if "." not in k}, actor.persona, actor.skills)
+        for path, w in opt.get("appeal", {}).items():
+            if "." in path:
+                x = ctx.num(path)
+                s += w * x
+                terms.append((w * x, path, x))
+        s += opt.get("base", 0.0)
+        if actor.goal in opt.get("goals", []):
+            s += 0.6
+            terms.append((0.6, "goal", actor.goal))
+        g = -math.log(-math.log(max(1e-9, stable_rng(v.seed, "choice", *key, opt["id"]).random())))
+        scored.append((s + v.p.get("choice_noise", 0.5) * g, s, opt, terms))
+    scored.sort(key=lambda x: -x[0])
+    _, _, best, terms = scored[0]
+    pos = sorted((t for t in terms if t[0] > 0.08), key=lambda t: -t[0])[:3]
+    reasons = []
+    for _, k, x in pos:
+        if k == "goal":
+            reasons.append(f"wants {x}")
+        elif "." in k:
+            reasons.append(label(v.pack, k, x))
+        else:
+            reasons.append(f"{P.word(v.pack, k, x)} ({k} {x:.2f})")
+    against = [t for t in sorted(terms, key=lambda t: t[0]) if t[0] < -0.3][:1]
+    why = "; ".join(reasons) if reasons else "no strong pull either way"
+    if against:
+        _, k, x = against[0]
+        why += f"; despite {label(v.pack, k, x) if '.' in k else P.word(v.pack, k, x)}"
+    considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
+    return best, considered, why
+
+
+def label(pack: dict, path: str, x) -> str:
+    lab = pack.get("labels", {}).get(path)
+    if lab:
+        return f"{lab} ({x:.2f})" if isinstance(x, float) else f"{lab} ({x})"
+    return f"{path} {x:.2f}" if isinstance(x, float) else f"{path} {x}"

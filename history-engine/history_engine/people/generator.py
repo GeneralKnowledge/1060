@@ -1,0 +1,142 @@
+"""The situation generator: circumstances in, situations with options out.
+
+It never decides and never changes the world. Each month it looks at every
+person's circumstances (food, debts, grievances, news they believe, who is
+near them) through the pack's reusable situation rules, finds the other party
+the situation concerns, and offers the actions whose requirements hold. Each
+situation names the records behind its circumstances (`because`), which is how
+a chronicle can later say "the brother refused because of the old debt".
+
+The resolver (`resolver.py`) takes it from there.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from . import mind
+from .personality import stable_rng
+
+
+@dataclass
+class Situation:
+    sid: str
+    actor: object
+    other: object | None
+    urgency: float
+    options: list
+    because: list = field(default_factory=list)
+    acting_on: str = ""
+
+
+def pool(v, spec: str, a, u: int) -> list:
+    live = [p for p in v.living(u) if p.id != a.id]
+    if spec == "spouse":
+        return [p for p in live if p.id == a.spouse]
+    if spec == "lord":
+        return [p for p in live if p.id == v.state.get("lord")]
+    if spec == "household":
+        return [p for p in live if p.household == a.household]
+    if spec == "kin":
+        return [p for p in live if v.kin(a, p)]
+    if spec == "sibling":
+        return [p for p in live if set(a.parents) & set(p.parents)]
+    if spec == "child":
+        return [p for p in live if p.id in a.children]
+    if spec == "parent":
+        return [p for p in live if p.id in a.parents]
+    if spec == "creditor":
+        hs = {c for (d, c), x in v.debts.items() if d == a.household and x["amount"] > 0.5}
+        return [p for p in live if p.household in hs and v.attr(p, "is_head", u)]
+    if spec == "debtor":
+        hs = {d for (d, c), x in v.debts.items() if c == a.household and x["amount"] > 0.5}
+        return [p for p in live if p.household in hs and v.attr(p, "is_head", u)]
+    if spec == "neighbour_head":
+        return [p for p in live if p.household != a.household and v.attr(p, "is_head", u)]
+    if spec == "secret_partner":
+        ids = {s["with"] for s in a.secrets.values()}
+        return [p for p in live if p.id in ids]
+    if spec == "remembered":
+        ids = {m.about for m in a.memories if m.kind in ("grievance", "cheated", "suspects")}
+        return [p for p in live if p.id in ids]
+    if spec == "villager":
+        return live
+    raise ValueError(f"unknown pool {spec}")
+
+
+POOLS = {"spouse", "lord", "household", "kin", "sibling", "child", "parent", "creditor", "debtor", "neighbour_head",
+         "secret_partner", "remembered", "villager"}
+
+
+def provenance(v, path: str, a, t) -> tuple[str | None, str]:
+    """Which record made this circumstance true, and (for news) how the person came to believe it."""
+    head, _, rest = path.partition(".")
+    if head in ("h", "th"):
+        p = a if head == "h" else t
+        return (v.houses[p.household]["cause"].get(rest) if p else None), ""
+    if head in ("owes", "owed") and a and t:
+        d, c = (a, t) if head == "owes" else (t, a)
+        x = v.debts.get((d.household, c.household))
+        return (x["record"] if x else None), ""
+    if head in ("mem", "memany") and a:
+        m = mind.strongest(a, rest, t.id if (t and head == "mem") else None)
+        return (m.record if m else None), ""
+    if head in ("know", "believe") and a:
+        bs = sorted((b for b in a.beliefs.values() if b["accepted"] and (rest in b["tags"] or b["claims"].get(rest))),
+                    key=lambda b: -b["unit"])
+        if bs:
+            b = bs[0]
+            src = b["source"] + (f" from {v.people[b['from']].name}" if b.get("from") else "")
+            return b["record"], f"acting on news heard {src}: {b['text']}" + ("" if b["true"] else " (which was wrong)")
+        return None, ""
+    if head == "rel" and a and t:
+        r = v.rel(a.id, t.id).get("last")
+        return (r if r and r != "start" else None), ""
+    if head == "a" and rest.startswith("flag:") and a:
+        return a.flags.get(rest[5:] + "#rec"), ""
+    if head == "world":
+        return v.world.get(rest + "_record") or v.state.get(rest + "_record"), ""
+    if head == "village":
+        return v.state.get(rest + "_record"), ""
+    return None, ""
+
+
+def detect(v, u: int) -> list[Situation]:
+    from .village import Ctx
+    found: dict[str, Situation] = {}
+    for a in sorted(v.living(u), key=lambda p: p.id):
+        for s in v.pack["situation"]:
+            c = Ctx(v, u, a)
+            if s.get("cooldown") and u - a.flags.get("sit:" + s["id"], -10 ** 6) < s["cooldown"]:
+                continue
+            if not c.all(s.get("when")):
+                continue
+            chance = s.get("chance", 1.0)
+            for mod in s.get("modifier", []):
+                if c.all(mod["if"]):
+                    chance *= mod["factor"]
+            if chance < 1.0 and v.roll("sit", s["id"], a.id, u) >= chance:
+                continue
+            t = None
+            if s.get("find"):
+                cands = [p for p in pool(v, s["find"], a, u) if Ctx(v, u, a, p).all(s.get("find_if"))]
+                if not cands:
+                    continue
+                ws = [max(0.05, 1.0 + sum(k * Ctx(v, u, a, p).num(path) for path, k in s.get("find_weight", {}).items()))
+                      for p in cands]
+                t = stable_rng(v.seed, "find", s["id"], a.id, u).choices(cands, ws)[0]
+            c = Ctx(v, u, a, t)
+            opts = [v.pack["action"][x] | {"id": x} for x in s["actions"] if c.all(v.pack["action"][x].get("requires"))]
+            if not opts:
+                continue
+            urg = s.get("urgency", 1.0) + sum(k * c.num(path) for path, k in s.get("urgency_from", {}).items())
+            because, acting = [], ""
+            for path in s.get("because", []):
+                rid, how = provenance(v, path, a, t)
+                if rid and rid not in because:
+                    because.append(rid)
+                acting = acting or how
+            sit = Situation(s["id"], a, t, urg, opts, because or ["roll:" + s["id"]], acting)
+            if a.id not in found or found[a.id].urgency < urg:
+                found[a.id] = sit
+    return sorted(found.values(), key=lambda s: (-s.urgency, s.actor.id))

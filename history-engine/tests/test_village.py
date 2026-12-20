@@ -1,0 +1,153 @@
+"""The generated village: separate systems, local knowledge, traces, persistence, determinism.
+
+These run on a small hand-made world feed, so they need no network build. The
+full experiment (real engine runs, five seeds, the Normandy intervention) is
+`python -m history_engine.people experiment` and needs build/world.json.
+"""
+
+from history_engine.people import generator, mind, resolver, story
+from history_engine.people.village import Village, load_pack, unit
+
+PACK = load_pack("england_1066")
+
+
+def feed():
+    """A minimal stand-in world: a new king, a war, a summons, a lost battle with an army passing, a distant claim."""
+    def item(i, y, m, tags, ch, claims, short, **kw):
+        d = dict(id=f"test:{i}", text=short + ".", status="recorded", year=y, unit=unit(y, m), arrives=unit(y, m) + 1,
+                 tags=tags, channel=ch, claims=claims, short=short, rumour=None)
+        d.update(kw)
+        return d
+    return [
+        item(1, 1061, 1, ["new_king"], "messenger", {"king": "A", "foreign_king": 0}, "A is king", king="A", foreign=False),
+        item(2, 1062, 3, ["war", "danger"], "messenger", {"war": 1}, "War is declared", keep=18,
+             rumour={"claims": {"war": 1}, "text": "the coast is burning"}),
+        dict(item(3, 1062, 5, ["levy"], "summons", {"levy": 1}, "the fyrd is summoned", battle="test:4", weight=1.0, keep=1),
+             arrives=unit(1062, 5)),
+        item(4, 1062, 6, ["battle"], "traveller", {"realm_won": 0}, "A battle is lost", loss=0.3, army_near=1.0,
+             rumour={"claims": {"realm_won": 1}, "text": "we won after all"}),
+        item(5, 1063, 1, ["new_king", "foreign_king"], "messenger", {"king": "B", "foreign_king": 1}, "B is king",
+             king="B", foreign=True),
+    ]
+
+
+def run(seed=1, end="1080-12"):
+    return Village(PACK, seed, 1066, [dict(x) for x in feed()], end=end).run()
+
+
+def test_pack_is_valid_and_generic():
+    assert resolver.validate(PACK) == []
+    assert 25 <= len(PACK["situation"]) and 60 <= len(PACK["action"])
+    # situations offer reusable actions; no action is a one-off story
+    offered = [a for s in PACK["situation"] for a in s["actions"]]
+    assert sum(1 for a in set(offered) if offered.count(a) > 1) >= 5
+
+
+def test_deterministic_replay():
+    a, b = run(3), run(3)
+    assert [(r.unit, r.text, r.why) for r in a.records] == [(r.unit, r.text, r.why) for r in b.records]
+
+
+def test_seeds_give_different_lives_for_the_same_people():
+    a, b = run(1), run(2)
+    founders = [p for p in a.people if a.people[p].born < a.start and not a.people[p].incomer]
+    assert founders == [p for p in b.people if b.people[p].born < b.start and not b.people[p].incomer]  # same ids
+    assert all(a.people[p].persona0 == b.people[p].persona0 for p in founders)        # same nature
+    differ = sum(story.life_summary(a, p) != story.life_summary(b, p) for p in founders)
+    assert differ >= len(founders) // 2
+
+
+def test_everyone_is_generated_and_every_record_traces():
+    v = run(1)
+    assert all(p.origin == "generated" and p.id.startswith("gen:") for p in v.people.values())
+    ok = {f["id"] for f in feed()}
+    for r in v.records:
+        for root in v.trace(r.id):
+            assert root.startswith("roll:") or root == "start" or root in ok, (r.text, root)
+
+
+def test_world_records_keep_their_status_and_are_never_rewritten():
+    src = feed()
+    v = Village(PACK, 1, 1066, [dict(x) for x in src], end="1070-12").run()
+    world = [r for r in v.records if r.kind == "world"]
+    assert len(world) == len(src)
+    for r, f in zip(world, src):
+        assert r.text == f["text"] and r.status == "recorded" and r.cause == [f["id"]]
+
+
+def test_people_act_only_on_news_they_have():
+    v = run(1)
+    world = {r.id for r in v.records if r.kind == "world"}
+    for r in v.records:
+        if r.kind != "decision":
+            continue
+        for c in r.cause:
+            if c in world:
+                b = [b for b in v.people[r.actor].beliefs.values() if b["record"] == c]
+                assert b and b[0]["unit"] <= r.unit and b[0]["accepted"]
+
+
+def test_news_spreads_by_word_of_mouth_and_can_change():
+    v = Village(PACK, 1, 1066, [dict(x) for x in feed()], end="1064-12", params={}).run()
+    heard = [b for p in v.people.values() for b in p.beliefs.values()]
+    assert any(b["source"] == "word of mouth" for b in heard)
+    assert any(b["source"] == "messenger" for b in heard)
+    v2 = Village(PACK, 1, 1066, [dict(x) for x in feed()], end="1064-12")
+    v2.pack = {**PACK, "knowledge": {**PACK["knowledge"], "distort": 1.0}}
+    v2.run()
+    assert any(not b["true"] for p in v2.people.values() for b in p.beliefs.values())
+
+
+def test_distrust_of_the_teller_means_news_is_dismissed():
+    v = Village(PACK, 1, 1066, [], end="1060-02")
+    a, b = sorted(v.people)[1:3]
+    pa, pb = v.people[a], v.people[b]
+    before = mind.trust_in(v, pa, b, "word of mouth")
+    mind.remember(pa, "cheated", b, "start", v.start, 0.9, "cheated")
+    assert mind.trust_in(v, pa, b, "word of mouth") < before
+    assert mind.trust_in(v, pa, b, "word of mouth") < PACK["knowledge"]["accept"]
+
+
+def test_generator_proposes_and_resolver_disposes():
+    v = Village(PACK, 1, 1066, [], end="1060-01")
+    u = v.start
+    head = next(p for p in v.living(u) if v.attr(p, "is_head", u) and not v.attr(p, "is_lord", u))
+    v.houses[head.household]["food"] = 0.0
+    before = {k: dict(h) for k, h in v.houses.items()}
+    sits = generator.detect(v, u)
+    assert {k: dict(h) for k, h in v.houses.items()} == before              # detecting changes nothing
+    mine = [s for s in sits if s.actor.id == head.id]
+    assert mine and mine[0].sid in ("hunger", "hunger_alone")
+    rec = resolver.resolve(v, mine[0], u)
+    assert rec.why and rec.situation == mine[0].sid and rec.action in {o["id"] for o in mine[0].options}
+
+
+def test_the_same_insult_draws_different_answers_from_different_natures():
+    v = Village(PACK, 1, 1066, [], end="1060-01")
+    u = v.start
+    a, t = [p for p in v.living(u) if p.age(u) >= 16][:2]
+    sit_def = next(s for s in PACK["situation"] if s["id"] == "grievance")
+    opts = [PACK["action"][x] | {"id": x} for x in sit_def["actions"]]
+    from history_engine.people.village import Ctx
+    mind.remember(a, "grievance", t.id, "start", u, 0.8, "an insult")
+    picks = set()
+    for nature in ({"pride": 0.95, "temperament": 0.95, "courage": 0.9, "vengeance": 0.5},
+                   {"courage": 0.05, "temperament": 0.1, "pride": 0.2},
+                   {"vengeance": 0.98, "intrigue": 0.9, "morality": 0.1, "pride": 0.3, "temperament": 0.2},
+                   {"social": 0.98, "vengeance": 0.05, "pride": 0.1, "morality": 0.9}):
+        a.persona.update({k: 0.5 for k in a.persona})
+        a.persona.update({k: x for k, x in nature.items() if k in a.persona})
+        v.p["choice_noise"] = 0.0
+        best, _, _ = mind.decide(v, a, opts, Ctx(v, u, a, t), ("test", a.id, u))
+        picks.add(best["id"])
+    assert len(picks) >= 3
+
+
+def test_household_debt_outlives_the_borrower():
+    v = Village(PACK, 1, 1066, [], end="1060-01")
+    u = v.start
+    hs = sorted(h for h in v.houses if h != "h0")
+    resolver.add_debt(v, hs[0], hs[1], 10, u, "start", "loan", 1)
+    head = v.head_of(hs[0])
+    v.die(head, u, "test", None)
+    assert v.debts[(hs[0], hs[1])]["amount"] == 10      # the household still owes it

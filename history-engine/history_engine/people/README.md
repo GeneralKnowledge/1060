@@ -83,3 +83,54 @@ Scythia, John at Ephesus) are labelled later tradition, often with a
 competing version; five of the Twelve have no known death at all and the
 profile says so. Claims of the miraculous are recorded as what the texts
 report, never as events.
+
+## Generated people: the village (England 1066)
+
+A procedural story laboratory: a generated village (Ashford, Kent, 1060-1160)
+living inside a History Engine timeline. Stories are not picked from a
+catalogue; they come from interacting systems.
+
+| System | Module | Does |
+|---|---|---|
+| Personality | `personality.py` | Dimensions with intensities (temperament, social, ambition, courage, morality, intellect, loyalty, pride, vengeance), skills, drift, the words in a "why" |
+| Mind | `mind.py` | Memories (witnessed, experienced, told, suspects, grievance, gratitude, fear, grief, love, cheated) that fade and can be wrong; trust in a teller; goals; `decide` |
+| World | `village.py` | Households, food, harvests from weather, rent, debts, births, deaths, new lords, soldiers, how news arrives and spreads |
+| Generator | `generator.py` | Circumstances in, situations with options out; finds the other party; names the records behind each circumstance. Changes nothing |
+| Resolver | `resolver.py` | Applies the chosen option: checks, the other party's own decision, transfers, debts, memories, relationships, drift |
+| Feed | `feed.py` | Turns the engine's chronicle into what reaches the village (realm events by messenger or summons; neighbours' news via `news.reaching` and travellers) |
+| Story | `story.py` | Follow a resident: card, family, story with why and because, connections, legacy, causal threads |
+
+Content lives in a pack (`data/packs/england_1066.toml`): 31 reusable
+situations and 92 actions, written against generic paths (`h.food`,
+`owes.overdue`, `mem.grievance`, `know.danger`), so another era is another pack.
+
+Rules that keep history honest:
+
+- Every villager is generated (`gen:` ids, `origin = "generated"`). Nothing a villager does is evidence.
+- The village reads the engine's chronicle and never writes it: an untouched run stays the record (`released 0`, chronicle unchanged).
+- World events keep their engine status in a story (RECORD / ALT / GEN). Village events are always GEN.
+- People act on what they have heard and accepted, not on the truth. Word of mouth can change a story; a person who remembers being cheated by the teller may dismiss it.
+- Every record traces to chance (`roll:`), the founding state (`start`), or an engine event.
+- Persistent ids: founders from the pack and world seed; a child's id is its parents and birth order; incomers fill numbered slots. The same person exists in every timeline where they are born.
+
+The economy numbers (yield per virgate, rent, wages) are stand-in estimates
+marked as such in the pack. They will be replaced by the shared settlements
+layer (`history_engine/settlements.py`, Domesday-based, with ranges).
+
+```bash
+python -m history_engine build                         # once: the engine's world (about a minute)
+python -m history_engine.people village                # a summary of seed 1, the record
+python -m history_engine.people village --list         # the founders
+python -m history_engine.people village --follow Wulfnoth --years 30
+python -m history_engine.people village --scenario normandy --follow Wulfnoth
+python -m history_engine.people experiment             # 5 seeds, replay, residents, news, intervention, traces
+```
+
+Experiment (2026-12-20, `build/village_experiment.json`, 5 seeds, Normandy intervention):
+replay identical; untouched engine released 0; 0 of about 33,000 records
+untraced; 0 decisions on news the person did not have; 41-104 decisions per
+seed acted on a wrong version of the news; 5 residents chosen at random each
+lived 5 different lives in 5 seeds; with William dead in 1064, the first
+villager decision changed in March 1064 (a garbled report of Odo's claim to
+Normandy: "the lords over the sea are gathering ships against England") and 35
+of 42 founders lived different lives.

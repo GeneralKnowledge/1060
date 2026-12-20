@@ -1,0 +1,51 @@
+# The northern cluster, added at stage R5 by config only (spec test T12).
+# Load it together with hastings_1065.toml: `--config hastings_1065 hastings_1065_north`.
+
+[[anchor]]
+name = "York"
+county = "YKS"
+lon = -1.08
+lat = 53.96
+role = "northern urban centre, regional power, invasion target"
+resolution = "sampled"
+full_households = 200
+# The Domesday 'York' place row holds 16 rural households; the city's dwellings are not in the dataset.
+override_households = [1000, 1600, 2200]
+missing_basis = "placeholder range, not yet sourced: the dataset's York row is the rural manor only"
+
+[[anchor]]
+name = "Fulford"
+county = "YKS"
+lon = -1.08        # Gate Fulford, the battle site (Water Fulford is a different place nearby)
+lat = 53.938
+role = "northern battle site"
+resolution = "full"
+
+[[anchor]]
+name = "Stamford Bridge"
+lon = -0.91
+lat = 53.99
+role = "northern battle site"
+resolution = "full"
+missing_households = [8, 15, 25]
+missing_basis = "placeholder range: no Domesday place of this name found; a typical village of this size"
+
+[[anchor]]
+name = "Riccall"
+county = "YKS"
+lon = -1.07
+lat = 53.83
+role = "landing place in the north"
+resolution = "full"
+
+[[anchor]]
+name = "Tadcaster"
+county = "YKS"
+lon = -1.26
+lat = 53.89
+role = "assembly point in the north"
+resolution = "full"
+
+[region]
+# Later configs may raise the size limit; everything else in [region] comes from the first config.
+max_settlements = 32

@@ -395,6 +395,53 @@ shape beyond its area.
 
 See `docs/world-schema.md` for the shared schema and event contract.
 
+## The calendar of a campaign: logistics and seasons (stage 5)
+
+`history_engine/campaign.py` works out the calendar of one invasion when a
+route graph is present. The pack's `rules.campaign` holds every number; the
+core names no month or season.
+
+- The invader sets out in one of the pack's campaigning months. The crossing
+  takes what the route graph says for an army in that month.
+- News of the landing goes to where the defending host is (the realm's centre,
+  or the place of its last battle that year) at messenger speed.
+- The defender gathers for between 3 and 21 days, fewer the bolder his
+  commander. In that time a summons goes out and men walk in, which sets how
+  far from the march a local levy can come from. This replaces the fixed 60 km.
+- The defender marches to the landing at army speed.
+- Both hosts carry 30 days of food. Each day past that costs strength, less in
+  months when the country can feed a host (`forage`, by month). The invader
+  has been out since he sailed, so he is usually the hungrier.
+- Field work (`field_work`, by month) keeps back part of any levy counted on
+  working households. Men kept on land value are not held back.
+
+The battle event carries the whole calendar (`changes[0].calendar`, status
+generated) and cohorts carry the month they were raised. `--calendar off`
+restores supply by distance. Without a route graph there is no calendar and
+earlier results are unchanged.
+
+All values are design values set once and labelled inferred. Tests cover the
+local effects and three downstream ones on a toy realm: a cautious defender
+fields about twice the levy and loses the realm 22 times in 60 instead of 38;
+a road ten times longer cuts the invader's supply to 0.76 and conquests from
+174 to 158 in 300; an invasion in the busiest farming month meets a thinner
+levy.
+
+**1066 as a validation case** (200 seeds, route graph and geography from the
+routes branch, stand-in settlements, nothing adjusted): William crosses in 6
+days, news takes 7, Harold gathers for 7 and marches 29, so William has been
+49 days in the field (supply 0.96) and Harald of Norway 66 (0.86). Harold is
+king in 1067 in 199 runs, Edgar in 1, William in 0. The model fails this case
+more plainly than before, and the reasons are visible: the English host
+arrives whole and unhurried at each landing (26,000 men against 9,600), the
+two invasions never overlap in time, a levy can be kept out without limit,
+and the defender never chooses to come quickly with only part of his host.
+
+Not built: two invasions on one calendar (a host caught far away by a second
+landing), a term of service after which levies go home, the choice between
+marching at once with household troops and waiting for the levy, weather on
+individual days, foraging that strips named settlements, sieges, ships.
+
 ## What is not built
 
 - **Gaps are filled only where the simulation has scope.** Today that is the

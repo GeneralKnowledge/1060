@@ -211,7 +211,7 @@ def test_the_levy_of_a_district_the_host_marches_through_joins_it():
             w = world()
             w["polities"]["alba"]["centroid"] = [0.0, 54.0]
             anchors, _ = build_anchors(w)
-            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "levy_gathers": gathers},
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "levy_gathers": gathers, "calendar": False},
                            travel=Travel(Shore(), w), settlements=OnTheRoad())
             s.population = lambda pid, year: (160000 if pid == "cora" else 20000, "generated")
             res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)

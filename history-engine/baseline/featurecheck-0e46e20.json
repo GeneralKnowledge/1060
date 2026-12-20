@@ -1,5 +1,5 @@
 {
- "commit": "cde576b",
+ "commit": "7fcbd13",
  "config": {
   "busy_rule": null,
   "cf_every": 7,
@@ -90,7 +90,7 @@
   "consequence|action:courtship|court": {
    "freq": 9.6,
    "level": null,
-   "measure": "1223 chosen, 1223 changed something (rel.affection, a.memory, t.spouse, t.memory)",
+   "measure": "1223 chosen, 1223 changed something (rel.affection, a.memory, a.spouse, t.spouse)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -104,7 +104,7 @@
   "consequence|action:debt_due|ask_delay": {
    "freq": 6.5,
    "level": null,
-   "measure": "829 chosen, 816 changed something (a.memory, rel.affection, rel.trust, rel.rivalry)",
+   "measure": "829 chosen, 816 changed something (a.memory, rel.affection, rel.rivalry, rel.trust)",
    "rate": 0.984,
    "status": "PASS"
   },
@@ -118,7 +118,7 @@
   "consequence|action:debt_due|migrate": {
    "freq": 0.75,
    "level": null,
-   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.rivalry, rel.affection)",
+   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.rivalry, rel.trust)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -132,7 +132,7 @@
   "consequence|action:debt_due|sell_to_pay": {
    "freq": 0.05,
    "level": null,
-   "measure": "6 chosen, 6 changed something (ha.food, ha.animals, ht.food, debts.('dom:place:2611:h002', 'dom:place:2611:h022'))",
+   "measure": "6 chosen, 6 changed something (ht.food, ha.food, ha.animals, debts.('dom:place:2611:h002', 'dom:place:2611:h022'))",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -167,14 +167,14 @@
   "consequence|action:dispossessed|take_to_woods": {
    "freq": 0.03,
    "level": null,
-   "measure": "4 chosen, 4 changed something (a.away, a.memory)",
+   "measure": "4 chosen, 4 changed something (a.memory, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:friction|compete": {
    "freq": 6.46,
    "level": null,
-   "measure": "823 chosen, 823 changed something (a.skills, rel.rivalry, a.memory)",
+   "measure": "823 chosen, 823 changed something (rel.rivalry, a.skills, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -202,14 +202,14 @@
   "consequence|action:gossip|spread_gossip": {
    "freq": 0.18,
    "level": null,
-   "measure": "23 chosen, 23 changed something (t.flags, a.standing, t.memory, t.standing)",
+   "measure": "23 chosen, 23 changed something (a.standing, t.flags, t.memory, t.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:gossip|warn_spouse": {
    "freq": 0.2,
    "level": null,
-   "measure": "26 chosen, 26 changed something (t.memory, t.flags, a.memory)",
+   "measure": "26 chosen, 26 changed something (t.flags, t.memory, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -244,7 +244,7 @@
   "consequence|action:grievance|avoid": {
    "freq": 11.31,
    "level": null,
-   "measure": "1442 chosen, 1441 changed something (a.stress, a.memory, rel.trust, rel.rivalry)",
+   "measure": "1442 chosen, 1441 changed something (a.stress, a.memory, rel.rivalry, rel.trust)",
    "rate": 0.999,
    "status": "PASS"
   },
@@ -265,7 +265,7 @@
   "consequence|action:grievance|plot_revenge": {
    "freq": 8.83,
    "level": null,
-   "measure": "1125 chosen, 1125 changed something (a.flags, a.memory, rel.trust, rel.rivalry)",
+   "measure": "1125 chosen, 1125 changed something (a.flags, a.memory, rel.rivalry, rel.trust)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -335,7 +335,7 @@
   "consequence|action:hunger|steal": {
    "freq": 3.81,
    "level": null,
-   "measure": "485 chosen, 485 changed something (rel.rivalry, a.flags, rel.affection, a.stress)",
+   "measure": "485 chosen, 485 changed something (rel.rivalry, rel.affection, a.flags, a.stress)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -356,7 +356,7 @@
   "consequence|action:land_hunger|work_harder": {
    "freq": 0.16,
    "level": null,
-   "measure": "20 chosen, 20 changed something (a.health, ha.food, a.memory)",
+   "measure": "20 chosen, 20 changed something (ha.food, a.health, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -412,7 +412,7 @@
   "consequence|action:neighbourly|help_neighbour": {
    "freq": 34.58,
    "level": null,
-   "measure": "4407 chosen, 4407 changed something (rel.affection, a.standing, rel.trust, t.memory)",
+   "measure": "4407 chosen, 4407 changed something (a.standing, rel.affection, rel.trust, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -440,7 +440,7 @@
   "consequence|action:new_master|take_to_woods": {
    "freq": 0.2,
    "level": null,
-   "measure": "25 chosen, 25 changed something (a.away, a.memory)",
+   "measure": "25 chosen, 25 changed something (a.memory, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -482,14 +482,14 @@
   "consequence|action:old_soldier|share_memories": {
    "freq": 0.09,
    "level": null,
-   "measure": "12 chosen, 12 changed something (rel.affection, a.standing, rel.trust, a.memory)",
+   "measure": "12 chosen, 12 changed something (a.standing, rel.affection, rel.trust, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:restless_youth|join_retinue": {
    "freq": 0.46,
    "level": null,
-   "measure": "59 chosen, 59 changed something (a.standing, a.memory, a.away, a.occupation)",
+   "measure": "59 chosen, 59 changed something (a.standing, a.memory, a.occupation, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -510,7 +510,7 @@
   "consequence|action:returned|make_peace": {
    "freq": 0.62,
    "level": null,
-   "measure": "79 chosen, 79 changed something (rel.affection, a.flags, a.memory)",
+   "measure": "79 chosen, 79 changed something (a.flags, rel.affection, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -552,7 +552,7 @@
   "consequence|action:sick_child|fetch_wise_woman": {
    "freq": 8.48,
    "level": null,
-   "measure": "1081 chosen, 1081 changed something (t.health, ha.food, ht.food, a.memory)",
+   "measure": "1081 chosen, 1081 changed something (ha.food, t.health, ht.food, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -608,7 +608,7 @@
   "consequence|action:strained_marriage|quarrel": {
    "freq": 0.31,
    "level": null,
-   "measure": "39 chosen, 39 changed something (rel.affection, a.stress, t.stress, t.memory)",
+   "measure": "39 chosen, 39 changed something (a.stress, t.stress, rel.affection, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -622,28 +622,28 @@
   "consequence|action:summoned|answer_summons": {
    "freq": 0.23,
    "level": null,
-   "measure": "29 chosen, 29 changed something (a.away, a.flags)",
+   "measure": "29 chosen, 29 changed something (a.flags, a.away)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|hide_from_summons": {
    "freq": 0.14,
    "level": null,
-   "measure": "18 chosen, 18 changed something (a.standing, a.flags, rel.trust, rel.affection)",
+   "measure": "18 chosen, 18 changed something (a.standing, rel.trust, rel.affection, a.flags)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|pay_substitute": {
    "freq": 0.09,
    "level": null,
-   "measure": "11 chosen, 11 changed something (ha.food, a.flags, a.standing)",
+   "measure": "11 chosen, 11 changed something (a.flags, ha.food, a.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:suspicion|confront": {
    "freq": 0.04,
    "level": null,
-   "measure": "5 chosen, 5 changed something (a.stress, a.memory, rel.affection, t.secrets)",
+   "measure": "5 chosen, 5 changed something (a.stress, a.memory, t.secrets, rel.affection)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -1420,7 +1420,7 @@
   "quality|debt:causes": {
    "freq": null,
    "level": null,
-   "measure": "6378 borrowing decisions: 59% trace back to something other than chance; 0 (0.0%) have a death on the way; roots: fact:harvest 3437, chance 2853, fact:mouths 2189, fact:holding 2189, fact:hungry 1609, world event 1388, founding state 206, fact:damage 15",
+   "measure": "6378 borrowing decisions: 59% trace back to something other than chance; 0 (0.0%) have a death on the way; roots: fact:harvest 3437, chance 2853, fact:holding 2189, fact:mouths 2189, fact:hungry 1609, world event 1388, founding state 206, fact:damage 15",
    "rate": 0.588,
    "status": "PASS"
   },
@@ -1915,7 +1915,7 @@
    "status": "PASS"
   }
  },
- "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 332 s, versions commit cde576b, uncommitted False, sim_sha 1ab4b4733da0, pack_sha b3bd121bf93b, check_sha bf4d21673d15",
+ "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 300 s, versions commit 7fcbd13, uncommitted False, sim_sha 1ab4b4733da0, pack_sha b3bd121bf93b, check_sha 01893ea9c371",
  "pack_sha": "b3bd121bf93b",
  "thresholds": {
   "cf_every": 7,
@@ -1961,8 +1961,8 @@
   "uniform_max": 0.5
  },
  "versions": {
-  "check_sha": "bf4d21673d15",
-  "commit": "cde576b",
+  "check_sha": "01893ea9c371",
+  "commit": "7fcbd13",
   "pack_sha": "b3bd121bf93b",
   "sim_sha": "1ab4b4733da0",
   "uncommitted": false

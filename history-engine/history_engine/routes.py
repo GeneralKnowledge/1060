@@ -527,6 +527,14 @@ class Graph:
                                                                  if e.data.get("last_recorded_use") and year > e.data["last_recorded_use"]})},
                 "status": "inferred"}
 
+    def speed(self, traveller: str, mode: str = "road", month: int | None = None, which: int = 1) -> float | None:
+        """km a day along the path for `traveller` on `mode` in `month` (which: 0 low, 1 typical,
+        2 high), from SPEEDS x SEASON: the single table every caller should read."""
+        v = (SPEEDS.get(traveller) or {}).get(mode)
+        if v is None:
+            return None
+        return v[which] * (SEASON.get(mode, {}).get(month, 1.0) if month else 1.0)
+
     def reach(self, a, traveller: str, year: int, month: int, days: float, closed=(), size=None) -> dict:
         """node -> typical days, for every node reachable within `days`."""
         a = self._node(a)

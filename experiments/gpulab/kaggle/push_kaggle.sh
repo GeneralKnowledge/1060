@@ -1,6 +1,7 @@
 #!/bin/bash
 # Push the gpulab T4 benchmark to Kaggle as a private script on 2x T4, wait, fetch the output.
 #   bash experiments/gpulab/kaggle/push_kaggle.sh          (from any clone of the 1060 repo)
+#   RUN_SCRIPT=run_t4_poker.sh SLUG=gpulab-t4-poker bash .../push_kaggle.sh   (poker-only rerun, ~20-30 min)
 # Pins the current heads of the four branches it needs (or GPULAB_SHA / CHESSLAB_SHA / NVT_SHA /
 # POKERLAB_SHA from the environment); the Kaggle run fetches exactly those commits from GitHub.
 # Runs as its own Kaggle session (slug gpulab-t4), so it can run beside another session (limit 2).
@@ -23,8 +24,8 @@ done
 [ -n "$USER_" ] || USER_=$(kaggle config view 2>/dev/null | sed -n 's/^- username: *//p' | head -1)
 [ -n "$USER_" ] && [ "$USER_" != "None" ] || { echo "could not find your Kaggle username; rerun as KAGGLE_USERNAME=<name> $0"; exit 1; }
 STAGE=$(mktemp -d)
-printf 'REPO=%s\nGPULAB_SHA=%s\nCHESSLAB_SHA=%s\nNVT_SHA=%s\nPOKERLAB_SHA=%s\nPACKED_UTC=%s\n' \
-  "$REPO" "$GPULAB_SHA" "$CHESSLAB_SHA" "$NVT_SHA" "$POKERLAB_SHA" "$(date -u +%FT%TZ)" > "$STAGE/PINS"
+printf 'REPO=%s\nGPULAB_SHA=%s\nCHESSLAB_SHA=%s\nNVT_SHA=%s\nPOKERLAB_SHA=%s\nRUN_SCRIPT=%s\nPACKED_UTC=%s\n' \
+  "$REPO" "$GPULAB_SHA" "$CHESSLAB_SHA" "$NVT_SHA" "$POKERLAB_SHA" "${RUN_SCRIPT:-run_t4.sh}" "$(date -u +%FT%TZ)" > "$STAGE/PINS"
 cat "$STAGE/PINS"
 python3 "$HERE/pack.py" "$STAGE/run.py" "$HERE/entry_t4.sh" "$STAGE/PINS"
 SZ=$(stat -c %s "$STAGE/run.py"); echo "packed script: $SZ bytes"

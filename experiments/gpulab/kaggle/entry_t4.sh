@@ -22,7 +22,7 @@ fetch pokerlab "$POKERLAB_SHA" /poker-evolution-lab/
 GPULAB=$SRC/gpulab/experiments/gpulab
 echo "$GPULAB_SHA" > "$GPULAB/COMMIT"
 OUT=$OUT GPULAB=$GPULAB CHESSLAB=$SRC/chesslab/experiments/chesslab NVT=$SRC/nvt/experiments/llmasm/kaggle \
-  POKERLAB=$SRC/pokerlab/poker-evolution-lab bash "$GPULAB/kaggle/run_t4.sh"
+  POKERLAB=$SRC/pokerlab/poker-evolution-lab bash "$GPULAB/kaggle/${RUN_SCRIPT:-run_t4.sh}"
 rc=$?
 { echo; echo "## Provenance"; echo; sed 's/^/    /' PINS; nvidia-smi -L | sed 's/^/    /'; } >> "$OUT/REPORT.md"
 echo "run_t4.sh exit $rc"; exit $rc

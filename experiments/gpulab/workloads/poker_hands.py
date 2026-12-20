@@ -58,7 +58,7 @@ def hand_key(cards: torch.Tensor) -> torch.Tensor:
     cnt = (rank.unsqueeze(-1) == ar13).sum(1)                             # (n,13)
     one = torch.ones(1, dtype=torch.long, device=c.device)
     bit = (one << rank)                                                   # (n,7)
-    rmask = (cnt > 0).long() @ (one << ar13)                              # 13-bit rank mask
+    rmask = ((cnt > 0).long() * (one << ar13)).sum(1)                     # 13-bit rank mask (no int64 matmul on CUDA)
     smask = torch.zeros(n, 4, dtype=torch.long, device=c.device)
     for s in range(4):
         smask[:, s] = (bit * (suit == s)).sum(1)                          # distinct ranks, so sum = OR

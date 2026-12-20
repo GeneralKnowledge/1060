@@ -49,8 +49,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="auto")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0 = all cores)")
-    ap.add_argument("--chesslab", required=True)
-    ap.add_argument("--net", required=True)
+    ap.add_argument("--chesslab", help="required unless --only poker")
+    ap.add_argument("--net", help="required unless --only poker")
     ap.add_argument("--pokerlab", required=True)
     ap.add_argument("--checkpoint", default="training/checkpoints/ppo_s48.npz")
     ap.add_argument("--positions", type=int, default=50000)
@@ -68,6 +68,8 @@ def main():
                     help="run one family (Kaggle: chess on one T4, poker on the other)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    if a.only != "poker" and not (a.chesslab and a.net):
+        ap.error("--chesslab and --net are required unless --only poker")
 
     threads = a.threads or os.cpu_count()
     device.deterministic(0, threads)

@@ -1,0 +1,106 @@
+{
+ "declared_at": "2026-12-19T20:17:57+00:00 (commit 6fb4be6)",
+ "requested_by": "project owner, 20:05Z and 20:09Z: strength is the headline metric; compression and distillation reported as separate categories",
+ "common": {
+  "opponent": "K0 = original SF18 small net nn-37f18f62d772 (sha256 37f18f62d772f310...)",
+  "nodes_per_move": 20000,
+  "book": "UHO_Lichess_4852_v1.epd",
+  "pairs": "colour-reversed, pentanomial",
+  "stockfish": "sf_18 + patches/sf18-chesslab.patch",
+  "interval": "95% = 1.96 x standard error of mean pair score (pairs independent, games within a pair not), converted to Elo; pooled = pentanomial counts of both seeds added"
+ },
+ "ladder": {
+  "category": "compression",
+  "question": "How small can the original small net be made before measurable strength is lost?",
+  "budgets_bytes": [
+   1750000,
+   2000000,
+   2500000,
+   2900000
+  ],
+  "populations": [
+   "evo-activity (evo-s0, evo-s1 fronts)",
+   "evo-sensitivity (evo2-s0, evo2-s1 fronts)"
+  ],
+  "screening": "static error (keep 4 per budget and population) -> phase error (keep 4) -> decision test (keep 1); no games",
+  "confirmation_seeds": [
+   300001,
+   300002
+  ],
+  "pairs_per_seed": 500,
+  "non_inferiority": {
+   "margin_elo": -20,
+   "rule": "a candidate is 'not measurably weaker than the original' only if the lower end of its pooled 95% interval is above -20 Elo AND both seeds' point estimates are above -20. Failing to find a difference is NOT reported as equivalence."
+  },
+  "primary_comparison": "per budget, evo-sensitivity minus evo-activity; confirmed only if |pooled diff| > sqrt(err_a^2 + err_b^2) and same sign on both seeds (same rule as E1 confirmation)",
+  "ceiling": "smallest budget whose best candidate passes non-inferiority; if none pass, report the curve and say so"
+ },
+ "distillation": {
+  "category": "training (not compression)",
+  "question": "Does a small net trained toward the big net play better than the original small net?",
+  "candidate": {
+   "name": "D1 = g1-Gp",
+   "net_sha256": "8de27d6de472b17ff020a850dd14d2289477f23cb478333c97c9af2507103cc9",
+   "training": "original small net init, 6 epochs + 3 epochs on 619,276 positions (distill-big.npz) with big-net static evals as targets, no quantisation (same architecture and integer format as the original)"
+  },
+  "primary": {
+   "match": "D1 vs K0, small-net mode for both",
+   "seeds": [
+    400001,
+    400002
+   ],
+   "pairs_per_seed": 500,
+   "rule": "D1 is stronger only if the pooled 95% interval lies above 0 AND both seeds are positive"
+  },
+  "secondary": {
+   "match": "D1 and K0 each vs stock SF18 (big + original small, auto mode), same seeds, 250 pairs per seed each",
+   "use": "shared-opponent check; reported, not a decision rule"
+  },
+  "known_limit": "no same-procedure control trained toward the original small net; if D1 wins, that control is the next run before scaling (N1a)",
+  "book": {
+   "file": "UHO_distill_disjoint.epd",
+   "sha256": "ea1834c52e85f3f17a8c5893b9c4cd0f8fab3a137867f2ec5540780946321b71",
+   "how": "UHO_Lichess_4852_v1.epd (2,632,036 openings) minus the 1,599 distinct start positions of the 8,340 games whose positions could be in distill-big.npz (every PGN under /tmp/clw older than the npz); leaves 2,630,437"
+  }
+ },
+ "loss_analysis": "e1/pgnloss.py on a sample of confirmation losses; hypotheses only, never used for selection",
+ "reserved_untouched": {
+  "e1_final_seeds": [
+   200001,
+   200002
+  ]
+ },
+ "amendments": [
+  {
+   "at": "2026-12-19T20:28:39+00:00 (commit 603deb9)",
+   "before_any_game": true,
+   "change": "distillation match uses an opening book disjoint from the openings of the training games (overlap was 1,599 of 2.6M, ~0.06%, removed anyway)"
+  },
+  {
+   "at": "see commit time",
+   "before_any_control_game": true,
+   "change": "teacher control C1 specified (user approved search-score teacher at 20:47Z)"
+  }
+ ],
+ "timeline": {
+  "ladder_screening_started": "see lab2 jobs table (no games in screening)",
+  "distillation_first_game": "2026-12-19T20:29:03Z, after the amendment commit"
+ },
+ "note": "declared_at/amendment times corrected at 20:45Z to the actual commit times; the earlier values were typed ahead of time and were wrong",
+ "teacher_control": {
+  "condition": "trained and matched only if D1 passes its primary rule",
+  "candidate": "C1: identical to D1 (original small net init, 6 epochs then +3 epochs from that checkpoint, batch 4096, lr and schedule as D1, same 619,276 positions in the same order, same data seed and validation split, export scheme none) except the target",
+  "target": "original small net's own search score at 5,000 nodes on each position (e1b/search_labels.py, distill-ctrl.npz): positions decoded from the stored features (canonical mirror, no castling rights), UCI cp converted back with SF18's win-rate model and evaluate() material scaling undone",
+  "why_not_static": "the original's own static eval is a no-op target: the student starts with zero error",
+  "primary": {
+   "match": "D1 vs C1, small-net mode, disjoint book",
+   "seeds": [
+    500001,
+    500002
+   ],
+   "pairs_per_seed": 500,
+   "rule": "the big teacher is credited only if the pooled 95% interval of D1 minus C1 lies above 0 AND both seeds are positive"
+  },
+  "secondary": "C1 vs K0 on seeds 400001-2, 500 pairs each (reported)"
+ }
+}

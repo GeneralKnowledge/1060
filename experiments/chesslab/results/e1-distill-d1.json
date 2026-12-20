@@ -1,0 +1,45 @@
+{
+ "experiment": "D1 vs original small net (K0), plan results/e1-ladder-plan.json 'distillation'",
+ "category": "training (not compression)",
+ "d1_net_sha256": "8de27d6de472b17ff020a850dd14d2289477f23cb478333c97c9af2507103cc9",
+ "per_seed": {
+  "400001": {
+   "elo": 51.8,
+   "elo_err": 17.96,
+   "games": 1000,
+   "ptnml_from_K0_side": [
+    95,
+    101,
+    203,
+    59,
+    42
+   ]
+  },
+  "400002": {
+   "elo": 57.14,
+   "elo_err": 18.63,
+   "games": 1000,
+   "ptnml_from_K0_side": [
+    103,
+    110,
+    177,
+    67,
+    43
+   ]
+  }
+ },
+ "pooled": {
+  "elo": 54.46811836324026,
+  "elo_err": 12.93203975369978,
+  "games": 2000,
+  "ptnml_from_K0_side": [
+   198,
+   211,
+   380,
+   126,
+   85
+  ]
+ },
+ "verdict": "PASSED predeclared rule (pooled 95% interval above 0 and both seeds positive)",
+ "next": "teacher control C1 (D1 vs C1 on seeds 500001-2) decides whether the gain is credited to the big teacher"
+}

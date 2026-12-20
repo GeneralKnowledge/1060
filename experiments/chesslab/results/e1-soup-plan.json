@@ -1,0 +1,44 @@
+{
+ "declared_at": "see commit time",
+ "category": "training (weight averaging), 8-bit format",
+ "requested_by": "project owner 00:06Z: average an expanded model with a different model; 8-bit first",
+ "screening_done_before_freeze": {
+  "metric": "win-probability error vs big net, positions-v1 (9,000)",
+  "path_original_to_D1": {
+   "0.0": 0.105,
+   "0.25": 0.0953,
+   "0.5": 0.0806,
+   "0.75": 0.0707,
+   "1.0 (D1)": 0.0654,
+   "1.25": 0.067,
+   "1.5": 0.0723,
+   "2.0": 0.0922
+  },
+  "D1b (second D1, order seed 1)": 0.0655,
+  "soup D1+D1b": 0.0656
+ },
+ "candidates": [
+  {
+   "name": "X125",
+   "what": "original + 1.25*(D1 - original), extrapolation",
+   "net_sha256": "bbea0727fb657a0642801b7db1e6135d70e6288cf3955733d7c88b6060fd1ec6"
+  },
+  {
+   "name": "SOUP",
+   "what": "average of D1 and D1b (same recipe, order seed 1)",
+   "net_sha256": "92f2fce61ed5cbca42e0499160a393aecd28e6f618ce1c403702f7aea6b91eba"
+  }
+ ],
+ "confirmation": {
+  "opponent": "D1 itself (the question is whether averaging beats D1)",
+  "book": "UHO_distill_disjoint.epd",
+  "seeds": [
+   700001,
+   700002
+  ],
+  "pairs_per_seed": 500,
+  "nodes": 20000
+ },
+ "rule": "a candidate beats D1 only if the pooled 95% interval is above 0 AND both seeds are positive; 2 candidates, Holm reported",
+ "queue": "runs after the low-bit student confirmation"
+}

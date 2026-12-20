@@ -26,9 +26,12 @@ from collections import defaultdict
 
 from .society import load_pack, world_run
 from .village import Village, fmt, parse_ym, ym
+from . import mind
 from . import work as W
 
 SCALAR = (int, float, str, bool)
+PACKED = ("persona", "skills", "flags", "flag_records", "memories", "beliefs", "views", "children", "parents",
+          "conditions")
 
 
 def _r(x, n=3):
@@ -41,7 +44,7 @@ class Intern:
     def __init__(self):
         self.items, self.ix = [], {}
 
-    def __call__(self, d: dict) -> int:
+    def __call__(self, d) -> int:
         k = json.dumps(d, sort_keys=True, default=str)
         if k not in self.ix:
             self.ix[k] = len(self.items)
@@ -65,7 +68,7 @@ def _person(v, p, u):
         "flags": {k: _r(x) for k, x in p.flags.items() if isinstance(x, SCALAR) and not k.endswith("#rec")},
         "flag_records": {k[:-4]: x for k, x in p.flags.items() if k.endswith("#rec")},
         "memories": [[MEM({"kind": m.kind, "about": m.about, "record": m.record, "when": fmt(m.unit),
-                           "text": m.text, "true": m.true}), m.weight]
+                           "text": m.text, "true": m.true}), round(m.weight, 2)]
                      for m in sorted(p.memories, key=lambda m: -m.weight)],
         "beliefs": [BEL({"news": wid, "text": b["text"], "true": b["true"], "accepted": b["accepted"],
                          "confidence": b["confidence"], "source": b["source"], "from": b["from"],
@@ -74,7 +77,33 @@ def _person(v, p, u):
         "conditions": [{"kind": c.kind, "since": fmt(c.since), "record": c.record, "note": c.note}
                        for c in C.open_conditions() if c.subject == p.id],
         "fatigue": _r(p.counters.get("fatigue", 0.0)),
+        "views": _views(v, p),
     }
+
+
+def _views(v, p) -> list:
+    """What this person thinks of others (thief, dangerous, not to be trusted, generous), read with the engine's
+    own `mind.reputation`, which is what their choices read: [about, kind, strength, memory index]."""
+    out = []
+    kinds = sorted(v.pack.get("reputation", {}))
+    for about in sorted({m.about for m in p.memories if m.about}):
+        for kind in kinds:
+            st, m = mind.reputation(v.pack, p, about, kind)
+            if st >= 0.1 and m is not None:
+                out.append([about, kind, round(st, 2), MEM({"kind": m.kind, "about": m.about, "record": m.record,
+                                                  "when": fmt(m.unit), "text": m.text, "true": m.true})])
+    return out
+
+
+def _truth(v, u) -> dict:
+    """The engine's truth that no one in the village reads when deciding: each person's secrets (a theft by
+    night, an affair) and with whom. Shown only in the viewer's reality layer, never in a person's own panel."""
+    out = {}
+    for p in v.people.values():
+        if p.secrets and p.born <= u:
+            out[p.id] = {k: {"with": x.get("with"), "since": fmt(x["since"]) if x.get("since") is not None else None,
+                             "record": x.get("record")} for k, x in p.secrets.items()}
+    return out
 
 
 def _houses(v, u):
@@ -150,7 +179,8 @@ def neighbours(domesday: str | None, place: str, km: float = 8.0) -> list:
 
 
 def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08", months=6,
-           world_path="build/world.json", pick=None, domesday="auto") -> dict:
+           world_path="build/world.json", pick=None, domesday="auto", horizon=36, tests=12,
+           focus="steal|accuse_at_court|watch_quietly") -> dict:
     MEM.__init__()
     BEL.__init__()
     pack = load_pack(pack_name)
@@ -159,7 +189,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
     u1 = u0 + months - 1
     v = Village(pack, seed, 1066, [dict(x) for x in feed], end=None,
                 pick=pick, domesday=domesday)
-    v.end = u1                                       # the run stops at the window's last month
+    v.end = u1 + horizon                             # run on past the window, to follow what came of it
     weeks: list = []
     met: dict = {}
     months_out: list = []
@@ -202,6 +232,23 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
             return n
         v.work._encounters = enc
 
+    tellings: list = []                              # word passed between people (Village.talk), as it happened
+    last_rel: list = []
+    orig_rel, orig_mem = v.rel, v.cons.memory
+
+    def rel(a, b):                                   # talk() asks the listener's trust in the teller just before
+        last_rel.append((a, b))                      # the listener remembers what was said: that names the teller
+        del last_rel[:-3]
+        return orig_rel(a, b)
+
+    def memory(p, kind, about, record, weight, text, true=True):
+        if kind.startswith("heard_") and u0 <= v.now <= u1:
+            teller = next((b for a, b in reversed(last_rel) if a == p.id and b != about), None)
+            tellings.append({"unit": v.now, "when": fmt(v.now), "teller": teller, "listener": p.id, "about": about,
+                             "kind": kind[6:], "weight": _r(weight), "record": record})
+        return orig_mem(p, kind, about, record, weight, text, true)
+    v.rel, v.cons.memory = rel, memory
+
     orig_upkeep = v.upkeep
 
     def upkeep(u):                                   # the month's last step: snapshot after it
@@ -211,7 +258,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
                       (p.died is None or p.died >= u0 - 1)}
             months_out.append({"unit": u, "when": fmt(u), "people": people, "houses": _houses(v, u),
                                "debts": _debts(v), "rels": _rels(v), "world": dict(v.world),
-                               "lord": v.state.get("lord")})
+                               "lord": v.state.get("lord"), "truth": _truth(v, u)})
     v.upkeep = upkeep
     v.run()
 
@@ -225,6 +272,16 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
         keep.add(x)
         if x in by:
             todo.extend((c, d + 1) for c in by[x].cause)
+    kids = defaultdict(list)
+    for r in v.records:
+        for c in r.cause:
+            kids[c].append(r.id)
+    later, front = set(), [r.id for r in window]     # what came of the window's records afterwards (cause links)
+    for _ in range(4):
+        front = [k for x in front for k in kids.get(x, ()) if k not in keep and k not in later
+                 and by[k].unit > u1 and by[k].category != "everyday"]
+        later.update(front)
+    keep |= later
     records = [_record(by[x]) for x in sorted((i for i in keep if i in by), key=lambda i: (by[i].unit, int(i.split(":")[1])))]
     ledger = defaultdict(list)
     for e in v.cons.ledger:
@@ -236,18 +293,126 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
                   "rumour": (w.get("rumour") or {}).get("text", ""), "happened": fmt(w["unit"]), "unit": w["unit"],
                   "arrives": fmt(w["arrives"]), "channel": w.get("channel", "")}
             for wid, w in v.news.items()}
+    for r in records:
+        r["later"] = r["id"] in later
     roots = sorted({c for r in records for c in r["cause"] if c not in by})
+    tested = counterfactuals(pack, feed, seed, v, window, u1 + horizon, tests, pick, domesday, focus) \
+        if tests else {}
     s = v.settlement
+    objs = Intern()                                  # month after month most of a person is unchanged: keep each
+    for mo in months_out:                            # value once (the viewer expands these on load)
+        for pp in mo["people"].values():
+            for k in PACKED:
+                pp[k] = objs(pp[k])
+    ids = Intern()                                   # relationships: a table of ids, and each month only the
+    prev: dict = {}                                  # pairs that changed since the month before (null: gone)
+    for mo in months_out:
+        cur = {(r["a"], r["b"]): [r["affection"], r["rivalry"], r["trust"], r["last"]] for r in mo.pop("rels")}
+        mo["rels_delta"] = [[ids(a), ids(b), *x] for (a, b), x in cur.items() if prev.get((a, b)) != x] + \
+                           [[ids(a), ids(b), None] for (a, b) in prev if (a, b) not in cur]
+        prev = cur
     return {
+        "packed": list(PACKED), "objs": objs.items, "ids": ids.items,
         "meta": {"pack": pack_name, "scenario": scenario, "seed": seed, "start": fmt(u0), "end": fmt(u1),
                  "village": v.vid, "settlement": s.id, "settlement_name": getattr(s, "name", v.vid),
                  "domesday": bool(v.domesday), "pick": v.pick, "weeks_per_month": W.WEEKS,
                  "days_per_week": W.DAYS, "records_total": len(v.records), "audit": v.audit[-5:],
-                 "occupations": sorted(v.occupations)},
+                 "occupations": sorted(v.occupations), "horizon": fmt(u1 + horizon)},
         "memories": MEM.items, "beliefs": BEL.items,
         "months": months_out, "weeks": weeks, "met": met, "records": records, "ledger": ledger,
         "news": news, "roots": roots, "neighbours": neighbours(v.domesday, s.id),
+        "tellings": tellings, "tested": tested,
+        "names": {p.id: p.name for p in v.people.values()},
     }
+
+
+def _key(r):
+    return (r.unit, r.situation or r.category, r.action or r.kind, r.actor or "", r.target or "")
+
+
+def _cf_run(args):
+    from .capcheck import patched
+    pack_name, feed, seed, end, pick, domesday, block = args
+    with patched(block=block) as st:
+        v = Village(load_pack(pack_name), seed, 1066, [dict(x) for x in feed], end=end, pick=pick,
+                    domesday=domesday).run()
+    return block, st["blocked"], [_key(r) + (r.id,) for r in v.records]
+
+
+def counterfactuals(pack, feed, seed, v, window, end, n, pick, domesday, focus=None) -> dict:
+    """Counterfactual support for the window's most consequential decisions: run the village again with that one
+    choice taken away from that person in that month (capcheck.patched block=, everything else the same), and see
+    which of the records that cite it (directly or through others) no longer happen. Compared with how many
+    records about people with no link to it change anyway (the run's own drift once anything differs), so a
+    consequence counts as counterfactually supported only when it vanishes well beyond that background.
+    Everything not tested here is shown as untested, not as unsupported. `focus`: actions always tested (the
+    thefts and accusations the viewer's reality-and-belief explorer is built on), on top of the `n` chosen."""
+    from concurrent.futures import ProcessPoolExecutor
+    from .featurecheck import _involves
+    by = {r.id: r for r in v.records}
+    kids = defaultdict(list)
+    for r in v.records:
+        for c in r.cause:
+            kids[c].append(r.id)
+
+    def desc(rid):
+        seen, front = set(), [rid]
+        for _ in range(6):
+            front = [k for x in front for k in kids.get(x, ()) if k not in seen and by[k].unit <= end]
+            seen.update(front)
+        return seen
+    cands = [r for r in window if r.kind == "decision" and r.actor and r.action and r.situation]
+    cands = sorted(cands, key=lambda r: (-len(desc(r.id)), r.unit, r.id))
+    picked, seen_sig = [], set()
+    for r in cands:                                  # one test per (situation, action) kind first, then the rest
+        if (r.situation, r.action) not in seen_sig and desc(r.id):
+            picked.append(r)
+            seen_sig.add((r.situation, r.action))
+    for r in cands:
+        if len(picked) >= n:
+            break
+        if r not in picked and desc(r.id):
+            picked.append(r)
+    picked = picked[:n]
+    import re as _re0                                # and every decision the viewer's case explorer is built on
+    picked += [r for r in cands if focus and _re0.fullmatch(focus, r.action) and r not in picked]
+    import re as _re
+    jobs = [(pack["pack"]["id"] if "id" in pack.get("pack", {}) else "england_1066", feed, seed, fmt_end(end), pick,
+             domesday, ("^" + _re.escape(r.situation) + "$", r.actor, r.unit, "^" + _re.escape(r.action) + "$"))
+            for r in picked]
+    with ProcessPoolExecutor(max_workers=min(4, len(jobs) or 1)) as ex:
+        res = list(ex.map(_cf_run, [(*j,) for j in [(jobs[0][0], feed, seed, fmt_end(end), pick, domesday, None)] + jobs]))
+    base = set(k[:-1] for k in res[0][2])
+    fact = {r.id: _key(r) for r in v.records}
+    if set(fact.values()) - base:                    # the viewer's run and a plain run must agree
+        drift = len(set(fact.values()) - base)
+    else:
+        drift = 0
+    out = {}
+    for r, (_, blocked, recs) in zip(picked, res[1:]):
+        cf = set(k[:-1] for k in recs)
+        d = desc(r.id)
+        touched = set().union(*(_involves(by[k]) for k in d), _involves(r)) if d else _involves(r)
+        gone = sorted(k for k in d if fact[k] not in cf)
+        ctrl = [x for x in v.records if x.unit > r.unit and x.unit <= end and not (_involves(x) & touched)
+                and x.id not in d]
+        ctrl_gone = sum(fact[x.id] not in cf for x in ctrl)
+        bg = ctrl_gone / len(ctrl) if ctrl else 0.0
+        share = len(gone) / len(d) if d else 0.0
+        verdict = ("not tested: the choice could not be taken away" if not blocked else
+                   "nothing cites it" if not d else
+                   "supported" if share >= 0.5 and share >= bg + 0.3 else
+                   "weak" if share > bg + 0.1 else "not supported")
+        out[r.id] = {"record": r.id, "blocked": blocked, "action": r.action, "situation": r.situation,
+                     "linked": len(d), "vanished": len(gone), "vanished_ids": gone,
+                     "kept_ids": sorted(set(d) - set(gone)), "background": _r(bg), "controls": len(ctrl),
+                     "verdict": verdict, "horizon": fmt(end), "drift_vs_plain_run": drift}
+    return out
+
+
+def fmt_end(u):
+    y, m = ym(u)
+    return f"{y:04d}-{m:02d}"
 
 
 def main(argv=None):  # noqa: D103
@@ -260,9 +425,12 @@ def main(argv=None):  # noqa: D103
     ap.add_argument("--world", default="build/world.json")
     ap.add_argument("--pick", default=None)
     ap.add_argument("--domesday", default="auto")
+    ap.add_argument("--horizon", type=int, default=36, help="months to follow consequences past the window")
+    ap.add_argument("--tests", type=int, default=12, help="counterfactual runs for the window's key decisions")
+    ap.add_argument("--focus", default="steal|accuse_at_court|watch_quietly", help="actions always tested")
     ap.add_argument("--out", default="build/visual/ashford.json")
     a = ap.parse_args(argv)
-    data = export(a.pack, a.scenario, a.seed, a.start, a.months, a.world, a.pick, a.domesday)
+    data = export(a.pack, a.scenario, a.seed, a.start, a.months, a.world, a.pick, a.domesday, a.horizon, a.tests, a.focus)
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(data, f, separators=(",", ":"), default=str)

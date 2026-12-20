@@ -216,9 +216,20 @@ entries. The window's records are identical to a normal run of the same seed (ch
 Jan 1067, seed 1: 91 of 91 non-everyday records match).
 
 ```bash
-python -m history_engine.people.visual --start 1066-08 --months 7 --out build/visual/ashford-1066.json
-cp build/visual/ashford-1066.json visual/data.json   # then serve visual/ (index.html fetches data.json)
+python -m history_engine.people.visual --start 1103-04 --months 18 --horizon 24 --tests 12 --out build/visual/ashford-1103.json
+python -m history_engine.people.visual --start 1066-08 --months 7 --horizon 36 --tests 8 --out build/visual/ashford-1066.json
+cp build/visual/ashford-1103.json visual/data-1103.json   # index.html fetches data-<w>.json (?w=1103|1066)
 ```
+
+Also exported: each person's views of others (`mind.reputation`, the reading their own choices use, with
+the memory each rests on), every telling between people (`Village.talk`; the teller is the person whose
+trust the listener weighed just before remembering it), and the engine's truth (secrets) in a separate
+`truth` table that the viewer shows only with its reality layer switched on, never in a person's own
+panel. Records are followed `--horizon` months past the window through cause links (marked `later`).
+`--tests` re-runs the village with one key decision taken away (`capcheck.patched(block=...)`), plus every
+action matching `--focus` (thefts, accusations), and reports which records citing it vanish against the
+background change of records with no link to it; untested records are shown as untested. Evidence is
+kept as separate markers (observed, reported, held by N people, cause links, counterfactual), never a score.
 
 The viewer decides only where a figure stands inside a place and how it walks between two places. River,
 woodland, roads and the neighbouring Domesday places (real bearing and distance) are labelled scenery.

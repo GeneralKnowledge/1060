@@ -82,6 +82,22 @@ dialog .in{padding:18px 20px;max-height:80vh;overflow:auto}
 dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
 .chain{border-left:2px solid var(--line);padding-left:12px;font-size:14px}
 .empty{color:var(--dim);font-size:15px;padding:6px 0}
+.winpick{display:flex;flex-direction:column;font-size:13px;color:var(--dim)}
+.winpick select{background:#2b3329;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px;color:var(--ink);max-width:min(440px,90vw)}
+nav.views{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px 0}
+nav.views button{flex:1 1 auto}
+button#truth[aria-pressed=true]{background:#1f3347;color:#d6e8f8;border-color:var(--woad)}
+.truth{border-left:3px solid var(--woad);background:#1a2733;padding:6px 9px;border-radius:6px;margin:6px 0;font-size:14px}
+.truth b.t{display:block;font-size:12px;color:#9cc4ea;letter-spacing:.02em}
+.ev .chips{display:block;margin-top:3px}
+.chip{display:inline-block;font-size:12px;padding:0 6px;border-radius:7px;margin:2px 4px 0 0;border:1px solid #3c4639;color:var(--dim)}
+.chip.on{color:var(--ink);border-color:#6d7a62}
+.chip.cf{border-color:var(--ochre);color:#f0d699}
+.chip.cfno{border-color:#7a5a4f;color:#e3b2a2}
+.grid3{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:6px 0}
+.grid3>div{background:#232a22;border-radius:8px;padding:7px 9px;font-size:14px}
+.grid3>div>b{display:block;font-size:12px;color:var(--dim);letter-spacing:.03em}
+.grid3>div:nth-child(1){border-left:3px solid var(--woad)}.grid3>div:nth-child(2){border-left:3px solid var(--ochre)}.grid3>div:nth-child(3){border-left:3px solid var(--moss)}
 .svgt{font-family:"Alegreya Sans",sans-serif;pointer-events:none}
 .person,.croft{cursor:pointer}
 </style>
@@ -92,6 +108,7 @@ dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
     <h1>The living village</h1>
     <div class="run" id="run">Loading the simulation export…</div>
   </div>
+  <label class="winpick"><span>Window</span><select id="win" aria-label="Which stretch of the run to watch"></select></label>
   <div class="when" id="when"></div>
   <div class="stats" id="stats"></div>
 </header>
@@ -108,10 +125,16 @@ dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
       <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Week of the window">
       <select id="speed" aria-label="Speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2.5">Fast</option></select>
       <button id="follow" aria-pressed="false">Follow selected</button>
+      <button id="truth" aria-pressed="false" title="Shows what really happened, which the residents themselves do not know">Show the engine's truth</button>
     </div>
-    <p class="note">Simulated, drawn from the engine: residents, households and their crofts, land strips (width by acres), the demesne, common, smithy, church, mill, who is where each week (4 weeks of 6 working days a month), deaths, wounds, worn tools and food stores. Scenery, drawn but not simulated: the river, woodland and roads, the season's colours, and the neighbouring places (Domesday 1086 places at their real bearing and distance). Where a figure stands inside a place is laid out by the viewer.</p>
+    <p class="note"><b>Time:</b> these controls replay a real run of the engine (the same seed gives the same history), month by month and week by week; nothing is simulated in the page. <b>Simulated</b>, drawn from the engine: residents, households and their crofts, land strips (width by acres), the demesne, common, smithy, church, mill, who is where each week (4 weeks of 6 working days a month), deaths, wounds, worn tools and food stores. Scenery, drawn but not simulated: the river, woodland and roads, the season's colours, and the neighbouring places (Domesday 1086 places at their real bearing and distance). Where a figure stands inside a place is laid out by the viewer.</p>
   </section>
   <aside>
+    <nav class="views" aria-label="Views">
+      <button data-view="person" aria-pressed="true">Individual</button>
+      <button data-view="social" aria-pressed="false">Social world</button>
+      <button data-view="case" aria-pressed="false">Reality and belief</button>
+    </nav>
     <div class="card" id="pcard"><p class="empty">Select a resident or a household on the map.</p></div>
     <div class="pane" id="pane"></div>
     <div class="chron">

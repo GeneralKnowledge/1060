@@ -1,5 +1,5 @@
 // The Living Village viewer: a client of the simulation. Everything it shows comes from the export written
-// by `python -m history_engine.people.visual` (data.json beside this page). Nothing is simulated here. The
+// by `python -m history_engine.people.visual` (data-<window>.json beside this page). Nothing is simulated here. The
 // viewer decides only: where inside a place a figure stands, how a figure walks between two places, the
 // scenery (river, woodland, roads, season colours), and the wording of chronicle summaries, which only group
 // and count records and always list the records they rest on.
@@ -17,14 +17,18 @@ const AWAY = {levy: "with the fyrd", town: "gone to town", greenwood: "outlawed 
 const SRC = {"word of mouth": "word of mouth", traveller: "a traveller", messenger: "the lord's messenger", summons: "the summons", eyewitness: "being there"};
 const SEASON = {Aug: ["#86964f", "#c9a64a", "#3f5e2c"], Sep: ["#82904f", "#b59a5a", "#4d5f2a"], Oct: ["#7d8549", "#8a6d45", "#7a5a24"],
   Nov: ["#76794a", "#7a6342", "#6b4a26"], Dec: ["#8a8d74", "#8b8471", "#4c4a3c"], Jan: ["#8d9079", "#8d8775", "#4a4a3e"],
-  Feb: ["#848a68", "#7f7b5e", "#4f5040"], Jul: ["#7f9a4f", "#b8a24a", "#35562a"]};
+  Feb: ["#848a68", "#7f7b5e", "#4f5040"], Mar: ["#7f8c5c", "#7d7a52", "#4f5a34"], Apr: ["#7e9a55", "#8a9a4c", "#4d6a2e"],
+  May: ["#7aa152", "#93a84a", "#3d6a2c"], Jun: ["#7a9f4e", "#a9ab4a", "#36602a"], Jul: ["#7f9a4f", "#b8a24a", "#35562a"]};
+const WINDOWS = {"1103": "Apr 1103 to Sep 1104: thefts, suspicion and the hundred court", "1066": "Aug 1066 to Feb 1067: news of Hastings"};
+const WIN = WINDOWS[new URLSearchParams(location.search).get("w")] ? new URLSearchParams(location.search).get("w") : "1103";
 
 let D, T = 0, playing = false, speed = 1, lastMonth = -1, tab = "life", follow = false;
 let sel = null, view = "person", house = null, rumour = null, onlySel = false, everyday = false;
+let truth = false, about = null, caseId = null;   // truth: the reality layer (the engine's truth) is shown
 const rec = {}, everyone = {}, monthOf = {}, hues = {}, kids = {};
 let stories = [];
 
-fetch("data.json").then(async r => {
+fetch(`data-${WIN}.json`).then(async r => {
   const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = [];
   let got = 0;
   for (;;) {
@@ -35,9 +39,27 @@ fetch("data.json").then(async r => {
   }
   D = JSON.parse(await new Blob(parts).text());
   boot();
-}).catch(e => { $("run").textContent = "Could not load data.json: " + e; });
+}).catch(e => { $("run").textContent = `Could not load data-${WIN}.json: ` + e; });
+
+function unpack() {             // the export keeps repeated values once; expand them, and rebuild each month's relationships
+  let rels = new Map();
+  D.months.forEach(m => {
+    Object.values(m.people).forEach(p => (D.packed || []).forEach(k => { if (typeof p[k] === "number") p[k] = D.objs[p[k]]; }));
+    if (m.rels_delta) {
+      rels = new Map(rels);
+      m.rels_delta.forEach(([a, b, aff, riv, tr, last]) => {
+        const k = D.ids[a] + "|" + D.ids[b];
+        if (aff === null) rels.delete(k); else rels.set(k, {a: D.ids[a], b: D.ids[b], affection: aff, rivalry: riv, trust: tr, last});
+      });
+      m.rels = [...rels.values()];
+    }
+  });
+}
 
 function boot() {
+  unpack();
+  $("win").innerHTML = Object.entries(WINDOWS).map(([k, l]) => `<option value="${k}" ${k === WIN ? "selected" : ""}>${esc(l)}</option>`).join("");
+  $("win").onchange = e => { location.search = "?w=" + e.target.value; };
   D.records.forEach(r => { rec[r.id] = r; r.cause.forEach(c => (kids[c] = kids[c] || []).push(r.id)); });
   D.months.forEach(m => { monthOf[m.unit] = m; Object.values(m.people).forEach(p => everyone[p.id] = p); });
   const hids = [...new Set(D.months.flatMap(m => Object.keys(m.houses)))].sort();
@@ -50,11 +72,12 @@ function boot() {
   stories = buildStories();
   const lordH = Object.values(D.months[1].houses).find(h => h.class === "lord");
   const last = D.months[D.months.length - 1].people;
-  const score = id => D.records.filter(r => r.unit >= D.months[1].unit && r.category !== "everyday" && involves(r, id)).length
+  const accuser = D.records.find(r => r.unit >= D.months[1].unit && r.action === "accuse_at_court");
+  const score = id => D.records.filter(r => r.unit >= D.months[1].unit && !r.later && r.category !== "everyday" && involves(r, id)).length
     + ((last[id]?.beliefs || []).some(i => D.beliefs[i].accepted && !D.beliefs[i].true) ? 3 : 0);
   const first = Object.values(D.months[1].people).filter(p => p.alive && p.age >= 16 && (!lordH || p.household !== lordH.id))
     .sort((a, b) => score(b.id) - score(a.id))[0];
-  select(first ? first.id : null);
+  select(accuser ? accuser.actor : first ? first.id : null);
   setT(0.3);
   requestAnimationFrame(tick);
 }
@@ -63,7 +86,7 @@ function boot() {
 
 const week = () => D.weeks[Math.min(D.weeks.length - 1, Math.floor(T))];
 const snap = () => monthOf[week().unit];
-const nameOf = id => everyone[id] ? everyone[id].name : (id || "someone");
+const nameOf = id => everyone[id] ? everyone[id].name : (D.names && D.names[id]) || (id || "someone");
 const short = n => String(n).split(/[ ,]/)[0];
 
 function setT(t) {
@@ -99,6 +122,12 @@ $("follow").onclick = e => { follow = !follow; e.target.setAttribute("aria-press
 $("f-sel").onclick = e => { onlySel = !onlySel; e.target.setAttribute("aria-pressed", onlySel); renderChron(); };
 $("f-every").onclick = e => { everyday = !everyday; e.target.setAttribute("aria-pressed", everyday); renderChron(); };
 $("dlgx").onclick = () => $("dlg").close();
+$("truth").onclick = e => { truth = !truth; e.target.setAttribute("aria-pressed", truth); renderSide(); renderChron(); };
+document.querySelectorAll("nav.views [data-view]").forEach(b => b.onclick = () => {
+  view = b.dataset.view;
+  if (view === "case" && !caseId) caseId = (cases()[0] || {}).id || null;
+  renderSide();
+});
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || $("dlg").open) return;
   if (e.key === " ") { e.preventDefault(); $("play").click(); }
@@ -118,10 +147,10 @@ function stats() {
     [ps.filter(p => p.alive && !p.away).length, "in the village"],
     [Object.values(m.houses).filter(h => h.members.length).length, "households"],
     [ps.filter(p => p.alive && p.away && p.away !== "retinue").length, "away"],
-    [ps.filter(p => !p.alive && p.died).length, "died since July 1066"],
+    [ps.filter(p => !p.alive && p.died).length, `died since ${D.months[0].when}`],
     [wrongBelievers(m).length, "believe a false report"],
     [m.rels.filter(r => r.rivalry >= 0.5 && alive.has(r.a) && alive.has(r.b)).length, "bitter rivalries"],
-    [m.debts.length, "unpaid debts"]];
+    [m.debts.filter(d => (m.houses[d.debtor] || {members: []}).members.length).length, "unpaid debts"]];
   $("stats").innerHTML = fig.map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
 }
 
@@ -146,8 +175,9 @@ function plate(g, x, y, text, size = 13) {         // a label on a small dark pl
 }
 
 const hname = h => !h ? "" : /^dom:|^h\d/.test(h.name) ? "household " + h.id.split(":").pop() + " (no head)" : h.name;
-const allHouses = () => [...new Set(D.months.flatMap(mm => Object.keys(mm.houses)))].sort()
-  .map(h => { for (const mm of D.months) if (mm.houses[h]) return mm.houses[h]; });
+let _houses = null;                                 // households someone lived in during the window
+const allHouses = () => _houses || (_houses = [...new Set(D.months.flatMap(mm => Object.keys(mm.houses).filter(h => mm.houses[h].members.length)))].sort()
+  .map(h => { for (const mm of D.months) if (mm.houses[h] && mm.houses[h].members.length) return mm.houses[h]; }));
 
 function layout() {
   const hs = allHouses();
@@ -316,7 +346,8 @@ function drawCrofts() {
     if (a !== A.hall) building(g, a, h.members.length ? `hsl(${hues[h0.id]} 30% 38%)` : "#5a5a52", h.members.length ? "#d4c29a" : "#9c968a", {broken: st.failing});
     else building(g, a, "#8a5a3c", "#cdb790", {rh: 18});
     const name = !h.members.length ? "empty" : /^dom:/.test(h.name) ? h.id.split(":").pop() : short(h.name.replace("'s household", ""));
-    label(g, c.x + c.w / 2, c.y + c.h - 4, a === A.hall ? "the hall" : name, 11, "#1d2118", "middle", 700);
+    const fit = c.w < 56 ? name.slice(0, Math.max(3, Math.floor(c.w / 5.2))) : name;
+    label(g, c.x + c.w / 2, c.y + c.h - 4, a === A.hall ? "the hall" : fit, c.w < 56 ? 9.5 : 11, "#1d2118", "middle", 700);
     const marks = [st.hungry && ["#d0573f", "food store below a month a head"], st.tools && ["#77736b", "ploughshare worn"],
       st.debt && ["#8e5fb5", "owes an unpaid debt"], st.failing && ["#6b4a26", "house failing"]].filter(Boolean);
     marks.forEach(([col, why], i) => {
@@ -507,21 +538,27 @@ const bar = (l, v, lo = 0, hi = 1, neg = false) => {
   const mid = lo < 0, pct = mid ? Math.abs(v) / hi * 50 : (v - lo) / (hi - lo) * 100;
   return `<div class="row"><span>${esc(l)}</span><div class="bar ${neg || (mid && v < 0) ? "neg" : ""}"><i style="width:${Math.min(100, pct).toFixed(0)}%;${mid ? `left:${v < 0 ? (50 - pct).toFixed(0) : 50}%` : ""}"></i></div><span>${(+v).toFixed(2)}</span></div>`;
 };
-const who = id => id && everyone[id] ? `<button class="rec" data-who="${esc(id)}">${esc(everyone[id].name)}</button>` : esc(id || "");
+const who = id => id && everyone[id] ? `<button class="rec" data-who="${esc(id)}">${esc(everyone[id].name)}</button>`
+  : id && D.names && D.names[id] ? `${esc(D.names[id])} <span class="src">(not in the village in this window)</span>` : esc(id || "");
 const hlink = hid => `<button class="rec" data-house="${esc(hid)}">${esc(hname(snap().houses[hid] || allHouses().find(h => h.id === hid)) || hid)}</button>`;
 const rlink = (id, text) => id && rec[id] ? `<button class="rec" data-rec="${esc(id)}">${esc(text || "record " + id)}</button>` : (id ? `<span class="src">${esc(rootText(id))}</span>` : "");
 function rootText(id) {
   if (id.startsWith("roll:")) return "chance (" + id.slice(5) + ")";
   if (id === "start") return "the founding state";
   if (id.startsWith("fact:")) return "the shared economy (" + id.split(":")[1] + ")";
+  if (id.startsWith("v:")) return "an earlier village record (" + id + "), not in this export";
   return "History Engine event " + id;
 }
 
 function renderSide() {
   if (!D) return;
   $("legend").style.display = view === "rumour" ? "block" : "none";
+  const top = view === "house" ? "person" : view === "rumour" ? "social" : view;
+  document.querySelectorAll("nav.views [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === top));
   if (view === "house") return renderHouse();
   if (view === "rumour") return renderRumour();
+  if (view === "social") return renderSocial();
+  if (view === "case") return renderCase();
   renderPerson();
 }
 
@@ -531,6 +568,8 @@ function wire(root) {
   root.querySelectorAll("[data-house]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); openHouse(b.dataset.house); });
   root.querySelectorAll("[data-rumour]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); openRumour(b.dataset.rumour); });
   root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; renderPerson(); });
+  root.querySelectorAll("[data-about]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); about = b.dataset.about; view = "social"; renderSide(); });
+  root.querySelectorAll("[data-case]").forEach(b => b.onclick = () => { if ($("dlg").open) $("dlg").close(); caseId = b.dataset.case; view = "case"; renderSide(); });
 }
 
 function renderPerson() {
@@ -599,22 +638,44 @@ function sourceChain(b, m) {   // how the news reached them: teller, the teller'
   return out.length ? out.join(" ← ") + (first ? ` ← ${esc(first)}` : "") : esc(SRC[b.source] || b.source);
 }
 
+const KIND = {thief: "a thief", violent: "dangerous", cheat: "not to be trusted", generous: "generous"};
+const OWN = {thief: "their own suspicion", violent: "their own fear", cheat: "being cheated", generous: "their own gratitude"};
+const viewSrc = (mm) => mm.kind.startsWith("heard_") ? `heard it said (${esc(mm.text)})` : `own memory: ${esc(mm.text)}`;
+function truthNote(html) { return truth ? `<div class="truth"><b class="t">THE ENGINE'S TRUTH, WHICH THEY DO NOT KNOW</b>${html}</div>` : ""; }
+
 function paneMind(p, m) {
-  const happened = Object.values(D.news).filter(n => n.unit <= m.unit).sort((a, b) => b.unit - a.unit);
-  const wrong = happened.filter(n => rumourState(p, n.id) === "wrong").length;
-  const unheard = happened.filter(n => rumourState(p, n.id) === "none").length;
-  const rows = happened.map(n => {
-    const b = beliefOf(p, n.id), st = rumourState(p, n.id);
-    const right = st === "none" ? `<div class="none"><b>Has not heard</b>Nothing about this has reached ${esc(short(p.name))}.</div>`
-      : `<div class="${st === "wrong" ? "wrong" : st === "doubt" ? "none" : "ok"}"><b>${st === "wrong" ? "Believes a wrong version" : st === "doubt" ? "Heard it, did not believe it" : "Believes it, correctly"}</b>${esc(b.text)}
-        <div class="src">confidence ${b.confidence} · ${esc(b.when)} · via ${sourceChain(b, m)}</div></div>`;
-    return `<div class="vs"><div class="real"><b>What happened (${esc(n.status)}, ${esc(n.happened)})</b>${esc(n.text)}${n.rumour ? ` <button class="rec" data-rumour="${esc(n.id)}">follow this report through the village</button>` : ""}</div>${right}</div>`;
-  }).join("");
-  const falseMem = p.memories.map(([i]) => D.memories[i]).filter(mm => !mm.true);
-  return `<p>${esc(short(p.name))} knows only what has reached them. Of ${happened.length} events in the realm by ${esc(m.when)}, they believe a wrong version of <b>${wrong}</b> and have not heard of <b>${unheard}</b>.</p>
-  <div class="vs" style="border:0;padding-bottom:0"><b>Reality</b><b>${esc(short(p.name))}'s understanding</b></div>
-  ${rows || `<p class="empty">No news has happened yet.</p>`}
-  ${falseMem.length ? `<h3>Remembers as true, but it is not</h3>${falseMem.map(mm => `<div class="item">${esc(mm.text)} <span class="src">${esc(mm.when)}</span> ${rlink(mm.record, "what happened")}</div>`).join("")}` : ""}`;
+  // Only what this person holds: their views of others, the news that reached them and how sure they are.
+  // The engine's truth appears only when the reality layer is switched on, and is marked as such.
+  const views = (p.views || []).map(([ab, kind, st, mi]) => ({ab, kind, st, mm: D.memories[mi]})).sort((a, b) => b.st - a.st);
+  const heard = (p.beliefs || []).map(i => D.beliefs[i]).sort((a, b) => (D.news[b.news]?.unit || 0) - (D.news[a.news]?.unit || 0));
+  const secrets = (m.truth || {})[p.id] || {};
+  const happened = Object.values(D.news).filter(n => n.unit <= m.unit);
+  const unheard = happened.filter(n => !heard.some(b => b.news === n.id));
+  return `<p class="src">What ${esc(short(p.name))} holds at the end of ${esc(m.when)}: only what they saw, were told or worked out. Switch on “Show the engine's truth” to compare it with what happened.</p>
+  <h3>What ${esc(short(p.name))} thinks of others (${views.length})</h3>
+  ${views.map(v => `<div class="item">Thinks ${who(v.ab)} ${everyone[v.ab] || (D.names || {})[v.ab] ? "is" : "are"} <b>${esc(KIND[v.kind] || v.kind)}</b> <span class="src">strength ${v.st.toFixed(2)} · ${viewSrc(v.mm)}, ${esc(v.mm.when)}</span> ${rlink(v.mm.record, "where it came from")}
+    ${truth && v.kind === "thief" ? truthNote(viewTruth(v, m)) : ""}</div>`).join("") || `<p class="empty">No settled view of anyone (none stronger than 0.1).</p>`}
+  <h3>News ${esc(short(p.name))} has heard (${heard.length})</h3>
+  ${heard.map(b => `<div class="item"><span class="tag ${b.accepted ? "blue" : ""}">${b.accepted ? "believes" : "heard, doubts it"}</span>${esc(b.text)}
+    <div class="src">confidence ${b.confidence} · ${esc(b.when)} · via ${sourceChain(b, m)}</div>
+    ${truthNote(`${b.true ? "This version is right." : "This version is wrong."} What happened: ${esc(D.news[b.news]?.text || "")}${D.news[b.news]?.rumour ? ` <button class="rec" data-rumour="${esc(b.news)}">follow this report</button>` : ""}`)}</div>`).join("") || `<p class="empty">No news has reached them.</p>`}
+  ${truth ? truthNote(`${unheard.length} event${unheard.length === 1 ? "" : "s"} in the realm by ${esc(m.when)} ${unheard.length === 1 ? "has" : "have"} not reached ${esc(short(p.name))}.`
+    + (Object.keys(secrets).length ? `<br>Their own secrets: ${Object.entries(secrets).map(([k, x]) => `${esc(human(k))}${x.with ? " (" + who(x.with) + ")" : ""} since ${esc(x.since)} ${rlink(x.record, "record")}`).join("; ")}` : "")
+    + (p.memories.some(([i]) => !D.memories[i].true) ? `<br>Remembers as true, but it is not: ${p.memories.filter(([i]) => !D.memories[i].true).map(([i]) => esc(D.memories[i].text)).join("; ")}` : "")) : ""}`;
+}
+
+function viewTruth(v, m) {     // what the engine knows about a view: is the one they suspect really guilty of something?
+  const sec = (m.truth || {})[v.ab] || {};
+  const p = m.people[v.ab] || everyone[v.ab];
+  if (v.kind === "thief") {
+    const thefts = D.records.filter(r => r.action === "steal" && r.actor === v.ab && r.unit <= m.unit);
+    const conv = p && p.flags && p.flags.thief;
+    return thefts.length ? `${esc(short(nameOf(v.ab)))} did steal: ${thefts.map(r => rlink(r.id, r.when)).join(", ")}.`
+      : sec.theft ? `${esc(short(nameOf(v.ab)))} holds a hidden theft from before this window.`
+      : conv ? `${esc(short(nameOf(v.ab)))} was once found guilty by the court, but no theft by them is in this export.`
+      : `No theft by ${esc(short(nameOf(v.ab)))} is in this export, and they hold no hidden theft: as far as the engine knows, this view is wrong.`;
+  }
+  return `The engine has no truth value for “${esc(KIND[v.kind] || v.kind)}”; it rests on the memory shown.`;
 }
 
 function paneHist(p, m) {
@@ -673,6 +734,195 @@ function renderRumour() {
     <p>${rlink(n.record, "The record of the event")}</p>`;
   $("leave").onclick = () => { view = "person"; renderSide(); };
   wire($("pane"));
+}
+
+// ---------------------------------------------------------------- the social world: views of each other, word passed on, households
+
+function opinions(m, filt) {        // every living person's views this month, flattened
+  const out = [];
+  Object.values(m.people).forEach(p => { if (p.alive) (p.views || []).forEach(([ab, kind, st, mi]) => { if (!filt || filt(ab, kind)) out.push({by: p.id, ab, kind, st, mm: D.memories[mi]}); }); });
+  return out;
+}
+function prevMonth(m) { const i = D.months.indexOf(m); return i > 0 ? D.months[i - 1] : null; }
+
+function renderSocial() {
+  if (about) return renderAbout();
+  const m = snap(), ops = opinions(m), agg = {};
+  ops.forEach(o => { const k = o.ab + "|" + o.kind; (agg[k] = agg[k] || {ab: o.ab, kind: o.kind, n: 0, own: 0, sum: 0}); agg[k].n++; agg[k].sum += o.st; if (!o.mm.kind.startsWith("heard_")) agg[k].own++; });
+  const rows = Object.values(agg).sort((a, b) => b.n - a.n || b.sum - a.sum);
+  const tells = (D.tellings || []).filter(t => t.unit === m.unit);
+  const hh = {};                       // households: closeness and strain across the people in them
+  const home = id => (m.people[id] || {}).household;
+  m.rels.forEach(r => {
+    const a = home(r.a), b = home(r.b);
+    if (!a || !b || a === b) return;
+    const k = a < b ? a + "|" + b : b + "|" + a;
+    const x = hh[k] = hh[k] || {a: a < b ? a : b, b: a < b ? b : a, aff: 0, n: 0, riv: 0};
+    x.aff += r.affection; x.n++; x.riv = Math.max(x.riv, r.rivalry);
+  });
+  const pairs = Object.values(hh).map(x => ({...x, aff: x.aff / x.n}));
+  const strained = pairs.filter(x => x.riv >= 0.3 || x.aff < -0.1).sort((a, b) => (b.riv - b.aff) - (a.riv - a.aff)).slice(0, 6);
+  const close = pairs.filter(x => x.aff >= 0.3).sort((a, b) => b.aff - a.aff).slice(0, 6);
+  const accuse = D.records.filter(r => r.unit <= m.unit && r.unit >= D.months[1].unit && /robbed|suspicion|gossip|accuse/.test(r.situation || "")).reverse();
+  $("pcard").innerHTML = `<p class="pname">The social world</p><div class="psub">${esc(m.when)} · what people think of each other, what they pass on, and how households stand</div>
+    <div class="doing">Each view below belongs to one person and rests on their own memory or on something they were told. Two neighbours can think differently of the same man.</div>`;
+  $("pane").innerHTML = `<h3>Reputations: who is thought what of, and by how many</h3>
+    ${rows.slice(0, 14).map(r => `<div class="item"><button class="rec" data-about="${esc(r.ab)}">${esc(nameOf(r.ab))}</button> is thought <b>${esc(KIND[r.kind] || r.kind)}</b> by ${r.n} ${r.n === 1 ? "person" : "people"} <span class="src">(${r.own} from what they saw or suffered, ${r.n - r.own} from hearsay; mean strength ${(r.sum / r.n).toFixed(2)})</span></div>`).join("") || `<p class="empty">Nobody holds a view of anyone this month.</p>`}
+    <h3>Word passed on this month (${tells.length})</h3>
+    ${tells.slice(0, 20).map(t => `<div class="item">${who(t.teller)} → ${who(t.listener)}: ${who(t.about)} is ${esc(KIND[t.kind] || t.kind)} <span class="src">taken at ${t.weight}</span> ${rlink(t.record, "where the teller's view came from")}</div>`).join("") || `<p class="empty">Nobody passed on a view of anyone this month.</p>`}
+    <h3>Thefts, suspicion and the court (to ${esc(m.when)})</h3>
+    ${accuse.map(r => `<div class="item"><span class="src">${esc(r.when)}</span> ${esc(r.text)} ${rlink(r.id, "trace")}</div>`).join("") || `<p class="empty">None in this window yet.</p>`}
+    <h3>Most strained households</h3>${strained.map(x => `<div class="item">${hlink(x.a)} and ${hlink(x.b)} <span class="src">mean affection ${x.aff.toFixed(2)}, worst rivalry ${x.riv.toFixed(2)} across ${x.n} pairs</span></div>`).join("") || `<p class="empty">None.</p>`}
+    <h3>Closest households</h3>${close.map(x => `<div class="item">${hlink(x.a)} and ${hlink(x.b)} <span class="src">mean affection ${x.aff.toFixed(2)} across ${x.n} pairs</span></div>`).join("") || `<p class="empty">None.</p>`}
+    <p class="src">Household figures average the engine's relationship values between their members. The engine keeps one value per pair, so both sides feel the same.</p>
+    ${Object.values(D.news).some(n => n.rumour) ? `<h3>Reports from outside</h3>${Object.values(D.news).filter(n => n.rumour && n.unit <= m.unit).map(n => `<div class="item"><button class="rec" data-rumour="${esc(n.id)}">${esc(n.short || n.text)}</button></div>`).join("")}` : ""}`;
+  wire($("pane"));
+}
+
+function renderAbout() {             // what the village thinks of one person, and where each view came from
+  const m = snap(), pm = prevMonth(m), ops = opinions(m, ab => ab === about).sort((a, b) => b.st - a.st);
+  const before = pm ? new Set(opinions(pm, ab => ab === about).map(o => o.by + "|" + o.kind)) : new Set();
+  const tells = (D.tellings || []).filter(t => t.about === about && t.unit <= m.unit);
+  const p = m.people[about] || everyone[about];
+  $("pcard").innerHTML = `<p class="pname">What the village thinks of ${esc(nameOf(about))}</p>
+    <div class="psub">${esc(m.when)} · ${ops.length} ${ops.length === 1 ? "person holds" : "people hold"} a view · ${who(about)} (their own panel)</div>
+    <div class="tabs"><button id="leave">All of the social world</button></div>`;
+  const kinds = [...new Set(ops.map(o => o.kind))];
+  $("pane").innerHTML = kinds.map(k => `<h3>Think ${esc(nameOf(about))} is ${esc(KIND[k] || k)} (${ops.filter(o => o.kind === k).length})</h3>` +
+      ops.filter(o => o.kind === k).map(o => `<div class="item">${who(o.by)} <span class="src">strength ${o.st.toFixed(2)} · ${viewSrc(o.mm)}, ${esc(o.mm.when)}</span>${!before.has(o.by + "|" + o.kind) && pm ? ' <span class="tag good">new this month</span>' : ""} ${rlink(o.mm.record, "source")}</div>`).join("")).join("")
+    + (ops.length ? "" : `<p class="empty">Nobody holds a view of them this month.</p>`)
+    + `<h3>Said about them (${tells.length})</h3>${tells.slice(-20).reverse().map(t => `<div class="item"><span class="src">${esc(t.when)}</span> ${who(t.teller)} told ${who(t.listener)} they are ${esc(KIND[t.kind] || t.kind)} <span class="src">taken at ${t.weight}</span></div>`).join("") || `<p class="empty">Nothing said about them in this window.</p>`}`
+    + truthNote(kinds.includes("thief") || !kinds.length ? viewTruth({ab: about, kind: "thief"}, m) : viewTruth({ab: about, kind: kinds[0]}, m));
+  $("leave").onclick = () => { about = null; renderSide(); };
+  wire($("pane")); wire($("pcard"));
+}
+
+// ---------------------------------------------------------------- reality and belief: a disputed event from three sides
+
+let _cases = null;
+function cases() {               // every theft in the window, with everything that cites it
+  if (_cases) return _cases;
+  const start = D.months[1].unit, end = D.months[D.months.length - 1].unit;
+  _cases = D.records.filter(r => r.action === "steal" && r.unit >= start && r.unit <= end).map(r => {
+    const desc = [], seen = new Set([r.id]);
+    const walk = (x, d) => (kids[x] || []).forEach(c => { if (seen.has(c) || d > 5) return; seen.add(c); desc.push(c); walk(c, d + 1); });
+    walk(r.id, 0);
+    const acts = desc.map(id => rec[id]).filter(x => x.kind === "decision" && x.situation === "robbed");
+    const caught = /is caught/.test(r.text);
+    return {id: r.id, r, desc, acts, caught, title: r.text.split(". ").slice(1, 2).join("") + (caught ? " (caught)" : acts.length ? " (unseen; " + acts.map(a => human(a.action)).join(", ") + ")" : " (unseen)")};
+  }).sort((a, b) => (b.acts.length - a.acts.length) || (a.r.unit - b.r.unit));
+  return _cases;
+}
+
+function renderCase() {
+  const cs = cases();
+  if (!cs.length) {
+    $("pcard").innerHTML = `<p class="pname">Reality and belief</p><div class="doing">No theft happens in this window. Try the 1103 to 1104 window, or follow a report from outside in the social world.</div>`;
+    $("pane").innerHTML = ""; return;
+  }
+  const c = cs.find(x => x.id === caseId) || cs[0]; caseId = c.id;
+  const m = snap(), r = c.r, thief = r.actor;
+  const victimRec = c.acts[0];
+  const victim = victimRec ? victimRec.actor : r.target;
+  // knowledge: memories that rest on the theft record, in any month of the window
+  const know = new Map(), src = new Set([r.id, ...c.desc]);   // memories resting on the theft or on what followed it
+  D.months.filter(mm => mm.unit <= m.unit).forEach(mm => Object.values(mm.people).forEach(p => (p.memories || []).forEach(([i]) => {
+    const x = D.memories[i];
+    if (x.record === r.id || (src.has(x.record) && /saw_near_store|suspects|^thief$/.test(x.kind))) know.set(p.id + "|" + i, {who: p.id, mm: x});
+  })));
+  const suspects = new Set([thief, ...[...know.values()].map(k => k.mm.about).filter(Boolean), ...c.acts.map(a => a.target).filter(Boolean)]);
+  const ops = opinions(m, (ab, k) => k === "thief" && suspects.has(ab));
+  const pm = D.months.find(mm => mm.unit === r.unit - 1) || D.months[0];
+  const was = new Set(opinions(pm, (ab, k) => k === "thief" && suspects.has(ab)).map(o => o.by + "|" + o.ab));
+  const changed = ops.filter(o => !was.has(o.by + "|" + o.ab));
+  const repeat = (D.tellings || []).filter(t => t.kind === "thief" && suspects.has(t.about) && t.unit >= r.unit && t.unit <= m.unit);
+  const shown = c.desc.filter(id => rec[id].unit <= m.unit || rec[id].later);
+  const gains = [], losses = [];
+  [r.id, ...c.desc].forEach(id => (D.ledger[id] || []).forEach(e => {
+    if (e.kind === "transfer" || (e.from && e.to)) { if (e.to) gains.push([id, e]); if (e.from) losses.push([id, e]); }
+    else if (e.kind === "person" && e.what === "standing" && e.new !== undefined) (e.new >= e.old ? gains : losses).push([id, e]);
+    else if (e.kind === "memory" && /grievance|shame|cheated/.test(e.what || "")) losses.push([id, e]);
+    else if (e.kind === "relationship" && e.new < e.old) losses.push([id, e]);
+  }));
+  const tested = [r.id, ...c.desc].filter(id => D.tested && D.tested[id]);
+  const st = id => cfOf(id);
+  $("pcard").innerHTML = `<p class="pname">Reality and belief</p>
+    <div class="psub">A theft, seen from three sides, then what came of it · ${esc(m.when)}</div>
+    <label class="winpick" style="margin-top:8px"><span>Case</span><select id="casepick">${cs.map(x => `<option value="${esc(x.id)}" ${x.id === c.id ? "selected" : ""}>${esc(x.r.when)}: ${esc(x.title)}</option>`).join("")}</select></label>
+    ${m.unit < r.unit ? `<div class="doing"><span class="tag">not yet</span> This happens in ${esc(r.when)}. <button id="jump">Go to ${esc(r.when)}</button></div>` : ""}`;
+  $("casepick").onchange = e => { caseId = e.target.value; renderCase(); };
+  if ($("jump")) $("jump").onclick = () => { stop(); setT(D.weeks.findIndex(w => w.unit === r.unit) + 3.3); weekChanged(); };
+  const kn = [...know.values()];
+  const SUSP = /saw_near_store|suspects|^thief$|heard_thief/;
+  $("pane").innerHTML = `<div class="grid3">
+      <div><b>REALITY (the engine's record)</b>${who(thief)} took from ${victim ? who(victim) + "'s" : "a neighbour's"} store by night, ${esc(r.when)}. ${c.caught ? "They were caught." : "Nobody saw it happen."} ${rlink(r.id, "record")}</div>
+      <div><b>KNOWLEDGE (what people saw, suffered or concluded, to ${esc(m.when)})</b>${kn.length ? kn.map(k => `<div class="item">${who(k.who)} <span class="tag">${esc(human(k.mm.kind))}</span>“${esc(k.mm.text)}”${k.who === thief ? ' <span class="tag">the thief\'s own memory</span>' : SUSP.test(k.mm.kind) && k.mm.about ? (k.mm.about === thief ? ' <span class="tag good">points at the thief</span>' : ` <span class="tag bad">points at ${esc(short(nameOf(k.mm.about)))}, who is innocent of this</span>`) : ""}</div>`).join("") : "Nobody kept a memory of it."}</div>
+      <div><b>BELIEF (who each person thinks did it, ${esc(m.when)})</b>${[...suspects].filter(x => x !== victim || x === thief).map(sid => { const n = ops.filter(o => o.ab === sid); return `<div class="item">${who(sid)} ${sid === thief ? '<span class="tag good">the thief</span>' : '<span class="tag bad">innocent of this</span>'} ${n.length} ${n.length === 1 ? "person thinks" : "people think"} them a thief${n.length ? ": " + n.slice(0, 8).map(o => esc(short(nameOf(o.by)))).join(", ") + (n.length > 8 ? "…" : "") : ""}</div>`; }).join("")}</div>
+    </div>
+    <p class="src">Knowledge lists every memory whose source is this theft. Belief counts each living person's own view (mind.reputation, the same reading their choices use), which can also rest on older memories or hearsay.</p>
+    <h3>Who changed their view since the theft (${changed.length})</h3>
+    ${changed.map(o => `<div class="item">${who(o.by)} now thinks ${who(o.ab)} a thief <span class="src">strength ${o.st.toFixed(2)} · ${viewSrc(o.mm)}</span> ${rlink(o.mm.record, "source")}</div>`).join("") || `<p class="empty">Nobody, by ${esc(m.when)}.</p>`}
+    <h3>Who repeated it (${repeat.length})</h3>
+    ${repeat.map(t => `<div class="item"><span class="src">${esc(t.when)}</span> ${who(t.teller)} told ${who(t.listener)} that ${who(t.about)} is a thief${t.about === thief ? "" : ' <span class="tag bad">wrong</span>'}</div>`).join("") || `<p class="empty">Nobody passed it on, by ${esc(m.when)}.</p>`}
+    <h3>Who acted on it (${c.acts.length})</h3>
+    ${c.acts.map(a => `<div class="item"><span class="src">${esc(a.when)}</span> ${esc(a.text)} ${chips(a.id)} ${rlink(a.id, "trace")}${a.why ? `<div class="src">Why: ${esc(a.why)}</div>` : ""}</div>`).join("") || `<p class="empty">No decision cites it.</p>`}
+    <h3>Who suffered and who gained</h3>
+    ${losses.map(([id, e]) => `<div class="item"><span class="tag bad">lost</span>${LEDGER_TEXT(e)} ${rlink(id, rec[id].when)}</div>`).join("")}
+    ${gains.map(([id, e]) => `<div class="item"><span class="tag good">gained</span>${LEDGER_TEXT(e)} ${rlink(id, rec[id].when)}</div>`).join("")}
+    ${losses.length + gains.length ? "" : `<p class="empty">The ledger records no gain or loss from it.</p>`}
+    <h3>What followed, and whether it depended on this (${c.desc.length} records cite it)</h3>
+    ${shown.slice(0, 30).map(id => `<div class="item"><span class="src">${esc(rec[id].when)}${rec[id].later ? " · after the window" : ""}</span> ${esc(rec[id].text)} ${chips(id)} ${rlink(id, "trace")}</div>`).join("") || `<p class="empty">Nothing cites it.</p>`}
+    <p class="src">${tested.length ? "" : "No counterfactual run tested this theft or its consequences, so whether they depend on it is not known; the links above are recorded causes only."}</p>`;
+  wire($("pane")); wire($("pcard"));
+}
+
+const LEDGER_TEXT = e => {
+  if (e.from || e.to) return `${e.from ? hlink(e.from) : ""} → ${e.to ? hlink(e.to) : ""} ${esc(e.amount ?? "")} ${esc(human(e.note || e.what || "transfer"))}`;
+  const w = e.person ? who(e.person) : e.a ? `${who(e.a)} and ${who(e.b)}` : e.household ? hlink(e.household) : esc(e.subject || "");
+  return `${w}: ${esc(human(e.what || e.kind))}${e.about ? " about " + who(e.about) : ""}${e.old !== undefined && e.new !== undefined ? ` ${esc(e.old)} → ${esc(e.new)}` : e.weight !== undefined ? ` (weight ${e.weight})` : ""}`;
+};
+
+// ---------------------------------------------------------------- evidence: kept as separate markers, never one score
+
+function cfOf(id) {             // the counterfactual runs that bear on this record
+  const T_ = D.tested || {};
+  if (T_[id]) return {self: T_[id]};
+  for (const k in T_) {
+    if (T_[k].vanished_ids.includes(id)) return {gone: T_[k], by: k};
+    if (T_[k].kept_ids.includes(id)) return {kept: T_[k], by: k};
+  }
+  return null;
+}
+function holders(id) {          // living people this month who hold a memory resting on this record
+  const m = snap(); let n = 0;
+  Object.values(m.people).forEach(p => { if (p.alive && (p.memories || []).some(([i]) => D.memories[i].record === id)) n++; });
+  return n;
+}
+function chips(id) {
+  const r = rec[id]; if (!r) return "";
+  const out = [];
+  out.push(`<span class="chip on" title="The engine produced this record">${r.kind === "world" ? "observed: " + esc(r.status) + " history" : "observed in the run"}</span>`);
+  if (/ tells .* that /.test(r.text) || r.kind === "world" && Object.values(D.news).some(n => n.record === id)) out.push(`<span class="chip on" title="A claim passed between people">reported</span>`);
+  const h = holders(id);
+  if (h) out.push(`<span class="chip on" title="Living residents holding a memory that rests on this record, this month">held by ${h}</span>`);
+  const real = r.cause.filter(c => rec[c] || !/^roll:|^start$/.test(c)).length;
+  if (real || (kids[id] || []).length) out.push(`<span class="chip on" title="Explicit cause links in the records">causes ${real} · cited by ${(kids[id] || []).length}</span>`);
+  const cf = cfOf(id);
+  if (!cf) out.push(`<span class="chip" title="No counterfactual run tested this">counterfactual: untested</span>`);
+  else if (cf.self) out.push(`<span class="chip ${cf.self.verdict === "supported" ? "cf" : "cfno"}" title="This choice was taken away in a second run">counterfactual: ${cf.self.vanished} of ${cf.self.linked} linked records vanish (${esc(cf.self.verdict)})</span>`);
+  else if (cf.gone) out.push(`<span class="chip cf" title="Did not happen when ${esc(rec[cf.by]?.text || cf.by)} was taken away">counterfactual: did not happen without ${esc(human(cf.gone.action))} (${esc(rec[cf.by]?.when || "")}; background change ${(cf.gone.background * 100).toFixed(0)}%)</span>`);
+  else out.push(`<span class="chip cfno" title="Still happened when ${esc(rec[cf.by]?.text || cf.by)} was taken away">counterfactual: happened anyway without ${esc(human(cf.kept.action))}</span>`);
+  return `<span class="chips">${out.join("")}</span>`;
+}
+
+function cfBlock(id) {
+  const cf = cfOf(id);
+  if (!cf) return `<p class="src">No counterfactual run tested this record. The links above are recorded causes: the engine wrote them when it made the decision, but whether the later records depend on it has not been checked.</p>`;
+  const t = cf.self || cf.gone || cf.kept, by = cf.by || id;
+  return `<p>A second run of the engine took one choice away (${esc(human(t.action))} by ${who(rec[by]?.actor)} in ${esc(rec[by]?.when || "")}) and kept everything else the same, to ${esc(t.horizon)}.
+    Of the ${t.linked} records that cite it (directly or through others), <b>${t.vanished}</b> did not happen. Records about people with no link to it changed at a background rate of ${(t.background * 100).toFixed(0)}% (${t.controls} records), so a single missing record can also be drift.
+    Verdict for the linked records as a group: <b>${esc(t.verdict)}</b> <span class="src">(supported: at least half vanish and at least 30 points above background; weak: above background; not supported: no more than background)</span>.</p>
+    ${cf.gone ? `<p>This record is one of those that did not happen.</p>` : cf.kept ? `<p>This record still happened: it does not depend on that choice, whatever its cause link says.</p>` : ""}`;
 }
 
 // ---------------------------------------------------------------- the chronicle: records, and summaries that only group and count them
@@ -744,7 +994,7 @@ function renderChron() {
   $("chron").innerHTML = `<p class="src">Entries with a heading group and count engine records; open one to see the records it rests on.</p>` + (units.length ? units.map(un => `<div class="mon">${esc(monthOf[un]?.when || "")}${un === u ? " · this month" : ""}</div>` +
     by[un].map(s => {
       const hit = sel && s.people.includes(sel) ? "sel" : "";
-      if (s.kind === "record") return `<button class="ev ${hit}" data-rec="${esc(s.rec.id)}">${kindTag(s.rec)}${esc(s.rec.text)}</button>`;
+      if (s.kind === "record") return `<button class="ev ${hit}" data-rec="${esc(s.rec.id)}">${kindTag(s.rec)}${esc(s.rec.text)}${chips(s.rec.id)}</button>`;
       return `<button class="ev ${hit}" data-story="${stories.indexOf(s)}"><span class="hl"><span class="k ${s.kind === "loss" ? "death" : "story"}">${s.kind === "rumour" ? "rumour" : s.kind === "loss" ? "household" : "village"}</span>${esc(s.title)}</span>${esc(s.body)}</button>`;
     }).join("")).join("") : `<p class="empty">Nothing recorded yet${onlySel ? " for this person" : ""}.</p>`);
   wire($("chron"));
@@ -785,9 +1035,11 @@ function openRec(id) {
   ${r.response ? `<p><b>The other's response:</b> ${esc(r.response)}${r.response_why ? ` <span class="src">${esc(r.response_why)}</span>` : ""}</p>` : ""}
   ${r.outcome ? `<p><b>Outcome:</b> ${esc(r.outcome)}</p>` : ""}
   ${(r.involved || []).length ? `<p class="src">People involved: ${r.involved.map(who).join(", ")}</p>` : ""}
+  <h3>Evidence</h3>${chips(id)}
   <h3>Because (the records this one cites, followed back)</h3>${back.length ? back.map(line).join("") : `<p class="empty">No causes recorded.</p>`}
   <h3>What it changed (consequence ledger)</h3>${(D.ledger[id] || []).map(LEDGER).join("") || `<p class="empty">No ledger entries for this record.</p>`}
-  <h3>What followed (records that cite this one, to ${esc(D.meta.end)})</h3>${fwd.length ? fwd.slice(0, 60).map(line).join("") + (fwd.length > 60 ? `<p class="src">…and ${fwd.length - 60} more.</p>` : "") : `<p class="empty">Nothing in this window cites it.</p>`}`;
+  <h3>What followed (records that cite this one, followed to ${esc(D.meta.horizon || D.meta.end)})</h3>${fwd.length ? fwd.slice(0, 60).map(line).join("") + (fwd.length > 60 ? `<p class="src">…and ${fwd.length - 60} more.</p>` : "") : `<p class="empty">Nothing in this export cites it.</p>`}
+  <h3>Would it have happened anyway?</h3>${cfBlock(id)}`;
   wire($("dlgin"));
   if (!$("dlg").open) $("dlg").showModal();
 }

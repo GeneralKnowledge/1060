@@ -188,10 +188,11 @@ def main():
     ap.add_argument("--pieces-min", type=int, default=0, help="train only on positions with at least this many pieces")
     ap.add_argument("--init", help="student.pt to start from (staged training)")
     ap.add_argument("--split", type=int, default=12, help="report validation MAE for <= and > this many pieces")
+    ap.add_argument("--order-seed", type=int, default=0, help="batch sampling seed (validation split stays fixed)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
-    torch.manual_seed(0)
+    torch.manual_seed(a.order_seed)
     os.makedirs(a.out, exist_ok=True)
     d = np.load(a.data)
     W = torch.from_numpy(d["W"].astype(np.int64)); W[W < 0] = PAD

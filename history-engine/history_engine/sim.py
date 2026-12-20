@@ -444,6 +444,18 @@ class Succession:
                     if side in groups:
                         raised[side]["outcomes"] = recruitment.outcomes(self.pack, groups[side], before[side], army.units,
                                                                         result, side, battle, ground)
+                        # the dead do not come home: tell the settlement layer, if it keeps people
+                        if hasattr(self.settlements, "apply"):
+                            dead: dict[str, float] = {}
+                            by_id = {g["id"]: g for g in groups[side]}
+                            for o in raised[side]["outcomes"]:
+                                g = by_id[o["cohort"]]
+                                if not g["stand_in"]:
+                                    dead[g["settlement"]] = dead.get(g["settlement"], 0.0) + o["killed"]
+                            raised[side]["written_back"] = [
+                                {"settlement": sid, "men": round(n), "cause": battle,
+                                 "result": self.settlements.apply({"kind": "levy_losses", "settlement": sid, "men": round(n), "cause": battle})}
+                                for sid, n in sorted(dead.items()) if round(n) >= 1]
                 fought, last_war = fought + 1, war
                 if wins is None:
                     self._emit(year, "peace", f"war:{base}:{pid}:{year}",
@@ -537,6 +549,13 @@ class Succession:
                         pt = self.travel.point(r["node"])
                         r = {**r, "lon": pt[0], "lat": pt[1]} if pt else r
                     out.append(r)
+                # records that cover less than half the realm's estimated people are topped up, and the top-up is labelled
+                people, _ = self.population(pid, year)
+                size = self.pack["rules"]["recruitment"]["household_size"]
+                known = sum(r.get("people") or (r.get("households") or 0) * size for r in out)
+                if known < 0.5 * people:
+                    out += [{**r, "id": f"standin:{pid}:remainder", "name": f"the rest of {pid} (no settlement records)"}
+                            for r in recruitment.stand_in(self.pack, pid, people - known)]
                 return out
         people, status = self.population(pid, year)
         return recruitment.stand_in(self.pack, pid, people)

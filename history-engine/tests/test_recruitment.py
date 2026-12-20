@@ -77,6 +77,55 @@ class Villages:
                 village("far", households=4000, value=240000, lon=6.0, lat=56.0)]
 
 
+class Keeping(Villages):
+    """A settlement layer that keeps its people: men killed do not come back."""
+    def __init__(self):
+        super().__init__()
+        self.households = {"near": 4000, "far": 4000}
+        self.calls = []
+
+    def settlements_in(self, polity, year):
+        return [{**r, "households": self.households[r["id"]],
+                 "by_class": {k: v * self.households[r["id"]] / 4000 for k, v in r["by_class"].items()}}
+                for r in super().settlements_in(polity, year)]
+
+    def apply(self, action):
+        self.calls.append(action)
+        self.households[action["settlement"]] -= action["men"]
+        return {"men_removed": action["men"], "not_removed": 0}
+
+
+def test_the_dead_are_written_back_and_the_next_levy_is_smaller():
+    from history_engine.travel import Travel
+    w = world()
+    anchors, _ = build_anchors(w)
+    layer = Keeping()
+    s = Succession(people(), PRESS, ["alba"], 0, {"strength": "units"}, travel=Travel(Shore(), w), settlements=layer)
+    s.population = lambda pid, year: (70000, "generated")
+    before = R.muster(PACK, "default", layer.settlements_in("alba", 1030), "defence")["men"]
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    b = next(e for e in res.chronicle if e["status"] == "generated" and e["kind"] == "battle")
+    back = b["changes"][0]["raised"]["defender"]["written_back"]
+    assert back and all(x["cause"] == b["id"] and x["result"]["men_removed"] == x["men"] for x in back)
+    assert all(c["kind"] == "levy_losses" and c["cause"] == b["id"] for c in layer.calls)
+    assert layer.households["near"] < 4000
+    assert R.muster(PACK, "default", layer.settlements_in("alba", 1031), "defence")["men"] < before    # downstream: fewer to call on next time
+
+
+def test_thin_records_are_topped_up_and_labelled():
+    class Thin:
+        def settlements_in(self, polity, year):
+            return [village("only", households=10, value=600)] if polity == "alba" else []
+    w = world()
+    anchors, _ = build_anchors(w)
+    s = Succession(people(), PRESS, ["alba"], 0, {"strength": "units"}, settlements=Thin())
+    s.population = lambda pid, year: (70000, "generated")
+    run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    rows = s.rows("alba", 1030)
+    assert [r["id"] for r in rows] == ["only", "standin:alba:remainder"] and rows[1]["stand_in"]
+    assert abs(rows[1]["people"] - (70000 - 45)) < 1
+
+
 class Shore:
     nodes = {"beach": {"lon": 0.0, "lat": 50.0}, "seat": {"lon": 5.0, "lat": 55.0}}
 
@@ -95,7 +144,7 @@ def campaign(seed, **near):
     w = world()
     anchors, _ = build_anchors(w)
     s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units"}, travel=Travel(Shore(), w), settlements=Villages(**near))
-    s.population = lambda pid, year: (70000, "generated")        # the attacker's realm, raised from a stand-in row
+    s.population = lambda pid, year: (70000 if pid == "cora" else 20000, "generated")   # the attacker is raised from a stand-in row
     res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
     assert s.problems == [] and all(res.trace(e["id"]) for e in res.chronicle if e["status"] == "generated")
     return s, res

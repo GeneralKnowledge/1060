@@ -131,3 +131,15 @@ def test_build_settlement_ids_stable():
     a = build_settlement("x", "X", {"villein": 3, "bordar": 2}, seed=3)
     b = build_settlement("x", "X", {"villein": 3, "bordar": 2}, seed=3)
     assert [h.id for h in a.households] == [h.id for h in b.households] == [f"x:h00{i}" for i in range(1, 6)]
+
+
+def test_settlements_in_realm():
+    from history_engine.routes import Graph
+    g = Graph.load()
+    e = Economy(seed=1, graph=g)
+    s = typical_village("v1", "Testham", 10, node="london")
+    e.add(s)
+    e.add(typical_village("v2", "Rouenville", 10, node="rouen"))
+    eng = [r for r in g.realm("london", 1066)]
+    rows = e.settlements_in(eng[0], 1066)
+    assert [r["id"] for r in rows] == ["v1"] and rows[0]["households"] == 10 and rows[0]["holder"] == "lord"

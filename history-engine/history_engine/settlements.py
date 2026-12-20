@@ -575,5 +575,22 @@ class Economy:
                     "modes": [], "causes": ["same transport node"], "status": "inferred"}
         return self.graph.travel(na, nb, traveller, year, month, **kw)
 
+    def settlements_in(self, polity: str, year: int) -> list[dict]:
+        """Settlements whose transport node lies in `polity` in `year` (via
+        Graph.realm), with holder and household summary, for recruitment."""
+        out = []
+        for s in self.settlements.values():
+            if self.graph is None or s.node is None or polity not in self.graph.realm(s.node, year):
+                continue
+            out.append({"id": s.id, "name": s.name, "node": s.node, "holder": s.holder, "status": s.status,
+                        "households": len(s.households), "people": round(sum(h.mouths() for h in s.households), 1),
+                        "by_class": dict(__import__("collections").Counter(h.cls for h in s.households)),
+                        "store_kg": round(sum(h.store_kg for h in s.households), 1),
+                        "goods_kg": round(sum(h.goods_kg for h in s.households), 1),
+                        "oxen": round(sum(h.livestock for h in s.households), 1),
+                        "lord_store_kg": round(s.lord_store_kg, 1),
+                        "annual_value_pence": (s.recorded or {}).get("annual_value_pence")})
+        return out
+
     def state(self) -> dict:
         return {sid: asdict(s) for sid, s in self.settlements.items()}

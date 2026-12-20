@@ -242,6 +242,8 @@ class Graph:
                 "days_low": round(best[b][0], 2), "days_high": round(best[b][2], 2),
                 "km": round(sum(e.km for e in es), 1), "path": path,
                 "modes": sorted({e.mode for e in es}),
+                "evidence_year": max([y for y in ((e.data or {}).get("source_year") or e.data.get("evidence_year")
+                                                  for e in es) if y] or [None]) if es else None,
                 "causes": [f"{e.id}: {e.basis or 'no basis recorded'} ({e.status})" for e in es]
                 + [f"speed: {SPEED_BASIS[traveller]} (inferred)"],
                 "status": "inferred"}

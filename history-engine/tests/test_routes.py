@@ -81,3 +81,28 @@ def test_add_gough_snaps_and_adds(tmp_path):
     late = g.edges["road:gough:station:2:london:2"]
     assert late.valid_from == 1360 and late.confidence == "low"
     assert g.travel("london", "gough:station:2", "messenger", 1400, 6)["path"] == [late.id]
+
+
+def test_engine_travel_pairs_with_graph():
+    """The engine's Travel adapter over this graph: Normandy lands in England by
+    sea, and a 1360 Gough road is reported as later evidence."""
+    from history_engine.travel import Travel
+    g = Graph.load()
+    world = {"polities": {}}
+    inv = Travel(g, world).invasion("duchy_of_normandy", "kingdom_of_england", year=1066, month=9)
+    assert inv and inv["landing"] in g.landings("kingdom_of_england", 1066)
+    assert inv["days"] > 0
+    j = g.travel("london", "york", "messenger", 1066, 9)
+    assert "evidence_year" in j
+
+
+def test_geography_covers_seed_nodes():
+    import os
+    from history_engine import geography
+    if not os.path.exists(geography.DATA):
+        return
+    geo = geography.Geography.load()
+    g = Graph.load()
+    places = getattr(geo, "places", None) or getattr(geo, "data", {})
+    missing = [n for n in g.nodes if n not in places]
+    assert len(missing) <= len(g.nodes) // 4, missing

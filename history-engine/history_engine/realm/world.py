@@ -48,6 +48,7 @@ SYL = ["al", "be", "cyn", "dun", "ed", "frith", "god", "hild", "leof", "os", "si
 REGION = "realm"                     # the Economy's weather region for the generated hundred
 SECURITY_ACTIONS = {"call_meeting", "join_league", "bear_it", "waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
                     "keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"}
+HOUSEHOLD_REQUESTS = ("ask_kin", "borrow", "petition_lord", "petition_community")   # answered per household
 HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein", "cottage": "cottar",
             "freehold": "free", "trade": "free", "landless": "vagrant", "store": "lord"}
 
@@ -255,6 +256,10 @@ class Realm:
             self.security = Security(self)
             self.security.start_rank = {hid: self.rank(self.persons[pid]) for hid, pid in sorted(self.heads.items())
                                         if self.kinds.get(hid) != "store"}
+        self.liv = None
+        if "living" in self.pack:
+            from .living import Living
+            self.liv = Living(self)
 
     # ------------------------------------------------------------ ledger and basics
 
@@ -311,6 +316,12 @@ class Realm:
 
     def eaten(self, h: S.Household) -> float:
         return h.mouths() * self.need_year() / 12 * self.months_since_harvest()
+
+    def inventory_exists(self, inv: str) -> bool:
+        if ":h" not in inv:
+            return inv in self.eco.settlements
+        sid = inv.split(":h")[0]
+        return sid in self.eco.settlements and any(h.id == inv for h in self.eco.settlements[sid].households)
 
     def available(self, inv: str) -> float:
         """Grain that can still be eaten or given from an inventory now. A household's store at harvest is the
@@ -493,6 +504,10 @@ class Realm:
             return p.age(u)
         if self.security is not None:
             v = self.security.attr(p, name)
+            if v is not None:
+                return v
+        if self.liv is not None:
+            v = self.liv.attr(p, name)
             if v is not None:
                 return v
         return getattr(p, name, 0)
@@ -897,6 +912,10 @@ class Realm:
             res = self.security.requirement(req, a, t, ctx)
             if res is not NotImplemented:
                 return res
+        if self.liv is not None:
+            res = self.liv.requirement(req, a, t, ctx)
+            if res is not NotImplemented:
+                return res
         raise ValueError(f"unknown requirement {req}")
 
     def options(self, a: Person, sit: dict, t: Person | None = None, ctx: dict | None = None,
@@ -1138,7 +1157,10 @@ class Realm:
         act = best["id"]
         if act == "enforce":
             o.status = "enforced"
-            got = self.pay(o, o.qty - o.paid, dd, f"seized for the {o.right.kind}") if o.what == "grain" else 0.0
+            f = 1.0
+            if self.security is not None and self.security.res is not None and (o.right.entity or "").startswith("fellowship:"):
+                f = self.security.res.enforce_factor()
+            got = self.pay(o, o.qty - o.paid if f == 1.0 else round(f * (o.qty - o.paid), 1), dd, f"seized for the {o.right.kind}") if o.what == "grain" else 0.0
             for p in self.members(rcv.household):
                 mind.remember(p, "fear", iss.id, dd, self.u, 0.5, f"{iss.name}'s men took our grain")
                 mind.remember(p, "grievance", iss.id, dd, self.u, 0.5, f"{iss.name} seized from us")
@@ -1390,7 +1412,7 @@ class Realm:
                     continue
                 if s["id"] == "oppressed" and self.u % 3 != 2:
                     continue
-                if s["id"] == "hunger" and not self.is_head(a):
+                if s["id"] == "hunger" and not self.is_head(a) and not (self.liv is not None and self.liv.cfg.get("all_adults")):
                     continue
                 if not c.all(s.get("when")):
                     continue
@@ -1419,6 +1441,8 @@ class Realm:
             return self.security.act(a, best, d)
         hd = self.head(a)
         need = self.need_month(a)
+        if self.liv is not None and x in HOUSEHOLD_REQUESTS:
+            self.liv.asked[a.household] = self.u
         if x in ("beg", "ask_kin", "petition_lord", "petition_community"):
             self.known_hungry[a.household] = self.u
             giver, store = t, None
@@ -1472,7 +1496,10 @@ class Realm:
         elif x == "steal" and t is not None:
             self.steal(a, t, d)
         elif x == "move_away":
-            self.leave(a, d, "went away to look for food")
+            if self.liv is not None and not self.is_head(a):
+                self.liv.depart(a, d, "went away alone to look for food")
+            else:
+                self.leave(a, d, "went away to look for food")
         elif x == "sell_grain":
             ent = [c for c in self.controls(a) if c != hd.household]
             src = hd.household if self.grain(hd.id) >= 200 or not ent else ent[0]
@@ -1625,10 +1652,11 @@ class Realm:
             if best["id"] == "convict":
                 self.stats["convictions_true" if c["true"] else "convictions_false"] += 1
                 fine = next((r for r in ent.rights if r.kind in ("fine", "justice")), None)
+                where = self.place(acc)                  # he may flee the fine before the news spreads
                 if fine is not None:
                     self.issue(fine, judge, acc, "grain", 40.0, d)
                 for p in self.living():
-                    if self.place(p) == self.place(acc):
+                    if self.place(p) == where:
                         mind.remember(p, "heard_thief", acc.id, d, self.u, 0.6, f"{acc.name} was found a thief", c["true"])
                 if not c["true"]:
                     mind.remember(acc, "grievance", judge.id, d, self.u, 0.8, "convicted for what I did not do")
@@ -1655,6 +1683,8 @@ class Realm:
             r = self.record("ruling", f"the hundred court {'upholds' if upheld else 'strikes down'} the {o.right.kind} demanded of {rcv.name}",
                             [d], actor=judge.id, target=rcv.id, right=o.right.id, upheld=upheld, order=o.id)
             o.status = "upheld" if upheld else "struck"
+            if c.get("league") and self.security is not None and self.security.res is not None:
+                self.security.res.ruled(c, upheld, r)
             for p in self.living():
                 if self.is_member(p, ent):
                     self.shift_recog(p, o.right, 0.08 if upheld else -0.12, "court ruling", r)
@@ -1684,6 +1714,8 @@ class Realm:
             src, kg, mult, rec, purse = off
             if kg <= 0 or want <= 0 or src == hd.household or purse == hd.household:
                 continue
+            if not self.inventory_exists(src) or not self.inventory_exists(purse):
+                continue                             # the seller's household has gone since it offered
             pr = self.price * mult
             q = min(kg, want, self.goods(hd) / pr)
             if q < 5:
@@ -1881,6 +1913,8 @@ class Realm:
         self.troubles()
         if self.security is not None:
             self.security.month()
+        if self.liv is not None:
+            self.liv.month()
         if m % self.p["court_every"] == 1:
             self.court()
         self.doubts()
@@ -1917,7 +1951,10 @@ class Realm:
             if ctx["month_ends"]:
                 run.violations += [dict(v, year=ctx["year"], month=ctx["month"]) for v in self.reconcile()]
 
-        self.run_ = Run(self.region, hooks={"decisions": [step], "records": [audit]}).run(*self.years)
+        hk = {"decisions": [step], "records": [audit]}
+        if self.liv is not None:
+            hk["world"] = [lambda run, ctx: self.liv.week(ctx)]
+        self.run_ = Run(self.region, hooks=hk).run(*self.years)
         return self
 
     # ------------------------------------------------------------ checks and summaries

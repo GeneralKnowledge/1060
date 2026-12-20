@@ -16,6 +16,8 @@ wealth_draw = 0.0          # >0: a village that has grown richer than at the sta
 ox_price_goods = 250       # what an ox costs at market, in goods, when ox replacement is on (variant ox_market)
 informer_chance = 0.25     # chance per member per month that the captain hears of a league from someone who trusts him
 break_take = 0.5           # share of the organiser's grain a captain takes when he breaks a league (model assumption)
+inform_delay = 6           # variant delayed: months before a member can let a league slip
+weak_enforcement_factor = 0.5  # variant weak_enforcement: share of a seizure that succeeds
 league_hurt = 0.3          # health lost by members hurt when an armed rising fails
 
 # ------------------------------------------------------------------ situations
@@ -77,7 +79,7 @@ base = 0.0
 effects = []
 
 [action.league_to_court]
-requires = ["cond:a.league_size >= 2", "member:court", "access:court"]
+requires = ["cond:a.league_size >= 2", "court_reachable", "access:court"]
 appeal = { diplomacy = 0.6, morality = 0.4, "recog_court" = 0.9, "a.league_strength" = 0.6 }
 base = -0.2
 effects = []

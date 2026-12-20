@@ -12,6 +12,19 @@ Collective action is made hard on purpose. A household must
 4. and then agree, through the organiser's decision, on what to do together: conceal grain together,
    petition the court, petition the lord, back a rival protector, take up arms, leave together, wait or
    disband.
+Arms of the "Collective action: information, coordination and retaliation" experiment (variants, each changes one
+identifiable circumstance and gives leagues no strength bonus):
+  private          captains cannot learn of a league through its members (no informers)
+  delayed          members cannot let it slip in a league's first `inform_delay` months
+  weak_enforcement the captain's seizures and the grain taken to break a league succeed only in part
+  outside_support  any league may take its case to the hundred court, and a ruling against the due shields
+                   every member of that league for a year
+  vetting          an organiser takes in only people who trust them more than they trust the captain
+  honest_leaks     the corrected information model: the organiser never betrays their own league; the captain
+                   hears only from a member other than the organiser, or from someone who was asked and declined.
+                   Without it (the frozen behaviour of commit 0a08e38) any member, the organiser included, may let
+                   it slip, so a league nobody joined could only be betrayed by the one person who called it.
+
 Every member who still trusts the captain may let it slip; a captain who hears of a league decides whether
 to break it, concede, or ignore it. An armed rising is a contest of strength with real losses on both sides.
 """
@@ -40,6 +53,13 @@ class League:
     ended: int | None = None
     outcome: str = ""
     acts: list = field(default_factory=list)
+    joined: dict = field(default_factory=dict)    # person -> (month, record) they joined
+    quit: dict = field(default_factory=dict)      # person -> (month, why)
+    informer: str | None = None
+    informer_trust: float | None = None           # the informer's trust in the captain when they told
+    heard_after: int | None = None                # months from founding until the captain heard
+    informer_was: str | None = None               # organiser / member / approached (asked to join and declined)
+    approached: set = field(default_factory=set)  # people who could have joined (organiser known and trusted) and did not
 
 
 class Resistance:
@@ -57,6 +77,7 @@ class Resistance:
         self.wealth0 = {sid: self.wealth(sid) for sid in self.w.eco.settlements}
         self.oxen_bought = 0
         self.successions: list = []
+        self.shield: dict[str, int] = {}           # league -> month until which a court ruling shields its members
         self.punished_kg = 0.0                     # taken from league households to break or punish them
 
     # ------------------------------------------------------------ helpers
@@ -64,6 +85,21 @@ class Resistance:
     def wealth(self, sid: str) -> float:
         st = self.w.eco.settlements[sid]
         return sum(h.store_kg + h.goods_kg + 250 * h.livestock for h in st.households if self.w.kinds.get(h.id) != "store")
+
+    def enforce_factor(self) -> float:
+        return self.cfg.get("weak_enforcement_factor", 0.5) if self.w.variant.get("weak_enforcement") else 1.0
+
+    def ruled(self, case: dict, upheld: bool, rid: str):
+        """The hundred court ruled on a league's petition. With outside support, a ruling against the due shields
+        every member of the league for a year (the court's word covers the group, not one order)."""
+        l = self.leagues.get(case.get("league"))
+        if l is None:
+            return
+        l.acts.append(("upheld" if upheld else "struck", self.w.u))
+        if not upheld and self.w.variant.get("outside_support"):
+            self.shield[l.id] = self.w.u + 12
+            self.w.record("court_shields", "the hundred court's ruling covers every household of the league for a year",
+                          [rid], league=l.id)
 
     def raid_factor(self, sid: str) -> float:
         d = self.cfg.get("wealth_draw", 0.0) or (0.5 if self.w.variant.get("wealth_draws") else 0.0)
@@ -135,6 +171,10 @@ class Resistance:
 
         def miss(words):
             return (f"missing:{req}", words)
+        if req == "court_reachable":
+            if w.variant.get("outside_support"):
+                return None
+            return w.requirement("member:court", a, t, ctx)
         if req == "collective_open":
             return None if self.open() else miss("households may only answer one by one (experiment)")
         if req.startswith("style:"):
@@ -160,7 +200,9 @@ class Resistance:
             here = w.place(a)
             c = [w.persons[l.organiser] for l in self.leagues.values() if l.ended is None and l.village == here
                  and l.organiser in w.region.people and l.organiser != a.id
-                 and w.rel(a.id, l.organiser)["trust"] >= 0.35]
+                 and w.rel(a.id, l.organiser)["trust"] >= 0.35
+                 and (not w.variant.get("vetting")
+                      or w.rel(a.id, l.organiser)["trust"] > w.rel(a.id, self.sec.prots[l.prot].protector)["trust"])]
             return max(c, key=lambda p: (w.rel(a.id, p.id)["trust"], p.id)) if c else None
         if role == "lord_of_place":
             man = next((e for e in w.entities.values() if e.kind == "manor" and w.place(a) in e.places), None)
@@ -170,6 +212,16 @@ class Resistance:
         return NotImplemented
 
     # ------------------------------------------------------------ hooks from the protection code
+
+    def after_decide(self, a, sid: str, opts: list, best: dict):
+        """Someone who could have joined a league and chose not to now knows of it (records only)."""
+        if sid != "oppressed" or best["id"] == "join_league":
+            return
+        for o in opts:
+            if o["id"] == "join_league" and o.get("_t") is not None:
+                l = self.league_of(o["_t"])
+                if l is not None:
+                    l.approached.add(a.id)
 
     def demanded(self, x, hd, o):
         self.burden[hd.household] = self.w.u
@@ -198,6 +250,8 @@ class Resistance:
         w = self.w
         if self.conceded.get(x.id, -1) >= w.u:
             return True
+        if any(until >= w.u and hd.id in self.leagues[lid].joined for lid, until in self.shield.items()):
+            return True
         return x.id in self.banned and w.tenant_of(hd) is not None
 
     # ------------------------------------------------------------ the month
@@ -207,6 +261,9 @@ class Resistance:
         for l in sorted(self.leagues.values(), key=lambda l: l.id):
             if l.ended is not None:
                 continue
+            for m in sorted(l.members):
+                if m not in w.region.people or w.persons[m].household not in w.heads:
+                    l.quit.setdefault(m, (w.u, "died or left"))
             l.members = {m for m in l.members if m in w.region.people and w.persons[m].household in w.heads}
             if l.organiser not in l.members:
                 # the organiser died or left: the boldest who remain take it on, or the league ends
@@ -226,11 +283,19 @@ class Resistance:
                 continue
             # someone who still trusts the captain may let it slip
             cap = w.persons[x.protector]
-            if not l.known:
-                for m in sorted(l.members):
+            v = w.variant
+            leak = not v.get("private") and not (v.get("delayed") and w.u - l.since < self.cfg.get("inform_delay", 6))
+            if not l.known and leak:
+                if v.get("honest_leaks"):
+                    who = sorted((l.members - {l.organiser}) | {m for m in l.approached if m in w.region.people})
+                else:
+                    who = sorted(l.members)
+                for m in who:
                     tr = w.rel(m, cap.id)["trust"]
                     if w.roll("inform", m, w.u) < self.cfg["informer_chance"] * tr * 2:
                         l.known = True
+                        l.informer, l.informer_trust, l.heard_after = m, round(tr, 3), w.u - l.since
+                        l.informer_was = "organiser" if m == l.organiser else "member" if m in l.members else "approached"
                         r = w.record("league_heard", f"{cap.name} hears that {w.persons[l.organiser].name} has called "
                                                      f"households together", [l.record], actor=cap.id, league=l.id, told_by=m)
                         l.acts.append(("heard", w.u))
@@ -265,13 +330,14 @@ class Resistance:
             n = len(self.leagues) + 1
             r = w.record("league_formed", f"{a.name} calls households together against {w.persons[x.protector].name}'s demands",
                          [d], actor=a.id, protection=x.id)
-            self.leagues[f"league:{n}"] = League(f"league:{n}", x.id, x.village, a.id, w.u, r, {a.id})
+            self.leagues[f"league:{n}"] = League(f"league:{n}", x.id, x.village, a.id, w.u, r, {a.id}, joined={a.id: (w.u, r)})
         elif best["id"] == "join_league" and best.get("_t") is not None:
             l = self.league_of(best["_t"])
             if l is not None:
                 l.members.add(a.id)
                 l.peak = max(l.peak, len(l.members))
-                w.record("league_joined", f"{a.name} stands with {best['_t'].name}", [d], actor=a.id, league=l.id)
+                rj = w.record("league_joined", f"{a.name} stands with {best['_t'].name}", [d], actor=a.id, league=l.id)
+                l.joined[a.id] = (w.u, rj)
 
     def captain_hears(self, cap, l, x, cause):
         w = self.w
@@ -282,7 +348,7 @@ class Resistance:
         if best["id"] == "break_league":
             org = w.persons[l.organiser]
             src = w.head(org).household
-            got = w.move(src, w.entities[x.entity].store, round(self.cfg.get("break_take", 0.5) * w.available(src), 1), d, "taken to break the league")
+            got = w.move(src, w.entities[x.entity].store, round(self.cfg.get("break_take", 0.5) * self.enforce_factor() * w.available(src), 1), d, "taken to break the league")
             self.punished_kg += got
             self.seized(src)
             for m in sorted(l.members):
@@ -291,6 +357,7 @@ class Resistance:
                 mind.remember(p, "grievance", cap.id, d, w.u, 0.6, f"{cap.name} punished us for meeting")
                 if m != l.organiser and w.roll("quit", m, w.u) > p.persona["courage"]:
                     l.members.discard(m)
+                    l.quit[m] = (w.u, "afraid after the league was broken")
             w.record("league_broken", f"{cap.name}'s men take {got:g} kg from {org.name} for calling the meeting", [d],
                      actor=cap.id, target=org.id, league=l.id, kg=got, left=len(l.members))
             if len(l.members) < 2:
@@ -315,7 +382,7 @@ class Resistance:
             if o is not None:
                 r = w.record("league_petition", f"{org.name} and {len(ms) - 1} others ask the hundred court whether "
                                                 f"{cap.name} may take a due", [d], actor=org.id, league=l.id, order=o.id)
-                w.court_cases.append({"kind": "right", "order": o, "by": org.id, "record": r, "backers": len(ms)})
+                w.court_cases.append({"kind": "right", "order": o, "by": org.id, "record": r, "backers": len(ms), "league": l.id})
         elif k == "league_to_lord":
             lord = self.find(org, "lord_of_place")
             if lord is not None:
@@ -369,7 +436,7 @@ class Resistance:
                         w.record("hurt", f"{m.name} is hurt in the failed rising", [r], actor=m.id)
                     mind.remember(m, "fear", cap.id, r, w.u, 0.8, "the rising failed")
                 src = w.head(org).household
-                got = w.move(src, w.entities[x.entity].store, round(0.6 * w.available(src), 1), r, "taken after the rising")
+                got = w.move(src, w.entities[x.entity].store, round(0.6 * self.enforce_factor() * w.available(src), 1), r, "taken after the rising")
                 self.punished_kg += got
                 self.seized(src)
                 self.close(l, "crushed", r)
@@ -393,7 +460,11 @@ class Resistance:
         w, sec = self.w, self.sec
         ls = []
         for l in sorted(self.leagues.values(), key=lambda l: l.id):
-            ls.append({"id": l.id, "against": l.prot, "village": l.village, "since": l.since,
+            ls.append({"organiser": l.organiser, "founder": next(iter(sorted(l.joined, key=lambda m: l.joined[m][0])), None),
+                       "joined": {m: u for m, (u, _) in sorted(l.joined.items())}, "quit": dict(sorted(l.quit.items())),
+                       "informer": l.informer, "informer_trust": l.informer_trust, "heard_after": l.heard_after,
+                       "informer_was": l.informer_was, "approached": sorted(l.approached),
+                       "acts_at": l.acts, "id": l.id, "against": l.prot, "village": l.village, "since": l.since,
                        "members_peak": l.peak, "members_end": len(l.members), "known": l.known, "acts": [a for a, _ in l.acts],
                        "ended": l.ended, "outcome": l.outcome or "still standing"})
         return {"leagues": ls, "oxen_bought": self.oxen_bought, "punished_kg": round(self.punished_kg, 1), "banned": sorted(self.banned),

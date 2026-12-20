@@ -214,6 +214,8 @@ class Security:
         return p.household in x.clients or (lead is not None and p.flags.get("follows") == lead.id)
 
     def after_decide(self, a, sid: str, opts: list, best: dict):
+        if self.res is not None:
+            self.res.after_decide(a, sid, opts, best)
         if sid == "hunger" and any(o["id"] == "buy_grain" for o in opts) and best["id"] != "buy_grain" \
                 and self.attr(a, "road_fear") > 0.4:
             self.stats["market_avoided"] += 1
@@ -276,6 +278,8 @@ class Security:
             self.stats["raids"] += 1
             r0 = w.record("raid", f"outlaws come by night to {w.label_inv(h.id)} in the {sid}",
                           [f"roll:raid:{sid}:{w.u}", "config:realm_region:security"], household=h.id, settlement=sid)
+            if w.liv is not None and w.liv.seat_holds(h, sid, r0):
+                continue
             power, xs = self.defence(h.id, sid)
             residents = [q for q in w.living() if w.place(q) == sid and q.age(w.u) >= 12]
             if power > 0 and w.roll("repel", sid, w.u) >= 1 / (1 + power):

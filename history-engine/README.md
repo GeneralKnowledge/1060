@@ -450,9 +450,29 @@ shared calendar): levies beside the battle only, William 107 / Harold 93;
 levies along the march, Harold 113 / William 87; with the calendar, Harold
 158 / William 42, Harold's host 11,662 against William's 9,145.
 
-Not built: a term of service after which levies go home, the choice between
-marching at once with household troops and waiting for the levy, weather on
-individual days, foraging that strips named settlements, sieges, ships.
+**Terms of service.** A levy may carry `term_days` in the pack, with a note
+saying why (two months for the English landed service, from the Berkshire
+custom; forty days for Norman knight service, attested later and labelled
+inferred). Once a host has been out longer than a levy's term, 5% of that
+levy's men leave for each further day. Kept men have no term. Men who go home
+are not casualties and nothing is written back. On a toy realm a 20-day term
+turns a cautious defender's wide levy from an advantage into a loss.
+
+**Foraging.** An invader out longer than his food lasts takes grain from the
+named settlements within 30 km of his landing, through the settlement layer
+(`apply` with kind `forage`), in proportion to what each holds. What they do
+not hold he goes without, and his supply is worked out again from what was
+found. The battle's calendar records what was asked, taken and from where. On
+a toy realm, bare country round the landing saves the realm more often.
+
+With both, the stand-in 1066 case is Harold 155, William 45 (first run with
+the terms as set; nothing changed afterwards). The swing from 195 comes from
+English levies past their two months by the second fight (the host falls from
+about 25,000 to 20,500 to 22,500), not from any change to combat values.
+
+Not built: the choice between marching at once with household troops and
+waiting for the levy, re-gathering a host for a second landing, pay to keep
+men past their term, weather on individual days, sieges, ships.
 
 ## What is not built
 

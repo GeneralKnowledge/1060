@@ -1,0 +1,102 @@
+# Cross-system chains for the feature-integration check (python -m history_engine.people.featurecheck).
+#
+# A chain passes when, in some run, every step happens AND each step's record is caused by the previous
+# step's record: the later record reaches the earlier one through `cause` links in at most `hops` steps
+# (default 4). Correlation is not enough; every transition must go through a recorded mechanism.
+#
+# A step is one or more alternatives (`any`); an alternative matches a record when every field it names
+# matches (regular expressions, searched):
+#   kind, category, situation, action, text, acting_on   - the record's own fields
+#   cause                                                - any of the record's cause ids (e.g. ^fact:labour:)
+#
+# The report says, per chain, how far it gets: completions per 1,000 person-years, how often each step
+# happens at all, and the first step that is either never recorded (MISSING mechanism) or recorded but
+# never caused by the step before (NO LINK).
+
+[[chain]]
+id = "battle_death_grief"
+about = "reference chain (built): a man falls in battle, word comes home, his family grieves"
+steps = [
+  { name = "falls in battle", any = [{ kind = "^life$", text = "falls in the fighting" }] },
+  { name = "word comes home", any = [{ text = "^Word comes home" }] },
+  { name = "a relative grieves", any = [{ situation = "^grief$" }] },
+]
+
+[[chain]]
+id = "harvest_hunger_borrow"
+about = "a poor harvest leaves a household short, it borrows or asks for help"
+steps = [
+  { name = "poor harvest", any = [{ text = "^The harvest of \\d+ is (poor|a failure)" }] },
+  { name = "food runs short", any = [{ text = "(runs out of food|has food for about)" }, { situation = "^(hunger|hunger_alone|lean_times)$" }] },
+  { name = "borrows or asks", any = [{ action = "^(borrow|ask_help|sell_animal)$" }] },
+]
+
+[[chain]]
+id = "soldier_death_household"
+about = "a soldier dies; his household loses a worker, sows less, runs short, and someone seeks a living elsewhere"
+steps = [
+  { name = "falls in battle", any = [{ kind = "^life$", text = "falls in the fighting" }] },
+  { name = "household short of hands", any = [{ cause = "^fact:labour:" }, { text = "(unsown|short of hands)" }] },
+  { name = "food runs short", any = [{ text = "(runs out of food|has food for about)" }, { situation = "^(hunger|hunger_alone|lean_times)$" }] },
+  { name = "seeks a living", any = [{ action = "^(migrate|leave_for_town|join_retinue|work_off|take_in_spinning|brew_and_sell_ale|borrow)$" }] },
+]
+
+[[chain]]
+id = "injury_debt_migration"
+about = "injury -> reduced labour -> debt -> migration"
+steps = [
+  { name = "injured", any = [{ kind = "^life$", text = "(wounded|maimed|lamed|hurt|injur)" }] },
+  { name = "reduced labour", any = [{ cause = "^fact:labour:" }, { text = "(unsown|short of hands|cannot work)" }] },
+  { name = "debt", any = [{ action = "^(borrow|ask_delay|work_off)$" }, { text = "(cannot pay|is owed|owes)" }] },
+  { name = "migration", any = [{ action = "^(migrate|leave_for_town|run_away|take_to_woods)$" }] },
+]
+
+[[chain]]
+id = "news_belief_politics"
+about = "news -> belief -> decision -> political consequence"
+steps = [
+  { name = "distant event", any = [{ kind = "^world$" }] },
+  { name = "decision on what was heard", any = [{ kind = "^decision$", acting_on = "." }] },
+  { name = "political consequence", any = [{ category = "^(politics|military)$", kind = "^(life|local|economy)$" }, { kind = "^decision$", situation = "^(new_master|mistreated|dispossessed|summoned)$" }] },
+]
+
+[[chain]]
+id = "apprenticeship_wealth"
+about = "apprenticeship -> skill -> employment -> wealth"
+steps = [
+  { name = "apprenticed", any = [{ action = "apprentic" }, { situation = "apprentic" }, { text = "apprentic" }] },
+  { name = "learns a skill", any = [{ text = "(learns|masters|becomes skilled)" }] },
+  { name = "employed", any = [{ text = "(hired|takes work|is taken on|employ)" }] },
+  { name = "grows richer", any = [{ text = "(richer|prospers|buys land|silver)" }] },
+]
+
+[[chain]]
+id = "marriage_inheritance_dispute"
+about = "marriage -> household merger -> inheritance -> land dispute"
+steps = [
+  { name = "marriage", any = [{ action = "^(court|marry_from_outside|remarry)$" }, { text = "(marries|weds)" }] },
+  { name = "households merge", any = [{ text = "(moves into|joins .* household|household of .* grows)" }] },
+  { name = "inheritance", any = [{ situation = "^inheritance$" }, { text = "inherit" }] },
+  { name = "land dispute", any = [{ action = "^(take_it_all|ask_lord_to_judge|reclaim)$" }] },
+]
+
+[[chain]]
+id = "theft_punishment"
+about = "theft -> suspicion -> investigation -> accusation -> punishment"
+steps = [
+  { name = "theft", any = [{ action = "^(steal|strike_at_property)$" }] },
+  { name = "suspicion", any = [{ situation = "^(suspicion|grievance|revenge_chance)$" }, { text = "suspect" }] },
+  { name = "investigation", any = [{ action = "^(watch_quietly|seek_mediation|ask_lord_to_judge|inform_against)$" }] },
+  { name = "accusation", any = [{ action = "^(confront|challenge|slander|inform_against)$" }] },
+  { name = "punishment", any = [{ text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }] },
+]
+
+[[chain]]
+id = "market_shortage_borrow"
+about = "market shortage -> price increase -> hunger -> borrowing"
+steps = [
+  { name = "market shortage", any = [{ kind = "^economy$", text = "(market|scarce|nothing to buy)" }, { cause = "^(sig|fact):(price|market)" }] },
+  { name = "price rises", any = [{ text = "(price|dearer|dear )" }] },
+  { name = "hunger", any = [{ text = "runs out of food" }, { situation = "^(hunger|hunger_alone)$" }] },
+  { name = "borrowing", any = [{ action = "^(borrow|ask_help)$" }] },
+]

@@ -34,7 +34,7 @@ def army(men=4000, skill=0.5, supply=1.0, culture="default"):
 def test_the_core_names_no_unit_culture_or_tactic():
     src = (ROOT / "history_engine" / "military.py").read_text().lower()
     for word in list(PACK["units"]) + list(PACK["cultures"]) + list(PACK["tactics"]) + ["hill", "marsh", "woodland"]:
-        if word not in ("default", "advance"):
+        if word not in ("default", "advance", "charge"):       # "charge" is also the ordinary word for a mounted attack
             assert word not in src, word
 
 
@@ -99,11 +99,57 @@ def mixed(extra):
 
 def test_counter_relationships_show_in_mixed_armies():
     v = lambda a, d, ter="open": share(lambda: (mixed(a), mixed(d), ter))
-    assert v("heavy_infantry", "heavy_cavalry") > 0.7 > 0.3 > v("heavy_cavalry", "heavy_infantry")
-    assert v("heavy_cavalry", "archers") > v("archers", "heavy_cavalry")
+    # armoured infantry that keeps its order stops knights; knights break a plain levy; archers hurt men without mail
+    assert v("heavy_infantry", "heavy_cavalry") > 0.65 > 0.35 > v("heavy_cavalry", "heavy_infantry")
+    assert v("heavy_cavalry", "levy_infantry") > v("levy_infantry", "heavy_cavalry") + 0.2
+    assert v("archers", "levy_infantry") > v("levy_infantry", "archers") + 0.3
+    assert v("heavy_infantry", "archers") > v("archers", "heavy_infantry") + 0.2       # mail and shields blunt arrows
     # archers pay off where the ground is narrow and they can shoot over the line
     assert v("archers", "heavy_infantry", "marsh") > 0.7
     assert v("heavy_cavalry", "levy_infantry", "open") > v("heavy_cavalry", "levy_infantry", "marsh") + 0.3
+
+
+def variant(change):
+    """The pack with one piece of equipment changed, figures derived afresh."""
+    raw = json.loads((ROOT / "history_engine" / "packs" / "nw_europe_1000_1100.json").read_text())
+    change(raw)
+    M.derive_units(raw)
+    assert M.check_pack(raw) == []
+    return raw
+
+
+def test_troop_figures_come_from_equipment_not_from_a_table():
+    raw = json.loads((ROOT / "history_engine" / "packs" / "nw_europe_1000_1100.json").read_text())
+    assert "counters" not in raw and all("attack" not in u and "toughness" not in u for u in raw["units"].values())
+    u = PACK["units"]
+    assert u["heavy_infantry"]["toughness"] > u["levy_infantry"]["toughness"] > u["archers"]["toughness"]     # mail > padding > none
+    assert "mounted" in u["heavy_cavalry"]["tags"] and "missile" in u["archers"]["tags"] and "heavy" not in u["levy_infantry"]["tags"]
+    # a shield and mail blunt arrows; a horse is a big target; reach and order blunt a charge
+    c = PACK["counters"]
+    assert c["archers"]["archers"] > c["archers"]["levy_infantry"] > c["archers"]["heavy_infantry"]
+    assert c["archers"]["heavy_cavalry"] > c["archers"]["heavy_infantry"]
+    assert c["heavy_cavalry"]["archers"] > c["heavy_cavalry"]["levy_infantry"]
+    # a shaken line stops a charge less well than a steady one
+    assert M.matchup(PACK, "heavy_cavalry", "levy_infantry", 0.4) > M.matchup(PACK, "heavy_cavalry", "levy_infantry", 1.0) + 0.1
+
+
+def test_changing_equipment_changes_matchups_and_battles():
+    bare = variant(lambda r: r["units"]["levy_infantry"].update(shield="none"))
+    mailed = variant(lambda r: r["units"]["levy_infantry"].update(armour="mail"))
+    short = variant(lambda r: r["units"]["levy_infantry"].update(weapon="sword"))
+    base = PACK["counters"]
+    assert bare["counters"]["archers"]["levy_infantry"] > base["archers"]["levy_infantry"] + 0.2
+    assert mailed["counters"]["archers"]["levy_infantry"] < base["archers"]["levy_infantry"]
+    assert mailed["units"]["levy_infantry"]["toughness"] > PACK["units"]["levy_infantry"]["toughness"]
+    assert short["counters"]["heavy_cavalry"]["levy_infantry"] > base["heavy_cavalry"]["levy_infantry"] + 0.1   # no spears, no hedge
+
+    def wins(pack, terrain):
+        n = 0
+        for s in range(200):
+            a, d = M.raise_army(pack, "a", 4000, "norman"), M.raise_army(pack, "d", 4000, "anglo_saxon")
+            n += M.fight(pack, a, d, terrain, random.Random(s))["winner"] == "attacker"
+        return n / 200
+    assert wins(mailed, "hill") < wins(PACK, "hill") - 0.08 < wins(bare, "hill")
 
 
 def test_the_defender_takes_ground_that_suits_it():
@@ -241,6 +287,33 @@ def test_the_land_at_the_landing_place_changes_the_battle_and_who_rules(tmp_path
     marsh_n, marsh_g = outcome("marsh")
     assert open_g == {("geography", "field", "farmland", "open")} and marsh_g == {("geography", "field", "marsh", "marsh")}
     assert open_n > marsh_n + 15           # downstream: the same invasion conquers less often across wet ground
+
+
+def test_better_armour_for_the_levy_changes_who_holds_the_realm(tmp_path):
+    """Downstream: the defender's levy in mail instead of padding, nothing else
+    changed, and the same invasion conquers the realm less often."""
+    w = world()
+    anchors, _ = build_anchors(w)
+
+    def conquests(change, name):
+        pack = variant(change)
+        pack["cultures"]["riders"] = {"composition": {"archers": 0.5, "levy_infantry": 0.5}}
+        pack["cultures"]["farmers"] = {"composition": {"levy_infantry": 1.0}}
+        pack["polities"] = {"cora": "riders", "alba": "farmers"}
+        path = tmp_path / name
+        path.write_text(json.dumps(pack))
+        n = 0
+        for seed in range(60):
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path)},
+                           travel=Travel(Shore(), w), geography=one_biome("downland", "steep"))
+            s.population = lambda pid, year: (280000 if pid == "cora" else 600000, "generated")    # evenly matched armies
+            res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+            assert s.problems == [] and all(res.trace(e["id"]) for e in res.chronicle if e["status"] == "generated")
+            n += any(e["status"] == "generated" and "takes by conquest" in e["text"] for e in res.chronicle)
+        return n
+    padded = conquests(lambda r: None, "a.json")
+    mailed = conquests(lambda r: r["units"]["levy_infantry"].update(armour="mail"), "b.json")
+    assert padded > mailed + 5
 
 
 def test_without_routes_the_record_says_the_ground_came_from_regional_weights():

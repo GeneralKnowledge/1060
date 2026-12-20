@@ -1545,7 +1545,12 @@ def compare(rows, base, config):
     for k in sorted(set(now) | set(old)):
         a, b = old.get(k), now.get(k)
         if a is None or b is None:
-            (better if b else worse).append((k, "new" if b else "gone", ""))
+            if b:
+                better.append((k, "new", ""))
+            elif a["status"] == "FAIL":          # a failing row that no longer exists (an unknown path now known)
+                better.append((k, "gone (was FAIL)", ""))
+            else:
+                worse.append((k, "gone", ""))
             continue
         la, lb = a.get("level"), b.get("level")
         if la is not None and lb is not None and la != lb:

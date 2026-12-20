@@ -100,3 +100,12 @@ def test_a_trained_apprentice_keeps_the_mill_going(lost):
     if not kept:
         pytest.skip("no apprentice was in training in 1070 in this seed")
     assert _milling_years(v) >= _milling_years(lost)
+
+
+def test_every_rule_table_says_where_its_numbers_come_from():
+    """The world's rules keep real evidence apart from our own modelling choices and invented rules."""
+    from history_engine.people import resolver
+    assert resolver.provenance_gaps(PACK) == []
+    bad = copy.deepcopy(PACK)
+    del bad["provenance"]["court"]
+    assert any("[court]" in x for x in resolver.provenance_gaps(bad))

@@ -649,9 +649,30 @@ VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave
          "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice"}
 
 
+PROVENANCE_KINDS = ("evidence", "model", "invented")
+NO_NUMBERS = {"pack", "labels", "names", "channels", "recorded", "scenario", "skills", "occupation", "provenance"}
+
+
+def provenance_gaps(pack: dict) -> list[str]:
+    """Every table that sets numbers says where they come from (pack [provenance.<table>]): evidence, model or
+    invented. The simulation owns its world; this keeps real-world inspiration apart from our own rules."""
+    pv, out = pack.get("provenance", {}), []
+    for name, t in pack.items():
+        if name in NO_NUMBERS:
+            continue
+        if name not in pv:
+            out.append(f"provenance: table [{name}] has no entry")
+        elif pv[name].get("kind") not in PROVENANCE_KINDS:
+            out.append(f"provenance: [{name}] kind must be one of {', '.join(PROVENANCE_KINDS)}")
+        for k, x in (pv.get(name, {}).get("keys") or {}).items():
+            if str(x).split(":")[0] not in PROVENANCE_KINDS:
+                out.append(f"provenance: [{name}].{k} must start with one of {', '.join(PROVENANCE_KINDS)}")
+    return out
+
+
 def validate(pack: dict) -> list[str]:
     from .generator import POOLS
-    out = []
+    out = provenance_gaps(pack)
     dims = {d["id"] for d in pack["personality"]["dimension"]}
     sk = {s["id"] for s in pack["skills"]}
     acts = pack["action"]

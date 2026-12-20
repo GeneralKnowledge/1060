@@ -2012,3 +2012,80 @@ record_from = 0.3        # a first telling this strong is a record
 [alms]                   # the poor's share of the tithe, given out by the priest (by custom a third; model)
 share = 0.333
 below = 0.5              # households with less than this many months of food get alms, hungriest first
+
+# ---------------------------------------------------------------- provenance
+# Where each table's numbers come from. The simulation owns the truth of its world; real evidence informs how it is
+# built, and this says which values are drawn from evidence, which are modelling choices of ours, and which are
+# invented world rules. kind = evidence | model | invented; keys = per-value overrides. Sources are pointers for a
+# reader, not checked citations. resolver.validate fails a numeric table with no entry here.
+[provenance.params]
+kind = "model"
+[provenance.personality]
+kind = "model"
+[provenance.population]
+kind = "evidence"
+source = "Domesday Book class shares (national, or the place's own entry when loaded)"
+keys = { married_share = "model", elder_share = "model", households = "model", has_mill = "evidence: most Domesday manors in Kent list a mill (not checked for this place)" }
+[provenance.village_state]
+kind = "model"
+[provenance.economy]
+kind = "model"
+keys = { harvest_month = "evidence: Michaelmas reckoning" }
+[provenance.soldiers]
+kind = "model"
+[provenance.mortality]
+kind = "model"
+note = "shaped to general medieval life tables (high infant and child mortality, Gompertz ageing); not fitted to a source"
+[provenance.fertility]
+kind = "model"
+[provenance.lordship]
+kind = "model"
+note = "after 1066 English thegns lost their lands to Normans over two decades (general history); the yearly hazard is ours"
+[provenance.returns]
+kind = "model"
+[provenance.knowledge]
+kind = "model"
+[provenance.news]
+kind = "model"
+[provenance.work]
+kind = "model"
+keys = { multure = "evidence: a sixteenth was a common customary mill toll (later medieval England)" }
+[provenance.battle]
+kind = "model"
+[provenance.court]
+kind = "model"
+note = "the hundred court, bot and wite, oath-helpers are evidence of how disputes were heard; all odds are ours"
+[provenance.learning]
+kind = "model"
+[provenance.market]
+kind = "model"
+[provenance.accident]
+kind = "model"
+note = "coroners' rolls show farm accidents were common; the rate is ours"
+[provenance.signs]
+kind = "model"
+[provenance.talk]
+kind = "model"
+[provenance.alms]
+kind = "evidence"
+source = "the tithe's share for the poor (a third, in the customary division of tithe)"
+keys = { below = "model" }
+[provenance.technique]
+kind = "model"
+note = "apprenticeship as the way a craft passed is evidence; lengths, chances and levels are ours"
+[provenance.incomer]
+kind = "model"
+[provenance.reputation]
+kind = "invented"
+note = "the kinds of reputation and how hearsay is discounted are world rules"
+[provenance.life]
+kind = "model"
+[provenance.goals]
+kind = "model"
+[provenance.action]
+kind = "model"
+note = "options are plausible medieval responses; appeal weights are ours"
+[provenance.situation]
+kind = "model"
+[provenance.activity]
+kind = "model"

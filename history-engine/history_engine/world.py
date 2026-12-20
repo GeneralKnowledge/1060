@@ -906,7 +906,8 @@ def _routes_graph(evdir: str | None = None):
         g.add_gough(tg)
     rg = os.path.join(evdir, "inland", "river_graph.json") if evdir else None
     if rg and os.path.exists(rg):
-        g.add_rivers(rg)
+        rec = os.path.join(evdir, "inland", "records.jsonl")
+        g.add_rivers(rg, records=rec if os.path.exists(rec) else None)
     return g
 
 

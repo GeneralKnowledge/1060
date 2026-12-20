@@ -32,6 +32,8 @@ import math
 
 # Placeholders, not measured figures: km per day for a messenger by mode.
 SPEED = {"road": 50, "river": 60, "sea": 120, "coastal": 90, "default": 50}
+ROUTER_PARTIES = {"army": ("army", "army_by_sea")}              # what to ask a routes.Graph for, in order
+DEFAULT_MONTH = 6               # when the caller has no month: early summer, the campaigning season
 PARTY = {"messenger": 1.0, "traveller": 0.6, "army": 0.35}     # share of messenger speed
 
 
@@ -80,6 +82,18 @@ class Travel:
             return None
         return min(sorted(self.nodes), key=lambda n: km(p, (self.nodes[n]["lon"], self.nodes[n]["lat"])))
 
+    def _router_place(self, place):
+        """A polity becomes its seat node when the router knows one; otherwise a point."""
+        if isinstance(place, str) and hasattr(self.router, "node_for_polity"):
+            c = ((self.world or {}).get("polities", {}).get(place) or {}).get("centroid")
+            if c or place not in getattr(self.router, "nodes", {}):
+                try:
+                    return self.router.node_for_polity(place, tuple(c) if c else None)
+                except Exception:
+                    pass
+            return place
+        return self.point(place)
+
     # -- journeys ---------------------------------------------------------------
     @staticmethod
     def _days(e):
@@ -90,15 +104,20 @@ class Travel:
                 size: int | None = None) -> dict | None:
         """Fastest way from a to b. None when neither a route nor a position exists."""
         if self.router:
-            pa, pb = self.point(a), self.point(b)
+            pa, pb = self._router_place(a), self._router_place(b)
             if pa is None or pb is None:
                 return None
-            r = self.router.travel(pa, pb, party, year, month, closed=self.closed, **({"size": size} if size else {}))
+            # An army that cannot march there may still sail: try each way of moving in turn.
+            r, used = None, party
+            for used in ROUTER_PARTIES.get(party, (party,)):
+                r = self.router.travel(pa, pb, used, year or 0, month or DEFAULT_MONTH, closed=self.closed, **({"size": size} if size else {}))
+                if r and r.get("days") is not None:
+                    break
             if not r or r.get("days") is None:
                 return {"basis": "no_route", "days": None, "km": None, "modes": [], "legs": [], "from": a, "to": b}
             return {"basis": "routes", "days": math.ceil(r["days"]), "km": round(r["km"]), "modes": sorted(r.get("modes", [])),
-                    "legs": r.get("path", []), "from": a, "to": b,
-                    **{k: r[k] for k in ("days_low", "days_high", "causes") if k in r}}
+                    "legs": r.get("path", []), "from": pa, "to": pb, "traveller": used,
+                    **{k: r[k] for k in ("days_low", "days_high", "causes", "status") if k in r}}
         slow = 1 / PARTY[party]
         na, nb = (self.node(a), self.node(b)) if self.out else (None, None)
         if na is not None and nb is not None:

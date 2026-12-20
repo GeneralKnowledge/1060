@@ -481,7 +481,7 @@ cooldown = 6
 id = "no_match"
 category = "family"
 text = "{a} is still unmarried."
-when = ["a.age >= 21", "a.age <= 45", "not a.married", "a.free", "a.sex == m"]
+when = ["a.age >= 21", "a.age <= 45", "not a.married", "not a.widowed", "a.free", "a.sex == m"]
 actions = ["marry_from_outside", "stay_single"]
 urgency = 0.5
 chance = 0.04

@@ -127,10 +127,12 @@ python -m history_engine.people experiment             # 5 seeds, replay, reside
 ```
 
 Experiment (2026-12-20, `build/village_experiment.json`, 5 seeds, Normandy intervention):
-replay identical; untouched engine released 0; 0 of about 33,000 records
-untraced; 0 decisions on news the person did not have; 41-104 decisions per
-seed acted on a wrong version of the news; 5 residents chosen at random each
-lived 5 different lives in 5 seeds; with William dead in 1064, the first
-villager decision changed in March 1064 (a garbled report of Odo's claim to
-Normandy: "the lords over the sea are gathering ships against England") and 35
-of 42 founders lived different lives.
+replay identical; untouched engine released 0 and its chronicle is unchanged;
+0 of 31,116 records untraced; 0 decisions on news the person did not have;
+36-86 decisions per seed acted on a wrong version of the news (rumours held:
+311-802); 5 residents chosen at random each lived 5 different lives in 5 seeds;
+friendships last a median 4-6 years, debts 2-3; 34-84 people alive in 1160
+(hunger is a real cause of death on the stand-in economy). With William dead in
+1064, the first villager decision changed in March 1064 (a garbled report of
+Odo's claim to Normandy: "the lords over the sea are gathering ships against
+England") and 36 of 42 founders lived different lives.

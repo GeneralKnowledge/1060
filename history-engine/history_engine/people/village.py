@@ -242,7 +242,21 @@ class Village:
             name=None, incomer=False) -> Person:
         par = [self.people[q].persona for q in parents if q in self.people]
         pers = P.draw(self.pack, pid, par or None, persona)
-        p = Person(pid, name or self._name(pid, sex, culture), sex, born, pers,
+        if name is None:
+            father = self.people.get(parents[0]) if parents else None
+            taken = {self.people[c].name.split()[0] for c in (father.children if father else [])} | (
+                {father.name.split()[0]} if father else set())
+            pool = self.pack["names"][culture]["female" if sex == "f" else "male"]
+            r = stable_rng(self.pack["pack"]["id"], "name", pid)
+            name = r.choice(pool)
+            for _ in range(8):
+                if name not in taken:
+                    break
+                name = r.choice(pool)
+            if father is not None:                       # a byname from the father: stable for this child in any timeline
+                given = father.name.split()[0].rstrip(",")
+                name = f"{name} {given}son" if sex == "m" else f"{name} {given}'s daughter"
+        p = Person(pid, name, sex, born, pers,
                    P.skills(self.pack, pers, self.occupations[occupation], pid), occupation, household,
                    parents=tuple(parents), role=role, persona0=dict(pers), culture=culture, incomer=incomer)
         self.people[pid] = p
@@ -295,6 +309,17 @@ class Village:
                              role="elder")
                 head.parents = (e.id,)
                 e.children.append(head.id)
+        seen: dict = {}
+        for p in sorted(self.people.values(), key=lambda q: int(q.id.split(":")[-1])):
+            first = p.name.split()[0]
+            seen[first] = seen.get(first, 0) + 1
+            if seen[first] > 1 and len(p.name.split()) == 1:
+                if p.role == "wife" and p.spouse:
+                    p.name = f"{first}, {self.people[p.spouse].name.split()[0]}'s wife"
+                elif p.role == "elder":
+                    p.name = f"Old {first}"
+                else:
+                    p.name = f"{first} the {self.occupations[p.occupation].get('noun', p.occupation)}"
         for fx in pop.get("person", []):
             hid = f"h{fx['household']}"
             head = next(p for p in self.people.values() if p.household == hid and p.role in ("head", "lord"))

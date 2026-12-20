@@ -23,3 +23,10 @@ right-drag or WASD pan, click to inspect (id, provenance, coverage, source, stat
 What it draws, and from what: houses per household kind (kit pieces chosen by the renderer), the hall at the
 manor, stores as barns (visual only), parcels, roads, river and fords; trees in woodland cells are placed by
 the renderer (labelled renderer-only in the world file). No mill, church or castle: the simulation has none.
+
+Publishing where files are capped (claude.ai artifacts: 32 MiB a file, no .pck): after the web export,
+`python web_pack.py build/web --pck-as-text` splits index.wasm into parts and ships the pack as base64 text;
+a small loader in index.html joins them when the engine asks. Gate A: `GODOT=... python atlas_client/gate_a.py`
+(from history-engine/) exports seeds 1-3 twice, audits every view (`--audit=out.json`: each drawn node carries a
+world id or a renderer-only label) and compares frames. Other args: `--story=reg:NNNNNNN` opens a story card,
+`--size=M` sets the camera's view size, `--follow` centres on `--select`. Key G lists what is not simulated.

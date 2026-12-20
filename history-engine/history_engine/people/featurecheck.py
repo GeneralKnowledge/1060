@@ -363,6 +363,7 @@ class Probe:
         self.interactions = [(x["a"], x["b"]) for x in load_expectations()[1]]
         self.origin, self.jobs = {}, defaultdict(set)
         self.hh = {}                                              # year -> {person: household} (January)
+        self.enemies, self.bonds = set(), set()                   # ever: rivalry 0.4+ / affection 0.5+ or married
         self.choices = []                                         # (situation, action, actor standing)
         self.truth_reads = Counter()                              # (path, phase): another person's secret read
         self.other_state = Counter()                              # (path, phase): another person's state read
@@ -484,6 +485,12 @@ class Probe:
         def detect_(v, u):
             if V.ym(u)[1] == 1:                   # once a year: what everyone works at, and where they live
                 probe.hh[V.ym(u)[0]] = {p.id: p.household for p in v.living(u)}
+                for (x, y), r in v.rels.items():
+                    if r.get("rivalry", 0) >= 0.4:
+                        probe.enemies.update((x, y))
+                    if r.get("affection", 0) >= 0.5:
+                        probe.bonds.update((x, y))
+                probe.bonds.update(p.id for p in v.living(u) if p.spouse)
                 for p in v.living(u):
                     if p.age(u) >= 16:
                         probe.jobs[p.id].add(p.occupation)
@@ -1000,13 +1007,13 @@ def society(v, probe, n=T["society_sample"], conduct=None, short_years=20):
         o = probe.origin.get(pid, {})
         mine = acts[pid]
         gone = [r.unit for r in mine if LEAVE.match(r.action or "")]
-        if p.died is not None and p.died <= end:
+        if gone or (p.away is not None and (p.died is None or p.died > end)):
+            until = min(gone) if gone else (max(invl[pid]) if invl[pid] else start)
+            left += 1
+        elif p.died is not None and p.died <= end:
             until = p.died
             died += 1
             ages.append(p.age(p.died))
-        elif p.away is not None or gone:
-            until = max(invl[pid]) if invl[pid] else start
-            left += 1
         else:
             until = end
             present += 1
@@ -1017,13 +1024,13 @@ def society(v, probe, n=T["society_sample"], conduct=None, short_years=20):
             "left_household": p.household != o.get("household", p.household),
             "left_village": bool(gone) or p.away not in (None,),
             "changed_occupation": len(probe.jobs.get(pid, set()) - {"child"}) >= 2,
-            "lasting_relationship": bool(p.spouse) or any(r["affection"] >= 0.5 for k, r in v.rels.items() if pid in k),
+            "lasting_relationship": pid in probe.bonds or bool(p.spouse) or any(r["affection"] >= 0.5 for k, r in v.rels.items() if pid in k),
             **{k: a(rx, mine) for k, rx in cre.items()},
             "victim_local_law": a(cre["local_law"], targ[pid]),
             "victim_harm": a(cre["harm"], targ[pid]),
             "indebted": any((r.action or "") in ("borrow", "work_off", "ask_delay") for r in mine),
             "social_mobility": abs(p.standing - o.get("standing", p.standing)) >= 0.15,
-            "enemy": any(r["rivalry"] >= 0.4 for k, r in v.rels.items() if pid in k),
+            "enemy": pid in probe.enemies or any(r["rivalry"] >= 0.4 for k, r in v.rels.items() if pid in k),
             "reconciled": any((r.action or "") in ("reconcile", "make_peace", "forgive", "seek_mediation") for r in mine),
             "personality_change": bool(p.persona0) and sum(abs(p.persona[k] - p.persona0[k]) for k in p.persona) >= 0.3,
             "skill_growth": False,
@@ -1945,7 +1952,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
         row("society:cohort", "society", "society", "INFO",
             f"{n} residents aged 16+ picked when each run starts (of {sum(x['eligible'] for x in soc)} eligible), "
             f"followed {exp_:.0f} person-years ({exp_ / n:.1f} each): {died} died (median of run medians "
-            f"{statistics.median(ages) if ages else 'n/a'} years old), {left} left the village, {pres} present at the end",
+            f"{round(statistics.median(ages)) if ages else 'n/a'} years old), {left} left the village (counted from leaving), {pres} present at the end",
             "picked at the start, so those who die early are counted", rate=round(died / n, 3))
         for k, label in SOCIETY:
             got = sum(x["had"].get(k, 0) for x in soc)

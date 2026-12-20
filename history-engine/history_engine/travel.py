@@ -94,6 +94,21 @@ class Travel:
             return place
         return self.point(place)
 
+    def invasion(self, base, target, year: int | None = None, month: int | None = None, size: int | None = None) -> dict | None:
+        """An army going from one realm into another. With a routes graph that
+        knows landing places, the attacker goes to the landing in the target
+        realm it can reach soonest, not to the realm's seat. Otherwise this is
+        an ordinary army journey between the two realms."""
+        if self.router and year is not None and hasattr(self.router, "landings"):
+            best = None
+            for node in sorted(self.router.landings(target, year)):
+                j = self.journey(base, node, "army", month, year, size)
+                if j and j["days"] is not None and (best is None or (j["days"], j["km"]) < (best["days"], best["km"])):
+                    best = {**j, "landing": node}
+            if best:
+                return best
+        return self.journey(base, target, "army", month, year, size)
+
     # -- journeys ---------------------------------------------------------------
     @staticmethod
     def _days(e):
@@ -105,6 +120,8 @@ class Travel:
         """Fastest way from a to b. None when neither a route nor a position exists."""
         if self.router:
             pa, pb = self._router_place(a), self._router_place(b)
+            if pa == pb:
+                return {"basis": "routes", "days": 0, "km": 0, "modes": [], "legs": [], "from": pa, "to": pb, "traveller": party}
             if pa is None or pb is None:
                 return None
             # An army that cannot march there may still sail: try each way of moving in turn.

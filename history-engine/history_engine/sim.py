@@ -444,7 +444,7 @@ class Succession:
         """Kilometres an army covers from polity a to polity b: by route when a
         transport graph was supplied, otherwise in a straight line."""
         if self.travel:
-            j = self.travel.journey(a, b, "army", year=self.year)
+            j = self.travel.invasion(a, b, year=self.year)
             if j and j["km"] is not None:
                 return j["km"]
         a, b = self.world["polities"][a].get("centroid"), self.world["polities"][b].get("centroid")

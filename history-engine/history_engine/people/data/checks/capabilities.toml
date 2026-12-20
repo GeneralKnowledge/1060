@@ -558,7 +558,7 @@ id = "false_accusation"
 area = "Experience the unexpected"
 name = "Be falsely accused"
 expect = "rare"
-any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|confront)$", outcome = "(innocent|wrong)" }]
+any = [{ text = "(falsely|wrongly) accus" }, { action = "^(accuse|accuse_at_court|confront)$", outcome = "court: innocent" }]
 
 [[capability]]
 id = "discover_secret"
@@ -796,3 +796,27 @@ name = "A person forms a grievance versus does not"
 capability = "feud_revenge"
 how = "forget"
 memory = "^grievance$"
+
+[[counterfactual]]
+id = "friendship"
+name = "A neighbourly act of friendship happens versus it does not"
+capability = "friends_enemies"
+how = "block"
+situation = "."
+action = "^(help_neighbour|confide|share_ale)$"
+
+[[counterfactual]]
+id = "worship"
+name = "A person turns to prayer or the church versus does not"
+capability = "worship"
+how = "block"
+situation = "."
+action = "^(pray|turn_to_church|pray_for_child)$"
+
+[[counterfactual]]
+id = "festival"
+name = "A person joins in at a feast versus keeps apart"
+capability = "festival"
+how = "block"
+situation = "^feast$"
+action = "^(share_ale|boast)$"

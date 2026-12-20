@@ -39,7 +39,8 @@ def test_every_version_traces_back_to_the_worlds_record_which_never_changes():
             chain = lore.lineage(v, h["version"])
             assert chain[-1]["parent"] is None
             assert chain[-1]["record"] == v.lore["stories"][sid]["origin"]
-            assert chain[-1]["reading"] == "natural"           # the world's record is the plain account
+            if not v.lore["stories"][sid].get("elsewhere"):
+                assert chain[-1]["reading"] == "natural"       # the world's record is the plain account
 
 
 def test_stories_change_in_the_retelling_across_generations():
@@ -57,8 +58,8 @@ def test_stories_pass_only_between_people_who_meet_or_live_together():
     tellings = {(r.actor, r.target) for r in v.records if r.category == "lore" and " tells " in r.text}
     for q in v.people.values():
         for sid, h in q.lore.items():
-            if h["from"] is None:
-                assert h["since"] == v.start or q.born <= v.start     # a founder's own upbringing
+            if h["from"] is None:                                  # their own upbringing: a founder, or a newcomer's
+                assert h["since"] == v.start or (q.incomer and h["since"] == q.flags.get("arrived"))
                 continue
             teller = v.people[h["from"]]
             assert (teller.id, q.id) in tellings or teller.household == q.household or h["record"]
@@ -71,7 +72,7 @@ def test_practice_is_not_belief():
     conformers = [p for p in v.people.values() if p.flags.get("conforms")]
     assert conformers, "no one ever went along with the family without believing"
     for p in conformers:
-        assert p.flags["conforms"][1] < lore.cfg(v)["offer_from"]
+        assert p.flags["conforms_at"][1] < lore.cfg(v)["offer_from"]
 
 
 def test_decisions_read_what_the_person_holds_and_cite_how_they_came_by_it():
@@ -85,3 +86,21 @@ def test_decisions_read_what_the_person_holds_and_cite_how_they_came_by_it():
     # the story's truth is the same; only what this person holds changed
     assert Ctx(v, v.start, p).num("lore.spirit") <= max((h["confidence"] for s, h in p.lore.items()
                                                          if h["reading"] == "spirit"), default=0.0)
+
+
+def test_a_newcomers_story_spreads_only_along_their_relationships():
+    v = _v(end="1095-12").run()
+    brought = {sid: st for sid, st in v.lore["stories"].items() if st.get("elsewhere")}
+    assert brought, "no newcomer ever brought a story"
+    tellings = [r for r in v.records if r.category == "lore" and " tells " in r.text]
+    spread = 0
+    for q in v.people.values():
+        for sid in set(q.lore) & set(brought):
+            h = q.lore[sid]
+            if h["from"] is None:
+                continue                                       # the newcomer's own
+            spread += 1
+            teller = v.people[h["from"]]
+            assert sid in teller.lore                          # heard from someone who holds it
+    assert spread, "no newcomer's story ever passed to anyone"
+    assert tellings

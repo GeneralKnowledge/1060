@@ -231,6 +231,38 @@ def _beliefs(v, lean):
         p.flags["upbringing"] = lean[p.household]
 
 
+def incomer(v, p, u, rec):
+    """A newcomer brings a story from where they came from, in the reading of their own upbringing. The village has
+    no record of what happened there: the story's earliest record here is their arrival."""
+    c = cfg(v)
+    if not c or not getattr(v, "lore", None) or p.age(u) < 12:
+        return
+    r = _rng(v, "incomer", p.id)
+    if r.random() >= c.get("incomer_story", 0.5):
+        return
+    spec = c["places"][int(r.random() * len(c["places"]))]
+    events = sorted(e for e, es in c["event"].items() if spec["kind"] in es["places"])
+    ev = events[int(r.random() * len(events))]
+    shares = sorted(c.get("incomer_leaning", c["leaning"]).items())
+    x = r.random() * sum(s for _, s in shares)
+    reading = shares[-1][0]
+    for rd, sh in shares:
+        x -= sh
+        if x <= 0:
+            reading = rd
+            break
+    pid = f"sp:x{len(v.lore['places'])}"
+    v.lore["places"][pid] = {"id": pid, "kind": spec["kind"], "name": f"a {spec['kind']} where {p.name} comes from",
+                             "stories": [], "keepers": [], "elsewhere": True}
+    sid = f"st:{pid}:{ev}"
+    v.lore["stories"][sid] = {"id": sid, "place": pid, "event": ev, "who": "someone there", "versions": [],
+                              "origin": rec.id, "elsewhere": True}
+    v.lore["places"][pid]["stories"].append(sid)
+    ver = _new_version(v, sid, None, reading=reading, details=[], teller=p.id, unit=u, record=rec.id)
+    hold(p, sid, ver["id"], reading, round(0.5 + 0.4 * r.random(), 2), rec.id, None, u, True)
+    p.flags["upbringing"] = reading
+
+
 def hold(p, sid, ver_id, reading, confidence, record, teller, unit, accepted):
     p.lore[sid] = {"version": ver_id, "reading": reading, "confidence": confidence,
                                                "record": record, "from": teller, "since": unit, "accepted": accepted}
@@ -319,6 +351,8 @@ def _tell(v, u, p, q) -> bool:
     acc = c["accept_base"] + c["accept_trust"] * rel.get("trust", 0.0) + c["accept_kin"] * kin
     if prior and prior["accepted"]:
         acc += c["accept_same_reading"] if prior["reading"] == new["reading"] else -c["accept_against"] * prior["confidence"]
+    elif q.flags.get("upbringing"):                  # no view of this story yet: the reading they were raised in
+        acc += c["accept_same_reading"] * (0.5 if q.flags["upbringing"] == new["reading"] else -0.5)
     if new["reading"] != "natural":
         acc -= c["accept_doubt_intellect"] * max(0.0, q.persona["intellect"] - 0.5) * 2
     takes = v.roll("lore_accept", q.id, sid, u) < acc
@@ -328,16 +362,18 @@ def _tell(v, u, p, q) -> bool:
             + (f"{q.name} believes it." if takes else f"{q.name} is not sure of it."))
     cite = [mine["record"]] if mine["record"] else ["start"]
     rec = None
-    if first or (takes and prior and prior["reading"] != new["reading"]):
+    if first or (takes and prior and (prior["reading"] != new["reading"] or prior["version"] != new["id"])):
         rec = v.add_record(Record("", u, "life", "lore", text, p.id, q.id, cite, involved=[p.id, q.id]))
         rec.cause_types[cite[0]] = "informational"
         if new is not ver and new["record"] is None:
             new["record"] = rec.id
-    rid = rec.id if rec else mine["record"]
+    rid = rec.id if rec else (prior["record"] if prior else mine["record"])
     if takes:
         conf = min(1.0, 0.5 * (prior["confidence"] if prior and prior["reading"] == new["reading"] else 0.0)
                    + 0.3 + 0.5 * mine["confidence"] * max(0.2, acc))
-        hold(q, sid, new["id"], new["reading"], round(conf, 2), rid, p.id, u, True)
+        same = rec is None and prior is not None           # the same holding, only more firmly held
+        hold(q, sid, new["id"], new["reading"], round(conf, 2), rid, prior["from"] if same else p.id,
+             prior["since"] if same else u, True)
     elif first:
         hold(q, sid, new["id"], "natural" if q.persona["intellect"] >= 0.6 else new["reading"], 0.15, rid, p.id, u, False)
     return True
@@ -349,6 +385,8 @@ def _offerings(v, u):
     from .village import Record
     c = cfg(v)
     for pid, pl in sorted(v.lore["places"].items()):
+        if pl.get("elsewhere"):                      # a place they only know of: nothing to visit here
+            continue
         keep = {k["household"] for k in pl["keepers"]}
         who, why, conform = [], [], []
         for p in sorted(v.living(u), key=lambda q: q.id):
@@ -363,7 +401,8 @@ def _offerings(v, u):
             elif p.household in keep and p.age(u) >= 14:
                 who.append(p)
                 conform.append(p.id)
-                p.flags["conforms"] = [u, round(sure, 2)]      # goes along, holding the spirit's part this little
+                p.flags["conforms"] = 1                      # goes along with the family, not holding with it
+                p.flags["conforms_at"] = [u, round(sure, 2)]
         if not who:
             continue
         names = [p.name for p in who]
@@ -375,8 +414,8 @@ def _offerings(v, u):
         for x in why[:6]:
             rec.cause_types[x] = "psychological"
         for p in who:
-            p.flags[f"offered:{pid}"] = u
-            p.flags[f"offered:{pid}#rec"] = rec.id
+            p.flags["offered"] = 1                     # a habit: one who has offered before offers more readily
+            p.flags["offered#rec"] = rec.id
         for hid in sorted({p.household for p in who}):
             v.adjust(hid, -c.get("offering_kg", 0.5) * sum(1 for p in who if p.household == hid), "food", rec.id)
         pl["last_offering"] = rec.id
@@ -387,6 +426,8 @@ def offer(v, p, rec):
     pl = place_of(v, p, "spirit")
     if pl is None:
         return
-    rec.text = rec.text.rstrip(".") + f" at {pl['name']}."
-    p.flags[f"offered:{pl['id']}"] = v.now
+    rec.text = rec.text.replace("an offering", f"an offering at {pl['name']}", 1) if "an offering" in rec.text \
+        else rec.text.rstrip(".") + f" at {pl['name']}."
+    p.flags["offered"] = 1
+    p.flags["offered#rec"] = rec.id
     v.adjust(p.household, -cfg(v).get("offering_kg", 0.5), "food", rec.id)

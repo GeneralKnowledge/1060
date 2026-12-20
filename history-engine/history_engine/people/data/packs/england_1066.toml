@@ -1218,7 +1218,7 @@ category = "everyday"
 text = "Food is short in {a}'s house."
 when = ["a.sex == f", "a.married", "h.food < 3"]
 because = ["h.food"]
-actions = ["brew_and_sell_ale", "take_in_spinning", "go_without"]
+actions = ["brew_and_sell_ale", "take_in_spinning", "go_without", "offer_for_better_times"]
 urgency = 1.2
 cooldown = 6
 
@@ -1234,9 +1234,16 @@ text = "{a} prays at the church for {t}."
 appeal = { morality = 0.7, intellect = -0.3, "lore.saint" = 0.8 }
 effects = ["t.health += 0.05", "a.stress += 0.05", "memory a faith - 0.3"]
 
+[action.offer_for_better_times]
+text = "{a} leaves an offering, asking for better times."
+appeal = { "lore.spirit" = 2.0, intellect = -0.3, "lore.saint" = -0.5, "h.food" = -0.1, "a.flag:offered" = 0.5, "a.flag:conforms" = -0.4 }
+base = -0.5
+requires = ["lore.spirit >= 0.4", "h.food >= 1"]
+effects = ["offer a", "a.stress -= 0.05"]
+
 [action.leave_offering]
 text = "{a} leaves an offering for {t}."
-appeal = { "lore.spirit" = 2.0, intellect = -0.3, "lore.saint" = -0.5 }
+appeal = { "lore.spirit" = 2.0, intellect = -0.3, "lore.saint" = -0.5, "a.flag:offered" = 0.5, "a.flag:conforms" = -0.4 }
 requires = ["lore.spirit >= 0.3"]
 effects = ["offer a", "a.stress -= 0.05"]
 
@@ -2371,6 +2378,8 @@ accept_kin = 0.2
 accept_same_reading = 0.3
 accept_against = 0.45               # how far a listener's own other reading holds against a new one
 accept_doubt_intellect = 0.4        # a sharp listener doubts readings beyond the natural
+incomer_story = 0.5                 # a newcomer brings a story from where they came from
+incomer_leaning = { saint = 0.35, spirit = 0.25, ancestor = 0.3, natural = 0.1 }
 offering_month = 5                  # May: offerings at the places, by those who hold to them
 offer_from = 0.5                    # confidence enough to go and leave an offering
 offering_kg = 0.5

@@ -554,6 +554,8 @@ def incomer(v, kind: str, u: int, rec, partner):
     p.goal = mind.goal(v.pack, p, u, v)
     from . import knowhow
     knowhow.grown_skills(v, p, u, "elsewhere", rec.id)
+    from . import lore
+    lore.incomer(v, p, u, rec)                       # a story from where they came from, in their own reading
     rec.involved.append(p.id)
     if spec.get("becomes_lord"):
         lh = v.state["lord_house"]

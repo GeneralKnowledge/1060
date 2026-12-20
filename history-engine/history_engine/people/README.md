@@ -150,8 +150,9 @@ python -m history_engine.people experiment             # 5 seeds, replay, reside
 python -m history_engine evidence --fetch               # (catalogue branch) Domesday records -> build/evidence/dom
 ```
 
-Experiment v2 (2026-12-20, on the shared economy, Domesday Ashford, typical
-values): replay identical; 0 of 7,785-11,777 records untraced per seed (roots:
+**Current reference: experiment v2** (2026-12-20, code 2706f1d, on the shared
+economy, Domesday Ashford with records sha256 2938a201..., typical values; the
+full configuration is in the output's `config`): replay identical; 0 of 7,785-11,777 records untraced per seed (roots:
 chance, the layer's facts, engine events); 0 of 1,390-2,395 village changes to
 the economy without a record; 0 decisions on news the person did not have; 5
 random residents lived 5 different lives each; 55-122 alive in 1160; 358-536
@@ -161,10 +162,23 @@ same seed with every inferred value at its hard end leaves 1 person alive in
 1160 (53 hunger deaths, 13 gone to town); at its easy end, 231. With William dead in
 1064, 64 of 77 founders lived different lives and the lord in 1160 is English.
 In a timeline with generated battles the engine asked Ashford for 0.3 men per
-battle (expected value); in that seed nobody was sent.
+battle (expected value); in that seed nobody was sent. Every month the grain
+audit balanced and every household's land and oxen matched the economy's log.
+Known failure: households never split while the father lives, so the largest
+reaches 33-39 people.
+
+Story challenge (`challenge.py`): 3 seeds x 5 random residents x 10 years,
+shuffled under letters for a blind read, key and measures in a separate file.
+Situation counts (`Village.sit_stats`, seed 1, 100 years): 16,200 detected,
+9,721 resolved, 2,687 outranked by a more urgent one, 3,792 skipped because
+someone was already busy that month (the levy summons 30 of 33 times). With
+`params.busy_rule = "actor_only"` (only someone who already acted waits) all 17
+summons resolve and decisions with six or more earlier decisions behind them
+rise from 2,075 to 3,351; not the default yet.
 
 
-Experiment (2026-12-20, `build/village_experiment.json`, 5 seeds, Normandy intervention):
+**Superseded (v1, stand-in economy, kept for the record; not comparable with v2):**
+Experiment v1 (2026-12-20, 5 seeds, Normandy intervention):
 replay identical; untouched engine released 0 and its chronicle is unchanged;
 0 of 31,116 records untraced; 0 decisions on news the person did not have;
 36-86 decisions per seed acted on a wrong version of the news (rumours held:

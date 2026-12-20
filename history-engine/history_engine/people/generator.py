@@ -137,6 +137,13 @@ def detect(v, u: int) -> list[Situation]:
                     because.append(rid)
                 acting = acting or how
             sit = Situation(s["id"], a, t, urg, opts, because or ["roll:" + s["id"]], acting)
+            st = getattr(v, "sit_stats", None)
+            if st is not None:
+                st[(s["id"], "detected")] += 1
             if a.id not in found or found[a.id].urgency < urg:
+                if st is not None and a.id in found:
+                    st[(found[a.id].sid, "outranked")] += 1
                 found[a.id] = sit
+            elif st is not None:
+                st[(s["id"], "outranked")] += 1
     return sorted(found.values(), key=lambda s: (-s.urgency, s.actor.id))

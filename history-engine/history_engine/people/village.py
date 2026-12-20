@@ -237,6 +237,7 @@ class Village:
         self.levied: dict[str, str] = {}
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
         self.house_history: dict[str, list] = {}  # household -> its state after each harvest
+        self.sit_stats = __import__("collections").Counter()   # (situation, detected|outranked|busy|resolved)
         self.audit: list[dict] = []                # months where grain appeared or vanished without a logged cause
         self._step_delta = 0.0
         self.snapshots: list[dict] = []
@@ -1026,12 +1027,21 @@ class Village:
             self.lordship(u)
             self.returns(u)
             busy: set = set()
+            acted: set = set()
+            rule = self.p.get("busy_rule", "strict")
             for sit in generator.detect(self, u):        # circumstances -> situations with options
-                if sit.actor.id in busy or (sit.other and sit.other.id in busy):
+                # strict: anyone already in an interaction this month waits; actor_only: only someone who has
+                # already acted on their own situation waits (being drawn into another's does not stop you)
+                blocked = (sit.actor.id in busy or (sit.other and sit.other.id in busy)) if rule == "strict" else \
+                    (sit.actor.id in acted or (sit.other is not None and sit.other.id in acted))
+                if blocked:
+                    self.sit_stats[(sit.sid, "busy")] += 1
                     continue
                 rec = resolver.resolve(self, sit, u)       # decide, apply rules, record
                 if rec:
+                    self.sit_stats[(sit.sid, "resolved")] += 1
                     busy.update(rec.involved)
+                    acted.add(sit.actor.id)
             self.spread(u)
             self.births(u)
             self.mortality(u)

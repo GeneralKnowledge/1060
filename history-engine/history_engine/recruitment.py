@@ -17,6 +17,8 @@ population estimate and says so on every contingent drawn from it.
 
 from __future__ import annotations
 
+import math
+
 PICK = {"low": 0, "typical": 1, "high": 2}
 
 
@@ -85,9 +87,38 @@ def muster(pack: dict, culture: str, rows: list, service: str, pick: str = "typi
                 units[u] = units.get(u, 0.0) + n
                 contingents.append({"settlement": row["id"], "holder": row.get("holder"), "levy": levy["name"], "unit": u,
                                     "men": n, "status": row.get("status", "unknown"), "stand_in": bool(row.get("stand_in"))})
+    contingents = _pooled(contingents, {l["name"]: l["pool_by"] for l in institution(pack, culture)["levies"] if l.get("pool_by")})
     return {"units": units, "contingents": contingents, "men": sum(units.values()), "too_poor_to_arm": unarmed,
             "rows": len(rows), "rows_with_assumed_value": assumed, "stand_in": any(r.get("stand_in") for r in rows),
             "culture": culture, "service": service}
+
+
+def _pooled(contingents: list, pools: dict) -> list:
+    """Where a levy says `pool_by`, the fractions of a man owed by settlements
+    that share that key (their holder, say) are pooled into whole men, sent
+    from the settlements owing the largest fractions. The total is unchanged:
+    at most one part-man is left per group. Stand-in rows and rows without the
+    key are left as they are."""
+    if not pools:
+        return contingents
+    out, groups = [], {}
+    for c in contingents:
+        key = c.get(pools.get(c["levy"], ""))
+        if c["levy"] in pools and key and not c["stand_in"]:
+            groups.setdefault((c["levy"], c["unit"], key), []).append(c)
+        else:
+            out.append(c)
+    for members in groups.values():
+        whole = {id(c): math.floor(c["men"]) for c in members}
+        spare = sum(c["men"] for c in members) - sum(whole.values())
+        for c in sorted(members, key=lambda c: (-(c["men"] - math.floor(c["men"])), str(c["settlement"]))):
+            if spare <= 1e-9:
+                break
+            give = 1.0 if spare >= 1 - 1e-9 else spare
+            whole[id(c)] += give
+            spare -= give
+        out += [{**c, "men": whole[id(c)], "pooled": True} for c in members if whole[id(c)] > 0]
+    return out
 
 
 def scaled(m: dict, factor: float) -> dict:

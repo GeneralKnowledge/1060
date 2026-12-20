@@ -293,3 +293,20 @@ def test_marching_at_once_leaves_distant_owed_service_behind_but_not_kept_men():
     kept_fell, _, _, _ = campaigns(boldness=0.5, seeds=200)
     owed_fell, _, _, _ = campaigns(boldness=0.5, tweak=owed, seeds=200)
     assert owed_fell > kept_fell + 8
+
+
+def test_gathering_speeds_come_from_the_route_graph_when_it_has_them():
+    """One source of travel speeds: a graph with its own table sets how far a
+    summons reaches, and the record says so; without one the pack's figures stand."""
+    assert calendar()["speeds_from"] == "pack"
+
+    class Fast(Roads):
+        SPEEDS = {"messenger": {"road": (60, 100, 150)}, "foot": {"road": (20, 27, 32)}}
+        SEASON = {"road": {1: 0.5}}
+    w = world()
+    w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+    c = C.plan(RULES, Travel(Fast(), w), "cora", "alba", 1030, 6, "alba", 0.5)
+    assert c["speeds_from"] == "route_graph" and c["summons_km_per_day"] == 100 and c["muster_km_per_day"] == 27
+    assert c["levy_reach_km"] > calendar()["levy_reach_km"]
+    slow = C.plan(RULES, Travel(Fast(), w), "cora", "alba", 1030, 12, "alba", 0.5, 355)     # lands in the slow month
+    assert slow["landed_month"] == 1 and slow["muster_km_per_day"] == 13.5 and slow["levy_reach_km"] < c["levy_reach_km"]

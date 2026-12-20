@@ -24,7 +24,7 @@
 #endif
 
 static module_t M; static qpool_t QP; static pb_t PB; static u32 *PBMEM;
-static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ;
+static volatile u32 *SEM; static u64 SEM_VA; static u32 SEQ; static u32 PIPE_START;
 
 static void run_now(double timeout) {
     pb_sem_release(&PB, SEM_VA, ++SEQ);
@@ -108,6 +108,10 @@ int main(int argc, char **argv) {
     u64 in_bytes = (u64)max_b * NNUE_REC * 4, all_bytes = (u64)n_pos * NNUE_REC * 4;
     u8 *inv = nvp_vram_mapped(((all_bytes > in_bytes ? all_bytes : in_bytes) + 4095) & ~4095ull);
     int *outs = nvp_sys((((u64)(n_pos > max_b ? n_pos : max_b) * 8) + 4095) & ~4095ull);
+    // double-buffered stream (overlap): two input slots in VRAM, two output slots in system memory
+    u8 *pin[2]; int *pout[2];
+    for (int k = 0; k < 2; k++) { pin[k] = nvp_vram_mapped((in_bytes + 4095) & ~4095ull);
+                                  pout[k] = nvp_sys((((u64)max_b * 8) + 4095) & ~4095ull); }
     int *outv = nvp_vram_mapped((((u64)max_b * 8) + 4095) & ~4095ull);   // outputs in VRAM, read through BAR1
     u64 in_va = (u64)(uintptr_t)inv, out_va = (u64)(uintptr_t)outs, outv_va = (u64)(uintptr_t)outv;
 
@@ -212,6 +216,46 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 2 * b; i++) mism += got[i] != want[i];
             checked += 2 * b;
         }
+        // (4) overlapped stream: chunk i's upload runs while the GPU computes chunk i-1; outputs of chunk
+        //     i-2 are read before its slot is reused. Stream = max(16 batches, 65,536 positions).
+        double tp = 0; int chunks = b >= 4096 ? (65536 + b - 1) / b : 16; if (chunks < 4) chunks = 4;
+        // three different input sets cycled over two slots, so a stale output slot can never pass the check
+        int *hv[3], *wv3[3];
+        for (int v = 0; v < 3; v++) {
+            hv[v] = malloc((size_t)b * NNUE_REC * 4); wv3[v] = malloc((size_t)b * 8);
+            for (int i = 0; i < b; i++) {
+                int src = (int)(((long long)off + (long long)(v + 1) * 104729 + i) % n_pos);
+                memcpy(hv[v] + (size_t)i * NNUE_REC, in + (size_t)src * NNUE_REC, NNUE_REC * 4);
+                wv3[v][2 * i] = exp[2 * src]; wv3[v][2 * i + 1] = exp[2 * src + 1];
+            }
+        }
+        for (int rep = 0; rep < 3; rep++) {
+            u32 seqs[2] = {0, 0};
+            if (PB.n) DIE("pushbuffer not drained");
+            double a = now_s();
+            for (int i = 0; i < chunks + 2; i++) {
+                const int k = i & 1;
+                if (i >= 2) {                                        // drain chunk i-2 from slot k
+                    nvp_wait(SEM, seqs[k], 10.0, "nnue pipe");
+                    copy_vec16(got, pout[k], ((size_t)b * 8 + 15) & ~(size_t)15);
+                    const int *w = wv3[(i - 2) % 3];
+                    for (int j = 0; j < 2 * b; j++) mism += got[j] != w[j];
+                    checked += 2 * b;
+                }
+                if (i < chunks) {
+                    memcpy(pin[k], hv[i % 3], (size_t)b * NNUE_REC * 4); wmb();
+                    LAUNCH(b, (u64)(uintptr_t)pin[k], (u64)(uintptr_t)pout[k]);
+                    pb_sem_release(&PB, SEM_VA, ++SEQ); seqs[k] = SEQ;
+                    nvp_submit(&PB, PIPE_START, PB.n); PIPE_START = PB.n;   // only the new commands
+                    if (QP.used + NVP_QMD_SLOT > QP.cap) QP.used = 0;
+                }
+            }
+            double el = now_s() - a;
+            PB.n = 0; PIPE_START = 0;                                // all work drained: pushbuffer reusable
+            if (rep == 0 || el < tp) tp = el;
+        }
+        double pipe_items = (double)chunks * b / tp;
+        for (int v = 0; v < 3; v++) { free(hv[v]); free(wv3[v]); }
         bad_batches += mism != 0;
         double mr = median(tr, reps), me = median(te, reps), mh = median(th, reps), mk = median(tk, reps), md = median(td, reps);
         double mm = median(tm, reps), mb = median(tb, reps), mbd = median(tbd, reps);
@@ -220,9 +264,10 @@ int main(int argc, char **argv) {
                "\"resident_us_per_call\": %.2f, \"resident_items_per_s\": %.0f, \"kernel_us_est\": %.2f, "
                "\"h2d_us\": %.2f, \"launch_wait_us\": %.2f, \"d2h_us\": %.2f, "
                "\"e2e_us_per_call\": %.2f, \"e2e_items_per_s\": %.0f, \"d2h_memcpy_us\": %.2f, "
-               "\"bar1_d2h_us\": %.2f, \"bar1_e2e_us_per_call\": %.2f, \"bar1_e2e_items_per_s\": %.0f}",
+               "\"bar1_d2h_us\": %.2f, \"bar1_e2e_us_per_call\": %.2f, \"bar1_e2e_items_per_s\": %.0f, "
+               "\"overlap_chunks\": %d, \"overlap_e2e_items_per_s\": %.0f}",
                bi ? ", " : "", b, reps, checked, mism, mr * 1e6, b / mr, kern, mh * 1e6, mk * 1e6, md * 1e6,
-               me * 1e6, b / me, mm * 1e6, mbd * 1e6, mb * 1e6, b / mb);
+               me * 1e6, b / me, mm * 1e6, mbd * 1e6, mb * 1e6, b / mb, chunks, pipe_items);
         fflush(stdout);
         free(host); free(want); free(got);
     }

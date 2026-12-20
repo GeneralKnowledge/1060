@@ -275,6 +275,10 @@ def main():
             sf_ref = 1e9 / ns * 4
             sf_note = f"Stockfish 18 small-net eval {ns} ns x 4 cores (incremental; generous to the CPU)"
             gates_abc(f"{a.pascal_label} no-CUDA chess NNUE", rows, sf_ref, sf_note, mt, det, L, gates)
+            ro = {x["batch"]: x["overlap_e2e_items_per_s"] for x in pas["batches"] if x.get("overlap_e2e_items_per_s")}
+            if ro:
+                gates_abc(f"{a.pascal_label} no-CUDA chess NNUE, overlapped stream (upload/readback alongside the kernel)",
+                          ro, sf_ref, sf_note, mt, det, L, gates)
             rb = {x["batch"]: x["bar1_e2e_items_per_s"] for x in pas["batches"] if x.get("bar1_e2e_items_per_s")}
             if rb:
                 gates_abc(f"{a.pascal_label} no-CUDA chess NNUE, outputs read through BAR1", rb, sf_ref, sf_note,

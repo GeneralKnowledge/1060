@@ -209,3 +209,139 @@ with a few independent decisions and testing their consequences.
 python -m pytest tests/test_realm.py               # 18 tests, about 20 s
 python -m history_engine.realm.experiments --out build/realm     # all experiments, about 90 s
 ```
+
+---
+
+# Regional Protection and Authority Emergence
+
+Pack `realm/data/region.toml` (extends the hundred pack), module `realm/protection.py`, experiments
+`experiments.protection_experiments`, tests `tests/test_protection.py`. Built on the same Region, Economy,
+ledger and regional prototype clock. That clock is still not the engine's authoritative clock.
+
+## The world
+
+* **Settlements:** a manor village, a free village, a poor woodland hamlet and a market place. Each village
+  has one road to the market: 0.2, 0.5 and 0.9 "wild". Run length is 10 years, and the second harvest fails.
+  All of it is generated.
+* **Outlaws (MODEL ASSUMPTION).** Outlaws from beyond the hundred are not simulated people. They are a
+  monthly raid chance per village (exposure 0.3 to 1.0, higher after a failed harvest) and a chance of
+  meeting robbers on a road. Each raid and robbery is a ledger event with a config cause. Whether a raid
+  succeeds depends on who guards the household.
+* **People of the hundred also cause insecurity.** Hungry, able people may choose `waylay` and rob
+  travellers on their road. A victim may recognise them.
+* **What insecurity does:**
+  * a raid drives off an ox or takes grain (the Economy's livestock and store);
+  * a robbery takes the goods carried, and nothing is bought;
+  * fear of a place or road is a per-person belief. It comes from seeing or suffering a raid, or from
+    gossip (weakened by trust), and fades monthly;
+  * fear of the road makes people skip the market (`market_avoided`).
+
+## Protection: decisions, not a character class
+
+**`insecure`** (anyone adult who feels unsafe; looked at every 3 months). The options are:
+* organise a watch;
+* join one;
+* contribute grain to one (heads of household);
+* fund one from the community chest (whoever holds the elder's relieve right);
+* keep to ourselves.
+
+Organising is harder where someone already keeps watch, but it is never forbidden, so protectors can
+compete.
+
+**`protecting`** (each protector, every 3 months). The options are:
+* keep the guard;
+* ask households for help (each decides);
+* guard everyone;
+* claim a due;
+* demand it;
+* squeeze;
+* stand down.
+
+**Followers** are fed by the protector, from the fellowship's chest if there is one, or they may drift
+away.
+
+**Protection is not authority.** A watch gives no right over anyone:
+* `claim_protection_due` needs 2 followers and 3 households helped. It forms a fellowship (office: captain,
+  chest: its own inventory) and claims a right.
+* Each person's recognition of that right starts from their own experience of the watch: trust, gratitude,
+  whether they were protected.
+* Demanding the due is an ordinary order. The household can comply, pay part, conceal, refuse, appeal to the
+  court or flee. The captain can enforce (needs followers), go to court, or let it be.
+* Squeezing demands from every household, protected or not.
+
+**Death.** A watch that is only one person's arrangement ends with them. A fellowship's captaincy passes to a
+follower or client, chosen by standing, martial skill and trust. Followers stay or go by loyalty.
+
+## Experiments (10 seeds, paired; `python -m history_engine.realm.experiments`)
+
+| Branch | Hunger deaths | Oxen stolen | Robberies | Raids driven off | Market trips skipped | Protectors | Due claimed | Paid freely kg | Paid on demand kg |
+|---|---|---|---|---|---|---|---|---|---|
+| natural | 13.4 | 16.1 | 8.3 | 27.6 | 7.4 | 4.6 | 0.5 | 5,186 | 13 |
+| no protector possible | 32.9 | 31.8 | 18.2 | 0 | 14.2 | 0 | 0 | 0 | 0 |
+| at most one protector | 25.5 | 26.4 | 16.1 | 10.7 | 12.1 | 1 | 0.1 | 1,808 | 0 |
+| voluntary only (no due) | 13.4 | 15.9 | 8.4 | 27.6 | 7.6 | 4.7 | 0 | 5,236 | 0 |
+| no community | 16.2 | 16.6 | 10.4 | 25.9 | 4.9 | 4.8 | 0.4 | 5,139 | 4 |
+| key protector dies a year in | 17.1 | 17.8 | 9.5 | 23.8 | 8.2 | 5.6 | 0.2 | 4,930 | 3 |
+| key protector never acts | 16.8 | 17.1 | 8.4 | 24.1 | 7.2 | 4.5 | 0.1 | 4,958 | 0 |
+| key protector exploitative | 13.9 | 15.8 | 8.1 | 28.3 | 6.8 | 4.6 | 0.8 | 5,117 | 416 |
+
+Seeds up/down are paired against the natural run:
+
+* **No protector possible:** deaths up 10/0, oxen stolen up 10/0, robberies up 10/0.
+* **At most one protector:** deaths up 9/1. Competition between protectors protects more people.
+* **Voluntary only:** the same as natural. Dues are claimed in only half the seeds, and demanded even less.
+  Protection here runs almost wholly on free help.
+* **No community:** robberies up 8/2, deaths up 6/3. Fewer market trips are skipped (down 8/2), because
+  without the community's chest people turn to the road more.
+* **Key protector dies or never acts:** deaths up (8/1 and 7/3). Someone else usually steps in, but later and
+  weaker (raids driven off down 6/1 and 6/2). The individual mattered, and wasn't irreplaceable.
+
+## Who is protected, who pays, who is left out (natural, 10 seeds, by description at the start)
+
+| Position | Households | Share of months covered (with a protector near) | Paid per household kg | Left out | Raids suffered per household |
+|---|---|---|---|---|---|
+| middling holder | 165 | 0.95 | 227 | 3 | 0.74 |
+| large holder | 18 | 0.95 | 248 | 0 | 0.44 |
+| smallholder | 18 | 0.90 | 102 | 0 | 0.78 |
+| landless, alone | 30 | 0.43 | 15 | 8 | 0.03 |
+| lord | 10 | 0.56 | 3 | 0 | 0.10 |
+| trader | 10 | 1.00 | 56 | 0 | 5.3 |
+
+* **Landless people are the excluded:** covered under half the time, and 8 of 30 were never covered though a
+  protector was near. Raiders rarely bother them (nothing to take).
+* **The lord pays almost nothing** and relies on his own retainers.
+* **Dependency:** in 7 of 10 seeds every covered household depended on a single protector. In the rest,
+  70–88% did.
+
+## Fellowships, exploitation and survival
+
+* **Different histories from one world.** In 10 seeds the key protection had 7 distinct (origin, village,
+  kind) signatures:
+  * 4 became fellowships claiming a due, and 6 stayed voluntary watches;
+  * founders were middling holders (7), an elder, a smallholder and a landless man;
+  * the hamlet produced the key protector in 7 seeds.
+* **Recognition of a claimed due** ranged 0.39–0.79 in natural runs. It is never automatic.
+* **Survival.** The founder of a fellowship was killed a year after the claim in 8 runs:
+  * in 7, the captaincy passed on and the fellowship continued;
+  * in 1 (hamlet, exploitative branch), seven successive captains died or failed and it ended with no one
+    to lead it.
+
+  A personal watch always ended with its founder (10/10).
+* **Exploitative founder** (the same person with morality 0.05, ambition 0.95):
+  * squeezes in 5 seeds, and recognition falls to 0.19–0.36 where they squeeze;
+  * households comply, pay part, conceal and appeal. The court struck 11 demands and upheld 5. Enforced
+    seizures took 85 kg on average;
+  * the exploitative protector is not removed: nobody organises against a protector yet (see gaps).
+
+## Gaps (Protection milestone)
+
+1. **No resistance against a protector.** People can refuse, appeal and leave one-to-one, but there is no
+   collective action: no rival protector organised *against* a tyrant, and no hue against a captain.
+2. **Protectors don't move.** A protector guards only their own village. Escorts along roads exist only for
+   clients travelling from it, and no one guards a road as such.
+3. **Merchants don't choose routes.** The trader's income is still the flagged model gap. Merchants avoiding
+   roads is seen only as household trips skipped.
+4. **Oxen are never replaced** (Economy rule). Raids therefore have a long tail that makes protection look
+   more valuable than it would be with an ox market.
+5. **Only heads decide** about household grain. Dependants can now join a watch, the first independent
+   dependant decision, but nothing else.

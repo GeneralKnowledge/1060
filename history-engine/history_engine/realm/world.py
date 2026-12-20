@@ -46,6 +46,8 @@ MODEL = "realm-v0"
 SYL = ["al", "be", "cyn", "dun", "ed", "frith", "god", "hild", "leof", "os", "sig", "wulf", "aeth", "ber",
        "ca", "dre", "elm", "gar", "hun", "mund", "ric", "stan", "wig", "win", "ward", "thryth"]
 REGION = "realm"                     # the Economy's weather region for the generated hundred
+SECURITY_ACTIONS = {"waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
+                    "keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"}
 HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein", "cottage": "cottar",
             "freehold": "free", "trade": "free", "landless": "vagrant", "store": "lord"}
 
@@ -53,7 +55,23 @@ HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein",
 def load(path: Path | str = PACK) -> dict:
     """The realm pack, with the village pack's personality, skills, labels and goals merged in: the same
     person schema and the same decision terms as the village."""
-    pack = tomllib.loads(Path(path).read_text())
+    path = Path(path)
+    pack = tomllib.loads(path.read_text())
+    if "extends" in pack:
+        # a pack may extend another: its world and pack header replace the parent's, tables merge,
+        # situations are appended (one per id, the child's wins)
+        parent = tomllib.loads((path.parent / pack.pop("extends")).read_text())
+        for k, v in pack.items():
+            if k in ("world", "pack") or k not in parent:
+                parent[k] = v
+            elif k == "situation":
+                ids = {x["id"] for x in v}
+                parent[k] = [x for x in parent[k] if x["id"] not in ids] + v
+            elif isinstance(v, dict) and isinstance(parent[k], dict):
+                parent[k] = {**parent[k], **v}
+            else:
+                parent[k] = v
+        pack = parent
     base = load_pack("england_1066")
     for k in ("personality", "skills"):
         pack[k] = base[k]
@@ -226,7 +244,13 @@ class Realm:
         self.carried = 0.0
         self.imported = 0.0
         self.u = self.years[0] * 12
+        self.security = None
         self.found()
+        if "security" in self.pack:
+            from .protection import Security
+            self.security = Security(self)
+            self.security.start_rank = {hid: self.rank(self.persons[pid]) for hid, pid in sorted(self.heads.items())
+                                        if self.kinds.get(hid) != "store"}
 
     # ------------------------------------------------------------ ledger and basics
 
@@ -390,6 +414,8 @@ class Realm:
         # membership is read off holdings, never off a class or occupation label
         if e.kind == "community":
             return self.place(p) in e.places and self.hh(p).land_acres > 0          # a holding in the village
+        if e.kind == "fellowship":
+            return self.security is not None and self.security.member(p, e)
         if e.kind == "court":
             return self.is_head(p) and (self.hh(p).land_acres > 0 or self.hh(p).goods_kg >= 100)   # suitors: land or substance
         return False
@@ -461,6 +487,10 @@ class Realm:
             return getattr(p, name)
         if name == "age":
             return p.age(u)
+        if self.security is not None:
+            v = self.security.attr(p, name)
+            if v is not None:
+                return v
         return getattr(p, name, 0)
 
     def food_for(self, p: Person) -> float:
@@ -859,6 +889,10 @@ class Realm:
             return None if self.offices_of(a.id) else miss("holds no office")
         if kind == "other":
             return miss(f"no one to turn to ({arg.replace('_', ' ')})")
+        if self.security is not None:
+            res = self.security.requirement(req, a, t, ctx)
+            if res is not NotImplemented:
+                return res
         raise ValueError(f"unknown requirement {req}")
 
     def options(self, a: Person, sit: dict, t: Person | None = None, ctx: dict | None = None,
@@ -906,6 +940,8 @@ class Realm:
         best, considered, why = mind.decide(self, a, opts, RCtx(self, self.u, a, t, extra),
                                             (self.u, a.id, sid, t.id if t else ""), detail)
         self.chosen[a.id][best["id"]] += 1
+        if self.security is not None:
+            self.security.after_decide(a, sid, opts, best)
         tt = best.get("_t") or t
         if tt is not None:
             self.contacts[a.id].add(tt.id)
@@ -972,6 +1008,8 @@ class Realm:
                         kind = "heard_skim" if "skim" in m.kind else "heard_thief"
                         mind.remember(b, kind, m.about, m.record, self.u, m.weight * trust * 0.6, m.text, m.true)
                         break
+                if self.security is not None:
+                    self.security.tell(a, b, trust)
 
     # ------------------------------------------------------------ orders
 
@@ -1316,6 +1354,8 @@ class Realm:
                  and any(self.place(p) in e.places for e in self.entities.values() if e.kind == "manor")]
         elif role in ("can_pay_gift", "tenant"):
             return None
+        elif self.security is not None and role == "protector":
+            return self.security.find(a, role)
         else:
             raise ValueError(role)
         if not c:
@@ -1338,6 +1378,8 @@ class Realm:
                 if s["id"] == "dearth_in_office" and self.u - a.flags.get("dearth_done", -99) < 12:
                     continue
                 if s["id"] == "surplus" and self.u % 3:
+                    continue
+                if s["id"] == "insecure" and self.u % 3 != 1:
                     continue
                 if s["id"] == "hunger" and not self.is_head(a):
                     continue
@@ -1364,6 +1406,8 @@ class Realm:
 
     def act(self, a: Person, best: dict, d: str):
         x, t = best["id"], best.get("_t")
+        if self.security is not None and x in SECURITY_ACTIONS:
+            return self.security.act(a, best, d)
         hd = self.head(a)
         need = self.need_month(a)
         if x in ("beg", "ask_kin", "petition_lord", "petition_community"):
@@ -1624,6 +1668,8 @@ class Realm:
             self.issue(r, cre, dp, "grain", ob.amount, r.record)
 
     def buy(self, hd: Person, want: float, cause: str):
+        if self.security is not None and not self.security.trip(hd, want, cause):
+            return                                   # robbed on the road: nothing bought
         self.market_demand += want
         for off in self.market_offers:
             src, kg, mult, rec, purse = off
@@ -1668,6 +1714,8 @@ class Realm:
         acres = h.land_acres
         for m in group:
             self.release_offices(m, r)
+            if self.security is not None:
+                self.security.gone(m, r)
             self.eco.apply({"kind": "migrate", "person": m.id, "household": hid})
             self.region.people.pop(m.id, None)
             m.away, m.away_since = "left", self.u
@@ -1726,6 +1774,8 @@ class Realm:
                 self.eco.apply({"kind": "death", "person": p.id, "household": p.household})
                 self.region.people.pop(p.id, None)
                 self.inherit(p, r)
+                if self.security is not None:
+                    self.security.gone(p, r)
 
     def inherit(self, p: Person, cause: str):
         hid = p.household
@@ -1762,6 +1812,8 @@ class Realm:
     def release_offices(self, p: Person, cause: str, heir: Person | None = None):
         for o in self.offices_of(p.id):
             e = self.entities[o.entity]
+            if e.kind == "fellowship":
+                continue                          # the fellowship's members choose (protection.Security.gone)
             self.appoint(e, o.name, None, cause, "holder gone")
             if o.name == "lord":
                 if heir is not None and heir.id in self.region.people:
@@ -1818,6 +1870,8 @@ class Realm:
             self.trade_income()
             self.debts_due()
         self.troubles()
+        if self.security is not None:
+            self.security.month()
         if m % self.p["court_every"] == 1:
             self.court()
         self.doubts()

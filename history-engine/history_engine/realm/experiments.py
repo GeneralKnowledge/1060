@@ -23,6 +23,7 @@ Every experiment builds its runs from the same seed, so every branch starts from
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from pathlib import Path
 from statistics import mean
 
 from .world import Realm, load
@@ -468,6 +469,7 @@ def main(argv=None):
            "beliefs": beliefs(seeds=range(1, n + 1)), "forced": forced(), "by_rank": by_rank(seeds=range(1, min(n, 6) + 1)),
            "counterfactual": counterfactual(seeds=range(1, n + 1)), "delegation": delegation(seeds=range(1, n + 1))}
     res["counterfactual"].pop("rows")
+    res["protection"] = protection_experiments(seeds=range(1, n + 1))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
@@ -476,3 +478,141 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+
+
+# ================================================================ Regional Protection and Authority Emergence
+
+REGION_PACK = Path(__file__).parent / "data" / "region.toml"
+REGION_WEATHER = {1: "failure"}            # the second year's harvest fails; nothing else is scripted
+
+
+def region_run(seed: int, variant=None, pack=None, hooks=None, persona=None, weather=None):
+    """One regional run. `persona` = (person id, {dimension: value}) set before the run starts (the same
+    person, a different nature: used for the exploitative-protector branch)."""
+    pack = pack or load(REGION_PACK)
+    w = Realm(pack, seed=seed, weather=REGION_WEATHER if weather is None else weather, variant=variant or {})
+    if persona:
+        pid, vals = persona
+        for k, v in vals.items():
+            w.persons[pid].persona[k] = v
+    w.run(hooks=hooks)
+    return w
+
+
+def region_summary(w) -> dict:
+    sm, r = w.summary(), w.security.report()
+    st = r["stats"]
+    seized = sum(o.paid for o in w.orders if o.right.entity and o.right.entity.startswith("fellowship:")
+                 and o.status == "enforced")
+    statuses = Counter(o.status for o in w.orders if o.right.entity and o.right.entity.startswith("fellowship:"))
+    return {"seed": w.seed, "violations": sm["violations"], "alive": sm["alive"], "died_hunger": sm["died_hunger"],
+            "left": sm["left"], "raids": st.get("raids", 0), "repelled": st.get("raids_repelled", 0),
+            "oxen_stolen": st.get("oxen_stolen", 0), "grain_raided_kg": st.get("grain_raided_kg", 0),
+            "robberies": st.get("robberies", 0), "market_avoided": st.get("market_avoided", 0),
+            "waylay": st.get("waylay", 0), "protectors": len(r["protections"]), "claims": st.get("claims", 0),
+            "squeezes": sum(x["squeezes"] for x in r["protections"]), "due_orders": dict(statuses),
+            "seized_by_fellowship_kg": round(seized, 1), "given_freely_kg": r["given_freely_kg"],
+            "paid_under_demand_kg": r["paid_under_demand_kg"], "dependency": r["dependency_single_protector"],
+            "active_at_end": r["active_at_end"], "history": r["history"],
+            "most_at_once_in_a_village": _overlap(r["protections"], w.years[1] * 12 + 12), "by_rank": r["by_rank"],
+            "protections": r["protections"], "digest": sm["digest"]}
+
+
+def _overlap(prots: list, end: int) -> int:
+    best = 0
+    for v in {x["village"] for x in prots}:
+        xs = [x for x in prots if x["village"] == v]
+        for t in {x["since"] for x in xs}:
+            best = max(best, sum(x["since"] <= t < (x["ended"] if x["ended"] is not None else end) for x in xs))
+    return best
+
+
+def _mean_rows(rows, keys):
+    return {k: round(mean(r[k] or 0 for r in rows), 2) for k in keys}
+
+
+REGION_KEYS = ["alive", "died_hunger", "left", "raids", "repelled", "oxen_stolen", "robberies", "market_avoided",
+               "protectors", "claims", "squeezes", "given_freely_kg", "paid_under_demand_kg", "seized_by_fellowship_kg",
+               "active_at_end", "most_at_once_in_a_village"]
+
+
+EXPLOIT = {"morality": 0.05, "ambition": 0.95, "temperament": 0.9, "pride": 0.9}
+
+
+def key_protection(s: dict) -> dict | None:
+    """The run's most consequential protection: most raids driven off."""
+    return max(s["protections"], key=lambda x: (x["repelled"], -int(x["id"].split(":")[1])), default=None)
+
+
+def protection_experiments(seeds=range(1, 11), pack=None) -> dict:
+    """The nine experiments of the review, from the same worlds (paired by seed):
+    no protector / natural (one or competing protectors) / one protector at most / voluntary only / demanded
+    (the natural runs where a due was claimed) / the key protector dies a year after starting / the key
+    protector removed from the start / no community / the key protector made exploitative."""
+    pack = pack or load(REGION_PACK)
+    out, rows = {}, defaultdict(list)
+    for s in seeds:
+        base = region_summary(region_run(s, pack=pack))
+        rows["natural"].append(base)
+        for name, var in (("no_protection", {"no_protection": True}), ("one_protector", {"one_protector": True}),
+                          ("voluntary_only", {"voluntary_only": True}), ("no_community", {"no_community": True})):
+            rows[name].append(region_summary(region_run(s, var, pack)))
+        k = key_protection(base)
+        if k is None:
+            continue
+        founder_id = k["founder_id"]
+        die_at = k["since"] + 12
+
+        def kill(ww, pid=founder_id):
+            ww.persons[pid].health = 0.0
+        d = region_summary(region_run(s, pack=pack, hooks={die_at: kill}))
+        d["died_at"], d["key"] = die_at, k["id"]
+        rows["founder_dies"].append(d)
+        # an institution's test: the founder of a fellowship that claimed a due dies a year after the claim
+        # (in the natural run if a due was claimed there, else in the exploitative branch, which always claims)
+        claimed = [x for x in base["protections"] if x["claimed_at"] is not None]
+        src, persona = (base, None) if claimed else (None, None)
+        if not claimed:
+            ex = region_run(s, pack=pack, persona=(founder_id, EXPLOIT))
+            claimed = [x for x in ex.security.report()["protections"] if x["claimed_at"] is not None]
+            persona = (founder_id, EXPLOIT)
+        if claimed:
+            c = claimed[0]
+
+            def kill2(ww, pid=c["founder_id"]):
+                ww.persons[pid].health = 0.0
+            d2 = region_summary(region_run(s, pack=pack, persona=persona, hooks={c["claimed_at"] + 12: kill2}))
+            d2["key"], d2["branch"] = c["id"], "natural" if persona is None else "exploitative"
+            rows["fellowship_founder_dies"].append(d2)
+        rows["founder_removed"].append(region_summary(region_run(s, {"barred": founder_id}, pack)))
+        rows["exploitative"].append(region_summary(region_run(
+            s, pack=pack, persona=(founder_id, EXPLOIT))))
+    for name, rs in rows.items():
+        out[name] = {"means": _mean_rows(rs, REGION_KEYS), "runs": rs}
+    # paired against the natural runs
+    nat = {r["seed"]: r for r in rows["natural"]}
+    paired = {}
+    for name, rs in rows.items():
+        if name == "natural":
+            continue
+        diffs = {}
+        for k in ("died_hunger", "oxen_stolen", "robberies", "repelled", "market_avoided", "left"):
+            d = [r[k] - nat[r["seed"]][k] for r in rs]
+            diffs[k] = {"mean": round(mean(d), 2), "up": sum(x > 0 for x in d), "down": sum(x < 0 for x in d)} if d else None
+        paired[name] = diffs
+    out["paired_vs_natural"] = paired
+    out["histories"] = {r["seed"]: r["history"] for r in rows["natural"]}
+    sig = [(k["origin"], k["village"], k["kind"]) for k in (key_protection(r) for r in rows["natural"]) if k]
+    out["distinct_key_protections"] = {"seeds": len(sig), "distinct": len(set(sig)),
+                                       "kinds": dict(Counter(x[2] for x in sig)), "origins": dict(Counter(x[0] for x in sig)),
+                                       "villages": dict(Counter(x[1] for x in sig))}
+    def fate(r):
+        x = next((x for x in r["protections"] if x["id"] == r["key"]), {})
+        return {"seed": r["seed"], "key": r["key"], "branch": r.get("branch"), "leaders": x.get("leaders"),
+                "ended": x.get("end_how") or None, "survived_founder": x.get("survived_founder")}
+    out["fellowship_survival"] = [fate(r) for r in rows["fellowship_founder_dies"]]
+    out["survival"] = [{"seed": r["seed"], "key": r["key"],
+                        "outcome": next((x for x in r["protections"] if x["id"] == r["key"]), {}).get("end_how") or
+                        ("passed on" if next((x for x in r["protections"] if x["id"] == r["key"]), {}).get("survived_founder")
+                         else "still running")} for r in rows["founder_dies"]]
+    return out

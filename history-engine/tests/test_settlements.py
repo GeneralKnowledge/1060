@@ -179,3 +179,13 @@ def test_forage_by_kg():
     assert abs(r["effect"]["taken_kg"] - held / 4) < 5 and r["cause"] == "battle:x"
     r2 = e.apply({"kind": "forage", "settlement": "v1", "kg": 10 * held})
     assert r2["effect"]["taken_kg"] <= held
+
+
+def test_restore_undoes_forage():
+    e, s = village()
+    e.step_harvest(1066)
+    e.mark()
+    before = (s.lord_store_kg, [h.store_kg for h in s.households])
+    e.apply({"kind": "forage", "settlement": "v1", "kg": 1000, "fields_damaged": 0.2})
+    e.restore()
+    assert (s.lord_store_kg, [h.store_kg for h in s.households]) == before and s.damaged_share == 0

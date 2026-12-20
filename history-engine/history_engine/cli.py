@@ -153,6 +153,11 @@ def cmd_chain(a):
             print(f"  <- {nxt}   [{how}]")
 
 
+def med2(v):
+    import statistics
+    return statistics.median(v) if v else 0
+
+
 _HEAVY = {"contingents", "cohorts", "losses_by_settlement", "written_back", "outcomes"}
 
 
@@ -267,6 +272,15 @@ def cmd_selfrun(a):
                   f"invader {med('attacker_days_in_field'):g} d in the field, supply {med('attacker_supply'):.2f}; "
                   f"defender {med('defender_days_in_field'):g} d, supply {med('defender_supply'):.2f}; "
                   f"battle months {dict(sorted(Counter(c['battle_month'] for c in cals).items()))}")
+            fo = [c["foraged"] for c in cals if c.get("foraged")]
+            if fo:
+                print(f"  foraged ({len(fo)} battles with foraging, medians): asked {med2([f['asked_kg'] for f in fo]):,.0f} kg, "
+                      f"taken {med2([f['taken_kg'] for f in fo]):,.0f} kg, found {med2([f['found'] for f in fo]):.2f}, "
+                      f"places {med2([len(f.get('from', {})) for f in fo]):g}")
+            for side in ("attacker", "defender"):
+                gh = [sum(b["raised"][side]["gone_home"].values()) for b in battles
+                      if (b.get("raised") or {}).get(side, {}).get("gone_home")]
+                print(f"  gone home before battle, {side}: median {med2(gh):,.0f} men in {len(gh)} of {len(battles)} battles")
         else:
             print("  calendar: none (no route graph, or switched off); supply by distance")
         print(f"  ground from: {dict(Counter(b['ground']['basis'] for b in battles))}; travel by: "

@@ -489,7 +489,8 @@ class Economy:
         transfer {from, to, amount}, migrate {person, household}, join_retinue {person, household},
         forage {settlement, share | kg, fields_damaged?, cause?}, levy_losses {settlement, men, people?: {household: person}}
         (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
-        (its lord's store). Returns the action with its effect and an id."""
+        (its lord's store). Returns the action with an id and its effect, both under
+        "effect" and at the top level (where the name is not an action field)."""
         k = action["kind"]
         eff: dict = {}
 
@@ -571,7 +572,8 @@ class Economy:
                         break
                     if h.mouths() < 2:
                         continue
-                    self._undo.append((h, h.members, list(h.people)))
+                    self._undo.append((h, "members", h.members))
+                    self._undo.append((h, "people", list(h.people)))
                     if h.people:
                         person = action.get("people", {}).get(h.id)
                         if person in h.people:
@@ -593,6 +595,8 @@ class Economy:
                 share = min(1.0, float(action["kg"]) / held) if held > 0 else 0.0
                 eff["asked_kg"] = float(action["kg"])
             taken = 0.0
+            self._undo += [(h, "store_kg", h.store_kg) for h in s.households]
+            self._undo += [(s, "lord_store_kg", s.lord_store_kg), (s, "damaged_share", s.damaged_share)]
             for h in s.households:
                 t = max(h.store_kg, 0) * share
                 h.store_kg -= t
@@ -603,7 +607,7 @@ class Economy:
             eff["taken_kg"] = round(taken, 1)
         else:
             raise ValueError(f"unknown action {k}")
-        rec = {"id": f"act:{k}:{self._seq}", **action, "effect": eff}
+        rec = {"id": f"act:{k}:{self._seq}", **action, **{x: v for x, v in eff.items() if x not in action}, "effect": eff}
         self._seq += 1
         self.log.append({"kind": "action", **rec})
         return rec
@@ -625,9 +629,9 @@ class Economy:
         self._mark_log = len(self.log)
 
     def restore(self):
-        """Undo levy losses since mark() and drop the actions logged since then."""
-        for h, members, people in reversed(self._undo):
-            h.members, h.people = members, people
+        """Undo levy losses and foraging since mark() and drop the actions logged since then."""
+        for obj, attr, old in reversed(self._undo):
+            setattr(obj, attr, old)
         self._undo = []
         if getattr(self, "_mark_log", None) is not None:
             del self.log[self._mark_log:]

@@ -331,3 +331,25 @@ def test_labour_short_cites_the_death_that_took_the_worker():
     s2 = e2.add(typical_village("v1", "T", 25))
     e2.apply({"kind": "levy_losses", "settlement": "v1", "men": 2, "cause": "battle:1"})
     assert sum(any(c["id"] == "battle:1" for c in x.labour_causes) for x in s2.households) == 2
+
+
+def test_every_labour_short_after_a_loss_names_a_cause():
+    """Causal attribution is required: a shortfall after a loss always cites the
+    act that took the hands (a crew with someone away at harvest included)."""
+    e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1070)})
+    s = e.add(typical_village("v1", "T", 25))
+    crew = [{"person": "a", "age": 30}, {"person": "b", "age": 25}]
+    for h in s.households:
+        if h.cls == "villein":
+            h.land_acres = 40.0
+            e.apply({"kind": "crew", "household": h.id, "people": crew})
+    e.step_harvest(1065)
+    vs = [h for h in s.households if h.cls == "villein"]
+    e.apply({"kind": "crew", "household": vs[0].id, "people": [dict(crew[0], away_months=[8, 9]), crew[1]]})
+    e.apply({"kind": "join_retinue", "household": vs[1].id, "person": "a"})
+    e.apply({"kind": "seize_livestock", "household": vs[2].id, "to": "v1", "head": vs[2].livestock})
+    short = [x for x in e.step_harvest(1066) if x["kind"] == "labour_short"]
+    assert {x["household"] for x in short} >= {vs[0].id, vs[1].id}
+    for x in short:
+        fact = next(c for c in x["causes"] if c["id"].startswith("fact:labour:"))
+        assert fact["causes"], x["household"]

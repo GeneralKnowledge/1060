@@ -662,12 +662,15 @@ class Economy:
             # who works the holding: [{person, age, health?, skill?, away_months?}] or {person, capacity}
             h = self.household(action["household"])
             self._undo.append((h, "crew", h.crew))
+            before = h.labour(param("worker_share", self.pick), HARVEST_MONTHS)
             crew = []
             for c in action.get("people", []):
                 cap = c["capacity"] if "capacity" in c else person_capacity(c.get("age"), c.get("health", 1.0), c.get("skill", 0.0))
                 crew.append({"person": c.get("person"), "capacity": float(cap), "away_months": list(c.get("away_months") or [])})
             h.crew = crew
             eff["workers"] = round(h.labour(0.0), 2)
+            after = h.labour(0.0, HARVEST_MONTHS)
+            eff["fewer_hands"] = after < before - 1e-6 or any(c["away_months"] for c in crew)
         elif k == "work_done":
             # days of field work actually done this year (People & Journeys' weekly work)
             if "household" in action:
@@ -769,9 +772,9 @@ class Economy:
         elif k == "levy_losses":
             hit = touched
         by_hh = action.get("causes") if isinstance(action.get("causes"), dict) else {}
-        if k in ("crew", "work_done") and not (action.get("cause") or by_hh or any(
+        if k in ("crew", "work_done") and not eff.get("fewer_hands") and not (action.get("cause") or by_hh or any(
                 isinstance(c, dict) and c.get("cause") for c in action.get("people", []))):
-            hit = []                  # routine reports cite nothing; send cause to have one cited
+            hit = []                  # a routine report that takes no hands away cites nothing
         for h, person in hit:
             cause = by_hh.get(h.id) or action.get("cause") or rec["id"]
             new = [{"id": cause, "act": rec["id"], "text": k + (f" of {person}" if person else "") + f" ({rec['id']})"}]

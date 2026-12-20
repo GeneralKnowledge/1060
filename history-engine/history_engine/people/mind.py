@@ -23,7 +23,8 @@ from .personality import stable_rng
 
 FADE = {"grievance": 0.996, "gratitude": 0.993, "cheated": 0.997, "fear": 0.99, "grief": 0.985, "promise": 0.995,
         "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995,
-        "comrade": 0.997, "pride": 0.995, "shame": 0.995}
+        "comrade": 0.997, "pride": 0.995, "shame": 0.995, "faith": 0.997, "friendship": 0.995,
+        "saw_near_store": 0.95}
 CAP = 40
 
 
@@ -151,8 +152,10 @@ def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) 
         _, k, x = against[0]
         why += f"; despite {_term_word(v, k, x)}"
     considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
-    if detail is not None and len(scored) > 1:
-        detail["not_taken"] = not_taken(v, actor, scored[0], scored[1])
+    if detail is not None:
+        detail["terms"] = terms                     # what moved the chosen option (for its causes)
+        if len(scored) > 1:
+            detail["not_taken"] = not_taken(v, actor, scored[0], scored[1])
     return best, considered, why
 
 

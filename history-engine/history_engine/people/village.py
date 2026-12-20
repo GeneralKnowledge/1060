@@ -530,6 +530,8 @@ class Village:
                 wife.occupation = "housewife"
             if old == husband.household or old not in self.houses or husband.household not in self.houses:
                 wife.household = husband.household
+                if rid:
+                    wife.flags["married#rec"] = husband.flags["married#rec"] = rid
                 return
             head = self.head_of(old)
             rec = self.add_record(Record("", u, "life", "family", f"{wife.name} leaves "
@@ -888,6 +890,7 @@ class Village:
                 q.stress = round(clamp(q.stress + w), 2)
                 self.cons.memory(q, "grief", p.id, rec.id if rec else "", w + 0.2, f"the death of {p.name}")
                 if rec is not None and q.spouse == p.id:
+                    q.flags["widowed#rec"] = rec.id
                     self.cons.life(q, "widowed", rec.id, (p.id,))
                 elif rec is not None and p.id in q.children:
                     self.cons.life(q, "lost_child", rec.id, (p.id,))
@@ -975,6 +978,7 @@ class Village:
             rec = self.add_record(Record("", u, "life", "family", f"{m.name} and {father.name} have a "
                                          f"{'son' if sex == 'm' else 'daughter'}, {c.name}.", m.id, father.id,
                                          ["roll:birth"], involved=[m.id, father.id, c.id]))
+            m.flags["parent#rec"] = father.flags["parent#rec"] = rec.id     # the latest child: why they are parents now
             for q in self.members(m.household):
                 if q.id != c.id:
                     self.rel(c.id, q.id)["affection"] = 0.6

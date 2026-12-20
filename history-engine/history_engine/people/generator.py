@@ -12,6 +12,8 @@ The resolver (`resolver.py`) takes it from there.
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 
 from . import mind
@@ -97,11 +99,30 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
         return (r if r and r != "start" else None), ""
     if head == "a" and rest.startswith("flag:") and a:
         return a.flags.get(rest[5:] + "#rec"), ""
+    if head in ("a", "t") and rest in LIFE_STATE:               # married, widowed, a parent: the record that made it so
+        p = a if head == "a" else t
+        return (p.flags.get(LIFE_STATE[rest]) if p else None), ""
     if head == "world":
         return v.world.get(rest + "_record") or v.state.get(rest + "_record"), ""
     if head == "village":
         return v.state.get(rest + "_record"), ""
     return None, ""
+
+
+LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
+              "young_children": "parent#rec"}
+PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed)\.[a-z_:]+)")
+
+
+def circumstances(s: dict) -> list[str]:
+    """Every path a situation's conditions read: what has to be true for it to arise. Their records are causes
+    too (a married man's quarrel with his wife has the marriage behind it), after the situation's own `because`."""
+    out = []
+    for cond in list(s.get("when", [])) + list(s.get("find_if", [])):
+        for m in PATH.finditer(cond):
+            if m.group(1) not in out:
+                out.append(m.group(1))
+    return out
 
 
 def detect(v, u: int) -> list[Situation]:
@@ -144,6 +165,12 @@ def detect(v, u: int) -> list[Situation]:
                 if rid and rid not in because:
                     because.append(rid)
                 acting = acting or how
+            for path in circumstances(s):
+                if path in s.get("because", []):
+                    continue
+                rid, _ = provenance(v, path, a, t)
+                if rid and rid not in because and rid != "start":
+                    because.append(rid)
             sit = Situation(s["id"], a, t, urg, opts, because or ["roll:" + s["id"]], acting)
             st = getattr(v, "sit_stats", None)
             if st is not None:

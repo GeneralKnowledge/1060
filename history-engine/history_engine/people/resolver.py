@@ -14,7 +14,7 @@ import math
 import re
 
 from .. import settlements as S
-from . import mind
+from . import generator, mind
 from .personality import clamp, stable_rng
 
 
@@ -48,6 +48,16 @@ def resolve(v, sit, u: int):
                               why=f"{a.name} chose to {act['id'].replace('_', ' ')}: {why}.", acting_on=sit.acting_on,
                               involved=[x.id for x in (a, t) if x]))
     a.flags["sit:" + sit.sid] = u
+    # what moved the choice is a cause too: the marriage, the grudge, the friendship, the news that tipped it
+    for w, path, x in sorted(detail.get("terms", []), key=lambda z: -z[0]):
+        if w <= v.p.get("cause_term_min", 0.15):
+            continue
+        for f in path.split("*"):
+            if "." not in f:
+                continue
+            rid, _ = generator.provenance(v, f, a, t)
+            if rid and rid != "start" and rid not in rec.cause and rid != rec.id:
+                rec.cause.append(rid)
     lines = [say(v, s_def.get("text", ""), a, t), say(v, act.get("text", ""), a, t)]
     effects = list(act.get("effects", []))
     if act.get("response") and t is not None:
@@ -130,7 +140,7 @@ def effect(v, e: str, c, rec):
     elif verb == "secret" and R(args[0]):
         other = R(args[2]) if len(args) > 2 else None
         R(args[0]).secrets[args[1]] = {"with": other.id if other else None, "since": c.u, "record": rec.id}
-        if other:
+        if other and "alone" not in args[3:]:           # "alone": only the one who did it knows (a theft by night)
             other.secrets[args[1]] = {"with": R(args[0]).id, "since": c.u, "record": rec.id}
     elif verb == "end_secret" and R(args[0]):
         s = R(args[0]).secrets.pop(args[1], None)
@@ -210,6 +220,14 @@ def effect(v, e: str, c, rec):
         v.state["lord"] = R(args[0]).id
     elif verb == "incomer":
         incomer(v, args[0], c.u, rec, R(args[1]) if len(args) > 1 else None)
+    elif verb == "wound" and R(args[0]):                   # wound <who> <health lost>: hurt badly enough to keep from work
+        p = R(args[0])
+        v.cons.person(p, "health", -float(args[1]), rec.id)
+        if p.health < 0.75:
+            v.cons.open("wounded", p.id, rec.id, rec.text[:80])
+        rec.involved.append(p.id) if p.id not in rec.involved else None
+    elif verb == "traces" and R(args[0]) and R(args[1]):  # traces <thief> <victim>: who the victim's people saw about
+        traces(v, R(args[0]), R(args[1]), c.u, rec)
     elif verb == "moot" and R(args[0]) and R(args[1]):    # moot <accuser> <accused> <what>: the hundred court
         moot(v, R(args[0]), R(args[1]), args[2] if len(args) > 2 else "theft", c.u, rec)
     elif verb == "new_house" and R(args[0]):                 # new_house <who> [<from whom> <share of their land>]
@@ -273,6 +291,33 @@ def leave(v, p, where: str, u: int, rec):
             v.cons.act({"kind": "seize_land", "household": hid, "acres": h.hh.land_acres, "note": "left empty"}, rec.id)
             rec.text += " The holding goes back to the lord."
     v.sync()
+
+
+def traces(v, thief, victim, u: int, rec):
+    """After a theft by night, what the victim's household might have seen: someone about near the store. It may
+    be the thief (if they were met this month, with a chance that falls with the thief's intrigue), or someone
+    innocent they also met (a wrong suspicion). These memories are all the victim has to go on; the truth is
+    never consulted when they choose whom to suspect."""
+    met = getattr(getattr(v, "work", None), "met", {}) or {}
+    home = [m for m in v.members(victim.household) if m.age(u) >= 10]
+    seen_by = [m for m in home if thief.id in met.get(m.id, ())]
+    k = v.pack.get("court", {})
+    for m in seen_by:
+        if v.roll("trace", m.id, thief.id, u) < k.get("seen_chance", 0.5) * (1.2 - thief.skills.get("intrigue", 0.5)):
+            v.cons.memory(m, "saw_near_store", thief.id, rec.id, 0.6, f"saw {thief.name} about near the store")
+            if m.id != victim.id:
+                v.cons.memory(victim, "saw_near_store", thief.id, rec.id, 0.4, f"{m.name} saw {thief.name} about")
+    for m in home:                                  # someone else who happened to be about
+        others = sorted(x for x in met.get(m.id, ()) if x != thief.id and x in v.people and v.people[x].household != victim.household)
+        if others and v.roll("trace_wrong", m.id, u) < k.get("wrong_chance", 0.25):
+            o = v.people[stable_pick(v, others, "wrong", m.id, u)]
+            v.cons.memory(victim, "saw_near_store", o.id, rec.id, 0.4, f"{o.name} was about that night")
+            break
+
+
+def stable_pick(v, xs, *key):
+    from .personality import stable_rng
+    return stable_rng(v.seed, *key).choice(xs)
 
 
 def moot(v, a, t, what: str, u: int, rec):
@@ -553,7 +598,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound"}
 
 
 def validate(pack: dict) -> list[str]:

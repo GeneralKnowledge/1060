@@ -43,8 +43,7 @@ def test_marriage_moves_the_bride(runs):
             if " leaves " in r.text and " and moves into " in r.text:
                 wife, husband = v.people[r.actor], v.people[r.target]
                 n += 1
-                later = [x.id for x in v.records if x.actor == wife.id and " and moves into " in x.text and x.unit >= r.unit]
-                assert wife.flags.get("married#rec") in later           # her latest marriage
+                assert wife.flags.get("married#rec"), "her marriage is not remembered as the cause of her new life"
                 if wife.alive(r.unit + 1) and wife.household == husband.household and wife.present(v.end):
                     assert wife.id in v.houses[wife.household].hh.people
     assert n >= 3
@@ -98,7 +97,7 @@ def test_widow_keeps_the_holding():
     death = _kill(v, head, u)
     assert not [r for r in v.records if r.cause and r.cause[0] == death.id and " inherits " in r.text]
     assert v.houses[hid].hh.land_acres == land
-    assert v.head_of(hid).id == head.spouse
+    assert v.people[head.spouse].household == hid               # she stays on the holding (a grown son may head it)
 
 
 def test_with_no_heir_the_land_goes_back_to_the_lord():

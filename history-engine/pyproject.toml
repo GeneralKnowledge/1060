@@ -11,6 +11,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest"]
+poms = ["pyoxigraph>=0.4"]   # People of Medieval Scotland RDF reader
+markets = ["pyproj>=3"]       # OS grid references to longitude and latitude
 
 [tool.setuptools.packages.find]
 include = ["history_engine*"]

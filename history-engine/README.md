@@ -265,6 +265,54 @@ shape beyond its area.
 
 See `docs/world-schema.md` for the shared schema and event contract.
 
+## Outside sources through the evidence adapter
+
+`history_engine/evidence.py` is the one way in for outside sources. Each source has an adapter
+(`history_engine/sources/`) that registers its source chain (original witness, the editions and
+databases that copy it), then turns each record into a statement that keeps the source's own record
+id, the wording or transcription reference, date precision and calendar, documented or inferred
+status (with the derivation), and competing readings. Each load reports which readiness dimensions
+and regions it improves and whether its evidence is independent; a root shared by several
+databases counts once.
+
+    python3 -m history_engine evidence --fetch          # Domesday + Gough Map into build/evidence/
+
+Results (2026-12-20): Domesday (Hull Domesday Project via Hotham 2026, Zenodo 25133458,
+CC BY-NC-SA) gives 14,334 places and 169,632 statements (155,386 documented, 14,246 inferred:
+place identifications and dwelling estimates), one root (Domesday Book). The Gough Map
+(Oksanen and Brookes 2024 via Hotham 2026, Zenodo 24043678, CC BY 4.0) gives 179 way stations,
+188 red-line routes with written miles and road km, and 455 traced road segments; its
+`travel_graph.json` loads straight into `travel.Travel` (London to York 424 km, 9 days).
+Raw files stay in `data_cache/`, outputs in `build/`; neither is committed.
+
+The map dates every route to about 1360. In `travel_graph.json` a route gets `from_year: 1360`
+unless at least 80% of its road km has Roman or pre-Domesday evidence (65 of 188 routes); the
+travel code skips an edge for journeys before its `from_year`, so the 1360 network is not used
+as if it existed in 1066. Domesday holders are names only, not yet matched to identified people.
+
+People of Medieval Scotland (PoMS RDF dump, May 2020, CC BY-NC 4.0; needs `pip install
+pyoxigraph`): 29,771 entities (22,527 people and institutions, 4,539 places, 2,703 titles) and
+250,860 statements: titles held (57,892), relationships (25,664), 18,149 transactions with
+participants and possessions, 105,834 person-in-transaction roles, places. Each keeps the PoMS
+factoid id, the document (traditional reference, language) and the original wording. A
+transaction the document only mentions has only an end date (it happened by then). A title's date
+is the date of the document that names the person with it, which can be after their death.
+
+`--source markets`: Letters, Gazetteer of Markets and Fairs in England and Wales to 1516 (CMH/IHR;
+all rights reserved, private use only, so registered as a private source; needs `pyproj`). 1,957
+places (1,791 located from their grid references), 1,998 markets and 2,359 fairs with basis,
+market day, grant date and the cited roll entry. Grants dated to the day are verified (a grant is a
+licence, not proof the market was held); prescriptive or first-recorded ones are inferred. Market
+grants peak 1200-1349 (1,589 of 1,998).
+
+`--source analogue` fills places that have no economic record (PoMS places in Scotland and the
+north, or any `--at name:lon:lat`, such as a Norman village) from the 25 nearest rural Domesday
+places: median as value, 10th to 90th percentile as range, status inferred, confidence low,
+labelled "borrowed from England in 1086, not a record of this place", with donors and distance.
+It adds no independent evidence and never overrides a documented value. Most Scottish places are
+over 100 km from any donor (and northern donors include land wasted in 1069-70), so treat these as
+placeholders until a local source exists.
+
 ## What is not built
 
 - **Gaps are filled only where the simulation has scope.** Today that is the

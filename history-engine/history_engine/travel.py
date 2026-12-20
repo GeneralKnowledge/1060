@@ -10,6 +10,7 @@ routes without another code change:
               "days": travel time for a messenger, or "km" to derive it,
               "months": optional list of months 1-12 when it is usable,
               "open": optional false = destroyed, blockaded or unsafe,
+              "from_year": optional, the edge is not used for journeys before this year,
               "one_way": optional true, plus any evidence fields}]}
 
 `origin`/`destination` and `travel_days` are accepted as other spellings.
@@ -147,6 +148,9 @@ class Travel:
                     continue
                 for nxt, e in self.out.get(cur, []):
                     if e.get("open") is False or (month and e.get("months") and month not in e["months"]):
+                        continue
+                    # An edge first evidenced later than the journey's year is not used.
+                    if year is not None and e.get("from_year") is not None and year < e["from_year"]:
                         continue
                     nd = d + self._days(e)
                     if nd < best.get(nxt, math.inf):

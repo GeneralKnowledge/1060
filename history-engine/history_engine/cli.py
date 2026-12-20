@@ -255,6 +255,33 @@ def cmd_find(a):
             print(x.year, x.kind, x.id, x.data.get("name", ""))
 
 
+def cmd_evidence(a):
+    from .evidence import load, write_outputs
+    from .kb import KB
+    from .sources import ADAPTERS
+    kb = KB()
+    for sid in a.source:
+        if sid == "analogue":
+            extra = []
+            for t in a.at or ():
+                name, lon, lat = t.rsplit(":", 2)
+                extra.append((f"place:{name.lower().replace(' ', '_')}", name, float(lon), float(lat)))
+            ad = ADAPTERS[sid](a.cache, build=a.out, extra_targets=extra, kb=kb)
+        else:
+            ad = ADAPTERS[sid](a.cache)
+        if not ad.available():
+            if not a.fetch:
+                print(f"{sid}: not in {a.cache}; run with --fetch", file=sys.stderr)
+                return 1
+            ad.fetch()
+        rep = load(kb, ad)
+        paths = write_outputs(kb, ad, rep, a.out, public_only=not getattr(ad, "private_outputs", False))
+        print(f"{sid}: {rep['entities']} entities, {rep['statements']} statements "
+              f"{rep['by_status']}; independent evidence {rep['independent_evidence']}; "
+              f"roots {rep['roots']}; improves {', '.join(rep['dimensions'])} in {', '.join(rep['regions'])}")
+        print("  " + paths["report"])
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="history_engine", description=__doc__)
     sub = p.add_subparsers(required=True)
@@ -326,6 +353,13 @@ def main(argv=None):
     bt.add_argument("--seeds", type=int, default=200)
     bt.add_argument("--show", type=int, default=-1, help="print this battle round by round")
     bt.set_defaults(fn=cmd_battle)
+    ev = sub.add_parser("evidence", help="load outside sources through the evidence adapter into build/evidence/")
+    ev.add_argument("--source", nargs="+", default=["dom", "gough"], help="adapter ids: dom, gough, poms, markets, analogue (run after dom and poms)")
+    ev.add_argument("--at", nargs="*", help="analogue only: extra places as name:lon:lat")
+    ev.add_argument("--cache", default="data_cache")
+    ev.add_argument("--out", default="build/evidence")
+    ev.add_argument("--fetch", action="store_true", help="download missing files (Zenodo)")
+    ev.set_defaults(fn=cmd_evidence)
     a = p.parse_args(argv)
     return a.fn(a) or 0
 

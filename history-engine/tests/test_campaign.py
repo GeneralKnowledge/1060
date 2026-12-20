@@ -310,3 +310,15 @@ def test_gathering_speeds_come_from_the_route_graph_when_it_has_them():
     assert c["levy_reach_km"] > calendar()["levy_reach_km"]
     slow = C.plan(RULES, Travel(Fast(), w), "cora", "alba", 1030, 12, "alba", 0.5, 355)     # lands in the slow month
     assert slow["landed_month"] == 1 and slow["muster_km_per_day"] == 13.5 and slow["levy_reach_km"] < c["levy_reach_km"]
+
+
+def test_a_graph_that_answers_for_its_own_speeds_is_asked_first():
+    class Asked(Roads):
+        SPEEDS = {"messenger": {"road": (1, 2, 3)}, "foot": {"road": (1, 2, 3)}}
+
+        def speed(self, traveller, mode="road", month=None, which=1):
+            return {"messenger": 80.0, "foot": 20.0}.get(traveller)
+    w = world()
+    w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+    c = C.plan(RULES, Travel(Asked(), w), "cora", "alba", 1030, 6, "alba", 0.5)
+    assert (c["summons_km_per_day"], c["muster_km_per_day"], c["speeds_from"]) == (80.0, 20.0, "route_graph")

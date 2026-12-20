@@ -98,6 +98,18 @@ func _ready() -> void:
 	if args.has("size"):
 		cam_size = float(args["size"])
 		_place_camera()
+	if args.has("audit"):
+		await get_tree().process_frame
+		var views := {}
+		for v in ["region", "ashby", "brook", "hamlet", "cheaping"]:
+			focus(v)
+			await get_tree().process_frame
+			views[v] = audit()
+		var f := FileAccess.open(args["audit"], FileAccess.WRITE)   # writes the audit report only, never world data
+		f.store_string(JSON.stringify(views))
+		f.close()
+		if not args.has("shot"):
+			get_tree().quit()
 	if args.has("shot"):
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -149,6 +161,7 @@ func _terrain() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
+	_tag(mi, "atlas:terrain", "ground type per cell is world-generated; colour noise is renderer-only")
 	add_child(mi)
 
 
@@ -180,9 +193,9 @@ func _strip(points: Array, width: float, col: Color, h: float) -> MeshInstance3D
 func _ribbons() -> void:
 	for o in world["objects"]:
 		if o["kind"] == "river":
-			_strip(o["points"], float(o["width"]), Color(0.30, 0.48, 0.62), 0.15)
+			_tag(_strip(o["points"], float(o["width"]), Color(0.30, 0.48, 0.62), 0.15), o["id"])
 		elif o["kind"] == "road":
-			_strip(o["points"], 6.0 - 2.5 * float(o["wild"]), Color(0.52, 0.42, 0.30), 0.25)
+			_tag(_strip(o["points"], 6.0 - 2.5 * float(o["wild"]), Color(0.52, 0.42, 0.30), 0.25), o["id"])
 
 
 func _parcels() -> void:
@@ -208,6 +221,7 @@ func _parcels() -> void:
 			mat.albedo_color = Color(0.47, 0.40, 0.31)   # open trodden ground: stalls are not simulated, so none drawn
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.material_override = mat
+		_tag(mi, o["id"])
 		add_child(mi)
 
 
@@ -241,6 +255,7 @@ func _buildings() -> void:
 		var n: Node3D = src.duplicate()
 		n.position = P(o["pos"][0], o["pos"][1])
 		n.rotation.y = float(o["angle"])
+		_tag(n, o["id"], "building model chosen by household kind (renderer-only look)")
 		add_child(n)
 		nodes[o["id"]] = n
 
@@ -297,6 +312,7 @@ func _trees() -> void:
 			mm.set_instance_transform(idx, Transform3D(b * mi.transform.basis, spots[kind][idx]))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		_tag(mmi, "", "renderer-only: individual trees inside world-generated woodland cells")
 		add_child(mmi)
 
 
@@ -427,6 +443,7 @@ func _people() -> void:
 		if n == null:
 			n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
 			n.set_meta("stage", stage)
+			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")
 			add_child(n)
 			pnodes[pid] = n
 		var pos := Vector3(INF, 0, 0)
@@ -444,8 +461,9 @@ func _people() -> void:
 		n.scale = Vector3.ONE * (1.0 if pid != selected else 1.25)
 
 
-func _marker(at: Vector3, text: String, col: Color, parent: Node3D) -> void:
+func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") -> void:
 	var l := Label3D.new()
+	_tag(l, id, "marker for a record or watch")
 	l.text = text
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.fixed_size = true
@@ -471,7 +489,7 @@ func _events() -> void:
 		if objs_r.size() > 0:
 			var p := _obj_pos(objs_r[0], r["id"])
 			if p.x != INF:
-				_marker(p, r["kind"].replace("_", " "), EVENT_COL.get(r["kind"], Color(1, 0.85, 0.3)), event_root)
+				_marker(p, r["kind"].replace("_", " "), EVENT_COL.get(r["kind"], Color(1, 0.85, 0.3)), event_root, r["id"])
 	ui_events.text = "[b]This month (records)[/b]\n" + ("\n".join(lines) if lines else "nothing notable recorded")
 
 
@@ -481,7 +499,62 @@ func _watches() -> void:
 	for wv in st_watches:
 		var p := _home_pos(wv["protector"])
 		if p.x != INF:
-			_marker(p + Vector3(0, 6, 0), "watch (%d guards, covers %d)" % [wv["guards"].size(), wv["covers"].size()], Color(0.5, 0.8, 1.0), watch_root)
+			_marker(p + Vector3(0, 6, 0), "watch (%d guards, covers %d)" % [wv["guards"].size(), wv["covers"].size()], Color(0.5, 0.8, 1.0), watch_root, str(wv["id"]))
+
+
+# ------------------------------------------------------------------ audit (Gate A)
+
+func _tag(n: Node, id: String, note := "") -> void:
+	## Every drawn thing carries the id of the world object it shows, or says it is renderer-only.
+	n.set_meta("atlas_id", id)
+	n.set_meta("atlas_note", note)
+
+
+func _owner_tag(n: Node) -> Node:
+	while n != null and n != self:
+		if n.has_meta("atlas_id"):
+			return n
+		n = n.get_parent()
+	return null
+
+
+func audit() -> Dictionary:
+	var tagged := 0
+	var renderer_only := 0
+	var unknown_ids := []
+	var untagged := []
+	var stack: Array[Node] = [self]
+	while stack:
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if not (n is GeometryInstance3D) or not (n as Node3D).is_visible_in_tree():
+			continue
+		var o := _owner_tag(n)
+		if o == null:
+			untagged.append(str(get_path_to(n)))
+			continue
+		var id: String = o.get_meta("atlas_id")
+		if id == "":
+			renderer_only += 1
+		elif objs.has(id) or people.has(id) or rec_index.has(id) or id == "atlas:terrain" or id.begins_with("watch") or id.begins_with("prot") or id.begins_with("reg:"):
+			tagged += 1
+		elif not unknown_ids.has(id):
+			unknown_ids.append(id)
+	var st := {}
+	for pid in pnodes:
+		var f: Node3D = pnodes[pid]
+		if f.visible:
+			var gi := _first_mesh(f)
+			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(gi.transparency if gi else 0.0, 0.01)]
+	for bid in nodes:
+		var gi := _first_mesh(nodes[bid])
+		st[bid] = snappedf(gi.transparency if gi else 0.0, 0.01)
+	var markers := []
+	for c in event_root.get_children():
+		markers.append(c.get_meta("atlas_id", ""))
+	return {"unit": unit, "tagged": tagged, "renderer_only": renderer_only, "untagged": untagged.slice(0, 20),
+		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers}
 
 
 # ------------------------------------------------------------------ story cards

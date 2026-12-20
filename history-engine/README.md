@@ -348,7 +348,12 @@ and the realm's institutions from the pack:
   settlement too poor for a spear and shield sends no one.
 - Each levy says whether its men will go abroad or only defend. A
   defence-only levy turns out only from settlements within 60 km of the
-  fighting.
+  host's march from the realm's centre to the fighting (`levy_gathers`
+  "march", the default) or of the fighting alone ("fight", the first version).
+  The march is a straight line for now, and gathering takes no time yet.
+  Changed after the Domesday run showed a median of 14 levy men in the field;
+  on stand-in rows it moves 1066 further from the recorded result (Harold king
+  in 1067 in 185 of 200 runs, from 160), so it was not chosen to fit it.
 - Kit cost is in the pack. Training is not kit: landed part-time soldiers in
   mail are a separate troop type from household professionals.
 

@@ -63,9 +63,19 @@ PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "ma
           "pack": "nw_europe_1000_1100",
           # version 2, stage 3: "settlements" raises armies from settlement rows and the pack's institutions;
           # "shares" splits a population levy by the pack's fixed culture proportions (the earlier way)
-          "recruit": "settlements", "local_km": 60}
+          "recruit": "settlements", "local_km": 60,
+          "levy_gathers": "march"}       # "march": districts the host passes on its way join; "fight": only those by the battle
 MODEL = {"area": "succession-v0", "population": "succession-v1", "units": "succession-v2"}
 KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
+
+
+def km_to_march(p, a, b) -> float:
+    """Kilometres from point p to the straight march from a to b (lon, lat)."""
+    k = 111.2 * math.cos(math.radians(p[1]))
+    px, py = (p[0] - a[0]) * k, (p[1] - a[1]) * 111.2
+    bx, by = (b[0] - a[0]) * k, (b[1] - a[1]) * 111.2
+    t = max(0.0, min(1.0, (px * bx + py * by) / (bx * bx + by * by))) if (bx or by) else 0.0
+    return math.hypot(px - t * bx, py - t * by)
 
 
 def military_km(a, b) -> float:
@@ -586,14 +596,19 @@ class Succession:
             return military.raise_army(self.pack, self.name(holder), self.home_army(pid, year, standing, rng), culture, self.commander(holder))
         turnout, readiness = self.home_turnout(pid, year, standing, rng)
         radius = math.sqrt(self.res.alive[pid] / math.pi)
+        # the host gathers at the realm's seat and marches to the fighting; a local levy joins if the march passes its district
+        seat = self.travel.point(pid) if (self.travel and point is not None and P["levy_gathers"] == "march") else None
+        start = seat or point
+        march = military_km(start, point) if point is not None else 0.0
+        reach = P["local_km"]
 
         def factors(levy, row):
             if "expedition" in levy["service"]:
                 return turnout * readiness              # owed service: the realm's, as far as it can concentrate
             # a local levy defends its own district: only the settlements near the fighting come
             if row.get("stand_in") or point is None or row.get("lon") is None:
-                return turnout * min(1.0, (P["local_km"] / max(radius, 1e-9)) ** 2)
-            return turnout if military_km(point, (row["lon"], row["lat"])) <= P["local_km"] else 0.0
+                return turnout * min(1.0, (math.pi * reach ** 2 + 2 * reach * march) / max(math.pi * radius ** 2, 1e-9))
+            return turnout if km_to_march((row["lon"], row["lat"]), start, point) <= reach else 0.0
         return self._host(self.name(holder), culture, self.rows(pid, year), "defence", factors, self.commander(holder))
 
     def raise_expedition(self, base, pid, q, year, claim, rng, supply):

@@ -141,6 +141,7 @@ class Household:
     store_kg: float = 0.0
     goods_kg: float = 0.0              # surplus sold into coin, animals and goods (grain equivalent)
     workers: float | None = None       # full field workers; None = members x worker_share
+    labour_causes: list = field(default_factory=list)   # [{id, act, text}] what took workers or oxen (cited by labour_short)
     reported: float | None = None      # this year's work_done (full-worker equivalents on its own land); used once
     crew: list | None = None           # [{person, capacity, away_months}] from the village; replaces the head count
     labour0: float | None = None       # own sown-acre capacity at the first harvest (sets the outside help's scale)
@@ -519,7 +520,7 @@ class Economy:
                          *([{"id": f"fact:capacity:{h.id}:{year}", "text": fc["text"]}] if h.cls != "slave" else []),
                          *([{"id": f"fact:help:{h.id}:{year}",
                              "text": f"kin, neighbours and hired hands work about {round(helped, 1)} acres (inferred)"}] if helped else []),
-                         *([{"id": f"fact:labour:{h.id}:{year}",
+                         *([{"id": f"fact:labour:{h.id}:{year}", "causes": [c["id"] for c in h.labour_causes],
                              "text": f"only {own:.1f} workers" + (f" and help for {round(helped, 1)} acres" if helped else "")
                                      + f": {round(arable - sown, 1)} acres left unsown"}]
                            if sown < arable - 0.05 else []),
@@ -709,6 +710,7 @@ class Economy:
             order = ["free", "villein", "bordar", "cottar", "smith", "priest"]
             hs = sorted((h for h in s.households if h.cls in order), key=lambda h: (order.index(h.cls), h.id))
             dead, rounds = [], 0                 # spread one man per household, round by round
+            touched = []
             while left > 0 and hs and rounds < 3:
                 for h in hs:
                     if left <= 0:
@@ -720,6 +722,7 @@ class Economy:
                     self._undo.append((h, "workers", h.workers))
                     self._undo.append((h, "crew", None if h.crew is None else list(h.crew)))
                     person = action.get("people", {}).get(h.id)
+                    touched.append((h, person))
                     if h.crew is not None:
                         self._drop_crew(h, person)
                     else:
@@ -758,6 +761,25 @@ class Economy:
             raise ValueError(f"unknown action {k}")
         rec = {"id": f"act:{k}:{self._seq}", **action, **{x: v for x, v in eff.items() if x not in action}, "effect": eff}
         self._seq += 1
+        # remember what took a household's hands or oxen, so labour_short can cite it
+        hit = []
+        if k in ("migrate", "join_retinue", "death", "crew", "work_done", "seize_livestock", "sell_livestock") \
+                and "household" in action and "household_left" not in eff:
+            hit = [(self.household(action["household"]), action.get("person"))]
+        elif k == "levy_losses":
+            hit = touched
+        by_hh = action.get("causes") if isinstance(action.get("causes"), dict) else {}
+        if k in ("crew", "work_done") and not (action.get("cause") or by_hh or any(
+                isinstance(c, dict) and c.get("cause") for c in action.get("people", []))):
+            hit = []                  # routine reports cite nothing; send cause to have one cited
+        for h, person in hit:
+            cause = by_hh.get(h.id) or action.get("cause") or rec["id"]
+            new = [{"id": cause, "act": rec["id"], "text": k + (f" of {person}" if person else "") + f" ({rec['id']})"}]
+            if k == "crew":           # per-person causes on a crew are cited too
+                new += [{"id": c["cause"], "act": rec["id"], "text": f"crew: {c.get('person')} ({rec['id']})"}
+                        for c in action.get("people", []) if isinstance(c, dict) and c.get("cause") and c["cause"] != cause]
+            self._undo.append((h, "labour_causes", list(h.labour_causes)))
+            h.labour_causes = (h.labour_causes + new)[-6:]
         self.log.append({"kind": "action", **rec})
         return rec
 

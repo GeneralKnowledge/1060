@@ -116,12 +116,12 @@ class Graph:
 
     def add_gough(self, path: str, snap_km: float = 4.0) -> dict:
         """Merge the Gough Map roads (c.1360) from the evidence adapter's
-        travel_graph.json. A station within `snap_km` of an existing place is
+        travel_graph.json. A road with a `from_year` (1360 unless most of its
+        line is Roman or pre-Domesday) is closed before that year. A station within `snap_km` of an existing place is
         that place; others become new places, taking their realm spans from
         the nearest existing place (inferred). Roads keep the adapter's km along
-        the traced line. The map is about 1360, so for earlier years a road is
-        inferred to exist: medium confidence where the road follows a Roman
-        line, low otherwise. Returns counts."""
+        the traced line. Roads open before 1360 are inferred from their Roman
+        or pre-Domesday line (medium confidence); the rest are low. Returns counts."""
         with open(path) as f:
             raw = json.load(f)
         old = dict(self.nodes)
@@ -149,12 +149,12 @@ class Graph:
             while eid in self.edges:
                 k += 1
                 eid = f"{base}:{k}"
-            roman = r.get("main_period") == "roman"
+            early = "from_year" not in r and r.get("main_period") == "roman" or "from_year" in r and not r["from_year"]
             e = Edge(eid, a, b, r["mode"], float(r["km"]),
                      f"Gough Map red line {r.get('record')} ({r.get('main_period') or 'period unknown'} road; "
                      f"{r.get('written_miles')} miles written on the map), c.{r.get('year', 1360)}",
-                     "gough", "inferred", "medium" if roman else "low",
-                     data={"record": r.get("record"), "status_at_source": r.get("status"), "source_year": r.get("year"),
+                     "gough", "inferred", "medium" if early else "low", valid_from=r.get("from_year") or None,
+                     data={"pre_1066_share": r.get("pre_1066_share"),"record": r.get("record"), "status_at_source": r.get("status"), "source_year": r.get("year"),
                            "root_source": r.get("root_source"), "licence": r.get("licence")})
             self.edges[eid] = e
             self.adj[a].append((b, eid))

@@ -15,7 +15,7 @@ The Gough Map (c.1360) merges in from the evidence adapter with `Graph.add_gough
 
 - 179 stations: 28 snap to places already in the graph and 151 are added.
 - 188 roads, giving 216 places and 288 edges in total.
-- The map dates from about 1360, so using it for 1066 is inference. Roads that follow a Roman line have medium confidence; the rest have low.
+- The adapter dates each road. 65 roads whose line is mostly Roman or pre-Domesday are open in every year (inferred, medium confidence). The other 123 open from 1360 (low confidence). For 1066, only the 65 early roads are used.
 - Each road keeps the km along the traced line and its record id.
 
 An edge carries its mode, km, basis, source, status, confidence, validity years, capacity, risk and cost. The caller can close edges.
@@ -26,10 +26,10 @@ An edge carries its mode, km, basis, source, status, confidence, validity years,
 
 | Route (September 1066) | Seed only | With Gough roads |
 |---|---|---|
-| London to Tadcaster, forced march | 6.3 days | 5.8 days |
-| Pevensey to York, messenger | 4.8 days | 4.5 days |
-| London to York, army | 16.6 days | 15.3 days |
-| London to Exeter, cart | 15.5 days | 14.6 days |
+| London to Tadcaster, forced march | 6.3 days | 6.2 days |
+| Pevensey to York, messenger | 4.8 days | 4.7 days |
+| London to York, army | 16.6 days | 16.3 days |
+| London to Exeter, cart | 15.5 days | 15.5 days |
 
 The forced-march and messenger speeds were calibrated on 1066 itself, so these two routes cannot test the model.
 
@@ -90,7 +90,7 @@ That band is wide because yields, holding sizes, rents and needs are all inferre
 
 Run `python -m history_engine.world --evidence build/evidence --compare baseline/readiness-2026-12-20.json`. The changes:
 
-- british_isles 1000–1299: economy thin → partial (Domesday); routes none → thin (268 edges, Gough used for earlier years is not counted as contemporary); contemporary roots 0 → 1.
+- british_isles 1000–1299: economy thin → partial (Domesday); routes none → thin (145 edges: curated plus the 65 early Gough roads; a source used before its own date is not counted as contemporary); contemporary roots 0 → 1.
 - british_isles 1300–1599: routes none → partial (Gough, contemporary); roots 0 → 1.
 - europe_west 1000–1299: routes none → thin (19 curated edges). europe_north: 1 edge.
 - Nothing got worse.

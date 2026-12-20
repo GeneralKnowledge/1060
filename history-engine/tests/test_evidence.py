@@ -163,3 +163,97 @@ def test_game_only_is_not_independent():
             yield Assertion("x", "ruled", "z", "game", "g1", status="generated", evidence_kind="game")
     rep = load(KB(), GameOnly(""))
     assert not rep["independent_evidence"]
+
+
+def test_analogue_fills_only_missing_places_and_labels_them(tmp_path):
+    from history_engine.sources.analogue import AnalogueAdapter
+    kb = KB()
+    dom = DomesdayAdapter(_dom_cache(str(tmp_path / "c")))
+    # Five more rural donor places around Testwic, so the analogue has enough donors.
+    d = os.path.join(str(tmp_path / "c"), "zenodo", "dom1086", "domesday_places.csv")
+    rows = list(csv.DictReader(open(d)))
+    for i in range(5):
+        rows.append({**rows[0], "placeId": str(10 + i), "lat": str(50.9 + i * 0.01), "households": str(10 + i),
+                     "openDomesdayPath": ""})
+    _write_csv(d, DOM_COLS, rows)
+    rep = load(kb, dom)
+    out = str(tmp_path / "build")
+    write_outputs(kb, dom, rep, out)
+    targets = [("far:place", "Far", 0.5, 49.2), ("dom:place:1", "Testwic", 0.5, 50.9)]
+    an = AnalogueAdapter("", build=out, targets=targets, kb=kb)
+    rep2 = load(kb, an)
+    got = [s for s in kb.statements if s.source == "dom_analogue"]
+    assert {s.subject for s in got} == {"far:place"}          # a recorded place is not filled
+    hh = next(s for s in got if s.predicate == "households")
+    assert hh.status == "inferred" and hh.confidence == "low" and hh.derived_from["inputs"]
+    assert hh.data["range"][0] <= hh.data["value"] <= hh.data["range"][1]
+    assert "not a record" in hh.note and hh.data["basis"].startswith("England 1086")
+    assert not rep2["independent_evidence"]
+
+
+def test_travel_skips_edges_first_evidenced_later():
+    from history_engine.travel import Travel
+    g = {"nodes": {"a": {"lon": 0, "lat": 51}, "b": {"lon": 1, "lat": 51}},
+         "edges": [{"from": "a", "to": "b", "mode": "road", "km": 70, "from_year": 1360}]}
+    t = Travel(graph=g)
+    assert t.journey("a", "b", year=1360)["basis"] == "routes"
+    assert t.journey("a", "b", year=1066)["basis"] != "routes"
+
+
+POMS_TTL = """@prefix vocab: <https://www.poms.ac.uk/rdf/ontology#> .
+@prefix db: <https://www.poms.ac.uk/rdf/entity/> .
+db:Person\\/1 a vocab:HistoricalMale ; vocab:hasPersonDisplayName "William I, king of Scots (d.1214)" ;
+  vocab:hasFloruitStartYr 1150 ; vocab:hasFloruitEndYr 1214 ; vocab:linkedToPlace db:Place\\/5 .
+db:Person\\/2 a vocab:HistoricalFemale ; vocab:hasPersonDisplayName "Ada de Warenne" ;
+  vocab:hasFloruitStartYr 0 ; vocab:hasFloruitEndYr 0 .
+db:Person\\/3 a vocab:HistoricalInstitution ; vocab:hasPersonDisplayName "Arbroath Abbey" .
+db:Place\\/5 vocab:hasName "Perth " ; vocab:hasLevel 1 ; vocab:hasParent db:Place\\/4 ;
+  vocab:hasGeoData "POINT(-3.43 56.39)" .
+db:Place\\/4 vocab:hasName "PER (Perthshire)" ; vocab:hasLevel 0 .
+db:TitleType\\/22 vocab:hasName "king of Scots" .
+db:Role\\/5 vocab:hasName "Grantor" .
+db:Role\\/7 vocab:hasName "Beneficiary" .
+db:TransactionType\\/2 vocab:hasName "Gift" .
+db:RelationshipType\\/9 vocab:hasName "Mother" .
+db:Source\\/9 a vocab:Charter ; vocab:hasSourceTrad "_RRS_, ii, no. 1" ; vocab:hasLanguage db:Language\\/Latin ;
+  vocab:hasFromYear 1165 ; vocab:hasToYear 1178 ; vocab:hasFirmDate "24 December 1165 X 1178" .
+db:Factoid\\/10 a vocab:TitleOccupationFactoid ; vocab:hasSource db:Source\\/9 ; vocab:hasTitleType db:TitleType\\/22 .
+db:PersonReference\\/100 vocab:hasFactoid db:Factoid\\/10 ; vocab:referencesPerson db:Person\\/1 ;
+  vocab:hasRole db:Role\\/75 ; vocab:hasOriginalText "Willelmus rex Scottorum" .
+db:Factoid\\/11 a vocab:RelationshipFactoid ; vocab:hasSource db:Source\\/9 ; vocab:hasRelationship db:RelationshipType\\/9 .
+db:PersonReference\\/101 vocab:hasFactoid db:Factoid\\/11 ; vocab:referencesPerson db:Person\\/2 ; vocab:hasRole db:Role\\/74 .
+db:PersonReference\\/102 vocab:hasFactoid db:Factoid\\/11 ; vocab:referencesPerson db:Person\\/1 ; vocab:hasRole db:Role\\/73 .
+db:Factoid\\/12 a vocab:TransactionFactoid ; vocab:hasSource db:Source\\/9 ; vocab:isTransactionType db:TransactionType\\/2 ;
+  vocab:hasShortDesc "Gift of land" .
+db:PersonReference\\/103 vocab:hasFactoid db:Factoid\\/12 ; vocab:referencesPerson db:Person\\/1 ; vocab:hasRole db:Role\\/5 .
+db:PersonReference\\/104 vocab:hasFactoid db:Factoid\\/12 ; vocab:referencesPerson db:Person\\/3 ; vocab:hasRole db:Role\\/7 .
+"""
+
+
+def test_poms_factoids_keep_document_and_mark_mentioned_acts(tmp_path):
+    import pytest
+    pytest.importorskip("pyoxigraph")
+    from history_engine.sources.poms import PomsAdapter
+    d = tmp_path / "poms" / "x" / "poms-triples"
+    d.mkdir(parents=True)
+    (d / "main-data.ttl").write_text(POMS_TTL)
+    (d / "geographic-data.ttl").write_text("")
+    kb = KB()
+    rep = load(kb, PomsAdapter(str(tmp_path)))
+    by = {s.predicate: s for s in kb.statements}
+    t = by["held_title"]
+    assert t.subject == "poms:person:1" and t.object == "poms:titletype:22"
+    assert t.valid_from[0] == 1165 and t.valid_to[0] == 1178 and t.resolution == "interval"
+    assert t.data["document"]["ref"] == "_RRS_, ii, no. 1" and t.data["wording"] == "Willelmus rex Scottorum"
+    assert t.data["record"] == "poms:Factoid/10" and t.calendar == "julian"
+    r = by["related_to"]
+    assert (r.subject, r.object, r.data["relationship"]) == ("poms:person:2", "poms:person:1", "Mother")
+    tr = by["transaction"]
+    # Not flagged as the document's own act: it had happened by the document's date.
+    assert tr.valid_from is None and tr.valid_to[0] == 1178 and tr.data["made_by_document"] is False
+    roles = {p["role"] for p in tr.data["participants"]}
+    assert roles == {"Grantor", "Beneficiary"}
+    assert by["located_at"].status == "inferred" and by["located_at"].location["lat"] == 56.39
+    assert by["floruit"].status == "inferred"
+    assert kb.entities["poms:person:3"]["type"] == "institution"
+    assert rep["roots"] == {"scottish_documents": "contemporary_document"}

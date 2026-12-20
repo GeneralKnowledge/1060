@@ -68,6 +68,7 @@ class Adapter:
     dimensions: tuple = ()
     regions: tuple = ()
     period: tuple = ()                  # (first year, last year) the source speaks about
+    writes: tuple = ()                  # source ids whose statements go to the outputs (default: all)
 
     def __init__(self, cache: str):
         self.cache = cache
@@ -133,7 +134,9 @@ def report(kb: KB, adapter: Adapter, statements: list, n_entities: int) -> dict:
         for w in s.data.get("attested", ()):
             for r in kb.roots(w):
                 roots[r] = kb.evidence_class(r)
-    independent = any(c in ESTABLISHING for c in roots.values())
+    # A load made only of derived (or game) values adds no independent evidence, whatever its roots.
+    own = {kb.evidence_class(sid) for sid in used}
+    independent = any(c in ESTABLISHING for c in roots.values()) and not own <= {"derived", "game"}
     return {
         "adapter": adapter.id,
         "name": adapter.name,
@@ -177,7 +180,7 @@ def write_outputs(kb: KB, adapter: Adapter, rep: dict, out_dir: str, public_only
     d = os.path.join(out_dir, adapter.id)
     os.makedirs(d, exist_ok=True)
     private = {k for k, s in kb.sources.items() if s.visibility == "private"}
-    mine = {s.id for s in adapter.sources()}
+    mine = set(adapter.writes) or {s.id for s in adapter.sources()}
     sts = [s for s in kb.statements if s.source in mine and not (public_only and s.source in private)]
     paths = {}
     p = os.path.join(d, "records.jsonl")

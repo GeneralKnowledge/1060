@@ -31,6 +31,11 @@ ZIP = "gough-map_data_and_code.zip"
 MAP_DATE = (1360, 0, 0)
 PERIOD = {1: "roman", 2: "before_domesday", 3: "dated_medieval", 4: "other_medieval",
           5: "early_modern_only", 6: "river", 0: "undated"}
+# Earliest period the road's own evidence speaks for (None = no medieval evidence).
+EVIDENCE_FROM = {1: "roman (use in 1066 inferred)", 2: "by 1086", 3: "after 1086, dated", 4: "medieval, undated",
+                 5: "early modern only", 6: "river", 0: None}
+# Share of a red line's road km with Roman or pre-Domesday evidence needed to use it before 1360.
+EARLY_SHARE = 0.8
 # How firmly a traced road is known to have been in use in the Middle Ages.
 PERIOD_STATUS = {2: "verified", 3: "verified", 4: "verified", 1: "inferred", 6: "inferred",
                  5: "inferred", 0: "unknown"}
@@ -123,6 +128,7 @@ class GoughAdapter(Adapter):
                                 "assumptions": "in use in the period of the map"},
                             note=p.get("c") or "",
                             data={"period": PERIOD.get(code, "undated"), "km": p.get("km"),
+                                  "evidence_from": EVIDENCE_FROM.get(code),
                                   "map_ref": p.get("m")})
 
     def exports(self, kb):
@@ -135,7 +141,13 @@ class GoughAdapter(Adapter):
             if a not in nodes or b not in nodes:
                 continue
             km = float(r["road_km"] or r["straight_km"] or 0) or None
+            # The map dates the route to about 1360. Only a route running mostly on roads with
+            # Roman or pre-Domesday evidence is let into earlier journeys (as an inference).
+            early = sum(float(r[k] or 0) for k in ("p1", "p2"))
             edges.append({"from": a, "to": b, "mode": "road", "km": km,
+                          "from_year": None if early >= EARLY_SHARE else MAP_DATE[0],
+                          "pre_1066_share": round(early, 3),
+                          "pre_1066_status": "inferred" if early >= EARLY_SHARE else "unknown",
                           "written_miles": float(r["value"]) if r["value"] else None,
                           "main_period": PERIOD.get(int(r["main_period"])) if r["main_period"] else None,
                           "source": "gough", "record": f"gough:red_lines/{r['line']}",

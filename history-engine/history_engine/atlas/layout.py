@@ -16,7 +16,6 @@ import base64
 import math
 import random
 
-import numpy as np
 
 PROVENANCE = ("simulated", "world-generated", "real-world evidence", "renderer-only")
 COVERAGE = ("fully causal", "partially causal", "visual-only", "not yet implemented")
@@ -37,17 +36,31 @@ def _rng(seed, *key) -> random.Random:
     return random.Random(":".join(str(k) for k in (seed, "atlas") + key))
 
 
-def _noise(seed, key, step: float) -> np.ndarray:
-    """Value noise on the terrain grid, 0..1, smooth over `step` cells."""
+def _noise(seed, key, step: float) -> list:
+    """Value noise on the terrain grid (rows of floats, 0..1), smooth over `step` cells."""
     r = _rng(seed, "noise", key)
     gx, gy = int(NX / step) + 2, int(NY / step) + 2
-    lat = np.array([[r.random() for _ in range(gx)] for _ in range(gy)])
-    ys, xs = np.mgrid[0:NY, 0:NX] / step
-    x0, y0 = xs.astype(int), ys.astype(int)
-    fx, fy = xs - x0, ys - y0
-    sx, sy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-    a, b, c, d = lat[y0, x0], lat[y0, x0 + 1], lat[y0 + 1, x0], lat[y0 + 1, x0 + 1]
-    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+    lat = [[r.random() for _ in range(gx)] for _ in range(gy)]
+    out = []
+    for j in range(NY):
+        ys = j / step
+        y0 = int(ys)
+        fy = ys - y0
+        sy = fy * fy * (3 - 2 * fy)
+        row = []
+        for i in range(NX):
+            xs = i / step
+            x0 = int(xs)
+            fx = xs - x0
+            sx = fx * fx * (3 - 2 * fx)
+            a, b, c, d = lat[y0][x0], lat[y0][x0 + 1], lat[y0 + 1][x0], lat[y0 + 1][x0 + 1]
+            row.append(a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy)
+        out.append(row)
+    return out
+
+
+def _grid(val):
+    return [[val] * NX for _ in range(NY)]
 
 
 def _obj(oid, kind, provenance, coverage, source, note="", **k) -> dict:
@@ -89,7 +102,7 @@ def _disc(mask, x, y, r, val):
     for j in range(max(0, cy - rc), min(NY, cy + rc + 1)):
         for i in range(max(0, cx - rc), min(NX, cx + rc + 1)):
             if math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - y) <= r:
-                mask[j, i] = val
+                mask[j][i] = val
 
 
 def _rect_corners(cx, cy, w, l, ang):
@@ -112,7 +125,7 @@ def _fill_poly(mask, pts, val):
                 if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
                     inside = not inside
             if inside:
-                mask[j, i] = val
+                mask[j][i] = val
 
 
 def _rle(row) -> str:
@@ -167,7 +180,8 @@ def generate(realm, seed: int | None = None) -> dict:
     r = _rng(seed, "places")
 
     # ---------------------------------------------------------------- terrain height
-    height = 0.6 * _noise(seed, "h1", 40) + 0.3 * _noise(seed, "h2", 12) + 0.1 * _noise(seed, "h3", 4)
+    n1, n2, n3 = _noise(seed, "h1", 40), _noise(seed, "h2", 12), _noise(seed, "h3", 4)
+    height = [[0.6 * a + 0.3 * b + 0.1 * c for a, b, c in zip(r1, r2, r3)] for r1, r2, r3 in zip(n1, n2, n3)]
 
     # ---------------------------------------------------------------- places
     market = next((p for p in f["places"] if p["kind"] == "market"), None)
@@ -228,8 +242,8 @@ def generate(realm, seed: int | None = None) -> dict:
         roads[rt["id"]] = pts
 
     # ---------------------------------------------------------------- settlements: crofts, buildings, fields
-    protect = np.zeros((NY, NX), bool)                   # no woodland here
-    ground = np.full((NY, NX), "g", dtype="<U1")
+    protect = _grid(False)                               # no woodland here
+    ground = _grid("g")
     by_settlement: dict[str, list] = {}
     for h in f["households"]:
         by_settlement.setdefault(h["settlement"], []).append(h)
@@ -331,9 +345,16 @@ def generate(realm, seed: int | None = None) -> dict:
         objs.append(_obj("atlas:river:1", "river", "world-generated", "not yet implemented", "layout rule: river",
                          "the river exists with a route and width; flooding, fishing, milling and crossing effects are "
                          "not simulated; ripples are renderer-only", placed_by="layout", points=river, width=14))
-    wood = _noise(seed, "wood", 20) * 0.8 + _noise(seed, "wood2", 6) * 0.2
-    wood = wood > np.quantile(wood, 0.76)
-    wood &= ~protect
+    w1, w2 = _noise(seed, "wood", 20), _noise(seed, "wood2", 6)
+    wv = [[0.8 * a + 0.2 * b for a, b in zip(r1, r2)] for r1, r2 in zip(w1, w2)]
+    thr = sorted(v for row in wv for v in row)[int(0.76 * NX * NY)]
+    wood = [[v > thr and not pr for v, pr in zip(row, prow)] for row, prow in zip(wv, protect)]
+
+    def unprotect():
+        for j in range(NY):
+            for i in range(NX):
+                if protect[j][i]:
+                    wood[j][i] = False
     road_share = {}
     for rt in routes:
         pts = _sample(roads[rt["id"]], 20)
@@ -343,20 +364,23 @@ def generate(realm, seed: int | None = None) -> dict:
         target = rt["wild"]
 
         def share():
-            return sum(wood[_cell(*p)[1], _cell(*p)[0]] for p in mid) / max(1, len(mid))
+            return sum(wood[_cell(*p)[1]][_cell(*p)[0]] for p in mid) / max(1, len(mid))
         for _ in range(300):
             s = share()
             if s < target - 0.05 and mid:
-                x, y = rw.choice([p for p in mid if not wood[_cell(*p)[1], _cell(*p)[0]]] or mid)
+                x, y = rw.choice([p for p in mid if not wood[_cell(*p)[1]][_cell(*p)[0]]] or mid)
                 _disc(wood, x, y, rw.uniform(80, 170), True)
-                wood &= ~protect
+                unprotect()
             elif s > target + 0.05 and mid:
-                x, y = rw.choice([p for p in mid if wood[_cell(*p)[1], _cell(*p)[0]]])
+                x, y = rw.choice([p for p in mid if wood[_cell(*p)[1]][_cell(*p)[0]]])
                 _disc(wood, x, y, rw.uniform(40, 90), False)
             else:
                 break
         road_share[rt["id"]] = round(float(share()), 3)
-    ground[wood & (ground == "g")] = "f"
+    for j in range(NY):
+        for i in range(NX):
+            if wood[j][i] and ground[j][i] == "g":
+                ground[j][i] = "f"
     if river:
         for x, y in _sample(river, 10):
             _disc(ground, x, y, 14, "w")
@@ -388,9 +412,9 @@ def generate(realm, seed: int | None = None) -> dict:
             for i in range(NX):
                 x, y = (i + 0.5) * CELL, (j + 0.5) * CELL
                 d = math.hypot(x - cx, y - cy)
-                if 280 < d < 650 and ground[j, i] in ("g", "f") and not protect[j, i]:
-                    if best is None or height[j, i] > best[0]:
-                        best = (float(height[j, i]), x, y)
+                if 280 < d < 650 and ground[j][i] in ("g", "f") and not protect[j][i]:
+                    if best is None or height[j][i] > best[0]:
+                        best = (float(height[j][i]), x, y)
         if best:
             objs.append(_obj(f"atlas:seat_site:{place['id']}", "seat_site", "world-generated", "not yet implemented",
                              "layout rule: highest open ground near a manor",
@@ -398,7 +422,7 @@ def generate(realm, seed: int | None = None) -> dict:
                              "decision, resources, construction and a record; a garrison needs people put there",
                              placed_by="layout", place=place["id"], pos=[round(best[1], 1), round(best[2], 1)]))
 
-    hq = np.clip(height * 255, 0, 255).astype(np.uint8)
+    hq = bytes(min(255, max(0, int(v * 255))) for row in height for v in row)
     return {
         "schema": SCHEMA,
         "seed": seed,
@@ -409,6 +433,6 @@ def generate(realm, seed: int | None = None) -> dict:
         "terrain": _obj("atlas:terrain", "terrain", "world-generated", "visual-only", "layout rule: terrain",
                         "ground types and height are drawn, not simulated (woodland is not a resource here)",
                         cell=CELL, nx=NX, ny=NY, legend=GROUND, ground=[_rle(row) for row in ground],
-                        height_u8=base64.b64encode(hq.tobytes()).decode()),
+                        height_u8=base64.b64encode(hq).decode()),
         "objects": objs,
     }

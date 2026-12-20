@@ -334,6 +334,10 @@ date = "1066-12"
 "a.standing" = "standing in the village"
 "world.foreign_lord" = "a foreign lord"
 "believe.realm_won" = "believes the English won"
+"believe.foreign_king" = "believes a foreign king rules"
+"know.war" = "has heard there is war"
+"know.peace" = "has heard there is peace"
+"know.danger" = "has heard danger is coming"
 
 # ---------------------------------------------------------------- work (the Working Village)
 # Weekly work: demands from the world, choices by utility, places that gather people. Rough estimates,
@@ -476,6 +480,87 @@ id = "rest"
 kind = "rest"
 place = "house"
 base = -0.2
+
+# What each goal values in an option's effects (mind.goal_value). Effects, not hand-tagged options.
+[goals.land]
+"h.land" = 0.08
+new_house = 0.3
+"h.animals" = 0.2
+seize = 0.3
+"a.standing" = 1.0
+[goals.standing]
+"a.standing" = 4.0
+"t.standing" = -1.0
+levy = 0.3
+"rel.trust" = 0.5
+[goals.safety]
+"h.food" = 0.1
+"a.health" = 1.5
+"a.stress" = -1.0
+levy = -0.5
+leave = -0.2
+"h.animals" = 0.2
+[goals.family]
+"rel.affection" = 1.5
+"h.food" = 0.08
+"a.stress" = -0.5
+"memory:gratitude" = 0.2
+new_house = 0.2
+[goals."quiet life"]
+"a.stress" = -1.5
+"rel.rivalry" = -1.0
+"rel.affection" = 0.5
+[goals.revenge]
+"t.standing" = -3.0
+"t.health" = -1.5
+"th.food" = -0.1
+"th.animals" = -0.3
+seize = 0.4
+[goals.freedom]
+leave = 0.6
+"a.standing" = 0.5
+
+# Major life events move personality (activity.Consequences.life): a direction per event, times the
+# person's own amount (0.5-1.5), so no one turns into a type. Inferred, untuned.
+[life.widowed]
+social = -0.05
+ambition = -0.03
+morality = 0.02
+[life.lost_child]
+social = -0.04
+temperament = 0.03
+morality = 0.02
+[life.married]
+social = 0.03
+temperament = -0.02
+loyalty = 0.02
+[life.parent]
+ambition = 0.03
+courage = -0.02
+loyalty = 0.02
+[life.hunger]
+morality = -0.03
+ambition = 0.03
+temperament = 0.02
+[life.betrayed]
+vengeance = 0.06
+social = -0.03
+[life.wronged]
+vengeance = 0.04
+temperament = 0.02
+pride = 0.02
+[life.helped]
+morality = 0.02
+social = 0.02
+loyalty = 0.02
+[life.frightened]
+courage = -0.03
+intellect = 0.01
+[life.memory]
+cheated = { event = "betrayed", min_weight = 0.3 }
+grievance = { event = "wronged", min_weight = 0.4 }
+gratitude = { event = "helped", min_weight = 0.3 }
+fear = { event = "frightened", min_weight = 0.4 }
 
 # What a battle does to the men who were there. Directions only: each man moves by his own amount.
 [battle]
@@ -1000,7 +1085,7 @@ effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 
 
 [action.borrow]
 text = "{a} asks {t} for a loan of grain."
-appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8 }
+appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3 }
 requires = ["th.surplus >= 2"]
 [[action.borrow.response]]
 id = "lend"
@@ -1030,7 +1115,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -1360,13 +1445,13 @@ effects = ["h.food += 5", "a.health -= 0.05"]
 
 [action.join_retinue]
 text = "{a} enters the household troops of {t}."
-appeal = { martial = 1.0, courage = 0.6, ambition = 0.6, loyalty = 0.4, "h.debt" = 0.05 }
+appeal = { martial = 1.0, courage = 0.6, ambition = 0.6, loyalty = 0.4, "h.debt" = 0.05, "know.war" = 0.6, "believe.realm_won" = 0.4 }
 requires = ["a.martial >= 0.35"]
 effects = ["leave a retinue", "memory a gratitude t 0.2", "a.standing += 0.1"]
 
 [action.leave_for_town]
 text = "{a} leaves for the towns."
-appeal = { ambition = 0.8, courage = 0.4, social = -0.2, loyalty = -0.4 }
+appeal = { ambition = 0.8, courage = 0.4, social = -0.2, loyalty = -0.4, "know.danger" = -0.4, "believe.foreign_king" = 0.3 }
 base = -0.3
 effects = ["leave a town"]
 
@@ -1377,7 +1462,7 @@ base = 0.3
 
 [action.answer_summons]
 text = "{a} takes up shield and spear and goes with the fyrd."
-appeal = { loyalty = 1.0, courage = 0.7, pride = 0.4, "memany.fear" = -1.0, "a.young_children" = -0.2, "memany.pride" = 0.8, "memany.shame" = 0.4, "a.flag:maimed" = -1.5, "a.flag:lords_man" = 1.0 }
+appeal = { loyalty = 1.0, courage = 0.7, pride = 0.4, "memany.fear" = -1.0, "a.young_children" = -0.2, "memany.pride" = 0.8, "memany.shame" = 0.4, "a.flag:maimed" = -1.5, "a.flag:lords_man" = 1.0, "believe.realm_won" = 0.6, "know.danger" = 0.4 }
 base = 0.4
 effects = ["levy a", "unflag a summoned"]
 
@@ -1455,7 +1540,7 @@ effects = ["h.food -= 6", "unflag a summoned", "a.standing -= 0.03"]
 
 [action.hide_from_summons]
 text = "{a} hides when the summons comes."
-appeal = { courage = -1.0, loyalty = -0.8, "memany.fear" = 1.2 }
+appeal = { courage = -1.0, loyalty = -0.8, "memany.fear" = 1.2, "believe.foreign_king" = 0.5 }
 base = -0.5
 effects = ["unflag a summoned", "rel.affection -= 0.3", "rel.trust -= 0.3", "a.standing -= 0.15", "memory t grievance a 0.4"]
 
@@ -1486,12 +1571,12 @@ fail = { text = "They laugh and take it anyway.", effects = ["a.stress += 0.1"] 
 
 [action.hide_grain]
 text = "{a} buries part of the grain where soldiers won't find it."
-appeal = { intellect = 0.8, courage = -0.3, "memany.fear" = 0.8 }
+appeal = { intellect = 0.8, courage = -0.3, "memany.fear" = 0.8, "know.war" = 0.6, "believe.foreign_king" = 0.3 }
 effects = ["flag a hid_grain"]
 
 [action.carry_on]
 text = "{a} shrugs: war is for lords."
-appeal = { courage = 0.5, intellect = -0.4, "memany.fear" = -0.8 }
+appeal = { courage = 0.5, intellect = -0.4, "memany.fear" = -0.8, "know.peace" = 0.8 }
 
 [action.pray]
 text = "{a} prays, and waits."
@@ -1500,20 +1585,20 @@ effects = ["a.stress -= 0.05"]
 
 [action.submit]
 text = "{a} bows to {t} and pays what is asked."
-appeal = { courage = -0.6, loyalty = 0.5, pride = -0.6, "a.young_children" = 0.4 }
+appeal = { courage = -0.6, loyalty = 0.5, pride = -0.6, "a.young_children" = 0.4, "believe.foreign_king" = 0.8, "believe.realm_won" = -0.6 }
 base = 0.3
 effects = ["rel.trust += 0.1", "a.stress += 0.05"]
 
 [action.petition]
 text = "{a} petitions {t} to keep the old customs and dues."
-appeal = { diplomacy = 0.8, courage = 0.4, pride = 0.3 }
+appeal = { diplomacy = 0.8, courage = 0.4, pride = 0.3, "believe.foreign_king" = 0.4 }
 check = { skill = "diplomacy", difficulty = 0.6 }
 success = { text = "{t} agrees, for now.", effects = ["rel.affection += 0.1", "a.standing += 0.05"] }
 fail = { text = "{t} will not hear it.", effects = ["rel.affection -= 0.2", "memory a grievance t 0.3"] }
 
 [action.withhold_dues]
 text = "{a} holds back part of the dues."
-appeal = { courage = 0.6, pride = 0.6, loyalty = -0.6, morality = -0.2, "mem.grievance" = 1.0 }
+appeal = { courage = 0.6, pride = 0.6, loyalty = -0.6, morality = -0.2, "mem.grievance" = 1.0, "believe.realm_won" = 0.8, "believe.foreign_king" = -0.4 }
 base = -0.4
 check = { skill = "intrigue", difficulty = 0.55 }
 success = { text = "The reeve does not notice.", effects = ["h.food += 6"] }
@@ -1521,7 +1606,7 @@ fail = { text = "{t}'s men take it, and more.", effects = ["h.food -= 6", "h.ani
 
 [action.take_to_woods]
 text = "{a} takes to the woods, an outlaw."
-appeal = { courage = 0.8, temperament = 0.6, loyalty = -0.3, "mem.grievance" = 1.5, "a.young_children" = -0.6 }
+appeal = { courage = 0.8, temperament = 0.6, loyalty = -0.3, "mem.grievance" = 1.5, "a.young_children" = -0.6, "believe.realm_won" = 0.5 }
 base = -1.2
 effects = ["leave a greenwood", "memory a grievance t 0.3"]
 

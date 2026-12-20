@@ -77,10 +77,7 @@ def effect(v, e: str, c, rec):
         if head == "village":
             v.state[name] = round(v.state.get(name, 0) + sign * val if op != "=" else val, 3)
         elif head == "rel" and c.a and c.t:
-            r = v.rel(c.a.id, c.t.id)
-            lo = -1.0 if name == "affection" else 0.0
-            r[name] = round(clamp(r.get(name, 0) + sign * val, lo, 1.0), 2)
-            r["last"] = rec.id
+            v.cons.relationship(c.a.id, c.t.id, name, sign * val, rec.id, lo=-1.0 if name == "affection" else 0.0)
         elif head in ("h", "th"):
             p = c.a if head == "h" else c.t
             if p:
@@ -101,6 +98,8 @@ def effect(v, e: str, c, rec):
     R = roles.get
     if verb == "marry" and R(args[0]) and R(args[1]):
         v.marry(R(args[0]), R(args[1]), c.u)
+        v.cons.life(R(args[0]), "married", rec.id, (R(args[1]).id,))
+        v.cons.life(R(args[1]), "married", rec.id, (R(args[0]).id,))
     elif verb == "die" and R(args[0]):
         v.die(R(args[0]), c.u, " ".join(args[1:]), rec)
     elif verb == "leave" and R(args[0]):
@@ -127,7 +126,7 @@ def effect(v, e: str, c, rec):
         p = R(args[0])
         about = R(args[2]) if args[2] in roles else None
         if p:
-            mind.remember(p, args[1], about.id if about else (args[2] if args[2] != "-" else None), rec.id, c.u,
+            v.cons.memory(p, args[1], about.id if about else (args[2] if args[2] != "-" else None), rec.id,
                           float(args[3]), rec.text)
     elif verb == "debt" and R(args[0]) and R(args[1]):          # debt <debtor> <creditor> <amount> <months>
         add_debt(v, R(args[0]).household, R(args[1]).household, float(args[2]), c.u, rec.id, "loan", int(args[3]))
@@ -307,7 +306,7 @@ def seize(v, creditor, debtor, rec):
                                "record": rec.id})
     h["cause"]["food"] = h["cause"]["animals"] = h["cause"]["land"] = rec.id
     for m in v.members(debtor.household):
-        mind.remember(m, "grievance", creditor.id, rec.id, v.now, 0.6, rec.text)
+        v.cons.memory(m, "grievance", creditor.id, rec.id, 0.6, rec.text)
 
 
 def soldiers(v, w, u, rec):

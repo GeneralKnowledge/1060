@@ -103,9 +103,12 @@ def decide(v, actor, options: list[dict], ctx, key) -> tuple[dict, list, str]:
                 s += w * x
                 terms.append((w * x, path, x))
         s += opt.get("base", 0.0)
+        gv = goal_value(v.pack, actor, opt, ctx)
         if actor.goal in opt.get("goals", []):
-            s += 0.6
-            terms.append((0.6, "goal", actor.goal))
+            gv += 0.6
+        if gv:
+            s += gv
+            terms.append((gv, "goal", actor.goal))
         g = -math.log(-math.log(max(1e-9, stable_rng(v.seed, "choice", *key, opt["id"]).random())))
         scored.append((s + v.p.get("choice_noise", 0.5) * g, s, opt, terms))
     scored.sort(key=lambda x: -x[0])
@@ -126,6 +129,36 @@ def decide(v, actor, options: list[dict], ctx, key) -> tuple[dict, list, str]:
         why += f"; despite {label(v.pack, k, x) if '.' in k else P.word(v.pack, k, x)}"
     considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
     return best, considered, why
+
+
+def goal_value(pack: dict, actor, opt: dict, ctx) -> float:
+    """How far an option serves what the person is after now. The pack's `[goals.<goal>]` table values
+    the option's effects (and, for a risky option, half of each branch): `h.land = 1.0` means each acre an
+    option adds is worth 1 to someone after land. Effects are what the option does to the world, so the
+    same goal reads every option the same way; no option needs to be tagged by hand."""
+    table = pack.get("goals", {}).get(actor.goal)
+    if not table:
+        return 0.0
+    effs = list(opt.get("effects", []))
+    for br in ("success", "fail"):
+        effs += [("half", e) for e in opt.get(br, {}).get("effects", [])]
+    total = 0.0
+    for e in effs:
+        k = 0.5 if isinstance(e, tuple) else 1.0
+        e = e[1] if isinstance(e, tuple) else e
+        w = e.split()
+        if len(w) >= 3 and w[1] in ("+=", "-="):
+            try:
+                val = float(w[2]) * (1 if w[1] == "+=" else -1)
+            except ValueError:
+                continue
+            if w[0] in table:
+                total += k * table[w[0]] * val
+        elif w and w[0] in table:                       # a verb, valued as a whole: "leave", "debt", "seize"...
+            total += k * table[w[0]]
+        elif len(w) >= 3 and w[0] == "memory" and f"memory:{w[2]}" in table:
+            total += k * table[f"memory:{w[2]}"]
+    return round(max(-1.5, min(1.5, total)), 3)
 
 
 def label(pack: dict, path: str, x) -> str:

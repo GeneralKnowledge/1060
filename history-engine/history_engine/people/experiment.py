@@ -227,6 +227,75 @@ def config(v, pack_name, seeds, scenario, world_path, battles, picks) -> dict:
                                                "adapter_branch": "claude/project-thread-0jc986 (PR 69)"}}
 
 
+
+def person_years(v) -> float:
+    return sum(max(0, min(v.end, p.died if p.died is not None else v.end) - max(v.start, p.born)) for p in v.people.values()) / 12
+
+
+def features(v) -> dict:
+    """Does each built feature actually happen, and does it reach people? Situations resolved per 1,000
+    person-years, the work loop's measures, the consequence ledger, personality movement, goals as reasons."""
+    py = person_years(v) or 1
+    res = {k[0]: n for k, n in v.sit_stats.items() if k[1] == "resolved"}
+    sits = {s["id"]: round(1000 * res.get(s["id"], 0) / py, 2) for s in v.pack["situation"]}
+    dec = [r for r in v.records if r.kind == "decision"]
+    ad = [p for p in v.people.values() if p.persona0 and p.age(p.died if p.died is not None else v.end) >= 30]
+    drift = {k: round(sum(abs(p.persona[k] - p.persona0[k]) for p in ad) / max(1, len(ad)), 3) for k in (ad[0].persona if ad else {})}
+    out = {"person_years": round(py), "situations_per_1000_person_years": sits,
+           "never_resolved": sorted(k for k, x in sits.items() if x == 0),
+           "goal_is_a_reason": round(sum(1 for r in dec if "wants " in (r.why or "")) / max(1, len(dec)), 3),
+           "persona_drift_mean_by_dimension": drift,
+           "consequences": v.cons.summary()}
+    if getattr(v, "work", None) is not None:
+        w = v.work.summary()
+        w.pop("days_by_occupation_season_activity", None)
+        out["work"] = w
+    out["structure"] = structure(v)
+    return out
+
+
+def structure(v) -> dict:
+    """Story-structure measures (the study thread's baseline_metrics.py, same definitions), so the old core
+    (624e94e) and the activity core compare like for like."""
+    recs = {r.id: r for r in v.records}
+    dec = [r for r in v.records if r.kind == "decision"]
+    parents = lambda r: [c for c in r.cause if c in recs]
+    with_prior = sum(1 for r in dec if any(recs[p].kind in ("decision", "life", "economy", "world") for p in parents(r)))
+    only_roll = sum(1 for r in dec if not parents(r))
+    last, rep = {}, 0
+    for r in sorted(dec, key=lambda r: r.unit):
+        k = (r.situation, r.actor, r.target)
+        if k in last and r.unit - last[k] <= 24:
+            rep += 1
+        last[k] = r.unit
+    hh = lambda pid: v.people[pid].household if pid in v.people else None
+    cross = sum(1 for r in dec if r.target and hh(r.actor) != hh(r.target))
+    children = {}
+    for r in v.records:
+        for p in parents(r):
+            children.setdefault(p, []).append(r.id)
+    spans = []
+    for r in dec:
+        if any(recs[p].kind == "decision" for p in parents(r)):
+            continue
+        seen, st = set(), [r.id]
+        while st:
+            x = st.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            st.extend(children.get(x, []))
+        hs = {hh(recs[x].actor) for x in seen if recs[x].actor} | {hh(recs[x].target) for x in seen if recs[x].target}
+        hs.discard(None)
+        spans.append(len(hs))
+    n = max(1, len(dec))
+    return {"decisions": len(dec), "situations_used": len({r.situation for r in dec}),
+            "decisions_with_prior_cause": round(with_prior / n, 3),
+            "decisions_rooted_only_in_chance": round(only_roll / n, 3),
+            "repeat_same_situation_pair_24m": round(rep / n, 3),
+            "cross_household_decisions": round(cross / n, 3),
+            "chains_touching_3plus_households": sum(1 for s in spans if s >= 3), "chains": len(spans)}
+
 def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path="build/world.json",
         scenario="normandy", pick=None, picks=("lean", "easy"), battles="edward_1060") -> dict:
     out: dict = {}
@@ -250,7 +319,7 @@ def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path
         per_seed.append({"seed": s, "alive_at_end": summ["alive_at_end"], "births": summ["births"],
                          "marriages": summ["marriages"], "left": dict(summ["left"]), "top_deaths": summ["deaths"][:4],
                          "relationships": relationships(v), "knowledge": knowledge(v), "traces": traces(v, res),
-                         "economy": economy(v), "households": households(v)})
+                         "economy": economy(v), "households": households(v), "features": features(v)})
         for pid in sample:
             lives[pid].append(story.life_summary(v, pid))
     out["seeds"] = per_seed

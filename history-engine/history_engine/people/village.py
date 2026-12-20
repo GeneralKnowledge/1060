@@ -856,7 +856,11 @@ class Village:
             if r["affection"] >= 0.4 or q.spouse == p.id or p.id in q.children:
                 w = 0.3 * r["affection"] + (0.3 if q.spouse == p.id or p.id in q.children else 0)
                 q.stress = round(clamp(q.stress + w), 2)
-                mind.remember(q, "grief", p.id, rec.id if rec else "", u, w + 0.2, f"the death of {p.name}")
+                self.cons.memory(q, "grief", p.id, rec.id if rec else "", w + 0.2, f"the death of {p.name}")
+                if rec is not None and q.spouse == p.id:
+                    self.cons.life(q, "widowed", rec.id, (p.id,))
+                elif rec is not None and p.id in q.children:
+                    self.cons.life(q, "lost_child", rec.id, (p.id,))
 
     def succeed_lord(self, p: Person, u: int, rec):
         heirs = [c for c in (self.people[x] for x in p.children) if c.present(u) and c.sex == "m" and c.age(u) >= 14]
@@ -884,6 +888,7 @@ class Village:
             sex = "m" if stable_rng(self.pack["pack"]["id"], "sex", pid).random() < 0.51 else "f"
             occ = father.occupation if father.occupation in ("thegn", "slave") else "child"
             c = self.add(pid, sex, u, occ, m.household, parents=(father.id, m.id), role="child", culture=father.culture)
+            first = not any(self.people[x].alive(u) for x in m.children if x != c.id)
             m.flags["last_birth"] = u
             rec = self.add_record(Record("", u, "life", "family", f"{m.name} and {father.name} have a "
                                          f"{'son' if sex == 'm' else 'daughter'}, {c.name}.", m.id, father.id,
@@ -891,6 +896,9 @@ class Village:
             for q in self.members(m.household):
                 if q.id != c.id:
                     self.rel(c.id, q.id)["affection"] = 0.6
+            if first:
+                self.cons.life(m, "parent", rec.id, (c.id,))
+                self.cons.life(father, "parent", rec.id, (c.id,))
             if self.roll("childbed", m.id, u) < f["mother_dies"]:
                 self.die(m, u, "in childbirth", rec)
                 rec.text += f" {m.name} dies in childbirth."
@@ -952,6 +960,9 @@ class Village:
                                                  f"The household of {(self.head_of(hid) or ms[0]).name} runs out of food.",
                                                  cause=[h["cause"].get("food", "start")], involved=[m.id for m in ms]))
                     h["cause"]["food"] = rec.id
+                    for m in ms:
+                        if m.age(u) >= 14:
+                            self.cons.life(m, "hunger", rec.id, (u,))
             else:
                 h.pop("hungry", None)
         if month == e["harvest_month"]:
@@ -1081,7 +1092,7 @@ class Village:
         if thegn and thegn.alive(u):
             thegn.flags["dispossessed"] = u
             thegn.role = "dispossessed"
-            mind.remember(thegn, "grievance", self.state["lord"], rec.id, u, 0.9, "the loss of his land")
+            self.cons.memory(thegn, "grievance", self.state["lord"], rec.id, 0.9, "the loss of his land")
         self.world["lord_record"] = rec.id
         self.world["foreign_lord"] = 1
 

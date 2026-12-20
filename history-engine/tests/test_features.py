@@ -1,0 +1,163 @@
+"""Feature integration suite: no feature is complete because it can be triggered or because it writes data.
+It is complete when it changes what someone can know, wants, decides, does, or experiences later.
+
+For each feature, four questions:
+    trigger      can it actually occur (in a run, not just in a unit test)?
+    decision     can a person choose differently because of it (a counterfactual: change one thing only)?
+    consequence  does it change the world or another person?
+    persistence  does that change reach later decisions?
+These run on the typical village (no downloads needed).
+"""
+import copy
+
+import pytest
+
+from history_engine.people import mind
+from history_engine.people.generator import Situation
+from history_engine.people.village import Ctx, Village, load_pack, unit
+
+from test_village import feed
+
+PACK = load_pack("england_1066")
+
+
+@pytest.fixture(scope="module")
+def village():
+    return Village(PACK, 3, 1066, [dict(x) for x in feed()], end="1075-12", domesday=None).run()
+
+
+def _scores(v, p, action_ids, t=None):
+    opts = [PACK["action"][a] | {"id": a} for a in action_ids]
+    _, considered, _ = mind.decide(v, p, opts, Ctx(v, v.end, p, t), ("cf", p.id))
+    return dict(considered)
+
+
+def _adult(v):
+    return next(p for p in sorted(v.people.values(), key=lambda q: q.id)
+                if p.alive(v.end) and p.present(v.end) and p.sex == "m" and 20 <= p.age(v.end) <= 50)
+
+
+# ---- beliefs: every belief an action weighs changes some decision when only that belief changes
+
+def _belief_paths():
+    out = set()
+    for a in PACK["action"].values():
+        for k in a.get("appeal", {}):
+            if k.startswith(("believe.", "know.")):
+                out.add(k)
+    return sorted(out)
+
+
+@pytest.mark.parametrize("path", _belief_paths())
+def test_belief_changes_a_decision(village, path):
+    v = village
+    p = copy.deepcopy(_adult(v))
+    head, key = path.split(".")
+    users = [aid for aid, a in PACK["action"].items() if path in a.get("appeal", {})]
+    p.beliefs = {}
+    before = _scores(v, p, users)
+    p.beliefs = {"cf": {"unit": v.end, "tags": [key], "claims": {key: 1}, "source": "messenger", "from": None,
+                        "true": True, "accepted": True, "confidence": 0.9, "text": key, "record": "cf",
+                        "keep": 10 ** 6}}
+    after = _scores(v, p, users)
+    assert any(abs(after[a] - before[a]) > 0.05 for a in users), (path, before, after)
+
+
+# ---- goals: the same person in the same situation chooses by what they are after
+
+def test_goal_changes_a_decision(village):
+    v = village
+    p = copy.deepcopy(_adult(v))
+    acts = ["ask_lord_for_land", "clear_waste", "work_harder", "steal", "endure", "ask_help"]
+    by_goal = {}
+    for g in ("land", "safety", "family", "quiet life", "revenge"):
+        p.goal = g
+        by_goal[g] = _scores(v, p, acts)
+    assert len({tuple(sorted(s.items())) for s in by_goal.values()}) >= 3
+
+
+def test_goals_are_reasons_in_a_run(village):
+    dec = [r for r in village.records if r.kind == "decision"]
+    assert sum(1 for r in dec if "wants " in (r.why or "")) >= 0.03 * len(dec)
+
+
+# ---- labour: a death or an absence costs the household its work, and the harvest
+
+def _continue(v, end):
+    v.start, v.end = v.end + 1, unit(*map(int, end.split("-")))
+    return v.run()
+
+
+def test_death_costs_the_household_its_harvest():
+    base = Village(PACK, 5, 1066, [], end="1061-03", domesday=None).run()
+    hid = max((h for h in base.houses if base.houses[h].hh.cls in ("villein", "free", "bordar")
+               and len([m for m in base.members(h) if m.age(base.end) >= 14]) >= 1),
+              key=lambda h: base.houses[h]["land"])
+    a, b = copy.deepcopy(base), copy.deepcopy(base)
+    for m in [m for m in b.members(hid) if m.age(b.end) >= 14]:
+        b.die(m, b.end, "in the test", None)
+    _continue(a, "1061-10")
+    _continue(b, "1061-10")
+    la = next(x for x in a.work.labour_records if x["household"] == hid and x["year"] == 1061)
+    lb = next((x for x in b.work.labour_records if x["household"] == hid and x["year"] == 1061), None)
+    assert lb is None or lb["share"] < la["share"]
+    assert a.houses[hid].hh.store_kg > b.houses[hid].hh.store_kg
+
+
+# ---- work: places gather people, and social situations draw their other person from who was met
+
+def test_work_happens_and_people_meet(village):
+    s = village.work.summary()
+    assert s["share_of_able_adults_working"] > 0.5
+    assert s["encounters"] > 1000
+    days = s["days_by_occupation_season_activity"]
+    assert any(k.endswith(":fields") for d in days.values() for k in d)
+
+
+def test_meet_situations_only_with_people_met():
+    v = Village(PACK, 2, 1066, [], end="1063-12", domesday=None).run()
+    meet = {s["id"] for s in PACK["situation"] if s.get("meet")}
+    for r in v.records:
+        if r.kind == "decision" and r.situation in meet and r.target and r.unit == v.end:
+            assert r.target in v.work.met[r.actor]
+
+
+# ---- life events: experience moves personality, each person by their own amount
+
+def test_life_events_move_personality(village):
+    events = [e for e in village.cons.ledger if e["kind"] == "person" and e["what"].startswith("life:")]
+    assert len({e["what"] for e in events}) >= 4
+    moved = [p for p in village.people.values() if p.persona0 and
+             sum(abs(p.persona[k] - p.persona0[k]) for k in p.persona) >= 0.1]
+    assert len(moved) >= 10
+
+
+def test_same_experience_moves_people_differently():
+    v = Village(PACK, 1, 1066, [], end="1060-02", domesday=None)
+    ps = [copy.deepcopy(_adult(v)) for _ in range(2)]
+    ps[1].id = ps[1].id + "x"
+    for p in ps:
+        v.cons.life(p, "widowed", "cf")
+    assert ps[0].persona != ps[1].persona
+
+
+# ---- persistence: a consequence reaches a later decision
+
+def test_conditions_persist_until_closed(village):
+    for c in village.cons.conditions.values():
+        assert c.record
+        if c.closed is not None:
+            assert c.closed_by and c.closed >= c.since
+
+
+def test_every_consequence_has_a_record(village):
+    assert village.cons.summary()["unrecorded"] == 0
+    assert village.audit == []
+
+
+# ---- long-run frequency: built features must actually happen
+
+def test_features_fire_in_a_long_run(village):
+    resolved = {k[0] for k, n in village.sit_stats.items() if k[1] == "resolved" and n}
+    for sid in ("feast", "summoned", "companionship", "hunger"):
+        assert sid in resolved, sid

@@ -165,9 +165,27 @@ class Consequences:
     # ---- memory, relationships, news, availability
 
     def memory(self, p, kind: str, about: str | None, record: str, weight: float, text: str, true: bool = True):
+        """Remember something. A strong enough memory of some kinds (`[life.memory]` in the pack: cheated,
+        grievance, gratitude, fear) is also an experience that moves personality."""
         from . import mind
         mind.remember(p, kind, about, record, self.v.now, weight, text, true)
         self._log("memory", record, person=p.id, what=kind, about=about, weight=round(weight, 3))
+        m = self.v.pack.get("life", {}).get("memory", {}).get(kind)
+        if m and weight >= m.get("min_weight", 0.3):
+            self.life(p, m["event"], record, (kind, about or "", record))
+
+    def life(self, p, event: str, record: str, key: tuple = ()) -> list[str]:
+        """A major life event moves personality by the pack's `[life.<event>]` direction, times the person's
+        own amount. Returns the changes, e.g. for a record's outcome."""
+        table = self.v.pack.get("life", {}).get(event)
+        if not table or not p.alive(self.v.now):
+            return []
+        self._log("person", record, person=p.id, what="life:" + event)
+        n = p.flags.get("life_n:" + event, 0)
+        p.flags["life_n:" + event] = n + 1
+        fade = 1.0 / (1.0 + n / 2.0)            # the third hunger moves a person less than the first
+        return self.drift(p, {k: x * fade for k, x in table.items() if isinstance(x, (int, float))},
+                          (event,) + key, record)
 
     def relationship(self, a: str, b: str, what: str, delta: float, record: str, lo: float = -1.0, hi: float = 1.0):
         r = self.v.rel(a, b)

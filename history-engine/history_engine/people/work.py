@@ -430,20 +430,19 @@ class Work:
 
     def before_harvest(self, u, year):
         """The shared economy's harvest sows min(arable, workers x acres a worker can manage). Its default
-        workers are a share of the household's people; here they are the work actually done this year:
-        a household that did the field days its land needed (`full_at` of them, the estimates being rough)
-        has workers enough for all its arable, one that did half has half."""
-        v, c = self.v, self.cfg
-        per = S.param("acres_per_worker", v.pick)
-        fallow = S.param("fallow_share", v.pick)
+        workers are a share of the household's people; here we hand it the field days actually worked this
+        year (and the days worked on the demesne), and it converts them (one rule, in settlements.py)."""
+        v = self.v
         self._shares = {}
         for hid, h in v.houses.items():
             need = self.year_need.get((hid, "fields"), 0.0)
             if need <= 0 or not v.members(hid):
                 continue
-            share = min(1.0, self.year_done.get((hid, "fields"), 0.0) / need)
-            h.hh.workers = round(h["land"] * (1 - fallow) / per * min(1.0, share / c.get("full_at", 0.85)), 3)
-            self._shares[hid] = share
+            days = self.year_done.get((hid, "fields"), 0.0)
+            v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work"})
+            self._shares[hid] = min(1.0, days / need)
+        demesne = sum(d for (hid, k), d in self.year_done.items() if k == "demesne")
+        v.econ.apply({"kind": "work_done", "settlement": v.sid, "demesne_days": round(demesne, 1), "record": "fact:work"})
 
     def after_harvest(self, u, year, hrec, sigs):
         """Records for what the year's work did: fields short of hands (the economy's labour_short signal,

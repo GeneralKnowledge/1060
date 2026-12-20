@@ -158,3 +158,17 @@ are identical with and without it.
 What a person can attempt (92 capabilities in eleven areas), six acceptance scenarios, interactions, belief checks and the 100-person
 cohort are part of the same check (targeted tests: `capcheck`). See [people_capabilities.md](people_capabilities.md); the data is
 `data/checks/capabilities.toml`.
+
+## 9. Rank, opportunity and hard gates (2026-12-20)
+
+- `society:decision_space` gives, for each rank (the manor's lord, else occupation), the kinds of situation and
+  action ever offered and how many decisions actually came per adult person-year. `society:power_widens_choice`
+  warns when the lord is offered fewer kinds of situation than the median commoner rank, and
+  `society:power_brings_decisions` when he faces fewer decisions a year. Holdings and office should add
+  decisions; adding situations only to move these numbers is not the fix (docs/people_capabilities.md and the
+  World Completeness Framework).
+- Scenario rows count, separately and never as one score, how many needed capabilities are available, runnable
+  (happen in the runs), causal, emergent and counterfactually verified.
+- Memory reads through `mind.reputation` (which walks a person's memories itself) are counted.
+- `belief:truth_blind` and `wiring:truth_blind` can never be allow-listed: they FAIL the exit status on any
+  branch that reads hidden truth in a decision, the frozen baseline included.

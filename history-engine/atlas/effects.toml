@@ -1,0 +1,143 @@
+# Applicable consequences: changes the simulation can make to world state when an
+# event happens. `consequences` in the catalogue stay descriptive text; only what is
+# listed here may be applied, and only through the engine's own mechanics.
+#
+# kind       territory | polity_created | polity_ended | ruler | union | treaty_obligation
+#            | alliance | claim | population | casualties | prestige | institution
+#            | religion | trade_route | technology
+# subject    the participant (or region) that changes
+# change     what happens to it (gain, lose, dies, founded, ends, merges, declines, ...)
+# value      the other side of the change, where there is one (a polity, person, place)
+# magnitude  [low, high] fraction or count where the record supports one
+# when       start | end (of the event)
+# status     evidence status of this effect (curator = inferred)
+# applies    yes = the engine may apply it now | later = needs a mechanic not built yet
+#
+# Seeded with a dozen events to fix the shape; most events have none yet.
+
+[[effect]]
+event = "hastings"
+kind = "ruler"
+subject = "p:kingdom_of_england"
+change = "ruler dies"
+value = "c:harold_godwinson"
+when = "end"
+status = "inferred"
+applies = "yes"
+
+[[effect]]
+event = "hastings"
+kind = "prestige"
+subject = "c:william_the_conqueror"
+change = "gain"
+when = "end"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "edwardian_conquest_of_wales"
+kind = "polity_ended"
+subject = "p:principality_of_wales"
+change = "ends"
+value = "p:kingdom_of_england"
+when = "end"
+status = "inferred"
+applies = "yes"
+
+[[effect]]
+event = "edwardian_conquest_of_wales"
+kind = "territory"
+subject = "p:kingdom_of_england"
+change = "gain"
+value = "p:principality_of_wales"
+when = "end"
+status = "inferred"
+applies = "yes"
+
+[[effect]]
+event = "black_death"
+kind = "population"
+subject = "europe_west"
+change = "declines"
+magnitude = [0.3, 0.6]
+when = "end"
+status = "inferred"
+applies = "later"
+note = "same range applied to every European region until regional data is joined"
+
+[[effect]]
+event = "columbian_exchange_epidemics"
+kind = "population"
+subject = "g:indigenous_americans"
+change = "declines"
+magnitude = [0.5, 0.9]
+when = "end"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "treaty_of_verdun"
+kind = "polity_created"
+subject = "p:carolingian_empire"
+change = "splits into West, Middle and East Francia"
+when = "start"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "founding_achaemenid_empire"
+kind = "polity_created"
+subject = "p:achaemenid_empire"
+change = "founded"
+when = "start"
+status = "inferred"
+applies = "yes"
+
+[[effect]]
+event = "fall_of_constantinople"
+kind = "polity_ended"
+subject = "p:byzantine_empire"
+change = "ends"
+value = "p:ottoman_empire"
+when = "end"
+status = "inferred"
+applies = "yes"
+
+[[effect]]
+event = "treaty_of_tordesillas"
+kind = "claim"
+subject = "p:crown_of_castile"
+change = "claims lands west of the line"
+value = "p:kingdom_of_portugal"
+when = "start"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "peace_of_westphalia"
+kind = "polity_created"
+subject = "p:dutch_republic"
+change = "independence recognised"
+value = "p:spanish_empire"
+when = "start"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "acts_of_union_1707"
+kind = "union"
+subject = "p:kingdom_of_great_britain"
+change = "merges"
+value = "p:kingdom_of_scotland"
+when = "start"
+status = "inferred"
+applies = "later"
+
+[[effect]]
+event = "zheng_he_voyages"
+kind = "trade_route"
+subject = "p:ming_dynasty"
+change = "opens tribute routes across the Indian Ocean"
+when = "start"
+status = "inferred"
+applies = "later"

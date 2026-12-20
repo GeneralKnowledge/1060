@@ -1,0 +1,5792 @@
+{
+ "c:abd_al_rahman_al_ghafiqi": {
+  "born": 650,
+  "died": 732,
+  "label": "Abd al-Rahman al-Ghafiqi",
+  "method": "label_search",
+  "qid": "Q220228"
+ },
+ "c:abd_al_rahman_iii": {
+  "born": 891,
+  "died": 961,
+  "label": "Abd-ar-Rahman III",
+  "method": "label_search",
+  "qid": "Q190418"
+ },
+ "c:abraham_darby_i": {
+  "born": 1750,
+  "died": 1791,
+  "label": "Abraham Darby III",
+  "method": "label_search",
+  "note": "first candidate Q329924 did not fit",
+  "qid": "Q329925"
+ },
+ "c:abraham_lincoln": {
+  "born": 1809,
+  "died": 1865,
+  "label": "Abraham Lincoln",
+  "method": "wikipedia_title",
+  "qid": "Q91",
+  "wiki_title": "Abraham Lincoln"
+ },
+ "c:abu_muslim": {
+  "born": 718,
+  "died": 755,
+  "label": "Abu Muslim al Khorasani",
+  "method": "wikipedia_title",
+  "qid": "Q335210",
+  "wiki_title": "Abu Muslim"
+ },
+ "c:abu_ubayda": {
+  "born": null,
+  "died": null,
+  "label": "Abu-Ubayda Abd-al-Hamid al-Janawaní",
+  "method": "label_search",
+  "note": "first candidate Q106640912 did not fit",
+  "qid": "Q11903909"
+ },
+ "c:agricola": {
+  "born": 40,
+  "died": 93,
+  "label": "Gnaeus Julius Agricola",
+  "method": "label_search",
+  "note": "first candidate Q28745145 did not fit",
+  "qid": "Q272082"
+ },
+ "c:agrippa": {
+  "born": -63,
+  "died": -12,
+  "label": "Marcus Vipsanius Agrippa",
+  "method": "label_search",
+  "note": "first candidate Q19987904 did not fit",
+  "qid": "Q48174"
+ },
+ "c:ahmad_al_mansur": {
+  "born": 1549,
+  "died": 1603,
+  "label": "Ahmad al-Mansur",
+  "method": "label_search",
+  "qid": "Q400911"
+ },
+ "c:ahmad_ibn_ibrahim_al_ghazi": {
+  "born": 1506,
+  "died": 1543,
+  "label": "Ahmad ibn Ibrahim al-Ghazi",
+  "method": "label_search",
+  "qid": "Q335728"
+ },
+ "c:akbar": {
+  "born": 1542,
+  "died": 1605,
+  "label": "Akbar",
+  "method": "wikipedia_title",
+  "qid": "Q8597",
+  "wiki_title": "Akbar"
+ },
+ "c:al_ashraf_khalil": {
+  "born": 1263,
+  "died": 1293,
+  "label": "Al-Ashraf Khalil",
+  "method": "label_search",
+  "qid": "Q392815"
+ },
+ "c:al_ashraf_qansuh_al_ghawri": {
+  "born": 1441,
+  "died": 1516,
+  "label": "Al-Ashraf Qansuh Al-Ghuri",
+  "method": "label_search",
+  "qid": "Q286337"
+ },
+ "c:al_mamun": {
+  "born": 786,
+  "died": 833,
+  "label": "al-Maʾmun",
+  "method": "label_search",
+  "qid": "Q61056"
+ },
+ "c:al_mansur": {
+  "born": 713,
+  "died": 775,
+  "label": "Al-Mansur",
+  "method": "label_search",
+  "qid": "Q31066"
+ },
+ "c:al_mustasim": {
+  "born": 1212,
+  "died": 1258,
+  "label": "Al-Musta'sim",
+  "method": "label_search",
+  "qid": "Q293454"
+ },
+ "c:alaric_i": {
+  "born": 370,
+  "died": 410,
+  "label": "Alaric I",
+  "method": "wikipedia_title",
+  "qid": "Q102371",
+  "wiki_title": "Alaric I"
+ },
+ "c:albrecht_von_wallenstein": {
+  "born": 1583,
+  "died": 1634,
+  "label": "Albrecht von Wallenstein",
+  "method": "wikipedia_title",
+  "qid": "Q153545",
+  "wiki_title": "Albrecht von Wallenstein"
+ },
+ "c:alcibiades": {
+  "born": -450,
+  "died": -404,
+  "label": "Alcibiades",
+  "method": "wikipedia_title",
+  "qid": "Q187982",
+  "wiki_title": "Alcibiades"
+ },
+ "c:alexander_i_of_russia": {
+  "born": 1777,
+  "died": 1825,
+  "label": "Alexander I of Russia",
+  "method": "wikipedia_title",
+  "qid": "Q15193",
+  "wiki_title": "Alexander I of Russia"
+ },
+ "c:alexander_ii_of_russia": {
+  "born": 1818,
+  "died": 1881,
+  "label": "Alexander II of Russia",
+  "method": "wikipedia_title",
+  "qid": "Q83171",
+  "wiki_title": "Alexander II of Russia"
+ },
+ "c:alexander_the_great": {
+  "born": -356,
+  "died": -323,
+  "label": "Alexander the Great",
+  "method": "wikipedia_title",
+  "qid": "Q8409",
+  "wiki_title": "Alexander the Great"
+ },
+ "c:alexios_v_doukas": {
+  "born": 1140,
+  "died": 1204,
+  "label": "Alexios V Doukas",
+  "method": "wikipedia_title",
+  "qid": "Q37076",
+  "wiki_title": "Alexios V Doukas"
+ },
+ "c:alfonso_vi": {
+  "born": 1040,
+  "died": 1109,
+  "label": "Alfonso VI of León and Castile",
+  "method": "label_search",
+  "qid": "Q235080"
+ },
+ "c:alfonso_viii": {
+  "born": 1155,
+  "died": 1214,
+  "label": "Alfonso VIII of Castile",
+  "method": "label_search",
+  "qid": "Q295268"
+ },
+ "c:alfred_russel_wallace": {
+  "born": 1823,
+  "died": 1913,
+  "label": "Alfred Russel Wallace",
+  "method": "wikipedia_title",
+  "qid": "Q160627",
+  "wiki_title": "Alfred Russel Wallace"
+ },
+ "c:alfred_the_great": {
+  "born": 849,
+  "died": 899,
+  "label": "Alfred the Great",
+  "method": "wikipedia_title",
+  "qid": "Q83476",
+  "wiki_title": "Alfred the Great"
+ },
+ "c:ali_ibn_abi_talib": {
+  "born": 570,
+  "died": 661,
+  "label": "Alī ibn Abī Ṭālib",
+  "method": "label_search",
+  "qid": "Q39619"
+ },
+ "c:ali_pasha": {
+  "candidates": [
+   "Q397582",
+   "Q297285",
+   "Q4725111"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:alonso_perez_de_guzman_duke_of_medina_sidonia": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:alp_arslan": {
+  "born": 1029,
+  "died": 1072,
+  "label": "Alp Arslan",
+  "method": "wikipedia_title",
+  "qid": "Q200193",
+  "wiki_title": "Alp Arslan"
+ },
+ "c:amr_ibn_al_as": {
+  "born": 570,
+  "died": 664,
+  "label": "'Amr ibn al-'As",
+  "method": "label_search",
+  "note": "first candidate Q35359366 did not fit",
+  "qid": "Q314781"
+ },
+ "c:an_lushan": {
+  "born": 703,
+  "died": 757,
+  "label": "An Lushan",
+  "method": "wikipedia_title",
+  "qid": "Q360559",
+  "wiki_title": "An Lushan"
+ },
+ "c:andronikos_doukas": {
+  "born": null,
+  "died": 1077,
+  "label": "Andronikos Doukas",
+  "method": "label_search",
+  "note": "first candidate Q513463 did not fit",
+  "qid": "Q513495"
+ },
+ "c:anne_of_austria": {
+  "born": 1601,
+  "died": 1666,
+  "label": "Anne of Austria",
+  "method": "wikipedia_title",
+  "qid": "Q151209",
+  "wiki_title": "Anne of Austria"
+ },
+ "c:anne_queen_of_great_britain": {
+  "born": 1665,
+  "died": 1714,
+  "label": "Anne of Great Britain",
+  "method": "wikipedia_title",
+  "qid": "Q119702",
+  "wiki_title": "Anne, Queen of Great Britain"
+ },
+ "c:antigonus_i": {
+  "born": -382,
+  "died": -301,
+  "label": "Antigonus I Monophthalmus",
+  "method": "label_search",
+  "qid": "Q200401"
+ },
+ "c:antonio_jose_de_sucre": {
+  "born": 1795,
+  "died": 1830,
+  "label": "Antonio José de Sucre",
+  "method": "label_search",
+  "qid": "Q189779"
+ },
+ "c:arcadius": {
+  "born": 377,
+  "died": 408,
+  "label": "Arcadius",
+  "method": "wikipedia_title",
+  "qid": "Q159369",
+  "wiki_title": "Arcadius"
+ },
+ "c:ardashir_i": {
+  "born": 180,
+  "died": 242,
+  "label": "Ardashir I",
+  "method": "wikipedia_title",
+  "qid": "Q371319",
+  "wiki_title": "Ardashir I"
+ },
+ "c:ariq_boke": {
+  "born": 1219,
+  "died": 1266,
+  "label": "Ariq Böke",
+  "method": "label_search",
+  "qid": "Q470293"
+ },
+ "c:arminius": {
+  "born": -17,
+  "died": 21,
+  "label": "Arminius",
+  "method": "wikipedia_title",
+  "qid": "Q68880",
+  "wiki_title": "Arminius"
+ },
+ "c:arpad": {
+  "born": 845,
+  "died": 907,
+  "label": "Árpád",
+  "method": "label_search",
+  "note": "first candidate Q20202340 did not fit",
+  "qid": "Q210207"
+ },
+ "c:artabanus_iv": {
+  "born": 200,
+  "died": 224,
+  "label": "Artabanus IV of Parthia",
+  "method": "label_search",
+  "qid": "Q316067"
+ },
+ "c:artaphernes": {
+  "candidates": [
+   "Q312893",
+   "Q2428648",
+   "Q399512"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:as_saffah": {
+  "born": 722,
+  "died": 754,
+  "label": "As-Saffah",
+  "method": "label_search",
+  "qid": "Q252087"
+ },
+ "c:ashoka": {
+  "born": -304,
+  "died": -232,
+  "label": "Ashoka",
+  "method": "wikipedia_title",
+  "qid": "Q8589",
+  "wiki_title": "Ashoka"
+ },
+ "c:ashurbanipal": {
+  "born": -685,
+  "died": -627,
+  "label": "Ashurbanipal",
+  "method": "wikipedia_title",
+  "qid": "Q171191",
+  "wiki_title": "Ashurbanipal"
+ },
+ "c:askia_ishaq_ii": {
+  "born": null,
+  "died": 1592,
+  "label": "Askia Ishaq II",
+  "method": "wikipedia_title",
+  "qid": "Q2866681",
+  "wiki_title": "Askia Ishaq II"
+ },
+ "c:askia_muhammad_i": {
+  "born": 1443,
+  "died": 1538,
+  "label": "Askia Muhammad I",
+  "method": "wikipedia_title",
+  "qid": "Q1771994",
+  "wiki_title": "Askia Muhammad I"
+ },
+ "c:atahualpa": {
+  "born": 1500,
+  "died": 1533,
+  "label": "Atahualpa",
+  "method": "wikipedia_title",
+  "qid": "Q179577",
+  "wiki_title": "Atahualpa"
+ },
+ "c:athelstan": {
+  "born": 895,
+  "died": 939,
+  "label": "Æthelstan",
+  "method": "label_search",
+  "note": "first candidate Q21396344 did not fit",
+  "qid": "Q170017"
+ },
+ "c:attila": {
+  "candidates": [
+   "Q36724",
+   "Q924782",
+   "Q211460"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:augustus": {
+  "born": -63,
+  "died": 14,
+  "label": "Augustus",
+  "method": "wikipedia_title",
+  "qid": "Q1405",
+  "wiki_title": "Augustus"
+ },
+ "c:aurelian": {
+  "born": 214,
+  "died": 275,
+  "label": "Aurelian",
+  "method": "wikipedia_title",
+  "qid": "Q46780",
+  "wiki_title": "Aurelian"
+ },
+ "c:babur": {
+  "born": 1483,
+  "died": 1531,
+  "label": "Babur",
+  "method": "wikipedia_title",
+  "qid": "Q797848",
+  "wiki_title": "Babur"
+ },
+ "c:bahadur_shah_zafar": {
+  "born": 1775,
+  "died": 1862,
+  "label": "Bahadur Shah Zafar",
+  "method": "wikipedia_title",
+  "qid": "Q127369",
+  "wiki_title": "Bahadur Shah Zafar"
+ },
+ "c:baibars": {
+  "born": 1223,
+  "died": 1277,
+  "label": "Baibars",
+  "method": "label_search",
+  "qid": "Q192960"
+ },
+ "c:baidar": {
+  "born": 1201,
+  "died": 1299,
+  "label": "Baidar",
+  "method": "wikipedia_title",
+  "qid": "Q2305341",
+  "wiki_title": "Baidar"
+ },
+ "c:bartolomeu_dias": {
+  "born": 1467,
+  "died": 1500,
+  "label": "Bartolomeu Dias",
+  "method": "wikipedia_title",
+  "qid": "Q130377",
+  "wiki_title": "Bartolomeu Dias"
+ },
+ "c:basil_ii": {
+  "born": 958,
+  "died": 1025,
+  "label": "Basil II",
+  "method": "wikipedia_title",
+  "qid": "Q41833",
+  "wiki_title": "Basil II"
+ },
+ "c:batu_khan": {
+  "born": 1205,
+  "died": 1255,
+  "label": "Batu Khan",
+  "method": "wikipedia_title",
+  "qid": "Q175138",
+  "wiki_title": "Batu Khan"
+ },
+ "c:bayan_of_the_baarin": {
+  "born": 1236,
+  "died": 1295,
+  "label": "Bayan of the Baarin",
+  "method": "wikipedia_title",
+  "qid": "Q846112",
+  "wiki_title": "Bayan of the Baarin"
+ },
+ "c:bayezid_i": {
+  "born": 1354,
+  "died": 1403,
+  "label": "Bayezid I",
+  "method": "wikipedia_title",
+  "qid": "Q128358",
+  "wiki_title": "Bayezid I"
+ },
+ "c:bela_iv_of_hungary": {
+  "born": 1206,
+  "died": 1270,
+  "label": "Béla IV of Hungary",
+  "method": "label_search",
+  "qid": "Q152370"
+ },
+ "c:belisarius": {
+  "born": 505,
+  "died": 565,
+  "label": "Belisarius",
+  "method": "wikipedia_title",
+  "qid": "Q174943",
+  "wiki_title": "Belisarius"
+ },
+ "c:bernard_of_clairvaux": {
+  "born": 1091,
+  "died": 1153,
+  "label": "Bernard of Clairvaux",
+  "method": "wikipedia_title",
+  "qid": "Q188411",
+  "wiki_title": "Bernard of Clairvaux"
+ },
+ "c:bessus": {
+  "born": -401,
+  "died": -329,
+  "label": "Bessus",
+  "method": "wikipedia_title",
+  "qid": "Q296434",
+  "wiki_title": "Bessus"
+ },
+ "c:bi_sheng": {
+  "born": 1000,
+  "died": 1051,
+  "label": "Bi Sheng",
+  "method": "wikipedia_title",
+  "qid": "Q200662",
+  "wiki_title": "Bi Sheng"
+ },
+ "c:bohemond_of_taranto": {
+  "born": 1054,
+  "died": 1111,
+  "label": "Bohemond I of Antioch",
+  "method": "label_search",
+  "qid": "Q220806"
+ },
+ "c:boniface_of_montferrat": {
+  "candidates": [
+   "Q72127500"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:boudica": {
+  "born": 30,
+  "died": 62,
+  "label": "Boudica",
+  "method": "wikipedia_title",
+  "qid": "Q184634",
+  "wiki_title": "Boudica"
+ },
+ "c:brutus": {
+  "born": -85,
+  "died": -42,
+  "label": "Marcus Junius Brutus",
+  "method": "label_search",
+  "note": "first candidate Q19962497 did not fit",
+  "qid": "Q172248"
+ },
+ "c:bumin_qaghan": {
+  "born": 490,
+  "died": 552,
+  "label": "Bumin Qaghan",
+  "method": "wikipedia_title",
+  "qid": "Q29001",
+  "wiki_title": "Bumin Qaghan"
+ },
+ "c:cai_lun": {
+  "born": 48,
+  "died": 121,
+  "label": "Cai Lun",
+  "method": "wikipedia_title",
+  "qid": "Q229235",
+  "wiki_title": "Cai Lun"
+ },
+ "c:camillo_benso_count_of_cavour": {
+  "born": 1810,
+  "died": 1861,
+  "label": "Camillo Benso di Cavour",
+  "method": "wikipedia_title",
+  "qid": "Q166092",
+  "wiki_title": "Camillo Benso, Count of Cavour"
+ },
+ "c:cao_cao": {
+  "born": 155,
+  "died": 220,
+  "label": "Cao Cao",
+  "method": "wikipedia_title",
+  "qid": "Q204077",
+  "wiki_title": "Cao Cao"
+ },
+ "c:cao_pi": {
+  "born": 187,
+  "died": 226,
+  "label": "Cao Pi",
+  "method": "wikipedia_title",
+  "qid": "Q313333",
+  "wiki_title": "Cao Pi"
+ },
+ "c:caratacus": {
+  "born": 15,
+  "died": 54,
+  "label": "Caratacus",
+  "method": "wikipedia_title",
+  "qid": "Q335073",
+  "wiki_title": "Caratacus"
+ },
+ "c:cardinal_mazarin": {
+  "born": 1602,
+  "died": 1661,
+  "label": "Cardinal Mazarin",
+  "method": "wikipedia_title",
+  "qid": "Q166056",
+  "wiki_title": "Cardinal Mazarin"
+ },
+ "c:cardinal_richelieu": {
+  "born": 1585,
+  "died": 1642,
+  "label": "Armand-Jean du Plessis, duc de Richelieu",
+  "method": "wikipedia_title",
+  "qid": "Q26702",
+  "wiki_title": "Cardinal Richelieu"
+ },
+ "c:cassander": {
+  "born": -355,
+  "died": -296,
+  "label": "Cassander",
+  "method": "wikipedia_title",
+  "qid": "Q207183",
+  "wiki_title": "Cassander"
+ },
+ "c:cassius": {
+  "born": -82,
+  "died": -42,
+  "label": "Gaius Cassius Longinus",
+  "method": "label_search",
+  "note": "first candidate Q18978292 did not fit",
+  "qid": "Q207370"
+ },
+ "c:catherine_de_medici": {
+  "born": 1519,
+  "died": 1589,
+  "label": "Catherine de' Medici",
+  "method": "label_search",
+  "qid": "Q131552"
+ },
+ "c:cetshwayo": {
+  "born": 1826,
+  "died": 1884,
+  "label": "Cetshwayo kaMpande",
+  "method": "wikipedia_title",
+  "qid": "Q380403",
+  "wiki_title": "Cetshwayo"
+ },
+ "c:chanakya": {
+  "born": -375,
+  "died": -283,
+  "label": "Chanakya",
+  "method": "wikipedia_title",
+  "qid": "Q9045",
+  "wiki_title": "Chanakya"
+ },
+ "c:chandragupta_i": {
+  "born": 250,
+  "died": 335,
+  "label": "Chandragupta I",
+  "method": "wikipedia_title",
+  "qid": "Q849802",
+  "wiki_title": "Chandragupta I"
+ },
+ "c:chandragupta_ii": {
+  "born": 400,
+  "died": 500,
+  "label": "Chandragupta II",
+  "method": "wikipedia_title",
+  "qid": "Q844536",
+  "wiki_title": "Chandragupta II"
+ },
+ "c:chandragupta_maurya": {
+  "born": -340,
+  "died": -297,
+  "label": "Chandragupta Maurya",
+  "method": "wikipedia_title",
+  "qid": "Q188541",
+  "wiki_title": "Chandragupta Maurya"
+ },
+ "c:charlemagne": {
+  "born": 742,
+  "died": 814,
+  "label": "Q3044",
+  "method": "wikipedia_title",
+  "qid": "Q3044",
+  "wiki_title": "Charlemagne"
+ },
+ "c:charles_d_albret": {
+  "born": 1407,
+  "died": 1471,
+  "label": "Charles II of Albret",
+  "method": "label_search",
+  "qid": "Q1064950"
+ },
+ "c:charles_darwin": {
+  "born": 1809,
+  "died": 1882,
+  "label": "Charles Darwin",
+  "method": "wikipedia_title",
+  "qid": "Q1035",
+  "wiki_title": "Charles Darwin"
+ },
+ "c:charles_howard_1st_earl_of_nottingham": {
+  "born": 1536,
+  "died": 1624,
+  "label": "Charles Howard, 1st Earl of Nottingham",
+  "method": "wikipedia_title",
+  "qid": "Q954089",
+  "wiki_title": "Charles Howard, 1st Earl of Nottingham"
+ },
+ "c:charles_i_of_england": {
+  "born": 1600,
+  "died": 1649,
+  "label": "Charles I of England",
+  "method": "wikipedia_title",
+  "qid": "Q81506",
+  "wiki_title": "Charles I of England"
+ },
+ "c:charles_iv_of_france": {
+  "born": 1294,
+  "died": 1328,
+  "label": "Charles IV of France",
+  "method": "wikipedia_title",
+  "qid": "Q174964",
+  "wiki_title": "Charles IV of France"
+ },
+ "c:charles_leclerc": {
+  "born": 1772,
+  "died": 1802,
+  "label": "Charles Victoire Emmanuel Leclerc",
+  "method": "label_search",
+  "note": "first candidate Q17541912 did not fit",
+  "qid": "Q503201"
+ },
+ "c:charles_martel": {
+  "born": 688,
+  "died": 741,
+  "label": "Charles Martel",
+  "method": "wikipedia_title",
+  "qid": "Q3301",
+  "wiki_title": "Charles Martel"
+ },
+ "c:charles_the_bald": {
+  "born": 823,
+  "died": 877,
+  "label": "Charles the Bald",
+  "method": "wikipedia_title",
+  "qid": "Q71231",
+  "wiki_title": "Charles the Bald"
+ },
+ "c:charles_the_simple": {
+  "born": 879,
+  "died": 929,
+  "label": "Charles the Simple",
+  "method": "wikipedia_title",
+  "qid": "Q187519",
+  "wiki_title": "Charles the Simple"
+ },
+ "c:charles_vii_of_france": {
+  "born": 1403,
+  "died": 1461,
+  "label": "Charles VII of France",
+  "method": "wikipedia_title",
+  "qid": "Q133372",
+  "wiki_title": "Charles VII of France"
+ },
+ "c:charles_xii_of_sweden": {
+  "born": 1682,
+  "died": 1718,
+  "label": "Carl XII of Sweden",
+  "method": "wikipedia_title",
+  "qid": "Q52934",
+  "wiki_title": "Charles XII of Sweden"
+ },
+ "c:chongzhen_emperor": {
+  "born": 1611,
+  "died": 1644,
+  "label": "Chongzhen Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q10069",
+  "wiki_title": "Chongzhen Emperor"
+ },
+ "c:christopher_columbus": {
+  "born": 1451,
+  "died": 1506,
+  "label": "Christopher Columbus",
+  "method": "wikipedia_title",
+  "qid": "Q7322",
+  "wiki_title": "Christopher Columbus"
+ },
+ "c:claudius": {
+  "born": -10,
+  "died": 54,
+  "label": "Claudius",
+  "method": "wikipedia_title",
+  "qid": "Q1411",
+  "wiki_title": "Claudius"
+ },
+ "c:cleopatra_vii": {
+  "born": -69,
+  "died": -30,
+  "label": "Cleopatra",
+  "method": "label_search",
+  "qid": "Q635"
+ },
+ "c:clovis_i": {
+  "born": 466,
+  "died": 511,
+  "label": "Clovis I",
+  "method": "wikipedia_title",
+  "qid": "Q82339",
+  "wiki_title": "Clovis I"
+ },
+ "c:cnut": {
+  "born": 994,
+  "died": 1035,
+  "label": "Cnut the Great",
+  "method": "wikipedia_title",
+  "qid": "Q134128",
+  "wiki_title": "Cnut"
+ },
+ "c:constantine_i": {
+  "born": 272,
+  "died": 337,
+  "label": "Constantine the Great",
+  "method": "label_search",
+  "qid": "Q8413"
+ },
+ "c:constantine_ii_of_scotland": {
+  "born": 801,
+  "died": 952,
+  "label": "Constantine II of Scotland",
+  "method": "wikipedia_title",
+  "qid": "Q333748",
+  "wiki_title": "Constantine II of Scotland"
+ },
+ "c:constantine_xi_palaiologos": {
+  "born": 1404,
+  "died": 1453,
+  "label": "Konstantinos XI Palaiologos",
+  "method": "wikipedia_title",
+  "qid": "Q37142",
+  "wiki_title": "Constantine XI Palaiologos"
+ },
+ "c:cristovao_da_gama": {
+  "born": 1516,
+  "died": 1542,
+  "label": "Cristóvão da Gama",
+  "method": "label_search",
+  "qid": "Q736159"
+ },
+ "c:cuauhtemoc": {
+  "born": 1495,
+  "died": 1525,
+  "label": "Q297050",
+  "method": "label_search",
+  "note": "first candidate Q2656480 did not fit",
+  "qid": "Q297050"
+ },
+ "c:cuthbert_collingwood": {
+  "born": null,
+  "died": null,
+  "label": "Cuthbert Collingwood",
+  "method": "label_search",
+  "note": "first candidate Q1146425 did not fit",
+  "qid": "Q106606188"
+ },
+ "c:cyaxares": {
+  "born": -701,
+  "died": -585,
+  "label": "Cyaxares",
+  "method": "wikipedia_title",
+  "qid": "Q297855",
+  "wiki_title": "Cyaxares"
+ },
+ "c:cyrus_the_great": {
+  "born": -600,
+  "died": -530,
+  "label": "Cyrus the Great",
+  "method": "wikipedia_title",
+  "qid": "Q8423",
+  "wiki_title": "Cyrus the Great"
+ },
+ "c:dafydd_ap_gruffydd": {
+  "born": 1238,
+  "died": 1283,
+  "label": "Dafydd ap Gruffudd",
+  "method": "label_search",
+  "note": "first candidate Q20732722 did not fit",
+  "qid": "Q592561"
+ },
+ "c:daoguang_emperor": {
+  "born": 1782,
+  "died": 1850,
+  "label": "Daoguang Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q334351",
+  "wiki_title": "Daoguang Emperor"
+ },
+ "c:darius_i": {
+  "born": -550,
+  "died": -486,
+  "label": "Darius I",
+  "method": "label_search",
+  "qid": "Q44387"
+ },
+ "c:darius_iii": {
+  "born": -380,
+  "died": -330,
+  "label": "Darius III",
+  "method": "wikipedia_title",
+  "qid": "Q102865",
+  "wiki_title": "Darius III"
+ },
+ "c:datis": {
+  "born": -601,
+  "died": -490,
+  "label": "Datis",
+  "method": "wikipedia_title",
+  "qid": "Q41328",
+  "wiki_title": "Datis"
+ },
+ "c:decebalus": {
+  "born": 100,
+  "died": 106,
+  "label": "Decebalus",
+  "method": "wikipedia_title",
+  "qid": "Q28928",
+  "wiki_title": "Decebalus"
+ },
+ "c:diocletian": {
+  "born": 240,
+  "died": 316,
+  "label": "Diocletian",
+  "method": "wikipedia_title",
+  "qid": "Q43107",
+  "wiki_title": "Diocletian"
+ },
+ "c:dorgon": {
+  "born": 1612,
+  "died": 1650,
+  "label": "Dorgon",
+  "method": "wikipedia_title",
+  "qid": "Q380573",
+  "wiki_title": "Dorgon"
+ },
+ "c:duke_of_marlborough": {
+  "born": 1650,
+  "died": 1722,
+  "label": "John Churchill, 1st Duke of Marlborough",
+  "method": "label_search",
+  "note": "first candidate Q1264586 did not fit",
+  "qid": "Q153803"
+ },
+ "c:duke_of_wellington": {
+  "born": 1769,
+  "died": 1852,
+  "label": "Arthur Wellesley, 1st Duke of Wellington",
+  "method": "label_search",
+  "qid": "Q131691"
+ },
+ "c:edgar_atheling": {
+  "born": 1050,
+  "died": 1200,
+  "label": "Edgar Ætheling",
+  "method": "label_search",
+  "qid": "Q215224"
+ },
+ "c:edmund_ironside": {
+  "born": 980,
+  "died": 1016,
+  "label": "Edmund II of England",
+  "method": "wikipedia_title",
+  "qid": "Q188684",
+  "wiki_title": "Edmund Ironside"
+ },
+ "c:edward_i_of_england": {
+  "born": 1239,
+  "died": 1307,
+  "label": "Edward I of England",
+  "method": "label_search",
+  "qid": "Q57798"
+ },
+ "c:edward_ii_of_england": {
+  "born": 1284,
+  "died": 1327,
+  "label": "Edward II of England",
+  "method": "label_search",
+  "qid": "Q5236"
+ },
+ "c:edward_iii_of_england": {
+  "born": 1312,
+  "died": 1377,
+  "label": "Edward III of England",
+  "method": "label_search",
+  "qid": "Q129247"
+ },
+ "c:edward_iv_of_england": {
+  "born": 1442,
+  "died": 1483,
+  "label": "Edward IV of England",
+  "method": "label_search",
+  "qid": "Q160341"
+ },
+ "c:edward_the_black_prince": {
+  "born": 1330,
+  "died": 1376,
+  "label": "Edward, the Black Prince",
+  "method": "wikipedia_title",
+  "qid": "Q184854",
+  "wiki_title": "Edward the Black Prince"
+ },
+ "c:edward_the_confessor": {
+  "born": null,
+  "died": 1066,
+  "label": "Edward the Confessor",
+  "method": "wikipedia_title",
+  "qid": "Q130005",
+  "wiki_title": "Edward the Confessor"
+ },
+ "c:eleanor_of_aquitaine": {
+  "born": 1124,
+  "died": 1204,
+  "label": "Eleanor of Aquitaine",
+  "method": "wikipedia_title",
+  "qid": "Q178525",
+  "wiki_title": "Eleanor of Aquitaine"
+ },
+ "c:elizabeth_i": {
+  "born": 1533,
+  "died": 1603,
+  "label": "Elizabeth I of England",
+  "method": "wikipedia_title",
+  "qid": "Q7207",
+  "wiki_title": "Elizabeth I"
+ },
+ "c:emmanuel_joseph_sieyes": {
+  "born": 1748,
+  "died": 1836,
+  "label": "Emmanuel Joseph Sieyès",
+  "method": "label_search",
+  "qid": "Q294344"
+ },
+ "c:emperor_gaozu_of_tang": {
+  "born": 566,
+  "died": 635,
+  "label": "Emperor Gaozu of Tang",
+  "method": "wikipedia_title",
+  "qid": "Q9700",
+  "wiki_title": "Emperor Gaozu of Tang"
+ },
+ "c:emperor_huizong_of_song": {
+  "born": 1082,
+  "died": 1135,
+  "label": "Emperor Huizong of Song",
+  "method": "wikipedia_title",
+  "qid": "Q7486",
+  "wiki_title": "Emperor Huizong of Song"
+ },
+ "c:emperor_meiji": {
+  "born": 1852,
+  "died": 1912,
+  "label": "Emperor Meiji",
+  "method": "wikipedia_title",
+  "qid": "Q174231",
+  "wiki_title": "Emperor Meiji"
+ },
+ "c:emperor_qinzong_of_song": {
+  "born": 1100,
+  "died": 1161,
+  "label": "Emperor Qinzong of Song",
+  "method": "label_search",
+  "qid": "Q7488"
+ },
+ "c:emperor_taizong_of_tang": {
+  "born": 598,
+  "died": 649,
+  "label": "Emperor Taizong of Tang",
+  "method": "wikipedia_title",
+  "qid": "Q9701",
+  "wiki_title": "Emperor Taizong of Tang"
+ },
+ "c:emperor_taizu_of_song": {
+  "born": 927,
+  "died": 976,
+  "label": "Emperor Taizu of Song",
+  "method": "wikipedia_title",
+  "qid": "Q7471",
+  "wiki_title": "Emperor Taizu of Song"
+ },
+ "c:emperor_wen_of_sui": {
+  "born": 541,
+  "died": 604,
+  "label": "Emperor Wen of Sui",
+  "method": "wikipedia_title",
+  "qid": "Q7418",
+  "wiki_title": "Emperor Wen of Sui"
+ },
+ "c:emperor_wu_of_han": {
+  "born": -156,
+  "died": -87,
+  "label": "Emperor Wu of Han",
+  "method": "wikipedia_title",
+  "qid": "Q7225",
+  "wiki_title": "Emperor Wu of Han"
+ },
+ "c:emperor_xuanzong_of_tang": {
+  "born": 682,
+  "died": 767,
+  "label": "Emperor Xuanzong of Tang",
+  "method": "wikipedia_title",
+  "qid": "Q9746",
+  "wiki_title": "Emperor Xuanzong of Tang"
+ },
+ "c:emperor_yang_of_sui": {
+  "born": 569,
+  "died": 618,
+  "label": "Emperor Yang of Sui",
+  "method": "wikipedia_title",
+  "qid": "Q7419",
+  "wiki_title": "Emperor Yang of Sui"
+ },
+ "c:empress_matilda": {
+  "born": 1102,
+  "died": 1167,
+  "label": "Empress Matilda",
+  "method": "wikipedia_title",
+  "qid": "Q150872",
+  "wiki_title": "Empress Matilda"
+ },
+ "c:enrico_dandolo": {
+  "born": 1107,
+  "died": 1205,
+  "label": "Enrico Dandolo",
+  "method": "wikipedia_title",
+  "qid": "Q205688",
+  "wiki_title": "Enrico Dandolo"
+ },
+ "c:erik_the_red": {
+  "born": 950,
+  "died": 1003,
+  "label": "Erik the Red",
+  "method": "wikipedia_title",
+  "qid": "Q172345",
+  "wiki_title": "Erik the Red"
+ },
+ "c:eugene_of_savoy": {
+  "born": 1663,
+  "died": 1736,
+  "label": "Eugene of Savoy",
+  "method": "label_search",
+  "qid": "Q152428"
+ },
+ "c:fabius_maximus": {
+  "born": null,
+  "died": -203,
+  "label": "Quintus Fabius Maximus Verrucosus",
+  "method": "label_search",
+  "qid": "Q274545"
+ },
+ "c:ferdinand_de_lesseps": {
+  "born": 1805,
+  "died": 1894,
+  "label": "Ferdinand de Lesseps",
+  "method": "wikipedia_title",
+  "qid": "Q209169",
+  "wiki_title": "Ferdinand de Lesseps"
+ },
+ "c:ferdinand_i_holy_roman_emperor": {
+  "born": 1503,
+  "died": 1564,
+  "label": "Ferdinand I, Holy Roman Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q150611",
+  "wiki_title": "Ferdinand I, Holy Roman Emperor"
+ },
+ "c:ferdinand_ii_holy_roman_emperor": {
+  "born": 1578,
+  "died": 1637,
+  "label": "Ferdinand II, Holy Roman Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q150599",
+  "wiki_title": "Ferdinand II, Holy Roman Emperor"
+ },
+ "c:ferdinand_ii_of_aragon": {
+  "born": 1452,
+  "died": 1516,
+  "label": "Ferdinand II of Aragon",
+  "method": "wikipedia_title",
+  "qid": "Q12860",
+  "wiki_title": "Ferdinand II of Aragon"
+ },
+ "c:ferdinand_magellan": {
+  "born": 1480,
+  "died": 1521,
+  "label": "Ferdinand Magellan",
+  "method": "wikipedia_title",
+  "qid": "Q1496",
+  "wiki_title": "Ferdinand Magellan"
+ },
+ "c:fernando_alvarez_de_toledo_duke_of_alba": {
+  "candidates": [
+   "Q59825605"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:flavius_aetius": {
+  "born": 390,
+  "died": 454,
+  "label": "Aëtius",
+  "method": "wikipedia_title",
+  "qid": "Q185476",
+  "wiki_title": "Flavius Aetius"
+ },
+ "c:francis_drake": {
+  "born": 1540,
+  "died": 1596,
+  "label": "Francis Drake",
+  "method": "wikipedia_title",
+  "qid": "Q36517",
+  "wiki_title": "Francis Drake"
+ },
+ "c:francis_ii_holy_roman_emperor": {
+  "born": 1768,
+  "died": 1835,
+  "label": "Francis II, Holy Roman Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q130834",
+  "wiki_title": "Francis II, Holy Roman Emperor"
+ },
+ "c:francisco_pizarro": {
+  "born": 1478,
+  "died": 1541,
+  "label": "Francisco Pizarro",
+  "method": "wikipedia_title",
+  "qid": "Q44741",
+  "wiki_title": "Francisco Pizarro"
+ },
+ "c:frederic_thesiger_2nd_baron_chelmsford": {
+  "born": 1827,
+  "died": 1905,
+  "label": "Frederic Thesiger, 2nd Baron Chelmsford",
+  "method": "wikipedia_title",
+  "qid": "Q336300",
+  "wiki_title": "Frederic Thesiger, 2nd Baron Chelmsford"
+ },
+ "c:frederick_barbarossa": {
+  "born": 1122,
+  "died": 1190,
+  "label": "Frederick Barbarossa",
+  "method": "wikipedia_title",
+  "qid": "Q79789",
+  "wiki_title": "Frederick Barbarossa"
+ },
+ "c:frederick_the_great": {
+  "born": 1712,
+  "died": 1786,
+  "label": "Frederick II of Prussia",
+  "method": "wikipedia_title",
+  "qid": "Q33550",
+  "wiki_title": "Frederick the Great"
+ },
+ "c:friedrich_engels": {
+  "born": 1820,
+  "died": 1895,
+  "label": "Friedrich Engels",
+  "method": "wikipedia_title",
+  "qid": "Q34787",
+  "wiki_title": "Friedrich Engels"
+ },
+ "c:fritigern": {
+  "candidates": [
+   "Q159712",
+   "Q113524698"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:gaius_gracchus": {
+  "born": -154,
+  "died": -121,
+  "label": "Gaius Gracchus",
+  "method": "wikipedia_title",
+  "qid": "Q297183",
+  "wiki_title": "Gaius Gracchus"
+ },
+ "c:gaius_marius": {
+  "born": -158,
+  "died": -86,
+  "label": "Gaius Marius",
+  "method": "wikipedia_title",
+  "qid": "Q177975",
+  "wiki_title": "Gaius Marius"
+ },
+ "c:gaius_terentius_varro": {
+  "born": null,
+  "died": -201,
+  "label": "Gaius Terentius Varro",
+  "method": "wikipedia_title",
+  "qid": "Q315274",
+  "wiki_title": "Gaius Terentius Varro"
+ },
+ "c:gajah_mada": {
+  "born": 1290,
+  "died": 1364,
+  "label": "Gajah Mada",
+  "method": "wikipedia_title",
+  "qid": "Q49329",
+  "wiki_title": "Gajah Mada"
+ },
+ "c:gao_xianzhi": {
+  "born": null,
+  "died": 756,
+  "label": "Gao Xianzhi",
+  "method": "wikipedia_title",
+  "qid": "Q708541",
+  "wiki_title": "Gao Xianzhi"
+ },
+ "c:gaspard_de_coligny": {
+  "born": 1519,
+  "died": 1572,
+  "label": "Gaspard II de Coligny",
+  "method": "label_search",
+  "note": "first candidate Q647515 did not fit",
+  "qid": "Q204975"
+ },
+ "c:gebhard_leberecht_von_blucher": {
+  "born": 1742,
+  "died": 1819,
+  "label": "Gebhard Leberecht von Blücher",
+  "method": "label_search",
+  "qid": "Q153522"
+ },
+ "c:gelawdewos": {
+  "born": 1522,
+  "died": 1559,
+  "label": "Gelawdewos",
+  "method": "wikipedia_title",
+  "qid": "Q887847",
+  "wiki_title": "Gelawdewos"
+ },
+ "c:genghis_khan": {
+  "born": 1162,
+  "died": 1227,
+  "label": "Genghis Khan",
+  "method": "wikipedia_title",
+  "qid": "Q720",
+  "wiki_title": "Genghis Khan"
+ },
+ "c:genseric": {
+  "born": 389,
+  "died": 477,
+  "label": "Geiseric",
+  "method": "label_search",
+  "note": "first candidate Q19967905 did not fit",
+  "qid": "Q152127"
+ },
+ "c:george_iii": {
+  "born": 1738,
+  "died": 1820,
+  "label": "George III of Great Britain",
+  "method": "wikipedia_title",
+  "qid": "Q127318",
+  "wiki_title": "George III"
+ },
+ "c:george_stephenson": {
+  "born": 1781,
+  "died": 1848,
+  "label": "George Stephenson",
+  "method": "wikipedia_title",
+  "qid": "Q133614",
+  "wiki_title": "George Stephenson"
+ },
+ "c:george_washington": {
+  "born": 1732,
+  "died": 1799,
+  "label": "George Washington",
+  "method": "wikipedia_title",
+  "qid": "Q23",
+  "wiki_title": "George Washington"
+ },
+ "c:georges_danton": {
+  "born": 1759,
+  "died": 1794,
+  "label": "Georges Danton",
+  "method": "wikipedia_title",
+  "qid": "Q184623",
+  "wiki_title": "Georges Danton"
+ },
+ "c:giuseppe_garibaldi": {
+  "born": 1807,
+  "died": 1882,
+  "label": "Giuseppe Garibaldi",
+  "method": "wikipedia_title",
+  "qid": "Q539",
+  "wiki_title": "Giuseppe Garibaldi"
+ },
+ "c:godfrey_of_bouillon": {
+  "born": 1060,
+  "died": 1100,
+  "label": "Godfrey of Bouillon",
+  "method": "wikipedia_title",
+  "qid": "Q76721",
+  "wiki_title": "Godfrey of Bouillon"
+ },
+ "c:gustavus_adolphus": {
+  "born": 1594,
+  "died": 1632,
+  "label": "Gustavus Adolphus of Sweden",
+  "method": "wikipedia_title",
+  "qid": "Q52938",
+  "wiki_title": "Gustavus Adolphus"
+ },
+ "c:guthrum": {
+  "candidates": [
+   "Q462987",
+   "Q19067950",
+   "Q1411029"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:guy_of_lusignan": {
+  "born": 1129,
+  "died": 1194,
+  "label": "Guy of Lusignan",
+  "method": "wikipedia_title",
+  "qid": "Q294192",
+  "wiki_title": "Guy of Lusignan"
+ },
+ "c:guyuk_khan": {
+  "born": 1206,
+  "died": 1248,
+  "label": "Güyük Khan",
+  "method": "label_search",
+  "qid": "Q7520"
+ },
+ "c:hamilcar_barca": {
+  "born": -275,
+  "died": -228,
+  "label": "Hamilcar Barca",
+  "method": "wikipedia_title",
+  "qid": "Q185101",
+  "wiki_title": "Hamilcar Barca"
+ },
+ "c:hammurabi": {
+  "born": -1810,
+  "died": -1750,
+  "label": "Hammurabi",
+  "method": "wikipedia_title",
+  "qid": "Q36359",
+  "wiki_title": "Hammurabi"
+ },
+ "c:hannibal": {
+  "born": -247,
+  "died": -183,
+  "label": "Hannibal",
+  "method": "wikipedia_title",
+  "qid": "Q36456",
+  "wiki_title": "Hannibal"
+ },
+ "c:harald_hardrada": {
+  "born": 1015,
+  "died": 1066,
+  "label": "Harald III of Norway",
+  "method": "wikipedia_title",
+  "qid": "Q203647",
+  "wiki_title": "Harald Hardrada"
+ },
+ "c:harold_godwinson": {
+  "born": 1022,
+  "died": 1066,
+  "label": "Harold Godwinson",
+  "method": "wikipedia_title",
+  "qid": "Q159597",
+  "wiki_title": "Harold Godwinson"
+ },
+ "c:harun_al_rashid": {
+  "born": 766,
+  "died": 809,
+  "label": "Harun al-Rashid",
+  "method": "label_search",
+  "qid": "Q131002"
+ },
+ "c:hasdrubal_barca": {
+  "born": -245,
+  "died": -207,
+  "label": "Hasdrubal Barca",
+  "method": "wikipedia_title",
+  "qid": "Q311702",
+  "wiki_title": "Hasdrubal Barca"
+ },
+ "c:hasdrubal_the_fair": {
+  "born": -270,
+  "died": -221,
+  "label": "Hasdrubal the Fair",
+  "method": "wikipedia_title",
+  "qid": "Q311598",
+  "wiki_title": "Hasdrubal the Fair"
+ },
+ "c:hayam_wuruk": {
+  "born": 1334,
+  "died": 1389,
+  "label": "Hayam Wuruk",
+  "method": "wikipedia_title",
+  "qid": "Q29085",
+  "wiki_title": "Hayam Wuruk"
+ },
+ "c:helmuth_von_moltke_the_elder": {
+  "born": 1800,
+  "died": 1891,
+  "label": "Helmuth von Moltke the Elder",
+  "method": "wikipedia_title",
+  "qid": "Q44205",
+  "wiki_title": "Helmuth von Moltke the Elder"
+ },
+ "c:henry_ii_of_england": {
+  "born": 1133,
+  "died": 1189,
+  "label": "Henry II of England",
+  "method": "wikipedia_title",
+  "qid": "Q102140",
+  "wiki_title": "Henry II of England"
+ },
+ "c:henry_ii_the_pious": {
+  "born": 1191,
+  "died": 1241,
+  "label": "Henry II the Pious",
+  "method": "wikipedia_title",
+  "qid": "Q53446",
+  "wiki_title": "Henry II the Pious"
+ },
+ "c:henry_iii_of_england": {
+  "born": 1207,
+  "died": 1272,
+  "label": "Henry III of England",
+  "method": "wikipedia_title",
+  "qid": "Q160311",
+  "wiki_title": "Henry III of England"
+ },
+ "c:henry_iv_holy_roman_emperor": {
+  "born": 1050,
+  "died": 1106,
+  "label": "Henry IV",
+  "method": "wikipedia_title",
+  "qid": "Q60094",
+  "wiki_title": "Henry IV, Holy Roman Emperor"
+ },
+ "c:henry_iv_of_france": {
+  "born": 1553,
+  "died": 1610,
+  "label": "Henry IV of France",
+  "method": "wikipedia_title",
+  "qid": "Q936976",
+  "wiki_title": "Henry IV of France"
+ },
+ "c:henry_the_navigator": {
+  "born": 1394,
+  "died": 1460,
+  "label": "Prince Henry the Navigator",
+  "method": "label_search",
+  "qid": "Q182897"
+ },
+ "c:henry_v_of_england": {
+  "born": 1386,
+  "died": 1422,
+  "label": "Henry V of England",
+  "method": "wikipedia_title",
+  "qid": "Q131581",
+  "wiki_title": "Henry V of England"
+ },
+ "c:henry_vi_of_england": {
+  "born": 1421,
+  "died": 1471,
+  "label": "Henry VI of England",
+  "method": "wikipedia_title",
+  "qid": "Q160337",
+  "wiki_title": "Henry VI of England"
+ },
+ "c:henry_vii_of_england": {
+  "born": 1457,
+  "died": 1509,
+  "label": "Henry VII of England",
+  "method": "wikipedia_title",
+  "qid": "Q675493",
+  "wiki_title": "Henry VII of England"
+ },
+ "c:henry_viii": {
+  "born": 1491,
+  "died": 1547,
+  "label": "Henry VIII of England",
+  "method": "wikipedia_title",
+  "qid": "Q38370",
+  "wiki_title": "Henry VIII"
+ },
+ "c:heraclius": {
+  "born": 575,
+  "died": 641,
+  "label": "Heraclius",
+  "method": "wikipedia_title",
+  "qid": "Q41852",
+  "wiki_title": "Heraclius"
+ },
+ "c:hernan_cortes": {
+  "born": 1485,
+  "died": 1547,
+  "label": "Hernán Cortés",
+  "method": "label_search",
+  "qid": "Q7326"
+ },
+ "c:hojo_tokimune": {
+  "born": 1251,
+  "died": 1284,
+  "label": "Hōjō Tokimune",
+  "method": "label_search",
+  "qid": "Q430964"
+ },
+ "c:hong_taiji": {
+  "born": 1592,
+  "died": 1643,
+  "label": "Hong Taiji",
+  "method": "wikipedia_title",
+  "qid": "Q296367",
+  "wiki_title": "Hong Taiji"
+ },
+ "c:hong_xiuquan": {
+  "born": 1814,
+  "died": 1864,
+  "label": "Hong Xiuquan",
+  "method": "wikipedia_title",
+  "qid": "Q334732",
+  "wiki_title": "Hong Xiuquan"
+ },
+ "c:hongwu_emperor": {
+  "born": 1328,
+  "died": 1398,
+  "label": "Hongwu Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q9957",
+  "wiki_title": "Hongwu Emperor"
+ },
+ "c:honorius": {
+  "born": 384,
+  "died": 423,
+  "label": "Honorius",
+  "method": "wikipedia_title",
+  "qid": "Q159798",
+  "wiki_title": "Honorius"
+ },
+ "c:horatio_nelson": {
+  "born": 1758,
+  "died": 1805,
+  "label": "Q83235",
+  "method": "label_search",
+  "qid": "Q83235"
+ },
+ "c:huang_chao": {
+  "born": 801,
+  "died": 884,
+  "label": "Huang Chao",
+  "method": "wikipedia_title",
+  "qid": "Q714113",
+  "wiki_title": "Huang Chao"
+ },
+ "c:huascar": {
+  "born": 1490,
+  "died": 1532,
+  "label": "Huascar",
+  "method": "label_search",
+  "note": "first candidate Q1639516 did not fit",
+  "qid": "Q213749"
+ },
+ "c:huayna_capac": {
+  "born": 1464,
+  "died": 1527,
+  "label": "Huayna Capac",
+  "method": "wikipedia_title",
+  "qid": "Q311433",
+  "wiki_title": "Huayna Capac"
+ },
+ "c:hugues_de_payens": {
+  "born": 1074,
+  "died": 1136,
+  "label": "Hugo de Paganis",
+  "method": "wikipedia_title",
+  "qid": "Q297576",
+  "wiki_title": "Hugues de Payens"
+ },
+ "c:hulagu_khan": {
+  "born": 1217,
+  "died": 1265,
+  "label": "Hulegu Khan",
+  "method": "label_search",
+  "note": "first candidate Q60481376 did not fit",
+  "qid": "Q177320"
+ },
+ "c:huldrych_zwingli": {
+  "born": 1484,
+  "died": 1531,
+  "label": "Huldrych Zwingli",
+  "method": "wikipedia_title",
+  "qid": "Q123034",
+  "wiki_title": "Huldrych Zwingli"
+ },
+ "c:humbert_of_silva_candida": {
+  "born": 1000,
+  "died": 1061,
+  "label": "Humbert of Silva Candida",
+  "method": "wikipedia_title",
+  "qid": "Q68335",
+  "wiki_title": "Humbert of Silva Candida"
+ },
+ "c:huo_qubing": {
+  "born": -140,
+  "died": -117,
+  "label": "Huo Qubing",
+  "method": "wikipedia_title",
+  "qid": "Q380583",
+  "wiki_title": "Huo Qubing"
+ },
+ "c:ibrahim_lodi": {
+  "born": 1480,
+  "died": 1526,
+  "label": "Ibrahim Khan Lodi",
+  "method": "label_search",
+  "note": "first candidate Q24950059 did not fit",
+  "qid": "Q381754"
+ },
+ "c:iftikhar_al_dawla": {
+  "born": 1050,
+  "died": null,
+  "label": "Iftikhar ad-Daula",
+  "method": "label_search",
+  "qid": "Q2604029"
+ },
+ "c:isabella_i_of_castile": {
+  "born": 1451,
+  "died": 1504,
+  "label": "Isabella I of Castile",
+  "method": "wikipedia_title",
+  "qid": "Q45859",
+  "wiki_title": "Isabella I of Castile"
+ },
+ "c:ishida_mitsunari": {
+  "born": 1560,
+  "died": 1600,
+  "label": "Ishida Mitsunari",
+  "method": "wikipedia_title",
+  "qid": "Q334107",
+  "wiki_title": "Ishida Mitsunari"
+ },
+ "c:ismail_i": {
+  "born": 1487,
+  "died": 1524,
+  "label": "Ismail I",
+  "method": "wikipedia_title",
+  "qid": "Q214559",
+  "wiki_title": "Ismail I"
+ },
+ "c:itzcoatl": {
+  "born": 1380,
+  "died": 1440,
+  "label": "Itzcoatl",
+  "method": "wikipedia_title",
+  "qid": "Q318072",
+  "wiki_title": "Itzcoatl"
+ },
+ "c:ivar_the_boneless": {
+  "candidates": [
+   "Q350321"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:jalal_al_din_mangburni": {
+  "born": 1199,
+  "died": 1231,
+  "label": "Jalal ad-Din Mingburnu",
+  "method": "label_search",
+  "qid": "Q559416"
+ },
+ "c:james_ii_of_england": {
+  "born": 1633,
+  "died": 1701,
+  "label": "James II of England",
+  "method": "wikipedia_title",
+  "qid": "Q126188",
+  "wiki_title": "James II of England"
+ },
+ "c:james_vi_and_i": {
+  "born": 1566,
+  "died": 1625,
+  "label": "James VI and I",
+  "method": "wikipedia_title",
+  "qid": "Q79972",
+  "wiki_title": "James VI and I"
+ },
+ "c:james_watt": {
+  "born": 1736,
+  "died": 1819,
+  "label": "James Watt",
+  "method": "wikipedia_title",
+  "qid": "Q9041",
+  "wiki_title": "James Watt"
+ },
+ "c:jayavarman_ii": {
+  "born": 800,
+  "died": 900,
+  "label": "Jayavaraman II",
+  "method": "wikipedia_title",
+  "qid": "Q379239",
+  "wiki_title": "Jayavarman II"
+ },
+ "c:jean_bureau": {
+  "born": 1390,
+  "died": 1463,
+  "label": "Jean Bureau",
+  "method": "wikipedia_title",
+  "qid": "Q175971",
+  "wiki_title": "Jean Bureau"
+ },
+ "c:jean_de_dunois": {
+  "born": 1403,
+  "died": 1468,
+  "label": "Jean de Dunois",
+  "method": "wikipedia_title",
+  "qid": "Q503809",
+  "wiki_title": "Jean de Dunois"
+ },
+ "c:jean_jacques_dessalines": {
+  "born": 1758,
+  "died": 1806,
+  "label": "Jean-Jacques Dessalines",
+  "method": "label_search",
+  "qid": "Q212068"
+ },
+ "c:jebe": {
+  "born": 1181,
+  "died": 1225,
+  "label": "Jebe",
+  "method": "wikipedia_title",
+  "qid": "Q1346632",
+  "wiki_title": "Jebe"
+ },
+ "c:jefferson_davis": {
+  "born": 1808,
+  "died": 1889,
+  "label": "Jefferson Davis",
+  "method": "wikipedia_title",
+  "qid": "Q162269",
+  "wiki_title": "Jefferson Davis"
+ },
+ "c:jesus": {
+  "born": -6,
+  "died": 33,
+  "label": "Jesus Christ",
+  "method": "wikipedia_title",
+  "qid": "Q302",
+  "wiki_title": "Jesus"
+ },
+ "c:joan_of_arc": {
+  "born": 1412,
+  "died": 1431,
+  "label": "Joan of Arc",
+  "method": "wikipedia_title",
+  "qid": "Q7226",
+  "wiki_title": "Joan of Arc"
+ },
+ "c:johannes_gutenberg": {
+  "born": 1400,
+  "died": 1468,
+  "label": "Johannes Gutenberg",
+  "method": "wikipedia_title",
+  "qid": "Q8958",
+  "wiki_title": "Johannes Gutenberg"
+ },
+ "c:john_ball": {
+  "candidates": [
+   "Q414918",
+   "Q957519",
+   "Q3809058"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:john_calvin": {
+  "born": 1509,
+  "died": 1564,
+  "label": "John Calvin",
+  "method": "wikipedia_title",
+  "qid": "Q37577",
+  "wiki_title": "John Calvin"
+ },
+ "c:john_ii_of_france": {
+  "born": 1319,
+  "died": 1364,
+  "label": "John II of France",
+  "method": "wikipedia_title",
+  "qid": "Q169992",
+  "wiki_title": "John II of France"
+ },
+ "c:john_iii_sobieski": {
+  "born": 1629,
+  "died": 1696,
+  "label": "John III Sobieski",
+  "method": "wikipedia_title",
+  "qid": "Q53454",
+  "wiki_title": "John III Sobieski"
+ },
+ "c:john_of_austria": {
+  "born": 1547,
+  "died": 1578,
+  "label": "John of Austria",
+  "method": "wikipedia_title",
+  "qid": "Q157107",
+  "wiki_title": "John of Austria"
+ },
+ "c:john_of_bohemia": {
+  "born": 1296,
+  "died": 1346,
+  "label": "John of Bohemia",
+  "method": "wikipedia_title",
+  "qid": "Q155167",
+  "wiki_title": "John of Bohemia"
+ },
+ "c:john_of_england": {
+  "born": 1166,
+  "died": 1216,
+  "label": "John, King of England",
+  "method": "label_search",
+  "qid": "Q129308"
+ },
+ "c:john_of_lancaster_duke_of_bedford": {
+  "born": 1389,
+  "died": 1435,
+  "label": "John of Lancaster, Duke of Bedford",
+  "method": "wikipedia_title",
+  "qid": "Q348441",
+  "wiki_title": "John of Lancaster, Duke of Bedford"
+ },
+ "c:john_talbot_1st_earl_of_shrewsbury": {
+  "born": 1384,
+  "died": 1453,
+  "label": "John Talbot, 1st Earl of Shrewsbury",
+  "method": "wikipedia_title",
+  "qid": "Q561173",
+  "wiki_title": "John Talbot, 1st Earl of Shrewsbury"
+ },
+ "c:jose_de_san_martin": {
+  "born": 1778,
+  "died": 1850,
+  "label": "José de San Martín",
+  "method": "label_search",
+  "qid": "Q134160"
+ },
+ "c:juan_sebastian_elcano": {
+  "born": 1486,
+  "died": 1526,
+  "label": "Juan Sebastián Elcano",
+  "method": "label_search",
+  "qid": "Q201510"
+ },
+ "c:judar_pasha": {
+  "born": 1562,
+  "died": 1606,
+  "label": "Judar Pasha",
+  "method": "wikipedia_title",
+  "qid": "Q2474917",
+  "wiki_title": "Judar Pasha"
+ },
+ "c:julius_caesar": {
+  "born": -100,
+  "died": -44,
+  "label": "Julius Caesar",
+  "method": "wikipedia_title",
+  "qid": "Q1048",
+  "wiki_title": "Julius Caesar"
+ },
+ "c:justinian_i": {
+  "born": 482,
+  "died": 565,
+  "label": "Justinian I",
+  "method": "wikipedia_title",
+  "qid": "Q41866",
+  "wiki_title": "Justinian I"
+ },
+ "c:kadan": {
+  "born": null,
+  "died": 1260,
+  "label": "Kadan",
+  "method": "wikipedia_title",
+  "qid": "Q1419360",
+  "wiki_title": "Kadan"
+ },
+ "c:kanishka": {
+  "born": 78,
+  "died": 144,
+  "label": "Kanishka",
+  "method": "wikipedia_title",
+  "qid": "Q312544",
+  "wiki_title": "Kanishka"
+ },
+ "c:kara_mustafa_pasha": {
+  "born": 1634,
+  "died": 1683,
+  "label": "Kara Mustafa Paşa",
+  "method": "wikipedia_title",
+  "qid": "Q334140",
+  "wiki_title": "Kara Mustafa Pasha"
+ },
+ "c:karl_marx": {
+  "born": 1818,
+  "died": 1883,
+  "label": "Karl Marx",
+  "method": "wikipedia_title",
+  "qid": "Q9061",
+  "wiki_title": "Karl Marx"
+ },
+ "c:khalid_ibn_al_walid": {
+  "born": 582,
+  "died": 642,
+  "label": "Khalid ibn al-Walid",
+  "method": "label_search",
+  "qid": "Q26918"
+ },
+ "c:khosrow_ii": {
+  "born": 570,
+  "died": 628,
+  "label": "Khosrow II",
+  "method": "wikipedia_title",
+  "qid": "Q212732",
+  "wiki_title": "Khosrow II"
+ },
+ "c:kitbuqa": {
+  "born": 1250,
+  "died": 1260,
+  "label": "Kitbuqa",
+  "method": "wikipedia_title",
+  "qid": "Q602993",
+  "wiki_title": "Kitbuqa"
+ },
+ "c:klemens_von_metternich": {
+  "born": 1773,
+  "died": 1859,
+  "label": "Klemens von Metternich",
+  "method": "wikipedia_title",
+  "qid": "Q45662",
+  "wiki_title": "Klemens von Metternich"
+ },
+ "c:koxinga": {
+  "born": 1624,
+  "died": 1662,
+  "label": "Koxinga",
+  "method": "wikipedia_title",
+  "qid": "Q197615",
+  "wiki_title": "Koxinga"
+ },
+ "c:kublai_khan": {
+  "born": 1215,
+  "died": 1294,
+  "label": "Kublai Khan",
+  "method": "wikipedia_title",
+  "qid": "Q7523",
+  "wiki_title": "Kublai Khan"
+ },
+ "c:la_malinche": {
+  "born": 1500,
+  "died": 1559,
+  "label": "La Malinche",
+  "method": "wikipedia_title",
+  "qid": "Q230314",
+  "wiki_title": "La Malinche"
+ },
+ "c:lazar_hrebeljanovic": {
+  "born": 1329,
+  "died": 1389,
+  "label": "Lazar Hrebeljanović",
+  "method": "label_search",
+  "qid": "Q310197"
+ },
+ "c:lazare_carnot": {
+  "born": 1753,
+  "died": 1823,
+  "label": "Lazare Carnot",
+  "method": "wikipedia_title",
+  "qid": "Q310767",
+  "wiki_title": "Lazare Carnot"
+ },
+ "c:leif_erikson": {
+  "born": 972,
+  "died": 1020,
+  "label": "Leif Erikson",
+  "method": "wikipedia_title",
+  "qid": "Q42838",
+  "wiki_title": "Leif Erikson"
+ },
+ "c:leo_iii_the_isaurian": {
+  "born": 675,
+  "died": 741,
+  "label": "Leo III the Syrian",
+  "method": "wikipedia_title",
+  "qid": "Q31755",
+  "wiki_title": "Leo III the Isaurian"
+ },
+ "c:leonidas_i": {
+  "born": null,
+  "died": -480,
+  "label": "Leonidas I",
+  "method": "wikipedia_title",
+  "qid": "Q44228",
+  "wiki_title": "Leonidas I"
+ },
+ "c:leopold_i_holy_roman_emperor": {
+  "born": 1640,
+  "died": 1705,
+  "label": "Leopold I, Holy Roman Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q150494",
+  "wiki_title": "Leopold I, Holy Roman Emperor"
+ },
+ "c:leopold_ii_of_belgium": {
+  "born": 1835,
+  "died": 1909,
+  "label": "Leopold II of Belgium",
+  "method": "wikipedia_title",
+  "qid": "Q12967",
+  "wiki_title": "Leopold II of Belgium"
+ },
+ "c:li_hongzhang": {
+  "born": 1823,
+  "died": 1901,
+  "label": "Li Hongzhang",
+  "method": "label_search",
+  "qid": "Q378517"
+ },
+ "c:li_jing": {
+  "born": null,
+  "died": null,
+  "label": "Li Jing",
+  "method": "label_search",
+  "qid": "Q22813496"
+ },
+ "c:li_si": {
+  "born": -280,
+  "died": -208,
+  "label": "Li Si",
+  "method": "label_search",
+  "note": "first candidate Q9722 did not fit",
+  "qid": "Q152919"
+ },
+ "c:li_zicheng": {
+  "born": 1606,
+  "died": 1645,
+  "label": "Li Zicheng",
+  "method": "label_search",
+  "qid": "Q333567"
+ },
+ "c:lin_zexu": {
+  "born": 1785,
+  "died": 1850,
+  "label": "Lin Tse-hsu",
+  "method": "wikipedia_title",
+  "qid": "Q184999",
+  "wiki_title": "Lin Zexu"
+ },
+ "c:liu_bang": {
+  "born": -256,
+  "died": -195,
+  "label": "Emperor Gaozu of Han",
+  "method": "label_search",
+  "qid": "Q7210"
+ },
+ "c:liu_bei": {
+  "born": 161,
+  "died": 223,
+  "label": "Liu Bei",
+  "method": "wikipedia_title",
+  "qid": "Q245315",
+  "wiki_title": "Liu Bei"
+ },
+ "c:llywelyn_ap_gruffudd": {
+  "born": 1220,
+  "died": 1282,
+  "label": "Llywelyn ap Gruffudd",
+  "method": "label_search",
+  "qid": "Q369651"
+ },
+ "c:lothair_i": {
+  "born": 795,
+  "died": 855,
+  "label": "Lothair I",
+  "method": "wikipedia_title",
+  "qid": "Q150735",
+  "wiki_title": "Lothair I"
+ },
+ "c:louis_ii_de_bourbon_prince_of_conde": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:louis_ii_of_hungary": {
+  "born": 1506,
+  "died": 1526,
+  "label": "Louis II of Hungary",
+  "method": "wikipedia_title",
+  "qid": "Q157092",
+  "wiki_title": "Louis II of Hungary"
+ },
+ "c:louis_napoleon": {
+  "born": 1808,
+  "died": 1873,
+  "label": "Napoleon III",
+  "method": "label_search",
+  "qid": "Q7721"
+ },
+ "c:louis_the_german": {
+  "born": 806,
+  "died": 876,
+  "label": "Louis the German",
+  "method": "wikipedia_title",
+  "qid": "Q152463",
+  "wiki_title": "Louis the German"
+ },
+ "c:louis_xiv": {
+  "born": 1638,
+  "died": 1715,
+  "label": "Louis XIV of France",
+  "method": "wikipedia_title",
+  "qid": "Q7742",
+  "wiki_title": "Louis XIV"
+ },
+ "c:louis_xvi": {
+  "born": 1754,
+  "died": 1793,
+  "label": "Louis XVI of France",
+  "method": "wikipedia_title",
+  "qid": "Q7732",
+  "wiki_title": "Louis XVI"
+ },
+ "c:lucius_aemilius_paullus": {
+  "born": null,
+  "died": -216,
+  "label": "Lucius Aemilius Paullus",
+  "method": "label_search",
+  "note": "first candidate Q352224 did not fit",
+  "qid": "Q432244"
+ },
+ "c:lucius_aemilius_paullus_macedonicus": {
+  "born": -228,
+  "died": -160,
+  "label": "Lucius Aemilius Paullus Macedonicus",
+  "method": "wikipedia_title",
+  "qid": "Q298168",
+  "wiki_title": "Lucius Aemilius Paullus Macedonicus"
+ },
+ "c:lucius_junius_brutus": {
+  "born": -540,
+  "died": -509,
+  "label": "Lucius Junius Brutus",
+  "method": "wikipedia_title",
+  "qid": "Q223440",
+  "wiki_title": "Lucius Junius Brutus"
+ },
+ "c:lysander": {
+  "candidates": [
+   "Q143559",
+   "Q55644161",
+   "Q89287403"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:lysimachus": {
+  "born": -361,
+  "died": -281,
+  "label": "Lysimachus",
+  "method": "wikipedia_title",
+  "qid": "Q32133",
+  "wiki_title": "Lysimachus"
+ },
+ "c:mansa_musa": {
+  "born": 1280,
+  "died": 1337,
+  "label": "Mansa Musa",
+  "method": "wikipedia_title",
+  "qid": "Q309333",
+  "wiki_title": "Mansa Musa"
+ },
+ "c:marco_polo": {
+  "born": 1254,
+  "died": 1324,
+  "label": "Marco Polo",
+  "method": "wikipedia_title",
+  "qid": "Q6101",
+  "wiki_title": "Marco Polo"
+ },
+ "c:marcus_aurelius": {
+  "born": 121,
+  "died": 180,
+  "label": "Marcus Aurelius",
+  "method": "wikipedia_title",
+  "qid": "Q1430",
+  "wiki_title": "Marcus Aurelius"
+ },
+ "c:mardonius": {
+  "born": -601,
+  "died": -479,
+  "label": "Mardonius",
+  "method": "label_search",
+  "note": "first candidate Q4269967 did not fit",
+  "qid": "Q155063"
+ },
+ "c:margaret_of_anjou": {
+  "born": 1430,
+  "died": 1482,
+  "label": "Margaret of Anjou",
+  "method": "wikipedia_title",
+  "qid": "Q231145",
+  "wiki_title": "Margaret of Anjou"
+ },
+ "c:maria_theresa": {
+  "born": 1717,
+  "died": 1780,
+  "label": "Maria Theresa of Austria",
+  "method": "wikipedia_title",
+  "qid": "Q131706",
+  "wiki_title": "Maria Theresa"
+ },
+ "c:mark_antony": {
+  "born": -83,
+  "died": -30,
+  "label": "Mark Antony",
+  "method": "wikipedia_title",
+  "qid": "Q51673",
+  "wiki_title": "Mark Antony"
+ },
+ "c:martin_luther": {
+  "born": 1483,
+  "died": 1546,
+  "label": "Q9554",
+  "method": "wikipedia_title",
+  "qid": "Q9554",
+  "wiki_title": "Martin Luther"
+ },
+ "c:marwan_ii": {
+  "born": 688,
+  "died": 750,
+  "label": "Marwan II",
+  "method": "wikipedia_title",
+  "qid": "Q128371",
+  "wiki_title": "Marwan II"
+ },
+ "c:mary_ii_of_england": {
+  "born": 1662,
+  "died": 1695,
+  "label": "Mary II of England",
+  "method": "label_search",
+  "qid": "Q130812"
+ },
+ "c:masinissa": {
+  "born": -238,
+  "died": -148,
+  "label": "Massinissa",
+  "method": "wikipedia_title",
+  "qid": "Q314685",
+  "wiki_title": "Masinissa"
+ },
+ "c:maslama_ibn_abd_al_malik": {
+  "born": 685,
+  "died": 738,
+  "label": "Maslamah ibn Abd al-Malik",
+  "method": "label_search",
+  "qid": "Q31974"
+ },
+ "c:masud_i_of_ghazni": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:matthew_c_perry": {
+  "born": 1794,
+  "died": 1858,
+  "label": "Matthew C. Perry",
+  "method": "label_search",
+  "qid": "Q61855"
+ },
+ "c:maurice_of_nassau": {
+  "born": 1567,
+  "died": 1625,
+  "label": "Maurice of Nassau",
+  "method": "label_search",
+  "qid": "Q164062"
+ },
+ "c:maximilien_robespierre": {
+  "born": 1758,
+  "died": 1794,
+  "label": "Maximilien Robespierre",
+  "method": "wikipedia_title",
+  "qid": "Q44197",
+  "wiki_title": "Maximilien Robespierre"
+ },
+ "c:mehmed_ii": {
+  "born": 1432,
+  "died": 1481,
+  "label": "Mehmed II",
+  "method": "wikipedia_title",
+  "qid": "Q34503",
+  "wiki_title": "Mehmed II"
+ },
+ "c:memnon_of_rhodes": {
+  "born": -380,
+  "died": -333,
+  "label": "Memnon of Rhodes",
+  "method": "wikipedia_title",
+  "qid": "Q319378",
+  "wiki_title": "Memnon of Rhodes"
+ },
+ "c:menelik_ii": {
+  "born": 1844,
+  "died": 1913,
+  "label": "Menelik II of Ethiopia",
+  "method": "wikipedia_title",
+  "qid": "Q244748",
+  "wiki_title": "Menelik II"
+ },
+ "c:michael_i_cerularius": {
+  "born": 1005,
+  "died": 1059,
+  "label": "Michael I Cerularius",
+  "method": "wikipedia_title",
+  "qid": "Q68482",
+  "wiki_title": "Michael I Cerularius"
+ },
+ "c:michel_ney": {
+  "born": 1769,
+  "died": 1815,
+  "label": "Michel Ney",
+  "method": "wikipedia_title",
+  "qid": "Q40756",
+  "wiki_title": "Michel Ney"
+ },
+ "c:miguel_hidalgo": {
+  "born": 1753,
+  "died": 1811,
+  "label": "Miguel Hidalgo Y Costilla",
+  "method": "label_search",
+  "qid": "Q55636"
+ },
+ "c:mikhail_kutuzov": {
+  "born": 1747,
+  "died": 1813,
+  "label": "Mikhail Kutuzov",
+  "method": "wikipedia_title",
+  "qid": "Q185801",
+  "wiki_title": "Mikhail Kutuzov"
+ },
+ "c:miltiades": {
+  "born": -554,
+  "died": -489,
+  "label": "Miltiades",
+  "method": "wikipedia_title",
+  "qid": "Q210350",
+  "wiki_title": "Miltiades"
+ },
+ "c:minamoto_no_yoritomo": {
+  "born": 1147,
+  "died": 1199,
+  "label": "Minamoto no Yoritomo",
+  "method": "wikipedia_title",
+  "qid": "Q242800",
+  "wiki_title": "Minamoto no Yoritomo"
+ },
+ "c:minamoto_no_yoshitsune": {
+  "born": 1159,
+  "died": 1189,
+  "label": "Minamoto no Yoshitsune",
+  "method": "wikipedia_title",
+  "qid": "Q310445",
+  "wiki_title": "Minamoto no Yoshitsune"
+ },
+ "c:mir_jafar": {
+  "born": 1691,
+  "died": 1765,
+  "label": "Mir Jafar",
+  "method": "wikipedia_title",
+  "qid": "Q3241725",
+  "wiki_title": "Mir Jafar"
+ },
+ "c:mithridates_i_of_parthia": {
+  "born": -195,
+  "died": -132,
+  "label": "Mithridates I of Parthia",
+  "method": "wikipedia_title",
+  "qid": "Q312442",
+  "wiki_title": "Mithridates I of Parthia"
+ },
+ "c:moctezuma_ii": {
+  "born": 1466,
+  "died": 1520,
+  "label": "Moctezuma II",
+  "method": "wikipedia_title",
+  "qid": "Q141791",
+  "wiki_title": "Moctezuma II"
+ },
+ "c:modu_chanyu": {
+  "born": -234,
+  "died": -174,
+  "label": "Modu Chanyu",
+  "method": "wikipedia_title",
+  "qid": "Q382816",
+  "wiki_title": "Modu Chanyu"
+ },
+ "c:muawiya_i": {
+  "born": null,
+  "died": 670,
+  "label": "Mu'awiya ibn Hudaij",
+  "method": "label_search",
+  "qid": "Q4147420"
+ },
+ "c:muhammad": {
+  "born": 571,
+  "died": 632,
+  "label": "Muhammad",
+  "method": "wikipedia_title",
+  "qid": "Q9458",
+  "wiki_title": "Muhammad"
+ },
+ "c:muhammad_al_nasir": {
+  "born": 1179,
+  "died": 1213,
+  "label": "Muhammad al-Nasir",
+  "method": "label_search",
+  "qid": "Q715749"
+ },
+ "c:muhammad_ii_of_khwarazm": {
+  "born": 1170,
+  "died": 1220,
+  "label": "Muhammad II of Khwarazm",
+  "method": "wikipedia_title",
+  "qid": "Q520090",
+  "wiki_title": "Muhammad II of Khwarazm"
+ },
+ "c:muhammad_of_ghor": {
+  "born": 1144,
+  "died": 1206,
+  "label": "Muhammad of Ghor",
+  "method": "wikipedia_title",
+  "qid": "Q1647182",
+  "wiki_title": "Muhammad of Ghor"
+ },
+ "c:muhammad_shah": {
+  "born": 1702,
+  "died": 1748,
+  "label": "Muhammad Shah",
+  "method": "wikipedia_title",
+  "qid": "Q558714",
+  "wiki_title": "Muhammad Shah"
+ },
+ "c:muhammad_xii_of_granada": {
+  "born": 1444,
+  "died": 1494,
+  "label": "Muhammad XII of Granada",
+  "method": "wikipedia_title",
+  "qid": "Q1377360",
+  "wiki_title": "Muhammad XII of Granada"
+ },
+ "c:murad_i": {
+  "born": 1326,
+  "died": 1389,
+  "label": "Murad I",
+  "method": "wikipedia_title",
+  "qid": "Q96261",
+  "wiki_title": "Murad I"
+ },
+ "c:musa_ibn_nusayr": {
+  "born": 640,
+  "died": 716,
+  "label": "Musa ibn Nusayr",
+  "method": "wikipedia_title",
+  "qid": "Q301261",
+  "wiki_title": "Musa ibn Nusayr"
+ },
+ "c:nabonidus": {
+  "born": -615,
+  "died": -538,
+  "label": "Nabonidus",
+  "method": "wikipedia_title",
+  "qid": "Q239414",
+  "wiki_title": "Nabonidus"
+ },
+ "c:nabopolassar": {
+  "born": null,
+  "died": -605,
+  "label": "Nabopolassar",
+  "method": "wikipedia_title",
+  "qid": "Q273514",
+  "wiki_title": "Nabopolassar"
+ },
+ "c:nader_shah": {
+  "born": 1688,
+  "died": 1747,
+  "label": "Nader Shah",
+  "method": "wikipedia_title",
+  "qid": "Q192868",
+  "wiki_title": "Nader Shah"
+ },
+ "c:napoleon": {
+  "born": 1769,
+  "died": 1821,
+  "label": "Napoleon",
+  "method": "wikipedia_title",
+  "qid": "Q517",
+  "wiki_title": "Napoleon"
+ },
+ "c:napoleon_iii": {
+  "born": 1808,
+  "died": 1873,
+  "label": "Napoleon III",
+  "method": "wikipedia_title",
+  "qid": "Q7721",
+  "wiki_title": "Napoleon III"
+ },
+ "c:narses": {
+  "born": 478,
+  "died": 574,
+  "label": "Narses",
+  "method": "wikipedia_title",
+  "qid": "Q294781",
+  "wiki_title": "Narses"
+ },
+ "c:nebuchadnezzar_ii": {
+  "born": -642,
+  "died": -561,
+  "label": "Nebuchadnezzar II",
+  "method": "wikipedia_title",
+  "qid": "Q12591",
+  "wiki_title": "Nebuchadnezzar II"
+ },
+ "c:nezahualcoyotl": {
+  "born": 1402,
+  "died": 1472,
+  "label": "Nezahualcóyotl",
+  "method": "label_search",
+  "note": "first candidate Q210307 did not fit",
+  "qid": "Q379964"
+ },
+ "c:nicolaus_copernicus": {
+  "born": 1473,
+  "died": 1543,
+  "label": "Nicolaus Copernicus",
+  "method": "wikipedia_title",
+  "qid": "Q619",
+  "wiki_title": "Nicolaus Copernicus"
+ },
+ "c:niklas_salm": {
+  "born": 1503,
+  "died": 1550,
+  "label": "Nicholas II, Count of Salm-Neuburg",
+  "method": "label_search",
+  "qid": "Q26486738"
+ },
+ "c:nurhaci": {
+  "born": 1559,
+  "died": 1626,
+  "label": "Nurhaci",
+  "method": "wikipedia_title",
+  "qid": "Q311189",
+  "wiki_title": "Nurhaci"
+ },
+ "c:octavian": {
+  "born": -63,
+  "died": 14,
+  "label": "Augustus",
+  "method": "label_search",
+  "note": "first candidate Q3887165 did not fit",
+  "qid": "Q1405"
+ },
+ "c:oda_nobunaga": {
+  "born": 1534,
+  "died": 1582,
+  "label": "Oda Nobunaga",
+  "method": "wikipedia_title",
+  "qid": "Q171411",
+  "wiki_title": "Oda Nobunaga"
+ },
+ "c:odoacer": {
+  "born": 433,
+  "died": 493,
+  "label": "Odoacer",
+  "method": "wikipedia_title",
+  "qid": "Q103333",
+  "wiki_title": "Odoacer"
+ },
+ "c:ogedei_khan": {
+  "born": 1186,
+  "died": 1241,
+  "label": "Ögedei Khan",
+  "method": "label_search",
+  "qid": "Q7519"
+ },
+ "c:olaf_guthfrithson": {
+  "born": 900,
+  "died": 941,
+  "label": "Olaf III Guthfrithson",
+  "method": "wikipedia_title",
+  "qid": "Q934558",
+  "wiki_title": "Olaf Guthfrithson"
+ },
+ "c:oleg_of_novgorod": {
+  "born": 845,
+  "died": 912,
+  "label": "Oleg the Wise",
+  "method": "label_search",
+  "note": "first candidate Q4333476 did not fit",
+  "qid": "Q6131983"
+ },
+ "c:oliver_cromwell": {
+  "born": 1599,
+  "died": 1658,
+  "label": "Oliver Cromwell",
+  "method": "wikipedia_title",
+  "qid": "Q44279",
+  "wiki_title": "Oliver Cromwell"
+ },
+ "c:oreste_baratieri": {
+  "born": 1841,
+  "died": 1901,
+  "label": "Oreste Baratieri",
+  "method": "wikipedia_title",
+  "qid": "Q733360",
+  "wiki_title": "Oreste Baratieri"
+ },
+ "c:osman_i": {
+  "born": 1258,
+  "died": 1326,
+  "label": "Osman I",
+  "method": "wikipedia_title",
+  "qid": "Q83100",
+  "wiki_title": "Osman I"
+ },
+ "c:otto_i": {
+  "born": 912,
+  "died": 973,
+  "label": "Otto I the Great",
+  "method": "label_search",
+  "note": "first candidate Q63175 did not fit",
+  "qid": "Q43915"
+ },
+ "c:otto_iv": {
+  "born": 1175,
+  "died": 1218,
+  "label": "Otto IV, Holy Roman Emperor",
+  "method": "label_search",
+  "qid": "Q151457"
+ },
+ "c:otto_von_bismarck": {
+  "born": 1815,
+  "died": 1898,
+  "label": "Otto von Bismarck",
+  "method": "wikipedia_title",
+  "qid": "Q8442",
+  "wiki_title": "Otto von Bismarck"
+ },
+ "c:pachacuti": {
+  "born": 1391,
+  "died": 1471,
+  "label": "Pachacútec",
+  "method": "wikipedia_title",
+  "qid": "Q213758",
+  "wiki_title": "Pachacuti"
+ },
+ "c:parmenion": {
+  "born": -400,
+  "died": -329,
+  "label": "Parmenion",
+  "method": "wikipedia_title",
+  "qid": "Q296233",
+  "wiki_title": "Parmenion"
+ },
+ "c:paul_the_apostle": {
+  "born": 5,
+  "died": 66,
+  "label": "Paul the Apostle",
+  "method": "wikipedia_title",
+  "qid": "Q9200",
+  "wiki_title": "Paul the Apostle"
+ },
+ "c:pausanias": {
+  "born": null,
+  "died": -468,
+  "label": "Pausanias",
+  "method": "label_search",
+  "note": "first candidate Q11813857 did not fit",
+  "qid": "Q314518"
+ },
+ "c:pausanias_of_orestis": {
+  "born": -401,
+  "died": -336,
+  "label": "Pausanias of Orestis",
+  "method": "wikipedia_title",
+  "qid": "Q457994",
+  "wiki_title": "Pausanias of Orestis"
+ },
+ "c:pepin_the_short": {
+  "born": 714,
+  "died": 768,
+  "label": "Pepin the Short",
+  "method": "wikipedia_title",
+  "qid": "Q81212",
+  "wiki_title": "Pepin the Short"
+ },
+ "c:pericles": {
+  "born": -494,
+  "died": -429,
+  "label": "Pericles",
+  "method": "wikipedia_title",
+  "qid": "Q80398",
+  "wiki_title": "Pericles"
+ },
+ "c:perseus_of_macedon": {
+  "born": -212,
+  "died": -166,
+  "label": "Perseus of Macedon",
+  "method": "wikipedia_title",
+  "qid": "Q207363",
+  "wiki_title": "Perseus of Macedon"
+ },
+ "c:peter_the_great": {
+  "born": 1672,
+  "died": 1725,
+  "label": "Peter the Great",
+  "method": "wikipedia_title",
+  "qid": "Q8479",
+  "wiki_title": "Peter the Great"
+ },
+ "c:philip_ii_of_france": {
+  "born": 1165,
+  "died": 1223,
+  "label": "Philip II of France",
+  "method": "wikipedia_title",
+  "qid": "Q34428",
+  "wiki_title": "Philip II of France"
+ },
+ "c:philip_ii_of_macedon": {
+  "born": -386,
+  "died": -336,
+  "label": "Philip II of Macedon",
+  "method": "wikipedia_title",
+  "qid": "Q130650",
+  "wiki_title": "Philip II of Macedon"
+ },
+ "c:philip_ii_of_spain": {
+  "born": 1527,
+  "died": 1598,
+  "label": "Philip II of Spain",
+  "method": "wikipedia_title",
+  "qid": "Q34417",
+  "wiki_title": "Philip II of Spain"
+ },
+ "c:philip_v": {
+  "born": -238,
+  "died": -179,
+  "label": "Philip V of Macedon",
+  "method": "label_search",
+  "note": "first candidate Q6485594 did not fit",
+  "qid": "Q237248"
+ },
+ "c:philip_v_of_spain": {
+  "born": 1683,
+  "died": 1746,
+  "label": "Philip V of Spain",
+  "method": "wikipedia_title",
+  "qid": "Q170467",
+  "wiki_title": "Philip V of Spain"
+ },
+ "c:philip_vi_of_france": {
+  "born": 1293,
+  "died": 1350,
+  "label": "Philip VI of France",
+  "method": "wikipedia_title",
+  "qid": "Q170586",
+  "wiki_title": "Philip VI of France"
+ },
+ "c:pierre_charles_villeneuve": {
+  "born": 1763,
+  "died": 1806,
+  "label": "Pierre-Charles Villeneuve",
+  "method": "label_search",
+  "qid": "Q315255"
+ },
+ "c:pompey": {
+  "born": -106,
+  "died": -48,
+  "label": "Pompey",
+  "method": "wikipedia_title",
+  "qid": "Q125414",
+  "wiki_title": "Pompey"
+ },
+ "c:pope_alexander_vi": {
+  "born": 1431,
+  "died": 1503,
+  "label": "Alexander VI",
+  "method": "wikipedia_title",
+  "qid": "Q108316",
+  "wiki_title": "Pope Alexander VI"
+ },
+ "c:pope_gregory_vii": {
+  "born": 1020,
+  "died": 1085,
+  "label": "Gregory VII",
+  "method": "wikipedia_title",
+  "qid": "Q133063",
+  "wiki_title": "Pope Gregory VII"
+ },
+ "c:pope_innocent_iii": {
+  "born": 1160,
+  "died": 1216,
+  "label": "Innocent III",
+  "method": "wikipedia_title",
+  "qid": "Q128076",
+  "wiki_title": "Pope Innocent III"
+ },
+ "c:pope_leo_iii": {
+  "born": 750,
+  "died": 816,
+  "label": "Leo III",
+  "method": "wikipedia_title",
+  "qid": "Q132086",
+  "wiki_title": "Pope Leo III"
+ },
+ "c:pope_leo_ix": {
+  "born": 1002,
+  "died": 1054,
+  "label": "Leo IX",
+  "method": "wikipedia_title",
+  "qid": "Q58559",
+  "wiki_title": "Pope Leo IX"
+ },
+ "c:pope_urban_ii": {
+  "born": 1035,
+  "died": 1099,
+  "label": "Urban II",
+  "method": "wikipedia_title",
+  "qid": "Q30578",
+  "wiki_title": "Pope Urban II"
+ },
+ "c:pope_zachary": {
+  "born": 679,
+  "died": 752,
+  "label": "Zachary",
+  "method": "wikipedia_title",
+  "qid": "Q139467",
+  "wiki_title": "Pope Zachary"
+ },
+ "c:porus": {
+  "born": -401,
+  "died": -316,
+  "label": "Poros",
+  "method": "wikipedia_title",
+  "qid": "Q28935",
+  "wiki_title": "Porus"
+ },
+ "c:prithviraj_chauhan": {
+  "born": 1159,
+  "died": 1192,
+  "label": "Prithviraj Chauhan",
+  "method": "wikipedia_title",
+  "qid": "Q558219",
+  "wiki_title": "Prithviraj Chauhan"
+ },
+ "c:ptolemy_i": {
+  "born": -366,
+  "died": -286,
+  "label": "Ptolemy I Soter",
+  "method": "label_search",
+  "qid": "Q168261"
+ },
+ "c:publius_quinctilius_varus": {
+  "born": null,
+  "died": 9,
+  "label": "Publius Quinctilius Varus",
+  "method": "wikipedia_title",
+  "qid": "Q214765",
+  "wiki_title": "Publius Quinctilius Varus"
+ },
+ "c:pyrrhus_of_epirus": {
+  "born": -318,
+  "died": -272,
+  "label": "Pyrrhus",
+  "method": "wikipedia_title",
+  "qid": "Q172353",
+  "wiki_title": "Pyrrhus of Epirus"
+ },
+ "c:qi_jiguang": {
+  "born": 1528,
+  "died": 1588,
+  "label": "Qi Jiguang",
+  "method": "wikipedia_title",
+  "qid": "Q439768",
+  "wiki_title": "Qi Jiguang"
+ },
+ "c:qin_shi_huang": {
+  "born": -259,
+  "died": -210,
+  "label": "Qin Shi Huang",
+  "method": "wikipedia_title",
+  "qid": "Q7192",
+  "wiki_title": "Qin Shi Huang"
+ },
+ "c:qutb_ud_din_aibak": {
+  "born": 1150,
+  "died": 1210,
+  "label": "Qutb-ud-din Aibak",
+  "method": "label_search",
+  "qid": "Q311151"
+ },
+ "c:qutuz": {
+  "candidates": [
+   "Q336471",
+   "Q116365125"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:rajendra_i": {
+  "born": 1000,
+  "died": 1044,
+  "label": "Rajendra Chola I",
+  "method": "wikipedia_title",
+  "qid": "Q211483",
+  "wiki_title": "Rajendra I"
+ },
+ "c:rani_lakshmibai": {
+  "born": 1828,
+  "died": 1858,
+  "label": "Rani Lakshmibai",
+  "method": "label_search",
+  "qid": "Q181878"
+ },
+ "c:raymond_iv_of_toulouse": {
+  "born": 1041,
+  "died": 1105,
+  "label": "Raymond IV, Count of Toulouse",
+  "method": "wikipedia_title",
+  "qid": "Q299612",
+  "wiki_title": "Raymond IV of Toulouse"
+ },
+ "c:raymond_vi_of_toulouse": {
+  "born": 1156,
+  "died": 1222,
+  "label": "Raymond VI, Count of Toulouse",
+  "method": "wikipedia_title",
+  "qid": "Q356564",
+  "wiki_title": "Raymond VI of Toulouse"
+ },
+ "c:raynald_of_chatillon": {
+  "born": 1120,
+  "died": 1187,
+  "label": "Raynald of Châtillon",
+  "method": "label_search",
+  "qid": "Q316831"
+ },
+ "c:richard_arkwright": {
+  "born": 1732,
+  "died": 1792,
+  "label": "Richard Arkwright",
+  "method": "wikipedia_title",
+  "qid": "Q294153",
+  "wiki_title": "Richard Arkwright"
+ },
+ "c:richard_i_of_england": {
+  "born": 1157,
+  "died": 1199,
+  "label": "Richard I of England",
+  "method": "wikipedia_title",
+  "qid": "Q42305",
+  "wiki_title": "Richard I of England"
+ },
+ "c:richard_ii_of_england": {
+  "born": 1367,
+  "died": 1400,
+  "label": "Richard II of England",
+  "method": "wikipedia_title",
+  "qid": "Q81000",
+  "wiki_title": "Richard II of England"
+ },
+ "c:richard_iii_of_england": {
+  "born": 1452,
+  "died": 1485,
+  "label": "Richard III of England",
+  "method": "wikipedia_title",
+  "qid": "Q133028",
+  "wiki_title": "Richard III of England"
+ },
+ "c:richard_neville_16th_earl_of_warwick": {
+  "born": 1428,
+  "died": 1471,
+  "label": "Richard Neville",
+  "method": "wikipedia_title",
+  "qid": "Q437571",
+  "wiki_title": "Richard Neville, 16th Earl of Warwick"
+ },
+ "c:robert_clive": {
+  "born": 1725,
+  "died": 1774,
+  "label": "Robert Clive",
+  "method": "wikipedia_title",
+  "qid": "Q162296",
+  "wiki_title": "Robert Clive"
+ },
+ "c:robert_e_lee": {
+  "born": 1807,
+  "died": 1870,
+  "label": "Robert E. Lee",
+  "method": "label_search",
+  "qid": "Q165557"
+ },
+ "c:robert_guiscard": {
+  "born": 1016,
+  "died": 1085,
+  "label": "Robert Guiscard",
+  "method": "wikipedia_title",
+  "qid": "Q203792",
+  "wiki_title": "Robert Guiscard"
+ },
+ "c:robert_of_gloucester": {
+  "born": null,
+  "died": 1300,
+  "label": "Robert of Gloucester",
+  "method": "label_search",
+  "note": "first candidate Q2470756 did not fit",
+  "qid": "Q2253307"
+ },
+ "c:robert_stewart_viscount_castlereagh": {
+  "born": 1769,
+  "died": 1822,
+  "label": "Robert Stewart, Viscount Castlereagh",
+  "method": "wikipedia_title",
+  "qid": "Q333050",
+  "wiki_title": "Robert Stewart, Viscount Castlereagh"
+ },
+ "c:robert_the_bruce": {
+  "born": 1274,
+  "died": 1329,
+  "label": "Robert I of Scotland",
+  "method": "wikipedia_title",
+  "qid": "Q187312",
+  "wiki_title": "Robert the Bruce"
+ },
+ "c:roderic": {
+  "born": 688,
+  "died": 711,
+  "label": "Roderic",
+  "method": "wikipedia_title",
+  "qid": "Q243573",
+  "wiki_title": "Roderic"
+ },
+ "c:roger_i_of_sicily": {
+  "born": 1031,
+  "died": 1101,
+  "label": "Roger I of Sicily",
+  "method": "wikipedia_title",
+  "qid": "Q315297",
+  "wiki_title": "Roger I of Sicily"
+ },
+ "c:rollo": {
+  "born": 860,
+  "died": 932,
+  "label": "Rollo",
+  "method": "wikipedia_title",
+  "qid": "Q273773",
+  "wiki_title": "Rollo"
+ },
+ "c:romanos_iv_diogenes": {
+  "born": 1030,
+  "died": 1072,
+  "label": "Romanos IV Diogenes",
+  "method": "wikipedia_title",
+  "qid": "Q41834",
+  "wiki_title": "Romanos IV Diogenes"
+ },
+ "c:romulus_augustulus": {
+  "born": 462,
+  "died": 530,
+  "label": "Romulus Augustus",
+  "method": "wikipedia_title",
+  "qid": "Q130601",
+  "wiki_title": "Romulus Augustulus"
+ },
+ "c:rostam_farrokhzad": {
+  "born": 601,
+  "died": 636,
+  "label": "Rostam Farrokhzād",
+  "method": "wikipedia_title",
+  "qid": "Q937670",
+  "wiki_title": "Rostam Farrokhzad"
+ },
+ "c:rurik": {
+  "born": 830,
+  "died": 879,
+  "label": "Rurik",
+  "method": "wikipedia_title",
+  "qid": "Q7990",
+  "wiki_title": "Rurik"
+ },
+ "c:saad_ibn_abi_waqqas": {
+  "born": 595,
+  "died": 675,
+  "label": "Sa'd ibn Abi Waqqas",
+  "method": "label_search",
+  "qid": "Q380184"
+ },
+ "c:saladin": {
+  "born": 1137,
+  "died": 1193,
+  "label": "Saladin",
+  "method": "wikipedia_title",
+  "qid": "Q8581",
+  "wiki_title": "Saladin"
+ },
+ "c:samudragupta": {
+  "born": 335,
+  "died": 380,
+  "label": "Samudragupta",
+  "method": "wikipedia_title",
+  "qid": "Q1133363",
+  "wiki_title": "Samudragupta"
+ },
+ "c:samuel_morse": {
+  "born": 1791,
+  "died": 1872,
+  "label": "Samuel Finley Breese Morse",
+  "method": "wikipedia_title",
+  "qid": "Q75698",
+  "wiki_title": "Samuel Morse"
+ },
+ "c:samuel_of_bulgaria": {
+  "born": 950,
+  "died": 1014,
+  "label": "Samuel of Bulgaria",
+  "method": "wikipedia_title",
+  "qid": "Q270740",
+  "wiki_title": "Samuel of Bulgaria"
+ },
+ "c:scipio_aemilianus": {
+  "born": -185,
+  "died": -129,
+  "label": "Scipio Aemilianus",
+  "method": "wikipedia_title",
+  "qid": "Q2307",
+  "wiki_title": "Scipio Aemilianus"
+ },
+ "c:scipio_africanus": {
+  "born": -235,
+  "died": -183,
+  "label": "Scipio Africanus",
+  "method": "wikipedia_title",
+  "qid": "Q2253",
+  "wiki_title": "Scipio Africanus"
+ },
+ "c:seleucus_i": {
+  "born": -358,
+  "died": -281,
+  "label": "Seleucus I Nicator",
+  "method": "label_search",
+  "qid": "Q184176"
+ },
+ "c:selim_i": {
+  "born": 1470,
+  "died": 1520,
+  "label": "Selim I",
+  "method": "wikipedia_title",
+  "qid": "Q494660",
+  "wiki_title": "Selim I"
+ },
+ "c:sennacherib": {
+  "born": -745,
+  "died": -681,
+  "label": "Sennacherib",
+  "method": "wikipedia_title",
+  "qid": "Q207140",
+  "wiki_title": "Sennacherib"
+ },
+ "c:shang_yang": {
+  "born": -390,
+  "died": -338,
+  "label": "Shang Yang",
+  "method": "wikipedia_title",
+  "qid": "Q351345",
+  "wiki_title": "Shang Yang"
+ },
+ "c:shi_siming": {
+  "born": 703,
+  "died": 761,
+  "label": "Shi Siming",
+  "method": "wikipedia_title",
+  "qid": "Q1328480",
+  "wiki_title": "Shi Siming"
+ },
+ "c:sigismund_ii_augustus": {
+  "born": 1520,
+  "died": 1572,
+  "label": "Sigismund II Augustus",
+  "method": "wikipedia_title",
+  "qid": "Q54058",
+  "wiki_title": "Sigismund II Augustus"
+ },
+ "c:simon_bolivar": {
+  "born": 1783,
+  "died": 1830,
+  "label": "Simón Bolívar",
+  "method": "label_search",
+  "qid": "Q8605"
+ },
+ "c:simon_de_montfort_5th_earl_of_leicester": {
+  "born": 1150,
+  "died": 1218,
+  "label": "Simon de Montfort, 5th Earl of Leicester",
+  "method": "wikipedia_title",
+  "qid": "Q303703",
+  "wiki_title": "Simon de Montfort, 5th Earl of Leicester"
+ },
+ "c:simon_de_montfort_6th_earl_of_leicester": {
+  "born": 1208,
+  "died": 1265,
+  "label": "Simon de Montfort, 6th Earl of Leicester",
+  "method": "wikipedia_title",
+  "qid": "Q310092",
+  "wiki_title": "Simon de Montfort, 6th Earl of Leicester"
+ },
+ "c:sinsharishkun": {
+  "born": -701,
+  "died": -612,
+  "label": "Sinsharishkun",
+  "method": "label_search",
+  "qid": "Q318708"
+ },
+ "c:siraj_ud_daulah": {
+  "born": 1733,
+  "died": 1757,
+  "label": "Siraj ud-Daulah",
+  "method": "label_search",
+  "qid": "Q1998495"
+ },
+ "c:sonni_ali": {
+  "born": 1464,
+  "died": 1492,
+  "label": "Sonni Ali",
+  "method": "wikipedia_title",
+  "qid": "Q945436",
+  "wiki_title": "Sonni Ali"
+ },
+ "c:spitamenes": {
+  "born": -370,
+  "died": -328,
+  "label": "Spitamenes",
+  "method": "wikipedia_title",
+  "qid": "Q529850",
+  "wiki_title": "Spitamenes"
+ },
+ "c:stephen_langton": {
+  "born": 1150,
+  "died": 1228,
+  "label": "Stephen Langton",
+  "method": "wikipedia_title",
+  "qid": "Q465329",
+  "wiki_title": "Stephen Langton"
+ },
+ "c:stephen_of_england": {
+  "born": 1095,
+  "died": 1154,
+  "label": "Stephen, King of England",
+  "method": "label_search",
+  "qid": "Q60849"
+ },
+ "c:subutai": {
+  "born": 1175,
+  "died": 1248,
+  "label": "Subutai",
+  "method": "wikipedia_title",
+  "qid": "Q162217",
+  "wiki_title": "Subutai"
+ },
+ "c:suleiman_the_magnificent": {
+  "born": 1494,
+  "died": 1566,
+  "label": "Suleiman the Magnificent",
+  "method": "wikipedia_title",
+  "qid": "Q8474",
+  "wiki_title": "Suleiman the Magnificent"
+ },
+ "c:sulla": {
+  "born": -138,
+  "died": -78,
+  "label": "Sulla",
+  "method": "wikipedia_title",
+  "qid": "Q483783",
+  "wiki_title": "Sulla"
+ },
+ "c:sumanguru": {
+  "candidates": [
+   "Q2975296"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:sun_quan": {
+  "born": 182,
+  "died": 252,
+  "label": "Sun Quan",
+  "method": "wikipedia_title",
+  "qid": "Q313327",
+  "wiki_title": "Sun Quan"
+ },
+ "c:sundiata_keita": {
+  "born": 1190,
+  "died": 1255,
+  "label": "Sunjata Keïta",
+  "method": "wikipedia_title",
+  "qid": "Q175772",
+  "wiki_title": "Sundiata Keita"
+ },
+ "c:suryavarman_ii": {
+  "born": 1094,
+  "died": 1150,
+  "label": "Suryavarman II",
+  "method": "wikipedia_title",
+  "qid": "Q313298",
+  "wiki_title": "Suryavarman II"
+ },
+ "c:taira_no_kiyomori": {
+  "born": 1118,
+  "died": 1181,
+  "label": "Taira no Kiyomori",
+  "method": "wikipedia_title",
+  "qid": "Q281833",
+  "wiki_title": "Taira no Kiyomori"
+ },
+ "c:talleyrand": {
+  "born": 1754,
+  "died": 1839,
+  "label": "Charles-Maurice de Talleyrand-Périgord",
+  "method": "label_search",
+  "qid": "Q160499"
+ },
+ "c:tancred": {
+  "born": 1072,
+  "died": 1112,
+  "label": "Tancred, Prince of Galilee",
+  "method": "label_search",
+  "note": "first candidate Q17413609 did not fit",
+  "qid": "Q51720"
+ },
+ "c:tariq_ibn_ziyad": {
+  "born": 670,
+  "died": 720,
+  "label": "Tariq ibn Ziyad",
+  "method": "wikipedia_title",
+  "qid": "Q230497",
+  "wiki_title": "Tariq ibn Ziyad"
+ },
+ "c:tarquinius_superbus": {
+  "born": -601,
+  "died": -495,
+  "label": "Lucius Tarquinius Superbus",
+  "method": "label_search",
+  "note": "first candidate Q134028828 did not fit",
+  "qid": "Q193047"
+ },
+ "c:taytu_betul": {
+  "born": 1851,
+  "died": 1918,
+  "label": "Taytu Betul",
+  "method": "wikipedia_title",
+  "qid": "Q298216",
+  "wiki_title": "Taytu Betul"
+ },
+ "c:themistocles": {
+  "born": -524,
+  "died": -459,
+  "label": "Themistocles",
+  "method": "wikipedia_title",
+  "qid": "Q179552",
+  "wiki_title": "Themistocles"
+ },
+ "c:theodoric_i": {
+  "born": 393,
+  "died": 451,
+  "label": "Theodoric I",
+  "method": "wikipedia_title",
+  "qid": "Q110892",
+  "wiki_title": "Theodoric I"
+ },
+ "c:theodosius_i": {
+  "born": 347,
+  "died": 395,
+  "label": "Theodosius I",
+  "method": "wikipedia_title",
+  "qid": "Q46696",
+  "wiki_title": "Theodosius I"
+ },
+ "c:thomas_clarkson": {
+  "born": 1760,
+  "died": 1846,
+  "label": "Thomas Clarkson",
+  "method": "wikipedia_title",
+  "qid": "Q2032151",
+  "wiki_title": "Thomas Clarkson"
+ },
+ "c:thomas_cranmer": {
+  "born": 1489,
+  "died": 1556,
+  "label": "Thomas Cranmer",
+  "method": "wikipedia_title",
+  "qid": "Q199894",
+  "wiki_title": "Thomas Cranmer"
+ },
+ "c:thomas_cromwell": {
+  "born": 1485,
+  "died": 1540,
+  "label": "Thomas Cromwell",
+  "method": "wikipedia_title",
+  "qid": "Q294435",
+  "wiki_title": "Thomas Cromwell"
+ },
+ "c:thomas_fairfax": {
+  "born": 1612,
+  "died": 1671,
+  "label": "Thomas Fairfax, 3rd Lord Fairfax of Cameron",
+  "method": "wikipedia_title",
+  "qid": "Q550612",
+  "wiki_title": "Thomas Fairfax"
+ },
+ "c:thomas_stanley_1st_earl_of_derby": {
+  "born": 1435,
+  "died": 1504,
+  "label": "Thomas Stanley, 1st Earl of Derby",
+  "method": "wikipedia_title",
+  "qid": "Q335295",
+  "wiki_title": "Thomas Stanley, 1st Earl of Derby"
+ },
+ "c:tiberius_gracchus": {
+  "born": -162,
+  "died": -133,
+  "label": "Tiberius Gracchus",
+  "method": "wikipedia_title",
+  "qid": "Q212109",
+  "wiki_title": "Tiberius Gracchus"
+ },
+ "c:tiglath_pileser_iii": {
+  "born": null,
+  "died": -727,
+  "label": "Tiglath-Pileser III",
+  "method": "label_search",
+  "qid": "Q210074"
+ },
+ "c:timur": {
+  "born": 1336,
+  "died": 1405,
+  "label": "Timur",
+  "method": "wikipedia_title",
+  "qid": "Q8462",
+  "wiki_title": "Timur"
+ },
+ "c:titus": {
+  "born": 39,
+  "died": 81,
+  "label": "Titus",
+  "method": "wikipedia_title",
+  "qid": "Q1421",
+  "wiki_title": "Titus"
+ },
+ "c:titus_quinctius_flamininus": {
+  "born": -229,
+  "died": -174,
+  "label": "Titus Quinctius Flamininus",
+  "method": "wikipedia_title",
+  "qid": "Q349222",
+  "wiki_title": "Titus Quinctius Flamininus"
+ },
+ "c:todar_mal": {
+  "born": 1600,
+  "died": 1589,
+  "label": "Todar Mal",
+  "method": "wikipedia_title",
+  "qid": "Q982653",
+  "wiki_title": "Todar Mal"
+ },
+ "c:toghon_temur": {
+  "born": 1320,
+  "died": 1370,
+  "label": "Toghon Temür",
+  "method": "label_search",
+  "qid": "Q8666"
+ },
+ "c:tokhtamysh": {
+  "born": 1342,
+  "died": 1406,
+  "label": "Tokhtamysh",
+  "method": "wikipedia_title",
+  "qid": "Q309585",
+  "wiki_title": "Tokhtamysh"
+ },
+ "c:tokugawa_ieyasu": {
+  "born": 1543,
+  "died": 1616,
+  "label": "Tokugawa Ieyasu",
+  "method": "wikipedia_title",
+  "qid": "Q171977",
+  "wiki_title": "Tokugawa Ieyasu"
+ },
+ "c:topa_inca_yupanqui": {
+  "born": 1441,
+  "died": 1493,
+  "label": "Túpac Inca Yupanqui",
+  "method": "wikipedia_title",
+  "qid": "Q311415",
+  "wiki_title": "Topa Inca Yupanqui"
+ },
+ "c:tostig_godwinson": {
+  "born": 1026,
+  "died": 1066,
+  "label": "Tostig Godwinson",
+  "method": "wikipedia_title",
+  "qid": "Q345420",
+  "wiki_title": "Tostig Godwinson"
+ },
+ "c:toussaint_louverture": {
+  "born": 1743,
+  "died": 1803,
+  "label": "Toussaint Louverture",
+  "method": "wikipedia_title",
+  "qid": "Q205783",
+  "wiki_title": "Toussaint Louverture"
+ },
+ "c:toyotomi_hideyoshi": {
+  "born": 1537,
+  "died": 1598,
+  "label": "Toyotomi Hideyoshi",
+  "method": "wikipedia_title",
+  "qid": "Q187550",
+  "wiki_title": "Toyotomi Hideyoshi"
+ },
+ "c:trajan": {
+  "born": 53,
+  "died": 117,
+  "label": "Trajan",
+  "method": "wikipedia_title",
+  "qid": "Q1425",
+  "wiki_title": "Trajan"
+ },
+ "c:tughril_beg": {
+  "born": 990,
+  "died": 1063,
+  "label": "Tughril I",
+  "method": "label_search",
+  "qid": "Q144565"
+ },
+ "c:tuman_bay_ii": {
+  "born": 1474,
+  "died": 1517,
+  "label": "Tuman bay II",
+  "method": "wikipedia_title",
+  "qid": "Q557896",
+  "wiki_title": "Tuman Bay II"
+ },
+ "c:tupac_amaru": {
+  "born": 1545,
+  "died": 1572,
+  "label": "Túpac Amaru",
+  "method": "label_search",
+  "qid": "Q296269"
+ },
+ "c:ulysses_s_grant": {
+  "born": 1822,
+  "died": 1885,
+  "label": "Ulysses S. Grant",
+  "method": "label_search",
+  "qid": "Q34836"
+ },
+ "c:umar": {
+  "born": 583,
+  "died": 644,
+  "label": "Umar ibn Al-Khattāb",
+  "method": "wikipedia_title",
+  "qid": "Q8467",
+  "wiki_title": "Umar"
+ },
+ "c:vahan": {
+  "born": 600,
+  "died": 636,
+  "label": "Vahan",
+  "method": "label_search",
+  "note": "first candidate Q16282297 did not fit",
+  "qid": "Q13054920"
+ },
+ "c:valens": {
+  "born": 328,
+  "died": 378,
+  "label": "Valens",
+  "method": "wikipedia_title",
+  "qid": "Q172471",
+  "wiki_title": "Valens"
+ },
+ "c:valerian": {
+  "candidates": [
+   "Q157819",
+   "Q7911208",
+   "Q159559"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "c:vasco_da_gama": {
+  "born": 1460,
+  "died": 1525,
+  "label": "Vasco da Gama",
+  "method": "wikipedia_title",
+  "qid": "Q7328",
+  "wiki_title": "Vasco da Gama"
+ },
+ "c:vercingetorix": {
+  "born": -80,
+  "died": -46,
+  "label": "Vercingetorix",
+  "method": "wikipedia_title",
+  "qid": "Q178953",
+  "wiki_title": "Vercingetorix"
+ },
+ "c:vespasian": {
+  "born": 9,
+  "died": 79,
+  "label": "Vespasian",
+  "method": "wikipedia_title",
+  "qid": "Q1419",
+  "wiki_title": "Vespasian"
+ },
+ "c:victor_emmanuel_ii": {
+  "born": 1820,
+  "died": 1878,
+  "label": "Victor Emmanuel II of Italy",
+  "method": "wikipedia_title",
+  "qid": "Q168691",
+  "wiki_title": "Victor Emmanuel II"
+ },
+ "c:viriathus": {
+  "born": -180,
+  "died": -139,
+  "label": "Viriathus",
+  "method": "wikipedia_title",
+  "qid": "Q331889",
+  "wiki_title": "Viriathus"
+ },
+ "c:vladimir_the_great": {
+  "born": 956,
+  "died": 1015,
+  "label": "Vladimir the Great",
+  "method": "wikipedia_title",
+  "qid": "Q14974",
+  "wiki_title": "Vladimir the Great"
+ },
+ "c:vuk_brankovic": {
+  "born": 1345,
+  "died": 1397,
+  "label": "Vuk Branković",
+  "method": "label_search",
+  "qid": "Q376360"
+ },
+ "c:wang_anshi": {
+  "born": 1021,
+  "died": 1086,
+  "label": "Wang Anshi",
+  "method": "wikipedia_title",
+  "qid": "Q319618",
+  "wiki_title": "Wang Anshi"
+ },
+ "c:wat_tyler": {
+  "born": null,
+  "died": 1381,
+  "label": "Wat Tyler",
+  "method": "wikipedia_title",
+  "qid": "Q311820",
+  "wiki_title": "Wat Tyler"
+ },
+ "c:wei_qing": {
+  "born": -151,
+  "died": -106,
+  "label": "Wei Qing",
+  "method": "wikipedia_title",
+  "qid": "Q701330",
+  "wiki_title": "Wei Qing"
+ },
+ "c:wilhelm_i": {
+  "born": 1797,
+  "died": 1888,
+  "label": "Wilhelm I",
+  "method": "wikipedia_title",
+  "qid": "Q150652",
+  "wiki_title": "Wilhelm I"
+ },
+ "c:william_iii_of_england": {
+  "born": 1650,
+  "died": 1702,
+  "label": "William III of England",
+  "method": "wikipedia_title",
+  "qid": "Q129987",
+  "wiki_title": "William III of England"
+ },
+ "c:william_pitt_the_elder": {
+  "born": 1708,
+  "died": 1778,
+  "label": "William Pitt, 1st Earl of Chatham",
+  "method": "label_search",
+  "qid": "Q208663"
+ },
+ "c:william_the_conqueror": {
+  "born": 1028,
+  "died": 1087,
+  "label": "William the Conqueror",
+  "method": "wikipedia_title",
+  "qid": "Q37594",
+  "wiki_title": "William the Conqueror"
+ },
+ "c:william_the_silent": {
+  "born": 1533,
+  "died": 1584,
+  "label": "William the Silent",
+  "method": "wikipedia_title",
+  "qid": "Q78454",
+  "wiki_title": "William the Silent"
+ },
+ "c:william_wallace": {
+  "born": 1270,
+  "died": 1305,
+  "label": "William Wallace",
+  "method": "wikipedia_title",
+  "qid": "Q82457",
+  "wiki_title": "William Wallace"
+ },
+ "c:william_wilberforce": {
+  "born": 1759,
+  "died": 1833,
+  "label": "William Wilberforce",
+  "method": "wikipedia_title",
+  "qid": "Q207672",
+  "wiki_title": "William Wilberforce"
+ },
+ "c:wu_sangui": {
+  "born": 1612,
+  "died": 1678,
+  "label": "Wu Sangui",
+  "method": "wikipedia_title",
+  "qid": "Q468701",
+  "wiki_title": "Wu Sangui"
+ },
+ "c:xerxes_i": {
+  "born": -519,
+  "died": -465,
+  "label": "Xerxes I",
+  "method": "wikipedia_title",
+  "qid": "Q129165",
+  "wiki_title": "Xerxes I"
+ },
+ "c:xiang_yu": {
+  "born": -232,
+  "died": -202,
+  "label": "Xiang Yu",
+  "method": "wikipedia_title",
+  "qid": "Q182266",
+  "wiki_title": "Xiang Yu"
+ },
+ "c:yazdegerd_iii": {
+  "born": 624,
+  "died": 652,
+  "label": "Yazdegerd III",
+  "method": "wikipedia_title",
+  "qid": "Q208463",
+  "wiki_title": "Yazdegerd III"
+ },
+ "c:yi_sun_sin": {
+  "born": 1545,
+  "died": 1598,
+  "label": "Yi Sun-sin",
+  "method": "label_search",
+  "qid": "Q50184"
+ },
+ "c:yongle_emperor": {
+  "born": 1360,
+  "died": 1424,
+  "label": "Yongle Emperor",
+  "method": "wikipedia_title",
+  "qid": "Q9965",
+  "wiki_title": "Yongle Emperor"
+ },
+ "c:yusuf_ibn_tashfin": {
+  "born": 1009,
+  "died": 1106,
+  "label": "Youssef ibn Tashfin",
+  "method": "wikipedia_title",
+  "qid": "Q369981",
+  "wiki_title": "Yusuf ibn Tashfin"
+ },
+ "c:zeng_guofan": {
+  "born": 1811,
+  "died": 1872,
+  "label": "Zeng Guofan",
+  "method": "wikipedia_title",
+  "qid": "Q189512",
+  "wiki_title": "Zeng Guofan"
+ },
+ "c:zhang_jue": {
+  "born": 200,
+  "died": 184,
+  "label": "Zhang Jue",
+  "method": "wikipedia_title",
+  "qid": "Q197202",
+  "wiki_title": "Zhang Jue"
+ },
+ "c:zhang_qian": {
+  "born": -200,
+  "died": -114,
+  "label": "Zhang Qian",
+  "method": "wikipedia_title",
+  "qid": "Q197276",
+  "wiki_title": "Zhang Qian"
+ },
+ "c:zheng_he": {
+  "born": 1371,
+  "died": 1435,
+  "label": "Zheng He",
+  "method": "wikipedia_title",
+  "qid": "Q7333",
+  "wiki_title": "Zheng He"
+ },
+ "c:zhou_yu": {
+  "born": 175,
+  "died": 210,
+  "label": "Zhou Yu",
+  "method": "wikipedia_title",
+  "qid": "Q198048",
+  "wiki_title": "Zhou Yu"
+ },
+ "c:zhu_wen": {
+  "born": 852,
+  "died": 912,
+  "label": "Emperor Taizu of Later Liang",
+  "method": "wikipedia_title",
+  "qid": "Q1275305",
+  "wiki_title": "Zhu Wen"
+ },
+ "d:abbasid": {
+  "label": "Abbasid Caliphate",
+  "method": "label_search",
+  "qid": "Q12536"
+ },
+ "d:capetian": {
+  "label": "Capetian dynasty",
+  "method": "label_search",
+  "qid": "Q179544"
+ },
+ "d:carolingian": {
+  "label": "Carolingian dynasty",
+  "method": "label_search",
+  "qid": "Q133602"
+ },
+ "d:chahamanas": {
+  "label": "Chahamanas of Shakambhari",
+  "method": "label_search",
+  "qid": "Q24897370"
+ },
+ "d:guise": {
+  "label": "Guise",
+  "method": "wikipedia_title",
+  "qid": "Q271093",
+  "wiki_title": "Guise"
+ },
+ "d:habsburg": {
+  "label": "Habsburg",
+  "method": "label_search",
+  "qid": "Q64131"
+ },
+ "d:hauteville": {
+  "label": "Hauteville",
+  "method": "label_search",
+  "qid": "Q1218824"
+ },
+ "d:lancaster": {
+  "label": "Lancaster",
+  "method": "label_search",
+  "qid": "Q168052"
+ },
+ "d:merovingian": {
+  "label": "Merovingian dynasty",
+  "method": "label_search",
+  "qid": "Q59488"
+ },
+ "d:minamoto": {
+  "label": "Minamoto",
+  "method": "label_search",
+  "qid": "Q27306317"
+ },
+ "d:ottoman": {
+  "label": "Ottoman Turkish",
+  "method": "label_search",
+  "qid": "Q36730"
+ },
+ "d:plantagenet": {
+  "label": "Plantagenet",
+  "method": "label_search",
+  "qid": "Q95425123"
+ },
+ "d:rurikid": {
+  "label": "Rurikids",
+  "method": "label_search",
+  "qid": "Q210398"
+ },
+ "d:stuart": {
+  "label": "Stuart",
+  "method": "label_search",
+  "qid": "Q7626248"
+ },
+ "d:taira": {
+  "label": "Taira",
+  "method": "label_search",
+  "qid": "Q3514055"
+ },
+ "d:tudor": {
+  "label": "Tudor",
+  "method": "label_search",
+  "qid": "Q7851265"
+ },
+ "d:umayyad": {
+  "label": "Umayyad dynasty",
+  "method": "label_search",
+  "qid": "Q45646"
+ },
+ "d:valois": {
+  "label": "Valois",
+  "method": "label_search",
+  "qid": "Q106588773"
+ },
+ "d:york": {
+  "label": "York",
+  "method": "wikipedia_title",
+  "qid": "Q42462",
+  "wiki_title": "York"
+ },
+ "g:alans": {
+  "label": "Alans",
+  "method": "wikipedia_title",
+  "qid": "Q178054",
+  "wiki_title": "Alans"
+ },
+ "g:andean_mita_labourers": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:anglo_norman_aristocracy": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:anglo_saxons": {
+  "label": "Anglo-Saxons",
+  "method": "label_search",
+  "qid": "Q32768"
+ },
+ "g:belgae": {
+  "label": "Belgae",
+  "method": "wikipedia_title",
+  "qid": "Q337104",
+  "wiki_title": "Belgae"
+ },
+ "g:berber_traders": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:britons": {
+  "label": "British",
+  "method": "label_search",
+  "qid": "Q842438"
+ },
+ "g:celtiberians": {
+  "label": "Celtiberians",
+  "method": "wikipedia_title",
+  "qid": "Q5011445",
+  "wiki_title": "Celtiberians"
+ },
+ "g:east_slavs": {
+  "label": "East Slavs",
+  "method": "wikipedia_title",
+  "qid": "Q211052",
+  "wiki_title": "East Slavs"
+ },
+ "g:eastern_army": {
+  "label": "Eastern Army",
+  "method": "label_search",
+  "qid": "Q5329989"
+ },
+ "g:english_barons": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:english_colonists": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:english_peasantry": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:enslaved_africans": {
+  "label": "Enslaved Africans in Upper Canada",
+  "method": "label_search",
+  "qid": "Q123921660"
+ },
+ "g:european_emigrants": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:european_population": {
+  "label": "Q21092502",
+  "method": "label_search",
+  "qid": "Q21092502"
+ },
+ "g:gauls": {
+  "label": "Gauls",
+  "method": "wikipedia_title",
+  "qid": "Q273854",
+  "wiki_title": "Gauls"
+ },
+ "g:germanic_tribes": {
+  "label": "Germanic people",
+  "method": "label_search",
+  "qid": "Q22633"
+ },
+ "g:goths": {
+  "label": "Goths",
+  "method": "wikipedia_title",
+  "qid": "Q42193",
+  "wiki_title": "Goths"
+ },
+ "g:grande_armee": {
+  "label": "Grande Armée",
+  "method": "label_search",
+  "qid": "Q504721"
+ },
+ "g:helvetii": {
+  "label": "Helvetii",
+  "method": "wikipedia_title",
+  "qid": "Q48616",
+  "wiki_title": "Helvetii"
+ },
+ "g:huns": {
+  "label": "Huns",
+  "method": "wikipedia_title",
+  "qid": "Q45813",
+  "wiki_title": "Huns"
+ },
+ "g:indigenous_americans": {
+  "label": "indigenous peoples of the Americas",
+  "method": "label_search",
+  "qid": "Q36747"
+ },
+ "g:irish_population": {
+  "label": "Irish population analysis",
+  "method": "label_search",
+  "qid": "Q6071718"
+ },
+ "g:italian_allies": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:judaean_rebels": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:jurchens": {
+  "label": "Jurchen people",
+  "method": "label_search",
+  "qid": "Q753880"
+ },
+ "g:karluks": {
+  "label": "Karluks",
+  "method": "wikipedia_title",
+  "qid": "Q815677",
+  "wiki_title": "Karluks"
+ },
+ "g:keraites": {
+  "label": "Keraites",
+  "method": "wikipedia_title",
+  "qid": "Q1116691",
+  "wiki_title": "Keraites"
+ },
+ "g:lombards": {
+  "label": "Lombards",
+  "method": "wikipedia_title",
+  "qid": "Q130900",
+  "wiki_title": "Lombards"
+ },
+ "g:lusitanians": {
+  "label": "Lusitanians",
+  "method": "wikipedia_title",
+  "qid": "Q837549",
+  "wiki_title": "Lusitanians"
+ },
+ "g:magyars": {
+  "label": "Hungarians",
+  "method": "label_search",
+  "qid": "Q133032"
+ },
+ "g:mandinka": {
+  "label": "Mandinka",
+  "method": "label_search",
+  "qid": "Q33678"
+ },
+ "g:mongols": {
+  "label": "Mongols",
+  "method": "wikipedia_title",
+  "qid": "Q41975",
+  "wiki_title": "Mongols"
+ },
+ "g:naimans": {
+  "label": "Naimans",
+  "method": "wikipedia_title",
+  "qid": "Q727307",
+  "wiki_title": "Naimans"
+ },
+ "g:norse": {
+  "label": "Norse",
+  "method": "label_search",
+  "qid": "Q37565434"
+ },
+ "g:oghuz_turks": {
+  "label": "Oghuz Turks",
+  "method": "wikipedia_title",
+  "qid": "Q494462",
+  "wiki_title": "Oghuz Turks"
+ },
+ "g:polynesians": {
+  "label": "Polynesians",
+  "method": "wikipedia_title",
+  "qid": "Q1042001",
+  "wiki_title": "Polynesians"
+ },
+ "g:qizilbash": {
+  "label": "Qizilbash",
+  "method": "wikipedia_title",
+  "qid": "Q60269",
+  "wiki_title": "Qizilbash"
+ },
+ "g:rajputs": {
+  "label": "Rajputs of Nepal",
+  "method": "label_search",
+  "qid": "Q64038573"
+ },
+ "g:red_turbans": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:roman_optimates": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:roman_senatorial_elite": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:royalists": {
+  "label": "Cavalier",
+  "method": "label_search",
+  "qid": "Q2284765"
+ },
+ "g:russian_serfs": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:samnites": {
+  "label": "Samnites",
+  "method": "wikipedia_title",
+  "qid": "Q500272",
+  "wiki_title": "Samnites"
+ },
+ "g:sanhaja_berbers": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:sans_culottes": {
+  "label": "sans-culottes",
+  "method": "label_search",
+  "qid": "Q208412"
+ },
+ "g:satsuma_choshu_alliance": {
+  "label": "Satchō Alliance",
+  "method": "label_search",
+  "qid": "Q700896"
+ },
+ "g:scottish_covenanters": {
+  "label": "The Scottish Covenanters",
+  "method": "label_search",
+  "qid": "Q20649838"
+ },
+ "g:sea_peoples": {
+  "label": "Sea Peoples",
+  "method": "wikipedia_title",
+  "qid": "Q193850",
+  "wiki_title": "Sea Peoples"
+ },
+ "g:seljuk_emirs": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:sepoys": {
+  "label": "Sepoys resting under trees",
+  "method": "label_search",
+  "qid": "Q106810371"
+ },
+ "g:shona": {
+  "label": "Shona",
+  "method": "label_search",
+  "qid": "Q34004"
+ },
+ "g:sogdians": {
+  "label": "Sogdo",
+  "method": "label_search",
+  "qid": "Q1299584"
+ },
+ "g:soninke": {
+  "label": "Soninke",
+  "method": "label_search",
+  "qid": "Q36660"
+ },
+ "g:swahili": {
+  "label": "Swahili",
+  "method": "wikipedia_title",
+  "qid": "Q7838",
+  "wiki_title": "Swahili"
+ },
+ "g:taino": {
+  "label": "Taino",
+  "method": "label_search",
+  "qid": "Q115219515"
+ },
+ "g:tatars": {
+  "label": "Tatars",
+  "method": "wikipedia_title",
+  "qid": "Q35565",
+  "wiki_title": "Tatars"
+ },
+ "g:tuareg": {
+  "label": "Tuareg",
+  "method": "label_search",
+  "qid": "Q34065"
+ },
+ "g:uyghurs": {
+  "label": "Uyghurs",
+  "method": "wikipedia_title",
+  "qid": "Q46118",
+  "wiki_title": "Uyghurs"
+ },
+ "g:vandals": {
+  "label": "Vandals",
+  "method": "wikipedia_title",
+  "qid": "Q42211",
+  "wiki_title": "Vandals"
+ },
+ "g:varangians": {
+  "label": "Varangians",
+  "method": "wikipedia_title",
+  "qid": "Q48343",
+  "wiki_title": "Varangians"
+ },
+ "g:visigoths": {
+  "label": "Visigoths",
+  "method": "wikipedia_title",
+  "qid": "Q23693",
+  "wiki_title": "Visigoths"
+ },
+ "g:western_army": {
+  "label": "Western Army",
+  "method": "label_search",
+  "qid": "Q5360387"
+ },
+ "g:wokou": {
+  "label": "wokou",
+  "method": "wikipedia_title",
+  "qid": "Q697605",
+  "wiki_title": "Wokou"
+ },
+ "g:yellow_turbans": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "g:yuezhi": {
+  "label": "Yuezhi",
+  "method": "wikipedia_title",
+  "qid": "Q467985",
+  "wiki_title": "Yuezhi"
+ },
+ "i:catholic_league": {
+  "label": "Catholic League",
+  "method": "label_search",
+  "qid": "Q696189"
+ },
+ "i:catholic_league_1609": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "i:chartists": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "i:church_of_england": {
+  "label": "Church of England",
+  "method": "wikipedia_title",
+  "qid": "Q82708",
+  "wiki_title": "Church of England"
+ },
+ "i:dutch_east_india_company": {
+  "label": "Dutch East India Company",
+  "method": "wikipedia_title",
+  "qid": "Q159766",
+  "wiki_title": "Dutch East India Company"
+ },
+ "i:east_india_company": {
+  "label": "East India Company",
+  "method": "wikipedia_title",
+  "qid": "Q83164",
+  "wiki_title": "East India Company"
+ },
+ "i:ever_victorious_army": {
+  "label": "Ever Victorious Army",
+  "method": "wikipedia_title",
+  "qid": "Q2571227",
+  "wiki_title": "Ever Victorious Army"
+ },
+ "i:first_international": {
+  "label": "International Workingmen's Association",
+  "method": "wikipedia_title",
+  "qid": "Q183725",
+  "wiki_title": "First International"
+ },
+ "i:frankfurt_parliament": {
+  "label": "Frankfurt National Assembly",
+  "method": "label_search",
+  "qid": "Q157638"
+ },
+ "i:holy_league_1571": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "i:house_of_wisdom": {
+  "label": "House of Wisdom",
+  "method": "wikipedia_title",
+  "qid": "Q33018",
+  "wiki_title": "House of Wisdom"
+ },
+ "i:jacobin_club": {
+  "label": "Jacobins",
+  "method": "label_search",
+  "qid": "Q179885"
+ },
+ "i:knights_hospitaller": {
+  "label": "Knights Hospitaller",
+  "method": "wikipedia_title",
+  "qid": "Q187549",
+  "wiki_title": "Knights Hospitaller"
+ },
+ "i:knights_templar": {
+  "label": "Knights Templar",
+  "method": "wikipedia_title",
+  "qid": "Q41300",
+  "wiki_title": "Knights Templar"
+ },
+ "i:lindisfarne_priory": {
+  "label": "Lindisfarne Priory",
+  "method": "label_search",
+  "qid": "Q354305"
+ },
+ "i:national_assembly": {
+  "label": "National Assembly",
+  "method": "label_search",
+  "qid": "Q1138299"
+ },
+ "i:new_model_army": {
+  "label": "New Model Army",
+  "method": "wikipedia_title",
+  "qid": "Q1432954",
+  "wiki_title": "New Model Army"
+ },
+ "i:papacy": {
+  "label": "papacy",
+  "method": "wikipedia_title",
+  "qid": "Q12774933",
+  "wiki_title": "Papacy"
+ },
+ "i:parlement_of_paris": {
+  "label": "Parliament of Paris",
+  "method": "wikipedia_title",
+  "qid": "Q1242473",
+  "wiki_title": "Parlement of Paris"
+ },
+ "i:parliament_of_england": {
+  "label": "Parliament of England",
+  "method": "wikipedia_title",
+  "qid": "Q1130737",
+  "wiki_title": "Parliament of England"
+ },
+ "i:roman_senate": {
+  "label": "Roman Senate",
+  "method": "wikipedia_title",
+  "qid": "Q130614",
+  "wiki_title": "Roman Senate"
+ },
+ "i:royal_navy_west_africa_squadron": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "i:second_international": {
+  "label": "Second International",
+  "method": "wikipedia_title",
+  "qid": "Q188592",
+  "wiki_title": "Second International"
+ },
+ "i:teutonic_order": {
+  "label": "Teutonic Order",
+  "method": "wikipedia_title",
+  "qid": "Q48189",
+  "wiki_title": "Teutonic Order"
+ },
+ "i:virginia_company": {
+  "label": "Virginia Company",
+  "method": "wikipedia_title",
+  "qid": "Q1152507",
+  "wiki_title": "Virginia Company"
+ },
+ "p:abbasid_caliphate": {
+  "label": "Abbasid Caliphate",
+  "method": "wikipedia_title",
+  "qid": "Q12536",
+  "wiki_title": "Abbasid Caliphate"
+ },
+ "p:achaean_league": {
+  "label": "Achaean League",
+  "method": "wikipedia_title",
+  "qid": "Q244796",
+  "wiki_title": "Achaean League"
+ },
+ "p:achaemenid_empire": {
+  "label": "Achaemenid Empire",
+  "method": "wikipedia_title",
+  "qid": "Q389688",
+  "wiki_title": "Achaemenid Empire"
+ },
+ "p:adal_sultanate": {
+  "label": "Adal Sultanate",
+  "method": "wikipedia_title",
+  "qid": "Q2365048",
+  "wiki_title": "Adal Sultanate"
+ },
+ "p:afsharid_iran": {
+  "label": "Afsharid Iran",
+  "method": "wikipedia_title",
+  "qid": "Q63149558",
+  "wiki_title": "Afsharid Iran"
+ },
+ "p:almohad_caliphate": {
+  "label": "Almohad Caliphate",
+  "method": "wikipedia_title",
+  "qid": "Q199688",
+  "wiki_title": "Almohad Caliphate"
+ },
+ "p:almoravid_dynasty": {
+  "label": "Almoravid dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q75613",
+  "wiki_title": "Almoravid dynasty"
+ },
+ "p:antigonid_macedon": {
+  "label": "Antigonid Macedonian army",
+  "method": "label_search",
+  "qid": "Q2465806"
+ },
+ "p:argentina": {
+  "label": "Argentina",
+  "method": "wikipedia_title",
+  "qid": "Q414",
+  "wiki_title": "Argentina"
+ },
+ "p:athens": {
+  "label": "Athens",
+  "method": "wikipedia_title",
+  "qid": "Q1524",
+  "wiki_title": "Athens"
+ },
+ "p:austrian_empire": {
+  "label": "Austrian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q131964",
+  "wiki_title": "Austrian Empire"
+ },
+ "p:ayutthaya_kingdom": {
+  "label": "Ayutthaya Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q841364",
+  "wiki_title": "Ayutthaya Kingdom"
+ },
+ "p:ayyubid_sultanate": {
+  "label": "Ayyubid Sultanate",
+  "method": "wikipedia_title",
+  "qid": "Q63135869",
+  "wiki_title": "Ayyubid Sultanate"
+ },
+ "p:azcapotzalco": {
+  "label": "Azcapotzalco",
+  "method": "wikipedia_title",
+  "qid": "Q994867",
+  "wiki_title": "Azcapotzalco"
+ },
+ "p:aztec_empire": {
+  "label": "Aztec Empire",
+  "method": "wikipedia_title",
+  "qid": "Q2608489",
+  "wiki_title": "Aztec Empire"
+ },
+ "p:bengal_subah": {
+  "label": "Bengal Subah",
+  "method": "wikipedia_title",
+  "qid": "Q4083684",
+  "wiki_title": "Bengal Subah"
+ },
+ "p:bohemia": {
+  "label": "Bohemia",
+  "method": "wikipedia_title",
+  "qid": "Q39193",
+  "wiki_title": "Bohemia"
+ },
+ "p:byzantine_empire": {
+  "label": "Byzantine Empire",
+  "method": "wikipedia_title",
+  "qid": "Q12544",
+  "wiki_title": "Byzantine Empire"
+ },
+ "p:calakmul": {
+  "label": "Calakmul",
+  "method": "wikipedia_title",
+  "qid": "Q272771",
+  "wiki_title": "Calakmul"
+ },
+ "p:caliphate_of_cordoba": {
+  "label": "Caliphate of Córdoba",
+  "method": "label_search",
+  "qid": "Q171740"
+ },
+ "p:cao_wei": {
+  "label": "Cao Wei",
+  "method": "wikipedia_title",
+  "qid": "Q320930",
+  "wiki_title": "Cao Wei"
+ },
+ "p:carolingian_empire": {
+  "label": "Carolingian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q31929",
+  "wiki_title": "Carolingian Empire"
+ },
+ "p:carthage": {
+  "label": "Carthage",
+  "method": "wikipedia_title",
+  "qid": "Q6343",
+  "wiki_title": "Carthage"
+ },
+ "p:chen_dynasty": {
+  "label": "Chen dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q62454",
+  "wiki_title": "Chen dynasty"
+ },
+ "p:chola_dynasty": {
+  "label": "Chola dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q151148",
+  "wiki_title": "Chola dynasty"
+ },
+ "p:chu_state": {
+  "label": "Jishan Chu Tombs",
+  "method": "label_search",
+  "qid": "Q17041177"
+ },
+ "p:confederate_states_of_america": {
+  "label": "Confederate States of America",
+  "method": "wikipedia_title",
+  "qid": "Q81931",
+  "wiki_title": "Confederate States of America"
+ },
+ "p:congo_free_state": {
+  "label": "Congo Free State",
+  "method": "wikipedia_title",
+  "qid": "Q76048",
+  "wiki_title": "Congo Free State"
+ },
+ "p:copan": {
+  "label": "Copán Department",
+  "method": "label_search",
+  "qid": "Q843984"
+ },
+ "p:county_of_flanders": {
+  "label": "County of Flanders",
+  "method": "wikipedia_title",
+  "qid": "Q157070",
+  "wiki_title": "County of Flanders"
+ },
+ "p:crown_of_aragon": {
+  "label": "Crown of Aragon",
+  "method": "wikipedia_title",
+  "qid": "Q204920",
+  "wiki_title": "Crown of Aragon"
+ },
+ "p:crown_of_castile": {
+  "label": "Crown of Castile",
+  "method": "wikipedia_title",
+  "qid": "Q217196",
+  "wiki_title": "Crown of Castile"
+ },
+ "p:dacia": {
+  "label": "Dacia",
+  "method": "wikipedia_title",
+  "qid": "Q173082",
+  "wiki_title": "Dacia"
+ },
+ "p:dayuan": {
+  "label": "Dayuan",
+  "method": "wikipedia_title",
+  "qid": "Q1179260",
+  "wiki_title": "Dayuan"
+ },
+ "p:delhi_sultanate": {
+  "label": "Delhi Sultanate",
+  "method": "wikipedia_title",
+  "qid": "Q229411",
+  "wiki_title": "Delhi Sultanate"
+ },
+ "p:delian_league": {
+  "label": "Delian League",
+  "method": "wikipedia_title",
+  "qid": "Q193235",
+  "wiki_title": "Delian League"
+ },
+ "p:denmark": {
+  "label": "Denmark",
+  "method": "wikipedia_title",
+  "qid": "Q35",
+  "wiki_title": "Denmark"
+ },
+ "p:denmark_norway": {
+  "label": "Denmark–Norway",
+  "method": "label_search",
+  "qid": "Q62651"
+ },
+ "p:duchy_of_burgundy": {
+  "label": "Duchy of Burgundy",
+  "method": "wikipedia_title",
+  "qid": "Q4712",
+  "wiki_title": "Duchy of Burgundy"
+ },
+ "p:duchy_of_normandy": {
+  "label": "Duchy of Normandy",
+  "method": "wikipedia_title",
+  "qid": "Q842091",
+  "wiki_title": "Duchy of Normandy"
+ },
+ "p:duchy_of_silesia": {
+  "label": "Duchy of Silesia",
+  "method": "wikipedia_title",
+  "qid": "Q568638",
+  "wiki_title": "Duchy of Silesia"
+ },
+ "p:dutch_republic": {
+  "label": "Dutch Republic",
+  "method": "wikipedia_title",
+  "qid": "Q170072",
+  "wiki_title": "Dutch Republic"
+ },
+ "p:east_anglia": {
+  "label": "East Anglia",
+  "method": "wikipedia_title",
+  "qid": "Q580631",
+  "wiki_title": "East Anglia"
+ },
+ "p:east_francia": {
+  "label": "East Francia",
+  "method": "wikipedia_title",
+  "qid": "Q153080",
+  "wiki_title": "East Francia"
+ },
+ "p:eastern_roman_empire": {
+  "label": "Byzantine Empire",
+  "method": "label_search",
+  "qid": "Q12544"
+ },
+ "p:eastern_wu": {
+  "label": "Eastern Wu",
+  "method": "wikipedia_title",
+  "qid": "Q274488",
+  "wiki_title": "Eastern Wu"
+ },
+ "p:electorate_of_bavaria": {
+  "label": "Electorate of Bavaria",
+  "method": "wikipedia_title",
+  "qid": "Q256961",
+  "wiki_title": "Electorate of Bavaria"
+ },
+ "p:emirate_of_granada": {
+  "label": "Emirate of Granada",
+  "method": "wikipedia_title",
+  "qid": "Q238445",
+  "wiki_title": "Emirate of Granada"
+ },
+ "p:emirate_of_sicily": {
+  "label": "Emirate of Sicily",
+  "method": "wikipedia_title",
+  "qid": "Q118780154",
+  "wiki_title": "Emirate of Sicily"
+ },
+ "p:empire_of_japan": {
+  "label": "Empire of Japan",
+  "method": "wikipedia_title",
+  "qid": "Q188712",
+  "wiki_title": "Empire of Japan"
+ },
+ "p:eretria": {
+  "label": "Eretria",
+  "method": "wikipedia_title",
+  "qid": "Q320367",
+  "wiki_title": "Eretria"
+ },
+ "p:ethiopian_empire": {
+  "label": "Ethiopian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q207521",
+  "wiki_title": "Ethiopian Empire"
+ },
+ "p:etruscan_cities": {
+  "label": "Etruscan cities",
+  "method": "wikipedia_title",
+  "qid": "Q125458111",
+  "wiki_title": "Etruscan cities"
+ },
+ "p:fatimid_caliphate": {
+  "label": "Fatimid Caliphate",
+  "method": "wikipedia_title",
+  "qid": "Q160307",
+  "wiki_title": "Fatimid Caliphate"
+ },
+ "p:first_bulgarian_empire": {
+  "label": "First Bulgarian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q203817",
+  "wiki_title": "First Bulgarian Empire"
+ },
+ "p:first_french_empire": {
+  "label": "First French Empire",
+  "method": "wikipedia_title",
+  "qid": "Q71084",
+  "wiki_title": "First French Empire"
+ },
+ "p:frankish_kingdom": {
+  "label": "Francia",
+  "method": "label_search",
+  "qid": "Q146246"
+ },
+ "p:french_first_republic": {
+  "label": "French First Republic",
+  "method": "wikipedia_title",
+  "qid": "Q58296",
+  "wiki_title": "French First Republic"
+ },
+ "p:french_third_republic": {
+  "label": "French Third Republic",
+  "method": "wikipedia_title",
+  "qid": "Q70802",
+  "wiki_title": "French Third Republic"
+ },
+ "p:gallic_empire": {
+  "label": "Gallic Empire",
+  "method": "wikipedia_title",
+  "qid": "Q273025",
+  "wiki_title": "Gallic Empire"
+ },
+ "p:german_empire": {
+  "label": "German Empire",
+  "method": "wikipedia_title",
+  "qid": "Q43287",
+  "wiki_title": "German Empire"
+ },
+ "p:ghana_empire": {
+  "label": "Ghana Empire",
+  "method": "wikipedia_title",
+  "qid": "Q206789",
+  "wiki_title": "Ghana Empire"
+ },
+ "p:ghaznavid_empire": {
+  "label": "Ghaznavid Empire",
+  "method": "wikipedia_title",
+  "qid": "Q249578",
+  "wiki_title": "Ghaznavid Empire"
+ },
+ "p:ghurid_dynasty": {
+  "label": "Ghurid dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q199443",
+  "wiki_title": "Ghurid dynasty"
+ },
+ "p:gokturk_khaganate": {
+  "label": "First Turkic Khaganate",
+  "method": "label_search",
+  "qid": "Q15146034"
+ },
+ "p:golden_horde": {
+  "label": "Golden Horde",
+  "method": "wikipedia_title",
+  "qid": "Q79965",
+  "wiki_title": "Golden Horde"
+ },
+ "p:goryeo": {
+  "label": "Goryeo",
+  "method": "wikipedia_title",
+  "qid": "Q28208",
+  "wiki_title": "Goryeo"
+ },
+ "p:grand_duchy_of_lithuania": {
+  "label": "Grand Duchy of Lithuania",
+  "method": "wikipedia_title",
+  "qid": "Q49683",
+  "wiki_title": "Grand Duchy of Lithuania"
+ },
+ "p:great_moravia": {
+  "label": "Great Moravia",
+  "method": "wikipedia_title",
+  "qid": "Q193152",
+  "wiki_title": "Great Moravia"
+ },
+ "p:gupta_empire": {
+  "label": "Gupta Empire",
+  "method": "wikipedia_title",
+  "qid": "Q11774",
+  "wiki_title": "Gupta Empire"
+ },
+ "p:habsburg_monarchy": {
+  "label": "Habsburg monarchy",
+  "method": "wikipedia_title",
+  "qid": "Q153136",
+  "wiki_title": "Habsburg monarchy"
+ },
+ "p:han_dynasty": {
+  "label": "Han dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q7209",
+  "wiki_title": "Han dynasty"
+ },
+ "p:han_state": {
+  "label": "Han",
+  "method": "label_search",
+  "qid": "Q1574130"
+ },
+ "p:hellenic_league": {
+  "label": "Hellenic League",
+  "method": "label_search",
+  "qid": "Q386893"
+ },
+ "p:hittite_empire": {
+  "label": "Hatti",
+  "method": "wikipedia_title",
+  "qid": "Q4496560",
+  "wiki_title": "Hittite Empire"
+ },
+ "p:holy_roman_empire": {
+  "label": "Holy Roman Empire",
+  "method": "wikipedia_title",
+  "qid": "Q12548",
+  "wiki_title": "Holy Roman Empire"
+ },
+ "p:inca_empire": {
+  "label": "Inca Empire",
+  "method": "wikipedia_title",
+  "qid": "Q28573",
+  "wiki_title": "Inca Empire"
+ },
+ "p:ionian_cities": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "p:jin_dynasty": {
+  "label": "Jin dynasty",
+  "method": "label_search",
+  "qid": "Q5066"
+ },
+ "p:joseon": {
+  "label": "Joseon",
+  "method": "wikipedia_title",
+  "qid": "Q28179",
+  "wiki_title": "Joseon"
+ },
+ "p:kalinga": {
+  "label": "Odisha",
+  "method": "label_search",
+  "qid": "Q22048"
+ },
+ "p:kamakura_shogunate": {
+  "label": "Kamakura shogunate",
+  "method": "wikipedia_title",
+  "qid": "Q736839",
+  "wiki_title": "Kamakura shogunate"
+ },
+ "p:khmer_empire": {
+  "label": "Khmer Empire",
+  "method": "wikipedia_title",
+  "qid": "Q201705",
+  "wiki_title": "Khmer Empire"
+ },
+ "p:khwarazmian_empire": {
+  "label": "Khwarazmian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q63134381",
+  "wiki_title": "Khwarazmian Empire"
+ },
+ "p:kievan_rus": {
+  "label": "Kievan Rus'",
+  "method": "label_search",
+  "qid": "Q1108445"
+ },
+ "p:kilwa_sultanate": {
+  "label": "Kilwa Sultanate",
+  "method": "wikipedia_title",
+  "qid": "Q3107156",
+  "wiki_title": "Kilwa Sultanate"
+ },
+ "p:kingdom_of_alba": {
+  "label": "Kingdom of Alba",
+  "method": "wikipedia_title",
+  "qid": "Q1991742",
+  "wiki_title": "Kingdom of Alba"
+ },
+ "p:kingdom_of_castile": {
+  "label": "Kingdom of Castile",
+  "method": "wikipedia_title",
+  "qid": "Q179293",
+  "wiki_title": "Kingdom of Castile"
+ },
+ "p:kingdom_of_dahomey": {
+  "label": "Dahomey",
+  "method": "label_search",
+  "qid": "Q468814"
+ },
+ "p:kingdom_of_denmark": {
+  "label": "Kingdom of Denmark",
+  "method": "label_search",
+  "qid": "Q756617"
+ },
+ "p:kingdom_of_dublin": {
+  "label": "Kingdom of Dublin",
+  "method": "wikipedia_title",
+  "qid": "Q436994",
+  "wiki_title": "Kingdom of Dublin"
+ },
+ "p:kingdom_of_england": {
+  "label": "Kingdom of England",
+  "method": "wikipedia_title",
+  "qid": "Q179876",
+  "wiki_title": "Kingdom of England"
+ },
+ "p:kingdom_of_france": {
+  "label": "Kingdom of France",
+  "method": "wikipedia_title",
+  "qid": "Q70972",
+  "wiki_title": "Kingdom of France"
+ },
+ "p:kingdom_of_great_britain": {
+  "label": "Kingdom of Great Britain",
+  "method": "wikipedia_title",
+  "qid": "Q161885",
+  "wiki_title": "Kingdom of Great Britain"
+ },
+ "p:kingdom_of_hungary": {
+  "label": "Kingdom of Hungary",
+  "method": "wikipedia_title",
+  "qid": "Q171150",
+  "wiki_title": "Kingdom of Hungary"
+ },
+ "p:kingdom_of_italy": {
+  "label": "Kingdom of Italy",
+  "method": "wikipedia_title",
+  "qid": "Q172579",
+  "wiki_title": "Kingdom of Italy"
+ },
+ "p:kingdom_of_jerusalem": {
+  "label": "Kingdom of Jerusalem",
+  "method": "wikipedia_title",
+  "qid": "Q55502",
+  "wiki_title": "Kingdom of Jerusalem"
+ },
+ "p:kingdom_of_judah": {
+  "label": "Kingdom of Judah",
+  "method": "wikipedia_title",
+  "qid": "Q48685",
+  "wiki_title": "Kingdom of Judah"
+ },
+ "p:kingdom_of_kongo": {
+  "label": "Kingdom of Kongo",
+  "method": "wikipedia_title",
+  "qid": "Q796583",
+  "wiki_title": "Kingdom of Kongo"
+ },
+ "p:kingdom_of_navarre": {
+  "label": "Kingdom of Navarre",
+  "method": "wikipedia_title",
+  "qid": "Q200262",
+  "wiki_title": "Kingdom of Navarre"
+ },
+ "p:kingdom_of_norway": {
+  "label": "Norway",
+  "method": "label_search",
+  "qid": "Q20"
+ },
+ "p:kingdom_of_poland": {
+  "label": "Kingdom of Poland",
+  "method": "wikipedia_title",
+  "qid": "Q8890160",
+  "wiki_title": "Kingdom of Poland"
+ },
+ "p:kingdom_of_portugal": {
+  "label": "Kingdom of Portugal",
+  "method": "wikipedia_title",
+  "qid": "Q45670",
+  "wiki_title": "Kingdom of Portugal"
+ },
+ "p:kingdom_of_prussia": {
+  "label": "Kingdom of Prussia",
+  "method": "wikipedia_title",
+  "qid": "Q27306",
+  "wiki_title": "Kingdom of Prussia"
+ },
+ "p:kingdom_of_sardinia": {
+  "label": "Kingdom of Sardinia",
+  "method": "wikipedia_title",
+  "qid": "Q165154",
+  "wiki_title": "Kingdom of Sardinia"
+ },
+ "p:kingdom_of_scotland": {
+  "label": "Kingdom of Scotland",
+  "method": "wikipedia_title",
+  "qid": "Q230791",
+  "wiki_title": "Kingdom of Scotland"
+ },
+ "p:kingdom_of_zimbabwe": {
+  "label": "Kingdom of Zimbabwe",
+  "method": "label_search",
+  "qid": "Q596092"
+ },
+ "p:kushan_empire": {
+  "label": "Kushan Empire",
+  "method": "wikipedia_title",
+  "qid": "Q25979",
+  "wiki_title": "Kushan Empire"
+ },
+ "p:lydia": {
+  "label": "Lydia",
+  "method": "wikipedia_title",
+  "qid": "Q620765",
+  "wiki_title": "Lydia"
+ },
+ "p:macedon": {
+  "label": "Macedonian",
+  "method": "label_search",
+  "qid": "Q9296"
+ },
+ "p:majapahit": {
+  "label": "Majapahit",
+  "method": "wikipedia_title",
+  "qid": "Q49326",
+  "wiki_title": "Majapahit"
+ },
+ "p:mali_empire": {
+  "label": "Mali Empire",
+  "method": "wikipedia_title",
+  "qid": "Q184536",
+  "wiki_title": "Mali Empire"
+ },
+ "p:mamluk_sultanate": {
+  "label": "Mamluk Sultanate of Egypt",
+  "method": "wikipedia_title",
+  "qid": "Q282428",
+  "wiki_title": "Mamluk Sultanate"
+ },
+ "p:maurya_empire": {
+  "label": "Maurya empire",
+  "method": "wikipedia_title",
+  "qid": "Q62943",
+  "wiki_title": "Maurya Empire"
+ },
+ "p:medes": {
+  "label": "Medes",
+  "method": "wikipedia_title",
+  "qid": "Q8735",
+  "wiki_title": "Medes"
+ },
+ "p:mercia": {
+  "label": "Kingdom of Mercia",
+  "method": "wikipedia_title",
+  "qid": "Q105092",
+  "wiki_title": "Mercia"
+ },
+ "p:ming_dynasty": {
+  "label": "Ming dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q9903",
+  "wiki_title": "Ming dynasty"
+ },
+ "p:mongol_empire": {
+  "label": "Mongol Empire",
+  "method": "wikipedia_title",
+  "qid": "Q12557",
+  "wiki_title": "Mongol Empire"
+ },
+ "p:moravian_serbia": {
+  "label": "Moravian Serbia",
+  "method": "wikipedia_title",
+  "qid": "Q2273304",
+  "wiki_title": "Moravian Serbia"
+ },
+ "p:mughal_empire": {
+  "label": "Mughal Empire",
+  "method": "wikipedia_title",
+  "qid": "Q33296",
+  "wiki_title": "Mughal Empire"
+ },
+ "p:mycenaean_greece": {
+  "label": "Mycenaean Greece",
+  "method": "wikipedia_title",
+  "qid": "Q181264",
+  "wiki_title": "Mycenaean Greece"
+ },
+ "p:nanda_empire": {
+  "label": "Nanda Empire",
+  "method": "wikipedia_title",
+  "qid": "Q949268",
+  "wiki_title": "Nanda Empire"
+ },
+ "p:neo_assyrian_empire": {
+  "label": "Neo-Assyrian Empire",
+  "method": "label_search",
+  "qid": "Q10914393"
+ },
+ "p:neo_babylonian_empire": {
+  "label": "Neo-Babylonian Empire",
+  "method": "label_search",
+  "qid": "Q624887"
+ },
+ "p:new_kingdom_egypt": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "p:northumbria": {
+  "label": "Kingdom of Northumbria",
+  "method": "wikipedia_title",
+  "qid": "Q107299",
+  "wiki_title": "Northumbria"
+ },
+ "p:numidia": {
+  "label": "Kingdom of Numidia",
+  "method": "wikipedia_title",
+  "qid": "Q102679",
+  "wiki_title": "Numidia"
+ },
+ "p:old_babylonian_empire": {
+  "label": "Old Babylonian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q733897",
+  "wiki_title": "Old Babylonian Empire"
+ },
+ "p:ostrogothic_kingdom": {
+  "label": "Ostrogothic Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q583038",
+  "wiki_title": "Ostrogothic Kingdom"
+ },
+ "p:ottoman_empire": {
+  "label": "Ottoman Empire",
+  "method": "wikipedia_title",
+  "qid": "Q12560",
+  "wiki_title": "Ottoman Empire"
+ },
+ "p:oyo_empire": {
+  "label": "Oyo Empire",
+  "method": "wikipedia_title",
+  "qid": "Q849623",
+  "wiki_title": "Oyo Empire"
+ },
+ "p:palmyrene_empire": {
+  "label": "Palmyrene Empire",
+  "method": "wikipedia_title",
+  "qid": "Q877875",
+  "wiki_title": "Palmyrene Empire"
+ },
+ "p:papal_states": {
+  "label": "Papal States",
+  "method": "wikipedia_title",
+  "qid": "Q170174",
+  "wiki_title": "Papal States"
+ },
+ "p:parthian_empire": {
+  "label": "Parthian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q1986139",
+  "wiki_title": "Parthian Empire"
+ },
+ "p:peloponnesian_league": {
+  "label": "Peloponnesian League",
+  "method": "wikipedia_title",
+  "qid": "Q208742",
+  "wiki_title": "Peloponnesian League"
+ },
+ "p:plataea": {
+  "label": "Plataea",
+  "method": "wikipedia_title",
+  "qid": "Q742538",
+  "wiki_title": "Plataea"
+ },
+ "p:polish_lithuanian_commonwealth": {
+  "label": "Polish–Lithuanian Commonwealth",
+  "method": "label_search",
+  "qid": "Q172107"
+ },
+ "p:powhatan_confederacy": {
+  "label": "Powhatan Confederacy",
+  "method": "wikipedia_title",
+  "qid": "Q141444878",
+  "wiki_title": "Powhatan Confederacy"
+ },
+ "p:principality_of_wales": {
+  "label": "Principality of Wales",
+  "method": "wikipedia_title",
+  "qid": "Q1483510",
+  "wiki_title": "Principality of Wales"
+ },
+ "p:ptolemaic_kingdom": {
+  "label": "Ptolemaic Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q2320005",
+  "wiki_title": "Ptolemaic Kingdom"
+ },
+ "p:qi_state": {
+  "label": "Jiang Qi",
+  "method": "label_search",
+  "qid": "Q11091481"
+ },
+ "p:qin_state": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "p:qing_dynasty": {
+  "label": "Qing dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q8733",
+  "wiki_title": "Qing dynasty"
+ },
+ "p:rashidun_caliphate": {
+  "label": "Rashidun Caliphate",
+  "method": "wikipedia_title",
+  "qid": "Q12490507",
+  "wiki_title": "Rashidun Caliphate"
+ },
+ "p:republic_of_genoa": {
+  "label": "Republic of Genoa",
+  "method": "wikipedia_title",
+  "qid": "Q174306",
+  "wiki_title": "Republic of Genoa"
+ },
+ "p:republic_of_venice": {
+  "label": "Republic of Venice",
+  "method": "wikipedia_title",
+  "qid": "Q4948",
+  "wiki_title": "Republic of Venice"
+ },
+ "p:roman_empire": {
+  "label": "Roman Empire",
+  "method": "wikipedia_title",
+  "qid": "Q2277",
+  "wiki_title": "Roman Empire"
+ },
+ "p:roman_republic": {
+  "label": "Roman Republic",
+  "method": "wikipedia_title",
+  "qid": "Q17167",
+  "wiki_title": "Roman Republic"
+ },
+ "p:rouran_khaganate": {
+  "label": "Rouran Khaganate",
+  "method": "wikipedia_title",
+  "qid": "Q155361",
+  "wiki_title": "Rouran Khaganate"
+ },
+ "p:russian_empire": {
+  "label": "Russian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q34266",
+  "wiki_title": "Russian Empire"
+ },
+ "p:saadi_sultanate": {
+  "label": "Saadi dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q1136188",
+  "wiki_title": "Saadi Sultanate"
+ },
+ "p:safavid_empire": {
+  "label": "Safavid Iran",
+  "method": "label_search",
+  "qid": "Q18234383"
+ },
+ "p:sasanian_empire": {
+  "label": "Sasanian Empire",
+  "method": "wikipedia_title",
+  "qid": "Q83891",
+  "wiki_title": "Sasanian Empire"
+ },
+ "p:saxony": {
+  "label": "Saxony",
+  "method": "wikipedia_title",
+  "qid": "Q1202",
+  "wiki_title": "Saxony"
+ },
+ "p:second_french_empire": {
+  "label": "Second French Empire",
+  "method": "wikipedia_title",
+  "qid": "Q71092",
+  "wiki_title": "Second French Empire"
+ },
+ "p:seleucid_empire": {
+  "label": "Seleucid Empire",
+  "method": "wikipedia_title",
+  "qid": "Q93180",
+  "wiki_title": "Seleucid Empire"
+ },
+ "p:seljuk_empire": {
+  "label": "Seljuk Empire",
+  "method": "wikipedia_title",
+  "qid": "Q3708094",
+  "wiki_title": "Seljuk Empire"
+ },
+ "p:shu_han": {
+  "label": "Shu Han",
+  "method": "wikipedia_title",
+  "qid": "Q320925",
+  "wiki_title": "Shu Han"
+ },
+ "p:song_dynasty": {
+  "label": "Song dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q7462",
+  "wiki_title": "Song dynasty"
+ },
+ "p:songhai_empire": {
+  "label": "Songhai Empire",
+  "method": "wikipedia_title",
+  "qid": "Q202687",
+  "wiki_title": "Songhai Empire"
+ },
+ "p:sosso": {
+  "label": "Sosso",
+  "method": "label_search",
+  "qid": "Q135019088"
+ },
+ "p:spanish_empire": {
+  "label": "Spanish Empire",
+  "method": "wikipedia_title",
+  "qid": "Q80702",
+  "wiki_title": "Spanish Empire"
+ },
+ "p:sparta": {
+  "label": "Sparta",
+  "method": "wikipedia_title",
+  "qid": "Q5690",
+  "wiki_title": "Sparta"
+ },
+ "p:srivijaya": {
+  "label": "Srivijaya",
+  "method": "wikipedia_title",
+  "qid": "Q234197",
+  "wiki_title": "Srivijaya"
+ },
+ "p:strathclyde": {
+  "label": "Strathclyde",
+  "method": "wikipedia_title",
+  "qid": "Q124661",
+  "wiki_title": "Strathclyde"
+ },
+ "p:sui_dynasty": {
+  "label": "Sui dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q7405",
+  "wiki_title": "Sui dynasty"
+ },
+ "p:sultanate_of_rum": {
+  "label": "Sultanate of Rum",
+  "method": "wikipedia_title",
+  "qid": "Q975405",
+  "wiki_title": "Sultanate of Rum"
+ },
+ "p:swedish_empire": {
+  "label": "Swedish Empire",
+  "method": "wikipedia_title",
+  "qid": "Q215443",
+  "wiki_title": "Swedish Empire"
+ },
+ "p:taifa_of_toledo": {
+  "label": "Taifa of Toledo",
+  "method": "wikipedia_title",
+  "qid": "Q13534654",
+  "wiki_title": "Taifa of Toledo"
+ },
+ "p:taiping_heavenly_kingdom": {
+  "label": "Taiping Heavenly Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q3486676",
+  "wiki_title": "Taiping Heavenly Kingdom"
+ },
+ "p:tang_dynasty": {
+  "label": "Tang dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q9683",
+  "wiki_title": "Tang dynasty"
+ },
+ "p:tarentum": {
+  "label": "Taranto",
+  "method": "label_search",
+  "qid": "Q13498"
+ },
+ "p:tenochtitlan": {
+  "label": "Tenochtitlan",
+  "method": "wikipedia_title",
+  "qid": "Q13695",
+  "wiki_title": "Tenochtitlan"
+ },
+ "p:teotihuacan": {
+  "label": "Teotihuacan",
+  "method": "wikipedia_title",
+  "qid": "Q172613",
+  "wiki_title": "Teotihuacan"
+ },
+ "p:texcoco": {
+  "label": "Texcoco Municipality",
+  "method": "label_search",
+  "qid": "Q2115196"
+ },
+ "p:thebes": {
+  "label": "Thebes",
+  "method": "label_search",
+  "qid": "Q1615469"
+ },
+ "p:tibetan_empire": {
+  "label": "Tibetan Empire",
+  "method": "wikipedia_title",
+  "qid": "Q2431480",
+  "wiki_title": "Tibetan Empire"
+ },
+ "p:tikal": {
+  "label": "Tikal",
+  "method": "wikipedia_title",
+  "qid": "Q181172",
+  "wiki_title": "Tikal"
+ },
+ "p:timurid_empire": {
+  "label": "Timurid Empire",
+  "method": "wikipedia_title",
+  "qid": "Q484195",
+  "wiki_title": "Timurid Empire"
+ },
+ "p:tlacopan": {
+  "label": "Tlacopan",
+  "method": "wikipedia_title",
+  "qid": "Q1140671",
+  "wiki_title": "Tlacopan"
+ },
+ "p:tlaxcala": {
+  "label": "Tlaxcala",
+  "method": "wikipedia_title",
+  "qid": "Q82681",
+  "wiki_title": "Tlaxcala"
+ },
+ "p:tokugawa_shogunate": {
+  "label": "Tokugawa shogunate",
+  "method": "wikipedia_title",
+  "qid": "Q205662",
+  "wiki_title": "Tokugawa shogunate"
+ },
+ "p:tsardom_of_russia": {
+  "label": "Tsardom of Russia",
+  "method": "wikipedia_title",
+  "qid": "Q186096",
+  "wiki_title": "Tsardom of Russia"
+ },
+ "p:tyre": {
+  "label": "Tyre",
+  "method": "label_search",
+  "qid": "Q37472897"
+ },
+ "p:umayyad_caliphate": {
+  "label": "Umayyad Caliphate",
+  "method": "wikipedia_title",
+  "qid": "Q8575586",
+  "wiki_title": "Umayyad Caliphate"
+ },
+ "p:united_kingdom": {
+  "label": "United Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q145",
+  "wiki_title": "United Kingdom"
+ },
+ "p:united_states": {
+  "label": "United States",
+  "method": "wikipedia_title",
+  "qid": "Q30",
+  "wiki_title": "United States"
+ },
+ "p:vandal_kingdom": {
+  "label": "Vandal Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q10416611",
+  "wiki_title": "Vandal Kingdom"
+ },
+ "p:visigothic_kingdom": {
+  "label": "Visigothic Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q126936",
+  "wiki_title": "Visigothic Kingdom"
+ },
+ "p:wei_state": {
+  "candidates": [],
+  "method": "unmatched",
+  "qid": null
+ },
+ "p:wessex": {
+  "label": "Kingdom of Wessex",
+  "method": "wikipedia_title",
+  "qid": "Q105313",
+  "wiki_title": "Wessex"
+ },
+ "p:west_francia": {
+  "label": "West Francia",
+  "method": "wikipedia_title",
+  "qid": "Q46370",
+  "wiki_title": "West Francia"
+ },
+ "p:western_chu": {
+  "label": "Western Chu",
+  "method": "label_search",
+  "qid": "Q13414776"
+ },
+ "p:western_roman_empire": {
+  "label": "Western Roman Empire",
+  "method": "wikipedia_title",
+  "qid": "Q42834",
+  "wiki_title": "Western Roman Empire"
+ },
+ "p:xiongnu": {
+  "label": "Xiongnu",
+  "method": "wikipedia_title",
+  "qid": "Q188836",
+  "wiki_title": "Xiongnu"
+ },
+ "p:yan_dynasty": {
+  "candidates": [
+   "Q8048138"
+  ],
+  "method": "unmatched",
+  "qid": null
+ },
+ "p:yan_state": {
+  "label": "Yan",
+  "method": "label_search",
+  "qid": "Q1055713"
+ },
+ "p:yuan_dynasty": {
+  "label": "Yuan dynasty",
+  "method": "wikipedia_title",
+  "qid": "Q7313",
+  "wiki_title": "Yuan dynasty"
+ },
+ "p:yuezhi": {
+  "label": "Yuezhi",
+  "method": "wikipedia_title",
+  "qid": "Q467985",
+  "wiki_title": "Yuezhi"
+ },
+ "p:zamorin_of_calicut": {
+  "label": "Zamorin of Calicut",
+  "method": "label_search",
+  "qid": "Q2122988"
+ },
+ "p:zhao_state": {
+  "label": "Zhao",
+  "method": "label_search",
+  "qid": "Q8004603"
+ },
+ "p:zulu_kingdom": {
+  "label": "Zulu Kingdom",
+  "method": "wikipedia_title",
+  "qid": "Q729768",
+  "wiki_title": "Zulu Kingdom"
+ },
+ "r:cathars": {
+  "label": "Catharsius",
+  "method": "label_search",
+  "qid": "Q5052131"
+ },
+ "r:catholic_church": {
+  "label": "Catholic Church",
+  "method": "wikipedia_title",
+  "qid": "Q9592",
+  "wiki_title": "Catholic Church"
+ },
+ "r:christianity": {
+  "label": "Christianity",
+  "method": "wikipedia_title",
+  "qid": "Q5043",
+  "wiki_title": "Christianity"
+ },
+ "r:eastern_orthodox_church": {
+  "label": "Eastern Orthodox Church",
+  "method": "wikipedia_title",
+  "qid": "Q35032",
+  "wiki_title": "Eastern Orthodox Church"
+ },
+ "r:huguenots": {
+  "label": "Huguenots",
+  "method": "wikipedia_title",
+  "qid": "Q101935",
+  "wiki_title": "Huguenots"
+ },
+ "r:islam": {
+  "label": "Islam",
+  "method": "wikipedia_title",
+  "qid": "Q432",
+  "wiki_title": "Islam"
+ },
+ "r:lutheranism": {
+  "label": "Lutheranism",
+  "method": "wikipedia_title",
+  "qid": "Q75809",
+  "wiki_title": "Lutheranism"
+ },
+ "r:twelver_shia_islam": {
+  "label": "Twelver Shiism",
+  "method": "label_search",
+  "qid": "Q269785"
+ }
+}

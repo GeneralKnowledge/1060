@@ -1,0 +1,986 @@
+# World Events Atlas: validation period 1300 - 1600.
+# Curated from general historical knowledge (status "inferred", source "curator").
+
+[[event]]
+id = "great_famine_1315"
+name = "Great Famine of 1315-1317"
+family = "disaster"
+sub = "famine"
+start = "1315"
+end = "1317"
+region = ["europe_west", "europe_north", "british_isles", "europe_central"]
+place = "Northern Europe"
+enwiki = "Great_Famine_of_1315–1317"
+tier = 2
+factors = ["Cold, very wet summers at the end of the Medieval Warm Period", "High population pressure on land"]
+outcome = "Harvest failures and cattle disease; perhaps 5-12% of the population dies."
+consequences = ["Weakened population before the Black Death", "End of the high-medieval expansion"]
+debated = ["Mortality estimates"]
+
+[[event]]
+id = "mansa_musa_hajj"
+name = "Mansa Musa's pilgrimage to Mecca"
+family = "economic"
+sub = "royal_pilgrimage"
+start = "1324"
+end = "1325"
+region = ["africa_west", "africa_north", "middle_east"]
+place = "Niani, Cairo, Mecca"
+enwiki = "Mansa_Musa"
+tier = 1
+actors = ["c:mansa_musa", "p:mali_empire", "p:mamluk_sultanate"]
+causes = ["sundiata_founds_mali:necessary"]
+resources = ["gold (tons carried)", "large retinue"]
+outcome = "Musa's lavish spending in Cairo depresses the price of gold; Mali becomes known in the Mediterranean."
+consequences = ["Timbuktu and Sankore mosque as centres of learning", "Mali on the Catalan Atlas (1375)"]
+debated = ["Size of the retinue and gold carried"]
+
+[[event]]
+id = "hundred_years_war"
+name = "Hundred Years' War"
+family = "campaign"
+sub = "dynastic_war"
+start = "1337-05-24"
+end = "1453-10-19"
+region = ["europe_west", "british_isles"]
+place = "France"
+enwiki = "Hundred_Years'_War"
+tier = 1
+sides = [["p:kingdom_of_england", "d:plantagenet", "c:edward_iii_of_england", "c:henry_v_of_england"], ["p:kingdom_of_france", "d:valois", "c:philip_vi_of_france", "c:charles_vii_of_france"]]
+winner = 1
+causes = ["valois_succession_1328:enabling", "philip_ii_takes_normandy:contributing", "wars_of_scottish_independence:contributing"]
+factors = ["Gascony's feudal status", "Flemish wool trade", "French support for Scotland"]
+outcome = "England loses all continental lands except Calais."
+consequences = ["Royal taxation and standing armies (French compagnies d'ordonnance)", "National identities in England and France", "Wars of the Roses follows"]
+
+[[event]]
+id = "valois_succession_1328"
+name = "Capetian succession crisis and the Valois accession"
+family = "succession"
+sub = "succession_crisis"
+start = "1328-02-01"
+region = ["europe_west"]
+place = "Paris"
+enwiki = "Philip_VI_of_France"
+tier = 1
+actors = ["c:charles_iv_of_france", "c:philip_vi_of_france", "c:edward_iii_of_england", "d:capetian", "d:valois", "p:kingdom_of_france"]
+factors = ["Three sons of Philip IV die without male heirs", "Exclusion of succession through women"]
+outcome = "Philip of Valois crowned; Edward III's claim through his mother Isabella set aside."
+consequences = ["Edward III claims the French crown (1340)"]
+
+[[event]]
+id = "sluys"
+name = "Battle of Sluys"
+family = "battle"
+sub = "naval_battle"
+start = "1340-06-24"
+region = ["europe_west"]
+place = "Zwin estuary, Flanders"
+enwiki = "Battle_of_Sluys"
+tier = 3
+sides = [["p:kingdom_of_england", "c:edward_iii_of_england"], ["p:kingdom_of_france"]]
+winner = 0
+causes = ["hundred_years_war:necessary"]
+outcome = "French fleet destroyed."
+consequences = ["English control of the Channel; war fought in France"]
+
+[[event]]
+id = "crecy"
+name = "Battle of Crécy"
+family = "battle"
+sub = "field_battle"
+start = "1346-08-26"
+region = ["europe_west"]
+place = "Crécy-en-Ponthieu"
+enwiki = "Battle_of_Crécy"
+tier = 1
+sides = [["p:kingdom_of_england", "c:edward_iii_of_england", "c:edward_the_black_prince"], ["p:kingdom_of_france", "c:philip_vi_of_france", "c:john_of_bohemia"]]
+winner = 0
+causes = ["hundred_years_war:necessary", "sluys:enabling"]
+resources = ["English longbowmen", "dismounted men-at-arms", "Genoese crossbowmen (French side)", "early cannon"]
+outcome = "French cavalry charges broken by archers; heavy French noble losses."
+consequences = ["Siege and capture of Calais (1347)", "Infantry-centred tactics"]
+
+[[event]]
+id = "black_death"
+name = "Black Death"
+family = "disaster"
+sub = "pandemic"
+start = "1346"
+end = "1353"
+region = ["global", "europe_west", "middle_east", "africa_north", "central_asia_steppe"]
+place = "Caffa to the British Isles and the Islamic world"
+enwiki = "Black_Death"
+tier = 1
+actors = ["g:european_population", "p:golden_horde", "p:mamluk_sultanate"]
+causes = ["marco_polo_pax_mongolica:enabling", "great_famine_1315:contributing"]
+factors = ["Yersinia pestis reservoirs in Central Asia", "Black Sea and Mediterranean shipping"]
+resources = ["trade shipping (vector)"]
+outcome = "Kills perhaps 30-60% of Europe's population; similar losses in Egypt and Syria."
+consequences = ["Labour shortage, higher wages, weaker serfdom in the West", "Statute of Labourers (1351); peasant revolts", "Persecution of Jews", "Recurring plague for 350 years"]
+debated = ["Mortality range; spread in sub-Saharan Africa and China"]
+
+[[event]]
+id = "poitiers_1356"
+name = "Battle of Poitiers (1356)"
+family = "battle"
+sub = "field_battle"
+start = "1356-09-19"
+region = ["europe_west"]
+place = "Nouaillé-Maupertuis"
+enwiki = "Battle_of_Poitiers"
+tier = 2
+sides = [["p:kingdom_of_england", "c:edward_the_black_prince"], ["p:kingdom_of_france", "c:john_ii_of_france"]]
+winner = 0
+causes = ["hundred_years_war:necessary", "crecy:contributing"]
+outcome = "King John II captured."
+consequences = ["Jacquerie (1358)", "Treaty of Brétigny (1360) gives Edward III Aquitaine in full sovereignty"]
+
+[[event]]
+id = "ming_founding"
+name = "Red Turban Rebellions and the founding of the Ming"
+family = "succession"
+sub = "dynastic_change"
+start = "1351"
+end = "1368"
+region = ["china"]
+place = "Yangtze valley, Nanjing, Khanbaliq"
+enwiki = "Red_Turban_Rebellions"
+tier = 1
+sides = [["c:hongwu_emperor", "p:ming_dynasty", "g:red_turbans"], ["p:yuan_dynasty", "c:toghon_temur"]]
+winner = 0
+causes = ["yuan_conquest_of_song:necessary", "black_death:contributing"]
+factors = ["Yellow River floods and forced labour (1351)", "Yuan paper-money inflation", "Factional strife at court"]
+outcome = "Zhu Yuanzhang founds the Ming (1368); Yuan court flees to Mongolia."
+consequences = ["Restoration of native rule; Lijia household system; maritime restrictions (haijin)"]
+
+[[event]]
+id = "peasants_revolt_1381"
+name = "Peasants' Revolt"
+family = "social"
+sub = "peasant_revolt"
+start = "1381-05-30"
+end = "1381-11"
+region = ["british_isles"]
+place = "Essex, Kent, London"
+enwiki = "Peasants'_Revolt"
+tier = 2
+sides = [["c:wat_tyler", "c:john_ball", "g:english_peasantry"], ["p:kingdom_of_england", "c:richard_ii_of_england"]]
+winner = 1
+causes = ["black_death:contributing", "hundred_years_war:contributing"]
+factors = ["Third poll tax (1380)", "Enforcement of the Statute of Labourers"]
+outcome = "Rebels take London; Tyler killed at Smithfield; revolt suppressed."
+consequences = ["No further poll taxes; villeinage decays over the next century"]
+
+[[event]]
+id = "kosovo_1389"
+name = "Battle of Kosovo"
+family = "battle"
+sub = "field_battle"
+start = "1389-06-15"
+region = ["balkans_anatolia"]
+place = "Kosovo Polje"
+enwiki = "Battle_of_Kosovo"
+tier = 2
+sides = [["p:ottoman_empire", "c:murad_i", "c:bayezid_i"], ["p:moravian_serbia", "c:lazar_hrebeljanovic", "c:vuk_brankovic"]]
+causes = ["ottoman_founding:necessary"]
+outcome = "Both rulers killed; heavy losses on both sides; Serbia becomes an Ottoman vassal within years."
+consequences = ["Ottoman Balkan hegemony", "Central place in Serbian national memory"]
+debated = ["Whether it was an Ottoman victory or a draw at the time"]
+
+[[event]]
+id = "timur_campaigns"
+name = "Timur's conquests and the Battle of Ankara"
+family = "campaign"
+sub = "conquest"
+start = "1370"
+end = "1405-02-18"
+region = ["central_asia_steppe", "iran", "middle_east", "south_asia", "balkans_anatolia"]
+place = "Samarkand, Delhi, Baghdad, Ankara"
+enwiki = "Timur"
+tier = 1
+sides = [["c:timur", "p:timurid_empire"], ["p:golden_horde", "p:delhi_sultanate", "p:ottoman_empire", "c:bayezid_i", "c:tokhtamysh"]]
+winner = 0
+causes = ["mongol_fragmentation:enabling"]
+outcome = "Delhi sacked (1398); Bayezid I captured at Ankara (1402); Timur dies marching on China (1405)."
+consequences = ["Ottoman Interregnum (1402-1413) delays the fall of Constantinople", "Timurid Renaissance in Samarkand and Herat", "Golden Horde broken"]
+
+[[event]]
+id = "zheng_he_voyages"
+name = "Zheng He's treasure voyages"
+family = "exploration"
+sub = "naval_expedition"
+start = "1405"
+end = "1433"
+region = ["china", "southeast_asia", "south_asia", "africa_east", "middle_east"]
+place = "Nanjing to Calicut, Hormuz and Malindi"
+enwiki = "Ming_treasure_voyages"
+tier = 1
+actors = ["c:zheng_he", "c:yongle_emperor", "p:ming_dynasty"]
+causes = ["ming_founding:necessary"]
+resources = ["treasure ships", "Ming state finance"]
+outcome = "Seven voyages; tribute missions from dozens of states."
+consequences = ["Voyages ended and records suppressed; Ming turns inward", "Malacca's rise under Ming protection"]
+debated = ["Size of the largest ships"]
+
+[[event]]
+id = "agincourt"
+name = "Battle of Agincourt"
+family = "battle"
+sub = "field_battle"
+start = "1415-10-25"
+region = ["europe_west"]
+place = "Azincourt, Artois"
+enwiki = "Battle_of_Agincourt"
+tier = 1
+sides = [["p:kingdom_of_england", "c:henry_v_of_england"], ["p:kingdom_of_france", "c:charles_d_albret"]]
+winner = 0
+causes = ["hundred_years_war:necessary"]
+factors = ["Armagnac-Burgundian civil war in France", "Mad King Charles VI"]
+resources = ["longbowmen", "muddy ground"]
+outcome = "French army defeated with heavy noble losses."
+consequences = ["Conquest of Normandy (1417-1419)", "Treaty of Troyes (1420) makes Henry V heir of France"]
+debated = ["Relative army sizes"]
+
+[[event]]
+id = "siege_of_orleans_joan"
+name = "Siege of Orléans and Joan of Arc"
+family = "battle"
+sub = "siege"
+start = "1428-10-12"
+end = "1429-05-08"
+region = ["europe_west"]
+place = "Orléans"
+enwiki = "Battle_of_Orléans"
+tier = 1
+sides = [["p:kingdom_of_france", "c:joan_of_arc", "c:charles_vii_of_france", "c:jean_de_dunois"], ["p:kingdom_of_england", "c:john_of_lancaster_duke_of_bedford", "p:duchy_of_burgundy"]]
+winner = 0
+causes = ["agincourt:enabling"]
+outcome = "Siege lifted; Charles VII crowned at Reims (17 July 1429)."
+consequences = ["Joan burned at Rouen (1431)", "Franco-Burgundian reconciliation (Arras 1435)"]
+
+[[event]]
+id = "end_hundred_years_war"
+name = "French reconquest: Formigny and Castillon"
+family = "campaign"
+sub = "reconquest"
+start = "1449"
+end = "1453-07-17"
+region = ["europe_west"]
+place = "Normandy, Gascony"
+enwiki = "Battle_of_Castillon"
+tier = 2
+sides = [["p:kingdom_of_france", "c:charles_vii_of_france", "c:jean_bureau"], ["p:kingdom_of_england", "c:john_talbot_1st_earl_of_shrewsbury"]]
+winner = 0
+causes = ["siege_of_orleans_joan:enabling", "hundred_years_war:necessary"]
+resources = ["French royal artillery train", "permanent compagnies d'ordonnance"]
+outcome = "Normandy (1450) and Gascony (1453) recovered; only Calais remains English."
+consequences = ["English nobles return home; Wars of the Roses"]
+
+[[event]]
+id = "printing_press"
+name = "Gutenberg's printing press"
+family = "technology"
+sub = "printing"
+start = "1450"
+end = "1455"
+circa = true
+region = ["europe_central"]
+place = "Mainz"
+enwiki = "Printing_press"
+tier = 1
+actors = ["c:johannes_gutenberg"]
+causes = ["han_paper_cai_lun:enabling"]
+resources = ["movable metal type", "oil-based ink", "paper"]
+outcome = "Gutenberg Bible printed (c. 1455)."
+consequences = ["Millions of books by 1500", "Reformation propaganda", "Scientific communication"]
+
+[[event]]
+id = "fall_of_constantinople"
+name = "Ottoman conquest of Constantinople"
+family = "battle"
+sub = "siege"
+start = "1453-04-06"
+end = "1453-05-29"
+region = ["balkans_anatolia"]
+place = "Constantinople"
+enwiki = "Fall_of_Constantinople"
+tier = 1
+sides = [["p:ottoman_empire", "c:mehmed_ii"], ["p:byzantine_empire", "c:constantine_xi_palaiologos", "p:republic_of_genoa"]]
+winner = 0
+causes = ["ottoman_founding:necessary", "fourth_crusade:contributing", "kosovo_1389:enabling"]
+resources = ["Orban's giant bombards", "Rumelihisarı fortress", "ships hauled overland into the Golden Horn"]
+outcome = "City stormed; last Byzantine emperor killed."
+consequences = ["Istanbul as the Ottoman capital", "Greek scholars move to Italy", "Ottoman control of Black Sea trade"]
+
+[[event]]
+id = "wars_of_the_roses"
+name = "Wars of the Roses"
+family = "succession"
+sub = "succession_war"
+start = "1455-05-22"
+end = "1487-06-16"
+region = ["british_isles"]
+place = "England"
+enwiki = "Wars_of_the_Roses"
+tier = 1
+sides = [["d:york", "c:edward_iv_of_england", "c:richard_iii_of_england", "c:richard_neville_16th_earl_of_warwick"], ["d:lancaster", "c:henry_vi_of_england", "c:margaret_of_anjou", "c:henry_vii_of_england"]]
+causes = ["end_hundred_years_war:contributing", "peasants_revolt_1381:contributing"]
+factors = ["Henry VI's incapacity", "Competing descents from Edward III", "Over-mighty magnates with retinues"]
+outcome = "Bosworth (1485) and Stoke (1487) establish the Tudors."
+consequences = ["Tudor dynasty", "Stronger crown, weakened old nobility"]
+
+[[event]]
+id = "bosworth"
+name = "Battle of Bosworth Field"
+family = "battle"
+sub = "field_battle"
+start = "1485-08-22"
+region = ["british_isles"]
+place = "Near Market Bosworth, Leicestershire"
+enwiki = "Battle_of_Bosworth_Field"
+tier = 2
+sides = [["c:henry_vii_of_england", "d:tudor", "c:thomas_stanley_1st_earl_of_derby"], ["c:richard_iii_of_england", "d:york"]]
+winner = 0
+causes = ["wars_of_the_roses:necessary"]
+outcome = "Richard III killed after the Stanleys intervene."
+consequences = ["Henry VII marries Elizabeth of York (1486)"]
+
+[[event]]
+id = "songhai_expansion"
+name = "Sonni Ali and Askia Muhammad build the Songhai Empire"
+family = "state_formation"
+sub = "conquest"
+start = "1464"
+end = "1528"
+region = ["africa_west"]
+place = "Gao, Timbuktu, Djenné"
+enwiki = "Songhai_Empire"
+tier = 1
+sides = [["p:songhai_empire", "c:sonni_ali", "c:askia_muhammad_i"], ["p:mali_empire", "g:tuareg"]]
+winner = 0
+causes = ["mansa_musa_hajj:enabling"]
+factors = ["Decline of Mali after succession disputes"]
+resources = ["Niger river fleet", "cavalry", "trans-Saharan trade"]
+outcome = "Timbuktu (1468) and Djenné taken; Songhai the largest West African empire."
+consequences = ["Moroccan invasion (Tondibi 1591)"]
+
+[[event]]
+id = "aztec_triple_alliance"
+name = "Aztec Triple Alliance"
+family = "state_formation"
+sub = "alliance_empire"
+start = "1428"
+region = ["americas_meso"]
+place = "Tenochtitlan, Texcoco, Tlacopan"
+enwiki = "Aztec_Triple_Alliance"
+tier = 1
+actors = ["c:itzcoatl", "c:nezahualcoyotl", "p:aztec_empire", "p:tenochtitlan", "p:texcoco", "p:tlacopan", "p:azcapotzalco"]
+resources = ["chinampa agriculture", "tribute system"]
+outcome = "Tepanec Azcapotzalco overthrown; alliance expands across central Mexico."
+consequences = ["Tribute empire of about 38 provinces by 1519", "Enemies (Tlaxcala) later ally with Spain"]
+
+[[event]]
+id = "inca_expansion"
+name = "Pachacuti and the Inca expansion"
+family = "state_formation"
+sub = "conquest"
+start = "1438"
+end = "1527"
+region = ["americas_andes"]
+place = "Cusco, Andes"
+enwiki = "Inca_Empire"
+tier = 1
+actors = ["c:pachacuti", "c:topa_inca_yupanqui", "c:huayna_capac", "p:inca_empire"]
+resources = ["Qhapaq Ñan road network (~40,000 km)", "mit'a labour obligation", "qullqa storehouses", "khipu records", "terrace agriculture"]
+outcome = "From Cusco to an empire from Ecuador to central Chile."
+consequences = ["Largest state in the pre-Columbian Americas"]
+debated = ["Absolute chronology rests on Spanish-era accounts"]
+
+[[event]]
+id = "portuguese_atlantic_africa"
+name = "Portuguese exploration of the African coast"
+family = "exploration"
+sub = "maritime_exploration"
+start = "1415"
+end = "1488"
+region = ["africa_west", "africa_central_south", "europe_west"]
+place = "Ceuta to the Cape of Good Hope"
+enwiki = "Portuguese_maritime_exploration"
+tier = 1
+actors = ["c:henry_the_navigator", "c:bartolomeu_dias", "p:kingdom_of_portugal"]
+resources = ["caravel", "Atlantic wind system (volta do mar)", "Madeira and São Tomé sugar"]
+outcome = "Ceuta (1415), Cape Bojador (1434), Dias rounds the Cape (1488)."
+consequences = ["Atlantic slave trade begins (1440s)", "Sea route to India"]
+
+[[event]]
+id = "granada_and_unification_of_spain"
+name = "Fall of Granada and the union of Castile and Aragon"
+family = "state_formation"
+sub = "conquest_unification"
+start = "1469-10-19"
+end = "1492-01-02"
+region = ["europe_west"]
+place = "Granada"
+enwiki = "Granada_War"
+tier = 1
+sides = [["c:ferdinand_ii_of_aragon", "c:isabella_i_of_castile", "p:crown_of_castile", "p:crown_of_aragon"], ["p:emirate_of_granada", "c:muhammad_xii_of_granada"]]
+winner = 0
+causes = ["las_navas_de_tolosa:enabling"]
+outcome = "Ferdinand and Isabella marry (1469); Granada surrenders (1492)."
+consequences = ["Expulsion of Jews (1492)", "Funding of Columbus", "Spanish monarchy"]
+
+[[event]]
+id = "columbus_voyage"
+name = "Columbus reaches the Caribbean"
+family = "exploration"
+sub = "maritime_exploration"
+start = "1492-10-12"
+region = ["americas_north", "europe_west"]
+place = "Guanahani (Bahamas), Hispaniola"
+enwiki = "Voyages_of_Christopher_Columbus"
+tier = 1
+actors = ["c:christopher_columbus", "p:crown_of_castile", "g:taino"]
+causes = ["granada_and_unification_of_spain:enabling", "portuguese_atlantic_africa:contributing"]
+resources = ["caravels", "trade winds"]
+outcome = "Landfall in the Bahamas; settlement on Hispaniola (1493)."
+consequences = ["Columbian Exchange", "Spanish colonisation of the Americas", "Taíno population collapse"]
+
+[[event]]
+id = "treaty_of_tordesillas"
+name = "Treaty of Tordesillas"
+family = "treaty"
+sub = "spheres_of_influence"
+start = "1494-06-07"
+region = ["global", "europe_west"]
+place = "Tordesillas"
+enwiki = "Treaty_of_Tordesillas"
+tier = 2
+actors = ["p:crown_of_castile", "p:kingdom_of_portugal", "c:pope_alexander_vi"]
+causes = ["columbus_voyage:necessary", "portuguese_atlantic_africa:necessary"]
+outcome = "World outside Europe divided along a meridian 370 leagues west of Cape Verde."
+consequences = ["Portuguese Brazil", "Later challenged by France, England and the Dutch"]
+
+[[event]]
+id = "da_gama_india"
+name = "Vasco da Gama reaches India"
+family = "exploration"
+sub = "maritime_exploration"
+start = "1498-05-20"
+region = ["south_asia", "africa_east", "europe_west"]
+place = "Calicut"
+enwiki = "Vasco_da_Gama"
+tier = 1
+actors = ["c:vasco_da_gama", "p:kingdom_of_portugal", "p:zamorin_of_calicut"]
+causes = ["portuguese_atlantic_africa:necessary"]
+outcome = "First sea voyage from Europe to India."
+consequences = ["Portuguese Estado da India (Goa 1510, Malacca 1511, Hormuz 1515)", "Swahili coast city-states attacked"]
+
+[[event]]
+id = "columbian_exchange_epidemics"
+name = "Columbian Exchange and epidemic collapse in the Americas"
+family = "disaster"
+sub = "pandemic"
+start = "1493"
+end = "1650"
+region = ["americas_meso", "americas_andes", "americas_north", "americas_south", "global"]
+place = "The Americas"
+enwiki = "Columbian_exchange"
+tier = 1
+actors = ["g:indigenous_americans", "p:spanish_empire", "p:kingdom_of_portugal"]
+causes = ["columbus_voyage:enabling"]
+resources = ["maize, potato and cassava to the Old World", "horses, cattle, wheat and sugar to the Americas"]
+outcome = "Smallpox, measles and other diseases kill most of the indigenous population over a century."
+consequences = ["Labour demand fuels the Atlantic slave trade", "Population growth in Eurasia and Africa from American crops"]
+debated = ["Pre-contact population (estimates from 8 to over 100 million) and share of deaths from disease versus violence and forced labour"]
+
+[[event]]
+id = "safavid_founding"
+name = "Ismail I founds the Safavid state"
+family = "religious"
+sub = "state_religion"
+start = "1501"
+region = ["iran"]
+place = "Tabriz"
+enwiki = "Safavid_dynasty"
+tier = 1
+actors = ["c:ismail_i", "p:safavid_empire", "g:qizilbash", "r:twelver_shia_islam"]
+causes = ["timur_campaigns:enabling"]
+outcome = "Ismail crowned shah and makes Twelver Shi'ism the state religion."
+consequences = ["Shia Iran; Ottoman-Safavid wars (Chaldiran 1514)"]
+
+[[event]]
+id = "ottoman_conquest_of_mamluks"
+name = "Ottoman conquest of the Mamluk Sultanate"
+family = "campaign"
+sub = "conquest"
+start = "1516-08-24"
+end = "1517-01-22"
+region = ["middle_east", "africa_north"]
+place = "Marj Dabiq, Ridaniya, Cairo"
+enwiki = "Ottoman–Mamluk_War_(1516–1517)"
+tier = 1
+sides = [["p:ottoman_empire", "c:selim_i"], ["p:mamluk_sultanate", "c:al_ashraf_qansuh_al_ghawri", "c:tuman_bay_ii"]]
+winner = 0
+causes = ["fall_of_constantinople:enabling", "safavid_founding:contributing"]
+resources = ["Ottoman artillery and Janissary firearms"]
+outcome = "Syria, Egypt and the Hejaz become Ottoman."
+consequences = ["Ottoman sultans guard Mecca and Medina", "Control of eastern Mediterranean and Red Sea trade"]
+
+[[event]]
+id = "reformation"
+name = "The Protestant Reformation"
+family = "religious"
+sub = "schism"
+start = "1517-10-31"
+end = "1555"
+region = ["europe_central", "europe_west", "europe_north", "british_isles"]
+place = "Wittenberg"
+enwiki = "Reformation"
+tier = 1
+actors = ["c:martin_luther", "c:john_calvin", "c:huldrych_zwingli", "r:lutheranism", "r:catholic_church", "p:holy_roman_empire"]
+causes = ["printing_press:enabling", "investiture_controversy:contributing"]
+factors = ["Indulgence sales", "Princely interest in church lands", "Humanism"]
+outcome = "Ninety-five Theses (1517); Diet of Worms (1521); Peace of Augsburg (1555) lets princes choose."
+consequences = ["Religious wars", "Confessional states", "Counter-Reformation (Council of Trent 1545-1563)"]
+
+[[event]]
+id = "spanish_conquest_aztec"
+name = "Spanish conquest of the Aztec Empire"
+family = "campaign"
+sub = "conquest"
+start = "1519-02"
+end = "1521-08-13"
+region = ["americas_meso"]
+place = "Tenochtitlan"
+enwiki = "Spanish_conquest_of_the_Aztec_Empire"
+tier = 1
+sides = [["p:spanish_empire", "c:hernan_cortes", "p:tlaxcala", "c:la_malinche"], ["p:aztec_empire", "c:moctezuma_ii", "c:cuauhtemoc"]]
+winner = 0
+causes = ["columbus_voyage:enabling", "aztec_triple_alliance:enabling"]
+factors = ["Smallpox epidemic in Tenochtitlan (1520)", "Tens of thousands of indigenous allies"]
+resources = ["steel weapons and horses", "brigantines on Lake Texcoco"]
+outcome = "Tenochtitlan falls after a siege (13 August 1521)."
+consequences = ["New Spain; Mexico City built on the ruins", "American silver later flows to Europe and China"]
+debated = ["Weight of indigenous allies versus Spanish technology and disease"]
+
+[[event]]
+id = "magellan_circumnavigation"
+name = "Magellan-Elcano circumnavigation"
+family = "exploration"
+sub = "maritime_exploration"
+start = "1519-09-20"
+end = "1522-09-06"
+region = ["global"]
+place = "Seville around the world"
+enwiki = "Magellan_expedition"
+tier = 1
+actors = ["c:ferdinand_magellan", "c:juan_sebastian_elcano", "p:spanish_empire"]
+causes = ["treaty_of_tordesillas:contributing", "da_gama_india:contributing"]
+outcome = "One of five ships returns; Magellan killed at Mactan (1521)."
+consequences = ["Proof of the globe's scale; Spanish claim to the Philippines (Manila 1571)"]
+
+[[event]]
+id = "mohacs"
+name = "Battle of Mohács"
+family = "battle"
+sub = "field_battle"
+start = "1526-08-29"
+region = ["europe_central"]
+place = "Mohács"
+enwiki = "Battle_of_Mohács"
+tier = 1
+sides = [["p:ottoman_empire", "c:suleiman_the_magnificent"], ["p:kingdom_of_hungary", "c:louis_ii_of_hungary"]]
+winner = 0
+causes = ["fall_of_constantinople:enabling"]
+outcome = "Hungarian army destroyed; King Louis II drowns."
+consequences = ["Hungary partitioned; Habsburgs claim the crown", "Siege of Vienna (1529)"]
+
+[[event]]
+id = "panipat_1526"
+name = "First Battle of Panipat and the founding of the Mughal Empire"
+family = "battle"
+sub = "field_battle"
+start = "1526-04-21"
+region = ["south_asia"]
+place = "Panipat"
+enwiki = "First_Battle_of_Panipat"
+tier = 1
+sides = [["c:babur", "p:mughal_empire"], ["p:delhi_sultanate", "c:ibrahim_lodi"]]
+winner = 0
+causes = ["timur_campaigns:enabling", "delhi_sultanate:enabling"]
+resources = ["field artillery and matchlocks", "tulughma flanking tactics", "wagon fort (araba)"]
+outcome = "Lodi Sultanate destroyed."
+consequences = ["Mughal Empire"]
+
+[[event]]
+id = "siege_of_vienna_1529"
+name = "First Siege of Vienna"
+family = "battle"
+sub = "siege"
+start = "1529-09-27"
+end = "1529-10-15"
+region = ["europe_central"]
+place = "Vienna"
+enwiki = "Siege_of_Vienna_(1529)"
+tier = 2
+sides = [["p:habsburg_monarchy", "c:ferdinand_i_holy_roman_emperor", "c:niklas_salm"], ["p:ottoman_empire", "c:suleiman_the_magnificent"]]
+winner = 0
+causes = ["mohacs:enabling"]
+factors = ["Heavy rains delay Ottoman heavy artillery", "End of the campaign season"]
+outcome = "Ottoman army withdraws."
+consequences = ["Habsburg-Ottoman frontier across Hungary for 150 years"]
+
+[[event]]
+id = "spanish_conquest_inca"
+name = "Spanish conquest of the Inca Empire"
+family = "campaign"
+sub = "conquest"
+start = "1532-11-16"
+end = "1572"
+region = ["americas_andes"]
+place = "Cajamarca, Cusco, Vilcabamba"
+enwiki = "Spanish_conquest_of_the_Inca_Empire"
+tier = 1
+sides = [["p:spanish_empire", "c:francisco_pizarro"], ["p:inca_empire", "c:atahualpa", "c:tupac_amaru"]]
+winner = 0
+causes = ["inca_civil_war:contributing", "spanish_conquest_aztec:enabling", "columbian_exchange_epidemics:contributing"]
+resources = ["horses, steel and guns", "indigenous allies"]
+outcome = "Atahualpa captured at Cajamarca (1532) and executed (1533); last Inca state falls (1572)."
+consequences = ["Viceroyalty of Peru", "Potosí silver (from 1545)"]
+
+[[event]]
+id = "inca_civil_war"
+name = "Inca civil war between Huáscar and Atahualpa"
+family = "succession"
+sub = "succession_war"
+start = "1529"
+end = "1532"
+circa = true
+region = ["americas_andes"]
+place = "Quito, Cusco"
+enwiki = "Inca_Civil_War"
+tier = 2
+sides = [["c:atahualpa"], ["c:huascar"]]
+winner = 0
+causes = ["inca_expansion:enabling", "columbian_exchange_epidemics:contributing"]
+factors = ["Huayna Capac and his heir die of an epidemic (probably smallpox) c. 1527"]
+outcome = "Atahualpa wins just as Pizarro arrives."
+consequences = ["Divided empire easier to conquer"]
+
+[[event]]
+id = "english_reformation"
+name = "English Reformation"
+family = "religious"
+sub = "state_church"
+start = "1534-11"
+end = "1559"
+region = ["british_isles"]
+place = "England"
+enwiki = "English_Reformation"
+tier = 1
+actors = ["c:henry_viii", "c:thomas_cromwell", "c:thomas_cranmer", "c:elizabeth_i", "i:church_of_england", "p:kingdom_of_england"]
+causes = ["reformation:enabling", "bosworth:enabling"]
+factors = ["Henry VIII's annulment from Catherine of Aragon"]
+resources = ["dissolved monastic land and wealth (1536-1541)"]
+outcome = "Act of Supremacy (1534); Elizabethan Settlement (1559)."
+consequences = ["Protestant England; crown wealth then sold to gentry", "Catholic-Protestant conflict with Spain"]
+
+[[event]]
+id = "potosi_silver"
+name = "Potosí silver and the global silver flow"
+family = "economic"
+sub = "global_trade"
+start = "1545"
+end = "1650"
+region = ["americas_andes", "global", "china"]
+place = "Potosí, Seville, Manila"
+enwiki = "Potosí"
+tier = 1
+actors = ["p:spanish_empire", "p:ming_dynasty", "g:andean_mita_labourers"]
+causes = ["spanish_conquest_inca:necessary"]
+resources = ["mercury amalgamation (Huancavelica)", "mita forced labour", "Manila galleons (from 1565)"]
+outcome = "Huge silver output flows to Spain and, via Manila and Europe, to China."
+consequences = ["Price revolution in Europe", "Ming silver-based tax (Single Whip reform)", "First global trade system"]
+
+[[event]]
+id = "sengoku_unification"
+name = "Unification of Japan (Nobunaga, Hideyoshi, Sekigahara)"
+family = "state_formation"
+sub = "conquest_unification"
+start = "1560-06-12"
+end = "1603"
+region = ["japan_korea"]
+place = "Okehazama, Nagashino, Sekigahara, Edo"
+enwiki = "Sengoku_period"
+tier = 1
+actors = ["c:oda_nobunaga", "c:toyotomi_hideyoshi", "c:tokugawa_ieyasu", "p:tokugawa_shogunate"]
+causes = ["gempei_war:enabling"]
+factors = ["Ōnin War (1467-1477) breaks shogunal authority"]
+resources = ["arquebuses (from Portuguese at Tanegashima 1543)", "castle towns", "Taikō land survey"]
+outcome = "Okehazama (1560); Hideyoshi unites Japan (1590); Ieyasu's victory at Sekigahara (1600); shogun (1603)."
+consequences = ["Tokugawa peace for 250 years", "Hideyoshi's invasions of Korea (1592-1598)"]
+
+[[event]]
+id = "sekigahara"
+name = "Battle of Sekigahara"
+family = "battle"
+sub = "field_battle"
+start = "1600-10-21"
+region = ["japan_korea"]
+place = "Sekigahara, Mino"
+enwiki = "Battle_of_Sekigahara"
+tier = 1
+sides = [["c:tokugawa_ieyasu", "g:eastern_army"], ["c:ishida_mitsunari", "g:western_army"]]
+winner = 0
+causes = ["sengoku_unification:necessary", "imjin_war:contributing"]
+factors = ["Hideyoshi's death (1598) leaves a child heir"]
+outcome = "Eastern army wins after Kobayakawa Hideaki defects."
+consequences = ["Tokugawa shogunate (1603)"]
+
+[[event]]
+id = "imjin_war"
+name = "Japanese invasions of Korea (Imjin War)"
+family = "campaign"
+sub = "invasion"
+start = "1592-05-23"
+end = "1598-12-16"
+region = ["japan_korea", "china"]
+place = "Korean peninsula"
+enwiki = "Imjin_War"
+tier = 2
+sides = [["p:joseon", "p:ming_dynasty", "c:yi_sun_sin"], ["c:toyotomi_hideyoshi"]]
+winner = 0
+causes = ["sengoku_unification:necessary"]
+resources = ["Korean turtle ships", "Japanese arquebusiers", "Ming armies"]
+outcome = "Japanese forces withdraw after Hideyoshi's death."
+consequences = ["Ming finances strained", "Korean devastation"]
+
+[[event]]
+id = "lepanto"
+name = "Battle of Lepanto"
+family = "battle"
+sub = "naval_battle"
+start = "1571-10-07"
+region = ["mediterranean"]
+place = "Gulf of Patras"
+enwiki = "Battle_of_Lepanto"
+tier = 2
+sides = [["i:holy_league_1571", "p:spanish_empire", "p:republic_of_venice", "c:john_of_austria"], ["p:ottoman_empire", "c:ali_pasha"]]
+winner = 0
+causes = ["ottoman_conquest_of_mamluks:contributing"]
+factors = ["Ottoman conquest of Cyprus (1570-1571)"]
+resources = ["galleasses with heavy guns", "galleys"]
+outcome = "Ottoman fleet destroyed."
+consequences = ["Ottoman fleet rebuilt within a year; Cyprus stays Ottoman"]
+debated = ["Strategic significance versus symbolic value"]
+
+[[event]]
+id = "french_wars_of_religion"
+name = "French Wars of Religion"
+family = "religious"
+sub = "religious_war"
+start = "1562"
+end = "1598-04-13"
+region = ["europe_west"]
+place = "France"
+enwiki = "French_Wars_of_Religion"
+tier = 1
+sides = [["r:huguenots", "c:henry_iv_of_france", "c:gaspard_de_coligny"], ["i:catholic_league", "d:guise", "c:catherine_de_medici"]]
+causes = ["reformation:enabling"]
+factors = ["Weak royal minorities after Henry II's death (1559)", "Noble faction (Guise, Bourbon, Montmorency)"]
+outcome = "St Bartholomew's Day massacre (1572); Henry IV converts (1593); Edict of Nantes (1598)."
+consequences = ["Bourbon dynasty", "Limited toleration of Protestants until 1685"]
+
+[[event]]
+id = "dutch_revolt"
+name = "Dutch Revolt"
+family = "revolution"
+sub = "independence_war"
+start = "1568"
+end = "1648"
+region = ["europe_west"]
+place = "Low Countries"
+enwiki = "Eighty_Years'_War"
+tier = 1
+sides = [["p:dutch_republic", "c:william_the_silent", "c:maurice_of_nassau"], ["p:spanish_empire", "c:philip_ii_of_spain", "c:fernando_alvarez_de_toledo_duke_of_alba"]]
+winner = 0
+causes = ["reformation:contributing", "potosi_silver:enabling"]
+factors = ["Taxation without consent (Tenth Penny)", "Persecution of Protestants"]
+outcome = "Union of Utrecht (1579); independence recognised at Münster (1648)."
+consequences = ["Dutch Republic and Amsterdam's commercial dominance", "Dutch East India Company (1602)"]
+
+[[event]]
+id = "spanish_armada"
+name = "Spanish Armada"
+family = "campaign"
+sub = "naval_invasion"
+start = "1588-07"
+end = "1588-09"
+region = ["british_isles", "europe_west"]
+place = "English Channel, Gravelines"
+enwiki = "Spanish_Armada"
+tier = 2
+sides = [["p:kingdom_of_england", "c:elizabeth_i", "c:francis_drake", "c:charles_howard_1st_earl_of_nottingham"], ["p:spanish_empire", "c:philip_ii_of_spain", "c:alonso_perez_de_guzman_duke_of_medina_sidonia"]]
+winner = 0
+causes = ["english_reformation:contributing", "dutch_revolt:contributing"]
+factors = ["Execution of Mary, Queen of Scots (1587)", "English privateering against Spanish silver"]
+outcome = "Armada fails to join Parma's army; scattered by fireships and storms."
+consequences = ["England survives as a Protestant power; Anglo-Spanish War continues to 1604"]
+
+[[event]]
+id = "akbar_mughal_consolidation"
+name = "Akbar's consolidation of the Mughal Empire"
+family = "economic"
+sub = "state_administration"
+start = "1556-11-05"
+end = "1605"
+region = ["south_asia"]
+place = "Panipat, Agra, Fatehpur Sikri"
+enwiki = "Akbar"
+tier = 1
+actors = ["c:akbar", "c:todar_mal", "p:mughal_empire", "g:rajputs"]
+causes = ["panipat_1526:necessary"]
+resources = ["mansabdari ranks", "zabt land-revenue assessment", "Rajput alliances"]
+outcome = "Second Panipat (1556); empire across north India; religious tolerance (sulh-i kul)."
+consequences = ["Mughal India among the richest states of its time"]
+
+[[event]]
+id = "tondibi"
+name = "Battle of Tondibi: Morocco invades Songhai"
+family = "battle"
+sub = "field_battle"
+start = "1591-03-13"
+region = ["africa_west"]
+place = "Tondibi, near Gao"
+enwiki = "Battle_of_Tondibi"
+tier = 2
+sides = [["p:saadi_sultanate", "c:judar_pasha", "c:ahmad_al_mansur"], ["p:songhai_empire", "c:askia_ishaq_ii"]]
+winner = 0
+causes = ["songhai_expansion:necessary"]
+resources = ["arquebuses and cannon carried across the Sahara"]
+outcome = "Songhai army defeated by a small musket-armed force."
+consequences = ["Songhai Empire breaks up", "Trans-Saharan trade declines as Atlantic trade grows"]
+
+[[event]]
+id = "ethiopia_adal_war"
+name = "Ethiopian-Adal War"
+family = "campaign"
+sub = "religious_war"
+start = "1529"
+end = "1543-02-21"
+region = ["africa_east"]
+place = "Shimbra Kure, Wayna Daga"
+enwiki = "Ethiopian–Adal_War"
+tier = 2
+sides = [["p:ethiopian_empire", "c:gelawdewos", "c:cristovao_da_gama", "p:kingdom_of_portugal"], ["p:adal_sultanate", "c:ahmad_ibn_ibrahim_al_ghazi", "p:ottoman_empire"]]
+winner = 0
+outcome = "Adal overruns most of Ethiopia; Portuguese-Ethiopian victory at Wayna Daga (1543) kills Imam Ahmad."
+consequences = ["Both states exhausted; Oromo migrations into the highlands"]
+
+[[event]]
+id = "great_zimbabwe"
+name = "Great Zimbabwe at its height"
+family = "economic"
+sub = "urban_trade_centre"
+start = "1220"
+end = "1450"
+circa = true
+span = 30
+region = ["africa_central_south"]
+place = "Great Zimbabwe"
+enwiki = "Great_Zimbabwe"
+tier = 2
+actors = ["p:kingdom_of_zimbabwe", "g:shona"]
+causes = ["kilwa_swahili_coast:contributing"]
+resources = ["gold", "cattle", "Swahili coast trade (Kilwa, Sofala)"]
+outcome = "Stone-walled capital of perhaps 10,000-18,000 people trading gold to the coast."
+consequences = ["Succeeded by Mutapa and Torwa states"]
+debated = ["Population estimates", "Causes of abandonment (pasture, trade shifts)"]
+
+[[event]]
+id = "kilwa_swahili_coast"
+name = "Kilwa and the Swahili city-states"
+family = "economic"
+sub = "maritime_trade"
+start = "1100"
+end = "1505"
+circa = true
+span = 30
+region = ["africa_east"]
+place = "Kilwa Kisiwani, Mombasa, Malindi, Zanzibar"
+enwiki = "Kilwa_Sultanate"
+tier = 2
+actors = ["p:kilwa_sultanate", "g:swahili"]
+resources = ["monsoon trade", "gold from Sofala", "ivory"]
+outcome = "Muslim trading cities link the African interior to Arabia, India and China."
+consequences = ["Sacked by Portugal (Kilwa 1505, Mombasa 1505)"]
+
+[[event]]
+id = "majapahit_peak"
+name = "Majapahit at its height under Gajah Mada"
+family = "state_formation"
+sub = "imperial_peak"
+start = "1336"
+end = "1389"
+region = ["southeast_asia"]
+place = "Trowulan, East Java"
+enwiki = "Majapahit"
+tier = 2
+actors = ["c:gajah_mada", "c:hayam_wuruk", "p:majapahit"]
+causes = ["mongol_invasions_of_japan:contributing"]
+factors = ["Founded after the failed Yuan invasion of Java (1293)"]
+outcome = "Javanese thalassocracy claims tributaries across the archipelago (Nagarakretagama, 1365)."
+consequences = ["Decline in the 15th century as Islamic ports (Malacca, Demak) rise"]
+debated = ["Extent of real control over claimed tributaries"]
+
+[[event]]
+id = "ayutthaya_takes_angkor"
+name = "Ayutthaya founded and Angkor abandoned"
+family = "state_fragmentation"
+sub = "capital_abandonment"
+start = "1351"
+end = "1431"
+region = ["southeast_asia"]
+place = "Ayutthaya, Angkor"
+enwiki = "Ayutthaya_Kingdom"
+tier = 2
+sides = [["p:ayutthaya_kingdom"], ["p:khmer_empire"]]
+winner = 0
+causes = ["angkor_wat:contributing"]
+factors = ["Monsoon failures and megadroughts damaging Angkor's water system", "Shift of trade to the coast"]
+outcome = "Ayutthaya founded (1351); Angkor sacked (1431) and its court moves south."
+consequences = ["Siamese dominance of mainland Southeast Asia"]
+debated = ["Weight of climate versus war in Angkor's decline"]
+
+[[event]]
+id = "copernicus"
+name = "Copernicus publishes heliocentrism"
+family = "technology"
+sub = "scientific_revolution"
+start = "1543"
+region = ["europe_central"]
+place = "Nuremberg"
+enwiki = "De_revolutionibus_orbium_coelestium"
+tier = 2
+actors = ["c:nicolaus_copernicus"]
+causes = ["printing_press:enabling", "baghdad_founded:contributing"]
+outcome = "De revolutionibus places the Sun at the centre."
+consequences = ["Kepler, Galileo, Newton: Scientific Revolution"]
+
+[[event]]
+id = "ming_maritime_ban_and_wokou"
+needs = []  # broad movement: no single person is indispensable
+name = "Ming sea ban, Wokou piracy and the Longqing opening"
+family = "economic"
+sub = "trade_policy"
+start = "1523"
+end = "1567"
+region = ["china", "japan_korea"]
+place = "Zhejiang and Fujian coasts"
+enwiki = "Haijin"
+tier = 2
+actors = ["p:ming_dynasty", "g:wokou", "c:qi_jiguang"]
+causes = ["zheng_he_voyages:contributing"]
+outcome = "Smuggling and piracy surge; ban relaxed at Yuegang (1567)."
+consequences = ["Silver imports via Manila and Japan monetise the Ming economy"]

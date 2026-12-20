@@ -1,0 +1,20 @@
+# Evaluation split: what the simulation rules and any tuning (evolution-core) may NOT see.
+#
+# Three datasets are kept apart:
+#   evidence     catalogue/, links.toml, effects.toml, entities.json, places.json:
+#                what we hold about the past, with sources and status
+#   rules        mechanisms and parameters that generate events (engine sim.py, pressure
+#                decay, default role rules): fitted on the training view only
+#   evaluation   the held-out periods below: their events, outcomes and causal links
+#
+# `python -m atlas split` writes build/train_overlay.json (evidence minus the held-out
+# periods, and every link into or out of them) and build/eval_events.json (the held-out
+# events with outcomes). Tuning reads the first; scoring reads the second.
+#
+# The curated causal links are interpretations. Scoring a simulation against links the
+# same curator wrote would validate our own assumptions, so evaluation scores outcomes
+# (what happened, who won, which polities exist) and treats held-out links only as
+# a secondary check.
+
+held_out = ["600..900", "1600..1900"]
+score_on = ["happened", "winner", "polities_alive", "effects"]

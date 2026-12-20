@@ -45,6 +45,12 @@ def _sig(r):
     return (r.unit, r.situation or r.category, r.action or r.kind)
 
 
+def _psig(r, x):
+    """What a record is for person x: when, what, and with whom (the other people in it). Who someone meets or
+    accuses matters as much as whether they do."""
+    return _sig(r) + (tuple(sorted(_involves(r) - {x})),)
+
+
 @contextlib.contextmanager
 def patched(block=None, force=None, forget=None, injure=None, log=None):
     """block: (sid_rx, actor, unit, action_rx); force: (action_rx, sid_rx, limit); forget: (person, kind_rx, unit);
@@ -174,7 +180,10 @@ def factual(args):
     sigs = defaultdict(list)
     for r in v.records:
         for x in _involves(r):
-            sigs[x].append(_sig(r))
+            sigs[x].append(_psig(r, x))
+    for d in insts.values():                     # people who exist in both runs at the change (ids are shared)
+        for inst in d:
+            inst["known"] = sorted(p.id for p in v.people.values() if p.born <= inst["u"])
     return {"seed": seed, "insts": insts, "sigs": dict(sigs), "end": v.end}
 
 
@@ -186,7 +195,7 @@ def counterfactual(args):
     sigs = defaultdict(list)
     for r in v.records:
         for x in _involves(r) & keep:
-            sigs[x].append(_sig(r))
+            sigs[x].append(_psig(r, x))
     linked = []
     if st["injured"]:
         by = {r.id: r for r in v.records}
@@ -228,12 +237,15 @@ def main(argv=None):
     ap.add_argument("--per", type=int, default=4, help="instances per counterfactual per seed")
     ap.add_argument("--forced-end", default="1080-12")
     ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--only", default=None, help="comma list of counterfactual ids to run (default all)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--out", default="build/capcheck")
     a = ap.parse_args(argv)
     t0 = time.time()
     seeds = [int(x) for x in a.seeds.split(",")]
     defs = load_capabilities(part="counterfactual")
+    if a.only:
+        defs = [d for d in defs if d["id"] in a.only.split(",")]
     feeds = {s: _feed(a.scenario, s, a.offline) for s in seeds}
     pack = V.load_pack("england_1066")
     with ProcessPoolExecutor(a.jobs) as ex:
@@ -245,7 +257,8 @@ def main(argv=None):
         caps = load_capabilities()
         for f in facts:
             for xs in f["sigs"].values():
-                for _, _, act in xs:
+                for x in xs:
+                    act = x[2]
                     seen[act] += 1
         ftasks = []
         for c in caps:
@@ -265,7 +278,9 @@ def main(argv=None):
             if cid != d["id"]:
                 continue
             u = inst["u"]
-            win = lambda xs: [x for x in xs if u < x[0] <= u + WINDOW]
+            known = set(inst.get("known", ()))
+            win = lambda xs: [tuple(x[:3]) + (tuple(o for o in x[3] if o in known),) if len(x) > 3 else tuple(x)
+                              for x in xs if u < x[0] <= u + WINDOW]
             sd = statistics.mean(_div(win(fsig[seed].get(x, [])), win(cf["sigs"].get(x, []))) for x in inst["s"]) if inst["s"] else 0
             cd = statistics.mean(_div(win(fsig[seed].get(x, [])), win(cf["sigs"].get(x, []))) for x in inst["c"]) if inst["c"] else 0
             changed = any(cf["state"].get(k) for k in ("blocked", "forgot", "injured"))
@@ -277,7 +292,7 @@ def main(argv=None):
                 cfall = {tuple(x) for x in map(tuple, cf["allsig"])}
                 linked = [tuple(x) for x in inst["linked"]]
                 gone = sum(1 for x in linked if x not in cfall)
-            rows.append({"seed": seed, "u": u, "changed": changed, "s_div": round(sd, 3), "c_div": round(cd, 3),
+            rows.append({"seed": seed, "u": u, "changed": changed, "state": cf["state"], "person": inst["spec"], "s_div": round(sd, 3), "c_div": round(cd, 3),
                          "linked": len(linked), "vanished": gone})
         ok = [r for r in rows if r["changed"]]
         if d["how"] == "spec":

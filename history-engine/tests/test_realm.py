@@ -97,8 +97,12 @@ def test_no_occupation_gates():
 
 
 def test_one_inventory_per_resource(run1):
+    """Grain and goods: one asset per inventory. Land: parcels, which reconcile exactly with the Economy."""
+    assert run1.reconcile() == []
     seen = {}
     for a in run1.assets.values():
+        if a.kind == "land":
+            continue
         key = (a.kind, a.inventory)
         assert key not in seen, f"{a.id} and {seen[key]} share {key}"
         seen[key] = a.id
@@ -147,6 +151,39 @@ def test_causal_persistence(run1):
         assert r["causes"], r
     ev = [r for r in run1.region.ledger if r["kind"] == "possession_changed" and "put off" in r["text"]]
     for r in ev:
-        hid = r["possessor_was"]
+        hid = r["src"]
         people = [p for p in run1.persons.values() if p.household == hid]
         assert any(m.record == r["id"] for p in people for m in p.memories)
+
+
+# ------------------------------------------------------------------ assets reconcile with the Economy
+
+def test_asset_reconciliation_through_every_kind_of_transfer():
+    """Sales, evictions, grants, escheats, households leaving, inheritance and the ladder's gain/loss/regain:
+    after every month the parcels and the Economy agree (checked by the run's audit)."""
+    kinds = set()
+    for var in ({}, {"no_manor": True}):
+        for s in range(1, 6):
+            w = Realm(seed=s, weather=X.DEARTH, variant=var).run()
+            assert [v for v in w.run_.violations if v["invariant"] == "assets"] == [], (var, s)
+            for r in w.region.ledger:
+                if r["kind"] in ("possession_changed", "ownership_changed"):
+                    t = r["text"]
+                    kinds.add("sold" if " sells " in t else "evicted" if "put off" in t else "granted" if " grants " in t
+                              else "escheat" if "escheat" in t else "left" if "left behind" in t
+                              else "inherited" if "inherits" in t else "other")
+    for c in ("E", "F"):
+        assert X.ladder_run(1, c)["violations"] == 0
+    assert {"sold", "evicted", "inherited", "left"} <= kinds, kinds
+
+
+def test_reconcile_catches_drift():
+    w = Realm(seed=1)
+    assert w.reconcile() == []
+    h = next(h for s in w.eco.settlements.values() for h in s.households if h.land_acres > 0)
+    h.land_acres += 3                                   # the Economy changes behind the assets' back
+    assert any(v.get("inventory") == h.id for v in w.reconcile())
+    h.land_acres -= 3
+    a = w.parcels(h.id)[0]
+    a.possessor = "someone else"                        # an asset record changes behind the Economy's back
+    assert any(v.get("asset") == a.id for v in w.reconcile())

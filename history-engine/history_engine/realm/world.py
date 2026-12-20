@@ -78,6 +78,8 @@ class Asset:
     tenure: str = ""          # land: "free", or the entity it is held of
     source: str = ""
     record: str = ""
+    acres: float = 0.0        # land only: a parcel's size. Land is held in parcels; a household's or a
+                              # settlement's acreage in the Economy is the sum of the parcels it possesses
 
 
 @dataclass
@@ -393,8 +395,8 @@ class Realm:
         return False
 
     def tenant_of(self, hd: Person) -> str | None:
-        a = self.assets.get(f"land:{hd.household}")
-        return a.owner if a and a.owner in self.entities and self.land(hd) > 0 else None
+        held = [a.owner for a in self.parcels(hd.household) if a.owner in self.entities]
+        return held[0] if held else None
 
     def member(self, p: Person, kind: str) -> Entity | None:
         return next((e for e in self.entities.values() if e.kind == kind and self.is_member(p, e)), None)
@@ -577,15 +579,16 @@ class Realm:
                 s.lord_store_kg = float(W["manor_store_kg"])
                 if man is None and lord_hh is not None:
                     # the same land and grain with no manor: the lord's household holds them as free land
+                    self.new_parcel(lord_hh.id, s.demesne_acres, self.heads[lord_hh.id], "found", r0)
                     lord_hh.land_acres += s.demesne_acres
                     s.demesne_acres = 0.0
                     lord_hh.store_kg += s.lord_store_kg
                     s.lord_store_kg = 0.0
                     lord_hh.livestock = 6.0
+                else:
+                    self.new_parcel(s.id, s.demesne_acres, man.id if man else "common", "found", r0)
             self.demesne0[v["id"]] = s.demesne_acres
         if man is not None:
-            self.assets["land:" + man.id] = Asset("land:" + man.id, "land", man.store, man.id, man.id, f"{man.id}:reeve",
-                                                  f"{man.id}:lord", "demesne", "found", r0)
             self.assets["grain:" + man.id] = Asset("grain:" + man.id, "grain", man.store, man.id, man.id, f"{man.id}:reeve",
                                                    f"{man.id}:lord", "", "found", r0)
             self.appoint(man, "lord", self.persons[self.heads[lord_hh.id]], r0, "inherited the lordship")
@@ -618,8 +621,113 @@ class Realm:
         self.grain0 = self.total_grain()
 
     def asset_land(self, h, hd: Person, tenure: str, source: str, rec: str):
-        owner = tenure if tenure in self.entities else hd.id
-        self.assets["land:" + h.id] = Asset("land:" + h.id, "land", h.id, owner, h.id, "", "", tenure, source, rec)
+        if h.land_acres > 0:
+            owner = tenure if tenure in self.entities else hd.id
+            self.new_parcel(h.id, h.land_acres, owner, source, rec)
+
+    # ------------------------------------------------------------ land parcels
+
+    def new_parcel(self, inv: str, acres: float, owner: str, source: str, rec: str) -> Asset:
+        self._parcels = getattr(self, "_parcels", 0) + 1
+        a = Asset(f"land:{self._parcels:04d}", "land", inv, owner, self.possessor_of(inv),
+                  tenure=owner if owner in self.entities else "free", source=source, record=rec, acres=round(acres, 3))
+        if owner in self.entities and self.entities[owner].kind == "manor":
+            a.custodian, a.controller = f"{owner}:reeve", f"{owner}:lord"
+        self.assets[a.id] = a
+        return a
+
+    def possessor_of(self, inv: str) -> str:
+        """Who has a piece of land in hand: the household farming it, or for a settlement's own land the
+        manor whose demesne it is, else the village community (common land), else no one ("common")."""
+        if inv in self.eco.settlements:
+            for kind in ("manor", "community"):
+                e = next((e for e in self.entities.values() if e.kind == kind and e.places[0] == inv), None)
+                if e is not None:
+                    return e.id
+            return "common"
+        return inv
+
+    def parcels(self, inv: str) -> list[Asset]:
+        return sorted((a for a in self.assets.values() if a.kind == "land" and a.inventory == inv and a.acres > 1e-9),
+                      key=lambda a: a.id)
+
+    def owned_land(self, p: Person) -> float:
+        return round(sum(a.acres for a in self.parcels(p.household) if a.owner == p.id), 3)
+
+    def move_land(self, src: str, dst: str, acres: float, cause: str, why: str, owner: str | None = None,
+                  economy: bool = True, only_owner: str | None = None, text: str | None = None) -> str | None:
+        """Move `acres` from one inventory to another, parcel by parcel (splitting the last), keeping the
+        Economy's acreage and the parcels in step. `owner` sets the new owner of what moves (None keeps it);
+        `only_owner` moves only parcels with that owner. `economy=False` when the Economy has already moved
+        the acreage itself (a household it closed). Returns the ledger record."""
+        todo, moved = round(acres, 3), []
+        for a in self.parcels(src):
+            if todo <= 1e-9:
+                break
+            if only_owner is not None and a.owner != only_owner:
+                continue
+            if a.acres > todo + 1e-9:                  # split: the part that moves is a new parcel
+                a.acres = round(a.acres - todo, 3)
+                b = self.new_parcel(src, todo, a.owner, f"split from {a.id}", cause)
+                b.tenure, b.custodian, b.controller = a.tenure, a.custodian, a.controller
+                a = b
+            todo = round(todo - a.acres, 3)
+            moved.append(a)
+        got = round(sum(a.acres for a in moved), 3)
+        if not moved:
+            return None
+        if economy:
+            if src in self.eco.settlements:
+                self.eco.settlements[src].demesne_acres = round(self.eco.settlements[src].demesne_acres - got, 3)
+            else:
+                self.eco.household(src).land_acres = round(self.eco.household(src).land_acres - got, 3)
+            if dst in self.eco.settlements:
+                self.eco.settlements[dst].demesne_acres = round(self.eco.settlements[dst].demesne_acres + got, 3)
+            else:
+                self.eco.household(dst).land_acres = round(self.eco.household(dst).land_acres + got, 3)
+        for a in moved:
+            a.inventory, a.possessor = dst, self.possessor_of(dst)
+            if owner is not None:
+                a.owner = owner
+                a.tenure = owner if owner in self.entities else "free"
+                a.custodian, a.controller = (f"{owner}:reeve", f"{owner}:lord") if (
+                    owner in self.entities and self.entities[owner].kind == "manor") else ("", "")
+            a.record = cause
+        return self.record("possession_changed", text or f"{got:g} acres move from {self.label_inv(src)} to {self.label_inv(dst)} ({why})",
+                           [cause], parcels=[a.id for a in moved], src=src, dst=dst, acres=got,
+                           owner=owner, possessor=self.possessor_of(dst))
+
+    def reconcile(self) -> list:
+        """Asset invariant: the parcels and the Economy say the same thing. Every household's and settlement's
+        acreage equals the parcels it possesses; every parcel sits in an inventory that exists, with the
+        possessor that inventory implies; a freehold in a household is owned by its current head; grain and
+        goods assets point at a live inventory."""
+        bad = []
+        live = {h.id for st in self.eco.settlements.values() for h in st.households}
+        by_inv = defaultdict(float)
+        for a in self.assets.values():
+            if a.kind == "land":
+                if a.acres <= 1e-9:
+                    continue
+                by_inv[a.inventory] += a.acres
+                if a.inventory not in live and a.inventory not in self.eco.settlements:
+                    bad.append({"invariant": "assets", "asset": a.id, "text": f"parcel in a closed inventory {a.inventory}"})
+                if a.possessor != self.possessor_of(a.inventory):
+                    bad.append({"invariant": "assets", "asset": a.id, "possessor": a.possessor, "expected": self.possessor_of(a.inventory)})
+                if a.tenure != (a.owner if a.owner in self.entities else "free"):
+                    bad.append({"invariant": "assets", "asset": a.id, "tenure": a.tenure, "owner": a.owner})
+                if a.inventory in live and a.tenure == "free" and a.inventory in self.heads \
+                        and a.owner in self.persons and a.owner != self.heads[a.inventory]:
+                    bad.append({"invariant": "assets", "asset": a.id, "owner": a.owner, "head": self.heads[a.inventory]})
+            elif a.inventory not in live and a.inventory not in self.eco.settlements:
+                bad.append({"invariant": "assets", "asset": a.id, "text": f"{a.kind} asset of a closed inventory {a.inventory}"})
+        for st in self.eco.settlements.values():
+            if abs(st.demesne_acres - by_inv.get(st.id, 0.0)) > 0.01:
+                bad.append({"invariant": "assets", "inventory": st.id, "economy": st.demesne_acres, "parcels": round(by_inv.get(st.id, 0.0), 3)})
+            for h in st.households:
+                if abs(h.land_acres - by_inv.get(h.id, 0.0)) > 0.01:
+                    bad.append({"invariant": "assets", "inventory": h.id, "economy": h.land_acres, "parcels": round(by_inv.get(h.id, 0.0), 3)})
+        return bad
 
     def asset_grain(self, h, hd: Person, source: str, rec: str):
         self.assets["grain:" + h.id] = Asset("grain:" + h.id, "grain", h.id, hd.id, h.id, "", "", "", source, rec)
@@ -715,7 +823,7 @@ class Realm:
                 if not self.is_head(a):
                     return miss(f"owns no {thing} (not the head of a household)")
                 have = {"grain": self.grain(a.id), "goods": self.goods(a), "money": self.goods(a),
-                        "land": self.land(a) if self.assets[f"land:{a.household}"].owner == a.id else 0.0}[thing]
+                        "land": self.owned_land(a)}[thing]
                 return None if have >= n else miss(f"owns no {thing}" if have <= 0 else f"owns too little {thing}")
             if kind == "use":
                 return None if self.grain(self.head(a).id) >= n else miss("has no grain at home")
@@ -1024,38 +1132,42 @@ class Realm:
         held of the manor, with a share in a plough team. Without a manor the plot is freehold from common land."""
         man = next((e for e in self.entities.values() if e.kind == "manor"), None)
         h = self.hh(p)
-        sid = man.places[0] if man else h.settlement
-        s = self.eco.settlements[sid]
-        take = min(acres, s.demesne_acres) if man else acres
-        s.demesne_acres -= take if man else 0.0
-        h.land_acres += take
         h.livestock += oxen
-        asset = self.assets[f"land:{h.id}"]
-        asset.owner, asset.tenure = (man.id, man.id) if man else (self.head(p).id, "free")
-        return self.record("possession_changed", f"{p.name} {why}: {take:g} acres" + (f" held of {man.name}" if man else ""),
-                           [cause], asset=asset.id, owner=asset.owner, possessor=h.id, acres=take, oxen=oxen)
+        if man is not None:
+            sid = man.places[0]
+            take = min(acres, self.eco.settlements[sid].demesne_acres)
+            return self.move_land(sid, h.id, take, cause, why, owner=man.id,
+                                  text=f"{p.name} {why}: {take:g} acres held of {man.name}, with a share in a team")
+        a = self.new_parcel(h.id, acres, self.head(p).id, "cleared from the waste (experiment)", cause)
+        h.land_acres += acres
+        return self.record("possession_changed", f"{p.name} {why}: {acres:g} acres of freehold", [cause], parcels=[a.id],
+                           dst=h.id, acres=acres, owner=a.owner, possessor=h.id)
 
     def take_plot(self, p: Person, cause: str, why: str = "the plot is taken back"):
         h = self.hh(p)
-        a = self.assets[f"land:{h.id}"]
-        dest = self.entities[a.owner].store if a.owner in self.entities else h.settlement
         acres = h.land_acres
-        self.eco.apply({"kind": "seize_land", "household": h.id, "to": dest, "acres": acres})
         ox = h.livestock
         h.livestock = 0.0
-        r = self.record("possession_changed", f"{p.name} loses {acres:g} acres and the team share ({why})", [cause],
-                        asset=a.id, owner=a.owner, possessor_was=h.id, possessor=dest, acres=acres, oxen=-ox)
+        r = None
+        for owner in sorted({a.owner for a in self.parcels(h.id)}):
+            part = sum(a.acres for a in self.parcels(h.id) if a.owner == owner)
+            dest = self.entities[owner].store if owner in self.entities else h.settlement
+            r = self.move_land(h.id, dest, part, cause, why, only_owner=owner,
+                               owner=None if owner in self.entities else "common",
+                               text=f"{p.name} loses {part:g} of {acres:g} acres and the team share ({why})")
+        if r is None:
+            return None
         for m in self.members(h.id):
             mind.remember(m, "grievance", None, r, self.u, 0.6, "we lost our land")
         return r
 
     def evict(self, iss: Person, rcv: Person, eid: str, cause: str):
         h = self.hh(rcv)
-        acres = h.land_acres
-        self.eco.apply({"kind": "seize_land", "household": h.id, "to": self.entities[eid].store, "acres": acres})
-        a = self.assets[f"land:{h.id}"]
-        r = self.record("possession_changed", f"{rcv.name}'s household is put off {acres:g} acres; the land goes back to {self.label(eid)}",
-                        [cause], asset=a.id, owner=a.owner, possessor_was=h.id, possessor=eid, acres=acres)
+        acres = sum(a.acres for a in self.parcels(h.id) if a.owner == eid)   # only what is held of the entity
+        r = self.move_land(h.id, self.entities[eid].store, acres, cause, "eviction", only_owner=eid,
+                           text=f"{rcv.name}'s household is put off {acres:g} acres; the land goes back to {self.label(eid)}")
+        if r is None:
+            return
         for p in self.members(h.id):
             mind.remember(p, "grievance", iss.id, r, self.u, 0.9, "we were put off our land")
             mind.remember(p, "fear", iss.id, r, self.u, 0.6, "the lord puts people off their land")
@@ -1293,14 +1405,12 @@ class Realm:
                 self.debts.append(r)
                 self.believe_right(a, r, 0.6 + 0.3 * (a.persona["morality"] - 0.5), "agreed", d)
         elif x == "sell_land" and t is not None:
-            part = min(self.land(hd), 4.0)
+            part = min(self.owned_land(hd), 4.0)       # only land the seller owns can be sold
             price = round(part * 15, 1)
-            paid = self.move_goods(self.head(t).household, hd.household, price, d, "price of land")
-            if paid >= price * 0.9:
-                self.hh(hd).land_acres = round(self.hh(hd).land_acres - part, 1)
-                self.hh(t).land_acres = round(self.hh(t).land_acres + part, 1)
-                self.record("ownership_changed", f"{hd.name} sells {part:g} acres to {self.head(t).name}", [d],
-                            asset=f"land:{hd.household}", to=f"land:{t.household}", acres=part)
+            paid = self.move_goods(self.head(t).household, hd.household, price, d, "price of land") if part > 0 else 0.0
+            if part > 0 and paid >= price * 0.9:
+                self.move_land(hd.household, t.household, part, d, "sold", owner=self.head(t).id, only_owner=hd.id,
+                               text=f"{hd.name} sells {part:g} acres to {self.head(t).name}")
                 self.stats["land_sold"] += part
         elif x == "buy_grain":
             self.buy(hd, need * 3, d)
@@ -1336,12 +1446,8 @@ class Realm:
                     s = self.eco.settlements[e.places[0]]
                     free = round(s.demesne_acres - self.demesne0[s.id], 1)
                     if free > 0:
-                        s.demesne_acres -= free
-                        self.hh(t).land_acres += free
-                        asset = self.assets[f"land:{t.household}"]
-                        asset.owner, asset.tenure = e.id, e.id
-                        self.record("possession_changed", f"{a.name} grants {free:g} acres to {self.head(t).name}, held of {e.name}",
-                                    [d], asset=asset.id, owner=e.id, possessor=t.household, acres=free)
+                        self.move_land(s.id, t.household, free, d, "granted", owner=e.id,
+                                       text=f"{a.name} grants {free:g} acres to {self.head(t).name}, held of {e.name}")
                         mind.remember(t, "gratitude", a.id, d, self.u, 0.6, f"{a.name} gave us land")
         elif x == "add_to_demesne":
             for e in self.entities.values():
@@ -1568,10 +1674,15 @@ class Realm:
             self.stats["left"] += 1
         if not any(x.id == hid for x in self.eco.settlements[h.settlement].households):
             self.heads.pop(hid, None)             # the Economy closed the empty household
-        if acres:
-            a = self.assets[f"land:{hid}"]
-            self.record("possession_changed", f"{acres:g} acres left behind go back to "
-                        f"{self.label(a.owner) if a.owner in self.entities else 'the common land'}", [r], asset=a.id, acres=acres)
+        if hid not in self.heads:
+            # the Economy has already put the acreage into the settlement's own land; the parcels follow it.
+            # A freehold keeps its owner (now absent); land held of an entity stays the entity's.
+            if acres:
+                self.move_land(hid, h.settlement, acres, r, "left behind", economy=False)
+            for k in ("grain", "goods"):
+                a = self.assets.pop(f"{k}:{hid}", None)
+                if a:
+                    self.record("asset_closed", f"the {k} of a household that has gone", [r], asset=a.id)
 
     # ------------------------------------------------------------ the month
 
@@ -1629,14 +1740,23 @@ class Realm:
                 nh = max(self.members(hid), key=lambda k: (k.age(self.u), k.id))
             if nh is not None:
                 self.heads[hid] = nh.id
-                for k in ("grain", "goods", "land"):
-                    a = self.assets.get(f"{k}:{hid}")
+                moved = []
+                for a in [self.assets.get(f"grain:{hid}"), self.assets.get(f"goods:{hid}"), *self.parcels(hid)]:
                     if a and a.owner == p.id:
                         a.owner, a.source, a.record = nh.id, "inherit", cause
+                        moved.append(a.id)
                 self.record("ownership_changed", f"{nh.name} heads the household and inherits its holdings", [cause],
-                            household=hid, owner=nh.id)
+                            household=hid, owner=nh.id, assets=moved)
             else:
-                self.record("household_ended", "the household dies out", [cause], household=hid)
+                r = self.record("household_ended", "the household dies out", [cause], household=hid)
+                # escheat: land held of an entity goes back to it; a freehold with no heir to the lord of the
+                # place if there is one, else to the common land of the village
+                sid = self.eco.household(hid).settlement
+                lord = next((e.id for e in self.entities.values() if e.kind == "manor" and e.places[0] == sid), None)
+                for owner in sorted({a.owner for a in self.parcels(hid)}):
+                    part = sum(a.acres for a in self.parcels(hid) if a.owner == owner)
+                    new = None if owner in self.entities else (lord or "common")
+                    self.move_land(hid, sid, part, r, "escheat: no heir", owner=new, only_owner=owner)
         self.release_offices(p, cause, nh)
 
     def release_offices(self, p: Person, cause: str, heir: Person | None = None):
@@ -1730,7 +1850,11 @@ class Realm:
                 hooks[u](self)
             self.month(ctx)
 
-        self.run_ = Run(self.region, hooks={"decisions": [step]}).run(*self.years)
+        def audit(run, ctx):
+            if ctx["month_ends"]:
+                run.violations += [dict(v, year=ctx["year"], month=ctx["month"]) for v in self.reconcile()]
+
+        self.run_ = Run(self.region, hooks={"decisions": [step], "records": [audit]}).run(*self.years)
         return self
 
     # ------------------------------------------------------------ checks and summaries

@@ -29,6 +29,14 @@ same kind of person and differ only in what they hold, can reach, believe and ca
 * **Asset**: owner, possessor, custodian (office), controller (office), tenure. The quantity is always read
   from the Economy inventory. A tenant's land is owned by the manor and possessed by the household. The manor's
   store is in the custody of the reeve's office and controlled by the lord's office.
+* **Land is held in parcels.** Each parcel is an asset with acres, inventory, owner, possessor, custodian,
+  controller and tenure. A household's or settlement's acreage in the Economy is the sum of the parcels it
+  possesses. Every transfer goes through `move_land`, which splits a parcel when only part moves and keeps
+  the Economy and the parcels in step: grant, sale (only land the seller owns), eviction (only land held of
+  the evicting entity), loss, a household leaving (the Economy has already moved the acreage), and escheat
+  (no heir: land held of an entity goes back to it; a freehold goes to the lord of the place, else the
+  common). Inheritance changes the owner of the grain, goods and freehold parcels. `Realm.reconcile()` runs
+  in the records phase every month and adds an `assets` violation when the two disagree.
 * **Office**: separate from its holder. It keeps its rights and delegations when the holder dies, leaves or is
   dismissed, and is refilled: the lord's choice for reeve, the members' choice for elder and hundredman, the
   heir for the lordship.
@@ -172,6 +180,10 @@ them are hunger.
 
 ## Gaps found
 
+Review decision (2026-12-20 19:43Z): these stay documented as **model assumptions**. The economy is not
+claimed to be socially generated. Individual agency for dependants is an explicit later milestone, starting
+with a few independent decisions and testing their consequences.
+
 1. **Only household heads decide.** Wives, grown children and retainers (20 people over 6 seeds) faced no
    decision at all. Hunger, orders and surplus come to the head. Next: situations for dependants (work
    elsewhere, leave, marry out, steal).
@@ -194,6 +206,6 @@ them are hunger.
 ## Running it
 
 ```bash
-python -m pytest tests/test_realm.py               # 16 tests, about 20 s
+python -m pytest tests/test_realm.py               # 18 tests, about 20 s
 python -m history_engine.realm.experiments --out build/realm     # all experiments, about 90 s
 ```

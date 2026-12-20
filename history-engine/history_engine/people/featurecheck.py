@@ -382,8 +382,14 @@ class Probe:
 
     @contextlib.contextmanager
     def attached(self):
+        # where experience moves personality: Village.drift (PR 67 to 0e46e20) or activity.Consequences.drift (later)
+        if hasattr(V.Village, "drift"):
+            dhost = V.Village
+        else:
+            from . import activity
+            dhost = activity.Consequences
         saved = (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-                 generator.detect, V.Village.add, V.Village.belief, V.Village.drift)
+                 generator.detect, V.Village.add, V.Village.belief, dhost.drift)
         probe = self
         rem, rec, strg, dec, get, resolve, detect, add, belief, drift = saved
 
@@ -436,9 +442,9 @@ class Probe:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
 
-        def drift_(self, p, table, key):
+        def drift_(self, p, table, key, *rest):
             before = dict(p.persona)
-            out = drift(self, p, table, key)
+            out = drift(self, p, table, key, *rest)
             if not probe._quiet:
                 for k in p.persona:
                     if p.persona[k] != before[k]:
@@ -488,14 +494,14 @@ class Probe:
         V.Ctx.get = ctx_get
         V.Village.belief = belief_
         V.Village.add = add_
-        V.Village.drift = drift_
+        dhost.drift = drift_
         generator.detect = detect_
         resolver.resolve = resolve_
         try:
             yield self
         finally:
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-             generator.detect, V.Village.add, V.Village.belief, V.Village.drift) = saved
+             generator.detect, V.Village.add, V.Village.belief, dhost.drift) = saved
 
     def incident(self, source, p, trait, delta):
         if abs(delta) < 1e-9:

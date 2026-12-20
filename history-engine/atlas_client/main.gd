@@ -1,0 +1,682 @@
+extends Node3D
+## Living atlas replay client. Reads data/world.json + data/months.json (python -m history_engine.atlas) and
+## draws them. It never decides what happens: every change on screen comes from a month record or state.
+## Renderer-only things (trees in a wood, crop colour, where someone stands inside a place) are labelled so.
+
+const GROUND_COL := {"g": Color(0.36, 0.47, 0.22), "f": Color(0.18, 0.30, 0.13), "a": Color(0.55, 0.47, 0.26),
+	"w": Color(0.32, 0.50, 0.66), "s": Color(0.45, 0.42, 0.28), "m": Color(0.50, 0.45, 0.35)}
+const NOTABLE := ["raid", "livestock_stolen", "grain_raided", "robbed_on_road", "raid_repelled", "death", "left",
+	"household_ended", "protection_offered", "protection_widened", "protection_ended", "possession_changed",
+	"ownership_changed", "ruling", "hurt", "right_claimed", "office_filled", "entity_formed"]
+const EVENT_COL := {"raid": Color(0.9, 0.2, 0.1), "livestock_stolen": Color(0.9, 0.3, 0.1), "grain_raided": Color(0.9, 0.3, 0.1),
+	"robbed_on_road": Color(0.85, 0.1, 0.4), "raid_repelled": Color(0.2, 0.6, 0.9), "death": Color(0.1, 0.1, 0.1),
+	"left": Color(0.5, 0.5, 0.5), "household_ended": Color(0.3, 0.3, 0.3)}
+
+var world: Dictionary
+var months: Dictionary
+var u0 := 0
+var u1 := 0
+var unit := 0
+var W := 6000.0
+var H := 4500.0
+var objs := {}            # id -> object dict
+var nodes := {}           # id -> Node3D (buildings)
+var people := {}          # id -> person dict
+var pnodes := {}          # id -> MeshInstance3D
+var kit: Node3D
+var cam: Camera3D
+var cam_target := Vector3.ZERO
+var cam_size := 5200.0
+var playing := false
+var play_acc := 0.0
+var show_truth := false
+var event_root: Node3D
+var watch_root: Node3D
+var ui_month: Label
+var ui_info: RichTextLabel
+var ui_events: RichTextLabel
+var selected := ""
+# reconstructed state at `unit`
+var st_people := {}
+var st_build := {}
+var st_parcels := {}
+var st_beliefs := {}      # pid -> {tag: belief}
+var st_watches := []
+var located := {}         # pid -> [where, basis, how]
+var args := {}
+
+
+func P(x: float, y: float, h := 0.0) -> Vector3:
+	return Vector3(x - W / 2.0, h, -(y - H / 2.0))
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	months = JSON.parse_string(FileAccess.get_file_as_string("res://data/months.json"))["months"]
+	W = world["size"][0]
+	H = world["size"][1]
+	u0 = int(world["meta"]["units"][0])
+	u1 = int(world["meta"]["units"][1])
+	for o in world["objects"]:
+		objs[o["id"]] = o
+	for p in world["people"]:
+		people[p["id"]] = p
+	kit = (load("res://kit/kit.glb") as PackedScene).instantiate()
+	_light()
+	_terrain()
+	_ribbons()
+	_parcels()
+	_buildings()
+	_trees()
+	event_root = Node3D.new()
+	add_child(event_root)
+	watch_root = Node3D.new()
+	add_child(watch_root)
+	_ui()
+	_camera()
+	set_unit(int(args.get("unit", str(u0 + 30))))
+	if args.has("view"):
+		focus(args["view"])
+	if args.has("select"):
+		select(args["select"])
+	if args.has("shot"):
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(args["shot"])
+		get_tree().quit()
+
+
+func _light() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.light_energy = 0.85
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 900.0
+	add_child(sun)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.62, 0.70, 0.78)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.75, 0.78, 0.85)
+	e.ambient_light_energy = 0.35
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = e
+	add_child(env)
+
+
+func _terrain() -> void:
+	var t: Dictionary = world["terrain"]
+	var nx := int(t["nx"])
+	var ny := int(t["ny"])
+	var img := Image.create(nx, ny, false, Image.FORMAT_RGB8)
+	var rx := RegEx.new()
+	rx.compile("([a-z])(\\d+)")
+	for j in ny:
+		var i := 0
+		for m in rx.search_all(t["ground"][j]):
+			var c: Color = GROUND_COL.get(m.get_string(1), Color.MAGENTA)
+			for k in int(m.get_string(2)):
+				var n := (hash(Vector2i(i, j)) % 1000) / 1000.0 * 0.06 - 0.03
+				img.set_pixel(i, ny - 1 - j, Color(c.r + n, c.g + n, c.b + n))
+				i += 1
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(W, H)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.roughness = 1.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	add_child(mi)
+
+
+func _strip(points: Array, width: float, col: Color, h: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array[Vector3] = []
+	for p in points:
+		pts.append(P(p[0], p[1], h))
+	for i in range(pts.size() - 1):
+		var a := pts[i]
+		var b := pts[i + 1]
+		var d := (b - a).normalized()
+		var n := Vector3(-d.z, 0, d.x) * width / 2.0
+		st.set_normal(Vector3.UP)
+		st.add_vertex(a - n); st.add_vertex(b - n); st.add_vertex(b + n)
+		st.add_vertex(a - n); st.add_vertex(b + n); st.add_vertex(a + n)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	add_child(mi)
+	return mi
+
+
+func _ribbons() -> void:
+	for o in world["objects"]:
+		if o["kind"] == "river":
+			_strip(o["points"], float(o["width"]), Color(0.30, 0.48, 0.62), 0.15)
+		elif o["kind"] == "road":
+			_strip(o["points"], 6.0 - 2.5 * float(o["wild"]), Color(0.52, 0.42, 0.30), 0.25)
+
+
+func _parcels() -> void:
+	for o in world["objects"]:
+		if o["kind"] != "parcel":
+			continue
+		var c: Array = o["polygon"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for idx in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(P(c[idx][0], c[idx][1], 0.1))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var mat := StandardMaterial3D.new()
+		var tone := (hash(o["id"]) % 100) / 100.0
+		mat.albedo_color = Color(0.50 + 0.1 * tone, 0.44 + 0.08 * tone, 0.24 + 0.05 * tone)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = mat
+		add_child(mi)
+
+
+func _kit_name(o: Dictionary) -> String:
+	var k: String = o.get("household_kind", "")
+	if o["kind"] == "hall":
+		return "kit_inn"
+	if o["kind"] == "store":
+		return "kit_barn" if String(o["place"]) == "cheaping" else "kit_granary"
+	if k == "trade":
+		return "kit_smithy"
+	if k == "virgate":
+		return "kit_longhouse"
+	if k == "half_virgate":
+		return "kit_hovel_hip"
+	if k == "landless":
+		return "kit_hovel_leanto"
+	if k == "freehold":
+		var w0 := float(o["size"][0])
+		return "kit_longhouse" if w0 >= 12 else ("kit_hovel_cruck" if w0 >= 10 else "kit_hovel_hip")
+	return ["kit_hovel_cruck", "kit_hovel_leanto", "kit_hovel_hip"][int(o.get("seed", 0)) % 3]
+
+
+func _buildings() -> void:
+	for o in world["objects"]:
+		if not o["kind"] in ["house", "hall", "store"]:
+			continue
+		var src := kit.get_node_or_null(_kit_name(o))
+		if src == null:
+			continue
+		var n: Node3D = src.duplicate()
+		n.position = P(o["pos"][0], o["pos"][1])
+		n.rotation.y = float(o["angle"])
+		add_child(n)
+		nodes[o["id"]] = n
+
+
+func _first_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for c in n.get_children():
+		var m := _first_mesh(c)
+		if m:
+			return m
+	return null
+
+
+func _trees() -> void:
+	## Renderer-only: woodland cells are world data; which tree stands where is decided here, by hash.
+	var t: Dictionary = world["terrain"]
+	var nx := int(t["nx"])
+	var cell := float(t["cell"])
+	var kinds := ["kit_tree_oak_a", "kit_tree_oak_b", "kit_tree_birch", "kit_tree_pine_a", "kit_tree_apple"]
+	var spots := {}
+	var rx := RegEx.new()
+	rx.compile("([a-z])(\\d+)")
+	var limit := int(args.get("trees", "1400"))
+	var count := 0
+	for j in int(t["ny"]):
+		var i := 0
+		for m in rx.search_all(t["ground"][j]):
+			var n := int(m.get_string(2))
+			if m.get_string(1) == "f":
+				for k in n:
+					var h := hash(Vector2i(i + k, j))
+					if (i + k) % 2 == 0 and j % 2 == 0 and h % 3 == 0 and count < limit:
+						var kind: String = kinds[h % 4]
+						if not spots.has(kind):
+							spots[kind] = []
+						spots[kind].append(P((i + k + 0.5 + (h % 7) / 10.0) * cell, (j + 0.5) * cell))
+						count += 1
+			i += n
+	for kind in spots:
+		var src := kit.get_node_or_null(kind)
+		if src == null:
+			continue
+		var mi := _first_mesh(src)
+		if mi == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mi.mesh
+		mm.instance_count = spots[kind].size()
+		for idx in spots[kind].size():
+			var s: float = 1.6 + (idx % 5) * 0.15
+			var b: Basis = Basis(Vector3.UP, idx * 1.7).scaled(Vector3(s, s, s))
+			mm.set_instance_transform(idx, Transform3D(b * mi.transform.basis, spots[kind][idx]))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		add_child(mmi)
+
+
+func _camera() -> void:
+	cam = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.far = 20000.0
+	add_child(cam)
+	_place_camera()
+
+
+func _place_camera() -> void:
+	cam.size = cam_size
+	var dir := Vector3(1, 1.25, 1).normalized()
+	cam.position = cam_target + dir * 6000.0
+	cam.look_at(cam_target, Vector3.UP)
+
+
+func focus(id: String) -> void:
+	if id == "region":
+		cam_target = Vector3.ZERO
+		cam_size = 5200.0
+	elif objs.has(id) and objs[id].has("pos"):
+		cam_target = P(objs[id]["pos"][0], objs[id]["pos"][1])
+		cam_size = 170.0 if objs[id]["kind"] == "place" else 70.0
+	_place_camera()
+
+
+# ------------------------------------------------------------------ state at a month
+
+func set_unit(u: int) -> void:
+	unit = clampi(u, u0, u1)
+	st_people = {}
+	st_build = {}
+	st_parcels = {}
+	st_beliefs = {}
+	st_watches = []
+	for k in range(u0, unit + 1):
+		var m: Dictionary = months.get(str(k), {})
+		if not m.has("state"):
+			continue
+		var s: Dictionary = m["state"]
+		st_people.merge(s["people"], true)
+		st_build.merge(s["buildings"], true)
+		st_parcels.merge(s["parcels"], true)
+		for pid in s["beliefs"]:
+			if not st_beliefs.has(pid):
+				st_beliefs[pid] = {}
+			for tag in s["beliefs"][pid]:
+				var b = s["beliefs"][pid][tag]
+				if b == null:
+					st_beliefs[pid].erase(tag)
+				else:
+					st_beliefs[pid][tag] = b
+		st_watches = s["watches"]
+	located = {}
+	for l in months.get(str(unit), {}).get("located", []):
+		located[l[0]] = [l[1], l[2], l[3]]
+	_apply()
+
+
+func _apply() -> void:
+	for bid in nodes:
+		var occ: String = st_build.get(bid, {}).get("occupancy", "lived in")
+		var tr := 0.0 if occ == "lived in" else (0.55 if occ == "empty" else 0.8)
+		_set_transparency(nodes[bid], tr)
+	_people()
+	_events()
+	_watches()
+	var y := unit / 12
+	var mo := unit % 12 + 1
+	ui_month.text = "Year %d, month %d   (unit %d of %d-%d)   [Space] play  [Left/Right] month  [1-4] places  [0] region  [T] truth %s" % [y, mo, unit, u0, u1, "on" if show_truth else "off"]
+	if selected != "":
+		select(selected)
+
+
+func _set_transparency(n: Node, t: float) -> void:
+	if n is GeometryInstance3D:
+		n.transparency = t
+	for c in n.get_children():
+		_set_transparency(c, t)
+
+
+func _home_pos(pid: String) -> Vector3:
+	var hid: String = st_people.get(pid, {}).get("household", people[pid]["household"])
+	var bid := "bld:" + hid
+	if objs.has(bid):
+		var o: Dictionary = objs[bid]
+		var a := float(hash(pid) % 628) / 100.0
+		return P(o["pos"][0] + cos(a) * 8.0, o["pos"][1] + sin(a) * 8.0)
+	return Vector3(INF, 0, 0)
+
+
+func _obj_pos(id: String, pid: String) -> Vector3:
+	var o: Dictionary = objs.get(id, {})
+	var a := float(hash(pid) % 628) / 100.0
+	if o.has("pos"):
+		return P(o["pos"][0] + cos(a) * 6.0, o["pos"][1] + sin(a) * 6.0)
+	if o.has("polygon"):
+		var c: Array = o["polygon"]
+		return P((c[0][0] + c[2][0]) / 2.0 + cos(a) * 5.0, (c[0][1] + c[2][1]) / 2.0 + sin(a) * 5.0)
+	if o.has("points"):
+		var pts: Array = o["points"]
+		var p: Array = pts[pts.size() / 2]
+		return P(p[0] + cos(a) * 4.0, p[1] + sin(a) * 4.0)
+	return Vector3(INF, 0, 0)
+
+
+func _people() -> void:
+	for pid in people:
+		var s: Dictionary = st_people.get(pid, {})
+		var dead: bool = s.get("dead", false)
+		var away: bool = s.get("away", false)
+		var n: MeshInstance3D = pnodes.get(pid)
+		if n == null:
+			n = MeshInstance3D.new()
+			var cm := CapsuleMesh.new()
+			cm.radius = 0.35
+			cm.height = 1.75
+			n.mesh = cm
+			var mat := StandardMaterial3D.new()
+			var h := float(hash(pid) % 360) / 360.0
+			mat.albedo_color = Color.from_hsv(h, 0.55, 0.75)
+			n.material_override = mat
+			add_child(n)
+			pnodes[pid] = n
+		var pos := Vector3(INF, 0, 0)
+		var tr := 0.0
+		if located.has(pid) and located[pid][0] != "away":
+			pos = _obj_pos(located[pid][0], pid)
+		elif not dead and not away:
+			pos = _home_pos(pid)
+			tr = 0.5          # not simulated where: drawn at home, faded
+		n.visible = pos.x != INF
+		if n.visible:
+			n.position = pos + Vector3(0, 0.9, 0)
+			n.transparency = tr
+
+
+func _marker(at: Vector3, text: String, col: Color, parent: Node3D) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.0012
+	l.font_size = 26
+	l.outline_size = 8
+	l.modulate = col
+	l.no_depth_test = true
+	l.position = at + Vector3(0, 12, 0)
+	parent.add_child(l)
+
+
+func _events() -> void:
+	for c in event_root.get_children():
+		c.queue_free()
+	var lines := []
+	var m: Dictionary = months.get(str(unit), {})
+	for r in m.get("records", []):
+		if not r["kind"] in NOTABLE:
+			continue
+		lines.append("[url=rec:%s]%s[/url]  %s" % [r["id"], r["kind"], r["text"]])
+		var objs_r: Array = r.get("objects", [])
+		if objs_r.size() > 0:
+			var p := _obj_pos(objs_r[0], r["id"])
+			if p.x != INF:
+				_marker(p, r["kind"].replace("_", " "), EVENT_COL.get(r["kind"], Color(1, 0.85, 0.3)), event_root)
+	ui_events.text = "[b]This month (records)[/b]\n" + ("\n".join(lines) if lines else "nothing notable recorded")
+
+
+func _watches() -> void:
+	for c in watch_root.get_children():
+		c.queue_free()
+	for wv in st_watches:
+		var p := _home_pos(wv["protector"])
+		if p.x != INF:
+			_marker(p + Vector3(0, 6, 0), "watch (%d guards, covers %d)" % [wv["guards"].size(), wv["covers"].size()], Color(0.5, 0.8, 1.0), watch_root)
+
+
+# ------------------------------------------------------------------ inspection
+
+func _lab(o: Dictionary) -> String:
+	var s := "[color=#888]id[/color] %s\n[color=#888]provenance[/color] %s" % [o["id"], o["provenance"]]
+	if o.has("placed_by"):
+		s += " (position: %s)" % o["placed_by"]
+	s += "\n[color=#888]coverage[/color] %s" % o["coverage"]
+	if o.has("coverage_note"):
+		s += "\n[i]%s[/i]" % o["coverage_note"]
+	s += "\n[color=#888]source[/color] %s" % o["source"]
+	return s
+
+
+func _last_record(id: String) -> Dictionary:
+	for k in range(unit, u0 - 1, -1):
+		var recs: Array = months.get(str(k), {}).get("records", [])
+		for i in range(recs.size() - 1, -1, -1):
+			if id in recs[i].get("objects", []) and recs[i]["kind"] != "decision":
+				return recs[i]
+	return {}
+
+
+func _pname(pid) -> String:
+	if pid == null:
+		return "?"
+	return people[pid]["name"] if people.has(pid) else str(pid)
+
+
+func select(id: String) -> void:
+	selected = id
+	var t := ""
+	if people.has(id):
+		var p: Dictionary = people[id]
+		var s: Dictionary = st_people.get(id, {})
+		t = "[b]%s[/b] (person)\n[color=#888]id[/color] %s\nprovenance simulated, coverage partially causal\n" % [p["name"], id]
+		t += "household %s%s%s\n" % [s.get("household", p["household"]), ", dead" if s.get("dead", false) else "", ", away" if s.get("away", false) else ""]
+		if located.has(id):
+			t += "this month: [b]%s[/b] (%s, record %s)\n" % [located[id][0], located[id][2], located[id][1]]
+		else:
+			t += "this month: [i]whereabouts not simulated[/i]; drawn faded at home (renderer-derived)\n"
+		t += "\n[b]What they believe[/b] (their own view%s)\n" % (", with the engine's truth" if show_truth else "")
+		var bl: Dictionary = st_beliefs.get(id, {})
+		for tag in bl:
+			var b: Dictionary = bl[tag]
+			if not String(tag).begins_with("danger") and not String(tag).begins_with("right") and b["confidence"] < 0.3:
+				continue
+			t += "- %s [color=#888](%.2f, %s%s, from %s)[/color]" % [b["text"], b["confidence"], "held" if b["accepted"] else "doubted", ", " + str(b["source"]), b["record"]]
+			if show_truth and b.get("true") == false:
+				t += " [color=#e55]false[/color]"
+			t += "\n"
+	elif objs.has(id):
+		var o: Dictionary = objs[id]
+		t = "[b]%s[/b] (%s)\n%s\n" % [o.get("name", id), o["kind"], _lab(o)]
+		if o["kind"] in ["house", "hall", "store"]:
+			var b: Dictionary = st_build.get(id, {})
+			t += "\n[b]Now[/b]: %s, %d at home [color=#888](%s)[/color]\n" % [b.get("occupancy", "lived in"), int(b.get("at_home", 0)), b.get("basis", "")]
+			var hid: String = o.get("household", "")
+			var mem := []
+			for pid in people:
+				var s2: Dictionary = st_people.get(pid, {})
+				if s2.get("household", people[pid]["household"]) == hid and not s2.get("dead", false):
+					mem.append("[url=%s]%s[/url]" % [pid, people[pid]["name"]])
+			t += "household %s: %s\n" % [hid, ", ".join(mem) if mem else "nobody"]
+			for wv in st_watches:
+				if hid in wv["covers"]:
+					t += "covered by %s's watch (%s)\n" % [_pname(wv["protector"]), wv["id"]]
+		elif o["kind"] == "parcel":
+			var pc: Dictionary = st_parcels.get(id, {})
+			t += "\n[b]Now[/b]: %s acres, owner %s, held by %s\n" % [pc.get("acres", o["acres"]), pc.get("owner", o["owner"]), pc.get("possessor", o["possessor"])]
+		elif o["kind"] == "road":
+			t += "\n[b]Simulated wildness[/b] %.2f  [color=#888](a rule: robbery chance)[/color]\n[b]Woodland along it[/b] %.2f [color=#888](generated to match)[/color]\n" % [o["wild"], o["wood_share"]]
+			var tag := "danger:r:" + id
+			var held := 0
+			var doubted := 0
+			var srcs := {}
+			for pid in st_beliefs:
+				if st_beliefs[pid].has(tag):
+					var b: Dictionary = st_beliefs[pid][tag]
+					if b["accepted"]:
+						held += 1
+					else:
+						doubted += 1
+					srcs[str(b["source"])] = srcs.get(str(b["source"]), 0) + 1
+			t += "[b]Learned fear now[/b]: %d people fear it, %d doubt it; sources %s [color=#888](beliefs, not the rule)[/color]\n" % [held, doubted, str(srcs)]
+			var robbed := 0
+			for k in range(u0, unit + 1):
+				for r in months.get(str(k), {}).get("records", []):
+					if r["kind"] == "robbed_on_road" and r.get("route", "") == id:
+						robbed += 1
+			t += "robberies on it so far: %d\n" % robbed
+		var lr := _last_record(id)
+		if lr:
+			t += "\n[b]Last record touching it[/b]: %s (%s)\n%s\n" % [lr["id"], lr["kind"], lr["text"]]
+	ui_info.text = t
+
+
+func _pick(screen: Vector2) -> void:
+	var from := cam.project_ray_origin(screen)
+	var dir := cam.project_ray_normal(screen)
+	if absf(dir.y) < 1e-6:
+		return
+	var hit := from + dir * (-from.y / dir.y)
+	var x := hit.x + W / 2.0
+	var y := -hit.z + H / 2.0
+	var best := ""
+	var bd := cam.size / 60.0
+	for pid in pnodes:
+		var n: MeshInstance3D = pnodes[pid]
+		if n.visible and Vector2(n.position.x, n.position.z).distance_to(Vector2(hit.x, hit.z)) < min(bd, 2.5):
+			best = pid
+			bd = 0.0
+	if best == "":
+		for id in objs:
+			var o: Dictionary = objs[id]
+			var d := INF
+			if o.has("pos"):
+				d = Vector2(o["pos"][0], o["pos"][1]).distance_to(Vector2(x, y))
+			elif o["kind"] == "road" or o["kind"] == "river":
+				for p in o["points"]:
+					d = min(d, Vector2(p[0], p[1]).distance_to(Vector2(x, y)))
+			elif o.has("polygon"):
+				var poly := PackedVector2Array()
+				for c in o["polygon"]:
+					poly.append(Vector2(c[0], c[1]))
+				if Geometry2D.is_point_in_polygon(Vector2(x, y), poly):
+					d = bd * 0.9
+			if d < bd:
+				bd = d
+				best = id
+	if best != "":
+		select(best)
+
+
+# ------------------------------------------------------------------ UI and input
+
+func _ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var top := PanelContainer.new()
+	top.position = Vector2(8, 8)
+	layer.add_child(top)
+	ui_month = Label.new()
+	top.add_child(ui_month)
+	var right := PanelContainer.new()
+	right.position = Vector2(1180, 50)
+	right.size = Vector2(410, 560)
+	layer.add_child(right)
+	ui_info = RichTextLabel.new()
+	ui_info.bbcode_enabled = true
+	ui_info.custom_minimum_size = Vector2(400, 550)
+	ui_info.text = "Click a house, field, road or person to inspect it."
+	ui_info.meta_clicked.connect(func(m): select(str(m)))
+	right.add_child(ui_info)
+	var bottom := PanelContainer.new()
+	bottom.position = Vector2(8, 760)
+	bottom.size = Vector2(1160, 230)
+	layer.add_child(bottom)
+	ui_events = RichTextLabel.new()
+	ui_events.bbcode_enabled = true
+	ui_events.custom_minimum_size = Vector2(1150, 220)
+	ui_events.meta_clicked.connect(_on_record)
+	bottom.add_child(ui_events)
+
+
+func _on_record(m) -> void:
+	var rid := str(m).trim_prefix("rec:")
+	for r in months.get(str(unit), {}).get("records", []):
+		if r["id"] == rid:
+			var t := "[b]%s[/b] %s\n%s\ncauses: %s\n" % [r["id"], r["kind"], r["text"], ", ".join(r.get("causes", []))]
+			for o in r.get("objects", []):
+				t += "touches [url=%s]%s[/url]\n" % [o, o]
+			for k in ["actor", "target"]:
+				if r.get(k):
+					t += "%s [url=%s]%s[/url]\n" % [k, r[k], _pname(r[k])]
+			ui_info.text = t
+			if r.get("objects", []).size() > 0 and objs.has(r["objects"][0]) and objs[r["objects"][0]].has("pos"):
+				focus(r["objects"][0])
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed:
+		match ev.keycode:
+			KEY_SPACE: playing = not playing
+			KEY_RIGHT: set_unit(unit + 1)
+			KEY_LEFT: set_unit(unit - 1)
+			KEY_T:
+				show_truth = not show_truth
+				_apply()
+			KEY_0: focus("region")
+			KEY_1: focus("ashby")
+			KEY_2: focus("brook")
+			KEY_3: focus("hamlet")
+			KEY_4: focus("cheaping")
+	elif ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			cam_size = max(40.0, cam_size * 0.85)
+			_place_camera()
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			cam_size = min(7000.0, cam_size / 0.85)
+			_place_camera()
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
+			_pick(ev.position)
+	elif ev is InputEventMouseMotion and (ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)):
+		var k := cam.size / get_viewport().get_visible_rect().size.y
+		var right := cam.global_transform.basis.x
+		var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
+		cam_target += (-right * ev.relative.x + fwd * ev.relative.y * 1.4) * k
+		_place_camera()
+
+
+func _process(delta: float) -> void:
+	var pan := Vector3.ZERO
+	if Input.is_key_pressed(KEY_A): pan.x -= 1
+	if Input.is_key_pressed(KEY_D): pan.x += 1
+	if Input.is_key_pressed(KEY_W): pan.z -= 1
+	if Input.is_key_pressed(KEY_S): pan.z += 1
+	if pan != Vector3.ZERO:
+		var r := cam.global_transform.basis.x
+		var f := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
+		cam_target += (r * pan.x - f * pan.z) * cam.size * delta * 0.6
+		_place_camera()
+	if playing:
+		play_acc += delta
+		if play_acc > 0.8:
+			play_acc = 0.0
+			set_unit(unit + 1 if unit < u1 else u0)

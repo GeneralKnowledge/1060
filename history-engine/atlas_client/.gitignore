@@ -1,0 +1,7 @@
+.godot/
+data/*.json
+kit/*.glb
+kit/*.import
+build/
+kit/*.jpg
+kit/*.png

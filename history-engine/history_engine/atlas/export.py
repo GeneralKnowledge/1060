@@ -103,7 +103,9 @@ class _Recorder:
             for x in sec.active():
                 out["watches"].append({"id": x.id, "protector": x.protector, "village": x.village, "since": x.since,
                                        "record": x.record, "guards": [g.id for g in sec.guards(x)],
-                                       "covers": sorted(h for h in self.bld if h not in self.ended and _safe(sec.covers, x, h)),
+                                       "covers": sorted(h for h in self.bld if h not in self.ended and w.kinds.get(h) != "store"
+                                                       and (h.split(":")[0] == x.village or not x.cover_all)
+                                                       and _safe(sec.covers, x, h)),
                                        "claimed_due": x.entity is not None})
         self.states[u] = out
 

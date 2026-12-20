@@ -578,7 +578,9 @@
      ],
      "note": "Domesday for Berkshire records one soldier from every five hides, the hides paying for him. Hides are converted at about a pound of annual value each, a common rule of thumb. These were landed men serving for two months, not professionals, so they are rated as armoured part-time soldiers.",
      "term_days": 60,
-     "term_note": "Term: the Berkshire custom gives two months' service."
+     "term_note": "Term: the Berkshire custom gives two months' service.",
+     "pool_by": "holder",
+     "pool_note": "Small holdings shared a soldier. Fractions owed by one holder's settlements are pooled into whole men sent from the settlements owing most. Holders are names as recorded, not identified people, so two lords of one name pool together; inferred."
     },
     {
      "name": "general levy",

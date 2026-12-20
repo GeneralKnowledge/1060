@@ -1,0 +1,287 @@
+{
+ "plan": "results/e1-student-plan.json",
+ "rows": [
+  {
+   "name": "S8",
+   "format": "int8",
+   "qat": true,
+   "bytes_xz": 2842372,
+   "ft_bytes_per_row": 384.0,
+   "seeds": [
+    [
+     43.0,
+     18.0
+    ],
+    [
+     27.5,
+     17.6
+    ]
+   ],
+   "pooled": [
+    35.2,
+    12.6
+   ],
+   "p_stronger": 2.08040741135676e-08,
+   "raw_stronger": true,
+   "not_weaker_20": true,
+   "holm_stronger": true
+  },
+  {
+   "name": "S4",
+   "format": "int4",
+   "qat": true,
+   "bytes_xz": 1335496,
+   "ft_bytes_per_row": 320.0,
+   "seeds": [
+    [
+     -40.8,
+     19.3
+    ],
+    [
+     -65.0,
+     19.2
+    ]
+   ],
+   "pooled": [
+    -52.9,
+    13.6
+   ],
+   "p_stronger": 0.999999999999987,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "St",
+   "format": "ternary",
+   "qat": true,
+   "bytes_xz": 729028,
+   "ft_bytes_per_row": 288.0,
+   "seeds": [
+    [
+     -292.6,
+     26.3
+    ],
+    [
+     -287.4,
+     26.9
+    ]
+   ],
+   "pooled": [
+    -290.0,
+    18.8
+   ],
+   "p_stronger": 1.0,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "SH1",
+   "format": "int8 + ternary (4% impact)",
+   "qat": true,
+   "bytes_xz": 981456,
+   "ft_bytes_per_row": 49.4,
+   "seeds": [
+    [
+     -57.5,
+     18.4
+    ],
+    [
+     -58.9,
+     18.1
+    ]
+   ],
+   "pooled": [
+    -58.2,
+    12.9
+   ],
+   "p_stronger": 1.0,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "SH15",
+   "format": "int8 + int4 (2% impact)",
+   "qat": true,
+   "bytes_xz": 1535484,
+   "ft_bytes_per_row": 82.0,
+   "seeds": [
+    [
+     41.5,
+     19.0
+    ],
+    [
+     7.6,
+     19.0
+    ]
+   ],
+   "pooled": [
+    24.5,
+    13.4
+   ],
+   "p_stronger": 0.0001715933082646795,
+   "raw_stronger": true,
+   "not_weaker_20": true,
+   "holm_stronger": true
+  },
+  {
+   "name": "P8",
+   "format": "int8",
+   "qat": false,
+   "bytes_xz": 2842316,
+   "ft_bytes_per_row": 384.0,
+   "seeds": [
+    [
+     55.7,
+     18.5
+    ],
+    [
+     33.5,
+     18.2
+    ]
+   ],
+   "pooled": [
+    44.5,
+    13.0
+   ],
+   "p_stronger": 8.308131218394874e-12,
+   "raw_stronger": true,
+   "not_weaker_20": true,
+   "holm_stronger": true
+  },
+  {
+   "name": "P4",
+   "format": "int4",
+   "qat": false,
+   "bytes_xz": 1333424,
+   "ft_bytes_per_row": 320.0,
+   "seeds": [
+    [
+     -284.2,
+     25.9
+    ],
+    [
+     -236.5,
+     23.0
+    ]
+   ],
+   "pooled": [
+    -259.3,
+    17.2
+   ],
+   "p_stronger": 1.0,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "Pt",
+   "format": "ternary",
+   "qat": false,
+   "bytes_xz": 728744,
+   "ft_bytes_per_row": 288.0,
+   "seeds": [
+    [
+     -887.7,
+     160.3
+    ],
+    [
+     -798.2,
+     120.8
+    ]
+   ],
+   "pooled": [
+    -837.4,
+    87.6
+   ],
+   "p_stronger": 1.0,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "PH1",
+   "format": "int8 + ternary (4% impact)",
+   "qat": false,
+   "bytes_xz": 980656,
+   "ft_bytes_per_row": 49.4,
+   "seeds": [
+    [
+     -142.3,
+     20.3
+    ],
+    [
+     -139.0,
+     21.1
+    ]
+   ],
+   "pooled": [
+    -140.6,
+    14.6
+   ],
+   "p_stronger": 1.0,
+   "raw_stronger": false,
+   "not_weaker_20": false,
+   "holm_stronger": false
+  },
+  {
+   "name": "PH15",
+   "format": "int8 + int4 (2% impact)",
+   "qat": false,
+   "bytes_xz": 1534312,
+   "ft_bytes_per_row": 82.0,
+   "seeds": [
+    [
+     31.4,
+     18.6
+    ],
+    [
+     33.1,
+     18.8
+    ]
+   ],
+   "pooled": [
+    32.2,
+    13.2
+   ],
+   "p_stronger": 9.006588404642115e-07,
+   "raw_stronger": true,
+   "not_weaker_20": true,
+   "holm_stronger": true
+  }
+ ],
+ "qat_effect": [
+  {
+   "format": "int8",
+   "qat_minus_ptq": -9.3,
+   "threshold": 18.1,
+   "verdict": "no confirmed difference"
+  },
+  {
+   "format": "int4",
+   "qat_minus_ptq": 206.4,
+   "threshold": 21.9,
+   "verdict": "QAT better"
+  },
+  {
+   "format": "ternary",
+   "qat_minus_ptq": 547.4,
+   "threshold": 89.6,
+   "verdict": "QAT better"
+  },
+  {
+   "format": "int8 + ternary (4% impact)",
+   "qat_minus_ptq": 82.4,
+   "threshold": 19.5,
+   "verdict": "QAT better"
+  },
+  {
+   "format": "int8 + int4 (2% impact)",
+   "qat_minus_ptq": -7.7,
+   "threshold": 18.8,
+   "verdict": "no confirmed difference"
+  }
+ ]
+}

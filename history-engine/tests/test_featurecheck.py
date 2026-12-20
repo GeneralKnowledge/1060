@@ -115,3 +115,17 @@ def test_quality_and_personality_rows():
     for f, e in feats.items():                  # every expected situation and category exists in the pack
         sits = {s["id"] for s in PACK["situation"]} | {"category:" + s["category"] for s in PACK["situation"]}
         assert set(e.get("context", [])) <= sits, f
+
+
+def test_capability_catalogue_and_scenarios():
+    from history_engine.people import featurecheck as fc
+    caps = fc.load_capabilities()
+    ids = {c["id"] for c in caps}
+    assert len({c["area"] for c in caps}) == 10
+    assert len(ids) == len(caps)
+    for sc in fc.load_capabilities(part="scenario"):
+        assert set(sc["needs"]) <= ids, sc["id"]
+    pack = {"situation": [{"id": "hunger", "actions": ["steal", "borrow"]}]}
+    assert fc._offered({"any": [{"situation": "^hunger$", "action": "^steal$"}]}, pack) is True
+    assert fc._offered({"any": [{"action": "^murder$"}]}, pack) is False
+    assert fc._offered({"any": [{"text": "murders"}]}, pack) is None

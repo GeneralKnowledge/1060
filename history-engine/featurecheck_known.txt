@@ -28,3 +28,12 @@ memory:dismissed
 memory:told
 memory:witnessed
 situation:mill_queue
+path:month
+secret:revenge_done
+secret:theft
+situation:feast
+situation:inheritance
+trait-change:intellect
+wiring:graph
+wiring:labour
+wiring:news

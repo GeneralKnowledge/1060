@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, mind, resolver, work
+from . import activity, econ, generator, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -137,7 +137,7 @@ class Record:
 
 OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "==": operator.eq, "!=": operator.ne}
 COND = re.compile(r"^(not\s+)?([\w.:]+)(?:\s*(>=|<=|==|!=|>|<|in)\s*(.+))?$")
-PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany)\.")
+PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany|rep)\.")
 
 
 class Ctx:
@@ -180,6 +180,8 @@ class Ctx:
             return mind.recall(self.a, rest, self.t.id if self.t else None) if self.a else 0.0
         if head == "memany":
             return mind.recall(self.a, rest) if self.a else 0.0
+        if head == "rep":                         # what the actor believes of the other: their own view, never the truth
+            return mind.reputation(v.pack, self.a, self.t.id, rest)[0] if (self.a and self.t) else 0.0
         try:
             return float(path)
         except ValueError:
@@ -243,6 +245,7 @@ class Village:
         self.econ.roster = self.roster             # the economy reads who actually lives and works in each household
         self.cons = activity.Consequences(self)    # the shared activity/consequence contract and its ledger
         self.work = work.Work(self) if self.p.get("work", True) and pack.get("activity") else None
+        self.market = market.VillageMarket(self) if self.p.get("market", True) and pack.get("market") is not None else None
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
         self.house_history: dict[str, list] = {}  # household -> its state after each harvest
         self.sit_stats = __import__("collections").Counter()   # (situation, detected|outranked|busy|resolved)
@@ -529,11 +532,13 @@ class Village:
                 wife.occupation = "housewife"
             if old == husband.household or old not in self.houses or husband.household not in self.houses:
                 wife.household = husband.household
+                if rid:
+                    wife.flags["married#rec"] = husband.flags["married#rec"] = rid
                 return
             head = self.head_of(old)
             rec = self.add_record(Record("", u, "life", "family", f"{wife.name} leaves "
                                          f"{(head.name + chr(39) + 's') if head and head.id != wife.id else 'her'} household "
-                                         f"for {husband.name}'s.", wife.id, husband.id, cause=[rid] if rid else ["start"],
+                                         f"and moves into {husband.name}'s.", wife.id, husband.id, cause=[rid] if rid else ["start"],
                                          involved=[wife.id, husband.id] + ([head.id] if head else [])))
             self.econ.move_person(wife.id, old, husband.household)
             wife.household = husband.household
@@ -691,6 +696,150 @@ class Village:
                     base = k["household"] if q.household == teller.household else k["friend"] if aff >= 0.3 else k["other"]
                     if self.roll("tell", teller.id, q.id, wid, u) < base * (0.5 + teller.persona["social"]):
                         self.learn(q, w, u, "word of mouth", teller.id, distort=k["distort"], claims=b["claims"])
+
+    def tithe_estimate(self, y: int) -> float:
+        """The share of this year's tithe kept for the poor (pack [alms]: by custom a third of the tithe went to
+        the poor; model). The tithe is estimated from each holding's sowing as the shared economy computes it."""
+        a = self.pack.get("alms")
+        if not a:
+            return 0.0
+        q = self.econ.harvest_quality(y, self.settlement.region)
+        fallow, yld, tithe = (S.param(k, self.pick) for k in ("fallow_share", "yield_kg_per_acre", "tithe_share"))
+        sown = 0.0
+        for h in self.settlement.households:
+            if h.cls in ("slave", "lord") or h.land_acres <= 0:
+                continue
+            arable = h.land_acres * (1 - fallow)
+            sown += min(arable, self.econ.field_capacity(h, self.settlement, arable)["own_acres"])
+        return sown * yld * q["mult"] * tithe * a.get("share", 1 / 3)
+
+    def alms(self, u: int):
+        """The priest gives out the poor's share of the tithe, a little at a time, to households that have run
+        out of food, the hungriest first. Recorded, and the cause of what that household eats next."""
+        a = self.pack.get("alms")
+        pool = self.state.get("alms_kg", 0.0)
+        if not a or pool < 1:
+            return
+        months_left = (self.pack["economy"]["harvest_month"] - ym(u)[1]) % 12 or 12
+        give_now = pool / months_left
+        needy = sorted((self.hattr(hid, "food"), hid) for hid, h in self.houses.items()
+                       if self.members(hid) and h.hh.cls not in ("lord",) and self.hattr(hid, "food") < a.get("below", 0.5))
+        priest = next((p for p in self.living(u) if p.occupation == "priest" and p.present(u)), None)
+        for food, hid in needy:
+            if give_now < 1:
+                break
+            kg = round(min(give_now, mind.hh_need(self, hid) * self.pm), 1)
+            head = self.head_of(hid) or self.members(hid)[0]
+            rec = self.add_record(Record("", u, "economy", "everyday",
+                                         f"{priest.name if priest else 'The priest'} gives {head.name}'s household "
+                                         f"alms from the tithe: {kg / self.pm:.1f} months' food.",
+                                         priest.id if priest else None, head.id,
+                                         [self.state.get("alms_record", "start"), self.houses[hid]["cause"].get("food", "start")],
+                                         involved=[head.id] + ([priest.id] if priest else [])))
+            self.adjust(hid, kg, "food", rec.id)
+            self.houses[hid]["cause"]["food"] = rec.id
+            if priest:
+                self.cons.memory(head, "gratitude", priest.id, rec.id, 0.3, "alms in a hungry month")
+            give_now -= kg
+            self.state["alms_kg"] = round(self.state["alms_kg"] - kg, 1)
+
+    def talk(self, u: int):
+        """Word about people. Those who met this month at work, the mill or the church may pass on what they think
+        of a third person (a thief, a violent man, a cheat, a generous one: pack [reputation]). The listener takes
+        it as far as they trust the teller and less if they like the one spoken of; a telling can grow in the
+        retelling. What is passed on is the teller's view, right or wrong, and the listener's view becomes their
+        own memory (heard_<kind>), which their later choices read through rep.<kind>. The first time someone
+        hears a thing of someone it is a record, citing where the teller's view came from."""
+        R = self.pack.get("reputation", {})
+        k = self.pack.get("talk", {})
+        met = getattr(self.work, "met", {}) if self.work is not None else {}
+        if not R or not met:
+            return
+        for pid in sorted(met):
+            p = self.people.get(pid)
+            if p is None or not p.present(u) or p.age(u) < 14:
+                continue
+            views = []                         # (strength, kind, about, memory)
+            for kind in sorted(R):
+                for about in sorted({m.about for m in p.memories if m.about}):
+                    st, m = mind.reputation(self.pack, p, about, kind)
+                    if st >= k.get("min_view", 0.25) and m is not None:
+                        views.append((st, kind, about, m))
+            if not views:
+                continue
+            st, kind, about, src = max(views, key=lambda x: (x[0], x[2]))
+            for qid in sorted(met[pid]):
+                q = self.people.get(qid)
+                if q is None or q.id == about or q.age(u) < 14 or not q.present(u):
+                    continue
+                if self.roll("talk", p.id, q.id, about, u) >= k.get("chance", 0.15) * (0.5 + p.persona["social"]):
+                    continue
+                trust = self.rel(q.id, p.id).get("trust", 0.0)
+                liking = self.rel(q.id, about)["affection"] if about in self.people else 0.0
+                take = max(0.0, min(1.0, k.get("base_belief", 0.4) + trust - 0.5 * max(0.0, liking)))
+                grow = 1.0 + (k.get("grow", 0.3) if self.roll("grow", p.id, q.id, about, u) < k.get("grow_chance", 0.2) else 0.0)
+                w = round(min(1.0, st * take * grow), 3)
+                if w < 0.1:
+                    continue
+                had, _ = mind.reputation(self.pack, q, about, kind)
+                rid = src.record
+                if had < 0.1 and w >= k.get("record_from", 0.25):
+                    subj = self.people[about].name if about in self.people else "someone"
+                    rec = self.add_record(Record("", u, "life", "relationships",
+                                                 f"{p.name} tells {q.name} that {subj} is {R[kind].get('word', kind)}"
+                                                 + (", and makes more of it than there was." if grow > 1 else "."),
+                                                 p.id, q.id, [src.record] if src.record else ["start"],
+                                                 involved=[p.id, q.id] + ([about] if about in self.people else [])))
+                    rid = rec.id
+                self.cons.memory(q, "heard_" + kind, about, rid, w, f"{p.name} says {kind}")
+
+    def signs(self, u: int):
+        """What a hidden affair lets others see. The truth leaves signs, and only the signs reach anyone's mind:
+        a husband or wife may notice absences (less often if the one hiding it is good at hiding things), and
+        someone who met both lovers this month may have seen them together. Signs are also seen where there is
+        nothing: a spouse with little trust may read absences into an ordinary month, and two married people who
+        are fond of each other may be seen together. The suspicion and gossip situations read these memories
+        (mem.absences, mem.saw_together), never the secret, so a suspicion can be wrong and a real affair can go
+        unnoticed. Pack [signs]."""
+        k = self.pack.get("signs", {})
+        if not k:
+            return
+        met = getattr(self.work, "met", {}) if self.work is not None else {}
+        for p in sorted(self.people.values(), key=lambda x: x.id):
+            if not p.present(u) or p.age(u) < 14:
+                continue
+            s_ = p.secrets.get("affair")
+            sp = self.people.get(p.spouse) if p.spouse else None
+            home = sp is not None and sp.present(u)
+            hide = 1.2 - p.skills.get("intrigue", 0.5)
+            q = self.people.get(s_.get("with")) if s_ else None
+            if q is not None and q.present(u):
+                rid = s_.get("record") or "start"
+                if home and self.roll("absence", sp.id, p.id, u) < k.get("spouse_chance", 0.06) * hide:
+                    self.cons.memory(sp, "absences", p.id, rid, 0.5, f"{p.name} is often away and will not say where")
+                for wid in sorted(set(met.get(p.id, ())) & set(met.get(q.id, ()))):
+                    w = self.people.get(wid)
+                    if w is None or wid in (p.id, q.id) or w.age(u) < 12:
+                        continue
+                    if self.roll("seen", wid, p.id, q.id, u) < k.get("seen_chance", 0.08) * hide:
+                        self.cons.memory(w, "saw_together", p.id, rid, 0.5, f"saw {p.name} with {q.name}")
+                        self.cons.memory(w, "saw_together", q.id, rid, 0.5, f"saw {q.name} with {p.name}")
+            elif home:                                     # nothing to see, but a doubting spouse may see it
+                doubt = max(0.0, 0.5 - self.rel(sp.id, p.id).get("trust", 0.5))
+                if self.roll("absence_wrong", sp.id, p.id, u) < k.get("wrong_spouse", 0.01) * doubt:
+                    self.cons.memory(sp, "absences", p.id, "start", 0.4, f"{p.name} seems often away")
+            if home and q is None and p.id in met:         # two fond married people, seen together by someone
+                for oid in sorted(met[p.id]):
+                    o = self.people.get(oid)
+                    if o is None or o.id == p.spouse or o.sex == p.sex or not o.spouse or oid < p.id:
+                        continue
+                    if self.rel(p.id, o.id)["affection"] < k.get("fond", 0.4):
+                        continue
+                    for wid in sorted(set(met.get(p.id, ())) & set(met.get(oid, ())) - {p.id, oid}):
+                        w = self.people.get(wid)
+                        if w and w.age(u) >= 12 and self.roll("seen_wrong", wid, p.id, oid, u) < k.get("wrong_seen", 0.01):
+                            self.cons.memory(w, "saw_together", p.id, "start", 0.4, f"saw {p.name} with {o.name}")
+                            self.cons.memory(w, "saw_together", o.id, "start", 0.4, f"saw {o.name} with {p.name}")
 
     def battle_outcome(self, w: dict, u: int):
         """Military service, outcome to persistence, on the shared activity contract (`activity.py`).
@@ -887,6 +1036,7 @@ class Village:
                 q.stress = round(clamp(q.stress + w), 2)
                 self.cons.memory(q, "grief", p.id, rec.id if rec else "", w + 0.2, f"the death of {p.name}")
                 if rec is not None and q.spouse == p.id:
+                    q.flags["widowed#rec"] = rec.id
                     self.cons.life(q, "widowed", rec.id, (p.id,))
                 elif rec is not None and p.id in q.children:
                     self.cons.life(q, "lost_child", rec.id, (p.id,))
@@ -922,8 +1072,7 @@ class Village:
             bits.append(f"{land:g} acres")
         if oxen >= 1:
             bits.append(f"{oxen:g} oxen")
-        r = self.add_record(Record("", u, "economy", "family", f"{p.name}'s holding" + (f" ({', '.join(bits)})" if bits else "")
-                                   + f" passes to {heir.name}" + (f", and so to {self.head_of(dst).name}'s household"
+        r = self.add_record(Record("", u, "economy", "family", f"{heir.name} inherits {p.name}'s holding" + (f" ({', '.join(bits)})" if bits else "") + (f", and it goes into {self.head_of(dst).name}'s household"
                                    if self.head_of(dst) and self.head_of(dst).id != heir.id else "") + "."
                                    + (f" {', '.join(q.name for q in minors)} go with it." if minors else ""),
                                    heir.id, p.id, why, involved=[heir.id, p.id] + [q.id for q in minors]))
@@ -975,6 +1124,7 @@ class Village:
             rec = self.add_record(Record("", u, "life", "family", f"{m.name} and {father.name} have a "
                                          f"{'son' if sex == 'm' else 'daughter'}, {c.name}.", m.id, father.id,
                                          ["roll:birth"], involved=[m.id, father.id, c.id]))
+            m.flags["parent#rec"] = father.flags["parent#rec"] = rec.id     # the latest child: why they are parents now
             for q in self.members(m.household):
                 if q.id != c.id:
                     self.rel(c.id, q.id)["affection"] = 0.6
@@ -1023,6 +1173,9 @@ class Village:
     def economy(self, u: int):
         e, month = self.pack["economy"], ym(u)[1]
         self.sync()
+        if self.market is not None:
+            self.market.month(u)
+        self.alms(u)
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)
             if not ms:
@@ -1064,6 +1217,7 @@ class Village:
         dmg_rec = self.state.pop("damage_record", None)
         if self.work is not None and not quiet:
             self.work.before_harvest(u, y)
+        alms_due = self.tithe_estimate(y) if not quiet else 0.0
         sigs = self.econ.step_harvest(y)
         self._step_delta += self.grain() - g_before
         q = self.econ.harvest_quality(y, self.settlement.region)
@@ -1080,6 +1234,11 @@ class Village:
                 self.state["dearth_record"] = hrec.id
         if self.work is not None and not quiet:     # the harvest depended on the work that went into it
             self.work.after_harvest(u, y, hrec.id if hrec else q["id"], sigs)
+        if alms_due > 0 and hrec is not None:
+            self.state["alms_kg"] = round(alms_due, 1)
+            self.state["alms_record"] = hrec.id
+        if self.market is not None and not quiet:   # how scarce grain is round the market this year
+            self.market.after_harvest(u, y, sigs, hrec.id if hrec else None)
         lord = self.people.get(self.state.get("lord", ""))
         for g in sigs:
             h = self.houses.get(g.get("household", ""))
@@ -1243,6 +1402,8 @@ class Village:
         for e in self.econ.log[since:]:
             if e.get("kind") == "village" and e.get("what") == "food":
                 d += e["kg"]
+            elif e.get("kind") in ("buy", "sell") and e.get("good") == "grain" and "effect" in e:
+                d += e["effect"].get("qty", 0.0) * (1 if e["kind"] == "buy" else -1)   # grain from or to the market
             elif "effect" in e:
                 d += e["effect"].get("grain_kg", 0.0) - e["effect"].get("taken_kg", 0.0)
         return d
@@ -1269,6 +1430,8 @@ class Village:
             self.returns(u)
             self.interactions(u)
             self.spread(u)
+            self.talk(u)
+            self.signs(u)
             self.births(u)
             self.mortality(u)
             self.upkeep(u)

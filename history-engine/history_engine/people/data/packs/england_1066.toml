@@ -303,6 +303,16 @@ army_text = "William's army marches through Kent towards Dover and Canterbury, t
 date = "1066-12"
 
 [labels]
+"rep.violent" = "thinks them dangerous"
+"rep.cheat" = "thinks them not to be trusted"
+"rep.generous" = "thinks them generous"
+"memany.faith" = "finds comfort in the church"
+"mem.friendship" = "they are friends"
+"memany.friendship" = "has friends to turn to"
+"mem.saw_near_store" = "someone was seen about near the store"
+"mem.grievance*vengeance" = "a grudge, and a vengeful nature"
+"mem.grief*social" = "grief, and a need for company"
+"mem.cheated*rel.trust" = "cheated before, but still trusts them"
 "h.food" = "the household's food (months)"
 "h.surplus" = "food to spare (months)"
 "h.animals" = "animals left"
@@ -326,11 +336,13 @@ date = "1066-12"
 "mem.love" = "love for them"
 "memany.love" = "love"
 "mem.comrade" = "stood beside them in battle"
-"t.flag:thief" = "known as a thief"
+"rep.thief" = "thinks them a thief"
 "t.flag:talked_about" = "talked about in the village"
 "a.flag:distinguished" = "was honoured for courage"
 "a.flag:hid_grain" = "has hidden grain before"
 "mem.suspects" = "suspects them"
+"mem.absences" = "has noticed them often away"
+"mem.saw_together" = "saw them with someone"
 "a.secret:theft" = "has stolen before"
 "a.secret:revenge_done" = "has had revenge already"
 "a.flag:lords_man" = "is the lord's own man"
@@ -362,6 +374,7 @@ mill_capacity = 5             # households a week the miller can grind for
 mill_break_chance = 0.008     # a month
 multure = 0.0625              # the miller keeps a sixteenth
 smith_fee_kg = 25
+plough_fee_kg = 10        # grain an acre for the loan of a plough team (model)
 tool_wear_per_day = 0.0025
 tools_worn_below = 0.35
 worn_tools_efficiency = 0.75
@@ -393,6 +406,18 @@ heavy = true
 feeds = true
 jobs = ["ceorl", "cottar", "housewife", "child", "maid"]
 appeal = { ambition = 0.2 }
+
+[[activity]]
+id = "hired"             # field work on another household's land, for a grain wage, once one's own is done
+kind = "work"
+place = "holding"
+demand = "hired_fields"
+who = ["not a.is_lord", "a.occupation != priest", "a.age >= 12", "a.free"]
+effort = 0.05
+heavy = true
+feeds = true
+jobs = ["cottar", "child", "maid"]
+appeal = { ambition = 0.2, pride = -0.1 }
 
 [[activity]]
 id = "demesne"
@@ -606,7 +631,7 @@ text = "{a}'s household is running short of food."
 when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
 find_if = ["th.surplus >= 2"]
-find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5 }
+find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0 }
 because = ["h.food"]
 actions = ["ask_help", "borrow", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
@@ -736,8 +761,8 @@ cooldown = 6
 id = "no_match"
 category = "family"
 text = "{a} is still unmarried."
-when = ["a.age >= 21", "a.age <= 45", "not a.married", "not a.widowed", "a.free", "a.sex == m"]
-actions = ["marry_from_outside", "stay_single"]
+when = ["a.age >= 21", "a.age <= 45", "not a.married", "not a.widowed", "a.free"]
+actions = ["marry_from_outside", "marry_away", "stay_single"]
 urgency = 0.5
 chance = 0.04
 cooldown = 12
@@ -787,7 +812,7 @@ category = "relationships"
 text = "{a} wonders where {a.her} {t.rel} goes."
 when = ["a.married"]
 find = "spouse"
-find_if = ["t.secret:affair"]
+find_if = ["mem.absences"]
 actions = ["confront", "watch_quietly", "look_away"]
 urgency = 1.2
 chance = 0.08
@@ -994,7 +1019,7 @@ category = "relationships"
 text = "{a} has noticed something about {t}."
 when = ["a.age >= 14"]
 find = "villager"
-find_if = ["t.secret:affair", "not rel.spouse"]
+find_if = ["mem.saw_together", "not rel.spouse"]
 actions = ["spread_gossip", "keep_secret", "warn_spouse"]
 urgency = 0.7
 chance = 0.03
@@ -1034,7 +1059,7 @@ effects = ["h.food -= 2", "t.health += 0.25"]
 [action.pray_for_child]
 text = "{a} prays at the church for {t}."
 appeal = { morality = 0.7, intellect = -0.3 }
-effects = ["t.health += 0.05", "a.stress += 0.05"]
+effects = ["t.health += 0.05", "a.stress += 0.05", "memory a faith - 0.3"]
 
 [action.nurse_day_and_night]
 text = "{a} nurses {t} day and night."
@@ -1053,7 +1078,7 @@ appeal = { loyalty = 0.6, social = -0.3, "rel.affection" = 1.0 }
 [action.warn_spouse]
 text = "{a} drops a word to {t}'s family."
 appeal = { morality = 0.8, temperament = 0.3 }
-effects = ["memory t grievance a 0.3", "flag t talked_about"]
+effects = ["memory t grievance a 0.3", "flag t talked_about", "tell_spouse t absences 0.5"]
 
 [action.confide]
 text = "{a} confides in {t}."
@@ -1085,12 +1110,12 @@ effects = ["a.health -= 0.04", "h.food += 1"]
 
 [action.ask_help]
 text = "{a} goes to {t} for help."
-appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6 }
+appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6, "mem.friendship" = 0.8, "rep.generous" = 0.8, "rep.cheat" = -0.8 }
 requires = ["th.surplus >= 2"]
 [[action.ask_help.response]]
 id = "give"
 text = "{t} gives what {t.she} can spare."
-appeal = { morality = 0.8, social = 0.4, "rel.affection" = 1.2, "rel.kin" = 0.6, "mem.grievance" = -1.5, "mem.cheated" = -1.5, "mem.gratitude" = 1.0, "mem.comrade" = 0.8, "t.flag:thief" = -1.0 }
+appeal = { morality = 0.8, social = 0.4, "rel.affection" = 1.2, "rel.kin" = 0.6, "mem.grievance" = -1.5, "mem.cheated" = -1.5, "mem.gratitude" = 1.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.friendship" = 1.0 }
 effects = ["transfer food 10 t a", "memory a gratitude t 0.6", "rel.affection += 0.15", "rel.trust += 0.1", "t.standing += 0.05"]
 [[action.ask_help.response]]
 id = "lend"
@@ -1105,17 +1130,17 @@ effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 
 
 [action.borrow]
 text = "{a} asks {t} for a loan of grain."
-appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6 }
+appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6, "mem.friendship" = 0.6, "rep.generous" = 0.6 }
 requires = ["th.surplus >= 2"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
-appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "t.flag:thief" = -1.0 }
+appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0 }
 effects = ["lend t a 15 12"]
 [[action.borrow.response]]
 id = "refuse"
 text = "{t} will not lend."
-appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "t.flag:thief" = 1.0 }
+appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0 }
 effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
 
 [action.sell_animal]
@@ -1127,10 +1152,10 @@ effects = ["sell_animal a"]
 
 [action.steal]
 text = "{a} goes by night to {t}'s store."
-appeal = { morality = -1.5, courage = 0.5, intrigue = 0.8, "mem.grievance" = 0.8, "a.secret:theft" = 0.6 }
+appeal = { morality = -1.5, courage = 0.5, intrigue = 0.8, "mem.grievance" = 0.8, "a.secret:theft" = 0.6, "memany.faith" = -0.8 }
 base = -0.9
 check = { skill = "intrigue", difficulty = 0.45 }
-success = { text = "Nobody sees.", effects = ["transfer food 8 t a", "secret a theft t", "a.morality -= 0.03"] }
+success = { text = "Nobody sees.", effects = ["transfer food 8 t a", "secret a theft t alone", "a.morality -= 0.03", "flag t robbed", "traces a t"] }
 fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trust -= 0.5", "rel.affection -= 0.4", "rel.rivalry += 0.4", "a.stress += 0.2", "a.standing -= 0.2", "flag a thief"] }
 
 [action.migrate]
@@ -1142,7 +1167,7 @@ effects = ["leave a town", "memory a grievance t 0.3"]
 
 [action.endure]
 text = "{a} tightens the belt and waits."
-appeal = { pride = 0.4, courage = 0.2, ambition = -0.3, "a.flag:maimed" = 0.4 }
+appeal = { pride = 0.4, courage = 0.2, ambition = -0.3, "a.flag:maimed" = 0.4, "memany.faith" = 0.4 }
 base = 0.1
 effects = ["a.stress += 0.15"]
 
@@ -1220,25 +1245,25 @@ base = 0.2
 
 [action.challenge]
 text = "{a} confronts {t} before the whole village."
-appeal = { pride = 1.0, temperament = 0.8, courage = 0.6, "mem.grievance" = 1.0, "mem.fear" = -1.5 }
+appeal = { pride = 1.0, temperament = 0.8, courage = 0.6, "mem.grievance" = 1.0, "mem.fear" = -1.5, "mem.grievance*vengeance" = 1.0, "rep.violent" = -1.0 }
 check = { skill = "martial", vs = "t" }
 success = { text = "{t} backs down, shamed.", effects = ["t.standing -= 0.1", "a.standing += 0.05", "rel.rivalry += 0.2", "memory t grievance a 0.5", "soothe a t 0.5"] }
 fail = { text = "It comes to blows, and {a} gets the worst of it.", effects = ["a.health -= 0.15", "a.standing -= 0.05", "rel.rivalry += 0.3", "memory a grievance t 0.3", "memory a fear t 0.4"] }
 
 [action.avoid]
 text = "{a} keeps away from {t}, and says nothing."
-appeal = { courage = -0.6, temperament = -0.5, pride = -0.3 }
+appeal = { courage = -0.6, temperament = -0.5, pride = -0.3, "rep.violent" = 1.0 }
 effects = ["a.stress += 0.05"]
 
 [action.plot_revenge]
 text = "{a} bides {a.her} time, waiting for a chance to repay {t}."
-appeal = { vengeance = 1.4, intrigue = 0.6, morality = -0.5, temperament = -0.2, "a.secret:revenge_done" = -1.0 }
+appeal = { vengeance = 1.4, intrigue = 0.6, morality = -0.5, temperament = -0.2, "a.secret:revenge_done" = -1.0, "mem.grievance*vengeance" = 2.0, "memany.faith" = -0.6 }
 base = -0.3
 effects = ["flag a revenge"]
 
 [action.seek_mediation]
 text = "{a} asks the priest and friends to settle things with {t}."
-appeal = { social = 0.8, diplomacy = 0.6, pride = -0.4, vengeance = -0.5 }
+appeal = { social = 0.8, diplomacy = 0.6, pride = -0.4, vengeance = -0.5, "mem.grievance*vengeance" = -1.0 }
 [[action.seek_mediation.response]]
 id = "settle"
 text = "{t} agrees, and they make peace before witnesses."
@@ -1252,12 +1277,12 @@ effects = ["memory a grievance t 0.2", "rel.rivalry += 0.1"]
 
 [action.forgive]
 text = "{a} decides to let it go."
-appeal = { morality = 0.8, vengeance = -1.2, temperament = -0.3, "a.secret:revenge_done" = 0.6 }
+appeal = { morality = 0.8, vengeance = -1.2, temperament = -0.3, "a.secret:revenge_done" = 0.6, "mem.grievance*vengeance" = -2.0, "memany.faith" = 0.8 }
 effects = ["soothe a t 0.8", "rel.affection += 0.1", "unflag a revenge"]
 
 [action.strike_at_property]
 text = "{a} gets at {t} through {t.her} animals and stores."
-appeal = { vengeance = 1.0, intrigue = 0.6, morality = -0.6, courage = 0.3 }
+appeal = { vengeance = 1.0, intrigue = 0.6, morality = -0.6, courage = 0.3, "mem.grievance*vengeance" = 1.5 }
 check = { skill = "intrigue", difficulty = 0.5 }
 success = { text = "One of {t}'s beasts is found dead; nobody knows how.", effects = ["th.animals -= 1", "secret a revenge_done t", "soothe a t 0.6", "unflag a revenge"] }
 fail = { text = "{a} is seen.", effects = ["memory t grievance a 0.7", "memory t cheated a 0.5", "rel.rivalry += 0.4", "a.standing -= 0.15", "unflag a revenge"] }
@@ -1300,7 +1325,7 @@ base = 0.2
 [action.share_ale]
 text = "{a} and {t} drink together."
 appeal = { social = 1.0, "rel.affection" = 0.6 }
-effects = ["rel.affection += 0.12", "rel.trust += 0.05", "rel.rivalry -= 0.05"]
+effects = ["rel.affection += 0.12", "rel.trust += 0.05", "rel.rivalry -= 0.05", "memory a friendship t 0.3", "memory t friendship a 0.3"]
 
 [action.boast]
 text = "{a} boasts, and {t} does not like it."
@@ -1335,6 +1360,14 @@ text = "{a} finds a {a.spouse_word} at the market in Canterbury."
 appeal = { social = 0.4, ambition = 0.3 }
 base = 0.3
 effects = ["incomer spouse a"]
+
+[action.marry_away]
+# women mostly went to the husband's holding; a man marrying in was the exception (an heiress, a widow's land)
+text = "{a} marries a man from another village and goes to live with him there."
+requires = ["a.sex == f"]
+appeal = { social = 0.4, ambition = 0.3, "a.is_head" = -1.0 }
+base = 0.4
+effects = ["leave a married_away"]
 
 [action.stay_single]
 text = "{a} stays unmarried for now."
@@ -1395,17 +1428,26 @@ appeal = { morality = 0.8, loyalty = 0.8, "memany.love" = 1.0 }
 
 [action.confront]
 text = "{a} confronts {a.her} {t.rel}."
-appeal = { courage = 0.6, temperament = 0.6, pride = 0.5, "mem.suspects" = 1.0 }
+appeal = { courage = 0.6, temperament = 0.6, pride = 0.5, "mem.suspects" = 1.0, "mem.absences" = 0.8 }
 [[action.confront.response]]
 id = "confess"
 text = "{t} confesses."
+requires = ["a.secret:affair"]          # the one confronted knows their own truth
 appeal = { morality = 0.8, courage = 0.3 }
 effects = ["end_secret t affair", "memory a grievance t 0.6", "rel.affection -= 0.3", "a.stress += 0.2"]
 [[action.confront.response]]
 id = "deny"
+requires = ["a.secret:affair"]
 text = "{t} denies it."
 appeal = { intrigue = 0.8, morality = -0.5 }
 effects = ["memory a suspects t 0.5", "rel.trust -= 0.3", "a.stress += 0.15"]
+[[action.confront.response]]
+id = "protest"
+text = "{t} swears there is nothing, and is hurt to be asked."
+requires = ["not a.secret:affair"]
+appeal = { pride = 0.5 }
+base = 1.0
+effects = ["memory a suspects t 0.3", "rel.trust -= 0.15", "memory t grievance a 0.3", "a.stress += 0.1"]
 
 [action.watch_quietly]
 text = "{a} says nothing, and watches."
@@ -1419,17 +1461,17 @@ effects = ["a.stress += 0.1"]
 
 [action.lean_on_others]
 text = "{a} leans on family and friends."
-appeal = { social = 1.0 }
+appeal = { social = 1.0, "mem.grief*social" = 2.5, "memany.friendship" = 0.6 }
 effects = ["a.stress -= 0.25", "heal a grief 0.5"]
 
 [action.turn_to_church]
 text = "{a} spends long hours in the church."
 appeal = { morality = 0.8, intellect = -0.1 }
-effects = ["a.stress -= 0.2", "a.morality += 0.02", "heal a grief 0.4"]
+effects = ["a.stress -= 0.2", "a.morality += 0.02", "heal a grief 0.4", "memory a faith - 0.5"]
 
 [action.withdraw]
 text = "{a} withdraws into {a.herself}."
-appeal = { social = -1.0 }
+appeal = { social = -1.0, "mem.grief*social" = -2.5, "mem.grief" = 0.8 }
 effects = ["a.stress += 0.05", "a.social -= 0.03", "heal a grief 0.1"]
 
 [action.drink]
@@ -1570,7 +1612,7 @@ appeal = { courage = 1.2, pride = 0.6, temperament = 0.6, "memany.fear" = -1.0 }
 base = -0.8
 check = { skill = "martial", difficulty = 0.75 }
 success = { text = "The foragers decide this house is not worth it.", effects = ["h.food += 4", "a.courage += 0.03", "a.standing += 0.1"] }
-fail = { text = "{a} is cut down.", effects = ["a.health -= 0.7"] }
+fail = { text = "{a} is cut down, and badly hurt.", effects = ["wound a 0.7", "memory a fear - 0.5"] }
 
 [action.hide_family]
 text = "{a} hides the family and what food can be carried in the woods."
@@ -1601,7 +1643,7 @@ appeal = { courage = 0.5, intellect = -0.4, "memany.fear" = -0.8, "know.peace" =
 [action.pray]
 text = "{a} prays, and waits."
 appeal = { morality = 0.6, courage = -0.2 }
-effects = ["a.stress -= 0.05"]
+effects = ["a.stress -= 0.05", "memory a faith - 0.2"]
 
 [action.submit]
 text = "{a} bows to {t} and pays what is asked."
@@ -1626,7 +1668,7 @@ fail = { text = "{t}'s men take it, and more.", effects = ["h.food -= 6", "h.ani
 
 [action.take_to_woods]
 text = "{a} takes to the woods, an outlaw."
-appeal = { courage = 0.8, temperament = 0.6, loyalty = -0.3, "mem.grievance" = 1.5, "a.young_children" = -0.6, "believe.realm_won" = 0.5 }
+appeal = { courage = 0.8, temperament = 0.6, loyalty = -0.3, "mem.grievance" = 1.5, "a.young_children" = -0.6, "believe.realm_won" = 0.5, "memany.faith" = -0.5 }
 base = -1.2
 effects = ["leave a greenwood", "memory a grievance t 0.3"]
 
@@ -1673,7 +1715,7 @@ appeal = { vengeance = 1.0, temperament = 0.8, courage = 0.5 }
 base = -0.4
 check = { skill = "martial", vs = "t" }
 success = { text = "{t} is beaten in the street.", effects = ["t.health -= 0.4", "soothe a t 0.6", "memory t grievance a 0.7", "a.standing -= 0.05", "unflag a returned"] }
-fail = { text = "{a} is the one who limps home.", effects = ["a.health -= 0.4", "unflag a returned"] }
+fail = { text = "{a} is the one who limps home.", effects = ["wound a 0.4", "unflag a returned"] }
 
 [action.make_peace]
 text = "{a} lets the past lie and makes peace with {t}."
@@ -1759,3 +1801,91 @@ text = "{a} stays under {t}'s roof for now."
 appeal = { loyalty = 0.6, "rel.affection" = 0.6, courage = -0.2 }
 base = 0.3
 effects = ["a.stress += 0.05"]
+
+# ---- theft found out: the victim finds the store short, suspects someone (on what they know, which may be wrong),
+# watches, and may take it to the hundred court, which fines the guilty and can shame a false accuser
+[[situation]]
+id = "robbed"
+category = "conflict"
+text = "{a} finds the store short and suspects {t}."
+when = ["a.flag:robbed"]
+find = "villager"
+find_if = ["t.age >= 14"]
+find_weight = { "rel.rivalry" = 3.0, "mem.grievance" = 2.0, "mem.suspects" = 4.0, "rep.thief" = 4.0, "rel.affection" = -1.0, "mem.saw_near_store" = 5.0 }   # what the victim knows, never who really did it
+because = ["a.flag:robbed", "mem.saw_near_store", "mem.suspects"]
+actions = ["watch_quietly", "accuse_at_court", "let_it_lie"]
+urgency = 1.3
+chance = 0.5
+cooldown = 3
+
+[action.accuse_at_court]
+text = "{a} accuses {t} of the theft before the hundred court."
+appeal = { courage = 0.5, pride = 0.5, vengeance = 0.6, morality = 0.2, "mem.suspects" = 1.5, "mem.saw_near_store" = 1.5, "rep.thief" = 1.0, "rel.affection" = -0.8, "t.standing" = -0.8 }
+base = -0.3
+effects = ["unflag a robbed", "moot a t theft"]
+
+[action.let_it_lie]
+text = "{a} lets it lie; there is no proving it."
+appeal = { courage = -0.4, social = 0.3, "rel.affection" = 0.8, morality = 0.2 }
+base = 0.1
+effects = ["unflag a robbed", "a.stress += 0.1", "memory a suspects t 0.3"]
+
+[court]                  # the hundred court (inferred odds: no source gives conviction rates for 1066)
+guilty = 0.7             # chance a guilty man is found guilty, before standing
+innocent = 0.15          # chance an innocent man is found guilty
+standing = 0.3           # per point of accuser's standing over the accused
+known_thief = 0.2        # already known as a thief
+fine_pm = 6.0            # the fine, in months of food, split between bot and wite
+standing_loss = 0.15
+false_loss = 0.08
+
+[learning]               # the same trouble back again: what was tried last time counts against itself
+window = 36              # months a try is remembered
+weight = 0.35            # per try
+# troubles that should end if the answer worked (a feast coming round again is not a failure)
+situations = ["hunger", "hunger_alone", "lean_times", "unpaid", "debt_due", "sick_child", "robbed", "crowded_house",
+              "land_hunger", "mistreated", "dispossessed", "strained_marriage", "friction"]
+
+[market]                 # the village's market (history_engine.markets prices; a stand-in if none is loaded)
+name = "the nearest market"
+scarce_ratio = 0.5       # grain short round the market more than half what is offered: scarce
+dear_ratio = 1.25        # grain this many times the usual price: dear
+buy_below_months = 1.5   # a household with less food than this goes to buy
+
+# ---- reputation: what each person believes of another, from their own memories and what they have heard
+# (never the truth itself). own = memory kinds that count as one's own evidence; hearsay = discount on heard_<kind>.
+[reputation.thief]
+word = "a thief"
+own = ["thief", "saw_near_store", "suspects"]
+hearsay = 0.7
+[reputation.violent]
+word = "dangerous"
+own = ["fear"]
+hearsay = 0.6
+[reputation.cheat]
+word = "not to be trusted"
+own = ["cheated"]
+hearsay = 0.6
+[reputation.generous]
+word = "generous"
+own = ["gratitude"]
+hearsay = 0.6
+
+[signs]                  # what a hidden affair lets others see (Village.signs); a month
+spouse_chance = 0.06     # the spouse notices absences (x 1.2 - intrigue of the one hiding it)
+seen_chance = 0.08       # someone who met both lovers this month saw them together
+wrong_spouse = 0.004     # a doubting spouse reads absences into nothing (x 0.5 - trust)
+wrong_seen = 0.002       # two fond married people are seen together and it is taken amiss
+fond = 0.4
+
+[talk]                   # word about people among those who meet
+chance = 0.04            # a month, for each person met, scaled by the teller's sociability
+min_view = 0.25          # a view this strong is worth passing on
+base_belief = 0.4        # how far a listener takes it from a stranger; trust in the teller adds
+grow_chance = 0.2        # the telling grows
+grow = 0.3
+record_from = 0.3        # a first telling this strong is a record
+
+[alms]                   # the poor's share of the tithe, given out by the priest (by custom a third; model)
+share = 0.333
+below = 0.5              # households with less than this many months of food get alms, hungriest first

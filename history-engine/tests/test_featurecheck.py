@@ -44,6 +44,11 @@ def test_report_has_ladder_chains_and_tiers():
     assert any(r["level"] >= 4 for r in lad if r["feature"].startswith("trait:"))
     assert {r["feature"] for r in rows if r["kind"] == "chain"} == {f"chain:{c['id']}" for c in fc.load_chains()}
     assert "Feature-integration check" in fc.markdown(rows, "test")
+    kinds = {r["test"] for r in rows}
+    assert {"capability", "scenario", "society", "interaction", "belief"} <= kinds
+    feats = {r["feature"]: r for r in rows}
+    assert feats["society:cohort"]["status"] == "INFO" and "picked when each run starts" in feats["society:cohort"]["measure"]
+    assert "belief:truth_blind" in feats and "scenario:wrongly_accused" in feats
 
 
 def test_flags_count_reads_by_phase_and_not_self_increments():
@@ -115,3 +120,34 @@ def test_quality_and_personality_rows():
     for f, e in feats.items():                  # every expected situation and category exists in the pack
         sits = {s["id"] for s in PACK["situation"]} | {"category:" + s["category"] for s in PACK["situation"]}
         assert set(e.get("context", [])) <= sits, f
+
+
+def test_capability_catalogue_and_scenarios():
+    from history_engine.people import featurecheck as fc
+    caps = fc.load_capabilities()
+    ids = {c["id"] for c in caps}
+    assert len({c["area"] for c in caps}) == 11
+    assert len(ids) == len(caps)
+    for sc in fc.load_capabilities(part="scenario"):
+        assert set(sc["needs"]) <= ids, sc["id"]
+    pack = {"situation": [{"id": "hunger", "actions": ["steal", "borrow"]}]}
+    assert fc._offered({"any": [{"situation": "^hunger$", "action": "^steal$"}]}, pack) is True
+    assert fc._offered({"any": [{"action": "^murder$"}]}, pack) is False
+    assert fc._offered({"any": [{"text": "murders"}]}, pack) is None
+
+
+def test_capcheck_block_changes_one_choice_only():
+    from history_engine.people import capcheck as cc
+    assert cc._div([(1, "a", "b")], [(1, "a", "b")]) == 0.0
+    assert cc._div([(1, "a", "b")], [(1, "a", "c")]) == 1.0
+    opts = [{"id": "steal"}, {"id": "borrow"}]
+    seen = []
+    real = cc.mind.decide
+    cc.mind.decide = lambda v, a, o, c, k, *x, **y: seen.append([i["id"] for i in o]) or (o[0], [], "")
+    try:
+        with cc.patched(block=(".", "p1", 5, "^steal")):
+            cc.mind.decide(None, None, opts, None, ("hunger", "p1", 5))
+            cc.mind.decide(None, None, opts, None, ("hunger", "p2", 5))
+    finally:
+        cc.mind.decide = real
+    assert seen == [["borrow"], ["steal", "borrow"]]

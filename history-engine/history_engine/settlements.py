@@ -145,6 +145,7 @@ class Household:
     last_short: dict | None = None     # {id, year, causes}: the latest shortage signal, for a loan's causes
     labour_causes: list = field(default_factory=list)   # [{id, act, text}] what took workers or oxen (cited by labour_short)
     reported: float | None = None      # this year's work_done (full-worker equivalents on its own land); used once
+    team_acres: float = 0.0            # acres ploughed this year by another household's team (plough_share); used once
     crew: list | None = None           # [{person, capacity, away_months}] from the village; replaces the head count
     labour0: float | None = None       # own sown-acre capacity at the first harvest (sets the outside help's scale)
     help_acres: float | None = None    # sown acres kin, neighbours and hired hands work while labour0 is there
@@ -511,6 +512,9 @@ class Economy:
                 if h.reported is not None:
                     self._undo.append((h, "reported", h.reported))
                     h.reported = None                 # a report covers one year
+                if h.team_acres:
+                    self._undo.append((h, "team_acres", h.team_acres))
+                    h.team_acres = 0.0                # a borrowed team covers one year
                 own, own_acres = fc["workers"], fc["own_acres"]
                 if h.labour0 is None and h.cls != "slave":
                     # the household as counted (its crew, else its head count, not a work_done report)
@@ -694,6 +698,15 @@ class Economy:
             eff["workers"] = round(h.labour(0.0), 2)
             after = h.labour(0.0, HARVEST_MONTHS)
             eff["fewer_hands"] = after < before - 1e-6 or any(c["away_months"] for c in crew)
+        elif k == "plough_share":
+            # a household with oxen to spare ploughs another's strips with its team (co-aration); the borrower
+            # owes for it however the village records (labour, food); counts for this year's harvest only
+            h = self.household(action["household"])
+            acres = max(0.0, float(action["acres"]))
+            self._undo.append((h, "team_acres", h.team_acres))
+            h.team_acres = round(h.team_acres + acres, 2)
+            eff["acres"] = acres
+            eff["from"] = action.get("from")
         elif k == "work_done":
             # days of field work actually done this year (People & Journeys' weekly work)
             if "household" in action:
@@ -862,7 +875,8 @@ class Economy:
         net = max(0.0, w - ww)
         lab_acres = param("acres_per_worker", pk) * net ** param("labour_returns", pk) if net else 0.0
         fallow = param("fallow_share", pk)
-        plough = (h.livestock / TEAM_OXEN) * param("acres_per_ploughland", pk) * (1 - fallow) + param("hand_acres", pk) * net
+        plough = (h.livestock / TEAM_OXEN) * param("acres_per_ploughland", pk) * (1 - fallow) + param("hand_acres", pk) * net \
+            + h.team_acres
         own = min(lab_acres, plough)
         limit = "labour" if lab_acres <= plough else "oxen"
         txt = ((f"{w:.2f} workers from the field days reported" if reported else

@@ -152,3 +152,9 @@ longer fails), so the list only shrinks.
 The check only observes. It wraps functions for the length of a run and
 restores them. `tests/test_featurecheck.py` checks that the village's records
 are identical with and without it.
+
+## 8. Capability catalogue
+
+What a person can attempt (92 capabilities in eleven areas), six acceptance scenarios, interactions, belief checks and the 100-person
+cohort are part of the same check (targeted tests: `capcheck`). See [people_capabilities.md](people_capabilities.md); the data is
+`data/checks/capabilities.toml`.

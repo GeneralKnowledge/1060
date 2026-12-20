@@ -7,7 +7,8 @@ const GROUND_COL := {"g": Color(0.36, 0.47, 0.22), "f": Color(0.18, 0.30, 0.13),
 	"w": Color(0.32, 0.50, 0.66), "s": Color(0.45, 0.42, 0.28), "m": Color(0.50, 0.45, 0.35)}
 const NOTABLE := ["raid", "livestock_stolen", "grain_raided", "robbed_on_road", "raid_repelled", "death", "left",
 	"household_ended", "protection_offered", "protection_widened", "protection_ended", "possession_changed",
-	"ownership_changed", "ruling", "hurt", "right_claimed", "office_filled", "entity_formed"]
+	"ownership_changed", "ruling", "hurt", "right_claimed", "office_filled", "entity_formed", "fortification_begun",
+	"works_on_hall", "seat_fortified", "hall_shelters", "seat_held", "left_alone", "building_empty"]
 const EVENT_COL := {"raid": Color(0.9, 0.2, 0.1), "livestock_stolen": Color(0.9, 0.3, 0.1), "grain_raided": Color(0.9, 0.3, 0.1),
 	"robbed_on_road": Color(0.85, 0.1, 0.4), "raid_repelled": Color(0.2, 0.6, 0.9), "death": Color(0.1, 0.1, 0.1),
 	"left": Color(0.5, 0.5, 0.5), "household_ended": Color(0.3, 0.3, 0.3)}
@@ -21,6 +22,7 @@ var W := 6000.0
 var H := 4500.0
 var objs := {}            # id -> object dict
 var nodes := {}           # id -> Node3D (buildings)
+var forts := {}           # building id -> Node3D palisade (only from the simulation's fortification records)
 var people := {}          # id -> person dict
 var pnodes := {}          # id -> Node3D (seeded figure)
 var hh_kind := {}         # household id -> kind
@@ -49,6 +51,10 @@ var st_parcels := {}
 var st_beliefs := {}      # pid -> {tag: belief}
 var st_watches := []
 var located := {}         # pid -> [where, basis, how]
+var weeks: Dictionary = {}    # weeks.json (living region): residence every week, activity from records
+var week := -1                # index into weeks["weeks"], or -1 when stepping by month
+var week_count := 0
+var week_first := {}          # unit -> first week index of that month
 var args := {}
 
 
@@ -62,6 +68,12 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
 	months = JSON.parse_string(FileAccess.get_file_as_string("res://data/months.json"))["months"]
+	if FileAccess.file_exists("res://data/weeks.json"):
+		weeks = JSON.parse_string(FileAccess.get_file_as_string("res://data/weeks.json"))
+		week_count = weeks["weeks"].size()
+		for wk in weeks["weeks"]:
+			if not week_first.has(int(wk["unit"])):
+				week_first[int(wk["unit"])] = int(wk["index"])
 	W = world["size"][0]
 	H = world["size"][1]
 	u0 = int(world["meta"]["units"][0])
@@ -86,7 +98,10 @@ func _ready() -> void:
 	add_child(watch_root)
 	_ui()
 	_camera()
-	set_unit(int(args.get("unit", str(u0 + 30))))
+	if week_count > 0:
+		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(u0 + 30))), 0))
+	else:
+		set_unit(int(args.get("unit", str(u0 + 30))))
 	if args.has("view"):
 		focus(args["view"])
 	if args.has("select"):
@@ -369,9 +384,61 @@ func set_unit(u: int) -> void:
 					st_beliefs[pid][tag] = b
 		st_watches = s["watches"]
 	located = {}
-	for l in months.get(str(unit), {}).get("located", []):
-		located[l[0]] = [l[1], l[2], l[3]]
+	if week_count == 0:
+		for l in months.get(str(unit), {}).get("located", []):
+			located[l[0]] = [l[1], l[2], l[3]]
+		_apply()
+
+
+func set_week(k: int) -> void:
+	## The living region: one week of the regional clock. Month state as at the start of its month; where people are
+	## comes from this week's records (market, road, court, the hall), or their recorded settlement.
+	week = clampi(k, 0, week_count - 1)
+	var wk: Dictionary = weeks["weeks"][week]
+	if int(wk["unit"]) != unit or st_people.is_empty():
+		set_unit(int(wk["unit"]))
+	located = {}
+	for a in weeks["activity"].get(str(week), []):
+		var prev: Array = located.get(a[0], [])
+		if prev.is_empty() or String(prev[2]).begins_with("in their own"):
+			located[a[0]] = [a[3], a[1], a[4]]
 	_apply()
+
+
+func _resident(pid: String) -> String:
+	## The settlement the simulation records this person in this week ("" if not represented).
+	if week_count == 0:
+		return ""
+	var g = weeks["gone"].get(pid)
+	if g != null and week >= int(g[0]):
+		return ""
+	var place := ""
+	for r in weeks["residence"].get(pid, []):
+		if int(r[0]) <= week:
+			place = r[1]
+	return place
+
+
+func _current_records() -> Array:
+	var recs: Array = months.get(str(unit), {}).get("records", [])
+	if week_count == 0:
+		return recs
+	var wn := int(weeks["weeks"][week]["week"])
+	return recs.filter(func(r): return r.get("week") != null and int(r["week"]) == wn)
+
+
+func _step(d: int) -> void:
+	if week_count > 0:
+		set_week((week + d + week_count) % week_count)
+	else:
+		set_unit(unit + d if unit + d <= u1 else u0)
+
+
+func _step_month(d: int) -> void:
+	if week_count > 0:
+		set_week(week_first.get(clampi(unit + d, u0, u1), week))
+	else:
+		set_unit(unit + d)
 
 
 func _apply() -> void:
@@ -379,14 +446,75 @@ func _apply() -> void:
 		var occ: String = st_build.get(bid, {}).get("occupancy", "lived in")
 		var tr := 0.0 if occ == "lived in" else (0.55 if occ == "empty" else 0.8)
 		_set_transparency(nodes[bid], tr)
+		var bs: Dictionary = st_build.get(bid, {})
+		var frac := 1.0 if bs.get("fortified", false) else (float(bs["work"][0]) / float(bs["work"][1]) if bs.get("work") != null else 0.0)
+		_fort(bid, frac, bs.get("fortified", false))
 	_people()
 	_events()
 	_watches()
 	var y := unit / 12
 	var mo := unit % 12 + 1
-	ui_month.text = "Year %d, month %d   (unit %d of %d-%d)   [Space] play  [Left/Right] month  [1-4] places  [0] region  [T] truth %s" % [y, mo, unit, u0, u1, "on" if show_truth else "off"]
+	if week_count > 0:
+		ui_month.text = "Year %d, month %d, week %d of the year   (week %d of %d)   [Space] play  [Left/Right] week  [Up/Down] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, int(weeks["weeks"][week]["week"]) + 1, week, week_count, "on" if show_truth else "off"]
+	else:
+		ui_month.text = "Year %d, month %d   (unit %d of %d-%d)   [Space] play  [Left/Right] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, unit, u0, u1, "on" if show_truth else "off"]
 	if selected != "":
 		select(selected)
+
+
+func _fort(bid: String, frac: float, done: bool) -> void:
+	## Ditch, bank and palisade, drawn only when the simulation records the work (posts in proportion to the
+	## labour recorded so far; the ditch once the record says the hall is fortified). Which posts: the renderer's.
+	var key := "%s|%d|%s" % [bid, int(frac * 36.0), done]
+	if forts.has(bid) and forts[bid].get_meta("key") == key:
+		return
+	if forts.has(bid):
+		forts[bid].queue_free()
+		forts.erase(bid)
+	if frac <= 0.0:
+		return
+	var o: Dictionary = objs[bid]
+	var root := Node3D.new()
+	root.set_meta("key", key)
+	_tag(root, bid, "palisade drawn from the simulation's fortification records; post placement renderer-only")
+	var c := P(o["pos"][0], o["pos"][1])
+	var r := maxf(float(o["size"][0]), float(o["size"][1])) * 0.9 + 9.0
+	var post := CylinderMesh.new()
+	post.top_radius = 0.22
+	post.bottom_radius = 0.28
+	post.height = 3.2
+	post.radial_segments = 6
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.42, 0.32, 0.22)
+	var n := int(frac * 72.0)
+	for i in n:
+		var a := TAU * float(i) / 72.0
+		var mi := MeshInstance3D.new()
+		mi.mesh = post
+		mi.material_override = wood
+		mi.position = c + Vector3(cos(a) * r, 1.6 + 0.15 * sin(i * 7.0), sin(a) * r)
+		root.add_child(mi)
+	if done:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		for i in 48:
+			var a0 := TAU * i / 48.0
+			var a1 := TAU * (i + 1) / 48.0
+			var p0 := Vector3(cos(a0), 0, sin(a0))
+			var p1 := Vector3(cos(a1), 0, sin(a1))
+			var y := Vector3(0, 0.3, 0)
+			st.add_vertex(c + p0 * (r + 2.5) + y); st.add_vertex(c + p1 * (r + 5.5) + y); st.add_vertex(c + p1 * (r + 2.5) + y)
+			st.add_vertex(c + p0 * (r + 2.5) + y); st.add_vertex(c + p0 * (r + 5.5) + y); st.add_vertex(c + p1 * (r + 5.5) + y)
+		var ditch := MeshInstance3D.new()
+		ditch.mesh = st.commit()
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.25, 0.22, 0.17)
+		dm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		ditch.material_override = dm
+		root.add_child(ditch)
+	add_child(root)
+	forts[bid] = root
 
 
 func _set_transparency(n: Node, t: float) -> void:
@@ -450,7 +578,10 @@ func _people() -> void:
 		var tr := 0.0
 		if located.has(pid) and located[pid][0] != "away":
 			pos = _obj_pos(located[pid][0], pid)
-		elif not dead and not away:
+		elif week_count > 0 and _resident(pid) != "":
+			pos = _home_pos(pid)
+			tr = 0.0          # in their settlement this week (recorded); where in it is the renderer's
+		elif week_count == 0 and not dead and not away:
 			pos = _home_pos(pid)
 			tr = 0.55         # not simulated where: drawn at home, faded
 		n.visible = pos.x != INF
@@ -480,8 +611,7 @@ func _events() -> void:
 	for c in event_root.get_children():
 		c.queue_free()
 	var lines := []
-	var m: Dictionary = months.get(str(unit), {})
-	for r in m.get("records", []):
+	for r in _current_records():
 		if not r["kind"] in NOTABLE:
 			continue
 		lines.append("[url=rec:%s]%s[/url]  %s" % [r["id"], r["kind"], r["text"]])
@@ -490,7 +620,7 @@ func _events() -> void:
 			var p := _obj_pos(objs_r[0], r["id"])
 			if p.x != INF:
 				_marker(p, r["kind"].replace("_", " "), EVENT_COL.get(r["kind"], Color(1, 0.85, 0.3)), event_root, r["id"])
-	ui_events.text = "[b]This month (records)[/b]\n" + ("\n".join(lines) if lines else "nothing notable recorded")
+	ui_events.text = ("[b]This week (records)[/b]\n" if week_count > 0 else "[b]This month (records)[/b]\n") + ("\n".join(lines) if lines else "nothing notable recorded")
 
 
 func _watches() -> void:
@@ -686,6 +816,12 @@ func _last_record(id: String) -> Dictionary:
 	return {}
 
 
+func _oname(id: String) -> String:
+	if objs.has(id):
+		return String(objs[id].get("name", objs[id]["kind"] + " " + id))
+	return id
+
+
 func _pname(pid) -> String:
 	if pid == null:
 		return "?"
@@ -703,7 +839,11 @@ func select(id: String) -> void:
 		t += "%s, age %d [color=#888](simulated)[/color]\nlooks: %s\n" % ["woman" if p["sex"] == "f" else "man", int(_age(id)), Figures.describe(id, p["sex"], _age(id), hk)]
 		t += "household %s%s%s\n" % [s.get("household", p["household"]), ", dead" if s.get("dead", false) else "", ", away" if s.get("away", false) else ""]
 		if located.has(id):
-			t += "this month: [b]%s[/b] (%s, record %s)\n" % [located[id][0], located[id][2], located[id][1]]
+			t += "this %s: [b]%s[/b] (%s, [url=rec:%s]%s[/url])\n" % ["week" if week_count > 0 else "month", _oname(located[id][0]), located[id][2], located[id][1], located[id][1]]
+		elif week_count > 0 and _resident(id) != "":
+			t += "this week: in [b]%s[/b] [color=#888](residence recorded by the simulation; where in it, and the route, are not simulated: drawn at home)[/color]\n" % _oname(_resident(id))
+		elif week_count > 0:
+			t += "this week: [i]not represented[/i] (dead or gone)\n"
 		else:
 			t += "this month: [i]whereabouts not simulated[/i]; drawn faded at home (renderer-derived)\n"
 		t += "\n[b]What they believe[/b] (their own view%s)\n" % (", with the engine's truth" if show_truth else "")
@@ -737,6 +877,13 @@ func select(id: String) -> void:
 		if o["kind"] in ["house", "hall", "store"]:
 			var b: Dictionary = st_build.get(id, {})
 			t += "\n[b]Now[/b]: %s, %d at home [color=#888](%s)[/color]\n" % [b.get("occupancy", "lived in"), int(b.get("at_home", 0)), b.get("basis", "")]
+			if b.has("state"):
+				t += "state: [b]%s[/b]" % b["state"]
+				if b.get("work") != null:
+					t += ", %d of %d days-of-work demands done" % [int(b["work"][0]), int(b["work"][1])]
+				if b.get("shelters"):
+					t += ", the lord lets tenants shelter their beasts inside"
+				t += "\nlast change: [url=rec:%s]%s[/url]\n" % [b["last_record"], b["last_record"]]
 			var hid: String = o.get("household", "")
 			var mem := []
 			for pid in people:
@@ -873,8 +1020,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed:
 		match ev.keycode:
 			KEY_SPACE: playing = not playing
-			KEY_RIGHT: set_unit(unit + 1)
-			KEY_LEFT: set_unit(unit - 1)
+			KEY_RIGHT: _step(1)
+			KEY_LEFT: _step(-1)
+			KEY_UP: _step_month(1)
+			KEY_DOWN: _step_month(-1)
 			KEY_T:
 				show_truth = not show_truth
 				_apply()
@@ -916,6 +1065,6 @@ func _process(delta: float) -> void:
 		_place_camera()
 	if playing:
 		play_acc += delta
-		if play_acc > 0.8:
+		if play_acc > (0.3 if week_count > 0 else 0.8):
 			play_acc = 0.0
-			set_unit(unit + 1 if unit < u1 else u0)
+			_step(1)

@@ -9,6 +9,11 @@ Three kinds of output, kept apart (spec: "Exports say what is known and nothing 
 - after realm changes: weekly whereabouts for everyone, decisions by all adults (listed in `meta.missing`);
 - renderer-derived: anything the client draws between known facts (it must label it so).
 The realm's finest step is a month; `week` on records is the regional clock's week of the year.
+
+With the living region (`region_living.toml`, realm step 4, now the default) the export also has `weeks.json`:
+each person's recorded settlement every week and the records that put someone at the market, on a road, at court
+or at the hall that week; buildings keep the simulation's own ids (`bld:NNNN`) and states (empty, being
+fortified, fortified). `pack=E.RESIST_PACK` gives the earlier month-only export.
 """
 from __future__ import annotations
 
@@ -20,7 +25,8 @@ from ..realm import experiments as E
 from .layout import generate
 
 SCHEMA = "atlas-months/1"
-REFS = ("actor", "target", "household", "route", "settlement", "village", "protection", "right", "src", "dst")
+REFS = ("actor", "target", "household", "route", "settlement", "village", "protection", "right", "src", "dst", "building")
+WEEKS_SCHEMA = "atlas-weeks/1"
 
 MISSING = [
     {"what": "weekly whereabouts for every person",
@@ -33,6 +39,25 @@ MISSING = [
      "derived from the household's living, present members", "owner": "realm thread"},
     {"what": "the castle", "now": "a site is reserved; no seat, fortification or garrison exists",
      "owner": "realm thread"},
+    {"what": "the river's effects", "now": "the river is world-generated scenery with fords; nothing uses it",
+     "owner": "later"},
+]
+
+
+# with the living region (realm step 4) the first three gaps are closed by the simulation; these remain
+MISSING_LIVING = [
+    {"what": "positions, routes and hours within a week",
+     "now": "the simulation records each person's settlement every week and puts them at the market, on a road or at "
+            "court only when a record does; where in a village, which way they walked and when are not simulated",
+     "owner": "not planned"},
+    {"what": "weekly work", "now": "the realm acts once a month, in the month's last week; most weeks have no recorded "
+     "activity (Ashford's weekly work, gossip and family lines are not in this region)", "owner": "realm thread"},
+    {"what": "watch posts", "now": "a watch is an arrangement between people; it has no building, so none is drawn",
+     "owner": "realm thread"},
+    {"what": "a castle", "now": "a hall can be fortified (ditch, bank, palisade) through records; no garrison beyond "
+     "the lord's household and followers, no castle", "owner": "realm thread"},
+    {"what": "building damage and repair", "now": "houses are standing or empty (derived); only the hall's "
+     "fortification is simulated", "owner": "realm thread"},
     {"what": "the river's effects", "now": "the river is world-generated scenery with fords; nothing uses it",
      "owner": "later"},
 ]
@@ -83,8 +108,23 @@ class _Recorder:
             if self.prev_parcels.get(a.id) != st:
                 out["parcels"][a.id] = {"owner": st[0], "possessor": st[1], "inventory": st[2], "acres": st[3]}
                 self.prev_parcels[a.id] = st
+        liv = getattr(w, "liv", None)
         for hid, bid in self.bld.items():
             if w.kinds.get(hid) == "store":
+                continue
+            if liv is not None and bid in liv.buildings:
+                b = liv.buildings[bid]
+                home = [m.id for m in w.persons.values() if m.household == hid and not m.died and m.away is None
+                        and m.id in w.region.people]
+                pj = liv.projects.get(bid)
+                st = (b["state"], len(home), bool(b["fortified"]), pj["labour"] if pj else None, b["history"][-1])
+                if self.prev_occ.get(bid) != st:
+                    out["buildings"][bid] = {"occupancy": "empty" if b["state"] == "empty" else "lived in",
+                                             "at_home": len(home), "state": b["state"], "fortified": bool(b["fortified"]),
+                                             "work": [pj["labour"], liv.cfg["labour_needed"]] if pj else None,
+                                             "last_record": b["history"][-1], "shelters": b.get("shelters"),
+                                             "basis": "the simulation's building state (occupancy derived from the household)"}
+                    self.prev_occ[bid] = st
                 continue
             try:
                 living = [m for m in w.members(hid) if not m.died]
@@ -125,6 +165,8 @@ def _refs(rec: dict, bld: dict) -> dict:
             objs.append(bld[rec[k]])
     if rec.get("route"):
         objs.append(rec["route"])
+    if rec.get("building"):
+        objs.insert(0, rec["building"])
     for k in ("settlement", "village"):
         if rec.get(k):
             objs.append(rec[k])
@@ -182,7 +224,7 @@ def _whereabouts(rec, by_id, bld, w, market):
 
 def export(seed: int = 1, layout_seed: int | None = None, pack: str | Path | None = None,
            weather: dict | None = None) -> tuple[dict, dict]:
-    pk = W.load(pack or E.RESIST_PACK)
+    pk = W.load(pack or E.LIVING_PACK)
     weather = E.REGION_WEATHER if weather is None else weather
     w = W.Realm(pk, seed=seed, weather=weather)
     layout = generate(w, layout_seed)
@@ -242,23 +284,81 @@ def export(seed: int = 1, layout_seed: int | None = None, pack: str | Path | Non
         "start_records": start,
         "meta": {"realm_seed": seed, "layout_seed": layout["seed"], "pack": pk["pack"]["id"], "units": [units[0], units[-1]],
                  "time_step": "month (unit = year*12 + month-1); records also carry the regional week",
-                 "missing": MISSING,
-                 "renderer_derived": ["positions inside a building, field or road", "walking between two known "
-                                      "places", "anyone not located by a record this month (draw them at home, "
-                                      "labelled not simulated)", "trees, crop rows, water ripples, light, season colour"]},
+                 "missing": MISSING_LIVING if getattr(w, "liv", None) is not None else MISSING,
+                 "weeks": getattr(w, "liv", None) is not None,
+                 "renderer_derived": (["positions inside a building, field, road or village", "walking between two "
+                                       "known places (never drawn: no route is shown)", "people in their settlement "
+                                       "with no record that week are drawn at home", "the palisade's posts (how much "
+                                       "stands follows the recorded labour)", "trees, crop rows, water ripples, light, "
+                                       "season colour"] if getattr(w, "liv", None) is not None else
+                                      ["positions inside a building, field or road", "walking between two known "
+                                       "places", "anyone not located by a record this month (draw them at home, "
+                                       "labelled not simulated)", "trees, crop rows, water ripples, light, season colour"])},
     })
     months_doc = {"schema": SCHEMA, "realm_seed": seed, "layout_seed": layout["seed"],
                   "months": {str(u): months[u] for u in sorted(months)}}
-    return world, months_doc
+    weeks_doc = _weeks(w, rec.bld, layout) if getattr(w, "liv", None) is not None else None
+    return world, months_doc, weeks_doc
+
+
+def _weeks(w, bld: dict, layout: dict) -> dict:
+    """Every week of the regional clock: where the simulation has each person (their settlement, kept as changes)
+    and the records that put someone somewhere that week, each tied to a map object. Nothing else: no route, no
+    hour, no position inside a place (the realm's `Living.whereabouts` says the same)."""
+    from ..region.run import month_of
+    liv = w.liv
+    ex = liv.export()
+    by_id = {r["id"]: r for r in w.region.ledger}
+    market = (w.pack.get("world", {}).get("market") or {}).get("id", "")
+    mplace = next((o["id"] for o in layout["objects"] if o["kind"] == "market_place"), market)
+    weeks = []
+    for k, wk in enumerate(ex["weeks"]):
+        u = wk["year"] * 12 + month_of(wk["year"], wk["first_day"]) - 1
+        weeks.append({"index": k, "year": wk["year"], "week": wk["week"], "unit": u})
+    activity: dict[str, list] = {}
+    for pid, info in ex["people"].items():
+        for k in range(len(weeks)):
+            g = info["gone"]
+            if g and k >= g["week"]:
+                break
+            if not info["residence"] or info["residence"][0]["from_week"] > k:
+                continue
+            wa = liv.whereabouts(pid, k)
+            if not isinstance(wa.get("activity"), list):
+                continue
+            for ev in wa["activity"]:
+                site = ev["site"]
+                r = by_id.get(ev["record"], {})
+                if r.get("building") and r["kind"] in ("works_on_hall",):
+                    activity.setdefault(str(k), []).append([pid, ev["record"], ev["kind"], r["building"], "at this building (record)"])
+                    continue
+                if site.startswith("road:"):
+                    obj, how = site[5:], "on this road (record)"
+                elif site.startswith(market + " ("):
+                    obj, how = mplace, site[len(market) + 2:-1] + " (record)"
+                else:
+                    hid = w.persons[pid].household
+                    obj, how = bld.get(hid, site), "in their own settlement (record); drawn at home"
+                activity.setdefault(str(k), []).append([pid, ev["record"], ev["kind"], obj, how])
+    return {"schema": WEEKS_SCHEMA, "realm_seed": w.seed, "weeks": weeks,
+            "residence": {pid: [[r["from_week"], r["place"]] for r in info["residence"]] for pid, info in ex["people"].items()},
+            "gone": {pid: [info["gone"]["week"], info["gone"]["record"]] for pid, info in ex["people"].items() if info["gone"]},
+            "activity": activity, "coverage": ex["coverage"]}
 
 
 def write(out: Path, seed: int = 1, layout_seed: int | None = None) -> dict:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    world, months = export(seed, layout_seed)
+    world, months, weeks = export(seed, layout_seed)
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     (out / "months.json").write_text(json.dumps(months, separators=(",", ":")))
+    if weeks is not None:
+        (out / "weeks.json").write_text(json.dumps(weeks, separators=(",", ":")))
+    elif (out / "weeks.json").exists():
+        (out / "weeks.json").unlink()
     located = sum(len(m["located"]) for m in months["months"].values())
     return {"objects": len(world["objects"]), "people": len(world["people"]),
             "records": sum(len(m["records"]) for m in months["months"].values()), "located": located,
-            "world_kb": (out / "world.json").stat().st_size // 1024, "months_kb": (out / "months.json").stat().st_size // 1024}
+            "world_kb": (out / "world.json").stat().st_size // 1024, "months_kb": (out / "months.json").stat().st_size // 1024,
+            "weeks": len(weeks["weeks"]) if weeks else 0,
+            "week_activities": sum(len(v) for v in weeks["activity"].values()) if weeks else 0}

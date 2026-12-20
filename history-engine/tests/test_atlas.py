@@ -59,6 +59,11 @@ def test_no_castle_only_a_site_and_a_hall():
 
 @pytest.fixture(scope="module")
 def exported():
+    return export(1, pack=E.RESIST_PACK)[:2]
+
+
+@pytest.fixture(scope="module")
+def living():
     return export(1)
 
 
@@ -82,3 +87,39 @@ def test_export_has_events_beliefs_and_states(exported):
     states = [m["state"] for m in months["months"].values() if "state" in m]
     assert any(s["beliefs"] for s in states) and any(s["watches"] for s in states)
     assert all(b["occupancy"] in ("lived in", "empty", "ended") for s in states for b in s["buildings"].values())
+
+
+def test_living_region_uses_the_simulations_building_ids(living):
+    world, months, weeks = living
+    w = W.Realm(W.load(E.LIVING_PACK), seed=1, weather=E.REGION_WEATHER)
+    ids = {o["id"] for o in world["objects"]}
+    assert set(w.liv.buildings) <= ids                  # every simulated building is on the map, under its own id
+    assert not [o for o in world["objects"] if o["kind"] == "seat_site"]   # the hall itself is the seat
+    assert not any(x["what"].startswith("weekly whereabouts") for x in world["meta"]["missing"])
+
+
+def test_living_hall_fortified_only_after_its_record(living):
+    world, months, weeks = living
+    recs = {r["id"]: (int(u), r) for u, m in months["months"].items() for r in m["records"]}
+    done = [(u, r) for u, r in recs.values() if r["kind"] == "seat_fortified"]
+    for u, m in months["months"].items():
+        for bid, st in m.get("state", {}).get("buildings", {}).items():
+            if st.get("fortified"):
+                assert any(r.get("building") == bid and du < int(u) for du, r in done), (u, bid)
+                assert recs[st["last_record"]][0] < int(u)
+
+
+def test_living_weeks_only_from_records(living):
+    world, months, weeks = living
+    recs = {r["id"] for m in months["months"].values() for r in m["records"]}
+    objs = {o["id"] for o in world["objects"]}
+    places = {o["id"] for o in world["objects"] if o["kind"] == "place"}
+    assert len(weeks["weeks"]) > 500
+    n = 0
+    for k, acts in weeks["activity"].items():
+        for pid, rid, kind, where, how in acts:
+            assert rid in recs and where in objs and "(record)" in how
+            n += 1
+    assert n > 0
+    for pid, res in weeks["residence"].items():
+        assert all(place in places for _, place in res)

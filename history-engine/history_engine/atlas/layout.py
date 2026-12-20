@@ -63,6 +63,23 @@ def _grid(val):
     return [[val] * NX for _ in range(NY)]
 
 
+def building_id(realm, hid: str) -> str:
+    """The simulation's own building id when it keeps buildings (the living region), else `bld:<household>`."""
+    liv = getattr(realm, "liv", None)
+    if liv is not None and hid in liv.by_household:
+        return liv.by_household[hid]
+    return f"bld:{hid}"
+
+
+def market_id(realm, sid: str) -> str:
+    liv = getattr(realm, "liv", None)
+    if liv is not None:
+        for b in liv.buildings.values():
+            if b["kind"] == "market_place" and b["settlement"] == sid:
+                return b["id"]
+    return f"atlas:market_place:{sid}"
+
+
 def _obj(oid, kind, provenance, coverage, source, note="", **k) -> dict:
     assert provenance in PROVENANCE and coverage in COVERAGE, (provenance, coverage)
     o = {"id": oid, "kind": kind, "provenance": provenance, "coverage": coverage, "source": source}
@@ -263,8 +280,8 @@ def generate(realm, seed: int | None = None) -> dict:
         hh = sorted(by_settlement.get(sid, []), key=lambda h: h["id"])
         if place["kind"] == "market":
             sq = _rect_corners(cx, cy, 50, 70, to_m)
-            objs.append(_obj(f"atlas:market_place:{sid}", "market_place", "simulated", "partially causal",
-                             f"place {sid}", "trade, prices and trips to market are simulated; stalls are not",
+            objs.append(_obj(market_id(realm, sid), "market_place", "simulated", "partially causal",
+                             f"place {sid}", "trade, prices, trips to market and the court are simulated; stalls are not",
                              placed_by="layout", polygon=sq, place=sid))
             _fill_poly(ground, sq, "m")
         _disc(protect, cx, cy, 190, True)
@@ -284,7 +301,7 @@ def generate(realm, seed: int | None = None) -> dict:
         for h, (x, y, side) in zip(street, slots):
             w_, l_ = _footprint(h["kind"], acres_of.get(h["id"], 0))
             ang = to_m + (math.pi / 2 if rs.random() < 0.7 else 0) + rs.uniform(-0.08, 0.08)
-            objs.append(_obj(f"bld:{h['id']}", "house", "world-generated", "partially causal", f"household {h['id']}",
+            objs.append(_obj(building_id(realm, h['id']), "house", "world-generated", "partially causal", f"household {h['id']}",
                              "the household is simulated (members, land, grain, fate); the house itself has no "
                              "simulated state: empty is derived from occupancy, damage and repair need records",
                              placed_by="layout", household=h["id"], household_kind=h["kind"], place=sid,
@@ -293,9 +310,12 @@ def generate(realm, seed: int | None = None) -> dict:
         back = (cx - ux * 95, cy - uy * 95)
         for h in [h for h in hh if h["kind"] == "lordship"]:
             w_, l_ = FOOTPRINT["lordship"]
-            objs.append(_obj(f"bld:{h['id']}", "hall", "world-generated", "partially causal", f"household {h['id']}",
-                             "the lordship household and its rights are simulated; the hall is not a castle: "
-                             "fortification and a garrison need simulated records", placed_by="layout",
+            objs.append(_obj(building_id(realm, h['id']), "hall", "world-generated", "partially causal", f"household {h['id']}",
+                             ("the lord's seat: fortification is simulated (his decision, tenants' labour, grain, a "
+                              "completion record); a fortified hall holds only through the people in it. No garrison, "
+                              "no castle" if getattr(realm, "liv", None) is not None else
+                              "the lordship household and its rights are simulated; the hall is not a castle: "
+                              "fortification and a garrison need simulated records"), placed_by="layout",
                              household=h["id"], household_kind=h["kind"], place=sid,
                              pos=[round(back[0], 1), round(back[1], 1)], size=[w_, l_], angle=round(to_m, 3),
                              seed=rs.randrange(1 << 30)))
@@ -415,7 +435,7 @@ def generate(realm, seed: int | None = None) -> dict:
                 if 280 < d < 650 and ground[j][i] in ("g", "f") and not protect[j][i]:
                     if best is None or height[j][i] > best[0]:
                         best = (float(height[j][i]), x, y)
-        if best:
+        if best and getattr(realm, "liv", None) is None:   # the living region fortifies the hall itself
             objs.append(_obj(f"atlas:seat_site:{place['id']}", "seat_site", "world-generated", "not yet implemented",
                              "layout rule: highest open ground near a manor",
                              "a site reserved for a future seat; nothing is built here. Fortification needs a "

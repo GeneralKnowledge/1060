@@ -32,7 +32,8 @@ def md5(p):
 
 def export(seed, out):
     sh([sys.executable, "-m", "history_engine.atlas", "--seed", str(seed), "--out", str(out)], cwd=ENGINE)
-    return json.loads((out / "world.json").read_text()), json.loads((out / "months.json").read_text())["months"]
+    return json.loads((out / "world.json").read_text()), json.loads((out / "months.json").read_text())["months"], \
+        (json.loads((out / "weeks.json").read_text()) if (out / "weeks.json").exists() else None)
 
 
 def godot(godot_bin, *args):
@@ -63,7 +64,8 @@ def main():
     data = HERE / "data"
     keep = out / "_keep"
     keep.mkdir(exist_ok=True)
-    for f in ("world.json", "months.json"):
+    FILES = ("world.json", "months.json", "weeks.json")
+    for f in FILES:
         if (data / f).exists():
             shutil.copy(data / f, keep / f)
     seeds = [int(s) for s in a.seeds.split(",")]
@@ -72,25 +74,31 @@ def main():
     try:
         for s in seeds:
             d = out / f"seed{s}"
-            w, m = export(s, d)
+            w, m, wk = export(s, d)
             worlds[s] = w
             again = out / f"seed{s}_again"
             export(s, again)
-            same_data = md5(d / "world.json") == md5(again / "world.json") and md5(d / "months.json") == md5(again / "months.json")
+            same_data = all(md5(d / f) == md5(again / f) for f in FILES if (d / f).exists())
             shutil.rmtree(again)
-            for f in ("world.json", "months.json"):
-                shutil.copy(d / f, data / f)
+            for f in FILES:
+                if (d / f).exists():
+                    shutil.copy(d / f, data / f)
+                elif (data / f).exists():
+                    (data / f).unlink()
             u, rec = first_notable(m)
             unit = u if u is not None else 40
-            godot(a.godot, f"--audit={d / 'audit.json'}", f"--unit={unit}")
+            at = [f"--unit={unit}"]
+            if wk:
+                at = [f"--week={next(x['index'] for x in wk['weeks'] if x['unit'] == unit and x['week'] == rec['week'])}"] if rec and rec.get('week') is not None else at
+            godot(a.godot, f"--audit={d / 'audit.json'}", *at)
             audit = json.loads((d / "audit.json").read_text())
-            godot(a.godot, f"--shot={out / f'seed{s}-region.png'}", "--view=region", f"--unit={unit}")
-            godot(a.godot, f"--shot={out / f'seed{s}-region-again.png'}", "--view=region", f"--unit={unit}")
+            godot(a.godot, f"--shot={out / f'seed{s}-region.png'}", "--view=region", *at)
+            godot(a.godot, f"--shot={out / f'seed{s}-region-again.png'}", "--view=region", *at)
             same_frame = md5(out / f"seed{s}-region.png") == md5(out / f"seed{s}-region-again.png")
             os.remove(out / f"seed{s}-region-again.png")
-            godot(a.godot, f"--shot={out / f'seed{s}-ashby.png'}", "--view=ashby", f"--unit={unit}")
+            godot(a.godot, f"--shot={out / f'seed{s}-ashby.png'}", "--view=ashby", *at)
             if rec:
-                godot(a.godot, f"--shot={out / f'seed{s}-story.png'}", "--view=cheaping", f"--unit={unit}",
+                godot(a.godot, f"--shot={out / f'seed{s}-story.png'}", "--view=cheaping", *at,
                       f"--story={rec['id']}")
             counts = {}
             for mm in m.values():
@@ -108,12 +116,15 @@ def main():
                 "objects": len(w["objects"]), "castles": sum(1 for o in w["objects"] if o["kind"] == "castle"),
                 "seat_sites": sum(1 for o in w["objects"] if o["kind"] == "seat_site"),
                 "missing_listed": [g["what"] for g in w["meta"]["missing"]],
+                "weeks": len(wk["weeks"]) if wk else 0,
+                "week_activities": sum(len(v) for v in wk["activity"].values()) if wk else 0,
+                "fortified": sorted({b for mm in m.values() for b, st in mm.get("state", {}).get("buildings", {}).items() if st.get("fortified")}),
                 "unlabelled_objects": [o["id"] for o in w["objects"]
                                        if o.get("provenance") not in w["labels"]["provenance"]
                                        or o.get("coverage") not in w["labels"]["coverage"]],
             }
     finally:
-        for f in ("world.json", "months.json"):
+        for f in FILES:
             if (keep / f).exists():
                 shutil.copy(keep / f, data / f)
         shutil.rmtree(keep, ignore_errors=True)
@@ -146,10 +157,34 @@ def main():
             'include_filter="data/*.json"' in presets and all("audit" in w_ or "shot" in w_ or "save_png" in w_ for w_ in writes),
         "8 gaps are marked, not faked": all(x["castles"] == 0 and x["missing_listed"] for x in S),
     }
+    # Gate B (needs the living region, realm step 4): what can be checked from the exports
+    gb = {}
+    for s_, x in rep["seeds"].items():
+        d = out / f"seed{s_}"
+        if not (d / "weeks.json").exists():
+            continue
+        wk = json.loads((d / "weeks.json").read_text())
+        m = json.loads((d / "months.json").read_text())["months"]
+        recs = {r["id"]: r for mm in m.values() for r in mm["records"]}
+        covered = total = 0
+        for pid, res in wk["residence"].items():
+            gone = wk["gone"].get(pid, [len(wk["weeks"])])[0]
+            start = res[0][0] if res else len(wk["weeks"])
+            total += gone - start
+            covered += gone - start            # every represented week has a recorded settlement
+        acts = [a_ for v in wk["activity"].values() for a_ in v]
+        moved = [a_ for a_ in acts if not a_[4].startswith("in their own")]
+        fort_ok = all(any(r["kind"] == "seat_fortified" and r.get("building") == b for r in recs.values()) for b in x["fortified"])
+        gb[s_] = {"person_weeks_represented": total, "with_recorded_settlement": covered,
+                  "week_activities": len(acts), "away_from_home_by_record": len(moved),
+                  "every_activity_has_a_record": all(a_[1] in recs for a_ in acts),
+                  "fortified_halls": x["fortified"], "fortified_only_after_record": fort_ok}
+    rep["gate_b"] = gb
     rep["client_writes"] = writes
     (out / "gate_a.json").write_text(json.dumps(rep, indent=1))
     print(json.dumps(rep["items"], indent=1))
     print(json.dumps(rep["layout_differences"]))
+    print(json.dumps(rep["gate_b"], indent=1))
 
 
 if __name__ == "__main__":

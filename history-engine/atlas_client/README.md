@@ -30,3 +30,9 @@ a small loader in index.html joins them when the engine asks. Gate A: `GODOT=...
 (from history-engine/) exports seeds 1-3 twice, audits every view (`--audit=out.json`: each drawn node carries a
 world id or a renderer-only label) and compares frames. Other args: `--story=reg:NNNNNNN` opens a story card,
 `--size=M` sets the camera's view size, `--follow` centres on `--select`. Key G lists what is not simulated.
+
+Living region (realm step 4, default pack `region_living.toml`): the exporter also writes `data/weeks.json`, and the
+client then steps by week (Left/Right week, Up/Down month). People are drawn in their recorded settlement every week
+(at home: where in it is not simulated) and moved only by a record that week: the market, a road, the court, work on
+the hall. Buildings use the simulation's ids; the hall's palisade appears only from the fortification records.
+`--week=N` opens a week. Gate A also prints Gate B checks that the exports can answer.

@@ -82,7 +82,7 @@ any = [{ category = "^lore$", text = " tells .* what happened at " }]
 id = "sacred_place"
 area = "Community life"
 name = "Keep or make offerings at a sacred place"
-any = [{ action = "^leave_offering$" }, { category = "^lore$", text = "(leave offerings|has always kept)" }]
+any = [{ action = "^(leave_offering|offer_for_better_times)$" }, { category = "^lore$", text = "(leave offerings|has always kept)" }]
 
 [[capability]]
 id = "religious_dispute"
@@ -983,6 +983,14 @@ capability = "worship"
 how = "block"
 situation = "."
 action = "^(pray|turn_to_church|pray_for_child)$"
+
+[[counterfactual]]
+id = "offering"
+name = "A person makes an offering at a sacred place versus does not (religion:causal)"
+capability = "sacred_place"
+how = "block"
+situation = "."
+action = "^(leave_offering|offer_for_better_times)$"
 
 [[counterfactual]]
 id = "festival"

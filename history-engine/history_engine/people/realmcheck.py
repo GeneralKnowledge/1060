@@ -244,6 +244,63 @@ def judge(res: dict, probe: Probe | None) -> list[dict]:
     return rows
 
 
+JOINT = {"conceal_together", "leave_together", "league_to_court", "back_rival", "take_up_arms"}
+WINS = {"drove the captain out", "the captain conceded"}
+
+
+def judge_collective(d: dict) -> list[dict]:
+    """Collective organisation is not collective power (World Completeness Framework): one row per stage per
+    arm of the collective-action experiment (organisation, coordination, information security, collective
+    action, enforcement, durable power). A stage not shown is a WARN: an open state of the world, not a bug."""
+    rows = []
+
+    def row(fid, status, measure, note=""):
+        rows.append({"feature": fid, "status": status, "measure": measure, "note": note})
+
+    for arm, ds in sorted(d.get("dossiers", {}).items()):
+        if not ds:
+            continue
+        n = len(ds)
+        multi = [x for x in ds if x.get("peak", 0) >= 2]
+        m = len(multi) or 1
+        row(f"collective:organisation:{arm}", "PASS" if len(multi) * 2 >= n else "WARN",
+            f"{len(multi)} of {n} leagues ever had a second member", "people form a group")
+        joint = [x for x in multi if JOINT & set(x.get("league_acts", []))]
+        row(f"collective:coordination:{arm}", "PASS" if len(joint) * 2 >= m and multi else "WARN",
+            f"{len(joint)} of {len(multi)} leagues with members took a joint act "
+            f"({', '.join(f'{k} {v}' for k, v in Counter(a for x in multi for a in x.get('league_acts', []) if a in JOINT).most_common(4))})",
+            "members make compatible decisions")
+        heard = [x for x in ds if x.get("informer")]
+        org = sum(1 for x in heard if x.get("informer_was") == "organiser")
+        imposed = any(w in arm for w in ("private", "delayed"))   # the arm, not the group, keeps the secret
+        row(f"collective:information_security:{arm}", "PASS" if len(heard) * 2 < n and not imposed else "WARN",
+            f"the captain heard of {len(heard)} of {n} leagues; the informer was the organiser in {org}"
+            + ("; secrecy imposed by the arm, so not counted as the group's own" if imposed else ""),
+            "the group manages who knows its plans")
+        acted = [x for x in multi if JOINT & set(x.get("league_acts", []))]
+        idle = [x for x in multi if not JOINT & set(x.get("league_acts", []))]
+
+        def better(xs):
+            return sum(1 for x in xs if x.get("better_off")) / len(xs) if xs else 0.0
+        row(f"collective:collective_action:{arm}", "PASS" if len(acted) >= 10 and len(idle) >= 10 and better(acted) >= better(idle) + 0.1 else "WARN",
+            f"leagues that acted together better off {better(acted):.0%} ({len(acted)}); those that did not {better(idle):.0%} ({len(idle)})",
+            "acting together must change what happens, not only be recorded (10+ leagues each side, 10 points apart)")
+        wins = [x for x in ds if x.get("outcome") in WINS]
+        upheld = sum(x.get("league_acts", []).count("upheld") for x in ds)
+        row(f"collective:enforcement:{arm}", "PASS" if len(wins) * 10 >= n else "WARN",
+            f"{len(wins)} wins ({', '.join(sorted({x['outcome'] for x in wins})) or 'none'}) in {n} leagues; court upheld {upheld}",
+            "the group can impose consequences")
+        bo = [x for x in multi if x.get("better_off")]
+        standing = sum(1 for x in ds if x.get("outcome") == "still standing")
+        pv = d.get("paired_vs_off", {}).get(arm, {}).get("transferred_kg", {})
+        cheaper = pv.get("down", 0) > pv.get("up", 0)
+        row(f"collective:durable_power:{arm}", "PASS" if len(bo) * 2 > m and multi and cheaper else "WARN",
+            f"better off than without the league: {len(bo)} of {len(multi)} leagues with members; still standing {standing}; "
+            f"households paid less than with resistance off in {pv.get('down', '?')} seeds, more in {pv.get('up', '?')}",
+            "the group changes future decisions and survives opposition, and its members are better off for it")
+    return rows
+
+
 NEVER_ALLOW = {"realm:truth_blind", "realm:decision_process"}
 
 
@@ -262,6 +319,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--results", default=None, help="read a results.json the prototype wrote (no probes) instead of running")
     ap.add_argument("--quick", action="store_true", help="fewer seeds")
+    ap.add_argument("--collective", default=None, help="also judge a collective-action results JSON (league dossiers by arm)")
     ap.add_argument("--out", default="build/realmcheck")
     ap.add_argument("--allow", default=None, help="file of row ids whose FAIL is known (truth-blind and decision process never)")
     a = ap.parse_args(argv)
@@ -270,6 +328,8 @@ def main(argv=None):
     else:
         res, probe = run_experiments(a.quick)
     rows = judge(res, probe)
+    if a.collective:
+        rows += judge_collective(json.load(open(a.collective)))
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "realmcheck.json"), "w") as f:
         json.dump(rows, f, indent=1)

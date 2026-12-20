@@ -362,6 +362,13 @@ class Probe:
         self.traj = defaultdict(list)                             # person|trait -> [(source, delta)]
         self.interactions = [(x["a"], x["b"]) for x in load_expectations()[1]]
         self.origin, self.jobs = {}, defaultdict(set)
+        self.hh = {}                                              # year -> {person: household} (January)
+        self.choices = []                                         # (situation, action, actor standing)
+        self.truth_reads = Counter()                              # (path, phase): another person's secret read
+        self.other_state = Counter()                              # (path, phase): another person's state read
+        self.false_belief = Counter()                             # phase -> reads answered by a false belief
+        self.false_belief_contra = 0                              # ... while someone in the household holds the truth
+        self.false_memory = Counter()                             # phase -> memory reads answered by an untrue memory
         self.cf_examples: dict = {}
         self.decisions = 0
         self._quiet = 0
@@ -406,12 +413,17 @@ class Probe:
             x = rec(p, kind, about)
             if not probe._quiet:
                 probe.read(f"memory:{kind}", x > 0)
+                if x > 0 and any(not getattr(m, "true", True) for m in p.memories
+                                 if m.kind == kind and (about is None or m.about == about)):
+                    probe.false_memory[probe.phase] += 1
             return x
 
         def strongest(p, kind, about=None):
             x = strg(p, kind, about)
             if not probe._quiet:
                 probe.read(f"memory:{kind}", x is not None)
+                if x is not None and not getattr(x, "true", True):
+                    probe.false_memory[probe.phase] += 1
             return x
 
         def decide(v, actor, options, ctx, key, detail=None):
@@ -434,6 +446,11 @@ class Probe:
                 if isinstance(x, str) and x == path and not re.match(r"^-?[\d.]+$", path):
                     probe.unknown_paths[path] += 1
                 head, _, rest = path.partition(".")
+                if head in ("t", "th") and probe.phase in ("detect", "decide"):
+                    if rest.startswith("secret:"):
+                        probe.truth_reads[(path, probe.phase)] += 1
+                    elif rest not in PUBLIC_STATE:
+                        probe.other_state[(path, probe.phase)] += 1
                 if head == "rel" and rest in REL_NEUTRAL:
                     probe.read(f"rel:{rest}", abs(float(x) - REL_NEUTRAL[rest]) >= 0.05)
                 elif head in ("a", "t") and rest.startswith("goal:"):
@@ -442,6 +459,15 @@ class Probe:
 
         def belief_(self, p, head, key):
             x = belief(self, p, head, key)
+            if not probe._quiet and x and isinstance(getattr(p, "beliefs", None), dict):
+                sup = [b for b in p.beliefs.values() if isinstance(b, dict) and b.get("accepted")
+                       and (key in b.get("tags", ()) or key in b.get("claims", {}))]
+                if sup and all(not b.get("true", True) for b in sup):
+                    probe.false_belief[probe.phase] += 1
+                    wids = {w for w, b in p.beliefs.items() if b in sup}
+                    if any(q.household == p.household and q.id != p.id and any(q.beliefs.get(w, {}).get("true") for w in wids)
+                           for q in self.living(self.now)):
+                        probe.false_belief_contra += 1
             if not probe._quiet:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
@@ -456,7 +482,8 @@ class Probe:
             return out
 
         def detect_(v, u):
-            if V.ym(u)[1] == 1:                   # once a year: what everyone works at
+            if V.ym(u)[1] == 1:                   # once a year: what everyone works at, and where they live
+                probe.hh[V.ym(u)[0]] = {p.id: p.household for p in v.living(u)}
                 for p in v.living(u):
                     if p.age(u) >= 16:
                         probe.jobs[p.id].add(p.occupation)
@@ -465,7 +492,8 @@ class Probe:
 
         def add_(self, *a, **k):
             p = add(self, *a, **k)
-            probe.origin[p.id] = {"household": p.household, "standing": p.standing, "land": None}
+            probe.origin[p.id] = {"household": p.household, "standing": p.standing, "land": None,
+                                  "unit": getattr(self, "now", None)}
             p.flags = Watched(probe, "flag", p.flags)
             p.secrets = Watched(probe, "secret", p.secrets)
             return p
@@ -482,6 +510,7 @@ class Probe:
                 after = _snap(v, sit.actor, sit.other, u)
                 key = f"{sit.sid}|{out.action}"
                 probe.actions[key] += 1
+                probe.choices.append((sit.sid, out.action, round(sit.actor.standing, 3)))
                 diffs = _diff(before, after)
                 fields = {_field(d) for d in diffs if ".mem_about" not in d}
                 if fields:
@@ -861,92 +890,366 @@ def load_capabilities(path=CAPS, part="capability"):
     return tomllib.loads(open(path).read())[part]
 
 
-def capabilities(v, defs, hops=6):
-    """Per capability: how often it happens, and whether it leads anywhere: a later record caused by it, one about
-    other people, one a year or more later."""
+def _kids_index(v):
     kids = defaultdict(list)
-    by = {r.id: r for r in v.records}
     for r in v.records:
         for c in r.cause:
             kids[c].append(r.id)
+    return kids
+
+
+def _reach(start, nxt, hops):
+    seen, frontier = set(), [start]
+    for _ in range(hops):
+        frontier = [k for x in frontier for k in nxt(x) if k not in seen]
+        seen.update(frontier)
+        if not frontier:
+            break
+    return seen
+
+
+def capabilities(v, defs, hops=6, emergent_sample=1500):
+    """Per capability: [records, caused, reached others, lasted a year+, people, emergent].
+
+    caused: some later record names it as a cause (within `hops` links); reached others: one of those involves
+    someone the record did not; emergent: the record sits inside one causal chain (its causes and its
+    consequences) spanning 3+ kinds of record and 3+ years. Emergent is counted on a sample of at most
+    `emergent_sample` records and scaled up."""
+    kids = _kids_index(v)
+    by = {r.id: r for r in v.records}
+    up = lambda x: [c for c in by[x].cause if c in by] if x in by else []
+    down = lambda x: kids.get(x, ())
     out = {}
     for cap in defs:
-        hits = [r for r in v.records if any(_matches(r, alt) for alt in cap.get("any", []))]
+        if not cap.get("any"):
+            out[cap["id"]] = [0, 0, 0, 0, 0, 0]
+            continue
+        hits = [r for r in v.records if any(_matches(r, alt) for alt in cap["any"])]
         caused = others = later = 0
         for r in hits:
-            mine = _involves(r)
-            frontier, seen = [r.id], set()
-            for _ in range(hops):
-                frontier = [k for x in frontier for k in kids.get(x, ()) if k not in seen]
-                seen.update(frontier)
-                if not frontier:
-                    break
+            seen = _reach(r.id, down, hops)
             if seen:
+                mine = _involves(r)
                 caused += 1
                 others += any(_involves(by[k]) - mine for k in seen)
                 later += any(by[k].unit - r.unit >= 12 for k in seen)
-        out[cap["id"]] = [len(hits), caused, others, later,
-                          len({x for r in hits for x in ([r.actor] if r.actor else list(_involves(r)))})]
+        sample = hits if len(hits) <= emergent_sample else stable_rng(v.seed, "emergent", cap["id"]).sample(hits, emergent_sample)
+        em = 0
+        for r in sample:
+            seen, anc = _reach(r.id, down, hops), _reach(r.id, up, hops)
+            if not seen or not anc:
+                continue
+            chain = seen | anc | {r.id}
+            units = [by[k].unit for k in chain]
+            em += len({by[k].category for k in chain}) >= 3 and max(units) - min(units) >= 36
+        em = round(em * len(hits) / len(sample)) if sample else 0
+        actors = {x for r in hits for x in ([r.actor] if r.actor else list(_involves(r)))}
+        out[cap["id"]] = [len(hits), caused, others, later, len(actors), em]
     return out
 
 
-CRIME = re.compile(r"^(steal|strike_at_property|slander|avoid_creditor|withhold_dues|begin_affair|run_away|hide_from_summons)$")
-
-
-def society(v, probe, n=T["society_sample"], years=20):
-    """The 100-person experiment: 100 random residents who live 20+ years in the run; what happened to them."""
-    span = lambda p: (min(p.died if p.died is not None else v.end, v.end) - max(p.born, v.start)) / 12
-    elig = sorted(p.id for p in v.people.values() if span(p) >= years and p.age(min(v.end, p.died or v.end)) >= 16)
-    pick = stable_rng(v.seed, "society").sample(elig, min(n, len(elig)))
-    acts = defaultdict(list)
-    targ = defaultdict(list)
-    for r in v.records:
-        if r.actor:
-            acts[r.actor].append(r)
-        if r.target:
-            targ[r.target].append(r)
-    v._by = {r.id: r for r in v.records}
-    order = [r.id for r in v.records]
-    causes = {r.id: [c for c in r.cause if c in v._by] for r in v.records}
-    m = Counter()
-    for pid in pick:
-        p = v.people[pid]
-        o = probe.origin.get(pid, {})
-        mine = acts[pid]
-        m["left_household"] += p.household != o.get("household", p.household) or p.away not in (None, "retinue")
-        m["changed_occupation"] += len(probe.jobs.get(pid, set()) - {"child"}) >= 2
-        m["lasting_relationship"] += bool(p.spouse) or any(
-            r["affection"] >= 0.5 for k, r in v.rels.items() if pid in k)
-        m["committed_crime"] += any(CRIME.match(r.action or "") for r in mine)
-        m["victim_of_crime"] += any(CRIME.match(r.action or "") for r in targ[pid])
-        m["indebted"] += any((r.action or "") in ("borrow", "work_off", "ask_delay") for r in mine)
-        m["social_mobility"] += abs(p.standing - o.get("standing", p.standing)) >= 0.15
-        m["enemy"] += any(r["rivalry"] >= 0.4 for k, r in v.rels.items() if pid in k)
-        m["reconciled"] += any((r.action or "") in ("reconcile", "make_peace", "forgive", "seek_mediation") for r in mine)
-        m["personality_change"] += bool(p.persona0) and sum(abs(p.persona[k] - p.persona0[k]) for k in p.persona) >= 0.3
-        m["skill_growth"] += False
-        cnt, path = _best_path(v, order, causes, {pid})
-        kinds = {v._by[x].category for x in path}
-        m["multi_year_story"] += bool(path) and (v._by[path[-1]].unit - v._by[path[0]].unit) >= 36 and len(kinds) >= 3
-    del v._by
-    m["people"] = len(pick)
-    return dict(m)
-
-
-CAP_LEVELS = ["missing", "offered, never happens", "happens", "has consequences", "propagates"]
-SOCIETY = [("left_household", "left their household or the village"),
+LEAVE = re.compile(r"^(migrate|leave_for_town|run_away|join_retinue|flee_to_woods|take_to_woods|seek_own_holding)$")
+SOCIETY = [("left_household", "left the household they started in"),
+           ("left_village", "left the village (migrated, ran away, joined a retinue, fled)"),
            ("changed_occupation", "held two or more occupations"),
            ("lasting_relationship", "married or kept a close bond (affection 0.5+)"),
-           ("committed_crime", "committed a crime (theft, damage, slander, dodging debt or dues, affair, flight)"),
-           ("victim_of_crime", "were the victim of one"),
+           ("local_law", "broke local law (theft, damage, violence, poaching, dues withheld, summons dodged)"),
+           ("obligation", "breached an obligation (dues, debts, service, a master)"),
+           ("condemned", "did something the community condemns (affair, slander, spreading gossip, insult)"),
+           ("harm", "harmed someone (theft, damage, violence, slander, revenge, seizing goods)"),
+           ("defiance", "acted with independence or defiance (left, resisted, refused a match, asked freedom)"),
+           ("victim_local_law", "were the victim of someone breaking local law"),
+           ("victim_harm", "were harmed by someone"),
            ("indebted", "borrowed or worked off a debt"),
-           ("social_mobility", "rose or fell in standing by 0.15+"),
+           ("social_mobility", "rose or fell in standing by 0.15+ (economic and social position, not reputation)"),
            ("enemy", "made an enemy (rivalry 0.4+)"),
            ("reconciled", "reconciled with someone"),
            ("personality_change", "changed in personality (summed drift 0.3+)"),
            ("skill_growth", "grew in skill through practice"),
            ("multi_year_story", "hold one causal chain of 3+ years through 3+ kinds of record")]
 SOCIETY_UNMEASURABLE = {"skill_growth": "the village has no skill state that practice raises; not measurable yet"}
+
+
+def society(v, probe, n=T["society_sample"], conduct=None, short_years=20):
+    """The 100-person experiment as a cohort: up to `n` residents aged 16+ who are in the village when the run
+    starts, picked then, and followed until death, leaving the village, or the end. Survivors are not favoured.
+    Per measure: how many had it, and how many of those without it were observed under `short_years` years
+    (an absence that may only be incomplete observation)."""
+    conduct = conduct or load_capabilities(part="conduct")
+    cre = {k: re.compile(x) for k, x in conduct.items()}
+    start, end = v.start, v.end
+    elig = sorted(pid for pid, o in probe.origin.items()
+                  if (o.get("unit") is None or o["unit"] <= start) and pid in v.people
+                  and v.people[pid].age(start) >= 16)
+    pick = stable_rng(v.seed, "society").sample(elig, min(n, len(elig)))
+    acts, targ, invl = defaultdict(list), defaultdict(list), defaultdict(list)
+    for r in v.records:
+        if r.actor:
+            acts[r.actor].append(r)
+        if r.target:
+            targ[r.target].append(r)
+        for x in _involves(r):
+            invl[x].append(r.unit)
+    v._by = {r.id: r for r in v.records}
+    order = [r.id for r in v.records]
+    causes = {r.id: [c for c in r.cause if c in v._by] for r in v.records}
+    had, short = Counter(), Counter()
+    exposure, died, ages, left, present = 0.0, 0, [], 0, 0
+    for pid in pick:
+        p = v.people[pid]
+        o = probe.origin.get(pid, {})
+        mine = acts[pid]
+        gone = [r.unit for r in mine if LEAVE.match(r.action or "")]
+        if p.died is not None and p.died <= end:
+            until = p.died
+            died += 1
+            ages.append(p.age(p.died))
+        elif p.away is not None or gone:
+            until = max(invl[pid]) if invl[pid] else start
+            left += 1
+        else:
+            until = end
+            present += 1
+        yrs = max(0, until - start) / 12
+        exposure += yrs
+        a = lambda rx, xs: any(rx.match(r.action or "") for r in xs)
+        m = {
+            "left_household": p.household != o.get("household", p.household),
+            "left_village": bool(gone) or p.away not in (None,),
+            "changed_occupation": len(probe.jobs.get(pid, set()) - {"child"}) >= 2,
+            "lasting_relationship": bool(p.spouse) or any(r["affection"] >= 0.5 for k, r in v.rels.items() if pid in k),
+            **{k: a(rx, mine) for k, rx in cre.items()},
+            "victim_local_law": a(cre["local_law"], targ[pid]),
+            "victim_harm": a(cre["harm"], targ[pid]),
+            "indebted": any((r.action or "") in ("borrow", "work_off", "ask_delay") for r in mine),
+            "social_mobility": abs(p.standing - o.get("standing", p.standing)) >= 0.15,
+            "enemy": any(r["rivalry"] >= 0.4 for k, r in v.rels.items() if pid in k),
+            "reconciled": any((r.action or "") in ("reconcile", "make_peace", "forgive", "seek_mediation") for r in mine),
+            "personality_change": bool(p.persona0) and sum(abs(p.persona[k] - p.persona0[k]) for k in p.persona) >= 0.3,
+            "skill_growth": False,
+        }
+        cnt, path = _best_path(v, order, causes, {pid})
+        m["multi_year_story"] = bool(path) and (v._by[path[-1]].unit - v._by[path[0]].unit) >= 36 and \
+            len({v._by[x].category for x in path}) >= 3
+        for k, x in m.items():
+            had[k] += bool(x)
+            short[k] += (not x) and yrs < short_years
+    del v._by
+    return {"people": len(pick), "eligible": len(elig), "exposure_years": round(exposure, 1), "died": died,
+            "death_age_median": statistics.median(ages) if ages else None, "left": left, "present_end": present,
+            "had": dict(had), "short": dict(short)}
+
+
+def interactions(v, defs, probe, hops=6):
+    """Per interaction: A events (one per person or household per window), how many were followed by B within
+    the window, the same for matched controls, and how many A-then-B pairs are linked by causes."""
+    by = {r.id: r for r in v.records}
+    kids = _kids_index(v)
+    out = {}
+    hh_at = lambda pid, u: probe.hh.get(V.ym(u)[0], {}).get(pid)
+    def members(pid, u):
+        h = hh_at(pid, u)
+        if h is None:
+            return {pid}
+        return {x for x, hx in probe.hh.get(V.ym(u)[0], {}).items() if hx == h}
+    for d in defs:
+        if d.get("special") == "shortage_by_standing":
+            rx = re.compile(d["situations"])
+            out[d["id"]] = [(s, a, st) for s, a, st in probe.choices if rx.match(s)]
+            continue
+        a_recs = [r for r in v.records if any(_matches(r, alt) for alt in d["a"])]
+        b_recs = [r for r in v.records if any(_matches(r, alt) for alt in d["b"])]
+        bmode, win = d.get("a_who", "actor"), d.get("months", 12)
+        bidx = defaultdict(list)
+        for r in b_recs:
+            for x in ([r.actor] if bmode != "household" and r.actor else _involves(r)):
+                bidx[x].append(r)
+        def who(r):
+            if bmode == "actor":
+                return {r.actor} if r.actor else set()
+            if bmode == "target":
+                return {r.target} if r.target else set()
+            base = r.actor or next(iter(_involves(r)), None)
+            return members(base, r.unit) if base else set()
+        def b_after(ws, u):
+            return [b for x in ws for b in bidx.get(x, ()) if u < b.unit <= u + win]
+        last = {}
+        n = na = nc = nb = linked = 0
+        rng = stable_rng(v.seed, "interaction", d["id"])
+        for r in a_recs:
+            ws = who(r)
+            if not ws or r.unit + win > v.end:
+                continue
+            key = frozenset(ws)
+            if key in last and r.unit - last[key] < win:
+                continue
+            last[key] = r.unit
+            n += 1
+            bs = b_after(ws, r.unit)
+            na += bool(bs)
+            if bs:
+                desc = _reach(r.id, lambda x: kids.get(x, ()), hops)
+                linked += any(b.id in desc for b in bs)
+            pool = [p.id for p in v.people.values() if p.id not in ws and p.born <= r.unit
+                    and (p.died is None or p.died > r.unit) and p.age(r.unit) >= 12]
+            if pool:
+                c = rng.choice(pool)
+                cws = members(c, r.unit) if bmode == "household" else {c}
+                nc += 1
+                nb += bool(b_after(cws - ws, r.unit))
+        out[d["id"]] = {"n": n, "b_after_a": na, "n_ctrl": nc, "b_after_ctrl": nb, "linked": linked,
+                        "a_total": len(a_recs), "b_total": len(b_recs)}
+    return out
+
+
+PUBLIC_STATE = {"age", "sex", "married", "occupation", "name", "alive", "present", "class", "is_lord", "is_priest"}
+ACCUSE = re.compile(r"^(inform_against|accuse_at_court|confront|challenge|slander|ask_lord_to_judge)$")
+ACCUSE_SITS = re.compile(r"^(suspicion|robbed|gossip)$")
+WRONG = re.compile(r"^(steal|steal_livestock|strike_at_property|slander|insult|begin_affair|seize_goods|take_it_all|avoid_creditor|settle_score)$")
+
+
+def knowledge(v, probe, hops=6):
+    """People act on what they believe, not on what is true. From the run's end state and records:
+    interpretation (one event, several versions among those who heard it), rumour (a version changed between
+    teller and hearer), false accusation (accused of a wrong they never did to the accuser, and what followed
+    for them), persistence and truth-blindness (from the probe)."""
+    news = defaultdict(list)
+    changed = told = false_held = held = 0
+    for p in v.people.values():
+        for wid, b in (getattr(p, "beliefs", None) or {}).items():
+            if not isinstance(b, dict):
+                continue
+            held += 1
+            false_held += not b.get("true", True)
+            news[wid].append(json.dumps(b.get("claims", {}), sort_keys=True))
+            t = b.get("from")
+            if t and t in v.people:
+                told += 1
+                tb = (v.people[t].beliefs or {}).get(wid)
+                changed += bool(tb) and tb.get("claims") != b.get("claims")
+    multi = [w for w, xs in news.items() if len(xs) >= 2]
+    versions = [w for w in multi if len(set(news[w])) >= 2]
+    mem = defaultdict(set)
+    for p in v.people.values():
+        for m in p.memories:
+            if m.record:
+                mem[m.record].add((p.id, m.kind, getattr(m, "true", True)))
+    shared = [r for r, xs in mem.items() if len({x[0] for x in xs}) >= 2]
+    differ = [r for r in shared if any(len({t for _, k2, t in mem[r] if k2 == k}) >= 2 for k in {k for _, k, _ in mem[r]})]
+    untrue_mem = sum(1 for p in v.people.values() for m in p.memories if not getattr(m, "true", True))
+    # false accusations
+    wrongs = defaultdict(list)
+    for r in v.records:
+        if r.actor and r.target and WRONG.match(r.action or ""):
+            wrongs[(r.actor, r.target)].append(r.unit)
+    kids = _kids_index(v)
+    by = {r.id: r for r in v.records}
+    acc = false = hurt = 0
+    for r in v.records:
+        if not (r.actor and r.target and ACCUSE.match(r.action or "") and ACCUSE_SITS.match(r.situation or "")):
+            continue
+        acc += 1
+        if any(u <= r.unit for u in wrongs.get((r.target, r.actor), ())):
+            continue
+        false += 1
+        desc = _reach(r.id, lambda x: kids.get(x, ()), hops)
+        hurt += any(r.target in _involves(by[k]) and by[k].unit > r.unit for k in desc)
+    return {"news": len(news), "news_multi": len(multi), "news_versions": len(versions),
+            "beliefs": held, "beliefs_false": false_held, "told": told, "told_changed": changed,
+            "memories_shared": len(shared), "memories_differ": len(differ), "memories_untrue": untrue_mem,
+            "accusations": acc, "accusations_false": false, "accusations_false_followed": hurt,
+            "false_belief": dict(probe.false_belief), "false_belief_contra": probe.false_belief_contra,
+            "false_memory": dict(probe.false_memory),
+            "truth_reads": {f"{a}|{b}": n for (a, b), n in probe.truth_reads.items()},
+            "other_state": {f"{a}|{b}": n for (a, b), n in probe.other_state.items()}}
+
+
+CAP_STAGES = ["available", "observed", "reliable", "causal", "emergent"]
+CAP_BANDS = {"rare": (0.01, 2.0, 1), "occasional": (0.2, 50.0, 6), "common": (5.0, 5000.0, 10)}   # per 1000 py, runs of 12
+
+
+def capability_levels(runs, pack, ss=None, py=None, capcheck=None):
+    """Stages per capability, summed over runs. available (happens, or a forced-opportunity test resolves it),
+    observed (happens in some run), reliable (rate per 1000 person-years within its expected band, in enough
+    runs), causal (5%+ of its records cause a later one, 2%+ reach others and last a year; and no paired
+    counterfactual says otherwise), emergent (2%+ of its records, at least one, sit in a multi-system causal
+    chain of 3+ years). The level is the number of stages passed in order."""
+    defs = {c["id"]: c for c in load_capabilities()}
+    py = py or sum(r["person_years"] for r in runs) or 1
+    nruns = len(runs)
+    ss = ss or Counter()
+    forced = (capcheck or {}).get("forced", {})
+    cfs = (capcheck or {}).get("by_capability", {})
+    tot, seen_runs = defaultdict(lambda: [0] * 6), Counter()
+    for r in runs:
+        for k, xs in r["capabilities"].items():
+            xs = list(xs) + [0] * (6 - len(xs))
+            for i, x in enumerate(xs):
+                tot[k][i] += x
+            seen_runs[k] += xs[0] > 0
+    out = {}
+    for k, cap in defs.items():
+        if not cap.get("any"):
+            out[k] = (None, "INFO", f"no record of its own; measured by {cap.get('see', 'another test')}",
+                      cap["area"] + ": " + cap["name"], {})
+            continue
+        hits, caused, others, later, actors, em = tot[k]
+        off = _offered(cap, pack)
+        sits = [s["id"] for s in pack["situation"] if any(re.search(alt.get("situation", "."), s["id"]) and
+                (("action" not in alt) or any(re.search(alt["action"], a if isinstance(a, str) else a["id"]) for a in s["actions"]))
+                for alt in cap["any"] if "action" in alt or "situation" in alt)]
+        arises = sum(ss.get(f"{s}|detected", 0) for s in sits)
+        expect = cap.get("expect", "occasional")
+        lo, hi, need_runs = CAP_BANDS[expect]
+        need_runs = max(1, round(need_runs * nruns / 12))
+        rate = 1000 * hits / py
+        sh = lambda x: x / hits if hits else 0
+        fz = forced.get(k)
+        cf = cfs.get(k)
+        st = {
+            "available": hits > 0 or bool(fz and fz.get("resolved")),          # conditions can be met and it resolves
+            "observed": hits > 0,
+            "reliable": lo <= rate <= hi and seen_runs[k] >= need_runs,
+            "causal": (bool(cf) and cf.get("verdict") == "shown") or
+                      (sh(caused) >= T["cap_caused_min"] and min(sh(others), sh(later)) >= T["cap_reach_min"]
+                       and not (cf and cf.get("verdict") == "not shown")),
+            "emergent": em >= max(1, 0.02 * hits),
+        }
+        lvl = 0
+        for s in CAP_STAGES:
+            if not st[s]:
+                break
+            lvl += 1
+        if hits:
+            why = "" if st["reliable"] else (f"rate {rate:.2f}/1000 py outside the {expect} band {lo}-{hi}" if not lo <= rate <= hi
+                                             else f"seen in {seen_runs[k]} of {nruns} runs, {expect} needs {need_runs}")
+        else:
+            why = ("offered, and its situation arises " + str(arises) + " times, but nobody ever does it" if off and arises
+                   else "offered, but its situation never arises" if off
+                   else "matched on text only; nothing in the pack names it" if off is None
+                   else "nothing in the pack offers it")
+        pc = lambda x: f"{100 * sh(x):.1f}%"
+        meas = (f"{lvl}/5 ({', '.join(s for s in CAP_STAGES if st[s]) or 'none'}): {hits} records in {seen_runs[k]}/{nruns} runs "
+                f"({rate:.2f}/1000 py, expected {expect}), {actors} people; caused {pc(caused)}, reached others {pc(others)}, "
+                f"lasted {pc(later)}, emergent {pc(em)}")
+        note = [cap["area"] + ": " + cap["name"]]
+        if why:
+            note.append(why)
+        if cap.get("via") == "process":
+            note.append("world process, not a choice")
+        if fz:
+            note.append("forced test: " + ("no opportunity arose" if not fz.get("forced") else "resolves" if fz.get("resolved") else "does not resolve") +
+                        (f", {fz.get('caused', 0)} later records caused" if fz.get("resolved") else ""))
+        if cf:
+            note.append(f"counterfactual: {cf.get('verdict')}")
+        if cap.get("see"):
+            note.append(f"see {cap['see']}")
+        note.append("player test: not built (no takeover interface)")
+        out[k] = (lvl, "PASS" if lvl >= 4 else "WARN", meas, "; ".join(note),
+                  {"stages": st, "rate": round(rate, 3), "runs": seen_runs[k], "expect": expect, "records": hits,
+                   "people": actors, "caused": round(sh(caused), 3), "others": round(sh(others), 3),
+                   "later": round(sh(later), 3), "emergent": round(sh(em), 3), "why": why})
+    return out
 
 
 def _offered(cap, pack):
@@ -968,41 +1271,6 @@ def _offered(cap, pack):
                 return True
     return False if known else None
 
-
-def capability_levels(runs, pack):
-    """Level per capability, summed over runs: missing / offered but never happens / happens / has consequences
-    (a later record names it as a cause) / propagates (those consequences reach other people and last a year+)."""
-    defs = {c["id"]: c for c in load_capabilities()}
-    tot = defaultdict(lambda: [0, 0, 0, 0, 0])
-    for r in runs:
-        for k, xs in r["capabilities"].items():
-            for i, x in enumerate(xs):
-                tot[k][i] += x
-    out = {}
-    for k, cap in defs.items():
-        hits, caused, others, later, actors = tot[k]
-        if not cap.get("any"):
-            out[k] = (None, "INFO", f"no record of its own; measured by {cap.get('see', 'another test')}",
-                      cap["area"] + ": " + cap["name"])
-            continue
-        off = _offered(cap, pack)
-        sh = lambda x: x / hits if hits else 0
-        lvl = (4 if sh(caused) >= T["cap_caused_min"] and min(sh(others), sh(later)) >= T["cap_reach_min"]
-               else 3 if sh(caused) >= T["cap_caused_min"] else 2 if hits else 1 if off else 0)
-        st = "PASS" if lvl == 4 else "WARN"
-        pc = lambda x: f"{100 * sh(x):.1f}%"
-        meas = (f"{CAP_LEVELS[lvl]}: {hits} records, {actors} people; {caused} ({pc(caused)}) led to a later record, "
-                f"{others} ({pc(others)}) reached others, {later} ({pc(later)}) a year or more on")
-        note = [cap["area"] + ": " + cap["name"]]
-        if cap.get("via") == "process":
-            note.append("world process, not a choice")
-        if off is None and not hits:
-            note.append("matched on text only; nothing in the pack names it")
-        if cap.get("see"):
-            note.append(f"see {cap['see']}")
-        note.append("player test: not built (no takeover interface)")
-        out[k] = (lvl, st, meas, "; ".join(note))
-    return out
 
 
 # ---------------------------------------------------------------- one run
@@ -1079,6 +1347,8 @@ def run_one(args):
         "debts": debt_causes(v),
         "capabilities": capabilities(v, load_capabilities()),
         "society": society(v, probe),
+        "interactions": interactions(v, load_capabilities(part="interaction"), probe),
+        "knowledge": knowledge(v, probe),
         "cohorts": {k: {kk: c.get(kk) for kk in ("asked", "sent", "able")} | {"fate": c.get("fate")} for k, c in v.cohorts.items()},
     }
 
@@ -1360,7 +1630,7 @@ def ladder(runs, pack):
 
 # ---------------------------------------------------------------- judging
 
-def judge(runs, pack, probes, static, code=None):
+def judge(runs, pack, probes, static, code=None, capcheck=None):
     code = code or code_reads()
     agg = lambda key: sum((Counter(r[key]) for r in runs), Counter())
     py = sum(r["person_years"] for r in runs) or 1
@@ -1653,25 +1923,113 @@ def judge(runs, pack, probes, static, code=None):
             "a chain that starts with a grandparent and still shapes the grandchildren", rate=round(len(bridged) / len(three), 3))
     # capability catalogue (docs/people_capabilities.md)
     if runs and "capabilities" in runs[0]:
-        levels = capability_levels(runs, pack)
-        for cap, (lvl, st, meas, note) in levels.items():
-            row(f"capability:{cap}", "capability", "capability", st, meas, note, level=lvl)
+        levels = capability_levels(runs, pack, ss, py, capcheck)
+        for cap, (lvl, st, meas, note, det) in levels.items():
+            row(f"capability:{cap}", "capability", "capability", st, meas, note, level=lvl, **({"stages": det} if det else {}))
         for sc in load_capabilities(part="scenario"):
-            gaps = [c for c in sc["needs"] if levels[c][0] is not None and levels[c][0] < 3]
+            def ok(c):
+                d = levels[c][4]
+                return not d or (d["stages"]["available"] and d["stages"]["causal"])
+            gaps = [c for c in sc["needs"] if not ok(c)]
             row(f"scenario:{sc['id']}", "scenario", "scenario", "WARN" if gaps else "PASS",
-                f"{len(sc['needs']) - len(gaps)} of {len(sc['needs'])} capabilities it needs have consequences"
-                + (": missing " + ", ".join(f"{c} ({CAP_LEVELS[levels[c][0]]})" for c in gaps) if gaps else ""),
+                f"{len(sc['needs']) - len(gaps)} of {len(sc['needs'])} capabilities it needs are available and causal"
+                + (": missing " + ", ".join(f"{c} ({levels[c][0]}/5)" for c in gaps) if gaps else ""),
                 sc["name"], level=len(sc["needs"]) - len(gaps))
-    # the 100-person, 20-year experiment
-    soc = [r["society"] for r in runs if r.get("society")]
+    # the 100-person experiment, as a cohort picked at the start
+    soc = [r["society"] for r in runs if r.get("society") and "had" in r["society"]]
     if soc:
-        n = sum(x.get("people", 0) for x in soc) or 1
+        n = sum(x["people"] for x in soc) or 1
+        exp_ = sum(x["exposure_years"] for x in soc)
+        died, left, pres = (sum(x[k] for x in soc) for k in ("died", "left", "present_end"))
+        ages = [x["death_age_median"] for x in soc if x["death_age_median"] is not None]
+        row("society:cohort", "society", "society", "INFO",
+            f"{n} residents aged 16+ picked when each run starts (of {sum(x['eligible'] for x in soc)} eligible), "
+            f"followed {exp_:.0f} person-years ({exp_ / n:.1f} each): {died} died (median of run medians "
+            f"{statistics.median(ages) if ages else 'n/a'} years old), {left} left the village, {pres} present at the end",
+            "picked at the start, so those who die early are counted", rate=round(died / n, 3))
         for k, label in SOCIETY:
-            got = sum(x.get(k, 0) for x in soc)
+            got = sum(x["had"].get(k, 0) for x in soc)
+            sh = sum(x["short"].get(k, 0) for x in soc)
             st = "WARN" if k in SOCIETY_UNMEASURABLE else "INFO"
             row(f"society:{k}", "society", "society", st,
-                f"{got} of {n} ({100 * got / n:.0f}%) residents who lived 20+ years in the run: {label}",
+                f"{got} of {n} ({100 * got / n:.0f}%) {label}; of the {n - got} without it, {sh} were observed under 20 years",
                 SOCIETY_UNMEASURABLE.get(k, ""), rate=round(got / n, 3))
+    # interactions between capabilities
+    idefs = {d["id"]: d for d in load_capabilities(part="interaction")} if runs and "interactions" in runs[0] else {}
+    for k, d in idefs.items():
+        if d.get("special") == "shortage_by_standing":
+            ch = [c for r in runs for c in r["interactions"].get(k, [])]
+            if len(ch) < 30:
+                row(f"interaction:{k}", "interaction", "interaction", "WARN", f"only {len(ch)} choices in shortage", d["name"])
+                continue
+            st_ = sorted(c[2] for c in ch)
+            lo_, hi_ = st_[len(st_) // 3], st_[2 * len(st_) // 3]
+            bot = Counter(f"{c[0]}|{c[1]}" for c in ch if c[2] <= lo_)
+            top = Counter(f"{c[0]}|{c[1]}" for c in ch if c[2] >= hi_)
+            nb, nt = sum(bot.values()) or 1, sum(top.values()) or 1
+            tvd = 0.5 * sum(abs(bot[x] / nb - top[x] / nt) for x in set(bot) | set(top))
+            row(f"interaction:{k}", "interaction", "interaction", "PASS" if tvd >= 0.15 else "WARN",
+                f"{len(ch)} choices in hunger, lean times or debt: the lowest and highest third by standing choose "
+                f"differently by {tvd:.2f} (total variation; 0 = identical). Poorest most often: "
+                + ", ".join(f"{x} {c}" for x, c in bot.most_common(3)) + "; richest: " + ", ".join(f"{x} {c}" for x, c in top.most_common(3)),
+                d["name"], rate=round(tvd, 3))
+            continue
+        agg_ = Counter()
+        for r in runs:
+            agg_.update(r["interactions"].get(k, {}))
+        if not agg_["a_total"] or not agg_["b_total"]:
+            row(f"interaction:{k}", "interaction", "interaction", "WARN",
+                f"not testable: {'A' if not agg_['a_total'] else 'B'} never happens ({agg_['a_total']} A, {agg_['b_total']} B records)", d["name"])
+            continue
+        pa = agg_["b_after_a"] / agg_["n"] if agg_["n"] else 0
+        pc_ = agg_["b_after_ctrl"] / agg_["n_ctrl"] if agg_["n_ctrl"] else 0
+        lift = pa / pc_ if pc_ else (float("inf") if pa else 0)
+        link = agg_["linked"] / agg_["b_after_a"] if agg_["b_after_a"] else 0
+        verdict = "shown" if lift >= 1.5 and link >= 0.2 else "weak" if lift >= 1.2 or link >= 0.2 else "not shown"
+        row(f"interaction:{k}", "interaction", "interaction", "PASS" if verdict == "shown" else "WARN",
+            f"{verdict}: B follows A in {100 * pa:.1f}% of {agg_['n']} cases vs {100 * pc_:.1f}% for matched controls "
+            f"(lift {lift:.2f}); {100 * link:.0f}% of A-then-B pairs are linked by causes",
+            d["name"], rate=round(min(lift, 99), 3))
+    # knowledge and belief
+    kn = [r["knowledge"] for r in runs if r.get("knowledge")]
+    if kn:
+        K = Counter()
+        for x in kn:
+            K.update({k: y for k, y in x.items() if isinstance(y, (int, float))})
+        fb, fm = Counter(), Counter()
+        tr, ot = Counter(), Counter()
+        for x in kn:
+            fb.update(x["false_belief"]); fm.update(x["false_memory"]); tr.update(x["truth_reads"]); ot.update(x["other_state"])
+        row("belief:interpretation", "belief", "belief", "PASS" if K["news_versions"] or K["memories_differ"] else "WARN",
+            f"{K['news_versions']} of {K['news_multi']} pieces of news heard by 2+ people are held in 2+ versions; "
+            f"{K['memories_differ']} of {K['memories_shared']} events remembered by 2+ people are remembered as true by one "
+            f"and untrue by another; {K['memories_untrue']} untrue memories at the end",
+            "two people witness the same event but form different beliefs")
+        row("belief:rumour", "belief", "belief", "PASS" if K["told_changed"] else "WARN",
+            f"{K['told_changed']} of {K['told']} beliefs passed on by word of mouth differ from the teller's version; "
+            f"{K['beliefs_false']} of {K['beliefs']} beliefs held are false",
+            "information changes as it passes between people")
+        row("belief:false_accusation", "belief", "belief",
+            "PASS" if K["accusations_false"] and K["accusations_false_followed"] else "WARN",
+            f"{K['accusations_false']} of {K['accusations']} accusations (suspicion, robbery, gossip) name someone who "
+            f"never wronged the accuser; {K['accusations_false_followed']} of those lead to a later record about the accused",
+            "a person blamed for what they did not do, and the blame affects their life")
+        dec = fb.get("decide", 0) + fm.get("decide", 0)
+        row("belief:persistence", "belief", "belief", "PASS" if dec and K["false_belief_contra"] else "WARN" if dec else "WARN",
+            f"choices read a false belief {fb.get('decide', 0)} times and an untrue memory {fm.get('decide', 0)} times "
+            f"(situation detection: {fb.get('detect', 0)} / {fm.get('detect', 0)}); {K['false_belief_contra']} false-belief "
+            f"reads came while someone in the same household held the true version",
+            "acting on an outdated or false belief despite contradicting evidence nearby")
+        bad = sum(tr.values())
+        row("belief:truth_blind", "belief", "belief", "FAIL" if bad else "PASS",
+            (f"{bad} reads of another person's secret while detecting or deciding: "
+             + ", ".join(f"{k} {n}" for k, n in tr.most_common(6)) if bad else "no decision or detection reads another person's secret"),
+            "decisions must use the person's knowledge and beliefs; the truth is for resolving outcomes only")
+        if ot:
+            row("belief:other_state", "belief", "belief", "INFO",
+                f"{sum(ot.values())} reads of another person's or household's state while detecting or deciding: "
+                + ", ".join(f"{k} {n}" for k, n in ot.most_common(10)),
+                "not secrets, but each is a fact the chooser may not know; judge which should come from belief")
     for name, pr in probes.items():
         row(f"wiring:{name}", "wiring", "consequence", pr["status"], json.dumps({k: x for k, x in pr.items() if k not in ("status", "why")}),
             pr.get("why", ""))
@@ -1806,18 +2164,20 @@ def markdown(rows, meta, full=False):
                         ("persistence", "Personality change from experience"),
                         ("capability", "Capability catalogue (docs/people_capabilities.md)"),
                         ("scenario", "Acceptance scenarios (could an NPC live this story?)"),
+                        ("interaction", "Capability interactions"),
+                        ("belief", "Knowledge and belief (people act on what they believe)"),
                         ("society", "The 100-person, 20-year experiment")):
         sel = [r for r in rows if r["test"] == test]
         if not sel:
             continue
         out.append(f"## {title}\n")
-        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test == "society"]
+        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test in ("society", "interaction", "belief")]
         if long:
             out += ["| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
             for r in sorted(long, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
                 out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
             out.append("")
-        if not full and test != "society":
+        if not full and test not in ("society", "interaction", "belief"):
             for st in ("PASS", "INFO", "SKIP"):
                 names = sorted(r["feature"] for r in sel if r["status"] == st)
                 if names:
@@ -1856,6 +2216,8 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--out", default="build/featurecheck")
     ap.add_argument("--allow", default=None, help="file of feature ids whose FAIL is known and accepted")
+    ap.add_argument("--capcheck", default=None, help="results of `python -m history_engine.people.capcheck` "
+                    "(forced-opportunity tests and paired counterfactuals) to fold into the capability levels")
     ap.add_argument("--freeze", default=None, help="write this run as a baseline file")
     ap.add_argument("--compare", default=None, help="compare against a baseline file written by --freeze")
     ap.add_argument("--full", action="store_true", help="describe passing features too, not only FAIL and WARN")
@@ -1879,7 +2241,7 @@ def main(argv=None):
         probes["graph"] = probe_graph()
         probes["news"] = probe_news()
     static = static_audit(pack)
-    rows = judge(runs, pack, probes, static)
+    rows = judge(runs, pack, probes, static, capcheck=json.load(open(a.capcheck)) if a.capcheck else None)
     py = sum(r["person_years"] for r in runs)
     meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}), "
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "

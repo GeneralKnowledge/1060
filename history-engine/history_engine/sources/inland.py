@@ -138,6 +138,7 @@ class InlandAdapter(Adapter):
                                 "assumptions": "boats reached this point"},
                             note=rec["Notes"],
                             data={"place": rec["Head_Navi"], "classes": classes, "last_use_before_1348": last,
+                                  "last_use_year": yr,
                                   "obstructions": rec["Obstruct"]})
         r = self._reader("pn_river_traffic")
         for i, rec in enumerate(r.records()):

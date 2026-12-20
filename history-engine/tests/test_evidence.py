@@ -332,6 +332,7 @@ def test_inland_rivers_heads_and_place_names(tmp_path):
     assert {s.status for s in segs} == {"verified", "inferred"}
     head = next(s for s in kb.statements if s.predicate == "head_of_navigation")
     assert head.status == "verified" and head.data["obstructions"] == "weirs"
+    assert head.data["last_use_year"] is None    # "post-1348" is not a year
     pn = next(s for s in kb.statements if s.predicate == "river_traffic_place_name")
     assert pn.status == "inferred" and pn.valid_from == (1000, 0, 0) and pn.confidence == "medium"
     out = ad.exports(kb)

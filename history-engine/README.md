@@ -470,8 +470,21 @@ the terms as set; nothing changed afterwards). The swing from 195 comes from
 English levies past their two months by the second fight (the host falls from
 about 25,000 to 20,500 to 22,500), not from any change to combat values.
 
-Not built: the choice between marching at once with household troops and
-waiting for the levy, re-gathering a host for a second landing, pay to keep
+**On real Domesday rows** with terms and foraging (routes branch, 200 seeds):
+Harold 119, William 76, Harald 5. Harold fields 12,258 of 36,946 owing;
+William 8,505. Levies went home before 156 of 458 battles on the defending
+side. William took all he asked for (about 29 tonnes) from 96 places.
+
+**March at once or wait.** With a calendar, men who owe service from their
+land must be summoned and walk in like the local levy, so the days a
+commander spends gathering decide how much of the realm's owed service he
+has. A levy marked `kept` in the pack (household men) comes whatever the
+haste. This replaces the fixed discount for a large realm. Stand-in 1066 after
+this change: Harold 170, William 29, Edgar 1 (the stand-in rule counts area
+along the march, which gives England a larger host than before; the real
+rows are the better test and are requested).
+
+Not built: re-gathering a host for a second landing, pay to keep
 men past their term, weather on individual days, sieges, ships.
 
 ## What is not built

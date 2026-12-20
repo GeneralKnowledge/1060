@@ -181,12 +181,14 @@ def cmd_selfrun(a):
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
     armies: list = []
+    musters: list = []
     battles: list = []
     for seed in range(a.seeds):
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack}, commanders,
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit}, commanders,
                          travel=travel, geography=geo)
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
+        musters += sim.musters
         battles += sim.battles
         gen = [e for e in res.chronicle if e["status"] == "generated"]
         acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
@@ -213,6 +215,15 @@ def cmd_selfrun(a):
                     by.setdefault(x[pick], []).append(x[key])
             for q, v in sorted(by.items(), key=lambda kv: -len(kv[1]))[:3]:
                 print(f"  {label}: {world['people'].get(q, q)}: median {statistics.median(v):,.0f} men over {len(v)} battles")
+    if musters:
+        import statistics
+        seen = {}
+        for m in musters:
+            seen.setdefault((m["label"], m["service"]), []).append(m)
+        for (label, service), ms in sorted(seen.items(), key=lambda kv: -len(kv[1]))[:4]:
+            units = {u: round(statistics.median(m["units"].get(u, 0) for m in ms)) for u in sorted({u for m in ms for u in m["units"]})}
+            print(f"  raised from settlements: {label} ({service}{', stand-in rows' if ms[0]['stand_in'] else ''}): median {units}, "
+                  f"of {round(statistics.median(m['potential'] for m in ms)):,} owing service")
     if battles:
         nm = lambda q: world["people"].get(q, q)
         pairs = Counter()
@@ -326,6 +337,8 @@ def main(argv=None):
     sr.add_argument("--strength", default="units", choices=["units", "population", "area"],
                     help="units = battles fought in rounds (version 2); population = one roll on army totals (version 1); area = version 0")
     sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
+    sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
+                    help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
     sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
                     help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)

@@ -835,6 +835,11 @@ class Village:
             return
         was_home = p.present(u)                    # read before the death is set (else no one ever inherits)
         p.died, p.death_cause = u, cause
+        if rec is not None and self.work is not None and p.age(u) >= 12:
+            self.work.absent[p.household].add(rec.id)      # the household's work this year is short of them
+        if p.household in self.houses and p.id in self.houses[p.household].hh.people:
+            self.econ.apply({"kind": "death", "household": p.household, "person": p.id, "worker": p.age(u) >= 14,
+                             "record": rec.id if rec else ""})
         if rec is not None and p.id not in rec.involved:
             rec.involved.append(p.id)
         if self.state.get("lord") == p.id:
@@ -963,6 +968,8 @@ class Village:
                 h.hh.store_kg += h.hh.mouths() * need - h.eaten * self.pm
             h.eaten = 0.0
         dmg_rec = self.state.pop("damage_record", None)
+        if self.work is not None and not quiet:
+            self.work.before_harvest(u, y)
         sigs = self.econ.step_harvest(y)
         self._step_delta += self.grain() - g_before
         q = self.econ.harvest_quality(y, self.settlement.region)
@@ -977,8 +984,8 @@ class Village:
             if q["mult"] < 0.6:
                 self.state["dearth"] = u
                 self.state["dearth_record"] = hrec.id
-        if self.work is not None and not quiet:     # the harvest depends on the work that went into it
-            self.work.michaelmas(u, y, hrec.id if hrec else q["id"])
+        if self.work is not None and not quiet:     # the harvest depended on the work that went into it
+            self.work.after_harvest(u, y, hrec.id if hrec else q["id"], sigs)
         lord = self.people.get(self.state.get("lord", ""))
         for g in sigs:
             h = self.houses.get(g.get("household", ""))

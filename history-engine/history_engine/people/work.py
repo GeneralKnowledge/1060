@@ -428,63 +428,74 @@ class Work:
 
     # ---- Michaelmas: the harvest depends on the work that went into it
 
-    def michaelmas(self, u, year, hrec):
-        """The shared economy reaped every acre as if fully worked. Here each household's harvest is scaled
-        by the share of its field work actually done this year (a floor stands for what is gathered
-        anyway), and owed labour not done becomes arrears to the lord; both logged with a record that
-        names who worked and what kept people away."""
-        from .village import Record
-        v, c, C = self.v, self.cfg, self.v.cons
-        pk = v.pick
-        yld, fallow, tithe = S.param("yield_kg_per_acre", pk), S.param("fallow_share", pk), S.param("tithe_share", pk)
-        q = v.econ.harvest_quality(year, v.settlement.region)
-        lord = v.state.get("lord_house")
-        wage = S.param("wage_kg_per_day", pk)
-        for hid, h in sorted(v.houses.items()):
+    def before_harvest(self, u, year):
+        """The shared economy's harvest sows min(arable, workers x acres a worker can manage). Its default
+        workers are a share of the household's people; here they are the work actually done this year:
+        a household that did the field days its land needed (`full_at` of them, the estimates being rough)
+        has workers enough for all its arable, one that did half has half."""
+        v, c = self.v, self.cfg
+        per = S.param("acres_per_worker", v.pick)
+        fallow = S.param("fallow_share", v.pick)
+        self._shares = {}
+        for hid, h in v.houses.items():
             need = self.year_need.get((hid, "fields"), 0.0)
-            ms = v.members(hid)
-            if need <= 0 or not ms:
+            if need <= 0 or not v.members(hid):
                 continue
             share = min(1.0, self.year_done.get((hid, "fields"), 0.0) / need)
-            factor = c["harvest_floor"] + (1 - c["harvest_floor"]) * min(1.0, share / c.get("full_at", 0.85))
-            gross = h["land"] * (1 - fallow) * yld * q["mult"] * (1 - tithe)
-            loss = gross * (1 - factor)
+            h.hh.workers = round(h["land"] * (1 - fallow) / per * min(1.0, share / c.get("full_at", 0.85)), 3)
+            self._shares[hid] = share
+
+    def after_harvest(self, u, year, hrec, sigs):
+        """Records for what the year's work did: fields short of hands (the economy's labour_short signal,
+        citing whatever kept people away), owed week-work not done (arrears), wages not earned."""
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        lord = v.state.get("lord_house")
+        wage = S.param("wage_kg_per_day", v.pick)
+        short = {g["household"]: g for g in sigs if g.get("kind") == "labour_short"}
+        for hid, h in sorted(v.houses.items()):
+            ms = v.members(hid)
+            if not ms:
+                continue
             head = v.head_of(hid)
             causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()))) if x]
-            text = (f"{head.name if head else hid}'s household works {round(self.year_done.get((hid, 'fields'), 0))} of "
-                    f"{round(need)} days its fields needed this year")
-            if loss > 1:
-                text += f" and loses about {round(loss / v.pm)} months of food from the harvest."
-            else:
-                text += "."
-            rec = v.add_record(Record("", u, "economy", "work", text, head.id if head else None, cause=causes or ["fact:labour"],
-                                      involved=[m.id for m in ms]))
-            self.labour_records.append({"year": year, "household": hid, "share": round(share, 2), "record": rec.id,
-                                        "loss_kg": round(loss, 1)})
-            if loss > 1:
-                C.resource(hid, "food", -loss, rec.id)
-                h["cause"]["food"] = rec.id
-            # owed week-work not done is owed in grain instead (commuted at the day wage)
+            need = self.year_need.get((hid, "fields"), 0.0)
+            if hid in self._shares:
+                g = short.get(hid)
+                text = (f"{head.name if head else hid}'s household works {round(self.year_done.get((hid, 'fields'), 0))} of "
+                        f"{round(need)} days its fields needed this year")
+                text += (f"; {g['unsown_acres']} acres go unsown." if g else ".")
+                if g:
+                    rec = v.add_record(Record("", u, "economy", "work", text, head.id if head else None,
+                                              cause=causes + [f["id"] for f in g.get("causes", [])
+                                                              if f["id"].startswith("fact:labour")],
+                                              involved=[m.id for m in ms]))
+                    h["cause"]["food"] = rec.id
+                    rid = rec.id
+                else:
+                    rid = None
+                self.labour_records.append({"year": year, "household": hid, "share": round(self._shares[hid], 2),
+                                            "record": rid, "unsown_acres": g["unsown_acres"] if g else 0.0})
             owed = self.year_need.get((hid, "demesne"), 0.0)
             if owed > 0 and lord and lord != hid:
-                got = min(self.year_done.get((hid, "demesne"), 0.0), owed + self.year_need.get((hid, "hired"), 0.0))
-                short = max(0.0, owed - got)
-                if short > c.get("labour_slack_days", 10):
+                got = self.year_done.get((hid, "demesne"), 0.0)
+                miss = max(0.0, owed - got)
+                if miss > c.get("labour_slack_days", 10):
                     r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
-                                             f"{round(short)} days of week-work it did not do; the reeve counts it as arrears.",
+                                             f"{round(miss)} days of week-work it did not do; the reeve counts it as arrears.",
                                              head.id if head else None, cause=causes or ["fact:labour"],
                                              involved=[m.id for m in ms]))
-                    C.obligation(hid, lord, "arrears", short * wage, r2.id, year + 1, "week-work not done")
+                    C.obligation(hid, lord, "arrears", miss * wage, r2.id, year + 1, "week-work not done")
             hired = self.year_need.get((hid, "hired"), 0.0)
             if hired > 0:
                 got = max(0.0, self.year_done.get((hid, "demesne"), 0.0) - owed)
-                short = max(0.0, hired - got)
-                if short * wage > 1:
+                miss = max(0.0, hired - got)
+                if miss > c.get("labour_slack_days", 10):
                     r3 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household earns "
                                              f"wages for only {round(got)} of {round(hired)} days on the demesne.",
                                              head.id if head else None, cause=causes or ["fact:labour"],
                                              involved=[m.id for m in ms]))
-                    C.resource(hid, "food", -short * wage, r3.id)
+                    C.resource(hid, "food", -miss * wage, r3.id)
         self.year_done.clear()
         self.year_need.clear()
         self.absent.clear()
@@ -502,7 +513,8 @@ class Work:
                 "encounters": sum(m["encounters"] for m in ms),
                 "encounters_by_place": dict(self.encounters.most_common()),
                 "harvest_labour_share": _quantiles([x["share"] for x in self.labour_records]),
-                "harvest_lost_kg": round(sum(x["loss_kg"] for x in self.labour_records), 1)}
+                "unsown_acres": round(sum(x["unsown_acres"] for x in self.labour_records), 1),
+                "households_short_of_hands": sum(1 for x in self.labour_records if x["unsown_acres"] > 0)}
 
 
 def _quantiles(xs):

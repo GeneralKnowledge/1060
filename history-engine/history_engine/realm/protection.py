@@ -278,6 +278,8 @@ class Security:
             self.stats["raids"] += 1
             r0 = w.record("raid", f"outlaws come by night to {w.label_inv(h.id)} in the {sid}",
                           [f"roll:raid:{sid}:{w.u}", "config:realm_region:security"], household=h.id, settlement=sid)
+            if w.liv is not None and w.liv.seat_holds(h, sid, r0):
+                continue
             power, xs = self.defence(h.id, sid)
             residents = [q for q in w.living() if w.place(q) == sid and q.age(w.u) >= 12]
             if power > 0 and w.roll("repel", sid, w.u) >= 1 / (1 + power):

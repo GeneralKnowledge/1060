@@ -587,3 +587,75 @@ League record fields for checks (`Resistance.report()["leagues"]` and `experimen
 `joined`, `quit`, `approached`, `informer`, `informer_was`, `informer_trust`, `heard_after`, `acts_at`, `outcome`;
 dossier adds `declined`, `declined_why`, `member_responses`, `court`, `wealth_vs_no_league_kg`, `better_off`,
 `hunger_deaths`, `hunger_deaths_no_league`.
+
+# The living region (step 4 of the visual prototype)
+
+`data/region_living.toml` extends the resistance world (same world id, so the same seed gives the same people) and
+`realm/living.py` adds three things. `region.toml` and `region_resist.toml` never reach this code; the frozen digests
+are unchanged.
+
+## Honest weekly whereabouts
+
+At the start of every week of the regional clock, `Living.week` notes where the simulation has every represented
+person: `region.people[...]["location"]`, kept as changes only, plus when they stop being represented and the record
+that ended it (death, leaving). `whereabouts(person, week)` returns:
+- the place, on the basis "residence recorded by the simulation";
+- the records that involve them that week, each with a site taken only from the record: a market purchase is at the
+  market, a robbery on its road, a ruling at the court;
+- otherwise "not simulated this week".
+
+`within_week` always says that position, route and hour are not simulated. The realm acts once a month, in the
+month's last week, so most weeks honestly have no activity. Nothing is interpolated: a person at home one week and
+at market the next has no known route. `Living.export()` gives the viewer plain data: weeks, buildings and residences.
+
+## Decisions by all eligible adults
+
+With `all_adults`, a grown dependant in a hungry household faces hunger through the same situation and the same
+`mind.decide` as the head. Holdings decide what each can do: a dependant owns no land to sell and no goods to buy
+with, but can beg, work for food, steal, endure or leave alone (`left_alone`: one person, not the household).
+Relief from kin, a lender, the lord or the community is given to a household, so it can be asked once per household
+per month. Without that rule, each adult's petition brought another dole: the first runs did that, and it cut
+hunger deaths implausibly.
+
+10 seeds, paired against `heads_only` (the same worlds, dependants do not decide):
+
+| | living | heads only |
+|---|---|---|
+| adult-years with a decision of their own: heads | 99% | 99% |
+| adult-years with a decision of their own: other adults | 80% | 71% |
+
+Hunger deaths fell by 3.2 (6 seeds down, 3 up). Households leaving fell by 3.2 (8 down). People leaving alone rose
+by 2 (10 of 10). Dependants mostly begged (372 times in seed 1), endured (146) or worked for food (66). The 20% of
+other adults with no decision in a year were people whose household was never hungry: the other situations open to
+them (insecurity, oppression) arise only at some times.
+
+## Buildings and a seat that can be fortified
+
+Every household's house, the lord's hall and the market place get a stable id (`bld:NNNN`) at the founding record
+(`buildings_laid_out`). Each building carries a provenance, a coverage note and the records that changed it. A house
+is empty only when its household has gone; it points at the record that emptied it.
+
+A hall is fortified only through records:
+1. The lord decides to (`seat_exposed`, quarterly after raids in his village). He needs control of at least 400 kg
+   of grain and his office.
+2. Each month he demands days of work of up to 4 tenants under the manor's labour right. Each tenant decides
+   through the ordinary order decision.
+3. Every day worked is fed from the stores he controls.
+4. After 24 demands complied with, the hall is fortified (`seat_fortified`). The lord then decides whether his
+   tenants may drive their beasts inside the palisade when outlaws come (`shelter_tenants`, chosen in 7 of 10 seeds).
+
+A fortified hall defends only through the people in it: the able adults of the lord's household and his followers,
+times `wall_factor` (a model assumption). `test_a_wall_holds_nothing_without_people` checks that.
+
+Every lord fortified, at months 25 to 96. Paired against `no_fortify`, losses to raids in the manor village fell by
+0.5 per run (3 seeds down, 1 up). The hall held 35 raids in all, but most of them would have been driven off by the
+village watch anyway. Hunger deaths rose by 0.7 (4 up, 1 down): the grain fed to workers is grain not available
+for relief. Small effects, but each traceable to a record.
+
+## Not simulated (said, not drawn)
+
+- Positions, routes and hours within a week.
+- Weekly work. The realm acts monthly; Ashford's weekly work, gossip and family lines are not here.
+- A watch has no building: it is an arrangement between people.
+- Fortification materials: timber and earth are assumed to come from the lord's land.
+- Garrisons beyond the lord's household and followers. A castle needs more than a palisade.

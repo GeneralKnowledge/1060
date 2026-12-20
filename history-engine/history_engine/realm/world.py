@@ -48,6 +48,7 @@ SYL = ["al", "be", "cyn", "dun", "ed", "frith", "god", "hild", "leof", "os", "si
 REGION = "realm"                     # the Economy's weather region for the generated hundred
 SECURITY_ACTIONS = {"call_meeting", "join_league", "bear_it", "waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
                     "keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"}
+HOUSEHOLD_REQUESTS = ("ask_kin", "borrow", "petition_lord", "petition_community")   # answered per household
 HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein", "cottage": "cottar",
             "freehold": "free", "trade": "free", "landless": "vagrant", "store": "lord"}
 
@@ -255,6 +256,10 @@ class Realm:
             self.security = Security(self)
             self.security.start_rank = {hid: self.rank(self.persons[pid]) for hid, pid in sorted(self.heads.items())
                                         if self.kinds.get(hid) != "store"}
+        self.liv = None
+        if "living" in self.pack:
+            from .living import Living
+            self.liv = Living(self)
 
     # ------------------------------------------------------------ ledger and basics
 
@@ -499,6 +504,10 @@ class Realm:
             return p.age(u)
         if self.security is not None:
             v = self.security.attr(p, name)
+            if v is not None:
+                return v
+        if self.liv is not None:
+            v = self.liv.attr(p, name)
             if v is not None:
                 return v
         return getattr(p, name, 0)
@@ -901,6 +910,10 @@ class Realm:
             return miss(f"no one to turn to ({arg.replace('_', ' ')})")
         if self.security is not None:
             res = self.security.requirement(req, a, t, ctx)
+            if res is not NotImplemented:
+                return res
+        if self.liv is not None:
+            res = self.liv.requirement(req, a, t, ctx)
             if res is not NotImplemented:
                 return res
         raise ValueError(f"unknown requirement {req}")
@@ -1399,7 +1412,7 @@ class Realm:
                     continue
                 if s["id"] == "oppressed" and self.u % 3 != 2:
                     continue
-                if s["id"] == "hunger" and not self.is_head(a):
+                if s["id"] == "hunger" and not self.is_head(a) and not (self.liv is not None and self.liv.cfg.get("all_adults")):
                     continue
                 if not c.all(s.get("when")):
                     continue
@@ -1428,6 +1441,8 @@ class Realm:
             return self.security.act(a, best, d)
         hd = self.head(a)
         need = self.need_month(a)
+        if self.liv is not None and x in HOUSEHOLD_REQUESTS:
+            self.liv.asked[a.household] = self.u
         if x in ("beg", "ask_kin", "petition_lord", "petition_community"):
             self.known_hungry[a.household] = self.u
             giver, store = t, None
@@ -1481,7 +1496,10 @@ class Realm:
         elif x == "steal" and t is not None:
             self.steal(a, t, d)
         elif x == "move_away":
-            self.leave(a, d, "went away to look for food")
+            if self.liv is not None and not self.is_head(a):
+                self.liv.depart(a, d, "went away alone to look for food")
+            else:
+                self.leave(a, d, "went away to look for food")
         elif x == "sell_grain":
             ent = [c for c in self.controls(a) if c != hd.household]
             src = hd.household if self.grain(hd.id) >= 200 or not ent else ent[0]
@@ -1895,6 +1913,8 @@ class Realm:
         self.troubles()
         if self.security is not None:
             self.security.month()
+        if self.liv is not None:
+            self.liv.month()
         if m % self.p["court_every"] == 1:
             self.court()
         self.doubts()
@@ -1931,7 +1951,10 @@ class Realm:
             if ctx["month_ends"]:
                 run.violations += [dict(v, year=ctx["year"], month=ctx["month"]) for v in self.reconcile()]
 
-        self.run_ = Run(self.region, hooks={"decisions": [step], "records": [audit]}).run(*self.years)
+        hk = {"decisions": [step], "records": [audit]}
+        if self.liv is not None:
+            hk["world"] = [lambda run, ctx: self.liv.week(ctx)]
+        self.run_ = Run(self.region, hooks=hk).run(*self.years)
         return self
 
     # ------------------------------------------------------------ checks and summaries

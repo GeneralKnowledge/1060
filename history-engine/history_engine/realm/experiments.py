@@ -472,6 +472,7 @@ def main(argv=None):
     res["protection"] = protection_experiments(seeds=range(1, n + 1))
     res["tyrant"] = tyrant_experiments(seeds=range(1, n + 1))
     res["collective_action"] = collective_action_experiments(seeds=range(1, n + 1))
+    res["living"] = living_experiments(seeds=range(1, n + 1))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
@@ -856,6 +857,42 @@ def collective_action_experiments(seeds=range(1, 11), pack=None) -> dict:
             out["paired_vs_A"][name] = _paired(rows, name, "A_baseline", keys)
     out["paired_vs_A"]["A_frozen"] = _paired(rows, "A_frozen", "A_baseline", keys)
     out["dossiers"] = dossiers
+    return out
+
+
+# ================================================================ The living region (step 4 of the visual prototype)
+
+LIVING_PACK = Path(__file__).parent / "data" / "region_living.toml"
+
+
+def living_experiments(seeds=range(1, 11), pack=None) -> dict:
+    """The living region against two counterfactuals from the same worlds: heads only (dependants do not decide)
+    and no fortification (the lord never fortifies)."""
+    pack = pack or load(LIVING_PACK)
+    rows = defaultdict(list)
+    for s in seeds:
+        for name, var in (("living", {}), ("heads_only", {"heads_only": True}), ("no_fortify", {"no_fortify": True})):
+            w = region_run(s, var, pack)
+            sm = w.summary()
+            L = w.region.ledger
+            man_hh = {h.id for h in w.eco.settlements["ashby"].households}
+            lost = sum(1 for r in L if r["kind"] in ("livestock_stolen", "grain_raided") and r.get("household") in man_hh)
+            dep = Counter(r["action"] for r in L if r["kind"] == "decision" and r.get("situation") == "hunger"
+                          and r.get("holdings", {}).get("land", 0) == 0 and r.get("holdings", {}).get("grain", 0) == 0
+                          and r.get("holdings", {}).get("goods", 0) == 0)
+            rep = w.liv.report()
+            rows[name].append({"seed": s, "violations": sm["violations"], "died_hunger": sm["died_hunger"], "alive": sm["alive"],
+                               "left": sm["left"], "left_alone": w.stats.get("left_alone", 0),
+                               "coverage": w.liv.decision_coverage(), "manor_village_losses": lost,
+                               "fortified_at": [b["at"] for b in rep["fortified"]],
+                               "shelters": [b.get("shelters") for b in w.liv.buildings.values() if b["fortified"]],
+                               "seat_held": rep["stats"].get("seat_held", 0), "empty_houses": rep["empty"],
+                               "hunger_choices_without_holdings": dict(dep)})
+    out = {k: rows[k] for k in rows}
+    out["paired"] = {
+        "living_vs_heads_only": _paired(rows, "living", "heads_only", ["died_hunger", "alive", "left", "left_alone"]),
+        "living_vs_no_fortify": _paired(rows, "living", "no_fortify", ["manor_village_losses", "died_hunger", "alive"]),
+    }
     return out
 
 

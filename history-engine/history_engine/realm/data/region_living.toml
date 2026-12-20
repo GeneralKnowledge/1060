@@ -1,0 +1,84 @@
+# The living region: the base for the visual prototype (step 4). Extends the resistance world (no protector style
+# set, collective action possible) with honest weekly whereabouts, decisions by every eligible adult, buildings with
+# stable ids and a lord's hall that can be fortified. region.toml and region_resist.toml are unchanged.
+extends = "region_resist.toml"
+
+[pack]
+id = "realm_region"        # same world id: the same seed gives the same people as the frozen runs
+start_year = 1
+years = 10
+categories = ["crisis", "economy", "politics", "security"]
+
+[living]
+all_adults = true          # grown dependants face hunger through the same decision as heads (variant: set false)
+crew = 4                   # tenants a lord can call to work on his hall in a month
+days_per_order = 6         # days of work in one demand
+food_per_order_kg = 15     # grain the lord gives a tenant for those days (model assumption)
+labour_needed = 24         # demands complied with before the hall is fortified (model assumption: ditch, bank, palisade)
+wall_factor = 2.0          # how much a fortified hall multiplies the strength of the people holding it (model assumption)
+
+[[situation]]
+id = "seat_exposed"
+category = "politics"
+trigger = "code"
+actions = ["fortify_seat", "leave_seat"]
+
+[[situation]]
+id = "seat_finished"
+category = "politics"
+trigger = "code"
+actions = ["shelter_tenants", "keep_it_closed"]
+
+[action.shelter_tenants]
+requires = []
+appeal = { morality = 0.6, social = 0.4, loyalty = 0.3, stewardship = 0.3 }
+base = -0.2
+effects = []
+
+[action.keep_it_closed]
+requires = []
+appeal = { pride = 0.4, ambition = 0.3, morality = -0.3 }
+base = -0.1
+effects = []
+
+[action.fortify_seat]
+requires = ["seat_unfortified", "control:grain>=400", "office"]
+appeal = { stewardship = 0.6, ambition = 0.5, pride = 0.4, "a.raids_here" = 0.5, "a.seat_raided" = 0.8, "memany.fear" = 0.5 }
+base = -1.2
+effects = []
+
+[action.leave_seat]
+requires = []
+appeal = { stewardship = -0.2, morality = 0.2 }
+base = 0.0
+effects = []
+
+# relief is given to households: once one member has asked kin, a lender, the lord or the community this month,
+# the others cannot ask again (the same actions as hundred.toml with that one requirement added)
+[action.ask_kin]
+requires = ["household_unasked", "other:kin_with_grain"]
+appeal = { social = 0.6, pride = -0.3 }
+base = 0.6
+effects = ["h.food += 2"]
+
+[action.borrow]
+requires = ["household_unasked", "other:lender"]
+appeal = { pride = -0.3, stewardship = 0.3 }
+base = 0.3
+effects = ["h.food += 3", "debt"]
+
+[action.petition_lord]
+requires = ["household_unasked", "member:manor", "recognise:manor.dispose"]
+appeal = { pride = -0.6, loyalty = 0.6, "recog" = 0.8 }
+base = 0.1
+effects = ["h.food += 2"]
+
+[action.petition_community]
+requires = ["household_unasked", "member:community"]
+appeal = { social = 0.5, pride = -0.4 }
+base = 0.3
+effects = ["h.food += 2"]
+
+[labels]
+"a.raids_here" = "outlaws have come to the village this year"
+"a.seat_raided" = "outlaws have come to his own house"

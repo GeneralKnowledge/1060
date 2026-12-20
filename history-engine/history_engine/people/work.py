@@ -26,6 +26,11 @@ from .. import settlements as S
 from .personality import stable_rng
 from . import personality as P
 
+
+def mind_need(v, hid):
+    from .mind import hh_need
+    return hh_need(v, hid)
+
 WEEKS = 4
 DAYS = 6                     # working days in a week
 
@@ -49,6 +54,9 @@ class Work:
         self.encounters = Counter()                     # place kind -> pairs met
         self.absent: dict = defaultdict(set)            # hid -> records that kept members from work this year
         self.labour_records: list = []
+        self._employer: dict = {}                       # worker household -> household hiring this week
+        self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
+        self.hire_rec: dict = {}                        # (worker hh, employer hh, year) -> record of the hiring
 
     # ---- demands
 
@@ -111,7 +119,19 @@ class Work:
                     self.absent[p.household].add(rid)
         allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))] for p in able}
         places_week = []
+        wage = S.param("wage_kg_per_day", v.pick)
         for wk in range(WEEKS):
+            # who is hiring this week: households whose own hands leave field work undone and who can pay
+            hiring = sorted(((dem.get((hid, "fields"), 0.0) - done.get((hid, "fields"), 0.0), hid) for hid in v.houses
+                             if dem.get((hid, "fields"), 0.0) - done.get((hid, "fields"), 0.0) > 2.0
+                             and self._can_hire(hid, wage)), reverse=True)
+            self._employer = {}
+            for hid in (v.houses if v.p.get("hire", False) else ()):   # parked: made the population worse (see PR)
+                own = dem.get((hid, "fields"), 0.0) - done.get((hid, "fields"), 0.0)
+                if own <= 0.5:
+                    emp = next((e for _, e in hiring if e != hid), None)
+                    if emp:
+                        self._employer[hid] = emp
             order = sorted(able, key=lambda p: stable_rng(v.seed, "order", u, wk, p.id).random())
             here: dict = defaultdict(list)
             for p in order:
@@ -134,6 +154,8 @@ class Work:
                     done[key] += days
                     if key[1] in ("fields", "demesne", "animals"):
                         self.year_done[key] += days
+                    if best.get("demand") == "hired_fields":
+                        self.hired[(p.household, key[0])][p.id] += days
                 place = self._place(best, p)
                 here[place].append(p.id)
                 self.at[p.id].add(place.split(":")[0])
@@ -146,6 +168,7 @@ class Work:
                     h["tools"] = round(max(0.0, h.get("tools", 1.0) - c["tool_wear_per_day"] * days), 3)
                 p.counters.setdefault("worked", Counter())[best["id"]] += 1
             places_week.append(here)
+        self._pay_hired(u, month)
         self._errands(u, month, places_week)
         n_enc = self._encounters(u, places_week)
         working = sum(1 for p in able if p.counters.get("worked"))
@@ -154,6 +177,50 @@ class Work:
         for p in able:
             p.counters.pop("worked", None)
         self._consequences(u, month, dem, done, places_week)
+
+    def _can_hire(self, hid, wage) -> bool:
+        """A household hires only if hands, not oxen, limit its sowing (more days on strips no team can plough
+        grow nothing), and it can pay a week's wages and still keep six months' food."""
+        v = self.v
+        h = v.houses[hid]
+        fallow = S.param("fallow_share", v.pick)
+        team = (h.hh.livestock / S.TEAM_OXEN) * S.param("acres_per_ploughland", v.pick) * (1 - fallow) + h.hh.team_acres
+        if team < 0.9 * h.hh.land_acres * (1 - fallow):
+            return False
+        keep = 6 * mind_need(v, hid) * v.pm
+        return h.hh.store_kg - keep > DAYS * wage * 2
+
+    def _pay_hired(self, u, month):
+        """Wages for the month's hired field work, paid in grain by the household that hired. The first hiring
+        between two households in a year is a record (citing what left the employer short of hands, and the
+        worker's household's need); the month's pay cites it."""
+        from .village import Record
+        v, C = self.v, self.v.cons
+        wage = S.param("wage_kg_per_day", v.pick)
+        year = u // 12
+        for (whh, emp), by in sorted(self.hired.items()):
+            days = sum(by.values())
+            if days <= 0 or emp not in v.houses or whh not in v.houses:
+                continue
+            boss, worker = v.head_of(emp), v.people[max(by, key=by.get)]
+            k = (whh, emp, year)
+            if k not in self.hire_rec:
+                why = [x for x in (v.houses[emp]["cause"].get("labour"), v.houses[emp]["cause"].get("members"),
+                                   v.houses[whh]["cause"].get("food")) if x] or ["roll:hire"]
+                rec = v.add_record(Record("", u, "economy", "work",
+                                          f"{worker.name} takes work on {boss.name if boss else 'a neighbour'}'s fields, "
+                                          f"for {wage:g} kg of grain a day.", worker.id, boss.id if boss else None, why,
+                                          involved=[worker.id] + ([boss.id] if boss else [])))
+                self.hire_rec[k] = rec.id
+                if boss:
+                    C.relationship(worker.id, boss.id, "trust", 0.03, rec.id, lo=0.0)
+            pay = round(min(days * wage, max(0.0, v.houses[emp].hh.store_kg - 3 * mind_need(v, emp) * v.pm)), 1)
+            if pay >= 1:
+                C.act({"kind": "transfer", "from": emp, "to": whh, "amount": pay, "note": "wages for field work"},
+                      self.hire_rec[k])
+                v.houses[whh]["cause"]["food"] = self.hire_rec[k] if v.hattr(whh, "food") >= 1 else \
+                    v.houses[whh]["cause"].get("food", self.hire_rec[k])
+        self.hired.clear()
 
     def _month(self, u):
         from .village import ym
@@ -164,9 +231,14 @@ class Work:
     def _key(self, a, p):
         if a.get("demand") == "repair_mill":
             return ("mill", "repair")
+        if a.get("demand") == "hired_fields":          # work on another household's fields, for a wage
+            emp = self._employer.get(p.household)
+            return (emp, "fields") if emp else (p.household, "hired_none")
         return (p.household, a["demand"]) if a.get("demand") else (p.household, a["id"])
 
     def _place(self, a, p) -> str:
+        if a.get("demand") == "hired_fields" and self._employer.get(p.household):
+            return f"holding:{self._employer[p.household]}"
         pl = a.get("place", "house")
         return f"{pl}:{p.household}" if pl in ("holding", "house") else pl
 
@@ -446,6 +518,65 @@ class Work:
             self._shares[hid] = min(1.0, days / need)
         demesne = sum(d for (hid, k), d in self.year_done.items() if k == "demesne")
         v.econ.apply({"kind": "work_done", "settlement": v.sid, "demesne_days": round(demesne, 1), "record": "fact:work"})
+        self.share_teams(u, year)
+
+    def share_teams(self, u, year):
+        """Co-aration: a household without oxen enough for its strips asks one with a team to spare (kin first,
+        then whoever its head is on best terms with). The lender agrees unless there is bad blood; the borrower
+        owes grain for it after the harvest (pack work.plough_fee_kg an acre). Without this a household that sold
+        its ox could never plough again (the shared economy limits sowing by oxen)."""
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        s = v.econ.settlements[v.sid]
+        fallow = S.param("fallow_share", v.pick)
+        cap = {}
+        for hid, h in v.houses.items():
+            if h.hh.cls in ("slave",) or not v.members(hid) or h.hh.land_acres <= 0 and h.hh.cls != "lord":
+                continue
+            arable = h.hh.land_acres * (1 - fallow)
+            fc = v.econ.field_capacity(h.hh, s, arable)
+            team = (h.hh.livestock / S.TEAM_OXEN) * S.param("acres_per_ploughland", v.pick) * (1 - fallow)
+            want = s.demesne_acres * (1 - fallow) if h.hh.cls == "lord" else min(arable, fc["labour_acres"])
+            cap[hid] = {"want": want, "plough": fc["plough_acres"], "team": team}
+        spare = {hid: x["team"] - x["want"] for hid, x in cap.items() if x["team"] - x["want"] >= 1.0}
+        for hid, x in sorted(cap.items()):
+            gap = x["want"] - x["plough"]
+            if gap < 1.0 or not spare:
+                continue
+            me = v.head_of(hid)
+            if me is None:
+                continue
+            def rank(o):
+                them = v.head_of(o)
+                if them is None:
+                    return -9
+                return (1.0 if v.kin(me, them) else 0.0) + v.rel(me.id, them.id)["affection"] + v.rel(me.id, them.id).get("trust", 0.0)
+            for o in sorted(spare, key=lambda o: (-rank(o), o)):
+                them = v.head_of(o)
+                if them is None or o == hid:
+                    continue
+                r = v.rel(me.id, them.id)
+                why = [x_ for x_ in (v.houses[hid]["cause"].get("animals"),) if x_] or [f"fact:capacity:{hid}:{year}"]
+                if r["affection"] < -0.2 or any(m.kind in ("grievance", "cheated") and m.about == me.id and m.weight >= 0.5
+                                                 for m in them.memories):
+                    rec = v.add_record(Record("", u, "economy", "work", f"{me.name} has no team to plough with and asks "
+                                              f"{them.name} to lend his; {them.name} will not.", me.id, them.id, why,
+                                              involved=[me.id, them.id]))
+                    C.memory(me, "grievance", them.id, rec.id, 0.3, f"{them.name} would not lend his team")
+                    continue
+                acres = round(min(gap, spare[o]), 1)
+                fee = round(acres * c.get("plough_fee_kg", 10.0), 1)
+                rec = v.add_record(Record("", u, "economy", "work", f"{them.name}'s team ploughs {acres:g} acres of "
+                                          f"{me.name}'s strips, for {fee:g} kg of grain after the harvest.", them.id, me.id,
+                                          why, involved=[me.id, them.id]))
+                C.act({"kind": "plough_share", "household": hid, "from": o, "acres": acres}, rec.id)
+                C.obligation(hid, o, "debt", fee, rec.id, year + 1, note="for the loan of a plough team")
+                C.relationship(me.id, them.id, "trust", 0.05, rec.id, lo=0.0)
+                v.houses[hid]["cause"]["animals"] = rec.id
+                spare[o] -= acres
+                if spare[o] < 1.0:
+                    del spare[o]
+                break
 
     def after_harvest(self, u, year, hrec, sigs):
         """Records for what the year's work did: fields short of hands (the economy's labour_short signal,

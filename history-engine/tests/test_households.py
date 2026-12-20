@@ -40,10 +40,10 @@ def test_marriage_moves_the_bride(runs):
     n = 0
     for v in runs:
         for r in v.records:
-            if " leaves " in r.text and " household for " in r.text:
+            if " leaves " in r.text and " and moves into " in r.text:
                 wife, husband = v.people[r.actor], v.people[r.target]
                 n += 1
-                later = [x.id for x in v.records if x.actor == wife.id and " household for " in x.text and x.unit >= r.unit]
+                later = [x.id for x in v.records if x.actor == wife.id and " and moves into " in x.text and x.unit >= r.unit]
                 assert wife.flags.get("married#rec") in later           # her latest marriage
                 if wife.alive(r.unit + 1) and wife.household == husband.household and wife.present(v.end):
                     assert wife.id in v.houses[wife.household].hh.people
@@ -62,15 +62,18 @@ def test_married_sons_set_up_their_own_households(runs):
 
 
 def test_holding_passes_to_an_heir_in_another_household():
-    v = Village(PACK, 3, 1066, [], end="1075-12", domesday=None).run()
-    u = v.end
-    hid, head = _with_married_child_elsewhere(v, u)
+    for seed, end in ((3, "1075-12"), (1, "1080-12"), (2, "1080-12"), (4, "1085-12")):
+        v = Village(PACK, seed, 1066, [], end=end, domesday=None).run()
+        u = v.end
+        hid, head = _with_married_child_elsewhere(v, u)
+        if hid:
+            break
     assert hid, "no head with a grown child elsewhere"
     land = v.houses[hid].hh.land_acres
     for m in [m for m in v.members(hid) if m.age(u) >= 14 and m.id != head.id]:
         _kill(v, m, u)
     death = _kill(v, head, u)
-    passed = [r for r in v.records if r.cause and r.cause[0] == death.id and "passes to" in r.text]
+    passed = [r for r in v.records if r.cause and r.cause[0] == death.id and " inherits " in r.text]
     assert len(passed) == 1
     heir = v.people[passed[0].actor]
     assert heir.id in head.children
@@ -93,7 +96,7 @@ def test_widow_keeps_the_holding():
         pytest.skip("no married head with land")
     land = v.houses[hid].hh.land_acres
     death = _kill(v, head, u)
-    assert not [r for r in v.records if r.cause and r.cause[0] == death.id and "passes to" in r.text]
+    assert not [r for r in v.records if r.cause and r.cause[0] == death.id and " inherits " in r.text]
     assert v.houses[hid].hh.land_acres == land
     assert v.head_of(hid).id == head.spouse
 

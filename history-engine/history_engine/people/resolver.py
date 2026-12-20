@@ -24,7 +24,18 @@ def resolve(v, sit, u: int):
     key = (sit.sid, a.id, u)
     ctx = Ctx(v, u, a, t)
     detail: dict = {}
-    act, considered, why = mind.decide(v, a, sit.options, ctx, key, detail)
+    # learning from what did not work: the same trouble back again means what was tried last time did not end
+    # it, so each recent try of an option counts against it (pack [learning]: window months, weight per try)
+    L = v.pack.get("learning", {})
+    win = L.get("window", 36)
+    learns = sit.sid in L.get("situations", ())
+    tries = {o["id"]: sum(1 for x in a.counters.get(f"tried:{sit.sid}:{o['id']}", ()) if u - x <= win) if learns else 0
+             for o in sit.options}
+    opts = [o | {"_tried": n, "_tried_w": L.get("weight", 0.35)} if n else o for o, n in
+            ((o, tries[o["id"]]) for o in sit.options)]
+    act, considered, why = mind.decide(v, a, opts, ctx, key, detail)
+    if learns:
+        a.counters.setdefault(f"tried:{sit.sid}:{act['id']}", []).append(u)
     s_def = next(s for s in v.pack["situation"] if s["id"] == sit.sid)
     have = {o["id"] for o in sit.options}
     barred = [x for x in s_def["actions"] if x not in have]           # could not: requirements not met
@@ -110,18 +121,7 @@ def effect(v, e: str, c, rec):
     elif verb == "die" and R(args[0]):
         v.die(R(args[0]), c.u, " ".join(args[1:]), rec)
     elif verb == "leave" and R(args[0]):
-        p = R(args[0])
-        hid = p.household
-        if hid in v.houses:
-            v.sync()
-        others = [m for m in v.members(hid) if m.id != p.id]
-        if others and hid in v.houses and p.id in v.houses[hid].hh.people:      # one less mouth and pair of hands
-            v.econ.apply({"kind": "join_retinue" if args[1] == "retinue" else "migrate", "household": hid,
-                          "person": p.id, "worker": p.age(c.u) >= 14, "cause": rec.id, "record": rec.id})
-        p.away, p.away_since = args[1], c.u
-        p.flags["left_record"] = rec.id
-        if args[1] == "retinue":
-            p.occupation = "retainer"
+        leave(v, R(args[0]), args[1], c.u, rec)
     elif verb == "flag" and R(args[0]):
         R(args[0]).flags[args[1]] = c.u
         R(args[0]).flags[args[1] + "#rec"] = rec.id
@@ -210,6 +210,8 @@ def effect(v, e: str, c, rec):
         v.state["lord"] = R(args[0]).id
     elif verb == "incomer":
         incomer(v, args[0], c.u, rec, R(args[1]) if len(args) > 1 else None)
+    elif verb == "moot" and R(args[0]) and R(args[1]):    # moot <accuser> <accused> <what>: the hundred court
+        moot(v, R(args[0]), R(args[1]), args[2] if len(args) > 2 else "theft", c.u, rec)
     elif verb == "new_house" and R(args[0]):                 # new_house <who> [<from whom> <share of their land>]
         p = R(args[0])
         old = p.household
@@ -233,6 +235,83 @@ def effect(v, e: str, c, rec):
         v.sync()
     else:
         raise ValueError(f"unknown effect {e!r}")
+
+
+def leave(v, p, where: str, u: int, rec):
+    """Someone leaves the village (town, greenwood) or joins the lord's retinue. Leaving for good, a husband or
+    wife takes the spouse and the children under 14 with them: parents do not walk off and leave small children
+    to starve. If no one is left, the holding goes back to the lord. Each one who goes is one mouth and one pair
+    of hands less for the household, in the shared economy too."""
+    hid = p.household
+    if hid in v.houses:
+        v.sync()
+    going = [p]
+    if where not in ("retinue", "greenwood"):
+        sp = v.people.get(p.spouse) if p.spouse else None
+        if sp and sp.present(u) and sp.household == hid:
+            going.append(sp)
+        going += [k for k in v.members(hid) if k not in going and k.age(u) < 14
+                  and set(k.parents) & {q.id for q in going}]
+    for q in going:
+        # others still eating from the household's store (a son in the retinue eats at the lord's table): the
+        # shared economy dissolves a household whose last mouth migrates, so the last one is not sent
+        others = [x for x in v.houses[hid].hh.people if x != q.id] if hid in v.houses else []
+        if others and q.id in v.houses[hid].hh.people:      # one less mouth and pair of hands
+            v.econ.apply({"kind": "join_retinue" if where == "retinue" else "migrate", "household": hid,
+                          "person": q.id, "worker": q.age(u) >= 14, "cause": rec.id, "record": rec.id})
+        q.away, q.away_since = where, u
+        q.flags["left_record"] = rec.id
+        if q is not p and rec is not None and q.id not in rec.involved:
+            rec.involved.append(q.id)
+    if len(going) > 1:
+        rec.text += f" {' and '.join(q.name for q in going[1:])} go{'es' if len(going) == 2 else ''} too."
+    if where == "retinue":
+        p.occupation = "retainer"
+    if hid in v.houses and not v.members(hid):
+        h = v.houses[hid]
+        if h.hh.land_acres >= 1:
+            v.cons.act({"kind": "seize_land", "household": hid, "acres": h.hh.land_acres, "note": "left empty"}, rec.id)
+            rec.text += " The holding goes back to the lord."
+    v.sync()
+
+
+def moot(v, a, t, what: str, u: int, rec):
+    """The hundred court hears an accusation. It does not know the truth, but the truth leaves traces: a guilty
+    man is more likely to be found out, a man already known as a thief more likely to be believed guilty, and
+    standing counts. Found guilty: a fine (half to the one robbed as bot, half to the lord as wite), the name of
+    thief, standing lost, and a grievance against the accuser. Cleared: the accuser loses standing and is
+    resented. The pack's [court] table sets the odds and the fine."""
+    k = v.pack.get("court", {})
+    guilty = any(s_.get("with") == a.id for name, s_ in t.secrets.items() if name == what) or \
+        (what in t.secrets and t.secrets[what].get("with") in {m.id for m in v.members(a.household)})
+    pr = k.get("guilty", 0.7) if guilty else k.get("innocent", 0.15)
+    pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get("thief") else 0.0)
+    pr = max(0.02, min(0.95, pr))
+    convicted = v.roll("moot", a.id, t.id, u) < pr
+    rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
+        f"court: {'guilty' if guilty else 'innocent'}, convicted with chance {pr:.0%}: {'yes' if convicted else 'no'}"
+    if convicted:
+        fine = round(min(k.get("fine_pm", 6.0), max(0.0, v.houses[t.household].food())) * v.pm, 1)
+        if fine > 0:
+            v.cons.act({"kind": "transfer", "from": t.household, "to": a.household, "amount": round(fine / 2, 1),
+                        "note": "bot to the one robbed"}, rec.id)
+            lord = v.state.get("lord_house")
+            if lord and lord in v.houses and lord != t.household:
+                v.cons.act({"kind": "transfer", "from": t.household, "to": lord, "amount": round(fine / 2, 1),
+                            "note": "wite to the lord"}, rec.id)
+        t.flags["thief"], t.flags["thief#rec"] = u, rec.id
+        v.cons.person(t, "standing", -k.get("standing_loss", 0.15), rec.id)
+        v.cons.memory(t, "grievance", a.id, rec.id, 0.6, f"accused by {a.name} before the court")
+        v.cons.memory(t, "shame", None, rec.id, 0.5, "fined as a thief")
+        t.secrets.pop(what, None) if guilty else None
+        rec.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
+            (f" ({fine / v.pm:.1f} months' food)." if fine > 0 else ", though there is nothing to pay with.")
+    else:
+        v.cons.person(a, "standing", -k.get("false_loss", 0.08), rec.id)
+        v.cons.memory(t, "grievance", a.id, rec.id, 0.7 if not guilty else 0.3, f"falsely accused by {a.name}"
+                      if not guilty else f"accused by {a.name}")
+        v.cons.relationship(t.id, a.id, "affection", -0.4, rec.id, lo=-1.0)
+        rec.text += f" The court clears {t.name}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
 
 
 def holding(v, hid: str, name: str, delta: float, rec):
@@ -474,7 +553,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot"}
 
 
 def validate(pack: dict) -> list[str]:

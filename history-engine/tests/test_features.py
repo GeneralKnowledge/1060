@@ -205,3 +205,75 @@ def test_cross_system_chains_complete():
     assert total["news>belief>decision"] > 0
     assert total["work>situation"] > 0
     assert total["death>labour>hunger"] > 0, total
+
+
+# ---- interactions: the same experience means different things to different people
+
+def _gap(v, p, t, a1, a2):
+    s = _scores(v, p, [a1, a2], t)
+    return s[a1] - s[a2]
+
+
+@pytest.mark.parametrize("kind,trait,lo,hi,toward,away", [
+    ("grievance", "vengeance", 0.1, 0.9, "plot_revenge", "forgive"),
+    ("grief", "social", 0.1, 0.9, "lean_on_others", "withdraw"),
+])
+def test_memory_weighs_by_personality(village, kind, trait, lo, hi, toward, away):
+    """Two otherwise identical people with the same memory: its pull depends on their nature."""
+    v = village
+    base = copy.deepcopy(_adult(v))
+    t = next(q for q in v.living(v.end) if q.id != base.id and q.age(v.end) >= 16)
+    effect = {}
+    for x in (lo, hi):
+        p = copy.deepcopy(base)
+        p.persona[trait] = x
+        p.memories = []
+        without = _gap(v, p, t, toward, away)
+        mind.remember(p, kind, t.id, "cf", v.end, 0.9, "test")
+        effect[x] = _gap(v, p, t, toward, away) - without
+    assert effect[hi] - effect[lo] > 0.5, effect
+
+
+def test_being_cheated_weighs_through_trust(village):
+    """A lender cheated before: still trusting, they may lend again; trusting no longer, they refuse."""
+    v = village
+    lender = copy.deepcopy(_adult(v))
+    asker = next(q for q in v.living(v.end) if q.id != lender.id and q.age(v.end) >= 16)
+    resp = {o["id"]: o for o in PACK["action"]["borrow"]["response"]}
+    r = v.rel(lender.id, asker.id)
+    old = dict(r)
+    gaps = {}
+    try:
+        for trust in (0.1, 0.9):
+            r["trust"] = trust
+            out = {}
+            for cheated in (False, True):
+                p = copy.deepcopy(lender)
+                p.memories = []
+                if cheated:
+                    mind.remember(p, "cheated", asker.id, "cf", v.end, 0.9, "test")
+                _, sc, _ = mind.decide(v, p, [resp["lend"] | {"id": "lend"}, resp["refuse"] | {"id": "refuse"}],
+                                       Ctx(v, v.end, p, asker), ("cf", p.id))
+                sc = dict(sc)
+                out[cheated] = sc["lend"] - sc["refuse"]
+            gaps[trust] = out[True] - out[False]            # how much being cheated moves them towards lending
+        assert gaps[0.9] - gaps[0.1] > 0.5, gaps
+    finally:
+        r.clear()
+        r.update(old)
+
+
+def test_a_robbed_household_can_take_it_to_court():
+    hits = []
+    for seed in (1, 2):
+        v = Village(PACK, seed, 1066, [], end="1100-12", domesday=None).run()
+        for r in v.records:
+            if r.action == "accuse_at_court":
+                hits.append((v, r))
+    assert hits, "no theft ever reached the court"
+    for v, r in hits:
+        assert "court:" in r.outcome
+        assert r.cause, "the accusation names nothing behind it"
+        if "yes" in r.outcome.split("court:")[1]:
+            t = v.people[r.target]
+            assert t.flags.get("thief")

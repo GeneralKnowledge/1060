@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, mind, resolver, work
+from . import activity, econ, generator, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -243,6 +243,7 @@ class Village:
         self.econ.roster = self.roster             # the economy reads who actually lives and works in each household
         self.cons = activity.Consequences(self)    # the shared activity/consequence contract and its ledger
         self.work = work.Work(self) if self.p.get("work", True) and pack.get("activity") else None
+        self.market = market.VillageMarket(self) if self.p.get("market", True) and pack.get("market") is not None else None
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
         self.house_history: dict[str, list] = {}  # household -> its state after each harvest
         self.sit_stats = __import__("collections").Counter()   # (situation, detected|outranked|busy|resolved)
@@ -533,7 +534,7 @@ class Village:
             head = self.head_of(old)
             rec = self.add_record(Record("", u, "life", "family", f"{wife.name} leaves "
                                          f"{(head.name + chr(39) + 's') if head and head.id != wife.id else 'her'} household "
-                                         f"for {husband.name}'s.", wife.id, husband.id, cause=[rid] if rid else ["start"],
+                                         f"and moves into {husband.name}'s.", wife.id, husband.id, cause=[rid] if rid else ["start"],
                                          involved=[wife.id, husband.id] + ([head.id] if head else [])))
             self.econ.move_person(wife.id, old, husband.household)
             wife.household = husband.household
@@ -922,8 +923,7 @@ class Village:
             bits.append(f"{land:g} acres")
         if oxen >= 1:
             bits.append(f"{oxen:g} oxen")
-        r = self.add_record(Record("", u, "economy", "family", f"{p.name}'s holding" + (f" ({', '.join(bits)})" if bits else "")
-                                   + f" passes to {heir.name}" + (f", and so to {self.head_of(dst).name}'s household"
+        r = self.add_record(Record("", u, "economy", "family", f"{heir.name} inherits {p.name}'s holding" + (f" ({', '.join(bits)})" if bits else "") + (f", and it goes into {self.head_of(dst).name}'s household"
                                    if self.head_of(dst) and self.head_of(dst).id != heir.id else "") + "."
                                    + (f" {', '.join(q.name for q in minors)} go with it." if minors else ""),
                                    heir.id, p.id, why, involved=[heir.id, p.id] + [q.id for q in minors]))
@@ -1023,6 +1023,8 @@ class Village:
     def economy(self, u: int):
         e, month = self.pack["economy"], ym(u)[1]
         self.sync()
+        if self.market is not None:
+            self.market.month(u)
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)
             if not ms:
@@ -1080,6 +1082,8 @@ class Village:
                 self.state["dearth_record"] = hrec.id
         if self.work is not None and not quiet:     # the harvest depended on the work that went into it
             self.work.after_harvest(u, y, hrec.id if hrec else q["id"], sigs)
+        if self.market is not None and not quiet:   # how scarce grain is round the market this year
+            self.market.after_harvest(u, y, sigs, hrec.id if hrec else None)
         lord = self.people.get(self.state.get("lord", ""))
         for g in sigs:
             h = self.houses.get(g.get("household", ""))
@@ -1243,6 +1247,8 @@ class Village:
         for e in self.econ.log[since:]:
             if e.get("kind") == "village" and e.get("what") == "food":
                 d += e["kg"]
+            elif e.get("kind") in ("buy", "sell") and e.get("good") == "grain" and "effect" in e:
+                d += e["effect"].get("qty", 0.0) * (1 if e["kind"] == "buy" else -1)   # grain from or to the market
             elif "effect" in e:
                 d += e["effect"].get("grain_kg", 0.0) - e["effect"].get("taken_kg", 0.0)
         return d

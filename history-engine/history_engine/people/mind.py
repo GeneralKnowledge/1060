@@ -92,19 +92,40 @@ def hh_need(v, hid: str) -> float:
     return sum(0.6 if m.age(v.now) < 12 else 1.0 for m in v.members(hid))
 
 
+def factor(actor, ctx, f: str) -> float:
+    """One factor of an interaction term: a context path (mem.grievance, rel.trust, h.food) or a trait or skill
+    of the one deciding."""
+    if "." in f:
+        return float(ctx.num(f))
+    if f in actor.persona:
+        return actor.persona[f]
+    return actor.skills.get(f, 0.0)
+
+
 def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) -> tuple[dict, list, str]:
     """Pick one option. Returns the option, every option's score, and a "why" in plain words. With `detail`,
     also says which option came closest and why it was not taken (the terms that favoured the choice over it
     most, or chance when it scored higher on its merits)."""
     scored = []
     for opt in options:
-        s, terms = P.appeal({k: w for k, w in opt.get("appeal", {}).items() if "." not in k}, actor.persona, actor.skills)
+        s, terms = P.appeal({k: w for k, w in opt.get("appeal", {}).items() if "." not in k and "*" not in k},
+                            actor.persona, actor.skills)
         for path, w in opt.get("appeal", {}).items():
-            if "." in path:
+            if "*" in path:                     # an interaction: the factors only count together
+                x = 1.0                         # (a grudge weighs by how vindictive one is, a cheat by lost trust)
+                for f in path.split("*"):
+                    x *= factor(actor, ctx, f)
+                s += w * x
+                terms.append((w * x, path, round(x, 3)))
+            elif "." in path:
                 x = ctx.num(path)
                 s += w * x
                 terms.append((w * x, path, x))
         s += opt.get("base", 0.0)
+        if opt.get("_tried"):                   # tried before for the same trouble, and it came back
+            x = -opt["_tried_w"] * opt["_tried"]
+            s += x
+            terms.append((x, "tried", opt["_tried"]))
         gv = goal_value(v.pack, actor, opt, ctx)
         if actor.goal in opt.get("goals", []):
             gv += 0.6
@@ -120,7 +141,7 @@ def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) 
     for _, k, x in pos:
         if k == "goal":
             reasons.append(f"wants {x}")
-        elif "." in k:
+        elif "." in k or "*" in k:
             reasons.append(label(v.pack, k, x))
         else:
             reasons.append(f"{P.word(v.pack, k, x)} ({k} {x:.2f})")
@@ -128,7 +149,7 @@ def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) 
     why = "; ".join(reasons) if reasons else "no strong pull either way"
     if against:
         _, k, x = against[0]
-        why += f"; despite {label(v.pack, k, x) if '.' in k else P.word(v.pack, k, x)}"
+        why += f"; despite {_term_word(v, k, x)}"
     considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
     if detail is not None and len(scored) > 1:
         detail["not_taken"] = not_taken(v, actor, scored[0], scored[1])
@@ -138,7 +159,9 @@ def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) 
 def _term_word(v, k, x) -> str:
     if k == "goal":
         return f"wants {x}"
-    return label(v.pack, k, x) if "." in k else P.word(v.pack, k, x)
+    if k == "tried":
+        return f"tried it {x} time{'s' if x > 1 else ''} already, and the trouble came back"
+    return label(v.pack, k, x) if "." in k or "*" in k else P.word(v.pack, k, x)
 
 
 def not_taken(v, actor, chosen, runner) -> str:

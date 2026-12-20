@@ -161,3 +161,46 @@ def test_features_fire_in_a_long_run(village):
     resolved = {k[0] for k, n in village.sit_stats.items() if k[1] == "resolved" and n}
     for sid in ("feast", "summoned", "companionship", "hunger"):
         assert sid in resolved, sid
+
+
+# ---- cross-system propagation: each step a recorded mechanism, not a correlation
+
+def _ancestors(v, rid):
+    by = {r.id: r for r in v.records}
+    seen, todo = set(), [rid]
+    while todo:
+        x = todo.pop()
+        if x in seen or x not in by:
+            continue
+        seen.add(x)
+        todo.extend(by[x].cause)
+    return [by[x] for x in seen]
+
+
+def chains(v):
+    """Count complete chains of a few kinds through the causal record."""
+    out = {"death>labour>hunger": 0, "news>belief>decision": 0, "wound>labour": 0, "work>situation": 0}
+    labour = {r.id for r in v.records if r.category == "work" and "unsown" in r.text}
+    for r in v.records:
+        if r.kind == "decision" and r.acting_on:
+            out["news>belief>decision"] += 1
+        if r.kind in ("decision", "economy") and (r.situation in ("hunger", "hunger_alone", "debt_due") or "runs out of food" in r.text):
+            anc = _ancestors(v, r.id)
+            if any(a.id in labour for a in anc) and any("dies" in a.text or "falls" in a.text for a in anc):
+                out["death>labour>hunger"] += 1
+        if r.id in labour and any("wounded" in a.text for a in _ancestors(v, r.id)):
+            out["wound>labour"] += 1
+        if r.kind == "decision" and r.situation in ("mill_queue", "smith_credit", "animals_in_crops"):
+            out["work>situation"] += 1
+    return out
+
+
+def test_cross_system_chains_complete():
+    total = {}
+    for seed in (1, 2):
+        v = Village(PACK, seed, 1066, [dict(x) for x in feed()], end="1100-12", domesday=None).run()
+        for k, n in chains(v).items():
+            total[k] = total.get(k, 0) + n
+    assert total["news>belief>decision"] > 0
+    assert total["work>situation"] > 0
+    assert total["death>labour>hunger"] > 0, total

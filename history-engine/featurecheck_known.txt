@@ -1,14 +1,7 @@
 # Known FAILs of python -m history_engine.people.featurecheck (full run, PR 67 0e46e20, 2026-12-20).
+# 2026-12-20 ~11:50Z: 17 fixed at the activity-contract head removed (beliefs, claims, feast, inheritance, month, intellect, labour, graph, news, distinguished, goals).
 # Remove a line when its feature is fixed; the check prints any line that no longer fails.
-belief:battle
-belief:foreign_king
-belief:new_king
-belief:peace
-claim:foreign_king
 claim:levy
-claim:realm_won
-claim:war
-flag:distinguished
 flag:freed
 flag:freed
 flag:hid_grain
@@ -20,8 +13,6 @@ flag:thief
 flag:veteran_of
 flag:veteran_of
 goal:family
-goal:grow up
-goal:quiet life
 goal:revenge
 goal:safety
 memory:cheated
@@ -33,14 +24,8 @@ memory:told
 memory:told
 memory:witnessed
 memory:witnessed
-path:month
 secret:revenge_done
 secret:revenge_done
 secret:theft
 secret:theft
-situation:feast
-situation:inheritance
-trait-change:intellect
-wiring:graph
-wiring:labour
-wiring:news
+situation:mill_queue

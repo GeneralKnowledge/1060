@@ -137,21 +137,21 @@ class Work:
                 here[place].append(p.id)
                 self.at[p.id].add(place.split(":")[0])
                 self.stats[(p.occupation, season(month), best["id"])] += days
-                p.flags["fatigue"] = round(min(1.0, max(0.0, p.flags.get("fatigue", 0.0) + best.get("effort", 0.0))), 2)
+                p.counters["fatigue"] = round(min(1.0, max(0.0, p.counters.get("fatigue", 0.0) + best.get("effort", 0.0))), 2)
                 if best.get("skill"):
                     p.skills[best["skill"]] = round(min(0.98, p.skills[best["skill"]] + c.get("learn_per_week", 0.002)), 3)
                 if best["id"] == "fields":
                     h = v.houses[p.household]
                     h["tools"] = round(max(0.0, h.get("tools", 1.0) - c["tool_wear_per_day"] * days), 3)
-                p.flags.setdefault("worked", Counter())[best["id"]] += 1
+                p.counters.setdefault("worked", Counter())[best["id"]] += 1
             places_week.append(here)
         self._errands(u, month, places_week)
         n_enc = self._encounters(u, places_week)
-        working = sum(1 for p in able if p.flags.get("worked"))
+        working = sum(1 for p in able if p.counters.get("worked"))
         self.month_stats.append({"unit": u, "adults": len(live), "able": len(able), "working": working,
                                  "encounters": n_enc})
         for p in able:
-            p.flags.pop("worked", None)
+            p.counters.pop("worked", None)
         self._consequences(u, month, dem, done, places_week)
 
     def _month(self, u):
@@ -199,9 +199,9 @@ class Work:
         food = v.hattr(p.household, "food")
         if a.get("feeds") and food < 3:
             util += w["hunger"] * (3 - food) / 3
-        util -= w["fatigue"] * p.flags.get("fatigue", 0.0) * a.get("effort", 0.0) * 10
+        util -= w["fatigue"] * p.counters.get("fatigue", 0.0) * a.get("effort", 0.0) * 10
         if a["id"] == "rest":
-            util += w["fatigue"] * p.flags.get("fatigue", 0.0) * 1.5
+            util += w["fatigue"] * p.counters.get("fatigue", 0.0) * 1.5
         g = -math.log(-math.log(max(1e-9, stable_rng(v.seed, "work", u, wk, p.id, a["id"]).random())))
         return util + c.get("noise", 0.3) * g
 
@@ -213,7 +213,7 @@ class Work:
             e *= self.cfg.get("worn_tools_efficiency", 0.75)
         if p.age(self.v.now) < 14:
             e *= 0.6
-        if p.flags.get("fatigue", 0) > 0.8:
+        if p.counters.get("fatigue", 0) > 0.8:
             e *= 0.8
         return e
 
@@ -404,7 +404,7 @@ class Work:
         for p in v.living(u):                  # rest restores; the work kept going
             if not any(p.id in here.get(f"house:{p.household}", []) for here in places_week):
                 pass
-            p.flags["fatigue"] = round(max(0.0, p.flags.get("fatigue", 0.0) - c["recover_per_month"]), 2)
+            p.counters["fatigue"] = round(max(0.0, p.counters.get("fatigue", 0.0) - c["recover_per_month"]), 2)
 
     def _stray(self, u, hid):
         from . import resolver
@@ -470,6 +470,7 @@ class Work:
                                                               if f["id"].startswith("fact:labour")],
                                               involved=[m.id for m in ms]))
                     h["cause"]["food"] = rec.id
+                    h["cause"]["labour"], h["cause"]["labour_year"] = rec.id, year   # the shortage record cites it
                     rid = rec.id
                 else:
                     rid = None

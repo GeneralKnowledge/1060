@@ -96,6 +96,7 @@ class Person:
     outside_spouses: int = 0
     incomer: bool = False
     culture: str = "english"
+    counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
 
     def alive(self, u: int) -> bool:
         return self.born <= u and (self.died is None or self.died > u)
@@ -1015,10 +1016,11 @@ class Village:
             elif quiet or not name:
                 continue
             elif g["kind"] == "shortage" and g["months_left"] < 9:
+                short_hands = h["cause"].get("labour_year") == y and h["cause"].get("labour")
                 r = self.add_record(Record("", u, "economy", "everyday",
                                            f"After the harvest, {name.name}'s household has food for about "
                                            f"{max(0, round(g['months_left']))} months.",
-                                           cause=cause, involved=[m.id for m in ms], ref=g["id"]))
+                                           cause=cause + ([short_hands] if short_hands else []), involved=[m.id for m in ms], ref=g["id"]))
                 h["cause"]["food"] = r.id
             elif g["kind"] == "rent_unpaid":
                 r = self.add_record(Record("", u, "economy", "politics",
@@ -1181,25 +1183,7 @@ class Village:
             self.fever(u)
             self.lordship(u)
             self.returns(u)
-            busy: set = set()
-            acted: set = set()
-            rule = self.p.get("busy_rule", "strict")
-            named = {s["id"] for s in self.pack["situation"] if s.get("other_named_only")}
-            for sit in generator.detect(self, u):        # circumstances -> situations with options
-                # strict: anyone already in an interaction this month waits; actor_only: only someone who has
-                # already acted on their own situation waits (being drawn into another's does not stop you)
-                # a situation that only names the other (the lord who sends a summons) does not wait on them
-                other = None if sit.sid in named else sit.other
-                blocked = (sit.actor.id in busy or (other and other.id in busy)) if rule == "strict" else \
-                    (sit.actor.id in acted or (sit.other is not None and sit.other.id in acted))
-                if blocked:
-                    self.sit_stats[(sit.sid, "busy")] += 1
-                    continue
-                rec = resolver.resolve(self, sit, u)       # decide, apply rules, record
-                if rec:
-                    self.sit_stats[(sit.sid, "resolved")] += 1
-                    busy.update(rec.involved)
-                    acted.add(sit.actor.id)
+            self.interactions(u)
             self.spread(u)
             self.births(u)
             self.mortality(u)
@@ -1208,6 +1192,40 @@ class Village:
             if abs(gap) > 1.0:
                 self.audit.append({"unit": u, "unexplained_kg": round(gap, 1)})
         return self
+
+    def interactions(self, u: int):
+        """Who gets to act this month. Situations differ in what they take from people:
+        - `with = "named"` (or `other_named_only`): the other is only named (the lord who sends a summons, a lord one
+          resents); only the actor is occupied;
+        - a two-person situation occupies both, but a person can be drawn into up to `pair_capacity` (2) of
+          other people's matters a month as well as deciding one of their own;
+        - a person's own decision: one a month (more urgent first).
+        `busy_rule = "strict"` restores the old rule (anyone involved in anything waits a month) and
+        `"actor_only"` the other old one; the default is "capacity"."""
+        rule = self.p.get("busy_rule", "capacity")
+        named = {s["id"] for s in self.pack["situation"] if s.get("other_named_only") or s.get("with") == "named"}
+        cap = self.p.get("pair_capacity", 2)
+        busy: set = set()
+        acted: set = set()
+        drawn: dict = {}
+        for sit in generator.detect(self, u):        # circumstances -> situations with options
+            other = None if sit.sid in named else sit.other
+            if rule == "strict":
+                blocked = sit.actor.id in busy or (other is not None and other.id in busy)
+            elif rule == "actor_only":
+                blocked = sit.actor.id in acted or (sit.other is not None and sit.other.id in acted)
+            else:
+                blocked = sit.actor.id in acted or (other is not None and drawn.get(other.id, 0) >= cap)
+            if blocked:
+                self.sit_stats[(sit.sid, "busy")] += 1
+                continue
+            rec = resolver.resolve(self, sit, u)       # decide, apply rules, record
+            if rec:
+                self.sit_stats[(sit.sid, "resolved")] += 1
+                busy.update(rec.involved)
+                acted.add(sit.actor.id)
+                if other is not None:
+                    drawn[other.id] = drawn.get(other.id, 0) + 1
 
     # ---- checks
 

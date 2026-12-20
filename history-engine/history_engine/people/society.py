@@ -46,13 +46,19 @@ def engine_layer(pack: dict, world: dict, world_seed: int = 1066, pick: str | No
     from ..routes import Graph
     from ..travel import Travel
     from .village import Village
-    graph = Graph.load()
+    graph = Graph.shared()        # seed + Gough roads + rivers, whatever the evidence adapter has built
     v0 = Village(pack, 0, world_seed, [], pick=pick, domesday=domesday)       # founding only: no months run
     eco, st = v0.econ, v0.settlement
     eco.graph, eco.keep_signals = graph, False
     pl = pack["pack"]["place"]
     st.node = graph.nearest(st.lon if st.lon is not None else pl["lon"], st.lat if st.lat is not None else pl["lat"])
     return Travel(graph, world), Geography.load(), eco, st.id
+
+
+def _travel(world):
+    from ..routes import Graph
+    from ..travel import Travel
+    return Travel(Graph.shared(), world)
 
 
 def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: str = "build/world.json",
@@ -66,7 +72,7 @@ def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: s
     sc = pack["scenario"][scenario]
     if "kill" not in sc and "block" not in sc:
         res = run(anchors, world, until=until)
-        return res, F.build(res.chronicle, world, pack, people), []
+        return res, F.build(res.chronicle, world, pack, people, travel=_travel(world)), []
     iv = Intervention("1", sc["year"], "kill_person" if "kill" in sc else "block", sc.get("kill") or sc.get("block"))
     travel, geo, eco, sid = engine_layer(pack, world, world_seed, pick, domesday)
     founded = round(sum(h.mouths() for h in eco.settlements[sid].households))     # what the engine raises from
@@ -74,7 +80,7 @@ def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: s
                      travel=travel, geography=geo, settlements=eco)
     res = run(anchors, world, [iv], sim=sim, until=until)
     return res, F.build(res.chronicle, world, pack, people, sim.battles, settlement=sid,
-                              settlement_people=founded), sim.battles
+                              settlement_people=founded, travel=travel), sim.battles
 
 
 def village_run(pack_name: str = "england_1066", scenario: str = "record", seed: int = 0, world_seed: int = 1066,

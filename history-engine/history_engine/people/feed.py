@@ -61,7 +61,7 @@ def village_cohort(b: dict, side: str | None, settlement: str | None, people: fl
 
 
 def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list | None = None,
-          settlement: str | None = None, settlement_people: float | None = None) -> list[dict]:
+          settlement: str | None = None, settlement_people: float | None = None, travel=None) -> list[dict]:
     pk, nw = pack["pack"], pack["news"]
     realm = set(pk["realm"])
     rec_tab = pack.get("recorded", {})
@@ -76,7 +76,7 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
     bi = 0
     # distant news: delay from the engine's model, from the listed neighbours only
     far = {n["event"]: n for n in enews.reaching(chronicle, world, here, since=y0, until=y1,
-                                                  statuses=("recorded", "alternative", "generated"))
+                                                  statuses=("recorded", "alternative", "generated"), travel=travel)
            if n["from"] in set(nw["neighbours"]) and n["kind"] in nw["kinds"]}
     for e in chronicle:
         if not (y0 <= e["year"] <= y1):

@@ -134,8 +134,8 @@ class Consequences:
             p.skills[what] = round(clamp(old + delta, 0.02, 0.98), 2)
             new = p.skills[what]
         elif what == "fatigue":
-            old = p.flags.get("fatigue", 0.0)
-            new = p.flags["fatigue"] = round(clamp(old + delta, lo, hi), 2)
+            old = p.counters.get("fatigue", 0.0)
+            new = p.counters["fatigue"] = round(clamp(old + delta, lo, hi), 2)
         else:
             old = getattr(p, what)
             new = round(clamp(old + delta, lo, hi), 2)
@@ -181,8 +181,8 @@ class Consequences:
         if not table or not p.alive(self.v.now):
             return []
         self._log("person", record, person=p.id, what="life:" + event)
-        n = p.flags.get("life_n:" + event, 0)
-        p.flags["life_n:" + event] = n + 1
+        n = p.counters.get("life:" + event, 0)
+        p.counters["life:" + event] = n + 1
         fade = 1.0 / (1.0 + n / 2.0)            # the third hunger moves a person less than the first
         return self.drift(p, {k: x * fade for k, x in table.items() if isinstance(x, (int, float))},
                           (event,) + key, record)

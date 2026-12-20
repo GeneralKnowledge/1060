@@ -328,7 +328,7 @@ Seeds up/down are paired against the natural run:
 
   A personal watch always ended with its founder (10/10).
 * **Exploitative founder** (the same person with morality 0.05, ambition 0.95):
-  * squeezes in 5 seeds, and recognition falls to 0.19–0.36 where they squeeze;
+  * squeezes in 5 seeds. Recognition of the due falls below 0.4 in 4 of those (0.19–0.36), and is 0.57 in the fifth;
   * households comply, pay part, conceal and appeal. The court struck 11 demands and upheld 5. Enforced
     seizures took 85 kg on average;
   * the exploitative protector is not removed: nobody organises against a protector yet (see gaps).

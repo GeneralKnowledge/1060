@@ -130,3 +130,19 @@ def test_version_0_strength_is_still_selectable():
     s = Succession(people(), PRESS, ["alba"], 1, {"strength": "area"})
     res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
     assert s.armies == [] and any(e["kind"] == "battle" for e in res.chronicle)
+
+
+def test_news_of_a_distant_event_reaches_a_listener_with_a_delay_and_its_cause():
+    from history_engine import news
+    w = world()
+    for i, pid in enumerate(sorted(w["polities"])):
+        w["polities"][pid]["centroid"] = [float(3 * i), 50.0]
+    anchors, _ = build_anchors(w)
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=sim())
+    far = next(p for p in sorted(w["polities"]) if p != "alba")
+    heard = news.reaching(res.chronicle, w, far)
+    from_alba = [n for n in heard if n["from"] == "alba"]
+    assert from_alba and all(n["days"] > 0 and not n["local"] for n in from_alba)
+    assert all(res.trace(n["event"])[-1] == "iv:1" for n in heard if n["status"] == "generated")
+    assert [n["year"] for n in heard] == sorted(n["year"] for n in heard)
+    assert news.reaching(run(anchors, w).chronicle, w, far) == []

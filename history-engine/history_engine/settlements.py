@@ -128,6 +128,7 @@ class Obligation:
     due_month: int = MICHAELMAS
     id: str = ""
     note: str = ""
+    causes: list = field(default_factory=list)   # record ids of why it exists (a shortage, a death, a seized ox ...)
 
 
 @dataclass
@@ -141,6 +142,7 @@ class Household:
     store_kg: float = 0.0
     goods_kg: float = 0.0              # surplus sold into coin, animals and goods (grain equivalent)
     workers: float | None = None       # full field workers; None = members x worker_share
+    last_short: dict | None = None     # {id, year, causes}: the latest shortage signal, for a loan's causes
     labour_causes: list = field(default_factory=list)   # [{id, act, text}] what took workers or oxen (cited by labour_short)
     reported: float | None = None      # this year's work_done (full-worker equivalents on its own land); used once
     crew: list | None = None           # [{person, capacity, away_months}] from the village; replaces the head count
@@ -393,6 +395,9 @@ class Economy:
         self.graph = graph
         self.log: list = []
         self._hh_counter: dict = {}
+        # roster(household_id, year) -> [{person, age, health?, skill?, away_months?, cause?}] or None:
+        # the village's own people, read at every harvest so labour follows who actually lives and works there
+        self.roster = None
 
     # -- state ----------------------------------------------------------------
     def add(self, s: Settlement) -> Settlement:
@@ -480,6 +485,10 @@ class Economy:
                 s.demesne_days = None
             s.lord_store_kg += round(s.demesne_acres * lab * (1 - fallow) * (yld * mult - seedkg) * (1 - tithe), 1)
             for h in s.households:
+                if self.roster is not None and h.cls != "slave":
+                    got = self.roster(h.id, year)
+                    if got is not None:
+                        self.apply({"kind": "crew", "household": h.id, "people": got, "year": year, "source": "roster"})
                 mouths = h.mouths()
                 eat = mouths * need
                 if h.cls == "slave":
@@ -542,14 +551,15 @@ class Economy:
                         h.store_kg -= paid
                         s.lord_store_kg += paid
                         h.obligations.append(Obligation(s.holder, "arrears", round(due - paid, 1), year + 1, MICHAELMAS,
-                                                        id=f"{h.id}:arrears:{year}"))
+                                                        id=f"{h.id}:arrears:{year}",
+                                                        causes=[f["id"] for f in facts] + [c for f in facts for c in f.get("causes", [])]))
                         out.append(self._sig("rent_unpaid", h, s, year, due - paid, facts, creditor=s.holder))
                 # debts falling due or overdue
                 for ob in h.obligations:
                     if ob.kind in ("debt", "arrears") and ob.amount > 0 and ob.due_year is not None and ob.due_year <= year:
                         over = (year - ob.due_year) * 12 + (MICHAELMAS - ob.due_month)
                         out.append(self._sig("debt_due", h, s, year, ob.amount, facts, debtor=h.id, creditor=ob.to,
-                                             obligation=ob.id, overdue_months=max(0, over)))
+                                             obligation=ob.id, overdue_months=max(0, over), debt_causes=list(ob.causes)))
                 cap = param("store_cap_years", pk) * mouths * need
                 sold = max(0.0, h.store_kg - cap) if mouths else 0.0
                 if sold:
@@ -560,8 +570,14 @@ class Economy:
                     h.store_kg = round(h.store_kg, 1)
                     continue                         # fed from the lord's store; see lord_short
                 if months < 12:
-                    out.append(self._sig("shortage", h, s, year, mouths * need - h.store_kg, facts,
-                                         months_left=round(months, 1), goods_kg=h.goods_kg, livestock=h.livestock))
+                    sig = self._sig("shortage", h, s, year, mouths * need - h.store_kg, facts,
+                                    months_left=round(months, 1), goods_kg=h.goods_kg, livestock=h.livestock)
+                    out.append(sig)
+                    lab = [c for f in facts for c in f.get("causes", [])]
+                    self._undo.append((h, "last_short", h.last_short))
+                    h.last_short = {"id": sig["id"], "year": year,
+                                    "causes": [f["id"] for f in facts if f["id"].startswith(("fact:labour:", "fact:harvest:",
+                                                                                          "fact:damage:", "fact:hungry:"))] + lab}
                 if sold:
                     out.append(self._sig("surplus", h, s, year, sold, facts,
                                          months_left=round(months, 1), goods_kg=h.goods_kg))
@@ -617,8 +633,15 @@ class Economy:
             setattr(a, fa, getattr(a, fa) - amt)
             setattr(b, fb, getattr(b, fb) + amt)
             if k == "lend":
+                why = list(action.get("causes") or []) + ([action["cause"]] if action.get("cause") else [])
+                if ":h" in action["to"]:
+                    ls = self.household(action["to"]).last_short
+                    if ls and (action.get("year") is None or action["year"] - ls["year"] <= 1):
+                        why += [ls["id"], *ls["causes"]]      # borrowed against the latest shortage and what caused it
                 ob = Obligation(action["from"], "debt", amt, action.get("due_year"), action.get("due_month", MICHAELMAS),
-                                id=f"{action['to']}:debt:{self._seq}", note=action.get("note", ""))
+                                id=f"{action['to']}:debt:{self._seq}", note=action.get("note", ""),
+                                causes=list(dict.fromkeys(why)))
+                eff["causes"] = ob.causes
                 b.obligations.append(ob)
                 eff["obligation"] = ob.id
         elif k in ("repay", "forgive"):
@@ -662,12 +685,15 @@ class Economy:
             # who works the holding: [{person, age, health?, skill?, away_months?}] or {person, capacity}
             h = self.household(action["household"])
             self._undo.append((h, "crew", h.crew))
+            before = h.labour(param("worker_share", self.pick), HARVEST_MONTHS)
             crew = []
             for c in action.get("people", []):
                 cap = c["capacity"] if "capacity" in c else person_capacity(c.get("age"), c.get("health", 1.0), c.get("skill", 0.0))
                 crew.append({"person": c.get("person"), "capacity": float(cap), "away_months": list(c.get("away_months") or [])})
             h.crew = crew
             eff["workers"] = round(h.labour(0.0), 2)
+            after = h.labour(0.0, HARVEST_MONTHS)
+            eff["fewer_hands"] = after < before - 1e-6 or any(c["away_months"] for c in crew)
         elif k == "work_done":
             # days of field work actually done this year (People & Journeys' weekly work)
             if "household" in action:
@@ -698,6 +724,9 @@ class Economy:
                 h.members = float(len(h.people))
             elif not h.people:
                 h.members = max(0.0, h.members - 1)
+            if k == "migrate":
+                eff["debts"] = [{"obligation": o.id, "amount": o.amount, "causes": list(o.causes)}
+                                for o in h.obligations if o.kind in ("debt", "arrears") and o.amount > 0]
             if k == "migrate" and h.mouths() == 0:
                 s = self.settlements[h.settlement]
                 s.demesne_acres += h.land_acres
@@ -769,9 +798,9 @@ class Economy:
         elif k == "levy_losses":
             hit = touched
         by_hh = action.get("causes") if isinstance(action.get("causes"), dict) else {}
-        if k in ("crew", "work_done") and not (action.get("cause") or by_hh or any(
+        if k in ("crew", "work_done") and not eff.get("fewer_hands") and not (action.get("cause") or by_hh or any(
                 isinstance(c, dict) and c.get("cause") for c in action.get("people", []))):
-            hit = []                  # routine reports cite nothing; send cause to have one cited
+            hit = []                  # a routine report that takes no hands away cites nothing
         for h, person in hit:
             cause = by_hh.get(h.id) or action.get("cause") or rec["id"]
             new = [{"id": cause, "act": rec["id"], "text": k + (f" of {person}" if person else "") + f" ({rec['id']})"}]

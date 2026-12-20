@@ -331,3 +331,72 @@ def test_labour_short_cites_the_death_that_took_the_worker():
     s2 = e2.add(typical_village("v1", "T", 25))
     e2.apply({"kind": "levy_losses", "settlement": "v1", "men": 2, "cause": "battle:1"})
     assert sum(any(c["id"] == "battle:1" for c in x.labour_causes) for x in s2.households) == 2
+
+
+def test_every_labour_short_after_a_loss_names_a_cause():
+    """Causal attribution is required: a shortfall after a loss always cites the
+    act that took the hands (a crew with someone away at harvest included)."""
+    e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1070)})
+    s = e.add(typical_village("v1", "T", 25))
+    crew = [{"person": "a", "age": 30}, {"person": "b", "age": 25}]
+    for h in s.households:
+        if h.cls == "villein":
+            h.land_acres = 40.0
+            e.apply({"kind": "crew", "household": h.id, "people": crew})
+    e.step_harvest(1065)
+    vs = [h for h in s.households if h.cls == "villein"]
+    e.apply({"kind": "crew", "household": vs[0].id, "people": [dict(crew[0], away_months=[8, 9]), crew[1]]})
+    e.apply({"kind": "join_retinue", "household": vs[1].id, "person": "a"})
+    e.apply({"kind": "seize_livestock", "household": vs[2].id, "to": "v1", "head": vs[2].livestock})
+    short = [x for x in e.step_harvest(1066) if x["kind"] == "labour_short"]
+    assert {x["household"] for x in short} >= {vs[0].id, vs[1].id}
+    for x in short:
+        fact = next(c for c in x["causes"] if c["id"].startswith("fact:labour:"))
+        assert fact["causes"], x["household"]
+
+
+def test_roster_drives_labour_over_seasons_and_debt_carries_the_cause():
+    """The economy reads the village's own people each harvest: a summons
+    takes labour for a season, return restores it, a death lasts and stays
+    cited, a child growing up adds labour; a loan after the shortage carries
+    the shortage and the death as causes, and so does migration with that debt."""
+    people = {"dad": {"age": 34}, "mum": {"age": 30}, "kid": {"age": 9}}
+    away, dead = {}, set()
+
+    def roster(hid, year):
+        if hid != target:
+            return None
+        return [{"person": p, "age": v["age"] + (year - 1065),
+                 **({"away_months": [8, 9], "cause": away[year]} if p == "dad" and year in away else {})}
+                for p, v in people.items() if p not in dead]
+
+    e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1080)})
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    target, h.land_acres = h.id, 40.0
+    e.roster = roster
+
+    def sown(sig):
+        return next(float(c["text"].split(" sows ")[1].split(" of ")[0]) for x in sig if x.get("household") == h.id
+                    for c in x["causes"] if c["id"].startswith("fact:holding:"))
+
+    def lab(sig):
+        return [x for x in sig if x["kind"] == "labour_short" and x["household"] == h.id]
+
+    base = sown(e.step_harvest(1065))
+    away[1066] = "v:summons:1066"
+    sig = e.step_harvest(1066)
+    assert sown(sig) < base and "v:summons:1066" in next(c for c in lab(sig)[0]["causes"] if c["id"].startswith("fact:labour"))["causes"]
+    assert sown(e.step_harvest(1067)) >= base - 0.1               # home again
+    dead.add("dad")
+    e.apply({"kind": "death", "household": h.id, "person": "dad", "cause": "v:death:dad"})
+    hit = [sown(e.step_harvest(y)) for y in (1068, 1069)]
+    assert all(x < base for x in hit)
+    sig = e.step_harvest(1070)
+    assert "v:death:dad" in next(c for c in lab(sig)[0]["causes"] if c["id"].startswith("fact:labour"))["causes"]
+    assert sown(e.step_harvest(1075)) > hit[0]                   # the child is grown
+    h.last_short = {"id": "sig:shortage:x:1070", "year": 1070, "causes": ["v:death:dad"]}
+    loan = e.apply({"kind": "lend", "from": "v1", "to": h.id, "amount": 100, "due_year": 1072, "year": 1070})
+    assert "v:death:dad" in loan["causes"] and "sig:shortage:x:1070" in loan["causes"]
+    mig = e.apply({"kind": "migrate", "household": h.id, "person": "kid"})
+    assert any("v:death:dad" in d["causes"] for d in mig["debts"])

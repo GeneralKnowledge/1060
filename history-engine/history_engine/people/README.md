@@ -204,3 +204,21 @@ friendships last a median 4-6 years, debts 2-3; 34-84 people alive in 1160
 1064, the first villager decision changed in March 1064 (a garbled report of
 Odo's claim to Normandy: "the lords over the sea are gathering ships against
 England") and 36 of 42 founders lived different lives.
+
+## The Living Village viewer (`visual.py`, `../../visual/`)
+
+A window into a village run, not a second simulation. `visual.py` runs the real village unchanged and
+reads it: each week, where everyone was and what they chose to do (the weekly work loop's own places
+and activities, after errands) and why someone could not work; each month, every resident's state,
+memories, beliefs (source, teller, confidence, and whether they match what happened), households,
+debts and relationships; every record in the window with the records it cites and its consequence-ledger
+entries. The window's records are identical to a normal run of the same seed (checked for Aug 1066 to
+Jan 1067, seed 1: 91 of 91 non-everyday records match).
+
+```bash
+python -m history_engine.people.visual --start 1066-08 --months 7 --out build/visual/ashford-1066.json
+cp build/visual/ashford-1066.json visual/data.json   # then serve visual/ (index.html fetches data.json)
+```
+
+The viewer decides only where a figure stands inside a place and how it walks between two places. River,
+woodland, roads and the neighbouring Domesday places (real bearing and distance) are labelled scenery.

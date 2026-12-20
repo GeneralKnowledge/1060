@@ -63,10 +63,12 @@ KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
 
 class Succession:
     def __init__(self, people: dict, pressures: list, scope, seed: int = 0, params: dict | None = None,
-                 commanders: dict | None = None):
+                 commanders: dict | None = None, travel=None):
         self.people, self.pressures, self.scope, self.seed = people, pressures, set(scope), seed
         self.p = {**PARAMS, **(params or {})}
         self.commanders = commanders or {}
+        self.year = None
+        self.travel = travel                    # travel.Travel with a transport graph, or None = straight line
         self.pack = military.load_pack(self.p["pack"]) if self.p["strength"] == "units" else None
         self.battles: list[dict] = []
         self.free: dict[str, str] = {}          # polity -> id of what took it off the record
@@ -240,6 +242,7 @@ class Succession:
 
     # -- yearly step ----------------------------------------------------------
     def step(self, year):
+        self.year = year
         res = self.res
         for q in res.dead:
             self.died.setdefault(q, year)
@@ -438,6 +441,12 @@ class Succession:
         return {k: prof[k] for k in ("skill", "boldness", "status")} if prof else military.default_commander(q)
 
     def distance(self, a, b):
+        """Kilometres an army covers from polity a to polity b: by route when a
+        transport graph was supplied, otherwise in a straight line."""
+        if self.travel:
+            j = self.travel.journey(a, b, "army", year=self.year)
+            if j and j["km"] is not None:
+                return j["km"]
         a, b = self.world["polities"][a].get("centroid"), self.world["polities"][b].get("centroid")
         return 111 * math.hypot((a[0] - b[0]) * math.cos(math.radians(b[1])), a[1] - b[1]) if a and b else 500
 
@@ -473,8 +482,7 @@ class Succession:
         P = self.p
         people, _ = self.population(base, year)
         support = 0.4 + 0.3 * self.tenure(base, q, year)           # a settled ruler at home
-        a, b = self.world["polities"][base].get("centroid"), self.world["polities"][pid].get("centroid")
-        km = 111 * math.hypot((a[0] - b[0]) * math.cos(math.radians(b[1])), a[1] - b[1]) if a and b else 500
+        km = self.distance(base, pid)
         return people * P["expedition_rate"] * max(claim["interest"], claim["leg"]) \
             * self.participation(support, rng) * math.exp(-km / P["reach_km"])
 

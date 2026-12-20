@@ -185,3 +185,50 @@ def test_a_dead_role_holder_vacates_the_role_but_a_needed_person_releases_the_ev
     entry = next(e for e in alt.chronicle if e["id"] == "battle:x")
     assert entry["vacated_roles"] and "someone other than" in entry["text"]
     assert compare(base, alt)["roles_vacated"] == alt.vacated
+
+
+def indep_kb():
+    kb = KB()
+    S = lambda i, t, **k: kb.add_source(Source(i, i, "x", True, t, **k))
+    S("charter:1", "letter")                                   # a contemporary document
+    S("chronicle:a", "historical_narrative")                   # written later, separately
+    S("dig:1", "archaeology")
+    S("db1", "reference_dataset", derives_from=("charter:1",))  # transcribes the charter
+    S("db2", "reference_dataset", derives_from=("db1",))        # copies db1
+    S("db3", "reference_dataset", derives_from=("db2",))        # copies db2
+    S("dbx", "reference_dataset")                              # says nothing about its sources
+    S("dby", "reference_dataset")
+    S("book", "curator", derives_from=("chronicle:a",))
+    S("derived", "derived")
+    kb.add_source(Source("game", "game", "x", False, "game_files"))
+    return kb
+
+
+def test_three_records_with_one_root_count_once():
+    kb = indep_kb()
+    say = lambda src, **k: kb.say("wd:Q1", "ruler_of", "clio:alba", src, "unknown", **k)
+    three = [say("db1"), say("db2"), say("db3")]
+    s = kb.support(three)
+    assert kb.roots("db3") == {"charter:1"} and kb.copy_chain("db3") and not kb.copy_chain("db1")
+    assert s["records"] == 3 and s["groups"] == 1 and s["repeats"] == 2 and s["database_copying"]
+    assert s["roots"] == {"charter:1": "contemporary_document"} and not s["corroborated"]
+    # a second, separate witness corroborates; a book that only repeats that witness adds nothing more
+    two = three + [say("chronicle:a")]
+    assert kb.corroborating(two) and kb.support(two)["groups"] == 2
+    assert kb.support(two + [say("book")])["groups"] == 2
+    assert kb.support(two + [say("dig:1")])["established_groups"] == 3
+
+
+def test_databases_with_unstated_sources_are_a_check_not_corroboration():
+    kb = indep_kb()
+    say = lambda src, **k: kb.say("wd:Q1", "ruler_of", "clio:alba", src, "unknown", **k)
+    pair = [say("dbx"), say("dby")]
+    s = kb.support(pair)
+    assert s["groups"] == 2 and s["established_groups"] == 0 and not s["corroborated"]
+    assert s["unstated_roots"] == ["dbx", "dby"]
+    # neither a game record nor our own inference adds a witness
+    assert not kb.corroborating(pair + [say("game"), say("derived"), say("db1")])
+    # one database row can cite a specific document; rows of the same database then differ
+    a = say("dbx", data={"attested": ["charter:1"]})
+    b = say("dbx", data={"attested": ["chronicle:a"]})
+    assert kb.corroborating([a, b]) and not kb.corroborating([a, say("db3")])

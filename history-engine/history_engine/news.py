@@ -6,22 +6,17 @@ when the news arrives and how far it came, which is what a model of rumour and
 garbling needs. It does not decide what people believe: that belongs to the
 people who hear it.
 
-Distances are great-circle between polity centroids, so they are rough. Routes,
-seas and seasons are not modelled yet.
+With a transport graph (`travel.Travel(graph, world)`) the news follows the
+fastest open route and each item says so (`basis: routes`). Without one it
+falls back to the great-circle distance between polity centroids at one speed
+(`basis: straight_line`). News that has no open route does not arrive.
 """
 
 from __future__ import annotations
 
 import math
 
-SPEED_KM_PER_DAY = 50          # a placeholder for mounted messengers and coastal shipping; not a measured figure
-
-
-def km(a, b) -> float:
-    """Great-circle distance between two (lon, lat) points."""
-    lon1, lat1, lon2, lat2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
-    return 6371 * 2 * math.asin(math.sqrt(h))
+from .travel import Travel
 
 
 def origin(entry: dict, world: dict):
@@ -34,13 +29,13 @@ def origin(entry: dict, world: dict):
 
 
 def reaching(chronicle: list, world: dict, listener, since: int | None = None, until: int | None = None,
-             statuses=("alternative", "generated"), speed: float = SPEED_KM_PER_DAY) -> list[dict]:
-    """News arriving at `listener` (a polity id or a (lon, lat) point), in order of arrival.
+             statuses=("alternative", "generated"), travel: Travel | None = None, month: int | None = None) -> list[dict]:
+    """News arriving at `listener` (a polity id, a graph node or a (lon, lat) point), in order of arrival.
 
     Each item carries the chronicle entry's id, so a local reaction can name the
     distant event as its cause and the chain stays unbroken.
     """
-    here = world["polities"][listener]["centroid"] if isinstance(listener, str) else listener
+    travel = travel or Travel(None, world)
     out = []
     for e in chronicle:
         if e["status"] not in statuses or (since is not None and e["year"] < since) or (until is not None and e["year"] > until):
@@ -48,7 +43,10 @@ def reaching(chronicle: list, world: dict, listener, since: int | None = None, u
         pid, at = origin(e, world)
         if not at:
             continue
-        d = km(at, here)
+        j = travel.journey(pid, listener, "messenger", month, year=e["year"])
+        if not j or j["days"] is None:
+            continue
         out.append({"event": e["id"], "year": e["year"], "kind": e["kind"], "text": e["text"], "status": e["status"],
-                    "from": pid, "km": round(d), "days": math.ceil(d / speed), "local": pid == listener})
+                    "from": pid, "km": j["km"], "days": j["days"], "basis": j["basis"], "modes": j["modes"],
+                    "local": pid == listener})
     return sorted(out, key=lambda n: (n["year"], n["days"], n["event"]))

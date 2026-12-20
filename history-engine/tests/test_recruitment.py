@@ -227,3 +227,26 @@ def test_the_levy_of_a_district_the_host_marches_through_joins_it():
     assert fight_sent == {"near"} and march_sent == {"near", "road"}       # the far village is off the road either way
     assert march_levy > 1.8 * fight_levy
     assert march_n < fight_n - 5
+
+
+def test_fractions_of_a_soldier_owed_by_one_holder_are_pooled_into_whole_men():
+    """Local: three small places of one lord each owe a fraction; pooled they
+    send whole men from the places owing most, and the total is unchanged.
+    Downstream: the small village now sends a named-size cohort to a battle."""
+    name = next(l["name"] for l in PACK["institutions"]["anglo_saxon"]["levies"] if l.get("pool_by"))
+    rows = [village("a", households=20, value=840, holder="Odo"), village("b", households=20, value=900, holder="Odo"),
+            village("c", households=20, value=700, holder="Odo"), village("d", households=20, value=700, holder="Hugh"),
+            {**village("e", households=20, value=700, holder="Odo"), "stand_in": True}]
+    m = R.muster(PACK, "anglo_saxon", rows, "expedition")
+    men = {c["settlement"]: c["men"] for c in m["contingents"] if c["levy"] == name}
+    per = next(l["per"][1] for l in PACK["institutions"]["anglo_saxon"]["levies"] if l["name"] == name)
+    assert abs(sum(men.values()) - (840 + 900 + 700 * 3) / per) < 1e-9          # nothing gained or lost
+    assert men["b"] == 1.0 and men["a"] == 1.0 and abs(men["c"] - ((840 + 900 + 700) / per - 2)) < 1e-9
+    assert abs(men["d"] - 700 / per) < 1e-9 and abs(men["e"] - 700 / per) < 1e-9   # another lord, and a stand-in row, are not pooled
+    plain = json.loads(json.dumps(PACK))
+    for l in plain["institutions"]["anglo_saxon"]["levies"]:
+        l.pop("pool_by", None)
+    before = R.muster(plain, "anglo_saxon", rows, "expedition")
+    assert abs(before["men"] - m["men"]) < 1e-9 and before["units"].keys() == m["units"].keys()
+    cohorts = R.cohorts(m, "alba", 1030)
+    assert any(c["settlement"] == "a" and c["levy"] == name and c["men"] == 1.0 for c in cohorts)

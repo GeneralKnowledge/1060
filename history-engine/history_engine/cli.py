@@ -182,11 +182,12 @@ def cmd_selfrun(a):
     economy = None
     if getattr(a, "domesday", None) and graph is not None:
         from .settlements import Economy, from_domesday
-        economy = Economy(0, graph=graph)
+        economy = Economy(0, graph=graph, keep_signals=False)
         for s in from_domesday(os.path.join(a.domesday, "records.jsonl"), graph=graph,
                                entities_path=os.path.join(a.domesday, "entities.jsonl"), year=a.year):
             economy.add(s)
-        economy.step_harvest(a.year - 1)       # one harvest so stores and goods are not all zero
+        for y in range(a.year - a.warmup, a.year):     # harvests before the start, same world seed
+            economy.step_harvest(y)
         print(f"settlements loaded from {a.domesday}: {len(economy.settlements)}")
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
@@ -194,6 +195,9 @@ def cmd_selfrun(a):
     musters: list = []
     battles: list = []
     for seed in range(a.seeds):
+        if economy is not None:
+            economy.restore()                  # each seed starts from the same 1066 villages
+            economy.mark()
         sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit}, commanders,
                          travel=travel, geography=geo, **({"settlements": economy} if economy else {}))
         res = run(anchors, world, [iv], sim=sim, until=a.until)
@@ -350,6 +354,7 @@ def main(argv=None):
     sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
                     help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
     sr.add_argument("--domesday", help="evidence adapter folder for Domesday (build/evidence/dom): raise armies from its settlements")
+    sr.add_argument("--warmup", type=int, default=10, help="harvests run before --year so stores and goods build up")
     sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
                     help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)

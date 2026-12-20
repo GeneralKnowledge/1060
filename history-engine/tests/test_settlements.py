@@ -154,3 +154,18 @@ def test_levy_losses_spread_over_households():
     big = e.apply({"kind": "levy_losses", "settlement": "v1", "men": 1000})
     assert big["effect"]["not_removed"] > 0
     assert all(h.mouths() >= 1 for h in s.households if h.cls in ("free", "villein", "bordar", "cottar"))
+
+
+def test_restore_undoes_levy_losses_and_goods_wear():
+    e, s = village()
+    e.mark()
+    before = [h.mouths() for h in s.households]
+    e.apply({"kind": "levy_losses", "settlement": "v1", "men": 20})
+    assert [h.mouths() for h in s.households] != before
+    e.restore()
+    assert [h.mouths() for h in s.households] == before
+    for y in range(1050, 1080):
+        e.step_harvest(y)
+    vil = max(h.goods_kg for h in s.households if h.cls == "villein")
+    yearly = max(x["amount"] for x in e.step_harvest(1080) if x["kind"] == "surplus")
+    assert vil < yearly / param("goods_wear") * 1.5          # goods settle, they do not pile up

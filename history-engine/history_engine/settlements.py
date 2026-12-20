@@ -46,6 +46,9 @@ PARAMS = {
                            "inferred; the demesne surplus is the lord's income, not a village reserve"),
     "store_cap_years": ((1.0, 1.5, 2.0), "years of food a household keeps as grain; the rest is sold into goods",
                         "barn space and spoilage; surplus went to market"),
+    "goods_wear": ((0.2, 0.35, 0.5), "share of a household's goods used up, worn out or paid away each year",
+                   "repairs, clothes, fines, entry fines, dowries; lay subsidy chattels c.1300 (villeins mostly 10-30s) "
+                   "imply most surplus did not accumulate"),
     "resale_share": ((0.5, 0.6, 0.75), "grain got back per kg of goods sold in a hungry year", "distress sales at bad prices"),
     "hired_days": ((40, 80, 120), "days a year a bordar or cottar household works for wages", "smallholders lived partly by wage work"),
 }
@@ -54,7 +57,7 @@ PARAMS = {
 GOOD_WHEN_HIGH = {"grain_need_kg_per_person": -1, "yield_kg_per_acre": 1, "seed_kg_per_acre": -1, "fallow_share": -1,
                   "household_size": -1, "tithe_share": -1, "render_share": -1, "week_work_days": -1,
                   "demesne_share": -1, "acres_per_ploughland": 1, "ox_price_kg_grain": 1, "storage_loss": -1,
-                  "cash_needs_kg": -1, "store_cap_years": 1, "resale_share": 1, "wage_kg_per_day": 1, "hired_days": 1, "lord_reserve_years": 1}
+                  "cash_needs_kg": -1, "store_cap_years": 1, "resale_share": 1, "goods_wear": -1, "wage_kg_per_day": 1, "hired_days": 1, "lord_reserve_years": 1}
 HOLDING = {"villein": (15, 30, 40), "free": (10, 20, 40), "bordar": (3, 5, 10), "cottar": (1, 2, 5),
            "slave": (0, 0, 0), "priest": (10, 15, 30), "smith": (2, 5, 10), "lord": (0, 0, 0)}
 LIVESTOCK = {"villein": (1, 2, 4), "free": (1, 2, 4), "bordar": (0, 1, 2), "cottar": (0, 0, 1), "slave": (0, 0, 0),
@@ -307,8 +310,12 @@ def from_domesday(records_path: str, place_ids: list | None = None, graph=None, 
 class Economy:
     """Settlements, weather, debts and the signal log for one timeline."""
 
-    def __init__(self, seed: int = 0, weather: dict | None = None, graph=None, pick: str = "typical"):
+    def __init__(self, seed: int = 0, weather: dict | None = None, graph=None, pick: str = "typical",
+                 keep_signals: bool = True):
         self.seed = seed
+        self.keep_signals = keep_signals        # False: step_harvest returns signals but does not keep them
+        self._seq = 0                           # numbers actions and loans
+        self._undo: list = []                   # levy losses since the last mark(), for restore()
         self.pick = pick                         # low / typical / high for every PARAMS value
         self.settlements: dict[str, Settlement] = {}
         self.weather = dict(weather or {})       # (year, region) -> quality name, from a source
@@ -380,6 +387,7 @@ class Economy:
         fallow, tithe, render = param("fallow_share", pk), param("tithe_share", pk), param("render_share", pk)
         loss, cash = param("storage_loss", pk), param("cash_needs_kg", pk)
         wage, days = param("wage_kg_per_day", pk), param("hired_days", pk)
+        wear = param("goods_wear", pk)
         out = []
         for s in self.settlements.values():
             w = self.harvest_quality(year, s.region)
@@ -395,6 +403,7 @@ class Economy:
                 if h.cls == "slave":
                     s.lord_store_kg -= eat
                     eat = 0.0
+                h.goods_kg = round(h.goods_kg * (1 - wear), 1)
                 carried = max(h.store_kg - eat, 0.0)
                 h.store_kg -= eat + carried * loss    # the year since the last harvest, and storage losses
                 if h.cls not in ("slave", "lord"):
@@ -462,7 +471,8 @@ class Economy:
                         "holder": s.holder, "year": year, "amount": round(sent, 1), "reserve": round(s.lord_store_kg, 1),
                         "causes": [wfact, {"id": f"fact:demesne:{s.id}:{year}", "text": f"demesne {s.demesne_acres} acres"}],
                         "status": "generated"})
-        self.log.extend(out)
+        if self.keep_signals:
+            self.log.extend(out)
         return out
 
     @staticmethod
@@ -493,7 +503,7 @@ class Economy:
             setattr(b, fb, getattr(b, fb) + amt)
             if k == "lend":
                 ob = Obligation(action["from"], "debt", amt, action.get("due_year"), action.get("due_month", MICHAELMAS),
-                                id=f"{action['to']}:debt:{len(self.log)}", note=action.get("note", ""))
+                                id=f"{action['to']}:debt:{self._seq}", note=action.get("note", ""))
                 b.obligations.append(ob)
                 eff["obligation"] = ob.id
         elif k in ("repay", "forgive"):
@@ -561,6 +571,7 @@ class Economy:
                         break
                     if h.mouths() < 2:
                         continue
+                    self._undo.append((h, h.members, list(h.people)))
                     if h.people:
                         person = action.get("people", {}).get(h.id)
                         if person in h.people:
@@ -588,7 +599,8 @@ class Economy:
             eff["taken_kg"] = round(taken, 1)
         else:
             raise ValueError(f"unknown action {k}")
-        rec = {"id": f"act:{k}:{len(self.log)}", **action, "effect": eff}
+        rec = {"id": f"act:{k}:{self._seq}", **action, "effect": eff}
+        self._seq += 1
         self.log.append({"kind": "action", **rec})
         return rec
 
@@ -601,6 +613,16 @@ class Economy:
             return {"from": na, "to": nb, "days": 0.0, "days_low": 0.0, "days_high": 0.0, "km": 0.0, "path": [],
                     "modes": [], "causes": ["same transport node"], "status": "inferred"}
         return self.graph.travel(na, nb, traveller, year, month, **kw)
+
+    def mark(self):
+        """Start recording levy losses so restore() can undo them (one
+        simulation run after another on the same loaded economy)."""
+        self._undo = []
+
+    def restore(self):
+        for h, members, people in reversed(self._undo):
+            h.members, h.people = members, people
+        self._undo = []
 
     @staticmethod
     def _value(s: Settlement, year: int) -> dict:

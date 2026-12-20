@@ -134,4 +134,90 @@ NNUE_DEV void nnue_p6(const nnue_net *n, nnue_shared *s, int *out, int tid) {
     }
 }
 
+// ---- packed row tables (nnuec/deploy.py NQD1 layout, chess E1 thread 00d26bf) ----------------
+// A row table (ft.psq, optionally ft.psqt) split into up to 4 segments of one format each:
+// fmt 0 = i16 (raw), 1 = i8, 2 = i4 (code+8, low nibble = even column), 3 = t2 (code+1, 2 bits,
+// column j at bits 2*(j%4) of byte j/4). Quantised values decode bit-exactly as
+//   value = clamp(rint(fp32(code) * fp32(fp16 scale)), lo, hi),  scale = scales[slot / rg][col / cg]
+// (product rounded to nearest-even in fp32, never fused; rint ties to even).
+#define NNUE_MAXSEG 4
+typedef struct {
+    unsigned long long rows, scales;   // addresses: slot-major rows of `stride` bytes; fp16 scales [*, scols]
+    int fmt, stride, rg, cg, scols, pad;
+} nnue_seg;
+typedef struct {
+    unsigned long long row_seg, row_slot;   // u8[R], u32[R]
+    int nseg, cols, pad0, pad1;
+    nnue_seg seg[NNUE_MAXSEG];
+} nnue_ptab;
+
+#ifdef NNUE_HOST
+#include <math.h>
+static inline float nnue_fmul(float a, float b) { volatile float r = a * b; return r; }
+#define nnue_rint(v) rintf(v)
+#else
+#define nnue_fmul(a, b) __fmul_rn((a), (b))
+#define nnue_rint(v) rintf(v)
+#endif
+
+NNUE_DEV float nnue_half(unsigned short h) {      // exact fp16 -> fp32 (finite values)
+    const unsigned int sgn = (unsigned int)(h >> 15) << 31, e = (h >> 10) & 31u, m = h & 1023u;
+    unsigned int bits;
+    if (e == 0) {
+        if (m == 0) bits = sgn;
+        else { int k = 0; unsigned int mm = m; while (!(mm & 1024u)) { mm <<= 1; k++; }
+               bits = sgn | ((unsigned int)(113 - k) << 23) | ((mm & 1023u) << 13); }
+    } else bits = sgn | ((e + 112u) << 23) | (m << 13);
+    union { unsigned int u; float f; } c; c.u = bits; return c.f;
+}
+
+NNUE_DEV long long nnue_pk_value(const nnue_ptab *t, int row, int col, long long lo, long long hi) {
+    const int sg = ((const unsigned char *)(unsigned long long)t->row_seg)[row];
+    const unsigned int slot = ((const unsigned int *)(unsigned long long)t->row_slot)[row];
+    const nnue_seg *g = &t->seg[sg];
+    const unsigned char *r = (const unsigned char *)(unsigned long long)g->rows + (unsigned long long)slot * g->stride;
+    int code;
+    if (g->fmt == 0) return ((const short *)r)[col];
+    else if (g->fmt == 1) code = (signed char)r[col];
+    else if (g->fmt == 2) { const int b = r[col >> 1]; code = ((col & 1) ? (b >> 4) : (b & 15)) - 8; }
+    else code = ((r[col >> 2] >> (2 * (col & 3))) & 3) - 1;
+    const float sc = nnue_half(((const unsigned short *)(unsigned long long)g->scales)[(slot / g->rg) * g->scols + col / g->cg]);
+    const float v = nnue_rint(nnue_fmul((float)code, sc));
+    if (v <= (float)lo) return lo;
+    if (v >= (float)hi) return hi;
+    return (long long)v;
+}
+
+// phase 1 with packed tables: ft from `ftp`; PSQT from `psp` if given, else the raw int32 table
+NNUE_DEV void nnue_p1_packed(const nnue_net *n, const nnue_ptab *ftp, const nnue_ptab *psp,
+                             nnue_shared *s, const int *rec, int tid) {
+    const int stm = rec[64], bk = rec[65];
+    for (int j = tid; j < NNUE_L1; j += NNUE_THREADS) {
+        int aw = 2 * n->ftb[j], ab = aw;
+        for (int k = 0; k < NNUE_MAXF; k++) {
+            int fw = rec[k], fb = rec[NNUE_MAXF + k];
+            if (fw >= 0) aw += 2 * (int)nnue_pk_value(ftp, fw, j, -32768, 32767);
+            if (fb >= 0) ab += 2 * (int)nnue_pk_value(ftp, fb, j, -32768, 32767);
+        }
+        s->us[j] = stm ? aw : ab;
+        s->them[j] = stm ? ab : aw;
+    }
+    if (tid == 0) {
+        int pw = 0, pb = 0;
+        for (int k = 0; k < NNUE_MAXF; k++) {
+            int fw = rec[k], fb = rec[NNUE_MAXF + k];
+            if (psp) {
+                if (fw >= 0) pw += (int)nnue_pk_value(psp, fw, bk, -2147483647ll - 1, 2147483647ll);
+                if (fb >= 0) pb += (int)nnue_pk_value(psp, fb, bk, -2147483647ll - 1, 2147483647ll);
+            } else {
+                if (fw >= 0) pw += n->psqt[fw * NNUE_STACKS + bk];
+                if (fb >= 0) pb += n->psqt[fb * NNUE_STACKS + bk];
+            }
+        }
+        int pus = stm ? pw : pb, pthem = stm ? pb : pw;
+        s->psq = (pus - pthem) / 2;
+        s->bucket = bk;
+    }
+}
+
 #endif

@@ -49,4 +49,39 @@ static int *read_i32(const char *path, uint32_t per, int *count) {
     *count = (int)hdr[0];
     return d;
 }
+// GPK1 packed row tables (pascal/gpk.py). The blob is loaded as is; gpk_tables() fills nnue_ptab
+// descriptors whose addresses are `base` + section offsets (base = host copy for the emulation, the
+// blob's GPU address for the kernel). Needs nnue_body.h first.
+typedef struct { unsigned char *blob; uint64_t size; int ntab; } gpk_t;
+
+static void gpk_load(gpk_t *g, const char *path) {
+    FILE *f = fopen(path, "rb"); if (!f) io_die("open", path);
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    g->blob = aligned_alloc(256, (n + 255) & ~255l); g->size = n;
+    if (!g->blob || fread(g->blob, 1, n, f) != (size_t)n) io_die("read", path);
+    fclose(f);
+    if (n < 1024 || memcmp(g->blob, "GPK1", 4)) io_die("bad magic", path);
+    uint64_t *h = (uint64_t *)g->blob;
+    g->ntab = (int)h[1];
+    if (g->ntab < 1 || g->ntab > 2) io_die("table count", path);
+}
+
+static void gpk_tables(const gpk_t *g, uint64_t base, nnue_ptab *t, int expect_rows) {
+    const uint64_t *h = (const uint64_t *)g->blob;
+    for (int k = 0; k < g->ntab; k++) {
+        const uint64_t *d = h + 2 + 40 * k;
+        memset(&t[k], 0, sizeof t[k]);
+        if ((int)d[0] != expect_rows || d[2] < 1 || d[2] > NNUE_MAXSEG) io_die("table shape", "gpk");
+        if (d[1] != (k == 0 ? NNUE_L1 : NNUE_STACKS)) io_die("table cols", "gpk");
+        t[k].row_seg = base + d[3]; t[k].row_slot = base + d[4];
+        t[k].nseg = (int)d[2]; t[k].cols = (int)d[1];
+        for (int s = 0; s < t[k].nseg; s++) {
+            const uint64_t *e = d + 5 + 8 * s;
+            if (e[0] > 3 || e[5] >= g->size || e[6] >= g->size) io_die("segment", "gpk");
+            t[k].seg[s].fmt = (int)e[0]; t[k].seg[s].stride = (int)e[1];
+            t[k].seg[s].rg = (int)e[2]; t[k].seg[s].cg = (int)e[3]; t[k].seg[s].scols = (int)e[4];
+            t[k].seg[s].rows = base + e[5]; t[k].seg[s].scales = e[6] ? base + e[6] : 0;
+        }
+    }
+}
 #endif

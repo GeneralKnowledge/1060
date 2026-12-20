@@ -11,6 +11,7 @@
 # temperatures every second during the run and kills the GPU job (run marked ABORTED) at either limit.
 # Logged: nvidia-smi temperature / utilisation / clocks / power every 500 ms, CPU package temperature.
 set -euo pipefail
+shopt -s nullglob
 HERE="$(cd "$(dirname "$0")" && pwd)"
 : "${LLMASM:?engine checkout experiments/llmasm (gkdu7e line: pascal/nvp.h + bonsai/gpu_wait.sh)}"
 : "${CHESSLAB:?directory containing the chess lab nnuec/ package (numpy only)}"
@@ -104,6 +105,31 @@ for set in real edge; do
   rm -f "$JOB_PID_FILE"
   cat "$OUT/nnue_pascal_$set.json" >> "$OUT/run.log"
 done
+# packed feature-transformer rows (chess E1 R1 layout): each variant through the plain kernel (its
+# dequantised weights) and through k_nnue_eval_pk (packed rows); same inputs, same expected outputs
+PK_JSON="$SETS/packed_sets.json"
+if [ -f "$PK_JSON" ] && [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
+  PB="512 2048 8192 32768"
+  for v in pk-h15 pk-h1 pk-c4; do
+    [ -f "$OUT/STATUS" ] && break
+    GS=$(python3 -c "import json;print(json.load(open('$PK_JSON'))['$v']['gnue_sha256'])")
+    PS=$(python3 -c "import json;print(json.load(open('$PK_JSON'))['$v']['gpk_sha256'])")
+    python3 "$HERE/pascal/gpk.py" --chesslab "$CHESSLAB" --net "$NET" --variant $v --out "$OUT/in" \
+      --expect-sha "$PS" --expect-gnue-sha "$GS" | tee -a "$OUT/run.log"
+    for f in inputs expected; do xz -dc "$SETS/${v}_$f.bin.xz" > "$OUT/in/${v}_$f.bin"; done
+    for mode in plain packed; do
+      [ -f "$OUT/STATUS" ] && break
+      log "no-CUDA NNUE kernel, $v ($mode)"
+      PKF=""; [ $mode = packed ] && PKF="$OUT/in/$v.gpk"
+      NNUE_PACKED="$PKF" NVP_WAIT_US=0 timeout 300 "$OUT/nnue_pascal" "$OUT/in/$v.gnue" "$OUT/in/${v}_inputs.bin" \
+        "$OUT/in/${v}_expected.bin" "$HERE/pascal/nnue_kernels.cubin" $PB > "$OUT/nnue_pascal_${v}_$mode.json" & echo $! > "$JOB_PID_FILE"
+      wait "$(cat "$JOB_PID_FILE")" || { RC=$?; log "nnue_pascal ($v $mode) exit $RC"; }
+      rm -f "$JOB_PID_FILE"
+    done
+  done
+else
+  log "packed-row runs skipped (no packed_sets.json or chess lab without nnuec/deploy.py)"
+fi
 cleanup
 journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | tee -a "$OUT/run.log" || true
 [ -f "$OUT/STATUS" ] || echo "FINISHED rc=$RC (non-zero = kernel error or output mismatches)" > "$OUT/STATUS"
@@ -111,6 +137,7 @@ log "status: $(cat "$OUT/STATUS"); peak temps (GPU, CPU): $(awk '{if($2>g)g=$2; 
 
 python3 "$HERE/compare.py" --cpu "$HERE/results/cpu_cloud4.json" --pascal "$OUT/nnue_pascal_real.json" \
   --pascal-edge "$OUT/nnue_pascal_edge.json" --monitor "$OUT/gpu_monitor.csv" --status "$OUT/STATUS" \
+  --packed "$OUT"/nnue_pascal_pk-*.json \
   --search "$HERE/results/search_probe_cloudcpu.json" --tables "$HERE/results/poker_tables_cloudcpu.json" \
   --md "$OUT/REPORT.md" > "$OUT/compare.json" || true
 { echo; echo "## Provenance"; echo; sed 's/^/    /' "$OUT/PROVENANCE"; } >> "$OUT/REPORT.md"

@@ -181,3 +181,30 @@ def test_compare_reports_failed_gpu_runs_as_not_run(tmp_path):
     text = md.read_text()
     assert "gpu_empty.json" in text and "absent.json" in text and "NOT RUN" in text
     assert "| FAIL |" not in text.split("## Gates")[1]
+
+
+@need_chess
+def test_packed_rows_emulation_matches_stockfish(tmp_path):
+    """k_nnue_eval_pk's phases on CPU, reading the regenerated pk-c4 rows (i4 + packed i8 PSQT, column
+    scales), reproduce Stockfish's committed outputs, and the regenerated files match the committed sha."""
+    import json
+    sys.path.insert(0, os.path.join(HERE, "pascal"))
+    import gnue
+    import gpk
+    meta = json.load(open(os.path.join(HERE, "results", "sets", "packed_sets.json")))
+    _, net = gnue.load_net(CL, NET)
+    deploy, _ = gpk._lab(CL)
+    tables, t2 = gpk.make_variant(net.t, "pk-c4", CL)
+    g = tmp_path / "w.gnue"; p = tmp_path / "w.gpk"
+    assert gnue.write_gnue(t2, str(g)) == meta["pk-c4"]["gnue_sha256"]
+    b = gpk.write_gpk(tables, deploy); p.write_bytes(b)
+    import hashlib
+    assert hashlib.sha256(b).hexdigest() == meta["pk-c4"]["gpk_sha256"]
+    rec = gnue.read_records(os.path.join(HERE, "results", "sets", "pk-c4_inputs.bin.xz"))[:3000]
+    exp = gnue.read_records(os.path.join(HERE, "results", "sets", "pk-c4_expected.bin.xz"))[:3000]
+    gnue.write_records(rec, str(tmp_path / "i.bin")); gnue.write_records(exp, str(tmp_path / "e.bin"))
+    exe = tmp_path / "emu"
+    subprocess.run(["gcc", "-O2", "-o", str(exe), os.path.join(HERE, "pascal", "nnue_emu.c"), "-lm"], check=True)
+    out = subprocess.run([str(exe), str(g), str(tmp_path / "i.bin"), str(tmp_path / "e.bin"), str(p)],
+                         capture_output=True, text=True).stdout
+    assert '"mismatches": 0' in out and "k_nnue_eval_pk" in out

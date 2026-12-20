@@ -87,6 +87,23 @@ int main(int argc, char **argv) {
     u64 wva = (u64)(uintptr_t)wv, A[9];
     for (int i = 0; i < 9; i++) A[i] = wva + g.off[i];
 
+    // packed rows (NNUE_PACKED=<file.gpk>): k_nnue_eval_pk reads ft (and PSQT if packed) from the GPK1
+    // blob in VRAM through descriptors that also live in VRAM; every other array comes from weights.gnue
+    const char *pk_path = getenv("NNUE_PACKED");
+    kern_t *kp = 0; u64 PT_VA[2] = {0, 0}; gpk_t pk = {0};
+    if (pk_path && *pk_path) {
+        gpk_load(&pk, pk_path);
+        nvp_vram_tag("nnue packed rows");
+        u8 *pv = nvp_vram_mapped((pk.size + 4095) & ~4095ull);
+        memcpy(pv, pk.blob, pk.size);
+        nnue_ptab pt[2];
+        gpk_tables(&pk, (u64)(uintptr_t)pv, pt, (int)g.nf);
+        nnue_ptab *dv = nvp_vram_mapped(4096);
+        memcpy(dv, pt, sizeof(nnue_ptab) * pk.ntab); wmb();
+        PT_VA[0] = (u64)(uintptr_t)dv; PT_VA[1] = pk.ntab > 1 ? PT_VA[0] + sizeof(nnue_ptab) : 0;
+        kp = mod_get(&M, "k_nnue_eval_pk");
+    }
+
     // inputs: BAR1 VRAM (the host writes them); outputs: system memory (the host reads them)
     u64 in_bytes = (u64)max_b * NNUE_REC * 4, all_bytes = (u64)n_pos * NNUE_REC * 4;
     u8 *inv = nvp_vram_mapped(((all_bytes > in_bytes ? all_bytes : in_bytes) + 4095) & ~4095ull);
@@ -94,9 +111,11 @@ int main(int argc, char **argv) {
     int *outv = nvp_vram_mapped((((u64)max_b * 8) + 4095) & ~4095ull);   // outputs in VRAM, read through BAR1
     u64 in_va = (u64)(uintptr_t)inv, out_va = (u64)(uintptr_t)outs, outv_va = (u64)(uintptr_t)outv;
 
-    #define LAUNCH(nposv, inva, outva) do { params_t p = {0}; for (int i_ = 0; i_ < 9; i_++) P_u64(&p, A[i_]); \
+    #define LAUNCH(nposv, inva, outva) do { params_t p = {0}; \
+        if (kp) { P_u64(&p, PT_VA[0]); P_u64(&p, PT_VA[1]); for (int i_ = 1; i_ < 9; i_++) P_u64(&p, A[i_]); } \
+        else for (int i_ = 0; i_ < 9; i_++) P_u64(&p, A[i_]); \
         P_u64(&p, inva); P_u64(&p, outva); P_u32(&p, (u32)(nposv)); \
-        nvp_launch(&PB, &QP, &M, ke, (u32)(nposv), 1, NNUE_THREADS, 0, p.b, p.n); } while (0)
+        nvp_launch(&PB, &QP, &M, kp ? kp : ke, (u32)(nposv), 1, NNUE_THREADS, 0, p.b, p.n); } while (0)
 
     // ---- correctness: every position, chunks of 4096 ----
     memcpy(inv, in, all_bytes); wmb();
@@ -132,8 +151,8 @@ int main(int argc, char **argv) {
 
     printf("{\"engine\": \"no-CUDA nvp.h (Bonsai driver layer)\", \"positions\": %d, \"mismatches_vs_expected\": %d, "
            "\"weights_upload_s\": %.4f, \"dispatch_round_trip_us\": %.2f, \"read_bandwidth_gb_s\": %.1f, "
-           "\"wait_us_env\": \"%s\", \"batches\": [", n_pos, bad, t_up, disp_us, bw,
-           getenv("NVP_WAIT_US") ? getenv("NVP_WAIT_US") : "default 50");
+           "\"wait_us_env\": \"%s\", \"packed\": \"%s\", \"batches\": [", n_pos, bad, t_up, disp_us, bw,
+           getenv("NVP_WAIT_US") ? getenv("NVP_WAIT_US") : "default 50", kp ? pk_path : "");
 
     // ---- batch sweep: every call's outputs are checked against expected (Gate A repeatability) ----
     int bad_batches = 0;

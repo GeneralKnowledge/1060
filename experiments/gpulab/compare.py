@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 
 MEM_LIMIT_MIB = 4096          # leaves headroom on the GTX 1060's 6 GiB
 SPEEDUP = 2.0                 # "earns its keep": best GPU e2e >= 2x best CPU e2e, same host
@@ -80,6 +81,7 @@ def main():
     ap.add_argument("--pascal", help="nnue_pascal JSON (no-CUDA GTX 1060 kernel), real-search set")
     ap.add_argument("--pascal-edge", help="nnue_pascal JSON on the Gate A edge net + positions")
     ap.add_argument("--pascal-label", default="GTX 1060", help="GPU name for the no-CUDA kernel results")
+    ap.add_argument("--packed", nargs="*", default=[], help="nnue_pascal_<variant>_<plain|packed>.json files")
     ap.add_argument("--monitor", help="nvidia-smi CSV log from run_laptop.sh")
     ap.add_argument("--status", help="STATUS file from run_laptop.sh (COMPLETED / ABORTED / REFUSED)")
     ap.add_argument("--search", help="chess_search_probe.py JSON")
@@ -285,6 +287,40 @@ def main():
                 tw = {x["batch"]: x["e2e_items_per_s"] for x in cr[tc]["variants"]["exact"]["sweep"]}
                 gates_abc(f"{a.pascal_label} no-CUDA chess NNUE vs torch CPU", rows, tw, "torch CPU batched exact path, same batch",
                           mt, det, L, gates)
+    pk = {}
+    for p in a.packed:
+        b = os.path.basename(p)[len("nnue_pascal_"):-len(".json")]
+        v, mode = b.rsplit("_", 1)
+        pk.setdefault(v, {})[mode] = load(p)
+    if pk:
+        meta = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "sets", "packed_sets.json")) or {}
+        L.append(f"## Packed feature-transformer rows on the {a.pascal_label} (k_nnue_eval_pk vs k_nnue_eval, same values)\n")
+        L.append("| variant | formats | FT bytes/row (mean) | batch | plain e2e pos/s | packed e2e pos/s | plain resident | "
+                 "packed resident | packed/plain resident | mismatches plain/packed |")
+        L.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---|")
+        for v in sorted(pk):
+            pl, pa = pk[v].get("plain"), pk[v].get("packed")
+            m = meta.get(v, {})
+            fb = m.get("ft_row_bytes", {}).get("mean_bytes_per_row")
+            for label, r in (("plain", pl), ("packed", pa)):
+                if r is None:
+                    gates.append((f"A numerical packed {v} ({label})", "NOT RUN", "no result"))
+                else:
+                    mt = r["mismatches_vs_expected"] + sum(x.get("mismatches", 0) for x in r["batches"])
+                    gates.append((f"A numerical packed {v} ({label})", "PASS" if mt == 0 else "FAIL",
+                                  f"{r['mismatches_vs_expected']}/{r['positions']} positions + sweep; Stockfish outputs"))
+            if not (pl and pa):
+                continue
+            bp = {x["batch"]: x for x in pl["batches"]}
+            for x in pa["batches"]:
+                y = bp.get(x["batch"])
+                if not y:
+                    continue
+                L.append(f"| {v} | {m.get('formats', '')} | {fb if fb is None else round(fb, 1)} | {x['batch']} | "
+                         f"{y['e2e_items_per_s']:,} | {x['e2e_items_per_s']:,} | {y['resident_items_per_s']:,} | "
+                         f"{x['resident_items_per_s']:,} | {x['resident_items_per_s'] / y['resident_items_per_s']:.2f} | "
+                         f"{y.get('mismatches', '-')}/{x.get('mismatches', '-')} |")
+        L.append("")
     for g in gpus:
         gname = g["fingerprint"].get("gpu")
         gr_all = runs(g)

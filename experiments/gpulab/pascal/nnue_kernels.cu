@@ -5,6 +5,7 @@
 //   ARCH=sm_61 python3 $LLMASM/pascal/build_cubin.py nnue_kernels.cu -default-device -std=c++17 -I.
 //
 // k_nnue_eval   one 128-thread CTA per position (grid = batch)
+// k_nnue_eval_pk the same with packed feature-transformer rows (i16/i8/i4/t2 segments, nnue_body.h)
 // k_empty       dispatch-overhead probe (does nothing)
 // k_read        bandwidth probe: each thread sums uint4 loads, grid-stride; one word per CTA out
 #include "nnue_body.h"
@@ -19,6 +20,24 @@ k_nnue_eval(const short *ft, const short *ftb, const int *psqt, const signed cha
     nnue_net n = {ft, ftb, psqt, w0, b0, w1, b1, w2, b2};
     const int *rec = in + b * NNUE_REC;
     nnue_p1(&n, &s, rec, tid); __syncthreads();
+    nnue_p2(&s, tid); __syncthreads();
+    nnue_p3(&n, &s, tid); __syncthreads();
+    nnue_p4(&n, &s, tid); __syncthreads();
+    nnue_p5(&n, &s, tid); __syncthreads();
+    nnue_p6(&n, &s, out + b * 2, tid);
+}
+
+// k_nnue_eval_pk: same, with the feature transformer (and optionally PSQT) read from packed rows
+extern "C" __global__ void __launch_bounds__(NNUE_THREADS)
+k_nnue_eval_pk(const nnue_ptab *ftp, const nnue_ptab *psp, const short *ftb, const int *psqt,
+               const signed char *w0, const int *b0, const signed char *w1, const int *b1,
+               const signed char *w2, const int *b2, const int *in, int *out, int n_pos) {
+    __shared__ nnue_shared s;
+    const int b = blockIdx.x, tid = threadIdx.x;
+    if (b >= n_pos) return;
+    nnue_net n = {0, ftb, psqt, w0, b0, w1, b1, w2, b2};
+    const int *rec = in + b * NNUE_REC;
+    nnue_p1_packed(&n, ftp, psp, &s, rec, tid); __syncthreads();
     nnue_p2(&s, tid); __syncthreads();
     nnue_p3(&n, &s, tid); __syncthreads();
     nnue_p4(&n, &s, tid); __syncthreads();

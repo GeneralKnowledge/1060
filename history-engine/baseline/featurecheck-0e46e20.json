@@ -1,6 +1,5 @@
 {
- "chains_sha": "80365859e4bf",
- "commit": "8b0f090",
+ "commit": "cde576b",
  "config": {
   "busy_rule": null,
   "cf_every": 7,
@@ -119,7 +118,7 @@
   "consequence|action:debt_due|migrate": {
    "freq": 0.75,
    "level": null,
-   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.trust, rel.rivalry)",
+   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.rivalry, rel.affection)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -133,7 +132,7 @@
   "consequence|action:debt_due|sell_to_pay": {
    "freq": 0.05,
    "level": null,
-   "measure": "6 chosen, 6 changed something (ha.animals, ht.food, ha.food, debts.('dom:place:2611:h002', 'dom:place:2611:h022'))",
+   "measure": "6 chosen, 6 changed something (ha.food, ha.animals, ht.food, debts.('dom:place:2611:h002', 'dom:place:2611:h022'))",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -175,7 +174,7 @@
   "consequence|action:friction|compete": {
    "freq": 6.46,
    "level": null,
-   "measure": "823 chosen, 823 changed something (rel.rivalry, a.skills, a.memory)",
+   "measure": "823 chosen, 823 changed something (a.skills, rel.rivalry, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -203,7 +202,7 @@
   "consequence|action:gossip|spread_gossip": {
    "freq": 0.18,
    "level": null,
-   "measure": "23 chosen, 23 changed something (a.standing, t.flags, t.memory, t.standing)",
+   "measure": "23 chosen, 23 changed something (t.flags, a.standing, t.memory, t.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -294,7 +293,7 @@
   "consequence|action:hunger_alone|sell_animal": {
    "freq": 0.77,
    "level": null,
-   "measure": "98 chosen, 98 changed something (ha.animals, ha.food, a.memory)",
+   "measure": "98 chosen, 98 changed something (ha.food, ha.animals, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -329,14 +328,14 @@
   "consequence|action:hunger|sell_animal": {
    "freq": 0.2,
    "level": null,
-   "measure": "25 chosen, 25 changed something (ha.animals, ha.food, a.memory)",
+   "measure": "25 chosen, 25 changed something (ha.food, ha.animals, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:hunger|steal": {
    "freq": 3.81,
    "level": null,
-   "measure": "485 chosen, 485 changed something (rel.rivalry, rel.affection, a.flags, a.stress)",
+   "measure": "485 chosen, 485 changed something (rel.rivalry, a.flags, rel.affection, a.stress)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -357,7 +356,7 @@
   "consequence|action:land_hunger|work_harder": {
    "freq": 0.16,
    "level": null,
-   "measure": "20 chosen, 20 changed something (ha.food, a.health, a.memory)",
+   "measure": "20 chosen, 20 changed something (a.health, ha.food, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -392,7 +391,7 @@
   "consequence|action:mistreated|inform_against": {
    "freq": 0.37,
    "level": null,
-   "measure": "47 chosen, 47 changed something (t.memory, a.standing, a.memory, t.standing)",
+   "measure": "47 chosen, 47 changed something (t.memory, a.standing, a.memory, ht.food)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -413,7 +412,7 @@
   "consequence|action:neighbourly|help_neighbour": {
    "freq": 34.58,
    "level": null,
-   "measure": "4407 chosen, 4407 changed something (a.standing, rel.affection, rel.trust, t.memory)",
+   "measure": "4407 chosen, 4407 changed something (rel.affection, a.standing, rel.trust, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -483,7 +482,7 @@
   "consequence|action:old_soldier|share_memories": {
    "freq": 0.09,
    "level": null,
-   "measure": "12 chosen, 12 changed something (a.standing, rel.affection, rel.trust, a.memory)",
+   "measure": "12 chosen, 12 changed something (rel.affection, a.standing, rel.trust, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -511,7 +510,7 @@
   "consequence|action:returned|make_peace": {
    "freq": 0.62,
    "level": null,
-   "measure": "79 chosen, 79 changed something (a.flags, rel.affection, a.memory)",
+   "measure": "79 chosen, 79 changed something (rel.affection, a.flags, a.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -574,7 +573,7 @@
   "consequence|action:soldiers_near|bargain": {
    "freq": 0.07,
    "level": null,
-   "measure": "9 chosen, 9 changed something (a.stress, a.standing, ha.food)",
+   "measure": "9 chosen, 9 changed something (a.stress, ha.food, a.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -609,7 +608,7 @@
   "consequence|action:strained_marriage|quarrel": {
    "freq": 0.31,
    "level": null,
-   "measure": "39 chosen, 39 changed something (t.stress, rel.affection, a.stress, t.memory)",
+   "measure": "39 chosen, 39 changed something (rel.affection, a.stress, t.stress, t.memory)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -623,28 +622,28 @@
   "consequence|action:summoned|answer_summons": {
    "freq": 0.23,
    "level": null,
-   "measure": "29 chosen, 29 changed something (a.flags, a.away)",
+   "measure": "29 chosen, 29 changed something (a.away, a.flags)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|hide_from_summons": {
    "freq": 0.14,
    "level": null,
-   "measure": "18 chosen, 18 changed something (t.memory, rel.affection, a.standing, a.flags)",
+   "measure": "18 chosen, 18 changed something (a.standing, a.flags, rel.trust, rel.affection)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:summoned|pay_substitute": {
    "freq": 0.09,
    "level": null,
-   "measure": "11 chosen, 11 changed something (a.flags, a.standing, ha.food)",
+   "measure": "11 chosen, 11 changed something (ha.food, a.flags, a.standing)",
    "rate": 1.0,
    "status": "PASS"
   },
   "consequence|action:suspicion|confront": {
    "freq": 0.04,
    "level": null,
-   "measure": "5 chosen, 5 changed something (a.memory, a.stress, t.secrets, rel.affection)",
+   "measure": "5 chosen, 5 changed something (a.stress, a.memory, rel.affection, t.secrets)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -665,7 +664,7 @@
   "consequence|action:temptation|begin_affair": {
    "freq": 0.16,
    "level": null,
-   "measure": "20 chosen, 20 changed something (rel.affection, a.stress, t.secrets, a.secrets)",
+   "measure": "20 chosen, 20 changed something (rel.affection, a.stress, a.secrets, t.secrets)",
    "rate": 1.0,
    "status": "PASS"
   },
@@ -679,7 +678,7 @@
   "consequence|action:unfree|ask_freedom": {
    "freq": 1.05,
    "level": null,
-   "measure": "134 chosen, 132 changed something (a.memory, a.flags, a.occupation)",
+   "measure": "134 chosen, 132 changed something (a.memory, a.occupation, a.flags)",
    "rate": 0.985,
    "status": "PASS"
   },
@@ -759,6 +758,13 @@
    "measure": "730 chosen, 61 changed something (a.memory)",
    "rate": 0.084,
    "status": "WARN"
+  },
+  "consequence|wiring:crew": {
+   "freq": null,
+   "level": null,
+   "measure": "{}",
+   "rate": null,
+   "status": "SKIP"
   },
   "consequence|wiring:graph": {
    "freq": null,
@@ -1278,6 +1284,34 @@
    "rate": 0.0302,
    "status": "PASS"
   },
+  "lives|lives:continuity": {
+   "freq": null,
+   "level": null,
+   "measure": "240 random residents (30+ years each): median 37% of the records in a life are caused by an earlier record of their own or close kin's (10th percentile 9%, 90th 67%)",
+   "rate": 0.369,
+   "status": "WARN"
+  },
+  "lives|lives:cross_system": {
+   "freq": null,
+   "level": null,
+   "measure": "42 of 240 lives (18%) hold one causal chain over 10+ years through 3+ kinds of record; median longest chain 5.0 of their records over 4.2 years",
+   "rate": 0.175,
+   "status": "WARN"
+  },
+  "lives|lives:generations": {
+   "freq": null,
+   "level": null,
+   "measure": "545 families with 3+ generations: one causal chain reaches the third generation in 64, the second in 156; median chain 19 records over 21.8 years",
+   "rate": 0.117,
+   "status": "PASS"
+  },
+  "lives|lives:repetition": {
+   "freq": null,
+   "level": null,
+   "measure": "in 52 of 240 lives half or more of the longest chain is the same situation again (median 0% of links repeat the one before)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
   "persistence|experience:drift": {
    "freq": null,
    "level": null,
@@ -1347,6 +1381,307 @@
    "measure": "moved for 14 people, visibly (>= 0.05) for 0",
    "rate": null,
    "status": "WARN"
+  },
+  "personality|personality:coherence": {
+   "freq": null,
+   "level": null,
+   "measure": "1299 of 1299 clear lifetime changes (0.05+) go the way of the person's largest kind of experience (100%)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "personality|personality:explained": {
+   "freq": null,
+   "level": null,
+   "measure": "100% of all lifetime trait change is accounted for by recorded experiences",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "personality|personality:resistance": {
+   "freq": null,
+   "level": null,
+   "measure": "largest single incident 0.07; median share of a trait's change that came from its largest incident 33%",
+   "rate": 0.333,
+   "status": "PASS"
+  },
+  "personality|personality:swings": {
+   "freq": null,
+   "level": null,
+   "measure": "2 of 5063 trait trajectories reverse direction 3+ times (0.0%)",
+   "rate": 0.0004,
+   "status": "PASS"
+  },
+  "personality|personality:variation": {
+   "freq": null,
+   "level": null,
+   "measure": "2 of 6 kinds of experience change every person they touch by exactly the same amount (33%)",
+   "rate": 0.333,
+   "status": "PASS"
+  },
+  "quality|debt:causes": {
+   "freq": null,
+   "level": null,
+   "measure": "6378 borrowing decisions: 59% trace back to something other than chance; 0 (0.0%) have a death on the way; roots: fact:harvest 3437, chance 2853, fact:mouths 2189, fact:holding 2189, fact:hungry 1609, world event 1388, founding state 206, fact:damage 15",
+   "rate": 0.588,
+   "status": "PASS"
+  },
+  "quality|interaction:memory:cheated*rel:trust": {
+   "freq": null,
+   "level": null,
+   "measure": "3347 decisions with both: memory:cheated changes 0 with rel:trust there, 0 without it; its effect depends on rel:trust in 0 (0.0%)",
+   "rate": 0.0,
+   "status": "WARN"
+  },
+  "quality|interaction:memory:fear*trait:courage": {
+   "freq": null,
+   "level": null,
+   "measure": "10116 decisions with both: memory:fear changes 302 with trait:courage there, 238 without it; its effect depends on trait:courage in 334 (3.3%)",
+   "rate": 0.033,
+   "status": "PASS"
+  },
+  "quality|interaction:memory:grief*trait:social": {
+   "freq": null,
+   "level": null,
+   "measure": "29245 decisions with both: memory:grief changes 3850 with trait:social there, 3857 without it; its effect depends on trait:social in 225 (0.8%)",
+   "rate": 0.0077,
+   "status": "WARN"
+  },
+  "quality|interaction:memory:grievance*trait:vengeance": {
+   "freq": null,
+   "level": null,
+   "measure": "25249 decisions with both: memory:grievance changes 4952 with trait:vengeance there, 4956 without it; its effect depends on trait:vengeance in 4 (0.0%)",
+   "rate": 0.0002,
+   "status": "WARN"
+  },
+  "quality|interaction:rel:rivalry*trait:temperament": {
+   "freq": null,
+   "level": null,
+   "measure": "9575 decisions with both: rel:rivalry changes 2903 with trait:temperament there, 2904 without it; its effect depends on trait:temperament in 115 (1.2%)",
+   "rate": 0.012,
+   "status": "PASS"
+  },
+  "quality|interaction:trait:ambition*trait:loyalty": {
+   "freq": null,
+   "level": null,
+   "measure": "45198 decisions with both: trait:ambition changes 1362 with trait:loyalty there, 1461 without it; its effect depends on trait:loyalty in 749 (1.7%)",
+   "rate": 0.0166,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:cheated": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 0 of 2034 decisions under 1 year after; 0 of 2298 decisions 1-5 years after; 0 of 2001 decisions 5+ years after",
+   "rate": null,
+   "status": "INFO"
+  },
+  "quality|persistence:memory:comrade": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 2 of 41 decisions under 1 year after; 11 of 90 decisions 1-5 years after; 37 of 400 decisions 5+ years after",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:fear": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 28 of 1692 decisions under 1 year after; 214 of 4861 decisions 1-5 years after; 60 of 3563 decisions 5+ years after",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:gratitude": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 1 of 4985 decisions under 1 year after; 6 of 9362 decisions 1-5 years after; 2 of 4814 decisions 5+ years after",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:grief": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 2917 of 8994 decisions under 1 year after; 920 of 13574 decisions 1-5 years after; 13 of 6677 decisions 5+ years after",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:grievance": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 3058 of 12908 decisions under 1 year after; 1742 of 8695 decisions 1-5 years after; 152 of 3646 decisions 5+ years after",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|persistence:memory:love": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 0 of 702 decisions under 1 year after; 0 of 3071 decisions 1-5 years after; 0 of 10467 decisions 5+ years after",
+   "rate": null,
+   "status": "INFO"
+  },
+  "quality|persistence:memory:pride": {
+   "freq": null,
+   "level": null,
+   "measure": "changes 0 of 42 decisions under 1 year after; 2 of 96 decisions 1-5 years after; 1 of 341 decisions 5+ years after",
+   "rate": null,
+   "status": "INFO"
+  },
+  "quality|quality:belief:danger": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 66 of 66 changes inside (100%); rate inside 4.4% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:flag:revenge": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 1028 of 1028 changes inside (100%); rate inside 65.7% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:flag:veteran": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 50 of 50 changes inside (100%); rate inside 63.3% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:memory:cheated": {
+   "freq": null,
+   "level": null,
+   "measure": "context: no changes; rate inside 0.0% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "INFO"
+  },
+  "quality|quality:memory:comrade": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 50 of 50 changes inside (100%); rate inside 66.7% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:memory:fear": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 302 of 302 changes inside (100%); rate inside 8.4% vs outside 0.0%; direction: 234 right, 22 wrong (91%)",
+   "rate": 0.914,
+   "status": "PASS"
+  },
+  "quality|quality:memory:gratitude": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 9 of 9 changes inside (100%); rate inside 0.1% vs outside 0.0%; direction: 9 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "INFO"
+  },
+  "quality|quality:memory:grief": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 3850 of 3850 changes inside (100%); rate inside 52.8% vs outside 0.0%; direction: 228 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "quality|quality:memory:grievance": {
+   "freq": 0.975,
+   "level": null,
+   "measure": "context: 4829 of 4952 changes inside (98%); rate inside 53.9% vs outside 0.8%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:memory:love": {
+   "freq": null,
+   "level": null,
+   "measure": "context: no changes; rate inside 0.0% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "INFO"
+  },
+  "quality|quality:memory:pride": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 3 of 3 changes inside (100%); rate inside 4.6% vs outside 0.0%; direction: 3 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "INFO"
+  },
+  "quality|quality:rel:affection": {
+   "freq": 0.239,
+   "level": null,
+   "measure": "context: 220 of 921 changes inside (24%); rate inside 1.9% vs outside 21.6%; direction: 69 right, 32 wrong (68%)",
+   "rate": 0.683,
+   "status": "WARN"
+  },
+  "quality|quality:rel:rivalry": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 2903 of 2903 changes inside (100%); rate inside 37.7% vs outside 0.0%; direction: none classifiable",
+   "rate": null,
+   "status": "PASS"
+  },
+  "quality|quality:rel:trust": {
+   "freq": 0.97,
+   "level": null,
+   "measure": "context: 163 of 168 changes inside (97%); rate inside 1.5% vs outside 0.1%; direction: 88 right, 39 wrong (69%)",
+   "rate": 0.693,
+   "status": "PASS"
+  },
+  "quality|quality:trait:ambition": {
+   "freq": 0.282,
+   "level": null,
+   "measure": "context: 823 of 2916 changes inside (28%); rate inside 6.1% vs outside 2.7%; direction: 1438 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "WARN"
+  },
+  "quality|quality:trait:courage": {
+   "freq": 0.571,
+   "level": null,
+   "measure": "context: 2400 of 4204 changes inside (57%); rate inside 12.0% vs outside 2.6%; direction: 2437 right, 196 wrong (93%)",
+   "rate": 0.926,
+   "status": "PASS"
+  },
+  "quality|quality:trait:intellect": {
+   "freq": 0.925,
+   "level": null,
+   "measure": "context: 1337 of 1445 changes inside (93%); rate inside 3.0% vs outside 0.2%; direction: 1011 right, 29 wrong (97%)",
+   "rate": 0.972,
+   "status": "PASS"
+  },
+  "quality|quality:trait:loyalty": {
+   "freq": 0.29,
+   "level": null,
+   "measure": "context: 717 of 2472 changes inside (29%); rate inside 7.7% vs outside 2.2%; direction: 737 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "WARN"
+  },
+  "quality|quality:trait:morality": {
+   "freq": 0.677,
+   "level": null,
+   "measure": "context: 4643 of 6856 changes inside (68%); rate inside 9.7% vs outside 5.2%; direction: 3631 right, 4 wrong (100%)",
+   "rate": 0.999,
+   "status": "WARN"
+  },
+  "quality|quality:trait:pride": {
+   "freq": 0.751,
+   "level": null,
+   "measure": "context: 3137 of 4177 changes inside (75%); rate inside 7.5% vs outside 2.1%; direction: 2705 right, 759 wrong (78%)",
+   "rate": 0.781,
+   "status": "PASS"
+  },
+  "quality|quality:trait:social": {
+   "freq": 0.843,
+   "level": null,
+   "measure": "context: 6846 of 8124 changes inside (84%); rate inside 11.3% vs outside 4.3%; direction: 7184 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "quality|quality:trait:temperament": {
+   "freq": 0.835,
+   "level": null,
+   "measure": "context: 3112 of 3729 changes inside (83%); rate inside 9.1% vs outside 1.1%; direction: 2841 right, 97 wrong (97%)",
+   "rate": 0.967,
+   "status": "PASS"
+  },
+  "quality|quality:trait:vengeance": {
+   "freq": 1.0,
+   "level": null,
+   "measure": "context: 2731 of 2731 changes inside (100%); rate inside 18.4% vs outside 0.0%; direction: 1869 right, 0 wrong (100%)",
+   "rate": 1.0,
+   "status": "PASS"
   },
   "trigger|path:month": {
    "freq": null,
@@ -1580,17 +1915,31 @@
    "status": "PASS"
   }
  },
- "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 287 s, commit 8b0f090",
- "pack_sha": "dd6a2ba6d737",
+ "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 332 s, versions commit cde576b, uncommitted False, sim_sha 1ab4b4733da0, pack_sha b3bd121bf93b, check_sha bf4d21673d15",
+ "pack_sha": "b3bd121bf93b",
  "thresholds": {
   "cf_every": 7,
   "cf_floor": 200,
   "cf_min_samples": 30,
   "cf_weak": 0.02,
+  "coherence_min": 0.8,
+  "context_min": 0.5,
+  "continuity_min": 0.5,
+  "cross_system_min": 0.25,
+  "direction_min": 0.65,
   "drift_visible": 0.05,
+  "interaction_min": 0.01,
+  "lives_hops": 6,
+  "lives_min_years": 30,
+  "lives_sample": 20,
   "no_effect_share": 0.9,
+  "quality_min_changes": 20,
   "rare_per_1000py": 0.5,
+  "single_incident_max": 0.2,
+  "single_share_max": 0.6,
   "skipped_share": 0.6,
+  "specificity_max": 0.5,
+  "swings_max": 0.05,
   "tiers": {
    "core": [
     0.02,
@@ -1608,6 +1957,14 @@
     0.01,
     0.4
    ]
-  }
+  },
+  "uniform_max": 0.5
+ },
+ "versions": {
+  "check_sha": "bf4d21673d15",
+  "commit": "cde576b",
+  "pack_sha": "b3bd121bf93b",
+  "sim_sha": "1ab4b4733da0",
+  "uncommitted": false
  }
 }

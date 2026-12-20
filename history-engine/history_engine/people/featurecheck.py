@@ -64,6 +64,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from . import generator, mind, resolver
 from . import village as V
+from .personality import stable_rng
 
 # ---------------------------------------------------------------- thresholds (one place to tune)
 
@@ -75,6 +76,21 @@ T = {
     "no_effect_share": 0.9,        # an action whose resolutions change nothing beyond bookkeeping this often -> WARN
     "drift_visible": 0.05,         # the story shows a trait change from this size up
     "cf_every": 7,                 # counterfactuals on every n-th decision (cost)
+    "lives_sample": 20,            # random residents followed per run
+    "lives_min_years": 30,         # ... who live at least this long inside the run
+    "lives_hops": 6,
+    "continuity_min": 0.5,         # median share of a life's records caused by its own or close kin's earlier records
+    "cross_system_min": 0.25,      # share of lives whose longest chain spans 10+ years and 3+ kinds of record
+    "quality_min_changes": 20,     # fewer decision changes than this: quality not judged
+    "direction_min": 0.65,         # share of classifiable changes that go the expected way
+    "context_min": 0.5,            # share of a feature's changes inside its expected context
+    "specificity_max": 0.5,        # change rate outside context / inside context
+    "coherence_min": 0.8,
+    "interaction_min": 0.01,       # share of decisions where A's effect depends on B
+    "single_incident_max": 0.2,    # no single incident should move a trait more than this
+    "single_share_max": 0.6,       # median share of a trait's change from its largest incident
+    "swings_max": 0.05,
+    "uniform_max": 0.5,            # share of experience kinds that change everyone identically
     "cf_floor": 200,               # ... but on every decision of a situation until it has this many samples
     # expected share of the decisions a feature could touch that it changes, by tier (low, high)
     "tiers": {"core": (0.02, 0.40), "strong": (0.01, 0.40), "situational": (0.002, 0.20), "historical": (0.0, 0.10)},
@@ -193,7 +209,7 @@ def _mutations(v, a):
         for sgn in (1, -1):
             pp = dict(a.persona)
             pp[d] = min(0.98, max(0.02, pp[d] + sgn * TRAIT_STEP))
-            out.append((f"trait:{d}", "trait_moved", dataclass_replace(a, persona=pp)))
+            out.append((f"trait:{d}", "trait_up" if sgn > 0 else "trait_down", dataclass_replace(a, persona=pp)))
     if a.persona0 and any(abs(a.persona[k] - a.persona0.get(k, a.persona[k])) >= 0.005 for k in a.persona):
         out.append(("experience:personality", "born_personality", dataclass_replace(a, persona=dict(a.persona0))))
     for f in sorted(_flags(a)):
@@ -202,6 +218,50 @@ def _mutations(v, a):
     for s in sorted(a.secrets):
         out.append((f"secret:{s}", "secret_gone", dataclass_replace(a, secrets={k: x for k, x in a.secrets.items() if k != s})))
     return out
+
+
+def _mutate(p, fid):
+    """One feature taken away (a trait lowered by TRAIT_STEP), for composing two changes; rel:* is set on the village."""
+    kind, _, name = fid.partition(":")
+    if kind == "memory":
+        return dataclass_replace(p, memories=[m for m in p.memories if m.kind != name])
+    if kind == "trait":
+        return dataclass_replace(p, persona=p.persona | {name: max(0.02, p.persona[name] - TRAIT_STEP)})
+    if kind == "flag":
+        return dataclass_replace(p, flags={k: x for k, x in p.flags.items() if k != name})
+    if kind == "secret":
+        return dataclass_replace(p, secrets={k: x for k, x in p.secrets.items() if k != name})
+    if kind == "belief":
+        return dataclass_replace(p, beliefs={k: (b | {"tags": [x for x in b["tags"] if x != name]}) for k, b in p.beliefs.items()})
+    return p
+
+
+@contextlib.contextmanager
+def _neutral(v, a, t, fids):
+    """Set the relationship dimensions named in fids (rel:trust, ...) to neutral for the length of the block."""
+    r = v.rels.get((a.id, t.id) if a.id < t.id else (t.id, a.id)) if t is not None else None
+    old = {}
+    for f in fids:
+        if f.startswith("rel:") and r is not None:
+            k = f[4:]
+            old[k] = r[k]
+            r[k] = REL_NEUTRAL[k]
+    try:
+        yield
+    finally:
+        for k, x in old.items():
+            r[k] = x
+
+
+EXPECT = os.path.join(os.path.dirname(__file__), "data", "checks", "expectations.toml")
+
+
+def load_expectations(path=EXPECT):
+    import tomllib
+    d = tomllib.loads(open(path).read())
+    feats = {f"{kind}:{name}": x for kind in ("trait", "memory", "flag", "belief", "rel", "secret", "claim")
+             for name, x in d.get(kind, {}).items()}
+    return feats, d.get("interaction", [])
 
 
 def dataclass_replace(p, **kw):
@@ -291,6 +351,13 @@ class Probe:
         self.cf_n, self.cf_changed, self.cf_vanished = Counter(), Counter(), Counter()
         self.cf_pairs = defaultdict(Counter)       # feature -> (situation, base action, alternative) -> n
         self.cf_by_sit = Counter()
+        self.cf_sit_n, self.cf_sit_c = Counter(), Counter()       # (feature, situation) -> sampled / changed
+        self.cf_dir = Counter()                                   # (feature, situation, more, less) -> n
+        self.cf_age_n, self.cf_age_c = Counter(), Counter()       # (memory feature, age bucket)
+        self.inter_n, self.inter_dep, self.inter_a, self.inter_a_wo = Counter(), Counter(), Counter(), Counter()
+        self.incidents = defaultdict(list)                        # source|trait -> [delta]
+        self.traj = defaultdict(list)                             # person|trait -> [(source, delta)]
+        self.interactions = [(x["a"], x["b"]) for x in load_expectations()[1]]
         self.cf_examples: dict = {}
         self.decisions = 0
         self._quiet = 0
@@ -316,9 +383,9 @@ class Probe:
     @contextlib.contextmanager
     def attached(self):
         saved = (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-                 generator.detect, V.Village.add, V.Village.belief)
+                 generator.detect, V.Village.add, V.Village.belief, V.Village.drift)
         probe = self
-        rem, rec, strg, dec, get, resolve, detect, add, belief = saved
+        rem, rec, strg, dec, get, resolve, detect, add, belief, drift = saved
 
         def remember(p, kind, *a, **k):
             if not probe._quiet:
@@ -369,6 +436,15 @@ class Probe:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
 
+        def drift_(self, p, table, key):
+            before = dict(p.persona)
+            out = drift(self, p, table, key)
+            if not probe._quiet:
+                for k in p.persona:
+                    if p.persona[k] != before[k]:
+                        probe.incident(f"experience:{key[0]}", p, k, p.persona[k] - before[k])
+            return out
+
         def detect_(v, u):
             with probe.phased("detect"):
                 return detect(v, u)
@@ -401,19 +477,31 @@ class Probe:
                     f = _feature(d)
                     if f and f.startswith(("rel:", "trait:")):
                         probe.written[f] += 1
+                    if f and f.startswith("trait:"):
+                        who, k = d.split(".")[0], f[6:]
+                        x, y = before[who]["persona"][k], after[who]["persona"][k]
+                        probe.incident(f"{key}" + ("" if who == "a" else " (other)"),
+                                       sit.actor if who == "a" else sit.other, k, y - x)
             return out
 
         mind.remember, mind.recall, mind.strongest, mind.decide = remember, recall, strongest, decide
         V.Ctx.get = ctx_get
         V.Village.belief = belief_
         V.Village.add = add_
+        V.Village.drift = drift_
         generator.detect = detect_
         resolver.resolve = resolve_
         try:
             yield self
         finally:
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
-             generator.detect, V.Village.add, V.Village.belief) = saved
+             generator.detect, V.Village.add, V.Village.belief, V.Village.drift) = saved
+
+    def incident(self, source, p, trait, delta):
+        if abs(delta) < 1e-9:
+            return
+        self.incidents[f"{source}|{trait}"].append(round(delta, 4))
+        self.traj[f"{p.id}|{trait}"].append((source, round(delta, 4)))
 
     def _counterfactuals(self, v, sit, u):
         s_def = next(s for s in v.pack["situation"] if s["id"] == sit.sid)
@@ -425,7 +513,9 @@ class Probe:
             if base is None:
                 return
             seen_goal = False
+            present = set()
             for fid, fam, a2 in _mutations(v, a):
+                present.add(fid)
                 if fam == "goal":                       # one sample per decision for the goal family
                     if seen_goal:
                         continue
@@ -434,7 +524,13 @@ class Probe:
                     ch = [x for x in alts if x != base]
                     self._count("goal", sit, base, ch[0] if ch else base)
                     continue
-                self._count(fid, sit, base, _redecide(v, s_def, a2, t, u, key))
+                alt = _redecide(v, s_def, a2, t, u, key)
+                self._count(fid, sit, base, alt, up=(fam == "trait_up"))
+                if fam == "memory_forgotten":
+                    age = (u - max(m.unit for m in a.memories if m.kind == fid[7:])) / 12
+                    b = "under 1 year" if age < 1 else "1-5 years" if age < 5 else "5+ years"
+                    self.cf_age_n[(fid, b)] += 1
+                    self.cf_age_c[(fid, b)] += alt != base
             if t is not None:                           # the relationship with the other party, set back to neutral
                 k = (a.id, t.id) if a.id < t.id else (t.id, a.id)
                 r = v.rels.get(k)
@@ -448,12 +544,32 @@ class Probe:
                     finally:
                         r[dim] = old
                     self._count(f"rel:{dim}", sit, base, alt)
+                    present.add(f"rel:{dim}")
+            for fa, fb in self.interactions:              # does A's effect depend on B being there?
+                if fa not in present or fb not in present:
+                    continue
+                with _neutral(v, a, t, [fa]):
+                    alt_a = _redecide(v, s_def, _mutate(a, fa), t, u, key)
+                with _neutral(v, a, t, [fb]):
+                    alt_b = _redecide(v, s_def, _mutate(a, fb), t, u, key)
+                with _neutral(v, a, t, [fa, fb]):
+                    alt_ab = _redecide(v, s_def, _mutate(_mutate(a, fb), fa), t, u, key)
+                k = f"{fa}|{fb}"
+                self.inter_n[k] += 1
+                self.inter_a[k] += alt_a != base
+                self.inter_a_wo[k] += alt_ab != alt_b
+                self.inter_dep[k] += (alt_a != base) != (alt_ab != alt_b)
         finally:
             self._quiet -= 1
 
-    def _count(self, fid, sit, base, alt):
+    def _count(self, fid, sit, base, alt, up=False):
         self.cf_n[fid] += 1
+        self.cf_sit_n[(fid, sit.sid)] += 1
         if alt != base:
+            self.cf_sit_c[(fid, sit.sid)] += 1
+            if alt is not None and fid != "goal":
+                more, less = (alt, base) if up else (base, alt)
+                self.cf_dir[(fid, sit.sid, more, less)] += 1
             self.cf_changed[fid] += 1
             if alt is None:
                 self.cf_vanished[fid] += 1
@@ -526,6 +642,200 @@ def chains(v, defs):
     return out
 
 
+# ---------------------------------------------------------------- whole lives (causal continuity)
+
+def _involves(r):
+    return {x for x in [r.actor, r.target, *r.involved] if x}
+
+
+def _best_path(v, order, causes, members):
+    """Longest cause path counting records that involve `members`: (count, path of those records' ids).
+    The path may pass through records that involve no one in `members` (a harvest, a battle)."""
+    best, back = {}, {}
+    for rid in order:
+        top, arg = 0, None
+        for c in causes[rid]:
+            if best.get(c, 0) > top:
+                top, arg = best[c], c
+        best[rid] = top + bool(_involves(v._by[rid]) & members)
+        back[rid] = arg
+    if not best:
+        return 0, []
+    end = max(best, key=lambda k: best[k])
+    path, x = [], end
+    while x is not None:
+        if _involves(v._by[x]) & members:
+            path.append(x)
+        x = back[x]
+    return best[end], path[::-1]
+
+
+def lives(v, n=T["lives_sample"], hops=6):
+    """Follow random residents and whole families: is a life a chain of causes, or a list of things that happened?
+
+    - continuity: share of the records in a person's life that are caused (within `hops` links) by an earlier
+      record of their own life or their close kin's. A record whose causes are only chance counts as not continuing.
+    - the longest causal chain through a life: how many of their records, over how many years, across how many
+      kinds of record (economy, family, conflict, military, ...).
+    - families: for each lineage (a founder, their descendants and spouses) with three generations in the run,
+      whether one causal chain carries from one generation to the grandchildren's."""
+    v._by = {r.id: r for r in v.records}
+    order = [r.id for r in v.records]
+    causes = {r.id: [c for c in r.cause if c in v._by] for r in v.records}
+    mine = defaultdict(list)
+    for r in v.records:
+        for p in _involves(r):
+            mine[p].append(r.id)
+    years = lambda p: (min(p.died if p.died is not None else v.end, v.end) - max(p.born, v.start)) / 12
+    elig = sorted(p.id for p in v.people.values() if years(p) >= T["lives_min_years"] and len(mine[p.id]) >= 5)
+    pick = stable_rng(v.seed, "lives").sample(elig, min(n, len(elig)))
+    out = []
+    for pid in pick:
+        p = v.people[pid]
+        kin = {pid, *p.parents, *p.children} | ({p.spouse} if p.spouse else set()) | \
+            {q.id for q in v.people.values() if set(q.parents) & set(p.parents)}
+        kin_recs = {rid for k in kin for rid in mine[k]}
+        recs = mine[pid][1:]                      # the first is usually their birth or arrival
+        cont = 0
+        for rid in recs:
+            seen, frontier, hit = set(), [rid], False
+            for _ in range(hops):
+                frontier = [c for x in frontier for c in causes[x] if c not in seen]
+                seen.update(frontier)
+                if any(c in kin_recs for c in frontier):
+                    hit = True
+                    break
+                if not frontier:
+                    break
+            cont += hit
+        cnt, path = _best_path(v, order, causes, {pid})
+        cats = {v._by[x].category for x in path}
+        sits = [v._by[x].situation for x in path if v._by[x].situation]
+        rep = sum(1 for a, b in zip(sits, sits[1:]) if a == b) / (len(sits) - 1) if len(sits) > 1 else 0
+        span = (v._by[path[-1]].unit - v._by[path[0]].unit) / 12 if path else 0
+        out.append({"person": pid, "name": p.name, "records": len(recs), "continuity": round(cont / len(recs), 3) if recs else 0,
+                    "chain": cnt, "chain_years": round(span, 1), "chain_kinds": sorted(cats), "repeats": round(rep, 2),
+                    "trace": [f"{V.fmt(v._by[x].unit)} {v._by[x].text[:110]}" for x in path][:14]})
+    # families over generations
+    gen = {}
+    for p in sorted(v.people.values(), key=lambda q: q.born):
+        ps = [gen[q] for q in p.parents if q in gen]
+        gen[p.id] = (max(ps) + 1) if ps else 0
+    roots = [p for p in v.people.values() if not any(q in v.people for q in p.parents) and p.children]
+    fams, seen_sets = [], set()
+    for r in roots:
+        line, todo = {r.id: 0}, [r.id]
+        while todo:
+            x = todo.pop()
+            for c in v.people[x].children:
+                if c in v.people and c not in line:
+                    line[c] = line[x] + 1
+                    todo.append(c)
+        if max(line.values()) < 2:
+            continue
+        key = frozenset(k for k, g in line.items() if g > 0)
+        if key in seen_sets:
+            continue
+        seen_sets.add(key)
+        members = set(line) | {v.people[x].spouse for x in line if v.people[x].spouse}
+        lg = dict(line) | {v.people[x].spouse: line[x] for x in line if v.people[x].spouse}
+        cnt, path = _best_path(v, order, causes, members)
+        # generations count by who acts or is acted on, not by who lives in a household that went hungry
+        gs = sorted({lg[m] for x in path for m in {v._by[x].actor, v._by[x].target} & members})
+        fams.append({"root": r.id, "name": r.name, "people": len(members), "generations": max(line.values()) + 1,
+                     "chain": cnt, "chain_generations": (gs[-1] - gs[0] + 1) if gs else 0,
+                     "chain_years": round((v._by[path[-1]].unit - v._by[path[0]].unit) / 12, 1) if path else 0,
+                     "chain_kinds": sorted({v._by[x].category for x in path}),
+                     "trace": [f"{V.fmt(v._by[x].unit)} {v._by[x].text[:110]}" for x in path][:16]})
+    del v._by
+    return {"people": out, "families": fams}
+
+
+# ---------------------------------------------------------------- personality and debts
+
+def personality_summary(v, probe):
+    """Each person's lifetime trait change, split into the incidents that made it.
+
+    - explained: share of all lifetime change that recorded experiences account for
+    - coherent: of clear changes (0.05+), the share whose direction is that of their largest single source
+    - largest share: how much of a person's change on a trait came from one incident (resistance)
+    - swings: trajectories that reverse direction three or more times (instability)
+    - same for everyone: per kind of experience, whether everyone it touches changes by exactly the same amount"""
+    tot = expl = 0.0
+    clear = coherent = swings = n_traj = 0
+    big_share, biggest = [], 0.0
+    for p in v.people.values():
+        if not p.persona0:
+            continue
+        for k in p.persona:
+            net = p.persona[k] - p.persona0[k]
+            inc = probe.traj.get(f"{p.id}|{k}", [])
+            got = sum(d for _, d in inc)
+            tot += abs(net)
+            expl += min(abs(net), abs(got)) if net * got > 0 else 0.0
+            if not inc:
+                continue
+            n_traj += 1
+            by = Counter()
+            for src, d in inc:
+                by[src] += d
+            dom = max(by.values(), key=abs)
+            if abs(net) >= 0.05:
+                clear += 1
+                coherent += (net > 0) == (dom > 0)
+            m = max(abs(d) for _, d in inc)
+            biggest = max(biggest, m)
+            if abs(got) >= 0.05:
+                big_share.append(m / sum(abs(d) for _, d in inc))
+            signs = [d > 0 for _, d in inc if abs(d) >= 0.01]
+            swings += sum(1 for x, y in zip(signs, signs[1:]) if x != y) >= 3
+    sources = {}
+    for k, ds in probe.incidents.items():
+        if len(ds) >= 10:
+            sources[k] = [len(ds), round(statistics.mean(ds), 4), round(statistics.pstdev(ds), 4), len(set(ds))]
+    return {"total_change": round(tot, 2), "explained": round(expl, 2), "clear": clear, "coherent": coherent,
+            "trajectories": n_traj, "swings": swings, "largest_single": round(biggest, 3),
+            "largest_share": sorted(round(x, 3) for x in big_share), "sources": sources}
+
+
+DEBT_ACTIONS = re.compile(r"^(borrow|ask_help|ask_delay|work_off|sell_to_pay)$")
+
+
+def debt_causes(v):
+    """Why people borrowed: the roots each borrowing decision traces back to (a harvest, a shortage of hands, a lord's
+    demand, a death, a battle) or only chance."""
+    kinds, only_chance, n = Counter(), 0, 0
+    deaths = {r.id for r in v.records if " dies " in r.text or "falls in the fighting" in r.text}
+    via_death = 0
+    by = {x.id: x for x in v.records}
+    for r in v.records:
+        if r.kind != "decision" or not DEBT_ACTIONS.match(r.action or ""):
+            continue
+        n += 1
+        roots = v.trace(r.id)
+        ks = set()
+        for x in roots:
+            if x.startswith("fact:"):
+                ks.add("fact:" + x.split(":")[1])
+            elif x.startswith("roll:"):
+                ks.add("chance")
+            elif x == "start":
+                ks.add("founding state")
+            else:
+                ks.add("world event")
+        kinds.update(ks)
+        only_chance += ks <= {"chance", "founding state"}
+        seen, todo = set(), [r.id]          # does a death lie on the way?
+        while todo:
+            x = todo.pop()
+            if x in seen or x not in by:
+                continue
+            seen.add(x)
+            todo.extend(by[x].cause)
+        via_death += bool(seen & deaths)
+    return {"n": n, "only_chance": only_chance, "via_death": via_death, "kinds": dict(kinds)}
+
+
 # ---------------------------------------------------------------- one run
 
 def person_years(v):
@@ -588,6 +898,16 @@ def run_one(args):
         "drift_adult": sorted(drift), "trait_moved": dict(trait_moved), "trait_visible": dict(trait_visible),
         "goals": dict(Counter(p.goal for p in v.people.values() if p.goal)),
         "chains": chains(v, load_chains()),
+        "lives": lives(v),
+        "quality": {"sit_n": {f"{f}|{si}": n for (f, si), n in probe.cf_sit_n.items()},
+                    "sit_c": {f"{f}|{si}": n for (f, si), n in probe.cf_sit_c.items()},
+                    "dir": {"|".join(k): n for k, n in probe.cf_dir.items()},
+                    "age_n": {f"{f}|{b}": n for (f, b), n in probe.cf_age_n.items()},
+                    "age_c": {f"{f}|{b}": n for (f, b), n in probe.cf_age_c.items()},
+                    "inter": {k: [probe.inter_n[k], probe.inter_dep[k], probe.inter_a[k], probe.inter_a_wo[k]]
+                              for k in probe.inter_n}},
+        "personality": personality_summary(v, probe),
+        "debts": debt_causes(v),
         "cohorts": {k: {kk: c.get(kk) for kk in ("asked", "sent", "able")} | {"fate": c.get("fate")} for k, c in v.cohorts.items()},
     }
 
@@ -644,11 +964,13 @@ def probe_crew():
     death, a man away at harvest or seized oxen cut what is sown. That only reaches village lives if the village
     sends its people as the crew."""
     from .. import settlements as S
-    if not hasattr(S, "person_capacity"):
-        return {"status": "SKIP", "why": "this economy has no crew model (settlements.person_capacity)"}
+    roster = hasattr(S.Economy, "roster")
+    if not hasattr(S, "person_capacity") and not roster:
+        return {"status": "SKIP", "why": "this economy has no crew model (settlements.person_capacity / Economy.roster)"}
     folder = os.path.dirname(__file__)
+    pat = r"""["']kind["']\s*:\s*["']crew["']|\.roster\b|roster\s*="""
     sends = [fn for fn in os.listdir(folder) if fn.endswith(".py") and fn != "featurecheck.py"
-             and re.search(r"""["']kind["']\s*:\s*["']crew["']""", open(os.path.join(folder, fn)).read())]
+             and re.search(pat, open(os.path.join(folder, fn)).read())]
     return {"status": "PASS" if sends else "FAIL", "sent_from": sends,
             "why": "the village sends its people as each household's crew" if sends else
             "the economy can count who works, but the village never sends a crew: deaths, levies and age do not change sowing"}
@@ -992,6 +1314,168 @@ def judge(runs, pack, probes, static, code=None):
             f"complete {done} ({1000 * done / py:.2f}/1000 py), reaches step {reach}/{len(names)}; "
             + "; ".join(f"{nm}: {s} recorded, {l} linked" for nm, s, l in zip(names, steps, linked)),
             f"{ch.get('about', '')}. {why}", level=reach, freq=round(1000 * done / py, 3))
+    # causal quality: does it matter in the right places, the right way, and for long enough?
+    feats, inters = load_expectations()
+    q = lambda k: sum((Counter(r["quality"][k]) for r in runs), Counter())
+    sn, sc, dr, an, ac = q("sit_n"), q("sit_c"), q("dir"), q("age_n"), q("age_c")
+    cats = defaultdict(set)
+    for x in pack["situation"]:
+        cats[x["category"]].add(x["id"])
+    for f, e in sorted(feats.items()):
+        ctx = set()
+        for c in e.get("context", []):
+            ctx |= cats[c[9:]] if c.startswith("category:") else {c}
+        n_in = sum(n for k, n in sn.items() if k.rsplit("|", 1)[0] == f and k.rsplit("|", 1)[1] in ctx)
+        n_out = sum(n for k, n in sn.items() if k.rsplit("|", 1)[0] == f and k.rsplit("|", 1)[1] not in ctx)
+        c_in = sum(n for k, n in sc.items() if k.rsplit("|", 1)[0] == f and k.rsplit("|", 1)[1] in ctx)
+        c_out = sum(n for k, n in sc.items() if k.rsplit("|", 1)[0] == f and k.rsplit("|", 1)[1] not in ctx)
+        tw, aw_ = re.compile(f"^(?:{e.get('toward', '$^')})$"), re.compile(f"^(?:{e.get('away', '$^')})$")
+        right = wrong = 0
+        wrong_ex = Counter()
+        for k, n in dr.items():
+            ff, si, more, less = k.split("|")
+            if ff != f:
+                continue
+            ok = bool(tw.match(more) or aw_.match(less))
+            bad = bool(aw_.match(more) or tw.match(less))
+            if ok and not bad:
+                right += n
+            elif bad and not ok:
+                wrong += n
+                wrong_ex[f"{si}: {less} -> {more}"] += n
+        ch = c_in + c_out
+        r_in = c_in / n_in if n_in else 0
+        r_out = c_out / n_out if n_out else 0
+        spec = r_out / r_in if r_in else None
+        share_in = c_in / ch if ch else None
+        dirs = right / (right + wrong) if right + wrong else None
+        if ch < T["quality_min_changes"]:
+            st, why = "INFO", f"too few changes to judge ({ch})"
+        elif dirs is not None and right + wrong >= T["quality_min_changes"] and dirs < 0.4:
+            st, why = "FAIL", "mostly moves choices the wrong way"
+        else:
+            bad = []
+            if dirs is not None and right + wrong >= T["quality_min_changes"] and dirs < T["direction_min"]:
+                bad.append("direction mixed")
+            if share_in is not None and share_in < T["context_min"]:
+                bad.append("mostly matters outside its context")
+            if spec is not None and n_out >= 30 and spec > T["specificity_max"]:
+                bad.append("as strong outside its context as inside")
+            st, why = ("WARN", "; ".join(bad)) if bad else ("PASS", "")
+        measure = (f"context: {c_in} of {ch} changes inside ({100 * share_in:.0f}%)" if ch else "context: no changes") + \
+            (f"; rate inside {100 * r_in:.1f}% vs outside {100 * r_out:.1f}%" if n_in else "") + \
+            (f"; direction: {right} right, {wrong} wrong ({100 * dirs:.0f}%)" if dirs is not None else "; direction: none classifiable")
+        note = [why] if why else []
+        if wrong_ex:
+            note.append("wrong way e.g. " + ", ".join(k for k, _ in wrong_ex.most_common(2)))
+        outside = Counter({k.rsplit("|", 1)[1]: n for k, n in sc.items() if k.rsplit("|", 1)[0] == f
+                           and k.rsplit("|", 1)[1] not in ctx})
+        if share_in is not None and share_in < T["context_min"] and outside:
+            note.append("outside in " + ", ".join(f"{k} {n}" for k, n in outside.most_common(3)))
+        row(f"quality:{f}", f.split(":")[0], "quality", st, measure, "; ".join(note),
+            rate=round(dirs, 3) if dirs is not None else None, freq=round(share_in, 3) if share_in is not None else None)
+        if f.startswith("memory:"):
+            bs = ("under 1 year", "1-5 years", "5+ years")
+            nb = {b: (an.get(f"{f}|{b}", 0), ac.get(f"{f}|{b}", 0)) for b in bs}
+            old_n = nb["1-5 years"][0] + nb["5+ years"][0]
+            old_c = nb["1-5 years"][1] + nb["5+ years"][1]
+            st = "INFO" if old_n < 30 or not nb["under 1 year"][1] else "WARN" if not old_c and tier(f) == "strong" else "PASS"
+            row(f"persistence:{f}", "memory", "quality", st,
+                "changes " + "; ".join(f"{c} of {n} decisions {b} after" for b, (n, c) in nb.items() if n),
+                "a strong experience that stops mattering within a year is not persistent" if st == "WARN" else "")
+    inter = defaultdict(Counter)
+    for r in runs:
+        for k, x in r["quality"]["inter"].items():
+            inter[k].update(dict(zip(("n", "dep", "a", "a_wo"), x)))
+    for x in inters:
+        k = f"{x['a']}|{x['b']}"
+        c = inter.get(k, Counter())
+        n = c["n"]
+        st = "INFO" if n < T["cf_min_samples"] else "WARN" if c["dep"] / n < T["interaction_min"] else "PASS"
+        row(f"interaction:{x['a']}*{x['b']}", "interaction", "quality", st,
+            f"{n} decisions with both: {x['a']} changes {c['a']} with {x['b']} there, {c['a_wo']} without it; "
+            f"its effect depends on {x['b']} in {c['dep']} ({100 * c['dep'] / n:.1f}%)" if n else "never both present",
+            x.get("why", ""), rate=round(c["dep"] / n, 4) if n else None)
+    # personality: explained, coherent, resistant, varied
+    pers = [r["personality"] for r in runs]
+    tot, expl = sum(x["total_change"] for x in pers), sum(x["explained"] for x in pers)
+    clear, coh = sum(x["clear"] for x in pers), sum(x["coherent"] for x in pers)
+    trajs, sw = sum(x["trajectories"] for x in pers), sum(x["swings"] for x in pers)
+    shares = sorted(y for x in pers for y in x["largest_share"])
+    big = max((x["largest_single"] for x in pers), default=0)
+    if tot:
+        row("personality:explained", "personality", "personality", "PASS" if expl / tot >= 0.9 else "WARN",
+            f"{100 * expl / tot:.0f}% of all lifetime trait change is accounted for by recorded experiences",
+            "the rest moved with no experience the check saw", rate=round(expl / tot, 3))
+    if clear:
+        row("personality:coherence", "personality", "personality", "PASS" if coh / clear >= T["coherence_min"] else "WARN",
+            f"{coh} of {clear} clear lifetime changes (0.05+) go the way of the person's largest kind of experience "
+            f"({100 * coh / clear:.0f}%)", "repeated experiences should produce understandable change", rate=round(coh / clear, 3))
+    if shares:
+        med = statistics.median(shares)
+        row("personality:resistance", "personality", "personality",
+            "WARN" if big > T["single_incident_max"] or med > T["single_share_max"] else "PASS",
+            f"largest single incident {big:.2f}; median share of a trait's change that came from its largest incident "
+            f"{100 * med:.0f}%", "one incident should not decide a personality", rate=round(med, 3))
+    if trajs:
+        row("personality:swings", "personality", "personality", "WARN" if sw / trajs > T["swings_max"] else "PASS",
+            f"{sw} of {trajs} trait trajectories reverse direction 3+ times ({100 * sw / trajs:.1f}%)",
+            "a personality that swings back and forth is unstable", rate=round(sw / trajs, 4))
+    srcs = defaultdict(list)
+    for x in pers:
+        for k, (n, mean, sd, dist) in x["sources"].items():
+            srcs[k].append((n, sd, dist))
+    if srcs:
+        uni = sorted((k for k, xs in srcs.items() if all(sd < 1e-4 for _, sd, _ in xs)),
+                     key=lambda k: -sum(n for n, _, _ in srcs[k]))
+        share = len(uni) / len(srcs)
+        row("personality:variation", "personality", "personality", "WARN" if share > T["uniform_max"] else "PASS",
+            f"{len(uni)} of {len(srcs)} kinds of experience change every person they touch by exactly the same amount "
+            f"({100 * share:.0f}%)", ("e.g. " + ", ".join(uni[:4])) if uni else "", rate=round(share, 3))
+    dc = [r["debts"] for r in runs]
+    dn = sum(x["n"] for x in dc)
+    if dn:
+        oc, vd = sum(x["only_chance"] for x in dc), sum(x["via_death"] for x in dc)
+        kinds = sum((Counter(x["kinds"]) for x in dc), Counter())
+        row("debt:causes", "debt", "quality", "WARN" if oc / dn > 0.5 else "PASS",
+            f"{dn} borrowing decisions: {100 * (dn - oc) / dn:.0f}% trace back to something other than chance; "
+            f"{vd} ({100 * vd / dn:.1f}%) have a death on the way; roots: "
+            + ", ".join(f"{k} {n}" for k, n in kinds.most_common()),
+            "why someone borrowed should be recoverable from the chronicle", rate=round((dn - oc) / dn, 3))
+    # whole lives and families
+    ppl = [x for r in runs for x in r["lives"]["people"]]
+    fams = [x for r in runs for x in r["lives"]["families"]]
+    if ppl:
+        cs = sorted(x["continuity"] for x in ppl)
+        q = lambda xs, f: xs[min(len(xs) - 1, int(f * len(xs)))]
+        med = statistics.median(cs)
+        row("lives:continuity", "lives", "lives", "WARN" if med < T["continuity_min"] else "PASS",
+            f"{len(ppl)} random residents (30+ years each): median {100 * med:.0f}% of the records in a life are caused by an "
+            f"earlier record of their own or close kin's (10th percentile {100 * q(cs, 0.1):.0f}%, 90th {100 * q(cs, 0.9):.0f}%)",
+            "the rest happen by chance alone or because of other people's lives", rate=round(med, 3))
+        wide = [x for x in ppl if x["chain_years"] >= 10 and len(x["chain_kinds"]) >= 3]
+        share = len(wide) / len(ppl)
+        row("lives:cross_system", "lives", "lives", "WARN" if share < T["cross_system_min"] else "PASS",
+            f"{len(wide)} of {len(ppl)} lives ({100 * share:.0f}%) hold one causal chain over 10+ years through 3+ kinds of "
+            f"record; median longest chain {statistics.median(x['chain'] for x in ppl)} of their records over "
+            f"{statistics.median(x['chain_years'] for x in ppl)} years",
+            "kinds: " + ", ".join(f"{k} {n}" for k, n in Counter(k for x in ppl for k in x["chain_kinds"]).most_common()),
+            rate=round(share, 3))
+        reps = sorted(x["repeats"] for x in ppl)
+        loops = sum(1 for x in reps if x >= 0.5)
+        row("lives:repetition", "lives", "lives", "WARN" if loops / len(ppl) > 0.25 else "PASS",
+            f"in {loops} of {len(ppl)} lives half or more of the longest chain is the same situation again "
+            f"(median {100 * statistics.median(reps):.0f}% of links repeat the one before)",
+            "a feud or debt that loops with nothing new happening reads as repetition, not a story", rate=round(statistics.median(reps), 3))
+    three = [f for f in fams if f["generations"] >= 3]
+    if three:
+        bridged = [f for f in three if f["chain_generations"] >= 3]
+        two = [f for f in three if f["chain_generations"] == 2]
+        row("lives:generations", "lives", "lives", "FAIL" if not bridged else "PASS",
+            f"{len(three)} families with 3+ generations: one causal chain reaches the third generation in {len(bridged)}, "
+            f"the second in {len(two)}; median chain {statistics.median(f['chain'] for f in three)} records over "
+            f"{statistics.median(f['chain_years'] for f in three)} years",
+            "a chain that starts with a grandparent and still shapes the grandchildren", rate=round(len(bridged) / len(three), 3))
     for name, pr in probes.items():
         row(f"wiring:{name}", "wiring", "consequence", pr["status"], json.dumps({k: x for k, x in pr.items() if k not in ("status", "why")}),
             pr.get("why", ""))
@@ -1012,11 +1496,36 @@ def _git_head():
         return None
 
 
-def snapshot(rows, meta, config):
+def versions():
+    """What a measurement depends on, each hashed on its own: the simulation code (everything in history_engine
+    except this check), the content pack, the check (this file and the chains), and the git commit with a flag for
+    uncommitted changes. A comparison says which of these differ, so a change is put down to the right cause."""
     import hashlib
-    pack_sha = hashlib.sha256((V.PACKS / "england_1066.toml").read_bytes()).hexdigest()[:12]
-    chains_sha = hashlib.sha256(open(CHAINS, "rb").read()).hexdigest()[:12]
-    return {"commit": _git_head(), "pack_sha": pack_sha, "chains_sha": chains_sha, "config": config, "meta": meta,
+    import subprocess
+    root = os.path.dirname(os.path.dirname(__file__))
+    mine = {os.path.abspath(__file__), os.path.abspath(CHAINS), os.path.abspath(EXPECT)}
+
+    def sha(paths):
+        h = hashlib.sha256()
+        for x in sorted(paths):
+            h.update(os.path.relpath(x, root).encode())
+            h.update(open(x, "rb").read())
+        return h.hexdigest()[:12]
+
+    code = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
+            if f.endswith(".py") and os.path.abspath(os.path.join(d, f)) not in mine]
+    try:
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", root], capture_output=True, text=True,
+                                    cwd=root).stdout.strip())
+    except OSError:
+        dirty = None
+    return {"commit": _git_head(), "uncommitted": dirty, "sim_sha": sha(code),
+            "pack_sha": sha([str(V.PACKS / "england_1066.toml")]), "check_sha": sha(mine)}
+
+
+def snapshot(rows, meta, config):
+    ver = versions()
+    return {"commit": ver["commit"], "versions": ver, "pack_sha": ver["pack_sha"], "config": config, "meta": meta,
             "thresholds": T,
             "features": {f"{r['test']}|{r['feature']}": {k: r.get(k) for k in ("status", "level", "rate", "freq", "measure")}
                          for r in rows}}
@@ -1045,14 +1554,31 @@ def compare(rows, base, config):
                 moved.append((k, f"{fld} {x} -> {y}", ""))
                 break
     same_config = base.get("config") == config
+    bv, nv = base.get("versions", {}), versions()
+    changed = {k: (bv.get(k), nv.get(k)) for k in ("sim_sha", "pack_sha", "check_sha") if bv.get(k) != nv.get(k)}
     return {"base": base.get("commit"), "base_pack": base.get("pack_sha"), "same_config": same_config,
+            "base_versions": bv, "versions": nv, "changed": changed,
             "better": better, "worse": worse, "moved": moved}
 
 
 def compare_markdown(c):
-    out = [f"## Against the frozen baseline ({c['base']}, pack {c['base_pack']})\n"]
+    bv, nv = c.get("base_versions", {}), c.get("versions", {})
+    out = [f"## Against the frozen baseline\n",
+           "| | Baseline | This run |", "| --- | --- | --- |"]
+    for k, label in (("commit", "commit"), ("uncommitted", "uncommitted changes"), ("sim_sha", "simulation code"),
+                     ("pack_sha", "content pack"), ("check_sha", "the check itself")):
+        out.append(f"| {label} | {bv.get(k, 'not recorded')} | {nv.get(k)} |")
+    out.append("")
+    ch = c.get("changed", {})
+    what = [n for k, n in (("sim_sha", "the simulation code"), ("pack_sha", "the content pack")) if k in ch]
+    out.append(("Same seeds and configuration, so every difference below comes from " + " and ".join(what) + "."
+                if what and c["same_config"] else "Simulation code and pack unchanged." if not what else ""))
+    if "check_sha" in ch:
+        out.append("**The check itself changed since the baseline: some differences may come from the measurement, "
+                   "not the village. Re-freeze the baseline on the old simulation code to separate them.**")
     if not c["same_config"]:
-        out.append("**The configurations differ from the baseline's; numbers are not comparable.**\n")
+        out.append("**The configurations differ from the baseline's; numbers are not comparable.**")
+    out.append("")
     out.append(f"{len(c['better'])} better, {len(c['worse'])} worse, {len(c['moved'])} moved by more than a quarter.\n")
     for title, xs in (("Worse", c["worse"]), ("Better", c["better"]), ("Moved", c["moved"])):
         if xs:
@@ -1069,7 +1595,9 @@ def markdown(rows, meta):
     out = [f"# Feature-integration check\n", f"{meta}\n", ", ".join(f"{k} {c[k]}" for k in order if c[k]) + "\n",
            "Ladder: " + ", ".join(f"{LEVELS[k]}: {lv[k]}" for k in sorted(lv)) + "\n"]
     for test, title in (("ladder", "Integration ladder (state features, judged against their tier)"),
-                        ("chain", "Cross-system chains"), ("trigger", "Triggers"),
+                        ("chain", "Cross-system chains"), ("lives", "Whole lives and families"),
+                        ("quality", "Causal quality (direction, context, specificity, persistence, interaction)"),
+                        ("personality", "Personality change"), ("trigger", "Triggers"),
                         ("consequence", "Consequences and wiring"), ("decision", "Never read or named"),
                         ("persistence", "Personality change from experience")):
         sel = [r for r in rows if r["test"] == test]
@@ -1079,6 +1607,24 @@ def markdown(rows, meta):
         for r in sorted(sel, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
             out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
         out.append("")
+    return "\n".join(out) + "\n"
+
+
+def lives_markdown(runs, k=3):
+    """The longest causal chains through followed lives and families, to read: no scripted sequence, only what the
+    rules produced."""
+    ppl = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["people"]),
+                 key=lambda x: (-len(x["chain_kinds"]), -x["chain"]))
+    fams = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["families"]),
+                  key=lambda x: (-x["chain_generations"], -x["chain"]))
+    out = ["## Lives to read\n", "The longest cause chain through each, as the chronicle records it "
+           "(first 14-16 links). Picked by breadth, not by any expected story.\n"]
+    for x in ppl[:k]:
+        out += [f"### {x['name']} ({x['run']}): {x['chain']} records over {x['chain_years']} years, "
+                f"continuity {100 * x['continuity']:.0f}%\n"] + [f"- {t}" for t in x["trace"]] + [""]
+    for x in fams[:k]:
+        out += [f"### The family of {x['name']} ({x['run']}): {x['generations']} generations, chain reaches "
+                f"{x['chain_generations']} over {x['chain_years']} years\n"] + [f"- {t}" for t in x["trace"]] + [""]
     return "\n".join(out) + "\n"
 
 
@@ -1121,16 +1667,17 @@ def main(argv=None):
     py = sum(r["person_years"] for r in runs)
     meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}), "
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
-            f"commit {_git_head()}")
+            "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)
-    md = markdown(rows, meta)
+    md = markdown(rows, meta) + lives_markdown(runs)
     cmp = None
     if a.compare:
         cmp = compare(rows, json.load(open(a.compare)), config)
         md += compare_markdown(cmp)
     json.dump({"meta": meta, "config": config, "thresholds": T, "static": static, "probes": probes, "rows": rows,
                "compare": cmp,
-               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals")}
+               "versions": versions(),
+               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives")}
                         for r in runs]}, open(os.path.join(a.out, "featurecheck.json"), "w"), indent=1, default=str)
     open(os.path.join(a.out, "featurecheck.md"), "w").write(md)
     if a.freeze:

@@ -6,7 +6,7 @@ does or experiences later.
 
 `python -m history_engine.people.featurecheck` measures that for every feature
 of the village. It runs the village in four timelines and three seeds over a
-hundred years (about 127,000 person-years and 105,000 decisions, 5 minutes on
+hundred years (about 127,000 person-years and 105,000 decisions, about 8 minutes on
 4 cores). It reports five things.
 
 ## 1. The integration ladder
@@ -69,7 +69,48 @@ says how far each chain gets and why it stops:
 - **MISSING mechanism**: the step is never recorded at all.
 - **NO LINK**: the step happens, but never because of the step before.
 
-## 4. Triggers, consequences and wiring
+## 4. Whole lives and families
+
+Features can each pass while lives stay a list of unrelated events. So the
+check also follows 20 random residents per run (people who live 30+ years
+inside it) and every family with three generations, and scores causal
+continuity, not any scripted sequence:
+
+- **continuity**: the share of the records in a life that are caused, within
+  6 links, by an earlier record of the person's own or close kin's.
+- **cross-system**: the share of lives holding one causal chain over 10+
+  years through 3+ kinds of record (economy, family, conflict, military...).
+- **repetition**: lives whose longest chain is mostly the same situation
+  again (a feud that loops with nothing new happening).
+- **generations**: families in which one causal chain runs from the
+  grandparents' generation to the grandchildren's (by who acts or is acted on).
+
+The report ends with the longest chains through a few lives and families, to read.
+
+## 5. Causal quality
+
+The ladder says whether a feature matters. `data/checks/expectations.toml`
+says where and how it should matter, written from what the feature means, not
+copied from the pack's weights:
+
+| Test | Question | Measure |
+|---|---|---|
+| Direction | Does more of it push choices the expected way? | Of counterfactual changes between a `toward` and an `away` action, the share that go the right way |
+| Context | Does it matter where it should? | Share of its decision changes inside its context situations |
+| Specificity | Does it stay out of unrelated decisions? | Change rate outside its context against inside |
+| Persistence | Does a memory still matter years later? | Change rate under 1 year, 1-5 years and 5+ years after the memory formed |
+| Interaction | Does it combine with other features? | For listed pairs (grievance and vengeance, fear and courage...), how often A's effect depends on B |
+
+Also checked:
+- **Personality change**:
+  - explained by recorded experiences;
+  - coherent: a clear lifetime change goes the way of the person's largest kind of experience;
+  - resistant: no single incident moves a trait more than 0.2 or decides most of its change;
+  - stable: few trajectories swing back and forth;
+  - varied: two people with the same experience do not change by exactly the same amount.
+- **Debt causes**: the share of borrowing decisions that trace back to something other than chance (a harvest, a shortage of hands, a death).
+
+## 6. Triggers, consequences and wiring
 
 - Each situation: detected, outranked, busy and resolved counts per 1,000 person-years.
 - Each action: what it changes (both people, their relationship, both households, their debts).
@@ -79,7 +120,7 @@ says how far each chain gets and why it stops:
   - graph: do the simulations use the merged road and river graph?
   - news: do news delays follow routes?
 
-## 5. A frozen baseline
+## 7. A frozen, versioned baseline
 
 ```bash
 python -m history_engine build                                    # once (needs network)
@@ -90,8 +131,13 @@ python -m history_engine.people.featurecheck --offline --quick    # no build nee
 ```
 
 `baseline/featurecheck-0e46e20.json` holds the 12 configurations on PR 67 at
-0e46e20: each feature's status, level, rate and frequency, plus the pack and
-chain-file hashes. `--compare` lists what got better, what got worse (level
+0e46e20: each feature's status, level, rate and frequency, and the versions it
+was measured on: commit, uncommitted changes, a hash of the simulation code
+(everything in history_engine except the check), the pack, and the check
+itself (featurecheck.py, chains and expectations). Every comparison prints
+both sets of versions and says which changed. When only the simulation code or
+pack changed, differences come from that change. When the check changed, it
+says the measurement may explain them. `--compare` lists what got better, what got worse (level
 down, status down) and what moved by more than a quarter, so a fix to one
 feature that breaks another shows up. `--fail-on-regression` makes anything
 worse exit 1. The same seeds give the same runs, so a difference comes from a

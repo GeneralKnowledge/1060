@@ -146,7 +146,7 @@ id = "investigate_punish"
 area = "Crime"
 name = "Be suspected, accused and punished"
 see = "chain:theft_punishment"
-any = [{ situation = "^suspicion$" }, { action = "^(ask_lord_to_judge|inform_against|confront)$" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
+any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court)$" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
 
 [[capability]]
 id = "help_escape"
@@ -214,7 +214,7 @@ any = [{ action = "^court$" }]
 id = "marry"
 area = "Build or destroy relationships"
 name = "Marry or refuse marriage"
-any = [{ action = "^(marry_from_outside|stay_single|remarry|stay_widowed)$" }, { text = "(marries|weds)" }]
+any = [{ action = "^(marry_from_outside|stay_single|remarry|stay_widowed)$" }, { text = "(marries|weds|moves into)" }]
 
 [[capability]]
 id = "children"
@@ -350,7 +350,7 @@ any = [{ action = "^(petition|ask_lord_for_land|ask_lord_to_judge|complain_to_lo
 id = "acquire_land"
 area = "Pursue status and power"
 name = "Acquire land or property"
-any = [{ action = "^(clear_waste|ask_lord_for_land|take_it_all|reclaim|buy_land)$" }]
+any = [{ action = "^(clear_waste|ask_lord_for_land|take_it_all|reclaim|buy_land)$" }, { text = "inherits .*holding" }]
 
 [[capability]]
 id = "inheritance_dispute"

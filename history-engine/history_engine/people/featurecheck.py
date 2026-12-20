@@ -76,7 +76,9 @@ T = {
     "no_effect_share": 0.9,        # an action whose resolutions change nothing beyond bookkeeping this often -> WARN
     "drift_visible": 0.05,         # the story shows a trait change from this size up
     "cf_every": 7,                 # counterfactuals on every n-th decision (cost)
-    "society_sample": 100,         # the 100-person experiment: residents followed per run (20+ years each)
+    "society_sample": 100,
+    "cap_caused_min": 0.05,        # a capability "has consequences" when 5%+ of its records cause a later record
+    "cap_reach_min": 0.02,         # and "propagates" when 2%+ reach other people and 2%+ last a year or more         # the 100-person experiment: residents followed per run (20+ years each)
     "lives_sample": 20,            # random residents followed per run
     "lives_min_years": 30,         # ... who live at least this long inside the run
     "lives_hops": 6,
@@ -412,7 +414,7 @@ class Probe:
                 probe.read(f"memory:{kind}", x is not None)
             return x
 
-        def decide(v, actor, options, ctx, key):
+        def decide(v, actor, options, ctx, key, detail=None):
             if not probe._quiet:
                 with probe.phased("decide"):
                     gs = {g for o in options for g in o.get("goals", [])}
@@ -422,8 +424,8 @@ class Probe:
                         probe.read(f"trait:{d}", True)
                     if actor.persona0 and actor.persona != actor.persona0:
                         probe.read("experience:personality", True)
-                    return dec(v, actor, options, ctx, key)
-            return dec(v, actor, options, ctx, key)
+                    return dec(v, actor, options, ctx, key, *([detail] if detail is not None else []))
+            return dec(v, actor, options, ctx, key, *([detail] if detail is not None else []))
 
         def ctx_get(self, path):
             x = get(self, path)
@@ -444,9 +446,9 @@ class Probe:
                 probe.read(f"{'belief' if head == 'know' else 'claim'}:{key}", bool(x))
             return x
 
-        def drift_(self, p, table, key, *rest):
+        def drift_(self, p, table, key, *rest, **kw):
             before = dict(p.persona)
-            out = drift(self, p, table, key, *rest)
+            out = drift(self, p, table, key, *rest, **kw)
             if not probe._quiet:
                 for k in p.persona:
                     if p.persona[k] != before[k]:
@@ -984,10 +986,13 @@ def capability_levels(runs, pack):
                       cap["area"] + ": " + cap["name"])
             continue
         off = _offered(cap, pack)
-        lvl = (4 if others and later else 3 if caused else 2 if hits else 1 if off else 0)
+        sh = lambda x: x / hits if hits else 0
+        lvl = (4 if sh(caused) >= T["cap_caused_min"] and min(sh(others), sh(later)) >= T["cap_reach_min"]
+               else 3 if sh(caused) >= T["cap_caused_min"] else 2 if hits else 1 if off else 0)
         st = "PASS" if lvl == 4 else "WARN"
-        meas = (f"{CAP_LEVELS[lvl]}: {hits} records, {actors} people; {caused} led to a later record, "
-                f"{others} reached others, {later} a year or more on")
+        pc = lambda x: f"{100 * sh(x):.1f}%"
+        meas = (f"{CAP_LEVELS[lvl]}: {hits} records, {actors} people; {caused} ({pc(caused)}) led to a later record, "
+                f"{others} ({pc(others)}) reached others, {later} ({pc(later)}) a year or more on")
         note = [cap["area"] + ": " + cap["name"]]
         if cap.get("via") == "process":
             note.append("world process, not a choice")
@@ -1110,6 +1115,10 @@ def probe_labour(pick="typical"):
             if drop:
                 hh.people = hh.people[:-1]
                 hh.members = float(len(hh.people))
+            if getattr(e, "roster", None) is not None:    # the economy reads who works from the village roster
+                ros = e.roster
+                e.roster = (lambda hid, year, _r=ros, _d=drop:
+                            (lambda got: got[:-1] if _d and hid == h.id and got else got)(_r(hid, year)))
             hh.store_kg, hh.goods_kg = 0.0, 0.0
             e.keep_signals = False
             e.step_harvest(1060)
@@ -1884,7 +1893,8 @@ def main(argv=None):
     json.dump({"meta": meta, "config": config, "thresholds": T, "static": static, "probes": probes, "rows": rows,
                "compare": cmp,
                "versions": versions(),
-               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives")}
+               "runs": [{k: r.get(k) for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives",
+                                         "capabilities", "society")}
                         for r in runs]}, open(os.path.join(a.out, "featurecheck.json"), "w"), indent=1, default=str)
     open(os.path.join(a.out, "featurecheck.md"), "w").write(md)
     if a.freeze:

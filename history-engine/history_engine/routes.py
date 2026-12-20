@@ -410,8 +410,11 @@ class Graph:
         return g
 
     # -- lookup -----------------------------------------------------------
-    def nearest(self, lon: float, lat: float) -> str:
-        return min(self.nodes, key=lambda n: km_between((lon, lat), (self.nodes[n]["lon"], self.nodes[n]["lat"])))
+    def nearest(self, lon: float, lat: float, land: bool = True) -> str:
+        """Nearest place. With land=True (default) river points are skipped:
+        settlements and markets sit at places, which link to rivers by transfers."""
+        pool = [n for n, v in self.nodes.items() if not (land and v.get("river"))] or list(self.nodes)
+        return min(pool, key=lambda n: km_between((lon, lat), (self.nodes[n]["lon"], self.nodes[n]["lat"])))
 
     def node_for_polity(self, polity: str, centroid: tuple | None = None) -> str | None:
         """The node standing for a polity: its seat if known, else the nearest

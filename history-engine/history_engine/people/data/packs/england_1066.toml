@@ -164,6 +164,7 @@ classes.cottar = { cottar = 1 }
 classes.slave = { slave = 1 }
 classes.priest = { priest = 1 }
 classes.smith = { smith = 1 }
+has_mill = true          # inferred: most Kentish manors in Domesday have a mill; Ashford's own entry not checked
 lord_occupation = "thegn"
 married_share = 0.85
 elder_share = 0.25
@@ -202,6 +203,10 @@ becomes_lord = true
 [incomer.spouse]
 occupation = "housewife"
 age = [16, 26]
+[incomer.miller]
+occupation = "miller"
+age = [24, 45]
+food = 4.0
 [incomer.settler]
 occupation = "cottar"
 age = [18, 35]
@@ -371,6 +376,7 @@ field_season = [2, 4, 10, 8, 4, 6, 8, 20, 10, 14, 10, 4]      # Jan..Dec shares 
 animal_days_per_head = 1.0
 house_repair_days = 8
 mill_repair_days = 14
+quern_days = 8           # a month of grinding by hand, for a household the mill does not serve (model)
 mill_capacity = 5             # households a week the miller can grind for
 mill_break_chance = 0.008     # a month
 multure = 0.0625              # the miller keeps a sixteenth
@@ -743,6 +749,13 @@ actions = ["share_ale", "boast", "keep_apart"]
 urgency = 0.3
 chance = 0.35
 cooldown = 3
+
+[[situation]]
+id = "take_apprentice"
+trigger = "activity"         # made by knowhow.py at Martinmas, for a master without an apprentice
+category = "work"
+text = "{a} could take {t} on to learn the trade."
+actions = ["teach_trade", "keep_the_trade"]
 
 [[situation]]
 id = "laid_up"
@@ -1142,6 +1155,25 @@ id = "refuse"
 text = "{t} turns {a.him} away."
 appeal = { ambition = 0.4, morality = -0.6, vengeance = 0.4, "mem.grievance" = 1.6, "mem.cheated" = 1.4, "rel.rivalry" = 1.0 }
 effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 0.2"]
+
+[action.teach_trade]
+text = "{a} offers to teach {t} the trade."
+appeal = { social = 0.4, stewardship = 0.4, morality = 0.3, "rel.kin" = 1.5, "rel.affection" = 1.0, "mem.grievance" = -1.5, "rep.thief" = -1.5, "rep.bad_neighbour" = -0.6 }
+base = 0.3
+[[action.teach_trade.response]]
+id = "learn_from"
+text = "{t} takes it gladly."
+appeal = { ambition = 0.6, intellect = 0.3, "rel.affection" = 0.6, "rel.kin" = 0.8 }
+base = 0.4
+effects = ["apprentice a t", "memory t gratitude a 0.3", "rel.trust += 0.05"]
+[[action.teach_trade.response]]
+id = "decline"
+text = "{t} would rather stay with the fields."
+appeal = { ambition = -0.3, loyalty = 0.3, social = 0.2, "rel.rivalry" = 1.0 }
+
+[action.keep_the_trade]
+text = "{a} will not teach anyone the trade that feeds {a.her} household."
+appeal = { ambition = 0.5, pride = 0.4, intrigue = 0.3, social = -0.3, "rel.rivalry" = 1.0 }
 
 [action.ask_for_hands]
 text = "{a} asks {t} to lend hands for {a.her} fields."
@@ -1916,6 +1948,39 @@ hearsay = 0.5
 word = "generous"
 own = ["gratitude"]
 hearsay = 0.6
+
+# Carried know-how (knowhow.py): a technique lives in people. level = proficiency to work alone; learn_months =
+# an apprenticeship's length with a master; practice = share of that rate without one, at a working place.
+[technique.milling]
+job = "miller"
+place = "mill"
+word = "milling"
+place_word = "the mill"
+level = 0.5
+teach_level = 0.6
+learn_months = 36
+practice = 0.25
+watch_chance = 0.02
+watch_max = 0.2
+max = 0.9
+situation = "take_apprentice"
+newcomer = "miller"
+newcomer_chance = 0.2        # a spring, while the mill stands idle (model)
+newcomer_text = "word goes round the markets that a mill stands idle"
+moves_on = 0.08              # a year, for a miller who came from elsewhere (model)
+[technique.smithing]
+job = "smith"
+place = "smithy"
+word = "smithing"
+place_word = "the smithy"
+level = 0.5
+teach_level = 0.6
+learn_months = 48
+practice = 0.2
+watch_chance = 0.01
+watch_max = 0.2
+max = 0.9
+situation = "take_apprentice"
 
 [accident]               # serious farm accidents (Village.accidents); a model value, not a measured rate
 per_year = 0.02          # for a working adult, spread over the year by field_season

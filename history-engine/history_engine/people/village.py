@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, market, mind, resolver, work
+from . import activity, econ, generator, knowhow, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -97,6 +97,7 @@ class Person:
     incomer: bool = False
     culture: str = "english"
     counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
+    techniques: dict = field(default_factory=dict)  # name -> {proficiency, learned_from, since, record} (knowhow.py)
 
     def alive(self, u: int) -> bool:
         return self.born <= u and (self.died is None or self.died > u)
@@ -131,6 +132,7 @@ class Record:
     involved: list = field(default_factory=list)
     acting_on: str = ""
     ref: str = ""                      # the economy signal or action this record reports
+    technique: str = ""                # the technique this record is a use (or the learning) of
     cause_types: dict = field(default_factory=dict)   # cause id -> physical, economic, social, informational,
                                        # psychological, institutional or environmental (generator.CAUSE_KINDS)
 
@@ -259,6 +261,8 @@ class Village:
         self.end = parse_ym(end or pack["pack"]["end"])
         self.occupations = {o["id"]: o for o in pack["occupation"]}
         self.found()
+        if self.pack.get("technique"):
+            knowhow.found(self)
 
     # ---- identity and founding
 
@@ -465,6 +469,8 @@ class Village:
             else:
                 father = self.people.get(p.parents[0]) if p.parents else None
                 job = father.occupation if father else "ceorl"
+                if not knowhow.can_follow(self, p, job, u):     # a trade is learned, not born into
+                    job = "ceorl"
                 p.occupation = job if job in ("ceorl", "cottar", "smith", "miller", "slave") else "ceorl"
             fresh = P.skills(self.pack, p.persona, self.occupations[p.occupation], p.id)
             p.skills = {k: max(v, fresh[k]) for k, v in p.skills.items()}
@@ -1050,6 +1056,8 @@ class Village:
         was_home = p.present(u)                    # read before the death is set (else no one ever inherits)
         was_head = was_home and p.household in self.houses and bool(self.attr(p, "is_head", u))
         p.died, p.death_cause = u, cause
+        if rec is not None:
+            p.flags["died#rec"] = rec.id
         if rec is not None and self.work is not None and p.age(u) >= 12:
             self.work.absent[p.household].add(rec.id)      # the household's work this year is short of them
         if p.household in self.houses and p.id in self.houses[p.household].hh.people:
@@ -1465,6 +1473,8 @@ class Village:
             if self.world.get("soldiers") and u > self.world.get("soldiers_until", 0):
                 self.world["soldiers"] = 0
             self.accidents(u)
+            if self.pack.get("technique"):
+                knowhow.month(self, u)
             if self.work is not None:
                 self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)

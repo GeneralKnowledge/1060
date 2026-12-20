@@ -149,6 +149,9 @@ def effect(v, e: str, c, rec):
         s = R(args[0]).secrets.pop(args[1], None)
         if s and s.get("with") in v.people:
             v.people[s["with"]].secrets.pop(args[1], None)
+    elif verb == "apprentice" and R(args[0]) and R(args[1]):    # apprentice <master> <youth>
+        from . import knowhow
+        knowhow.apprentice(v, R(args[0]), R(args[1]), rec)
     elif verb == "help_fields" and R(args[0]) and R(args[1]) and getattr(v, "work", None) is not None:
         d = v.work.lend_hands(R(args[0]).household, R(args[1]).household, float(args[2]), rec.id)
         rec.outcome = (rec.outcome + "; " if rec.outcome else "") + f"{d:g} days of field work lent"
@@ -643,7 +646,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice"}
 
 
 def validate(pack: dict) -> list[str]:

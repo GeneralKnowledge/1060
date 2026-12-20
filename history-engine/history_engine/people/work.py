@@ -88,6 +88,8 @@ class Work:
                 d[(hid, "animals")] += h["animals"] * c["animal_days_per_head"]
             if v.cons.has("house_failing", hid):
                 d[(hid, "repair")] += c["house_repair_days"]
+            if h.get("quern", -9) >= u - 1:                # no miller: the household grinds its grain by hand
+                d[(hid, "housework")] += c.get("quern_days", 8)
         if v.cons.has("mill_broken", "mill"):
             d[("mill", "repair")] += c["mill_repair_days"] - self.v.state.get("mill_repair_done", 0.0)
         return d
@@ -358,6 +360,8 @@ class Work:
             return
         rec = v.add_record(Record("", u, "economy", "work", f"{miller.name} grinds at the mill for "
                                   f"{len(served)} households.", miller.id, cause=["fact:mill"], involved=[miller.id]))
+        rec.technique = "milling"
+        v.state["tech_used:milling"] = (u, rec.id)
         for pid in served:
             hid = v.people[pid].household
             kg = round(self._monthly_kg(hid) * c["multure"], 1)
@@ -389,6 +393,8 @@ class Work:
                     rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare.",
                                               smith.id, p.id, cause=[C.current("tools_worn", hid).record],
                                               involved=[smith.id, p.id]))
+                    rec.technique = "smithing"
+                    v.state["tech_used:smithing"] = (u, rec.id)
                     if h["silver"] * v.pm >= fee:
                         C.resource(hid, "goods", -fee, rec.id)
                         C.resource(smith.household, "goods", fee, rec.id)
@@ -470,6 +476,7 @@ class Work:
                 C.open("tools_worn", hid, rec.id, "worn ploughshare and tools")
             if h.get("unmilled"):
                 h["unmilled"] = 0
+                h["quern"] = u                              # ground by hand at home: next month's housework is longer
                 self.v.state.setdefault("hand_grinding", Counter())[hid] += 1
             # oxen left untended in the growing months stray into a neighbour's crops
             need = dem.get((hid, "animals"), 0.0)

@@ -339,17 +339,25 @@ def run_one(args):
 # ---------------------------------------------------------------- wiring probes (shared layers)
 
 def probe_labour(pick="typical"):
-    """Two copies of one household, one with an adult fewer: does the harvest produce less?
+    """Two copies of one household, one with a person fewer: does the harvest produce less?
 
-    Both copies start the harvest with empty stores and no store cap, so what is in the store afterwards is
-    the harvest net of seed, tithe and rent, which do not depend on the people; eating is taken out by the
-    empty store in both. If the two are equal, the harvest does not depend on who works the land."""
+    The household is the one whose land most needs hands (largest arable per person). Both copies start the
+    harvest with empty stores and no store cap, so the store afterwards is the harvest net of seed, tithe and
+    rent; eating is taken out by the empty store in both. Also reports how many households would lose
+    harvest if one person left, which says how often labour can matter in this village at all."""
     from .. import settlements as S
     pack = V.load_pack("england_1066")
     v = V.Village(pack, 1, 1066, [], end="1060-01")
-    h = next((h for h in v.settlement.households if h.land_acres > 5 and len(h.people) >= 3), None)
-    if h is None:
-        return {"status": "SKIP", "why": "no household with land and 3+ people"}
+    fallow = S.param("fallow_share", v.pick)
+    cands = [h for h in v.settlement.households if h.cls not in ("slave", "lord") and h.land_acres > 0 and len(h.people) >= 2]
+    if not cands:
+        return {"status": "SKIP", "why": "no household with land and 2+ people"}
+    h = max(cands, key=lambda h: h.land_acres / len(h.people))
+    has_labour = hasattr(h, "labour")
+    bound = None
+    if has_labour:
+        ws, apw = S.param("worker_share", v.pick), S.param("acres_per_worker", v.pick)
+        bound = sum(1 for x in cands if (len(x.people) - 1) * ws * apw < x.land_acres * (1 - fallow))
     real = S.param
     out = []
     try:
@@ -367,26 +375,35 @@ def probe_labour(pick="typical"):
     finally:
         S.param = real
     same = abs(out[0] - out[1]) < 1.0
-    return {"status": "FAIL" if same else "PASS", "household": h.id, "people": len(h.people),
-            "harvest_kg_all": out[0], "harvest_kg_one_fewer": out[1],
+    return {"status": "FAIL" if same else "PASS", "household": h.id, "class": h.cls, "people": len(h.people),
+            "land_acres": h.land_acres, "harvest_kg_all": out[0], "harvest_kg_one_fewer": out[1],
+            "households_where_one_fewer_cuts_sowing": f"{bound}/{len(cands)}" if bound is not None else "no labour model",
             "why": "the harvest does not depend on who works the land" if same else "fewer hands, smaller harvest"}
 
 
 def probe_graph(evdir="build/evidence"):
-    """Does the graph the simulations use hold the roads and rivers the evidence adapter merged?"""
+    """Does the graph the village's engine layer travels on hold the roads and rivers the evidence adapter built?"""
+    import inspect
     try:
         from ..routes import Graph
-        from ..world import _routes_graph
+        from . import society
     except ImportError as e:
         return {"status": "SKIP", "why": str(e)}
     if not os.path.isdir(evdir):
         return {"status": "SKIP", "why": f"no {evdir}"}
-    sim = Graph.load()
-    merged = _routes_graph(evdir)
-    n = lambda g: (len(g.nodes), len(g.edges))
-    a, b = n(sim), n(merged)
-    return {"status": "FAIL" if b[1] > a[1] else "PASS", "simulation_graph": a, "merged_graph": b,
-            "why": "selfrun and the village's engine layer load Graph.load() only" if b[1] > a[1] else "same graph"}
+    if hasattr(Graph, "shared"):
+        full = Graph.shared(evdir)
+    else:
+        from ..world import _routes_graph
+        full = _routes_graph(evdir)
+    src = inspect.getsource(society.engine_layer)
+    uses_full = "Graph.shared" in src
+    used = full if uses_full else Graph.load()
+    a, b = (len(used.nodes), len(used.edges)), (len(full.nodes), len(full.edges))
+    return {"status": "PASS" if a == b else "FAIL", "engine_layer_graph": a, "full_graph": b,
+            "layers": getattr(full, "loaded", None),
+            "why": "the village's engine layer uses the full map" if a == b else
+            "people/society.engine_layer loads Graph.load() (the seed graph only)"}
 
 
 def probe_news(world_path="build/world.json"):

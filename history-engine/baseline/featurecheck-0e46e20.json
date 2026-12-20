@@ -2881,10 +2881,11 @@
   "uniform_max": 0.5
  },
  "versions": {
-  "check_sha": "8a53d2829fae",
+  "check_sha": "c753d21dc26e",
   "commit": "9cd0b66",
   "pack_sha": "b3bd121bf93b",
-  "sim_sha": "31fe7c31f59b",
-  "uncommitted": false
+  "sim_sha": "1ab4b4733da0",
+  "uncommitted": false,
+  "note": "hashes recomputed after capcheck.py and capabilities.toml moved from the simulation hash to the check hash; results unchanged"
  }
 }

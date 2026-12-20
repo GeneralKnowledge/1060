@@ -2061,12 +2061,13 @@ def _git_head():
 
 def versions():
     """What a measurement depends on, each hashed on its own: the simulation code (everything in history_engine
-    except this check), the content pack, the check (this file and the chains), and the git commit with a flag for
+    except this check), the content pack, the check (this file, capcheck.py and the data/checks files), and the git commit with a flag for
     uncommitted changes. A comparison says which of these differ, so a change is put down to the right cause."""
     import hashlib
     import subprocess
     root = os.path.dirname(os.path.dirname(__file__))
-    mine = {os.path.abspath(__file__), os.path.abspath(CHAINS), os.path.abspath(EXPECT)}
+    mine = {os.path.abspath(__file__), os.path.abspath(CHAINS), os.path.abspath(EXPECT), os.path.abspath(CAPS),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "capcheck.py")}
 
     def sha(paths):
         h = hashlib.sha256()

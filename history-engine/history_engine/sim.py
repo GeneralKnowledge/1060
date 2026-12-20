@@ -413,11 +413,12 @@ class Succession:
                 before = {"attacker": dict(att.units), "defender": dict(home[1].units)}
                 result = military.fight(self.pack, att, home[1], terrain, rng)
                 wins = {"attacker": True, "defender": False, None: None}[result["winner"]]
-                raised = {}
+                raised, groups = {}, {}
                 for side, army in (("attacker", att), ("defender", home[1])):
                     m = getattr(army, "muster", None)
                     if m:
-                        raised[side] = {"basis": "settlements", "culture": m["culture"], "stand_in": m["stand_in"], "settlements": m["rows"],
+                        groups[side] = recruitment.cohorts(m, pid if side == "defender" else base, year)
+                        raised[side] = {"basis": "settlements", "culture": m["culture"], "cohorts": groups[side], "stand_in": m["stand_in"], "settlements": m["rows"],
                                         "units": {u: round(n) for u, n in before[side].items()},
                                         "by_levy": {k: round(v) for k, v in m["by_levy"].items()},
                                         "too_poor_to_arm": round(m["too_poor_to_arm"]),
@@ -439,6 +440,10 @@ class Succession:
                     text = text[:-1] + f" ({ground['described']})."
                 battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}", text, [war], [pid, base],
                                     weakened_by=[last_war] if last_war else [], changes=[detail])
+                for side, army in (("attacker", att), ("defender", home[1])):       # per-cohort outcomes, keyed to this battle
+                    if side in groups:
+                        raised[side]["outcomes"] = recruitment.outcomes(self.pack, groups[side], before[side], army.units,
+                                                                        result, side, battle, ground)
                 fought, last_war = fought + 1, war
                 if wins is None:
                     self._emit(year, "peace", f"war:{base}:{pid}:{year}",

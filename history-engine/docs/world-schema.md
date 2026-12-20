@@ -151,6 +151,20 @@ military content pack: each terrain has `where`, the site properties it
 applies to. Battle events carry `ground = {basis: geography|regional_weights,
 place, biome, relief, cover, wet, water, described, evidence}`.
 
+## Cohorts
+
+When armies are raised from settlements, a generated battle event carries, for
+each side under `changes[0].raised[side]`:
+
+- `cohorts`: `{id, settlement, polity, raised_year, raised_month, unit_type,
+  levy, holder, men, members, leader, stand_in}`. A cohort is the men one
+  settlement sends under one obligation as one troop type. `members` and
+  `leader` are left empty for whoever tracks named people.
+- `outcomes`: `{cohort, battle (chronicle id), present, loss_share, killed,
+  wounded, fled, morale_end, routed, ground}`. Named members' fates can be
+  rolled from these shares and traced to the battle id.
+- `losses_by_settlement`, `by_levy`, `units`, `too_poor_to_arm`.
+
 ## Travel
 
 `travel.Travel(graph, world)` answers how long a messenger, traveller or army

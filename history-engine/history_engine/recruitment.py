@@ -106,3 +106,31 @@ def losses_by_settlement(m: dict, before: dict, after: dict) -> dict:
             lost = c["men"] * (b - after.get(c["unit"], 0)) / b
             out[c["settlement"]] = out.get(c["settlement"], 0.0) + lost
     return {k: round(v, 1) for k, v in out.items()}
+
+
+def cohorts(m: dict, polity: str, year: int) -> list[dict]:
+    """The contingents of a muster as cohorts: groups of men from one settlement
+    under one obligation, fighting as one troop type. `members` and `leader`
+    are for whoever tracks named people; this module only counts men."""
+    return [{"id": f"cohort:{polity}:{year}:{c['settlement']}:{c['levy']}:{c['unit']}".replace(" ", "_"),
+             "settlement": c["settlement"], "polity": polity, "raised_year": year, "raised_month": None,
+             "unit_type": c["unit"], "levy": c["levy"], "holder": c.get("holder"), "men": c["men"],
+             "members": [], "leader": None, "stand_in": c.get("stand_in", False)} for c in m["contingents"] if c["men"] > 0]
+
+
+def outcomes(pack: dict, groups: list, before: dict, after: dict, result: dict, side: str, battle_id: str, ground: dict) -> list[dict]:
+    """What happened to each cohort in one battle. Losses follow the cohort's
+    troop type; of those lost a share die and the rest are wounded; if the
+    side broke, a share of the survivors scatter."""
+    a = pack["rules"].get("aftermath", {"killed_share": 0.35, "scatter_if_routed": 0.5})
+    routed = result.get("broken") == side
+    out = []
+    for g in groups:
+        b = before.get(g["unit_type"], 0)
+        share = (b - after.get(g["unit_type"], 0)) / b if b > 0 else 0.0
+        lost = g["men"] * share
+        out.append({"cohort": g["id"], "battle": battle_id, "present": round(g["men"], 1), "loss_share": round(share, 3),
+                    "killed": round(lost * a["killed_share"], 1), "wounded": round(lost * (1 - a["killed_share"]), 1),
+                    "fled": round((g["men"] - lost) * a["scatter_if_routed"], 1) if routed else 0.0,
+                    "morale_end": result["morale"][side], "routed": routed, "ground": ground})
+    return out

@@ -113,6 +113,16 @@ def test_the_local_levy_comes_only_from_settlements_near_the_fighting():
     assert set(lost) == {"near", "far"} and lost["near"] > lost["far"] > 0        # the near village sent its levy as well
     total = b["changes"][0]["battle"]["start"]["defender"] - b["changes"][0]["battle"]["end"]["defender"]
     assert abs(sum(lost.values()) - total) <= 2
+    # every cohort has an outcome keyed to this battle, and the counts add up
+    cohorts, outs = raised["defender"]["cohorts"], raised["defender"]["outcomes"]
+    assert {c["id"] for c in cohorts} == {o["cohort"] for o in outs} and all(o["battle"] == b["id"] for o in outs)
+    assert {"settlement", "polity", "unit_type", "men", "members", "leader", "raised_month"} <= set(cohorts[0])
+    for o in outs:
+        assert 0 <= o["loss_share"] <= 1 and o["killed"] + o["wounded"] + o["fled"] <= o["present"] + 0.2
+        assert o["ground"] == b["changes"][0]["ground"] and (o["fled"] > 0) == (o["routed"] and o["present"] > o["killed"] + o["wounded"])
+    pursuit = b["changes"][0]["battle"]["pursuit_losses"]
+    assert abs(sum(o["killed"] + o["wounded"] for o in outs) - total) <= 2 + 0 * pursuit
+    assert res.trace(outs[0]["battle"])[-1] == "iv:1"
 
 
 def test_a_ruined_district_fields_a_weaker_army_and_the_realm_falls_more_often():

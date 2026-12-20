@@ -792,6 +792,49 @@ def markdown(cov: dict) -> str:
     return "\n".join(lines)
 
 
+DIMENSIONS = ("polities", "rulers", "succession", "economy", "events", "routes", "evidence")
+_LEVELS = ("none", "thin", "partial", "usable")
+# The measured number behind each level, for before/after reports.
+_MEASURE = {"polities": "polities", "rulers": "rulers_strict_pct", "succession": "successor_kin_pct",
+            "economy": "polities_with_population", "events": "atlas_events", "routes": "routes_loaded",
+            "evidence": "rulers_corroborated_years"}
+
+
+def snapshot(rows: list) -> dict:
+    """Readiness rows -> {"region|period start": {dimension: [level, measure]}} for saving."""
+    out = {}
+    for r in rows:
+        k = f"{r['region']}|{r['period'][0]}"
+        out[k] = {d: [r["level"][d], r.get(_MEASURE[d], 0)] for d in DIMENSIONS}
+        out[k]["game_proposal_pct"] = r.get("game_proposal_pct", 0)
+        out[k]["rulers_inferred_pct"] = r.get("rulers_inferred_pct", 0)
+    return out
+
+
+def compare(before: dict, after: dict) -> dict:
+    """What an integration changed: per dimension, the cells whose level or
+    measure moved, and a count of cells improved or worsened. Game proposals
+    are reported apart and never count as an improvement."""
+    rep: dict = {"improved": Counter(), "worsened": Counter(), "changes": [], "game_proposal_cells_changed": 0}
+    for k in sorted(set(before) | set(after)):
+        b, a = before.get(k, {}), after.get(k, {})
+        for d in DIMENSIONS:
+            lb, mb = b.get(d, ["none", 0])
+            la, ma = a.get(d, ["none", 0])
+            if (lb, mb) == (la, ma):
+                continue
+            better = _LEVELS.index(la) - _LEVELS.index(lb)
+            if better > 0 or (better == 0 and ma > mb):
+                rep["improved"][d] += 1
+            elif better < 0 or ma < mb:
+                rep["worsened"][d] += 1
+            rep["changes"].append({"cell": k, "dimension": d, "before": [lb, mb], "after": [la, ma]})
+        if b.get("game_proposal_pct") != a.get("game_proposal_pct"):
+            rep["game_proposal_cells_changed"] += 1
+    rep["improved"], rep["worsened"] = dict(rep["improved"]), dict(rep["worsened"])
+    return rep
+
+
 def main(argv=None):
     import argparse
     from . import fetch
@@ -802,6 +845,8 @@ def main(argv=None):
     ap.add_argument("--atlas", help="World Events Atlas catalogue folder (atlas/catalogue)")
     ap.add_argument("--candidates", help="Atlas candidates.json.gz (unreviewed Wikidata events)")
     ap.add_argument("--out", default="build")
+    ap.add_argument("--snapshot", help="write the readiness snapshot here (e.g. baseline/readiness-YYYY-MM-DD.json)")
+    ap.add_argument("--compare", help="report readiness changes against a saved snapshot; exit 1 if any dimension got worse")
     a = ap.parse_args(argv)
     clio = fetch.fetch_cliopatria(a.cache)
     world = build_global(clio, None)
@@ -849,7 +894,19 @@ def main(argv=None):
     kb.save(os.path.join(a.out, "kb_world_public.jsonl"), public_only=True)
     print(json.dumps({"stats": world["stats"], "by_group": cov["by_group"], "ck3": game_rep}, indent=1))
     print(markdown(cov))
+    snap = snapshot(cov["readiness"])
+    if a.snapshot:
+        with open(a.snapshot, "w") as f:
+            json.dump({"levels": LEVEL_RULE, "cells": snap}, f, indent=0, sort_keys=True)
+    if a.compare:
+        with open(a.compare) as f:
+            rep = compare(json.load(f)["cells"], snap)
+        print("readiness vs", a.compare, json.dumps({k: v for k, v in rep.items() if k != "changes"}))
+        for c in rep["changes"][:60]:
+            print(f"  {c['cell']:28s} {c['dimension']:11s} {c['before']} -> {c['after']}")
+        return 1 if rep["worsened"] else 0
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

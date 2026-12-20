@@ -105,3 +105,12 @@ def test_readiness_keeps_dimensions_and_game_apart():
     assert b["rulers_strict_pct"] == 0 and b["game_proposal_pct"] == 100   # never counted as rulers
     assert b["level"]["rulers"] == "none" and b["level"]["routes"] == "none"
     assert "economy" in a["catalogued_not_loaded"]
+
+
+def test_readiness_compare_reports_dimension_changes_and_ignores_game():
+    from history_engine.world import compare
+    before = {"x|1000": {"routes": ["none", 0], "rulers": ["thin", 10], "game_proposal_pct": 5}}
+    after = {"x|1000": {"routes": ["thin", 12], "rulers": ["thin", 8], "game_proposal_pct": 40}}
+    rep = compare(before, after)
+    assert rep["improved"] == {"routes": 1} and rep["worsened"] == {"rulers": 1}
+    assert rep["game_proposal_cells_changed"] == 1      # reported, never an improvement

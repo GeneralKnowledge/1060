@@ -104,8 +104,9 @@ o = sys.argv[1]; tot = 0
 for g in sorted({"0", sys.argv[2]}):
     try: tot += json.loads(open(f"{o}/selfplay_t4_both_g{g}.jsonl").readline())["positions_per_s"]
     except Exception: pass
-with open(f"{o}/SELFPLAY.md", "a") as f: f.write(f"\nAll T4s at once, 1024 games each: aggregate {tot:,.0f} positions/s "
-                                               "(compare with the best CPU row for 1024 games above)\n")
+with open(f"{o}/SELFPLAY.md", "a") as f:
+    f.write(f"\nAll T4s at once, 1024 games each: aggregate {tot:,.0f} positions/s (compare with the best CPU row for 1024 games above)\n"
+            if tot else "\nAll T4s at once: NOT RUN (no result)\n")
 EOF2
 
 # merge the two torch GPU files into one result for compare.py

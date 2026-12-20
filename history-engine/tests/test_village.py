@@ -180,7 +180,8 @@ def test_harvest_and_shortage_records_cite_the_economy():
 def test_every_village_change_to_the_economy_names_its_record():
     v = run(2)
     ids = {r.id for r in v.records}
-    changes = [e for e in v.econ.log if e.get("kind") == "village" or "effect" in e]
+    changes = [e for e in v.econ.log if (e.get("kind") == "village" or "effect" in e)
+               and e.get("source") != "roster"]          # the economy reading who lives there is not a change
     assert changes
     assert all(e["record"] in ids or str(e["record"]).startswith("fact:") for e in changes)
     lends = [e for e in changes if e.get("kind") == "lend"]

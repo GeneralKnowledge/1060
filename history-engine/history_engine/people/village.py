@@ -123,6 +123,8 @@ class Record:
     action: str = ""
     why: str = ""
     considered: list = field(default_factory=list)
+    not_taken: str = ""                # the closest option passed over, and why
+    could_not: list = field(default_factory=list)   # options the person could not take, and what they lacked
     response: str = ""
     response_why: str = ""
     outcome: str = ""
@@ -238,6 +240,7 @@ class Village:
         self.feed = sorted(feed or [], key=lambda e: (e["unit"], e["arrives"]))
         self.news: dict[str, dict] = {}
         self.levied: dict[str, str] = {}
+        self.econ.roster = self.roster             # the economy reads who actually lives and works in each household
         self.cons = activity.Consequences(self)    # the shared activity/consequence contract and its ledger
         self.work = work.Work(self) if self.p.get("work", True) and pack.get("activity") else None
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
@@ -512,15 +515,37 @@ class Village:
     def kin(self, a: Person, b: Person) -> bool:
         return a.id in b.parents or b.id in a.parents or bool(set(a.parents) & set(b.parents))
 
-    def marry(self, a: Person, b: Person, u: int | None):
+    def marry(self, a: Person, b: Person, u: int | None, rid: str | None = None):
+        """A marriage joins two households: the wife moves into her husband's household (in the shared economy
+        too), bringing a dowry from her family's store if they can spare it. Recorded, so the household's
+        later labour, food and inheritance can name the marriage behind them."""
         a.spouse, b.spouse = b.id, a.id
         r = self.rel(a.id, b.id)
         r["affection"] = max(r["affection"], 0.4)
         if u is not None:
             wife, husband = (a, b) if a.sex == "f" else (b, a)
-            wife.household = husband.household
+            old = wife.household
             if wife.occupation in ("maid", "child"):
                 wife.occupation = "housewife"
+            if old == husband.household or old not in self.houses or husband.household not in self.houses:
+                wife.household = husband.household
+                return
+            head = self.head_of(old)
+            rec = self.add_record(Record("", u, "life", "family", f"{wife.name} leaves "
+                                         f"{(head.name + chr(39) + 's') if head and head.id != wife.id else 'her'} household "
+                                         f"for {husband.name}'s.", wife.id, husband.id, cause=[rid] if rid else ["start"],
+                                         involved=[wife.id, husband.id] + ([head.id] if head else [])))
+            self.econ.move_person(wife.id, old, husband.household)
+            wife.household = husband.household
+            spare = self.houses[old].food() - 2 * max(1.0, mind.hh_need(self, old)) if self.members(old) else 0.0
+            dowry = round(min(self.pack.get("family", {}).get("dowry_pm", 4.0), max(0.0, spare)), 1)
+            if dowry >= 0.5:
+                self.cons.act({"kind": "transfer", "from": old, "to": husband.household, "amount": round(dowry * self.pm, 1),
+                               "note": "dowry"}, rec.id)
+                rec.text += f" Her family sends {dowry:g} months' food with her."
+            self.houses[husband.household]["cause"]["members"] = rec.id
+            wife.flags["married#rec"] = husband.flags["married#rec"] = rec.id
+            self.sync()
 
     # ---- attributes
 
@@ -835,6 +860,7 @@ class Village:
         if p.died is not None:
             return
         was_home = p.present(u)                    # read before the death is set (else no one ever inherits)
+        was_head = was_home and p.household in self.houses and bool(self.attr(p, "is_head", u))
         p.died, p.death_cause = u, cause
         if rec is not None and self.work is not None and p.age(u) >= 12:
             self.work.absent[p.household].add(rec.id)      # the household's work this year is short of them
@@ -850,6 +876,8 @@ class Village:
         if len(sons) >= 2 and was_home and self.houses[p.household]["land"] >= self.pack["economy"]["inherit_min_acres"]:
             sons[0].flags["inheritance"] = u
             sons[0].flags["inheritance#rec"] = rec.id if rec else "start"
+        if was_head:
+            self.settle_holding(p, u, rec)
         if p.away not in (None, "retinue"):
             return                                  # the village hears later, if at all
         for q in self.living(u):
@@ -862,6 +890,59 @@ class Village:
                     self.cons.life(q, "widowed", rec.id, (p.id,))
                 elif rec is not None and p.id in q.children:
                     self.cons.life(q, "lost_child", rec.id, (p.id,))
+
+    def settle_holding(self, p: Person, u: int, rec: Record | None):
+        """A head has died. If a grown member is still at home (a widow, a son) the holding stays with them: the
+        widow's claim. If no one grown is left, the holding goes with an heir in another household of the village:
+        sons first, then a daughter (and so her husband's household), so land follows marriages. The children
+        still at home go with it. A second grown son elsewhere may dispute it (the inheritance situation). With no
+        heir the land goes back to the lord. Every transfer cites the death, and the marriage that made the heir's
+        household the one that inherits."""
+        old = p.household
+        if any(q.age(u) >= 14 for q in self.members(old)):
+            return
+        kids = [self.people[c] for c in p.children if self.people[c].present(u) and self.people[c].household != old
+                and self.people[c].household in self.houses and self.people[c].age(u) >= 14]
+        heirs = sorted(kids, key=lambda c: (c.sex != "m", c.born))
+        h = self.houses[old]
+        rid = rec.id if rec else "start"
+        land, oxen = round(h.hh.land_acres, 1), round(h.hh.livestock, 1)
+        minors = [q for q in self.members(old)]
+        if not heirs:
+            if land >= 1:
+                r = self.add_record(Record("", u, "economy", "family", f"No one is left to hold {p.name}'s land; "
+                                           f"{land:g} acres go back to the lord.", p.id, None, [rid], involved=[p.id]))
+                self.cons.act({"kind": "seize_land", "household": old, "acres": land, "note": "escheat"}, r.id)
+            return
+        heir = heirs[0]
+        dst = heir.household
+        why = [rid] + ([heir.flags["married#rec"]] if heir.flags.get("married#rec") else [])
+        bits = []
+        if land >= 1:
+            bits.append(f"{land:g} acres")
+        if oxen >= 1:
+            bits.append(f"{oxen:g} oxen")
+        r = self.add_record(Record("", u, "economy", "family", f"{p.name}'s holding" + (f" ({', '.join(bits)})" if bits else "")
+                                   + f" passes to {heir.name}" + (f", and so to {self.head_of(dst).name}'s household"
+                                   if self.head_of(dst) and self.head_of(dst).id != heir.id else "") + "."
+                                   + (f" {', '.join(q.name for q in minors)} go with it." if minors else ""),
+                                   heir.id, p.id, why, involved=[heir.id, p.id] + [q.id for q in minors]))
+        if land > 0:
+            self.cons.act({"kind": "seize_land", "household": old, "to": dst, "acres": land, "note": "inheritance"}, r.id)
+        if oxen > 0:
+            self.cons.act({"kind": "seize_livestock", "household": old, "to": dst, "head": oxen, "note": "inheritance"}, r.id)
+        if h.hh.store_kg > 1:
+            self.cons.act({"kind": "transfer", "from": old, "to": dst, "amount": round(h.hh.store_kg, 1),
+                           "note": "inheritance"}, r.id)
+        for q in minors:
+            self.econ.move_person(q.id, old, dst)
+            q.household = dst
+        self.houses[dst]["cause"]["land"] = r.id
+        rivals = [c for c in heirs[1:] if c.sex == "m" and c.age(u) >= 14]
+        if heir.sex == "m" and rivals:
+            heir.flags["inheritance"] = u
+            heir.flags["inheritance#rec"] = r.id
+        self.sync()
 
     def succeed_lord(self, p: Person, u: int, rec):
         heirs = [c for c in (self.people[x] for x in p.children) if c.present(u) and c.sex == "m" and c.age(u) >= 14]
@@ -931,9 +1012,10 @@ class Village:
     # ---- economy
 
     def sync(self):
-        """Who eats from each store: the household's people living in the village now."""
+        """Who eats from each store: the household's people living in the village now. A son in the lord's
+        retinue still lives in the village but eats at the lord's table, so he is no mouth at home."""
         for hid, h in self.houses.items():
-            ids = [m.id for m in self.members(hid)]
+            ids = [m.id for m in self.members(hid) if m.away != "retinue"]
             if ids != h.hh.people:
                 h.hh.people = ids
                 h.hh.members = float(len(ids))
@@ -1194,6 +1276,26 @@ class Village:
             if abs(gap) > 1.0:
                 self.audit.append({"unit": u, "unexplained_kg": round(gap, 1)})
         return self
+
+    def roster(self, hid: str, year: int) -> list:
+        """A household's living members as the shared economy counts its labour at each harvest: age, health,
+        skill, the months they were away or unable to work this year, and the record that took them away."""
+        out = []
+        for p in sorted(self.people.values(), key=lambda q: q.id):
+            if p.household != hid or not p.alive(self.now) or p.age(self.now) < 10:
+                continue
+            away = [k for k in range(1, 13) if p.counters.get(f"away:{year}:{k}")]
+            cause = None
+            if p.away not in (None, "retinue"):
+                since = p.away_since if p.away_since is not None else self.now
+                away = sorted(set(away) | {k for k in range(1, 13) if year * 12 + k - 1 >= since})
+                cause = p.flags.get("levy#rec") or p.flags.get("left_record")
+            elif away and self.cons.current("wounded", p.id):
+                cause = self.cons.current("wounded", p.id).record
+            out.append({"person": p.id, "age": int(p.age(self.now)), "health": round(p.health, 2),
+                        "skill": round(max(0.0, min(0.25, (p.skills["stewardship"] - 0.3) / 2)), 3),
+                        "away_months": away, **({"cause": cause} if cause else {})})
+        return out
 
     def interactions(self, u: int):
         """Who gets to act this month. Situations differ in what they take from people:

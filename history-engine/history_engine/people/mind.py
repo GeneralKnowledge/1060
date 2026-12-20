@@ -92,8 +92,10 @@ def hh_need(v, hid: str) -> float:
     return sum(0.6 if m.age(v.now) < 12 else 1.0 for m in v.members(hid))
 
 
-def decide(v, actor, options: list[dict], ctx, key) -> tuple[dict, list, str]:
-    """Pick one option. Returns the option, every option's score, and a "why" in plain words."""
+def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) -> tuple[dict, list, str]:
+    """Pick one option. Returns the option, every option's score, and a "why" in plain words. With `detail`,
+    also says which option came closest and why it was not taken (the terms that favoured the choice over it
+    most, or chance when it scored higher on its merits)."""
     scored = []
     for opt in options:
         s, terms = P.appeal({k: w for k, w in opt.get("appeal", {}).items() if "." not in k}, actor.persona, actor.skills)
@@ -128,7 +130,44 @@ def decide(v, actor, options: list[dict], ctx, key) -> tuple[dict, list, str]:
         _, k, x = against[0]
         why += f"; despite {label(v.pack, k, x) if '.' in k else P.word(v.pack, k, x)}"
     considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
+    if detail is not None and len(scored) > 1:
+        detail["not_taken"] = not_taken(v, actor, scored[0], scored[1])
     return best, considered, why
+
+
+def _term_word(v, k, x) -> str:
+    if k == "goal":
+        return f"wants {x}"
+    return label(v.pack, k, x) if "." in k else P.word(v.pack, k, x)
+
+
+def not_taken(v, actor, chosen, runner) -> str:
+    """Why the next-best option lost: the largest differences between the two options' terms. If the runner-up
+    scored higher before the day's noise, say that chance tipped it."""
+    _, s1, o1, t1 = chosen
+    _, s2, o2, t2 = runner
+    a = {k: (w, x) for w, k, x in t1}
+    b = {k: (w, x) for w, k, x in t2}
+    diffs = []
+    for k in set(a) | set(b):
+        w1 = a.get(k, (0.0, None))[0]
+        w2 = b.get(k, (0.0, None))[0]
+        x = (a.get(k) or b.get(k))[1]
+        if w1 - w2 > 0.08:
+            diffs.append((w1 - w2, f"{_term_word(v, k, x)} favoured {o1['id'].replace('_', ' ')}"))
+        elif w2 - w1 > 0.08:
+            diffs.append((0.0, f"{_term_word(v, k, x)} pulled towards it"))
+    base = o1.get("base", 0.0) - o2.get("base", 0.0)
+    if base > 0.08:
+        diffs.append((base, "it is the less usual course"))
+    diffs.sort(key=lambda d: -d[0])
+    head = f"not {o2['id'].replace('_', ' ')}"
+    if s2 > s1:
+        pull = [d[1] for d in diffs if d[0] == 0.0][:1]
+        return f"{head}: it suited {actor.name} better ({s2:.2f} vs {s1:.2f}), but the moment went the other way" + \
+            (f" ({pull[0]})" if pull else "")
+    why = [d[1] for d in diffs if d[0] > 0][:2]
+    return f"{head} ({s2:.2f} vs {s1:.2f}): " + ("; ".join(why) if why else "a little less appealing all round")
 
 
 def goal_value(pack: dict, actor, opt: dict, ctx) -> float:

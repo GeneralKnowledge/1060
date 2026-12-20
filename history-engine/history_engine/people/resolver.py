@@ -23,10 +23,17 @@ def resolve(v, sit, u: int):
     a, t = sit.actor, sit.other
     key = (sit.sid, a.id, u)
     ctx = Ctx(v, u, a, t)
-    act, considered, why = mind.decide(v, a, sit.options, ctx, key)
+    detail: dict = {}
+    act, considered, why = mind.decide(v, a, sit.options, ctx, key, detail)
     s_def = next(s for s in v.pack["situation"] if s["id"] == sit.sid)
+    have = {o["id"] for o in sit.options}
+    barred = [x for x in s_def["actions"] if x not in have]           # could not: requirements not met
+    if barred:
+        detail["could_not"] = [f"{x.replace('_', ' ')} (needs {' and '.join(v.pack['action'][x].get('requires', []))})"
+                               for x in barred]
     rec = v.add_record(Record("", u, "decision", s_def["category"], "", a.id, t.id if t else None, list(sit.because),
                               situation=sit.sid, action=act["id"], considered=considered,
+                              not_taken=detail.get("not_taken", ""), could_not=detail.get("could_not", []),
                               why=f"{a.name} chose to {act['id'].replace('_', ' ')}: {why}.", acting_on=sit.acting_on,
                               involved=[x.id for x in (a, t) if x]))
     a.flags["sit:" + sit.sid] = u
@@ -97,13 +104,20 @@ def effect(v, e: str, c, rec):
     verb, args = w[0], w[1:]
     R = roles.get
     if verb == "marry" and R(args[0]) and R(args[1]):
-        v.marry(R(args[0]), R(args[1]), c.u)
+        v.marry(R(args[0]), R(args[1]), c.u, rec.id)
         v.cons.life(R(args[0]), "married", rec.id, (R(args[1]).id,))
         v.cons.life(R(args[1]), "married", rec.id, (R(args[0]).id,))
     elif verb == "die" and R(args[0]):
         v.die(R(args[0]), c.u, " ".join(args[1:]), rec)
     elif verb == "leave" and R(args[0]):
         p = R(args[0])
+        hid = p.household
+        if hid in v.houses:
+            v.sync()
+        others = [m for m in v.members(hid) if m.id != p.id]
+        if others and hid in v.houses and p.id in v.houses[hid].hh.people:      # one less mouth and pair of hands
+            v.econ.apply({"kind": "join_retinue" if args[1] == "retinue" else "migrate", "household": hid,
+                          "person": p.id, "worker": p.age(c.u) >= 14, "cause": rec.id, "record": rec.id})
         p.away, p.away_since = args[1], c.u
         p.flags["left_record"] = rec.id
         if args[1] == "retinue":
@@ -373,7 +387,7 @@ def incomer(v, kind: str, u: int, rec, partner):
         v.state["lord"] = p.id
         p.role = "lord"
     if partner is not None:
-        v.marry(partner, p, u)
+        v.marry(partner, p, u, rec.id)
     rec.text += f" ({p.name} arrives.)"
     return p
 

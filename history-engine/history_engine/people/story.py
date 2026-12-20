@@ -169,6 +169,10 @@ def follow(v, pid: str, until: int | None = None, why: bool = True) -> list[str]
         if why and r.kind == "decision":
             if r.actor == pid and r.why:
                 lines.append(f"              why: {r.why}")
+                if r.not_taken:
+                    lines.append(f"              {r.not_taken}")
+                if r.could_not:
+                    lines.append(f"              could not: {'; '.join(r.could_not)}")
             if r.target == pid and r.response_why:
                 lines.append(f"              why: {r.response_why}")
             if r.outcome:

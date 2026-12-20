@@ -202,6 +202,8 @@ class Consequences:
     def availability(self, p, away: str | None, record: str, until: int | None = None):
         old = p.away
         p.away = away
+        if away is not None and old != away:
+            p.away_since = self.v.now
         if until is not None:
             p.flags["away_until"] = until
         self._log("availability", record, person=p.id, old=old, new=away, until=until)

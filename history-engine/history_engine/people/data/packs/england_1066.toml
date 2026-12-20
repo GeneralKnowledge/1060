@@ -1716,3 +1716,46 @@ year = 1060
 title = "The Battle of Hastings does not happen"
 block = "battle:hastings"
 year = 1066
+
+# ---- households split: a married son under his father's roof wants a hearth of his own
+[[situation]]
+id = "crowded_house"
+category = "family"
+text = "{a} and {a.her} wife live under {t}'s roof, with too many mouths at one hearth."
+when = ["a.sex == m", "a.married", "not a.is_head", "a.age >= 20", "h.members >= 6", "a.free"]
+find = "parent"
+find_if = ["t.is_head"]
+because = ["h.members", "h.food"]
+actions = ["ask_for_share", "seek_own_holding", "stay_under_roof"]
+urgency = 0.5
+chance = 0.08
+modifier = [{ if = ["a.goal:land"], factor = 2.0 }, { if = ["a.goal:family"], factor = 1.5 }, { if = ["h.food < 3"], factor = 1.5 }]
+cooldown = 24
+
+[action.ask_for_share]
+text = "{a} asks {t} for a share of the holding, to set up a hearth of {a.her} own."
+appeal = { ambition = 0.5, social = -0.2, "rel.affection" = 0.6, "rel.trust" = 0.4 }
+base = 0.2
+requires = ["th.land >= 8"]
+[[action.ask_for_share.response]]
+id = "grant"
+text = "{t} gives {a.him} a share of the land and food to start."
+appeal = { morality = 0.6, "rel.affection" = 1.2, stewardship = -0.2 }
+effects = ["new_house a t 0.3", "memory a gratitude t 0.4", "rel.affection += 0.1"]
+[[action.ask_for_share.response]]
+id = "refuse"
+text = "{t} will not divide the land while {t.she} lives."
+appeal = { ambition = 0.6, pride = 0.4, "rel.rivalry" = 1.0 }
+effects = ["memory a grievance t 0.4", "rel.affection -= 0.1", "a.stress += 0.1"]
+
+[action.seek_own_holding]
+text = "{a} takes a cottage and a few acres of the lord's, and moves out with {a.her} wife."
+appeal = { ambition = 0.6, courage = 0.3, "rel.affection" = -0.6, "h.food" = -0.05 }
+base = -0.2
+effects = ["new_house a"]
+
+[action.stay_under_roof]
+text = "{a} stays under {t}'s roof for now."
+appeal = { loyalty = 0.6, "rel.affection" = 0.6, courage = -0.2 }
+base = 0.3
+effects = ["a.stress += 0.05"]

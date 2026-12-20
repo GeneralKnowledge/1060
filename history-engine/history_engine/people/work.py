@@ -429,7 +429,7 @@ class Work:
 
     # ---- Michaelmas: the harvest depends on the work that went into it
 
-    def before_harvest(self, u, year):  # noqa: C901
+    def before_harvest(self, u, year):
         """The shared economy's harvest sows min(arable, workers x acres a worker can manage). Its default
         workers are a share of the household's people; here we hand it the field days actually worked this
         year (and the days worked on the demesne), and it converts them (one rule, in settlements.py)."""
@@ -441,12 +441,6 @@ class Work:
                 continue
             days = self.year_done.get((hid, "fields"), 0.0)
             why = sorted(self.absent.get(hid, set()))     # what kept hands away: deaths, wounds, service
-            crew = [{"person": m.id, "age": int(m.age(u)), "health": round(m.health, 2),
-                     "skill": round(max(0.0, min(0.25, (m.skills["stewardship"] - 0.3) / 2)), 3),
-                     "away_months": [k for k in range(1, 13) if m.counters.get(f"away:{u // 12}:{k}")]}
-                    for m in v.members(hid) if m.age(u) >= 10]
-            v.econ.apply({"kind": "crew", "household": hid, "people": crew, "record": "fact:work",
-                          **({"cause": why[-1]} if why else {})})      # who could work; the days worked win below
             v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work",
                           **({"cause": why[-1]} if why else {})})
             self._shares[hid] = min(1.0, days / need)

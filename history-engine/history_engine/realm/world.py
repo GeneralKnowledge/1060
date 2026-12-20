@@ -312,6 +312,12 @@ class Realm:
     def eaten(self, h: S.Household) -> float:
         return h.mouths() * self.need_year() / 12 * self.months_since_harvest()
 
+    def inventory_exists(self, inv: str) -> bool:
+        if ":h" not in inv:
+            return inv in self.eco.settlements
+        sid = inv.split(":h")[0]
+        return sid in self.eco.settlements and any(h.id == inv for h in self.eco.settlements[sid].households)
+
     def available(self, inv: str) -> float:
         """Grain that can still be eaten or given from an inventory now. A household's store at harvest is the
         whole year's food: what this year's months have already used is not there to give (the Economy books
@@ -1138,7 +1144,10 @@ class Realm:
         act = best["id"]
         if act == "enforce":
             o.status = "enforced"
-            got = self.pay(o, o.qty - o.paid, dd, f"seized for the {o.right.kind}") if o.what == "grain" else 0.0
+            f = 1.0
+            if self.security is not None and self.security.res is not None and (o.right.entity or "").startswith("fellowship:"):
+                f = self.security.res.enforce_factor()
+            got = self.pay(o, o.qty - o.paid if f == 1.0 else round(f * (o.qty - o.paid), 1), dd, f"seized for the {o.right.kind}") if o.what == "grain" else 0.0
             for p in self.members(rcv.household):
                 mind.remember(p, "fear", iss.id, dd, self.u, 0.5, f"{iss.name}'s men took our grain")
                 mind.remember(p, "grievance", iss.id, dd, self.u, 0.5, f"{iss.name} seized from us")
@@ -1625,10 +1634,11 @@ class Realm:
             if best["id"] == "convict":
                 self.stats["convictions_true" if c["true"] else "convictions_false"] += 1
                 fine = next((r for r in ent.rights if r.kind in ("fine", "justice")), None)
+                where = self.place(acc)                  # he may flee the fine before the news spreads
                 if fine is not None:
                     self.issue(fine, judge, acc, "grain", 40.0, d)
                 for p in self.living():
-                    if self.place(p) == self.place(acc):
+                    if self.place(p) == where:
                         mind.remember(p, "heard_thief", acc.id, d, self.u, 0.6, f"{acc.name} was found a thief", c["true"])
                 if not c["true"]:
                     mind.remember(acc, "grievance", judge.id, d, self.u, 0.8, "convicted for what I did not do")
@@ -1655,6 +1665,8 @@ class Realm:
             r = self.record("ruling", f"the hundred court {'upholds' if upheld else 'strikes down'} the {o.right.kind} demanded of {rcv.name}",
                             [d], actor=judge.id, target=rcv.id, right=o.right.id, upheld=upheld, order=o.id)
             o.status = "upheld" if upheld else "struck"
+            if c.get("league") and self.security is not None and self.security.res is not None:
+                self.security.res.ruled(c, upheld, r)
             for p in self.living():
                 if self.is_member(p, ent):
                     self.shift_recog(p, o.right, 0.08 if upheld else -0.12, "court ruling", r)
@@ -1684,6 +1696,8 @@ class Realm:
             src, kg, mult, rec, purse = off
             if kg <= 0 or want <= 0 or src == hd.household or purse == hd.household:
                 continue
+            if not self.inventory_exists(src) or not self.inventory_exists(purse):
+                continue                             # the seller's household has gone since it offered
             pr = self.price * mult
             q = min(kg, want, self.goods(hd) / pr)
             if q < 5:

@@ -471,6 +471,7 @@ def main(argv=None):
     res["counterfactual"].pop("rows")
     res["protection"] = protection_experiments(seeds=range(1, n + 1))
     res["tyrant"] = tyrant_experiments(seeds=range(1, n + 1))
+    res["collective_action"] = collective_action_experiments(seeds=range(1, n + 1))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
@@ -722,6 +723,139 @@ def tyrant_experiments(seeds=range(1, 11), pack=None) -> dict:
     out["league_acts"] = {name: dict(sum((Counter(r["league_acts"]) for r in rs), Counter())) for name, rs in rows.items()}
     out["paid_share_early_late"] = {name: [(r["seed"], r["paid_share_early"], r["paid_share_late"]) for r in rs if r["demands"] >= 6]
                                     for name, rs in rows.items()}
+    return out
+
+
+# ================================================================ Collective action: information, coordination and retaliation
+
+# Every arm is the exploitative-protector world with collective action on; each changes one identifiable
+# circumstance (see realm/resistance.py). "off" is the counterfactual: the same world, households answer one by one.
+# A_frozen is the resistance of commit 0a08e38 unchanged. A and B-F use the corrected information model
+# (`honest_leaks`): the organiser never betrays their own league.
+_H = {"honest_leaks": True}
+COLLECTIVE_ARMS = [
+    ("A_frozen", {}), ("A_baseline", _H), ("B_private", {**_H, "private": True}), ("C_delayed", {**_H, "delayed": True}),
+    ("D_weak_enforcement", {**_H, "weak_enforcement": True}), ("E_outside_support", {**_H, "outside_support": True}),
+    ("F_vetting", {**_H, "vetting": True}),
+]
+
+
+def _wealth_tracker(w_months: int):
+    """Hooks that note every household's wealth (grain + goods + 250 per ox) before each month."""
+    snaps = {}
+
+    def snap(w):
+        snaps[w.u] = {h.id: h.store_kg + h.goods_kg + 250 * h.livestock
+                      for st in w.eco.settlements.values() for h in st.households}
+    return {u: snap for u in range(w_months + 1)}, snaps
+
+
+def _household_of(w, pid):
+    return w.persons[pid].household
+
+
+def league_dossiers(w, snaps, off_snaps, off_w) -> list:
+    """One record per league: who proposed it, who joined and when, who was offered and declined (with the reason
+    the ledger gives), who told the captain and how much they trusted him, what the captain did, what members did
+    with demands while they were members, whether it survived, and whether members' households were better off
+    than the same households in the paired run with no collective action (12 months after it ended, or at the end)."""
+    res = w.security.res
+    end_u = max(snaps)
+    by_id = {r["id"]: r for r in w.region.ledger}
+    declined = defaultdict(list)
+    for r in w.region.ledger:
+        if r["kind"] == "decision" and r.get("situation") == "oppressed" and "join_league" in r.get("offered", []) \
+                and r["action"] != "join_league":
+            declined[(w.persons[r["actor"]].household.split(":")[0], r["unit"])].append(
+                {"who": r["actor"], "chose": r["action"], "why": r.get("why"), "unit": r["unit"]})
+    out = []
+    for l in sorted(res.leagues.values(), key=lambda l: l.id):
+        stop = l.ended if l.ended is not None else end_u
+        members = sorted(l.joined)
+        hhs = sorted({_household_of(w, m) for m in members})
+        orders = [o for o in w.orders if (o.right.entity or "").startswith("fellowship:") and o.receiver in l.joined
+                  and l.joined[o.receiver][0] <= o.unit <= stop]
+        t = min(end_u, stop + 12)
+        diff = [snaps[t].get(h, 0.0) - off_snaps[t].get(h, 0.0) for h in hhs if h in snaps[t] or h in off_snaps[t]]
+        mem = set(members)
+
+        def hunger_deaths(ledger):
+            return sum(1 for r in ledger if r["kind"] == "death" and "(hunger)" in r["text"] and r.get("actor") in mem
+                       and l.since <= (r.get("unit") or 0) <= t)
+        dead, dead_off = hunger_deaths(w.region.ledger), hunger_deaths(off_w.region.ledger)
+        decl = [d for (v, u), ds in declined.items() if v == l.village and l.since <= u <= stop for d in ds
+                if d["who"] not in l.joined or d["unit"] < l.joined[d["who"]][0]]
+        out.append({
+            "id": l.id, "village": l.village, "since": l.since, "ended": l.ended, "outcome": l.outcome or "still standing",
+            "months": stop - l.since, "proposed_by": members[0] if members else None,
+            "proposed_by_name": w.persons[min(l.joined, key=lambda m: l.joined[m][0])].name,
+            "joined": len(members), "peak": l.peak,
+            "joined_why": [by_id[by_id[rec]["causes"][0]].get("why") for m, (u, rec) in sorted(l.joined.items())
+                           if by_id[rec]["causes"] and by_id[rec]["causes"][0] in by_id],
+            "declined": len({d["who"] for d in decl}), "declined_why": dict(Counter(d["chose"] for d in {d["who"]: d for d in decl}.values())),
+            "approached": len(l.approached), "informer_was": l.informer_was,
+            "quit": dict(Counter(why for _, why in l.quit.values())),
+            "informer": l.informer, "informer_trust": l.informer_trust, "heard_after": l.heard_after,
+            "captain": [a for a, _ in l.acts if a in ("break_league", "concede", "ignore_league")],
+            "league_acts": [a for a, _ in l.acts if a not in ("heard", "break_league", "concede", "ignore_league")],
+            "member_responses": dict(Counter(o.status for o in orders)),
+            "court": [a for a, _ in l.acts if a in ("upheld", "struck")],
+            "wealth_vs_no_league_kg": round(sum(diff), 1), "wealth_vs_no_league_per_household": round(mean(diff), 1) if diff else 0.0,
+            "better_off": sum(diff) > 0, "hunger_deaths": dead, "hunger_deaths_no_league": dead_off,
+        })
+    return out
+
+
+def collective_action_experiments(seeds=range(1, 11), pack=None) -> dict:
+    """Arms A-F against the paired no-collective-action run, all with an exploitative protector."""
+    pack = pack or load(RESIST_PACK)
+    rows, dossiers = defaultdict(list), defaultdict(list)
+    months = None
+    for s in seeds:
+        months = months or (Realm(pack, seed=s).years[1] - Realm(pack, seed=s).years[0] + 1) * 12
+        hooks, off_snaps = _wealth_tracker(months)
+        off = region_run(s, {"style": "exploitative", "no_collective": True}, pack, hooks=hooks)
+        rows["off"].append(tyrant_summary(off))
+        for name, var in COLLECTIVE_ARMS:
+            hooks, snaps = _wealth_tracker(months)
+            w = region_run(s, {"style": "exploitative", **var}, pack, hooks=hooks)
+            rows[name].append(tyrant_summary(w))
+            for d in league_dossiers(w, snaps, off_snaps, off):
+                dossiers[name].append({"seed": s, **d})
+    keys = ["died_hunger", "left", "transferred_kg", "paid_under_demand_kg", "punished_kg", "demands_not_paid_willingly",
+            "struck_by_court"]
+    out = {"arms": {}, "paired_vs_off": {}, "paired_vs_A": {}}
+    for name, _ in [("off", None)] + COLLECTIVE_ARMS:
+        out["arms"][name] = {"means": _mean_rows(rows[name], TYRANT_KEYS)}
+        if name == "off":
+            continue
+        ds = dossiers[name]
+        heard = [d for d in ds if d["informer"]]
+        out["arms"][name]["leagues"] = {
+            "n": len(ds), "per_run": round(len(ds) / len(rows[name]), 2),
+            "captain_heard": len(heard), "heard_after_months": round(mean(d["heard_after"] for d in heard), 1) if heard else None,
+            "informer_trust": round(mean(d["informer_trust"] for d in heard), 3) if heard else None,
+            "informer_was": dict(Counter(d["informer_was"] for d in heard)),
+            "nobody_joined": sum(d["joined"] == 1 for d in ds), "heard_nobody_joined": sum(d["joined"] == 1 for d in heard),
+            "joined_mean": round(mean(d["joined"] for d in ds), 2) if ds else 0, "declined": sum(d["declined"] for d in ds),
+            "declined_as": dict(sum((Counter(d["declined_why"]) for d in ds), Counter())),
+            "outcomes": dict(Counter(d["outcome"] for d in ds)),
+            "captain": dict(Counter(a for d in ds for a in d["captain"])),
+            "league_acts": dict(Counter(a for d in ds for a in d["league_acts"])),
+            "court": dict(Counter(a for d in ds for a in d["court"])),
+            "member_responses": dict(sum((Counter(d["member_responses"]) for d in ds), Counter())),
+            "quit": dict(sum((Counter(d["quit"]) for d in ds), Counter())),
+            "better_off": sum(d["better_off"] for d in ds),
+            "better_off_without_concession": sum(d["better_off"] for d in ds if d["outcome"] != "the captain conceded" and not
+                                                 (d["court"] and "struck" in d["court"])),
+            "wealth_vs_no_league_per_household": round(mean(d["wealth_vs_no_league_per_household"] for d in ds), 1) if ds else 0,
+            "member_hunger_deaths": sum(d["hunger_deaths"] for d in ds), "member_hunger_deaths_no_league": sum(d["hunger_deaths_no_league"] for d in ds),
+        }
+        out["paired_vs_off"][name] = _paired(rows, name, "off", keys)
+        if name not in ("A_baseline", "A_frozen"):
+            out["paired_vs_A"][name] = _paired(rows, name, "A_baseline", keys)
+    out["paired_vs_A"]["A_frozen"] = _paired(rows, "A_frozen", "A_baseline", keys)
+    out["dossiers"] = dossiers
     return out
 
 

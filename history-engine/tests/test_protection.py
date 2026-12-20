@@ -152,3 +152,32 @@ def test_successor_never_from_the_dead_captains_household():
     for r in w.region.ledger:
         if r["kind"] == "protection_passed":
             assert w.persons[r["actor"]].household != w.persons[r["was"]].household or r["actor"] == r["was"]
+
+
+def test_collective_action_arms_run_clean_and_record_leagues():
+    """Every arm keeps the invariants; each league has a dossier; the honest information model never lets an
+    organiser betray their own league; a private league is never heard of."""
+    from history_engine.realm.world import load
+    pack = load(X.RESIST_PACK)
+    seen = {}
+    for name, var in X.COLLECTIVE_ARMS:
+        w = X.region_run(2, {"style": "exploitative", **var}, pack)
+        assert w.summary()["violations"] == 0, name
+        seen[name] = w.security.res.report()["leagues"]
+        for l in seen[name]:
+            assert l["joined"] and l["outcome"]
+            if var.get("honest_leaks") and l["informer"]:
+                assert l["informer"] != l["founder"] and l["informer_was"] in ("member", "approached")
+    assert all(l["informer"] is None for l in seen["B_private"])
+    assert any(l["informer"] for l in seen["A_baseline"])
+
+
+def test_league_dossier_compares_with_paired_run():
+    from history_engine.realm.world import load
+    pack = load(X.RESIST_PACK)
+    hooks, off_snaps = X._wealth_tracker(120)
+    off = X.region_run(2, {"style": "exploitative", "no_collective": True}, pack, hooks=hooks)
+    hooks, snaps = X._wealth_tracker(120)
+    w = X.region_run(2, {"style": "exploitative", "honest_leaks": True}, pack, hooks=hooks)
+    ds = X.league_dossiers(w, snaps, off_snaps, off)
+    assert ds and all({"declined", "approached", "member_responses", "wealth_vs_no_league_kg", "better_off"} <= set(d) for d in ds)

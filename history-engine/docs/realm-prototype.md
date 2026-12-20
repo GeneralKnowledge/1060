@@ -490,3 +490,100 @@ open at any succession, so obligations in flight were not tested.
 - No road protection yet (unchanged from the last milestone).
 - Dependency: the wealth-draw loop raises giving but not acceptance of demands within 10 years. Longer runs are needed.
 - Obligations at succession (open orders) were never present at the moment of death.
+
+# Collective action: information, coordination and retaliation (review of 2026-12-20, 20:53Z)
+
+`collective_action_experiments` (10 seeds, an exploitative protector in every arm). Each arm is compared with the
+paired run where households can only answer one by one ("off"), and with arm A. Each arm changes one identifiable
+circumstance; no arm gives leagues a strength bonus.
+
+| arm | what changes |
+|---|---|
+| A-frozen | the resistance of commit 0a08e38, unchanged |
+| A | corrected information model (`honest_leaks`): the organiser never betrays their own league; the captain hears only from a member, or from someone who was asked to join and declined |
+| B private | the captain cannot hear of a league from anyone |
+| C delayed | nobody can let it slip in a league's first 6 months |
+| D weak enforcement | the captain's seizures and the grain taken to break a league succeed only by half |
+| E outside support | any league can take its case to the hundred court (no court membership needed), and a ruling against the due shields every member for a year |
+| F vetting | an organiser takes in only people who trust them more than they trust the captain |
+
+## First: the frozen result was partly an artefact
+
+Every league now has a dossier: who proposed it, who joined and when, who was asked and declined (and what they did
+instead), who told the captain and how they knew, what the captain did, how members answered demands while they were
+members, how it ended, and members' household wealth against the same households in the paired run.
+
+The dossiers change the reading of "captains heard of 119 of 137 leagues":
+- **In 100 of those 119, the "informer" was the organiser.** The frozen rule let any member let it slip, and the
+  person who called the meeting was a member.
+- **99 of 137 leagues never got a second member.** In 81 of the leagues the captain heard about, nobody but the
+  organiser had joined.
+
+So most frozen "leagues" were one person calling a meeting nobody came to, followed by that person betraying it.
+The frozen arm is kept so this stays reproducible. Arms A to F use the corrected rule.
+
+## Results (10 seeds; means per run, paired against "off")
+
+| arm | leagues | nobody joined | captain heard | heard after (months) | informer was | broken by captain | grain taken to punish (kg) | transferred vs off (kg) | hunger deaths vs off | left vs off | members' households better off than without a league |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| A-frozen | 137 | 99 | 119 | 0.8 | organiser 100, member 19 | 68 | 2,123 | +1,832 (8/10) | +0.9 | +2.0 | 42 of 137 |
+| A | 128 | 84 | 96 | 1.1 | asked and declined 78, member 18 | 50 | 1,835 | +1,800 (9/10) | +1.8 | +2.1 | 43 of 128 |
+| B private | 134 | 85 | 0 | - | - | 0 | 96 | +78 (6/10) | +0.6 | +4.2 | 50 of 134 |
+| C delayed | 131 | 86 | 59 | 6.1 | declined 51, member 8 | 29 | 1,314 | +1,403 (9/10) | +1.2 | +3.3 | 38 of 131 |
+| D weak enforcement | 132 | 90 | 103 | 0.9 | declined 87, member 16 | 54 | 1,065 | +943 (9/10) | -0.1 | +2.7 | 53 of 132 |
+| E outside support | 137 | 92 | 103 | 1.1 | declined 86, member 17 | 52 | 1,816 | +1,771 (9/10) | +1.1 | +2.4 | 45 of 137 |
+| F vetting | 179 | 164 | 63 | 2.9 | declined 55, member 8 | 39 | 1,203 | +1,022 (7/10) | +1.7 | +0.6 | 60 of 179 |
+
+Against A, per seed:
+- **B private** cut the grain transferred by 1,722 kg (8 of 10 seeds down).
+- **D weak enforcement** cut it by 857 kg (9 of 10), with 1.9 fewer hunger deaths (6 down).
+- **F vetting** cut it by 777 kg (7 of 10).
+- **C delayed** cut it by 396 kg (6 of 10).
+- **E outside support** changed almost nothing (-29 kg).
+
+## What it shows
+
+1. **Information explains the cost of resisting, not the failure to win.** With no leaks at all (B), the punishment
+   almost disappears: 96 kg taken against 1,835 in A. But households were still not better off than without leagues.
+   They paid 257 kg more under demand (7 of 10 seeds), refused 3.1 more demands that were then enforced, and 4.2 more
+   households per run left. No captain conceded in any private run, and only 1 was driven out. Hiding the league
+   removed retaliation, but left the league with nothing that could make the captain change course.
+2. **The bottleneck is coordination: getting a second member.** In every arm, two thirds of leagues never got past
+   the organiser. Asked to join, most people chose to "bear it": 976 such choices in A, by people who had heard of
+   the league from someone they trusted. Members kept one at a time; nobody recruited.
+3. **With the corrected model, the captain hears from people who were asked and said no.** This is a real channel:
+   78 of 96 leaks in A. Vetting (F) cuts the leaks (63 of 179 leagues heard), but mostly by making leagues smaller:
+   164 of 179 never got a second member.
+4. **Retaliation is decisive for harm, not for success.** Halving the captain's enforcement (D) cut losses and hunger
+   deaths, but no league won more.
+5. **Outside support did not bind.** A court petition needs at least two members, and most leagues never had two.
+   So E's shield was rarely reached: the court struck 16 league petitions in E against 9 in A. That arm tests
+   nothing until coordination works.
+6. **Members were seldom better off, even without a concession.** In A, 42 leagues left members' households better
+   off than the paired run, mostly by concealing grain together. There is no mutual aid, shared store, warning
+   network or joint protection among members, so the experiment measures only one narrow kind of collective success.
+   That is the gap the review predicted.
+
+## Status against the collective-power stages
+
+| stage | status in this prototype |
+|---|---|
+| organisation | implemented, but two thirds of leagues stay one person |
+| coordination | weak: compatible decisions only via the organiser's choice; nobody recruits |
+| information security | absent unless imposed (B, C) or bought with smallness (F) |
+| collective action | represented (conceal together, petition, back a rival, rise, leave together) |
+| enforcement | not shown: 1 captain driven out and 1 concession in about 1,300 leagues across arms |
+| durable power | not shown |
+
+## Bugs found and fixed while running the arms
+
+- A market offer from a household that had since left crashed the next buyer. Stale offers are now skipped.
+- A convicted man could flee his fine before the court's news spread, which crashed the news. His village is now
+  noted first.
+
+Neither changes the frozen baselines (`test_frozen_baselines_unchanged` passes).
+
+League record fields for checks (`Resistance.report()["leagues"]` and `experiments.league_dossiers`): `founder`,
+`joined`, `quit`, `approached`, `informer`, `informer_was`, `informer_trust`, `heard_after`, `acts_at`, `outcome`;
+dossier adds `declined`, `declined_why`, `member_responses`, `court`, `wealth_vs_no_league_kg`, `better_off`,
+`hunger_deaths`, `hunger_deaths_no_league`.

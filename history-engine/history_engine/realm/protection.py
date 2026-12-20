@@ -214,6 +214,8 @@ class Security:
         return p.household in x.clients or (lead is not None and p.flags.get("follows") == lead.id)
 
     def after_decide(self, a, sid: str, opts: list, best: dict):
+        if self.res is not None:
+            self.res.after_decide(a, sid, opts, best)
         if sid == "hunger" and any(o["id"] == "buy_grain" for o in opts) and best["id"] != "buy_grain" \
                 and self.attr(a, "road_fear") > 0.4:
             self.stats["market_avoided"] += 1

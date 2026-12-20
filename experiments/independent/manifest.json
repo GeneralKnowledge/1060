@@ -1,0 +1,28 @@
+{
+ "project": "Bonsai Independent (working name)",
+ "frozen": "2026-12-20",
+ "parent": {
+  "repo": "prism-ml/Ternary-Bonsai-2-9B-gguf",
+  "revision": "82265ccc78ddaac4700286a35e9badcc32376dd9",
+  "reference_file": "Ternary-Bonsai-2-9B-Q2_0.gguf",
+  "files": {
+   "Ternary-Bonsai-2-9B-Q2_0.gguf": {"bytes": 2556640128, "sha256": "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d"},
+   "Ternary-Bonsai-2-9B-PQ2_0.gguf": {"bytes": 2416851840, "sha256": "7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9"},
+   "Ternary-Bonsai-2-9B-PTQ1_0.gguf": {"bytes": 1997486976, "sha256": "3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b"},
+   "Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf": {"bytes": 2675410720, "sha256": "c79fcdfaf6b7bf47089b50dadcfd11f9ce7d3e96adf3bbefde7912e5ef69e22b"}
+  },
+  "note": "Q2_0, PQ2_0 and PTQ1_0 hold the same ternary weights (lossless repacks); runs record which file they used.",
+  "licence": "Apache-2.0 with Prism ML NOTICE (attribution: Created using Bonsai by Prism ML)",
+  "base": {"repo": "Qwen/Qwen3.5-9B", "licence": "Apache-2.0", "architecture": "unchanged"},
+  "training_provenance": "Not published: no training data, ternarisation method, compute or evaluations on the model card; no full-precision weights from Prism ML."
+ },
+ "inference": {
+  "engine": "experiments/llmasm/bonsai (no-CUDA engine) + serve.py; the exact lab commit is recorded per run",
+  "reference_settings": "greedy, thinking off and on as separate arms, 4x token caps for capability, bubblewrap sandbox for model code"
+ },
+ "baselines": {
+  "capability_v1": "experiments/capability/frozen_v1.json; pre-registered held-out run prereg-v1 (PREREG_v1.md)",
+  "unnecessary_refusal": "refusal track frozen_eval_v1.json (branch claude/project-thread-8k2ylt)",
+  "independence_v1": "experiments/independent/frozen_m1.json (pilot, eval_v1)"
+ }
+}

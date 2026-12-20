@@ -146,6 +146,11 @@ def effect(v, e: str, c, rec):
         s = R(args[0]).secrets.pop(args[1], None)
         if s and s.get("with") in v.people:
             v.people[s["with"]].secrets.pop(args[1], None)
+    elif verb == "tell_spouse" and R(args[0]):  # tell_spouse <who> <kind> <weight>: word reaches their spouse
+        p = R(args[0])
+        sp = v.people.get(p.spouse) if p.spouse else None
+        if sp is not None and sp.present(c.u):
+            v.cons.memory(sp, args[1], p.id, rec.id, float(args[2]), rec.text)
     elif verb == "memory":                      # memory <who> <kind> <about role|-> <weight>
         p = R(args[0])
         about = R(args[2]) if args[2] in roles else None
@@ -345,6 +350,9 @@ def moot(v, a, t, what: str, u: int, rec):
                 v.cons.act({"kind": "transfer", "from": t.household, "to": lord, "amount": round(fine / 2, 1),
                             "note": "wite to the lord"}, rec.id)
         t.flags["thief"], t.flags["thief#rec"] = u, rec.id
+        for m in v.members(a.household):           # those at the court know it first-hand; the rest hear it said
+            if m.age(u) >= 14:
+                v.cons.memory(m, "thief", t.id, rec.id, 0.8, f"{t.name} was found guilty of theft")
         v.cons.person(t, "standing", -k.get("standing_loss", 0.15), rec.id)
         v.cons.memory(t, "grievance", a.id, rec.id, 0.6, f"accused by {a.name} before the court")
         v.cons.memory(t, "shame", None, rec.id, 0.5, "fined as a thief")
@@ -352,6 +360,8 @@ def moot(v, a, t, what: str, u: int, rec):
         rec.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
             (f" ({fine / v.pm:.1f} months' food)." if fine > 0 else ", though there is nothing to pay with.")
     else:
+        # the court clears him, but the accuser's suspicion does not simply go away
+        v.cons.memory(a, "suspects", t.id, rec.id, k.get("lingering_suspicion", 0.5), f"still thinks {t.name} took it")
         v.cons.person(a, "standing", -k.get("false_loss", 0.08), rec.id)
         v.cons.memory(t, "grievance", a.id, rec.id, 0.7 if not guilty else 0.3, f"falsely accused by {a.name}"
                       if not guilty else f"accused by {a.name}")
@@ -598,7 +608,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse"}
 
 
 def validate(pack: dict) -> list[str]:

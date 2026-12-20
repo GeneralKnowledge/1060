@@ -21,10 +21,11 @@ from dataclasses import dataclass
 from . import personality as P
 from .personality import stable_rng
 
-FADE = {"grievance": 0.996, "gratitude": 0.993, "cheated": 0.997, "fear": 0.99, "grief": 0.985, "promise": 0.995,
+FADE = {"absences": 0.97, "saw_together": 0.98, "grievance": 0.996, "gratitude": 0.993, "cheated": 0.997, "fear": 0.99, "grief": 0.985, "promise": 0.995,
         "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995,
         "comrade": 0.997, "pride": 0.995, "shame": 0.995, "faith": 0.997, "friendship": 0.995,
-        "saw_near_store": 0.95}
+        "saw_near_store": 0.95, "heard_thief": 0.99, "heard_violent": 0.99, "heard_cheat": 0.99,
+        "heard_generous": 0.99, "thief": 0.998}
 CAP = 40
 
 
@@ -91,6 +92,27 @@ def goal(pack: dict, p, u: int, v) -> str:
 
 def hh_need(v, hid: str) -> float:
     return sum(0.6 if m.age(v.now) < 12 else 1.0 for m in v.members(hid))
+
+
+def reputation(pack: dict, p, about: str, kind: str):
+    """What `p` believes of `about` (thief, violent, cheat, generous...): the strongest of their own memories that
+    bear on it (pack [reputation.<kind>] own) and what they have heard said (heard_<kind>, discounted). Returns
+    (strength 0-1, the memory it rests on). Each person's view is their own: two neighbours can think differently
+    of the same man, and a view can outlast the facts it grew from."""
+    spec = pack.get("reputation", {}).get(kind, {})
+    best, mem = 0.0, None
+    for m in p.memories:
+        if m.about != about:
+            continue
+        if m.kind in spec.get("own", ()):
+            w = m.weight
+        elif m.kind == "heard_" + kind:
+            w = m.weight * spec.get("hearsay", 0.7)
+        else:
+            continue
+        if w > best:
+            best, mem = w, m
+    return round(min(1.0, best), 3), mem
 
 
 def factor(actor, ctx, f: str) -> float:

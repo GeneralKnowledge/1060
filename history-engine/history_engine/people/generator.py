@@ -94,6 +94,9 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
             src = b["source"] + (f" from {v.people[b['from']].name}" if b.get("from") else "")
             return b["record"], f"acting on news heard {src}: {b['text']}" + ("" if b["true"] else " (which was wrong)")
         return None, ""
+    if head == "rep" and a and t:
+        _, m = mind.reputation(v.pack, a, t.id, rest)
+        return (m.record if m else None), ""
     if head == "rel" and a and t:
         r = v.rel(a.id, t.id).get("last")
         return (r if r and r != "start" else None), ""
@@ -111,7 +114,7 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
 
 LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
               "young_children": "parent#rec"}
-PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed)\.[a-z_:]+)")
+PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep)\.[a-z_:]+)")
 
 
 def circumstances(s: dict) -> list[str]:

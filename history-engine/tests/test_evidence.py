@@ -257,3 +257,36 @@ def test_poms_factoids_keep_document_and_mark_mentioned_acts(tmp_path):
     assert by["floruit"].status == "inferred"
     assert kb.entities["poms:person:3"]["type"] == "institution"
     assert rep["roots"] == {"scottish_documents": "contemporary_document"}
+
+
+MARKET_HTML = """<html><table>
+  <tr><td colspan=3><a name="Burw"></a><B>BURWASH</B> 5677 1247. 1334 Subsidy &pound;35.05.</td></tr>
+  <tr><td width="5%"></td><td width="5%" valign=top><b>M</B></TD>
+    <TD WIDTH="90%"> (Letter Close) Fri; <i>mercatum</i>, gr 29 Apr 1252, by K Hen III (<I>CR</I>, p. 82).</td></tr>
+  <tr><td width="5%"></td><td width="5%" valign=top><B>F</B></TD>
+    <TD WIDTH="90%"> (Prescriptive: borough) recorded 1279 (<i>QW</i>, p. 759).</td></tr>
+</table></html>"""
+
+
+def test_markets_grants_and_prescriptive_rights(tmp_path):
+    import pytest
+    pytest.importorskip("pyproj")
+    from history_engine.sources import markets
+    d = tmp_path / "markets"
+    d.mkdir()
+    for c in markets.COUNTIES:
+        (d / f"{c}.html").write_text(MARKET_HTML if c == "sussex" else "<html></html>", encoding="latin-1")
+    kb = KB()
+    ad = markets.MarketsAdapter(str(tmp_path))
+    rep = load(kb, ad)
+    by = {s.predicate: s for s in kb.statements}
+    m, f, loc = by["market"], by["fair"], by["located_at"]
+    assert m.valid_from == (1252, 4, 29) and m.status == "verified" and m.data["days"] == ["Fri"]
+    assert f.valid_from == (1279, 0, 0) and f.status == "inferred" and f.derived_from
+    assert abs(loc.location["lat"] - 50.997) < 0.01 and abs(loc.location["lon"] - 0.388) < 0.01
+    assert rep["roots"] == {"royal_rolls": "contemporary_document"}
+    # Private source: nothing in public outputs, everything when private outputs are asked for.
+    pub = write_outputs(kb, ad, rep, str(tmp_path / "pub"))
+    assert open(pub["records"]).read() == ""
+    priv = write_outputs(kb, ad, rep, str(tmp_path / "priv"), public_only=False)
+    assert len(open(priv["records"]).read().splitlines()) == 3

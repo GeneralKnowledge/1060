@@ -298,6 +298,13 @@ factoid id, the document (traditional reference, language) and the original word
 transaction the document only mentions has only an end date (it happened by then). A title's date
 is the date of the document that names the person with it, which can be after their death.
 
+`--source markets`: Letters, Gazetteer of Markets and Fairs in England and Wales to 1516 (CMH/IHR;
+all rights reserved, private use only, so registered as a private source; needs `pyproj`). 1,957
+places (1,791 located from their grid references), 1,998 markets and 2,359 fairs with basis,
+market day, grant date and the cited roll entry. Grants dated to the day are verified (a grant is a
+licence, not proof the market was held); prescriptive or first-recorded ones are inferred. Market
+grants peak 1200-1349 (1,589 of 1,998).
+
 `--source analogue` fills places that have no economic record (PoMS places in Scotland and the
 north, or any `--at name:lon:lat`, such as a Norman village) from the 25 nearest rural Domesday
 places: median as value, 10th to 90th percentile as range, status inferred, confidence low,

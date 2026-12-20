@@ -275,7 +275,7 @@ def cmd_evidence(a):
                 return 1
             ad.fetch()
         rep = load(kb, ad)
-        paths = write_outputs(kb, ad, rep, a.out)
+        paths = write_outputs(kb, ad, rep, a.out, public_only=not getattr(ad, "private_outputs", False))
         print(f"{sid}: {rep['entities']} entities, {rep['statements']} statements "
               f"{rep['by_status']}; independent evidence {rep['independent_evidence']}; "
               f"roots {rep['roots']}; improves {', '.join(rep['dimensions'])} in {', '.join(rep['regions'])}")
@@ -354,7 +354,7 @@ def main(argv=None):
     bt.add_argument("--show", type=int, default=-1, help="print this battle round by round")
     bt.set_defaults(fn=cmd_battle)
     ev = sub.add_parser("evidence", help="load outside sources through the evidence adapter into build/evidence/")
-    ev.add_argument("--source", nargs="+", default=["dom", "gough"], help="adapter ids: dom, gough, poms, analogue (run after dom and poms)")
+    ev.add_argument("--source", nargs="+", default=["dom", "gough"], help="adapter ids: dom, gough, poms, markets, analogue (run after dom and poms)")
     ev.add_argument("--at", nargs="*", help="analogue only: extra places as name:lon:lat")
     ev.add_argument("--cache", default="data_cache")
     ev.add_argument("--out", default="build/evidence")

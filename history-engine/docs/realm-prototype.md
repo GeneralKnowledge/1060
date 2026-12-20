@@ -625,7 +625,8 @@ hunger deaths implausibly.
 | adult-years with a decision of their own: other adults | 80% | 71% |
 
 Hunger deaths fell by 3.2 (6 seeds down, 3 up). Households leaving fell by 3.2 (8 down). People leaving alone rose
-by 2 (10 of 10). Dependants mostly begged (372 times in seed 1), endured (146) or worked for food (66). The 20% of
+by 2 (10 of 10). People deciding with no holdings of their own mostly begged (372 times in seed 1), endured
+(146) or worked for food (66). The 20% of
 other adults with no decision in a year were people whose household was never hungry: the other situations open to
 them (insecurity, oppression) arise only at some times.
 

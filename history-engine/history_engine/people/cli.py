@@ -241,6 +241,14 @@ def cmd_village(a):
             if p.born <= v.start or a.all:
                 print(f"{p.id:24} {p.name:12} b.{p.born // 12} {'d.' + str(p.died // 12) if p.died else 'alive'} {p.occupation}")
         return
+    if a.household:
+        import random
+        hid = a.household
+        if hid == "random":
+            hid = random.Random(0).choice(sorted(h for h in v.founding if h != v.state.get("lord_house")
+                                                 and v.house_history.get(h)))
+        print("\n".join(story.household(v, hid, until=v.start + 12 * a.years if a.years else None)))
+        return
     if a.follow:
         pid = _who(v, a.follow)
         until = v.start + 12 * a.years if a.years else None
@@ -262,6 +270,7 @@ def cmd_experiment(a):
     out.pop("lives")
     print(json.dumps(out, indent=1, default=str))
     ok = out["replay_identical"] and all(s["traces"]["untraced"] == 0 and s["traces"]["economy_changes_without_record"] == 0
+                                         and s["traces"]["months_with_grain_unexplained"] == 0
                                          and s["knowledge"]["decisions_on_news_they_did_not_have"] == 0
                                          for s in out["seeds"])
     raise SystemExit(0 if ok else 1)
@@ -329,6 +338,7 @@ def main(argv=None):
         if name == "village":
             p.add_argument("--seed", type=int, default=1)
             p.add_argument("--follow", help="a resident's id or name")
+            p.add_argument("--household", help="a household id, or 'random' (a founding household, fixed draw)")
             p.add_argument("--years", type=int, default=0, help="only the first N years")
             p.add_argument("--brief", action="store_true", help="leave out the why lines")
             p.add_argument("--list", action="store_true")

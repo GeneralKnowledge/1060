@@ -204,3 +204,115 @@ def test_engine_cohort_decides_how_many_go_and_their_fate_is_shared_out():
     c = v.cohorts["test:4"]
     assert c["sent"] == 2 and len(c["summoned"]) <= 2
     assert all(x in ("killed", "came home", "wounded", "fled") for x in c.get("fate", {}).values())
+
+
+# ---------------------------------------------------------------- consistency of the layers
+
+from history_engine.people.village import Ctx, Record  # noqa: E402
+
+
+def land(v):
+    return round(sum(h.land_acres for h in v.settlement.households) + v.settlement.demesne_acres, 1)
+
+
+def do(v, a, t, *effects, action=""):
+    rec = v.add_record(Record("", v.now, "decision", "everyday", "test", a.id, t.id if t else None, ["roll:test"],
+                              action=action))
+    for e in effects:
+        resolver.effect(v, e, Ctx(v, v.now, a, t), rec)
+    v.sync()
+    return rec
+
+
+def fresh():
+    return Village(PACK, 1, 1066, [], end="1060-01", domesday=None)
+
+
+def heads(v):
+    u = v.start
+    return [p for p in v.living(u) if v.attr(p, "is_head", u) and not v.attr(p, "is_lord", u)
+            and v.houses[p.household].hh.cls in ("villein", "free")]
+
+
+def test_no_grain_appears_or_vanishes_without_a_logged_cause():
+    """Month by month, all grain in the settlement changes only by the harvest step and logged causes
+    (village outcomes with their record, sales, foraging soldiers), under hard and easy values too."""
+    for pick in ("typical", "lean", "easy"):
+        v = run(1, end="1075-12", pick=pick)
+        assert v.audit == [], (pick, v.audit[:3])
+
+
+def test_inheritance_splits_land_and_keeps_the_total():
+    v = fresh()
+    a, t = heads(v)[:2]
+    before = land(v)
+    acres = v.houses[a.household]["land"]
+    do(v, a, t, "new_house t a 0.5")
+    assert t.household != a.household and v.houses[t.household]["land"] == round(acres * 0.5)
+    assert land(v) == before
+    assert t.id in v.econ.household(t.household).people and t.id not in v.econ.household(a.household).people
+
+
+def test_marriage_moves_the_wife_into_the_husbands_store():
+    v = fresh()
+    u = v.start
+    man = next(p for p in v.living(u) if p.sex == "m" and not p.spouse and p.age(u) >= 16)
+    woman = next(p for p in v.living(u) if p.sex == "f" and not p.spouse and p.age(u) >= 16 and p.household != man.household)
+    old = woman.household
+    v.marry(man, woman, u)
+    v.sync()
+    assert woman.id in v.econ.household(man.household).people and woman.id not in v.econ.household(old).people
+
+
+def test_death_and_leaving_change_who_eats_but_not_the_land():
+    v = fresh()
+    a, t = heads(v)[:2]
+    before = land(v)
+    hid = a.household
+    v.die(a, v.now, "of a test", None)
+    do(v, t, None, "leave a town")
+    assert a.id not in v.econ.household(hid).people and t.id not in v.econ.household(t.household).people
+    assert land(v) == before and hid in v.houses                # the holding stays, for the family or the lord
+
+
+def test_seizure_moves_oxen_and_land_and_settles_the_debt():
+    v = fresh()
+    a, t = heads(v)[:2]
+    before, oxen = land(v), sum(h.livestock for h in v.settlement.households)
+    do(v, a, t, "debt a t 200 0")                     # a owes t 200 person-months, due now
+    owed = v.debts[(a.household, t.household)]["amount"]
+    do(v, t, a, "seize a t")                          # t (acting) takes from a
+    left = v.debts.get((a.household, t.household), {"amount": 0})["amount"]
+    assert left < owed and land(v) == before
+    assert sum(h.livestock for h in v.settlement.households) == oxen      # oxen change hands, none appear
+    assert any(e.get("kind") == "seize_land" for e in v.econ.log)
+
+
+def test_battle_dead_are_men_the_village_sent():
+    f = [dict(x) for x in feed()]
+    f[2].update(men=3.0, cohorts=["cohort:test"])
+    f[3].update(cohort={"present": 3.0, "killed": 2.0, "wounded": 1.0, "fled": 0.0, "cohorts": ["cohort:test"]})
+    v = Village(PACK, 2, 1066, f, end="1063-12", domesday=None).run()
+    c = v.cohorts["test:4"]
+    fate = c.get("fate", {})
+    assert set(fate) <= set(c["summoned"])
+    dead = {p.id for p in v.people.values() if (p.death_cause or "").startswith("in battle")}
+    assert dead == {pid for pid, x in fate.items() if x == "killed"}
+    assert v.audit == []
+
+
+def test_engine_raises_from_the_village_as_founded():
+    """The engine's copy is the village's founding state; the boundary after that is one-way."""
+    import json
+    import pathlib
+    import pytest
+    w = pathlib.Path(__file__).resolve().parents[1] / "build" / "world.json"
+    if not w.exists():
+        pytest.skip("no build/world.json")
+    from history_engine.people.society import engine_layer
+    _, _, eco, sid = engine_layer(PACK, json.load(open(w)), 1066, None, None)
+    v = Village(PACK, 7, 1066, [], end="1060-01", domesday=None)
+    strip = lambda st: {k: x for k, x in st.items() if k != "node"}
+    assert strip(eco.state()[sid]) == strip(v.econ.state()[v.sid])
+    for y in range(1060, 1160, 7):                     # one weather history for both
+        assert eco.harvest_quality(y, "england") == v.econ.harvest_quality(y, "england")

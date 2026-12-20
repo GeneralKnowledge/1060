@@ -1,0 +1,40 @@
+name: history-engine
+
+# Tests for history-engine/ (the History Engine, People & Journeys, the village).
+# Job 1 needs no downloads. Job 2 builds the engine's world from public sources
+# (Cliopatria on GitHub, Wikidata) and runs the tests that need it; it is allowed
+# to fail on a network error without hiding job 1's result.
+
+on:
+  pull_request:
+    paths: ["history-engine/**", ".github/workflows/history-engine.yml"]
+  push:
+    branches: ["claude/project-thread-*"]
+    paths: ["history-engine/**", ".github/workflows/history-engine.yml"]
+  workflow_dispatch:
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: history-engine}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  with-world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults: {run: {working-directory: history-engine}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pytest
+      - name: Build the world (network)
+        run: python -m history_engine build
+      - name: Frozen baseline unchanged
+        run: python -m history_engine baseline
+      - run: python -m pytest -q

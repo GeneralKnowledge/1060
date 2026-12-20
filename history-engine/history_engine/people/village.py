@@ -236,6 +236,9 @@ class Village:
         self.news: dict[str, dict] = {}
         self.levied: dict[str, str] = {}
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
+        self.house_history: dict[str, list] = {}  # household -> its state after each harvest
+        self.audit: list[dict] = []                # months where grain appeared or vanished without a logged cause
+        self._step_delta = 0.0
         self.snapshots: list[dict] = []
         self.n = 0
         self.now = self.start = parse_ym(start or pack["pack"]["start"])
@@ -295,14 +298,23 @@ class Village:
         return f"{given} {fg}son" if sex == "m" else f"{given} {fg}'s daughter"
 
     def new_house(self, occupation: str, people=(), land: float = 0.0, oxen: float = 0.0, food: float = 0.0,
-                  cls: str | None = None) -> str:
-        """A new household in the shared economy (land taken from the demesne). Returns its id."""
+                  cls: str | None = None, rid: str | None = None) -> str:
+        """A new household in the shared economy (land taken from the demesne). Food and oxen it brings are
+        logged with the record that made the household. Returns its id."""
         hh = self.econ.create_household(self.sid, cls or econ.CLASS_OF.get(occupation, "cottar"), list(people),
-                                        land_acres=land, livestock=oxen, store_kg=food * self.pm)
+                                        land_acres=land, livestock=0.0, store_kg=0.0)
         for ob in hh.obligations:
             if ob.kind == "render":
                 ob.to = self.state.get("lord_house", ob.to)
         self.houses[hh.id] = econ.House(self, hh, occupation)
+        if hh.land_acres:
+            self.econ.log.append({"kind": "village", "what": "land", "household": hh.id, "acres": hh.land_acres,
+                                  "from": "demesne", "record": rid})
+        if food:
+            self.adjust(hh.id, food * self.pm, "food", rid)
+        if oxen:
+            hh.livestock = float(oxen)
+            self.econ.log.append({"kind": "village", "what": "oxen", "household": hh.id, "head": oxen, "record": rid})
         return hh.id
 
     def adjust(self, hid: str, kg: float, what: str = "food", rid: str | None = None):
@@ -425,6 +437,7 @@ class Village:
             h.hh.store_kg = h.hh.mouths() * need * 1.25
             h.eaten = 12 * mind.hh_need(self, hid)
         self.michaelmas(unit(ym(s0)[0] - 1, 9), quiet=True)
+        self.founding = {hid: {"land": h["land"], "oxen": h["animals"]} for hid, h in self.houses.items()}
         for hid, h in self.houses.items():             # eaten since that Michaelmas
             h.eaten = mind.hh_need(self, hid) * ((s0 - unit(ym(s0)[0] - 1, 9)) - 1)
         for p in self.people.values():
@@ -588,7 +601,8 @@ class Village:
             if "men" in w:                       # the engine raised this many from here: who they are is ours
                 n = int(w["men"]) + (self.roll("summon_frac", w["id"]) < w["men"] % 1)    # the engine counts expected men
                 first = sorted(able, key=lambda p: self.roll("summon", p.id, w["id"]))[:n]
-                self.cohorts[w["battle"]] = {"cohorts": w["cohorts"], "asked": round(w["men"], 2), "sent": n, "summoned": [p.id for p in first],
+                self.cohorts[w["battle"]] = {"cohorts": w["cohorts"], "asked": round(w["men"], 2), "sent": n,
+                                             "engine_people": w.get("engine_people"), "village_people": len(live), "summoned": [p.id for p in first],
                                              "able": len(able), "record": w["record"], "unit": u}
             else:
                 first = [p for p in able if self.roll("summon", p.id, w["id"]) < w.get("weight", 1.0)]
@@ -809,12 +823,14 @@ class Village:
         signals become village records that cite its fact ids."""
         y = ym(u)[0]
         need = S.param("grain_need_kg_per_person", self.pick)
+        g_before = self.grain()
         for h in self.houses.values():                 # the layer takes a flat year's eating: give it what was eaten
             if h.hh.cls != "slave":
                 h.hh.store_kg += h.hh.mouths() * need - h.eaten * self.pm
             h.eaten = 0.0
         dmg_rec = self.state.pop("damage_record", None)
         sigs = self.econ.step_harvest(y)
+        self._step_delta += self.grain() - g_before
         q = self.econ.harvest_quality(y, self.settlement.region)
         self.state["harvest"] = q["mult"]
         self.state["lord_short"] = 0
@@ -835,9 +851,8 @@ class Village:
             cause = ([hrec.id] if hrec else [q["id"]]) + facts
             name = (self.head_of(h.id) or (ms[0] if ms else None)) if h else None
             if g["kind"] == "lord_income" and lord and lord.present(u) and g["amount"] > 0:
-                self.settlement.lord_store_kg += g["amount"]      # a resident lord keeps his income in his own barn
-                self.act({"kind": "transfer", "from": self.sid, "to": self.state["lord_house"], "amount": g["amount"],
-                          "note": "the demesne's surplus to the resident lord"}, hrec.id if hrec else q["id"])
+                # the layer sends the demesne's surplus to the holder; a resident lord keeps it in his own barn
+                self.adjust(self.state["lord_house"], g["amount"], "food", hrec.id if hrec else q["id"])
             elif g["kind"] == "lord_short":
                 self.state["lord_short"] = 1
                 if not quiet:
@@ -860,6 +875,16 @@ class Village:
                 h["cause"]["food"] = r.id
         if self.world.get("foreign_lord") and not quiet:
             self.extra_dues(u, y, hrec)
+        if not quiet:
+            d = self.debts
+            for hid, h in self.houses.items():
+                self.house_history.setdefault(hid, []).append({
+                    "year": y, "people": [m.id for m in self.members(hid)], "land": round(h["land"], 1),
+                    "oxen": h["animals"], "food_months": round(h.food() / max(mind.hh_need(self, hid), 1e-9), 1)
+                    if self.members(hid) else None, "goods_pm": round(h["silver"], 1),
+                    "owes": round(sum(x["amount"] for (a, _), x in d.items() if a == hid), 1),
+                    "owed": round(sum(x["amount"] for (_, c), x in d.items() if c == hid), 1),
+                    "harvest_record": hrec.id})
 
     def extra_dues(self, u: int, y: int, hrec):
         """A foreign lord asks more than the old custom (pack: economy.foreign_rent, an assumption)."""
@@ -968,9 +993,24 @@ class Village:
 
     # ---- the monthly loop
 
+    def grain(self) -> float:
+        """All grain in the settlement: every household's store and the lord's barn (kg)."""
+        return sum(h.store_kg for h in self.settlement.households) + self.settlement.lord_store_kg
+
+    def _logged(self, since: int) -> float:
+        """Net grain the economy's log accounts for since entry `since`: village outcomes, sales, foraging."""
+        d = 0.0
+        for e in self.econ.log[since:]:
+            if e.get("kind") == "village" and e.get("what") == "food":
+                d += e["kg"]
+            elif "effect" in e:
+                d += e["effect"].get("grain_kg", 0.0) - e["effect"].get("taken_kg", 0.0)
+        return d
+
     def run(self) -> "Village":
         for u in range(self.start, self.end + 1):
             self.now = u
+            g0, n0, self._step_delta = self.grain(), len(self.econ.log), 0.0
             for w in self.feed:
                 if w["unit"] == u:
                     self.happen(w, u)
@@ -996,6 +1036,9 @@ class Village:
             self.births(u)
             self.mortality(u)
             self.upkeep(u)
+            gap = self.grain() - g0 - self._step_delta - self._logged(n0)
+            if abs(gap) > 1.0:
+                self.audit.append({"unit": u, "unexplained_kg": round(gap, 1)})
         return self
 
     # ---- checks

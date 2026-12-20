@@ -220,3 +220,97 @@ def village_summary(v) -> dict:
             "left": Counter(p.away for p in v.people.values() if p.away and p.away != "levy"),
             "decisions": len(dec), "by_category": Counter(r.category for r in dec).most_common(),
             "lords": [v.people[x].name for x in [v.state.get("lord")] if x in v.people]}
+
+
+# ---------------------------------------------------------------- a household across the century
+
+def holding_changes(v, hid: str) -> list[dict]:
+    """Every logged change to a household's land and oxen, from the shared economy's log, with its record."""
+    out = []
+    for e in v.econ.log:
+        k, eff = e.get("kind"), e.get("effect", {})
+        if k == "seize_land":
+            if e["household"] == hid:
+                out.append({"what": "land", "delta": -eff["acres"], "record": e.get("record"), "how": "taken"})
+            if e.get("to") == hid:
+                out.append({"what": "land", "delta": eff["acres"], "record": e.get("record"), "how": "received"})
+        elif k in ("seize_livestock", "sell_livestock"):
+            head = eff["head"] if "head" in eff else eff.get("grain_kg", 0) / __import__(
+                "history_engine.settlements", fromlist=["param"]).param("ox_price_kg_grain", v.pick)
+            if e["household"] == hid:
+                out.append({"what": "oxen", "delta": -head, "record": e.get("record"),
+                            "how": "sold" if k == "sell_livestock" else "taken"})
+            if e.get("to") == hid:
+                out.append({"what": "oxen", "delta": head, "record": e.get("record"), "how": "received"})
+        elif k == "village" and e.get("household") == hid and e.get("what") in ("land", "oxen"):
+            out.append({"what": e["what"], "delta": e.get("acres", e.get("head")), "record": e.get("record"),
+                        "how": e.get("from", "village")})
+    return out
+
+
+def household_check(v, hid: str) -> dict:
+    """Does the household's year-by-year land and oxen agree with the economy's log? (from founding state)"""
+    ch = holding_changes(v, hid)
+    found = v.founding.get(hid, {"land": 0.0, "oxen": 0.0})      # a household made later starts with nothing
+    land0, oxen0 = found["land"], found["oxen"]
+    land_end = v.houses[hid]["land"]
+    oxen_end = v.houses[hid]["animals"]
+    dl = sum(c["delta"] for c in ch if c["what"] == "land")
+    do = sum(c["delta"] for c in ch if c["what"] == "oxen")
+    return {"land_start": land0, "land_end": round(land_end, 1), "land_logged_change": round(dl, 1),
+            "land_consistent": abs(land0 + dl - land_end) < 0.05,
+            "oxen_start": oxen0, "oxen_end": oxen_end, "oxen_logged_change": do,
+            "oxen_consistent": abs(oxen0 + do - oxen_end) < 0.05}
+
+
+def household(v, hid: str, until: int | None = None) -> list[str]:
+    """One household across the century: who lived in it, its land, oxen, grain and debts after each
+    harvest, and what happened to it and why."""
+    h = v.houses[hid]
+    hist = [x for x in v.house_history.get(hid, []) if until is None or x["year"] * 12 <= until]
+    ever = {p for x in hist for p in x["people"]} | {p.id for p in v.people.values() if p.household == hid}
+    st = v.settlement
+    out = [f"Household {hid}  GENERATED HOUSEHOLD in {st.name} ({st.status}: {st.note})",
+           f"  class {h.hh.cls}, founded as {h['occupation']}; people who ever lived here: {len(ever)}"]
+    out.append("  after each harvest:  year  people  land(acres)  oxen  food(months)  goods  owes  owed   head")
+    last = None
+    for x in hist:
+        key = (len(x["people"]), x["land"], x["oxen"], x["owes"], x["owed"])
+        if key == last and x["year"] % 10:
+            continue
+        last = key
+        grown = sorted((v.people[p] for p in x["people"] if v.people[p].age(x["year"] * 12 + 8) >= 14),
+                       key=lambda q: (q.sex != "m", q.born))
+        head = grown[0].name if grown else "-"
+        out.append(f"    {x['year']}  {len(x['people']):>6}  {x['land']:>11}  {x['oxen']:>4}  "
+                   f"{'' if x['food_months'] is None else x['food_months']:>12}  {x['goods_pm']:>5}  {x['owes']:>4}  {x['owed']:>4}   {head}")
+    out.append("  what happened:")
+    hh_recs = {e.get("record") for e in v.econ.log if e.get("household") == hid or e.get("to") == hid or e.get("from") == hid}
+    lived = {x["year"]: set(x["people"]) for x in v.house_history.get(hid, [])}
+    def here(r):                                # people who lived here around the time of the record
+        y = ym(r.unit)[0]
+        return lived.get(y, set()) | lived.get(y - 1, set()) | lived.get(y + 1, set())
+    for r in v.records:
+        if until is not None and r.unit > until:
+            break
+        if r.kind == "world":
+            continue
+        ppl = here(r)
+        mine = r.id in hh_recs or (r.ref and f":{hid}:" in r.ref + ":") or \
+            (r.kind == "life" and set(r.involved) & ppl) or \
+            (r.kind == "decision" and r.action in INTERESTING and (r.actor in ppl or r.target in ppl))
+        if mine:
+            out.append(f"    {fmt(r.unit):9} {short(r.text, 140)}")
+    chk = household_check(v, hid)
+    out.append(f"  check: land {chk['land_start']} -> {chk['land_end']} acres, logged change {chk['land_logged_change']:+} "
+               f"({'consistent' if chk['land_consistent'] else 'INCONSISTENT'}); oxen {chk['oxen_start']} -> {chk['oxen_end']}, "
+               f"logged {chk['oxen_logged_change']:+} ({'consistent' if chk['oxen_consistent'] else 'INCONSISTENT'})")
+    branches = sorted({p.household for p in v.people.values() if p.id in ever and p.household != hid})
+    if branches:
+        out.append("  members later lived in: " + ", ".join(branches))
+    return out
+
+
+INTERESTING = {"borrow", "lend", "repay_debt", "seize_goods", "forgive_debt", "demand_payment", "sell_animal", "sell_to_pay",
+               "work_off", "ask_delay", "migrate", "court", "remarry", "share_land", "take_it_all", "ask_lord_to_judge",
+               "ask_lord_for_land", "clear_waste", "go_to_town", "join_retinue", "go", "steal", "ask_help", "withhold_dues"}

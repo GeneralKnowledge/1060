@@ -37,7 +37,7 @@ def rulers_elsewhere(world: dict, chronicle: list, realm: set) -> set:
     return out
 
 
-def village_cohort(b: dict, side: str | None, settlement: str | None) -> dict | None:
+def village_cohort(b: dict, side: str | None, settlement: str | None, people: float | None = None) -> dict | None:
     """The village's own contingent in an engine battle: its cohorts (men by levy and troop type), what
     happened to them, and the campaign calendar, summed over the village's cohorts on the realm's side."""
     if not side or not settlement:
@@ -51,6 +51,7 @@ def village_cohort(b: dict, side: str | None, settlement: str | None) -> dict | 
     tot = lambda k: round(sum(o[k] for o in outs), 1)
     cal = b.get("calendar") or {}
     return {"cohorts": sorted(ids), "men": round(sum(c["men"] for c in mine), 1),
+            "engine_people": people,
             "levies": sorted({c["levy"] for c in mine}), "units": sorted({c["unit_type"] for c in mine}),
             "raised_month": next((c["raised_month"] for c in mine if c.get("raised_month")), None),
             "present": tot("present"), "killed": tot("killed"), "wounded": tot("wounded"), "fled": tot("fled"),
@@ -60,7 +61,7 @@ def village_cohort(b: dict, side: str | None, settlement: str | None) -> dict | 
 
 
 def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list | None = None,
-          settlement: str | None = None) -> list[dict]:
+          settlement: str | None = None, settlement_people: float | None = None) -> list[dict]:
     pk, nw = pack["pack"], pack["news"]
     realm = set(pk["realm"])
     rec_tab = pack.get("recorded", {})
@@ -115,7 +116,7 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
                 side = "defender" if b["defender"] == king_id else "attacker" if b["attacker"] == king_id else None
                 won = int(side is not None and b["winner"] == side)
                 loss = b["loss_share"][side] if side else 0.2
-                coh = village_cohort(b, side, settlement)
+                coh = village_cohort(b, side, settlement, settlement_people)
             else:
                 loss = t.get("loss", 0.3 if not won else 0.1)
                 coh = None
@@ -180,7 +181,7 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
                   "tags": ["levy"], "channel": "summons", "claims": {"levy": 1}, "short": "the fyrd is summoned",
                   "unit": when, "arrives": when, "battle": it["id"], "weight": it["levy_weight"],
                   "keep": 1, "rumour": None, "year": it["year"],
-                  **({"men": coh["men"], "cohorts": coh["cohorts"]} if coh else {})}
+                  **({"men": coh["men"], "cohorts": coh["cohorts"], "engine_people": coh.get("engine_people")} if coh else {})}
             final.append(lv)
         final.append(it)
     return final

@@ -345,7 +345,7 @@ def incomer(v, kind: str, u: int, rec, partner):
     r = stable_rng(v.pack["pack"]["id"], "incomer", pid)
     if hid is None:
         hid = v.state["lord_house"] if spec.get("becomes_lord") else \
-            v.new_house(spec["occupation"], food=spec.get("food", 6.0))
+            v.new_house(spec["occupation"], food=spec.get("food", 6.0), rid=rec.id)
     occ = spec["occupation"]
     if partner is not None:
         occ = "housewife" if sex == "f" else (partner.occupation if partner.occupation in v.occupations else "ceorl")
@@ -359,7 +359,7 @@ def incomer(v, kind: str, u: int, rec, partner):
         stay = [m for m in v.people.values() if m.household == lh and m.id != p.id and m.alive(u)]
         if stay:                                          # the old lord's family keep a free holding (inferred)
             dp = v.pack["lordship"]["dispossessed"]
-            nh = v.new_house("ceorl", land=dp["acres"], oxen=dp["oxen"], cls="free")
+            nh = v.new_house("ceorl", land=dp["acres"], oxen=dp["oxen"], cls="free", rid=rec.id)
             v.act({"kind": "transfer", "from": lh, "to": nh, "amount": round(dp["food"] * v.pm, 1),
                    "note": "the old lord's family leave with what they can"}, rec.id)
             for m in stay:
@@ -383,8 +383,9 @@ def come_home(v, p, u):
     p.away, p.away_since = None, None
     home = v.houses.get(p.household)
     if not home or not [m for m in v.members(p.household) if m.id != p.id]:
-        p.household = v.new_house("cottar", food=6.0)
+        p.household = v.new_house("cottar")
         home = v.houses[p.household]
+        p.flags["home_new"] = 1
     rec = v.add_record(Record("", u, "life", "travel",
                               f"{p.name} comes home after {yrs:.0f} years "
                               + ({"town": "in the towns" + (f", with {gain:.0f} pounds of silver" if gain >= 1 else ", no richer"),
@@ -392,6 +393,8 @@ def come_home(v, p, u):
                               p.id, cause=[], involved=[p.id]))
     p.flags["returned"] = u
     p.flags["returned#rec"] = rec.id
+    if p.flags.pop("home_new", None):                  # a new household starts with a little food (inferred)
+        v.adjust(home.id, 6.0 * v.pm, "food", rec.id)
     if gain > 0:                                       # silver brought home: goods, and grain bought with some of it
         v.adjust(home.id, gain * v.pack["economy"]["silver_food"] * v.pm, "food", rec.id)
         v.adjust(home.id, gain * v.pack["economy"]["silver_food"] * v.pm, "goods", rec.id)

@@ -124,9 +124,21 @@ ranges (`--pick lean|typical|easy`). The harvest happens at Michaelmas in the
 layer; its signals (shortage, rent unpaid, debt due) become village records
 that cite the layer's fact ids, and a villager's loan, repayment, seizure or
 sale goes back through `apply` with the record that made it. In a changed
-timeline the engine raises its armies from the same settlement, so Ashford's
-men are a cohort in the engine's battles; the village decides who they are and
-shares out the engine's casualties among them.
+timeline the engine raises its armies from Ashford too, so Ashford's men are a
+cohort in the engine's battles; the village decides who they are and shares out
+the engine's casualties among them.
+
+The boundary between the engine and the village is one-way, by design. The
+engine runs the whole timeline first, raising every army from a copy of the
+settlement exactly as the village founds it in January 1060 (same households,
+people, land, oxen and stores; tested), with the same weather. It does not step
+that copy through later harvests, and it takes only its own battle dead off it.
+The village then runs on its own live copy and reads the battles from the
+engine's chronicle. So the village's later growth or decline does not change
+what the engine asks of it; each cohort record keeps the engine's head count and
+the village's, so the gap is visible. Within the village, a monthly audit checks
+that all grain changes only by the harvest step and logged causes, and every
+household's land and oxen agree with the economy's log.
 
 ```bash
 python -m history_engine build                         # once: the engine's world (about a minute)

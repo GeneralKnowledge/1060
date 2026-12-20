@@ -13,6 +13,8 @@ Runs the checks the user set out (2026-12-19):
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
 import json
 import random
 from collections import Counter
@@ -110,6 +112,7 @@ def traces(v, res) -> dict:
     loose = [e for e in changes if e["record"] not in ids and not str(e["record"]).startswith("fact:")]
     return {"records": len(v.records), "untraced": len(bad), "examples": bad[:3], "root_kinds": dict(roots),
             "economy_changes": len(changes), "economy_changes_without_record": len(loose),
+            "months_with_grain_unexplained": len(v.audit),
             "economy_examples": loose[:3], "people_not_marked_generated": len(hist)}
 
 
@@ -133,8 +136,18 @@ def economy(v) -> dict:
             "demesne_acres_at_end": round(st.demesne_acres)}
 
 
+def households(v) -> dict:
+    """Every household's land and oxen against the economy's log, and how big households get."""
+    bad = [h for h in v.houses if not all(story.household_check(v, h)[k] for k in ("land_consistent", "oxen_consistent"))]
+    peak = max((len(x["people"]) for hs in v.house_history.values() for x in hs), default=0)
+    sizes = sorted(len(x["people"]) for hs in v.house_history.values() for x in hs if x["people"])
+    return {"households_ever": len(v.houses), "inconsistent_with_economy_log": len(bad), "examples": bad[:3],
+            "largest_household": peak, "median_household": sizes[len(sizes) // 2] if sizes else 0}
+
+
 def cohorts(v) -> list:
-    return [{"battle": b, **{k: c.get(k) for k in ("asked", "sent", "able", "summoned", "fate")}, "cohorts": c.get("cohorts")}
+    return [{"battle": b, **{k: c.get(k) for k in ("asked", "sent", "able", "summoned", "fate",
+                                                                  "engine_people", "village_people")}, "cohorts": c.get("cohorts")}
             for b, c in v.cohorts.items()]
 
 
@@ -170,10 +183,57 @@ def intervention(pack_name, seed, scenario, world_path, pick=None):
             "village_men_in_engine_cohorts": cohorts(alt)}, base, alt
 
 
+def _sha(path) -> str | None:
+    if not path or not os.path.exists(path):
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def config(v, pack_name, seeds, scenario, world_path, battles, picks) -> dict:
+    """Everything needed to rerun this experiment and know it is the same one."""
+    from .. import settlements as S
+    from .village import MODEL, PACKS
+    st = v.settlement
+    dom = v.domesday
+    rep = os.path.join(os.path.dirname(dom), "report.json") if dom else None
+    report = json.load(open(rep)) if rep and os.path.exists(rep) else {}
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                                cwd=os.path.dirname(__file__)).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", "."], capture_output=True, text=True,
+                                    cwd=os.path.dirname(os.path.dirname(__file__))).stdout.strip())
+    except OSError:
+        commit, dirty = None, None
+    by = Counter(h.cls for h in st.households)
+    return {"experiment": "village-experiment-v2", "model": MODEL, "code_commit": commit, "code_dirty": dirty,
+            "pack": pack_name, "pack_sha256": _sha(os.path.join(PACKS, f"{pack_name}.toml")),
+            "world_json_sha256": _sha(world_path), "seeds": list(seeds), "world_seed": v.world_seed,
+            "intervention": scenario, "battles_scenario": battles, "pick": v.pick, "picks_compared": list(picks),
+            "params": {k: S.param(k, v.pick) for k in S.PARAMS}, "holding_ranges_acres": S.HOLDING,
+            "settlement": {"id": st.id, "name": st.name, "source": st.source, "status": st.status, "note": st.note,
+                           "recorded": st.recorded,
+                           "founding_households_by_class": dict(sorted(by.items())),
+                           "founding_land_acres": round(sum(h.land_acres for h in st.households), 1),
+                           "founding_demesne_acres": round(st.demesne_acres, 1),
+                           "founding_people": len(v.living(v.start))},
+            "domesday": None if not dom else {"records": dom, "records_sha256": _sha(dom),
+                                               "report_sha256": _sha(rep), "adapter": report.get("adapter"),
+                                               "dataset": report.get("name"), "sources": report.get("sources"),
+                                               "zenodo_record": 25133458,
+                                               "adapter_branch": "claude/project-thread-0jc986 (PR 69)"}}
+
+
 def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path="build/world.json",
         scenario="normandy", pick=None, picks=("lean", "easy"), battles="edward_1060") -> dict:
     out: dict = {}
     v1, r1 = village_run(pack_name, "record", seeds[0], world_path=world_path, pick=pick)
+    fresh = __import__("history_engine.people.village", fromlist=["Village"]).Village(
+        load_pack(pack_name), seeds[0], v1.world_seed, [], pick=pick, domesday=v1.domesday)   # the founding state
+    out["config"] = config(fresh, pack_name, seeds, scenario, world_path, battles, picks)
     v1b, _ = village_run(pack_name, "record", seeds[0], world_path=world_path, pick=pick)
     out["replay_identical"] = signature(v1) == signature(v1b)
     res_before = json.dumps(r1.chronicle, sort_keys=True, default=str)
@@ -190,12 +250,16 @@ def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path
         per_seed.append({"seed": s, "alive_at_end": summ["alive_at_end"], "births": summ["births"],
                          "marriages": summ["marriages"], "left": dict(summ["left"]), "top_deaths": summ["deaths"][:4],
                          "relationships": relationships(v), "knowledge": knowledge(v), "traces": traces(v, res),
-                         "economy": economy(v)})
+                         "economy": economy(v), "households": households(v)})
         for pid in sample:
             lives[pid].append(story.life_summary(v, pid))
     out["seeds"] = per_seed
     out["distinct_lives"] = {v1.people[pid].name: len({json.dumps(x, sort_keys=True) for x in L}) for pid, L in lives.items()}
     out["lives"] = {v1.people[pid].name: L for pid, L in lives.items()}
+    founders = sorted(h for h in v1.founding if h != v1.state.get("lord_house") and v1.house_history.get(h))
+    hh = random.Random(0).choice(founders)
+    out["household_followed"] = {"household": hh, "seed": seeds[0], "check": story.household_check(v1, hh),
+                                 "history": v1.house_history[hh]}
     out["intervention"], base, alt = intervention(pack_name, seeds[0], scenario, world_path, pick)
     # the same village under the economy's hard and easy ends (every inferred value at once)
     out["economy_range"] = {}

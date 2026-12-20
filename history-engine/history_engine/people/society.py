@@ -34,24 +34,24 @@ def _base(world_path: str, overlay: str):
 
 def engine_layer(pack: dict, world: dict, world_seed: int = 1066, pick: str | None = None, domesday: str | None = "auto"):
     """What the engine needs to raise armies from the village: the transport graph, travel, geography, and a
-    settlement layer holding the village's settlement (the same Domesday or typical-village settlement the
-    village runs on, placed at its nearest route node). The engine raises its cohorts from this copy; the
-    village keeps the people and decides who the men are."""
-    from .. import settlements as S
+    settlement layer holding the village's settlement exactly as the village founds it (same households,
+    people counted, land, oxen and stores in January of the start year), placed at its nearest route node.
+
+    The boundary is one-way. The engine runs the whole timeline first and raises every army from this copy,
+    which it does not step through later harvests; it only takes its battle dead off it. The village then
+    runs on its own live copy, reads the battles and their cohorts from the engine's chronicle, chooses which
+    of its men they were and shares out their fate. Later growth or decline of the village does not change
+    what the engine asks of it (the cohort record carries both counts so the gap can be seen)."""
     from ..geography import Geography
     from ..routes import Graph
     from ..travel import Travel
-    from . import econ
+    from .village import Village
     graph = Graph.load()
-    pick = pick or pack["economy"].get("pick", "typical")
-    dom = econ.default_domesday() if domesday == "auto" else domesday
-    eco = S.Economy(world_seed, graph=graph, pick=pick, keep_signals=False)
-    st = econ.settlement(pack, world_seed, pick, dom)
+    v0 = Village(pack, 0, world_seed, [], pick=pick, domesday=domesday)       # founding only: no months run
+    eco, st = v0.econ, v0.settlement
+    eco.graph, eco.keep_signals = graph, False
     pl = pack["pack"]["place"]
     st.node = graph.nearest(st.lon if st.lon is not None else pl["lon"], st.lat if st.lat is not None else pl["lat"])
-    eco.add(st)
-    for y in range(int(pack["pack"]["start"][:4]) - 3, int(pack["pack"]["start"][:4])):
-        eco.step_harvest(y)
     return Travel(graph, world), Geography.load(), eco, st.id
 
 
@@ -69,10 +69,12 @@ def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: s
         return res, F.build(res.chronicle, world, pack, people), []
     iv = Intervention("1", sc["year"], "kill_person" if "kill" in sc else "block", sc.get("kill") or sc.get("block"))
     travel, geo, eco, sid = engine_layer(pack, world, world_seed, pick, domesday)
+    founded = round(sum(h.mouths() for h in eco.settlements[sid].households))     # what the engine raises from
     sim = Succession(dict(people), ov.get("pressures", []), SCOPE, seed, {"strength": "units"}, commanders,
                      travel=travel, geography=geo, settlements=eco)
     res = run(anchors, world, [iv], sim=sim, until=until)
-    return res, F.build(res.chronicle, world, pack, people, sim.battles, settlement=sid), sim.battles
+    return res, F.build(res.chronicle, world, pack, people, sim.battles, settlement=sid,
+                              settlement_people=founded), sim.battles
 
 
 def village_run(pack_name: str = "england_1066", scenario: str = "record", seed: int = 0, world_seed: int = 1066,

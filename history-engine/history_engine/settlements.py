@@ -72,6 +72,7 @@ CLASS_ALIASES = {"villans": "villein", "villagers": "villein", "villeins": "vill
 DOMESDAY_SHARES = {"villein": 0.41, "bordar": 0.29, "cottar": 0.03, "slave": 0.10, "free": 0.17}
 WEATHER = (("failure", 0.5, 0.05), ("poor", 0.75, 0.15), ("normal", 1.0, 0.6), ("good", 1.2, 0.2))
 MICHAELMAS = 9
+DAYS_PER_ACRE = 5          # model: days of work per sown acre a year (plough, sow, harrow, reap, carry)
 
 
 def param(name: str, pick: str = "typical", rng: random.Random | None = None) -> float:
@@ -142,6 +143,7 @@ class Settlement:
     lord_store_kg: float = 0.0
     damaged_share: float = 0.0         # fields damaged this year (foraging, war)
     labour0: float | None = None       # demesne labour (villeins' and slaves' workers) when first harvested
+    demesne_days: float | None = None  # week-work days actually done this year, if the village reports them
     households: list = field(default_factory=list)
     recorded: dict = field(default_factory=dict)    # source figures kept as given
     source: str = ""
@@ -324,6 +326,7 @@ class Economy:
         self.keep_signals = keep_signals        # False: step_harvest returns signals but does not keep them
         self._seq = 0                           # numbers actions and loans
         self._undo: list = []                   # levy losses since the last mark(), for restore()
+        self.market_book = None                 # markets.MarketBook, once add_markets is called
         self.pick = pick                         # low / typical / high for every PARAMS value
         self.settlements: dict[str, Settlement] = {}
         self.weather = dict(weather or {})       # (year, region) -> quality name, from a source
@@ -410,6 +413,10 @@ class Economy:
             if s.labour0 is None:
                 s.labour0 = lab_now
             lab = min(1.0, lab_now / s.labour0) if s.labour0 else 1.0     # labour services and slaves work the demesne
+            if s.demesne_days is not None:            # reported days done replace the head count
+                need_days = s.demesne_acres * (1 - fallow) * DAYS_PER_ACRE
+                lab = min(1.0, s.demesne_days / need_days) if need_days else 1.0
+                s.demesne_days = None
             s.lord_store_kg += round(s.demesne_acres * lab * (1 - fallow) * (yld * mult - seedkg) * (1 - tithe), 1)
             for h in s.households:
                 mouths = h.mouths()
@@ -493,6 +500,8 @@ class Economy:
                         "holder": s.holder, "year": year, "amount": round(sent, 1), "reserve": round(s.lord_store_kg, 1),
                         "causes": [wfact, {"id": f"fact:demesne:{s.id}:{year}", "text": f"demesne {s.demesne_acres} acres"}],
                         "status": "generated"})
+        if self.market_book is not None:
+            self.market_book.note_harvest(year, out)
         if self.keep_signals:
             self.log.extend(out)
         return out
@@ -510,7 +519,9 @@ class Economy:
         seize_land {household, to (settlement lord), acres}, sell_livestock {household, head}, sell_goods {household, amount?},
         transfer {from, to, amount}, migrate {person, household, worker?=True}, join_retinue {person, household, worker?=True},
         death {person, household, worker?=True} (one fewer mouth and, if a worker, one fewer worker),
-        forage {settlement, share | kg, fields_damaged?, cause?}, levy_losses {settlement, men, people?: {household: person}}
+        forage {settlement, share | kg, fields_damaged?, cause?},
+        sell / buy {household, market, good (grain | oxen), qty, year, month, week, person?}, attend {household, market,
+        year, month, week, person}, work_done {household, field_days} or {settlement, demesne_days}, levy_losses {settlement, men, people?: {household: person}}
         (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
         (its lord's store). Returns the action with an id and its effect, both under
         "effect" and at the top level (where the name is not an action field)."""
@@ -563,6 +574,22 @@ class Economy:
             h.livestock -= head
             h.store_kg += head * param("ox_price_kg_grain", self.pick)
             eff["grain_kg"] = head * param("ox_price_kg_grain", self.pick)
+        elif k in ("sell", "buy", "attend"):
+            if self.market_book is None:
+                raise ValueError("no markets loaded (add_markets)")
+            eff = (self.market_book.attend if k == "attend" else self.market_book.trade)(action)
+        elif k == "work_done":
+            # days of field work actually done this year (People & Journeys' weekly work)
+            if "household" in action:
+                h = self.household(action["household"])
+                self._undo.append((h, "workers", h.workers))
+                h.workers = float(action["field_days"]) / (param("acres_per_worker", self.pick) * DAYS_PER_ACRE)
+                eff["workers"] = round(h.workers, 2)
+            else:
+                s = self.settlements[action["settlement"]]
+                self._undo.append((s, "demesne_days", s.demesne_days))
+                s.demesne_days = float(action["demesne_days"])
+                eff["demesne_days"] = s.demesne_days
         elif k == "sell_goods":
             h = self.household(action["household"])
             amt = min(float(action.get("amount", h.goods_kg)), h.goods_kg)
@@ -648,6 +675,21 @@ class Economy:
             return {"from": na, "to": nb, "days": 0.0, "days_low": 0.0, "days_high": 0.0, "km": 0.0, "path": [],
                     "modes": [], "causes": ["same transport node"], "status": "inferred"}
         return self.graph.travel(na, nb, traveller, year, month, **kw)
+
+    # -- markets ----------------------------------------------------------------
+    def add_markets(self, markets: list):
+        from .markets import MarketBook
+        self.market_book = MarketBook(self, markets)
+        return self.market_book
+
+    def markets_open(self, settlement: str, year: int, month: int, week: int) -> list:
+        return self.market_book.open(settlement, year, month, week) if self.market_book else []
+
+    def market_price(self, market: str, good: str, year: int, month: int) -> dict:
+        return self.market_book.price(market, good, year, month)
+
+    def market_log(self, market: str, year: int, month: int, week: int) -> list:
+        return self.market_book.who_came(market, year, month, week) if self.market_book else []
 
     def mark(self):
         """Start recording levy losses so restore() can undo them (one

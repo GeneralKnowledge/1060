@@ -55,7 +55,20 @@ Rules that the code enforces:
 
 - A statement from a non-independent source (a game or mod) can never be
   `verified` or `corroborated`.
-- Corroboration needs two independent sources with different `root_source`.
+- Corroboration is decided by the source-independence graph (`kb.support`).
+  Each source may list what it transcribes, cites or copies (`derives_from`,
+  or the older `root_source`); a statement may name the specific witnesses it
+  rests on in `data.attested`. Following those links gives each record its
+  roots. Records sharing any root are one group and count once, so three
+  databases repeating one charter are one piece of evidence.
+- Sources have an evidence class: `contemporary_document`, `archaeology`,
+  `later_chronicle`, `modern_scholarship`, `database`, `tradition`, `game`,
+  `derived`, `unknown`. Only the first four can establish a fact. Two
+  databases that do not state their sources agreeing is a consistency check,
+  not corroboration. `support()` reports records, groups, repeats, roots with
+  their classes, unstated roots and whether a database rests on a database.
+- A statement is corroborated when two or more groups with no shared root
+  each rest on an establishing class.
 - Sources marked `visibility = private` are left out of public exports, along
   with every statement and identity link that rests on them.
 - Precision is per field. A precise location never implies a precise date.
@@ -126,6 +139,42 @@ Everything else under an overlay anchor's `data` is kept on the anchor.
   another subsystem's state directly.
 - (Implemented today: id, year, kind, subject, entities, status, cause, tier,
   evidence, text. Not yet: `changes`, sub-year time, `generated`.)
+
+## Geography and tactical terrain
+
+Geography is world data: `places[id] = {lon, lat, biomes: {biome: share},
+relief: {flat|rolling|steep: share}, river, coastal, basis}` with biome
+properties (`cover` open|broken|dense, `wet` dry|wet) in the same file and one
+evidence status for the file. `Geography.sites(place)` returns physical sites
+`{biome, cover, wet, relief, water, share}`. Tactical terrain belongs to a
+military content pack: each terrain has `where`, the site properties it
+applies to. Battle events carry `ground = {basis: geography|regional_weights,
+place, biome, relief, cover, wet, water, described, evidence}`.
+
+## Cohorts
+
+When armies are raised from settlements, a generated battle event carries, for
+each side under `changes[0].raised[side]`:
+
+- `cohorts`: `{id, settlement, polity, raised_year, raised_month, unit_type,
+  levy, holder, men, members, leader, stand_in}`. A cohort is the men one
+  settlement sends under one obligation as one troop type. `members` and
+  `leader` are left empty for whoever tracks named people.
+- `outcomes`: `{cohort, battle (chronicle id), present, loss_share, killed,
+  wounded, fled, morale_end, routed, ground}`. Named members' fates can be
+  rolled from these shares and traced to the battle id.
+- `losses_by_settlement`, `by_levy`, `units`, `too_poor_to_arm`.
+
+## Travel
+
+`travel.Travel(graph, world)` answers how long a messenger, traveller or army
+takes between two places. Given a transport graph (a `routes.Graph` object or
+plain nodes and edges) it follows the fastest open route for the month and
+reports `basis: routes`; with none it uses a straight line at a placeholder
+speed and reports `basis: straight_line`; a cut route reports `no_route`.
+News (`news.reaching`) and army distance and supply (`Succession(travel=...)`)
+both go through it, so results built on the placeholder can be told apart from
+results built on routes.
 
 ## Scheduler
 

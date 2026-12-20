@@ -200,62 +200,192 @@ python -m history_engine selfrun --block kingdom_of_england:reign:Q159597:1066:s
 python -m history_engine selfrun ... --strength population    # version 1, for comparison
 ```
 
-The pack has four unit types: household infantry, levy spearmen, archers and
-mounted knights. All their numbers are design values, not historical combat
-statistics, and none was fitted to a recorded battle. How much each thing
-matters, from 200 to 400 battles per cell between otherwise equal armies:
+The pack has four troop types: household infantry, levy spearmen, archers
+and mounted knights. Since stage 2 (below) their figures are derived from
+their equipment. How much each thing matters, from 200 to 400 battles per
+cell between otherwise equal armies:
 
 | Change to the attacker | Attacker wins |
 |---|---|
-| Nothing (even fight) | 53% |
-| 10% more men | 68% |
-| 20% more men | 78% |
-| 50% more men | 96% |
+| Nothing (even fight) | 52% |
+| 10% more men | 66% |
+| 20% more men | 79% |
+| 50% more men | 95% |
 | Twice the men | 100% |
-| Commander skill 0.2 instead of 0.5 | 28% |
-| Commander skill 0.8 instead of 0.5 | 74% |
-| Supply 0.85 instead of 1 | 25% |
-
-Counters, tested by swapping 30% of a levy army for one unit type (row
-attacks column, open ground):
-
-| | + household infantry | + archers | + knights |
-|---|---|---|---|
-| + household infantry | 49% | 63% | 88% |
-| + archers | 40% | 53% | 38% |
-| + knights | 10% | 58% | 52% |
-
-Infantry stops knights and knights ride down archers. Archers beat household
-infantry only where the ground is narrow (96% in marsh, 44% against 22% on a
-ridge), and knights are close to useless in marsh. So the triangle is not
-clean on open ground: household infantry is the best all-round addition
-there.
+| Commander skill 0.2 instead of 0.5 | 25% |
+| Commander skill 0.8 instead of 0.5 | 77% |
+| Supply 0.85 instead of 1 | 23% |
 
 Commander profiles for seven people are in
 `chains/england_1066_commanders.json`: the facts in each note are documented,
 the numbers are the curator's judgement and labelled inferred. Anyone else
 gets a middling generated profile.
 
-The real 1066 again, 200 seeds, king of England in 1067:
+The real 1066, 200 seeds, king of England in 1067, as the battle model has
+changed (no value was adjusted after seeing any of these):
 
 | Model | Harold | William | Hardrada | Someone else |
 |---|---|---|---|---|
 | Version 1, one roll on totals | 90 | 98 | 5 | 7 |
-| Version 2, battles in rounds | 41 | 155 | 0 | 4 |
-| Version 2, English troops rated the same as Norman | 111 | 82 | 0 | 7 |
-| Version 2, twice the housecarl share | 45 | 151 | 0 | 4 |
+| Version 2, hand-set unit ratings | 41 | 155 | 0 | 4 |
+| Version 2, ratings derived from equipment (stage 2) | 51 | 149 | 0 | 0 |
+| The same on the route graph with geography | 51 | 149 | 0 | 0 |
+| Armies raised from settlements (stage 3), stand-in rows | 182 | 18 | 0 | 0 |
+| The same on the route graph with geography | 160 | 40 | 0 | 0 |
 
-With Edward dying in 1060 instead: Harold 48, William 151, someone else 1.
 No run has a coherence problem or an untraceable event, an untouched world
 still generates nothing, and the frozen baseline is identical.
 
-What this shows, and its weakness: William beats Harold in 178 of 180 battles
-between them, and Harold's 41 are runs where he loses and buys peace with
-land. That is too certain. It comes from the pack, not the dice: William has
-5,600 men against 4,300, and the pack rates a mixed Norman army well above a
-mostly levy English one. Rating the two armies alike gives Harold the edge
-(third row). The values were set before the 1066 runs and not changed after.
-Hardrada still arrives with 800 men and always loses, for the reason above.
+What the table shows is that the answer depends on how the armies are made
+up far more than on the dice. With hand-set shares William wins 193 of 200
+battles against Harold; with armies raised from settlements Harold holds in
+182 of 200 runs. Neither is tuned and neither should be believed yet: 1066 is
+a validation case, and the model does not pass it in either direction.
+Hardrada arrives with 800 to 1,500 men and always loses.
+
+## Geography separate from tactical terrain (stage 1)
+
+`geography.py` describes the land and knows nothing about fighting. A place
+has a mix of biomes (farmland, downland, heath, woodland, upland, marsh), a
+mix of relief (flat, rolling, steep), and may have a river and a coast. From
+those it lists the kinds of ground around the place with the share each takes
+up. The military pack then says which tactical terrain each kind of ground
+makes (each terrain's `where`), so another period can read the same land
+differently. A check confirms every kind of land makes exactly one terrain.
+
+`data/geography_seed.json` describes 51 places in England and Normandy.
+Relief follows the modern landscape. Land cover is the curator's estimate of
+the 11th-century landscape, labelled inferred, with shares good to about 0.2
+either way. Domesday woodland and meadow can replace it place by place.
+
+When the simulation has a route graph, a battle is fought where the attacker
+arrives (its landing place), and the defender picks from the ground that
+exists there; a better commander scouts more of it. The battle event records
+the place, biome, relief, the terrain it made and the evidence status. With
+no route graph nobody knows where the armies meet, so the pack's old regional
+weights are used and the event says `regional_weights`.
+
+The same 4,000 against 4,000, attacker's wins by the land they meet on:
+
+| | Level farmland | Steep downland | Rolling woodland | Level marsh |
+|---|---|---|---|---|
+| Norman army attacks Norse | 85% | 52% | 34% | 46% |
+| Norman army attacks English | 99% | 92% | 79% | 84% |
+
+Most of the rest in woodland and marsh is indecisive (45% and 50% against the
+Norse), not a defender's win.
+
+Downstream, in a test world: the same invasion by a cavalry-heavy army
+conquers the realm far less often when its landing place is marsh than when
+it is farmland, and the cause is on the battle event.
+
+1066 on the route graph with geography, 200 seeds: William lands at Pevensey,
+Harold chooses the marsh in 170 of 200 battles and woodland in 29, and still
+loses 193. So the land now shapes the battle; army size and make-up still
+decide it.
+
+A journey over a route whose evidence is later than the journey (a road first
+drawn about 1360, used in 1066) is marked `later_evidence` with the gap in
+years, on travel results and on news.
+
+## Equipment and weapon properties (stage 2)
+
+The pack no longer states an attack, a toughness or a counter table for any
+troop type. It describes equipment by properties on a 0 to 1 scale, and each
+troop type by what it carries and how well it is trained:
+
+- weapons (spear, sword or axe, lance, bow): reach, lethality, shock, missile
+- shield: cover; armour (none, padded, mail): protection, weight
+- mount (warhorse): shock, speed, bulk, exposure to missiles
+- troop type: weapon, shield, armour, mount, training, cohesion
+
+`military.derive_units` turns those into working figures, and
+`military.matchup` gives how hard one type hits another:
+
+- Missiles are blunted by shields and armour, and hurt horses.
+- A mounted charge is blunted by the reach of the weapons facing it for as
+  long as the men holding them keep their order. Order falls with morale, so
+  a shaken spear line stops a charge less well (0.98 steady, 1.19 shaken).
+- A charge also frightens: it costs the receiving side morale each round,
+  less against long weapons and steady men, and nothing where the ground
+  stops a charge.
+- Longer weapons help in close fighting, and against horsemen; a shield
+  helps a little; mail makes men harder to kill; heavy kit suffers in marsh.
+
+The coefficients are in the pack (`rules.derive`, `rules.interactions`), set
+once on physical reasoning and not adjusted against any battle.
+
+Swapping 30% of a levy army for one troop type, open ground (row attacks
+column):
+
+| | all levy | + household infantry | + archers | + knights |
+|---|---|---|---|---|
+| + household infantry | 90% | 48% | 68% | 83% |
+| + archers | 83% | 28% | 52% | 46% |
+| + knights | 64% | 18% | 52% | 51% |
+
+Armoured infantry that keeps its order stops knights, knights break a plain
+levy, archers hurt men without mail and do little to men with it. Archers
+against household infantry reverse in marsh (86%), and knights against levy
+drop from 64% to 7% there.
+
+Changing one piece of equipment, Norman army against English, 4,000 each on
+a ridge: as described 89%; English levy without shields 99%; English levy in
+mail 73%; English levy with swords instead of spears 82%. Downstream, in a
+test world, putting the defender's levy in mail cuts how often the same
+invasion conquers the realm from 15 runs in 60 to 5.
+
+## Armies raised from settlements (stage 3)
+
+`recruitment.py` builds an army from the men its settlements owe and can
+equip. It reads settlement rows (households by class, annual value, goods;
+the shape `Economy.settlements_in` returns on the routes and economy branch)
+and the realm's institutions from the pack:
+
+- A levy on **value** raises one man per so many pence of annual value, and
+  that value pays for his kit. A levy on **households** raises one man per so
+  many households of named classes, armed from the household's own goods. A
+  settlement too poor for a spear and shield sends no one.
+- Each levy says whether its men will go abroad or only defend. A
+  defence-only levy turns out only from settlements within 60 km of the
+  host's march from the realm's centre to the fighting (`levy_gathers`
+  "march", the default) or of the fighting alone ("fight", the first version).
+  The march is a straight line for now, and gathering takes no time yet.
+  Changed after the Domesday run showed a median of 14 levy men in the field;
+  on stand-in rows it moves 1066 further from the recorded result (Harold king
+  in 1067 in 185 of 200 runs, from 160), so it was not chosen to fit it.
+- Kit cost is in the pack. Training is not kit: landed part-time soldiers in
+  mail are a separate troop type from household professionals.
+
+The English rules are household troops, five-hide service (Domesday's
+Berkshire custom of one soldier per five hides, converted at a pound of value
+a hide) and a general levy. The Norman rules are knight service, household
+foot, and foot and archers. The Norse rules are the hird and the ship levy.
+Every rate has a low, typical and high value and a note on its basis; all
+are inferred.
+
+A realm with no settlement records gets one stand-in row built from its
+population estimate, using England's 1086 class shares and value per
+household. That is an assumption carried to other realms and years, and
+every contingent from it is flagged. On this branch every realm is a
+stand-in: the Domesday settlement records live on the routes and economy
+branch, and the same code reads them there.
+
+Each battle event records how both armies were raised (by levy and troop
+type, how many were too poor to arm) and the losses by settlement, ready to
+be written back to the settlements.
+
+1066 with stand-in rows, median armies: William 9,400 (historians give 7,000
+to 12,000), Harold 12,400 (5,000 to 13,000, so at the top), Hardrada 1,500
+(7,500 to 15,000). Harold's army is two thirds armoured part-time soldiers,
+because five-hide service is by far his largest obligation; William's is a
+quarter knights. Harold is king in 1067 in 182 of 200 runs.
+
+Local effect, in a test world: the levy comes only from the village near the
+landing place, and that village takes more of the losses. Downstream: ruin
+that village (a quarter of its households, no goods to arm with) and the
+defending army shrinks from about 400 to 185, and the invader's wins go from
+12 in 59 to 54 in 59.
 
 Not in yet: wealth and treasury, ships, allies, sieges, weather, losses
 reducing population, the winner's commander dying, Wales as an actor, vassals
@@ -264,6 +394,65 @@ marriages and births invented by the simulation, and any change to a realm's
 shape beyond its area.
 
 See `docs/world-schema.md` for the shared schema and event contract.
+
+## The calendar of a campaign: logistics and seasons (stage 5)
+
+`history_engine/campaign.py` works out the calendar of one invasion when a
+route graph is present. The pack's `rules.campaign` holds every number; the
+core names no month or season.
+
+- The invader sets out in one of the pack's campaigning months. The crossing
+  takes what the route graph says for an army in that month.
+- News of the landing goes to where the defending host is (the realm's centre,
+  or the place of its last battle that year) at messenger speed.
+- The defender gathers for between 3 and 21 days, fewer the bolder his
+  commander. In that time a summons goes out and men walk in, which sets how
+  far from the march a local levy can come from. This replaces the fixed 60 km.
+- The defender marches to the landing at army speed.
+- Both hosts carry 30 days of food. Each day past that costs strength, less in
+  months when the country can feed a host (`forage`, by month). The invader
+  has been out since he sailed, so he is usually the hungrier.
+- Field work (`field_work`, by month) keeps back part of any levy counted on
+  working households. Men kept on land value are not held back.
+
+The battle event carries the whole calendar (`changes[0].calendar`, status
+generated) and cohorts carry the month they were raised. `--calendar off`
+restores supply by distance. Without a route graph there is no calendar and
+earlier results are unchanged.
+
+All values are design values set once and labelled inferred. Tests cover the
+local effects and three downstream ones on a toy realm: a cautious defender
+fields about twice the levy and loses the realm 22 times in 60 instead of 38;
+a road ten times longer cuts the invader's supply to 0.76 and conquests from
+174 to 158 in 300; an invasion in the busiest farming month meets a thinner
+levy.
+
+**1066 as a validation case** (200 seeds, route graph and geography from the
+routes branch, stand-in settlements, nothing adjusted): William crosses in 6
+days, news takes 7, Harold gathers for 7 and marches 29, so William has been
+49 days in the field (supply 0.96) and Harald of Norway 66 (0.86). Harold is
+king in 1067 in 199 runs, Edgar in 1, William in 0. The model fails this case
+more plainly than before, and the reasons are visible: the English host
+arrives whole and unhurried at each landing (26,000 men against 9,600), the
+two invasions never overlap in time, a levy can be kept out without limit,
+and the defender never chooses to come quickly with only part of his host.
+
+**One calendar for the year.** Invasions of one realm in one year are now
+ordered by the day they land. A host already in the field does not gather
+again, can only turn to a new landing once it is free and has heard of it,
+and its days in the field keep counting, while the later invader waits
+ashore. On the same stand-in 1066 case this gives Harold 195, William 4,
+Edgar 1: the English host reaches the second fight after about 51 days out
+(supply 0.92) but still 25,000 strong.
+
+**On real Domesday rows** (routes branch, 12,047 places, 200 seeds, before the
+shared calendar): levies beside the battle only, William 107 / Harold 93;
+levies along the march, Harold 113 / William 87; with the calendar, Harold
+158 / William 42, Harold's host 11,662 against William's 9,145.
+
+Not built: a term of service after which levies go home, the choice between
+marching at once with household troops and waiting for the levy, weather on
+individual days, foraging that strips named settlements, sieges, ships.
 
 ## What is not built
 

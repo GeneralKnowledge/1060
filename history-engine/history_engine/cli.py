@@ -168,14 +168,27 @@ def cmd_selfrun(a):
     anchors = apply_overlay(build_anchors(world)[0], ov)
     iv = Intervention("1", a.year, "block" if a.block else "kill_person", a.block or a.kill)
     base = run(anchors, world, until=a.until)
+    geo = travel = None
+    if a.ground == "geography":
+        from .geography import Geography
+        from .travel import Travel
+        geo = Geography.load()
+        try:                                    # the transport graph, when this checkout has it
+            from .routes import Graph
+            travel = Travel(Graph.load(), world)
+        except ImportError:
+            pass
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
     armies: list = []
+    musters: list = []
     battles: list = []
     for seed in range(a.seeds):
-        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack}, commanders)
+        sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit, "calendar": a.calendar == "on", "levy_gathers": a.levy}, commanders,
+                         travel=travel, geography=geo)
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
+        musters += sim.musters
         battles += sim.battles
         gen = [e for e in res.chronicle if e["status"] == "generated"]
         acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
@@ -202,6 +215,15 @@ def cmd_selfrun(a):
                     by.setdefault(x[pick], []).append(x[key])
             for q, v in sorted(by.items(), key=lambda kv: -len(kv[1]))[:3]:
                 print(f"  {label}: {world['people'].get(q, q)}: median {statistics.median(v):,.0f} men over {len(v)} battles")
+    if musters:
+        import statistics
+        seen = {}
+        for m in musters:
+            seen.setdefault((m["label"], m["service"]), []).append(m)
+        for (label, service), ms in sorted(seen.items(), key=lambda kv: -len(kv[1]))[:4]:
+            units = {u: round(statistics.median(m["units"].get(u, 0) for m in ms)) for u in sorted({u for m in ms for u in m["units"]})}
+            print(f"  raised from settlements: {label} ({service}{', stand-in rows' if ms[0]['stand_in'] else ''}): median {units}, "
+                  f"of {round(statistics.median(m['potential'] for m in ms)):,} owing service")
     if battles:
         nm = lambda q: world["people"].get(q, q)
         pairs = Counter()
@@ -210,6 +232,19 @@ def cmd_selfrun(a):
             pairs[(nm(b["attacker"]), nm(b["defender"]), "fresh defender" if not b["fought_before"] else "defender fought earlier", out)] += 1
         print(f"  battles: {len(battles)}, mean rounds {sum(len(b['rounds']) for b in battles) / len(battles):.1f}, "
               f"terrain {dict(Counter(b['terrain'] for b in battles).most_common())}")
+        cals = [b["calendar"] for b in battles if b.get("calendar")]
+        if cals:
+            import statistics
+            med = lambda k: statistics.median([c[k] for c in cals if c.get(k) is not None] or [0])
+            print(f"  calendar ({len(cals)} battles, medians): crossing {med('crossing_days'):g} d, news {med('news_days'):g} d, "
+                  f"gathering {med('gather_days'):g} d (levy from within {med('levy_reach_km'):g} km of the march), march {med('march_days'):g} d; "
+                  f"invader {med('attacker_days_in_field'):g} d in the field, supply {med('attacker_supply'):.2f}; "
+                  f"defender {med('defender_days_in_field'):g} d, supply {med('defender_supply'):.2f}; "
+                  f"battle months {dict(sorted(Counter(c['battle_month'] for c in cals).items()))}")
+        else:
+            print("  calendar: none (no route graph, or switched off); supply by distance")
+        print(f"  ground from: {dict(Counter(b['ground']['basis'] for b in battles))}; travel by: "
+              f"{'routes' if travel else 'straight line'}; places {dict(Counter(b['ground'].get('place', 'not described') for b in battles).most_common(6))}")
         for (x, y, st, out), n in sorted(pairs.items(), key=lambda kv: -kv[1])[:12]:
             print(f"    {x} attacks {y} ({st}): {out} {n}")
     return 0 if not problems and not untraced else 1
@@ -313,6 +348,14 @@ def main(argv=None):
     sr.add_argument("--strength", default="units", choices=["units", "population", "area"],
                     help="units = battles fought in rounds (version 2); population = one roll on army totals (version 1); area = version 0")
     sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
+    sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
+                    help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
+    sr.add_argument("--calendar", default="on", choices=["on", "off"],
+                    help="on = month, travel days, gathering time and supply by days in the field (needs a route graph); off = supply by distance")
+    sr.add_argument("--levy", default="march", choices=["march", "fight"],
+                    help="march = local levies join along the host's march; fight = only those beside the battle")
+    sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
+                    help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)
     bt = sub.add_parser("battle", help="try the battle engine: unit matchup table, or one culture's army against another's")
     bt.add_argument("--pack", default="nw_europe_1000_1100")

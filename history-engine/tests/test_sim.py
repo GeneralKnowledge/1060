@@ -146,3 +146,80 @@ def test_news_of_a_distant_event_reaches_a_listener_with_a_delay_and_its_cause()
     assert all(res.trace(n["event"])[-1] == "iv:1" for n in heard if n["status"] == "generated")
     assert [n["year"] for n in heard] == sorted(n["year"] for n in heard)
     assert news.reaching(run(anchors, w).chronicle, w, far) == []
+
+
+def test_travel_follows_routes_when_a_graph_exists_and_says_which_it_used():
+    from history_engine.travel import Travel
+    w = {"polities": {"a": {"centroid": [0.0, 50.0]}, "b": {"centroid": [2.0, 50.0]}}}
+    straight = Travel(None, w).journey("a", "b")
+    assert straight["basis"] == "straight_line" and 140 < straight["km"] < 146 and straight["days"] == 3
+    graph = {"nodes": {"A": {"lon": 0.0, "lat": 50.0, "polity": "a"}, "P": {"lon": 1.0, "lat": 49.0},
+                       "B": {"lon": 2.0, "lat": 50.0, "polity": "b"}},
+             "edges": [{"from": "A", "to": "P", "mode": "road", "days": 4, "source": "x"},
+                       {"origin": "P", "destination": "B", "mode": "sea", "travel_days": 1, "months": [4, 5, 6, 7, 8, 9]},
+                       {"from": "A", "to": "B", "mode": "road", "km": 600, "open": True}]}
+    t = Travel(graph, w)
+    summer = t.journey("a", "b", month=6)
+    assert summer["basis"] == "routes" and summer["days"] == 5 and summer["modes"] == ["road", "sea"]
+    assert summer["legs"][0]["source"] == "x"                      # evidence fields ride along
+    winter = t.journey("a", "b", month=1)
+    assert winter["days"] == 12 and winter["modes"] == ["road"]    # the sea leg is closed
+    assert t.journey("a", "b", "army", month=6)["days"] > summer["days"]
+    graph["edges"][2]["open"] = False                              # the road is cut
+    assert Travel(graph, w).journey("a", "b", month=1)["basis"] == "no_route"
+
+
+def test_a_router_object_is_asked_directly():
+    from history_engine.travel import Travel
+
+    class Router:
+        def travel(self, a, b, traveller, year, month, closed=(), **kw):
+            return None if "bridge" in closed else {"days": 6.2 if traveller == "army" else 2.4, "km": 180.0,
+                                                    "modes": ["road", "ferry"], "path": ["e1", "e2"], "days_low": 2, "days_high": 3}
+    w = {"polities": {"a": {"centroid": [0.0, 50.0]}, "b": {"centroid": [2.0, 50.0]}}}
+    j = Travel(Router(), w).journey("a", "b", "messenger", month=6, year=1066)
+    assert j["basis"] == "routes" and j["days"] == 3 and j["legs"] == ["e1", "e2"] and j["days_high"] == 3
+    assert Travel(Router(), w).journey("a", "b", "army", year=1066)["days"] == 7
+    assert Travel(Router(), w, closed={"bridge"}).journey("a", "b")["basis"] == "no_route"
+
+
+def test_an_invasion_lands_at_the_nearest_reachable_coast_not_the_seat():
+    from history_engine.travel import Travel
+
+    class Router:
+        nodes = {"seat_a": {}, "seat_b": {}, "north_beach": {}, "south_beach": {}}
+        days = {"seat_b": 30.0, "north_beach": 12.0, "south_beach": 20.0}
+
+        def node_for_polity(self, pid, centroid=None):
+            return "seat_" + pid
+
+        def landings(self, polity, year):
+            return ["south_beach", "north_beach"] if polity == "b" and year == 1066 else []
+
+        def travel(self, a, b, traveller, year, month, closed=(), **kw):
+            if traveller != "army_by_sea" or b in closed:
+                return None
+            return {"days": self.days[b], "km": self.days[b] * 40, "modes": ["sea"], "path": [f"sea:{a}:{b}"]}
+    w = {"polities": {"a": {"centroid": [0.0, 60.0]}, "b": {"centroid": [0.0, 50.0]}}}
+    j = Travel(Router(), w).invasion("a", "b", year=1066)
+    assert j["landing"] == "north_beach" and j["days"] == 12 and j["traveller"] == "army_by_sea"
+    assert Travel(Router(), w, closed={"north_beach"}).invasion("a", "b", year=1066)["landing"] == "south_beach"
+    assert "landing" not in Travel(Router(), w).invasion("a", "b", year=1200)       # no landings known: go to the seat
+
+
+def test_implausible_claimants_are_left_out():
+    w = world()
+    anchors, _ = build_anchors(w)
+    pp = people()
+    p = lambda name, birth, death, father=None, mother=None, sex="m": {"name": name, "birth": birth, "death": death, "sex": sex,
+                                                                      "father": father, "mother": mother, "spouses": []}
+    pp["QC"] = p("Century", 900, 1000, "Q1")             # dates known only to the century
+    pp["QK"] = p("Kid", None, 1101, "Q8")                # no birth date; father born 1045
+    pp["QD"] = p("Dot", 1016, 1060, "Q3", sex="f")       # a daughter of Cat
+    pp["QG"] = p("Gus", 1036, 1090, None, "QD")          # her son: kin through a woman
+    s = Succession(pp, PRESS, ["alba"], 0)
+    run(anchors, w, [Intervention("1", 1058, "kill_person", "Q3")], sim=s)
+    assert s.death_year("QC") == 980 and not s.exists("QC", 990)
+    assert s.birth_year("QK") == 1065 and not s.exists("QK", 1050) and s.exists("QK", 1080)
+    assert s.kinship("Q3", "QG") == (2, True) and s.kinship("Q3", "Q8") == (2, False)
+    assert s.legitimacy("Q3", "QG") == s.legitimacy("Q3", "Q8") * s.p["through_women"]

@@ -37,10 +37,95 @@ def load_pack(name_or_path: str) -> dict:
         os.path.join(os.path.dirname(__file__), "packs", name_or_path + ".json")
     with open(path) as f:
         pack = json.load(f)
+    if "equipment" in pack:
+        derive_units(pack)
     problems = check_pack(pack)
     if problems:
         raise ValueError(f"content pack {pack.get('id')}: " + "; ".join(problems))
     return pack
+
+
+def kit(pack: dict, unit: str) -> dict:
+    """A troop type's equipment, looked up: weapon, shield, armour, mount."""
+    u, eq = pack["units"][unit], pack["equipment"]
+    return {"weapon": eq["weapons"][u["weapon"]], "shield": eq["shields"][u["shield"]],
+            "armour": eq["armour"][u["armour"]], "mount": eq["mounts"][u["mount"]]}
+
+
+def derive_units(pack: dict) -> None:
+    """Fill in each troop type's working figures from what it carries and how
+    well it is trained. A pack that describes equipment states no attack,
+    toughness or counter table of its own; they follow from the properties."""
+    d = pack["rules"]["derive"]
+    for name, u in pack["units"].items():
+        k = kit(pack, name)
+        w, mount = k["weapon"], k["mount"]
+        ranged, mounted = w["missile"] > 0, mount["speed"] > 0
+        harm = w["missile"] if ranged else w["lethality"]
+        u["attack"] = round(d["attack_scale"] * harm * (d["attack_training_base"] + u["training"]), 3)
+        u["toughness"] = round(d["toughness_base"] + d["toughness_protection"] * k["armour"]["protection"]
+                               + d["toughness_training"] * u["training"], 3)
+        u.setdefault("morale", round(d["morale_base"] + d["morale_training"] * u["training"] + d["morale_cohesion"] * u["cohesion"], 3))
+        u["width"], u["ranged"] = mount["bulk"], ranged
+        u["exposure"] = d["ranged_exposure"] if ranged else 1.0
+        u["pursuit"] = round(d["pursuit_base"] + d["pursuit_speed"] * mount["speed"], 3) if not ranged else round(d["pursuit_base"] / 2, 3)
+        u["reaches_rear"] = mounted
+        tags = ["mounted" if mounted else "foot"]
+        tags += ["heavy"] if k["armour"]["weight"] >= d["heavy_weight"] else []
+        tags += ["shield"] if k["shield"]["cover"] > 0 else []
+        tags += ["missile"] if ranged else []
+        tags += ["shock"] if mounted and (mount["shock"] + w["shock"]) / 2 > 0.5 else []
+        u["tags"] = tags
+    pack["counters"] = {a: {b: round(matchup(pack, a, b), 3) for b in pack["units"]} for a in pack["units"]}
+
+
+def matchup(pack: dict, attacker: str, target: str, order: float = 1.0) -> float:
+    """How much harder (or softer) one troop type hits another, from their
+    equipment. `order` is how well the target is keeping its formation, 0 to 1:
+    the share of its starting morale it still has."""
+    if "equipment" not in pack:
+        return pack["counters"][attacker][target]
+    i, a, t = pack["rules"]["interactions"], kit(pack, attacker), kit(pack, target)
+    cohesion = pack["units"][target]["cohesion"] * max(i["cohesion_floor"], min(1.0, order))
+    a_mounted, t_mounted = a["mount"]["speed"] > 0, t["mount"]["speed"] > 0
+    f = 1.0
+    if a["weapon"]["missile"] > 0:
+        f *= 1 - i["missile_vs_cover"] * t["shield"]["cover"] - i["missile_vs_protection"] * t["armour"]["protection"] \
+            + i["missile_vs_mount"] * t["mount"]["missile_exposure"]
+    elif a_mounted:
+        shock = (a["mount"]["shock"] + a["weapon"]["shock"]) / 2
+        f *= 1 + i["charge_shock"] * shock
+        if not t_mounted:
+            f -= i["charge_vs_reach"] * t["weapon"]["reach"] * cohesion
+        f *= 1 - i["melee_vs_cover"] * t["shield"]["cover"]
+    else:
+        if t_mounted:
+            f *= 1 + i["foot_reach_vs_mount"] * a["weapon"]["reach"] * pack["units"][attacker]["cohesion"]
+        elif t["weapon"]["missile"] == 0:
+            f *= 1 + i["reach_difference"] * (a["weapon"]["reach"] - t["weapon"]["reach"])
+        f *= 1 - i["melee_vs_cover"] * t["shield"]["cover"]
+    return max(f, 0.1)
+
+
+def shock_fear(pack: dict, striker: Army, engaged: dict, receiver: Army, terrain: str, as_attacker: bool, order: float) -> float:
+    """Morale the receiving side loses this round to the force of the other's
+    charge, beyond what its casualties cost. Zero for a pack without equipment."""
+    if "equipment" not in pack:
+        return 0.0
+    i, ter = pack["rules"]["interactions"], pack["terrains"][terrain]
+    total = sum(engaged.values())
+    if total <= 0 or receiver.men <= 0:
+        return 0.0
+    force = 0.0
+    for u, n in engaged.items():
+        k = kit(pack, u)
+        mounted = k["mount"]["speed"] > 0
+        shock = (k["mount"]["shock"] + k["weapon"]["shock"]) / 2 if mounted else k["weapon"]["shock"] * i["foot_shock_share"]
+        ground = _by_tag(pack, u, ter["both"]) * (_by_tag(pack, u, ter["attacker"]) if as_attacker else 1.0)
+        force += n / total * shock * ground
+    steady = sum(n * kit(pack, v)["weapon"]["reach"] * pack["units"][v]["cohesion"] for v, n in receiver.units.items()) / receiver.men
+    steady *= max(i["cohesion_floor"], min(1.0, order))
+    return i["shock_fear"] * force * max(0.0, 1 - steady)
 
 
 def check_pack(pack: dict) -> list[str]:
@@ -149,14 +234,52 @@ def choose_terrain(pack: dict, region: str, defender: Army, attacker: Army, rng)
     names = sorted(weights)
     options = {rng.choices(names, [weights[n] for n in names])[0] for _ in range(1 + round(2 * defender.commander["skill"]))}
 
-    def value(t):
-        ter = pack["terrains"][t]
-        mine = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) for u, n in defender.units.items())
-        theirs = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) * _by_tag(pack, u, ter["attacker"])
-                     for u, n in attacker.units.items())
-        narrow = min(1.0, ter["frontage"] / max(attacker.men, 1)) if attacker.men > defender.men else 1.0
-        return mine / max(theirs * narrow * ter["cover"], 1e-9)
-    return max(sorted(options), key=value)
+    return max(sorted(options), key=lambda t: _ground_value(pack, t, defender, attacker))
+
+
+def _ground_value(pack, t, defender, attacker):
+    """How much a terrain favours the defender: a commander's rough judgement."""
+    ter = pack["terrains"][t]
+    mine = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) for u, n in defender.units.items())
+    theirs = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) * _by_tag(pack, u, ter["attacker"])
+                 for u, n in attacker.units.items())
+    narrow = min(1.0, ter["frontage"] / max(attacker.men, 1)) if attacker.men > defender.men else 1.0
+    return mine / max(theirs * narrow * ter["cover"], 1e-9)
+
+
+def terrain_for(pack: dict, site: dict) -> str | None:
+    """The tactical terrain a physical site makes, under this pack's reading of
+    the land: the terrain whose `where` conditions all hold. None if no terrain
+    claims it."""
+    for name in sorted(pack["terrains"]):
+        where = pack["terrains"][name].get("where")
+        if where and all(site.get(k) in allowed for k, allowed in where.items()):
+            return name
+    return None
+
+
+def uncovered_sites(pack: dict, vocabulary: dict) -> list[dict]:
+    """Physical sites that no terrain, or more than one, claims. A pack used with
+    a geography layer should leave this empty."""
+    import itertools
+    keys = sorted(vocabulary)
+    out = []
+    for combo in itertools.product(*(vocabulary[k] for k in keys)):
+        site = dict(zip(keys, combo))
+        claims = [n for n, t in pack["terrains"].items() if t.get("where") and all(site[k] in a for k, a in t["where"].items())]
+        if len(claims) != 1:
+            out.append({**site, "claims": claims})
+    return out
+
+
+def choose_site(pack: dict, sites: list, defender: Army, attacker: Army, rng) -> tuple[str, dict]:
+    """The defender picks ground from what the land around the place offers.
+    A better commander scouts more of it. Returns (terrain, site)."""
+    usable = sorted((s for s in sites if terrain_for(pack, s) and s["share"] > 0),
+                    key=lambda s: json.dumps(s, sort_keys=True))
+    picks = rng.choices(usable, [s["share"] for s in usable], k=1 + round(2 * defender.commander["skill"]))
+    best = max(picks, key=lambda s: (_ground_value(pack, terrain_for(pack, s), defender, attacker), json.dumps(s, sort_keys=True)))
+    return terrain_for(pack, best), best
 
 
 def _engaged(pack, army, terrain):
@@ -175,7 +298,7 @@ def _roll(pack, rng):
     return d, 1 + pack["rules"]["dice_step"] * (d - 7)
 
 
-def _damage(pack, me, foe, eng_me, eng_foe, tactic, foe_tactic, terrain, attacking, rng):
+def _damage(pack, me, foe, eng_me, eng_foe, tactic, foe_tactic, terrain, attacking, rng, foe_order=1.0):
     """Damage dealt this round, as {target unit type: damage}, with the five factors."""
     rules, ter = pack["rules"], pack["terrains"][terrain]
     reach = {v: n for v, n in eng_foe.items() if n > 0} or {v: n for v, n in foe.units.items() if n > 0}
@@ -193,7 +316,7 @@ def _damage(pack, me, foe, eng_me, eng_foe, tactic, foe_tactic, terrain, attacki
         ground = _by_tag(pack, u, ter["both"]) * (_by_tag(pack, u, ter["attacker"]) if attacking else 1.0)
         power = n * pack["units"][u]["attack"] * ground * _by_tag(pack, u, aff) * rules["casualty_rate"]
         for v, share in target.items():
-            b = power * share / tot * pack["counters"][u][v]
+            b = power * share / tot * matchup(pack, u, v, foe_order)
             base += b
             out[v] = out.get(v, 0.0) + b * r * t * c * s
     return out, {"B": round(base, 1), "dice": dice, "R": round(r, 2), "T": t, "C": round(c, 2), "S": round(s, 2),
@@ -221,6 +344,7 @@ def fight(pack: dict, attacker: Army, defender: Army, terrain: str, rng) -> dict
     start = {"attacker": attacker.men, "defender": defender.men}
     sides = {"attacker": attacker, "defender": defender}
     morale = {k: start_morale(pack, a) for k, a in sides.items()}
+    morale0 = dict(morale)
     last = {"attacker": None, "defender": None}
     rounds, broken = [], None
     for n in range(1, rules["max_rounds"] + 1):
@@ -230,14 +354,17 @@ def fight(pack: dict, attacker: Army, defender: Army, terrain: str, rng) -> dict
         ta, read_a = choose_tactic(pack, attacker, last["defender"], rng)
         td, read_d = choose_tactic(pack, defender, last["attacker"], rng)
         ea, ed = _engaged(pack, attacker, terrain), _engaged(pack, defender, terrain)
-        da, why_a = _damage(pack, attacker, defender, ea, ed, ta, td, terrain, True, rng)
-        dd, why_d = _damage(pack, defender, attacker, ed, ea, td, ta, terrain, False, rng)
+        order = {k: morale[k] / max(morale0[k], 1e-9) for k in sides}      # how well each side still holds its formation
+        da, why_a = _damage(pack, attacker, defender, ea, ed, ta, td, terrain, True, rng, order["defender"])
+        dd, why_d = _damage(pack, defender, attacker, ed, ea, td, ta, terrain, False, rng, order["attacker"])
         lost_d = _apply(pack, defender, da, pack["tactics"][td]["damage_taken"], ter["cover"])
         lost_a = _apply(pack, attacker, dd, pack["tactics"][ta]["damage_taken"], 1.0)
         fa, fd = lost_a / start["attacker"], lost_d / start["defender"]
         swing = rules["morale_swing"] * (1 if fa > fd else -1 if fd > fa else 0)
-        morale["attacker"] -= rules["morale_loss_per_loss"] * fa + swing
-        morale["defender"] -= rules["morale_loss_per_loss"] * fd - swing
+        fear_a = shock_fear(pack, defender, ed, attacker, terrain, False, order["attacker"])
+        fear_d = shock_fear(pack, attacker, ea, defender, terrain, True, order["defender"])
+        morale["attacker"] -= rules["morale_loss_per_loss"] * fa + swing + fear_a
+        morale["defender"] -= rules["morale_loss_per_loss"] * fd - swing + fear_d
         last = {"attacker": ta, "defender": td}
         rounds.append({"round": n, "attacker": {"tactic": ta, "read_enemy": read_a, **why_a, "lost": round(lost_a), "morale": round(morale["attacker"], 2)},
                        "defender": {"tactic": td, "read_enemy": read_d, **why_d, "lost": round(lost_d), "morale": round(morale["defender"], 2)}})

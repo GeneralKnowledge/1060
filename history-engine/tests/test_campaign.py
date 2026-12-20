@@ -1,0 +1,190 @@
+"""Stage 5: the calendar of an invasion, supply by days in the field, seasons."""
+
+import copy
+
+from history_engine import campaign as C
+from history_engine import military as M
+from history_engine.anchors import build_anchors
+from history_engine.engine import Intervention, run
+from history_engine.sim import Succession
+from history_engine.travel import Travel
+from test_engine import world
+from test_recruitment import Villages, village
+from test_sim import PRESS, people
+
+PACK = M.load_pack("nw_europe_1000_1100")
+RULES = PACK["rules"]
+
+
+class Country(Villages):
+    """A village by the beach, one far off, and one 150 km to the side of the road from the centre to the beach."""
+    def settlements_in(self, polity, year):
+        rows = super().settlements_in(polity, year)
+        return rows + [village("aside", households=4000, value=240000, lon=2.2, lat=52.0)] if rows else rows
+
+
+class Roads:
+    """A stand-in route graph: a sea crossing, and a road from the realm's centre to the beach."""
+    nodes = {"beach": {"lon": 0.0, "lat": 50.0}, "seat": {"lon": 0.0, "lat": 54.0}}
+
+    def __init__(self, crossing=10.0, road=12.0, winter=1.0):
+        self.crossing, self.road, self.winter = crossing, road, winter
+
+    def node_for_polity(self, pid, centroid=None):
+        return "seat"
+
+    def landings(self, polity, year):
+        return ["beach"]
+
+    def travel(self, a, b, traveller, year, month, closed=(), **kw):
+        slow = self.winter if month in (11, 12, 1, 2) else 1.0
+        if traveller.startswith("army") and "seat" in (a, b) and a != b and not isinstance(a, tuple):
+            return {"days": self.crossing * slow, "km": 400.0, "modes": ["sea"], "path": []}
+        days = self.road * slow / (3.0 if traveller == "messenger" else 1.0)
+        return {"days": days, "km": 445.0, "modes": ["road"], "path": []}
+
+
+def calendar(boldness=0.5, month=6, day=None, **roads):
+    w = world()
+    w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+    return C.plan(RULES, Travel(Roads(**roads), w), "cora", "alba", 1030, month, "alba", boldness, day)
+
+
+def test_the_pack_sets_the_calendar_and_the_core_names_no_month_or_season():
+    c = RULES["campaign"]
+    assert len(c["forage"]) == len(c["field_work"]) == 12 and all(0 <= x <= 1 for x in c["forage"] + c["field_work"])
+    src = open(C.__file__).read().lower()
+    assert not any(word in src for word in ("harvest", "winter", "august", "september", "norman", "saxon"))
+    assert C.plan({k: v for k, v in RULES.items() if k != "campaign"}, object(), "a", "b", 1030, 6, "b", 0.5) is None
+
+
+def test_a_cautious_defender_gathers_wider_and_keeps_the_invader_waiting():
+    bold, cautious = calendar(0.9), calendar(0.1)
+    assert cautious["gather_days"] > bold["gather_days"] and cautious["levy_reach_km"] > 2 * bold["levy_reach_km"]
+    assert cautious["attacker_days_in_field"] > bold["attacker_days_in_field"]
+    assert cautious["attacker_supply"] <= bold["attacker_supply"]
+    for c in (bold, cautious):          # the days add up
+        assert abs(c["crossing_days"] + c["news_days"] + c["gather_days"] + c["march_days"] - c["attacker_days_in_field"]) < 0.2
+
+
+def test_a_slow_road_costs_the_invader_food_and_the_season_matters():
+    quick, slow = calendar(road=6.0), calendar(road=40.0)
+    assert slow["march_days"] > quick["march_days"] and slow["days_short"] > quick["days_short"]
+    assert slow["attacker_supply"] < quick["attacker_supply"] <= 1.0
+    assert slow["defender_days_in_field"] > slow["carried_days"] and slow["defender_supply"] < quick["defender_supply"] == 1.0   # the same rule for both sides
+    assert slow["defender_supply"] > slow["attacker_supply"]       # but the invader has been out longer
+    lean, fat = calendar(road=40.0, month=1), calendar(road=40.0, month=7)    # fought in a lean month, and after the crops are in
+    assert lean["forage"] < fat["forage"] and lean["attacker_supply"] < fat["attacker_supply"]
+    assert calendar(road=40.0, month=11, winter=2.0)["attacker_days_in_field"] > calendar(road=40.0, month=6, winter=2.0)["attacker_days_in_field"]
+
+
+def test_field_work_holds_back_household_levies_only():
+    by_households, by_value = {"from": "households"}, {"from": "value"}
+    busiest = max(range(12), key=lambda m: RULES["campaign"]["field_work"][m]) + 1
+    assert C.field_share(RULES, by_households, busiest) == 1 - max(RULES["campaign"]["field_work"]) < 1
+    assert C.field_share(RULES, by_value, busiest) == 1.0 and C.field_share(RULES, by_households, None) == 1.0
+
+
+def campaigns(boldness=0.5, months=None, seeds=60, attackers=160000, **roads):
+    """The same invasion many times: (times the realm falls, mean levy men, mean invader supply, a battle's calendar)."""
+    pack = copy.deepcopy(PACK)
+    if months:
+        pack["rules"]["campaign"]["months"] = months
+    fell, levy, supply, cal = 0, [], [], None
+    for seed in range(seeds):
+        w = world()
+        w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+        anchors, _ = build_anchors(w)
+        com = {q: {"skill": 0.5, "boldness": boldness, "status": "generated"} for q in people()}
+        s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units"}, com,
+                       travel=Travel(Roads(**roads), w), settlements=Country())
+        s.pack = pack
+        s.population = lambda pid, year: (attackers if pid == "cora" else 20000, "generated")
+        res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+        assert s.problems == [] and all(res.trace(e["id"]) for e in res.chronicle if e["status"] == "generated")
+        levy += [m["by_levy"].get("levy", 0) for m in s.musters if m["service"] == "defence"][:1]
+        for e in res.chronicle:
+            if e["status"] == "generated" and e["kind"] == "battle":
+                cal = e["changes"][0]["calendar"]
+                supply.append(cal["attacker_supply"])
+                break
+        fell += any(e["status"] == "generated" and "takes by conquest" in e["text"] for e in res.chronicle)
+    return fell, sum(levy) / len(levy), sum(supply) / len(supply), cal
+
+
+def test_the_battle_records_its_calendar_and_cohorts_their_month():
+    w = world()
+    w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+    anchors, _ = build_anchors(w)
+    s = Succession(people(), PRESS, ["alba"], 0, {"strength": "units"}, travel=Travel(Roads(), w), settlements=Country())
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    b = next(e for e in res.chronicle if e["status"] == "generated" and e["kind"] == "battle")
+    cal = b["changes"][0]["calendar"]
+    assert cal["status"] == "generated" and cal["set_out_month"] in RULES["campaign"]["months"] and cal["landing"] == "beach"
+    assert {c["raised_month"] for c in b["changes"][0]["raised"]["defender"]["cohorts"]} == {cal["battle_month"]}
+    assert b["changes"][0]["battle"]["start"]["attacker"] > 0 and res.trace(b["id"])[-1] == "iv:1"
+    # and with the calendar switched off the record carries none
+    s = Succession(people(), PRESS, ["alba"], 0, {"strength": "units", "calendar": False}, travel=Travel(Roads(), w), settlements=Country())
+    res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+    assert all("calendar" not in e["changes"][0] for e in res.chronicle if e["status"] == "generated" and e["kind"] == "battle")
+
+
+def test_downstream_patience_and_a_broken_road_both_save_realms():
+    bold_fell, bold_levy, _, _ = campaigns(boldness=0.95)
+    slow_fell, slow_levy, _, _ = campaigns(boldness=0.05)
+    assert slow_levy > 1.5 * bold_levy and slow_fell < bold_fell - 5
+    # a long road wears both hosts, the invader more, since he has been out longer: a smaller effect, so more runs
+    quick_fell, _, quick_supply, _ = campaigns(road=6.0, seeds=300)
+    long_fell, _, long_supply, _ = campaigns(road=60.0, seeds=300)
+    assert long_supply < quick_supply - 0.05 and long_fell < quick_fell - 8
+
+
+def test_downstream_an_invasion_in_the_busiest_month_meets_a_thinner_levy():
+    busiest = max(range(12), key=lambda m: RULES["campaign"]["field_work"][m]) + 1
+    idle = min(RULES["campaign"]["months"], key=lambda m: RULES["campaign"]["field_work"][m - 1])
+    _, busy_levy, _, cal = campaigns(months=[busiest], crossing=1.0, road=1.0)
+    _, idle_levy, _, _ = campaigns(months=[idle], crossing=1.0, road=1.0)
+    assert cal["battle_month"] == busiest and busy_levy < 0.8 * idle_levy
+
+
+def test_a_second_landing_finds_the_host_far_away_and_already_worn():
+    """Local: with the host already in the field for an earlier invasion, it
+    does not gather again, cannot turn before it is free, and its days in the
+    field keep counting, while the second invader waits ashore."""
+    first = calendar(0.5, day=150)
+    assert not first["host_already_in_field"] and first["host_delayed_days"] == 0
+    w = world()
+    w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+    t = Travel(Roads(), w)
+    second = C.plan(RULES, t, "cora", "alba", 1030, 6, "alba", 0.5, 152, first["host_since_day"], first["battle_day"])
+    alone = C.plan(RULES, t, "cora", "alba", 1030, 6, "alba", 0.5, 152)
+    assert second["host_already_in_field"] and second["gather_days"] == 0 and second["host_delayed_days"] > 0
+    assert second["battle_day"] > first["battle_day"] and second["attacker_days_in_field"] > alone["attacker_days_in_field"] - alone["gather_days"]
+    assert second["defender_days_in_field"] > alone["defender_days_in_field"] and second["defender_supply"] < alone["defender_supply"]
+
+
+def test_downstream_two_invaders_in_one_year_meet_in_the_order_they_land():
+    """Downstream: with a second claimant abroad, battles in a year follow the
+    order of landing on one calendar, the second is fought by a host already
+    in the field, and its record says so."""
+    press = PRESS + [{"id": "p2", "kind": "claim_interest", "person": "Q5", "polity": "alba", "base": "brega",
+                      "strength": 0.9, "from": 1000, "to": 1099}]
+    seconds = 0
+    for seed in range(40):
+        w = world()
+        w["polities"]["alba"]["centroid"] = [0.0, 54.0]
+        anchors, _ = build_anchors(w)
+        s = Succession(people(), press, ["alba"], seed, {"strength": "units"}, travel=Travel(Roads(), w), settlements=Country())
+        res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
+        assert s.problems == []
+        by_year = {}
+        for b in s.battles:
+            by_year.setdefault((b["year"], b["defender"]), []).append(b["calendar"])
+        for cals in by_year.values():
+            assert [c["landed_day"] for c in cals] == sorted(c["landed_day"] for c in cals)
+            assert [c["battle_day"] for c in cals] == sorted(c["battle_day"] for c in cals)
+            for a, b in zip(cals, cals[1:]):
+                seconds += 1
+                assert b["host_already_in_field"] and b["host_since_day"] == a["host_since_day"]
+                assert b["defender_days_in_field"] >= a["defender_days_in_field"]
+    assert seconds > 5

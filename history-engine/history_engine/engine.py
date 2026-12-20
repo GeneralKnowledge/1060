@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .anchors import Anchor
+from .anchors import Anchor, person_key
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,7 @@ class Result:
     never_applied: list = field(default_factory=list)
     weakened: dict = field(default_factory=dict)   # fired anchor id -> contributing anchors that were lost
     dead: dict = field(default_factory=dict)       # person -> id of what killed them
+    vacated: dict = field(default_factory=dict)    # fired anchor id -> roles whose recorded holder was dead
     pressures: list = field(default_factory=list)  # carried through unchanged
     causes: dict = field(default_factory=dict)     # alternative or generated event id -> first cause
 
@@ -248,10 +249,21 @@ def run(anchors: list[Anchor], world: dict, interventions: list[Intervention] = 
             lost = [r for r in a.soft if r in res.released]
             if lost:
                 res.weakened[a.id] = lost
-            res.chronicle.append({"id": a.id, "year": year, "kind": a.kind, "subject": a.subject,
-                                  "text": _text(a, polities), "status": "recorded",
-                                  "cause": list(a.requires), "tier": a.tier, "evidence": a.evidence,
-                                  "entities": sorted({a.subject, *a.alive} & set(polities))})
+            # A role holder who is dead does not stop the event: someone else fills the role.
+            open_roles = [{"person": r["person"], "role": r["role"], "cause": res.dead[person_key(r["person"])]}
+                          for r in a.data.get("roles", ()) if not r["needed"] and person_key(r["person"]) in res.dead
+                          and not (a.kind == "death" and person_key(r["person"]) == a.subject)]
+            entry = {"id": a.id, "year": year, "kind": a.kind, "subject": a.subject,
+                     "text": _text(a, polities), "status": "recorded",
+                     "cause": list(a.requires), "tier": a.tier, "evidence": a.evidence,
+                     "entities": sorted({a.subject, *a.alive} & set(polities))}
+            if a.data.get("roles"):
+                entry["roles"] = list(a.data["roles"])
+            if open_roles:
+                res.vacated[a.id] = open_roles
+                entry["vacated_roles"] = open_roles
+                entry["text"] += " (" + "; ".join(f"{r['role']} filled by someone other than {r['person']}" for r in open_roles) + ")"
+            res.chronicle.append(entry)
         if sim:
             sim.step(year)
     res.rulers = {p: r for p, r in res.rulers.items() if r}
@@ -274,6 +286,7 @@ def compare(base: Result, alt: Result) -> dict:
         "polities_only_in_recorded": sorted(set(base.alive) - set(alt.alive)),
         "polities_touched": sorted({p for e in lost for p in e["entities"]}),
         "weakened_events": dict(alt.weakened),
+        "roles_vacated": dict(alt.vacated),
         "untraced_releases": untraced,
     }
 

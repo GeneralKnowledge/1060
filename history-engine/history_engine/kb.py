@@ -24,6 +24,17 @@ ENTITY_TYPES = ("character", "dynasty", "political_entity", "title", "territory"
                 "institution", "cultural_group", "religious_organisation")
 
 
+# What kind of witness a source is. Only the first four can establish a fact.
+EVIDENCE_CLASSES = ("contemporary_document", "archaeology", "later_chronicle", "modern_scholarship",
+                    "database", "tradition", "game", "derived", "unknown")
+ESTABLISHING = ("contemporary_document", "archaeology", "later_chronicle", "modern_scholarship")
+CLASS_OF_TYPE = {"reference_dataset": "database", "map_dataset": "database", "draft_dataset": "database",
+                 "game_files": "game", "derived": "derived", "historical_narrative": "later_chronicle",
+                 "inscription": "contemporary_document", "letter": "contemporary_document",
+                 "archaeology": "archaeology", "curator": "modern_scholarship",
+                 "religious_text": "tradition", "tradition": "tradition"}
+
+
 @dataclass
 class Source:
     id: str
@@ -34,6 +45,8 @@ class Source:
     visibility: str = "public"     # private = local comparison only, never exported or committed
     root_source: str = ""          # what the dataset itself derives from; two sources with one
                                    # root do not corroborate each other
+    evidence_class: str = ""       # one of EVIDENCE_CLASSES; empty = worked out from evidence_type
+    derives_from: tuple = ()       # ids of the sources this one transcribes, cites or copies
 
 
 @dataclass
@@ -112,10 +125,83 @@ class KB:
                     continue
             yield s
 
+    # -- source independence ---------------------------------------------------
+    def evidence_class(self, source_id: str) -> str:
+        src = self.sources.get(source_id)
+        if not src:
+            return "unknown"
+        return src.evidence_class or CLASS_OF_TYPE.get(src.evidence_type, "unknown")
+
+    def parents(self, source_id: str) -> list[str]:
+        src = self.sources.get(source_id)
+        if not src:
+            return []
+        return list(dict.fromkeys(list(src.derives_from) + ([src.root_source] if src.root_source else [])))
+
+    def roots(self, source_id: str) -> set[str]:
+        """The underlying witnesses a source rests on: follow what it transcribes,
+        cites or copies until nothing further is stated. A source that states no
+        derivation is its own root."""
+        out, seen, todo = set(), set(), [source_id]
+        while todo:
+            cur = todo.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            up = self.parents(cur)
+            if up:
+                todo += up
+            else:
+                out.add(cur)
+        return out
+
+    def copy_chain(self, source_id: str) -> bool:
+        """True when a database rests on another database."""
+        return self.evidence_class(source_id) == "database" and \
+            any(self.evidence_class(p) == "database" for p in self.parents(source_id))
+
+    def witnesses(self, st: Statement) -> list[str]:
+        """What a statement cites: its own `data.attested` list if it has one
+        (a database row transcribing one charter), otherwise its source."""
+        return list(st.data.get("attested") or [st.source])
+
+    def support(self, statements: list) -> dict:
+        """How much independent evidence stands behind a set of statements that
+        say the same thing. Records that share any root are one group and count
+        once. A group establishes something only if one of its roots is a
+        contemporary document, archaeology, a later chronicle or modern
+        scholarship: a database whose own sources are not stated, a game, a
+        tradition or our own inference does not."""
+        rooted = []
+        for st in statements:
+            if not st.independent:
+                continue
+            roots = set()
+            for w in self.witnesses(st):
+                roots |= self.roots(w)
+            rooted.append(roots)
+        groups: list[set] = []
+        for roots in rooted:
+            joined = [g for g in groups if g & roots]
+            for g in joined:
+                roots = roots | g
+                groups.remove(g)
+            groups.append(roots)
+        classes = {r: self.evidence_class(r) for g in groups for r in g}
+        established = [g for g in groups if any(classes[r] in ESTABLISHING for r in g)]
+        return {"records": len(statements), "independent_records": len(rooted), "groups": len(groups),
+                "repeats": len(rooted) - len(groups), "established_groups": len(established),
+                "roots": {r: classes[r] for r in sorted(classes)},
+                "unstated_roots": sorted(r for r, c in classes.items() if c in ("database", "unknown")),
+                "database_copying": any(self.copy_chain(w) for st in statements for w in self.witnesses(st)),
+                "corroborated": len(established) >= 2}
+
     def corroborating(self, statements: list) -> bool:
-        """True when the statements come from two or more independent sources with different roots."""
-        roots = {self.sources[s.source].root_source or s.source for s in statements if s.independent}
-        return len(roots) >= 2
+        """True when two or more groups of records with no shared root each rest
+        on an establishing kind of evidence. Three databases repeating one
+        charter are one group; two databases that do not say what they rest on
+        are a consistency check, not corroboration."""
+        return self.support(statements)["corroborated"]
 
     def save(self, path: str, public_only: bool = False):
         """Write JSON lines. With `public_only`, private sources and everything

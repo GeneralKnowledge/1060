@@ -55,7 +55,20 @@ Rules that the code enforces:
 
 - A statement from a non-independent source (a game or mod) can never be
   `verified` or `corroborated`.
-- Corroboration needs two independent sources with different `root_source`.
+- Corroboration is decided by the source-independence graph (`kb.support`).
+  Each source may list what it transcribes, cites or copies (`derives_from`,
+  or the older `root_source`); a statement may name the specific witnesses it
+  rests on in `data.attested`. Following those links gives each record its
+  roots. Records sharing any root are one group and count once, so three
+  databases repeating one charter are one piece of evidence.
+- Sources have an evidence class: `contemporary_document`, `archaeology`,
+  `later_chronicle`, `modern_scholarship`, `database`, `tradition`, `game`,
+  `derived`, `unknown`. Only the first four can establish a fact. Two
+  databases that do not state their sources agreeing is a consistency check,
+  not corroboration. `support()` reports records, groups, repeats, roots with
+  their classes, unstated roots and whether a database rests on a database.
+- A statement is corroborated when two or more groups with no shared root
+  each rest on an establishing class.
 - Sources marked `visibility = private` are left out of public exports, along
   with every statement and identity link that rests on them.
 - Precision is per field. A precise location never implies a precise date.
@@ -88,6 +101,24 @@ Basis is `documented` (sources state the connection) or `inferred` (our
 reading). Probabilistic links are not implemented; a `strength` field on a
 link is reserved for them.
 
+### Roles
+
+An overlay anchor may carry `roles`, either at the top level or under `data`
+(the Atlas export uses `data.roles`):
+
+```json
+{"person": "wd:Q517", "role": "commander", "needed": false}
+```
+
+A person with `needed: true` *is* the event (their own act); they are added to
+the anchor's `persons`, so their death releases it. Anyone else holds a role
+someone else could fill. If that person is dead when the anchor fires, the
+event still happens, the chronicle entry lists the role under `vacated_roles`
+with the cause of the death, and `Result.vacated` and `compare()`'s
+`roles_vacated` report it. The engine does not yet choose who fills the role.
+People are keyed by bare Wikidata id; `wd:Q...` is accepted and stripped.
+Everything else under an overlay anchor's `data` is kept on the anchor.
+
 ## Events (what every component emits and consumes)
 
 ```
@@ -108,6 +139,17 @@ link is reserved for them.
   another subsystem's state directly.
 - (Implemented today: id, year, kind, subject, entities, status, cause, tier,
   evidence, text. Not yet: `changes`, sub-year time, `generated`.)
+
+## Travel
+
+`travel.Travel(graph, world)` answers how long a messenger, traveller or army
+takes between two places. Given a transport graph (a `routes.Graph` object or
+plain nodes and edges) it follows the fastest open route for the month and
+reports `basis: routes`; with none it uses a straight line at a placeholder
+speed and reports `basis: straight_line`; a cut route reports `no_route`.
+News (`news.reaching`) and army distance and supply (`Succession(travel=...)`)
+both go through it, so results built on the placeholder can be told apart from
+results built on routes.
 
 ## Scheduler
 

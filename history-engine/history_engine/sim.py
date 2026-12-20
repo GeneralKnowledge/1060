@@ -28,9 +28,12 @@ Rules, hand-set and not tuned against any recorded outcome:
 - A recorded birth after the timelines diverge is kept only while both parents
   are alive in this timeline.
 
+- With `strength = "units"` (version 2) the two armies are split into unit
+  types and fight in rounds on ground the defender picks (`military.py`).
+
 Population figures are estimates with their source and assumptions in
-`data/population_estimates.json`. Wealth, supply, terrain, ships, allies and
-commanders are not modelled. `strength = "area"` restores version 0.
+`data/population_estimates.json`. Wealth, ships and allies are not modelled.
+`strength = "population"` is version 1; `strength = "area"` is version 0.
 
 Deterministic for a given seed.
 """
@@ -42,6 +45,8 @@ import math
 import os
 import random
 
+from . import military
+
 PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "male_only": True,
           "press_interest": 0.5, "press_legitimacy": 0.5, "expedition": 0.6, "tired": 0.75,
           "battle_noise": 0.35, "defender_dies": 0.6, "attacker_dies": 0.5,
@@ -49,14 +54,23 @@ PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "ma
           # version 1: strength from people, not area
           "strength": "population", "levy_rate": 0.006, "expedition_rate": 0.015, "march_km": 250,
           "reach_km": 2000, "home_advantage": 1.15, "winner_loss": 0.2, "loser_loss": 0.5,
-          "partition": 0.5, "truce_years": 10}
+          "partition": 0.5, "truce_years": 10,
+          # version 2 ("units"): the same mobilisation, then a battle fought in rounds (military.py)
+          "pack": "nw_europe_1000_1100"}
+MODEL = {"area": "succession-v0", "population": "succession-v1", "units": "succession-v2"}
 KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
 
 
 class Succession:
-    def __init__(self, people: dict, pressures: list, scope, seed: int = 0, params: dict | None = None):
+    def __init__(self, people: dict, pressures: list, scope, seed: int = 0, params: dict | None = None,
+                 commanders: dict | None = None, travel=None):
         self.people, self.pressures, self.scope, self.seed = people, pressures, set(scope), seed
         self.p = {**PARAMS, **(params or {})}
+        self.commanders = commanders or {}
+        self.year = None
+        self.travel = travel                    # travel.Travel with a transport graph, or None = straight line
+        self.pack = military.load_pack(self.p["pack"]) if self.p["strength"] == "units" else None
+        self.battles: list[dict] = []
         self.free: dict[str, str] = {}          # polity -> id of what took it off the record
         self.pending: dict[str, str] = {}       # polity -> cause of the current vacancy
         self.king: dict[str, str] = {}          # polity -> ruler installed by the simulation
@@ -119,7 +133,7 @@ class Succession:
             "id": eid, "year": year, "kind": kind, "subject": subject, "text": text, "status": "generated",
             "cause": cause, "weakened_by": list(weakened_by), "entities": sorted(entities),
             "changes": list(changes), "tier": "generated",
-            "evidence": {"status": "generated", "derived_from": {"model": "succession-v1" if self.p["strength"] == "population" else "succession-v0", "seed": self.seed}}})
+            "evidence": {"status": "generated", "derived_from": {"model": MODEL[self.p["strength"]], "seed": self.seed}}})
         return eid
 
     def name(self, q):
@@ -228,6 +242,7 @@ class Succession:
 
     # -- yearly step ----------------------------------------------------------
     def step(self, year):
+        self.year = year
         res = self.res
         for q in res.dead:
             self.died.setdefault(q, year)
@@ -329,7 +344,7 @@ class Succession:
                 s_d = math.sqrt(res.alive[pid]) * (0.5 + 0.5 * hold["local"]) * P["tired"] ** fought \
                     * rng.lognormvariate(0, P["battle_noise"])
                 wins, detail = s_a > s_d, {"attacker_strength": round(s_a, 1), "defender_strength": round(s_d, 1)}
-            else:
+            elif P["strength"] == "population":     # version 1: one roll on the two totals
                 if home is None or self.king[pid] != home[0]:
                     home = [holder, self.home_army(pid, year, hold, rng)]
                 s_a = self.expedition(base, pid, q, year, c, rng)
@@ -339,44 +354,101 @@ class Succession:
                           "defender_already_fought": fought}
                 self.armies.append({"year": year, "attacker": q, "defender": holder, **detail})
                 home[1] *= (1 - P["winner_loss"]) if not wins else (1 - P["loser_loss"])
+            else:                                   # version 2: unit types, rounds, terrain, commanders
+                if home is None or self.king[pid] != home[0]:
+                    home = [holder, military.raise_army(self.pack, self.name(holder), self.home_army(pid, year, hold, rng),
+                                                        military.culture_of(self.pack, pid), self.commander(holder))]
+                rules = self.pack["rules"]
+                km = self.distance(base, pid)
+                supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
+                att = military.raise_army(self.pack, self.name(q), self.expedition(base, pid, q, year, c, rng),
+                                          military.culture_of(self.pack, base), self.commander(q), supply)
+                terrain = military.choose_terrain(self.pack, pid, home[1], att, rng)
+                result = military.fight(self.pack, att, home[1], terrain, rng)
+                wins = {"attacker": True, "defender": False, None: None}[result["winner"]]
+                detail = {"attacker_men": result["start"]["attacker"], "defender_men": result["start"]["defender"],
+                          "defender_already_fought": fought, "battle": result,
+                          "commanders": {"attacker": att.commander, "defender": home[1].commander}}
+                self.armies.append({"year": year, "attacker": q, "defender": holder, **{k: detail[k] for k in
+                                    ("attacker_men", "defender_men", "defender_already_fought")}})
+                self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought, **result})
+                home[1].supply *= rules["fatigue_per_battle"]
+                text = military.describe(self.pack, result, self.name(q), self.name(holder))
+                battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}", text, [war], [pid, base],
+                                    weakened_by=[last_war] if last_war else [], changes=[detail])
+                fought, last_war = fought + 1, war
+                if wins is None:
+                    self._emit(year, "peace", f"war:{base}:{pid}:{year}",
+                               f"Peace: after an indecisive battle {self.name(q)} withdraws and drops the claim for {P['truce_years']} years.",
+                               [battle], [pid, base])
+                    self.truce[(q, pid)] = year + P["truce_years"]
+                    continue
+                dies = military.commander_dies(self.pack, result, "defender" if wins else "attacker",
+                                               (home[1] if wins else att).commander, rng)
+                self.settle(pid, base, q, holder, year, wins, dies, battle, claims, rng)
+                continue
             battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}",
                                 f"{self.name(q) if wins else self.name(holder)} wins the deciding battle.",
                                 [war], [pid, base], weakened_by=[last_war] if last_war else [], changes=[detail])
             fought, last_war = fought + 1, war
             if wins:
-                if rng.random() < P["defender_dies"]:
-                    self._kill(holder, year, f"{self.name(holder)} is killed in the battle.", [battle], [pid])
-                elif P["strength"] != "area" and rng.random() < P["partition"]:
-                    # the defender survives and buys peace with land
-                    share = rng.uniform(0.25, 0.5)
-                    taken = round(res.alive[pid] * share)
-                    peace = self._emit(year, "peace", f"war:{base}:{pid}:{year}",
-                                       f"Peace: {self.name(holder)} keeps the throne and cedes {taken:,} km2 of {pname} to {bname}.",
-                                       [battle], [pid, base],
-                                       changes=[{"entity": pid, "field": "area", "from": res.alive[pid], "to": res.alive[pid] - taken},
-                                                {"entity": base, "field": "area", "from": res.alive[base], "to": res.alive[base] + taken}])
-                    res.alive[pid] -= taken
-                    res.alive[base] += taken
-                    self.area_changed.setdefault(pid, peace)
-                    self.area_changed.setdefault(base, peace)
-                    self.truce[(q, pid)] = year + P["truce_years"]
-                    continue
-                else:
-                    self._unseat(pid, holder)
-                    self._emit(year, "reign_end", f"{pid}:reign:{holder}:{year}", f"{self.name(holder)} is deposed.",
-                               [battle], [pid])
-                acc = self._seat(pid, q, year, [battle, claims[q]], "takes by conquest")
-                self._emit(year, "relation_start", f"rel:personal_union:{base}+{pid}:{year}",
-                           f"{bname} and {pname} share a ruler.", [acc], [pid, base])
-            elif rng.random() < P["attacker_dies"]:
-                self._kill(q, year, f"{self.name(q)} is killed in the battle.", [battle], [pid, base])
-            elif P["strength"] != "area":
-                self._emit(year, "peace", f"war:{base}:{pid}:{year}",
-                           f"Peace: {self.name(q)} withdraws and drops the claim for {P['truce_years']} years.",
-                           [battle], [pid, base])
-                self.truce[(q, pid)] = year + P["truce_years"]
+                dies = rng.random() < P["defender_dies"]
+            else:
+                dies = rng.random() < P["attacker_dies"]
+            self.settle(pid, base, q, holder, year, wins, dies, battle, claims, rng)
         if fought:
             self.raids(pid, year, last_war, rng)
+
+    def settle(self, pid, base, q, holder, year, wins, dies, battle, claims, rng):
+        """What a decided battle leads to: a death, a deposition, land for peace, or a truce."""
+        res, P = self.res, self.p
+        pname, bname = self.world["polities"][pid]["name"], self.world["polities"][base]["name"]
+        if wins:
+            if dies:
+                self._kill(holder, year, f"{self.name(holder)} is killed in the battle.", [battle], [pid])
+            elif P["strength"] != "area" and rng.random() < P["partition"]:
+                # the defender survives and buys peace with land
+                share = rng.uniform(0.25, 0.5)
+                taken = round(res.alive[pid] * share)
+                peace = self._emit(year, "peace", f"war:{base}:{pid}:{year}",
+                                   f"Peace: {self.name(holder)} keeps the throne and cedes {taken:,} km2 of {pname} to {bname}.",
+                                   [battle], [pid, base],
+                                   changes=[{"entity": pid, "field": "area", "from": res.alive[pid], "to": res.alive[pid] - taken},
+                                            {"entity": base, "field": "area", "from": res.alive[base], "to": res.alive[base] + taken}])
+                res.alive[pid] -= taken
+                res.alive[base] += taken
+                self.area_changed.setdefault(pid, peace)
+                self.area_changed.setdefault(base, peace)
+                self.truce[(q, pid)] = year + P["truce_years"]
+                return
+            else:
+                self._unseat(pid, holder)
+                self._emit(year, "reign_end", f"{pid}:reign:{holder}:{year}", f"{self.name(holder)} is deposed.",
+                           [battle], [pid])
+            acc = self._seat(pid, q, year, [battle, claims[q]], "takes by conquest")
+            self._emit(year, "relation_start", f"rel:personal_union:{base}+{pid}:{year}",
+                       f"{bname} and {pname} share a ruler.", [acc], [pid, base])
+        elif dies:
+            self._kill(q, year, f"{self.name(q)} is killed in the battle.", [battle], [pid, base])
+        elif P["strength"] != "area":
+            self._emit(year, "peace", f"war:{base}:{pid}:{year}",
+                       f"Peace: {self.name(q)} withdraws and drops the claim for {P['truce_years']} years.",
+                       [battle], [pid, base])
+            self.truce[(q, pid)] = year + P["truce_years"]
+
+    def commander(self, q):
+        prof = self.commanders.get(q)
+        return {k: prof[k] for k in ("skill", "boldness", "status")} if prof else military.default_commander(q)
+
+    def distance(self, a, b):
+        """Kilometres an army covers from polity a to polity b: by route when a
+        transport graph was supplied, otherwise in a straight line."""
+        if self.travel:
+            j = self.travel.journey(a, b, "army", year=self.year)
+            if j and j["km"] is not None:
+                return j["km"]
+        a, b = self.world["polities"][a].get("centroid"), self.world["polities"][b].get("centroid")
+        return 111 * math.hypot((a[0] - b[0]) * math.cos(math.radians(b[1])), a[1] - b[1]) if a and b else 500
 
     # -- mobilisation ---------------------------------------------------------
     def population(self, pid, year):
@@ -410,8 +482,7 @@ class Succession:
         P = self.p
         people, _ = self.population(base, year)
         support = 0.4 + 0.3 * self.tenure(base, q, year)           # a settled ruler at home
-        a, b = self.world["polities"][base].get("centroid"), self.world["polities"][pid].get("centroid")
-        km = 111 * math.hypot((a[0] - b[0]) * math.cos(math.radians(b[1])), a[1] - b[1]) if a and b else 500
+        km = self.distance(base, pid)
         return people * P["expedition_rate"] * max(claim["interest"], claim["leg"]) \
             * self.participation(support, rng) * math.exp(-km / P["reach_km"])
 

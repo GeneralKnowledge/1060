@@ -481,8 +481,11 @@ commander spends gathering decide how much of the realm's owed service he
 has. A levy marked `kept` in the pack (household men) comes whatever the
 haste. This replaces the fixed discount for a large realm. Stand-in 1066 after
 this change: Harold 170, William 29, Edgar 1 (the stand-in rule counts area
-along the march, which gives England a larger host than before; the real
-rows are the better test and are requested).
+along the march, which gives England a larger host than before). On real
+Domesday rows: Harold 145, William 55; Harold's host 14,331 (household troops
+1,929 kept, five-hide service 2,602 from the corridor, general levy 4,360),
+William's 8,462. The corridor runs through dense country, so it yields more
+than the old realm-size discount did.
 
 Not built: re-gathering a host for a second landing, pay to keep
 men past their term, weather on individual days, sieges, ships.

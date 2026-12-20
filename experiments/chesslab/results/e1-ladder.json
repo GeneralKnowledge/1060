@@ -1,0 +1,232 @@
+{
+ "plan": "results/e1-ladder-plan.json",
+ "rows": [
+  {
+   "population": "evo-activity",
+   "budget": 1750000,
+   "bytes": 1646708,
+   "cand": 3,
+   "pop": "activity",
+   "seeds": {
+    "300001": [
+     -28.6,
+     17.1
+    ],
+    "300002": [
+     -19.5,
+     17.5
+    ]
+   },
+   "pooled": [
+    -24.0,
+    12.2
+   ],
+   "lower": -36.2,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.7398291638468897,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-sensitivity",
+   "budget": 1750000,
+   "bytes": 1749564,
+   "cand": 97,
+   "pop": "sensitivity",
+   "seeds": {
+    "300001": [
+     -17.0,
+     17.6
+    ],
+    "300002": [
+     -27.5,
+     16.9
+    ]
+   },
+   "pooled": [
+    -22.3,
+    12.2
+   ],
+   "lower": -34.5,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.6420369981441502,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-activity",
+   "budget": 2000000,
+   "bytes": 1963480,
+   "cand": 13,
+   "pop": "activity",
+   "seeds": {
+    "300001": [
+     -6.3,
+     16.7
+    ],
+    "300002": [
+     -25.4,
+     16.9
+    ]
+   },
+   "pooled": [
+    -15.8,
+    11.9
+   ],
+   "lower": -27.7,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.2454701047571679,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-sensitivity",
+   "budget": 2000000,
+   "bytes": 1929540,
+   "cand": 157,
+   "pop": "sensitivity",
+   "seeds": {
+    "300001": [
+     -16.0,
+     17.1
+    ],
+    "300002": [
+     -8.3,
+     17.2
+    ]
+   },
+   "pooled": [
+    -12.2,
+    12.1
+   ],
+   "lower": -24.3,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.10222964607813603,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-activity",
+   "budget": 2500000,
+   "bytes": 2499744,
+   "cand": 25,
+   "pop": "activity",
+   "seeds": {
+    "300001": [
+     -1.0,
+     16.8
+    ],
+    "300002": [
+     -13.6,
+     17.0
+    ]
+   },
+   "pooled": [
+    -7.3,
+    11.9
+   ],
+   "lower": -19.2,
+   "verdict": "not measurably weaker within -20 Elo",
+   "p_noninf": 0.01846960488886705,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-sensitivity",
+   "budget": 2500000,
+   "bytes": 2478180,
+   "cand": 166,
+   "pop": "sensitivity",
+   "seeds": {
+    "300001": [
+     -16.7,
+     16.9
+    ],
+    "300002": [
+     -9.7,
+     16.6
+    ]
+   },
+   "pooled": [
+    -13.2,
+    11.8
+   ],
+   "lower": -25.1,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.13060635227436473,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-activity",
+   "budget": 2900000,
+   "bytes": 2567928,
+   "cand": 38,
+   "pop": "activity",
+   "seeds": {
+    "300001": [
+     -14.3,
+     17.0
+    ],
+    "300002": [
+     -2.4,
+     17.1
+    ]
+   },
+   "pooled": [
+    -8.3,
+    12.0
+   ],
+   "lower": -20.4,
+   "verdict": "not demonstrated",
+   "p_noninf": 0.02882579770740276,
+   "holm_pass": false
+  },
+  {
+   "population": "evo-sensitivity",
+   "budget": 2900000,
+   "bytes": 2748368,
+   "cand": 179,
+   "pop": "sensitivity",
+   "seeds": {
+    "300001": [
+     0.7,
+     17.6
+    ],
+    "300002": [
+     1.4,
+     17.1
+    ]
+   },
+   "pooled": [
+    1.0,
+    12.3
+   ],
+   "lower": -11.2,
+   "verdict": "not measurably weaker within -20 Elo",
+   "p_noninf": 0.0003850524295478551,
+   "holm_pass": true
+  }
+ ],
+ "primary": [
+  {
+   "budget": 1750000,
+   "sens_minus_act": 1.7,
+   "threshold": 17.3,
+   "verdict": "not confirmed"
+  },
+  {
+   "budget": 2000000,
+   "sens_minus_act": 3.6,
+   "threshold": 17.0,
+   "verdict": "not confirmed"
+  },
+  {
+   "budget": 2500000,
+   "sens_minus_act": -5.9,
+   "threshold": 16.8,
+   "verdict": "not confirmed"
+  },
+  {
+   "budget": 2900000,
+   "sens_minus_act": 9.3,
+   "threshold": 17.2,
+   "verdict": "not confirmed"
+  }
+ ],
+ "ceiling_budget": 2500000
+}

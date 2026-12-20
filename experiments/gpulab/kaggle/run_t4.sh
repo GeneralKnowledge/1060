@@ -1,6 +1,6 @@
 #!/bin/bash
 # Kaggle T4 x2 part of the paired benchmark (user go 2026-12-19 22:24Z: "include it in the next bundle";
-# standing rule: always use both T4s). ~30-40 min, needs Kaggle internet (pip, npm).
+# standing rule: always use both T4s). ~40-50 min, needs Kaggle internet (pip, npm).
 # Same host for every arm, so CPU and GPU pair cleanly:
 #   1. CPU baselines on the Kaggle host, nothing else running: all workloads + poker table scaling
 #      (workers 1/2/4, PokerKit stays on CPU)
@@ -59,6 +59,55 @@ NVP_GPU=$PG NVP_WAIT_US=0 timeout 600 "$OUT/nnue_t4" "$OUT/in/edge.gnue" "$OUT/i
 wait $R || echo "nnue_t4 real exit $?"; wait $E || echo "nnue_t4 edge exit $?"
 cat "$OUT/nnue_t4_real.json" "$OUT/nnue_t4_edge.json"
 
+# 4. packed feature-transformer rows (chess E1 R1 deployment layout), plain vs packed kernel on the same GPU;
+#    variants alternate between the two T4s
+PK_JSON=$GPULAB/results/sets/packed_sets.json; PB="512 2048 8192 32768"; i=0; PIDS=""
+if [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
+  for v in pk-h15 pk-h1 pk-c4; do
+    GS=$(python3 -c "import json;print(json.load(open('$PK_JSON'))['$v']['gnue_sha256'])")
+    PS=$(python3 -c "import json;print(json.load(open('$PK_JSON'))['$v']['gpk_sha256'])")
+    python3 "$GPULAB/pascal/gpk.py" --chesslab "$CHESSLAB" --net "$NET" --variant $v --out "$OUT/in" --expect-sha "$PS" --expect-gnue-sha "$GS"
+    for f in inputs expected; do xz -dc "$GPULAB/results/sets/${v}_$f.bin.xz" > "$OUT/in/${v}_$f.bin"; done
+    G=$(( i % 2 )); [ "$PG" = 0 ] && G=0; i=$((i + 1))
+    ( for mode in plain packed; do PKF=""; [ $mode = packed ] && PKF="$OUT/in/$v.gpk"
+        NNUE_PACKED="$PKF" NVP_GPU=$G NVP_WAIT_US=0 timeout 300 "$OUT/nnue_t4" "$OUT/in/$v.gnue" "$OUT/in/${v}_inputs.bin" \
+          "$OUT/in/${v}_expected.bin" "$GPULAB/pascal/nnue_kernels_sm75.cubin" $PB > "$OUT/nnue_t4_${v}_$mode.json" \
+          || echo "nnue_t4 $v $mode exit $?"; done ) &
+    PIDS="$PIDS $!"
+    [ $G = 1 ] || [ "$PG" = 0 ] && { wait $PIDS; PIDS=""; }
+  done
+  wait $PIDS 2>/dev/null || true
+else echo "packed-row runs skipped: chess lab has no nnuec/deploy.py"; fi
+
+# 5. self-play (R3): N concurrent games, every step evaluates all children of every game in one batch.
+#    CPU baseline on this host first (1 and 4 threads), then GPU 0 alone (cohorts 1 and 2), then both T4s
+#    at once (1024 games each, 2 move-generation threads each). record_hash must equal the CPU's (Gate A).
+gcc -O3 -march=native -pthread -o "$OUT/sp_cpu" "$GPULAB/pascal/selfplay.c" -lm
+gcc -O3 -march=native -pthread -I"$NVT" -I"$NVT/../pascal" -DSP_GPU -DNVP_HEADER='"nvt.h"' -o "$OUT/sp_t4" "$GPULAB/pascal/selfplay.c" -lm
+SPG="1 4 16 64 256 1024"; NC=$(nproc)
+"$OUT/sp_cpu" "$OUT/in/real.gnue" --check "$OUT/in/real_inputs.bin" "$OUT/in/real_expected.bin" | tee "$OUT/sp_cpu_check.json"
+: > "$OUT/selfplay_cpu_kaggle.jsonl"
+for t in 1 $NC; do THREADS=$t STEPS=200 "$OUT/sp_cpu" "$OUT/in/real.gnue" -- $SPG >> "$OUT/selfplay_cpu_kaggle.jsonl"; done
+: > "$OUT/selfplay_t4_g0.jsonl"
+for c in 1 2; do COHORTS=$c GEN_THREADS=$NC SP_VERIFY=8 STEPS=200 NVP_GPU=0 NVP_WAIT_US=0 timeout 600 \
+  "$OUT/sp_t4" "$OUT/in/real.gnue" "$GPULAB/pascal/nnue_kernels_sm75.cubin" -- $SPG >> "$OUT/selfplay_t4_g0.jsonl" || echo "sp_t4 cohorts $c exit $?"; done
+H=$(( NC / 2 )); [ $H -ge 1 ] || H=1
+for g in $(echo 0 $PG | tr ' ' '\n' | sort -u); do COHORTS=2 GEN_THREADS=$H SP_VERIFY=8 STEPS=200 NVP_GPU=$g NVP_WAIT_US=0 timeout 600 \
+  "$OUT/sp_t4" "$OUT/in/real.gnue" "$GPULAB/pascal/nnue_kernels_sm75.cubin" -- 1024 > "$OUT/selfplay_t4_both_g$g.jsonl" & done
+wait || true
+python3 "$GPULAB/selfplay_compare.py" --cpu "$OUT/selfplay_cpu_kaggle.jsonl" --label "Tesla T4" \
+  --gpu "$OUT/selfplay_t4_g0.jsonl" --gpu "$OUT/selfplay_t4_both_g0.jsonl" --gpu "$OUT/selfplay_t4_both_g$PG.jsonl" \
+  --md "$OUT/SELFPLAY.md" 2> "$OUT/selfplay_gates.json" || true
+python3 - "$OUT" "$PG" <<'EOF2'
+import json, sys
+o = sys.argv[1]; tot = 0
+for g in sorted({"0", sys.argv[2]}):
+    try: tot += json.loads(open(f"{o}/selfplay_t4_both_g{g}.jsonl").readline())["positions_per_s"]
+    except Exception: pass
+with open(f"{o}/SELFPLAY.md", "a") as f: f.write(f"\nAll T4s at once, 1024 games each: aggregate {tot:,.0f} positions/s "
+                                               "(compare with the best CPU row for 1024 games above)\n")
+EOF2
+
 # merge the two torch GPU files into one result for compare.py
 python3 - "$OUT" <<'EOF'
 import json, sys
@@ -71,5 +120,6 @@ EOF
 python3 "$GPULAB/compare.py" --cpu "$OUT/cpu_kaggle.json" --gpu "$OUT/gpu_t4_torch.json" \
   --pascal-label "Tesla T4" --pascal "$OUT/nnue_t4_real.json" --pascal-edge "$OUT/nnue_t4_edge.json" \
   --search "$GPULAB/results/search_probe_cloudcpu.json" --tables "$OUT/poker_tables_kaggle.json" \
-  --md "$OUT/REPORT.md" | tee "$OUT/gates.txt"
+  --packed "$OUT"/nnue_t4_pk-*.json --md "$OUT/REPORT.md" | tee "$OUT/gates.txt"
+cat "$OUT/SELFPLAY.md" >> "$OUT/REPORT.md" 2>/dev/null || true
 echo "done: $OUT/REPORT.md"

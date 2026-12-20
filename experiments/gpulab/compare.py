@@ -293,7 +293,7 @@ def main():
                           mt, det, L, gates)
     pk = {}
     for p in a.packed:
-        b = os.path.basename(p)[len("nnue_pascal_"):-len(".json")]
+        b = os.path.basename(p)[:-len(".json")].split("_", 2)[2]     # nnue_<pascal|t4>_<variant>_<mode>.json
         v, mode = b.rsplit("_", 1)
         pk.setdefault(v, {})[mode] = load(p)
     if pk:

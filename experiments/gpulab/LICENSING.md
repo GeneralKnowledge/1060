@@ -22,6 +22,7 @@ These files are, or are written from, Stockfish 18. The same decision as the che
 | `pascal/nnue_body.h`, `pascal/nnue_kernels.cu`, `pascal/nnue_emu.c` | The small net's integer forward pass, written from Stockfish 18's `src/nnue/` sources |
 | `workloads/chess_nnue.py` | The same forward pass in torch (via the chess lab's `e1b/smallnet.py`, itself GPL-3.0-or-later) |
 | `pascal/gnue.py`, `pascal/make_sets.py`, `pascal/export_nnue.py`, `pascal/gpk.py`, `pascal/make_packed_sets.py` | Read the net through the chess lab's `nnuec/sf18.py` (layout from Stockfish) and repeat the forward pass |
+| `pascal/chess_mini.h`, `pascal/selfplay.c` | HalfKAv2_hm feature indexing and the integer forward pass written from Stockfish 18 (the move generator itself is original) |
 | `pascal/nnue_kernels.cubin`, `pascal/nnue_kernels_sm75.cubin` | Compiled from `nnue_kernels.cu` (rebuild: `pascal/build_cubins.sh`) |
 
 The chess lab code is imported at run time from its own checkout and never copied here.

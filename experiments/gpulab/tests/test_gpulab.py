@@ -208,3 +208,31 @@ def test_packed_rows_emulation_matches_stockfish(tmp_path):
     out = subprocess.run([str(exe), str(g), str(tmp_path / "i.bin"), str(tmp_path / "e.bin"), str(p)],
                          capture_output=True, text=True).stdout
     assert '"mismatches": 0' in out and "k_nnue_eval_pk" in out
+
+
+def test_selfplay_move_generator_perft(tmp_path):
+    exe = tmp_path / "perft"
+    subprocess.run(["gcc", "-O2", "-o", str(exe), os.path.join(HERE, "pascal", "perft.c")], check=True)
+    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.count(" OK ") == 6, r.stdout
+
+
+@need_chess
+def test_selfplay_cpu_records_match_committed_baseline(tmp_path):
+    """The self-play game records are the cross-backend gate: same seed, same games -> same hash."""
+    import json
+    sys.path.insert(0, os.path.join(HERE, "pascal"))
+    import gnue
+    _, net = gnue.load_net(CL, NET)
+    g = tmp_path / "w.gnue"; gnue.write_gnue(net.t, str(g))
+    exe = tmp_path / "sp"
+    subprocess.run(["gcc", "-O3", "-pthread", "-o", str(exe), os.path.join(HERE, "pascal", "selfplay.c"), "-lm"], check=True)
+    want = {}
+    for line in open(os.path.join(HERE, "results", "selfplay_cpu_cloud4.jsonl")):
+        d = json.loads(line); want[(d["games"], d["steps"], d["seed"])] = d["record_hash"]
+    for cohorts in ("1", "2"):
+        r = subprocess.run([str(exe), str(g), "--", "1", "16", "64"], capture_output=True, text=True, check=True,
+                           env=dict(os.environ, STEPS="200", THREADS="2", COHORTS=cohorts))
+        for line in r.stdout.splitlines():
+            d = json.loads(line)
+            assert d["record_hash"] == want[(d["games"], d["steps"], d["seed"])], (cohorts, d)

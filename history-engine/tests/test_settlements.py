@@ -169,3 +169,13 @@ def test_restore_undoes_levy_losses_and_goods_wear():
     vil = max(h.goods_kg for h in s.households if h.cls == "villein")
     yearly = max(x["amount"] for x in e.step_harvest(1080) if x["kind"] == "surplus")
     assert vil < yearly / param("goods_wear") * 1.5          # goods settle, they do not pile up
+
+
+def test_forage_by_kg():
+    e, s = village()
+    e.step_harvest(1066)
+    held = sum(h.store_kg for h in s.households) + s.lord_store_kg
+    r = e.apply({"kind": "forage", "settlement": "v1", "kg": held / 4, "cause": "battle:x"})
+    assert abs(r["effect"]["taken_kg"] - held / 4) < 5 and r["cause"] == "battle:x"
+    r2 = e.apply({"kind": "forage", "settlement": "v1", "kg": 10 * held})
+    assert r2["effect"]["taken_kg"] <= held

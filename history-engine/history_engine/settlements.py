@@ -487,7 +487,7 @@ class Economy:
         forgive {household, obligation}, seize_livestock {household, to, head},
         seize_land {household, to (settlement lord), acres}, sell_livestock {household, head}, sell_goods {household, amount?},
         transfer {from, to, amount}, migrate {person, household}, join_retinue {person, household},
-        forage {settlement, share, fields_damaged}, levy_losses {settlement, men, people?: {household: person}}
+        forage {settlement, share | kg, fields_damaged?, cause?}, levy_losses {settlement, men, people?: {household: person}}
         (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
         (its lord's store). Returns the action with its effect and an id."""
         k = action["kind"]
@@ -588,6 +588,10 @@ class Economy:
         elif k == "forage":
             s = self.settlements[action["settlement"]]
             share = float(action.get("share", 0.0))
+            if "kg" in action:                   # an amount instead of a share: taken evenly from every store
+                held = sum(max(h.store_kg, 0) for h in s.households) + max(s.lord_store_kg, 0)
+                share = min(1.0, float(action["kg"]) / held) if held > 0 else 0.0
+                eff["asked_kg"] = float(action["kg"])
             taken = 0.0
             for h in s.households:
                 t = max(h.store_kg, 0) * share
@@ -618,11 +622,15 @@ class Economy:
         """Start recording levy losses so restore() can undo them (one
         simulation run after another on the same loaded economy)."""
         self._undo = []
+        self._mark_log = len(self.log)
 
     def restore(self):
+        """Undo levy losses since mark() and drop the actions logged since then."""
         for h, members, people in reversed(self._undo):
             h.members, h.people = members, people
         self._undo = []
+        if getattr(self, "_mark_log", None) is not None:
+            del self.log[self._mark_log:]
 
     @staticmethod
     def _value(s: Settlement, year: int) -> dict:

@@ -153,6 +153,18 @@ def cmd_chain(a):
             print(f"  <- {nxt}   [{how}]")
 
 
+_HEAVY = {"contingents", "cohorts", "losses_by_settlement", "written_back", "outcomes"}
+
+
+def _slim(x):
+    """A copy without per-settlement lists (12,000 Domesday rows make them large)."""
+    if isinstance(x, dict):
+        return {k: _slim(v) for k, v in x.items() if k not in _HEAVY}
+    if isinstance(x, list):
+        return [_slim(v) for v in x]
+    return x
+
+
 def cmd_selfrun(a):
     """Let the simulation take over after one change, over many seeds."""
     from collections import Counter
@@ -202,8 +214,8 @@ def cmd_selfrun(a):
                          travel=travel, geography=geo, **({"settlements": economy} if economy else {}))
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
-        musters += sim.musters
-        battles += sim.battles
+        musters += [_slim(m) for m in sim.musters]   # per-settlement detail is not summarised; drop it to save memory
+        battles += [_slim(b) for b in sim.battles]
         gen = [e for e in res.chronicle if e["status"] == "generated"]
         acc = [e for e in gen if e["kind"] == "reign_start" and a.scope[0] in e["entities"]]
         if acc:

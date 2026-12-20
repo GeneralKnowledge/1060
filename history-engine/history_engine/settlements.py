@@ -477,7 +477,8 @@ class Economy:
         forgive {household, obligation}, seize_livestock {household, to, head},
         seize_land {household, to (settlement lord), acres}, sell_livestock {household, head}, sell_goods {household, amount?},
         transfer {from, to, amount}, migrate {person, household}, join_retinue {person, household},
-        forage {settlement, share, fields_damaged}. `from`/`to` may be a household or a settlement
+        forage {settlement, share, fields_damaged}, levy_losses {settlement, men, people?: {household: person}}
+        (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
         (its lord's store). Returns the action with its effect and an id."""
         k = action["kind"]
         eff: dict = {}
@@ -547,6 +548,32 @@ class Economy:
                 s.demesne_acres += h.land_acres
                 s.households.remove(h)
                 eff["household_left"] = h.id
+        elif k == "levy_losses":
+            s = self.settlements[action["settlement"]]
+            men = float(action.get("men", 0))
+            left = men
+            order = ["free", "villein", "bordar", "cottar", "smith", "priest"]
+            hs = sorted((h for h in s.households if h.cls in order), key=lambda h: (order.index(h.cls), h.id))
+            dead, rounds = [], 0                 # spread one man per household, round by round
+            while left > 0 and hs and rounds < 3:
+                for h in hs:
+                    if left <= 0:
+                        break
+                    if h.mouths() < 2:
+                        continue
+                    if h.people:
+                        person = action.get("people", {}).get(h.id)
+                        if person in h.people:
+                            h.people.remove(person)
+                            dead.append(person)
+                        h.members = float(len(h.people))
+                    else:
+                        h.members = max(0.0, h.members - 1)
+                    left -= 1
+                rounds += 1
+            eff["men_removed"] = round(men - left, 1)
+            eff["not_removed"] = round(max(left, 0), 1)
+            eff["people"] = dead
         elif k == "forage":
             s = self.settlements[action["settlement"]]
             share = float(action.get("share", 0.0))
@@ -575,21 +602,37 @@ class Economy:
                     "modes": [], "causes": ["same transport node"], "status": "inferred"}
         return self.graph.travel(na, nb, traveller, year, month, **kw)
 
+    @staticmethod
+    def _value(s: Settlement, year: int) -> dict:
+        """Domesday annual value for `year`: TRE (1066) before 1086 where given,
+        else 1086 (labelled), with every recorded value alongside."""
+        v = (s.recorded or {}).get("annual_value_pence") or {}
+        order = ("1066", "later", "1086") if year < 1086 else ("1086", "later", "1066")
+        when = next((w for w in order if v.get(w) is not None), None)
+        return {"annual_value_pence": v.get(when) if when else None, "annual_value_when": when,
+                "annual_value_by_year": dict(v)}
+
     def settlements_in(self, polity: str, year: int) -> list[dict]:
         """Settlements whose transport node lies in `polity` in `year` (via
         Graph.realm), with holder and household summary, for recruitment."""
         out = []
+        realm: dict = {}
         for s in self.settlements.values():
-            if self.graph is None or s.node is None or polity not in self.graph.realm(s.node, year):
+            if self.graph is None or s.node is None:
                 continue
-            out.append({"id": s.id, "name": s.name, "node": s.node, "holder": s.holder, "status": s.status,
+            if s.node not in realm:
+                realm[s.node] = self.graph.realm(s.node, year)
+            if polity not in realm[s.node]:
+                continue
+            out.append({"id": s.id, "name": s.name, "node": s.node, "lon": s.lon, "lat": s.lat,
+                        "holder": s.holder, "status": s.status,
                         "households": len(s.households), "people": round(sum(h.mouths() for h in s.households), 1),
                         "by_class": dict(__import__("collections").Counter(h.cls for h in s.households)),
                         "store_kg": round(sum(h.store_kg for h in s.households), 1),
                         "goods_kg": round(sum(h.goods_kg for h in s.households), 1),
                         "oxen": round(sum(h.livestock for h in s.households), 1),
                         "lord_store_kg": round(s.lord_store_kg, 1),
-                        "annual_value_pence": (s.recorded or {}).get("annual_value_pence")})
+                        **self._value(s, year)})
         return out
 
     def state(self) -> dict:

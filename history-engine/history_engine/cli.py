@@ -168,16 +168,26 @@ def cmd_selfrun(a):
     anchors = apply_overlay(build_anchors(world)[0], ov)
     iv = Intervention("1", a.year, "block" if a.block else "kill_person", a.block or a.kill)
     base = run(anchors, world, until=a.until)
-    geo = travel = None
+    geo = travel = graph = None
     if a.ground == "geography":
         from .geography import Geography
         from .travel import Travel
         geo = Geography.load()
         try:                                    # the transport graph, when this checkout has it
             from .routes import Graph
-            travel = Travel(Graph.load(), world)
+            graph = Graph.load()
+            travel = Travel(graph, world)
         except ImportError:
-            pass
+            graph = None
+    economy = None
+    if getattr(a, "domesday", None) and graph is not None:
+        from .settlements import Economy, from_domesday
+        economy = Economy(0, graph=graph)
+        for s in from_domesday(os.path.join(a.domesday, "records.jsonl"), graph=graph,
+                               entities_path=os.path.join(a.domesday, "entities.jsonl"), year=a.year):
+            economy.add(s)
+        economy.step_harvest(a.year - 1)       # one harvest so stores and goods are not all zero
+        print(f"settlements loaded from {a.domesday}: {len(economy.settlements)}")
     who = lambda e: e["text"].split(" is ")[0].split(" takes ")[0]
     first, final, conq, problems, untraced, events = Counter(), Counter(), Counter(), 0, 0, 0
     armies: list = []
@@ -185,7 +195,7 @@ def cmd_selfrun(a):
     battles: list = []
     for seed in range(a.seeds):
         sim = Succession(dict(people), ov.get("pressures", []), a.scope, seed, {"strength": a.strength, "pack": a.pack, "recruit": a.recruit}, commanders,
-                         travel=travel, geography=geo)
+                         travel=travel, geography=geo, **({"settlements": economy} if economy else {}))
         res = run(anchors, world, [iv], sim=sim, until=a.until)
         armies += sim.armies
         musters += sim.musters
@@ -339,6 +349,7 @@ def main(argv=None):
     sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
     sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
                     help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
+    sr.add_argument("--domesday", help="evidence adapter folder for Domesday (build/evidence/dom): raise armies from its settlements")
     sr.add_argument("--ground", default="geography", choices=["geography", "regional"],
                     help="geography = battle ground from the land where the armies meet; regional = the pack's fixed weights")
     sr.set_defaults(fn=cmd_selfrun)

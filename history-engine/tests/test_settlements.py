@@ -143,3 +143,14 @@ def test_settlements_in_realm():
     eng = [r for r in g.realm("london", 1066)]
     rows = e.settlements_in(eng[0], 1066)
     assert [r["id"] for r in rows] == ["v1"] and rows[0]["households"] == 10 and rows[0]["holder"] == "lord"
+
+
+def test_levy_losses_spread_over_households():
+    e, s = village()
+    before = sum(h.mouths() for h in s.households)
+    r = e.apply({"kind": "levy_losses", "settlement": "v1", "men": 5})
+    assert r["effect"]["men_removed"] == 5
+    assert sum(h.mouths() for h in s.households) == before - 5
+    big = e.apply({"kind": "levy_losses", "settlement": "v1", "men": 1000})
+    assert big["effect"]["not_removed"] > 0
+    assert all(h.mouths() >= 1 for h in s.households if h.cls in ("free", "villein", "bordar", "cottar"))

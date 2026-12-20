@@ -205,11 +205,6 @@
     {
      "polity": "kingdom_of_england",
      "from": 1046,
-     "to": 1065
-    },
-    {
-     "polity": "duchy_of_normandy",
-     "from": 1066,
      "to": 1071
     },
     {
@@ -218,7 +213,8 @@
      "to": 1150
     }
    ],
-   "coastal": true
+   "coastal": true,
+   "realm_note": "Cliopatria draws a Normandy polygon here for 1066-1071 (the conquest beachhead); dropped so the conquest is not a starting fact"
   },
   "pevensey": {
    "name": "Pevensey",
@@ -256,17 +252,13 @@
      "to": 1071
     },
     {
-     "polity": "duchy_of_normandy",
-     "from": 1066,
-     "to": 1071
-    },
-    {
      "polity": "norman_england",
      "from": 1072,
      "to": 1150
     }
    ],
-   "coastal": true
+   "coastal": true,
+   "realm_note": "Cliopatria draws a Normandy polygon here for 1066-1071 (the conquest beachhead); dropped so the conquest is not a starting fact"
   },
   "southampton": {
    "name": "Southampton",
@@ -1473,17 +1465,13 @@
      "to": 1071
     },
     {
-     "polity": "old_kingdom_of_norway",
-     "from": 1066,
-     "to": 1071
-    },
-    {
      "polity": "norman_england",
      "from": 1072,
      "to": 1150
     }
    ],
-   "coastal": false
+   "coastal": false,
+   "realm_note": "Cliopatria draws Norway's 1066 campaign here; dropped so the invasion is not a starting fact"
   },
   "tadcaster": {
    "name": "Tadcaster",
@@ -2099,7 +2087,7 @@
    "coastal": true
   },
   "fecamp": {
-   "name": "F\u00e9camp",
+   "name": "Fécamp",
    "qid": "Q269732",
    "lon": 0.3792,
    "lat": 49.7575,
@@ -2211,7 +2199,7 @@
    "coastal": false
   },
   "evreux": {
-   "name": "\u00c9vreux",
+   "name": "Évreux",
    "qid": "Q171800",
    "lon": 1.1525,
    "lat": 49.0233,

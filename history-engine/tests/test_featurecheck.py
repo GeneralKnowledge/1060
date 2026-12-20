@@ -80,3 +80,24 @@ def test_baseline_compare_reports_level_drop():
     c = fc.compare(worse, base, {"c": 1})
     assert c["same_config"] and [k for k, *_ in c["worse"]] == ["ladder|memory:x"] and not c["better"]
     assert "Against the frozen baseline" in fc.compare_markdown(c)
+
+
+def test_lives_follow_random_residents_and_families():
+    v = Village(PACK, 2, 1066, [], end="1100-12").run()
+    out = fc.lives(v, n=5)
+    assert 0 < len(out["people"]) <= 5
+    for x in out["people"]:
+        assert 0 <= x["continuity"] <= 1 and x["chain"] >= 0 and len(x["trace"]) <= 14
+    assert all(f["generations"] >= 3 and 0 <= f["chain_generations"] <= f["generations"] for f in out["families"])
+    assert fc.lives(Village(PACK, 2, 1066, [], end="1100-12").run(), n=5)["people"] == out["people"]   # same seed, same lives
+
+
+def test_versions_name_what_a_comparison_depends_on():
+    ver = fc.versions()
+    assert {"commit", "uncommitted", "sim_sha", "pack_sha", "check_sha"} <= set(ver)
+    rows = [{"feature": "x", "test": "ladder", "kind": "memory", "status": "PASS", "level": 4, "rate": 0.1, "freq": 1.0,
+             "measure": "m"}]
+    base = fc.snapshot(rows, "meta", {"c": 1})
+    base["versions"]["check_sha"] = "older"
+    md = fc.compare_markdown(fc.compare(rows, base, {"c": 1}))
+    assert "the check itself" in md and "may come from the measurement" in md

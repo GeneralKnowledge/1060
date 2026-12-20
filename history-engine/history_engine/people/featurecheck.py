@@ -64,6 +64,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from . import generator, mind, resolver
 from . import village as V
+from .personality import stable_rng
 
 # ---------------------------------------------------------------- thresholds (one place to tune)
 
@@ -75,6 +76,11 @@ T = {
     "no_effect_share": 0.9,        # an action whose resolutions change nothing beyond bookkeeping this often -> WARN
     "drift_visible": 0.05,         # the story shows a trait change from this size up
     "cf_every": 7,                 # counterfactuals on every n-th decision (cost)
+    "lives_sample": 20,            # random residents followed per run
+    "lives_min_years": 30,         # ... who live at least this long inside the run
+    "lives_hops": 6,
+    "continuity_min": 0.5,         # median share of a life's records caused by its own or close kin's earlier records
+    "cross_system_min": 0.25,      # share of lives whose longest chain spans 10+ years and 3+ kinds of record
     "cf_floor": 200,               # ... but on every decision of a situation until it has this many samples
     # expected share of the decisions a feature could touch that it changes, by tier (low, high)
     "tiers": {"core": (0.02, 0.40), "strong": (0.01, 0.40), "situational": (0.002, 0.20), "historical": (0.0, 0.10)},
@@ -526,6 +532,115 @@ def chains(v, defs):
     return out
 
 
+# ---------------------------------------------------------------- whole lives (causal continuity)
+
+def _involves(r):
+    return {x for x in [r.actor, r.target, *r.involved] if x}
+
+
+def _best_path(v, order, causes, members):
+    """Longest cause path counting records that involve `members`: (count, path of those records' ids).
+    The path may pass through records that involve no one in `members` (a harvest, a battle)."""
+    best, back = {}, {}
+    for rid in order:
+        top, arg = 0, None
+        for c in causes[rid]:
+            if best.get(c, 0) > top:
+                top, arg = best[c], c
+        best[rid] = top + bool(_involves(v._by[rid]) & members)
+        back[rid] = arg
+    if not best:
+        return 0, []
+    end = max(best, key=lambda k: best[k])
+    path, x = [], end
+    while x is not None:
+        if _involves(v._by[x]) & members:
+            path.append(x)
+        x = back[x]
+    return best[end], path[::-1]
+
+
+def lives(v, n=T["lives_sample"], hops=6):
+    """Follow random residents and whole families: is a life a chain of causes, or a list of things that happened?
+
+    - continuity: share of the records in a person's life that are caused (within `hops` links) by an earlier
+      record of their own life or their close kin's. A record whose causes are only chance counts as not continuing.
+    - the longest causal chain through a life: how many of their records, over how many years, across how many
+      kinds of record (economy, family, conflict, military, ...).
+    - families: for each lineage (a founder, their descendants and spouses) with three generations in the run,
+      whether one causal chain carries from one generation to the grandchildren's."""
+    v._by = {r.id: r for r in v.records}
+    order = [r.id for r in v.records]
+    causes = {r.id: [c for c in r.cause if c in v._by] for r in v.records}
+    mine = defaultdict(list)
+    for r in v.records:
+        for p in _involves(r):
+            mine[p].append(r.id)
+    years = lambda p: (min(p.died if p.died is not None else v.end, v.end) - max(p.born, v.start)) / 12
+    elig = sorted(p.id for p in v.people.values() if years(p) >= T["lives_min_years"] and len(mine[p.id]) >= 5)
+    pick = stable_rng(v.seed, "lives").sample(elig, min(n, len(elig)))
+    out = []
+    for pid in pick:
+        p = v.people[pid]
+        kin = {pid, *p.parents, *p.children} | ({p.spouse} if p.spouse else set()) | \
+            {q.id for q in v.people.values() if set(q.parents) & set(p.parents)}
+        kin_recs = {rid for k in kin for rid in mine[k]}
+        recs = mine[pid][1:]                      # the first is usually their birth or arrival
+        cont = 0
+        for rid in recs:
+            seen, frontier, hit = set(), [rid], False
+            for _ in range(hops):
+                frontier = [c for x in frontier for c in causes[x] if c not in seen]
+                seen.update(frontier)
+                if any(c in kin_recs for c in frontier):
+                    hit = True
+                    break
+                if not frontier:
+                    break
+            cont += hit
+        cnt, path = _best_path(v, order, causes, {pid})
+        cats = {v._by[x].category for x in path}
+        sits = [v._by[x].situation for x in path if v._by[x].situation]
+        rep = sum(1 for a, b in zip(sits, sits[1:]) if a == b) / (len(sits) - 1) if len(sits) > 1 else 0
+        span = (v._by[path[-1]].unit - v._by[path[0]].unit) / 12 if path else 0
+        out.append({"person": pid, "name": p.name, "records": len(recs), "continuity": round(cont / len(recs), 3) if recs else 0,
+                    "chain": cnt, "chain_years": round(span, 1), "chain_kinds": sorted(cats), "repeats": round(rep, 2),
+                    "trace": [f"{V.fmt(v._by[x].unit)} {v._by[x].text[:110]}" for x in path][:14]})
+    # families over generations
+    gen = {}
+    for p in sorted(v.people.values(), key=lambda q: q.born):
+        ps = [gen[q] for q in p.parents if q in gen]
+        gen[p.id] = (max(ps) + 1) if ps else 0
+    roots = [p for p in v.people.values() if not any(q in v.people for q in p.parents) and p.children]
+    fams, seen_sets = [], set()
+    for r in roots:
+        line, todo = {r.id: 0}, [r.id]
+        while todo:
+            x = todo.pop()
+            for c in v.people[x].children:
+                if c in v.people and c not in line:
+                    line[c] = line[x] + 1
+                    todo.append(c)
+        if max(line.values()) < 2:
+            continue
+        key = frozenset(k for k, g in line.items() if g > 0)
+        if key in seen_sets:
+            continue
+        seen_sets.add(key)
+        members = set(line) | {v.people[x].spouse for x in line if v.people[x].spouse}
+        lg = dict(line) | {v.people[x].spouse: line[x] for x in line if v.people[x].spouse}
+        cnt, path = _best_path(v, order, causes, members)
+        # generations count by who acts or is acted on, not by who lives in a household that went hungry
+        gs = sorted({lg[m] for x in path for m in {v._by[x].actor, v._by[x].target} & members})
+        fams.append({"root": r.id, "name": r.name, "people": len(members), "generations": max(line.values()) + 1,
+                     "chain": cnt, "chain_generations": (gs[-1] - gs[0] + 1) if gs else 0,
+                     "chain_years": round((v._by[path[-1]].unit - v._by[path[0]].unit) / 12, 1) if path else 0,
+                     "chain_kinds": sorted({v._by[x].category for x in path}),
+                     "trace": [f"{V.fmt(v._by[x].unit)} {v._by[x].text[:110]}" for x in path][:16]})
+    del v._by
+    return {"people": out, "families": fams}
+
+
 # ---------------------------------------------------------------- one run
 
 def person_years(v):
@@ -588,6 +703,7 @@ def run_one(args):
         "drift_adult": sorted(drift), "trait_moved": dict(trait_moved), "trait_visible": dict(trait_visible),
         "goals": dict(Counter(p.goal for p in v.people.values() if p.goal)),
         "chains": chains(v, load_chains()),
+        "lives": lives(v),
         "cohorts": {k: {kk: c.get(kk) for kk in ("asked", "sent", "able")} | {"fate": c.get("fate")} for k, c in v.cohorts.items()},
     }
 
@@ -992,6 +1108,40 @@ def judge(runs, pack, probes, static, code=None):
             f"complete {done} ({1000 * done / py:.2f}/1000 py), reaches step {reach}/{len(names)}; "
             + "; ".join(f"{nm}: {s} recorded, {l} linked" for nm, s, l in zip(names, steps, linked)),
             f"{ch.get('about', '')}. {why}", level=reach, freq=round(1000 * done / py, 3))
+    # whole lives and families
+    ppl = [x for r in runs for x in r["lives"]["people"]]
+    fams = [x for r in runs for x in r["lives"]["families"]]
+    if ppl:
+        cs = sorted(x["continuity"] for x in ppl)
+        q = lambda xs, f: xs[min(len(xs) - 1, int(f * len(xs)))]
+        med = statistics.median(cs)
+        row("lives:continuity", "lives", "lives", "WARN" if med < T["continuity_min"] else "PASS",
+            f"{len(ppl)} random residents (30+ years each): median {100 * med:.0f}% of the records in a life are caused by an "
+            f"earlier record of their own or close kin's (10th percentile {100 * q(cs, 0.1):.0f}%, 90th {100 * q(cs, 0.9):.0f}%)",
+            "the rest happen by chance alone or because of other people's lives", rate=round(med, 3))
+        wide = [x for x in ppl if x["chain_years"] >= 10 and len(x["chain_kinds"]) >= 3]
+        share = len(wide) / len(ppl)
+        row("lives:cross_system", "lives", "lives", "WARN" if share < T["cross_system_min"] else "PASS",
+            f"{len(wide)} of {len(ppl)} lives ({100 * share:.0f}%) hold one causal chain over 10+ years through 3+ kinds of "
+            f"record; median longest chain {statistics.median(x['chain'] for x in ppl)} of their records over "
+            f"{statistics.median(x['chain_years'] for x in ppl)} years",
+            "kinds: " + ", ".join(f"{k} {n}" for k, n in Counter(k for x in ppl for k in x["chain_kinds"]).most_common()),
+            rate=round(share, 3))
+        reps = sorted(x["repeats"] for x in ppl)
+        loops = sum(1 for x in reps if x >= 0.5)
+        row("lives:repetition", "lives", "lives", "WARN" if loops / len(ppl) > 0.25 else "PASS",
+            f"in {loops} of {len(ppl)} lives half or more of the longest chain is the same situation again "
+            f"(median {100 * statistics.median(reps):.0f}% of links repeat the one before)",
+            "a feud or debt that loops with nothing new happening reads as repetition, not a story", rate=round(statistics.median(reps), 3))
+    three = [f for f in fams if f["generations"] >= 3]
+    if three:
+        bridged = [f for f in three if f["chain_generations"] >= 3]
+        two = [f for f in three if f["chain_generations"] == 2]
+        row("lives:generations", "lives", "lives", "FAIL" if not bridged else "PASS",
+            f"{len(three)} families with 3+ generations: one causal chain reaches the third generation in {len(bridged)}, "
+            f"the second in {len(two)}; median chain {statistics.median(f['chain'] for f in three)} records over "
+            f"{statistics.median(f['chain_years'] for f in three)} years",
+            "a chain that starts with a grandparent and still shapes the grandchildren", rate=round(len(bridged) / len(three), 3))
     for name, pr in probes.items():
         row(f"wiring:{name}", "wiring", "consequence", pr["status"], json.dumps({k: x for k, x in pr.items() if k not in ("status", "why")}),
             pr.get("why", ""))
@@ -1012,11 +1162,36 @@ def _git_head():
         return None
 
 
-def snapshot(rows, meta, config):
+def versions():
+    """What a measurement depends on, each hashed on its own: the simulation code (everything in history_engine
+    except this check), the content pack, the check (this file and the chains), and the git commit with a flag for
+    uncommitted changes. A comparison says which of these differ, so a change is put down to the right cause."""
     import hashlib
-    pack_sha = hashlib.sha256((V.PACKS / "england_1066.toml").read_bytes()).hexdigest()[:12]
-    chains_sha = hashlib.sha256(open(CHAINS, "rb").read()).hexdigest()[:12]
-    return {"commit": _git_head(), "pack_sha": pack_sha, "chains_sha": chains_sha, "config": config, "meta": meta,
+    import subprocess
+    root = os.path.dirname(os.path.dirname(__file__))
+    mine = {os.path.abspath(__file__), os.path.abspath(CHAINS)}
+
+    def sha(paths):
+        h = hashlib.sha256()
+        for x in sorted(paths):
+            h.update(os.path.relpath(x, root).encode())
+            h.update(open(x, "rb").read())
+        return h.hexdigest()[:12]
+
+    code = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
+            if f.endswith(".py") and os.path.abspath(os.path.join(d, f)) not in mine]
+    try:
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", root], capture_output=True, text=True,
+                                    cwd=root).stdout.strip())
+    except OSError:
+        dirty = None
+    return {"commit": _git_head(), "uncommitted": dirty, "sim_sha": sha(code),
+            "pack_sha": sha([str(V.PACKS / "england_1066.toml")]), "check_sha": sha(mine)}
+
+
+def snapshot(rows, meta, config):
+    ver = versions()
+    return {"commit": ver["commit"], "versions": ver, "pack_sha": ver["pack_sha"], "config": config, "meta": meta,
             "thresholds": T,
             "features": {f"{r['test']}|{r['feature']}": {k: r.get(k) for k in ("status", "level", "rate", "freq", "measure")}
                          for r in rows}}
@@ -1045,14 +1220,31 @@ def compare(rows, base, config):
                 moved.append((k, f"{fld} {x} -> {y}", ""))
                 break
     same_config = base.get("config") == config
+    bv, nv = base.get("versions", {}), versions()
+    changed = {k: (bv.get(k), nv.get(k)) for k in ("sim_sha", "pack_sha", "check_sha") if bv.get(k) != nv.get(k)}
     return {"base": base.get("commit"), "base_pack": base.get("pack_sha"), "same_config": same_config,
+            "base_versions": bv, "versions": nv, "changed": changed,
             "better": better, "worse": worse, "moved": moved}
 
 
 def compare_markdown(c):
-    out = [f"## Against the frozen baseline ({c['base']}, pack {c['base_pack']})\n"]
+    bv, nv = c.get("base_versions", {}), c.get("versions", {})
+    out = [f"## Against the frozen baseline\n",
+           "| | Baseline | This run |", "| --- | --- | --- |"]
+    for k, label in (("commit", "commit"), ("uncommitted", "uncommitted changes"), ("sim_sha", "simulation code"),
+                     ("pack_sha", "content pack"), ("check_sha", "the check itself")):
+        out.append(f"| {label} | {bv.get(k, 'not recorded')} | {nv.get(k)} |")
+    out.append("")
+    ch = c.get("changed", {})
+    what = [n for k, n in (("sim_sha", "the simulation code"), ("pack_sha", "the content pack")) if k in ch]
+    out.append(("Same seeds and configuration, so every difference below comes from " + " and ".join(what) + "."
+                if what and c["same_config"] else "Simulation code and pack unchanged." if not what else ""))
+    if "check_sha" in ch:
+        out.append("**The check itself changed since the baseline: some differences may come from the measurement, "
+                   "not the village. Re-freeze the baseline on the old simulation code to separate them.**")
     if not c["same_config"]:
-        out.append("**The configurations differ from the baseline's; numbers are not comparable.**\n")
+        out.append("**The configurations differ from the baseline's; numbers are not comparable.**")
+    out.append("")
     out.append(f"{len(c['better'])} better, {len(c['worse'])} worse, {len(c['moved'])} moved by more than a quarter.\n")
     for title, xs in (("Worse", c["worse"]), ("Better", c["better"]), ("Moved", c["moved"])):
         if xs:
@@ -1069,7 +1261,7 @@ def markdown(rows, meta):
     out = [f"# Feature-integration check\n", f"{meta}\n", ", ".join(f"{k} {c[k]}" for k in order if c[k]) + "\n",
            "Ladder: " + ", ".join(f"{LEVELS[k]}: {lv[k]}" for k in sorted(lv)) + "\n"]
     for test, title in (("ladder", "Integration ladder (state features, judged against their tier)"),
-                        ("chain", "Cross-system chains"), ("trigger", "Triggers"),
+                        ("chain", "Cross-system chains"), ("lives", "Whole lives and families"), ("trigger", "Triggers"),
                         ("consequence", "Consequences and wiring"), ("decision", "Never read or named"),
                         ("persistence", "Personality change from experience")):
         sel = [r for r in rows if r["test"] == test]
@@ -1079,6 +1271,24 @@ def markdown(rows, meta):
         for r in sorted(sel, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
             out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
         out.append("")
+    return "\n".join(out) + "\n"
+
+
+def lives_markdown(runs, k=3):
+    """The longest causal chains through followed lives and families, to read: no scripted sequence, only what the
+    rules produced."""
+    ppl = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["people"]),
+                 key=lambda x: (-len(x["chain_kinds"]), -x["chain"]))
+    fams = sorted((x | {"run": f"{r['scenario']} seed {r['seed']}"} for r in runs for x in r["lives"]["families"]),
+                  key=lambda x: (-x["chain_generations"], -x["chain"]))
+    out = ["## Lives to read\n", "The longest cause chain through each, as the chronicle records it "
+           "(first 14-16 links). Picked by breadth, not by any expected story.\n"]
+    for x in ppl[:k]:
+        out += [f"### {x['name']} ({x['run']}): {x['chain']} records over {x['chain_years']} years, "
+                f"continuity {100 * x['continuity']:.0f}%\n"] + [f"- {t}" for t in x["trace"]] + [""]
+    for x in fams[:k]:
+        out += [f"### The family of {x['name']} ({x['run']}): {x['generations']} generations, chain reaches "
+                f"{x['chain_generations']} over {x['chain_years']} years\n"] + [f"- {t}" for t in x["trace"]] + [""]
     return "\n".join(out) + "\n"
 
 
@@ -1121,16 +1331,17 @@ def main(argv=None):
     py = sum(r["person_years"] for r in runs)
     meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}), "
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
-            f"commit {_git_head()}")
+            "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)
-    md = markdown(rows, meta)
+    md = markdown(rows, meta) + lives_markdown(runs)
     cmp = None
     if a.compare:
         cmp = compare(rows, json.load(open(a.compare)), config)
         md += compare_markdown(cmp)
     json.dump({"meta": meta, "config": config, "thresholds": T, "static": static, "probes": probes, "rows": rows,
                "compare": cmp,
-               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals")}
+               "versions": versions(),
+               "runs": [{k: r[k] for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives")}
                         for r in runs]}, open(os.path.join(a.out, "featurecheck.json"), "w"), indent=1, default=str)
     open(os.path.join(a.out, "featurecheck.md"), "w").write(md)
     if a.freeze:

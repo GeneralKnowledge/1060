@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import re
 
+from .. import settlements as S
 from . import mind
 from .personality import clamp, stable_rng
 
@@ -83,9 +84,7 @@ def effect(v, e: str, c, rec):
         elif head in ("h", "th"):
             p = c.a if head == "h" else c.t
             if p:
-                h = v.houses[p.household]
-                h[name] = round(max(0.0, h.get(name, 0) + sign * val), 2)
-                h["cause"][name] = rec.id
+                holding(v, p.household, name, sign * val, rec)
         elif head in ("a", "t") and roles[head]:
             p = roles[head]
             if name in p.persona:
@@ -130,25 +129,33 @@ def effect(v, e: str, c, rec):
         if p:
             mind.remember(p, args[1], about.id if about else (args[2] if args[2] != "-" else None), rec.id, c.u,
                           float(args[3]), rec.text)
-    elif verb == "debt" and R(args[0]) and R(args[1]):
+    elif verb == "debt" and R(args[0]) and R(args[1]):          # debt <debtor> <creditor> <amount> <months>
         add_debt(v, R(args[0]).household, R(args[1]).household, float(args[2]), c.u, rec.id, "loan", int(args[3]))
+    elif verb == "lend" and R(args[0]) and R(args[1]):          # lend <lender> <borrower> <amount> <months>
+        src = v.houses[R(args[0]).household]
+        x = min(float(args[2]), max(0.0, src.food()))
+        if x > 0:
+            y, m = divmod(c.u + int(args[3]), 12)
+            v.act({"kind": "lend", "from": src.id, "to": R(args[1]).household, "amount": round(x * v.pm, 1),
+                   "due_year": y, "due_month": m + 1}, rec.id)
+            v.houses[R(args[1]).household]["cause"]["food"] = rec.id
     elif verb == "repay" and R(args[0]) and R(args[1]):
         repay(v, R(args[0]), R(args[1]), rec)
     elif verb == "forgive" and R(args[0]) and R(args[1]):
-        v.debts.pop((R(args[1]).household, R(args[0]).household), None)
-    elif verb == "transfer" and R(args[2]) and R(args[3]):
-        what, amount = args[0], float(args[1])
+        d = v.debts.get((R(args[1]).household, R(args[0]).household))
+        for ob in (d or {}).get("obs", []):
+            v.act({"kind": "forgive", "household": R(args[1]).household, "obligation": ob.id}, rec.id)
+    elif verb == "transfer" and R(args[2]) and R(args[3]):      # transfer food <amount> <from> <to>
         src, dst = v.houses[R(args[2]).household], v.houses[R(args[3]).household]
-        x = min(amount, src[what])
-        src[what] -= x
-        dst[what] += x
-        dst["cause"][what] = src["cause"][what] = rec.id
+        x = min(float(args[1]), max(0.0, src.food()))
+        if x > 0 and src.id != dst.id:
+            v.act({"kind": "transfer", "from": src.id, "to": dst.id, "amount": round(x * v.pm, 1)}, rec.id)
+        dst["cause"]["food"] = src["cause"]["food"] = rec.id
     elif verb == "sell_animal" and R(args[0]):
         h = v.houses[R(args[0]).household]
         if h["animals"] >= 1:
-            h["animals"] -= 1
-            h["food"] += v.pack["economy"]["animal_food"]
-            h["cause"]["animals"] = rec.id
+            v.act({"kind": "sell_livestock", "household": h.id, "head": 1}, rec.id)
+            h["cause"]["food"] = h["cause"]["animals"] = rec.id
     elif verb == "seize" and R(args[0]) and R(args[1]):
         seize(v, R(args[0]), R(args[1]), rec)
     elif verb == "levy" and R(args[0]):
@@ -165,37 +172,87 @@ def effect(v, e: str, c, rec):
                 m.weight = round(m.weight * (1 - float(args[2])), 3)
     elif verb == "ease" and R(args[0]) and R(args[1]):       # ease <debtor> <creditor> <amount>: debt worked off
         d = v.debts.get((R(args[0]).household, R(args[1]).household))
-        if d:
-            d["amount"] = round(max(0.0, d["amount"] - float(args[2])), 2)
-            d["due"] = c.u + 6
+        left = float(args[2]) * v.pm
+        for ob in (d or {}).get("obs", []):            # labour in place of grain: the layer has no action for it
+            x = min(left, ob.amount)
+            ob.amount, left = round(ob.amount - x, 1), left - x
+            ob.due_year, ob.due_month = divmod(c.u + 6, 12)[0], divmod(c.u + 6, 12)[1] + 1
+            v.econ.log.append({"kind": "village", "what": "debt worked off", "obligation": ob.id, "kg": round(x, 1),
+                               "record": rec.id})
     elif verb == "delay" and R(args[0]) and R(args[1]):      # delay <debtor> <creditor> <months>
         d = v.debts.get((R(args[0]).household, R(args[1]).household))
-        if d:
-            d["due"] = c.u + int(args[2])
+        for ob in (d or {}).get("obs", []):
+            ob.due_year, m = divmod(c.u + int(args[2]), 12)
+            ob.due_month = m + 1
+            v.econ.log.append({"kind": "village", "what": "debt delayed", "obligation": ob.id, "record": rec.id})
     elif verb == "occupation" and R(args[0]):
         R(args[0]).occupation = args[1]
     elif verb == "lord" and R(args[0]):
         v.state["lord"] = R(args[0]).id
     elif verb == "incomer":
         incomer(v, args[0], c.u, rec, R(args[1]) if len(args) > 1 else None)
-    elif verb == "new_house" and R(args[0]):
+    elif verb == "new_house" and R(args[0]):                 # new_house <who> [<from whom> <share of their land>]
         p = R(args[0])
-        hid = f"h:{p.id}"
-        if hid not in v.houses:
-            v.new_house(hid, "cottar")
-            v.houses[hid]["food"] = 6.0
         old = p.household
+        hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar",
+                          cls="villein" if len(args) > 2 else "cottar")
+        if len(args) > 2 and R(args[1]):
+            src = v.houses[R(args[1]).household]
+            acres = round(src["land"] * float(args[2]))
+            if acres >= 1 and src.id != hid:
+                v.act({"kind": "seize_land", "household": src.id, "to": hid, "acres": acres,
+                       "note": "a share of the family land"}, rec.id)
+        v.act({"kind": "transfer", "from": old, "to": hid, "amount": round(min(6.0, max(0.0, v.houses[old].food())) * v.pm, 1),
+               "note": "food to start the new household"}, rec.id)
         p.household = hid
         if p.spouse and v.people[p.spouse].household == old:
             v.people[p.spouse].household = hid
+        for q in v.people.values():
+            if q.household == old and p.id in q.parents and q.age(c.u) < 14:
+                q.household = hid
+        v.houses[hid]["cause"]["food"] = rec.id
+        v.sync()
     else:
         raise ValueError(f"unknown effect {e!r}")
 
 
+def holding(v, hid: str, name: str, delta: float, rec):
+    """h.<name> += / -= from a pack effect. Food and goods are village outcomes the economy has no action for
+    (logged with the record); oxen lost go through seize_livestock; land gained comes from the demesne or
+    new ground (logged), land lost goes back to the demesne through seize_land."""
+    h = v.houses[hid]
+    if name in ("food", "silver"):
+        x = max(delta, -max(0.0, h[name]))
+        v.adjust(hid, x * v.pm, "food" if name == "food" else "goods", rec.id)
+    elif name == "animals":
+        if delta < 0 and h["animals"] >= 1:
+            v.act({"kind": "seize_livestock", "household": hid, "to": "", "head": min(-delta, h["animals"])}, rec.id)
+        elif delta > 0:
+            h.hh.livestock += delta
+            v.econ.log.append({"kind": "village", "what": "oxen", "household": hid, "head": delta, "record": rec.id})
+    elif name == "land":
+        if delta < 0:
+            v.act({"kind": "seize_land", "household": hid, "acres": min(-delta, h["land"])}, rec.id)
+        else:
+            st = v.settlement
+            take = min(delta, st.demesne_acres) if rec.action != "clear_waste" else 0.0
+            st.demesne_acres -= take
+            h.hh.land_acres = round(h.hh.land_acres + delta, 1)
+            v.econ.log.append({"kind": "village", "what": "land", "household": hid, "acres": delta,
+                               "from": "demesne" if take else "new ground", "record": rec.id})
+    else:
+        h[name] = max(0.0, h.get(name, 0) + delta)
+    h["cause"][name] = rec.id
+
+
 def add_debt(v, dh: str, ch: str, amount: float, u: int, rid: str, kind: str, months: int = 12):
-    d = v.debts.setdefault((dh, ch), {"amount": 0.0, "due": u + months, "record": rid, "kind": kind, "since": u})
-    d["amount"] = round(d["amount"] + amount, 2)
-    d["record"] = rid if d["amount"] == round(amount, 2) else d["record"]
+    """A debt with no grain changing hands now (a fee, a fine): an obligation in the shared economy."""
+    y, m = divmod(u + months, 12)
+    hh = v.econ.household(dh)
+    v.state["ob_seq"] = v.state.get("ob_seq", 0) + 1
+    oid = f"{dh}:{kind}:{int(v.state['ob_seq'])}"
+    hh.obligations.append(S.Obligation(ch, "debt", round(amount * v.pm, 1), y, m + 1, id=oid, note=kind))
+    v.ob_rec[oid] = rid
 
 
 def repay(v, a, t, rec):
@@ -204,46 +261,66 @@ def repay(v, a, t, rec):
         return
     h = v.houses[a.household]
     keep = 2 * mind.hh_need(v, a.household)
-    x = min(d["amount"], max(0.0, h["food"] - keep))
-    h["food"] -= x
-    v.houses[t.household]["food"] += x
-    d["amount"] = round(d["amount"] - x, 2)
-    rec.outcome = (rec.outcome + "; " if rec.outcome else "") + f"repaid {x:.0f} of {x + d['amount']:.0f}"
+    can = max(0.0, h.food() - keep) * v.pm
+    paid = 0.0
+    for ob in sorted(d["obs"], key=lambda o: (o.due_year or 0, o.id)):
+        x = min(can, ob.amount)
+        if x <= 0:
+            break
+        v.act({"kind": "repay", "household": a.household, "obligation": ob.id, "amount": round(x, 1)}, rec.id)
+        can -= x
+        paid += x
+    h["cause"]["food"] = rec.id
+    rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
+        f"repaid {paid / v.pm:.0f} of {d['amount']:.0f} months' food"
 
 
 def seize(v, creditor, debtor, rec):
+    """Oxen first, then land, valued at the economy's ox price and the pack's land price (both inferred)."""
     d = v.debts.get((debtor.household, creditor.household))
     if not d:
         return
-    h, ch = v.houses[debtor.household], v.houses[creditor.household]
-    val = v.pack["economy"]["animal_food"]
-    while d["amount"] > 0.5 and h["animals"] >= 1:
-        h["animals"] -= 1
-        ch["animals"] += 1
-        d["amount"] = round(d["amount"] - val, 2)
-    if d["amount"] > 0.5 and h["land"] >= 0.25:
-        h["land"] -= 0.25
-        ch["land"] += 0.25
-        d["amount"] = round(max(0.0, d["amount"] - v.pack["economy"]["land_value"]), 2)
-        rec.outcome = (rec.outcome + "; " if rec.outcome else "") + "a quarter of the land taken"
+    h = v.houses[debtor.household]
+    owed = sum(ob.amount for ob in d["obs"])
+    ox, acre = S.param("ox_price_kg_grain", v.pick), v.pack["economy"]["land_price_kg_per_acre"]
+    value = 0.0
+    while value < owed - 0.5 * v.pm and h["animals"] >= 1:
+        v.act({"kind": "seize_livestock", "household": h.id, "to": creditor.household, "head": 1}, rec.id)
+        value += ox
+    if value < owed - 0.5 * v.pm and h["land"] >= 1:
+        acres = min(h["land"], max(1, round((owed - value) / acre)))
+        v.act({"kind": "seize_land", "household": h.id, "to": creditor.household, "acres": acres}, rec.id)
+        value += acres * acre
+        rec.outcome = (rec.outcome + "; " if rec.outcome else "") + f"{acres:g} acres of land taken"
+    for ob in sorted(d["obs"], key=lambda o: (o.due_year or 0, o.id)):   # what was taken settles the debt, in kind
+        x = min(ob.amount, value)
+        if x > 0:
+            ob.amount = round(ob.amount - x, 1)
+            value -= x
+            v.econ.log.append({"kind": "village", "what": "debt settled in kind", "obligation": ob.id, "kg": round(x, 1),
+                               "record": rec.id})
     h["cause"]["food"] = h["cause"]["animals"] = h["cause"]["land"] = rec.id
     for m in v.members(debtor.household):
         mind.remember(m, "grievance", creditor.id, rec.id, v.now, 0.6, rec.text)
 
 
 def soldiers(v, w, u, rec):
-    """An army passes: food and animals taken, fields trampled, and everyone sees it."""
+    """An army passes: the shared economy's forage takes grain from every store and damages the fields; oxen
+    are driven off; everyone sees it."""
     from .village import Record
     s = v.pack["soldiers"]
     took = v.add_record(Record("", u, "economy", "military", w.get("army_text", "Soldiers pass through and take what they find."),
                                cause=[rec.id]))
+    before = {hid: h.hh.store_kg for hid, h in v.houses.items()}
+    v.act({"kind": "forage", "settlement": v.sid, "share": s["food_taken"] * s["share_hit"],
+           "fields_damaged": s["field_damage"], "cause": w["id"]}, took.id)
     for hid, h in sorted(v.houses.items()):
-        if v.roll("forage", hid, w["id"]) < s["share_hit"]:
-            hidden = any(m.flags.get("hid_grain") and u - m.flags["hid_grain"] < 24 for m in v.members(hid))
-            h["food"] *= 1 - s["food_taken"] * (0.3 if hidden else 1.0)
-            h["animals"] = max(0, h["animals"] - (1 if v.roll("forage_animal", hid, w["id"]) < 0.6 else 0))
-            h["cause"]["food"] = h["cause"]["animals"] = took.id
-    v.state["field_damage"] = s["field_damage"]
+        hidden = any(m.flags.get("hid_grain") and u - m.flags["hid_grain"] < 24 for m in v.members(hid))
+        if hidden and before[hid] > h.hh.store_kg:
+            v.adjust(hid, 0.7 * (before[hid] - h.hh.store_kg), "food", took.id)    # what was hidden is kept
+        if h["animals"] >= 1 and v.roll("forage_animal", hid, w["id"]) < 0.6 * s["share_hit"]:
+            v.act({"kind": "seize_livestock", "household": hid, "to": "", "head": 1}, took.id)
+        h["cause"]["food"] = h["cause"]["animals"] = took.id
     v.state["damage_record"] = took.id
     v.world["soldiers"] = 1
     v.world["soldiers_record"] = took.id
@@ -267,9 +344,8 @@ def incomer(v, kind: str, u: int, rec, partner):
         hid = None
     r = stable_rng(v.pack["pack"]["id"], "incomer", pid)
     if hid is None:
-        hid = "h0" if spec.get("becomes_lord") else f"h:{pid}"
-        if hid not in v.houses:
-            v.new_house(hid, spec["occupation"])
+        hid = v.state["lord_house"] if spec.get("becomes_lord") else \
+            v.new_house(spec["occupation"], food=spec.get("food", 6.0))
     occ = spec["occupation"]
     if partner is not None:
         occ = "housewife" if sex == "f" else (partner.occupation if partner.occupation in v.occupations else "ceorl")
@@ -279,13 +355,16 @@ def incomer(v, kind: str, u: int, rec, partner):
     p.goal = mind.goal(v.pack, p, u, v)
     rec.involved.append(p.id)
     if spec.get("becomes_lord"):
-        old = v.people.get(v.state.get("lord", ""))
-        if old and old.household == "h0":
-            for m in v.members("h0"):
-                if m.id != p.id:
-                    m.household = "h:dispossessed"
-            v.houses.setdefault("h:dispossessed", {"id": "h:dispossessed", "land": 1.0, "animals": 1, "food": 20.0,
-                                                   "silver": 0.0, "cause": {}, "occupation": "ceorl"})
+        lh = v.state["lord_house"]
+        stay = [m for m in v.people.values() if m.household == lh and m.id != p.id and m.alive(u)]
+        if stay:                                          # the old lord's family keep a free holding (inferred)
+            dp = v.pack["lordship"]["dispossessed"]
+            nh = v.new_house("ceorl", land=dp["acres"], oxen=dp["oxen"], cls="free")
+            v.act({"kind": "transfer", "from": lh, "to": nh, "amount": round(dp["food"] * v.pm, 1),
+                   "note": "the old lord's family leave with what they can"}, rec.id)
+            for m in stay:
+                m.household = nh
+            v.houses[nh]["cause"]["food"] = rec.id
         v.state["lord"] = p.id
         p.role = "lord"
     if partner is not None:
@@ -304,13 +383,8 @@ def come_home(v, p, u):
     p.away, p.away_since = None, None
     home = v.houses.get(p.household)
     if not home or not [m for m in v.members(p.household) if m.id != p.id]:
-        hid = f"h:{p.id}"
-        if hid not in v.houses:
-            v.new_house(hid, "cottar")
-        p.household = hid
-        home = v.houses[hid]
-    home["silver"] += gain
-    home["food"] += gain * v.pack["economy"]["silver_food"]
+        p.household = v.new_house("cottar", food=6.0)
+        home = v.houses[p.household]
     rec = v.add_record(Record("", u, "life", "travel",
                               f"{p.name} comes home after {yrs:.0f} years "
                               + ({"town": "in the towns" + (f", with {gain:.0f} pounds of silver" if gain >= 1 else ", no richer"),
@@ -318,6 +392,9 @@ def come_home(v, p, u):
                               p.id, cause=[], involved=[p.id]))
     p.flags["returned"] = u
     p.flags["returned#rec"] = rec.id
+    if gain > 0:                                       # silver brought home: goods, and grain bought with some of it
+        v.adjust(home.id, gain * v.pack["economy"]["silver_food"] * v.pm, "food", rec.id)
+        v.adjust(home.id, gain * v.pack["economy"]["silver_food"] * v.pm, "goods", rec.id)
     return rec
 
 
@@ -375,7 +452,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "sell_animal", "seize", "levy", "lord", "incomer", "new_house"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house"}
 
 
 def validate(pack: dict) -> list[str]:

@@ -220,7 +220,7 @@ def cmd_datasets(a):
 
 def _village(a):
     from .society import village_run
-    return village_run(a.pack, a.scenario, a.seed, world_path=a.world)
+    return village_run(a.pack, a.scenario, a.seed, world_path=a.world, pick=a.pick, domesday=a.domesday)
 
 
 def _who(v, ref: str) -> str:
@@ -254,12 +254,15 @@ def cmd_village(a):
 def cmd_experiment(a):
     """Seeds, replay, random residents, relationships, knowledge, one intervention, traces."""
     from . import experiment
-    out, *_ = experiment.run(a.pack, tuple(range(1, a.seeds + 1)), a.residents, a.world, a.scenario)
+    if a.domesday != "auto":
+        os.environ["HE_DOMESDAY"] = a.domesday or ""
+    out, *_ = experiment.run(a.pack, tuple(range(1, a.seeds + 1)), a.residents, a.world, a.scenario, a.pick)
     os.makedirs("build", exist_ok=True)
     json.dump(out, open("build/village_experiment.json", "w"), indent=1, default=str)
     out.pop("lives")
     print(json.dumps(out, indent=1, default=str))
-    ok = out["replay_identical"] and all(s["traces"]["untraced"] == 0 and s["knowledge"]["decisions_on_news_they_did_not_have"] == 0
+    ok = out["replay_identical"] and all(s["traces"]["untraced"] == 0 and s["traces"]["economy_changes_without_record"] == 0
+                                         and s["knowledge"]["decisions_on_news_they_did_not_have"] == 0
                                          for s in out["seeds"])
     raise SystemExit(0 if ok else 1)
 
@@ -319,6 +322,10 @@ def main(argv=None):
         p.add_argument("--pack", default="england_1066")
         p.add_argument("--scenario", default="record" if name == "village" else "normandy")
         p.add_argument("--world", default="build/world.json")
+        p.add_argument("--pick", choices=["lean", "typical", "easy", "low", "high"],
+                       help="the shared economy's inferred values (default: the pack's)")
+        p.add_argument("--domesday", default="auto",
+                       help="Domesday records.jsonl from the evidence adapter (default: build/evidence/dom if present; '' = typical village)")
         if name == "village":
             p.add_argument("--seed", type=int, default=1)
             p.add_argument("--follow", help="a resident's id or name")

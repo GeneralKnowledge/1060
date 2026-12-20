@@ -28,11 +28,12 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import generator, mind, resolver
+from .. import settlements as S
+from . import econ, generator, mind, resolver
 from . import personality as P
 from .personality import clamp, stable_rng
 
-MODEL = "village-v1"
+MODEL = "village-v2"
 PACKS = Path(__file__).parent / "data" / "packs"
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -126,6 +127,7 @@ class Record:
     outcome: str = ""
     involved: list = field(default_factory=list)
     acting_on: str = ""
+    ref: str = ""                      # the economy signal or action this record reports
 
 
 # ---------------------------------------------------------------- conditions
@@ -211,20 +213,29 @@ class Ctx:
 
 class Village:
     def __init__(self, pack: dict, seed: int = 0, world_seed: int = 1066, feed: list | None = None,
-                 params: dict | None = None, start: str | None = None, end: str | None = None):
+                 params: dict | None = None, start: str | None = None, end: str | None = None,
+                 pick: str | None = None, domesday: str | None = "auto"):
         self.pack, self.seed, self.world_seed = pack, seed, world_seed
         self.p = {**pack.get("params", {}), **(params or {})}
         self.vid = pack["pack"]["village"]
         self.people: dict[str, Person] = {}
-        self.houses: dict[str, dict] = {}
+        self.houses: dict[str, econ.House] = {}
         self.rels: dict[tuple, dict] = {}
-        self.debts: dict[tuple, dict] = {}       # (debtor household, creditor household) -> {amount, due, record, kind}
+        self.ob_rec: dict[str, str] = {}         # economy obligation id -> the record that made it
+        # one shared economy (history_engine.settlements): land, oxen, stores, rents and debts live there
+        self.pick = pick or pack["economy"].get("pick", "typical")
+        self.domesday = econ.default_domesday() if domesday == "auto" else domesday
+        self.pm = S.param("grain_need_kg_per_person", self.pick) / 12      # kg in a person-month of food
+        self.econ = S.Economy(seed=world_seed, pick=self.pick)
+        self.settlement = self.econ.add(econ.settlement(pack, world_seed, self.pick, self.domesday))
+        self.sid = self.settlement.id
         self.records: list[Record] = []
         self.state = dict(pack.get("village_state", {}))
         self.world = {"war": 0, "foreign_king": 0, "king": "", "foreign_lord": 0, "soldiers": 0}
         self.feed = sorted(feed or [], key=lambda e: (e["unit"], e["arrives"]))
         self.news: dict[str, dict] = {}
         self.levied: dict[str, str] = {}
+        self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
         self.snapshots: list[dict] = []
         self.n = 0
         self.now = self.start = parse_ym(start or pack["pack"]["start"])
@@ -254,8 +265,11 @@ class Village:
                     break
                 name = r.choice(pool)
             if father is not None:                       # a byname from the father: stable for this child in any timeline
-                given = father.name.split()[0].rstrip(",")
-                name = f"{name} {given}son" if sex == "m" else f"{name} {given}'s daughter"
+                name = self.byname(name, father, sex)
+            elif self.people and incomer:                # a newcomer named like someone here gets a byname from home
+                live = {q.name for q in self.people.values() if q.died is None}
+                if name in live:
+                    name = f"{name} {'the Norman' if culture == 'norman' else 'from ' + r.choice(self.pack['names'].get('places', ['Kingsnorth', 'Willesborough', 'Wye', 'Hothfield', 'Kennington', 'Bethersden']))}"
         p = Person(pid, name, sex, born, pers,
                    P.skills(self.pack, pers, self.occupations[occupation], pid), occupation, household,
                    parents=tuple(parents), role=role, persona0=dict(pers), culture=culture, incomer=incomer)
@@ -265,32 +279,80 @@ class Village:
                 self.people[q].children.append(pid)
         return p
 
-    def new_house(self, hid: str, occupation: str, rng=None) -> dict:
-        o = self.occupations[occupation]
-        lo, hi = o.get("land", [0, 0])
-        r = rng or stable_rng(self.pack["pack"]["id"], "house", hid)
-        land = round((lo + (hi - lo) * r.random()) * 4) / 4
-        h = {"id": hid, "land": land, "animals": r.randint(*o.get("animals", [0, 0])),
-             "food": float(o.get("food0", 30)), "silver": float(o.get("silver0", 0)),
-             "cause": {}, "occupation": occupation}
-        self.houses[hid] = h
-        return h
+    @property
+    def debts(self) -> dict:
+        """(debtor household, creditor household) -> {amount (person-months), due, record, kind, obs}, read from
+        the shared economy's obligations."""
+        return econ.debts(self)
+
+    def byname(self, given: str, father: "Person", sex: str) -> str:
+        """Leofric Wulfnothson; or, when two men share the father's name and his is the longer one,
+        "Eadwig, son of Osgod the ceorl"."""
+        fg = father.name.split()[0].rstrip(",")
+        if "," not in father.name and len(father.name.split()) > 1 and \
+                any(q.id != father.id and q.name.split()[0].rstrip(",") == fg and q.sex == "m" for q in self.people.values()):
+            return f"{given}, {'son' if sex == 'm' else 'daughter'} of {father.name}"
+        return f"{given} {fg}son" if sex == "m" else f"{given} {fg}'s daughter"
+
+    def new_house(self, occupation: str, people=(), land: float = 0.0, oxen: float = 0.0, food: float = 0.0,
+                  cls: str | None = None) -> str:
+        """A new household in the shared economy (land taken from the demesne). Returns its id."""
+        hh = self.econ.create_household(self.sid, cls or econ.CLASS_OF.get(occupation, "cottar"), list(people),
+                                        land_acres=land, livestock=oxen, store_kg=food * self.pm)
+        for ob in hh.obligations:
+            if ob.kind == "render":
+                ob.to = self.state.get("lord_house", ob.to)
+        self.houses[hh.id] = econ.House(self, hh, occupation)
+        return hh.id
+
+    def adjust(self, hid: str, kg: float, what: str = "food", rid: str | None = None):
+        """An outcome the economy has no action for (ale sold, a court's award, silver from town): logged in the
+        economy's own log with the record that caused it."""
+        hh = self.econ.household(hid)
+        if what == "goods":
+            hh.goods_kg = round(hh.goods_kg + kg, 1)
+        else:
+            hh.store_kg = round(hh.store_kg + kg, 1)
+        self.econ.log.append({"kind": "village", "what": what, "household": hid, "kg": round(kg, 1),
+                              "record": rid or self.state.get("acting_record", "")})
+
+    def act(self, action: dict, rid: str) -> dict:
+        """A person's choice, applied by the shared economy, with the record that made it."""
+        r = self.econ.apply({**action, "record": rid})
+        if r["effect"].get("obligation"):
+            self.ob_rec[r["effect"]["obligation"]] = rid
+        return r
 
     def found(self):
-        """The founding households: fixed by the pack and the world seed, the same in every timeline."""
+        """The founding households: the settlement's households (Domesday or a typical village), filled with
+        people fixed by the pack and the world seed, the same in every timeline."""
         pop, s0 = self.pack["population"], self.start
         rng = stable_rng(self.pack["pack"]["id"], "found", self.world_seed)
-        occs = [o for o in self.pack["occupation"] if o.get("found", 0) > 0]
+        classes = pop["classes"]
+        st = self.settlement
+        lord_hh = self.econ.create_household(self.sid, "lord", [], 0.0)
+        lord_hh.livestock = float(rng.randint(*self.occupations[pop["lord_occupation"]].get("animals", [0, 0])))
+        self.state["lord_house"] = lord_hh.id
+        st.recorded["holder_recorded"] = st.holder
+        st.holder = lord_hh.id                      # rents and arrears go to the lord's household
+        order = [lord_hh] + [h for h in st.households if h is not lord_hh]
         k = 0
-        for h in range(pop["households"]):
-            hid = f"h{h}"
+        for i, hh in enumerate(order):
+            hid = hh.id
             taken = [x["occupation"] for x in self.houses.values()]
-            ok = [o for o in occs if taken.count(o["id"]) < o.get("max", 99)]
-            occ = pop["lord_occupation"] if h == 0 else rng.choices([o["id"] for o in ok], [o["found"] for o in ok])[0]
-            self.new_house(hid, occ, rng)
+            if i == 0:
+                occ = pop["lord_occupation"]
+            else:
+                opts = {o: w for o, w in classes.get(hh.cls, {"cottar": 1}).items()
+                        if taken.count(o) < self.occupations[o].get("max", 99)}
+                occ = rng.choices(sorted(opts), [opts[o] for o in sorted(opts)])[0]
+            self.houses[hid] = econ.House(self, hh, occ)
+            for ob in hh.obligations:
+                if ob.kind in ("render", "labour"):
+                    ob.to = lord_hh.id
             k += 1
             head = self.add(f"gen:{self.vid}:{k}", "m", s0 - 12 * rng.randint(22, 50) - rng.randint(0, 11), occ, hid,
-                            role="lord" if h == 0 else "head")
+                            role="lord" if i == 0 else "head")
             if rng.random() < pop["married_share"]:
                 k += 1
                 wife = self.add(f"gen:{self.vid}:{k}", "f", head.born + 12 * rng.randint(-2, 9) + rng.randint(0, 11),
@@ -309,7 +371,9 @@ class Village:
                              role="elder")
                 head.parents = (e.id,)
                 e.children.append(head.id)
-        seen: dict = {}
+        seen: dict = {fx["name"]: 1 for fx in pop.get("person", [])}     # names the pack gives keep them
+        tags = self.pack["names"].get("bynames", ["the younger", "the red", "the tall", "the short", "of the brook",
+                                                     "of the green", "of the hill", "the fair"])
         for p in sorted(self.people.values(), key=lambda q: int(q.id.split(":")[-1])):
             first = p.name.split()[0]
             seen[first] = seen.get(first, 0) + 1
@@ -320,8 +384,18 @@ class Village:
                     p.name = f"Old {first}"
                 else:
                     p.name = f"{first} the {self.occupations[p.occupation].get('noun', p.occupation)}"
+        used: dict = {fx["name"]: 1 for fx in pop.get("person", [])}
+        for p in sorted(self.people.values(), key=lambda q: int(q.id.split(":")[-1])):
+            used[p.name] = used.get(p.name, 0) + 1
+            if used[p.name] > 1:                       # still the same as someone: a byname, as villages did
+                given = p.name.split(",")[0].split(" the ")[0].replace("Old ", "")
+                p.name = f"{'Old ' if p.role == 'elder' else ''}{given} {tags[(used[p.name] - 2) % len(tags)]}"
+        for p in self.people.values():                  # the founders' children: bynames from their fathers' final names
+            father = self.people.get(p.parents[0]) if p.parents else None
+            if father is not None and p.role == "child":
+                p.name = self.byname(p.name.split()[0].rstrip(","), father, p.sex)
         for fx in pop.get("person", []):
-            hid = f"h{fx['household']}"
+            hid = order[fx["household"]].id
             head = next(p for p in self.people.values() if p.household == hid and p.role in ("head", "lord"))
             par = tuple(x for x in (head.id, head.spouse) if x) if fx.get("role") == "child" else ()
             p = self.add(fx["id"], fx["sex"], s0 - int(fx["age"] * 12), fx.get("occupation", "child"), hid,
@@ -345,6 +419,14 @@ class Village:
             r = self.rel(f"gen:{self.vid}:{a}", f"gen:{self.vid}:{b}")
             r[kind] = val
         self.state["lord"] = next(p.id for p in self.people.values() if p.role == "lord")
+        self.sync()
+        need = S.param("grain_need_kg_per_person", self.pick)
+        for hid, h in self.houses.items():             # the year before: eaten, with a quarter-year left over (inferred)
+            h.hh.store_kg = h.hh.mouths() * need * 1.25
+            h.eaten = 12 * mind.hh_need(self, hid)
+        self.michaelmas(unit(ym(s0)[0] - 1, 9), quiet=True)
+        for hid, h in self.houses.items():             # eaten since that Michaelmas
+            h.eaten = mind.hh_need(self, hid) * ((s0 - unit(ym(s0)[0] - 1, 9)) - 1)
         for p in self.people.values():
             self.adult_job(p, s0)
             p.goal = mind.goal(self.pack, p, s0, self)
@@ -502,8 +584,14 @@ class Village:
         if ch["to"] == "lord":
             first = [lord] if lord and lord.present(u) else []
         elif ch["to"] == "summoned":
-            first = [p for p in live if Ctx(self, u, p).all(self.p["levy_when"])
-                     and self.roll("summon", p.id, w["id"]) < w.get("weight", 1.0)]
+            able = [p for p in live if Ctx(self, u, p).all(self.p["levy_when"])]
+            if "men" in w:                       # the engine raised this many from here: who they are is ours
+                n = int(w["men"]) + (self.roll("summon_frac", w["id"]) < w["men"] % 1)    # the engine counts expected men
+                first = sorted(able, key=lambda p: self.roll("summon", p.id, w["id"]))[:n]
+                self.cohorts[w["battle"]] = {"cohorts": w["cohorts"], "asked": round(w["men"], 2), "sent": n, "summoned": [p.id for p in first],
+                                             "able": len(able), "record": w["record"], "unit": u}
+            else:
+                first = [p for p in able if self.roll("summon", p.id, w["id"]) < w.get("weight", 1.0)]
             for p in first:
                 p.flags["summoned"] = u
                 p.flags["summons"] = w["battle"]
@@ -565,14 +653,29 @@ class Village:
             if not p.alive(u):
                 continue
             r = self.roll("battle", pid, w["id"])
-            risk = w.get("loss", 0.2) * (1 + 0.6 * (p.persona["courage"] - 0.5) - 0.6 * (p.skills["martial"] - 0.5))
+            mod = 1 + 0.6 * (p.persona["courage"] - 0.5) - 0.6 * (p.skills["martial"] - 0.5)
+            coh = w.get("cohort")
+            if coh and coh["present"]:            # the engine's outcome for this cohort, shared out among its men
+                risk = coh["killed"] / coh["present"] * mod
+                hurt = coh["wounded"] / coh["present"]
+                fled = coh["fled"] / coh["present"]
+            else:
+                risk, hurt, fled = w.get("loss", 0.2) * mod, 0.25, 0.0
+            fate = self.cohorts.setdefault(w["id"], {"cohorts": [], "summoned": []}).setdefault("fate", {})
             if r < risk:
                 d = self.add_record(Record("", u, "life", "military", f"{p.name} falls in the fighting ({w['short']}).",
                                            pid, cause=[w["record"]], involved=[pid]))
                 self.die(p, u, f"in battle ({w['short']})", d)
+                fate[pid] = "killed"
                 continue
-            if r < risk + 0.25:
+            if r < risk + hurt:
                 p.health = round(max(0.25, p.health - 0.4), 2)
+                fate[pid] = "wounded"
+            elif r < risk + hurt + fled:
+                fate[pid] = "fled"
+                mind.remember(p, "shame", "battle", w["record"], u, 0.4, f"running from {w['short']}")
+            else:
+                fate[pid] = "came home"
             if p.away == "levy":
                 p.away = "retinue" if p.flags.pop("was_retinue", None) else None
             self.learn(p, w, u, "eyewitness", None)
@@ -592,7 +695,7 @@ class Village:
             self.succeed_lord(p, u, rec)
         sons = sorted((self.people[c] for c in p.children if self.people[c].present(u) and self.people[c].sex == "m"
                        and self.people[c].age(u) >= 16 and self.people[c].household == p.household), key=lambda c: c.born)
-        if len(sons) >= 2 and p.present(u) and self.houses[p.household]["land"] >= 0.5:
+        if len(sons) >= 2 and p.present(u) and self.houses[p.household]["land"] >= self.pack["economy"]["inherit_min_acres"]:
             sons[0].flags["inheritance"] = u
             sons[0].flags["inheritance#rec"] = rec.id if rec else "start"
         if p.away not in (None, "retinue"):
@@ -665,24 +768,29 @@ class Village:
 
     # ---- economy
 
+    def sync(self):
+        """Who eats from each store: the household's people living in the village now."""
+        for hid, h in self.houses.items():
+            ids = [m.id for m in self.members(hid)]
+            if ids != h.hh.people:
+                h.hh.people = ids
+                h.hh.members = float(len(ids))
+
     def economy(self, u: int):
         e, month = self.pack["economy"], ym(u)[1]
-        lord_h = self.people[self.state["lord"]].household if self.state.get("lord") in self.people else "h0"
+        self.sync()
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)
             if not ms:
                 continue
             need = mind.hh_need(self, hid)
-            occ = self.occupations[h["occupation"]]
-            h["food"] += occ.get("income", 0)
-            if h["occupation"] == "slave":           # fed from the lord's store
-                take = min(need, self.houses[lord_h]["food"])
-                self.houses[lord_h]["food"] -= take
-                h["food"] += take
-            h["food"] -= need
-            if h["food"] < 0:
-                short = -h["food"]
-                h["food"] = 0.0
+            have = max(0.0, h.food())
+            if h.hh.cls == "slave":
+                short = need if self.state.get("lord_short") else 0.0
+            else:
+                h.eaten += min(need, have)
+                short = max(0.0, need - have)
+            if short > 1e-6:
                 for m in ms:
                     m.health = round(max(0.05, m.health - e["hunger_health"] * short / need), 2)
                 if not h.get("hungry"):
@@ -694,61 +802,87 @@ class Village:
             else:
                 h.pop("hungry", None)
         if month == e["harvest_month"]:
-            self.harvest(u)
-        if month == e["rent_month"]:
-            self.rent(u, lord_h)
-        for key, d in list(self.debts.items()):
-            if d["amount"] <= 0.01:
-                del self.debts[key]
+            self.michaelmas(u)
 
-    def harvest(self, u: int):
-        e = self.pack["economy"]
-        lord_h = self.people[self.state["lord"]].household if self.state.get("lord") in self.people else "h0"
+    def michaelmas(self, u: int, quiet: bool = False):
+        """The shared economy's harvest step: harvest, eating, tithe, rent and wages for the year, then its
+        signals become village records that cite its fact ids."""
         y = ym(u)[0]
-        r = self.roll("weather", y)
-        acc, grade = 0.0, e["weather"][-1]
-        for wgt in e["weather"]:
-            acc += wgt["p"]
-            if r < acc:
-                grade = wgt
-                break
-        damage = self.state.pop("field_damage", 0.0)
-        rec = self.add_record(Record("", u, "economy", "everyday", f"The harvest of {y} is {grade['name']}"
-                                     + (" (the fields were trampled by soldiers)" if damage else "") + ".",
-                                     cause=["roll:weather"] + ([self.state.get("damage_record")] if damage else [])))
-        self.state["harvest"] = grade["yield"]
-        for hid, h in sorted(self.houses.items()):
-            ms = self.members(hid)
-            workers = sum(1 for m in ms if 14 <= m.age(u) < 65) + 0.5 * sum(1 for m in ms if 10 <= m.age(u) < 14)
-            labour = 1.0 if hid == lord_h else min(1.0, workers / max(1.0, 2 * h["land"])) if h["land"] else 0
-            got = h["land"] * e["yield"] * grade["yield"] * labour * (1 - damage)
-            h["food"] += got
-            if grade["yield"] < 0.9 or damage:
-                h["cause"]["food"] = rec.id
-        if grade["yield"] < 0.6:
-            self.state["dearth"] = u
-            self.state["dearth_record"] = rec.id
-
-    def rent(self, u: int, lord_h: str):
-        e = self.pack["economy"]
-        factor = e["foreign_rent"] if self.world.get("foreign_lord") else 1.0
-        if not self.state.get("lord"):
-            return
-        rec = None
-        for hid, h in sorted(self.houses.items()):
-            if hid == lord_h or h["occupation"] in ("slave", "priest") or not self.members(hid) or not h["land"]:
+        need = S.param("grain_need_kg_per_person", self.pick)
+        for h in self.houses.values():                 # the layer takes a flat year's eating: give it what was eaten
+            if h.hh.cls != "slave":
+                h.hh.store_kg += h.hh.mouths() * need - h.eaten * self.pm
+            h.eaten = 0.0
+        dmg_rec = self.state.pop("damage_record", None)
+        sigs = self.econ.step_harvest(y)
+        q = self.econ.harvest_quality(y, self.settlement.region)
+        self.state["harvest"] = q["mult"]
+        self.state["lord_short"] = 0
+        hrec = None
+        if not quiet:
+            words = {"failure": "a failure", "poor": "poor", "normal": "fair", "good": "good"}
+            hrec = self.add_record(Record("", u, "economy", "everyday", f"The harvest of {y} is {words.get(q['quality'], q['quality'])}"
+                                          + (" (the fields were trampled by soldiers)" if dmg_rec else "") + ".",
+                                          cause=[q["id"]] + ([dmg_rec] if dmg_rec else []), ref=q["id"]))
+            if q["mult"] < 0.6:
+                self.state["dearth"] = u
+                self.state["dearth_record"] = hrec.id
+        lord = self.people.get(self.state.get("lord", ""))
+        for g in sigs:
+            h = self.houses.get(g.get("household", ""))
+            ms = self.members(h.id) if h else []
+            facts = [c["id"] for c in g.get("causes", []) if not c["id"].startswith("fact:harvest:")]
+            cause = ([hrec.id] if hrec else [q["id"]]) + facts
+            name = (self.head_of(h.id) or (ms[0] if ms else None)) if h else None
+            if g["kind"] == "lord_income" and lord and lord.present(u) and g["amount"] > 0:
+                self.settlement.lord_store_kg += g["amount"]      # a resident lord keeps his income in his own barn
+                self.act({"kind": "transfer", "from": self.sid, "to": self.state["lord_house"], "amount": g["amount"],
+                          "note": "the demesne's surplus to the resident lord"}, hrec.id if hrec else q["id"])
+            elif g["kind"] == "lord_short":
+                self.state["lord_short"] = 1
+                if not quiet:
+                    self.add_record(Record("", u, "economy", "everyday", "The lord's barn runs short; the slaves go hungry.",
+                                           cause=cause, ref=g["id"]))
+            elif quiet or not name:
                 continue
-            due = h["land"] * e["rent"] * factor
-            paid = min(due, h["food"])
-            h["food"] -= paid
-            self.houses[lord_h]["food"] += paid
-            if due - paid > 0.5:
-                if rec is None:
-                    rec = self.add_record(Record("", u, "economy", "politics",
-                                                 "Rent falls due at Michaelmas; some cannot pay it in full.",
-                                                 cause=[self.world.get("lord_record", "start")]))
-                resolver.add_debt(self, hid, lord_h, due - paid, u, rec.id, "rent")
-                h["cause"]["food"] = rec.id
+            elif g["kind"] == "shortage" and g["months_left"] < 9:
+                r = self.add_record(Record("", u, "economy", "everyday",
+                                           f"After the harvest, {name.name}'s household has food for about "
+                                           f"{max(0, round(g['months_left']))} months.",
+                                           cause=cause, involved=[m.id for m in ms], ref=g["id"]))
+                h["cause"]["food"] = r.id
+            elif g["kind"] == "rent_unpaid":
+                r = self.add_record(Record("", u, "economy", "politics",
+                                           f"{name.name}'s household cannot pay all the rent at Michaelmas; "
+                                           f"{g['amount'] / self.pm:.0f} months' food is owed to the lord.",
+                                           cause=cause, involved=[m.id for m in ms], ref=g["id"]))
+                self.ob_rec[f"{h.id}:arrears:{y}"] = r.id
+                h["cause"]["food"] = r.id
+        if self.world.get("foreign_lord") and not quiet:
+            self.extra_dues(u, y, hrec)
+
+    def extra_dues(self, u: int, y: int, hrec):
+        """A foreign lord asks more than the old custom (pack: economy.foreign_rent, an assumption)."""
+        f = self.pack["economy"]["foreign_rent"] - 1
+        if f <= 0 or not self.state.get("lord"):
+            return
+        yld, fallow, render = (S.param(k, self.pick) for k in ("yield_kg_per_acre", "fallow_share", "render_share"))
+        rec = self.add_record(Record("", u, "economy", "politics", "The new lord asks more than the old dues.",
+                                     cause=[self.world.get("lord_record", "start"), hrec.id]))
+        for hid, h in sorted(self.houses.items()):
+            if h.hh.cls in ("slave", "lord") or not self.members(hid) or not h.hh.land_acres:
+                continue
+            due = h.hh.land_acres * (1 - fallow) * yld * render * f
+            paid = min(due, max(0.0, h.hh.store_kg))
+            if paid > 0:
+                self.act({"kind": "transfer", "from": hid, "to": self.state["lord_house"], "amount": round(paid, 1),
+                          "note": "extra dues"}, rec.id)
+            if due - paid > 1:
+                oid = f"{hid}:dues:{y}"
+                h.hh.obligations.append(S.Obligation(self.state["lord_house"], "arrears", round(due - paid, 1), y + 1,
+                                                     S.MICHAELMAS, id=oid, note="extra dues unpaid"))
+                self.ob_rec[oid] = rec.id
+            h["cause"]["food"] = rec.id
 
     # ---- lordship, travellers, returns
 

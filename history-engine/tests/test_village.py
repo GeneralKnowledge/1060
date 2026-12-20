@@ -31,8 +31,9 @@ def feed():
     ]
 
 
-def run(seed=1, end="1080-12"):
-    return Village(PACK, seed, 1066, [dict(x) for x in feed()], end=end).run()
+def run(seed=1, end="1080-12", pick=None):
+    # a typical village (domesday=None), so the tests do not depend on what has been downloaded here
+    return Village(PACK, seed, 1066, [dict(x) for x in feed()], end=end, pick=pick, domesday=None).run()
 
 
 def test_pack_is_valid_and_generic():
@@ -63,7 +64,7 @@ def test_everyone_is_generated_and_every_record_traces():
     ok = {f["id"] for f in feed()}
     for r in v.records:
         for root in v.trace(r.id):
-            assert root.startswith("roll:") or root == "start" or root in ok, (r.text, root)
+            assert root.startswith(("roll:", "fact:")) or root == "start" or root in ok, (r.text, root)
 
 
 def test_world_records_keep_their_status_and_are_never_rewritten():
@@ -109,13 +110,13 @@ def test_distrust_of_the_teller_means_news_is_dismissed():
 
 
 def test_generator_proposes_and_resolver_disposes():
-    v = Village(PACK, 1, 1066, [], end="1060-01")
+    v = Village(PACK, 1, 1066, [], end="1060-01", domesday=None)
     u = v.start
     head = next(p for p in v.living(u) if v.attr(p, "is_head", u) and not v.attr(p, "is_lord", u))
     v.houses[head.household]["food"] = 0.0
-    before = {k: dict(h) for k, h in v.houses.items()}
+    before = (repr(v.econ.state()), len(v.econ.log), {k: repr(h.extra) for k, h in v.houses.items()})
     sits = generator.detect(v, u)
-    assert {k: dict(h) for k, h in v.houses.items()} == before              # detecting changes nothing
+    assert (repr(v.econ.state()), len(v.econ.log), {k: repr(h.extra) for k, h in v.houses.items()}) == before   # detecting changes nothing
     mine = [s for s in sits if s.actor.id == head.id]
     assert mine and mine[0].sid in ("hunger", "hunger_alone")
     rec = resolver.resolve(v, mine[0], u)
@@ -123,7 +124,7 @@ def test_generator_proposes_and_resolver_disposes():
 
 
 def test_the_same_insult_draws_different_answers_from_different_natures():
-    v = Village(PACK, 1, 1066, [], end="1060-01")
+    v = Village(PACK, 1, 1066, [], end="1060-01", domesday=None)
     u = v.start
     a, t = [p for p in v.living(u) if p.age(u) >= 16][:2]
     sit_def = next(s for s in PACK["situation"] if s["id"] == "grievance")
@@ -144,10 +145,62 @@ def test_the_same_insult_draws_different_answers_from_different_natures():
 
 
 def test_household_debt_outlives_the_borrower():
-    v = Village(PACK, 1, 1066, [], end="1060-01")
+    v = Village(PACK, 1, 1066, [], end="1060-01", domesday=None)
     u = v.start
     hs = sorted(h for h in v.houses if h != "h0")
     resolver.add_debt(v, hs[0], hs[1], 10, u, "start", "loan", 1)
     head = v.head_of(hs[0])
     v.die(head, u, "test", None)
     assert v.debts[(hs[0], hs[1])]["amount"] == 10      # the household still owes it
+
+
+# ---------------------------------------------------------------- the shared economy
+
+def test_one_economy_not_a_village_copy():
+    """Households, land, oxen, stores and debts are the settlements layer's; the village keeps none of its own."""
+    v = run(1, end="1066-12")
+    assert v.settlement.note.startswith("typical village") and "not a recorded place" in v.settlement.note
+    assert set(v.houses) == {h.id for h in v.settlement.households}
+    for hid, h in v.houses.items():
+        assert h.hh is v.econ.household(hid)
+        assert sorted(h.hh.people) == sorted(m.id for m in v.members(hid))   # the layer counts the village's people
+    assert not hasattr(v, "_debts")
+    for (d, c), x in v.debts.items():                    # every village debt is an obligation in the layer
+        assert all(ob in v.econ.household(d).obligations for ob in x["obs"])
+
+
+def test_harvest_and_shortage_records_cite_the_economy():
+    v = run(1, end="1064-12")
+    harvests = [r for r in v.records if r.text.startswith("The harvest of")]
+    assert len(harvests) == 5 and all(r.cause[0].startswith("fact:harvest:") for r in harvests)
+    short = [r for r in v.records if r.ref.startswith("sig:shortage:")]
+    assert short and all(any(c.startswith("fact:holding:") for c in r.cause) for r in short)
+
+
+def test_every_village_change_to_the_economy_names_its_record():
+    v = run(2)
+    ids = {r.id for r in v.records}
+    changes = [e for e in v.econ.log if e.get("kind") == "village" or "effect" in e]
+    assert changes
+    assert all(e["record"] in ids or str(e["record"]).startswith("fact:") for e in changes)
+    lends = [e for e in changes if e.get("kind") == "lend"]
+    for e in lends:                                       # a loan is an obligation, tied back to the decision
+        assert v.ob_rec[e["effect"]["obligation"]] == e["record"]
+
+
+def test_lean_years_are_harder_than_easy_ones():
+    lean, easy = run(1, end="1075-12", pick="lean"), run(1, end="1075-12", pick="easy")
+    hungry = lambda v: sum(1 for r in v.records if r.text.endswith("runs out of food."))
+    assert hungry(lean) > hungry(easy)
+    assert [p.id for p in lean.people.values() if p.born < lean.start and not p.incomer] == \
+        [p.id for p in easy.people.values() if p.born < easy.start and not p.incomer]   # same founders
+
+
+def test_engine_cohort_decides_how_many_go_and_their_fate_is_shared_out():
+    f = [dict(x) for x in feed()]
+    f[2].update(men=2.0, cohorts=["cohort:test"])
+    f[3].update(cohort={"present": 2.0, "killed": 2.0, "wounded": 0.0, "fled": 0.0, "cohorts": ["cohort:test"]})
+    v = Village(PACK, 1, 1066, f, end="1063-12", domesday=None).run()
+    c = v.cohorts["test:4"]
+    assert c["sent"] == 2 and len(c["summoned"]) <= 2
+    assert all(x in ("killed", "came home", "wounded", "fled") for x in c.get("fate", {}).values())

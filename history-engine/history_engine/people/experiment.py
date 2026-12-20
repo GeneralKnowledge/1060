@@ -29,7 +29,7 @@ def signature(v) -> str:
 def sample_residents(v, n: int, seed: int = 0) -> list[str]:
     """Ordinary residents alive at the start, aged 8-40, not the lord: chosen at random, by a fixed draw."""
     pool = sorted(p.id for p in v.people.values() if p.born <= v.start and 8 <= p.age(v.start) <= 40
-                  and p.role != "lord" and not p.flags.get("named_in_pack"))
+                  and p.role != "lord" and not p.flags.get("named_in_pack") and not p.incomer)
     return random.Random(seed).sample(pool, min(n, len(pool)))
 
 
@@ -98,18 +98,49 @@ def traces(v, res) -> dict:
     bad, roots = [], Counter()
     for r in v.records:
         for x in v.trace(r.id):
-            ok = x.startswith("roll:") or x == "start" or x in engine or (x.endswith(":levy") and x[:-5] in engine)
-            roots["roll" if x.startswith("roll:") else "start" if x == "start" else "engine"] += 1
+            ok = x.startswith(("roll:", "fact:")) or x == "start" or x in engine or (x.endswith(":levy") and x[:-5] in engine)
+            roots["roll" if x.startswith("roll:") else "economy fact" if x.startswith("fact:") else
+                  "start" if x == "start" else "engine"] += 1
             if not ok:
                 bad.append((r.id, x))
     hist = [p.id for p in v.people.values() if p.origin != "generated" or not p.id.startswith("gen:")]
+    # every change to the shared economy made by the village names the record (or the harvest fact) behind it
+    ids = {r.id for r in v.records}
+    changes = [e for e in v.econ.log if e.get("kind") in ("action", "village") and e.get("record") is not None]
+    loose = [e for e in changes if e["record"] not in ids and not str(e["record"]).startswith("fact:")]
     return {"records": len(v.records), "untraced": len(bad), "examples": bad[:3], "root_kinds": dict(roots),
-            "people_not_marked_generated": len(hist)}
+            "economy_changes": len(changes), "economy_changes_without_record": len(loose),
+            "economy_examples": loose[:3], "people_not_marked_generated": len(hist)}
 
 
-def intervention(pack_name, seed, scenario, world_path):
-    base, rb = village_run(pack_name, "record", seed, world_path=world_path)
-    alt, ra = village_run(pack_name, scenario, seed, world_path=world_path)
+def economy(v) -> dict:
+    """The shared economy as the village lived it: harvests, hunger, rent, loans, seizures, land."""
+    acts = Counter(e["id"].split(":")[1] for e in v.econ.log if "effect" in e and str(e.get("record", "")).startswith("v:"))
+    sig = Counter(e["kind"] for e in v.econ.log if str(e.get("id", "")).startswith("sig:"))
+    harvests = Counter(r.text.split(" is ")[-1].rstrip(".") for r in v.records if r.text.startswith("The harvest of"))
+    deaths = Counter(p.death_cause for p in v.people.values() if p.died is not None)
+    land: dict = {}
+    for h in v.settlement.households:
+        land.setdefault(h.cls, []).append(h.land_acres)
+    st = v.settlement
+    return {"settlement": st.id, "name": st.name, "source": st.source, "status": st.status, "note": st.note,
+            "recorded_holder": st.recorded.get("holder_recorded"), "pick": v.pick,
+            "harvests": dict(harvests), "signals": dict(sig),
+            "ran_out_of_food": sum(1 for r in v.records if r.text.endswith("runs out of food.")),
+            "hunger_deaths": deaths.get("of hunger", 0) + deaths.get("worn down by hardship", 0),
+            "village_actions_in_the_economy": dict(acts),
+            "land_at_end_by_class": {k: {"households": len(x), "acres": round(sum(x))} for k, x in sorted(land.items())},
+            "demesne_acres_at_end": round(st.demesne_acres)}
+
+
+def cohorts(v) -> list:
+    return [{"battle": b, **{k: c.get(k) for k in ("asked", "sent", "able", "summoned", "fate")}, "cohorts": c.get("cohorts")}
+            for b, c in v.cohorts.items()]
+
+
+def intervention(pack_name, seed, scenario, world_path, pick=None):
+    base, rb = village_run(pack_name, "record", seed, world_path=world_path, pick=pick)
+    alt, ra = village_run(pack_name, scenario, seed, world_path=world_path, pick=pick)
     first = None
     for x, y in zip(base.records, alt.records):
         if (x.unit, x.text) != (y.unit, y.text):
@@ -135,14 +166,15 @@ def intervention(pack_name, seed, scenario, world_path):
             "people_born_only_in_record": len(only_base), "people_born_only_in_alternative": len(only_alt),
             "lords_record": base.state.get("lord"), "lords_alt": alt.state.get("lord"),
             "foreign_lord_record": base.world.get("foreign_lord"), "foreign_lord_alt": alt.world.get("foreign_lord"),
-            "decisions_traced_to_the_distant_change": len(linked), "example_chains": ex}, base, alt
+            "decisions_traced_to_the_distant_change": len(linked), "example_chains": ex,
+            "village_men_in_engine_cohorts": cohorts(alt)}, base, alt
 
 
 def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path="build/world.json",
-        scenario="normandy") -> dict:
+        scenario="normandy", pick=None, picks=("lean", "easy"), battles="edward_1060") -> dict:
     out: dict = {}
-    v1, r1 = village_run(pack_name, "record", seeds[0], world_path=world_path)
-    v1b, _ = village_run(pack_name, "record", seeds[0], world_path=world_path)
+    v1, r1 = village_run(pack_name, "record", seeds[0], world_path=world_path, pick=pick)
+    v1b, _ = village_run(pack_name, "record", seeds[0], world_path=world_path, pick=pick)
     out["replay_identical"] = signature(v1) == signature(v1b)
     res_before = json.dumps(r1.chronicle, sort_keys=True, default=str)
     out["engine_record"] = {"released": len(r1.released), "chronicle_unchanged_by_village": res_before == json.dumps(r1.chronicle, sort_keys=True, default=str),
@@ -152,16 +184,29 @@ def run(pack_name="england_1066", seeds=(1, 2, 3, 4, 5), residents=5, world_path
     per_seed, lives = [], {pid: [] for pid in sample}
     vs = {}
     for s in seeds:
-        v, res = (v1, r1) if s == seeds[0] else village_run(pack_name, "record", s, world_path=world_path)
+        v, res = (v1, r1) if s == seeds[0] else village_run(pack_name, "record", s, world_path=world_path, pick=pick)
         vs[s] = v
         summ = story.village_summary(v)
         per_seed.append({"seed": s, "alive_at_end": summ["alive_at_end"], "births": summ["births"],
                          "marriages": summ["marriages"], "left": dict(summ["left"]), "top_deaths": summ["deaths"][:4],
-                         "relationships": relationships(v), "knowledge": knowledge(v), "traces": traces(v, res)})
+                         "relationships": relationships(v), "knowledge": knowledge(v), "traces": traces(v, res),
+                         "economy": economy(v)})
         for pid in sample:
             lives[pid].append(story.life_summary(v, pid))
     out["seeds"] = per_seed
     out["distinct_lives"] = {v1.people[pid].name: len({json.dumps(x, sort_keys=True) for x in L}) for pid, L in lives.items()}
     out["lives"] = {v1.people[pid].name: L for pid, L in lives.items()}
-    out["intervention"], base, alt = intervention(pack_name, seeds[0], scenario, world_path)
+    out["intervention"], base, alt = intervention(pack_name, seeds[0], scenario, world_path, pick)
+    # the same village under the economy's hard and easy ends (every inferred value at once)
+    out["economy_range"] = {}
+    for pk in picks:
+        v, res = village_run(pack_name, "record", seeds[0], world_path=world_path, pick=pk)
+        summ = story.village_summary(v)
+        out["economy_range"][pk] = {"alive_at_end": summ["alive_at_end"], "births": summ["births"],
+                                    "top_deaths": summ["deaths"][:4], "left": dict(summ["left"]),
+                                    "economy": economy(v), "untraced": traces(v, res)["untraced"]}
+    if battles:                                   # a timeline with generated battles: the village's men in the cohorts
+        v, res = village_run(pack_name, battles, seeds[0], world_path=world_path, pick=pick)
+        out["battles"] = {"scenario": battles, "cohorts": cohorts(v), "untraced": traces(v, res)["untraced"],
+                          "economy_changes_without_record": traces(v, res)["economy_changes_without_record"]}
     return out, vs, sample, base, alt

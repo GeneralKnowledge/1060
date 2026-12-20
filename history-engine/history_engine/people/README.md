@@ -94,7 +94,8 @@ catalogue; they come from interacting systems.
 |---|---|---|
 | Personality | `personality.py` | Dimensions with intensities (temperament, social, ambition, courage, morality, intellect, loyalty, pride, vengeance), skills, drift, the words in a "why" |
 | Mind | `mind.py` | Memories (witnessed, experienced, told, suspects, grievance, gratitude, fear, grief, love, cheated) that fade and can be wrong; trust in a teller; goals; `decide` |
-| World | `village.py` | Households, food, harvests from weather, rent, debts, births, deaths, new lords, soldiers, how news arrives and spreads |
+| World | `village.py` | People, births, deaths, health, new lords, soldiers, how news arrives and spreads; monthly eating against the shared economy |
+| Economy | `econ.py` + `history_engine/settlements.py` | One shared economy: households, land, oxen, grain stores, harvest, tithe, rent, wages, debts. The village reads it in person-months of food and changes it through `Economy.apply` |
 | Generator | `generator.py` | Circumstances in, situations with options out; finds the other party; names the records behind each circumstance. Changes nothing |
 | Resolver | `resolver.py` | Applies the chosen option: checks, the other party's own decision, transfers, debts, memories, relationships, drift |
 | Feed | `feed.py` | Turns the engine's chronicle into what reaches the village (realm events by messenger or summons; neighbours' news via `news.reaching` and travellers) |
@@ -113,9 +114,19 @@ Rules that keep history honest:
 - Every record traces to chance (`roll:`), the founding state (`start`), or an engine event.
 - Persistent ids: founders from the pack and world seed; a child's id is its parents and birth order; incomers fill numbered slots. The same person exists in every timeline where they are born.
 
-The economy numbers (yield per virgate, rent, wages) are stand-in estimates
-marked as such in the pack. They will be replaced by the shared settlements
-layer (`history_engine/settlements.py`, Domesday-based, with ranges).
+The economy is the shared settlements layer, not a village copy. Ashford is
+the Domesday place (Ashford, Kent, `dom:place:2611`: 2 villagers, 15
+smallholders, 3 slaves and a priest in 1086, standing for 1066, inferred) when
+the evidence adapter's records are present (`build/evidence/dom/`, or
+`--domesday`); otherwise a typical village from national shares, which says it
+is not a real place. Holding sizes, stores and prices are the layer's inferred
+ranges (`--pick lean|typical|easy`). The harvest happens at Michaelmas in the
+layer; its signals (shortage, rent unpaid, debt due) become village records
+that cite the layer's fact ids, and a villager's loan, repayment, seizure or
+sale goes back through `apply` with the record that made it. In a changed
+timeline the engine raises its armies from the same settlement, so Ashford's
+men are a cohort in the engine's battles; the village decides who they are and
+shares out the engine's casualties among them.
 
 ```bash
 python -m history_engine build                         # once: the engine's world (about a minute)
@@ -124,7 +135,22 @@ python -m history_engine.people village --list         # the founders
 python -m history_engine.people village --follow Wulfnoth --years 30
 python -m history_engine.people village --scenario normandy --follow Wulfnoth
 python -m history_engine.people experiment             # 5 seeds, replay, residents, news, intervention, traces
+python -m history_engine evidence --fetch               # (catalogue branch) Domesday records -> build/evidence/dom
 ```
+
+Experiment v2 (2026-12-20, on the shared economy, Domesday Ashford, typical
+values): replay identical; 0 of 7,785-11,777 records untraced per seed (roots:
+chance, the layer's facts, engine events); 0 of 1,390-2,395 village changes to
+the economy without a record; 0 decisions on news the person did not have; 5
+random residents lived 5 different lives each; 55-122 alive in 1160; 358-536
+times a household ran out of food, 46-84 deaths from hunger or hardship per
+century; 111-189 loans, 13-21 oxen and 2-9 pieces of land seized for debt. The
+same seed with every inferred value at its hard end leaves 1 person alive in
+1160 (53 hunger deaths, 13 gone to town); at its easy end, 231. With William dead in
+1064, 64 of 77 founders lived different lives and the lord in 1160 is English.
+In a timeline with generated battles the engine asked Ashford for 0.3 men per
+battle (expected value); in that seed nobody was sent.
+
 
 Experiment (2026-12-20, `build/village_experiment.json`, 5 seeds, Normandy intervention):
 replay identical; untouched engine released 0 and its chronicle is unchanged;

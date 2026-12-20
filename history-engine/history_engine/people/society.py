@@ -32,9 +32,33 @@ def _base(world_path: str, overlay: str):
     return world, people, ov, anchors, commanders
 
 
+def engine_layer(pack: dict, world: dict, world_seed: int = 1066, pick: str | None = None, domesday: str | None = "auto"):
+    """What the engine needs to raise armies from the village: the transport graph, travel, geography, and a
+    settlement layer holding the village's settlement (the same Domesday or typical-village settlement the
+    village runs on, placed at its nearest route node). The engine raises its cohorts from this copy; the
+    village keeps the people and decides who the men are."""
+    from .. import settlements as S
+    from ..geography import Geography
+    from ..routes import Graph
+    from ..travel import Travel
+    from . import econ
+    graph = Graph.load()
+    pick = pick or pack["economy"].get("pick", "typical")
+    dom = econ.default_domesday() if domesday == "auto" else domesday
+    eco = S.Economy(world_seed, graph=graph, pick=pick, keep_signals=False)
+    st = econ.settlement(pack, world_seed, pick, dom)
+    pl = pack["pack"]["place"]
+    st.node = graph.nearest(st.lon if st.lon is not None else pl["lon"], st.lat if st.lat is not None else pl["lat"])
+    eco.add(st)
+    for y in range(int(pack["pack"]["start"][:4]) - 3, int(pack["pack"]["start"][:4])):
+        eco.step_harvest(y)
+    return Travel(graph, world), Geography.load(), eco, st.id
+
+
 def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: str = "build/world.json",
-              overlay: str = "england_1066"):
-    """One engine run. Returns (result, feed, base result) so a caller can check the record is untouched."""
+              overlay: str = "england_1066", world_seed: int = 1066, pick: str | None = None, domesday: str | None = "auto"):
+    """One engine run. Returns (result, feed, battles). An untouched run is the record; a changed one runs the
+    succession simulation with armies raised from settlements (the village's among them)."""
     from ..engine import Intervention, run
     from ..sim import Succession
     world, people, ov, anchors, commanders = _base(world_path, overlay)
@@ -44,17 +68,21 @@ def world_run(pack: dict, scenario: str = "record", seed: int = 0, world_path: s
         res = run(anchors, world, until=until)
         return res, F.build(res.chronicle, world, pack, people), []
     iv = Intervention("1", sc["year"], "kill_person" if "kill" in sc else "block", sc.get("kill") or sc.get("block"))
-    sim = Succession(dict(people), ov.get("pressures", []), SCOPE, seed, {"strength": "units"}, commanders)
+    travel, geo, eco, sid = engine_layer(pack, world, world_seed, pick, domesday)
+    sim = Succession(dict(people), ov.get("pressures", []), SCOPE, seed, {"strength": "units"}, commanders,
+                     travel=travel, geography=geo, settlements=eco)
     res = run(anchors, world, [iv], sim=sim, until=until)
-    return res, F.build(res.chronicle, world, pack, people, sim.battles), sim.battles
+    return res, F.build(res.chronicle, world, pack, people, sim.battles, settlement=sid), sim.battles
 
 
 def village_run(pack_name: str = "england_1066", scenario: str = "record", seed: int = 0, world_seed: int = 1066,
                 world_path: str = "build/world.json", end: str | None = None, feed: list | None = None,
-                world_seed_engine: int | None = None) -> tuple[Village, object]:
+                world_seed_engine: int | None = None, pick: str | None = None,
+                domesday: str | None = "auto") -> tuple[Village, object]:
     pack = load_pack(pack_name)
     res = None
     if feed is None:
-        res, feed, _ = world_run(pack, scenario, seed if world_seed_engine is None else world_seed_engine, world_path)
-    v = Village(pack, seed, world_seed, [dict(x) for x in feed], end=end).run()
+        res, feed, _ = world_run(pack, scenario, seed if world_seed_engine is None else world_seed_engine, world_path,
+                                 world_seed=world_seed, pick=pick, domesday=domesday)
+    v = Village(pack, seed, world_seed, [dict(x) for x in feed], end=end, pick=pick, domesday=domesday).run()
     return v, res

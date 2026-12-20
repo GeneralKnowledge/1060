@@ -37,7 +37,30 @@ def rulers_elsewhere(world: dict, chronicle: list, realm: set) -> set:
     return out
 
 
-def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list | None = None) -> list[dict]:
+def village_cohort(b: dict, side: str | None, settlement: str | None) -> dict | None:
+    """The village's own contingent in an engine battle: its cohorts (men by levy and troop type), what
+    happened to them, and the campaign calendar, summed over the village's cohorts on the realm's side."""
+    if not side or not settlement:
+        return None
+    r = (b.get("raised") or {}).get(side) or {}
+    mine = [c for c in r.get("cohorts", []) if c["settlement"] == settlement]
+    if not mine:
+        return None
+    ids = {c["id"] for c in mine}
+    outs = [o for o in r.get("outcomes", []) if o["cohort"] in ids]
+    tot = lambda k: round(sum(o[k] for o in outs), 1)
+    cal = b.get("calendar") or {}
+    return {"cohorts": sorted(ids), "men": round(sum(c["men"] for c in mine), 1),
+            "levies": sorted({c["levy"] for c in mine}), "units": sorted({c["unit_type"] for c in mine}),
+            "raised_month": next((c["raised_month"] for c in mine if c.get("raised_month")), None),
+            "present": tot("present"), "killed": tot("killed"), "wounded": tot("wounded"), "fled": tot("fled"),
+            "routed": any(o["routed"] for o in outs),
+            "calendar": {k: cal[k] for k in ("set_out_month", "battle_month", "march_days", "gather_days", "days_in_field",
+                                             "levy_reach_km") if k in cal}}
+
+
+def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list | None = None,
+          settlement: str | None = None) -> list[dict]:
     pk, nw = pack["pack"], pack["news"]
     realm = set(pk["realm"])
     rec_tab = pack.get("recorded", {})
@@ -92,8 +115,10 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
                 side = "defender" if b["defender"] == king_id else "attacker" if b["attacker"] == king_id else None
                 won = int(side is not None and b["winner"] == side)
                 loss = b["loss_share"][side] if side else 0.2
+                coh = village_cohort(b, side, settlement)
             else:
                 loss = t.get("loss", 0.3 if not won else 0.1)
+                coh = None
             item = dict(tags=["battle"], channel="traveller", claims={"realm_won": won}, loss=loss,
                         short=e["text"].split(":")[0].rstrip("."),
                         army_near=t.get("army_near", 0.0 if won else nw["army_near_default"]),
@@ -101,6 +126,14 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
                         rumour={"claims": {"realm_won": 1 - won},
                                 "text": "the English won after all" if not won else "the English were beaten"})
             item["levy_weight"] = t.get("levy", nw["levy_default"])
+            if coh is not None:                  # the engine raised men from this village: they are the levy
+                item["cohort"] = coh
+                item["levy_weight"] = 1.0
+                if coh["calendar"].get("battle_month"):
+                    item["unit"] = unit(e["year"], coh["calendar"]["battle_month"])
+                    item["note"] = "month from the engine's campaign calendar"
+            elif b is not None:                  # the engine raised no one from here for this battle
+                item["levy_weight"] = 0.0
         elif is_realm and e["kind"] == "peace":
             item = dict(tags=["peace"], channel="messenger", claims={"war": 0}, short=e["text"].rstrip("."), rumour=None)
         elif e["id"] in far:
@@ -118,7 +151,7 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
             y, mo = map(int, t["date"].split("-"))
             u = unit(y, mo)
         else:
-            u = None
+            u = item.get("unit")
         item.update(id=e["id"], text=e["text"], status=e["status"], year=e["year"], unit=u)
         out.append(item)
     # months for year-only entries: spread in chronicle order within the year, after any dated entry before them
@@ -139,10 +172,15 @@ def build(chronicle: list, world: dict, pack: dict, people: dict, battles: list 
         delay = math.ceil(it["days"] / 30) if "days" in it else ch.get("delay", 1)
         it["arrives"] = it["unit"] + delay
         if "battle" in it["tags"] and it.get("levy_weight", 0) > 0:
+            coh = it.get("cohort") or {}
+            when = it["unit"] - 1
+            if coh.get("raised_month"):           # summoned when the engine raised the cohort, before the battle
+                when = min(unit(it["year"], coh["raised_month"]), it["unit"] - 1)
             lv = {"id": it["id"] + ":levy", "text": f"The fyrd is summoned ({it['short']}).", "status": it["status"],
                   "tags": ["levy"], "channel": "summons", "claims": {"levy": 1}, "short": "the fyrd is summoned",
-                  "unit": it["unit"] - 1, "arrives": it["unit"] - 1, "battle": it["id"], "weight": it["levy_weight"],
-                  "keep": 1, "rumour": None, "year": it["year"]}
+                  "unit": when, "arrives": when, "battle": it["id"], "weight": it["levy_weight"],
+                  "keep": 1, "rumour": None, "year": it["year"],
+                  **({"men": coh["men"], "cohorts": coh["cohorts"]} if coh else {})}
             final.append(lv)
         final.append(it)
     return final

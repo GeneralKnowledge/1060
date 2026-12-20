@@ -25,7 +25,7 @@ title = "Ashford, Kent, 1060-1160"
 village = "ashford"
 start = "1060-01"
 end = "1160-12"
-place = { name = "Ashford", lat = 51.146, lon = 0.875, region = "Kent" }
+place = { name = "Ashford", lat = 51.146, lon = 0.875, region = "Kent", domesday = 2611 }   # Open Domesday place id (Ashford, Kent; Longbridge hundred)
 realm = ["kingdom_of_england", "norman_england"]
 status = "generated"
 
@@ -104,60 +104,41 @@ id = "craft"
 noun = "handwork"
 from = { intellect = 0.1 }
 
-# Occupations. land in virgates; food in person-months; income in person-months per month.
+# Occupations. Land and stores come from the settlement's households; animals here only for the lord's herd.
 [[occupation]]
 id = "thegn"
-land = [6, 8]
 animals = [10, 16]
-food0 = 160
-silver0 = 10
 skills = { martial = 0.3, stewardship = 0.1 }
 [[occupation]]
 id = "ceorl"
 found = 6
-land = [0.75, 1.25]
 animals = [1, 4]
-food0 = 40
 [[occupation]]
 id = "cottar"
 found = 3
-land = [0.25, 0.25]
 animals = [0, 1]
-food0 = 20
-income = 2.6
 [[occupation]]
 id = "smith"
 found = 1
 max = 1
-land = [0.25, 0.25]
 animals = [0, 2]
-food0 = 30
-income = 3.5
 skills = { craft = 0.3, martial = 0.05 }
 [[occupation]]
 id = "miller"
 found = 1
 max = 1
-land = [0.5, 0.5]
 animals = [1, 3]
-food0 = 40
-income = 3.5
 skills = { stewardship = 0.15 }
 [[occupation]]
 id = "priest"
 found = 1
 max = 1
-land = [0.5, 0.5]
 animals = [0, 1]
-food0 = 30
-income = 2.5
 skills = { learning = 0.35 }
 [[occupation]]
 id = "slave"
 found = 1
-land = [0, 0]
 animals = [0, 0]
-food0 = 0
 [[occupation]]
 id = "housewife"
 [[occupation]]
@@ -166,17 +147,23 @@ id = "maid"
 id = "child"
 [[occupation]]
 id = "retainer"
-income = 1.0
 skills = { martial = 0.15 }
 [[occupation]]
 id = "knight"
 skills = { martial = 0.3 }
-land = [6, 8]
 animals = [10, 16]
-food0 = 160
 
 [population]
-households = 12
+households = 12        # used only for a typical village (no Domesday figures here)
+# settlement household class (from Domesday or national shares) -> village occupation weights
+classes.lord = { thegn = 1 }
+classes.villein = { ceorl = 8, miller = 1 }
+classes.free = { ceorl = 1 }
+classes.bordar = { cottar = 6, smith = 1 }
+classes.cottar = { cottar = 1 }
+classes.slave = { slave = 1 }
+classes.priest = { priest = 1 }
+classes.smith = { smith = 1 }
 lord_occupation = "thegn"
 married_share = 0.85
 elder_share = 0.25
@@ -223,21 +210,16 @@ age = [18, 35]
 harvest = 1.0
 
 [economy]
-harvest_month = 9
-rent_month = 10
-yield = 85              # person-months of food per virgate in a fair year
-rent = 12               # per virgate, at Michaelmas
-foreign_rent = 1.4      # a new foreign lord asks more (assumption)
-animal_food = 8
-land_value = 25
-silver_food = 10
+# Land, oxen, grain stores, rents, tithe, wages and debts live in the shared settlements layer
+# (history_engine/settlements.py: inferred ranges, picked lean / typical / easy). Food here is in
+# person-months (a twelfth of a person's yearly grain need); land in acres.
+pick = "typical"
+harvest_month = 9              # Michaelmas: the layer's harvest step
+foreign_rent = 1.4             # a new foreign lord asks more than the old dues (assumption)
+silver_food = 10               # person-months of food per pound of silver brought home (assumption)
 hunger_health = 0.12
-weather = [
-  { name = "a failure", yield = 0.35, p = 0.07 },
-  { name = "poor", yield = 0.65, p = 0.18 },
-  { name = "fair", yield = 1.0, p = 0.5 },
-  { name = "good", yield = 1.2, p = 0.25 },
-]
+land_price_kg_per_acre = 600   # grain value of an acre taken for debt: about ten years of its net yield (inferred)
+inherit_min_acres = 10         # a holding big enough for brothers to quarrel over
 
 [soldiers]
 share_hit = 0.7
@@ -263,6 +245,7 @@ mother_dies = 0.012
 [lordship]
 replace_per_year = 0.3
 replace_if_absent = 0.8
+dispossessed = { acres = 30, oxen = 1, food = 20 }   # what a displaced lord's family keeps (inferred)
 
 [returns]
 per_year = 0.12
@@ -324,7 +307,8 @@ date = "1066-12"
 "h.surplus" = "food to spare (months)"
 "h.animals" = "animals left"
 "h.debt" = "the household's debts"
-"h.land" = "land held (virgates)"
+"h.land" = "land held (acres)"
+"th.land" = "their family's land (acres)"
 "rel.affection" = "affection between them"
 "rel.trust" = "trust between them"
 "rel.rivalry" = "rivalry between them"
@@ -554,7 +538,7 @@ cooldown = 30
 id = "land_hunger"
 category = "ambition"
 text = "{a} wants more land."
-when = ["a.is_head", "a.goal:land", "h.land < 2", "a.free"]
+when = ["a.is_head", "a.goal:land", "h.land < 12", "a.free"]
 find = "lord"
 actions = ["ask_lord_for_land", "clear_waste", "work_harder"]
 urgency = 0.6
@@ -796,7 +780,7 @@ effects = ["transfer food 10 t a", "memory a gratitude t 0.6", "rel.affection +=
 id = "lend"
 text = "{t} lends grain, to be paid back."
 appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6 }
-effects = ["transfer food 12 t a", "debt a t 12 12"]
+effects = ["lend t a 12 12"]
 [[action.ask_help.response]]
 id = "refuse"
 text = "{t} turns {a.him} away."
@@ -811,7 +795,7 @@ requires = ["th.surplus >= 2"]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
 appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0 }
-effects = ["transfer food 15 t a", "debt a t 15 12"]
+effects = ["lend t a 15 12"]
 [[action.borrow.response]]
 id = "refuse"
 text = "{t} will not lend."
@@ -1017,7 +1001,7 @@ appeal = { courage = 0.4, social = 0.6, "rel.affection" = 1.2 }
 [[action.court.response]]
 id = "accept"
 text = "{t} accepts, and they are married."
-appeal = { "rel.affection" = 1.6, "t.standing" = 0.6, social = 0.2, "th.land" = 0.3 }
+appeal = { "rel.affection" = 1.6, "t.standing" = 0.6, social = 0.2, "th.land" = 0.01 }
 base = 0.2
 effects = ["marry a t", "memory t love a 0.6", "memory a love t 0.6"]
 [[action.court.response]]
@@ -1142,9 +1126,9 @@ text = "{a} asks {t} for more land."
 appeal = { diplomacy = 0.6, ambition = 0.6, "rel.trust" = 0.8 }
 [[action.ask_lord_for_land.response]]
 id = "grant"
-text = "{t} grants a quarter-virgate, for a fee."
+text = "{t} grants a few acres of the demesne, for a fee."
 appeal = { stewardship = 0.4, "rel.trust" = 1.0, "rel.affection" = 0.8, "t.standing" = 0.5 }
-effects = ["h.land += 0.25", "debt a t 10 24", "memory a gratitude t 0.4"]
+effects = ["h.land += 8", "debt a t 10 24", "memory a gratitude t 0.4"]
 [[action.ask_lord_for_land.response]]
 id = "refuse"
 text = "{t} refuses."
@@ -1155,7 +1139,7 @@ effects = ["rel.affection -= 0.1"]
 text = "{a} sets out to clear a piece of waste ground."
 appeal = { ambition = 0.6, stewardship = 0.5, courage = 0.2 }
 check = { skill = "stewardship", difficulty = 0.55 }
-success = { text = "After two hard years it bears.", effects = ["h.land += 0.25", "a.stress += 0.1"] }
+success = { text = "After two hard years it bears.", effects = ["h.land += 4", "a.stress += 0.1"] }
 fail = { text = "The ground beats {a.him}.", effects = ["a.stress += 0.2", "a.ambition -= 0.03"] }
 
 [action.work_harder]
@@ -1281,7 +1265,7 @@ fail = { text = "{t} finds out who talked.", effects = ["memory t grievance a 0.
 [action.share_land]
 text = "{a} shares the land with {a.her} {t.rel}."
 appeal = { morality = 0.8, social = 0.4, "rel.affection" = 1.0 }
-effects = ["unflag a inheritance", "rel.affection += 0.2", "memory t gratitude a 0.4"]
+effects = ["unflag a inheritance", "rel.affection += 0.2", "memory t gratitude a 0.4", "new_house t a 0.5"]
 
 [action.take_it_all]
 text = "{a} keeps the whole holding and gives {a.her} {t.rel} nothing."
@@ -1292,7 +1276,7 @@ effects = ["unflag a inheritance", "memory t grievance a 0.8", "rel.affection -=
 [action.ask_lord_to_judge]
 text = "{a} asks the lord's court to settle the land between {a.him} and {t}."
 appeal = { loyalty = 0.6, diplomacy = 0.4, intellect = 0.3 }
-effects = ["unflag a inheritance", "new_house t", "rel.rivalry += 0.1"]
+effects = ["unflag a inheritance", "new_house t a 0.33", "rel.rivalry += 0.1"]
 
 [action.reclaim]
 text = "{a} goes to law to win back what {t} took."

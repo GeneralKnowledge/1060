@@ -271,7 +271,7 @@ def test_the_land_at_the_landing_place_changes_the_battle_and_who_rules(tmp_path
     def outcome(biome):
         conquered, grounds = 0, set()
         for seed in range(60):
-            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path)},
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path), "recruit": "shares"},
                            travel=Travel(Shore(), w), geography=one_biome(biome))
             s.population = lambda pid, year: (600000, "generated")      # realistic army sizes for the toy world
             res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)
@@ -304,7 +304,7 @@ def test_better_armour_for_the_levy_changes_who_holds_the_realm(tmp_path):
         path.write_text(json.dumps(pack))
         n = 0
         for seed in range(60):
-            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path)},
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path), "recruit": "shares"},
                            travel=Travel(Shore(), w), geography=one_biome("downland", "steep"))
             s.population = lambda pid, year: (280000 if pid == "cora" else 600000, "generated")    # evenly matched armies
             res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)

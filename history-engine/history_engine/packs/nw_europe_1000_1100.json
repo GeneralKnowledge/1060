@@ -56,6 +56,21 @@
    "cohesion_floor": 0.3,
    "shock_fear": 0.1,
    "foot_shock_share": 0.5
+  },
+  "recruitment": {
+   "note": "Used when armies are raised from settlements. Where a realm has no settlement records, one stand-in row is built from its population estimate with these averages; that row is labelled generated. The class shares and value per household are England's in 1086 (Domesday) carried to other realms and years, which is an assumption, not evidence.",
+   "household_size": 4.5,
+   "stand_in_class_shares": {
+    "villein": 0.41,
+    "bordar": 0.29,
+    "cottar": 0.03,
+    "slave": 0.1,
+    "free": 0.17
+   },
+   "stand_in_value_per_household_pence": 64,
+   "stand_in_goods_kg_per_household": 400,
+   "pence_per_kg_goods": 0.1,
+   "kit_share_of_value": 0.5
   }
  },
  "units": {
@@ -68,6 +83,16 @@
    "mount": "none",
    "training": 0.8,
    "cohesion": 0.85
+  },
+  "armoured_levy": {
+   "name": "armoured part-time soldiers",
+   "examples": "five-hide men, thegns' followers, sergeants",
+   "weapon": "sword",
+   "shield": "shield",
+   "armour": "mail",
+   "mount": "none",
+   "training": 0.5,
+   "cohesion": 0.6
   },
   "levy_infantry": {
    "name": "levy spearmen",
@@ -424,6 +449,252 @@
     "bulk": 2.0,
     "missile_exposure": 0.5
    }
+  },
+  "kit_cost_pence": {
+   "note": "What it costs to turn a man out as each troop type, in silver pence. Inferred from scattered prices and heriots (a thegn's war gear of horse, mail, helmet and sword ran to pounds; a spear and shield to pence). Low, typical, high. Armoured part-time soldiers carry the same kit as household infantry; they differ in training, not equipment.",
+   "status": "inferred",
+   "heavy_cavalry": [
+    800,
+    1200,
+    2000
+   ],
+   "heavy_infantry": [
+    300,
+    480,
+    800
+   ],
+   "levy_infantry": [
+    15,
+    30,
+    60
+   ],
+   "archers": [
+    10,
+    20,
+    40
+   ],
+   "armoured_levy": [
+    300,
+    480,
+    800
+   ]
+  }
+ },
+ "institutions": {
+  "note": "Who owes military service and on what basis. Each levy raises one man per so many pence of annual value (service owed by land) or per so many households of the named classes (service owed in person). `kit` lists troop types from best to worst; a man gets the best his backing can pay for, and a household too poor for the worst sends nobody. `service` says whether the men will go abroad (expedition) or only defend. Rates are inferred, with low/typical/high; the basis is in each note.",
+  "anglo_saxon": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "household troops",
+     "from": "value",
+     "per": [
+      4000,
+      6000,
+      9000
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_infantry",
+      "armoured_levy"
+     ],
+     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order."
+    },
+    {
+     "name": "five-hide service",
+     "from": "value",
+     "per": [
+      900,
+      1200,
+      1800
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Domesday for Berkshire records one soldier from every five hides, the hides paying for him. Hides are converted at about a pound of annual value each, a common rule of thumb. These were landed men serving for two months, not professionals, so they are rated as armoured part-time soldiers."
+    },
+    {
+     "name": "general levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      4,
+      6,
+      10
+     ],
+     "service": [
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.08,
+     "note": "Free men's duty to defend their own district. The rate is a guess; few archers are attested."
+    }
+   ]
+  },
+  "norman": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "knight service",
+     "from": "value",
+     "per": [
+      1800,
+      2400,
+      3600
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_cavalry",
+      "heavy_infantry"
+     ],
+     "note": "Household and enfeoffed knights maintained from land. The value behind one knight is inferred from later knights' fees, scaled down for the 11th century."
+    },
+    {
+     "name": "household foot",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers."
+    },
+    {
+     "name": "foot and archers",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      8,
+      12,
+      20
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.5,
+     "note": "Hired and levied foot; archers are prominent in accounts of the 1066 army."
+    }
+   ]
+  },
+  "norse": {
+   "status": "inferred",
+   "levies": [
+    {
+     "name": "hird",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "heavy_infantry",
+      "levy_infantry"
+     ],
+     "note": "The king's and magnates' retainers."
+    },
+    {
+     "name": "ship levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      5,
+      7,
+      12
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.15,
+     "note": "The leidang: districts furnish and man ships. Its 11th-century form is debated."
+    }
+   ]
+  },
+  "default": {
+   "status": "generated",
+   "levies": [
+    {
+     "name": "retainers",
+     "from": "value",
+     "per": [
+      1200,
+      1600,
+      2400
+     ],
+     "service": [
+      "expedition",
+      "defence"
+     ],
+     "kit": [
+      "armoured_levy",
+      "levy_infantry"
+     ],
+     "note": "Used where no institution is described."
+    },
+    {
+     "name": "levy",
+     "from": "households",
+     "classes": [
+      "free",
+      "villein"
+     ],
+     "per": [
+      6,
+      8,
+      12
+     ],
+     "service": [
+      "defence"
+     ],
+     "kit": [
+      "levy_infantry"
+     ],
+     "bow_share": 0.1,
+     "note": "Used where no institution is described."
+    }
+   ]
   }
  }
 }

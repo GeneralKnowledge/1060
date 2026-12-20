@@ -230,16 +230,18 @@ changed (no value was adjusted after seeing any of these):
 | Version 2, hand-set unit ratings | 41 | 155 | 0 | 4 |
 | Version 2, ratings derived from equipment (stage 2) | 51 | 149 | 0 | 0 |
 | The same on the route graph with geography | 51 | 149 | 0 | 0 |
+| Armies raised from settlements (stage 3), stand-in rows | 182 | 18 | 0 | 0 |
+| The same on the route graph with geography | 160 | 40 | 0 | 0 |
 
 No run has a coherence problem or an untraceable event, an untouched world
 still generates nothing, and the frozen baseline is identical.
 
-Its weakness: William beats Harold in 193 of 200 battles between them, and
-Harold's 51 are runs where he loses and buys peace with land. That is too
-certain. William has 5,600 men against 4,300, and the English army is set at
-three quarters levy. Those shares are still hand-set; stage 3 replaces them
-with armies recruited from settlements. Hardrada still arrives with 800 men
-and always loses. 1066 is a validation case and nothing is tuned towards it.
+What the table shows is that the answer depends on how the armies are made
+up far more than on the dice. With hand-set shares William wins 193 of 200
+battles against Harold; with armies raised from settlements Harold holds in
+182 of 200 runs. Neither is tuned and neither should be believed yet: 1066 is
+a validation case, and the model does not pass it in either direction.
+Hardrada arrives with 800 to 1,500 men and always loses.
 
 ## Geography separate from tactical terrain (stage 1)
 
@@ -332,6 +334,53 @@ a ridge: as described 89%; English levy without shields 99%; English levy in
 mail 73%; English levy with swords instead of spears 82%. Downstream, in a
 test world, putting the defender's levy in mail cuts how often the same
 invasion conquers the realm from 15 runs in 60 to 5.
+
+## Armies raised from settlements (stage 3)
+
+`recruitment.py` builds an army from the men its settlements owe and can
+equip. It reads settlement rows (households by class, annual value, goods;
+the shape `Economy.settlements_in` returns on the routes and economy branch)
+and the realm's institutions from the pack:
+
+- A levy on **value** raises one man per so many pence of annual value, and
+  that value pays for his kit. A levy on **households** raises one man per so
+  many households of named classes, armed from the household's own goods. A
+  settlement too poor for a spear and shield sends no one.
+- Each levy says whether its men will go abroad or only defend. A
+  defence-only levy turns out only from settlements within 60 km of the
+  fighting.
+- Kit cost is in the pack. Training is not kit: landed part-time soldiers in
+  mail are a separate troop type from household professionals.
+
+The English rules are household troops, five-hide service (Domesday's
+Berkshire custom of one soldier per five hides, converted at a pound of value
+a hide) and a general levy. The Norman rules are knight service, household
+foot, and foot and archers. The Norse rules are the hird and the ship levy.
+Every rate has a low, typical and high value and a note on its basis; all
+are inferred.
+
+A realm with no settlement records gets one stand-in row built from its
+population estimate, using England's 1086 class shares and value per
+household. That is an assumption carried to other realms and years, and
+every contingent from it is flagged. On this branch every realm is a
+stand-in: the Domesday settlement records live on the routes and economy
+branch, and the same code reads them there.
+
+Each battle event records how both armies were raised (by levy and troop
+type, how many were too poor to arm) and the losses by settlement, ready to
+be written back to the settlements.
+
+1066 with stand-in rows, median armies: William 9,400 (historians give 7,000
+to 12,000), Harold 12,400 (5,000 to 13,000, so at the top), Hardrada 1,500
+(7,500 to 15,000). Harold's army is two thirds armoured part-time soldiers,
+because five-hide service is by far his largest obligation; William's is a
+quarter knights. Harold is king in 1067 in 182 of 200 runs.
+
+Local effect, in a test world: the levy comes only from the village near the
+landing place, and that village takes more of the losses. Downstream: ruin
+that village (a quarter of its households, no goods to arm with) and the
+defending army shrinks from about 400 to 185, and the invader's wins go from
+12 in 59 to 54 in 59.
 
 Not in yet: wealth and treasury, ships, allies, sieges, weather, losses
 reducing population, the winner's commander dying, Wales as an actor, vassals

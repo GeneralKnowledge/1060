@@ -278,6 +278,16 @@ int main(int argc, char **argv) {
             gcap = (size_t)nmax * 256;
             for (int c = 0; c < 2; c++) { gin[c] = nvp_vram_mapped((gcap * NNUE_REC * 4 + 4095) & ~4095ull);
                                           gout[c] = nvp_sys((gcap * 8 + 4095) & ~4095ull); }
+            // warm-up (~0.5 s, untimed, on a copy of the games): the GPU starts at idle clocks, which made
+            // the first sweep's rows look slow (1060 run 4: 1 game, eval wait 90% of the time)
+            game_t *wg = malloc((size_t)N * sizeof *wg); memcpy(wg, gm, (size_t)N * sizeof *wg);
+            stats_t ws = {0}; const int wr = gen_children(wg, 0, N, rec[0], &ws);
+            memcpy(gin[0], rec[0], (size_t)wr * NNUE_REC * 4); wmb();
+            for (const double tw = now_s(); now_s() - tw < 0.5; ) {
+                u32 q = gpu_submit((u64)(uintptr_t)gin[0], (u64)(uintptr_t)gout[0], wr);
+                nvp_wait(SEM, q, 10.0, "warm-up"); gpu_drain_reset();
+            }
+            free(wg);
         }
 #endif
         stats_t st = {0}; st.hash = 1469598103934665603ull;

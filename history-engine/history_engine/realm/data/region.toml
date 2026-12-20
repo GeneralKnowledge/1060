@@ -1,0 +1,190 @@
+# Regional Protection and Authority Emergence: three settlements, a market place and the roads between
+# them, with insecurity and no protector. Extends the hundred pack: the same person schema, decisions,
+# entities, rights and orders. Nobody is made a protector; nobody has a right to be paid for protection.
+extends = "hundred.toml"
+
+[pack]
+id = "realm_region"
+start_year = 1
+years = 10
+categories = ["crisis", "economy", "politics", "security"]
+
+[world]
+villages = [
+  { id = "ashby", name = "manor village", manor = true, market_reach = true, households = [
+      ["lordship", 0, 1], ["virgate", 30, 3], ["half_virgate", 15, 3], ["cottage", 10, 4] ] },
+  { id = "brook", name = "free village", manor = false, market_reach = true, households = [
+      ["freehold", 24, 2], ["freehold", 16, 3], ["freehold", 10, 3] ] },
+  { id = "hamlet", name = "woodland hamlet", manor = false, market_reach = true, households = [
+      ["freehold", 14, 2], ["freehold", 10, 2], ["cottage", 6, 2] ] },
+]
+market = { id = "cheaping", name = "market place", households = [["trade", 0, 1]] }
+beggars = 3
+demesne_acres = 70
+manor_store_kg = 2500
+merchant_grain_kg = 4000
+merchant_money = 1500
+trade_income_kg = 1600
+
+# Roads. `wild` is how far a road runs through woods and waste where travellers can be waylaid (0-1);
+# `exposure` on a village is how open it is to raiders from outside. Both are generated, not historical.
+routes = [
+  { id = "ashby-cheaping", a = "ashby", b = "cheaping", wild = 0.2 },
+  { id = "brook-cheaping", a = "brook", b = "cheaping", wild = 0.5 },
+  { id = "hamlet-cheaping", a = "hamlet", b = "cheaping", wild = 0.9 },
+]
+exposure = { ashby = 0.4, brook = 0.6, hamlet = 1.0, cheaping = 0.3 }
+
+[security]
+# MODEL ASSUMPTION: outlaws from beyond the hundred are not simulated people. Their pressure is a monthly
+# rate drawn from the seed, rising after failed harvests; everything they do is a ledger event with a
+# config cause, and whether they succeed depends on what people in the hundred do.
+outlaw_rate = 0.18          # chance per month that a fully exposed village is raided, with no one guarding
+dearth_mult = 1.8           # in a year after a failed harvest
+road_rate = 0.35            # chance a trip along a fully wild road meets robbers, with no escort
+rob_share = 0.6             # share of the goods carried that robbers take
+raid_grain_kg = 90          # grain taken when a raided household has no ox to drive off
+injury = 0.25               # health a guard loses when hurt driving raiders off
+hurt_chance = 0.2
+upkeep_kg = 12              # grain a month a protector gives each follower he keeps
+fade = 0.94                 # monthly fading of fear about a place or road
+heard = 0.7                 # how much of a neighbour's fear a listener takes on (times trust)
+
+[claimable.protection_due]
+entity = "fellowship"       # claiming it forms the fellowship: the protector's followers and the households
+type = "taxation"           # he protects, with an office of captain. Recognition starts from each person's
+over = "clients"            # own experience of his protection, never from the claim
+by = "captain"
+start_recognition = 0.1
+
+[entity.fellowship]
+offices = ["captain"]
+right = []
+
+# ------------------------------------------------------------------ situations
+
+[[situation]]
+id = "hunger"
+category = "crisis"
+when = ["a.adult", "a.months_food < 1.0"]
+actions = ["beg", "ask_kin", "borrow", "sell_land", "buy_grain", "petition_lord", "petition_community", "work_for_food", "steal", "waylay", "move_away", "endure"]
+
+[[situation]]
+id = "insecure"
+category = "security"
+when = ["a.adult", "a.insecurity > 0.35", "a.protecting == 0", "a.follower == 0"]
+actions = ["organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves"]
+
+[[situation]]
+id = "protecting"
+category = "security"
+trigger = "code"
+actions = ["keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"]
+
+[[situation]]
+id = "asked_to_help"
+category = "security"
+trigger = "code"
+actions = ["give_help", "decline_help"]
+
+# ------------------------------------------------------------------ actions
+
+[action.waylay]
+requires = ["able", "cond:a.hunger_streak >= 2", "access:road"]
+appeal = { morality = -1.4, courage = 0.6, martial = 0.6, temperament = 0.4 }
+base = -1.0
+effects = ["h.food += 1"]
+
+[action.organise_watch]
+requires = ["able", "protection_open"]
+appeal = { courage = 0.8, martial = 0.9, ambition = 0.6, social = 0.3, "a.standing" = 0.6, "a.followers" = 0.6, "a.insecurity" = 0.6, "a.protector_near" = -1.8 }
+base = -2.2
+effects = ["a.standing += 0.02"]
+
+[action.join_watch]
+requires = ["able", "other:protector"]
+appeal = { loyalty = 0.5, courage = 0.6, martial = 0.6, "rel.trust" = 0.8, "a.insecurity" = 0.6 }
+base = -0.5
+effects = []
+
+[action.contribute]
+requires = ["head", "use:grain>=30", "other:protector"]
+appeal = { "a.comfort" = 0.6, "rel.trust" = 0.8, "a.insecurity" = 0.9, stewardship = -0.3 }
+base = -0.5
+effects = ["h.food -= 0.5"]
+
+[action.fund_watch]
+requires = ["right:relieve", "control:grain>=60", "other:protector"]
+appeal = { social = 0.6, "a.insecurity" = 1.0, "rel.trust" = 0.6 }
+base = -0.2
+effects = []
+
+[action.keep_to_ourselves]
+requires = []
+appeal = { pride = 0.4, courage = -0.2, "a.comfort" = -0.3 }
+base = 0.3
+effects = []
+
+[action.keep_guard]
+requires = []
+appeal = { loyalty = 0.3, courage = 0.4, "a.clients" = 0.3 }
+base = 0.6
+effects = []
+
+[action.ask_for_help]
+requires = []
+appeal = { social = 0.6, diplomacy = 0.6, "a.short_of_upkeep" = 1.0 }
+base = -0.2
+effects = []
+
+[action.protect_all]
+requires = ["cond:a.covers_all == 0"]
+appeal = { morality = 0.8, social = 0.5, "a.standing" = 0.4, ambition = -0.2 }
+base = -0.4
+effects = []
+
+[action.claim_protection_due]
+requires = ["can_claim_protection", "followers>=2", "cond:a.clients >= 3"]
+appeal = { ambition = 1.0, pride = 0.6, morality = -0.4, "a.short_of_upkeep" = 0.8 }
+base = -1.0
+effects = []
+
+[action.demand_due]
+requires = ["right:protection_due", "followers>=1"]
+appeal = { ambition = 0.6, stewardship = 0.4, "a.short_of_upkeep" = 1.0 }
+base = -0.1
+effects = []
+
+[action.squeeze]
+requires = ["right:protection_due", "followers>=2"]
+appeal = { ambition = 0.8, morality = -1.2, temperament = 0.6, pride = 0.4 }
+base = -1.1
+effects = []
+
+[action.stand_down]
+requires = []
+appeal = { courage = -0.8, ambition = -0.6, "a.short_of_upkeep" = 0.6, "a.injured" = 1.0 }
+base = -1.4
+effects = []
+
+[action.give_help]
+requires = ["use:grain>=20"]
+appeal = { "rel.trust" = 1.0, "a.comfort" = 0.6, "a.insecurity" = 0.8, morality = 0.3 }
+base = -0.2
+effects = []
+
+[action.decline_help]
+requires = []
+appeal = { stewardship = 0.4, "a.comfort" = -0.6 }
+base = 0.2
+effects = []
+
+[labels]
+"a.insecurity" = "feels unsafe"
+"a.followers" = "has men who follow them"
+"a.clients" = "has households to protect"
+"a.short_of_upkeep" = "cannot feed their men"
+"a.injured" = "has been hurt"
+"a.standing" = "is looked up to"
+"a.covers_all" = "already guards everyone"
+"a.protector_near" = "someone already keeps watch here"

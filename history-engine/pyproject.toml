@@ -17,3 +17,4 @@ include = ["history_engine*"]
 
 [tool.setuptools.package-data]
 "history_engine.people" = ["data/*.toml", "data/packs/*.toml"]
+"history_engine.region" = ["data/*.toml"]

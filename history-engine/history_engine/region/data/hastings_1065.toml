@@ -1,0 +1,76 @@
+# Regional Society Test, stage R1: the southern cluster.
+# Spec: https://claude.ai/artifact/6pQFAJ2LkxUMPb5yufN2c1 (sections 2, 3, 4).
+# Everything specific to a place or period lives here; the code is generic.
+# lon/lat are hints used only to pick the right Domesday place among
+# namesakes (there are four Ashfords and a Fulford in Staffordshire).
+
+[region]
+id = "hastings_1065"
+name = "South-east England, 1065-1067 (Regional Society Test, R1 southern cluster)"
+start = 1065
+end = 1067
+overlay = "england_1066"     # engine chain overlay whose record run supplies phase 1
+hinterland_km = 25.0        # about a day on foot: routes.SPEEDS foot 27 km/day on roads, less across country
+hinterland_per_anchor = 2   # largest Domesday places near each anchor
+waypoint_km = 8.0           # a route-graph place this close to a Domesday place adds it as a waypoint
+max_settlements = 24
+default_resolution = "sampled"     # hinterland and waypoints: a sample of full households, the rest counted
+default_full_households = 35      # keeps the region inside the spec's 3,000-6,000 simulated people
+value_before = "1066"       # survey value before the shock (Domesday's TRE value)
+value_after = "1086"        # survey value in the survey year
+pre_shock_cap = 2.0         # largest upward correction when a place was worth more in 1066 than 1086
+
+[[anchor]]
+name = "London"
+lon = -0.09
+lat = 51.52
+role = "royal authority, political decisions, trade, largest population"
+resolution = "sampled"
+full_households = 300
+
+[[anchor]]
+name = "Canterbury"
+county = "KEN"
+lon = 1.09
+lat = 51.28
+role = "archbishopric, trade, communications"
+resolution = "sampled"
+full_households = 150
+
+[[anchor]]
+name = "Dover"
+county = "KEN"
+lon = 1.32
+lat = 51.13
+role = "port, Channel crossing, military logistics"
+resolution = "sampled"
+full_households = 80
+# Domesday gives Dover's values but no household count.
+missing_households = [250, 400, 600]
+missing_basis = "placeholder range, not yet sourced: Domesday records values for Dover but no household count"
+
+[[anchor]]
+name = "Ashford"
+county = "KEN"
+lon = 0.88
+lat = 51.15
+role = "existing detailed village (People & Journeys)"
+resolution = "full"
+
+[[anchor]]
+name = "Pevensey"
+county = "SUS"
+lon = 0.33
+lat = 50.82
+role = "landing area"
+resolution = "full"
+
+[[anchor]]
+name = "Hastings"
+county = "SUS"
+lon = 0.56
+lat = 50.86
+role = "battle and surrounding civilian population; port"
+resolution = "full"
+missing_households = [60, 120, 200]
+missing_basis = "placeholder range, not yet sourced: Domesday names Hastings with no figures"

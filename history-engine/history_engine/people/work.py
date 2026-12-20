@@ -432,6 +432,8 @@ class Work:
                         C.act({"kind": "transfer", "from": hid, "to": smith.household, "amount": fee}, rec.id)
                     craft.use(v, smith.household, "smithing")
                     self._mended(hid, rec.id, q)
+                    C.memory(p, "poor_work" if rough else "good_work", smith.id, rec.id, round(q if not rough else 1 - q, 2),
+                             f"{smith.name} {'botched' if rough else 'did good work on'} the ploughshare")
                 else:
                     sit = self._situation("smith_credit", smith, p, [C.current("tools_worn", hid).record])
                     rec = resolver.resolve(v, sit, u) if sit else None

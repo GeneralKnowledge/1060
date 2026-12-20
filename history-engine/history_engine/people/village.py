@@ -790,11 +790,11 @@ class Village:
             for kind in sorted(R):
                 for about in sorted({m.about for m in p.memories if m.about}):
                     st, m = mind.reputation(self.pack, p, about, kind)
-                    if st >= k.get("min_view", 0.25) and m is not None:
-                        views.append((st, kind, about, m))
+                    if st >= k.get("min_view", 0.25) and m is not None:   # some things are more worth telling
+                        views.append((st * R[kind].get("talk", 1.0), kind, about, m, st))
             if not views:
                 continue
-            st, kind, about, src = max(views, key=lambda x: (x[0], x[2]))
+            _, kind, about, src, st = max(views, key=lambda x: (x[0], x[2]))
             for qid in sorted(met[pid]):
                 q = self.people.get(qid)
                 if q is None or q.id == about or q.age(u) < 14 or not q.present(u):
@@ -819,6 +819,35 @@ class Village:
                                                  involved=[p.id, q.id] + ([about] if about in self.people else [])))
                     rid = rec.id
                 self.cons.memory(q, "heard_" + kind, about, rid, w, f"{p.name} says {kind}")
+
+    def notice(self, u: int):
+        """What people see of each other when they meet: someone at prayer (they were at church this month), and
+        after harvest a full barn (a household with more than a year's food and `plenty_months` to spare). Each is
+        the observer's own memory, read through their reputation views (pack [reputation]); nothing is known of a
+        household that no one met."""
+        k = self.pack.get("notice", {})
+        met = getattr(self.work, "met", {}) if self.work is not None else {}
+        if not k or not met:
+            return
+        mo = ym(u)[1]
+        for pid in sorted(met):
+            p = self.people.get(pid)
+            if p is None or not p.present(u) or p.age(u) < 14:
+                continue
+            for qid in sorted(met[pid]):
+                q = self.people.get(qid)
+                if q is None or q.age(u) < 14 or q.id == p.id:
+                    continue
+                if q.flags.get("at_church", -99) == u and not mind.recall(p, "saw_at_prayer", q.id):
+                    self.cons.memory(p, "saw_at_prayer", q.id, q.flags.get("at_church#rec", "start"), 0.4,
+                                     f"saw {q.name} at prayer")
+                if mo >= k.get("plenty_from", 10) and q.household in self.houses and self.head_of(q.household) is q:
+                    spare = self.hattr(q.household, "surplus")
+                    if spare >= k.get("plenty_months", 6) and \
+                            u - p.counters.get(f"saw_plenty:{q.id}", -99) >= 12:
+                        p.counters[f"saw_plenty:{q.id}"] = u
+                        self.cons.memory(p, "saw_plenty", q.id, self.houses[q.household]["cause"].get("food", "start"),
+                                         round(min(0.5, spare / 24), 2), f"saw {q.name}'s full barn")
 
     def accidents(self, u: int):
         """Farm work hurts people: a fall from a rick, an ox's kick, a sickle in the leg. A chance a month for each
@@ -1497,6 +1526,7 @@ class Village:
             self.interactions(u)
             self.spread(u)
             self.talk(u)
+            self.notice(u)
             lore.month(self, u)
             self.signs(u)
             self.births(u)

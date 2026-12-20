@@ -154,6 +154,9 @@ def effect(v, e: str, c, rec):
     elif verb == "apprentice" and R(args[0]) and R(args[1]):    # apprentice <master> <youth>
         from . import knowhow
         knowhow.apprentice(v, R(args[0]), R(args[1]), rec)
+    elif verb in ("brawl", "ambush", "steal_beast") and R(args[0]) and R(args[1]):   # violence.py
+        from . import violence
+        {"brawl": violence.brawl, "ambush": violence.ambush, "steal_beast": violence.beast_theft}[verb](v, R(args[0]), R(args[1]), rec)
     elif verb == "offer" and R(args[0]):                        # offer <who>: an offering at their sacred place
         from . import lore
         lore.offer(v, R(args[0]), rec)
@@ -352,8 +355,11 @@ def moot(v, a, t, what: str, u: int, rec):
     thief, standing lost, and a grievance against the accuser. Cleared: the accuser loses standing and is
     resented. The pack's [court] table sets the odds and the fine."""
     k = v.pack.get("court", {})
-    guilty = any(s_.get("with") == a.id for name, s_ in t.secrets.items() if name == what) or \
-        (what in t.secrets and t.secrets[what].get("with") in {m.id for m in v.members(a.household)})
+    crime = {"flag": "thief", "memory": "thief", "word": "theft", "witness_memory": "saw_near_store"} | \
+        k.get("crime", {}).get(what, {})
+    wronged = v.people.get((t.secrets.get(what) or {}).get("with") or "")
+    guilty = wronged is not None and (wronged.id == a.id or wronged.household == a.household
+                                      or a.id in {x.id for x in violence_kin(v, wronged)})
     pr = k.get("guilty", 0.7) if guilty else k.get("innocent", 0.15)
     pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get("thief") else 0.0)
     # oath-helpers: the accused clears himself with neighbours who will swear to his word, the accuser brings his
@@ -372,6 +378,13 @@ def moot(v, a, t, what: str, u: int, rec):
         return out[: k.get("oath_max", 3)]
     for_t, for_a = swearers(t, a), swearers(a, t)
     pr += k.get("oath", 0.07) * (len(for_a) - len(for_t))
+    # witnesses: those who remember seeing it (their own memory, right or wrong) speak against the accused
+    seen = [m for m in sorted(v.living(u), key=lambda q: q.id) if m.present(u) and m.id not in (a.id, t.id)
+            and mind.recall(m, crime["witness_memory"], t.id) >= 0.3][: k.get("witness_max", 3)]
+    if seen:
+        pr += k.get("witness", 0.15) * len(seen)
+        rec.text += f" {', '.join(m.name for m in seen)} say{'s' if len(seen) == 1 else ''} what they saw."
+        rec.involved += [m.id for m in seen if m.id not in rec.involved]
     if for_t or for_a:
         rec.text += "".join(f" {', '.join(m.name for m in xs)} swear{'s' if len(xs) == 1 else ''} for {who.name}."
                             for xs, who in ((for_t, t), (for_a, a)) if xs)
@@ -386,8 +399,11 @@ def moot(v, a, t, what: str, u: int, rec):
         v.cons.memory(t, "grievance", m.id, rec.id, 0.3, f"{m.name} swore against {t.name}")
     rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
         f"court: {'guilty' if guilty else 'innocent'}, convicted with chance {pr:.0%}: {'yes' if convicted else 'no'}"
+    if convicted and crime.get("wergild_pm"):
+        _wergild(v, a, t, crime, rec, u, k)
+        return
     if convicted:
-        fine = round(min(k.get("fine_pm", 6.0), max(0.0, v.houses[t.household].food())) * v.pm, 1)
+        fine = round(min(crime.get("fine_pm", k.get("fine_pm", 6.0)), max(0.0, v.houses[t.household].food())) * v.pm, 1)
         if fine > 0:
             v.cons.act({"kind": "transfer", "from": t.household, "to": a.household, "amount": round(fine / 2, 1),
                         "note": "bot to the one robbed"}, rec.id)
@@ -395,13 +411,13 @@ def moot(v, a, t, what: str, u: int, rec):
             if lord and lord in v.houses and lord != t.household:
                 v.cons.act({"kind": "transfer", "from": t.household, "to": lord, "amount": round(fine / 2, 1),
                             "note": "wite to the lord"}, rec.id)
-        t.flags["thief"], t.flags["thief#rec"] = u, rec.id
+        t.flags[crime["flag"]], t.flags[crime["flag"] + "#rec"] = u, rec.id
         for m in v.members(a.household):           # those at the court know it first-hand; the rest hear it said
             if m.age(u) >= 14:
-                v.cons.memory(m, "thief", t.id, rec.id, 0.8, f"{t.name} was found guilty of theft")
+                v.cons.memory(m, crime["memory"], t.id, rec.id, 0.8, f"{t.name} was found guilty of {crime['word']}")
         v.cons.person(t, "standing", -k.get("standing_loss", 0.15), rec.id)
         v.cons.memory(t, "grievance", a.id, rec.id, 0.6, f"accused by {a.name} before the court")
-        v.cons.memory(t, "shame", None, rec.id, 0.5, "fined as a thief")
+        v.cons.memory(t, "shame", None, rec.id, 0.5, f"fined for {crime['word']}")
         t.secrets.pop(what, None) if guilty else None
         rec.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
             (f" ({fine / v.pm:.1f} months' food)." if fine > 0 else ", though there is nothing to pay with.")
@@ -413,6 +429,37 @@ def moot(v, a, t, what: str, u: int, rec):
                       if not guilty else f"accused by {a.name}")
         v.cons.relationship(t.id, a.id, "affection", -0.4, rec.id, lo=-1.0)
         rec.text += f" The court clears {t.name}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
+
+
+def violence_kin(v, p):
+    from . import violence
+    return violence.kin(v, p)
+
+
+def _wergild(v, a, t, crime, rec, u, k):
+    """A killing proven at the court: the killer's kin pay the dead man's price (wergild) to the dead man's kin,
+    as much as they can; if they cannot pay it all, the killer is outlawed and must leave."""
+    price = crime["wergild_pm"] * v.pm
+    have = max(0.0, v.houses[t.household].food() - 1.0) * v.pm
+    paid = round(min(price, have), 1)
+    if paid > 0:
+        v.cons.act({"kind": "transfer", "from": t.household, "to": a.household, "amount": paid,
+                    "note": "wergild to the dead man's kin"}, rec.id)
+    t.flags[crime["flag"]], t.flags[crime["flag"] + "#rec"] = u, rec.id
+    for m in v.members(a.household):
+        if m.age(u) >= 14:
+            v.cons.memory(m, crime["memory"], t.id, rec.id, 0.9, f"{t.name} was found guilty of {crime['word']}")
+    v.cons.person(t, "standing", -k.get("standing_loss", 0.15) * 2, rec.id)
+    if paid >= price - 1e-6:
+        rec.text += f" The court finds {t.name} guilty; {t.name}'s kin pay the wergild."
+        v.cons.memory(t, "shame", None, rec.id, 0.7, f"found guilty of {crime['word']}")
+        for m in v.members(a.household):           # the price paid eases the feud
+            v.cons.memory(m, "grievance", t.id, rec.id, 0.0, "wergild paid")
+            for mm in [x for x in m.memories if x.kind == "grievance" and x.about == t.id]:
+                mm.weight = round(mm.weight * crime.get("wergild_eases", 0.5), 3)
+    else:
+        rec.text += f" The court finds {t.name} guilty; the wergild cannot be found, and {t.name} is outlawed."
+        leave(v, t, "greenwood", u, rec)
 
 
 def holding(v, hid: str, name: str, delta: float, rec):
@@ -470,6 +517,10 @@ def repay(v, a, t, rec):
         can -= x
         paid += x
     h["cause"]["food"] = rec.id
+    if paid > 0:                                    # the creditor sees the debtor keep their word
+        whole = max(1e-6, d["amount"] * v.pm)
+        v.cons.memory(t, "kept_word", a.id, rec.id, round(min(1.0, 0.3 + 0.7 * paid / whole), 2),
+                      f"{a.name} paid back what was owed")
     rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
         f"repaid {paid / v.pm:.0f} of {d['amount']:.0f} months' food"
 
@@ -658,7 +709,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "occupation"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

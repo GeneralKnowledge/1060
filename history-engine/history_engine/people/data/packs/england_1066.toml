@@ -762,7 +762,7 @@ text = "{a}'s household is running short of food."
 when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
 find_if = ["th.surplus >= 2"]
-find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0 }
+find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5 }
 because = ["h.food"]
 actions = ["ask_help", "borrow", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
@@ -828,7 +828,7 @@ when = ["a.flag:revenge"]
 find = "remembered"
 find_if = ["mem.grievance >= 0.2"]
 because = ["a.flag:revenge", "mem.grievance"]
-actions = ["strike_at_property", "slander", "let_it_go"]
+actions = ["strike_at_property", "slander", "let_it_go", "come_to_blows", "lie_in_wait"]
 urgency = 1.2
 chance = 0.1
 cooldown = 6
@@ -843,7 +843,7 @@ find = "villager"
 find_if = ["rel.rivalry >= 0.2", "t.age >= 14"]
 find_weight = { "rel.rivalry" = 3.0 }
 because = ["rel.rivalry"]
-actions = ["insult", "hold_tongue", "compete"]
+actions = ["insult", "hold_tongue", "compete", "come_to_blows"]
 urgency = 0.6
 chance = 0.06
 cooldown = 6
@@ -901,6 +901,47 @@ trigger = "activity"         # made by land.py: the lord's people catch someone 
 category = "work"
 text = "{a}'s people catch {t} taking game in the wood."
 actions = ["fine_poacher", "let_poacher_off", "take_poacher_to_court"]
+
+[[situation]]
+id = "covet_beast"
+category = "conflict"
+text = "{a} eyes {t}'s beasts."
+when = ["a.age >= 16", "a.age <= 55", "a.free", "not a.is_lord", "h.food < 4"]
+find = "neighbour_head"
+find_weight = { "rep.well_off" = 3.0, "rel.rivalry" = 2.0, "mem.grievance" = 2.0, "rel.affection" = -1.5, "rel.kin" = -3.0 }
+because = ["h.food"]
+actions = ["steal_beast", "leave_be"]
+urgency = 0.6
+chance = 0.02
+cooldown = 12
+
+[[situation]]
+id = "assaulted"
+category = "conflict"
+text = "{a} has been beaten by {t}."
+when = ["a.flag:assaulted"]
+find = "remembered"
+find_if = ["mem.grievance >= 0.5"]
+find_weight = { "mem.grievance" = 3.0, "mem.fear" = 2.0 }
+because = ["a.flag:assaulted", "mem.grievance"]
+actions = ["accuse_of_assault", "repay_blow", "let_blow_go"]
+urgency = 1.5
+chance = 0.8
+cooldown = 2
+
+[[situation]]
+id = "blood_debt"
+category = "conflict"
+text = "{a}'s kin lies dead, and {a} looks to {t}."
+when = ["a.flag:kin_killed"]
+find = "villager"
+find_if = ["t.age >= 14"]
+find_weight = { "mem.saw_violence" = 6.0, "rep.violent" = 4.0, "mem.grievance" = 3.0, "rel.rivalry" = 2.0, "rel.affection" = -1.0, "rel.kin" = -4.0 }
+because = ["a.flag:kin_killed", "mem.saw_violence", "rep.violent"]
+actions = ["accuse_of_killing", "take_up_feud", "mourn_and_wait"]
+urgency = 2.0
+chance = 0.9
+cooldown = 2
 
 [[situation]]
 id = "laid_up"
@@ -1306,7 +1347,7 @@ effects = ["transfer food 10 t a", "memory a gratitude t 0.6", "rel.affection +=
 [[action.ask_help.response]]
 id = "lend"
 text = "{t} lends grain, to be paid back."
-appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6 }
+appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8 }
 effects = ["lend t a 12 12"]
 [[action.ask_help.response]]
 id = "refuse"
@@ -1321,7 +1362,7 @@ base = 0.3
 [[action.teach_trade.response]]
 id = "learn_from"
 text = "{t} takes it gladly."
-appeal = { ambition = 0.6, intellect = 0.3, "rel.affection" = 0.6, "rel.kin" = 0.8 }
+appeal = { ambition = 0.6, intellect = 0.3, "rel.affection" = 0.6, "rel.kin" = 0.8, "rep.skilled" = 1.0, "rep.poor_hand" = -1.0 }
 base = 0.4
 effects = ["apprentice a t", "memory t gratitude a 0.3", "rel.trust += 0.05"]
 [[action.teach_trade.response]]
@@ -1406,7 +1447,7 @@ requires = ["th.surplus >= 2"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
-appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0 }
+appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3 }
 effects = ["lend t a 15 12"]
 [[action.borrow.response]]
 id = "refuse"
@@ -1568,6 +1609,62 @@ text = "{a} lets the chance pass."
 appeal = { morality = 0.6, vengeance = -0.8 }
 effects = ["unflag a revenge", "soothe a t 0.4"]
 
+[action.come_to_blows]
+text = "{a} goes for {t}."
+appeal = { temperament = 1.0, courage = 0.6, pride = 0.4, morality = -0.5, diplomacy = -0.4, "mem.grievance" = 1.0, "mem.grievance*vengeance" = 1.0, "memany.faith" = -0.3, "rep.violent" = -0.6, "mem.fear" = -1.0 }
+base = -1.6
+requires = ["mem.grievance >= 0.3", "a.age >= 14", "a.age <= 60"]
+effects = ["brawl a t", "rel.rivalry += 0.3", "rel.affection -= 0.3"]
+
+[action.lie_in_wait]
+text = "{a} lies in wait for {t} on the woodland path."
+appeal = { vengeance = 1.2, morality = -2.0, courage = 0.5, intrigue = 0.5, "mem.grievance*vengeance" = 2.0, "memany.faith" = -0.8 }
+base = -3.0
+requires = ["mem.grievance >= 0.7", "a.age >= 16"]
+effects = ["ambush a t", "unflag a revenge"]
+
+[action.steal_beast]
+text = "{a} goes by night to {t}'s fold."
+appeal = { morality = -1.8, courage = 0.6, intrigue = 0.8, ambition = 0.5, "mem.grievance" = 0.6, "memany.faith" = -0.6, "rep.well_off" = 0.8 }
+base = -1.2
+check = { skill = "intrigue", difficulty = 0.5 }
+success = { text = "Nobody stops {a}.", effects = ["steal_beast a t", "a.morality -= 0.03"] }
+fail = { text = "{a} is caught at the fold.", effects = ["memory t cheated a 0.8", "rel.trust -= 0.5", "rel.rivalry += 0.4", "a.standing -= 0.2", "flag a thief"] }
+
+[action.leave_be]
+text = "{a} thinks better of it."
+appeal = { morality = 0.8, "memany.faith" = 0.3 }
+
+[action.accuse_of_assault]
+text = "{a} takes {t} to the hundred court for the beating."
+appeal = { courage = 0.4, pride = 0.6, vengeance = 0.4, social = 0.3, "rel.affection" = -0.8, "mem.fear" = -0.6 }
+effects = ["unflag a assaulted", "moot a t assault"]
+
+[action.repay_blow]
+text = "{a} means to pay {t} back in kind."
+appeal = { vengeance = 1.0, pride = 0.6, temperament = 0.5, "mem.grievance*vengeance" = 1.5, "mem.fear" = -1.0 }
+effects = ["unflag a assaulted", "flag a revenge"]
+
+[action.let_blow_go]
+text = "{a} lets it go."
+appeal = { morality = 0.5, vengeance = -0.8, "mem.fear" = 0.6 }
+effects = ["unflag a assaulted", "soothe a t 0.3"]
+
+[action.accuse_of_killing]
+text = "{a} accuses {t} of the killing before the hundred court."
+appeal = { courage = 0.5, pride = 0.4, vengeance = 0.6, "mem.saw_violence" = 2.0, "rep.violent" = 1.5, "mem.grievance" = 1.0, "rel.affection" = -1.0 }
+effects = ["unflag a kin_killed", "moot a t murder"]
+
+[action.take_up_feud]
+text = "{a} swears to avenge the dead on {t}."
+appeal = { vengeance = 1.4, pride = 0.5, morality = -0.4, "mem.grievance*vengeance" = 1.5, "rep.violent" = 0.6 }
+effects = ["unflag a kin_killed", "flag a revenge", "memory a grievance t 0.6"]
+
+[action.mourn_and_wait]
+text = "{a} mourns, and leaves it to God."
+appeal = { morality = 0.6, "memany.faith" = 0.8, "lore.saint" = 0.6, vengeance = -0.6 }
+effects = ["unflag a kin_killed"]
+
 [action.insult]
 text = "{a} says something cutting to {t}."
 appeal = { temperament = 0.9, pride = 0.6, diplomacy = -0.6, "rel.rivalry" = 1.0, "mem.gratitude" = -0.8 }
@@ -1613,7 +1710,7 @@ appeal = { courage = 0.4, social = 0.6, "rel.affection" = 1.2 }
 [[action.court.response]]
 id = "accept"
 text = "{t} accepts, and they are married."
-appeal = { "rel.affection" = 1.6, "t.standing" = 0.6, social = 0.2, "th.land" = 0.01, "t.flag:talked_about" = -0.5, "rep.bad_neighbour" = -0.5 }
+appeal = { "rel.affection" = 1.6, "t.standing" = 0.6, social = 0.2, "rep.well_off" = 0.6, "rep.devout" = 0.3, "t.flag:talked_about" = -0.5, "rep.bad_neighbour" = -0.5 }
 base = 0.2
 effects = ["marry a t", "memory t love a 0.6", "memory a love t 0.6"]
 [[action.court.response]]
@@ -1814,7 +1911,7 @@ effects = ["a.stress += 0.05", "rel.affection += 0.04", "memory t gratitude a 0.
 
 [action.mend_on_credit]
 text = "{a} mends it and will be paid after the harvest."
-appeal = { morality = 0.5, "rel.affection" = 1.0, "rel.trust" = 0.8, "owes.amount" = -0.3 }
+appeal = { morality = 0.5, "rel.affection" = 1.0, "rel.trust" = 0.8, "owes.amount" = -0.3, "rep.reliable" = 1.0 }
 base = 0.0
 effects = ["debt t a 2 12", "rel.trust += 0.03", "memory t gratitude a 0.3"]
 
@@ -2115,6 +2212,31 @@ trail_chance = 0.3       # a theft leaves a trail to the thief's door (x 1.2 - i
 oath = 0.07              # each oath-helper sworn for one side moves the odds (inferred)
 oath_bond = 0.5          # affection + kin/friendship, less doubt, needed to swear for someone
 oath_max = 3
+witness = 0.15           # each witness who speaks moves the odds (inferred)
+witness_max = 3
+[court.crime.assault]
+word = "assault"
+flag = "violent"
+memory = "saw_violence"
+witness_memory = "saw_violence"
+fine_pm = 3.0
+[court.crime.murder]
+word = "killing"
+flag = "violent"
+memory = "saw_violence"
+witness_memory = "saw_violence"
+wergild_pm = 30.0        # a ceorl's wergild (200 shillings) as months of a household's food: a rough conversion
+wergild_eases = 0.5
+
+[violence]               # violence.py; model values
+see_chance = 0.3         # someone met this month sees it
+kin_grievance = 0.4      # a wrong to one is a grievance to their kin
+kill_chance = 0.03       # a brawl ends in a death
+wound = 0.3
+ambush_fails = 0.35      # an ambush goes wrong (x 1.3 - intrigue)
+beast_kg = 60            # what a stolen beast fetches at market, in grain
+[provenance.violence]
+kind = "model"
 
 [learning]               # the same trouble back again: what was tried last time counts against itself
 window = 36              # months a try is remembered
@@ -2137,7 +2259,7 @@ own = ["thief", "saw_near_store", "suspects"]
 hearsay = 0.7
 [reputation.violent]
 word = "dangerous"
-own = ["fear"]
+own = ["fear", "saw_violence"]
 hearsay = 0.6
 [reputation.cheat]
 word = "not to be trusted"
@@ -2147,6 +2269,32 @@ hearsay = 0.6
 word = "a bad neighbour"
 own = ["grievance"]
 hearsay = 0.5
+[reputation.skilled]        # a good hand at their work: from work done for oneself
+word = "a good hand at the work"
+own = ["good_work"]
+hearsay = 0.7
+talk = 0.5                  # less worth passing on than a theft or a quarrel
+[reputation.poor_hand]
+word = "a poor hand at the work"
+own = ["poor_work"]
+hearsay = 0.7
+talk = 0.6
+[reputation.reliable]       # keeps their word: debts paid back to oneself
+word = "as good as their word"
+own = ["kept_word"]
+hearsay = 0.6
+talk = 0.4
+[reputation.well_off]       # what one has seen of their barn and beasts, not what they hold
+word = "well off"
+own = ["saw_plenty"]
+hearsay = 0.5
+talk = 0.3
+[reputation.devout]         # seen at prayer
+word = "devout"
+own = ["saw_at_prayer"]
+hearsay = 0.6
+talk = 0.4
+
 [reputation.generous]
 word = "generous"
 own = ["gratitude"]
@@ -2245,6 +2393,12 @@ wrong_spouse = 0.004     # a doubting spouse reads absences into nothing (x 0.5 
 wrong_seen = 0.002       # two fond married people are seen together and it is taken amiss
 fond = 0.4
 
+[notice]                 # what people see of each other when they meet (Village.notice): a full barn after harvest, prayer
+plenty_months = 6        # a household with this many months of food beyond the year looks well off at Michaelmas
+plenty_from = 10         # months (October..December) when a full barn is seen
+[provenance.notice]
+kind = "model"
+
 [talk]                   # word about people among those who meet
 chance = 0.04            # a month, for each person met, scaled by the teller's sociability
 min_view = 0.25          # a view this strong is worth passing on
@@ -2305,6 +2459,7 @@ keys = { multure = "evidence: a sixteenth was a common customary mill toll (late
 kind = "model"
 [provenance.court]
 kind = "model"
+keys = { wergild_pm = "evidence: a ceorl's wergild was 200 shillings in later Anglo-Saxon law; the conversion to months of food is ours (model)" }
 note = "the hundred court, bot and wite, oath-helpers are evidence of how disputes were heard; all odds are ours"
 [provenance.learning]
 kind = "model"

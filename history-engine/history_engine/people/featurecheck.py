@@ -1370,7 +1370,7 @@ def person_years(v):
 
 
 # Failures that no allow list may excuse (user, 2026-12-20: truth-blind knowledge is protected above everything)
-NEVER_ALLOW = {"belief:truth_blind", "wiring:truth_blind"}
+NEVER_ALLOW = {"belief:truth_blind", "wiring:truth_blind", "religion:no_rewrite"}
 
 
 def _rank(v, p) -> str:
@@ -1378,6 +1378,89 @@ def _rank(v, p) -> str:
     if v.state.get("lord") == p.id:
         return "manor lord"
     return p.occupation or "none"
+
+
+def _record_digest(v) -> dict:
+    """What every record says when the run starts (the world's past, including lore's happenings before the
+    start): id -> (unit, text, causes). A story must never change these."""
+    return {r.id: (r.unit, r.text, tuple(r.cause)) for r in v.records}
+
+
+def lore_summary(v, before: dict) -> dict:
+    """Religion and cultural memory (World Completeness Framework rows religion:*): the starting world's
+    traditions, how stories changed as they passed, whether every belief traces to a source, and whether any
+    record of the world's past was rewritten."""
+    L = getattr(v, "lore", None) or {}
+    if not L.get("stories"):
+        return {}
+    by = {r.id: r for r in v.records}
+    fam = L.get("family", {})
+    readings = defaultdict(set)
+    for key, vid in fam.items():
+        readings[key.split("|")[0]].add(L["versions"][vid]["reading"])
+    vers = list(L["versions"].values())
+    told = [x for x in vers if x.get("teller")]
+    depth, broken = 0, 0
+    for x in vers:
+        try:
+            line = [y for y in _lineage(L, x["id"])]
+        except KeyError:
+            broken += 1
+            continue
+        depth = max(depth, len(line))
+        root = line[-1]
+        origin = L["stories"][root["story"]].get("origin")
+        if root.get("parent") is not None or origin not in by or by[origin].unit >= v.start:
+            broken += 1
+    rewritten = sum(1 for rid, d in before.items() if rid not in by or (by[rid].unit, by[rid].text, tuple(by[rid].cause)) != d)
+    held = sources = untraced = from_teller = adopted = ledger_gap = 0
+    for p in v.people.values():
+        for sid, h in (getattr(p, "lore", None) or {}).items():
+            held += 1
+            rec = by.get(h.get("record"))
+            if rec is None:
+                untraced += 1
+                continue
+            sources += 1
+            if h.get("from"):
+                from_teller += 1
+                if p.id not in (rec.actor, rec.target) and p.id not in (getattr(rec, "involved", None) or []):
+                    # told: the record cited must be a telling this person heard, or the teller's own source
+                    if not any(r.target == p.id and r.actor == h["from"] for r in v.records if r.category == "lore"):
+                        ledger_gap += 1          # the person knows who told them (from, since); the ledger does not
+            start_v = fam.get(f"{sid}|{p.household}")
+            if h.get("accepted") and start_v and L["versions"][start_v]["reading"] != h.get("reading"):
+                adopted += 1
+    lore_recs = [r for r in v.records if r.category == "lore"]
+    return {
+        "places": len(L.get("places", {})), "stories": len(L["stories"]),
+        "kinds": sorted({pl.get("kind", "") for pl in L.get("places", {}).values()}),
+        "keepers": sum(len(pl.get("keepers", [])) for pl in L.get("places", {}).values()),
+        "preached": sum(1 for pl in L.get("places", {}).values() if pl.get("preached")),
+        "past_happenings": sum(1 for r in lore_recs if r.unit < v.start),
+        "disputed_stories": sum(1 for x in readings.values() if len(x) > 1),
+        "readings": sorted({x["reading"] for x in vers}),
+        "versions": len(vers), "versions_told": len(told), "changed": sum(1 for x in told if x.get("changed")),
+        "max_lineage": depth, "lineage_broken": broken, "rewritten": rewritten, "past_records": len(before),
+        "tellings": sum(1 for r in lore_recs if " tells " in r.text),
+        "doubted": sum(1 for r in lore_recs if "is not sure of it" in r.text),
+        "held": held, "held_untraced": untraced, "held_from_teller": from_teller, "adopted_other_reading": adopted,
+        "ledger_gap": ledger_gap,
+        "offerings": sum(1 for r in v.records if r.action == "leave_offering")
+        + sum(1 for r in lore_recs if "leave offerings" in r.text),
+        "conformity": sum(1 for r in lore_recs if "only because their family always has" in r.text),
+    }
+
+
+def _lineage(L, vid):
+    seen = set()
+    while vid:
+        if vid in seen:
+            raise KeyError(vid)
+        seen.add(vid)
+        x = L["versions"][vid]
+        yield x
+        vid = x["parent"]
 
 
 def run_one(args):
@@ -1393,7 +1476,9 @@ def run_one(args):
     probe = Probe(cf_every, cf_floor)
     with probe.attached():
         params = {"busy_rule": busy_rule} if busy_rule else None
-        v = V.Village(pack, seed, 1066, [dict(x) for x in feed], params=params, end=end).run()
+        v = V.Village(pack, seed, 1066, [dict(x) for x in feed], params=params, end=end)
+        before = _record_digest(v)
+        v.run()
     drift = []
     for p in v.people.values():
         if p.persona0 and (min(p.died or v.end, v.end) - p.born) / 12 >= 16:
@@ -1448,6 +1533,7 @@ def run_one(args):
                       "years": probe.rank_years.get(r, 0)}
                   for r, c in probe.rank_sits.items()},
         "interactions": interactions(v, load_capabilities(part="interaction"), probe),
+        "lore": lore_summary(v, before),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
         "culture": culture(v, probe),
@@ -2178,6 +2264,46 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             row("society:power_widens_choice", "society", "society", "WARN" if lord < med else "PASS",
                 f"the manor lord was offered {lord} kinds of situation; the median commoner rank {med:g}",
                 "power as capabilities: holding land, stores and an office should add decisions (emperor-and-beggar test)")
+    lo = [r["lore"] for r in runs if r.get("lore")]
+    if runs and not lo:
+        row("religion:start_has_history", "religion", "religion", "FAIL",
+            "no sacred places or stories in any run", "religion is there before the simulation begins (R0)")
+    if lo:
+        def tot(k):
+            return sum(x.get(k, 0) for x in lo)
+        ok = all(x["places"] and x["past_happenings"] and x["disputed_stories"] for x in lo)
+        row("religion:start_has_history", "religion", "religion", "PASS" if ok else "WARN",
+            f"per run: sacred places {min(x['places'] for x in lo)}-{max(x['places'] for x in lo)} "
+            f"({', '.join(sorted({k for x in lo for k in x['kinds']}))}), happenings before the start {tot('past_happenings')}, "
+            f"stories families tell differently {tot('disputed_stories')} of {tot('stories')}, keepers {tot('keepers')}, "
+            f"preached against {tot('preached')}; readings {', '.join(sorted({k for x in lo for k in x['readings']}))}",
+            "R0: a religious history, not just a religious population: places, earlier happenings, families' versions, disputes")
+        row("religion:versions_evolve", "religion", "religion",
+            "PASS" if tot("changed") and not tot("lineage_broken") else "FAIL" if tot("lineage_broken") else "WARN",
+            f"{tot('tellings')} tellings ({tot('doubted')} doubted), {tot('versions_told')} new versions, {tot('changed')} changed; "
+            f"longest lineage {max(x['max_lineage'] for x in lo)}; versions that do not trace back to a record before the start "
+            f"{tot('lineage_broken')}",
+            "R1: versions change as they pass and every one traces back to its earliest recorded source")
+        row("religion:no_rewrite", "religion", "religion", "FAIL" if tot("rewritten") else "PASS",
+            f"{tot('rewritten')} of {tot('past_records')} records present at the start changed or vanished by the end",
+            "hard gate: a story never changes an event record (never allowed)")
+        row("religion:provenance", "religion", "religion",
+            "FAIL" if tot("held_untraced") else "WARN" if tot("ledger_gap") else "PASS",
+            f"{tot('held')} stories held at the end: {tot('held_untraced')} with no source record; {tot('held_from_teller')} came "
+            f"from a teller, and for {tot('ledger_gap')} of those the telling that left them holding it is not in the ledger "
+            "(the person knows who told them; the cited record is the teller's own source)",
+            "truth-blind for stories: each belief carries observation/source, never the world's truth")
+        row("religion:selective_spread", "religion", "religion", "PASS" if tot("adopted_other_reading") else "WARN",
+            f"{tot('adopted_other_reading')} people came to hold a reading their family did not start with, through tellings; "
+            "counterfactual (no traveller) not yet run",
+            "traditions move only through people, and partly; counterfactual verification still to come")
+        row("religion:causal", "religion", "religion", "INFO",
+            f"offerings {tot('offerings')}, of them out of family custom only {tot('conformity')}; causal credit comes from capcheck "
+            "(sacred_place) once it has a paired test",
+            "a practice must change a decision with a physical consequence, counterfactually verified (R3)")
+        row("religion:later_tests", "religion", "religion", "INFO",
+            "not testable yet: same_event_two_readings, resembles_myth, mistaken_tradition, contradictory_evidence (R2), "
+            "outlives_believers (R3)", "framework rows waiting for their stage")
     # interactions between capabilities
     idefs = {d["id"]: d for d in load_capabilities(part="interaction")} if runs and "interactions" in runs[0] else {}
     for k, d in idefs.items():

@@ -60,6 +60,38 @@ expect = "occasional"
 any = [{ text = "(fished out|picked clean of deadwood|stripped bare)" }]
 
 [[capability]]
+id = "smith_supply"
+area = "Work and making a living"
+name = "Get the materials a trade needs (iron bought, charcoal burned)"
+any = [{ text = "buys [0-9.]+ kg of iron" }, { text = "^Burning charcoal" }]
+
+[[capability]]
+id = "trade_starved"
+area = "Work and making a living"
+name = "A trade fails for want of materials (cold forge, work refused or botched)"
+any = [{ text = "(the forge is cold|cannot mend .* there is no (iron|charcoal)|a rough job that will not last)" }]
+
+[[capability]]
+id = "tell_story"
+area = "Community life"
+name = "Tell a story of a place and be believed or doubted"
+expect = "common"
+any = [{ category = "^lore$", text = " tells .* what happened at " }]
+
+[[capability]]
+id = "sacred_place"
+area = "Community life"
+name = "Keep or make offerings at a sacred place"
+any = [{ action = "^leave_offering$" }, { category = "^lore$", text = "(leave offerings|has always kept)" }]
+
+[[capability]]
+id = "religious_dispute"
+area = "Community life"
+name = "Contest what a tradition means (preaching against, rival keepers)"
+expect = "rare"
+any = [{ category = "^lore$", text = "preaches that what is told of" }]
+
+[[capability]]
 id = "beg_borrow_barter"
 area = "Survival and everyday life"
 name = "Beg, borrow or barter"

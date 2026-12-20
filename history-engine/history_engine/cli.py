@@ -267,6 +267,8 @@ def cmd_evidence(a):
                 name, lon, lat = t.rsplit(":", 2)
                 extra.append((f"place:{name.lower().replace(' ', '_')}", name, float(lon), float(lat)))
             ad = ADAPTERS[sid](a.cache, build=a.out, extra_targets=extra, kb=kb)
+        elif sid == "inland":
+            ad = ADAPTERS[sid](a.cache, build=a.out)
         else:
             ad = ADAPTERS[sid](a.cache)
         if not ad.available():
@@ -354,7 +356,7 @@ def main(argv=None):
     bt.add_argument("--show", type=int, default=-1, help="print this battle round by round")
     bt.set_defaults(fn=cmd_battle)
     ev = sub.add_parser("evidence", help="load outside sources through the evidence adapter into build/evidence/")
-    ev.add_argument("--source", nargs="+", default=["dom", "gough"], help="adapter ids: dom, gough, poms, markets, analogue (run after dom and poms)")
+    ev.add_argument("--source", nargs="+", default=["dom", "gough"], help="adapter ids: dom, gough, poms, markets, inland, analogue (run after dom and poms)")
     ev.add_argument("--at", nargs="*", help="analogue only: extra places as name:lon:lat")
     ev.add_argument("--cache", default="data_cache")
     ev.add_argument("--out", default="build/evidence")

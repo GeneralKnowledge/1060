@@ -305,6 +305,16 @@ market day, grant date and the cited roll entry. Grants dated to the day are ver
 licence, not proof the market was held); prescriptive or first-recorded ones are inferred. Market
 grants peak 1200-1349 (1,589 of 1,998).
 
+`--source inland`: Oksanen, Inland Navigation in England and Wales before 1348 (ADS 2019,
+CC BY 4.0; needs `pyshp` and `pyproj`). The ADS site blocks automated downloads, so the four
+shapefile zips are downloaded by hand into `data_cache/inlandnav/`. 652 navigable segments
+(4,320 km with direct or bulk-shipment evidence, 1,160 km inferred from place-names), 249 heads
+of navigation with last use and obstructions, 65 river-traffic place-names. Exports
+`river_graph.json` (mode river, evidence period 1000-1348) and, with Gough built first,
+`travel_graph_combined.json` with transfers of up to 5 km between landings and way stations
+(London to York about 1360: 7 days, 351 km by road and river). Boats go the same speed up and
+down stream for now, and there are no sea or estuary links yet.
+
 `--source analogue` fills places that have no economic record (PoMS places in Scotland and the
 north, or any `--at name:lon:lat`, such as a Norman village) from the 25 nearest rural Domesday
 places: median as value, 10th to 90th percentile as range, status inferred, confidence low,

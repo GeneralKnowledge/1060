@@ -290,3 +290,51 @@ def test_markets_grants_and_prescriptive_rights(tmp_path):
     assert open(pub["records"]).read() == ""
     priv = write_outputs(kb, ad, rep, str(tmp_path / "priv"), public_only=False)
     assert len(open(priv["records"]).read().splitlines()) == 3
+
+
+def test_inland_rivers_heads_and_place_names(tmp_path):
+    import pytest
+    shapefile = pytest.importorskip("shapefile")
+    pytest.importorskip("pyproj")
+    from history_engine.sources.inland import InlandAdapter
+    d = tmp_path / "inlandnav"
+    d.mkdir()
+    for layer, cls in (("direct_evidence", "known_bulk"), ("indirect_evidence", "indirect_evidence")):
+        w = shapefile.Writer(str(d / layer), shapeType=shapefile.POLYLINE)
+        for f in ("Name", "Course", "Head_N", "Notes", "Class"):
+            w.field(f, "C", 80)
+        w.field("Length", "N", 10)
+        w.line([[(530000, 180000), (540000, 180000)]])
+        w.record("Thames", "OS", "Oxford", "", cls, 10000)
+        w.close()
+    w = shapefile.Writer(str(d / "heads_of_navigation"), shapeType=shapefile.POINT)
+    for f in ("Waterway", "Head_Navi", "Class", "Last_Date", "Notes", "Obstruct", "References", "Grid_Ref"):
+        w.field(f, "C", 80)
+    w.field("Easting", "N", 10)
+    w.field("Northing", "N", 10)
+    w.point(450000, 206000)
+    w.record("Thames", "Oxford", "DE, KB", "post-1348", "", "weirs", "CPR", "SP5006", 450000, 206000)
+    w.close()
+    w = shapefile.Writer(str(d / "pn_river_traffic"), shapeType=shapefile.POINT)
+    for f in ("County", "Headform", "Generic", "Element_1", "Diagnostic", "Transl", "Mltpl_Etym", "Century",
+              "Chrtr_Date", "Notes", "References", "Grid_Ref"):
+        w.field(f, "C", 80)
+    for f in ("LCR", "Easting", "Northing"):
+        w.field(f, "N", 10)
+    w.point(517039, 258864)
+    w.record("Bedfordshire", "Eaton Socon", "ea-tun", "", "ea-tun", "River settlement", "N", "11th", "", "", "",
+             "TL1703958864", 5, 517039, 258864)
+    w.close()
+    kb = KB()
+    ad = InlandAdapter(str(tmp_path), build=str(tmp_path / "nobuild"))
+    rep = load(kb, ad)
+    segs = [s for s in kb.statements if s.predicate == "navigable_segment"]
+    assert {s.status for s in segs} == {"verified", "inferred"}
+    head = next(s for s in kb.statements if s.predicate == "head_of_navigation")
+    assert head.status == "verified" and head.data["obstructions"] == "weirs"
+    pn = next(s for s in kb.statements if s.predicate == "river_traffic_place_name")
+    assert pn.status == "inferred" and pn.valid_from == (1000, 0, 0) and pn.confidence == "medium"
+    out = ad.exports(kb)
+    g = out["river_graph.json"]
+    assert len(g["edges"]) == 2 and g["edges"][0]["mode"] == "river" and g["edges"][0]["km"] == 10
+    assert rep["roots"] == {"inland_witnesses": "contemporary_document"}

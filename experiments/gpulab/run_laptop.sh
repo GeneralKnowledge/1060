@@ -96,7 +96,8 @@ trap cleanup EXIT
 
 START=$(date +%s); RC=0
 BATCHES="1 8 32 128 512 2048 8192 32768 65536"
-for set in real edge; do
+SETS_RUN="real edge"; [ -n "${SELFPLAY_ONLY:-}" ] && SETS_RUN=""   # SELFPLAY_ONLY=1: self-play part only
+for set in $SETS_RUN; do
   [ -f "$OUT/STATUS" ] && break
   log "no-CUDA NNUE kernel, $set set (batches $BATCHES)"
   NVP_WAIT_US=0 timeout 600 "$OUT/nnue_pascal" "$OUT/in/$set.gnue" "$OUT/in/${set}_inputs.bin" "$OUT/in/${set}_expected.bin" \
@@ -108,7 +109,7 @@ done
 # packed feature-transformer rows (chess E1 R1 layout): each variant through the plain kernel (its
 # dequantised weights) and through k_nnue_eval_pk (packed rows); same inputs, same expected outputs
 PK_JSON="$SETS/packed_sets.json"
-if [ -f "$PK_JSON" ] && [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
+if [ -z "${SELFPLAY_ONLY:-}" ] && [ -f "$PK_JSON" ] && [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
   PB="512 2048 8192 32768"
   for v in pk-h15 pk-h1 pk-c4; do
     [ -f "$OUT/STATUS" ] && break

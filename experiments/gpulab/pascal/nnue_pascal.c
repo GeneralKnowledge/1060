@@ -45,7 +45,8 @@ static double median(double *v, int n) { qsort(v, n, sizeof *v, cmp_d); return v
 __attribute__((target("sse4.1")))
 static void copy_vec16(void *dst, const volatile void *src, size_t n) {
     __m128i *d = dst; const __m128i *sp = (const __m128i *)src;
-    for (size_t i = 0; i < n / 16; i++) _mm_storeu_si128(d + i, _mm_load_si128(sp + i));
+    // the empty asm keeps gcc from turning this loop back into a memcpy call (-O3 loop idiom recognition)
+    for (size_t i = 0; i < n / 16; i++) { _mm_storeu_si128(d + i, _mm_load_si128(sp + i)); __asm__ volatile("" ::: "memory"); }
 }
 __attribute__((target("sse4.1")))
 static void copy_stream16(void *dst, const volatile void *src, size_t n) {

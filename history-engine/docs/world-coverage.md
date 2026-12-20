@@ -123,6 +123,61 @@ where its largest polygon lay for most of its mapped years, so a scattered
 empire counts in one place only (the British Empire lands in West Asia, the
 Portuguese in South America).
 
+## Readiness: Europe and the eastern Mediterranean, 1000 to 1299
+
+The first world to simulate (decided 2026-12-20). Each dimension is measured
+on its own and never merged into one score. Game proposals stay in a column of
+their own and are not counted as rulers. Stored per region and period for
+the whole world in `world_coverage.json` under `readiness`.
+
+| Region | Polities (border changes) | Rulers strict / inferred | Game proposals (separate) | Successions: parent known / kin | Population loaded | Atlas events / causal links / candidates | Routes loaded | Catalogued, not loaded |
+|---|---|---|---|---|---|---|---|---|
+| british isles | 18 (75) | 12% / +3% | 16% | 91% / 27% of 22 | 2 polities | 11 / 15 / 176 | none | economy 7, routes 4, environment 3, institutions 2 |
+| europe west | 80 (426) | 36% / +3% | 6% | 94% / 40% of 262 | 1 polity | 9 / 11 / 195 | none | economy 4, routes 1, environment 4, institutions 1 |
+| europe central | 28 (137) | 40% / +1% | 12% | 58% / 8% of 82 | none | 5 / 7 / 170 | none | economy 3, routes 1, environment 4, institutions 2 |
+| mediterranean (Italy) | 17 (80) | 6% / +10% | 35% | 70% / 17% of 23 | none | 3 / 5 / 274 | none | economy 3, routes 1, environment 3, institutions 1 |
+| europe north | 13 (57) | 32% / +1% | 18% | 100% / 41% of 59 | 2 polities | 2 / 4 / 90 | none | economy 3, environment 3, institutions 1 |
+| europe east | 35 (177) | 20% / +1% | 44% | 86% / 29% of 86 | none | 2 / 5 / 49 | none | economy 3, environment 3, institutions 1 |
+| balkans and anatolia | 35 (220) | 28% / +11% | 31% | 95% / 35% of 126 | none | 6 / 11 / 315 | none | economy 3, routes 1, environment 3 |
+
+Levels (none; thin under 25%; partial 25 to 60%; usable 60% and over; events
+per 1,000 polity-years: thin under 2, partial 2 to 10, usable 10 and over):
+
+| Region | Polities | Rulers | Succession | Economy | Events | Routes | Evidence |
+|---|---|---|---|---|---|---|---|
+| british isles | partial | thin | partial | thin | partial | none | thin |
+| europe west | partial | partial | partial | thin | thin | none | thin |
+| europe central | partial | partial | thin | none | partial | none | thin |
+| mediterranean | partial | thin | thin | none | thin | none | thin |
+| europe north | partial | partial | partial | thin | thin | none | thin |
+| europe east | partial | thin | partial | none | thin | none | thin |
+| balkans and anatolia | partial | partial | partial | none | partial | none | thin |
+
+How each is measured:
+
+- **Polities:** Cliopatria polities mapped in the period, with the number of
+  dated border segments starting in it. Partial everywhere: borders are
+  shapes with dates, with no record of who controlled what inside them.
+- **Rulers:** share of polity-years with a dated ruler, strict Wikidata routes
+  and the looser (inferred) ones apart.
+- **Succession:** over changes of ruler on Wikidata, how often the successor
+  has a recorded parent, and how often successor and predecessor are recorded
+  as parent, child or siblings. A low kin share can be real (elections,
+  usurpations, the Holy Roman Empire) as well as missing data.
+- **Economy:** polities with a population estimate the engine has loaded
+  (only England, Normandy and Norway). Nothing else economic is loaded.
+- **Events:** curated World Events Atlas events and their causal links;
+  unreviewed candidates listed apart.
+- **Routes:** nothing loaded anywhere.
+- **Evidence:** thin everywhere: Cliopatria and Wikidata both draw on
+  Wikipedia, so no ruler-year is yet corroborated by an independent root.
+- **Catalogued, not loaded:** sources the dataset catalogue has audited for
+  this period (Domesday, BAHS yields, Buringh cities, HYDE, Gough Map, Inland
+  Navigation, drought atlases, eVolv2k, dioceses atlas and others), counted by
+  dimension. The catalogue is frozen; these are what loading would draw on.
+  Byzantium and Anatolia have no economic or route source in the catalogue,
+  and European plague data starts in 1347.
+
 ## Game comparison (private, numbers only)
 
 Crusader Kings III history files (a local copy; game version with the East

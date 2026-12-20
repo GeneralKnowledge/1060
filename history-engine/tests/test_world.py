@@ -89,3 +89,19 @@ def test_rulers_outside_the_mapped_years_are_counted_not_attached(tmp_path):
     p.write_text(json.dumps({"Q1": [["Q9", "x", 990, 1010, ], ["Q8", "y", None, 1000]]}))
     out = rulers_outside_map(_world(), str(p))
     assert out[("china", (600, 999))] == 10 and out[("china", (1000, 1299))] == 0
+
+
+def test_readiness_keeps_dimensions_and_game_apart():
+    from history_engine.world import coverage, readiness
+    w = _world()
+    w["polities"]["a"]["reigns"].append({"person": "Q10", "from": 1050, "to": 1099})
+    w["relations"] = []
+    cov = coverage(w, None, {"b": set(range(1250, 1300))})
+    people = {"Q10": {"father": "Q9", "mother": None}, "Q9": {"father": None, "mother": None}}
+    rows = {(r["region"], r["period"][0]): r for r in readiness(w, cov, people)}
+    a, b = rows[("china", 1000)], rows[("africa_west", 1000)]
+    assert a["rulers_strict_pct"] == 100 and a["game_proposal_pct"] == 0
+    assert a["ruler_changes"] == 1 and a["successor_kin_pct"] == 100
+    assert b["rulers_strict_pct"] == 0 and b["game_proposal_pct"] == 100   # never counted as rulers
+    assert b["level"]["rulers"] == "none" and b["level"]["routes"] == "none"
+    assert "economy" in a["catalogued_not_loaded"]

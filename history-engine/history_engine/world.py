@@ -323,6 +323,141 @@ def summary_by(cov: dict, key: str) -> dict:
     return {k: dict(v) for k, v in out.items()}
 
 
+# --- Readiness: separate dimensions, never one score ----------------------------
+
+LEVEL_RULE = "none = nothing loaded; thin < 25%; partial 25-60%; usable >= 60% (events: per 1,000 polity-years, thin < 2, partial 2-10, usable >= 10)"
+
+
+def _level(v, events=False):
+    if not v:
+        return "none"
+    lo, hi = (2, 10) if events else (25, 60)
+    return "thin" if v < lo else "partial" if v < hi else "usable"
+
+
+def succession(world: dict, people: dict) -> Counter:
+    """(region, period) -> counts over changes of ruler (Wikidata only): changes,
+    successor with a recorded parent, successor related to the predecessor
+    (child, parent or sibling by recorded parents)."""
+    out: Counter = Counter()
+    for p in world["polities"].values():
+        seq = []
+        for r in sorted(p["reigns"], key=lambda r: (r["from"], r["to"])):
+            if not seq or seq[-1]["person"] != r["person"]:
+                seq.append(r)
+        for a, b in zip(seq, seq[1:]):
+            per = next((x for x in PERIODS if x[0] <= b["from"] <= x[1]), None)
+            if per is None:
+                continue
+            pa, pb = people.get(a["person"], {}), people.get(b["person"], {})
+            par_b = {pb.get("father"), pb.get("mother")} - {None}
+            par_a = {pa.get("father"), pa.get("mother")} - {None}
+            k = (p["region"], per)
+            out[k + ("changes",)] += 1
+            out[k + ("parent_known",)] += bool(par_b)
+            out[k + ("kin",)] += bool(a["person"] in par_b or b["person"] in par_a or (par_a & par_b))
+    return out
+
+
+def atlas_causes(catalogue_dir: str) -> Counter:
+    """(region, start year) -> number of causal links recorded on curated Atlas events."""
+    import glob
+    import tomllib
+    out: Counter = Counter()
+    for f in sorted(glob.glob(os.path.join(catalogue_dir, "*.toml"))):
+        with open(f, "rb") as fh:
+            for e in tomllib.load(fh).get("event", []):
+                st = str(e["start"])
+                y = int(st.lstrip("-").split("-")[0]) * (-1 if st.startswith("-") else 1)
+                for r in e.get("region", []):
+                    out[(r, y)] += len(e.get("causes", []))
+    return out
+
+
+# Sources the catalogue thread has audited but the engine has not loaded, for
+# 1000-1300 (catalogue frozen 2026-12-20). Region lists are coarse.
+_EU = ("british_isles", "europe_west", "europe_central", "mediterranean", "europe_north", "europe_east")
+CATALOGUED = {
+    "economy": [("Domesday 1086", ("british_isles",)), ("BAHS crop yields 1211+", ("british_isles",)),
+                ("British Economic Growth 1270+", ("british_isles",)), ("Clark/Allen prices", ("british_isles", "europe_west")),
+                ("Buringh city estimates", _EU + ("balkans_anatolia",)), ("HYDE population grid", REGIONS),
+                ("KK10 land use", REGIONS)],
+    "routes": [("Inland navigation before 1348", ("british_isles",)), ("Gough Map roads c.1360", ("british_isles",)),
+               ("Markets gazetteer to 1516", ("british_isles",)),
+               ("DARMC Roman roads and ports", ("british_isles", "europe_west", "europe_central", "mediterranean",
+                                                "balkans_anatolia", "middle_east", "africa_north"))],
+    "environment": [("Old World Drought Atlas", _EU + ("balkans_anatolia", "middle_east")), ("PHYDA", REGIONS),
+                    ("eVolv2k volcanic forcing", REGIONS), ("Euro-Climhist", ("europe_central", "europe_west"))],
+    "institutions": [("Dioceses atlas 1200+", _EU), ("Wikidata religious houses", ("british_isles",)),
+                     ("Germania Sacra", ("europe_central",))],
+}
+
+
+def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = None,
+              population: dict | None = None) -> list:
+    """One row per region and period with each dimension measured on its own
+    and given a level. Game proposals are a separate column, never counted as
+    coverage. Economy and routes show only what the engine has loaded."""
+    succ = succession(world, people)
+    cause_cells: Counter = Counter()
+    for (reg, y), n in (causes or {}).items():
+        for per in PERIODS:
+            if per[0] <= y <= per[1]:
+                cause_cells[(reg, per)] += n
+    pops = set((population or {}).get("polities", {}))
+    segs: Counter = Counter()
+    rel: Counter = Counter()
+    popc: Counter = Counter()
+    for pid, p in world["polities"].items():
+        for sp in p["spans"]:
+            for seg in sp:
+                for per in PERIODS:
+                    if per[0] <= seg["from"] <= per[1]:
+                        segs[(p["region"], per)] += 1
+        if pid in pops:
+            for per in PERIODS:
+                if any(per[0] <= y <= per[1] for y in _years(p)):
+                    popc[(p["region"], per)] += 1
+    for r in world["relations"]:
+        p0 = world["polities"].get(r["components"][0])
+        if p0:
+            for per in PERIODS:
+                if per[0] <= r["to"] and r["from"] <= per[1]:
+                    rel[(p0["region"], per)] += 1
+    rows = []
+    for c in cov["cells"]:
+        k = (c["region"], tuple(c["period"]))
+        n = c.get("polity_years", 0)
+        if not n:
+            continue
+        ch = succ[k + ("changes",)]
+        strict = 100 * c.get("ruler_years_strict", c.get("ruler_years", 0)) / n
+        allr = 100 * c.get("ruler_years", 0) / n
+        kin = 100 * succ[k + ("kin",)] / ch if ch else 0
+        ev = 1000 * c.get("atlas_events", 0) / n
+        rows.append({
+            "region": c["region"], "group": c["group"], "period": c["period"],
+            "polities": c.get("polities", 0), "polity_years": n,
+            "border_changes": segs[k], "relations": rel[k],
+            "rulers_strict_pct": round(strict, 1), "rulers_inferred_pct": round(allr - strict, 1),
+            "game_proposal_pct": round(100 * c.get("proposal_years", 0) / n, 1),
+            "ruler_changes": ch, "successor_parent_known_pct": round(100 * succ[k + ("parent_known",)] / ch, 1) if ch else 0,
+            "successor_kin_pct": round(kin, 1),
+            "polities_with_population": popc[k],
+            "atlas_events": c.get("atlas_events", 0), "atlas_causal_links": cause_cells[k],
+            "atlas_candidates": c.get("atlas_candidates", 0),
+            "routes_loaded": 0,
+            "catalogued_not_loaded": {dim: [n for n, regs in srcs if c["region"] in regs]
+                                      for dim, srcs in CATALOGUED.items()} if c["period"][1] >= 1000 and c["period"][0] <= 1300 else {},
+            "rulers_corroborated_years": 0,
+            "level": {"polities": "partial" if c.get("polities", 0) >= 10 else "thin",
+                      "rulers": _level(allr), "succession": _level(kin) if ch else "none",
+                      "economy": "thin" if popc[k] else "none",
+                      "events": _level(ev, events=True), "routes": "none", "evidence": "thin"},
+        })
+    return rows
+
+
 # --- Crusader Kings III titles as private proposals, worldwide ----------------
 
 _GENERIC = {"kingdom", "of", "the", "empire", "sultanate", "emirate", "caliphate", "dynasty", "republic",
@@ -699,6 +834,13 @@ def main(argv=None):
     cov["ck3"] = game_rep
     cov["by_group"] = summary_by(cov, "group")
     cov["by_period"] = summary_by(cov, "period")
+    with open(rulers) as f:
+        rq = sorted({r["person"] for p in world["polities"].values() for r in p["reigns"]})
+    people_all = json.load(open(fetch.fetch_people_by_id(rq, wcache)))
+    pop_path = os.path.join(os.path.dirname(__file__), "data", "population_estimates.json")
+    cov["readiness"] = readiness(world, cov, people_all, atlas_causes(a.atlas) if a.atlas else None,
+                                 json.load(open(pop_path)) if os.path.exists(pop_path) else None)
+    cov["readiness_levels"] = LEVEL_RULE
     with open(os.path.join(a.out, "world_coverage.json"), "w") as f:
         json.dump(cov, f, indent=1)
     with open(strict) as f:

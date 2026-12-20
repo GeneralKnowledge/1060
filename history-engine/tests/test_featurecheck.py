@@ -126,7 +126,7 @@ def test_capability_catalogue_and_scenarios():
     from history_engine.people import featurecheck as fc
     caps = fc.load_capabilities()
     ids = {c["id"] for c in caps}
-    assert len({c["area"] for c in caps}) == 11
+    assert len({c["area"] for c in caps}) == 12
     assert len(ids) == len(caps)
     for sc in fc.load_capabilities(part="scenario"):
         assert set(sc["needs"]) <= ids, sc["id"]

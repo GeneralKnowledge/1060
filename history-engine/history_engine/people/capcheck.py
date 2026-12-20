@@ -280,7 +280,9 @@ def main(argv=None):
             rows.append({"seed": seed, "u": u, "changed": changed, "s_div": round(sd, 3), "c_div": round(cd, 3),
                          "linked": len(linked), "vanished": gone})
         ok = [r for r in rows if r["changed"]]
-        if not ok:
+        if d["how"] == "spec":
+            res = {"verdict": "not testable", "n": 0, "rows": [], "needs": d.get("needs", "")}
+        elif not ok:
             res = {"verdict": "not testable", "n": 0, "rows": rows}
         else:
             ms, mc = statistics.median(r["s_div"] for r in ok), statistics.median(r["c_div"] for r in ok)
@@ -288,8 +290,10 @@ def main(argv=None):
             lk = sum(r["linked"] for r in ok)
             van = sum(r["vanished"] for r in ok) / lk if lk else None
             verdict = ("shown" if ms - mc >= 0.1 and more >= 0.7 else "weak" if ms > mc else "not shown")
+            # acceptance (user, 2026-12-20): a causal link is present, and removing the event removes it
+            accept = verdict == "shown" and bool(lk) and van is not None and van >= 0.5
             res = {"verdict": verdict, "n": len(ok), "s_div": round(ms, 3), "c_div": round(mc, 3), "more": round(more, 2),
-                   "linked": lk, "vanished": None if van is None else round(van, 3), "rows": rows}
+                   "linked": lk, "vanished": None if van is None else round(van, 3), "accepted": accept, "rows": rows}
         res["capability"], res["name"] = d.get("capability"), d["name"]
         out["counterfactual"][d["id"]] = res
     os.makedirs(a.out, exist_ok=True)
@@ -307,14 +311,14 @@ def markdown(out):
          "Divergence: share of a person's records in the 10 years after that differ between the two runs (0 = identical). "
          "Touched = the people and households the change involved; others = random residents. Linked consequences "
          "vanished = of the records the factual run links to the event by cause, how many are gone when it does not happen.\n",
-         "| Test | Verdict | Instances | Touched diverge | Others diverge | Touched more | Linked consequences vanished |",
-         "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+         "| Test | Verdict | Instances | Touched diverge | Others diverge | Touched more | Linked consequences vanished | Accepted |",
+         "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |"]
     for k, r in out["counterfactual"].items():
         if r["n"]:
             van = "n/a" if r["vanished"] is None else f"{100 * r['vanished']:.0f}% of {r['linked']}"
-            L.append(f"| {r['name']} | {r['verdict']} | {r['n']} | {r['s_div']:.2f} | {r['c_div']:.2f} | {100 * r['more']:.0f}% | {van} |")
+            L.append(f"| {r['name']} | {r['verdict']} | {r['n']} | {r['s_div']:.2f} | {r['c_div']:.2f} | {100 * r['more']:.0f}% | {van} | {'yes' if r.get('accepted') else 'no'} |")
         else:
-            L.append(f"| {r['name']} | not testable | 0 | | | | |")
+            L.append(f"| {r['name']} | not testable{' (needs ' + r['needs'] + ')' if r.get('needs') else ''} | 0 | | | | | no |")
     L += ["", "## Forced opportunities\n", "Capabilities the pack offers but the factual runs never showed: whenever the action is "
           "among someone's options, it is chosen (up to 3 times, to " + "the forced end).\n",
           "| Capability | Times forced | Resolves | Records | Led somewhere | Reached others | Example |", "| --- | ---: | --- | ---: | ---: | ---: | --- |"]

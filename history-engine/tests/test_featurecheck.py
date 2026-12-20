@@ -101,3 +101,17 @@ def test_versions_name_what_a_comparison_depends_on():
     base["versions"]["check_sha"] = "older"
     md = fc.compare_markdown(fc.compare(rows, base, {"c": 1}))
     assert "the check itself" in md and "may come from the measurement" in md
+
+
+def test_quality_and_personality_rows():
+    run = fc.run_one(("record", 1, "1075-12", True, 2, None))
+    rows = fc.judge([run], PACK, {}, fc.static_audit(PACK))
+    feats, inters = fc.load_expectations()
+    q = {r["feature"] for r in rows if r["test"] == "quality"}
+    assert {f"quality:{f}" for f in feats} <= q
+    assert {f"interaction:{x['a']}*{x['b']}" for x in inters} <= q
+    pers = {r["feature"]: r for r in rows if r["test"] == "personality"}
+    assert {"personality:explained", "personality:coherence"} <= set(pers)
+    for f, e in feats.items():                  # every expected situation and category exists in the pack
+        sits = {s["id"] for s in PACK["situation"]} | {"category:" + s["category"] for s in PACK["situation"]}
+        assert set(e.get("context", [])) <= sits, f

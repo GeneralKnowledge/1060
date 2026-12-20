@@ -1,0 +1,164 @@
+# What each feature SHOULD do, for the causal-quality tests of the feature check.
+#
+# Written from what the feature means (the personality dimension's words, what a memory is), NOT from the pack's
+# appeal weights: copying the weights would make the test pass by construction. When a test fails, either the
+# pack or this file is wrong; decide which, and say so in the commit.
+#
+#   context  situation ids or categories (category:<name>) where the feature should matter
+#   toward   actions that MORE of the feature should make more likely (regex, whole action id)
+#   away     actions that MORE of the feature should make less likely
+#
+# "More" for a trait is the trait raised; for a memory, flag, belief or relationship it is having it (the
+# counterfactual removes it, so the person WITH it is the "more" side).
+#
+# The check reports per feature:
+#   context      share of its decision changes that fall inside its context
+#   specificity  how often it changes decisions outside its context, against inside (lower is more specific)
+#   direction    of the changes that move between a toward and an away action, the share that go the right way
+#   persistence  (memories) how often it still changes decisions 1-5 years and 5+ years after it was formed
+# and for each [[interaction]] pair, how often A's effect depends on B being there.
+
+[trait.temperament]   # calm -> hot-tempered
+context = ["category:relationships", "category:conflict", "friction", "strained_marriage", "feast"]
+toward = "insult|quarrel|challenge|confront|boast|strike_at_property|fight_soldiers|demand_payment|seize_goods"
+away = "hold_tongue|reconcile|forgive|let_it_go|make_peace|seek_mediation|keep_apart|wait|look_away"
+
+[trait.social]        # withdrawn -> sociable
+context = ["category:relationships", "category:everyday", "category:psychology", "feast", "neighbourly", "courtship"]
+toward = "help_neighbour|confide|share_ale|lean_on_others|court|ask_help|spread_gossip|seek_mediation|marry_from_outside|remarry"
+away = "keep_to_self|keep_distance|withdraw|keep_apart|stay_single|hold_back|stay_widowed|hunger_alone"
+
+[trait.ambition]      # content -> ambitious
+context = ["category:ambition", "category:politics", "friction", "courtship", "inheritance", "feast"]
+toward = "ask_lord_for_land|clear_waste|join_retinue|leave_for_town|compete|ask_freedom|run_away|petition|take_it_all|boast|reclaim"
+away = "stay_home|endure|work_harder|submit|share_land|hold_back|keep_apart"
+
+[trait.courage]       # timid -> brave
+context = ["category:military", "category:conflict", "category:politics", "suspicion"]
+toward = "fight_soldiers|challenge|confront|answer_summons|take_to_woods|inform_against|strike_at_property|settle_score|reclaim|demand_payment|seize_goods|bargain|petition|withhold_dues"
+away = "hide_from_summons|flee_to_woods|hide_family|avoid|endure|endure_lord|look_away|pray|submit|hold_tongue|pay_substitute|avoid_creditor"
+
+[trait.morality]      # unscrupulous -> upright
+context = ["category:everyday", "category:conflict", "temptation", "gossip", "inheritance", "debt_due", "unpaid"]
+toward = "repay_debt|forgive|forgive_debt|resist|keep_secret|help_neighbour|share_land|let_it_go|make_peace|seek_mediation|work_off|sell_to_pay|endure"
+away = "steal|begin_affair|take_it_all|slander|strike_at_property|spread_gossip|avoid_creditor|plot_revenge|seize_goods"
+
+[trait.intellect]     # slow -> shrewd
+context = ["category:everyday", "category:politics", "sick_child", "suspicion", "inheritance", "soldiers_near", "war_rumour"]
+toward = "seek_mediation|petition|ask_lord_to_judge|watch_quietly|bargain|fetch_wise_woman|brew_and_sell_ale|sell_to_pay|work_off|ask_delay|hide_grain"
+away = "drink|steal|fight_soldiers|quarrel|insult"
+
+[trait.loyalty]       # fickle -> loyal
+context = ["category:politics", "category:military", "temptation", "strained_marriage", "restless_youth", "widowed"]
+toward = "answer_summons|submit|endure_lord|stay_home|resist|reconcile|share_land|stay_widowed|keep_secret"
+away = "hide_from_summons|take_to_woods|inform_against|begin_affair|run_away|withhold_dues|leave_for_town|go_cold"
+
+[trait.pride]         # humble -> proud
+context = ["category:relationships", "category:conflict", "category:politics", "feast", "hunger"]
+toward = "insult|boast|challenge|compete|reclaim|settle_score|confront|petition|withhold_dues"
+away = "hold_tongue|submit|ask_help|endure|endure_lord|look_away|forgive|ask_delay|work_off|go_without"
+
+[trait.vengeance]     # forgiving -> vindictive
+context = ["category:conflict", "dispossessed", "mistreated", "suspicion"]
+toward = "plot_revenge|strike_at_property|slander|challenge|settle_score|confront|inform_against|seize_goods"
+away = "forgive|let_it_go|make_peace|forgive_debt|avoid|seek_mediation|wait"
+
+[memory.grief]
+context = ["grief", "category:family", "widowed", "old_soldier"]
+toward = "drink|withdraw|lean_on_others|turn_to_church|drink_to_the_dead|stay_widowed"
+away = "remarry|share_ale|boast"
+
+[memory.grievance]
+context = ["category:conflict", "friction", "gossip"]
+toward = "challenge|plot_revenge|avoid|slander|strike_at_property|settle_score|confront|insult|spread_gossip"
+away = "forgive|let_it_go|make_peace|hold_tongue|keep_secret"
+
+[memory.fear]
+context = ["category:military", "category:conflict", "category:politics"]
+toward = "hide_from_summons|flee_to_woods|hide_family|avoid|submit|pray|pay_substitute|look_away|endure|endure_lord|hold_tongue"
+away = "challenge|fight_soldiers|confront|answer_summons|settle_score"
+
+[memory.gratitude]
+context = ["category:everyday", "category:relationships", "unpaid"]
+toward = "help_neighbour|forgive_debt|wait|repay_debt|confide|keep_secret"
+away = "demand_payment|seize_goods|insult|slander|keep_to_self"
+
+[memory.cheated]
+context = ["category:everyday", "category:conflict", "unpaid", "neighbourly"]
+toward = "keep_to_self|demand_payment|seize_goods|confront|avoid|challenge"
+away = "help_neighbour|forgive_debt|confide|wait"
+
+[memory.pride]
+context = ["old_soldier", "category:military", "feast"]
+toward = "share_memories|boast|answer_summons|fight_soldiers"
+away = "say_nothing|hide_from_summons"
+
+[memory.comrade]
+context = ["old_soldier", "category:military"]
+toward = "share_memories|drink_to_the_dead|answer_summons"
+away = "say_nothing"
+
+[memory.love]
+context = ["category:relationships", "category:family"]
+toward = "court|reconcile|confide|remarry|marry_from_outside"
+away = "go_cold|quarrel|keep_distance|begin_affair"
+
+[rel.affection]
+context = ["category:relationships", "category:everyday", "category:conflict", "inheritance"]
+toward = "help_neighbour|confide|forgive|reconcile|share_land|keep_secret|forgive_debt|wait|court|share_ale"
+away = "insult|quarrel|slander|demand_payment|seize_goods|keep_distance|go_cold|take_it_all|spread_gossip"
+
+[rel.trust]
+context = ["category:relationships", "category:everyday", "unpaid", "suspicion"]
+toward = "confide|help_neighbour|wait|forgive_debt|look_away|ask_help|borrow"
+away = "watch_quietly|confront|demand_payment|seize_goods|keep_distance|warn_spouse"
+
+[rel.rivalry]
+context = ["friction", "category:conflict", "gossip", "feast"]
+toward = "insult|compete|slander|challenge|quarrel|boast|spread_gossip"
+away = "hold_tongue|help_neighbour|confide|forgive"
+
+[belief.danger]
+context = ["category:military"]
+toward = "hide_grain|hide_family|flee_to_woods|pray|pay_substitute|hide_from_summons"
+away = "carry_on"
+
+[flag.veteran]
+context = ["old_soldier", "category:military"]
+toward = "share_memories|drink_to_the_dead|answer_summons|fight_soldiers"
+away = "say_nothing|hide_from_summons"
+
+[flag.revenge]
+context = ["revenge_chance", "category:conflict"]
+toward = "strike_at_property|slander|settle_score"
+away = "let_it_go|make_peace"
+
+[[interaction]]
+a = "memory:grievance"
+b = "trait:vengeance"
+why = "a grudge should weigh more on a vindictive person"
+
+[[interaction]]
+a = "memory:fear"
+b = "trait:courage"
+why = "fear should hold back the timid more than the brave"
+
+[[interaction]]
+a = "memory:grief"
+b = "trait:social"
+why = "a sociable mourner leans on others, a withdrawn one withdraws"
+
+[[interaction]]
+a = "rel:rivalry"
+b = "trait:temperament"
+why = "a rivalry flares in the hot-tempered"
+
+[[interaction]]
+a = "memory:cheated"
+b = "rel:trust"
+why = "being cheated should matter through how far you still trust that person"
+
+[[interaction]]
+a = "trait:ambition"
+b = "trait:loyalty"
+why = "ambition pulls a man away from his lord unless loyalty holds him"

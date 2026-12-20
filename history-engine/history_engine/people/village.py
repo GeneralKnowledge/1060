@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, knowhow, market, mind, resolver, work
+from . import activity, econ, generator, knowhow, land, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -263,6 +263,7 @@ class Village:
         self.found()
         if self.pack.get("technique"):
             knowhow.found(self)
+        land.found(self)
 
     # ---- identity and founding
 
@@ -1192,14 +1193,17 @@ class Village:
             q = (m["infant"] if age < 1 else m["child"] if age < 5 else m["youth"] if age < 15 else m["adult"] if age < 45
                  else m["gompertz_a"] * math.exp(m["gompertz_b"] * (age - 45)))
             hungry = p.present(u) and self.hattr(p.household, "food") <= 0
+            cold = p.present(u) and (age < 5 or age >= 60) and self.cons.has("cold", p.household)
             q *= (1 + 2.5 * (1 - p.health)) * (1 + m["hunger"] * hungry) * (1 + m["fever"] * (self.state.get("fever", 0) > 0))
+            q *= 1 + m.get("cold", 0.0) * cold
             if self.roll("death", p.id, u) < 1 - (1 - min(q, 0.95)) ** (1 / 12):
-                why = ("in infancy" if age < 1 else "of fever" if self.state.get("fever", 0) > 0 else
-                       "of hunger" if hungry else "of a childhood illness" if age < 12 else
+                why = ("in infancy" if age < 1 and not cold else "of fever" if self.state.get("fever", 0) > 0 else
+                       "of hunger" if hungry else "of the cold" if cold else "in infancy" if age < 1 else "of a childhood illness" if age < 12 else
                        "of old age" if age >= 60 else "of an illness")
                 where = "" if p.present(u) else f" (away: {p.away})"
                 cause = [self.houses[p.household]["cause"].get("food", "roll:mortality")] if hungry else \
-                    [self.state.get("fever_record", "roll:mortality")] if why == "of fever" else ["roll:mortality"]
+                    [self.state.get("fever_record", "roll:mortality")] if why == "of fever" else \
+                    [self.cons.current("cold", p.household).record] if why == "of the cold" else ["roll:mortality"]
                 rec = self.add_record(Record("", u, "life", "everyday", f"{p.name} dies {why}, aged {int(age)}{where}.",
                                              p.id, cause=cause, involved=[p.id]))
                 self.die(p, u, why, rec)
@@ -1473,6 +1477,8 @@ class Village:
             if self.world.get("soldiers") and u > self.world.get("soldiers_until", 0):
                 self.world["soldiers"] = 0
             self.accidents(u)
+            if ym(u)[1] == 3:
+                land.regrow(self, u)
             if self.pack.get("technique"):
                 knowhow.month(self, u)
             if self.work is not None:

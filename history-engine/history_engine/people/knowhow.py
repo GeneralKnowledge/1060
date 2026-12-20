@@ -47,7 +47,7 @@ def found(v):
     pack says the settlement has it (`[population] has_mill`, inferred where Domesday is silent) or where a founder
     works one. A settlement with a mill but no miller among the founders gets one: the first villein head."""
     for tech, s in specs(v).items():
-        if v.pack["population"].get("has_" + s["place"]) and not any(p.occupation == s["job"] for p in v.people.values()):
+        if s.get("place") and v.pack["population"].get("has_" + s["place"]) and not any(p.occupation == s["job"] for p in v.people.values()):
             heads = sorted((p for p in v.people.values() if p.role == "head" and p.occupation in ("ceorl", "cottar")),
                            key=lambda p: int(p.id.split(":")[-1]))
             if heads:
@@ -58,10 +58,25 @@ def found(v):
         if tech:
             r = stable_rng(v.pack["pack"]["id"], "found_tech", p.id).random()
             give(p, tech, 0.7 + 0.2 * r, "start", v.start, "start")
-            v.state["has_" + specs(v)[tech]["place"]] = 1
+            if specs(v)[tech].get("place"):
+                v.state["has_" + specs(v)[tech]["place"]] = 1
     for tech, s in specs(v).items():
-        if v.pack["population"].get("has_" + s["place"]):
+        if s.get("place") and v.pack["population"].get("has_" + s["place"]):
             v.state["has_" + s["place"]] = 1
+        for p in v.people.values():                 # everyday skills: what grown founders have learned by now
+            if p.occupation in s.get("founders", ()) and p.age(v.start) >= 12:
+                r = stable_rng(v.pack["pack"]["id"], "found_tech", tech, p.id).random()
+                give(p, tech, min(0.9, 0.3 + 0.025 * (p.age(v.start) - 12) + 0.1 * r), "start", v.start, "start")
+
+
+def grown_skills(v, p, u: int, source: str, record: str):
+    """Someone who grew up elsewhere (a newcomer, a bride from another village) brings the everyday skills of
+    their occupation, learned where they came from."""
+    for tech, s in specs(v).items():
+        occ = "housewife" if p.occupation in ("housewife", "maid") else p.occupation
+        if occ in s.get("founders", ()) and p.age(u) >= 12 and tech not in p.techniques:
+            r = stable_rng(v.pack["pack"]["id"], "grown_tech", tech, p.id).random()
+            give(p, tech, min(0.9, 0.3 + 0.025 * (p.age(u) - 12) + 0.1 * r), source, u, record)
 
 
 def can_follow(v, p, job: str, u: int) -> bool:
@@ -74,7 +89,11 @@ def month(v, u: int):
     """Learning, the trade passing to whoever can do it, and newcomers who bring a technique."""
     from .village import ym
     for tech, s in sorted(specs(v).items()):
-        if not v.state.get("has_" + s["place"]):
+        if ym(u)[1] == 12:
+            _rust(v, tech, s, u)
+        if ym(u)[1] == s.get("hiring_month", 11) and s.get("job"):
+            _trade_failing(v, tech, s, u)
+        if not s.get("place") or not v.state.get("has_" + s["place"]):
             continue
         note_loss(v, tech, s, u)
         _learn(v, tech, s, u)
@@ -84,6 +103,7 @@ def month(v, u: int):
         if ym(u)[1] == s.get("newcomer_month", 4):
             _newcomer(v, tech, s, u)
             _moves_on(v, tech, s, u)
+            _work_it_out(v, tech, s, u)
 
 
 def _learn(v, tech, s, u):
@@ -102,8 +122,8 @@ def _learn(v, tech, s, u):
         if master is not None and master.present(u) and prof(master, tech) >= lv:
             gain = rate * (0.6 + 0.8 * p.skills.get("craft", 0.4))
             cap = max(prof(master, tech), lv)
-        elif p.flags.get(f"apprentice_of:{tech}") and place_ok:
-            gain = rate * s.get("practice", 0.25)          # the master is gone: the mill itself is the teacher
+        elif (p.flags.get(f"apprentice_of:{tech}") or p.flags.get(f"self_taught:{tech}")) and place_ok:
+            gain = rate * s.get("practice", 0.25)          # no master: the mill itself is the teacher
             cap = s.get("max", 0.9)
         else:
             continue
@@ -140,6 +160,7 @@ def _take_up(v, tech, s, u):
         if p.age(u) < 14 or p.role == "lord" or p.occupation in ("thegn", "knight", "priest", "slave"):
             continue
         p.occupation = job
+        p.flags[f"took_up:{tech}"] = u
         t = p.techniques[tech]
         rec = v.add_record(Record("", u, "life", "work", f"{p.name} takes up the work of {s.get('place_word', s['place'])}.",
                                   p.id, None, [t["record"]] if t["record"] != "start" else ["start"], involved=[p.id]))
@@ -218,6 +239,47 @@ def _newcomer(v, tech, s, u):
     del idle
 
 
+def _work_it_out(v, tech, s, u):
+    """When the place has stood idle a year with no one who knows the work and no one learning it, a handy villager
+    may try to work it out from the place itself (the working example: the mill's gear, what they saw the old
+    miller do). It is their choice (pack situation trade_lost); learning that way is slow (the `practice` rate)."""
+    from . import resolver
+    lost = v.state.get(f"lost:{tech}")
+    if not lost or holders(v, tech, u):
+        return
+    rec_lost = next((r for r in reversed(v.records) if r.id == lost), None)
+    if rec_lost is None or u - rec_lost.unit < 12 or u - v.state.get(f"self_try:{tech}", -10 ** 6) < s.get("self_try_months", 36):
+        return
+    if any(p.flags.get(f"self_taught:{tech}") or p.flags.get(f"apprentice_of:{tech}") for p in v.living(u) if p.present(u)):
+        return
+    pool = [p for p in v.living(u) if p.present(u) and 16 <= p.age(u) <= 45 and p.role != "lord"
+            and p.occupation not in ("thegn", "knight", "priest", "slave", s["job"])]
+    if not pool:
+        return
+    p = max(pool, key=lambda q: (prof(q, tech), q.skills.get("craft", 0.0), q.id))
+    v.state[f"self_try:{tech}"] = u
+    v.state["tech_teaching"] = tech
+    sit = v.work._situation("trade_lost", p, None, [lost]) if getattr(v, "work", None) is not None else None
+    if sit is not None:
+        resolver.resolve(v, sit, u)
+    v.state.pop("tech_teaching", None)
+
+
+def self_teach(v, p, rec):
+    """The verb: p sets out to work out a lost technique alone (`self_teach a`)."""
+    tech = v.state.get("tech_teaching")
+    if tech is None:
+        return
+    s = specs(v)[tech]
+    learned = p.techniques.get(tech, {}).get("learned_from", "")
+    give(p, tech, max(prof(p, tech), s.get("self_start", 0.1)), "working it out", v.now, rec.id)
+    if learned.startswith("watching:"):                 # what they saw the old holder do is where they start
+        p.techniques[tech]["learned_from"] = learned
+    p.techniques[tech].update(since=v.now, record=rec.id)
+    p.flags[f"self_taught:{tech}"] = v.now
+    rec.technique = tech
+
+
 def _moves_on(v, tech, s, u):
     """A craftsman who came from elsewhere may move on after a few years."""
     from . import resolver
@@ -254,3 +316,66 @@ def note_loss(v, tech, s, u: int):
     if why:
         rec.cause_types[why] = "physical" if last.died is not None else "social"
     v.state[f"lost:{tech}"] = rec.id
+
+
+# ---------------------------------------------------------------- everyday skills: practice, working alongside, rust
+
+def practise(v, p, tech: str, here_ids: list, u: int):
+    """A week at work: practice improves a skill a little (less the better one already is), and working beside
+    someone better at it teaches more. Someone who had none of it learns it first from whoever they worked beside;
+    the record comes when they can do it on their own."""
+    from .village import Record
+    s = specs(v).get(tech)
+    if s is None:
+        return
+    p.counters[f"practised:{tech}"] = u
+    t = p.techniques.get(tech)
+    mine = t["proficiency"] if t else 0.0
+    best = max((v.people[q] for q in here_ids if q != p.id and q in v.people), key=lambda q: (prof(q, tech), q.id),
+               default=None)
+    gain = s.get("practice_week", 0.002) * (1 - mine) if t else 0.0
+    if best is not None and prof(best, tech) > mine + 0.1:
+        gain += s.get("alongside_week", 0.006) * (prof(best, tech) - mine)
+    if gain <= 0:
+        return
+    if t is None:
+        t = give(p, tech, 0.0, best.id if best is not None else "practice", u, "")
+    before = t["proficiency"]
+    t["proficiency"] = round(min(s.get("max", 0.95), before + gain), 4)
+    lv = s.get("level", 0.5)
+    if before < lv <= t["proficiency"] and (not t.get("record") or t["record"] == "start"):
+        teacher = v.people.get(t.get("learned_from") or "")
+        rec = v.add_record(Record("", u, "life", "work", f"{p.name} can now {s.get('can', 'do the work')} without help"
+                                  + (f", having learned beside {teacher.name}." if teacher else ", learned by doing it."),
+                                  p.id, teacher.id if teacher else None, ["start"],
+                                  involved=[p.id] + ([teacher.id] if teacher else [])))
+        rec.technique = tech
+        t["record"] = rec.id
+
+
+def _rust(v, tech, s, u):
+    """A skill not used for a year fades, down to half of what it was at its best."""
+    d = s.get("rust_per_year", 0.0)
+    if not d:
+        return
+    for p in v.living(u):
+        t = p.techniques.get(tech)
+        if not t or u - p.counters.get(f"practised:{tech}", t.get("since", u)) < 12:
+            continue
+        t["peak"] = max(t.get("peak", 0.0), t["proficiency"])
+        t["proficiency"] = round(max(0.5 * t["peak"], t["proficiency"] - d), 4)
+
+
+def _trade_failing(v, tech, s, u):
+    """A craftsman whose trade has brought no work for a year may give it up (pack situation trade_failing)."""
+    from . import resolver
+    used = v.state.get(f"tech_used:{tech}")
+    for p in sorted(v.living(u), key=lambda q: q.id):
+        if p.occupation != s["job"] or not p.present(u) or p.age(u) < 18:
+            continue
+        since = max(used[0] if used else -10 ** 6, p.flags.get(f"took_up:{tech}", v.start))
+        if u - since < 12:
+            continue
+        sit = v.work._situation("trade_failing", p, None, [v.state.get(f"lost:{tech}")])
+        if sit is not None:
+            resolver.resolve(v, sit, u)

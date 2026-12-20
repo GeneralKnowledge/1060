@@ -101,11 +101,13 @@ def test_widow_keeps_the_holding():
 
 
 def test_with_no_heir_the_land_goes_back_to_the_lord():
-    v = Village(PACK, 3, 1066, [], end="1075-12", domesday=None).run()
-    u = v.end
-    for hid in sorted(v.houses):
-        head = v.head_of(hid)
-        if head and v.houses[hid].hh.land_acres >= 2 and not any(v.people[c].alive(u) for c in head.children):
+    for seed in (3, 1, 2, 4):           # a seed with a childless head holding land (which seed has one shifts)
+        v = Village(PACK, seed, 1066, [], end="1075-12", domesday=None).run()
+        u = v.end
+        hid = next((h for h in sorted(v.houses) if v.head_of(h) and v.houses[h].hh.land_acres >= 2
+                    and not any(v.people[c].alive(u) for c in v.head_of(h).children)), None)
+        if hid:
+            head = v.head_of(hid)
             break
     else:
         pytest.skip("no childless head with land")

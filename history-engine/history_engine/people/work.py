@@ -25,6 +25,7 @@ from collections import Counter, defaultdict
 from .. import settlements as S
 from .personality import stable_rng
 from . import personality as P
+from . import knowhow, land
 
 
 def mind_need(v, hid):
@@ -54,6 +55,7 @@ class Work:
         self.encounters = Counter()                     # place kind -> pairs met
         self.absent: dict = defaultdict(set)            # hid -> records that kept members from work this year
         self.helped: dict = defaultdict(set)            # hid -> records of neighbours' hands lent this year
+        self.countryside = land.Month()                 # this month's work in the wood, on the common, at the river
         self.labour_records: list = []
         self._employer: dict = {}                       # worker household -> household hiring this week
         self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
@@ -88,6 +90,8 @@ class Work:
                 d[(hid, "animals")] += h["animals"] * c["animal_days_per_head"]
             if v.cons.has("house_failing", hid):
                 d[(hid, "repair")] += c["house_repair_days"]
+            for rid, need in land.demand(v, hid, month).items():     # wood for the hearth in the cold months
+                d[(hid, "fuel")] += need
             if h.get("quern", -9) >= u - 1:                # no miller: the household grinds its grain by hand
                 d[(hid, "housework")] += c.get("quern_days", 8)
         if v.cons.has("mill_broken", "mill"):
@@ -120,7 +124,8 @@ class Work:
                 rid = p.flags.get("levy#rec") or p.flags.get("away#rec")
                 if rid:
                     self.absent[p.household].add(rid)
-        allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))] for p in able}
+        allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))
+                          and (not a.get("resource") or f"stock:{a['resource']}" in v.state)] for p in able}
         places_week = []
         wage = S.param("wage_kg_per_day", v.pick)
         for wk in range(WEEKS):
@@ -137,6 +142,7 @@ class Work:
                         self._employer[hid] = emp
             order = sorted(able, key=lambda p: stable_rng(v.seed, "order", u, wk, p.id).random())
             here: dict = defaultdict(list)
+            practised: list = []
             for p in order:
                 best, bu = None, -1e9
                 for a in allowed[p.id]:
@@ -166,10 +172,16 @@ class Work:
                 p.counters["fatigue"] = round(min(1.0, max(0.0, p.counters.get("fatigue", 0.0) + best.get("effort", 0.0))), 2)
                 if best.get("skill"):
                     p.skills[best["skill"]] = round(min(0.98, p.skills[best["skill"]] + c.get("learn_per_week", 0.002)), 3)
+                if best.get("technique"):
+                    practised.append((p, best["technique"], place))
+                if best.get("resource"):
+                    self.countryside.add(best["resource"], p, days, best.get("yields") or land.specs(v)[best["resource"]]["yields"])
                 if best["id"] == "fields":
                     h = v.houses[p.household]
                     h["tools"] = round(max(0.0, h.get("tools", 1.0) - c["tool_wear_per_day"] * days), 3)
                 p.counters.setdefault("worked", Counter())[best["id"]] += 1
+            for p, tech, place in practised:          # after the week: who worked beside whom
+                knowhow.practise(v, p, tech, here.get(place, []), u)
             places_week.append(here)
         self._pay_hired(u, month)
         self._errands(u, month, places_week)
@@ -180,6 +192,8 @@ class Work:
         for p in able:
             p.counters.pop("worked", None)
         self._consequences(u, month, dem, done, places_week)
+        land.settle(v, u, self.countryside)
+        self.countryside = land.Month()
 
     def _can_hire(self, hid, wage) -> bool:
         """A household hires only if hands, not oxen, limit its sowing (more days on strips no team can plough
@@ -295,6 +309,8 @@ class Work:
 
     def _efficiency(self, p, a) -> float:
         e = max(0.2, min(1.0, p.health + 0.2))
+        if a.get("technique"):                         # a skilled hand does more in a week than a learner
+            e *= 0.85 + 0.2 * knowhow.prof(p, a["technique"])
         if a.get("heavy") and self.v.cons.has("maimed", p.id):
             e *= self.cfg.get("maimed_efficiency", 0.6)
         if a["id"] == "fields" and self.v.cons.has("tools_worn", p.household):

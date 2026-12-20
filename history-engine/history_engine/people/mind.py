@@ -197,7 +197,7 @@ def not_taken(v, actor, chosen, runner) -> str:
     a = {k: (w, x) for w, k, x in t1}
     b = {k: (w, x) for w, k, x in t2}
     diffs = []
-    for k in set(a) | set(b):
+    for k in sorted(set(a) | set(b)):
         w1 = a.get(k, (0.0, None))[0]
         w2 = b.get(k, (0.0, None))[0]
         x = (a.get(k) or b.get(k))[1]

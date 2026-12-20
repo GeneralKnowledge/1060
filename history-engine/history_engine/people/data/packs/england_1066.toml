@@ -231,6 +231,62 @@ share_hit = 0.7
 food_taken = 0.6
 field_damage = 0.2
 
+# ---------------------------------------------------------------- the countryside (land.py)
+# Working places with stocks that people use up and that grow back. Stocks in days of work (wood) or kg of food;
+# per_day = kg of food a day of work brings when the stock is healthy. Model values, not fitted.
+[resource.wood]
+place = "woodland"
+yields = "fuel"
+stock = 4000            # days of gathering the wood holds
+per_day = 1.0
+season = [10, 11, 12, 1, 2, 3]
+need_days = 4           # days of wood a household burns in a cold month
+right_days = 30         # estovers: what a commoner may take in a year
+regrow = 0.3
+thin_below = 0.3
+verb = "Gathering wood for the fire"
+where = "in the wood"
+thin_text = "the deadwood is picked clean"
+thin_record = "The wood is picked clean of deadwood; fuel for the fire is hard to find."
+
+[resource.wild_food]
+place = "common"
+yields = "food"
+stock = 2500            # kg of nuts, berries and greens a good autumn holds
+per_day = 2.0
+regrow = 1.0
+thin_below = 0.3
+verb = "Foraging"
+where = "on the common and the wood's edge"
+thin_text = "little is left to find"
+thin_record = "The hedges and the wood's edge are stripped bare; there is little left to forage."
+
+[resource.fish]
+place = "river"
+yields = "food"
+stock = 1200            # kg of fish and eels the river gives in a year without being fished out
+per_day = 1.5
+regrow = 0.5
+thin_below = 0.3
+verb = "Fishing"
+where = "at the river"
+thin_text = "the river is fished out"
+thin_record = "The river is fished out; the traps come up empty."
+
+[resource.game]
+place = "woodland"
+yields = "food"
+stock = 800             # kg of venison and hares
+per_day = 3.0
+regrow = 0.4
+thin_below = 0.3
+lord_right = true       # the lord keeps the game; anyone else taking it is poaching
+catch_per_day = 0.04    # the lord's people catch a poacher, a day of poaching
+verb = "Taking the lord's game"
+where = "in the wood"
+thin_text = "the game is scarce"
+thin_record = "Game is scarce in the wood."
+
 [mortality]
 infant = 0.2
 child = 0.04
@@ -241,6 +297,7 @@ gompertz_b = 0.085
 hunger = 2.0
 fever = 1.5
 fever_per_year = 0.06
+cold = 0.8              # the very young and the old in a household with no fire (model)
 
 [fertility]
 monthly = 0.03
@@ -403,6 +460,7 @@ weights = { need = 1.6, duty = 1.2, job = 0.5, persona = 0.4, company = 0.4, hun
 
 [[activity]]
 id = "fields"
+technique = "farming"
 kind = "work"
 place = "holding"
 demand = "fields"
@@ -428,6 +486,7 @@ appeal = { ambition = 0.2, pride = -0.1 }
 
 [[activity]]
 id = "demesne"
+technique = "farming"
 kind = "duty"
 place = "demesne"
 demand = "demesne"
@@ -441,6 +500,7 @@ appeal = { loyalty = 0.3 }
 
 [[activity]]
 id = "animals"
+technique = "husbandry"
 kind = "work"
 place = "common"
 demand = "animals"
@@ -451,6 +511,7 @@ appeal = { social = 0.1 }
 
 [[activity]]
 id = "mend_house"
+technique = "building"
 kind = "work"
 place = "holding"
 demand = "repair"
@@ -461,6 +522,7 @@ heavy = true
 
 [[activity]]
 id = "mill_works"
+technique = "building"
 kind = "work"
 place = "mill_works"
 demand = "repair_mill"
@@ -516,6 +578,52 @@ who = ["a.age >= 12"]
 base = 0.2
 jobs = ["housewife", "maid"]
 appeal = { social = -0.1 }
+
+[[activity]]
+id = "gather_fuel"         # deadwood and lops for the hearth, under the commoners' right (estovers)
+kind = "work"
+base = -0.5
+place = "woodland"
+demand = "fuel"
+resource = "wood"
+who = ["a.age >= 8", "not a.is_lord", "a.occupation != priest"]
+effort = 0.03
+jobs = ["child", "housewife", "maid", "cottar"]
+appeal = { social = 0.1 }
+
+[[activity]]
+id = "forage"              # nuts, berries, mushrooms and greens on the common and in the wood, in autumn
+kind = "work"
+place = "common"
+resource = "wild_food"
+who = ["a.age >= 8", "not a.is_lord", "a.occupation != priest", "month in 8,9,10"]
+base = -0.8
+feeds = true
+effort = 0.01
+jobs = ["child"]
+appeal = { social = 0.1, stewardship = 0.1 }
+
+[[activity]]
+id = "fish"                # eels and fish from the river, with traps and lines
+kind = "work"
+place = "river"
+resource = "fish"
+who = ["a.age >= 10", "not a.is_lord", "a.occupation != priest"]
+base = -1.0
+feeds = true
+effort = 0.02
+appeal = { social = -0.1, stewardship = 0.1 }
+
+[[activity]]
+id = "hunt"                # the lord's game: taking a deer or hare is poaching
+kind = "work"
+place = "woodland"
+resource = "game"
+who = ["a.age >= 14", "not a.is_lord", "a.occupation != priest"]
+base = -2.0
+feeds = true
+effort = 0.03
+appeal = { courage = 0.4, morality = -0.5, loyalty = -0.3 }
 
 [[activity]]
 id = "rest"
@@ -756,6 +864,27 @@ trigger = "activity"         # made by knowhow.py at Martinmas, for a master wit
 category = "work"
 text = "{a} could take {t} on to learn the trade."
 actions = ["teach_trade", "keep_the_trade"]
+
+[[situation]]
+id = "trade_failing"
+trigger = "activity"         # made by knowhow.py: a year with no work for the trade
+category = "work"
+text = "{a}'s trade has brought no work for a year."
+actions = ["keep_at_it", "take_to_fields", "migrate_for_work"]
+
+[[situation]]
+id = "trade_lost"
+trigger = "activity"         # made by knowhow.py: a place idle a year with no one who knows its work
+category = "work"
+text = "{a} sees work standing idle that no one left in the village knows how to do."
+actions = ["work_it_out", "leave_it_be"]
+
+[[situation]]
+id = "caught_poaching"
+trigger = "activity"         # made by land.py: the lord's people catch someone taking the game
+category = "work"
+text = "{a}'s people catch {t} taking game in the wood."
+actions = ["fine_poacher", "let_poacher_off", "take_poacher_to_court"]
 
 [[situation]]
 id = "laid_up"
@@ -1174,6 +1303,51 @@ appeal = { ambition = -0.3, loyalty = 0.3, social = 0.2, "rel.rivalry" = 1.0 }
 [action.keep_the_trade]
 text = "{a} will not teach anyone the trade that feeds {a.her} household."
 appeal = { ambition = 0.5, pride = 0.4, intrigue = 0.3, social = -0.3, "rel.rivalry" = 1.0 }
+
+[action.work_it_out]
+text = "{a} sets out to work it out alone, from the gear itself and what {a.she} once saw done."
+appeal = { ambition = 0.6, courage = 0.3, craft = 1.0, pride = 0.3 }
+base = -0.4
+effects = ["self_teach a", "a.stress += 0.05"]
+
+[action.leave_it_be]
+text = "{a} leaves it be; it is not {a.her} trade."
+appeal = { craft = -0.5, ambition = -0.3 }
+
+[action.fine_poacher]
+text = "{a} fines {t} for the deer."
+appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5 }
+base = 0.3
+effects = ["transfer food 40 t a", "memory t grievance a 0.4", "t.standing -= 0.05", "flag t poacher"]
+
+[action.let_poacher_off]
+text = "{a} lets {t} off with a warning."
+appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5 }
+effects = ["memory t gratitude a 0.4", "memory t fear a 0.2", "flag t poacher"]
+
+[action.take_poacher_to_court]
+text = "{a} has {t} brought before the hundred court for poaching."
+appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8 }
+base = -0.3
+effects = ["transfer food 80 t a", "memory t grievance a 0.6", "memory t shame - 0.3", "t.standing -= 0.1", "flag t poacher"]
+
+[action.keep_at_it]
+text = "{a} keeps to the trade and waits for better times."
+appeal = { pride = 0.6, loyalty = 0.3, ambition = -0.2 }
+effects = ["a.stress += 0.1"]
+
+[action.take_to_fields]
+text = "{a} gives up the trade and works the land like {a.her} neighbours."
+appeal = { stewardship = 0.4, pride = -0.5, ambition = -0.2 }
+base = 0.2
+effects = ["occupation a ceorl", "a.standing -= 0.03"]
+
+[action.migrate_for_work]
+text = "{a} goes to find work for {a.her} trade in the towns."
+appeal = { ambition = 0.8, courage = 0.4, loyalty = -0.5, "a.young_children" = -0.4 }
+base = -0.5
+requires = ["a.age <= 50"]
+effects = ["leave a town"]
 
 [action.ask_for_hands]
 text = "{a} asks {t} to lend hands for {a.her} fields."
@@ -1953,6 +2127,7 @@ hearsay = 0.6
 # an apprenticeship's length with a master; practice = share of that rate without one, at a working place.
 [technique.milling]
 job = "miller"
+rust_per_year = 0.02
 place = "mill"
 word = "milling"
 place_word = "the mill"
@@ -1968,8 +2143,36 @@ newcomer = "miller"
 newcomer_chance = 0.2        # a spring, while the mill stands idle (model)
 newcomer_text = "word goes round the markets that a mill stands idle"
 moves_on = 0.08              # a year, for a miller who came from elsewhere (model)
+[technique.farming]
+word = "ploughing, sowing and reaping"
+can = "plough and reap"
+level = 0.4
+max = 0.95
+founders = ["ceorl", "cottar", "slave", "housewife", "maid", "thegn", "miller", "smith"]
+practice_week = 0.002
+alongside_week = 0.008
+rust_per_year = 0.03
+[technique.husbandry]
+word = "tending beasts"
+can = "tend the beasts"
+level = 0.4
+max = 0.95
+founders = ["ceorl", "cottar", "slave", "housewife", "maid", "miller", "smith"]
+practice_week = 0.003
+alongside_week = 0.008
+rust_per_year = 0.03
+[technique.building]
+word = "building and mending"
+can = "build and mend"
+level = 0.5
+max = 0.9
+founders = []
+practice_week = 0.003
+alongside_week = 0.01
+rust_per_year = 0.02
 [technique.smithing]
 job = "smith"
+rust_per_year = 0.02
 place = "smithy"
 word = "smithing"
 place_word = "the smithy"
@@ -2047,6 +2250,10 @@ kind = "model"
 kind = "model"
 [provenance.news]
 kind = "model"
+[provenance.resource]
+kind = "model"
+note = "stocks, yields and regrowth are rough model values; estovers (a commoner's customary right to wood) and the lord's right to game follow general English custom, not a source for this place"
+keys = { right_days = "model: estovers was customary; the yearly allowance is ours" }
 [provenance.work]
 kind = "model"
 keys = { multure = "evidence: a sixteenth was a common customary mill toll (later medieval England)" }

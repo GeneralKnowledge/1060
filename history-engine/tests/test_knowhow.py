@@ -11,6 +11,10 @@ from history_engine.people import knowhow
 from history_engine.people.village import Record, Village, load_pack, unit
 
 PACK = load_pack("england_1066")
+# The three counterfactuals are about the trade passing through people (newcomer, apprentice); a villager working
+# it out alone from the mill is a fourth route, switched off here and tested on its own at the end.
+BASE = copy.deepcopy(PACK)
+BASE["action"]["work_it_out"]["base"] = -9.0
 LOSS = unit(1070, 2)
 
 
@@ -34,7 +38,8 @@ def _run(pack, end="1095-12", kill_apprentices=True, seed=1):
 
 
 def _milling_years(v, y0=1070, y1=1095):
-    return sum(1 for y in range(y0, y1 + 1) if knowhow.holders(v, "milling", unit(y, 6)))
+    """Years in which someone ground at the mill (from the records: a person's present state can't be read back)."""
+    return len({r.unit // 12 for r in v.records if "grinds at the mill" in r.text and y0 <= r.unit // 12 <= y1})
 
 
 def _idle(v):
@@ -43,7 +48,7 @@ def _idle(v):
 
 @pytest.fixture(scope="module")
 def lost():
-    return _run(PACK)
+    return _run(BASE)
 
 
 def test_founders_who_follow_a_trade_carry_it():
@@ -72,7 +77,7 @@ def test_a_newcomer_brings_it_back(lost):
 
 
 def test_without_a_newcomer_the_village_stays_without_milling(lost):
-    pack = copy.deepcopy(PACK)
+    pack = copy.deepcopy(BASE)
     pack["technique"]["milling"]["newcomer"] = ""
     v = _run(pack)
     assert _milling_years(v) < _milling_years(lost)
@@ -82,8 +87,9 @@ def test_without_a_newcomer_the_village_stays_without_milling(lost):
 
 
 def test_if_nobody_learns_the_skill_leaves_with_the_newcomer(lost):
-    pack = copy.deepcopy(PACK)
+    pack = copy.deepcopy(BASE)
     pack["action"]["teach_trade"]["base"] = -9.0           # no master ever offers to teach
+    pack["action"]["work_it_out"]["base"] = -9.0           # and no one tries to work it out alone
     pack["technique"]["milling"]["watch_chance"] = 0.0
     pack["technique"]["milling"]["moves_on"] = 0.5
     v = _run(pack, end="1100-12")
@@ -106,6 +112,42 @@ def test_every_rule_table_says_where_its_numbers_come_from():
     """The world's rules keep real evidence apart from our own modelling choices and invented rules."""
     from history_engine.people import resolver
     assert resolver.provenance_gaps(PACK) == []
-    bad = copy.deepcopy(PACK)
+    bad = copy.deepcopy(BASE)
     del bad["provenance"]["court"]
     assert any("[court]" in x for x in resolver.provenance_gaps(bad))
+
+
+def test_children_learn_to_farm_beside_someone_who_can(lost):
+    """Everyday skills are learned too: a child who works the fields beside a better hand learns from them, and
+    the record says from whom."""
+    learned = [p for p in lost.people.values() if p.born > lost.start and "farming" in p.techniques]
+    assert learned
+    taught = [p for p in learned if p.techniques["farming"]["learned_from"] in lost.people]
+    assert len(taught) >= 0.5 * len(learned)
+    assert any(lost.people[p.techniques["farming"]["learned_from"]].id in p.parents for p in taught)
+    recs = [r for r in lost.records if r.technique == "farming" and "can now" in r.text]
+    assert recs and all(r.target in lost.people for r in recs if "beside" in r.text)
+
+
+def test_a_skill_not_used_rusts():
+    v = Village(PACK, 1, 1066, [], end="1060-02", domesday=None)
+    p = next(q for q in v.people.values() if "farming" in q.techniques)
+    before = p.techniques["farming"]["proficiency"]
+    p.counters["practised:farming"] = v.start - 30
+    knowhow._rust(v, "farming", PACK["technique"]["farming"], v.start)
+    assert p.techniques["farming"]["proficiency"] < before
+
+
+def test_with_no_one_to_teach_a_villager_may_work_it_out_from_the_mill_itself():
+    """Death doesn't erase a technique while a working example stands: with no newcomer, a handy villager may
+    learn milling slowly from the mill and what they saw done (self-taught), and the mill turns again."""
+    pack = copy.deepcopy(PACK)
+    pack["technique"]["milling"]["newcomer"] = ""
+    pack["action"]["work_it_out"]["base"] = 3.0              # whoever is asked takes it on
+    v = _run(pack, end="1095-12")
+    tried = [r for r in v.records if r.situation == "trade_lost"]
+    assert tried and tried[0].action == "work_it_out"
+    assert tried[0].cause and tried[0].cause[0].startswith("v:")
+    p = next(q for q in v.people.values() if q.flags.get("self_taught:milling"))
+    assert p.techniques["milling"]["proficiency"] > 0.1
+    assert _milling_years(v, 1076, 1095) > 0, "the self-taught miller never ground at the mill"

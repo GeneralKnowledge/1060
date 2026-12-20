@@ -110,6 +110,11 @@ class Travel:
         graph's own speed table (and its seasons) when it has one, so that
         nothing else in the engine keeps a second set of speeds. None when the
         graph has no such table; the caller then says where its figure came from."""
+        if hasattr(self.router, "speed"):               # the graph's own answer first
+            try:
+                return self.router.speed(party, "road", month)
+            except (KeyError, TypeError):
+                return None
         import sys
         mod = sys.modules.get(type(self.router).__module__) if self.router is not None else None
         table = getattr(self.router, "SPEEDS", None) or getattr(mod, "SPEEDS", None)

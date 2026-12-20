@@ -149,14 +149,52 @@ def choose_terrain(pack: dict, region: str, defender: Army, attacker: Army, rng)
     names = sorted(weights)
     options = {rng.choices(names, [weights[n] for n in names])[0] for _ in range(1 + round(2 * defender.commander["skill"]))}
 
-    def value(t):
-        ter = pack["terrains"][t]
-        mine = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) for u, n in defender.units.items())
-        theirs = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) * _by_tag(pack, u, ter["attacker"])
-                     for u, n in attacker.units.items())
-        narrow = min(1.0, ter["frontage"] / max(attacker.men, 1)) if attacker.men > defender.men else 1.0
-        return mine / max(theirs * narrow * ter["cover"], 1e-9)
-    return max(sorted(options), key=value)
+    return max(sorted(options), key=lambda t: _ground_value(pack, t, defender, attacker))
+
+
+def _ground_value(pack, t, defender, attacker):
+    """How much a terrain favours the defender: a commander's rough judgement."""
+    ter = pack["terrains"][t]
+    mine = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) for u, n in defender.units.items())
+    theirs = sum(n * pack["units"][u]["attack"] * _by_tag(pack, u, ter["both"]) * _by_tag(pack, u, ter["attacker"])
+                 for u, n in attacker.units.items())
+    narrow = min(1.0, ter["frontage"] / max(attacker.men, 1)) if attacker.men > defender.men else 1.0
+    return mine / max(theirs * narrow * ter["cover"], 1e-9)
+
+
+def terrain_for(pack: dict, site: dict) -> str | None:
+    """The tactical terrain a physical site makes, under this pack's reading of
+    the land: the terrain whose `where` conditions all hold. None if no terrain
+    claims it."""
+    for name in sorted(pack["terrains"]):
+        where = pack["terrains"][name].get("where")
+        if where and all(site.get(k) in allowed for k, allowed in where.items()):
+            return name
+    return None
+
+
+def uncovered_sites(pack: dict, vocabulary: dict) -> list[dict]:
+    """Physical sites that no terrain, or more than one, claims. A pack used with
+    a geography layer should leave this empty."""
+    import itertools
+    keys = sorted(vocabulary)
+    out = []
+    for combo in itertools.product(*(vocabulary[k] for k in keys)):
+        site = dict(zip(keys, combo))
+        claims = [n for n, t in pack["terrains"].items() if t.get("where") and all(site[k] in a for k, a in t["where"].items())]
+        if len(claims) != 1:
+            out.append({**site, "claims": claims})
+    return out
+
+
+def choose_site(pack: dict, sites: list, defender: Army, attacker: Army, rng) -> tuple[str, dict]:
+    """The defender picks ground from what the land around the place offers.
+    A better commander scouts more of it. Returns (terrain, site)."""
+    usable = sorted((s for s in sites if terrain_for(pack, s) and s["share"] > 0),
+                    key=lambda s: json.dumps(s, sort_keys=True))
+    picks = rng.choices(usable, [s["share"] for s in usable], k=1 + round(2 * defender.commander["skill"]))
+    best = max(picks, key=lambda s: (_ground_value(pack, terrain_for(pack, s), defender, attacker), json.dumps(s, sort_keys=True)))
+    return terrain_for(pack, best), best
 
 
 def _engaged(pack, army, terrain):

@@ -257,6 +257,49 @@ mostly levy English one. Rating the two armies alike gives Harold the edge
 (third row). The values were set before the 1066 runs and not changed after.
 Hardrada still arrives with 800 men and always loses, for the reason above.
 
+## Geography separate from tactical terrain (stage 1)
+
+`geography.py` describes the land and knows nothing about fighting. A place
+has a mix of biomes (farmland, downland, heath, woodland, upland, marsh), a
+mix of relief (flat, rolling, steep), and may have a river and a coast. From
+those it lists the kinds of ground around the place with the share each takes
+up. The military pack then says which tactical terrain each kind of ground
+makes (each terrain's `where`), so another period can read the same land
+differently. A check confirms every kind of land makes exactly one terrain.
+
+`data/geography_seed.json` describes 51 places in England and Normandy.
+Relief follows the modern landscape. Land cover is the curator's estimate of
+the 11th-century landscape, labelled inferred, with shares good to about 0.2
+either way. Domesday woodland and meadow can replace it place by place.
+
+When the simulation has a route graph, a battle is fought where the attacker
+arrives (its landing place), and the defender picks from the ground that
+exists there; a better commander scouts more of it. The battle event records
+the place, biome, relief, the terrain it made and the evidence status. With
+no route graph nobody knows where the armies meet, so the pack's old regional
+weights are used and the event says `regional_weights`.
+
+The same 4,000 against 4,000, attacker's wins by the land they meet on:
+
+| | Level farmland | Steep downland | Rolling woodland | Level marsh |
+|---|---|---|---|---|
+| Norman army attacks Norse | 96% | 82% | 68% | 81% |
+| Norman army attacks English | 100% | 98% | 94% | 97% |
+
+Downstream, in a test world: the same invasion by a cavalry-heavy army
+conquers the realm far less often when its landing place is marsh than when
+it is farmland, and the cause is on the battle event.
+
+1066 on the route graph with geography, 200 seeds: William lands at Pevensey,
+Harold chooses the marsh in 171 of 200 battles and woodland in 26, and still
+loses 199. King in 1067: William 152, Harold 48. So the land now shapes the
+battle, and the hand-set unit ratings still decide it. They have not been
+changed.
+
+A journey over a route whose evidence is later than the journey (a road first
+drawn about 1360, used in 1066) is marked `later_evidence` with the gap in
+years, on travel results and on news.
+
 Not in yet: wealth and treasury, ships, allies, sieges, weather, losses
 reducing population, the winner's commander dying, Wales as an actor, vassals
 as individuals bringing their own troops, a conquered realm changing its army,

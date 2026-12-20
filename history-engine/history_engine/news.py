@@ -48,5 +48,5 @@ def reaching(chronicle: list, world: dict, listener, since: int | None = None, u
             continue
         out.append({"event": e["id"], "year": e["year"], "kind": e["kind"], "text": e["text"], "status": e["status"],
                     "from": pid, "km": j["km"], "days": j["days"], "basis": j["basis"], "modes": j["modes"],
-                    "local": pid == listener})
+                    "local": pid == listener, **{k: j[k] for k in ("later_evidence", "evidence_gap_years") if k in j}})
     return sorted(out, key=lambda n: (n["year"], n["days"], n["event"]))

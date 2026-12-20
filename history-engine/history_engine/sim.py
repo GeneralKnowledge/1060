@@ -55,6 +55,10 @@ PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "ma
           "strength": "population", "levy_rate": 0.006, "expedition_rate": 0.015, "march_km": 250,
           "reach_km": 2000, "home_advantage": 1.15, "winner_loss": 0.2, "loser_loss": 0.5,
           "partition": 0.5, "truce_years": 10,
+          # plausibility of people whose dates are missing or only known to the century
+          "max_lifespan": 80, "max_claim_age": 70, "parent_age": 20,
+          # a claim that runs through a mother or daughter counts for less (a period rule, not a law of nature)
+          "through_women": 0.5,
           # version 2 ("units"): the same mobilisation, then a battle fought in rounds (military.py)
           "pack": "nw_europe_1000_1100"}
 MODEL = {"area": "succession-v0", "population": "succession-v1", "units": "succession-v2"}
@@ -63,11 +67,12 @@ KIN = {1: 1.0, 2: 0.7, 3: 0.5, 4: 0.35, 5: 0.25, 6: 0.15}
 
 class Succession:
     def __init__(self, people: dict, pressures: list, scope, seed: int = 0, params: dict | None = None,
-                 commanders: dict | None = None, travel=None):
+                 commanders: dict | None = None, travel=None, geography=None):
         self.people, self.pressures, self.scope, self.seed = people, pressures, set(scope), seed
         self.p = {**PARAMS, **(params or {})}
         self.commanders = commanders or {}
         self.year = None
+        self.geography = geography              # geography.Geography, or None = the pack's regional weights
         self.travel = travel                    # travel.Travel with a transport graph, or None = straight line
         self.pack = military.load_pack(self.p["pack"]) if self.p["strength"] == "units" else None
         self.battles: list[dict] = []
@@ -87,6 +92,7 @@ class Succession:
         self.undone: dict[str, int] = {}        # person whose recorded death no longer happens -> new death year
         self.seat_event: dict[str, str] = {}
         self._anc: dict[str, dict] = {}
+        self._born: dict[str, int | None] = {}
         self._n = 0
 
     # -- wiring (called by engine.run) --------------------------------------
@@ -140,34 +146,58 @@ class Succession:
         return self.people.get(q, {}).get("name", q)
 
     def ancestors(self, q, depth=4):
+        """{ancestor: (generations up, whether the line up to them passes through a mother)}."""
         if q not in self._anc:
-            out, frontier = {q: 0}, [q]
+            out, frontier = {q: (0, False)}, [q]
             for d in range(1, depth + 1):
                 nxt = []
                 for x in frontier:
-                    for par in (self.people.get(x, {}).get("father"), self.people.get(x, {}).get("mother")):
+                    person = self.people.get(x, {})
+                    for par, female in ((person.get("father"), False), (person.get("mother"), True)):
                         if par and par not in out:
-                            out[par] = d
+                            out[par] = (d, out[x][1] or female)
                             nxt.append(par)
                 frontier = nxt
             self._anc[q] = out
         return self._anc[q]
 
-    def degree(self, a, b):
+    def kinship(self, a, b):
+        """(degrees apart, whether the link runs through a woman), or (None, False)."""
         aa, bb = self.ancestors(a), self.ancestors(b)
-        common = [aa[x] + bb[x] for x in aa if x in bb]
-        return min(common) if common else None
+        common = [(aa[x][0] + bb[x][0], aa[x][1] or bb[x][1]) for x in aa if x in bb]
+        return min(common) if common else (None, False)
+
+    def degree(self, a, b):
+        return self.kinship(a, b)[0]
 
     def legitimacy(self, prev, q):
         if not prev or prev == q:
             return 0.0
-        d = self.degree(prev, q)
+        d, through_women = self.kinship(prev, q)
         leg = KIN.get(d, 0.0) if d else 0.0
+        if leg and through_women:
+            leg *= self.p["through_women"]
         if not leg:
             spouses = set(self.people.get(prev, {}).get("spouses", [])) | set(self.people.get(q, {}).get("spouses", []))
             if any(self.degree(s, q) in (1, 2) or self.degree(s, prev) in (1, 2) for s in spouses if s not in (prev, q)):
                 leg = 0.15
         return leg
+
+    def birth_year(self, q, _depth=0):
+        """Recorded birth year, or the earliest plausible one worked out from a
+        parent's (inferred, never shown as a fact), or None."""
+        p = self.people.get(q, {})
+        if p.get("birth") is not None:
+            return p["birth"]
+        if q not in self._born:
+            est = None
+            if _depth < 6:
+                ups = [self.birth_year(par, _depth + 1) for par in (p.get("father"), p.get("mother")) if par]
+                ups = [u for u in ups if u is not None]
+                if ups:
+                    est = max(ups) + self.p["parent_age"]
+            self._born[q] = est
+        return self._born[q]
 
     def death_year(self, q):
         if q in self.died:
@@ -175,9 +205,11 @@ class Succession:
         if q in self.undone:
             return self.undone[q]
         p = self.people.get(q, {})
+        b = self.birth_year(q)
         if p.get("death"):
-            return p["death"]
-        return p["birth"] + 60 if p.get("birth") else None
+            # a recorded span longer than a human life means the dates are only known to the century
+            return min(p["death"], b + self.p["max_lifespan"]) if b is not None else p["death"]
+        return b + 60 if b is not None else None
 
     def exists(self, q, year):
         p = self.people.get(q)
@@ -186,11 +218,13 @@ class Succession:
         dy = self.death_year(q)
         if dy is None or dy <= year:
             return False
-        b = p.get("birth")
+        b = self.birth_year(q)
         if b is None:
-            return dy - year < 50               # no birth date: assume an adult life of normal length
+            return dy - year < 50               # no birth date at all: assume an adult life of normal length
         if b > year:
             return False
+        if p.get("birth") is None and dy - year >= 50 + self.p["parent_age"]:
+            return False                        # birth only inferred from a parent: do not stretch the life
         if self.diverged and b > self.diverged:
             for par in (p.get("father"), p.get("mother")):
                 if par and self.died.get(par, 9999) < b:
@@ -291,7 +325,9 @@ class Succession:
             interest = self.pressure("claim_interest", q, pid, year)
             local = self.pressure("local_power", q, pid, year)
             if leg >= 0.35 or interest or local:
-                age = year - person["birth"] if person.get("birth") else 30
+                age = year - self.birth_year(q) if self.birth_year(q) is not None else 30
+                if age > P["max_claim_age"]:
+                    continue
                 cands[q] = {"leg": leg * (0.5 if age < P["minor_age"] else 1.0),
                             "interest": interest["strength"] if interest else 0.0,
                             "local": local["strength"] if local else 0.0, "base": self.base_of(q, pid, year)}
@@ -363,17 +399,20 @@ class Succession:
                 supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
                 att = military.raise_army(self.pack, self.name(q), self.expedition(base, pid, q, year, c, rng),
                                           military.culture_of(self.pack, base), self.commander(q), supply)
-                terrain = military.choose_terrain(self.pack, pid, home[1], att, rng)
+                terrain, ground = self.battle_ground(base, pid, home[1], att, rng)
                 result = military.fight(self.pack, att, home[1], terrain, rng)
                 wins = {"attacker": True, "defender": False, None: None}[result["winner"]]
                 detail = {"attacker_men": result["start"]["attacker"], "defender_men": result["start"]["defender"],
-                          "defender_already_fought": fought, "battle": result,
+                          "defender_already_fought": fought, "ground": ground, "battle": result,
                           "commanders": {"attacker": att.commander, "defender": home[1].commander}}
                 self.armies.append({"year": year, "attacker": q, "defender": holder, **{k: detail[k] for k in
                                     ("attacker_men", "defender_men", "defender_already_fought")}})
-                self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought, **result})
+                self.battles.append({"year": year, "attacker": q, "defender": holder, "fought_before": fought,
+                                     "ground": ground, **result})
                 home[1].supply *= rules["fatigue_per_battle"]
                 text = military.describe(self.pack, result, self.name(q), self.name(holder))
+                if ground.get("described"):
+                    text = text[:-1] + f" ({ground['described']})."
                 battle = self._emit(year, "battle", f"war:{base}:{pid}:{year}", text, [war], [pid, base],
                                     weakened_by=[last_war] if last_war else [], changes=[detail])
                 fought, last_war = fought + 1, war
@@ -436,6 +475,23 @@ class Succession:
                        [battle], [pid, base])
             self.truce[(q, pid)] = year + P["truce_years"]
 
+    def battle_ground(self, base, pid, defender, attacker, rng):
+        """Where the armies meet and what the ground is. With a geography layer
+        and a route graph, the place is where the attacker arrives (its
+        landing, or the realm's seat) and the defender picks among the kinds
+        of ground that exist there. Without them, or where the place is not
+        described, the pack's regional weights are used and the record says so."""
+        place = None
+        if self.geography and self.travel:      # without routes nobody knows where they meet
+            j = self.travel.invasion(base, pid, year=self.year)
+            node = (j or {}).get("landing") or (j or {}).get("to")
+            place = self.geography.near(self.travel.point(node)) if node is not None else None
+        if place:
+            terrain, site = military.choose_site(self.pack, self.geography.sites(place), defender, attacker, rng)
+            return terrain, {"basis": "geography", **{k: site[k] for k in ("place", "biome", "relief", "cover", "wet", "water")},
+                             "described": self.geography.describe(site), "evidence": self.geography.evidence(place)}
+        return military.choose_terrain(self.pack, pid, defender, attacker, rng), {"basis": "regional_weights"}
+
     def commander(self, q):
         prof = self.commanders.get(q)
         return {k: prof[k] for k in ("skill", "boldness", "status")} if prof else military.default_commander(q)
@@ -444,7 +500,7 @@ class Succession:
         """Kilometres an army covers from polity a to polity b: by route when a
         transport graph was supplied, otherwise in a straight line."""
         if self.travel:
-            j = self.travel.journey(a, b, "army", year=self.year)
+            j = self.travel.invasion(a, b, year=self.year)
             if j and j["km"] is not None:
                 return j["km"]
         a, b = self.world["polities"][a].get("centroid"), self.world["polities"][b].get("centroid")

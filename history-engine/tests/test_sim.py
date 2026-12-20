@@ -181,3 +181,45 @@ def test_a_router_object_is_asked_directly():
     assert j["basis"] == "routes" and j["days"] == 3 and j["legs"] == ["e1", "e2"] and j["days_high"] == 3
     assert Travel(Router(), w).journey("a", "b", "army", year=1066)["days"] == 7
     assert Travel(Router(), w, closed={"bridge"}).journey("a", "b")["basis"] == "no_route"
+
+
+def test_an_invasion_lands_at_the_nearest_reachable_coast_not_the_seat():
+    from history_engine.travel import Travel
+
+    class Router:
+        nodes = {"seat_a": {}, "seat_b": {}, "north_beach": {}, "south_beach": {}}
+        days = {"seat_b": 30.0, "north_beach": 12.0, "south_beach": 20.0}
+
+        def node_for_polity(self, pid, centroid=None):
+            return "seat_" + pid
+
+        def landings(self, polity, year):
+            return ["south_beach", "north_beach"] if polity == "b" and year == 1066 else []
+
+        def travel(self, a, b, traveller, year, month, closed=(), **kw):
+            if traveller != "army_by_sea" or b in closed:
+                return None
+            return {"days": self.days[b], "km": self.days[b] * 40, "modes": ["sea"], "path": [f"sea:{a}:{b}"]}
+    w = {"polities": {"a": {"centroid": [0.0, 60.0]}, "b": {"centroid": [0.0, 50.0]}}}
+    j = Travel(Router(), w).invasion("a", "b", year=1066)
+    assert j["landing"] == "north_beach" and j["days"] == 12 and j["traveller"] == "army_by_sea"
+    assert Travel(Router(), w, closed={"north_beach"}).invasion("a", "b", year=1066)["landing"] == "south_beach"
+    assert "landing" not in Travel(Router(), w).invasion("a", "b", year=1200)       # no landings known: go to the seat
+
+
+def test_implausible_claimants_are_left_out():
+    w = world()
+    anchors, _ = build_anchors(w)
+    pp = people()
+    p = lambda name, birth, death, father=None, mother=None, sex="m": {"name": name, "birth": birth, "death": death, "sex": sex,
+                                                                      "father": father, "mother": mother, "spouses": []}
+    pp["QC"] = p("Century", 900, 1000, "Q1")             # dates known only to the century
+    pp["QK"] = p("Kid", None, 1101, "Q8")                # no birth date; father born 1045
+    pp["QD"] = p("Dot", 1016, 1060, "Q3", sex="f")       # a daughter of Cat
+    pp["QG"] = p("Gus", 1036, 1090, None, "QD")          # her son: kin through a woman
+    s = Succession(pp, PRESS, ["alba"], 0)
+    run(anchors, w, [Intervention("1", 1058, "kill_person", "Q3")], sim=s)
+    assert s.death_year("QC") == 980 and not s.exists("QC", 990)
+    assert s.birth_year("QK") == 1065 and not s.exists("QK", 1050) and s.exists("QK", 1080)
+    assert s.kinship("Q3", "QG") == (2, True) and s.kinship("Q3", "Q8") == (2, False)
+    assert s.legitimacy("Q3", "QG") == s.legitimacy("Q3", "Q8") * s.p["through_women"]

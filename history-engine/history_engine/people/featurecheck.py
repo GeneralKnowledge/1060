@@ -1156,8 +1156,10 @@ def knowledge(v, probe, hops=6):
         if not (r.actor and r.target and ACCUSE.match(r.action or "") and ACCUSE_SITS.match(r.situation or "")):
             continue
         acc += 1
-        if any(u <= r.unit for u in wrongs.get((r.target, r.actor), ())):
-            continue
+        year = probe.hh.get(V.ym(r.unit)[0], {})
+        home = {x for x, h in year.items() if h is not None and h == year.get(r.actor)} | {r.actor}
+        if any(u <= r.unit for x in home for u in wrongs.get((r.target, x), ())):
+            continue                          # the accused did wrong someone in the accuser's household
         false += 1
         desc = _reach(r.id, lambda x: kids.get(x, ()), hops)
         hurt += any(r.target in _involves(by[k]) and by[k].unit > r.unit for k in desc)
@@ -2018,8 +2020,8 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             "information changes as it passes between people")
         row("belief:false_accusation", "belief", "belief",
             "PASS" if K["accusations_false"] and K["accusations_false_followed"] else "WARN",
-            f"{K['accusations_false']} of {K['accusations']} accusations (suspicion, robbery, gossip) name someone who "
-            f"never wronged the accuser; {K['accusations_false_followed']} of those lead to a later record about the accused",
+            f"{K['accusations_false']} of {K['accusations']} accusations (suspicion, robbery, gossip) name someone with "
+            f"no recorded wrong against the accuser's household; {K['accusations_false_followed']} of those lead to a later record about the accused",
             "a person blamed for what they did not do, and the blame affects their life")
         dec = fb.get("decide", 0) + fm.get("decide", 0)
         row("belief:persistence", "belief", "belief", "PASS" if dec and K["false_belief_contra"] else "WARN" if dec else "WARN",

@@ -114,6 +114,54 @@ class Graph:
                               r.get("risk", 0.05 if r["mode"] == "sea" else 0.0), r.get("cost", 0.0)))
         return cls(nodes, edges)
 
+    def add_gough(self, path: str, snap_km: float = 4.0) -> dict:
+        """Merge the Gough Map roads (c.1360) from the evidence adapter's
+        travel_graph.json. A station within `snap_km` of an existing place is
+        that place; others become new places, taking their realm spans from
+        the nearest existing place (inferred). Roads keep the adapter's km along
+        the traced line. The map is about 1360, so for earlier years a road is
+        inferred to exist: medium confidence where the road follows a Roman
+        line, low otherwise. Returns counts."""
+        with open(path) as f:
+            raw = json.load(f)
+        old = dict(self.nodes)
+        alias, added, snapped = {}, 0, 0
+        for gid, n in raw["nodes"].items():
+            near = min(old, key=lambda k: km_between((n["lon"], n["lat"]), (old[k]["lon"], old[k]["lat"])))
+            if km_between((n["lon"], n["lat"]), (old[near]["lon"], old[near]["lat"])) <= snap_km:
+                alias[gid] = near
+                self.nodes[near].setdefault("also", []).append(gid)
+                snapped += 1
+                continue
+            alias[gid] = gid
+            self.nodes[gid] = {"name": n.get("name", gid), "lon": n["lon"], "lat": n["lat"], "source": "gough",
+                               "realm": [dict(r, basis=f"from nearest place {near}") for r in old[near].get("realm", [])],
+                               "coastal": False}
+            self.adj[gid] = []
+            added += 1
+        n_edges = 0
+        for r in raw["edges"]:
+            a, b = alias[r["from"]], alias[r["to"]]
+            if a == b:
+                continue
+            base = f"{r['mode']}:{min(a, b)}:{max(a, b)}"
+            eid, k = base, 1
+            while eid in self.edges:
+                k += 1
+                eid = f"{base}:{k}"
+            roman = r.get("main_period") == "roman"
+            e = Edge(eid, a, b, r["mode"], float(r["km"]),
+                     f"Gough Map red line {r.get('record')} ({r.get('main_period') or 'period unknown'} road; "
+                     f"{r.get('written_miles')} miles written on the map), c.{r.get('year', 1360)}",
+                     "gough", "inferred", "medium" if roman else "low",
+                     data={"record": r.get("record"), "status_at_source": r.get("status"), "source_year": r.get("year"),
+                           "root_source": r.get("root_source"), "licence": r.get("licence")})
+            self.edges[eid] = e
+            self.adj[a].append((b, eid))
+            self.adj[b].append((a, eid))
+            n_edges += 1
+        return {"stations": len(raw["nodes"]), "snapped": snapped, "added_places": added, "roads": n_edges}
+
     # -- lookup -----------------------------------------------------------
     def nearest(self, lon: float, lat: float) -> str:
         return min(self.nodes, key=lambda n: km_between((lon, lat), (self.nodes[n]["lon"], self.nodes[n]["lat"])))
@@ -222,9 +270,12 @@ def main(argv=None):
     ap.add_argument("--month", type=int, default=9)
     ap.add_argument("--size", type=int)
     ap.add_argument("--closed", nargs="*", default=[])
+    ap.add_argument("--gough", help="merge the Gough Map travel_graph.json from the evidence adapter")
     ap.add_argument("--reach", type=float, help="list places reachable from A within this many days")
     a = ap.parse_args(argv)
     g = Graph.load()
+    if a.gough:
+        print(json.dumps(g.add_gough(a.gough)))
     if not a.a:
         print(json.dumps(g.stats(), indent=1))
         return 0

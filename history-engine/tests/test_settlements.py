@@ -103,18 +103,28 @@ def test_households_people_and_actions():
 def test_from_domesday_keeps_recorded_counts(tmp_path):
     p = tmp_path / "records.jsonl"
     rows = [
-        {"subject": "dom:place:1", "predicate": "households", "object": 12,
-         "data": {"by_class": {"villagers": 8, "smallholders": 3, "slaves": 1}}},
-        {"subject": "dom:place:1", "predicate": "ploughlands", "object": 4},
-        {"subject": "dom:place:1", "predicate": "held_by", "object": "Count Robert"},
-        {"subject": "dom:place:2", "predicate": "households", "object": 3},
+        {"subject": "dom:place:1", "predicate": "located_at", "object": "", "location": {"lon": 0.5, "lat": 50.9}},
+        {"subject": "dom:place:1", "predicate": "households", "object": "",
+         "data": {"total": 12.0, "by_class": {"villagers": 8.0, "smallholders": 3.0, "slaves": 1.0}}},
+        {"subject": "dom:place:1", "predicate": "ploughlands", "object": "", "data": {"value": 4.0}},
+        {"subject": "dom:place:1", "predicate": "held_by", "object": "dom:holder:godwin", "data": {"rank_in_place": 1}},
+        {"subject": "dom:place:1", "predicate": "tenant_in_chief", "object": "dom:holder:count_robert",
+         "data": {"rank_in_place": 1}},
+        {"subject": "dom:place:1", "predicate": "annual_value", "object": "", "data": {"value": 240.0, "when": "1066"}},
+        {"subject": "dom:place:2", "predicate": "dwellings_estimated", "object": "", "data": {"value": 8.0}},
+        {"subject": "dom:place:3", "predicate": "in_shire", "object": "dom:shire:SUS"},
     ]
     p.write_text("\n".join(json.dumps(r) for r in rows))
     [s] = from_domesday(str(p), ["1"])
-    assert len(s.households) == 12 and s.holder == "Count Robert" and s.status == "verified"
+    assert len(s.households) == 12 and s.holder == "dom:holder:godwin" and s.status == "verified"
+    assert from_domesday(str(p), ["1"], year=1086)[0].holder == "dom:holder:count_robert"
     tenant = sum(h.land_acres for h in s.households)
     assert abs(tenant + s.demesne_acres - 4 * 120) < 2
-    assert s.recorded["households"] == 12
+    assert s.recorded["households"] == 12 and s.recorded["annual_value_pence"] == {"1066": 240.0}
+    both = from_domesday(str(p))
+    assert [x.id for x in both] == ["dom:place:1", "dom:place:2"]           # place 3 has no households
+    assert both[1].status == "inferred" and len(both[1].households) == 8
+    assert [x.id for x in from_domesday(str(p), near=(0.5, 50.9), within_km=5)] == ["dom:place:1"]
 
 
 def test_build_settlement_ids_stable():

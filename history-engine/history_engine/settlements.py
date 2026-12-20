@@ -192,53 +192,114 @@ def typical_village(sid: str, name: str, households: int = 25, node: str | None 
     return s
 
 
-def from_domesday(records_path: str, place_ids: list[str], graph=None, seed: int = 0, pick: str = "typical") -> list:
-    """Settlements from the catalogue adapter's Domesday records (records.jsonl,
-    subjects dom:place:{id}). Recorded household counts are kept; holdings,
-    sizes and stores are inferred around them, with arable scaled to the
-    recorded ploughlands (or teams) where given."""
-    want = {p if p.startswith("dom:place:") else f"dom:place:{p}" for p in place_ids}
-    rec: dict = {w: {} for w in want}
+DOMESDAY_CLASS = {"villagers": "villein", "smallholders": "bordar", "cottagers": "cottar", "slaves": "slave",
+                  "freemen": "free", "freeMen": "free", "priests": "priest", "smiths": "smith", "burgesses": "free",
+                  "frenchmen": "free", "englishmen": "free", "riders": "free", "menAtArms": "free",
+                  "ploughmen": "cottar", "swineherds": "bordar", "beekeepers": "bordar", "fishermen": "bordar"}
+
+
+def _dom_val(r: dict | None, *keys):
+    if not r:
+        return None
+    d = r.get("data") or {}
+    for k in keys:
+        if d.get(k) is not None:
+            return d[k]
+    o = r.get("object")
+    try:
+        return float(o) if o not in ("", None) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def from_domesday(records_path: str, place_ids: list | None = None, graph=None, seed: int = 0, pick: str = "typical",
+                  year: int = 1066, near: tuple | None = None, within_km: float | None = None,
+                  entities_path: str | None = None) -> list:
+    """Settlements from the evidence adapter's Domesday records (build/evidence/dom/
+    records.jsonl; subjects dom:place:{id}). Pick places by id, or every place
+    within `within_km` of `near` (lon, lat).
+
+    Kept as recorded (status verified, 1086): households by class, plough teams,
+    ploughlands, annual values, holders. Inferred: the 1086 households standing
+    for 1066 (the 1066 holder is used when year < 1086), holding sizes, members,
+    stores, and arable from ploughlands (or teams) x acres per ploughland. Places
+    with only an estimated dwelling count become typical-shares villages of that
+    size, marked inferred."""
+    from .routes import km_between
+    want = None
+    if place_ids is not None:
+        want = {str(p) if str(p).startswith("dom:place:") else f"dom:place:{p}" for p in place_ids}
+    rec: dict = {}
     with open(records_path) as f:
         for line in f:
             r = json.loads(line)
-            if r.get("subject") in want:
-                rec[r["subject"]].setdefault(r["predicate"], []).append(r)
+            sub = r.get("subject", "")
+            if not sub.startswith("dom:place:") or (want is not None and sub not in want):
+                continue
+            rec.setdefault(sub, {}).setdefault(r["predicate"], []).append(r)
+    if near is not None and within_km is not None:
+        keep = {}
+        for sub, preds in rec.items():
+            loc = (preds.get("located_at") or [{}])[0].get("location") or {}
+            if loc.get("lon") is not None and km_between(near, (loc["lon"], loc["lat"])) <= within_km:
+                keep[sub] = preds
+        rec = keep
+    names = {}
+    if entities_path:
+        with open(entities_path) as f:
+            for line in f:
+                e = json.loads(line)
+                if e.get("id", "").startswith(("dom:place:", "dom:holder:")):
+                    names[e["id"]] = e.get("name")
     out = []
-    for sid, preds in rec.items():
-        if not preds:
-            continue
-        name = sid.split(":")[-1]
-        loc = preds.get("located_at", [{}])[0].get("location") or {}
-        hh = preds.get("households", [{}])[0]
-        by = (hh.get("data") or {}).get("by_class") or {}
+    for sid in sorted(rec, key=lambda s: int(s.rsplit(":", 1)[1]) if s.rsplit(":", 1)[1].isdigit() else 0):
+        preds = rec[sid]
+        loc = (preds.get("located_at") or [{}])[0].get("location") or {}
+        hh = (preds.get("households") or [None])[0]
+        by = ((hh or {}).get("data") or {}).get("by_class") or {}
         counts = {}
         for k, v in by.items():
-            cls = CLASS_ALIASES.get(k.lower(), None)
+            cls = DOMESDAY_CLASS.get(k) or CLASS_ALIASES.get(k.lower())
             if cls and v:
                 counts[cls] = counts.get(cls, 0) + int(round(float(v)))
-        pl = preds.get("ploughlands") or preds.get("plough_teams")
-        arable = None
-        if pl:
-            try:
-                val = pl[0].get("object")
-                val = float(val if not isinstance(val, dict) else val.get("total", 0))
-                arable = val * param("acres_per_ploughland", pick) if val else None
-            except (TypeError, ValueError):
-                arable = None
-        holder = None
-        for key in ("tenant", "tenant_in_chief", "held_by"):
-            if preds.get(key):
-                holder = preds[key][0].get("object")
-                break
+        status, note = "verified", "households recorded in 1086"
+        if not counts:
+            est = _dom_val((preds.get("dwellings_estimated") or [None])[0], "value")
+            if not est:
+                continue
+            n, left = int(round(est)), int(round(est))
+            for cls, share in sorted(DOMESDAY_SHARES.items(), key=lambda kv: -kv[1]):
+                counts[cls] = min(left, round(n * share))
+                left -= counts[cls]
+            counts["villein"] += left
+            status, note = "inferred", "no usable household figure: the source's dwelling estimate split by national shares"
+        pl = _dom_val((preds.get("ploughlands") or [None])[0], "value")
+        teams = _dom_val((preds.get("plough_teams") or [None])[0], "total")
+        units = pl or teams
+        arable = units * param("acres_per_ploughland", pick) if units else None
+
+        def first(pred):
+            rs = sorted(preds.get(pred) or [], key=lambda r: (r.get("data") or {}).get("rank_in_place", 9))
+            return rs[0]["object"] if rs else None
+        h1066, h1086 = first("held_by"), first("tenant") or first("tenant_in_chief")
+        holder = (h1066 or h1086) if year < 1086 else (h1086 or h1066)
+        holder_basis = ("lord in 1066 (recorded)" if holder == h1066 and h1066 else
+                        "holder in 1086 (recorded)" + ("; no 1066 lord recorded, used for 1066 (inferred)" if year < 1086 else "")
+                        if holder else "none recorded")
         lon, lat = loc.get("lon"), loc.get("lat")
-        node = graph.nearest(lon, lat) if graph and lon is not None else None
-        s = build_settlement(sid, preds.get("name", [{}])[0].get("object", name) if preds.get("name") else name,
-                             counts, node, holder, source="domesday", status="verified" if counts else "inferred",
+        node = graph.nearest(lon, lat) if graph is not None and lon is not None else None
+        values = {(r.get("data") or {}).get("when"): _dom_val(r, "value") for r in preds.get("annual_value") or []}
+        s = build_settlement(sid, names.get(sid) or sid, counts, node, holder, source="dom", status=status,
                              pick=pick, seed=seed, lon=lon, lat=lat, arable_acres=arable)
-        s.recorded = {"households": hh.get("object"), "by_class": by, "ploughlands": pl[0].get("object") if pl else None,
-                      "holder": holder, "records": [r.get("data", {}).get("record") for p in preds.values() for r in p][:20]}
-        s.note = "household counts recorded (Domesday 1086); holdings, sizes and stores inferred"
+        s.recorded = {"holder_basis": holder_basis, "households": _dom_val(hh, "total"), "by_class": by, "ploughlands": pl, "plough_teams": teams,
+                      "annual_value_pence": values,
+                      "livestock": _dom_val((preds.get("livestock") or [None])[0], "counts"),
+                      "holders": {p: [r["object"] for r in preds.get(p) or []]
+                                  for p in ("held_by", "tenant_in_chief", "tenant")},
+                      "records": sorted({(r.get("data") or {}).get("record") for p in preds.values() for r in p} - {None})}
+        s.note = (f"{note}; " + ("1086 figures stand for 1066 (inferred); " if year < 1086 else "")
+                  + f"arable from {'ploughlands' if pl else 'plough teams' if teams else 'holding ranges'}; "
+                  "holding sizes, household members and stores inferred")
         out.append(s)
     return out
 

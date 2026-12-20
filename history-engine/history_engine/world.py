@@ -402,15 +402,46 @@ def route_cells(graph=None, valid=(1000, 1150)) -> Counter:
     for e in graph.edges.values():
         na, nb = graph.nodes[e.a], graph.nodes[e.b]
         reg = region_of((na["lon"] + nb["lon"]) / 2, (na["lat"] + nb["lat"]) / 2)
-        lo, hi = e.valid_from or valid[0], e.valid_to or valid[1]
+        lo = e.valid_from or valid[0]
+        hi = e.valid_to or max(valid[1], (e.data or {}).get("source_year") or 0)
         for per in PERIODS:
             if per[0] <= hi and lo <= per[1]:
                 out[(reg, per)] += 1
     return out
 
 
+EVIDENCE_REGIONS = {"england": "british_isles", "wales": "british_isles", "scotland": "british_isles",
+                    "ireland": "british_isles", "normandy": "europe_west", "france": "europe_west"}
+
+
+def evidence_loaded(evdir: str | None) -> dict:
+    """(region, period) -> sources loaded through the evidence adapter
+    (build/evidence/<id>/report.json): dimensions, regions it names, its
+    period, and its roots. A source counts in a period only if its own dates
+    fall there; using it for other years is inference and is not counted."""
+    out: dict = {}
+    if not evdir or not os.path.isdir(evdir):
+        return out
+    for name in sorted(os.listdir(evdir)):
+        p = os.path.join(evdir, name, "report.json")
+        if not os.path.exists(p):
+            continue
+        with open(p) as f:
+            r = json.load(f)
+        lo, hi = r.get("period") or (None, None)
+        regs = sorted({EVIDENCE_REGIONS.get(x, x) for x in r.get("regions", [])})
+        for reg in regs:
+            for per in PERIODS:
+                if lo is not None and per[0] <= hi and lo <= per[1]:
+                    out.setdefault((reg, per), []).append(
+                        {"adapter": r["adapter"], "dimensions": r.get("dimensions", []), "regions": r.get("regions", []),
+                         "period": [lo, hi], "roots": r.get("roots", {}), "statements": r.get("statements", 0),
+                         "independent": bool(r.get("independent_evidence"))})
+    return out
+
+
 def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = None,
-              population: dict | None = None, routes: Counter | None = None) -> list:
+              population: dict | None = None, routes: Counter | None = None, evidence: dict | None = None) -> list:
     """One row per region and period with each dimension measured on its own
     and given a level. Game proposals are a separate column, never counted as
     coverage. Economy and routes show only what the engine has loaded."""
@@ -451,6 +482,14 @@ def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = Non
         allr = 100 * c.get("ruler_years", 0) / n
         kin = 100 * succ[k + ("kin",)] / ch if ch else 0
         ev = 1000 * c.get("atlas_events", 0) / n
+        loaded = (evidence or {}).get(k, [])
+
+        def has(dim):
+            return [s for s in loaded if dim in s["dimensions"] and "contemporary_document" in s["roots"].values()]
+        roots = sorted({rt for s in loaded if s["independent"] for rt, kind in s["roots"].items()
+                        if kind == "contemporary_document"})
+        econ = "partial" if has("economy_demography") else "thin" if popc[k] else "none"
+        rts = "partial" if has("routes") else "thin" if (routes or {}).get(k) else "none"
         rows.append({
             "region": c["region"], "group": c["group"], "period": c["period"],
             "polities": c.get("polities", 0), "polity_years": n,
@@ -466,11 +505,14 @@ def readiness(world: dict, cov: dict, people: dict, causes: Counter | None = Non
             "catalogued_not_loaded": {dim: [n for n, regs in srcs if c["region"] in regs]
                                       for dim, srcs in CATALOGUED.items()} if c["period"][1] >= 1000 and c["period"][0] <= 1300 else {},
             "rulers_corroborated_years": 0,
+            "sources_loaded": [{"adapter": s["adapter"], "regions": s["regions"], "period": s["period"],
+                                "dimensions": s["dimensions"]} for s in loaded],
+            "contemporary_roots": roots, "contemporary_roots_n": len(roots),
             "level": {"polities": "partial" if c.get("polities", 0) >= 10 else "thin",
                       "rulers": _level(allr), "succession": _level(kin) if ch else "none",
-                      "economy": "thin" if popc[k] else "none",
+                      "economy": econ,
                       "events": _level(ev, events=True),
-                      "routes": "thin" if (routes or {}).get(k) else "none", "evidence": "thin"},
+                      "routes": rts, "evidence": "partial" if len(roots) >= 2 else "thin"},
         })
     return rows
 
@@ -814,7 +856,7 @@ _LEVELS = ("none", "thin", "partial", "usable")
 # The measured number behind each level, for before/after reports.
 _MEASURE = {"polities": "polities", "rulers": "rulers_strict_pct", "succession": "successor_kin_pct",
             "economy": "polities_with_population", "events": "atlas_events", "routes": "routes_loaded",
-            "evidence": "rulers_corroborated_years"}
+            "evidence": "contemporary_roots_n"}
 
 
 def snapshot(rows: list) -> dict:
@@ -852,12 +894,16 @@ def compare(before: dict, after: dict) -> dict:
     return rep
 
 
-def _routes_graph():
+def _routes_graph(evdir: str | None = None):
     try:
         from .routes import Graph
-        return Graph.load()
+        g = Graph.load()
     except FileNotFoundError:
         return None
+    tg = os.path.join(evdir, "gough", "travel_graph.json") if evdir else None
+    if tg and os.path.exists(tg):
+        g.add_gough(tg)
+    return g
 
 
 def main(argv=None):
@@ -870,6 +916,7 @@ def main(argv=None):
     ap.add_argument("--atlas", help="World Events Atlas catalogue folder (atlas/catalogue)")
     ap.add_argument("--candidates", help="Atlas candidates.json.gz (unreviewed Wikidata events)")
     ap.add_argument("--out", default="build")
+    ap.add_argument("--evidence", help="evidence adapter output folder (build/evidence): sources loaded, Gough roads merged")
     ap.add_argument("--snapshot", help="write the readiness snapshot here (e.g. baseline/readiness-YYYY-MM-DD.json)")
     ap.add_argument("--compare", help="report readiness changes against a saved snapshot; exit 1 if any dimension got worse")
     a = ap.parse_args(argv)
@@ -910,7 +957,7 @@ def main(argv=None):
     pop_path = os.path.join(os.path.dirname(__file__), "data", "population_estimates.json")
     cov["readiness"] = readiness(world, cov, people_all, atlas_causes(a.atlas) if a.atlas else None,
                                  json.load(open(pop_path)) if os.path.exists(pop_path) else None,
-                                 route_cells(_routes_graph()))
+                                 route_cells(_routes_graph(a.evidence)), evidence_loaded(a.evidence))
     cov["readiness_levels"] = LEVEL_RULE
     with open(os.path.join(a.out, "world_coverage.json"), "w") as f:
         json.dump(cov, f, indent=1)

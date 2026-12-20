@@ -1,3 +1,5 @@
+import json
+
 from history_engine.routes import SPEEDS, Graph
 
 
@@ -57,3 +59,20 @@ def test_realm_and_landing_points_by_year():
     assert "norman_england" in gr.realm("london", 1080)
     lands = gr.landings("kingdom_of_england", 1066)
     assert {"pevensey", "riccall", "dover"} <= set(lands) and "york" not in lands
+
+
+def test_add_gough_snaps_and_adds(tmp_path):
+    g = Graph.load()
+    lon, lat = g.nodes["london"]["lon"], g.nodes["london"]["lat"]
+    p = tmp_path / "tg.json"
+    p.write_text(json.dumps({"nodes": {"gough:station:1": {"lon": lon + 0.01, "lat": lat, "name": "London"},
+                                       "gough:station:2": {"lon": lon + 0.5, "lat": lat + 0.3, "name": "Somewhere"}},
+                             "edges": [{"from": "gough:station:1", "to": "gough:station:2", "mode": "road", "km": 50.0,
+                                        "main_period": "roman", "record": "gough:red_lines/1", "status": "verified",
+                                        "year": 1360}]}))
+    r = g.add_gough(str(p))
+    assert r == {"stations": 2, "snapped": 1, "added_places": 1, "roads": 1}
+    e = g.edges["road:gough:station:2:london"]
+    assert e.source == "gough" and e.status == "inferred" and e.confidence == "medium" and e.km == 50.0
+    assert g.realm("gough:station:2", 1066) == g.realm("london", 1066)
+    assert g.travel("london", "gough:station:2", "messenger", 1066, 6)["path"] == [e.id]

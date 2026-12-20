@@ -114,3 +114,16 @@ def test_readiness_compare_reports_dimension_changes_and_ignores_game():
     rep = compare(before, after)
     assert rep["improved"] == {"routes": 1} and rep["worsened"] == {"rulers": 1}
     assert rep["game_proposal_cells_changed"] == 1      # reported, never an improvement
+
+
+def test_evidence_loaded_counts_only_its_own_period(tmp_path):
+    import json as _json
+    from history_engine.world import evidence_loaded
+    d = tmp_path / "gough"
+    d.mkdir()
+    (d / "report.json").write_text(_json.dumps({"adapter": "gough", "dimensions": ["routes"], "regions": ["england", "wales"],
+                                                "period": [1350, 1370], "roots": {"gough_map": "contemporary_document"},
+                                                "independent_evidence": True, "statements": 5}))
+    ev = evidence_loaded(str(tmp_path))
+    assert list(ev) == [("british_isles", (1300, 1599))]
+    assert evidence_loaded(None) == {} and evidence_loaded(str(tmp_path / "missing")) == {}

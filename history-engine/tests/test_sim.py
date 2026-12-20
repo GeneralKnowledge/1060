@@ -205,3 +205,21 @@ def test_an_invasion_lands_at_the_nearest_reachable_coast_not_the_seat():
     assert j["landing"] == "north_beach" and j["days"] == 12 and j["traveller"] == "army_by_sea"
     assert Travel(Router(), w, closed={"north_beach"}).invasion("a", "b", year=1066)["landing"] == "south_beach"
     assert "landing" not in Travel(Router(), w).invasion("a", "b", year=1200)       # no landings known: go to the seat
+
+
+def test_implausible_claimants_are_left_out():
+    w = world()
+    anchors, _ = build_anchors(w)
+    pp = people()
+    p = lambda name, birth, death, father=None, mother=None, sex="m": {"name": name, "birth": birth, "death": death, "sex": sex,
+                                                                      "father": father, "mother": mother, "spouses": []}
+    pp["QC"] = p("Century", 900, 1000, "Q1")             # dates known only to the century
+    pp["QK"] = p("Kid", None, 1101, "Q8")                # no birth date; father born 1045
+    pp["QD"] = p("Dot", 1016, 1060, "Q3", sex="f")       # a daughter of Cat
+    pp["QG"] = p("Gus", 1036, 1090, None, "QD")          # her son: kin through a woman
+    s = Succession(pp, PRESS, ["alba"], 0)
+    run(anchors, w, [Intervention("1", 1058, "kill_person", "Q3")], sim=s)
+    assert s.death_year("QC") == 980 and not s.exists("QC", 990)
+    assert s.birth_year("QK") == 1065 and not s.exists("QK", 1050) and s.exists("QK", 1080)
+    assert s.kinship("Q3", "QG") == (2, True) and s.kinship("Q3", "Q8") == (2, False)
+    assert s.legitimacy("Q3", "QG") == s.legitimacy("Q3", "Q8") * s.p["through_women"]

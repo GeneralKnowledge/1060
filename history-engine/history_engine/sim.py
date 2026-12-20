@@ -55,6 +55,10 @@ PARAMS = {"w_legitimacy": 0.5, "w_power": 0.5, "noise": 0.1, "foreign": 0.5, "ma
           "strength": "population", "levy_rate": 0.006, "expedition_rate": 0.015, "march_km": 250,
           "reach_km": 2000, "home_advantage": 1.15, "winner_loss": 0.2, "loser_loss": 0.5,
           "partition": 0.5, "truce_years": 10,
+          # plausibility of people whose dates are missing or only known to the century
+          "max_lifespan": 80, "max_claim_age": 70, "parent_age": 20,
+          # a claim that runs through a mother or daughter counts for less (a period rule, not a law of nature)
+          "through_women": 0.5,
           # version 2 ("units"): the same mobilisation, then a battle fought in rounds (military.py)
           "pack": "nw_europe_1000_1100"}
 MODEL = {"area": "succession-v0", "population": "succession-v1", "units": "succession-v2"}
@@ -87,6 +91,7 @@ class Succession:
         self.undone: dict[str, int] = {}        # person whose recorded death no longer happens -> new death year
         self.seat_event: dict[str, str] = {}
         self._anc: dict[str, dict] = {}
+        self._born: dict[str, int | None] = {}
         self._n = 0
 
     # -- wiring (called by engine.run) --------------------------------------
@@ -140,34 +145,58 @@ class Succession:
         return self.people.get(q, {}).get("name", q)
 
     def ancestors(self, q, depth=4):
+        """{ancestor: (generations up, whether the line up to them passes through a mother)}."""
         if q not in self._anc:
-            out, frontier = {q: 0}, [q]
+            out, frontier = {q: (0, False)}, [q]
             for d in range(1, depth + 1):
                 nxt = []
                 for x in frontier:
-                    for par in (self.people.get(x, {}).get("father"), self.people.get(x, {}).get("mother")):
+                    person = self.people.get(x, {})
+                    for par, female in ((person.get("father"), False), (person.get("mother"), True)):
                         if par and par not in out:
-                            out[par] = d
+                            out[par] = (d, out[x][1] or female)
                             nxt.append(par)
                 frontier = nxt
             self._anc[q] = out
         return self._anc[q]
 
-    def degree(self, a, b):
+    def kinship(self, a, b):
+        """(degrees apart, whether the link runs through a woman), or (None, False)."""
         aa, bb = self.ancestors(a), self.ancestors(b)
-        common = [aa[x] + bb[x] for x in aa if x in bb]
-        return min(common) if common else None
+        common = [(aa[x][0] + bb[x][0], aa[x][1] or bb[x][1]) for x in aa if x in bb]
+        return min(common) if common else (None, False)
+
+    def degree(self, a, b):
+        return self.kinship(a, b)[0]
 
     def legitimacy(self, prev, q):
         if not prev or prev == q:
             return 0.0
-        d = self.degree(prev, q)
+        d, through_women = self.kinship(prev, q)
         leg = KIN.get(d, 0.0) if d else 0.0
+        if leg and through_women:
+            leg *= self.p["through_women"]
         if not leg:
             spouses = set(self.people.get(prev, {}).get("spouses", [])) | set(self.people.get(q, {}).get("spouses", []))
             if any(self.degree(s, q) in (1, 2) or self.degree(s, prev) in (1, 2) for s in spouses if s not in (prev, q)):
                 leg = 0.15
         return leg
+
+    def birth_year(self, q, _depth=0):
+        """Recorded birth year, or the earliest plausible one worked out from a
+        parent's (inferred, never shown as a fact), or None."""
+        p = self.people.get(q, {})
+        if p.get("birth") is not None:
+            return p["birth"]
+        if q not in self._born:
+            est = None
+            if _depth < 6:
+                ups = [self.birth_year(par, _depth + 1) for par in (p.get("father"), p.get("mother")) if par]
+                ups = [u for u in ups if u is not None]
+                if ups:
+                    est = max(ups) + self.p["parent_age"]
+            self._born[q] = est
+        return self._born[q]
 
     def death_year(self, q):
         if q in self.died:
@@ -175,9 +204,11 @@ class Succession:
         if q in self.undone:
             return self.undone[q]
         p = self.people.get(q, {})
+        b = self.birth_year(q)
         if p.get("death"):
-            return p["death"]
-        return p["birth"] + 60 if p.get("birth") else None
+            # a recorded span longer than a human life means the dates are only known to the century
+            return min(p["death"], b + self.p["max_lifespan"]) if b is not None else p["death"]
+        return b + 60 if b is not None else None
 
     def exists(self, q, year):
         p = self.people.get(q)
@@ -186,11 +217,13 @@ class Succession:
         dy = self.death_year(q)
         if dy is None or dy <= year:
             return False
-        b = p.get("birth")
+        b = self.birth_year(q)
         if b is None:
-            return dy - year < 50               # no birth date: assume an adult life of normal length
+            return dy - year < 50               # no birth date at all: assume an adult life of normal length
         if b > year:
             return False
+        if p.get("birth") is None and dy - year >= 50 + self.p["parent_age"]:
+            return False                        # birth only inferred from a parent: do not stretch the life
         if self.diverged and b > self.diverged:
             for par in (p.get("father"), p.get("mother")):
                 if par and self.died.get(par, 9999) < b:
@@ -291,7 +324,9 @@ class Succession:
             interest = self.pressure("claim_interest", q, pid, year)
             local = self.pressure("local_power", q, pid, year)
             if leg >= 0.35 or interest or local:
-                age = year - person["birth"] if person.get("birth") else 30
+                age = year - self.birth_year(q) if self.birth_year(q) is not None else 30
+                if age > P["max_claim_age"]:
+                    continue
                 cands[q] = {"leg": leg * (0.5 if age < P["minor_age"] else 1.0),
                             "interest": interest["strength"] if interest else 0.0,
                             "local": local["strength"] if local else 0.0, "base": self.base_of(q, pid, year)}

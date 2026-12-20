@@ -46,7 +46,7 @@ def resolve(v, sit, u: int):
                               situation=sit.sid, action=act["id"], considered=considered,
                               not_taken=detail.get("not_taken", ""), could_not=detail.get("could_not", []),
                               why=f"{a.name} chose to {act['id'].replace('_', ' ')}: {why}.", acting_on=sit.acting_on,
-                              involved=[x.id for x in (a, t) if x]))
+                              involved=[x.id for x in (a, t) if x], cause_kind=dict(sit.kinds)))
     a.flags["sit:" + sit.sid] = u
     # what moved the choice is a cause too: the marriage, the grudge, the friendship, the news that tipped it
     for w, path, x in sorted(detail.get("terms", []), key=lambda z: -z[0]):
@@ -58,6 +58,7 @@ def resolve(v, sit, u: int):
             rid, _ = generator.provenance(v, f, a, t)
             if rid and rid != "start" and rid not in rec.cause and rid != rec.id:
                 rec.cause.append(rid)
+                rec.cause_kind[rid] = generator.cause_kind(f)
     lines = [say(v, s_def.get("text", ""), a, t), say(v, act.get("text", ""), a, t)]
     effects = list(act.get("effects", []))
     if act.get("response") and t is not None:
@@ -146,6 +147,9 @@ def effect(v, e: str, c, rec):
         s = R(args[0]).secrets.pop(args[1], None)
         if s and s.get("with") in v.people:
             v.people[s["with"]].secrets.pop(args[1], None)
+    elif verb == "help_fields" and R(args[0]) and R(args[1]) and getattr(v, "work", None) is not None:
+        d = v.work.lend_hands(R(args[0]).household, R(args[1]).household, float(args[2]), rec.id)
+        rec.outcome = (rec.outcome + "; " if rec.outcome else "") + f"{d:g} days of field work lent"
     elif verb == "tell_spouse" and R(args[0]):  # tell_spouse <who> <kind> <weight>: word reaches their spouse
         p = R(args[0])
         sp = v.people.get(p.spouse) if p.spouse else None
@@ -608,7 +612,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields"}
 
 
 def validate(pack: dict) -> list[str]:

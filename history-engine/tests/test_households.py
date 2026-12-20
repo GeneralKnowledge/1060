@@ -134,3 +134,17 @@ def test_leaving_takes_a_mouth_and_hands_from_the_household(runs):
                 n += 1
                 assert p.id not in v.houses[p.household].hh.people
     assert n >= 1
+
+
+def test_a_birth_cites_the_marriage_it_depends_on():
+    """No marriage, no child: the birth record names the parents' marriage among its causes, typed as social."""
+    from history_engine.people import generator
+    v = Village(PACK, 1, 1066, [], end="1090-12", domesday=None).run()
+    by = {r.id: r for r in v.records}
+    births = [r for r in v.records if " have a " in r.text and r.unit > v.start + 12]
+    assert births
+    cited = [r for r in births if any(c in by and r.actor in by[c].involved for c in r.cause)]
+    assert len(cited) >= 0.8 * len(births)
+    for r in v.records:
+        assert set(r.cause_kind.values()) <= set(generator.CAUSE_KINDS)
+        assert set(r.cause_kind) <= set(r.cause)

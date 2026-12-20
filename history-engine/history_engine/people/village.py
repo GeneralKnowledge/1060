@@ -131,6 +131,8 @@ class Record:
     involved: list = field(default_factory=list)
     acting_on: str = ""
     ref: str = ""                      # the economy signal or action this record reports
+    cause_kind: dict = field(default_factory=dict)   # cause id -> physical, economic, social, informational,
+                                       # psychological, institutional or environmental (generator.CAUSE_KINDS)
 
 
 # ---------------------------------------------------------------- conditions
@@ -793,6 +795,30 @@ class Village:
                     rid = rec.id
                 self.cons.memory(q, "heard_" + kind, about, rid, w, f"{p.name} says {kind}")
 
+    def accidents(self, u: int):
+        """Farm work hurts people: a fall from a rick, an ox's kick, a sickle in the leg. A chance a month for each
+        working adult, weighted by how much field work the month holds (pack [work] field_season), and the
+        hurt keep them from work until they mend (wounded). Pack [accident]; the rate is a model value."""
+        k = self.pack.get("accident", {})
+        if not k:
+            return
+        season = self.pack["work"]["field_season"]
+        mo = ym(u)[1]
+        share = season[mo - 1] / (sum(season) / 12)
+        how = k.get("how", {})
+        for p in sorted(self.living(u), key=lambda q: q.id):
+            if not (14 <= p.age(u) <= 60) or not p.present(u) or p.away or self.cons.has("wounded", p.id) \
+                    or p.occupation in ("lord", "knight", "thegn", "priest") or p.role == "lord":
+                continue
+            if self.roll("accident", p.id, u) >= k.get("per_year", 0.02) / 12 * share:
+                continue
+            what = how.get(str(mo), "is hurt in a fall")
+            rec = self.add_record(Record("", u, "life", "health", f"{p.name} {what}, and cannot work for a while.",
+                                         p.id, None, ["roll:accident"], involved=[p.id]))
+            self.cons.person(p, "health", -k.get("health", 0.5), rec.id, lo=0.2)
+            self.cons.open("wounded", p.id, rec.id, rec.text[:80])
+            self.cons.memory(p, "fear", None, rec.id, 0.2, rec.text)
+
     def signs(self, u: int):
         """What a hidden affair lets others see. The truth leaves signs, and only the signs reach anyone's mind:
         a husband or wife may notice absences (less often if the one hiding it is good at hiding things), and
@@ -1123,7 +1149,10 @@ class Village:
             m.flags["last_birth"] = u
             rec = self.add_record(Record("", u, "life", "family", f"{m.name} and {father.name} have a "
                                          f"{'son' if sex == 'm' else 'daughter'}, {c.name}.", m.id, father.id,
-                                         ["roll:birth"], involved=[m.id, father.id, c.id]))
+                                         [x for x in (m.flags.get("married#rec"),) if x] + ["roll:birth"],
+                                         involved=[m.id, father.id, c.id]))
+            if m.flags.get("married#rec"):                    # no marriage, no child: the birth depends on it
+                rec.cause_kind[m.flags["married#rec"]] = "social"
             m.flags["parent#rec"] = father.flags["parent#rec"] = rec.id     # the latest child: why they are parents now
             for q in self.members(m.household):
                 if q.id != c.id:
@@ -1422,6 +1451,7 @@ class Village:
                 self.adult_job(p, u)
             if self.world.get("soldiers") and u > self.world.get("soldiers_until", 0):
                 self.world["soldiers"] = 0
+            self.accidents(u)
             if self.work is not None:
                 self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)

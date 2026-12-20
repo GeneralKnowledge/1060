@@ -29,6 +29,7 @@ class Situation:
     options: list
     because: list = field(default_factory=list)
     acting_on: str = ""
+    kinds: dict = field(default_factory=dict)     # cause record id -> kind of cause (see cause_kind)
 
 
 def pool(v, spec: str, a, u: int) -> list:
@@ -100,6 +101,10 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
     if head == "rel" and a and t:
         r = v.rel(a.id, t.id).get("last")
         return (r if r and r != "start" else None), ""
+    if head in ("a", "t") and rest.startswith("cond:"):             # an open condition: the record that opened it
+        p = a if head == "a" else t
+        c = v.cons.current(rest[5:], p.id) if p is not None and getattr(v, "cons", None) else None
+        return (c.record if c else None), ""
     if head == "a" and rest.startswith("flag:") and a:
         return a.flags.get(rest[5:] + "#rec"), ""
     if head in ("a", "t") and rest in LIFE_STATE:               # married, widowed, a parent: the record that made it so
@@ -110,6 +115,40 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
     if head == "village":
         return v.state.get(rest + "_record"), ""
     return None, ""
+
+
+# The kind of cause a circumstance is, by the state it reads: typed, so the chronicle can say a rumour caused a
+# suspicion (informational) and a debt caused a sale (economic), not only that one record came before another.
+CAUSE_KINDS = ("physical", "economic", "social", "informational", "psychological", "institutional", "environmental")
+MEMORY_KIND = {
+    "psychological": {"grief", "fear", "love", "shame", "pride", "faith", "hunger", "loss", "despair", "hope"},
+    "informational": {"suspects", "saw_near_store", "absences", "saw_together", "told", "witnessed", "rumour", "thief"},
+    "physical": {"wound", "injury", "maimed"},
+}
+
+
+def cause_kind(path: str) -> str:
+    head, _, rest = path.partition(".")
+    if head in ("h", "th", "owes", "owed"):
+        return "economic"
+    if head in ("know", "believe", "rep"):
+        return "informational"
+    if head == "rel":
+        return "social"
+    if head in ("mem", "memany"):
+        k = rest.split("*")[0]
+        if k.startswith("heard_"):
+            return "informational"
+        return next((kind for kind, ks in MEMORY_KIND.items() if k in ks), "social")
+    if head == "world":
+        return "environmental" if rest in ("harvest", "weather", "fever", "famine") else "institutional"
+    if head == "village":
+        return "environmental" if rest in ("harvest", "weather", "fever") else "institutional"
+    if head in ("a", "t"):
+        if rest in ("health", "age", "maimed") or rest in ("cond:wounded", "cond:maimed", "cond:sick"):
+            return "physical"
+        return "social"
+    return "social"
 
 
 LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
@@ -162,11 +201,12 @@ def detect(v, u: int) -> list[Situation]:
             if not opts:
                 continue
             urg = s.get("urgency", 1.0) + sum(k * c.num(path) for path, k in s.get("urgency_from", {}).items())
-            because, acting = [], ""
+            because, acting, kinds = [], "", {}
             for path in s.get("because", []):
                 rid, how = provenance(v, path, a, t)
                 if rid and rid not in because:
                     because.append(rid)
+                    kinds[rid] = cause_kind(path)
                 acting = acting or how
             for path in circumstances(s):
                 if path in s.get("because", []):
@@ -174,7 +214,8 @@ def detect(v, u: int) -> list[Situation]:
                 rid, _ = provenance(v, path, a, t)
                 if rid and rid not in because and rid != "start":
                     because.append(rid)
-            sit = Situation(s["id"], a, t, urg, opts, because or ["roll:" + s["id"]], acting)
+                    kinds[rid] = cause_kind(path)
+            sit = Situation(s["id"], a, t, urg, opts, because or ["roll:" + s["id"]], acting, kinds)
             st = getattr(v, "sit_stats", None)
             if st is not None:
                 st[(s["id"], "detected")] += 1

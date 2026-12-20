@@ -53,6 +53,7 @@ class Work:
         self.month_stats: list = []                     # per month: adults, working adults, encounters
         self.encounters = Counter()                     # place kind -> pairs met
         self.absent: dict = defaultdict(set)            # hid -> records that kept members from work this year
+        self.helped: dict = defaultdict(set)            # hid -> records of neighbours' hands lent this year
         self.labour_records: list = []
         self._employer: dict = {}                       # worker household -> household hiring this week
         self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
@@ -241,6 +242,18 @@ class Work:
             return f"holding:{self._employer[p.household]}"
         pl = a.get("place", "house")
         return f"{pl}:{p.household}" if pl in ("holding", "house") else pl
+
+    def lend_hands(self, from_hid: str, to_hid: str, days: float, rid: str) -> float:
+        """Neighbours' hands on another household's fields: the days move from the helpers' own field work to
+        the household that asked (one pair of hands cannot be in two places), and the year's work cites it."""
+        have = self.year_done.get((from_hid, "fields"), 0.0)
+        d = round(min(days, max(0.0, have)), 1) if from_hid in self.v.houses else 0.0
+        if d <= 0:
+            return 0.0
+        self.year_done[(from_hid, "fields")] = have - d
+        self.year_done[(to_hid, "fields")] = self.year_done.get((to_hid, "fields"), 0.0) + d
+        self.helped[to_hid].add(rid)
+        return d
 
     def _unable(self, p, u):
         """Why someone cannot work this month, and the record that made it so."""
@@ -512,7 +525,7 @@ class Work:
             if need <= 0 or not v.members(hid):
                 continue
             days = self.year_done.get((hid, "fields"), 0.0)
-            why = sorted(self.absent.get(hid, set()))     # what kept hands away: deaths, wounds, service
+            why = sorted(self.absent.get(hid, set()) | self.helped.get(hid, set()))   # hands away, and hands lent
             v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work",
                           **({"cause": why[-1]} if why else {})})
             self._shares[hid] = min(1.0, days / need)
@@ -591,7 +604,7 @@ class Work:
             if not ms:
                 continue
             head = v.head_of(hid)
-            causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()))) if x]
+            causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()) | self.helped.get(hid, set()))) if x]
             need = self.year_need.get((hid, "fields"), 0.0)
             if hid in self._shares:
                 g = short.get(hid)
@@ -633,6 +646,7 @@ class Work:
         self.year_done.clear()
         self.year_need.clear()
         self.absent.clear()
+        self.helped.clear()
 
     # ---- measures
 

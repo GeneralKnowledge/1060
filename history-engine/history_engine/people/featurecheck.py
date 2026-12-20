@@ -366,6 +366,9 @@ class Probe:
         self.enemies, self.bonds = set(), set()
         self.tech = {}                                            # year -> {technique: [holders present]}
         self.offer = Counter()                                    # (situation, action) -> times offered
+        self.rank_sits = defaultdict(Counter)                     # rank -> situation -> times offered
+        self.rank_acts = defaultdict(set)                         # rank -> actions ever offered
+        self.rank_years = Counter()                               # rank -> adult person-years present
         self.offer_people = defaultdict(set)                      # (situation, action) -> people offered it                   # ever: rivalry 0.4+ / affection 0.5+ or married
         self.choices = []                                         # (situation, action, actor standing)
         self.truth_reads = Counter()                              # (path, phase): another person's secret read
@@ -412,6 +415,18 @@ class Probe:
             if not probe._quiet:
                 probe.written[f"memory:{kind}"] += 1
             return rem(p, kind, *a, **k)
+
+        # reputation (mind.reputation, where it exists) reads memories by walking p.memories itself, so the
+        # memory kinds it rests on are counted as read here, not only through recall/strongest
+        rep = getattr(mind, "reputation", None)
+
+        def reputation_(pack, p, about, kind):
+            out = rep(pack, p, about, kind)
+            if not probe._quiet:
+                spec = pack.get("reputation", {}).get(kind, {})
+                for k in list(spec.get("own", ())) + ["heard_" + kind]:
+                    probe.read(f"memory:{k}", any(m.kind == k and m.about == about for m in p.memories))
+            return out
 
         def recall(p, kind, about=None):
             x = rec(p, kind, about)
@@ -502,6 +517,8 @@ class Probe:
                 for p in v.living(u):
                     if p.age(u) >= 16:
                         probe.jobs[p.id].add(p.occupation)
+                        if p.present(u):
+                            probe.rank_years[_rank(v, p)] += 1     # adults present in January: person-years by rank
             with probe.phased("detect"):
                 return detect(v, u)
 
@@ -516,7 +533,10 @@ class Probe:
         def resolve_(v, sit, u):
             probe.decisions += 1
             probe.cf_by_sit[sit.sid] += 1
+            rk = _rank(v, sit.actor)
+            probe.rank_sits[rk][sit.sid] += 1
             for o in sit.options:
+                probe.rank_acts[rk].add(o["id"])
                 probe.offer[(sit.sid, o["id"])] += 1
                 probe.offer_people[(sit.sid, o["id"])].add(sit.actor.id)
             if probe.cf_every and (probe.cf_by_sit[sit.sid] <= probe.cf_floor or probe.decisions % probe.cf_every == 0):
@@ -553,9 +573,13 @@ class Probe:
         dhost.drift = drift_
         generator.detect = detect_
         resolver.resolve = resolve_
+        if rep is not None:
+            mind.reputation = reputation_
         try:
             yield self
         finally:
+            if rep is not None:
+                mind.reputation = rep
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
              generator.detect, V.Village.add, V.Village.belief, dhost.drift) = saved
 
@@ -1309,7 +1333,8 @@ def capability_levels(runs, pack, ss=None, py=None, capcheck=None):
                    "offers": o["offers"] if o else None, "offered_people": o["people"] if o else None,
                    "eligible_py": o["eligible_py"] if o else None,
                    "conversion": round(conv, 4) if conv is not None else None,
-                   "rate_eligible": round(erate, 3) if erate is not None else None})
+                   "rate_eligible": round(erate, 3) if erate is not None else None,
+                   "cf_verdict": cf.get("verdict") if cf else None})
     return out
 
 
@@ -1342,6 +1367,17 @@ def person_years(v):
         lo, hi = max(p.born, v.start), min(p.died if p.died is not None else v.end + 1, v.end + 1)
         tot += max(0, hi - lo)
     return tot / 12
+
+
+# Failures that no allow list may excuse (user, 2026-12-20: truth-blind knowledge is protected above everything)
+NEVER_ALLOW = {"belief:truth_blind", "wiring:truth_blind"}
+
+
+def _rank(v, p) -> str:
+    """Who someone is in the village's order: the manor's lord, a landless person, or their occupation."""
+    if v.state.get("lord") == p.id:
+        return "manor lord"
+    return p.occupation or "none"
 
 
 def run_one(args):
@@ -1408,6 +1444,9 @@ def run_one(args):
         "debts": debt_causes(v),
         "capabilities": capabilities(v, load_capabilities(), probe=probe),
         "society": society(v, probe),
+        "ranks": {r: {"offers": sum(c.values()), "situations": dict(c), "actions": sorted(probe.rank_acts[r]),
+                      "years": probe.rank_years.get(r, 0)}
+                  for r, c in probe.rank_sits.items()},
         "interactions": interactions(v, load_capabilities(part="interaction"), probe),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
@@ -1593,16 +1632,18 @@ def probe_news(world_path="build/world.json"):
     res, feed, _ = world_run(pack, "normandy", 1)
     world = json.load(open(world_path))
     here = (pack["pack"]["place"]["lon"], pack["pack"]["place"]["lat"])
+    # compare against the map the simulation travels on (society._travel uses Graph.shared() where it exists)
+    graph = Graph.shared() if hasattr(Graph, "shared") else Graph.load()
     routed = {n["event"]: n for n in N.reaching(res.chronicle, world, here, statuses=("recorded", "alternative", "generated"),
-                                                travel=Travel(Graph.load(), world))}
+                                                travel=Travel(graph, world))}
     items = [x for x in feed if "days" in x and x["id"] in routed]
     if not items:
         return {"status": "SKIP", "why": "no distant news in this run"}
     differ = sum(1 for x in items if x["days"] != routed[x["id"]]["days"])
     months = Counter(x["arrives"] - x["unit"] for x in items)
     return {"status": "FAIL" if differ else "PASS", "items": len(items), "days_differ_from_routes": differ,
-            "delay_months": dict(months), "why": "feed.build calls news.reaching without travel (straight line)" if differ
-            else "feed follows routes"}
+            "delay_months": dict(months), "map": getattr(graph, "loaded", ["seed"]),
+            "why": "feed news days differ from routes on the shared map" if differ else "feed follows routes on the shared map"}
 
 
 # ---------------------------------------------------------------- reads in code (not through Ctx)
@@ -2066,10 +2107,26 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
                 d = levels[c][4]
                 return not d or (d["stages"]["available"] and d["stages"]["causal"])
             gaps = [c for c in sc["needs"] if not ok(c)]
+
+            def stage(c, s):
+                d = levels[c][4]
+                if not d:
+                    return None                    # measured elsewhere: not counted for or against
+                if s == "runnable":
+                    return d["records"] > 0
+                if s == "cf":
+                    return d.get("cf_verdict") == "shown"
+                return bool(d["stages"][s])
+            # available: code or data exists / runnable: it happens in these runs / causal / emergent /
+            # counterfactually verified: a paired counterfactual removes or changes what follows (kept apart)
+            sts = {lab: sum(1 for c in sc["needs"] if stage(c, s)) for lab, s in
+                   (("available", "available"), ("runnable", "runnable"), ("causal", "causal"), ("emergent", "emergent"),
+                    ("counterfactually verified", "cf"))}
             row(f"scenario:{sc['id']}", "scenario", "scenario", "WARN" if gaps else "PASS",
                 f"{len(sc['needs']) - len(gaps)} of {len(sc['needs'])} capabilities it needs are available and causal"
-                + (": missing " + ", ".join(f"{c} ({levels[c][0]}/5)" for c in gaps) if gaps else ""),
-                sc["name"], level=len(sc["needs"]) - len(gaps))
+                + (": missing " + ", ".join(f"{c} ({levels[c][0]}/5)" for c in gaps) if gaps else "")
+                + "; by stage " + ", ".join(f"{k} {v}/{len(sc['needs'])}" for k, v in sts.items()),
+                sc["name"], level=len(sc["needs"]) - len(gaps), stages=sts)
     # the 100-person experiment, as a cohort picked at the start
     soc = [r["society"] for r in runs if r.get("society") and "had" in r["society"]]
     if soc:
@@ -2089,6 +2146,38 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             row(f"society:{k}", "society", "society", st,
                 f"{got} of {n} ({100 * got / n:.0f}%) {label}; of the {n - got} without it, {sh} were observed under 20 years",
                 SOCIETY_UNMEASURABLE.get(k, ""), rate=round(got / n, 3))
+    # decision space by rank: power should widen what someone can decide, not narrow it
+    rk_s, rk_a, rk_n, rk_y = defaultdict(set), defaultdict(set), Counter(), Counter()
+    for r in runs:
+        for k, x in (r.get("ranks") or {}).items():
+            rk_s[k].update(x["situations"])
+            rk_a[k].update(x["actions"])
+            rk_n[k] += x["offers"]
+            rk_y[k] += x.get("years", 0)
+    if rk_s:
+        order = sorted(rk_s, key=lambda k: (-len(rk_s[k]), k))
+
+        def per_year(k):
+            return f"{rk_n[k] / rk_y[k]:.1f}/person-year" if rk_y[k] else "no adult years"
+        row("society:decision_space", "society", "society", "INFO",
+            "; ".join(f"{k} {len(rk_s[k])} situations/{len(rk_a[k])} actions, {rk_n[k]} offers "
+                      f"({per_year(k)} over {rk_y[k]} adult years)" for k in order),
+            "kinds of situation and of action ever offered, and how often decisions actually come, by rank "
+            "(manor lord, else occupation)")
+        if rk_y.get("manor lord"):
+            com = [rk_n[k] / rk_y[k] for k in rk_s if k not in ("manor lord", "thegn", "priest", "child", "none") and rk_y[k] >= 20]
+            if com:
+                mr, cr = rk_n["manor lord"] / rk_y["manor lord"], statistics.median(com)
+                row("society:power_brings_decisions", "society", "society", "WARN" if mr < cr else "PASS",
+                    f"the manor lord faced {mr:.1f} decisions a year; the median commoner rank {cr:.1f}",
+                    "how often holdings and office actually ask something of someone, not only how many kinds of question exist")
+        lord = len(rk_s.get("manor lord", ()))
+        common = [len(rk_s[k]) for k in rk_s if k not in ("manor lord", "thegn", "priest", "child", "none")]
+        if lord and common:
+            med = statistics.median(common)
+            row("society:power_widens_choice", "society", "society", "WARN" if lord < med else "PASS",
+                f"the manor lord was offered {lord} kinds of situation; the median commoner rank {med:g}",
+                "power as capabilities: holding land, stores and an office should add decisions (emperor-and-beggar test)")
     # interactions between capabilities
     idefs = {d["id"]: d for d in load_capabilities(part="interaction")} if runs and "interactions" in runs[0] else {}
     for k, d in idefs.items():
@@ -2441,6 +2530,10 @@ def main(argv=None):
             print(f"  worse: {k}: {what}")
     allowed = set(open(a.allow).read().split("\n")) if a.allow and os.path.exists(a.allow) else set()
     allowed = {x.strip() for x in allowed if x.strip() and not x.startswith("#")}
+    refused = sorted(allowed & NEVER_ALLOW)
+    if refused:                                # truth-blind knowledge is a hard gate: it can never be allow-listed
+        print("never allowed, still counted as FAIL:", ", ".join(refused))
+        allowed -= NEVER_ALLOW
     fails = [r["feature"] for r in rows if r["status"] == "FAIL" and r["feature"] not in allowed]
     fixed = sorted(allowed - {r["feature"] for r in rows if r["status"] == "FAIL"})
     if fixed:
